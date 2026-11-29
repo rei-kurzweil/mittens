@@ -117,16 +117,20 @@ id) with one `BoundRef`.
 | IK target / end effector | `IKChainComponent` |
 | Hand rest mount refs | the rest-attachment owner; also remember errors |
 | Auto-mount refs | the attachment components |
+| `joints` (joint tree root, resolved per chain per tick via `armature_scope::joint_root`) | `ArmatureComponent` |
 
-Not `ComponentRef`s, but the same rule (store found or missing, keyed on
-`query_revision`):
+Two per-frame lookups have no authored reference at all:
 
 - Avatar → skinned GLTF for all `request_for_avc` callers (`mod.rs`,
-  `topology.rs`, `eyes.rs`, `eye_blink.rs`, `mouth.rs`, `detail_collision.rs`):
-  `avatar_control_system`'s per-avatar runtime state; sub-steps take the
-  stored id. `HumanoidBoneMapSystem` keeps only its per-GLTF reports.
-- Grid raycast targets: `GridEntry`.
-- Chain joint root: `BoundChain`, at bind time.
+  `topology.rs`, `eyes.rs`, `eye_blink.rs`, `mouth.rs`, `detail_collision.rs`)
+  is found by convention ("first skinned GLTF below the AVC"). Give
+  `AvatarControlComponent` an optional authored model `ComponentRef`, held as
+  a `BoundRef` whose default source is that convention, so it caches the same
+  way; sub-steps take the resolved id. `HumanoidBoneMapSystem` keeps only its
+  per-GLTF reports.
+- Grid raycast targets: the grid system spawns `#grid_live_raycastable` and
+  `#grid_live_renderable` itself, then finds them by name each frame. Store
+  the ids in `GridEntry` when it creates them; no query needed.
 
 ## Approach
 
