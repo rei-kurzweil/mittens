@@ -146,3 +146,12 @@ replace rebuilds if they show up in profiles.
   a walk, so they stay for now; folding them into the tree (and dropping
   both indexes) is part 3b. Test: the renderables listed below a root, an
   interior transform, an operator and a leaf match a world walk.
+- Measured after part 3a (`f791cc2a`, 2 NPCs, means):
+  - CPU work 15.0 → 14.3 ms (0 NPCs 8.1 → 8.1); update 8.2 → 7.6 ms.
+  - BVH refit queue 15.9k nodes → 1.27k renderables per frame.
+  - `transform_changed` total ~1.7 → ~1.3 ms per frame;
+    `mutation_executor.rs:330` 0.83 → 0.61 ms.
+  - Transforms are no longer the largest NPC cost. Script `FrameTick`
+    callbacks are 2.1 ms per frame with 2 NPCs (0.09 with none, ~300 µs per
+    call), then render record/submit at +1.0 ms. Lights and skinning
+    (part 3b) and dirty marking (part 2) remain, each under the script cost.
