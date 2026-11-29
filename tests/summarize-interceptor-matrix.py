@@ -13,7 +13,7 @@ import sys
 MSAA_ORDER = ["off", "2x", "4x"]
 FIELDS = ["npcs", "npcs_present", "msaa", "bloom", "gpu_mean_ms", "gpu_p95_ms", "cpu_work_mean_ms",
           "cpu_work_p95_ms", "update_mean_ms", "prepare_mean_ms", "record_mean_ms", "wait_mean_ms",
-          "frame_total_mean_ms", "limit", "est_fps", "draws", "weapon_held", "gpu", "extent"]
+          "frame_total_mean_ms", "limit", "est_fps", "draws", "weapon_held", "rockets", "gpu", "extent"]
 CPU_PARTS = ("update_ms", "prepare_ms", "record_submit_ms")
 
 
@@ -64,6 +64,7 @@ def main(out):
             "npcs_present": report.get("npcs_present"),
             "draws": sum(group.get("calls", 0) for group in (report.get("sample_draws") or {}).values()),
             "weapon_held": None if held is None else round(held, 3),
+            "rockets": None if not report.get("rockets") else f"{report['rockets']['fired']}/{report['rockets']['due']}",
             "gpu": report.get("gpu"),
             "extent": "x".join(str(v) for v in report.get("extent", [])),
             "stages": {name: summary.get("mean_ms", 0.0)
@@ -76,13 +77,13 @@ def main(out):
         writer = csv.DictWriter(f, fieldnames=FIELDS, extrasaction="ignore")
         writer.writeheader()
         writer.writerows(rows)
-    lines = ["| NPCs (present) | MSAA | Bloom | GPU mean | GPU p95 | CPU work | CPU p95 | Update | Prepare | Record | GPU wait | Limit | Est. fps | Draws | Launcher held |",
-             "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|"]
+    lines = ["| NPCs (present) | MSAA | Bloom | GPU mean | GPU p95 | CPU work | CPU p95 | Update | Prepare | Record | GPU wait | Limit | Est. fps | Draws | Launcher held | Rockets |",
+             "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|"]
     for r in rows:
         held = "-" if r["weapon_held"] is None else f"{r['weapon_held']:.0%}"
         lines.append(f"| {r['npcs']} ({r['npcs_present']}) | {r['msaa']} | {r['bloom']} | {r['gpu_mean_ms']} | {r['gpu_p95_ms']} | "
                      f"{r['cpu_work_mean_ms']} | {r['cpu_work_p95_ms']} | {r['update_mean_ms']} | {r['prepare_mean_ms']} | "
-                     f"{r['record_mean_ms']} | {r['wait_mean_ms']} | {r['limit']} | {r['est_fps']} | {r['draws']} | {held} |")
+                     f"{r['record_mean_ms']} | {r['wait_mean_ms']} | {r['limit']} | {r['est_fps']} | {r['draws']} | {held} | {r['rockets'] or '-'} |")
     if rows:
         lines += ["", f"GPU: {rows[0]['gpu']}, per-eye extent {rows[0]['extent']}; ms per stereo frame. "
                   "CPU work = update + prepare + record/submit, excluding the wait for GPU completion. "

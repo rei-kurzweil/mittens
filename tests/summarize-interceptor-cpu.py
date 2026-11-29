@@ -135,8 +135,15 @@ def main(base_path, npc_path, out_path):
                  f"motion `{npc.report.get('motion')}`, {npc.report.get('gpu')}. ms per frame; Δ = NPC − base.")
     for run in (base, npc):
         held = run.report.get("weapon_held_fraction")
+        rockets = run.report.get("rockets") or {}
+        requested, present = run.report.get("interceptor_npcs") or 0, run.report.get("npcs_present") or 0
+        if rockets:
+            lines.append(f"\n`{run.path.name}`: {rockets['fired']} of {rockets['due']} scheduled rockets fired.")
         if held is not None and held < 0.9:
-            lines.append(f"\n⚠ `{run.path.name}`: launcher held in only {held:.0%} of frames, so little or no firing.")
+            lines.append(f"\n⚠ `{run.path.name}`: launcher held in only {held:.0%} of frames.")
+        if present < requested:
+            lines.append(f"\n⚠ `{run.path.name}`: {requested} NPCs requested, {present} present at the end; "
+                         "deltas may cover fewer NPCs.")
     lines.append("")
 
     # Frame budget. CPU work excludes the GPU-completion wait.

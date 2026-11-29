@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Interceptor stereo GPU timing: bloom on/off x MSAA off/2x/4x x 0/1/2 NPCs,
-# 18 runs. Each run grabs the spawn-side rocket launcher with the right laser,
-# then walks about, looks around and fires every 2 s while the NPCs run their
+# 18 runs. Each run puts the spawn-side rocket launcher in the right hand
+# (a scripted grab, no ray), then walks about, looks around and fires one
+# rocket every 10 s, chambered by the bench with no reload, while the NPCs run their
 # full logic (SHIP_PROFILE_MOTION=interceptor_play).
 # FRAMES is simulated frames at 75 Hz: 4500 = one minute of play per run.
 # Results: $OUT/results.md and $OUT/results.csv, plus a JSON report and log

@@ -142,6 +142,18 @@ fn profile_ship_stereo() -> Result<(), Box<dyn Error>> {
             })
         "#.replace("INTERCEPTOR_NPCS", &interceptor_npcs.to_string()));
     }
+    if motion == "interceptor_play" {
+        // The play fixture holds the launcher; this chambers a round before each shot.
+        source.push_str(
+            r#"
+            let profile_bench_events = T { name = "profile_bench_events" }
+            profile_bench_events
+            on(profile_bench_events, "DataEvent", fn(event) {
+                if event == "LoadLauncher" { range_gear.launcher.load() }
+            })
+        "#,
+        );
+    }
     if let Some(enabled) = bloom_setting {
         source.push_str(&format!("\nGraphicsSettings.bloom.toggle({enabled})\n"));
     }
@@ -443,7 +455,8 @@ fn profile_ship_stereo() -> Result<(), Box<dyn Error>> {
             .map(|(i, name)| (name, material_after[i].saturating_sub(material_before[i])))
             .collect();
             let weapon_held = interceptor_play.as_ref().map(|play| play.holding(&scene));
-            rows.push(serde_json::json!({"frame":frame,"vantage":vantage,"weapon_held":weapon_held,"paused_motion_roots":paused_motion_roots,"bloom_enabled":bloom_on,"block":block,"update_ms":update_ms,"prepare_ms":prepare_ms,
+            let launcher_loaded = interceptor_play.as_ref().map(|play| play.loaded(&scene));
+            rows.push(serde_json::json!({"frame":frame,"vantage":vantage,"weapon_held":weapon_held,"launcher_loaded":launcher_loaded,"paused_motion_roots":paused_motion_roots,"bloom_enabled":bloom_on,"block":block,"update_ms":update_ms,"prepare_ms":prepare_ms,
                 "record_submit_ms":record_ms,"wait_ms":wait_ms,"total_ms":start.elapsed().as_secs_f64()*1000.,
                 "gpu_deform_ms":gpu.map(|g|g[0]),"gpu_graphics_ms":gpu.map(|g|g[1]),"draws":p.draws,
                 "cpu_record_stages_ms":p.cpu_stages.milliseconds(),
@@ -483,6 +496,24 @@ fn profile_ship_stereo() -> Result<(), Box<dyn Error>> {
         let held = rows.iter().filter(|r| r["weapon_held"].as_bool() == Some(true)).count();
         held as f64 / rows.len() as f64
     });
+    // Launches are loaded-to-empty changes between sampled frames.
+    let rockets = interceptor_play.as_ref().map(|_| {
+        let fired = rows
+            .windows(2)
+            .filter(|w| w[0]["launcher_loaded"].as_bool() == Some(true) && w[1]["launcher_loaded"].as_bool() == Some(false))
+            .count();
+        let due = rows
+            .iter()
+            .filter(|r| ship_motion::InterceptorPlay::shot_due(r["frame"].as_u64().unwrap() as usize))
+            .count();
+        if fired < due {
+            eprintln!("WARNING: {fired} of {due} scheduled rockets fired (player down, or the launcher not held?)");
+        }
+        serde_json::json!({"fired":fired,"due":due})
+    });
+    if npcs_present < interceptor_npcs {
+        eprintln!("WARNING: {interceptor_npcs} NPCs requested but {npcs_present} present at the end");
+    }
     if weapon_held_fraction.is_some_and(|fraction| fraction < 0.9) {
         eprintln!(
             "WARNING: the launcher was held in only {:.0}% of sampled frames; the grab fixture missed",
@@ -617,7 +648,7 @@ fn profile_ship_stereo() -> Result<(), Box<dyn Error>> {
     };
     let result = serde_json::json!({"bypassed_callbacks":bypassed_callbacks,"update_stages_ms":update_stages,"hidden_subtree":hidden_subtree,"camera_reference":camera_replay.as_ref().map(|r|&r.path),"gpu_pass_ms":gpu_passes,"source":source_path,"paired_gpu":paired_gpu,"case":case,"room":room,"motion":motion,"cache_counts":cache_counts,"material_binding_limit":material_binding_limit(),"frames":frames,"warmup":warmup,"extent":extent,"msaa":uploader.renderer.msaa_description(),
         "bloom_setting":bloom_setting,"bloom_active":scene.visuals.effective_post_processing().is_active(),
-        "interceptor_npcs":interceptor_npcs,"npcs_present":npcs_present,"weapon_held_fraction":weapon_held_fraction,
+        "interceptor_npcs":interceptor_npcs,"npcs_present":npcs_present,"weapon_held_fraction":weapon_held_fraction,"rockets":rockets,
         "opaque_policy":std::env::var("SHIP_PROFILE_OPAQUE_POLICY").unwrap_or("buckets".into()),
         "gpu":uploader.renderer.gpu_device_name(),"components":scene.world.all_components().count(),
         "instances":scene.visuals.instances().len(),"timing":timing,"cpu_record_stages_ms":cpu_record_stages,"sample_draws":rows.last().unwrap()["draws"],

@@ -79,7 +79,10 @@ export fn shared_sta_launcher(label, options) {
             if kind == "KeyDown" { tool.use_start({ user = held.pointer }) } else { tool.use_end() }
         }
     }
-    if !grab { return { root = grip grip = grip } }
+    // Scripted top-up (benchmarks and tests): chamber a round if it is empty.
+    // It skips the restock timer and does not change the shared stock.
+    fn load() { tool.apply_ammo(1, false) }
+    if !grab { return { root = grip grip = grip load = load } }
     fn bind_pointer(pointer) {
         grab.bind_pointer(pointer)
         on(pointer, "PointerGrabbed", fn(event) {
@@ -113,5 +116,6 @@ export fn shared_sta_launcher(label, options) {
         breech.incoming = null
         if restock.timer && !tool.has_ammo() { restock.timer.start() }
     }
-    return { root = grab.root grip = grip bind_pointer = bind_pointer connect = connect disconnect = disconnect }
+    return { root = grab.root grip = grip bind_pointer = bind_pointer connect = connect disconnect = disconnect
+        load = load }
 }

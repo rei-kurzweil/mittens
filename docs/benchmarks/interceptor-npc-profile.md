@@ -66,13 +66,20 @@ compare its GPU pass timestamps and deformation counters rather than FPS.
 
 `tests/profile-interceptor-matrix.sh` runs 18 one-minute offscreen stereo
 captures at 1920x1920 per eye: 0, 1 and 2 NPCs x MSAA off, 2x and 4x x bloom
-off and on. Each run grabs the spawn-side launcher with the right laser,
-then walks, looks around, sways the hand and fires every 2 s
-(`SHIP_PROFILE_MOTION=interceptor_play`); the launcher restocks itself.
+off and on. Each run puts the spawn-side launcher in the right hand with a
+scripted `GrabStart` at its handle (no ray), then walks, looks around, sways
+the hand and fires one rocket every 10 s
+(`SHIP_PROFILE_MOTION=interceptor_play`). Half a second before each shot a
+bench hook in the scene source calls `range_gear.launcher.load()`, which
+chambers a round without a reload; an ordinary restock would wait until the
+launcher is let go. The report's `rockets` gives fired versus scheduled
+launches in the sampled frames; fewer usually means the player was down
+(the launcher only fires while the player is alive). A warning also marks
+runs with fewer NPCs present at the end than requested.
 `SHIP_PROFILE_MSAA`, `SHIP_PROFILE_BLOOM` and `SHIP_PROFILE_INTERCEPTOR_NPCS`
 (any count up to 12) select a single run. The table lands in
 `/tmp/interceptor-matrix/results.md` and `results.csv`; a "Launcher held"
-value below 100% means the grab fixture missed.
+value below 100% means the grab did not hold.
 
 The capture waits for the GPU after every frame, so "CPU work" in the table is
 update + prepare + record/submit, with the GPU wait in its own column. The

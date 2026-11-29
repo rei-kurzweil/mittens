@@ -333,57 +333,89 @@ impl VantageSweep {
     }
 }
 
-// Interceptor play: pick up the spawn-side rocket launcher with the right
-// laser, then walk about, look around and sway the hand while firing it
-// every 2 s (the launcher restocks itself on a timer). The rig is unrotated
-// at spawn, so world-space deltas are also reference-space deltas.
+// Interceptor play: the right hand takes the spawn-side rocket launcher by
+// its handle (a scripted GrabStart, as the grip gesture emits, so no ray has
+// to find it), then walks about, looks around and sways the hand while firing
+// one rocket every 10 s. Half a second before each shot the scene's bench hook
+// chambers a round, so there is no reload. The rig is unrotated at spawn, so
+// world-space deltas are also reference-space deltas.
 pub(super) struct InterceptorPlay {
     pointer: ComponentId,
     grip: ComponentId,
+    pickup: ComponentId,
+    chamber: ComponentId,
+    events: ComponentId,
 }
 const RIGHT: usize = 1;
-// The laser settles on the grip before the grip button goes down.
 const INTERCEPTOR_GRAB_FRAME: usize = 60;
+// First shot 1 s after the grab, then every 10 s at 75 Hz; trigger held 10 frames.
+const INTERCEPTOR_FIRST_SHOT: usize = INTERCEPTOR_GRAB_FRAME + 75;
+const INTERCEPTOR_SHOT_PERIOD: usize = 750;
+const INTERCEPTOR_LOAD_LEAD: usize = 38;
 const INTERCEPTOR_HEAD: [f32; 3] = [0., 1.65, 0.];
 impl InterceptorPlay {
     pub(super) fn setup(scene: &Universe) -> Self {
+        let grip = named(scene, "interceptor_sta_launcher_grip");
         Self {
             pointer: named(scene, "local_right_pointer"),
-            grip: named(scene, "interceptor_sta_launcher_grip"),
+            grip,
+            // The invisible hand-sized pickup cube, the grip's first renderable.
+            pickup: scene.world.find_component(grip, "renderable").expect("launcher pickup cube"),
+            chamber: named(scene, "interceptor_sta_launcher_chamber"),
+            events: named(scene, "profile_bench_events"),
         }
     }
+    /// Frames since the first shot's trigger, within the 10 s period.
+    fn shot_phase(frame: usize) -> Option<usize> {
+        (frame >= INTERCEPTOR_FIRST_SHOT).then(|| (frame - INTERCEPTOR_FIRST_SHOT) % INTERCEPTOR_SHOT_PERIOD)
+    }
+    /// Whether the trigger goes down this frame.
+    pub(super) fn shot_due(frame: usize) -> bool {
+        Self::shot_phase(frame) == Some(0)
+    }
     pub(super) fn input(&self, scene: &mut Universe, view: openxr::View, frame: usize) {
-        let (head_rotation, hand, aim_rotation) = if frame < INTERCEPTOR_GRAB_FRAME {
-            let hand = [0.22, 1.30, -0.30];
-            let target = TransformSystem::world_position(&scene.world, self.grip);
-            let origin = TransformSystem::world_position(&scene.world, self.pointer);
-            let aim = match (target, origin) {
-                (Some(t), Some(o)) => look_rotation([t[0] - o[0], t[1] - o[1], t[2] - o[2]]),
-                _ => [0., 0., 0., 1.],
-            };
-            ([0., 0., 0., 1.], hand, aim)
-        } else {
-            // Sweep about ±70° left/right and ±15° up/down, hand following the view.
-            let t = (frame - INTERCEPTOR_GRAB_FRAME) as f32 / 75.;
-            let yaw = (t * 0.45).sin() * 1.2;
-            let pitch = (t * 0.7).sin() * 0.25;
-            let rotation = crate::utils::math::quat_mul(
-                crate::utils::math::quat_from_axis_angle([0., 1., 0.], yaw),
-                crate::utils::math::quat_from_axis_angle([1., 0., 0.], pitch),
+        if frame == INTERCEPTOR_GRAB_FRAME {
+            let origin = TransformSystem::world_position(&scene.world, self.pointer).unwrap_or_default();
+            let target = TransformSystem::world_position(&scene.world, self.grip).unwrap_or_default();
+            let d = [target[0] - origin[0], target[1] - origin[1], target[2] - origin[2]];
+            let length = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt().max(1e-6);
+            scene.command_queue.push_event(
+                self.pickup,
+                EventSignal::GrabStart {
+                    pointer: self.pointer,
+                    raycaster: self.pointer,
+                    renderable: self.pickup,
+                    target: self.grip,
+                    ray_origin_world: origin,
+                    ray_dir_world: [d[0] / length, d[1] / length, d[2] / length],
+                },
             );
-            // The hand sways a few centimetres around its place in view.
-            let sway = [(t * 1.3).sin() * 0.06, (t * 1.7).sin() * 0.05, (t * 0.9).cos() * 0.04];
-            let offset = crate::utils::math::quat_rotate_vec3(
-                rotation,
-                [0.22 + sway[0], -0.35 + sway[1], -0.40 + sway[2]],
+        }
+        if Self::shot_due(frame + INTERCEPTOR_LOAD_LEAD) {
+            scene.command_queue.push_event(
+                self.events,
+                EventSignal::DataEvent { name: "LoadLauncher".into(), payload: None },
             );
-            let hand = [
-                INTERCEPTOR_HEAD[0] + offset[0],
-                INTERCEPTOR_HEAD[1] + offset[1],
-                INTERCEPTOR_HEAD[2] + offset[2],
-            ];
-            (rotation, hand, rotation)
-        };
+        }
+        // Sweep about ±70° left/right and ±15° up/down, hand following the view.
+        let t = frame.saturating_sub(INTERCEPTOR_GRAB_FRAME) as f32 / 75.;
+        let yaw = (t * 0.45).sin() * 1.2;
+        let pitch = (t * 0.7).sin() * 0.25;
+        let rotation = crate::utils::math::quat_mul(
+            crate::utils::math::quat_from_axis_angle([0., 1., 0.], yaw),
+            crate::utils::math::quat_from_axis_angle([1., 0., 0.], pitch),
+        );
+        // The hand sways a few centimetres around its place in view.
+        let sway = [(t * 1.3).sin() * 0.06, (t * 1.7).sin() * 0.05, (t * 0.9).cos() * 0.04];
+        let offset = crate::utils::math::quat_rotate_vec3(
+            rotation,
+            [0.22 + sway[0], -0.35 + sway[1], -0.40 + sway[2]],
+        );
+        let hand = [
+            INTERCEPTOR_HEAD[0] + offset[0],
+            INTERCEPTOR_HEAD[1] + offset[1],
+            INTERCEPTOR_HEAD[2] + offset[2],
+        ];
         let quaternion = |q: [f32; 4]| openxr::Quaternionf {
             x: q[0],
             y: q[1],
@@ -391,9 +423,9 @@ impl InterceptorPlay {
             w: q[3],
         };
         let mut tracked = view;
-        tracked.pose.orientation = quaternion(head_rotation);
+        tracked.pose.orientation = quaternion(rotation);
         let hand_pose = openxr::Posef {
-            orientation: quaternion(aim_rotation),
+            orientation: quaternion(rotation),
             position: openxr::Vector3f {
                 x: hand[0],
                 y: hand[1],
@@ -407,29 +439,27 @@ impl InterceptorPlay {
         external.aim[RIGHT] = Some(hand_pose);
         external.grip[RIGHT] = Some(hand_pose);
         external.gamepad.active = true;
-        external.gamepad.head_pose_rotation = Some(head_rotation);
+        external.gamepad.head_pose_rotation = Some(rotation);
         // Walk with the left stick after the grab: slow zero-mean oscillations,
         // so the player wanders a few metres without leaving the deck.
         if frame >= INTERCEPTOR_GRAB_FRAME {
-            let t = (frame - INTERCEPTOR_GRAB_FRAME) as f32 / 75.;
             external.gamepad.hands[0].thumbstick = Some([(t * 0.37).sin() * 0.5, (t * 0.5).sin() * 0.7]);
         }
+        // The grip stays down for the hand pose but never presses: a press
+        // would start a ray grab of its own.
         let holding = frame >= INTERCEPTOR_GRAB_FRAME;
-        external.input.grip_pressed[RIGHT] = frame == INTERCEPTOR_GRAB_FRAME;
         external.input.grip_down[RIGHT] = holding;
         external.gamepad.hands[RIGHT].grip_pressed = Some((holding, if holding { 1. } else { 0. }));
-        // Fire for 10 frames every 2 s, starting 1 s after the grab.
-        let firing = frame >= INTERCEPTOR_GRAB_FRAME + 75
-            && (frame - INTERCEPTOR_GRAB_FRAME - 75) % 150 < 10;
-        let phase = frame.saturating_sub(INTERCEPTOR_GRAB_FRAME + 75) % 150;
-        external.input.trigger_pressed[RIGHT] = firing && phase == 0;
+        let phase = Self::shot_phase(frame);
+        let firing = phase.is_some_and(|p| p < 10);
+        external.input.trigger_pressed[RIGHT] = phase == Some(0);
         external.input.trigger_down[RIGHT] = firing;
-        external.input.trigger_released[RIGHT] = frame > INTERCEPTOR_GRAB_FRAME + 75 && phase == 10;
+        external.input.trigger_released[RIGHT] = phase == Some(10);
         external.gamepad.hands[RIGHT].trigger_pressed = Some((firing, if firing { 1. } else { 0. }));
         external.gamepad.hands[RIGHT].trigger_value = Some(if firing { 1. } else { 0. });
         scene.systems.xr.set_external_frame(Some(external));
     }
-    /// One line half a second after the grab: where the laser and the grip
+    /// One line half a second after the grab: where the hand and the grip
     /// are, so a missed grab can be diagnosed from the log.
     pub(super) fn report_grab(&self, scene: &Universe, frame: usize) {
         if frame != INTERCEPTOR_GRAB_FRAME + 38 {
@@ -454,15 +484,10 @@ impl InterceptorPlay {
             _ => false,
         }
     }
-}
-
-/// Rotation turning -Z towards `direction` with no roll.
-fn look_rotation(direction: [f32; 3]) -> [f32; 4] {
-    let horizontal = (direction[0] * direction[0] + direction[2] * direction[2]).sqrt();
-    let yaw = (-direction[0]).atan2(-direction[2]);
-    let pitch = direction[1].atan2(horizontal);
-    crate::utils::math::quat_mul(
-        crate::utils::math::quat_from_axis_angle([0., 1., 0.], yaw),
-        crate::utils::math::quat_from_axis_angle([1., 0., 0.], pitch),
-    )
+    /// A round sits in the chamber; a loaded-to-empty change is a launch.
+    pub(super) fn loaded(&self, scene: &Universe) -> bool {
+        scene.world.children_of(self.chamber).iter().any(|&child| {
+            scene.world.component_label(child).is_some_and(|label| label.ends_with("_initial_round"))
+        })
+    }
 }

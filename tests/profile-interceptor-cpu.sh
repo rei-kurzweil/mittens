@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Interceptor CPU drill-down: 0 versus 2 NPCs with the same graphics settings
-# and the interceptor_play fixture (grab, walk, look, fire every 2 s), with
+# and the interceptor_play fixture (scripted grab, walk, look, one rocket every 10 s), with
 # per-frame update stage, callback and render-record timings.
 # Results: $OUT/cpu.md (summarize-interceptor-cpu.py) plus JSON and logs.
 #
