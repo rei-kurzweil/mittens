@@ -10,7 +10,9 @@
 //! visits them: a popped node visits all its children, then the last child's
 //! subtree is processed first. A node's descendants are then one contiguous
 //! range `descendants`, parents come before their children, and siblings are
-//! visited before either's subtree, exactly as in the walk.
+//! visited before either's subtree, exactly as in the walk. `events` records
+//! that order including when each special node is popped (evaluated as an
+//! operator), since an operator may read a sibling visited before its pop.
 //!
 //! The tree is rebuilt when `World::query_revision` changes, at most once
 //! per frame; while it is stale after that rebuild, `range` returns `None`
@@ -30,6 +32,8 @@ pub(crate) const NO_PARENT: u32 = u32::MAX;
 /// `index` value for a component the walk reaches more than once (a shared
 /// declaration with several parents).
 const SHARED: u32 = u32::MAX;
+/// Marks an event as the pop of a special node rather than a visit.
+pub(crate) const POP: u32 = 1 << 31;
 
 pub(crate) mod flag {
     /// A `TransformComponent`.
@@ -63,6 +67,8 @@ pub(crate) struct TreeNode {
     pub(crate) flags: u8,
     /// This node's descendants, in walk order.
     pub(crate) descendants: Range<u32>,
+    /// The events after this node's own pop up to the end of its subtree.
+    pub(crate) events: Range<u32>,
 }
 
 impl TreeNode {
@@ -74,6 +80,9 @@ impl TreeNode {
 #[derive(Debug, Default)]
 pub(crate) struct TransformTree {
     nodes: Vec<TreeNode>,
+    /// Walk order: a node index for each visit, `index | POP` for each pop
+    /// of a special node.
+    events: Vec<u32>,
     index: HashMap<ComponentId, u32>,
     built_at: Option<u64>,
     rebuilt_this_frame: bool,
@@ -89,10 +98,18 @@ impl TransformTree {
         &self.nodes
     }
 
-    /// Index of `root` and the range of its descendants, if the tree can
-    /// serve it: current, or rebuilt now (once per frame), and `root` is
-    /// reached exactly once by the walk.
-    pub(crate) fn range(&mut self, world: &World, root: ComponentId) -> Option<(usize, Range<usize>)> {
+    pub(crate) fn events(&self) -> &[u32] {
+        &self.events
+    }
+
+    /// Index of `root`, the index range of its descendants and the range of
+    /// their events, if the tree can serve it: current, or rebuilt now (once
+    /// per frame), and `root` is reached exactly once by the walk.
+    pub(crate) fn range(
+        &mut self,
+        world: &World,
+        root: ComponentId,
+    ) -> Option<(usize, Range<usize>, Range<usize>)> {
         if self.built_at != Some(world.query_revision()) {
             if self.rebuilt_this_frame {
                 transform_count(TransformCount::TreeFallbacks, 1);
@@ -109,6 +126,7 @@ impl TransformTree {
         Some((
             index as usize,
             node.descendants.start as usize..node.descendants.end as usize,
+            node.events.start as usize..node.events.end as usize,
         ))
     }
 
@@ -128,6 +146,7 @@ impl TransformTree {
             Close(u32),
         }
         self.nodes.clear();
+        self.events.clear();
         self.index.clear();
         let mut stack = Vec::new();
         for root in world.world_roots() {
@@ -144,7 +163,11 @@ impl TransformTree {
             while let Some(step) = stack.pop() {
                 let (node, parent, own, may_trace) = match step {
                     Step::Close(index) => {
-                        self.nodes[index as usize].descendants.end = self.nodes.len() as u32;
+                        let (nodes_end, events_end) =
+                            (self.nodes.len() as u32, self.events.len() as u32);
+                        let node = &mut self.nodes[index as usize];
+                        node.descendants.end = nodes_end;
+                        node.events.end = events_end;
                         continue;
                     }
                     Step::Pop {
@@ -155,7 +178,14 @@ impl TransformTree {
                     } => (node, parent, own, may_trace),
                 };
                 if let Some(index) = own {
-                    self.nodes[index as usize].descendants.start = self.nodes.len() as u32;
+                    if self.nodes[index as usize].has(flag::SPECIAL) {
+                        self.events.push(index | POP);
+                    }
+                    let (nodes_start, events_start) =
+                        (self.nodes.len() as u32, self.events.len() as u32);
+                    let node = &mut self.nodes[index as usize];
+                    node.descendants.start = nodes_start;
+                    node.events.start = events_start;
                     stack.push(Step::Close(index));
                 }
                 let child_may_trace = may_trace || is_visual_root(world, node);
@@ -166,8 +196,11 @@ impl TransformTree {
                     // As in the walk: a leaf that is not an operator is done.
                     if world.children_of(child).is_empty() && !is_operator(world, child) {
                         if let Some(index) = own {
-                            let len = self.nodes.len() as u32;
-                            self.nodes[index as usize].descendants = len..len;
+                            let (nodes_len, events_len) =
+                                (self.nodes.len() as u32, self.events.len() as u32);
+                            let node = &mut self.nodes[index as usize];
+                            node.descendants = nodes_len..nodes_len;
+                            node.events = events_len..events_len;
                         }
                         continue;
                     }
@@ -224,13 +257,16 @@ impl TransformTree {
         set(camera, flag::CAMERA);
         set(renderable, flag::RENDERABLE);
         let index = self.nodes.len() as u32;
+        let event = self.events.len() as u32;
         self.nodes.push(TreeNode {
             id: node,
             parent,
             world_parent,
             flags,
             descendants: index..index,
+            events: event..event,
         });
+        self.events.push(index);
         self.index
             .entry(node)
             .and_modify(|existing| *existing = SHARED)

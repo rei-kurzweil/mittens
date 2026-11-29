@@ -116,3 +116,14 @@ replace rebuilds if they show up in profiles.
   rebuilds and stale-tree walks; "propagate nodes" now excludes data
   leaves on the tree path. Test: range propagation matches the walk with a
   non-transform interior node, a leaf, a fork operator and a scaled branch.
+- Part 1 measured (2 NPCs): CPU work 17.1 → 15.9 ms, update 10.4 → 9.1 ms,
+  `avatar_ik_and_flush` 1.24 → 0.58 ms, `mutation_executor.rs:330` 2.0 →
+  1.4 ms; tree rebuilds 0.2 and stale-tree walks 2.8 per frame. But avatar
+  moves still visited ~1100–1270 nodes: the avatar body sits under a
+  transform operator, and a special node handed its whole subtree to the
+  walk. Now a special node is evaluated once, at its pop event (the tree
+  records visits and special pops in walk order, since an operator may read
+  a sibling visited before its pop), and the range continues below it when
+  its outputs are its world children; only operators that output other
+  children (camera anchors, an invalid inverse-local) continue in the walk.
+  The test adds a sampler that reads a later sibling.
