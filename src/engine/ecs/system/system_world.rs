@@ -3044,15 +3044,23 @@ impl SystemWorld {
         render_assets: &mut crate::engine::graphics::RenderAssets,
         commands: &mut crate::engine::ecs::CommandQueue,
     ) {
+        #[cfg(test)]
+        let mut cpu_profile = crate::engine::update_cpu_profile::Timer::new();
         commands.flush(world, self, visuals, render_assets);
+        #[cfg(test)]
+        cpu_profile.mark(crate::engine::update_cpu_profile::Phase::FinalFlush);
 
         // Drain-point: ensure any remaining undispatched signals get handled.
         // This covers signals emitted after the last explicit dispatch point.
         let _ = self.process_signals(world, visuals, render_assets, commands, 100_000);
+        #[cfg(test)]
+        cpu_profile.mark(crate::engine::update_cpu_profile::Phase::FinalSignals);
 
         // Signal handlers may have queued commands (e.g. register_color). Apply them now so
         // the effects are visible this frame.
         commands.flush(world, self, visuals, render_assets);
+        #[cfg(test)]
+        cpu_profile.mark(crate::engine::update_cpu_profile::Phase::FinalFlushAfterSignals);
 
         // Batch audio graph rebuild work once after all mutations for this frame.
         self.material.tick(world, visuals);
@@ -3077,6 +3085,8 @@ impl SystemWorld {
                 self.register_texture(world, visuals, texture_component);
             }
         }
+        #[cfg(test)]
+        cpu_profile.mark(crate::engine::update_cpu_profile::Phase::FinalMaterialAudio);
     }
 }
 

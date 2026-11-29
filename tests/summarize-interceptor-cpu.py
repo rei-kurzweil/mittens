@@ -8,7 +8,8 @@ report (default: cpu.md next to NPC.json). Every table is ms per frame unless
 noted, sorted by the NPC run's extra cost.
 
 Nesting (update_cpu_profile.rs): the five universe phases cover all of
-scene.update; the system phases split systems_tick_total. Callback lease and
+scene.update; the system phases split systems_tick_total and the final_*
+phases split final_commands. Callback lease and
 host phases are cross-cutting: callbacks are serviced wherever queued
 (during the tick and in runtime_callbacks), and host time nests inside
 callback_invoke, so interpreter time is callback_invoke minus host time.
@@ -27,6 +28,8 @@ SYSTEMS = ["input_and_signals", "gltf_imports_and_flush", "pre_frame_flush", "fr
            "velocity_command_flush", "velocity_contacts", "camera_xr", "xr_input_and_contact", "ray_gesture_input",
            "avatar_ik_and_flush", "hand_tracking", "secondary_motion", "spring_propagation",
            "spring_visuals_and_skinning", "layout_and_final_flush", "visual_publication"]
+FINAL = ["final_command_flush", "final_signal_drain", "final_command_flush_after_signals",
+         "final_material_audio_settings"]
 CALLBACK = ["callback_lease_enter", "callback_invoke", "callback_lease_exit"]
 HOST = ["host_query", "host_validation", "host_method", "host_other"]
 COUNTERS = ["callbacks", "host queries", "host validations", "validated handles", "host methods",
@@ -102,7 +105,7 @@ def spike_frames(run, fraction=0.05):
     cut = sorted(work)[int((1 - fraction) * (len(work) - 1))]
     slow = [i for i, w in enumerate(work) if w >= cut]
     out = []
-    for name in UNIVERSE + SYSTEMS + CALLBACK + HOST:
+    for name in UNIVERSE + SYSTEMS + FINAL + CALLBACK + HOST:
         values = run.stage(name)
         overall = statistics.mean(values)
         spike = statistics.mean(values[i] for i in slow)
@@ -164,6 +167,9 @@ def main(base_path, npc_path, out_path):
                          note="These sum to update_ms; the last row is timer overhead and sync_repl outside the marks.")
     lines += delta_table("Update: systems tick", SYSTEMS, stage(base, SYSTEMS), stage(npc, SYSTEMS),
                          note="Splits systems_tick_total. Rows with no time in either run are omitted.", top=len(SYSTEMS))
+    lines += delta_table("Update: final command processing", FINAL, stage(base, FINAL), stage(npc, FINAL),
+                         note="Splits final_commands: queued script/system commands, the signal drain they "
+                              "trigger, commands queued by those handlers, then material/audio/settings upkeep.")
 
     # Scripts: callback service, host requests and interpreter.
     b, n = stage(base, CALLBACK + HOST), stage(npc, CALLBACK + HOST)

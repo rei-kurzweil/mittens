@@ -41,8 +41,12 @@ pub(crate) enum Phase {
     CallbackLeaseEnter,
     CallbackInvoke,
     CallbackLeaseExit,
+    FinalFlush,
+    FinalSignals,
+    FinalFlushAfterSignals,
+    FinalMaterialAudio,
 }
-const COUNT: usize = 37;
+const COUNT: usize = 41;
 const NAMES: [&str; COUNT] = [
     "universe_start",
     "systems_tick_total",
@@ -81,6 +85,10 @@ const NAMES: [&str; COUNT] = [
     "callback_lease_enter",
     "callback_invoke",
     "callback_lease_exit",
+    "final_command_flush",
+    "final_signal_drain",
+    "final_command_flush_after_signals",
+    "final_material_audio_settings",
 ];
 struct State {
     enabled: bool,
