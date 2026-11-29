@@ -67,33 +67,72 @@ Every query resolution caches its result, found **or not found**, until
 `query_revision` changes. A reference that doesn't resolve is checked again
 only after the world's topology or names change, never every frame.
 
-## Ownership
+## Design: the reference carries its resolution
 
-The system that owns the component holding the reference owns the cache.
-Nothing central on `World` holds resolved ids.
+A component field that holds a reference stores its resolution state next to
+the authored form, so failure is remembered where the reference lives:
 
-| Cache | Owner |
+```rust
+pub struct BoundRef {
+    pub source: ComponentRef,          // authored form, dumped verbatim
+    state: Cell<Resolution>,           // runtime only
+}
+
+enum Resolution {
+    Unresolved,                        // never tried, or retry requested
+    Found { id: ComponentId, revision: u64 },
+    Missing { revision: u64 },
+}
+```
+
+- `resolve(world, owner, mode) -> Option<ComponentId>` returns the stored
+  result while `revision == world.query_revision()`; otherwise it queries
+  again and stores `Found` or `Missing`. `Guid` sources resolve through the
+  O(1) guid map each time (cheap) but still record `Missing`.
+- `retry()` resets to `Unresolved`, for causes the revision doesn't capture
+  (e.g. a script or loader knows a target is about to exist).
+- A revision change is the general "reason to believe it could resolve now":
+  it changes on every add, remove, attach, detach, reparent and rename, which
+  is everything a selector can match on.
+- `Found` is also checked for liveness (the id still has a record) before
+  use; a removed target bumps the revision anyway.
+- `PartialEq`, `Clone` (state reset to `Unresolved`) and dump only see
+  `source`, so save → reload is unchanged.
+- `Cell` works with `&World` resolvers. `World` is already `!Sync` (the
+  selector parser is a `RefCell`), so this does not block anything that works
+  today; parallel simulation over `&World` will need both made thread-safe.
+
+This replaces the ad-hoc `*_source` + `*_id` field pairs (e.g.
+`movement_target_source` / `movement_target_id`, IK `target_source` / target
+id) with one `BoundRef`.
+
+## Where each reference lives
+
+| Reference | Field becomes `BoundRef` on |
 |---|---|
-| Avatar → skinned GLTF (all `request_for_avc` callers: `mod.rs`, `topology.rs`, `eyes.rs`, `eye_blink.rs`, `mouth.rs`, `detail_collision.rs`) | `avatar_control_system`, in its per-avatar runtime state; sub-steps take the stored id. `HumanoidBoneMapSystem` keeps only its per-GLTF reports |
-| Mouth, capsule ids (already cached on found) | `avatar_control_system`; add the miss case |
-| `movement_target_source`, home-space exclude | static contact system |
-| `ZoneComponent.frame_source` | zone code, shared by contacts, zone observation, raycast, projectiles and the avatar capsule |
-| `VolumeNormalization.source`, `Amplitude` source | amplitude system |
-| Grid raycast targets | grid system (`GridEntry`) |
-| Transform-operator parent and inverse-local sources | transform operator system (`parent_targets`) |
-| Chain joint root | secondary motion (`BoundChain`, at bind time) |
-| Auto-mount refs | attachment system |
-| IK target / end effector (gated on `is_null()`) | IK system; add the miss case |
-| Hand rest mount (`pointer_system` → `rest_attachment`) | pointer system; add the miss and error cases |
+| `movement_target_source`, home-space exclude | `CollidableComponent` |
+| `frame_source` | `ZoneComponent` (shared by contacts, zone observation, raycast, projectiles, avatar capsule) |
+| `VolumeNormalization.source`, `Amplitude` source | the amplitude components |
+| Transform-operator parent and inverse-local sources | `TransformOperatorComponent` (retire or keep `parent_targets` as the reverse index) |
+| IK target / end effector | `IKChainComponent` |
+| Hand rest mount refs | the rest-attachment owner; also remember errors |
+| Auto-mount refs | the attachment components |
+
+Not `ComponentRef`s, but the same rule (store found or missing, keyed on
+`query_revision`):
+
+- Avatar → skinned GLTF for all `request_for_avc` callers (`mod.rs`,
+  `topology.rs`, `eyes.rs`, `eye_blink.rs`, `mouth.rs`, `detail_collision.rs`):
+  `avatar_control_system`'s per-avatar runtime state; sub-steps take the
+  stored id. `HumanoidBoneMapSystem` keeps only its per-GLTF reports.
+- Grid raycast targets: `GridEntry`.
+- Chain joint root: `BoundChain`, at bind time.
 
 ## Approach
 
-1. A shared helper, e.g.
-   `resolve_cached(world, &ref, owner, mode, &mut CachedRef { revision, id })`,
-   that returns the cached `Option<ComponentId>`, a miss included, while
-   `revision == world.query_revision()`. `Guid` skips the cache (already
-   O(1)). Each owner from the table above holds its own `CachedRef`s.
-2. Convert the sites above, starting with avatar control.
+1. Add `BoundRef` beside `ComponentRef` in `component/component_ref.rs`.
+2. Convert avatar control's GLTF lookup first (largest per-NPC cost), then
+   the fields above in table order.
 3. Evaluator: early exit for `find_component` (first DFS match per selector
    group, same result), root-only evaluation for
    `component_matches_selector`, visit children by slice instead of
@@ -104,7 +143,8 @@ Nothing central on `World` holds resolved ids.
 - Interceptor 0 vs 2 NPC CPU run (`tests/profile-interceptor-cpu.sh`, with
   `PERF=1`): `evaluator::collect` should drop out of the top of
   `tests/perf-flat.py`, and update ms per NPC should fall.
-- Existing ECS, contact, IK, attachment and avatar tests pass. Add a test
-  that a cached ref re-resolves after rename, reparent and remove, and that
-  an unresolved ref is not queried again until `query_revision` changes and
-  resolves once its target is added.
+- Existing ECS, contact, IK, attachment and avatar tests pass. Add
+  `BoundRef` tests: a found ref re-resolves after rename, reparent and remove, an
+  unresolved ref is not queried again until `query_revision` changes and
+  resolves once its target is added, `retry()` forces a query, and dump
+  output is unchanged.
