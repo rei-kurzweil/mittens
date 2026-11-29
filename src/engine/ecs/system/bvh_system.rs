@@ -211,7 +211,22 @@ impl BvhSystem {
         self.pending_refit_shape_indices.clear();
     }
 
-    /// Queue all renderables under the given transform subtree for BVH refit.
+    /// Queue renderables for BVH refit, such as those the transform tree
+    /// lists below a moved node.
+    pub(crate) fn queue_renderables(&mut self, renderables: impl IntoIterator<Item = ComponentId>) {
+        let mut queued = 0;
+        for renderable in renderables {
+            queued += 1;
+            self.pending_refit.insert(renderable);
+        }
+        crate::engine::update_cpu_profile::transform_count(
+            crate::engine::update_cpu_profile::TransformCount::BvhNodes,
+            queued,
+        );
+    }
+
+    /// Queue all renderables under the given transform subtree for BVH
+    /// refit, walking the world below it.
     pub fn queue_transform_subtree(&mut self, world: &World, transform_root: ComponentId) {
         let mut stack = vec![transform_root];
         let mut visited = 0;

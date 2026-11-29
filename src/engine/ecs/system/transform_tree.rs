@@ -14,6 +14,10 @@
 //! that order including when each special node is popped (evaluated as an
 //! operator), since an operator may read a sibling visited before its pop.
 //!
+//! `renderables` lists the renderables in node order, so the ones below a
+//! node are one slice (`TreeNode::renderables`); the BVH refit queue reads
+//! it instead of walking the world below a moved node.
+//!
 //! The tree is rebuilt when `World::query_revision` changes, at most once
 //! per frame; while it is stale after that rebuild, `range` returns `None`
 //! and the caller walks the world instead.
@@ -69,6 +73,8 @@ pub(crate) struct TreeNode {
     pub(crate) descendants: Range<u32>,
     /// The events after this node's own pop up to the end of its subtree.
     pub(crate) events: Range<u32>,
+    /// This node's descendant renderables, as indices into `renderables`.
+    pub(crate) renderables: Range<u32>,
 }
 
 impl TreeNode {
@@ -83,6 +89,8 @@ pub(crate) struct TransformTree {
     /// Walk order: a node index for each visit, `index | POP` for each pop
     /// of a special node.
     events: Vec<u32>,
+    /// Renderable nodes in node order.
+    renderables: Vec<ComponentId>,
     index: HashMap<ComponentId, u32>,
     built_at: Option<u64>,
     rebuilt_this_frame: bool,
@@ -110,24 +118,53 @@ impl TransformTree {
         world: &World,
         root: ComponentId,
     ) -> Option<(usize, Range<usize>, Range<usize>)> {
-        if self.built_at != Some(world.query_revision()) {
-            if self.rebuilt_this_frame {
-                transform_count(TransformCount::TreeFallbacks, 1);
-                return None;
-            }
-            self.rebuild(world);
-            self.rebuilt_this_frame = true;
-        }
-        let index = *self.index.get(&root)?;
-        if index == SHARED {
+        if !self.current(world) {
+            transform_count(TransformCount::TreeFallbacks, 1);
             return None;
         }
-        let node = &self.nodes[index as usize];
+        let index = self.node_index(root)?;
+        let node = &self.nodes[index];
         Some((
             index as usize,
             node.descendants.start as usize..node.descendants.end as usize,
             node.events.start as usize..node.events.end as usize,
         ))
+    }
+
+    /// The renderables at or below `root` (`root` itself first if it is
+    /// one), if the tree can serve `root` as in `range`.
+    pub(crate) fn renderables_at_or_below(
+        &mut self,
+        world: &World,
+        root: ComponentId,
+    ) -> Option<(Option<ComponentId>, &[ComponentId])> {
+        if !self.current(world) {
+            return None;
+        }
+        let node = &self.nodes[self.node_index(root)?];
+        let own = node.has(flag::RENDERABLE).then_some(node.id);
+        let below = node.renderables.start as usize..node.renderables.end as usize;
+        Some((own, &self.renderables[below]))
+    }
+
+    /// True when the tree matches `world`, rebuilding it if this frame's
+    /// rebuild is not spent.
+    fn current(&mut self, world: &World) -> bool {
+        if self.built_at == Some(world.query_revision()) {
+            return true;
+        }
+        if self.rebuilt_this_frame {
+            return false;
+        }
+        self.rebuild(world);
+        self.rebuilt_this_frame = true;
+        true
+    }
+
+    /// `root`'s index if the walk reaches it exactly once.
+    fn node_index(&self, root: ComponentId) -> Option<usize> {
+        let index = *self.index.get(&root)?;
+        (index != SHARED).then_some(index as usize)
     }
 
     fn rebuild(&mut self, world: &World) {
@@ -147,6 +184,7 @@ impl TransformTree {
         }
         self.nodes.clear();
         self.events.clear();
+        self.renderables.clear();
         self.index.clear();
         let mut stack = Vec::new();
         for root in world.world_roots() {
@@ -163,11 +201,11 @@ impl TransformTree {
             while let Some(step) = stack.pop() {
                 let (node, parent, own, may_trace) = match step {
                     Step::Close(index) => {
-                        let (nodes_end, events_end) =
-                            (self.nodes.len() as u32, self.events.len() as u32);
+                        let ends = self.ends();
                         let node = &mut self.nodes[index as usize];
-                        node.descendants.end = nodes_end;
-                        node.events.end = events_end;
+                        node.descendants.end = ends.0;
+                        node.events.end = ends.1;
+                        node.renderables.end = ends.2;
                         continue;
                     }
                     Step::Pop {
@@ -181,11 +219,11 @@ impl TransformTree {
                     if self.nodes[index as usize].has(flag::SPECIAL) {
                         self.events.push(index | POP);
                     }
-                    let (nodes_start, events_start) =
-                        (self.nodes.len() as u32, self.events.len() as u32);
+                    let starts = self.ends();
                     let node = &mut self.nodes[index as usize];
-                    node.descendants.start = nodes_start;
-                    node.events.start = events_start;
+                    node.descendants.start = starts.0;
+                    node.events.start = starts.1;
+                    node.renderables.start = starts.2;
                     stack.push(Step::Close(index));
                 }
                 let child_may_trace = may_trace || is_visual_root(world, node);
@@ -196,11 +234,11 @@ impl TransformTree {
                     // As in the walk: a leaf that is not an operator is done.
                     if world.children_of(child).is_empty() && !is_operator(world, child) {
                         if let Some(index) = own {
-                            let (nodes_len, events_len) =
-                                (self.nodes.len() as u32, self.events.len() as u32);
+                            let ends = self.ends();
                             let node = &mut self.nodes[index as usize];
-                            node.descendants = nodes_len..nodes_len;
-                            node.events = events_len..events_len;
+                            node.descendants = ends.0..ends.0;
+                            node.events = ends.1..ends.1;
+                            node.renderables = ends.2..ends.2;
                         }
                         continue;
                     }
@@ -216,6 +254,15 @@ impl TransformTree {
         }
         self.built_at = Some(world.query_revision());
         transform_count(TransformCount::TreeRebuilds, 1);
+    }
+
+    /// Current lengths of the node, event and renderable arrays.
+    fn ends(&self) -> (u32, u32, u32) {
+        (
+            self.nodes.len() as u32,
+            self.events.len() as u32,
+            self.renderables.len() as u32,
+        )
     }
 
     /// Append `node` if propagation acts on it; returns its index.
@@ -256,8 +303,7 @@ impl TransformTree {
         set(follower, flag::FOLLOWER);
         set(camera, flag::CAMERA);
         set(renderable, flag::RENDERABLE);
-        let index = self.nodes.len() as u32;
-        let event = self.events.len() as u32;
+        let (index, event, renderables) = self.ends();
         self.nodes.push(TreeNode {
             id: node,
             parent,
@@ -265,8 +311,12 @@ impl TransformTree {
             flags,
             descendants: index..index,
             events: event..event,
+            renderables: renderables..renderables,
         });
         self.events.push(index);
+        if renderable {
+            self.renderables.push(node);
+        }
         self.index
             .entry(node)
             .and_modify(|existing| *existing = SHARED)
@@ -301,4 +351,59 @@ fn is_visual_root(world: &World, node: ComponentId) -> bool {
                 .get_component_by_id_as::<LayoutVisualPlacementComponent>(child)
                 .is_some()
         })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::TransformTree;
+    use crate::engine::ecs::World;
+    use crate::engine::ecs::component::{
+        PointLightComponent, RenderableComponent, TransformComponent, TransformOperatorComponent,
+    };
+
+    #[test]
+    fn renderables_below_a_node_match_a_world_walk() {
+        let mut world = World::default();
+        let root = world.add_component(TransformComponent::new());
+        let arm = world.add_component(TransformComponent::new());
+        let interior = world.add_component(PointLightComponent::new());
+        let fork = world.add_component(TransformOperatorComponent::fork_trs());
+        let tip = world.add_component(TransformComponent::new());
+        let [on_root, leaf, under_interior, under_fork, on_tip, outside] =
+            [(); 6].map(|_| world.add_component(RenderableComponent::cube()));
+        for (parent, child) in [
+            (root, on_root),
+            (root, arm),
+            (arm, leaf),
+            (arm, interior),
+            (interior, under_interior),
+            (arm, fork),
+            (fork, under_fork),
+            (fork, tip),
+            (tip, on_tip),
+        ] {
+            world.add_child(parent, child).unwrap();
+        }
+        let _ = outside;
+        let walk = |from| {
+            let mut found = Vec::new();
+            let mut stack = vec![from];
+            while let Some(node) = stack.pop() {
+                if world.get_component_by_id_as::<RenderableComponent>(node).is_some() {
+                    found.push(node);
+                }
+                stack.extend_from_slice(world.children_of(node));
+            }
+            found.sort();
+            found
+        };
+        let mut tree = TransformTree::default();
+        for from in [root, arm, fork, tip, on_tip] {
+            let (own, below) = tree.renderables_at_or_below(&world, from).unwrap();
+            let mut listed: Vec<_> = own.into_iter().chain(below.iter().copied()).collect();
+            listed.sort();
+            assert_eq!(listed, walk(from), "renderables at or below {from:?}");
+        }
+        assert_eq!(walk(arm).len(), 4);
+    }
 }

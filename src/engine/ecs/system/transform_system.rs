@@ -140,6 +140,21 @@ impl TransformSystem {
         self.tree.begin_frame();
     }
 
+    /// The renderables at or below `root` (`root` itself first if it is
+    /// one), from the transform tree; `None` when the tree can't serve
+    /// `root`, and the caller walks the world.
+    pub(crate) fn renderables_at_or_below(
+        &mut self,
+        world: &World,
+        root: ComponentId,
+    ) -> Option<(Option<ComponentId>, &[ComponentId])> {
+        #[cfg(test)]
+        if self.world_walk_only {
+            return None;
+        }
+        self.tree.renderables_at_or_below(world, root)
+    }
+
     fn mat4_identity() -> TransformMatrix {
         [
             [1.0, 0.0, 0.0, 0.0],

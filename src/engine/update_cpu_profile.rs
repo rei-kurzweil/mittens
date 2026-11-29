@@ -171,7 +171,8 @@ pub(crate) enum TransformCount {
     Changes = 9,
     /// Nodes visited by `TransformSystem::propagate_subtree`.
     PropagateNodes = 10,
-    /// Nodes visited by `BvhSystem::queue_transform_subtree`.
+    /// Nodes visited by `BvhSystem::queue_transform_subtree`, or renderables
+    /// queued from the transform tree's list.
     BvhNodes = 11,
     /// Light and skinning ancestor-index rebuilds.
     IndexRebuilds = 12,

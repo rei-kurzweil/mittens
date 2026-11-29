@@ -114,8 +114,14 @@ impl SystemWorld {
             .transform_subtree_changed(&*world, component);
 
         // Transform propagation may move many renderables in the subtree.
-        // Queue a BVH refit for that subtree (applied after command flush).
-        self.bvh.queue_transform_subtree(world, component);
+        // Queue a BVH refit for them (applied after command flush), from the
+        // transform tree's list when it can serve `component`.
+        match self.transform.renderables_at_or_below(world, component) {
+            Some((own, below)) => self
+                .bvh
+                .queue_renderables(own.into_iter().chain(below.iter().copied())),
+            None => self.bvh.queue_transform_subtree(world, component),
+        }
         crate::engine::update_cpu_profile::transform_change_site(site, started, world, component);
     }
 }

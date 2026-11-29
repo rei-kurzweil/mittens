@@ -135,3 +135,14 @@ replace rebuilds if they show up in profiles.
   `mutation_executor.rs:330` 1.42 → 0.83 ms, `final_command_flush` 0.79 →
   0.43 ms, `velocity_contacts` 0.53 → 0.34 ms, `xr_input_and_contact` 0.53
   → 0.28 ms. The BVH refit walk is unchanged at ~15.9k nodes per frame.
+- 2026-11-29, part 3a (unbuilt at commit time): the BVH refit queue reads
+  the tree. The tree keeps its renderables in node order and each node the
+  slice below it, so `transform_changed` queues a moved node's renderables
+  from that slice instead of walking the world below it
+  (`BvhSystem::queue_transform_subtree`, ~15.9k nodes per frame); the walk
+  stays for a stale tree, a shared root, or a root the tree doesn't hold.
+  The "BVH nodes" counter now counts renderables queued on the tree path.
+  Lights and skinning already do one `AncestorIndex` lookup per change, not
+  a walk, so they stay for now; folding them into the tree (and dropping
+  both indexes) is part 3b. Test: the renderables listed below a root, an
+  interior transform, an operator and a leaf match a world walk.
