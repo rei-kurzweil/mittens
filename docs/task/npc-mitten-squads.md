@@ -275,3 +275,17 @@ order.
     while they are connected and is parked otherwise.
   - Health binds a stand-in bar until the peer joins.
   - A peer who leaves now disappears instead of holding their last pose.
+  - Measured (`tests/profile-sakura-simpler-matrix.sh`, MSAA 2x, bloom off,
+    GTX 1080, solo, means):
+
+    | | before (`287460d9`) | after (2 runs) |
+    |---|---|---|
+    | CPU work | 9.97 ms | 8.89 / 8.78 ms |
+    | update | 4.24 ms | 3.50 / 3.48 ms |
+    | record | 4.77 ms | 4.43 / 4.35 ms |
+    | draws | 932 | 888 |
+    | est. fps | 100.3 | 112.5 / 113.9 |
+    | GPU | 2.50 ms | 3.23 / 2.48 ms |
+
+    The first after-run's GPU 3.23 ms (p95 4.56) was noise: the second
+    matched before. Recording (~4.4 ms) is now Sakura's largest CPU cost.
