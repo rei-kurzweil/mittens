@@ -61,15 +61,39 @@ remove. The query adapter only matches on name, type, guid and children, all
 of which change only through the record, and typed component writes do not
 bump it. It is a correct, conservative key.
 
+## Rule
+
+Every query resolution caches its result, found **or not found**, until
+`query_revision` changes. A reference that doesn't resolve is checked again
+only after the world's topology or names change, never every frame.
+
+## Ownership
+
+The system that owns the component holding the reference owns the cache.
+Nothing central on `World` holds resolved ids.
+
+| Cache | Owner |
+|---|---|
+| Avatar → skinned GLTF (all `request_for_avc` callers: `mod.rs`, `topology.rs`, `eyes.rs`, `eye_blink.rs`, `mouth.rs`, `detail_collision.rs`) | `avatar_control_system`, in its per-avatar runtime state; sub-steps take the stored id. `HumanoidBoneMapSystem` keeps only its per-GLTF reports |
+| Mouth, capsule ids (already cached on found) | `avatar_control_system`; add the miss case |
+| `movement_target_source`, home-space exclude | static contact system |
+| `ZoneComponent.frame_source` | zone code, shared by contacts, zone observation, raycast, projectiles and the avatar capsule |
+| `VolumeNormalization.source`, `Amplitude` source | amplitude system |
+| Grid raycast targets | grid system (`GridEntry`) |
+| Transform-operator parent and inverse-local sources | transform operator system (`parent_targets`) |
+| Chain joint root | secondary motion (`BoundChain`, at bind time) |
+| Auto-mount refs | attachment system |
+| IK target / end effector (gated on `is_null()`) | IK system; add the miss case |
+| Hand rest mount (`pointer_system` → `rest_attachment`) | pointer system; add the miss and error cases |
+
 ## Approach
 
 1. A shared helper, e.g.
    `resolve_cached(world, &ref, owner, mode, &mut CachedRef { revision, id })`,
-   that returns the cached id (or cached miss) while
+   that returns the cached `Option<ComponentId>`, a miss included, while
    `revision == world.query_revision()`. `Guid` skips the cache (already
-   O(1)). Most resolvers take `&World`, so the cache lives in the owning
-   system (keyed by owner and slot) or on the component behind a `Cell`.
-2. Convert the sites above, in table order.
+   O(1)). Each owner from the table above holds its own `CachedRef`s.
+2. Convert the sites above, starting with avatar control.
 3. Evaluator: early exit for `find_component` (first DFS match per selector
    group, same result), root-only evaluation for
    `component_matches_selector`, visit children by slice instead of
@@ -81,4 +105,6 @@ bump it. It is a correct, conservative key.
   `PERF=1`): `evaluator::collect` should drop out of the top of
   `tests/perf-flat.py`, and update ms per NPC should fall.
 - Existing ECS, contact, IK, attachment and avatar tests pass. Add a test
-  that a cached ref re-resolves after rename, reparent and remove.
+  that a cached ref re-resolves after rename, reparent and remove, and that
+  an unresolved ref is not queried again until `query_revision` changes and
+  resolves once its target is added.
