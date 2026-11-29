@@ -488,25 +488,47 @@ impl TransformSystem {
         (root, Self::mat4_identity())
     }
 
-    /// Compute the world-space model matrix for a component by walking up the component tree
-    /// and multiplying all ancestor `TransformComponent` model matrices.
+    /// World matrix of `cid` if it is a `TransformComponent`, else `None`.
     ///
-    /// Returns `None` if there are no ancestor transforms.
-    pub fn world_model(world: &World, cid: ComponentId) -> Option<TransformMatrix> {
-        // If this node is a transform, its cached world matrix is the answer.
-        if let Some(t) = world.get_component_by_id_as::<TransformComponent>(cid) {
-            return Some(t.transform.matrix_world());
-        }
+    /// Code outside `TransformSystem` reads world matrices only through this,
+    /// `parent_world` and `world_model`, so a later body-space boundary
+    /// (docs/bugs/transform-change-fan-out.md) can compose them here.
+    pub fn transform_world(world: &World, cid: ComponentId) -> Option<TransformMatrix> {
+        world
+            .get_component_by_id_as::<TransformComponent>(cid)
+            .map(|t| t.transform.matrix_world())
+    }
 
-        // Otherwise, return the cached world matrix of the nearest ancestor TransformComponent.
+    /// World matrix of the nearest `TransformComponent` strictly above `cid`
+    /// (single-parent chain), or `None` if there is none.
+    pub fn parent_world(world: &World, cid: ComponentId) -> Option<TransformMatrix> {
         let mut cur = cid;
         while let Some(parent) = world.parent_of(cur) {
-            if let Some(t) = world.get_component_by_id_as::<TransformComponent>(parent) {
-                return Some(t.transform.matrix_world());
+            if let Some(matrix) = Self::transform_world(world, parent) {
+                return Some(matrix);
             }
             cur = parent;
         }
         None
+    }
+
+    /// Overwrite the cached world matrix of a transform, for writers that set
+    /// its local and world values together ahead of propagation. Returns
+    /// false if `cid` is not a transform.
+    pub fn set_cached_world(world: &mut World, cid: ComponentId, matrix: TransformMatrix) -> bool {
+        let Some(t) = world.get_component_by_id_as_mut::<TransformComponent>(cid) else {
+            return false;
+        };
+        t.transform.set_matrix_world(matrix);
+        true
+    }
+
+    /// World matrix of `cid` if it is a transform, otherwise of the nearest
+    /// ancestor transform.
+    ///
+    /// Returns `None` if there are no ancestor transforms.
+    pub fn world_model(world: &World, cid: ComponentId) -> Option<TransformMatrix> {
+        Self::transform_world(world, cid).or_else(|| Self::parent_world(world, cid))
     }
 
     /// Compute the world-space position (translation) for a component.
@@ -521,10 +543,7 @@ impl TransformSystem {
         world: &World,
         component: ComponentId,
     ) -> Result<TransformMatrix, TransformAccessError> {
-        world
-            .get_component_by_id_as::<TransformComponent>(component)
-            .map(|transform| transform.transform.matrix_world())
-            .ok_or(TransformAccessError::NotTransform(component))
+        Self::transform_world(world, component).ok_or(TransformAccessError::NotTransform(component))
     }
 
     /// Read the cached world-space translation of an actual transform component.
@@ -883,6 +902,27 @@ mod tests {
     use crate::engine::graphics::VisualWorld;
     use crate::engine::graphics::bounds::Aabb;
     use crate::engine::transform::{TransformTrs, TransformTrsError};
+
+    #[test]
+    fn world_matrix_accessors_read_transforms_and_skip_other_components() {
+        let mut world = World::default();
+        let root = world.add_component(TransformComponent::new());
+        let fork = world.add_component(TransformOperatorComponent::fork_trs());
+        let leaf = world.add_component(TransformComponent::new());
+        world.add_child(root, fork).unwrap();
+        world.add_child(fork, leaf).unwrap();
+        let moved = TransformTrs::new([1.0, 2.0, 3.0], [0.0, 0.0, 0.0, 1.0], [1.0; 3])
+            .to_matrix()
+            .unwrap();
+
+        assert!(TransformSystem::set_cached_world(&mut world, root, moved));
+        assert!(!TransformSystem::set_cached_world(&mut world, fork, moved));
+        assert_eq!(TransformSystem::transform_world(&world, root), Some(moved));
+        assert_eq!(TransformSystem::transform_world(&world, fork), None);
+        assert_eq!(TransformSystem::world_model(&world, fork), Some(moved));
+        assert_eq!(TransformSystem::parent_world(&world, leaf), Some(moved));
+        assert_eq!(TransformSystem::parent_world(&world, root), None);
+    }
 
     #[test]
     fn translation_sample_propagates_once_and_recomposes_direct_edits() {

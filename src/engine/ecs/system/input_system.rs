@@ -367,14 +367,7 @@ impl InputSystem {
         world: &World,
         start: ComponentId,
     ) -> Option<[f32; 4]> {
-        let mut current = Some(start);
-        while let Some(component) = current {
-            if let Some(transform) = world.get_component_by_id_as::<TransformComponent>(component) {
-                return Some(math::mat_to_quat(transform.transform.matrix_world()));
-            }
-            current = world.parent_of(component);
-        }
-        None
+        crate::engine::ecs::system::TransformSystem::world_model(world, start).map(math::mat_to_quat)
     }
 
     /// Process input and queue at most one transform update per InputComponent.

@@ -1,4 +1,5 @@
 //! Cold-path chain scope resolution, discovery, and rest-pose binding.
+use crate::engine::ecs::system::TransformSystem;
 use super::*;
 
 impl SecondaryMotionSystem {
@@ -222,10 +223,7 @@ pub(super) fn descendant(world: &World, mut node: ComponentId, ancestor: Compone
 }
 
 pub(super) fn pos(world: &World, id: ComponentId) -> Option<[f32; 3]> {
-    let matrix = world
-        .get_component_by_id_as::<TransformComponent>(id)?
-        .transform
-        .matrix_world();
+    let matrix = TransformSystem::transform_world(world, id)?;
     Some([matrix[3][0], matrix[3][1], matrix[3][2]])
 }
 
@@ -405,10 +403,8 @@ fn resolve_collider_config(
 }
 
 pub(super) fn world_max_scale(world: &World, id: ComponentId) -> f32 {
-    world
-        .get_component_by_id_as::<TransformComponent>(id)
-        .map(|transform| {
-            let matrix = transform.transform.matrix_world();
+    TransformSystem::transform_world(world, id)
+        .map(|matrix| {
             [
                 vec3_len([matrix[0][0], matrix[0][1], matrix[0][2]]),
                 vec3_len([matrix[1][0], matrix[1][1], matrix[1][2]]),
@@ -427,10 +423,9 @@ pub(super) fn build_chain(
     chain_id: ComponentId,
     joint_config_ids: &[ComponentId],
 ) -> Result<(BoundChain, Vec<String>), BindFailure> {
-    if let Some(anchor) = owner_anchor(world, gltf_id)
-        .and_then(|id| world.get_component_by_id_as::<TransformComponent>(id))
+    if let Some(matrix) =
+        owner_anchor(world, gltf_id).and_then(|id| TransformSystem::transform_world(world, id))
     {
-        let matrix = anchor.transform.matrix_world();
         let det = matrix[0][0] * (matrix[1][1] * matrix[2][2] - matrix[1][2] * matrix[2][1])
             - matrix[1][0] * (matrix[0][1] * matrix[2][2] - matrix[0][2] * matrix[2][1])
             + matrix[2][0] * (matrix[0][1] * matrix[1][2] - matrix[0][2] * matrix[1][1]);
@@ -642,9 +637,8 @@ pub(super) fn build_chain(
     // run before the first transform propagation, so matrix_world is not a valid
     // source of segment length at this point.
     let instance_scale = owner_anchor(world, gltf_id)
-        .and_then(|id| world.get_component_by_id_as::<TransformComponent>(id))
-        .map(|anchor| {
-            let matrix = anchor.transform.matrix_world();
+        .and_then(|id| TransformSystem::transform_world(world, id))
+        .map(|matrix| {
             [
                 vec3_len([matrix[0][0], matrix[0][1], matrix[0][2]]),
                 vec3_len([matrix[1][0], matrix[1][1], matrix[1][2]]),
@@ -680,9 +674,7 @@ pub(super) fn build_chain(
             ) * instance_scale
                 * virtual_ratio.unwrap_or(1.0)
         };
-        let parent_q = world
-            .get_component_by_id_as::<TransformComponent>(joints[index].parent_id)
-            .map(|transform| mat_to_quat(transform.transform.matrix_world()))
+        let parent_q = TransformSystem::transform_world(world, joints[index].parent_id).map(mat_to_quat)
             .unwrap_or([0.0, 0.0, 0.0, 1.0]);
         let tail = vec3_add(
             head,

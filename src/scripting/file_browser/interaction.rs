@@ -55,10 +55,9 @@ pub(super) fn install(rx: &mut RxWorld, root: ComponentId) {
         let Some(EventSignal::DragMove { delta_world, .. }) = signal.event.as_ref() else {
             return;
         };
-        let scale = world
-            .get_component_by_id_as::<TransformComponent>(root)
-            .map(|t| {
-                let y = t.transform.matrix_world()[1];
+        let scale = crate::engine::ecs::system::TransformSystem::transform_world(world, root)
+            .map(|m| {
+                let y = m[1];
                 (y[0] * y[0] + y[1] * y[1] + y[2] * y[2]).sqrt()
             })
             .unwrap_or(1.0)

@@ -1667,11 +1667,11 @@ impl RenderableSystem {
                         transform.transform.model[3][1],
                         transform.transform.model[3][2],
                     ],
-                    [
-                        transform.transform.matrix_world()[3][0],
-                        transform.transform.matrix_world()[3][1],
-                        transform.transform.matrix_world()[3][2],
-                    ],
+                    {
+                        let cached = crate::engine::ecs::system::TransformSystem::transform_world(world, traced_root)
+                            .unwrap_or(transform.transform.model);
+                        [cached[3][0], cached[3][1], cached[3][2]]
+                    },
                 )
             })
             .map_or((None, None), |(authored, cached)| {
@@ -1687,12 +1687,8 @@ impl RenderableSystem {
             let Some(node) = parent else {
                 break None;
             };
-            if let Some(transform) = world.get_component_by_id_as::<TransformComponent>(node) {
-                break Some([
-                    transform.transform.matrix_world()[3][0],
-                    transform.transform.matrix_world()[3][1],
-                    transform.transform.matrix_world()[3][2],
-                ]);
+            if let Some(matrix) = crate::engine::ecs::system::TransformSystem::transform_world(world, node) {
+                break Some([matrix[3][0], matrix[3][1], matrix[3][2]]);
             }
             parent = world.parent_of(node);
         };

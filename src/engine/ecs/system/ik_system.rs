@@ -1,3 +1,4 @@
+use crate::engine::ecs::system::TransformSystem;
 use crate::engine::ecs::component::ik_chain::TwoBoneIkDebugVisuals;
 use crate::engine::ecs::component::{
     AvatarControlComponent, BoneRestPoseComponent, ColorComponent, EmissiveComponent,
@@ -312,10 +313,10 @@ fn solve_aim(
     target_position_offset: [f32; 3],
     weight: f32,
 ) {
-    let Some(target_tc) = world.get_component_by_id_as::<TransformComponent>(target_id) else {
+    let Some(target_world) = TransformSystem::transform_world(world, target_id) else {
         return;
     };
-    let target_world_rot = mat_to_quat(target_tc.transform.matrix_world());
+    let target_world_rot = mat_to_quat(target_world);
     let desired_world_rot = quat_mul(target_world_rot, quat_rotation_y(offset_yaw));
     // Apply the offset in TARGET local frame, then add to target world position.
     // For an HMD target with offset = (0, -eye_height, 0), this drops the bone target
@@ -323,15 +324,14 @@ fn solve_aim(
     // with the HMD position.
     let target_local_offset_world = quat_rotate_vec3(target_world_rot, target_position_offset);
     let target_world_pos = [
-        target_tc.transform.matrix_world()[3][0] + target_local_offset_world[0],
-        target_tc.transform.matrix_world()[3][1] + target_local_offset_world[1],
-        target_tc.transform.matrix_world()[3][2] + target_local_offset_world[2],
+        target_world[3][0] + target_local_offset_world[0],
+        target_world[3][1] + target_local_offset_world[1],
+        target_world[3][2] + target_local_offset_world[2],
     ];
 
     let parent_world_mat = world
         .parent_of(root_tc)
-        .and_then(|p| world.get_component_by_id_as::<TransformComponent>(p))
-        .map(|t| t.transform.matrix_world())
+        .and_then(|p| TransformSystem::transform_world(world, p))
         .unwrap_or([
             [1.0, 0.0, 0.0, 0.0],
             [0.0, 1.0, 0.0, 0.0],
@@ -503,8 +503,8 @@ fn solve_two_bone(
 
     let root_parent_world_rot = world
         .parent_of(root_tc)
-        .and_then(|p| world.get_component_by_id_as::<TransformComponent>(p))
-        .map(|t| mat_to_quat(t.transform.matrix_world()))
+        .and_then(|p| TransformSystem::transform_world(world, p))
+            .map(mat_to_quat)
         .unwrap_or([0.0, 0.0, 0.0, 1.0]);
 
     // Triangle solve — clamp reach to avoid degenerate case beyond full extension.
@@ -946,14 +946,7 @@ fn nearest_ancestor_transform_world(
     world: &World,
     component_id: ComponentId,
 ) -> Option<[[f32; 4]; 4]> {
-    let mut cur = component_id;
-    while let Some(parent) = world.parent_of(cur) {
-        if let Some(t) = world.get_component_by_id_as::<TransformComponent>(parent) {
-            return Some(t.transform.matrix_world());
-        }
-        cur = parent;
-    }
-    None
+    TransformSystem::parent_world(world, component_id)
 }
 
 fn mat4_mul_vec4(m: [[f32; 4]; 4], v: [f32; 4]) -> [f32; 4] {
@@ -1029,8 +1022,8 @@ fn solve_fabrik(
     // Convert solved bone directions to local rotations and emit.
     let mut parent_world_rot = world
         .parent_of(chain[0])
-        .and_then(|p| world.get_component_by_id_as::<TransformComponent>(p))
-        .map(|t| mat_to_quat(t.transform.matrix_world()))
+        .and_then(|p| TransformSystem::transform_world(world, p))
+            .map(mat_to_quat)
         .unwrap_or([0.0, 0.0, 0.0, 1.0f32]);
 
     // Detect neck bone by name — it should be one bone before the head in the chain.
@@ -1132,19 +1125,13 @@ fn solve_fabrik(
 // ---------------------------------------------------------------------------
 
 fn tc_world_pos(world: &World, id: ComponentId) -> [f32; 3] {
-    world
-        .get_component_by_id_as::<TransformComponent>(id)
-        .map(|t| {
-            let m = t.transform.matrix_world();
-            [m[3][0], m[3][1], m[3][2]]
-        })
+    TransformSystem::transform_world(world, id)
+        .map(|m| [m[3][0], m[3][1], m[3][2]])
         .unwrap_or([0.0; 3])
 }
 
 fn tc_world_rot(world: &World, id: ComponentId) -> [f32; 4] {
-    world
-        .get_component_by_id_as::<TransformComponent>(id)
-        .map(|t| mat_to_quat(t.transform.matrix_world()))
+    TransformSystem::transform_world(world, id).map(mat_to_quat)
         .unwrap_or([0.0, 0.0, 0.0, 1.0])
 }
 

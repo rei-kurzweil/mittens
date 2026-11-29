@@ -305,10 +305,7 @@ impl MirrorSystem {
             let Some(transform_cid) = transform_cid else {
                 continue;
             };
-            let transform = world
-                .get_component_by_id_as::<TransformComponent>(transform_cid)
-                .unwrap();
-            let world_matrix = transform.transform.matrix_world();
+            let world_matrix = crate::engine::ecs::system::TransformSystem::transform_world(world, transform_cid).unwrap();
 
             // 2. Find parent renderable (the surface that should be reflective).
             let mut renderable_cid = world

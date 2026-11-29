@@ -121,16 +121,11 @@ impl ControllerXRComponent {
         world: &crate::engine::ecs::World,
         id: ComponentId,
     ) -> crate::engine::transform::TransformMatrix {
-        let mut parent = world.parent_of(id);
-        while let Some(id) = parent {
-            if let Some(t) = world.get_component_by_id_as::<super::TransformComponent>(id) {
-                return t.transform.matrix_world();
-            }
-            parent = world.parent_of(id);
-        }
-        crate::engine::transform::TransformTrs::IDENTITY
-            .to_matrix()
-            .unwrap()
+        crate::engine::ecs::system::TransformSystem::parent_world(world, id).unwrap_or_else(|| {
+            crate::engine::transform::TransformTrs::IDENTITY
+                .to_matrix()
+                .unwrap()
+        })
     }
 }
 

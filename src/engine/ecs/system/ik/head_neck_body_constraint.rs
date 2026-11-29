@@ -4,6 +4,7 @@
 //! mount. The neck bends from its rest pose, and body placement closes that
 //! segment against the authoritative XR head or the connected desktop target.
 
+use crate::engine::ecs::system::TransformSystem;
 use std::collections::{HashMap, HashSet};
 
 use crate::engine::ecs::component::{
@@ -61,10 +62,7 @@ fn uniform(matrix: TransformMatrix) -> Result<TransformTrs, &'static str> {
 
 fn matrix(world: &World, id: ComponentId) -> Option<TransformMatrix> {
     Some(
-        world
-            .get_component_by_id_as::<TransformComponent>(id)?
-            .transform
-            .matrix_world(),
+        TransformSystem::transform_world(world, id)?,
     )
 }
 
@@ -127,7 +125,7 @@ impl HeadNeckBodyConstraint {
             .get_component_by_id_as::<TransformComponent>(driven)
             .ok_or("missing pose driver transform")?;
         let driver_parent = mat4_mul(
-            driven_t.transform.matrix_world(),
+            TransformSystem::transform_world(world, driven).ok_or("missing pose driver transform")?,
             mat4_inverse(driven_t.transform.model).ok_or("singular pose driver")?,
         );
         let parent_rotation = uniform(driver_parent)?.rotation_quat_xyzw;
@@ -469,7 +467,7 @@ impl Candidate {
             .unwrap();
         root.transform.translation = self.root_local.translation;
         root.transform.recompute_model();
-        root.transform.set_matrix_world(self.root_world);
+        TransformSystem::set_cached_world(world, self.root, self.root_world);
         emit.push_intent_now(
             self.root,
             IntentValue::UpdateTransformWorld {

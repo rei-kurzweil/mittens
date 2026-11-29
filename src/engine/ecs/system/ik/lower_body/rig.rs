@@ -1,4 +1,5 @@
 //! Immutable rig calibration and ownership release, independent of posture policy.
+use crate::engine::ecs::system::TransformSystem;
 use crate::engine::ecs::component::{HumanoidSlot, TransformComponent};
 use crate::engine::ecs::system::HumanoidBoneMapReport;
 use crate::engine::ecs::system::ik::rest_pose::{
@@ -42,9 +43,7 @@ pub(super) fn uniform(matrix: TransformMatrix) -> Result<TransformTrs, &'static 
     Ok(trs)
 }
 pub(super) fn matrix(world: &World, id: ComponentId) -> Result<TransformMatrix, &'static str> {
-    world
-        .get_component_by_id_as::<TransformComponent>(id)
-        .map(|t| t.transform.matrix_world())
+    TransformSystem::transform_world(world, id)
         .ok_or("missing leg transform")
 }
 pub(super) fn point(matrix: TransformMatrix, p: [f32; 3]) -> [f32; 3] {

@@ -1,6 +1,7 @@
 //! Static spring targets for rigid rigs with captured rest poses and no animation.
 //! Cache directions at bind time, then follow only the live external frame. Reading
 //! last frame's simulated joint matrices would feed the bend back into its target.
+use crate::engine::ecs::system::TransformSystem;
 use super::*;
 
 #[derive(Debug, Clone)]
@@ -57,8 +58,8 @@ impl RestTargets {
 
     pub(super) fn rotation(&self, world: &World) -> [f32; 4] {
         self.frame
-            .and_then(|id| world.get_component_by_id_as::<TransformComponent>(id))
-            .map(|transform| mat_to_quat(transform.transform.matrix_world()))
+            .and_then(|id| TransformSystem::transform_world(world, id))
+            .map(mat_to_quat)
             .unwrap_or([0.0, 0.0, 0.0, 1.0])
     }
 }

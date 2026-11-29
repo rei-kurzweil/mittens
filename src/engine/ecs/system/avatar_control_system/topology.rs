@@ -1,4 +1,5 @@
 //! Rig topology helpers: owning inputs, ancestry, model root, camera anchor.
+use crate::engine::ecs::system::TransformSystem;
 use super::*;
 
 pub(super) fn refresh_map_camera_anchor(
@@ -168,10 +169,7 @@ pub(super) fn owning_input_xr(world: &World, mut id: ComponentId) -> Option<Comp
 }
 
 pub(super) fn uniform_world_scale(world: &World, transform: ComponentId) -> Option<f32> {
-    let matrix = world
-        .get_component_by_id_as::<TransformComponent>(transform)?
-        .transform
-        .matrix_world();
+    let matrix = TransformSystem::transform_world(world, transform)?;
     let trs = crate::engine::transform::TransformTrs::from_matrix(matrix).ok()?;
     let scale = trs.scale;
     (scale.iter().all(|value| value.is_finite() && *value > 1e-6)

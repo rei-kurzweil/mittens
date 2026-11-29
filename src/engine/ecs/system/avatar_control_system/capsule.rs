@@ -1,4 +1,5 @@
 //! Avatar collision capsule: routing, contact validity, init, readiness, diagnostics.
+use crate::engine::ecs::system::TransformSystem;
 use super::*;
 
 pub(super) fn refresh_capsule_routing(avc_id: ComponentId, world: &mut World) {
@@ -413,7 +414,10 @@ pub(crate) fn set_crawling_collider(world: &mut World, avc_id: ComponentId, craw
         let delta = y - t.transform.translation[1];
         t.transform.translation[1] = y;
         t.transform.recompute_model();
-        t.transform.matrix_world_mut()[3][1] += delta;
+        if let Some(mut cached) = TransformSystem::transform_world(world, capsule_transform) {
+            cached[3][1] += delta;
+            TransformSystem::set_cached_world(world, capsule_transform, cached);
+        }
     }
     if let Some(avc) = world.get_component_by_id_as_mut::<AvatarControlComponent>(avc_id) {
         avc.capsule_crawling = crawling;
@@ -521,14 +525,8 @@ pub(super) fn fallback_avatar_height(
         return Some(height.max(0.0));
     }
     let bone = avc.splice_camera_bone.or(avc.displaced_head)?;
-    let root_y = world
-        .get_component_by_id_as::<TransformComponent>(model_root_id)?
-        .transform
-        .matrix_world()[3][1];
-    let bone_y = world
-        .get_component_by_id_as::<TransformComponent>(bone)?
-        .transform
-        .matrix_world()[3][1];
+    let root_y = TransformSystem::transform_world(world, model_root_id)?[3][1];
+    let bone_y = TransformSystem::transform_world(world, bone)?[3][1];
     // World distance back to model-root units; the caller applies the scale.
     let scale = uniform_world_scale(world, model_root_id).unwrap_or(1.0);
     Some((bone_y - root_y).abs() / scale)

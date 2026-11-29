@@ -4,6 +4,7 @@ mod binding;
 mod rest_targets;
 #[path = "secondary_motion_stretch.rs"]
 mod stretch;
+use crate::engine::ecs::system::TransformSystem;
 use super::collidable_bvh::CollidableBvh;
 use crate::engine::ecs::component::CollisionShape;
 use crate::engine::ecs::component::{
@@ -1172,9 +1173,7 @@ fn simulate_step(world: &World, state: &mut BoundChain, contacts: &ChainContacts
             let parent_q = if index > 0 && joint.parent_id == state.joints[index - 1].id {
                 previous_joint_world_q.unwrap_or([0.0, 0.0, 0.0, 1.0])
             } else {
-                world
-                    .get_component_by_id_as::<TransformComponent>(joint.parent_id)
-                    .map(|transform| mat_to_quat(transform.transform.matrix_world()))
+                TransformSystem::transform_world(world, joint.parent_id).map(mat_to_quat)
                     .unwrap_or([0.0, 0.0, 0.0, 1.0])
             };
             if let Some(limit) = joint.swing_limit {
@@ -1389,9 +1388,7 @@ fn apply_rotations(world: &mut World, state: &BoundChain, rest_weight: f32) -> f
         let parent_q = if index > 0 && joint.parent_id == state.joints[index - 1].id {
             previous_joint_world_q.unwrap_or([0.0, 0.0, 0.0, 1.0])
         } else {
-            world
-                .get_component_by_id_as::<TransformComponent>(joint.parent_id)
-                .map(|transform| mat_to_quat(transform.transform.matrix_world()))
+            TransformSystem::transform_world(world, joint.parent_id).map(mat_to_quat)
                 .unwrap_or([0.0, 0.0, 0.0, 1.0])
         };
         let head = if index == 0 {

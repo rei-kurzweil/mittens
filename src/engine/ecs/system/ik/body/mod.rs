@@ -2,9 +2,10 @@
 //! each avatar and the torso pitch that mode needs. The upper body solver
 //! writes the torso bones from that pitch; the lower body solver reads the
 //! mode to choose standing or kneeling leg goals.
+use crate::engine::ecs::system::TransformSystem;
 use super::lower_body::{LowerBodyIkSystem, LowerBodyStatus};
 use super::upper_body::{SpineRig, UpperBodyIkSystem};
-use crate::engine::ecs::component::{AvatarControlComponent, BodyPosture, TransformComponent};
+use crate::engine::ecs::component::{AvatarControlComponent, BodyPosture};
 use crate::engine::ecs::system::AttachmentSystem;
 use crate::engine::ecs::system::input_xr_flying::is_flying;
 use crate::engine::ecs::{ComponentId, EventSignal, SignalEmitter, World};
@@ -396,9 +397,7 @@ fn publish_posture(
 }
 
 fn world_matrix(world: &World, id: ComponentId) -> Option<TransformMatrix> {
-    world
-        .get_component_by_id_as::<TransformComponent>(id)
-        .map(|t| t.transform.matrix_world())
+    TransformSystem::transform_world(world, id)
 }
 
 /// World-space rise of a root-frame vector.

@@ -748,8 +748,8 @@ fn effective_parent_world(world: &World, parent: Option<ComponentId>) -> [[f32; 
         return crate::utils::math::mat4_identity();
     };
     loop {
-        if let Some(transform) = world.get_component_by_id_as::<TransformComponent>(current) {
-            return transform.transform.matrix_world();
+        if let Some(matrix) = TransformSystem::transform_world(world, current) {
+            return matrix;
         }
         if let Some(transform_parent) = world
             .get_component_by_id_as::<TransformOperatorComponent>(current)
@@ -786,7 +786,7 @@ fn set_parent_and_world(
     transform.transform.rotation = trs.rotation_quat_xyzw;
     transform.transform.scale = trs.scale;
     transform.transform.recompute_model();
-    transform.transform.set_matrix_world(desired_world);
+    TransformSystem::set_cached_world(world, root, desired_world);
     emit.push_event(
         root,
         EventSignal::ParentChanged {

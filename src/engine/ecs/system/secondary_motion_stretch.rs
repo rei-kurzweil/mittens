@@ -1,4 +1,5 @@
 //! Opt-in translation springs for rigid accessories. Existing hair keeps fixed lengths.
+use crate::engine::ecs::system::TransformSystem;
 use super::*;
 use crate::utils::math::{mat4_inverse, mat4_mul, mat4_mul_vec4};
 
@@ -89,9 +90,7 @@ pub(super) fn apply(world: &mut World, state: &BoundChain, rest_weight: f32) {
         let parent = if index > 0 {
             parent_world
         } else {
-            world
-                .get_component_by_id_as::<TransformComponent>(joint.parent_id)
-                .map(|t| t.transform.matrix_world())
+            TransformSystem::transform_world(world, joint.parent_id)
         };
         let Some(parent) = parent else { return };
         if index > 0 {

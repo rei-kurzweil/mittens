@@ -1,4 +1,5 @@
 //! Hand drivers: grab attachment, targets, aim correction, hand basis, pose corrections.
+use crate::engine::ecs::system::TransformSystem;
 use super::*;
 
 pub(super) fn find_xr_pose_driver(world: &World, start: ComponentId) -> Option<ComponentId> {
@@ -281,9 +282,7 @@ pub(super) fn log_hand_alignment(
                 }
             };
             let rotation = |id| {
-                world
-                    .get_component_by_id_as::<TransformComponent>(id)
-                    .map(|t| mat_to_quat(t.transform.matrix_world()))
+                TransformSystem::transform_world(world, id).map(mat_to_quat)
             };
             let target = rotation(raw?)?;
             let observed_canonical = quat_mul(rotation(bone?)?, mount?);

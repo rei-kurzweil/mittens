@@ -125,14 +125,7 @@ impl ScrollingSystem {
         world: &World,
         transform_cid: ComponentId,
     ) -> Option<TransformMatrix> {
-        let mut cur = transform_cid;
-        while let Some(parent) = world.parent_of(cur) {
-            if let Some(t) = world.get_component_by_id_as::<TransformComponent>(parent) {
-                return Some(t.transform.matrix_world());
-            }
-            cur = parent;
-        }
-        None
+        crate::engine::ecs::system::TransformSystem::parent_world(world, transform_cid)
     }
 
     fn world_delta_to_track_local(

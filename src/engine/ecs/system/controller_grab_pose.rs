@@ -1,4 +1,5 @@
 //! Holding from the raw controller grip without reparenting the pointer or avatar bones.
+use crate::engine::ecs::system::TransformSystem;
 use super::super::pointer_system::nearest_ancestor_transform;
 #[cfg(test)]
 #[path = "controller_grab_pose_tests.rs"]
@@ -82,10 +83,7 @@ impl ControllerGripHold {
             quat_mul(pose.rotation_quat_xyzw, self.offset_rotation),
             [1.; 3],
         );
-        let parent_world = world
-            .get_component_by_id_as::<TransformComponent>(parent)?
-            .transform
-            .matrix_world();
+        let parent_world = TransformSystem::transform_world(world, parent)?;
         TransformTrs::from_matrix(mat4_mul(
             mat4_inverse(parent_world)?,
             desired.to_matrix().ok()?,

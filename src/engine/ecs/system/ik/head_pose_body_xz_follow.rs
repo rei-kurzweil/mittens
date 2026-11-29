@@ -39,6 +39,7 @@
 //! propagation — that intent calls `transform_changed` without resetting
 //! the cached world matrix.
 
+use crate::engine::ecs::system::TransformSystem;
 use crate::engine::ecs::component::{AvatarControlComponent, TransformComponent};
 use crate::engine::ecs::{ComponentId, IntentValue, SignalEmitter, World};
 use crate::utils::math::{mat_to_quat, quat_conjugate, quat_rotate_vec3};
@@ -76,18 +77,14 @@ pub(super) fn tick_one(
     // `displaced_head` lives under driven_t->head_target, so this is a
     // function of HMD pose only — no feedback from writing model_root below.
     let Some(head_world) = restored_head_world.or_else(|| {
-        world
-            .get_component_by_id_as::<TransformComponent>(head_bone_id)
-            .map(|t| t.transform.matrix_world())
+        TransformSystem::transform_world(world, head_bone_id)
     }) else {
         return;
     };
 
     // Preserve current world basis (yaw-follow owns rotation); only retarget
     // world translation. Y stays at HMD y + body_local_y for height.
-    let Some(current_world) = world
-        .get_component_by_id_as::<TransformComponent>(model_root_id)
-        .map(|t| t.transform.matrix_world())
+    let Some(current_world) = TransformSystem::transform_world(world, model_root_id)
     else {
         return;
     };
@@ -123,7 +120,7 @@ pub(super) fn tick_one(
     if let Some(tc) = world.get_component_by_id_as_mut::<TransformComponent>(model_root_id) {
         tc.transform.translation = new_local_t;
         tc.transform.recompute_model();
-        tc.transform.set_matrix_world(next_world);
+        TransformSystem::set_cached_world(world, model_root_id, next_world);
     }
 
     // Trigger child propagation: `UpdateTransformWorld` calls

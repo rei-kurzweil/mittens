@@ -141,10 +141,16 @@ so the cost is the propagation, not skinning.
    reads go through `matrix_world()`, writes through `set_matrix_world()`
    (`matrix_world_mut()` for in-place edits, mostly tests), and
    `Transform::from_model` replaces the struct literals. No behavior change.
-2. **Reads through the world.** Move ECS reads from a component's cached
-   value to `TransformSystem::world_model(world, id)`, which can compose
-   through a boundary; restrict `set_matrix_world` on components to
-   `TransformSystem`.
+2. **Reads through the world (done 2026-11-29).** Production code outside
+   `TransformSystem` reads a component's world matrix only through
+   `TransformSystem::transform_world` (the transform itself),
+   `parent_world` (nearest transform above) or `world_model` (itself or
+   above), and writers that set local and world together use
+   `set_cached_world`. What still touches `matrix_world()` directly is
+   render-side (eye cameras, visual instances, mirrors) or tests.
+   `Transform` is shared with the renderer, so the type can't restrict the
+   setter; `rg "set_matrix_world|matrix_world_mut" src` outside
+   `transform_system.rs` and tests should stay render-only.
 3. **Boundary at the avatar model root.** Nodes below store a matrix
    relative to it; `world_model` returns `boundary_world × body_matrix`, so
    pointers, raycasters and attachments always read a current value.

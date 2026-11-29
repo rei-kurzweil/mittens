@@ -421,9 +421,9 @@ impl TransformOperatorSystem {
         ) {
             return input;
         }
-        let Some(source) = state
+        let Some(source_world) = state
             .source
-            .and_then(|id| world.get_component_by_id_as::<TransformComponent>(id))
+            .and_then(|id| crate::engine::ecs::system::TransformSystem::transform_world(world, id))
         else {
             state.status = TranslationSampleStatus::MissingSource;
             return input;
@@ -431,7 +431,7 @@ impl TransformOperatorSystem {
         let mut output = input;
         for axis in 0..3 {
             if settings.axes.contains(axis) {
-                let value = source.transform.matrix_world()[3][axis];
+                let value = source_world[3][axis];
                 if !value.is_finite() {
                     state.status = TranslationSampleStatus::NonFinite;
                     return input;
@@ -596,18 +596,7 @@ impl TransformOperatorSystem {
     }
 
     fn world_model(world: &World, cid: ComponentId) -> Option<TransformMatrix> {
-        if let Some(t) = world.get_component_by_id_as::<TransformComponent>(cid) {
-            return Some(t.transform.matrix_world());
-        }
-
-        let mut cur = cid;
-        while let Some(parent) = world.parent_of(cur) {
-            if let Some(t) = world.get_component_by_id_as::<TransformComponent>(parent) {
-                return Some(t.transform.matrix_world());
-            }
-            cur = parent;
-        }
-        None
+        crate::engine::ecs::system::TransformSystem::world_model(world, cid)
     }
 
     pub fn controller_rotation_smoothing_plan(
@@ -719,9 +708,9 @@ impl TransformOperatorSystem {
         let mut found = 0usize;
         let mut cur = owner;
         while let Some(parent) = world.parent_of(cur) {
-            if let Some(t) = world.get_component_by_id_as::<TransformComponent>(parent) {
+            if let Some(matrix) = crate::engine::ecs::system::TransformSystem::transform_world(world, parent) {
                 if found == skip {
-                    return Some(t.transform.matrix_world());
+                    return Some(matrix);
                 }
                 found += 1;
             }

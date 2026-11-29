@@ -1,3 +1,4 @@
+use crate::engine::ecs::system::TransformSystem;
 use crate::engine::ecs::component::{
     ReturnToRestWhenStillComponent, SpringBoneComponent, TransformComponent,
 };
@@ -236,13 +237,9 @@ fn sampled_pose(
     anchor: ComponentId,
     basis: Option<ComponentId>,
 ) -> Option<([f32; 3], [f32; 4])> {
-    let anchor_world = world
-        .get_component_by_id_as::<TransformComponent>(anchor)?
-        .transform
-        .matrix_world();
+    let anchor_world = TransformSystem::transform_world(world, anchor)?;
     let basis_world = basis
-        .and_then(|id| world.get_component_by_id_as::<TransformComponent>(id))
-        .map(|t| t.transform.matrix_world());
+        .and_then(|id| TransformSystem::transform_world(world, id));
     let relative = if let Some(matrix) = basis_world {
         mat4_mul(mat4_inverse(matrix)?, anchor_world)
     } else {

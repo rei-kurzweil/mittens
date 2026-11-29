@@ -1,4 +1,5 @@
 //! Eye gaze: direct trackers, head-motion freeze policy, limits, rest restore.
+use crate::engine::ecs::system::TransformSystem;
 use super::*;
 
 /// Apply the newest direct-child eye-tracker sample to each independently
@@ -62,9 +63,7 @@ pub(super) fn apply_head_motion_gaze_policy(
         .flatten()
         .find_map(|eye| {
             world.parent_of(eye).and_then(|parent| {
-                world
-                    .get_component_by_id_as::<TransformComponent>(parent)
-                    .map(|transform| mat_to_quat(transform.transform.matrix_world()))
+                TransformSystem::transform_world(world, parent).map(mat_to_quat)
             })
         });
     let Some(basis) = basis else {
@@ -310,11 +309,11 @@ pub(super) fn gaze_in_eye_parent_basis(
     let Some(parent) = world.parent_of(bone) else {
         return gaze.direction;
     };
-    let Some(parent_transform) = world.get_component_by_id_as::<TransformComponent>(parent) else {
+    let Some(parent_world) = TransformSystem::transform_world(world, parent) else {
         return gaze.direction;
     };
     quat_rotate_vec3(
-        quat_conjugate(mat_to_quat(parent_transform.transform.matrix_world())),
+        quat_conjugate(mat_to_quat(parent_world)),
         gaze.direction,
     )
 }

@@ -74,9 +74,8 @@ impl TransformGizmoSystem {
             let Some(anchor) = g.visual_root else {
                 continue;
             };
-            let p = world
-                .get_component_by_id_as::<TransformComponent>(anchor)
-                .map(|t| t.transform.matrix_world()[3])
+            let p = crate::engine::ecs::system::TransformSystem::transform_world(world, anchor)
+                .map(|m| m[3])
                 .unwrap_or([0.0, 0.0, 0.0, 1.0]);
             let views: Vec<[[f32; 4]; 4]> = if let Some(c) = stereo_eyes {
                 c.eyes.iter().map(|e| e.view).collect()
@@ -358,16 +357,7 @@ impl TransformGizmoSystem {
         world: &World,
         transform_cid: ComponentId,
     ) -> Option<crate::engine::graphics::primitives::TransformMatrix> {
-        let mut cur = transform_cid;
-        while let Some(parent) = world.parent_of(cur) {
-            if let Some(t) = world
-                .get_component_by_id_as::<crate::engine::ecs::component::TransformComponent>(parent)
-            {
-                return Some(t.transform.matrix_world());
-            }
-            cur = parent;
-        }
-        None
+        crate::engine::ecs::system::TransformSystem::parent_world(world, transform_cid)
     }
 
     fn world_delta_to_target_local(
