@@ -193,6 +193,25 @@ independent avatar subtrees in parallel.
   site records its propagate nodes, BVH nodes and time, so the next profile
   shows which writers cause the 18.5k propagate visits.
 
+- Where the propagation goes (2 NPCs, per frame; `target/interceptor-cpu`
+  run after `f483368e`). `transform_changed` takes about 3.5 ms (1.1 ms at 0
+  NPCs). Most of the 18.6k propagate visits come from moving **whole
+  avatars**, several times per frame:
+  - player `local_root` 4.4 calls × 1507 nodes, `local_head_target` 1 ×
+    1457 (the avatar follows the head target, so moving it re-propagates the
+    whole avatar), `transform in local_avatar` 1 × 529;
+  - per NPC: head target 1 × 1310, root (`PatchTransformTrs`,
+    `mutation_executor.rs:372`) ~0.85 × 1310, avatar transform 1 × 801.
+    The root patch re-walks 2089 of its 2090 nodes, already walked by the
+    head-target move earlier that frame.
+  - Together about 13k of the 18.6k nodes. Arm IK adds the nested-chain
+    case: `J_Bip_R_UpperArm` 276, `LowerArm` 261, `Hand` 258 nodes (the held
+    weapon is under the hand), written one after another, so about 500 of
+    each arm's ~790 visits are repeats.
+  - `UpdateTransform` intents (`mutation_executor.rs:330`): 3942 of 10646
+    nodes re-walked after a descendant's call. Spring chains (line 538) are
+    cheap: 70 calls × 11 nodes.
+
 ## Measure first
 
 Add to `update_cpu_profile` (and the interceptor CPU report):
