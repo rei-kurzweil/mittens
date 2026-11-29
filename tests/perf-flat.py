@@ -3,8 +3,7 @@
 Usage: perf-flat.py PERF_DATA [TOP] [MIN_PERCENT]   (defaults: 60, 0.3)
        perf-flat.py PERF_DATA --callers PATTERN [MIN_PERCENT]   (default: 1)
 
---callers reads every sample (perf script, slow on long runs) that has a
-frame containing PATTERN (a substring of the demangled name, e.g.
+--callers reads perf report's folded call chains with a frame containing PATTERN (a substring of the demangled name, e.g.
 evaluator::collect) and sums them by the nearest System::method above that
 frame, then by call chain.
 
@@ -91,34 +90,29 @@ SYSTEM = re.compile(r"\b(\w+(?:System|Pass|Backend|State))>?::(\w+)")
 
 
 def samples(data):
-    """Yield (period, [symbol, ...]) per sample, leaf first, from perf script."""
-    proc = subprocess.Popen(
-        ["perf", "script", "-i", data, "-F", "comm,period,ip,sym"],
-        stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, errors="replace")
-    period, frames = 0, []
-    for line in proc.stdout:
-        if not line.strip():
-            if frames:
-                yield period, frames
-            period, frames = 0, []
-        elif not line[0].isspace():
-            # Sample header: "comm  period" (comm itself may contain spaces).
-            numbers = re.findall(r"\s(\d+)\s*$", line)
-            period = int(numbers[0]) if numbers else 1
-        else:
-            parts = line.strip().split(None, 1)
-            frames.append(parts[1] if len(parts) > 1 else "[unknown]")
-    if frames:
-        yield period, frames
-    proc.wait()
+    """Yield (percent, [symbol, ...]) per call chain, leaf first.
+
+    perf script drops the frames of the main threads' samples on some perf
+    builds, so this reads perf report's folded call graph instead.
+    """
+    report = subprocess.run(
+        ["perf", "report", "-i", data, "--no-children", "--sort", "symbol", "--stdio",
+         "-g", "folded,0,caller,function,percent", "--percent-limit", "0.05"],
+        capture_output=True, text=True, check=True).stdout
+    for line in report.splitlines():
+        m = re.match(r"^\s*([\d.]+)%\s+(.*)$", line)
+        if not m or re.match(r"\[[.k]\]", m.group(2)):
+            continue  # Not a stack line, or a top-level "[.] symbol" entry.
+        yield float(m.group(1)), list(reversed(m.group(2).split(";")))
 
 
 def callers(data, pattern, min_percent=1.0, depth=8):
     """Who calls the symbols containing PATTERN: by nearest System::method, then by chain."""
-    total, matched = 0, 0
+    total, matched = 100.0, 0
     by_system, by_chain = {}, {}
+    stacks = 0
     for period, frames in samples(data):
-        total += period
+        stacks += 1
         hit = next((i for i, f in enumerate(frames) if pattern in f), None)
         if hit is None:
             continue
@@ -133,8 +127,8 @@ def callers(data, pattern, min_percent=1.0, depth=8):
         by_system[system] = by_system.get(system, 0) + period
         key = " <- ".join(chain[:depth])
         by_chain[key] = by_chain.get(key, 0) + period
-    if not total:
-        sys.exit("no samples")
+    if not stacks:
+        sys.exit("perf report printed no call chains (was it recorded with --call-graph?)")
     print(f"{100 * matched / total:.2f}% of samples include '{pattern}'\n")
     print("Nearest System::method above it:")
     for name, value in sorted(by_system.items(), key=lambda kv: -kv[1]):
