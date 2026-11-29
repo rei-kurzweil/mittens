@@ -178,6 +178,10 @@ aliases, constructors, initializers, properties, methods, or signatures.
 
 ## 5. Make `world_evaluator.rs` unreachable from production
 
+2026-11-29: superseded for this file by
+[legacy-world-evaluator-removal](legacy-world-evaluator-removal.md), which
+removes it without waiting for editor parity (the editor is being remade).
+
 - [ ] Keep the file frozen while cutover work proceeds; add no new language
       behavior to it.
 - [ ] Turn every failure found by the 194/237 cutover probe into a categorized

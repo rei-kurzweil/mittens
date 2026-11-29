@@ -30,6 +30,9 @@ module that uses type tags cannot be scanned or previewed.
 
 So the material change is blocked by the evaluator, not by material semantics.
 
+2026-11-29: the legacy evaluator is being removed with editor breakage
+accepted; see [legacy-world-evaluator-removal](legacy-world-evaluator-removal.md).
+
 ## Where the legacy evaluator is still reached in production
 
 All of these go through `MeowMeowRunner` module helpers in
