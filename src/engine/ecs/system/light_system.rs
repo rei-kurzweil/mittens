@@ -224,7 +224,7 @@ mod tests {
         let transform = world
             .get_component_by_id_as_mut::<TransformComponent>(id)
             .unwrap();
-        transform.transform.matrix_world()[3][..3].copy_from_slice(&translation);
+        transform.transform.matrix_world_mut()[3][..3].copy_from_slice(&translation);
     }
 
     #[test]
