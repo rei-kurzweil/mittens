@@ -157,6 +157,43 @@ About 6.6 ms of CPU per NPC. The +13.1 ms:
 One frame reached 69.6 ms (record 43.6 ms, `material_sync` 37 ms): a
 one-off upload, not a steady cost.
 
+### After the query fixes (2026-11-29, same machine and settings)
+
+[Report](data/interceptor-cpu-2026-11-29-gtx1080-query-fixes.md). Commit
+`9565f683`: `find_component` stops at the first match,
+`component_matches_selector` checks only the component, children are
+visited without allocating, and the avatar's model GLTF lookup is cached
+([ticket](../task/component-ref-per-frame-resolution.md)). 6 of 6 rockets,
+both NPCs present.
+
+| ms per frame | 0 NPCs before → after | 2 NPCs before → after |
+|---|---|---|
+| CPU work | 10.4 → 9.2 | 23.5 → 17.8 |
+| update | | 11.1 (after) |
+| secondary motion | 1.27 → 0.22 | 5.37 → 0.69 |
+| Estimated fps, 1000 / max | ~96 → ~109 | ~43 → ~56 |
+
+CPU per NPC fell from about 6.6 ms to 4.3 ms. `evaluator::collect`,
+`matches_compound` and `matches_attribute` (about 14% of self time before)
+are gone from the perf top 60. Secondary motion was the biggest winner:
+its per-chain joint-root and selector checks went through the same walks.
+
+Still per frame with 2 NPCs:
+
+- 5,806 world queries (1,926 at 0 NPCs). Each is now cheap, but they remain
+  the target of the `BoundRef` work.
+- `query_revision` changes 9.8 times per frame on average but in only 11% of
+  frames (4% at 0 NPCs): changes come in bursts (spawns), so caching on the
+  global revision holds for most frames.
+- Remaining NPC cost: systems +3.7 (avatar IK +1.3), scripts +2.3 (the
+  `FrameTick` interpreter, ~300 µs per call), first command flush +1.2,
+  render record +1.3.
+- Perf top: transform change fan-out about 11.5% (`propagate_subtree` 5.9,
+  `LightSystem::transform_changed` 2.4,
+  `SkinnedMeshSystem::transform_subtree_changed` 2.3,
+  `BvhSystem::queue_transform_subtree` 0.9), vulkano command-buffer tracking
+  about 7%, SipHash about 4.7%, unnamed libc 8.2%.
+
 ## Vantages
 
 `tests/profile-interceptor-vantages.sh` holds the XR camera at 6 views for
