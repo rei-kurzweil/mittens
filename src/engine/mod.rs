@@ -34,3 +34,6 @@ pub mod runtime_assets;
 
 #[cfg(test)]
 pub(crate) mod update_cpu_profile;
+#[cfg(not(test))]
+#[path = "update_cpu_profile_off.rs"]
+pub(crate) mod update_cpu_profile;
