@@ -80,9 +80,14 @@ Every interceptor profile and the headless bench call
 `range_gear.set_benchmark_mode(true)`: NPCs still aim and fire at the player,
 but hits and rocket splash do no damage, so the player is never downed (a
 downed player lies still for 30 s and cannot fire), and the Add, Remove and
-Secondary pedestals ignore clicks. Before this, the swept right laser
-clicked "Remove Mitten" while firing, which removed the second NPC; the
-earlier "2 NPC" results cover one NPC for most of each run.
+Secondary pedestals ignore clicks, so the swept right laser cannot change
+the scene while firing.
+
+Until 2026-11-28 every "2 NPC" run had one NPC: a parser bug left `for`
+variables unbound, so `text.set_text(...)` in the pedestal label refresh
+failed at the end of the first spawn and aborted `spawn_npcs(2)`
+([analyzer ticket](../task/mms-static-analyzer.md)). The profiler logs
+`INTERCEPTOR_NPCS` after the spawn, at sampling start and at the end.
 `SHIP_PROFILE_MSAA`, `SHIP_PROFILE_BLOOM` and `SHIP_PROFILE_INTERCEPTOR_NPCS`
 (any count up to 12) select a single run. The table lands in
 `/tmp/interceptor-matrix/results.md` and `results.csv`; a "Launcher held"

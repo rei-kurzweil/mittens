@@ -322,7 +322,12 @@ impl MeowMeowParser {
                 let binding = self.expect_ident()?;
                 self.consume(&TokenKind::In)?;
                 let iterable = self.parse_expression()?;
+                // The binding shadows a component of the same name in the body
+                // only, as function parameters do.
+                let outer_bindings = self.bound_names.clone();
+                self.bound_names.insert(binding.0.clone());
                 let body = self.parse_block_statement()?;
+                self.bound_names = outer_bindings;
                 Ok(Statement::ForIn {
                     binding,
                     iterable,
@@ -921,5 +926,20 @@ mod member_tests {
         .tokenize()
         .unwrap();
         super::MeowMeowParser::new(tokens).parse_program().unwrap();
+    }
+
+    #[test]
+    fn for_binding_shadows_a_component_name_in_its_body_only() {
+        let parse = |source: &str| {
+            let tokens = crate::MeowMeowTokenizer::new(source).tokenize().unwrap();
+            let program = super::MeowMeowParser::with_component_names(tokens, ["Text"])
+                .parse_program()
+                .unwrap();
+            format!("{program:?}")
+        };
+        let looped = parse(r#"for text in items { text.set_text("x") }"#);
+        assert!(!looped.contains("ComponentExpression"), "{looped}");
+        let after = parse(r#"for text in items { } text.set_text("x")"#);
+        assert!(after.contains("ComponentExpression"), "{after}");
     }
 }
