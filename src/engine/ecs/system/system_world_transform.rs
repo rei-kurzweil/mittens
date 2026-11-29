@@ -98,7 +98,7 @@ impl SystemWorld {
             crate::engine::update_cpu_profile::TransformCount::Changes,
             1,
         );
-        crate::engine::update_cpu_profile::transform_change_site(site);
+        let started = crate::engine::update_cpu_profile::transform_change_begin();
         self.transform.transform_changed(
             world,
             visuals,
@@ -116,6 +116,7 @@ impl SystemWorld {
         // Transform propagation may move many renderables in the subtree.
         // Queue a BVH refit for that subtree (applied after command flush).
         self.bvh.queue_transform_subtree(world, component);
+        crate::engine::update_cpu_profile::transform_change_site(site, started);
     }
 }
 

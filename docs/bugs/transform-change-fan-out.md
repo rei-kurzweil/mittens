@@ -2,8 +2,8 @@
 
 Date: 2026-11-29
 
-Status: open. Step 1 implemented 2026-11-29 (unbuilt at commit time); step
-2 not started.
+Status: open. Step 1 done and measured; step 2 reduced to batching, which
+measured no gain (see Progress).
 
 ## Symptom
 
@@ -179,6 +179,19 @@ independent avatar subtrees in parallel.
   - The profile counts skipped batch entries and fallback walks, and every
     `transform_changed` call by call site (`#[track_caller]`), so the next
     report shows where the remaining calls come from.
+- Step 2 (reduced) measured: CPU work 16.7 → 16.4 ms (2 NPCs), 8.5 → 8.5
+  ms (0 NPCs), so within noise. The batches skipped **nothing**: the
+  secondary-motion batch (`system_world_update.rs:538`, 70 calls per frame,
+  24 at 0 NPCs) holds one root per spring chain, and chains don't nest, so
+  no root is below another. The other batched loops barely run in this
+  scene. The overlap that step 2 assumed isn't there between these writers.
+  The rebuild fix worked: index rebuilds 1.0 → 0.4 per frame, 5.7 small
+  fallback walks per frame instead, and `final_command_flush` max 12.3 →
+  3.3 ms. Second-largest caller: `apply_transform_immediate` (43.7 calls per
+  frame), which is every `UpdateTransform` intent and transition sample;
+  `update_transform` and it now pass `#[track_caller]` through, and each call
+  site records its propagate nodes, BVH nodes and time, so the next profile
+  shows which writers cause the 18.5k propagate visits.
 
 ## Measure first
 

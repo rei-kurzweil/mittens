@@ -79,12 +79,15 @@ class Run:
         return {label: (count / self.n, ms / self.n) for label, (count, ms) in totals.items()}
 
     def transform_sites(self):
-        """call site -> SystemWorld::transform_changed calls per frame."""
-        totals = collections.Counter()
+        """call site -> per-frame (calls, propagate nodes, BVH nodes, ms) of SystemWorld::transform_changed."""
+        keys = ("count", "propagate_nodes", "bvh_nodes", "ms")
+        totals = collections.defaultdict(lambda: [0.0] * len(keys))
         for row in self.rows:
             for sample in row["update_profile"].get("transform_change_sites", []):
-                totals[sample["site"]] += sample["count"]
-        return {site: count / self.n for site, count in totals.items()}
+                total = totals[sample["site"]]
+                for i, key in enumerate(keys):
+                    total[i] += sample.get(key, 0)
+        return {site: tuple(v / self.n for v in total) for site, total in totals.items()}
 
     def record_stages(self):
         names = sorted({name for row in self.rows for name in row.get("cpu_record_stages_ms", {})})
@@ -213,12 +216,19 @@ def main(base_path, npc_path, out_path):
 
     sites_b, sites_n = base.transform_sites(), npc.transform_sites()
     if sites_b or sites_n:
-        sites = sorted(set(sites_b) | set(sites_n), key=lambda k: -sites_n.get(k, 0))
-        lines += ["### transform_changed calls by call site (per frame)", "",
-                  "| Call site | Base | NPC | Δ |", "|---|---|---|---|"]
+        zero = (0, 0, 0, 0)
+        sites = sorted(set(sites_b) | set(sites_n), key=lambda k: -sites_n.get(k, zero)[3])
+        lines += ["### transform_changed by call site (per frame)", "",
+                  "Nodes are those visited by propagate_subtree and the BVH refit queue; "
+                  "ms is the whole call (propagation, lights, skinning, BVH).", "",
+                  "| Call site | Base calls | NPC calls | NPC propagate nodes | NPC nodes/call | "
+                  "NPC BVH nodes | Base ms | NPC ms |",
+                  "|---|---|---|---|---|---|---|---|"]
         for site in sites[:20]:
-            b, n = sites_b.get(site, 0), sites_n.get(site, 0)
-            lines.append(f"| `{site}` | {b:.1f} | {n:.1f} | **{n - b:+.1f}** |")
+            b, n = sites_b.get(site, zero), sites_n.get(site, zero)
+            per_call = n[1] / n[0] if n[0] else 0
+            lines.append(f"| `{site}` | {b[0]:.1f} | {n[0]:.1f} | {n[1]:.0f} | {per_call:.0f} | "
+                         f"{n[2]:.0f} | {fmt(b[3])} | {fmt(n[3])} |")
         lines.append("")
 
     cbs_b, cbs_n = base.callbacks(), npc.callbacks()

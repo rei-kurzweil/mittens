@@ -2759,6 +2759,7 @@ impl SystemWorld {
     }
 
 
+    #[track_caller]
     fn apply_transform_immediate(
         &mut self,
         world: &mut World,
@@ -2807,6 +2808,7 @@ impl SystemWorld {
     }
 
     /// Update a transform component's transform value and notify systems.
+    #[track_caller]
     pub fn update_transform(
         &mut self,
         world: &mut World,
