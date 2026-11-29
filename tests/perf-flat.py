@@ -3,8 +3,10 @@
 Usage: perf-flat.py PERF_DATA [TOP] [MIN_PERCENT]   (defaults: 60, 0.3)
        perf-flat.py PERF_DATA --callers PATTERN [MIN_PERCENT]   (default: 1)
 
---callers prints the call chains into every symbol containing PATTERN
-(a plain substring of the demangled name, e.g. evaluator::collect).
+--callers reads every sample (perf script, slow on long runs) that has a
+frame containing PATTERN (a substring of the demangled name, e.g.
+evaluator::collect) and sums them by the nearest System::method above that
+frame, then by call chain.
 
 Generic arguments collapse to <…> and module paths to their last two
 segments. Iterator adapters and other generic helpers keep a "via" hint:
@@ -85,28 +87,63 @@ def merge_unnamed(rows):
     return sorted(named, key=lambda row: -float(row[0].rstrip("%")))
 
 
-TREE = re.compile(r"^([\s|\-+`]*(?:[\d.]+%\s*)?[\s|\-+`]*)(.*)$")
+SYSTEM = re.compile(r"\b(\w+(?:System|Pass|Backend|State))>?::(\w+)")
 
 
-def callers(data, pattern, min_percent=1.0):
-    """Caller chains into the matching symbols, names shortened like the flat list."""
-    report = subprocess.run(
-        ["perf", "report", "-i", data, "--no-children", "--sort", "symbol", "--stdio",
-         "-g", f"caller,{min_percent},callee,function,percent", "--percent-limit", "0.1"],
-        capture_output=True, text=True, check=True).stdout
-    printing = False
-    for line in report.splitlines():
-        if not line.strip() or line.startswith("#"):
+def samples(data):
+    """Yield (period, [symbol, ...]) per sample, leaf first, from perf script."""
+    proc = subprocess.Popen(
+        ["perf", "script", "-i", data, "-F", "comm,period,ip,sym"],
+        stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, errors="replace")
+    period, frames = 0, []
+    for line in proc.stdout:
+        if not line.strip():
+            if frames:
+                yield period, frames
+            period, frames = 0, []
+        elif not line[0].isspace():
+            # Sample header: "comm  period" (comm itself may contain spaces).
+            numbers = re.findall(r"\s(\d+)\s*$", line)
+            period = int(numbers[0]) if numbers else 1
+        else:
+            parts = line.strip().split(None, 1)
+            frames.append(parts[1] if len(parts) > 1 else "[unknown]")
+    if frames:
+        yield period, frames
+    proc.wait()
+
+
+def callers(data, pattern, min_percent=1.0, depth=8):
+    """Who calls the symbols containing PATTERN: by nearest System::method, then by chain."""
+    total, matched = 0, 0
+    by_system, by_chain = {}, {}
+    for period, frames in samples(data):
+        total += period
+        hit = next((i for i, f in enumerate(frames) if pattern in f), None)
+        if hit is None:
             continue
-        if not line.startswith(" ") or re.match(r"^\s+[\d.]+%\s", line):
-            # A top-level entry: "  8.26%  [.] symbol".
-            printing = pattern in line
-            if printing:
-                print()
-        if printing:
-            head, name = TREE.match(line).groups()
-            name = re.sub(r"^\[[.k]\]\s*", "", name)
-            print(f"{head.rstrip()} {shorten(name)}"[:220] if name else head.rstrip())
+        matched += period
+        chain = []
+        for frame in frames[hit:]:
+            name = shorten(re.sub(r"\+0x[0-9a-f]+$", "", frame))
+            if not chain or chain[-1] != name:  # fold recursion
+                chain.append(name)
+        system = next((f"{m.group(1)}::{m.group(2)}" for name in chain[1:]
+                       for m in [SYSTEM.search(name)] if m), "(no System frame)")
+        by_system[system] = by_system.get(system, 0) + period
+        key = " <- ".join(chain[:depth])
+        by_chain[key] = by_chain.get(key, 0) + period
+    if not total:
+        sys.exit("no samples")
+    print(f"{100 * matched / total:.2f}% of samples include '{pattern}'\n")
+    print("Nearest System::method above it:")
+    for name, value in sorted(by_system.items(), key=lambda kv: -kv[1]):
+        if 100 * value / total >= min_percent / 4:
+            print(f"{100 * value / total:7.2f}%  {name}")
+    print(f"\nCall chains (first {depth} frames, recursion folded):")
+    for name, value in sorted(by_chain.items(), key=lambda kv: -kv[1]):
+        if 100 * value / total >= min_percent:
+            print(f"{100 * value / total:7.2f}%  {name}"[:400])
 
 
 if __name__ == "__main__":
