@@ -30,17 +30,17 @@ Paths relative to `src/engine/ecs/`.
 
 | Site | What runs each frame | Fix |
 |---|---|---|
-| `system/humanoid_bone_map_system.rs` `first_skinned_gltf_below` via `request_for_avc` | `find_all_components(avc, "GLTF")` over the whole avatar, 3–5 times per avatar per frame (avatar_control `mod.rs`, `topology.rs`, `eyes.rs`, `eye_blink.rs`, `mouth.rs`) | Cache avatar → GLTF on `query_revision` |
-| `system/static_contact_system.rs` `movement_target` | `movement_target_source` is resolved before `movement_target_id` is checked, per mover per tick; also from `zone_observation_system.rs` | Cache on `query_revision` |
-| `system/static_contact_system.rs` `home_spaces` | exclude ref (ParentScope), per mover per tick | `query_revision` |
-| `system/zone_query.rs` `resolve_zone_frame` | `frame_source` with no resolved field; callers in static_contact, zone_observation, world_raycast, projectile_motion, avatar capsule, zone_visualization | `query_revision` |
+| `system/humanoid_bone_map_system.rs` `first_skinned_gltf_below` via `request_for_avc` | `find_all_components(avc, "GLTF")` over the whole avatar, 3–5 times per avatar per frame (avatar_control `mod.rs`, `topology.rs`, `eyes.rs`, `eye_blink.rs`, `mouth.rs`) | Cache avatar → GLTF on the avatar's subtree revision |
+| `system/static_contact_system.rs` `movement_target` | `movement_target_source` is resolved before `movement_target_id` is checked, per mover per tick; also from `zone_observation_system.rs` | Cache on the subtree revision |
+| `system/static_contact_system.rs` `home_spaces` | exclude ref (ParentScope), per mover per tick | subtree revision |
+| `system/zone_query.rs` `resolve_zone_frame` | `frame_source` with no resolved field; callers in static_contact, zone_observation, world_raycast, projectile_motion, avatar capsule, zone_visualization | subtree revision |
 | `system/secondary_motion_system.rs` `chain_contacts` → `armature_scope.rs` `joint_root` | per chain per tick, plus per surface candidate (Armature owners) | Store the root on `BoundChain` at bind time |
-| `system/attachment_system.rs` `auto_mount` | `movement_root` and `auto_mount_zone` for each free rider × seat | `query_revision` |
-| `system/amplitude_system.rs` `refresh_consumers` | `VolumeNormalization.source`; `Amplitude` re-queries while unresolved | `query_revision`, cache misses |
+| `system/attachment_system.rs` `auto_mount` | `movement_root` and `auto_mount_zone` for each free rider × seat | subtree revision |
+| `system/amplitude_system.rs` `refresh_consumers` | `VolumeNormalization.source`; `Amplitude` re-queries while unresolved | subtree revision, cache misses |
 | `system/grid_system.rs` `sync_paint_raycast_targets` | `find_component(owner, "#grid_live_raycastable")` per grid | Store ids in `GridEntry` |
 | `system/transform_system.rs`, `system/attachment_system.rs` → `component/transform_operator.rs` `resolve_target_component` | up to 2 WorldRoot queries per changed-transform propagation | Reuse `TransformOperatorSystem::parent_targets` (already keyed on `transform_dependency_revision`) |
-| `system/transform_operator.rs` inverse-local `resolve_source_component` | every evaluation | `query_revision` |
-| `system/input_system.rs` `translation_basis_source` | while moving or dragging | `query_revision` |
+| `system/transform_operator.rs` inverse-local `resolve_source_component` | every evaluation | subtree revision |
+| `system/input_system.rs` `translation_basis_source` | while moving or dragging | subtree revision |
 
 Repeat each frame only while unresolved (need a negative cache): `ik_system.rs`
 (gated on `is_null()`), `avatar_control_system/mouth.rs`,
@@ -53,18 +53,43 @@ Already fine: `swept_zone_events`, `ik/lower_body/support.rs` and the
 sliders, selection, grabs, drags, and scripting `query`/`query_all` run on
 events or explicit calls.
 
-## Invalidation key
+## Invalidation key: a revision per subtree
 
-`World::query_revision` is bumped in `get_component_record_mut` and
-`remove_component_leaf`: every add, attach, detach, `set_parent`, rename and
-remove. The query adapter only matches on name, type, guid and children, all
-of which change only through the record, and typed component writes do not
-bump it. It is a correct, conservative key.
+`World::query_revision` (added 2026-10-12, `9a64f587`, for transform-operator
+operand caching; now also read by attachment, avatar capsule, collidable BVH,
+IK lower-body support, rigging and swept zone events) is one global counter.
+It is bumped in `get_component_record_mut` and `remove_component_leaf`:
+every add, attach, detach, `set_parent`, rename and remove anywhere. It is
+correct (the query adapter only matches on name, type, guid and children)
+but far too coarse: a rocket spawned anywhere invalidates every cached
+reference in the world.
+
+Replace it, for reference caching, with a revision per subtree:
+
+- Each component record gets a `subtree_revision`. A record change bumps the
+  changed node and every ancestor, O(depth). A reparent bumps the old and
+  new ancestor chains; a removal bumps the old ancestors; multi-parent
+  attachments (`additional_parents`) bump every parent chain.
+- A `BoundRef` stores the revision of its **query root**: the owner for
+  `SelfSubtree`, the scope node for `ParentScope`. Only a change under that
+  root can change the answer, so changes elsewhere (rockets, effects, other
+  NPCs) leave it cached.
+- `WorldRoot` queries (`/…`, `>…`) still depend on everything and keep the
+  global counter; there are few, and they are candidates for `Guid` or
+  scoped refs.
+- A `Missing` result needs the root to still exist; if the root itself is
+  removed, the owner's ancestors are bumped anyway.
+- The global `query_revision` stays for its current users until each is
+  reviewed against the scoped form.
+
+Before building it, count revision changes per frame in the CPU profile
+(global and for the hottest roots, e.g. each NPC avatar) to confirm which
+scripts or systems change topology every frame.
 
 ## Rule
 
 Every query resolution caches its result, found **or not found**, until
-`query_revision` changes. A reference that doesn't resolve is checked again
+its query root's subtree revision changes. A reference that doesn't resolve is checked again
 only after the world's topology or names change, never every frame.
 
 ## Design: the reference carries its resolution
@@ -86,7 +111,8 @@ enum Resolution {
 ```
 
 - `resolve(world, owner, mode) -> Option<ComponentId>` returns the stored
-  result while `revision == world.query_revision()`; otherwise it queries
+  result while its query root's `subtree_revision` is unchanged (the global
+  `query_revision` for `WorldRoot` queries); otherwise it queries
   again and stores `Found` or `Missing`. `Guid` sources resolve through the
   O(1) guid map each time (cheap) but still record `Missing`.
 - `retry()` resets to `Unresolved`, for causes the revision doesn't capture
@@ -149,6 +175,7 @@ Two per-frame lookups have no authored reference at all:
   `tests/perf-flat.py`, and update ms per NPC should fall.
 - Existing ECS, contact, IK, attachment and avatar tests pass. Add
   `BoundRef` tests: a found ref re-resolves after rename, reparent and remove, an
-  unresolved ref is not queried again until `query_revision` changes and
+  unresolved ref is not queried again until its root's subtree changes (and
+  not when an unrelated tree changes), and
   resolves once its target is added, `retry()` forces a query, and dump
   output is unchanged.
