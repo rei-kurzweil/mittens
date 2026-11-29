@@ -367,6 +367,7 @@ fn profile_ship_stereo() -> Result<(), Box<dyn Error>> {
             }
             counters_start = Some(uploader.renderer.perf_counters());
             eprintln!("SHIP_PROFILE_BEGIN case={case} room={room} frames={frames}");
+            avatar_subtree_census(&scene.world);
         }
         clock.0.store(
             (frame as f64 / 75.).to_bits(),
@@ -696,4 +697,77 @@ fn material_cache_totals(renderer: &VulkanoState) -> [u64; 7] {
         misses,
         evictions,
     ]
+}
+
+/// One line per avatar subtree (each avatar's model root, the transform above
+/// its avatar component, and its head target): node count and the most common
+/// component types, to size what a body-space boundary has to keep in world
+/// space (docs/bugs/transform-change-fan-out.md, step 3). Transform-parent
+/// followers outside the subtree are not included.
+fn avatar_subtree_census(world: &crate::engine::ecs::World) {
+    use crate::engine::ecs::component::AvatarControlComponent;
+    let census = |what: &str, root: crate::engine::ecs::ComponentId| {
+        let subtree = |root| {
+            let mut nodes = Vec::new();
+            let mut stack = vec![root];
+            while let Some(node) = stack.pop() {
+                nodes.push(node);
+                stack.extend_from_slice(world.children_of(node));
+            }
+            nodes
+        };
+        let nodes = subtree(root);
+        let total = nodes.len();
+        let mut types = std::collections::BTreeMap::<&str, usize>::new();
+        for &node in &nodes {
+            *types.entry(world.component_name(node).unwrap_or("?")).or_default() += 1;
+        }
+        // Transform-parent followers elsewhere whose target is in this subtree:
+        // propagation from `root` walks them too.
+        let inside: std::collections::HashSet<_> = nodes.iter().copied().collect();
+        let (mut followers, mut follower_nodes) = (0, 0);
+        for id in world.all_components() {
+            if inside.contains(&id) {
+                continue;
+            }
+            let target = world
+                .get_component_by_id_as::<crate::engine::ecs::component::TransformOperatorComponent>(id)
+                .and_then(|operator| operator.parent_settings())
+                .and_then(|settings| settings.resolve_target_component(world));
+            if target.is_some_and(|target| inside.contains(&target)) {
+                followers += 1;
+                follower_nodes += subtree(id).len();
+            }
+        }
+        let mut types: Vec<_> = types.into_iter().collect();
+        types.sort_by(|a, b| b.1.cmp(&a.1));
+        let top: Vec<String> = types.iter().take(14).map(|(t, n)| format!("{t}={n}")).collect();
+        eprintln!(
+            "AVATAR_SUBTREE {what} label={:?} nodes={total} followers={followers} follower_nodes={follower_nodes} {}",
+            world.component_label(root).unwrap_or(""),
+            top.join(" ")
+        );
+    };
+    for avc_id in world.all_components() {
+        let Some(avc) = world.get_component_by_id_as::<AvatarControlComponent>(avc_id) else {
+            continue;
+        };
+        eprintln!("AVATAR_SUBTREE avc label={:?}", world.component_label(avc_id).unwrap_or(""));
+        if let Some(model_root) = avc.model_root_id {
+            census("model_root", model_root);
+        }
+        let mut above = world.parent_of(avc_id);
+        while let Some(id) = above {
+            if world.component_name(id) == Some("transform") {
+                census("avatar_root", id);
+                break;
+            }
+            above = world.parent_of(id);
+        }
+    }
+    for id in world.all_components() {
+        if world.component_label(id).is_some_and(|label| label.ends_with("head_target")) {
+            census("head_target", id);
+        }
+    }
 }
