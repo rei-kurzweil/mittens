@@ -104,25 +104,15 @@ fn sakura_twilight_simpler_reduces_counts_and_keeps_ground_and_street() {
             && min[2] < hole[3] - 0.01;
         assert!(!inside, "ground piece {min:?}..{max:?} covers the pool hall");
     }
-    for (head, display) in [
-        ("local_head_target", "local_health_hud"),
-        ("remote_head_target", "remote_health_overhead"),
-    ] {
-        let head = named(&scene, head);
-        let display = scene
-            .world
-            .find_component(head, &format!("#{display}"))
-            .unwrap();
-        assert!(scene.world.find_component(display, "#health_bar").is_some());
-        if scene.world.component_label(head) == Some("remote_head_target") {
-            let [head_x, head_y, head_z] =
-                TransformSystem::world_position(&scene.world, head).unwrap();
-            let [bar_x, bar_y, bar_z] =
-                TransformSystem::world_position(&scene.world, display).unwrap();
-            assert!((head_x - bar_x).abs() < 1e-4 && (head_z - bar_z).abs() < 1e-4);
-            assert!((bar_y - head_y - 0.37).abs() < 1e-4);
-        }
-    }
+    let head = named(&scene, "local_head_target");
+    let display = scene
+        .world
+        .find_component(head, "#local_health_hud")
+        .unwrap();
+    assert!(scene.world.find_component(display, "#health_bar").is_some());
+    // Solo: the peer's player is built only when they join.
+    assert!(!has_label(&scene, "remote_head_target"));
+    assert!(!has_label(&scene, "remote_root"));
     assert!(
         scene
             .systems
