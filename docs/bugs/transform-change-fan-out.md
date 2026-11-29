@@ -2,8 +2,8 @@
 
 Date: 2026-11-29
 
-Status: open. Diagnosed from the interceptor CPU profile; not yet counted
-per frame.
+Status: open. Step 1 implemented 2026-11-29 (unbuilt at commit time); step
+2 not started.
 
 ## Symptom
 
@@ -127,6 +127,23 @@ This removes both the four walks per write and the overlap between writes
 in the same frame. It changes when derived caches update, so it needs the
 measurement and tests below first. It is also the natural point to run
 independent avatar subtrees in parallel.
+
+## Progress
+
+- 2026-11-29, step 1: `ancestor_index.rs` (node → tracked keys below it,
+  rebuilt when `query_revision` changes). `LightSystem` keeps its registered
+  lights and updates only those below the changed node, with no subtree
+  walk. Unregistered lights are no longer picked up by a transform change;
+  `register_light` covers them. `SkinnedMeshSystem::transform_subtree_changed`
+  uses the same index over its joint and mesh-transform maps, with the same
+  result as the walk. The BVH refit queue walks the child slices instead of
+  copying them. The BVH walk is not yet shared with `propagate_subtree`:
+  propagation follows operator outputs and skips unresolved
+  transform-parent targets, so merging the two walks would change which
+  renderables are queued. The SipHash maps stay: with the index, each
+  change does one lookup.
+- Counters added (below), so the next profile shows the remaining walks
+  and how often the indexes rebuild.
 
 ## Measure first
 

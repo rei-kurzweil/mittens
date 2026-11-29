@@ -1,6 +1,7 @@
 use crate::engine::ecs::ComponentId;
 use crate::engine::ecs::World;
 use crate::engine::ecs::component::RenderableComponent;
+use crate::engine::ecs::system::ancestor_index::AncestorIndex;
 use crate::engine::ecs::system::{System, TransformSystem};
 use crate::engine::graphics::SkinId;
 use crate::engine::graphics::VisualWorld;
@@ -39,6 +40,9 @@ pub struct SkinnedMeshSystem {
     joint_to_bindings: HashMap<ComponentId, Vec<usize>>,
     // Reverse index so we can mark bindings dirty when the mesh transform (or its ancestor) changes.
     mesh_transform_to_bindings: HashMap<ComponentId, Vec<usize>>,
+    // Node → bindings with a joint or mesh transform at or below it, built from the two
+    // reverse indexes above so a transform change marks bindings without walking its subtree.
+    affected_by: AncestorIndex<usize>,
     // Bindings that need recomputation + palette update.
     dirty_bindings: Vec<bool>,
     // Importer- or authored-rig-owned records. Normal frame iteration is over this compact list;
@@ -123,6 +127,7 @@ impl SkinnedMeshSystem {
             });
         }
         self.instance_joints.remove(&(owner, skin));
+        self.affected_by.invalidate();
     }
 
     pub fn new() -> Self {
@@ -201,6 +206,7 @@ impl SkinnedMeshSystem {
                 self.joint_to_bindings.entry(joint).or_default().push(index);
             }
         }
+        self.affected_by.invalidate();
     }
 
     /// Drop bindings as their renderables are removed. Reverse-index entries are
@@ -289,33 +295,29 @@ impl SkinnedMeshSystem {
 
     /// Notify the system that a transform subtree changed.
     ///
-    /// This walks the subtree and marks any skins referencing affected joint transforms dirty.
+    /// Marks dirty every skin with a joint or mesh transform in `root`'s subtree, through the
+    /// ancestor index instead of walking the subtree.
     pub fn transform_subtree_changed(&mut self, world: &World, root: ComponentId) {
         // Fast path: if we haven't indexed anything yet, the next tick will compute new bindings.
         if self.joint_to_bindings.is_empty() && self.mesh_transform_to_bindings.is_empty() {
             return;
         }
-
-        let mut stack: Vec<ComponentId> = vec![root];
-        while let Some(node) = stack.pop() {
-            if let Some(bindings) = self.joint_to_bindings.get(&node) {
-                for &index in bindings {
-                    if self.bindings.get(index).is_some_and(Option::is_some) {
-                        self.dirty_bindings[index] = true;
-                    }
+        if !self.affected_by.is_current(world) {
+            let mut nodes_by_binding: HashMap<usize, Vec<ComponentId>> = HashMap::new();
+            for (&node, indices) in self
+                .joint_to_bindings
+                .iter()
+                .chain(self.mesh_transform_to_bindings.iter())
+            {
+                for &index in indices {
+                    nodes_by_binding.entry(index).or_default().push(node);
                 }
             }
-
-            if let Some(bindings) = self.mesh_transform_to_bindings.get(&node) {
-                for &index in bindings {
-                    if self.bindings.get(index).is_some_and(Option::is_some) {
-                        self.dirty_bindings[index] = true;
-                    }
-                }
-            }
-
-            for &child in world.children_of(node) {
-                stack.push(child);
+            self.affected_by.rebuild(world, nodes_by_binding, true);
+        }
+        for &index in self.affected_by.keys_below(root) {
+            if self.bindings.get(index).is_some_and(Option::is_some) {
+                self.dirty_bindings[index] = true;
             }
         }
     }

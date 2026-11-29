@@ -75,22 +75,42 @@ impl AssetSystem {
 
     pub fn scan_assets_dir(&mut self, path: &Path) -> Result<(), String> {
         self.asset_dir = Some(path.to_path_buf());
-        let entries = std::fs::read_dir(path)
-            .map_err(|e| format!("cannot read assets dir '{}': {e}", path.display()))?;
+        let mut candidates = std::fs::read_dir(path)
+            .map_err(|e| format!("cannot read assets dir '{}': {e}", path.display()))?
+            .map(|entry| {
+                entry
+                    .map(|entry| entry.path())
+                    .map_err(|e| format!("cannot read assets dir entry: {e}"))
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        // Directory order differs between filesystems; sort so every machine
+        // loads the same catalog.
+        candidates.sort();
 
-        for entry in entries {
-            let entry = entry.map_err(|e| format!("cannot read assets dir entry: {e}"))?;
-            let candidate = entry.path();
+        // One module that fails to load must not empty the whole catalog.
+        let mut failures = Vec::new();
+        for candidate in candidates {
             if Self::is_catalog_candidate(path, &candidate) {
                 println!(
                     "[AssetSystem][debug] scanning asset module: {:?}",
                     candidate
                 );
-                self.load_module(candidate)?;
+                if let Err(error) = self.load_module(candidate.clone()) {
+                    eprintln!("[AssetSystem] skipping {}: {error}", candidate.display());
+                    failures.push(format!("{}: {error}", candidate.display()));
+                }
             }
         }
 
-        Ok(())
+        if failures.is_empty() {
+            Ok(())
+        } else {
+            Err(format!(
+                "{} asset module(s) failed to load and were skipped: {}",
+                failures.len(),
+                failures.join("; ")
+            ))
+        }
     }
 
     /// Returns whether a path is a public Asset catalog entry.

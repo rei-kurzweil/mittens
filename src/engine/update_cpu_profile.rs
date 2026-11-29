@@ -94,11 +94,11 @@ struct State {
     enabled: bool,
     milliseconds: [f64; COUNT],
     velocity_steps: usize,
-    counters: [u64; 9],
+    counters: [u64; 13],
     callback_labels: std::collections::BTreeMap<u64, String>,
     callback_samples: std::collections::BTreeMap<u64, (u64, f64)>,
 }
-thread_local! {static STATE: RefCell<State> = const {RefCell::new(State {enabled:false,milliseconds:[0.;COUNT],velocity_steps:0,counters:[0;9],callback_labels:std::collections::BTreeMap::new(),callback_samples:std::collections::BTreeMap::new()})};}
+thread_local! {static STATE: RefCell<State> = const {RefCell::new(State {enabled:false,milliseconds:[0.;COUNT],velocity_steps:0,counters:[0;13],callback_labels:std::collections::BTreeMap::new(),callback_samples:std::collections::BTreeMap::new()})};}
 pub(crate) fn enable(enabled: bool) {
     STATE.with_borrow_mut(|s| s.enabled = enabled);
 }
@@ -145,7 +145,8 @@ impl Timer {
 
 // Counter order: callbacks, queries, validations, validated handles, methods,
 // other requests, pickup queries, VelocityChanged callbacks, world queries
-// (`World::run_query`, any caller). Host timings nest inside callback timings.
+// (`World::run_query`, any caller), then the transform fan-out counters
+// below. Host timings nest inside callback timings.
 pub(crate) fn callbacks(count: usize) {
     STATE.with_borrow_mut(|s| {
         if s.enabled {
@@ -154,9 +155,28 @@ pub(crate) fn callbacks(count: usize) {
     });
 }
 pub(crate) fn world_query() {
+    add_counter(8, 1);
+}
+
+/// Transform fan-out (docs/bugs/transform-change-fan-out.md).
+#[derive(Clone, Copy)]
+pub(crate) enum TransformCount {
+    /// `SystemWorld::transform_changed` calls.
+    Changes = 9,
+    /// Nodes visited by `TransformSystem::propagate_subtree`.
+    PropagateNodes = 10,
+    /// Nodes visited by `BvhSystem::queue_transform_subtree`.
+    BvhNodes = 11,
+    /// Light and skinning ancestor-index rebuilds.
+    IndexRebuilds = 12,
+}
+pub(crate) fn transform_count(counter: TransformCount, count: usize) {
+    add_counter(counter as usize, count as u64);
+}
+fn add_counter(index: usize, count: u64) {
     STATE.with_borrow_mut(|s| {
         if s.enabled {
-            s.counters[8] += 1;
+            s.counters[index] += count;
         }
     });
 }

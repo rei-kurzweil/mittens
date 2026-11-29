@@ -3,6 +3,7 @@ use crate::engine::ecs::component::PointLightComponent;
 use crate::engine::ecs::component::SpotLightComponent;
 use crate::engine::ecs::component::{AmbientLightComponent, ColorComponent};
 use crate::engine::ecs::system::System;
+use crate::engine::ecs::system::ancestor_index::AncestorIndex;
 use crate::engine::ecs::system::TransformSystem;
 use crate::engine::ecs::{ComponentId, World};
 use crate::engine::graphics::VisualWorld;
@@ -12,11 +13,17 @@ use crate::engine::user_input::InputState;
 ///
 /// Keeps `VisualWorld`'s point-light list in sync with ECS.
 #[derive(Debug, Default)]
-pub struct LightSystem;
+pub struct LightSystem {
+    /// Registered point, directional and spot lights.
+    lights: Vec<ComponentId>,
+    /// Node → registered lights strictly below it, so a transform change
+    /// finds its lights without walking its subtree.
+    below: AncestorIndex<ComponentId>,
+}
 
 impl LightSystem {
     pub fn new() -> Self {
-        Self
+        Self::default()
     }
 
     fn spot_direction(world: &World, component: ComponentId) -> [f32; 3] {
@@ -56,6 +63,21 @@ impl LightSystem {
         visuals: &mut VisualWorld,
         component: ComponentId,
     ) {
+        if world.get_component_by_id_as::<PointLightComponent>(component).is_some()
+            || world.get_component_by_id_as::<DirectionalLightComponent>(component).is_some()
+            || world.get_component_by_id_as::<SpotLightComponent>(component).is_some()
+        {
+            if !self.lights.contains(&component) {
+                self.lights.push(component);
+                self.below.invalidate();
+            }
+        }
+        Self::refresh_light(world, visuals, component);
+    }
+
+    /// Upsert `component`'s light in `VisualWorld` from its current world
+    /// transform; does nothing if it is not a point, directional or spot light.
+    fn refresh_light(world: &World, visuals: &mut VisualWorld, component: ComponentId) {
         let position_ws =
             TransformSystem::world_position(world, component).unwrap_or([0.0, 0.0, 0.0]);
 
@@ -134,76 +156,28 @@ impl LightSystem {
 
     /// Called when a TransformComponent changes.
     ///
-    /// Updates all descendant point lights' positions in `VisualWorld`.
+    /// Updates the registered lights strictly below `component` in
+    /// `VisualWorld`. Uses the ancestor index instead of walking the subtree.
     pub fn transform_changed(
         &mut self,
         world: &mut World,
         visuals: &mut VisualWorld,
         component: ComponentId,
     ) {
-        let mut _visited_nodes = 0usize;
-        let mut _updated_lights = 0usize;
-
-        let mut stack = vec![component];
-        while let Some(node) = stack.pop() {
-            _visited_nodes += 1;
-            for &child in world.children_of(node) {
-                stack.push(child);
-
-                let position_ws =
-                    TransformSystem::world_position(world, child).unwrap_or([0.0, 0.0, 0.0]);
-
-                if let Some(light) = world.get_component_by_id_as::<PointLightComponent>(child) {
-                    _updated_lights += 1;
-                    visuals.upsert_light(
-                        child,
-                        crate::engine::graphics::visual_world::VisualLight {
-                            light_type: 1,
-                            position_ws,
-                            intensity: light.intensity,
-                            distance: light.distance,
-                            color: light.color,
-                            ..Default::default()
-                        },
-                    );
-                    continue;
-                }
-
-                if let Some(light) =
-                    world.get_component_by_id_as::<DirectionalLightComponent>(child)
-                {
-                    _updated_lights += 1;
-                    let color = world
-                        .children_of(child)
-                        .iter()
-                        .find_map(|&ch| {
-                            world
-                                .get_component_by_id_as::<ColorComponent>(ch)
-                                .map(|c| [c.rgba[0], c.rgba[1], c.rgba[2]])
-                        })
-                        .unwrap_or(light.color);
-                    visuals.upsert_light(
-                        child,
-                        crate::engine::graphics::visual_world::VisualLight {
-                            light_type: 2,
-                            position_ws,
-                            intensity: light.intensity,
-                            distance: 0.0,
-                            color,
-                            ..Default::default()
-                        },
-                    );
-                    continue;
-                }
-
-                if let Some(light) = world.get_component_by_id_as::<SpotLightComponent>(child) {
-                    _updated_lights += 1;
-                    visuals.upsert_light(
-                        child,
-                        Self::visual_spot_light(world, child, position_ws, light),
-                    );
-                }
-            }
+        if self.lights.is_empty() {
+            return;
+        }
+        if !self.below.is_current(world) {
+            self.lights
+                .retain(|&light| world.get_component_record(light).is_some());
+            self.below.rebuild(
+                world,
+                self.lights.iter().map(|&light| (light, vec![light])),
+                false,
+            );
+        }
+        for &light in self.below.keys_below(component) {
+            Self::refresh_light(world, visuals, light);
         }
     }
 }
@@ -217,5 +191,48 @@ impl System for LightSystem {
         _dt_sec: f32,
     ) {
         // No-op for now.
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::engine::ecs::component::TransformComponent;
+
+    fn set_world_translation(world: &mut World, id: ComponentId, translation: [f32; 3]) {
+        let transform = world
+            .get_component_by_id_as_mut::<TransformComponent>(id)
+            .unwrap();
+        transform.transform.matrix_world[3][..3].copy_from_slice(&translation);
+    }
+
+    #[test]
+    fn transform_change_updates_only_registered_lights_below_it() {
+        let mut world = World::default();
+        let mut visuals = VisualWorld::default();
+        let root = world.add_component(TransformComponent::new());
+        let holder = world.add_component(TransformComponent::new());
+        let lamp = world.add_component(PointLightComponent::new());
+        let other = world.add_component(TransformComponent::new());
+        world.add_child(root, holder).unwrap();
+        world.add_child(holder, lamp).unwrap();
+        let mut lights = LightSystem::new();
+        lights.register_light(&mut world, &mut visuals, lamp);
+        let position = |visuals: &VisualWorld| visuals.lights()[0].position_ws;
+        assert_eq!(position(&visuals), [0.0; 3]);
+
+        set_world_translation(&mut world, holder, [1.0, 2.0, 3.0]);
+        lights.transform_changed(&mut world, &mut visuals, other);
+        assert_eq!(position(&visuals), [0.0; 3]);
+        lights.transform_changed(&mut world, &mut visuals, root);
+        assert_eq!(position(&visuals), [1.0, 2.0, 3.0]);
+
+        // A reparent changes query_revision, so the index follows it.
+        world.set_parent(holder, Some(other)).unwrap();
+        set_world_translation(&mut world, holder, [4.0, 5.0, 6.0]);
+        lights.transform_changed(&mut world, &mut visuals, root);
+        assert_eq!(position(&visuals), [1.0, 2.0, 3.0]);
+        lights.transform_changed(&mut world, &mut visuals, other);
+        assert_eq!(position(&visuals), [4.0, 5.0, 6.0]);
     }
 }

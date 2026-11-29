@@ -34,7 +34,9 @@ CALLBACK = ["callback_lease_enter", "callback_invoke", "callback_lease_exit"]
 HOST = ["host_query", "host_validation", "host_method", "host_other"]
 COUNTERS = ["callbacks", "host queries", "host validations", "validated handles", "host methods",
             "other host requests", "pickup queries", "VelocityChanged callbacks",
-            "world queries (World::run_query, any caller)"]
+            "world queries (World::run_query, any caller)",
+            "transform_changed calls", "propagate_subtree nodes visited",
+            "BVH refit-queue nodes visited", "light/skin ancestor-index rebuilds"]
 FRAME = ["update_ms", "prepare_ms", "record_submit_ms", "wait_ms", "gpu_graphics_ms", "deformation_cpu_ms"]
 
 

@@ -165,7 +165,9 @@ impl TransformSystem {
         camera_system: &mut crate::engine::ecs::system::CameraSystem,
     ) {
         let mut stack: Vec<(ComponentId, TransformMatrix)> = vec![(root_node, inherited_world)];
+        let mut visited = 0;
         while let Some((node, current_world)) = stack.pop() {
+            visited += 1;
             let operator_evaluated =
                 transform_operator.evaluate_operator(world, node, current_world);
             let (current_world, operator_outputs) = match operator_evaluated {
@@ -247,6 +249,10 @@ impl TransformSystem {
                 stack.push((child, next_world));
             }
         }
+        crate::engine::update_cpu_profile::transform_count(
+            crate::engine::update_cpu_profile::TransformCount::PropagateNodes,
+            visited,
+        );
     }
 
     fn trace_resolved_visual_placement(

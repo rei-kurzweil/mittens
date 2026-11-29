@@ -214,19 +214,21 @@ impl BvhSystem {
     /// Queue all renderables under the given transform subtree for BVH refit.
     pub fn queue_transform_subtree(&mut self, world: &World, transform_root: ComponentId) {
         let mut stack = vec![transform_root];
+        let mut visited = 0;
         while let Some(node) = stack.pop() {
+            visited += 1;
             if world
                 .get_component_by_id_as::<RenderableComponent>(node)
                 .is_some()
             {
                 self.pending_refit.insert(node);
             }
-
-            let children: Vec<ComponentId> = world.children_of(node).to_vec();
-            for ch in children {
-                stack.push(ch);
-            }
+            stack.extend_from_slice(world.children_of(node));
         }
+        crate::engine::update_cpu_profile::transform_count(
+            crate::engine::update_cpu_profile::TransformCount::BvhNodes,
+            visited,
+        );
     }
 
     fn placeholder_aabb() -> AABB {

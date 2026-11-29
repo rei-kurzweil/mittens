@@ -2765,6 +2765,10 @@ impl SystemWorld {
         visuals: &mut VisualWorld,
         component: ComponentId,
     ) {
+        crate::engine::update_cpu_profile::transform_count(
+            crate::engine::update_cpu_profile::TransformCount::Changes,
+            1,
+        );
         self.transform.transform_changed(
             world,
             visuals,
