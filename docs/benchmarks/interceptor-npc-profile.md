@@ -125,6 +125,36 @@ instead. `PERF=1` also samples each run with `perf` (line tables in the
 release build) and writes the top self-time symbols to `<run>.perf.txt`;
 that profile includes load and warm-up.
 
+### First valid 0 vs 2 NPC run (2026-11-28, GTX 1080, 1920x1920, MSAA 4x)
+
+[Report](data/interceptor-cpu-2026-11-28-gtx1080.md). Both NPCs present
+throughout, launcher held, 6 of 6 rockets in both runs, player unharmed.
+Earlier "2 NPC" figures (the matrix above included) are one NPC.
+
+| ms per frame | 0 NPCs | 2 NPCs |
+|---|---|---|
+| CPU work (update + prepare + record) | 10.4 | 23.5 |
+| GPU graphics | 4.3 | 8.7 |
+| Estimated fps, 1000 / max | ~96 (CPU) | ~43 (CPU) |
+
+About 6.6 ms of CPU per NPC. The +13.1 ms:
+
+- secondary motion +4.1 (1.27 → 5.37), about 2 ms per NPC;
+- scripts +2.3, nearly all interpreter: `FrameTick` 7.1 calls/frame at
+  ~290 µs; host requests ~0.13 ms. Callbacks run inline on the update
+  thread, so this is on the critical path;
+- avatar IK +1.4;
+- final command processing +1.25, all in the first command flush (the
+  signal drain and second flush are ~0);
+- render record +1.3 (≈214 more draws), prepare +0.2;
+- contacts and velocity (`contact_before_velocity`, `velocity_*`,
+  `xr_input_and_contact`) +1.2; `contact_before_velocity` and callbacks
+  drive the slowest 5% of frames;
+- the rest about +1.3.
+
+One frame reached 69.6 ms (record 43.6 ms, `material_sync` 37 ms): a
+one-off upload, not a steady cost.
+
 ## Vantages
 
 `tests/profile-interceptor-vantages.sh` holds the XR camera at 6 views for
