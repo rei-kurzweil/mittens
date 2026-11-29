@@ -127,3 +127,11 @@ replace rebuilds if they show up in profiles.
   its outputs are its world children; only operators that output other
   children (camera anchors, an invalid inverse-local) continue in the walk.
   The test adds a sampler that reads a later sibling.
+- Measured after the operator fix (`7d9d7ad4`, 2 NPCs, means): CPU work
+  15.9 → 15.0 ms (17.1 before the tree; 0 NPCs 8.6 → 8.1), update 9.1 → 8.2
+  ms, propagate visits 12.6k → 5.8k per frame, `local_root` 1267 → 476
+  nodes per move, NPC head targets ~1130 → ~440. `transform_changed` total
+  ~1.7 ms per frame (3.5 ms before step 1 of the fan-out work);
+  `mutation_executor.rs:330` 1.42 → 0.83 ms, `final_command_flush` 0.79 →
+  0.43 ms, `velocity_contacts` 0.53 → 0.34 ms, `xr_input_and_contact` 0.53
+  → 0.28 ms. The BVH refit walk is unchanged at ~15.9k nodes per frame.
