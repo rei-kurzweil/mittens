@@ -119,7 +119,9 @@ match closely; later runs report `npcs_present` to confirm both spawned.
 the frame budget without GPU wait; update time by universe phase and system
 stage; callback service split into lease, host requests and interpreter;
 per-callback-label calls and ms; host and velocity-step counts; render record
-stages and counts; and which stages grow in the slowest 5% of frames.
+stages and counts; world queries (`World::run_query`, any caller) and
+`query_revision` changes per frame; and which stages grow in the slowest 5%
+of frames.
 `OUT=/tmp/interceptor-matrix REUSE=1` summarizes an existing matrix run
 instead. `PERF=1` also samples each run with `perf` (line tables in the
 release build) and writes the top self-time symbols to `<run>.perf.txt`;

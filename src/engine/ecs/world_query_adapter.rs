@@ -25,6 +25,14 @@ impl<'w> QueryTreeAdapter for WorldQueryAdapter<'w> {
         self.world.children_of(node).to_vec()
     }
 
+    fn visit_children(
+        &self,
+        node: Self::NodeId,
+        visit: &mut dyn FnMut(Self::NodeId) -> bool,
+    ) -> bool {
+        self.world.children_of(node).iter().all(|&child| visit(child))
+    }
+
     fn matches_type(&self, node: Self::NodeId, type_name: &str) -> bool {
         self.world
             .component_name(node)

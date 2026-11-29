@@ -94,11 +94,11 @@ struct State {
     enabled: bool,
     milliseconds: [f64; COUNT],
     velocity_steps: usize,
-    counters: [u64; 8],
+    counters: [u64; 9],
     callback_labels: std::collections::BTreeMap<u64, String>,
     callback_samples: std::collections::BTreeMap<u64, (u64, f64)>,
 }
-thread_local! {static STATE: RefCell<State> = const {RefCell::new(State {enabled:false,milliseconds:[0.;COUNT],velocity_steps:0,counters:[0;8],callback_labels:std::collections::BTreeMap::new(),callback_samples:std::collections::BTreeMap::new()})};}
+thread_local! {static STATE: RefCell<State> = const {RefCell::new(State {enabled:false,milliseconds:[0.;COUNT],velocity_steps:0,counters:[0;9],callback_labels:std::collections::BTreeMap::new(),callback_samples:std::collections::BTreeMap::new()})};}
 pub(crate) fn enable(enabled: bool) {
     STATE.with_borrow_mut(|s| s.enabled = enabled);
 }
@@ -144,11 +144,19 @@ impl Timer {
 }
 
 // Counter order: callbacks, queries, validations, validated handles, methods,
-// other requests, pickup queries. Host timings nest inside callback timings.
+// other requests, pickup queries, VelocityChanged callbacks, world queries
+// (`World::run_query`, any caller). Host timings nest inside callback timings.
 pub(crate) fn callbacks(count: usize) {
     STATE.with_borrow_mut(|s| {
         if s.enabled {
             s.counters[0] += count as u64;
+        }
+    });
+}
+pub(crate) fn world_query() {
+    STATE.with_borrow_mut(|s| {
+        if s.enabled {
+            s.counters[8] += 1;
         }
     });
 }

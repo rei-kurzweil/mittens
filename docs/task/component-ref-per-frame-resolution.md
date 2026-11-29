@@ -22,7 +22,6 @@ The evaluator itself is also wasteful (`crates/mittens-query/src/evaluator.rs`,
   whether `id` itself matches. `resolve_world_root_query` (the `>` form)
   calls it for every world root, and `world_roots()` scans every component.
 - `WorldQueryAdapter::children_of` allocates a `Vec` for each visited node.
-- The selector is re-parsed on every call.
 
 ## Per-frame call sites (audit 2026-11-29)
 
@@ -163,10 +162,21 @@ Two per-frame lookups have no authored reference at all:
 1. Add `BoundRef` beside `ComponentRef` in `component/component_ref.rs`.
 2. Convert avatar control's GLTF lookup first (largest per-NPC cost), then
    the fields above in table order.
-3. Evaluator: early exit for `find_component` (first DFS match per selector
-   group, same result), root-only evaluation for
-   `component_matches_selector`, visit children by slice instead of
-   allocating, and cache parsed selectors.
+3. Evaluator (done 2026-11-29): `find_component` uses
+   `QueryEvaluator::first` (first DFS match per selector group, same
+   result); `component_matches_selector` uses `matches_root` (only the
+   component itself); children are visited by slice through
+   `QueryTreeAdapter::visit_children`. Selectors were already cached by the
+   MMQ parser.
+
+## Progress
+
+- 2026-11-29: evaluator changes above; the avatar → GLTF lookup is cached on
+  `AvatarControlComponent::model_gltf_candidates` (GLTFs below the avatar,
+  keyed on the global `query_revision`; the skinned check still runs per
+  call because joint import doesn't bump the revision). The CPU profile
+  counts world queries and `query_revision` changes per frame. Not yet
+  built or measured.
 
 ## Validation
 

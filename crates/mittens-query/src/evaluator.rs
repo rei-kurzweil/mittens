@@ -7,6 +7,16 @@ pub trait QueryTreeAdapter {
 
     fn children_of(&self, node: Self::NodeId) -> Vec<Self::NodeId>;
 
+    /// Visit `node`'s children in order until `visit` returns false; returns
+    /// false if it stopped early. Override to avoid `children_of`'s allocation.
+    fn visit_children(
+        &self,
+        node: Self::NodeId,
+        visit: &mut dyn FnMut(Self::NodeId) -> bool,
+    ) -> bool {
+        self.children_of(node).into_iter().all(visit)
+    }
+
     fn matches_type(&self, _node: Self::NodeId, _type_name: &str) -> bool {
         false
     }
@@ -53,9 +63,36 @@ impl QueryEvaluator {
         let mut out = Vec::new();
         for sequence in &ast.selector_groups {
             let mut path: Vec<T::NodeId> = Vec::new();
-            collect(tree, root, sequence, &mut path, &mut out);
+            collect(tree, root, sequence, &mut path, &mut out, false);
         }
         out
+    }
+
+    /// The first element `evaluate` would return, without walking the rest
+    /// of the tree.
+    pub fn first<T: QueryTreeAdapter>(
+        tree: &T,
+        root: T::NodeId,
+        ast: &QueryAst,
+    ) -> Option<T::NodeId> {
+        let mut out = Vec::new();
+        for sequence in &ast.selector_groups {
+            let mut path: Vec<T::NodeId> = Vec::new();
+            collect(tree, root, sequence, &mut path, &mut out, true);
+            if let Some(&found) = out.first() {
+                return Some(found);
+            }
+        }
+        None
+    }
+
+    /// Whether `node` itself matches `ast` when the query is rooted at
+    /// `node`. Only `node` is examined: ancestor segments are matched within
+    /// the query's own path, which for the root is just `node`.
+    pub fn matches_root<T: QueryTreeAdapter>(tree: &T, node: T::NodeId, ast: &QueryAst) -> bool {
+        ast.selector_groups
+            .iter()
+            .any(|sequence| matches_with_path(tree, sequence, &[node]))
     }
 
     fn matches_compound<T: QueryTreeAdapter>(
@@ -86,21 +123,29 @@ impl QueryEvaluator {
     }
 }
 
+/// DFS pre-order. With `first_only`, stops at the first match and returns
+/// false; otherwise always returns true.
 fn collect<T: QueryTreeAdapter>(
     tree: &T,
     node: T::NodeId,
     sequence: &SelectorSequence,
     path: &mut Vec<T::NodeId>,
     out: &mut Vec<T::NodeId>,
-) {
+    first_only: bool,
+) -> bool {
     path.push(node);
+    let mut keep_going = true;
     if matches_with_path::<T>(tree, sequence, path) {
         out.push(node);
+        keep_going = !first_only;
     }
-    for child in tree.children_of(node) {
-        collect(tree, child, sequence, path, out);
+    if keep_going {
+        keep_going = tree.visit_children(node, &mut |child| {
+            collect(tree, child, sequence, path, out, first_only)
+        });
     }
     path.pop();
+    keep_going
 }
 
 /// `path` is the chain of ancestors from the query root down to (and including)
@@ -261,5 +306,50 @@ mod tests {
         let mut matches = QueryEvaluator::evaluate(&tree, 0, &ast);
         matches.sort();
         assert_eq!(matches, vec![1, 4]);
+    }
+
+    #[test]
+    fn first_is_the_first_evaluate_result_and_stops_walking() {
+        use std::cell::Cell;
+        struct Counting(ToyTree, Cell<usize>);
+        impl QueryTreeAdapter for Counting {
+            type NodeId = usize;
+            fn children_of(&self, node: usize) -> Vec<usize> {
+                self.1.set(self.1.get() + 1);
+                self.0.children_of(node)
+            }
+            fn matches_type(&self, node: usize, type_name: &str) -> bool {
+                self.0.matches_type(node, type_name)
+            }
+        }
+        let tree = Counting(build_tree(), Cell::new(0));
+        let groups = |types: &[&'static str]| QueryAst {
+            selector_groups: types
+                .iter()
+                .map(|&t| SelectorSequence { segments: vec![type_seg(t, None)] })
+                .collect(),
+        };
+        for types in [&["A"][..], &["C"], &["Missing", "C", "A"], &["Missing"]] {
+            let ast = groups(types);
+            let all = QueryEvaluator::evaluate(&tree, 0, &ast);
+            assert_eq!(QueryEvaluator::first(&tree, 0, &ast), all.first().copied());
+        }
+        // "A" matches node 1 straight under the root: only the root's children are listed.
+        tree.1.set(0);
+        assert_eq!(QueryEvaluator::first(&tree, 0, &groups(&["A"])), Some(1));
+        assert_eq!(tree.1.get(), 1);
+    }
+
+    #[test]
+    fn matches_root_examines_only_the_root() {
+        let tree = build_tree();
+        let ast = |segments| QueryAst { selector_groups: vec![SelectorSequence { segments }] };
+        assert!(QueryEvaluator::matches_root(&tree, 1, &ast(vec![type_seg("A", None)])));
+        // A descendant matching does not count.
+        assert!(!QueryEvaluator::matches_root(&tree, 0, &ast(vec![type_seg("A", None)])));
+        // Ancestor segments only see the query's own path, as in `evaluate`.
+        let a_c = ast(vec![type_seg("A", None), type_seg("C", Some(Combinator::Child))]);
+        assert!(!QueryEvaluator::matches_root(&tree, 5, &a_c));
+        assert_eq!(QueryEvaluator::evaluate(&tree, 5, &a_c), Vec::<usize>::new());
     }
 }

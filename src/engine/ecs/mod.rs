@@ -538,8 +538,11 @@ impl World {
     /// `selector` is parsed as MMQ — `#name`, `Type`, `Type#name`, `[name='...']`, etc.
     /// See `crates/mittens-query/src/mmq/parser.rs`.
     pub fn find_component(&self, root: ComponentId, selector: &str) -> Option<ComponentId> {
-        let matches = self.run_query(root, selector);
-        matches.into_iter().next()
+        let adapter = crate::engine::ecs::world_query_adapter::WorldQueryAdapter::new(self);
+        self.with_query(root, selector, |ast| {
+            mittens_query::QueryEvaluator::first(&adapter, root, ast)
+        })
+        .flatten()
     }
 
     /// Find all components under `root` matching `selector` (DFS pre-order).
@@ -569,8 +572,14 @@ impl World {
         roots
     }
 
+    /// Whether `component` itself matches `selector` (rooted at `component`);
+    /// its subtree is not walked.
     pub fn component_matches_selector(&self, component: ComponentId, selector: &str) -> bool {
-        self.run_query(component, selector).first().copied() == Some(component)
+        let adapter = crate::engine::ecs::world_query_adapter::WorldQueryAdapter::new(self);
+        self.with_query(component, selector, |ast| {
+            mittens_query::QueryEvaluator::matches_root(&adapter, component, ast)
+        })
+        .unwrap_or(false)
     }
 
     pub fn world_roots(&self) -> Vec<ComponentId> {
@@ -579,19 +588,32 @@ impl World {
             .collect()
     }
 
+    /// Parse `selector` and run `query` on it; `None` when `root` is gone or
+    /// the selector does not parse.
+    fn with_query<R>(
+        &self,
+        root: ComponentId,
+        selector: &str,
+        query: impl FnOnce(&mittens_query::QueryAst) -> R,
+    ) -> Option<R> {
+        use mittens_query::QuerySyntax;
+
+        crate::engine::update_cpu_profile::world_query();
+        self.get_component_record(root)?;
+        let ast = self.mmq_parser.borrow_mut().parse(selector).ok()?;
+        Some(query(&*ast))
+    }
+
     fn run_query(&self, root: ComponentId, selector: &str) -> Vec<ComponentId> {
         use crate::engine::ecs::world_query_adapter::WorldQueryAdapter;
         use mittens_query::QueryEvaluator;
-        use mittens_query::QuerySyntax;
 
-        if self.get_component_record(root).is_none() {
-            return Vec::new();
-        }
-        let Ok(ast) = self.mmq_parser.borrow_mut().parse(selector) else {
+        let adapter = WorldQueryAdapter::new(self);
+        let Some(matches) =
+            self.with_query(root, selector, |ast| QueryEvaluator::evaluate(&adapter, root, ast))
+        else {
             return Vec::new();
         };
-        let adapter = WorldQueryAdapter::new(self);
-        let matches = QueryEvaluator::evaluate(&adapter, root, &ast);
         if self.additional_parents.is_empty() {
             return matches;
         }

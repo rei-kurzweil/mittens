@@ -33,7 +33,8 @@ FINAL = ["final_command_flush", "final_signal_drain", "final_command_flush_after
 CALLBACK = ["callback_lease_enter", "callback_invoke", "callback_lease_exit"]
 HOST = ["host_query", "host_validation", "host_method", "host_other"]
 COUNTERS = ["callbacks", "host queries", "host validations", "validated handles", "host methods",
-            "other host requests", "pickup queries", "VelocityChanged callbacks"]
+            "other host requests", "pickup queries", "VelocityChanged callbacks",
+            "world queries (World::run_query, any caller)"]
 FRAME = ["update_ms", "prepare_ms", "record_submit_ms", "wait_ms", "gpu_graphics_ms", "deformation_cpu_ms"]
 
 
@@ -128,6 +129,14 @@ def counters(run):
     return [t / run.n for t in totals], steps / run.n
 
 
+def revision_changes(run):
+    """Mean query_revision bumps per update and the fraction of updates with any."""
+    values = [r["query_revision_changes"] for r in run.rows if "query_revision_changes" in r]
+    if not values:
+        return None
+    return statistics.mean(values), sum(1 for v in values if v) / len(values)
+
+
 def main(base_path, npc_path, out_path):
     base, npc = Run(base_path), Run(npc_path)
     lines = ["# Interceptor CPU: "
@@ -182,7 +191,13 @@ def main(base_path, npc_path, out_path):
     lines += ["### Script and physics counts per frame", "", "| Count | Base | NPC | Δ |", "|---|---|---|---|"]
     for i, name in enumerate(COUNTERS):
         lines.append(f"| {name} | {cb[i]:.1f} | {cn[i]:.1f} | **{cn[i] - cb[i]:+.1f}** |")
-    lines += [f"| velocity steps | {steps_b:.1f} | {steps_n:.1f} | **{steps_n - steps_b:+.1f}** |", ""]
+    lines += [f"| velocity steps | {steps_b:.1f} | {steps_n:.1f} | **{steps_n - steps_b:+.1f}** |"]
+    rev_b, rev_n = revision_changes(base), revision_changes(npc)
+    if rev_b and rev_n:
+        lines.append(f"| query_revision changes | {rev_b[0]:.1f} | {rev_n[0]:.1f} | **{rev_n[0] - rev_b[0]:+.1f}** |")
+        lines.append(f"| frames with a query_revision change | {rev_b[1]:.0%} | {rev_n[1]:.0%} | "
+                     f"**{rev_n[1] - rev_b[1]:+.0%}** |")
+    lines.append("")
 
     cbs_b, cbs_n = base.callbacks(), npc.callbacks()
     labels = sorted(set(cbs_b) | set(cbs_n),

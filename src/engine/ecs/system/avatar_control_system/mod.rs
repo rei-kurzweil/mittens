@@ -50,6 +50,7 @@ use mouth::*;
 use std::collections::HashSet;
 use std::sync::OnceLock;
 use topology::*;
+pub(crate) use topology::avatar_model_gltf;
 
 #[derive(Debug, Default)]
 pub struct AvatarControlSystem {

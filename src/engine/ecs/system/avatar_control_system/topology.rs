@@ -53,6 +53,35 @@ pub(super) fn refresh_map_camera_anchor(
     }
 }
 
+/// The avatar's model: the first skinned GLTF below `avc_id`. The GLTFs
+/// below the avatar are searched once per `query_revision` and kept on the
+/// component. Whether one is skinned yet is checked on every call, because
+/// joint import fills `armature_joint_transforms` without changing the
+/// revision.
+pub(crate) fn avatar_model_gltf(world: &mut World, avc_id: ComponentId) -> Option<ComponentId> {
+    let revision = world.query_revision();
+    let avatar = world.get_component_by_id_as::<AvatarControlComponent>(avc_id)?;
+    if let Some((seen, gltfs)) = &avatar.model_gltf_candidates
+        && *seen == revision
+    {
+        return first_skinned_gltf(world, gltfs);
+    }
+    let gltfs = world.find_all_components(avc_id, "GLTF");
+    let model = first_skinned_gltf(world, &gltfs);
+    if let Some(avatar) = world.get_component_by_id_as_mut::<AvatarControlComponent>(avc_id) {
+        avatar.model_gltf_candidates = Some((revision, gltfs));
+    }
+    model
+}
+
+fn first_skinned_gltf(world: &World, gltfs: &[ComponentId]) -> Option<ComponentId> {
+    gltfs.iter().copied().find(|&id| {
+        world
+            .get_component_by_id_as::<GLTFComponent>(id)
+            .is_some_and(|gltf| !gltf.armature_joint_transforms.is_empty())
+    })
+}
+
 pub(super) fn subtree_has_camera(world: &World, root: ComponentId) -> bool {
     let mut pending = vec![root];
     while let Some(component) = pending.pop() {

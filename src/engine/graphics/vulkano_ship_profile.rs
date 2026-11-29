@@ -398,8 +398,10 @@ fn profile_ship_stereo() -> Result<(), Box<dyn Error>> {
             }));
         }
         let start = Instant::now();
+        let query_revision = scene.world.query_revision();
         scene.update(1. / 75., &Default::default());
         let update_ms = start.elapsed().as_secs_f64() * 1000.;
+        let query_revision_changes = scene.world.query_revision().wrapping_sub(query_revision);
         let prep = Instant::now();
         prepare(&mut scene, &mut uploader);
         if paired {
@@ -465,7 +467,7 @@ fn profile_ship_stereo() -> Result<(), Box<dyn Error>> {
             .collect();
             let weapon_held = interceptor_play.as_ref().map(|play| play.holding(&scene));
             let launcher_loaded = interceptor_play.as_ref().map(|play| play.loaded(&scene));
-            rows.push(serde_json::json!({"frame":frame,"vantage":vantage,"weapon_held":weapon_held,"launcher_loaded":launcher_loaded,"paused_motion_roots":paused_motion_roots,"bloom_enabled":bloom_on,"block":block,"update_ms":update_ms,"prepare_ms":prepare_ms,
+            rows.push(serde_json::json!({"frame":frame,"vantage":vantage,"weapon_held":weapon_held,"launcher_loaded":launcher_loaded,"paused_motion_roots":paused_motion_roots,"bloom_enabled":bloom_on,"block":block,"update_ms":update_ms,"query_revision_changes":query_revision_changes,"prepare_ms":prepare_ms,
                 "record_submit_ms":record_ms,"wait_ms":wait_ms,"total_ms":start.elapsed().as_secs_f64()*1000.,
                 "gpu_deform_ms":gpu.map(|g|g[0]),"gpu_graphics_ms":gpu.map(|g|g[1]),"draws":p.draws,
                 "cpu_record_stages_ms":p.cpu_stages.milliseconds(),

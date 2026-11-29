@@ -278,6 +278,10 @@ pub struct AvatarControlComponent {
     pub(crate) splice_camera_bone: Option<ComponentId>,
     pub(crate) humanoid_map_gltf: Option<ComponentId>,
     pub(crate) humanoid_map_generation: u64,
+    /// GLTFs below this avatar and the `World::query_revision` they were
+    /// found at, so the avatar's model is not searched for every frame
+    /// (`avatar_control_system::avatar_model_gltf`).
+    pub(crate) model_gltf_candidates: Option<(u64, Vec<ComponentId>)>,
     /// Eye bones currently owned by AVC's automatic eye-tracking driver.
     pub(crate) left_eye_tracking_bone_id: Option<ComponentId>,
     pub(crate) right_eye_tracking_bone_id: Option<ComponentId>,
@@ -744,6 +748,7 @@ impl Default for AvatarControlComponent {
             splice_camera_bone: None,
             humanoid_map_gltf: None,
             humanoid_map_generation: 0,
+            model_gltf_candidates: None,
             left_eye_tracking_bone_id: None,
             right_eye_tracking_bone_id: None,
             last_eye_gaze_basis_rotation: None,

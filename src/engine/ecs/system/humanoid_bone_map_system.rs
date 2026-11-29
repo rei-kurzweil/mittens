@@ -230,7 +230,7 @@ impl HumanoidBoneMapSystem {
 
     /// Request the implicit Auto map used by AVC when no authored map exists.
     pub fn request_for_avc(&mut self, world: &mut World, avc: ComponentId) -> Option<ComponentId> {
-        let gltf = first_skinned_gltf_below(world, avc)?;
+        let gltf = super::avatar_control_system::avatar_model_gltf(world, avc)?;
         if !self.reports.contains_key(&gltf) {
             self.resolve_gltf(world, gltf, true);
         }
@@ -1063,17 +1063,6 @@ fn nearest_gltf(world: &World, mut id: ComponentId) -> Option<ComponentId> {
         id = world.parent_of(id)?;
     }
     None
-}
-
-fn first_skinned_gltf_below(world: &World, root: ComponentId) -> Option<ComponentId> {
-    world
-        .find_all_components(root, "GLTF")
-        .into_iter()
-        .find(|id| {
-            world
-                .get_component_by_id_as::<GLTFComponent>(*id)
-                .is_some_and(|g| !g.armature_joint_transforms.is_empty())
-        })
 }
 
 #[cfg(test)]
