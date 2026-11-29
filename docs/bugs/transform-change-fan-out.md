@@ -144,6 +144,20 @@ independent avatar subtrees in parallel.
   change does one lookup.
 - Counters added (below), so the next profile shows the remaining walks
   and how often the indexes rebuild.
+- Step 1 measured (interceptor, 2 NPCs, GTX 1080): CPU work 17.8 → 16.7 ms,
+  update 11.1 → 9.9 ms. `LightSystem::transform_changed` (2.4%) is gone from
+  the perf top 60, `transform_subtree_changed` fell from 2.3% to 0.4%,
+  `avatar_ik_and_flush` from 1.64 to 1.19 ms, and `final_command_flush` from
+  1.21 to 0.85 ms. Per frame: 120 `transform_changed` calls (47 at 0 NPCs)
+  visit 18.6k nodes in `propagate_subtree` (about 150 per call) and 16.1k in
+  the BVH queue, in a world of 12.7k components. Walking 1.5× the world
+  twice per frame for about 120 moved roots supports step 2. Index rebuilds
+  average 1.0 per frame but happen only in the 11% of frames with topology
+  changes. `final_command_flush` peaked at 12.3 ms in one frame (3.7 ms
+  before). Check whether a spawn burst there rebuilt the indexes many times
+  (one rebuild per spawned transform between topology changes). If so,
+  rebuild at most once per frame and walk the small new subtree for calls in
+  between.
 
 ## Measure first
 

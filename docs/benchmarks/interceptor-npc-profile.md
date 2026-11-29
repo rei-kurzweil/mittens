@@ -194,6 +194,14 @@ Still per frame with 2 NPCs:
   `BvhSystem::queue_transform_subtree` 0.9), vulkano command-buffer tracking
   about 7%, SipHash about 4.7%, unnamed libc 8.2%.
 
+### Transform fan-out step 1 (2026-11-29, same settings)
+
+[Bug](../bugs/transform-change-fan-out.md). Lights and skinning find what a
+transform change affects through an ancestor index instead of walking the
+subtree. 2 NPCs: CPU work 17.8 → 16.7 ms, update 11.1 → 9.9 ms, est. ~60 fps;
+0 NPCs: 9.2 → 8.5 ms. Per frame with 2 NPCs: 120 transform changes,
+18.6k nodes visited by `propagate_subtree`, 16.1k by the BVH refit queue.
+
 ## Vantages
 
 `tests/profile-interceptor-vantages.sh` holds the XR camera at 6 views for
