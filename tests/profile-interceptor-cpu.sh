@@ -5,7 +5,8 @@
 # Results: $OUT/cpu.md (summarize-interceptor-cpu.py) plus JSON and logs.
 #
 # PERF=1 also samples each run with perf (call graphs, line tables in the
-# release build) and writes $OUT/<run>.perf.txt (self time per symbol) and
+# release build) and writes $OUT/<run>.perf.txt (self time per symbol, short
+# names via perf-flat.py) and
 # $OUT/<run>.perf-callers.txt (call paths into symbols above 2%).
 # Timers stay on in that mode; their overhead is small next to NPC logic.
 # REUSE=1 skips capture and summarizes existing $OUT/npcs{0,2}-*.json, e.g.
@@ -56,8 +57,7 @@ for line in sys.stdin:
         if [ "${PERF:-0}" = 1 ]; then
             # Includes load and warm-up; the stage tables cover sampled frames only.
             # perf.txt: flat self time per symbol. perf-callers.txt: who calls the top ones.
-            perf report -i "$OUT/$run.perf.data" --no-children --sort symbol -g none --percent-limit 0.3 \
-                --stdio 2>/dev/null | grep -v '^$' > "$OUT/$run.perf.txt"
+            python3 "$(dirname "$0")/perf-flat.py" "$OUT/$run.perf.data" 80 > "$OUT/$run.perf.txt"
             perf report -i "$OUT/$run.perf.data" --no-children --sort symbol -g caller,0.5,callee \
                 --percent-limit 2 --stdio 2>/dev/null | grep -v '^$' > "$OUT/$run.perf-callers.txt"
             echo "   perf: $OUT/$run.perf.txt, $OUT/$run.perf-callers.txt"
