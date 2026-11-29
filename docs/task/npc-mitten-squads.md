@@ -266,3 +266,12 @@ order.
 - 2026-11-29: tracker written, from reading the code. No changes yet.
 - 2026-11-29: decisions recorded (bases, truck staging, gun-taking
   debounce, held empty weapons, cabinet sync).
+- 2026-11-29, slice 1 (unbuilt, untested at commit time): done as the full
+  fix rather than parking. Sakura builds the peer's player on
+  `MultiplayerPeerJoined` and removes it on `MultiplayerPeerLeft`, as
+  interceptor does. A solo session no longer loads a second avatar.
+  - Shields, the NPC's aim and the death burst hold
+    `sakura_twilight_remote_anchor`, which rides the peer's shield mount
+    while they are connected and is parked otherwise.
+  - Health binds a stand-in bar until the peer joins.
+  - A peer who leaves now disappears instead of holding their last pose.

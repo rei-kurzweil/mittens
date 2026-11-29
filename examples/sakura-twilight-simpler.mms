@@ -298,11 +298,18 @@ let local = make_rooftop_player({
     camera_far = 250.0 third_person = start_in_third_person voice_level = voice_level mouth_tuning = mouth_tuning
     opaque_bucket = "near" show_health = true shield_mount = true
 })
-let remote = make_rooftop_player({
-    prefix = "remote" local_player = false avatar = remote_avatar use_xr = use_xr use_desktop = use_desktop
-    opaque_bucket = "near" show_health = true health_view = local.health_view shield_mount = true
-})
-combat_health.bind(local.health, remote.health, remote.hit_zone)
+// The peer's player is built when they join and removed when they leave, so
+// a solo session loads one avatar. What outlives it (the shield mount, the
+// NPC's aim, the death burst) uses this anchor, which rides the peer's shield
+// mount while they are here.
+let remote_anchor = T { name = "sakura_twilight_remote_anchor" }
+let remote_parking = T { name = "sakura_twilight_remote_parking" remote_anchor }
+remote_parking
+let remote_scene = T { name = "sakura_twilight_remote_player" }
+remote_scene
+let peer = { player = null }
+let no_health_bar = { set_health = fn(value) {} }
+combat_health.bind(local.health, no_health_bar, null)
 // Dying leaves the local player lying where they fell for 30 s, unable to
 // move (downed.mms, which also releases any seat). Then they get up back at
 // their spawn on the main rooftop, by the dock, with full health; choosing an
@@ -328,7 +335,7 @@ on(respawn_events, "DataEvent", fn(event) {
     combat_health.reset()
 })
 combat_health.bind_death(fn(is_local) {
-    let center = remote.shield_mount
+    let center = remote_anchor
     if is_local { center = local.shield_mount }
     player_death(center.world_trs().translation, 2.0)
     if is_local {
@@ -338,7 +345,7 @@ combat_health.bind_death(fn(is_local) {
 })
 // Shield pickups: two on the main roof, one in the women's washroom, and one
 // down the road toward the radio tower.
-let shields = arena_shields(socket, grab_rank, mounts, local, remote,
+let shields = arena_shields(socket, grab_rank, mounts, local, { root = remote_anchor shield_mount = remote_anchor },
     [[roof_x - 0.85, roof_height + 0.24, -1.35], [roof_x + 0.85, roof_height + 0.24, -1.35],
         [19.0, 1.0, -28.5], [130.0, 0.8, -15.0]],
     combat_health.can_fire)
@@ -395,7 +402,7 @@ let mitten_position = [row[1].x + 2.5, storey_height, row_z + 2.0]
 // the peer's, whose hits travel through combat_health's damage reports.
 let mitten_aim = npc_target_switch("sakura_twilight_mitten_aim", [
     { mount = local.shield_mount alive = combat_health.alive hit = combat_health.local_hit },
-    { mount = remote.shield_mount alive = combat_health.remote_alive hit = combat_health.remote_hit },
+    { mount = remote_anchor alive = combat_health.remote_alive hit = combat_health.remote_hit },
 ], fn() {
     if mitten_npc.current { return mitten_npc.current.center() }
     return null
@@ -451,7 +458,6 @@ mitten_pedestal("sakura_twilight_remove_mitten", "Remove Mitten", roof_x + 3.31,
     [0.85, 0.50, 0.55, 1.0], fn() { press_mitten(false) })
 respawn.at = [roof_x + spawn_x, roof_height, 0.0]
 local.root.attach(washroom_probe_frame)
-remote.root.update_transform([roof_x - spawn_x, roof_height, 0.0])
 if use_desktop && !use_xr {
     I.speed(2.0) {
         name = "local_desktop_locomotion"
@@ -460,7 +466,6 @@ if use_desktop && !use_xr {
     }
 } else { local.locomotion }
 if use_xr { XR.on() } else { XR.off() }
-remote.root
 let xr_calibration_file = null
 if use_xr {
     xr_calibration_file = XrSettings.floor.default_file()
@@ -608,7 +613,31 @@ fn bind_peer_avatar(head, model, choice) {
         group.attach(blink_right.bind_morph(model, "right_eye_blink"))
     }
 }
-remote.on_avatar_changed(bind_peer_avatar)
+fn make_remote(name) {
+    if peer.player { return peer.player }
+    let remote = make_rooftop_player({
+        prefix = "remote" local_player = false avatar = remote_avatar use_xr = use_xr use_desktop = use_desktop
+        opaque_bucket = "near" show_health = true health_view = local.health_view shield_mount = true
+    })
+    remote.root.update_transform([roof_x - spawn_x, roof_height, 0.0])
+    remote.on_avatar_changed(bind_peer_avatar)
+    remote.shield_mount.attach(remote_anchor)
+    remote_anchor.trs({ translation = [0.0, 0.0, 0.0] rotation_quat_xyzw = [0.0, 0.0, 0.0, 1.0] scale = [1.0, 1.0, 1.0] })
+    remote_scene.attach(remote.root)
+    combat_health.bind(local.health, remote.health, remote.hit_zone)
+    peer.player = remote
+    return remote
+}
+fn remove_remote() {
+    let remote = peer.player
+    if !remote { return }
+    peer.player = null
+    // Keep the anchor: shields and the NPC's aim hold it.
+    remote_parking.attach(remote_anchor)
+    combat_health.bind(local.health, no_health_bar, null)
+    remote.dispose()
+    remote.root.remove_subtree()
+}
 
 // Avatar choices are events: each peer sends its choice when the other joins
 // and when it switches, nothing in between. A failed or timed-out load keeps
@@ -625,9 +654,10 @@ fn receive_avatar_status(message, success) {
 
 on(net, "MultiplayerConnected", fn(event) { show_status("connected; waiting for typed channels") })
 on(net, "MultiplayerPeerJoined", fn(event) {
-    remote.label.set_text(event.name)
     let ip = net.peer_ip(event.peer_id)
     if !ip { return }
+    let remote = make_remote(event.name)
+    remote.label.set_text(event.name)
     if connection.root { pickups.disconnect() connection.root.remove_subtree() }
     let group = T { name = "peer_channels" }
     channel_groups.attach(group)
@@ -706,16 +736,15 @@ on(net, "MultiplayerPeerLeft", fn(event) {
     pickups.disconnect()
     hand_curls.disconnect()
     lighting.disconnect()
-    remote.cancel_avatar_load()
     connection.avatar_retry = null
     if connection.root { connection.root.remove_subtree() connection.root = null }
     links.root = null
     links.avatar = null
     links.height = null
     links.flight = null
-    remote.set_remote_flying(false)
+    remove_remote()
     roster.count = 0
-    show_status(event.name + " left; holding last received pose")
+    show_status(event.name + " left")
 })
 on(net, "MultiplayerError", fn(event) { show_status("session " + event.phase + ": " + event.message) })
 on_global("UdpState", fn(event) { if event.message != "" { show_status("channel: " + event.message) } })
@@ -734,7 +763,7 @@ on_global("FrameTick", fn(event) {
         if connection.avatar_retry_elapsed >= avatar_retry_delay {
             let retry_choice = connection.avatar_retry
             connection.avatar_retry = null
-            remote.select_avatar(retry_choice, receive_avatar_status)
+            if peer.player { peer.player.select_avatar(retry_choice, receive_avatar_status) }
         }
     }
     channel_state.send_elapsed = channel_state.send_elapsed + event.dt_sec
