@@ -74,6 +74,10 @@ then walks, looks around, sways the hand and fires every 2 s
 `/tmp/interceptor-matrix/results.md` and `results.csv`; a "Launcher held"
 value below 100% means the grab fixture missed.
 
+The capture waits for the GPU after every frame, so "CPU work" in the table is
+update + prepare + record/submit, with the GPU wait in its own column. The
+first run below reported the frame total, which included that wait.
+
 ### First matrix run (2026-11-28, GTX 1080, 1920x1920 per eye)
 
 [Raw results](data/interceptor-matrix-2026-11-28-gtx1080.csv). The
@@ -81,11 +85,26 @@ launcher grab missed (held 0–5%), so no rockets were fired
 ([fix](../task/sta-launcher-handle-first-grab.md)). The 1- and 2-NPC rows
 match closely; later runs report `npcs_present` to confirm both spawned.
 
-- 0 NPCs: GPU 3.7–5.2 ms, CPU frame 12.6–14.5 ms, update ~4.9 ms.
-- 1–2 NPCs: GPU 5.7–9.1 ms, CPU frame 22.4–27.5 ms, update ~11.4 ms. NPC
+- 0 NPCs: GPU 3.7–5.2 ms, frame total 12.6–14.5 ms, update ~4.9 ms.
+- 1–2 NPCs: GPU 5.7–9.1 ms, frame total 22.4–27.5 ms, update ~11.4 ms. NPC
   logic adds ~6.5 ms of update per frame; that, not rendering, is the limit.
+- The frame total includes the GPU wait. Subtracting roughly the GPU time,
+  CPU work is ~9 ms at 0 NPCs and ~16 ms at 2: CPU-bound either way.
 - MSAA off/2x/4x differences are within run-to-run noise.
 - Bloom adds ~1.5–2.6 ms GPU and ~2.5 ms CPU with NPCs.
+
+## CPU drill-down
+
+`tests/profile-interceptor-cpu.sh` captures 0 and 2 NPCs (MSAA 4x, bloom off,
+`interceptor_play`, one minute each) and writes `/tmp/interceptor-cpu/cpu.md`:
+the frame budget without GPU wait; update time by universe phase and system
+stage; callback service split into lease, host requests and interpreter;
+per-callback-label calls and ms; host and velocity-step counts; render record
+stages and counts; and which stages grow in the slowest 5% of frames.
+`OUT=/tmp/interceptor-matrix REUSE=1` summarizes an existing matrix run
+instead. `PERF=1` also samples each run with `perf` (line tables in the
+release build) and writes the top self-time symbols to `<run>.perf.txt`;
+that profile includes load and warm-up.
 
 ## Vantages
 
