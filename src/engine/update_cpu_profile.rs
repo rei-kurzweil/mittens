@@ -99,9 +99,9 @@ struct State {
     callback_samples: std::collections::BTreeMap<u64, (u64, f64)>,
     transform_sites: std::collections::BTreeMap<(&'static str, u32), SiteSample>,
     transform_targets: std::collections::BTreeMap<String, (u64, u64)>,
-    walked_below: std::collections::HashMap<crate::engine::ecs::ComponentId, u64>,
+    walked_below: std::collections::BTreeMap<crate::engine::ecs::ComponentId, u64>,
 }
-thread_local! {static STATE: RefCell<State> = const {RefCell::new(State {enabled:false,milliseconds:[0.;COUNT],velocity_steps:0,counters:[0;15],callback_labels:std::collections::BTreeMap::new(),callback_samples:std::collections::BTreeMap::new(),transform_sites:std::collections::BTreeMap::new(),transform_targets:std::collections::BTreeMap::new(),walked_below:std::collections::HashMap::new()})};}
+thread_local! {static STATE: RefCell<State> = const {RefCell::new(State {enabled:false,milliseconds:[0.;COUNT],velocity_steps:0,counters:[0;15],callback_labels:std::collections::BTreeMap::new(),callback_samples:std::collections::BTreeMap::new(),transform_sites:std::collections::BTreeMap::new(),transform_targets:std::collections::BTreeMap::new(),walked_below:std::collections::BTreeMap::new()})};}
 pub(crate) fn enable(enabled: bool) {
     STATE.with_borrow_mut(|s| s.enabled = enabled);
 }
