@@ -121,9 +121,15 @@ order.
      visibility toggle, so the hidden pistol is parked.
    - On the host, NPC shots from a shared weapon aren't also sent as `SHOT`
      actions: the weapon's own replication already shows them.
-   - Fix for interceptor as well: mark weapons an NPC holds so another NPC's
-     armory search skips them. Today NPC B can walk to a gun in NPC A's
-     hand and take it.
+   - NPCs taking each other's guns stays (decided: it's funny; making it
+     voluntary comes later). Add a debounce instead: a weapon can't change
+     NPC hands again within 2 s of its last NPC-to-NPC take, so two NPCs
+     can't trade the same gun back and forth every frame. NPCs keep
+     starting armed with their own pistol.
+   - An NPC holding a shared weapon counts as holding it for restock, so an
+     empty weapon in an NPC's hand doesn't return to its rack. Players
+     already work this way: `shared_grabbable.restock` waits while anyone
+     holds the item, on either peer.
 5. **Launchers as NPC weapons.**
    - `shared_sta_launcher` gains the weapon-slot API: `rounds`,
      `player_holds`, `set_scripted_fire`, `fire_start`/`fire_end`,
@@ -166,8 +172,20 @@ order.
      replaces the chassis).
    - Board the driver's seat, using `set_vehicle_chassis` and the existing
      seated pose, eject and board code.
-   - Drive a loop around the players' base and shoot at it. `mitten_driver`
-     only turns toward the player today; it needs a circling mode.
+   - Bring the truck to the NPCs' base (row 1) first, where a gunner can
+     board, then drive a loop around the players' base and shoot at it.
+     `mitten_driver` only turns toward the player today; it needs a
+     drive-to and a circling mode.
+9a. **Cabinet rounds synced on interaction.**
+    - A round's take (by a player's grab or an NPC) is an event on one
+      channel per cabinet, for example a bitmask of rounds off their shelves
+      plus a revision, sent only on change with the usual short repeats.
+    - A round in a player's hand streams its pose only while held, as
+      `shared_grabbable` does. Idle cabinets send nothing.
+    - Avoid one `shared_grabbable` (two channels and a pump) per round: 20
+      rounds per cabinet.
+    - Covers player reloads, NPC launcher reloads and NPC leg rockets on
+      both scenes.
 10. **Truck bed gunner (Sakura).**
     - Climb into the bed: a shared mount, since the bed is already a
       registered mount for cargo.
@@ -183,12 +201,11 @@ order.
   time favors the client (rank 2). The NPC then has to notice it lost the
   item and rearm.
 - **Restock pulls a weapon home.** It returns an empty weapon to its rack
-  60 s after its last round unless a player holds it. An NPC carrying an
-  empty launcher to a cabinet for longer than that loses it, so this has to
-  disarm cleanly.
-- **Cabinet rounds are local to each peer.** A round an NPC takes on the
-  host still shows on the client's shelf, as in interceptor's leg rockets.
-  Syncing them would need networked cabinets.
+  60 s after its last round unless someone holds it. NPC holds count as
+  holds (slice 4). A weapon an NPC drops empty still returns 60 s later,
+  as intended.
+- **Cabinet rounds are local to each peer** until slice 9a. A round an NPC
+  takes on the host still shows on the client's shelf.
 - **NPC movement.** Non-physics NPCs move their root along route points and
   don't fall. Jumping off a roof needs a scripted fall (or physics for the
   jump), and stairs need route points with height. Open question: can
@@ -215,16 +232,22 @@ order.
   per-frame callbacks per module. Do the split as part of slice 6 if
   approved, or separately.
 
+## Decisions
+
+- The players' base is the spawn roof (main building, x = -18): the dock,
+  the cabinet, the tree. The invasion and the truck loop both target it.
+  The NPCs' base is row 1 (x = -10).
+- The driver brings the truck to the NPCs' base first. (My reading of "the
+  truck should move to the npc's base": to pick up gunners before the
+  assault. To be confirmed.)
+- NPC gun-taking stays, with a 2 s debounce per weapon.
+- Empty weapons someone holds don't respawn.
+- Cabinet rounds sync, but only when interacted with (slice 9a).
+
 ## Questions
 
-- Which building is "across from the NPC's spawn"? NPCs spawn on row 1
-  (x = -10, the second pistol rack). Across the road is the main building
-  (the players' base, x = -18, z = 0, with stairs). The invasion and the
-  truck assault might then target the same base.
-- Should the invasion target the players' base, or the nearest building with
-  a player in it?
-- Truck loop: a fixed circuit around the main building, or a circle around
-  wherever the players are?
+- Truck loop: a fixed circuit around the players' building, or a circle
+  around wherever the players are?
 - When human players are co-op against the squad: should the coordinator
   scale strategies with the number of players, or only count Mittens?
 
@@ -241,3 +264,5 @@ order.
 ## Progress
 
 - 2026-11-29: tracker written, from reading the code. No changes yet.
+- 2026-11-29: decisions recorded (bases, truck staging, gun-taking
+  debounce, held empty weapons, cabinet sync).
