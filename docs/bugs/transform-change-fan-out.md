@@ -244,6 +244,21 @@ so the cost is the propagation, not skinning.
     nodes re-walked after a descendant's call. Spring chains (line 538) are
     cheap: 70 calls × 11 nodes.
 
+- Avatar census (`AVATAR_SUBTREE` in the ship profile log, `aed39bb7`).
+  The avatar component sits under its head target, so moving the head
+  target or anything above it moves the whole avatar. Per NPC: head target
+  1307 nodes, of which 286 transforms, 87 renderables, 19 zones; the model
+  root 795, of which 166 transforms, 46 renderables, 17 zones, 15
+  raycastables, 14 collidables. No transform-parent followers track an NPC;
+  two track the player's head target (462 nodes). About three in four nodes
+  are data leaves (serialize, bone rest pose, bounds, texture, keyframe,
+  spring config), and `propagate_subtree` popped each one to evaluate it as
+  a possible operator. It now handles a non-operator leaf in its parent's
+  loop and doesn't push it; same results, about a quarter of the pops.
+  For step 3, a boundary at the model root keeps ~46 renderables and ~45
+  zones/colliders/raycastables in world space per move; the other ~510
+  nodes under the head target (weapons, IK targets, capsule) stay outside it.
+
 ## Measure first
 
 Add to `update_cpu_profile` (and the interceptor CPU report):

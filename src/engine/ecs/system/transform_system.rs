@@ -186,6 +186,9 @@ impl TransformSystem {
                 Some(outputs) => outputs,
                 None => world.children_of(node).to_vec(),
             };
+            let node_is_transform = world
+                .get_component_by_id_as::<TransformComponent>(node)
+                .is_some();
             for child in children {
                 let inherited = if let Some(tp) = world
                     .get_component_by_id_as::<TransformOperatorComponent>(child)
@@ -217,10 +220,7 @@ impl TransformSystem {
                     inherited
                 };
 
-                if world
-                    .get_component_by_id_as::<TransformComponent>(node)
-                    .is_some()
-                {
+                if node_is_transform {
                     if world
                         .get_component_by_id_as::<Camera2DComponent>(child)
                         .is_some()
@@ -246,7 +246,20 @@ impl TransformSystem {
                     Self::trace_render_model_handoff(world, visuals, child, handle, next_world);
                 }
 
-                stack.push((child, next_world));
+                // A leaf that is not an operator is done: popping it would find
+                // no operator (`evaluate_operator` acts on operators and on
+                // camera anchors, which have children) and no children. Most
+                // nodes under an avatar are such leaves (serialize, rest pose,
+                // texture, keyframe, bounds), about 3 in 4.
+                if world.children_of(child).is_empty()
+                    && world
+                        .get_component_by_id_as::<TransformOperatorComponent>(child)
+                        .is_none()
+                {
+                    visited += 1;
+                } else {
+                    stack.push((child, next_world));
+                }
             }
         }
         crate::engine::update_cpu_profile::transform_count(
