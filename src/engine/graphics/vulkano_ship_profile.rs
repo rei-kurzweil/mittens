@@ -126,6 +126,10 @@ fn profile_ship_stereo() -> Result<(), Box<dyn Error>> {
         .ok()
         .and_then(|count| count.parse().ok())
         .unwrap_or(0);
+    if room == "interceptor" {
+        // Unharmed player, click-proof pedestals: the captured scene stays as set up.
+        source.push_str("\nrange_gear.set_benchmark_mode(true)\n");
+    }
     if room == "interceptor" && interceptor_npcs > 0 {
         if std::env::var("SHIP_PROFILE_INTERCEPTOR_SECONDARY_MOTION").as_deref() == Ok("off") {
             source.push_str("\nrange_gear.set_secondary_motion(false)\n");

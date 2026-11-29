@@ -54,6 +54,10 @@ export fn interceptor_range(local, socket, rank, roof_y, spawn_x, spawn_z, mater
         local, ["[name='local_left_pointer']", "[name='local_right_pointer']", "[name='local_desktop_pointer']"], { socket = socket rank = rank })
     // Downed for 30 s: lying on the ground, unable to move.
     let player_down = player_down_hooks(local, null)
+    // Benchmark mode (scripted, see set_benchmark_mode): the player takes no
+    // damage, so NPC combat runs the whole capture, and the pedestals ignore
+    // clicks, so a swept laser cannot add or remove NPCs.
+    let benchmark = { enabled = false }
     let player = practice_health(local.health, local.shield_mount, {
         on_damage = sounds.damage on_respawn = player_down.up
         on_death = fn() {
@@ -158,7 +162,7 @@ export fn interceptor_range(local, socket, rank, roof_y, spawn_x, spawn_z, mater
             position = placement.position yaw = placement.yaw strafe = 0.0
             combat = mitten_antagonist player_alive = player.alive
             health_view = local.health_view player = local.shield_mount on_damage = sounds.damage
-            on_player_hit = fn(points) { player.hit(points) }
+            on_player_hit = fn(points) { if !benchmark.enabled { player.hit(points) } }
             world_damage = true shared_impacts = pistol_impacts weapon_name = weapon_name
             armory = armory retreat = paths.retreat rocket_supply = rocket_supply
             patrol = { plan = paths.plan points = [[-11.35, roof_y, -13.5], [11.35, roof_y, -13.5],
@@ -270,7 +274,7 @@ export fn interceptor_range(local, socket, rank, roof_y, spawn_x, spawn_z, mater
                 for slot in npcs.slots {
                     if slot.current { slot.current.rocket_splash(point) }
                 }
-                player.blast(point)
+                if !benchmark.enabled { player.blast(point) }
             }
         })
         made.bind_pointer(query("#local_left_pointer"))
@@ -320,16 +324,19 @@ export fn interceptor_range(local, socket, rank, roof_y, spawn_x, spawn_z, mater
             }
         }
         mitten_pedestal("interceptor_spawn_mitten", add_label(), spawn_x + 0.48, spawn_z - 1.65,
-            [0.59, 0.77, 0.57, 1.0], material, add_npc)
+            [0.59, 0.77, 0.57, 1.0], material, fn() { if !benchmark.enabled { add_npc() } })
         mitten_pedestal("interceptor_remove_mitten", "Remove Mitten", spawn_x + 1.19, spawn_z - 1.65,
-            [0.85, 0.50, 0.55, 1.0], material, remove_npc)
+            [0.85, 0.50, 0.55, 1.0], material, fn() { if !benchmark.enabled { remove_npc() } })
         mitten_pedestal("interceptor_secondary_motion", secondary_motion_label(), spawn_x + 1.90, spawn_z - 1.65,
-            [0.62, 0.66, 0.88, 1.0], material, fn() { set_secondary_motion(!secondary.enabled) })
+            [0.62, 0.66, 0.88, 1.0], material, fn() {
+                if !benchmark.enabled { set_secondary_motion(!secondary.enabled) }
+            })
         let all_pistols = [pistols[0], pistols[1], pistols[2], spawn_left, spawn_right]
         ship_input_controller(false, [launcher.grip, rack_launcher.grip], all_pistols, armory.forward)
     }
     return { root = root launcher = launcher launchers = [launcher, rack_launcher] paths = paths armory = armory
         shields = shields connect = connect disconnect = disconnect spawn_npcs = spawn_npcs
         add_npc = add_npc remove_npc = remove_npc npc_count = npc_count
-        set_secondary_motion = set_secondary_motion }
+        set_secondary_motion = set_secondary_motion
+        set_benchmark_mode = fn(enabled) { benchmark.enabled = enabled } }
 }

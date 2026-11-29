@@ -66,6 +66,9 @@ fn mms_scene_bench() {
             .ok()
             .and_then(|count| count.parse().ok())
             .unwrap_or(0);
+        if path.ends_with("/interceptor.mms") {
+            source.push_str("\nrange_gear.set_benchmark_mode(true)\n");
+        }
         if path.ends_with("/interceptor.mms") && interceptor_npcs > 0 {
             if std::env::var("MMS_BENCH_INTERCEPTOR_SECONDARY_MOTION").as_deref() == Ok("off") {
                 source.push_str("\nrange_gear.set_secondary_motion(false)\n");

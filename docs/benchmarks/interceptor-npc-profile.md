@@ -73,9 +73,16 @@ the hand and fires one rocket every 10 s
 bench hook in the scene source calls `range_gear.launcher.load()`, which
 chambers a round without a reload; an ordinary restock would wait until the
 launcher is let go. The report's `rockets` gives fired versus scheduled
-launches in the sampled frames; fewer usually means the player was down
-(the launcher only fires while the player is alive). A warning also marks
-runs with fewer NPCs present at the end than requested.
+launches in the sampled frames. A warning also marks runs with fewer NPCs
+present at the end than requested.
+
+Every interceptor profile and the headless bench call
+`range_gear.set_benchmark_mode(true)`: NPCs still aim and fire at the player,
+but hits and rocket splash do no damage, so the player is never downed (a
+downed player lies still for 30 s and cannot fire), and the Add, Remove and
+Secondary pedestals ignore clicks. Before this, the swept right laser
+clicked "Remove Mitten" while firing, which removed the second NPC; the
+earlier "2 NPC" results cover one NPC for most of each run.
 `SHIP_PROFILE_MSAA`, `SHIP_PROFILE_BLOOM` and `SHIP_PROFILE_INTERCEPTOR_NPCS`
 (any count up to 12) select a single run. The table lands in
 `/tmp/interceptor-matrix/results.md` and `results.csv`; a "Launcher held"
