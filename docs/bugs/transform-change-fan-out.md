@@ -128,7 +128,12 @@ in the same frame. It changes when derived caches update, so it needs the
 measurement and tests below first. It is also the natural point to run
 independent avatar subtrees in parallel.
 
-### 3. Body-space bones (plan, 2026-11-29)
+### 3. Body-space bones (plan, 2026-11-29; superseded)
+
+Superseded by [compact-transform-tree](../task/compact-transform-tree.md):
+keep absolute world matrices, propagate over a compact tree of transforms
+only, and mark writes dirty instead of propagating each one. Steps 1–2
+below (accessors) are done and are what that design builds on.
 
 Every node caches an absolute `matrix_world` (parent world × local,
 `propagate_subtree`), so moving an avatar root or the head target it

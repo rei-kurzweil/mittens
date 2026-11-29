@@ -1,0 +1,107 @@
+# Task: compact transform tree with dirty propagation
+
+Date: 2026-11-29
+
+Status: in progress. Supersedes step 3 (body-space bones) of
+[transform-change-fan-out](../bugs/transform-change-fan-out.md) as the next
+step; body-space storage stays a later option.
+
+## Problem
+
+Every transform write propagates immediately by walking the **world tree**
+below it (`TransformSystem::propagate_subtree`). In the 2-NPC interceptor
+profile, moving an avatar (its root or the head target it sits under)
+walks ~1300 components, 4–6 times per avatar per frame. Only ~290 of those
+are transforms and ~90 are renderables; about three in four are data
+leaves (serialize, bone rest pose, bounds, texture, keyframe). Each visit
+does several typed lookups, plus per-node debug-trace ancestor walks and a
+`Vec` per transform for layout placement. `transform_changed` costs ~3.5 ms
+per frame with 2 NPCs (1.1 ms with none).
+
+A system that tracks a set of components (lights, skinning) is not enough
+for transforms: propagation needs the hierarchy's **shape** and order, so
+`TransformSystem` should keep its own.
+
+## Design
+
+### Compact tree
+
+`TransformSystem` keeps a tree over the same components as the world, with
+only the nodes propagation acts on:
+
+- transforms and transform operators;
+- consumers of a world matrix: renderables, Camera2D/3D;
+- non-transform nodes that act as operators (camera-specific anchors).
+
+Everything else is skipped; a node's tree parent is its nearest included
+ancestor, which is how inheritance already works (non-transform nodes pass
+their parent's world through).
+
+Stored depth-first in flat arrays: component id, parent index, subtree end,
+and flags. A node's subtree is one contiguous range, so propagating a moved
+node is a loop over its range, not a stack walk over the world.
+
+Flags fixed at build time replace per-visit checks: world parent is a
+transform (camera updates), has a layout visual placement child
+(`effective_local_model`), sits under a traced layout visual root (debug
+traces), **special** (operators and camera anchors: hand the node's subtree
+to the existing world walk, which keeps operator semantics exactly).
+
+### Dirty marking and on-demand reads
+
+- A write marks its node dirty and queues it as a dirty root; a write that
+  does not change the local transform marks nothing.
+- Reads go through `TransformSystem::transform_world` / `parent_world` /
+  `world_model` (already the only readers outside `TransformSystem`). For a
+  node with a dirty ancestor they compute the value from the nearest clean
+  ancestor down (O(depth)), so read-after-write stays correct without
+  propagating.
+- At fixed flush points (before visual publication, skinning and the BVH
+  refit), dirty roots with a dirty ancestor are dropped and each remaining
+  range propagates once. Consumers in the range (renderables, lights,
+  cameras, skin rigs, BVH refit) are updated from that pass.
+
+### Staleness
+
+The tree is rebuilt when `World::query_revision` changes (every add,
+remove, attach, detach, reparent, rename), at most once per frame. While it
+is stale after that rebuild, propagation uses the existing world walk, so
+results never depend on the tree being current. Incremental patching can
+replace rebuilds if they show up in profiles.
+
+## Plan
+
+1. **Tree as a propagation index.** Build the tree; `propagate_subtree`
+   loops over the moved node's range, hands special nodes to the world
+   walk, and falls back to the walk while the tree is stale. World
+   matrices stay in the components. Same results; fewer, cheaper visits.
+2. **Dirty marking and on-demand reads** in the accessors; writes stop
+   propagating immediately.
+3. **One pass per flush point** that feeds lights, skinning and BVH refits,
+   replacing their ancestor indexes and the separate BVH walk.
+4. **World matrices in the tree's arrays**; `transform_world` reads them.
+5. Body-space bones only if moves are still costly.
+
+## Constraints
+
+- Transform-parent followers and inverse-local dependents cross subtrees;
+  they keep their dependent lists and propagate after the range.
+- Shared (multi-parent) nodes appear once per parent in the walk; a moved
+  shared node uses the world walk.
+- Nothing between a write and its flush may read pushed state
+  (`VisualWorld` instances, camera data) instead of the accessors. The BVH
+  refit is already deferred to after the command flush; rendering reads
+  visuals after the flush. Check each consumer in step 2.
+
+## Validation
+
+- Lib tests unchanged (`cargo test --release --lib`, diff against the last
+  failure list); a test that range propagation matches the world walk with
+  operators, cameras, layout placement and non-transform interior nodes.
+- Interceptor CPU profile (`PERF=1 tests/profile-interceptor-cpu.sh`):
+  `transform_changed` ms per call site, propagate nodes, and tree rebuilds
+  per frame.
+
+## Progress
+
+- 2026-11-29: tracker written. Baseline: leaf-skip run (`ecb6904f`).
