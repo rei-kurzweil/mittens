@@ -80,7 +80,7 @@ class Run:
 
     def transform_sites(self):
         """call site -> per-frame (calls, propagate nodes, BVH nodes, ms) of SystemWorld::transform_changed."""
-        keys = ("count", "propagate_nodes", "bvh_nodes", "ms")
+        keys = ("count", "propagate_nodes", "bvh_nodes", "ms", "rewalked_nodes")
         totals = collections.defaultdict(lambda: [0.0] * len(keys))
         for row in self.rows:
             for sample in row["update_profile"].get("transform_change_sites", []):
@@ -88,6 +88,15 @@ class Run:
                 for i, key in enumerate(keys):
                     total[i] += sample.get(key, 0)
         return {site: tuple(v / self.n for v in total) for site, total in totals.items()}
+
+    def transform_targets(self):
+        """component label -> per-frame (calls, propagate nodes) of SystemWorld::transform_changed."""
+        totals = collections.defaultdict(lambda: [0.0, 0.0])
+        for row in self.rows:
+            for sample in row["update_profile"].get("transform_change_targets", []):
+                totals[sample["target"]][0] += sample["count"]
+                totals[sample["target"]][1] += sample["propagate_nodes"]
+        return {name: (c / self.n, n / self.n) for name, (c, n) in totals.items()}
 
     def record_stages(self):
         names = sorted({name for row in self.rows for name in row.get("cpu_record_stages_ms", {})})
@@ -216,19 +225,35 @@ def main(base_path, npc_path, out_path):
 
     sites_b, sites_n = base.transform_sites(), npc.transform_sites()
     if sites_b or sites_n:
-        zero = (0, 0, 0, 0)
+        zero = (0, 0, 0, 0, 0)
         sites = sorted(set(sites_b) | set(sites_n), key=lambda k: -sites_n.get(k, zero)[3])
         lines += ["### transform_changed by call site (per frame)", "",
                   "Nodes are those visited by propagate_subtree and the BVH refit queue; "
-                  "ms is the whole call (propagation, lights, skinning, BVH).", "",
+                  "ms is the whole call (propagation, lights, skinning, BVH). Re-walked: "
+                  "propagate nodes a call on a descendant had already walked earlier in the "
+                  "frame (upper bound).", "",
                   "| Call site | Base calls | NPC calls | NPC propagate nodes | NPC nodes/call | "
-                  "NPC BVH nodes | Base ms | NPC ms |",
-                  "|---|---|---|---|---|---|---|---|"]
+                  "NPC re-walked | NPC BVH nodes | Base ms | NPC ms |",
+                  "|---|---|---|---|---|---|---|---|---|"]
         for site in sites[:20]:
             b, n = sites_b.get(site, zero), sites_n.get(site, zero)
             per_call = n[1] / n[0] if n[0] else 0
             lines.append(f"| `{site}` | {b[0]:.1f} | {n[0]:.1f} | {n[1]:.0f} | {per_call:.0f} | "
-                         f"{n[2]:.0f} | {fmt(b[3])} | {fmt(n[3])} |")
+                         f"{n[4]:.0f} | {n[2]:.0f} | {fmt(b[3])} | {fmt(n[3])} |")
+        lines.append("")
+
+    targets_b, targets_n = base.transform_targets(), npc.transform_targets()
+    if targets_n:
+        names = sorted(set(targets_b) | set(targets_n), key=lambda k: -targets_n.get(k, (0, 0))[1])
+        lines += ["### transform_changed targets (top 25 by NPC propagate nodes, per frame)", "",
+                  "Component label, or type and nearest labelled ancestor; same-named "
+                  "components (one per avatar) add up.", "",
+                  "| Target | Base calls | NPC calls | Base nodes | NPC nodes | NPC nodes/call |",
+                  "|---|---|---|---|---|---|"]
+        for name in names[:25]:
+            (bc, bn), (nc, nn) = targets_b.get(name, (0, 0)), targets_n.get(name, (0, 0))
+            per_call = nn / nc if nc else 0
+            lines.append(f"| `{name}` | {bc:.1f} | {nc:.1f} | {bn:.0f} | {nn:.0f} | {per_call:.0f} |")
         lines.append("")
 
     cbs_b, cbs_n = base.callbacks(), npc.callbacks()

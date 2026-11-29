@@ -98,8 +98,10 @@ struct State {
     callback_labels: std::collections::BTreeMap<u64, String>,
     callback_samples: std::collections::BTreeMap<u64, (u64, f64)>,
     transform_sites: std::collections::BTreeMap<(&'static str, u32), SiteSample>,
+    transform_targets: std::collections::BTreeMap<String, (u64, u64)>,
+    walked_below: std::collections::HashMap<crate::engine::ecs::ComponentId, u64>,
 }
-thread_local! {static STATE: RefCell<State> = const {RefCell::new(State {enabled:false,milliseconds:[0.;COUNT],velocity_steps:0,counters:[0;15],callback_labels:std::collections::BTreeMap::new(),callback_samples:std::collections::BTreeMap::new(),transform_sites:std::collections::BTreeMap::new()})};}
+thread_local! {static STATE: RefCell<State> = const {RefCell::new(State {enabled:false,milliseconds:[0.;COUNT],velocity_steps:0,counters:[0;15],callback_labels:std::collections::BTreeMap::new(),callback_samples:std::collections::BTreeMap::new(),transform_sites:std::collections::BTreeMap::new(),transform_targets:std::collections::BTreeMap::new(),walked_below:std::collections::HashMap::new()})};}
 pub(crate) fn enable(enabled: bool) {
     STATE.with_borrow_mut(|s| s.enabled = enabled);
 }
@@ -111,7 +113,7 @@ pub(crate) fn velocity_steps(count: usize) {
     });
 }
 pub(crate) fn snapshot() -> serde_json::Value {
-    STATE.with_borrow(|s|serde_json::json!({"stages_ms":NAMES.iter().enumerate().map(|(i,&name)|(name,s.milliseconds[i])).collect::<std::collections::BTreeMap<_,_>>(),"velocity_steps":s.velocity_steps,"host_counters":s.counters,"transform_change_sites":s.transform_sites.iter().map(|(&(file,line),site)|serde_json::json!({"site":format!("{file}:{line}"),"count":site.calls,"propagate_nodes":site.propagate_nodes,"bvh_nodes":site.bvh_nodes,"ms":site.ms})).collect::<Vec<_>>(),"callbacks":s.callback_samples.iter().filter(|(_,v)|v.0>0).map(|(id,&(count,ms))|serde_json::json!({"id":id,"label":s.callback_labels.get(id),"count":count,"ms":ms})).collect::<Vec<_>>()}))
+    STATE.with_borrow(|s|serde_json::json!({"stages_ms":NAMES.iter().enumerate().map(|(i,&name)|(name,s.milliseconds[i])).collect::<std::collections::BTreeMap<_,_>>(),"velocity_steps":s.velocity_steps,"host_counters":s.counters,"transform_change_sites":s.transform_sites.iter().map(|(&(file,line),site)|serde_json::json!({"site":format!("{file}:{line}"),"count":site.calls,"propagate_nodes":site.propagate_nodes,"bvh_nodes":site.bvh_nodes,"rewalked_nodes":site.rewalked_nodes,"ms":site.ms})).collect::<Vec<_>>(),"transform_change_targets":s.transform_targets.iter().map(|(name,&(calls,nodes))|serde_json::json!({"target":name,"count":calls,"propagate_nodes":nodes})).collect::<Vec<_>>(),"callbacks":s.callback_samples.iter().filter(|(_,v)|v.0>0).map(|(id,&(count,ms))|serde_json::json!({"id":id,"label":s.callback_labels.get(id),"count":count,"ms":ms})).collect::<Vec<_>>()}))
 }
 pub(crate) struct Timer {
     last: Option<Instant>,
@@ -126,6 +128,8 @@ impl Timer {
                 *sample = (0, 0.);
             }
             s.transform_sites.clear();
+            s.transform_targets.clear();
+            s.walked_below.clear();
         });
         Self::new()
     }
@@ -187,6 +191,10 @@ pub(crate) struct SiteSample {
     calls: u64,
     propagate_nodes: u64,
     bvh_nodes: u64,
+    /// Nodes this site's calls propagated again after a call on a
+    /// descendant had already propagated them earlier in the frame (an
+    /// upper bound: walks under nested descendants are counted for each).
+    rewalked_nodes: u64,
     ms: f64,
 }
 /// Start timing one `SystemWorld::transform_changed` call; pass the result to
@@ -202,10 +210,13 @@ pub(crate) fn transform_change_begin() -> Option<(Instant, u64, u64)> {
         })
     })
 }
-/// Charge a `SystemWorld::transform_changed` call to its call site.
+/// Charge a `SystemWorld::transform_changed` call on `component` to its call
+/// site and to the component's name.
 pub(crate) fn transform_change_site(
     site: &'static std::panic::Location<'static>,
     started: Option<(Instant, u64, u64)>,
+    world: &crate::engine::ecs::World,
+    component: crate::engine::ecs::ComponentId,
 ) {
     let Some((at, propagate, bvh)) = started else {
         return;
@@ -213,10 +224,32 @@ pub(crate) fn transform_change_site(
     STATE.with_borrow_mut(|s| {
         let propagate = s.counters[TransformCount::PropagateNodes as usize].saturating_sub(propagate);
         let bvh = s.counters[TransformCount::BvhNodes as usize].saturating_sub(bvh);
+        let rewalked = s.walked_below.remove(&component).unwrap_or(0).min(propagate);
+        let mut ancestor = world.parent_of(component);
+        while let Some(id) = ancestor {
+            *s.walked_below.entry(id).or_default() += propagate;
+            ancestor = world.parent_of(id);
+        }
+        let label = |id| world.component_label(id).filter(|n| !n.is_empty());
+        let name = label(component).map(str::to_string).unwrap_or_else(|| {
+            let kind = world.component_name(component).unwrap_or("?");
+            let mut ancestor = world.parent_of(component);
+            while let Some(id) = ancestor {
+                if let Some(owner) = label(id) {
+                    return format!("{kind} in {owner}");
+                }
+                ancestor = world.parent_of(id);
+            }
+            format!("{kind} (unlabelled)")
+        });
+        let target = s.transform_targets.entry(name).or_default();
+        target.0 += 1;
+        target.1 += propagate;
         let sample = s.transform_sites.entry((site.file(), site.line())).or_default();
         sample.calls += 1;
         sample.propagate_nodes += propagate;
         sample.bvh_nodes += bvh;
+        sample.rewalked_nodes += rewalked;
         sample.ms += at.elapsed().as_secs_f64() * 1000.;
     });
 }
