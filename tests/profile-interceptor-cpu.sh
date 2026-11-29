@@ -51,7 +51,7 @@ for line in sys.stdin:
             SHIP_PROFILE_OUTPUT="$OUT/$run.json" \
             "${wrap[@]}" "$binary" profile_ship_stereo --ignored --nocapture \
             > "$OUT/$run.log" 2>&1 || { echo "   failed, see $OUT/$run.log"; exit 1; }
-        grep -h "WARNING\|INTERCEPTOR_GRAB" "$OUT/$run.log" || true
+        grep -h "WARNING\|INTERCEPTOR_GRAB\|INTERCEPTOR_NPCS" "$OUT/$run.log" || true
         if [ "${PERF:-0}" = 1 ]; then
             # Includes load and warm-up; the stage tables cover sampled frames only.
             perf report -i "$OUT/$run.perf.data" --no-children --sort symbol --percent-limit 0.3 \

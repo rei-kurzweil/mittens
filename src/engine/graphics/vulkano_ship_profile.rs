@@ -384,6 +384,11 @@ fn profile_ship_stereo() -> Result<(), Box<dyn Error>> {
             play.input(&mut scene, view, frame);
             play.report_grab(&scene, frame);
         }
+        // NPCs spawn after 1 s: list them just after, when sampling starts and
+        // on the last frame, to see when any goes missing.
+        if interceptor_npcs > 0 && [90, warmup, total_frames - 1].contains(&frame) {
+            eprintln!("INTERCEPTOR_NPCS frame={frame} present={:?}", npc_frames(&scene));
+        }
         if motion == "head" {
             let mut moving = view;
             moving.pose.position.x = (frame as f32 / 75.).sin() * 0.35;
@@ -487,15 +492,7 @@ fn profile_ship_stereo() -> Result<(), Box<dyn Error>> {
         );
     }
     // NPC frames actually present at the end, to confirm the requested count.
-    let npcs_present = scene
-        .world
-        .all_components()
-        .filter(|&id| {
-            scene.world.component_label(id).is_some_and(|label| {
-                label.starts_with("interceptor_mitten_") && label.ends_with("_frame")
-            })
-        })
-        .count();
+    let npcs_present = npc_frames(&scene).len();
     let weapon_held_fraction = interceptor_play.as_ref().map(|_| {
         let held = rows.iter().filter(|r| r["weapon_held"].as_bool() == Some(true)).count();
         held as f64 / rows.len() as f64
@@ -668,6 +665,16 @@ fn profile_ship_stereo() -> Result<(), Box<dyn Error>> {
         std::fs::write(path, serde_json::to_vec_pretty(&result)?)?;
     }
     Ok(())
+}
+
+/// Labels of the interceptor NPCs' frames in the scene.
+fn npc_frames(scene: &Universe) -> Vec<&str> {
+    scene
+        .world
+        .all_components()
+        .filter_map(|id| scene.world.component_label(id))
+        .filter(|label| label.starts_with("interceptor_mitten_") && label.ends_with("_frame"))
+        .collect()
 }
 
 // Test-only aggregation happens outside the timed recording path.

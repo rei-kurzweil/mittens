@@ -36,7 +36,7 @@ for npcs in $NPCS; do
                 SHIP_PROFILE_OUTPUT="$OUT/$name.json" \
                 cargo test --release --lib profile_ship_stereo -- --ignored --nocapture \
                 > "$OUT/$name.log" 2>&1 || { echo "   failed, see $OUT/$name.log"; continue; }
-            grep -h "WARNING\|INTERCEPTOR_GRAB" "$OUT/$name.log" || true
+            grep -h "WARNING\|INTERCEPTOR_GRAB\|INTERCEPTOR_NPCS" "$OUT/$name.log" || true
         done
     done
 done
