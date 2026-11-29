@@ -38,6 +38,7 @@ impl SystemWorld {
         self.rx.begin_frame();
         self.light.begin_frame();
         self.skinned_mesh.begin_frame();
+        self.transform.begin_frame();
         SecondaryMotionSystem::install_handlers(&mut self.rx);
         crate::engine::ecs::system::JointBasisRetargetingSystem::install_handlers(&mut self.rx);
         crate::engine::ecs::system::HumanoidBoneMapSystem::install_handlers(&mut self.rx);

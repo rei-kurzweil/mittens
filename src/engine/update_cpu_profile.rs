@@ -94,14 +94,14 @@ struct State {
     enabled: bool,
     milliseconds: [f64; COUNT],
     velocity_steps: usize,
-    counters: [u64; 15],
+    counters: [u64; 17],
     callback_labels: std::collections::BTreeMap<u64, String>,
     callback_samples: std::collections::BTreeMap<u64, (u64, f64)>,
     transform_sites: std::collections::BTreeMap<(&'static str, u32), SiteSample>,
     transform_targets: std::collections::BTreeMap<String, (u64, u64)>,
     walked_below: std::collections::BTreeMap<crate::engine::ecs::ComponentId, u64>,
 }
-thread_local! {static STATE: RefCell<State> = const {RefCell::new(State {enabled:false,milliseconds:[0.;COUNT],velocity_steps:0,counters:[0;15],callback_labels:std::collections::BTreeMap::new(),callback_samples:std::collections::BTreeMap::new(),transform_sites:std::collections::BTreeMap::new(),transform_targets:std::collections::BTreeMap::new(),walked_below:std::collections::BTreeMap::new()})};}
+thread_local! {static STATE: RefCell<State> = const {RefCell::new(State {enabled:false,milliseconds:[0.;COUNT],velocity_steps:0,counters:[0;17],callback_labels:std::collections::BTreeMap::new(),callback_samples:std::collections::BTreeMap::new(),transform_sites:std::collections::BTreeMap::new(),transform_targets:std::collections::BTreeMap::new(),walked_below:std::collections::BTreeMap::new()})};}
 pub(crate) fn enable(enabled: bool) {
     STATE.with_borrow_mut(|s| s.enabled = enabled);
 }
@@ -181,6 +181,11 @@ pub(crate) enum TransformCount {
     /// Light/skinning subtree walks while their index was stale (after the
     /// frame's one rebuild).
     IndexFallbackWalks = 14,
+    /// Transform tree rebuilds (docs/task/compact-transform-tree.md).
+    TreeRebuilds = 15,
+    /// Propagations that walked the world because the transform tree was
+    /// stale after its one rebuild this frame.
+    TreeFallbacks = 16,
 }
 pub(crate) fn transform_count(counter: TransformCount, count: usize) {
     add_counter(counter as usize, count as u64);

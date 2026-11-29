@@ -7,6 +7,7 @@ use crate::engine::ecs::component::{
 use crate::engine::ecs::system::System;
 use crate::engine::ecs::system::TransformOperatorSystem;
 use crate::engine::ecs::system::bounds_system::BoundsSystem;
+use crate::engine::ecs::system::transform_tree::{TransformTree, TreeNode, flag};
 use crate::engine::graphics::VisualWorld;
 use crate::engine::graphics::primitives::InstanceHandle;
 use crate::engine::transform::{TransformMatrix, TransformTrs, TransformTrsError};
@@ -21,7 +22,44 @@ use crate::engine::user_input::InputState;
 /// - A `TransformComponent` can parent other transforms to form groups.
 /// - Instances in `VisualWorld` are created per `RenderableComponent` under transforms.
 #[derive(Debug, Default)]
-pub struct TransformSystem;
+pub struct TransformSystem {
+    /// Propagation index over the world (docs/task/compact-transform-tree.md).
+    tree: TransformTree,
+    /// Tests compare range propagation against the world walk.
+    #[cfg(test)]
+    pub(crate) world_walk_only: bool,
+}
+
+/// Which per-child steps can apply to a node. The world walk checks
+/// everything; the tree knows from its flags which steps can't apply.
+#[derive(Debug, Clone, Copy)]
+struct ChildSteps {
+    follower: bool,
+    layout: bool,
+    camera: bool,
+    renderable: bool,
+    may_trace: bool,
+}
+
+impl ChildSteps {
+    const ALL: Self = Self {
+        follower: true,
+        layout: true,
+        camera: true,
+        renderable: true,
+        may_trace: true,
+    };
+
+    fn for_node(node: &TreeNode) -> Self {
+        Self {
+            follower: node.has(flag::FOLLOWER),
+            layout: node.has(flag::LAYOUT),
+            camera: node.has(flag::CAMERA),
+            renderable: node.has(flag::RENDERABLE),
+            may_trace: node.has(flag::MAY_TRACE),
+        }
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TransformAccessError {
@@ -82,7 +120,12 @@ impl std::error::Error for TransformAccessError {
 
 impl TransformSystem {
     pub fn new() -> Self {
-        Self
+        Self::default()
+    }
+
+    /// Allow the transform tree one rebuild this frame.
+    pub fn begin_frame(&mut self) {
+        self.tree.begin_frame();
     }
 
     fn mat4_identity() -> TransformMatrix {
@@ -155,8 +198,91 @@ impl TransformSystem {
         None
     }
 
+    /// Recompute world matrices below `root_node` from `inherited_world` and
+    /// push them to cameras and renderables. Uses the transform tree's range
+    /// for `root_node` when it can, else walks the world.
     fn propagate_subtree(
         &mut self,
+        world: &mut World,
+        visuals: &mut VisualWorld,
+        root_node: ComponentId,
+        inherited_world: TransformMatrix,
+        transform_operator: &mut TransformOperatorSystem,
+        camera_system: &mut crate::engine::ecs::system::CameraSystem,
+    ) {
+        #[cfg(test)]
+        let use_tree = !self.world_walk_only;
+        #[cfg(not(test))]
+        let use_tree = true;
+        let range = use_tree
+            .then(|| self.tree.range(world, root_node))
+            .flatten()
+            .filter(|&(root, _)| !self.tree.nodes()[root].has(flag::SPECIAL));
+        let Some((root, range)) = range else {
+            Self::propagate_subtree_walk(
+                world,
+                visuals,
+                root_node,
+                inherited_world,
+                transform_operator,
+                camera_system,
+            );
+            return;
+        };
+
+        // World passed to each node's children; None when the node was
+        // skipped (unresolved follower) or handed to the world walk, so its
+        // descendants are skipped too. Parents precede children in the range.
+        let nodes = self.tree.nodes();
+        let base = range.start;
+        let mut passed: Vec<Option<TransformMatrix>> = vec![None; range.len()];
+        let mut visited = 0;
+        for index in range {
+            let node = &nodes[index];
+            let parent = node.parent as usize;
+            let current_world = if parent == root {
+                Some(inherited_world)
+            } else {
+                debug_assert!((base..index).contains(&parent), "tree parent outside range");
+                passed.get(parent.wrapping_sub(base)).copied().flatten()
+            };
+            let Some(current_world) = current_world else {
+                continue;
+            };
+            visited += 1;
+            let Some(next_world) = Self::visit_child(
+                world,
+                visuals,
+                camera_system,
+                node.world_parent.unwrap_or(root_node),
+                node.has(flag::WORLD_PARENT_IS_TRANSFORM),
+                node.id,
+                current_world,
+                ChildSteps::for_node(node),
+            ) else {
+                continue;
+            };
+            if node.has(flag::SPECIAL) {
+                Self::propagate_subtree_walk(
+                    world,
+                    visuals,
+                    node.id,
+                    next_world,
+                    transform_operator,
+                    camera_system,
+                );
+            } else {
+                passed[index - base] = Some(next_world);
+            }
+        }
+        crate::engine::update_cpu_profile::transform_count(
+            crate::engine::update_cpu_profile::TransformCount::PropagateNodes,
+            visited,
+        );
+    }
+
+    /// `propagate_subtree` over the world tree; owns operator semantics.
+    fn propagate_subtree_walk(
         world: &mut World,
         visuals: &mut VisualWorld,
         root_node: ComponentId,
@@ -190,61 +316,18 @@ impl TransformSystem {
                 .get_component_by_id_as::<TransformComponent>(node)
                 .is_some();
             for child in children {
-                let inherited = if let Some(tp) = world
-                    .get_component_by_id_as::<TransformOperatorComponent>(child)
-                    .and_then(|operator| operator.parent_settings())
-                {
-                    let Some(target) = tp.resolve_target_component(world) else {
-                        continue;
-                    };
-                    let Some(target_world) = Self::world_model(world, target) else {
-                        continue;
-                    };
-                    target_world
-                } else {
-                    current_world
+                let Some(next_world) = Self::visit_child(
+                    world,
+                    visuals,
+                    camera_system,
+                    node,
+                    node_is_transform,
+                    child,
+                    current_world,
+                    ChildSteps::ALL,
+                ) else {
+                    continue;
                 };
-                let next_world = if let Some(authored_local) = world
-                    .get_component_by_id_as::<TransformComponent>(child)
-                    .map(|t| t.transform.model)
-                {
-                    let effective_local = Self::effective_local_model(world, child, authored_local);
-                    let w = Self::mat4_mul(inherited, effective_local);
-                    if let Some(t) = world.get_component_by_id_as_mut::<TransformComponent>(child) {
-                        t.transform.set_matrix_world(w);
-                    }
-                    Self::trace_resolved_visual_placement(world, child, inherited, w);
-                    Self::trace_resolved_layout_background(world, child, inherited, w);
-                    w
-                } else {
-                    inherited
-                };
-
-                if node_is_transform {
-                    if world
-                        .get_component_by_id_as::<Camera2DComponent>(child)
-                        .is_some()
-                    {
-                        camera_system
-                            .update_camera_2d_from_parent_transform(world, visuals, child, node);
-                    }
-
-                    if world
-                        .get_component_by_id_as::<Camera3DComponent>(child)
-                        .is_some()
-                    {
-                        camera_system
-                            .update_camera_3d_from_parent_transform(world, visuals, child, node);
-                    }
-                }
-
-                if let Some(handle) = world
-                    .get_component_by_id_as::<RenderableComponent>(child)
-                    .and_then(|r| r.get_handle())
-                {
-                    visuals.update_model(handle, next_world);
-                    Self::trace_render_model_handoff(world, visuals, child, handle, next_world);
-                }
 
                 // A leaf that is not an operator is done: popping it would find
                 // no operator (`evaluate_operator` acts on operators and on
@@ -266,6 +349,87 @@ impl TransformSystem {
             crate::engine::update_cpu_profile::TransformCount::PropagateNodes,
             visited,
         );
+    }
+
+    /// Process `child` of `node` during propagation: its inherited world
+    /// (a transform-parent follower's comes from its target), its own world
+    /// matrix if it is a transform, and camera and renderable updates.
+    /// Returns the world its children inherit, or `None` for a follower whose
+    /// target is unresolved (its subtree is skipped). `steps` limits which
+    /// checks run; skipping a step must not change the result.
+    #[allow(clippy::too_many_arguments)]
+    fn visit_child(
+        world: &mut World,
+        visuals: &mut VisualWorld,
+        camera_system: &mut crate::engine::ecs::system::CameraSystem,
+        node: ComponentId,
+        node_is_transform: bool,
+        child: ComponentId,
+        current_world: TransformMatrix,
+        steps: ChildSteps,
+    ) -> Option<TransformMatrix> {
+        let follower = steps
+            .follower
+            .then(|| {
+                world
+                    .get_component_by_id_as::<TransformOperatorComponent>(child)
+                    .and_then(|operator| operator.parent_settings())
+                    .map(|tp| tp.resolve_target_component(world))
+            })
+            .flatten();
+        let inherited = match follower {
+            Some(target) => Self::world_model(world, target?)?,
+            None => current_world,
+        };
+        let next_world = if let Some(authored_local) = world
+            .get_component_by_id_as::<TransformComponent>(child)
+            .map(|t| t.transform.model)
+        {
+            let effective_local = if steps.layout {
+                Self::effective_local_model(world, child, authored_local)
+            } else {
+                authored_local
+            };
+            let w = Self::mat4_mul(inherited, effective_local);
+            if let Some(t) = world.get_component_by_id_as_mut::<TransformComponent>(child) {
+                t.transform.set_matrix_world(w);
+            }
+            if steps.layout {
+                Self::trace_resolved_visual_placement(world, child, inherited, w);
+                Self::trace_resolved_layout_background(world, child, inherited, w);
+            }
+            w
+        } else {
+            inherited
+        };
+
+        if node_is_transform && steps.camera {
+            if world
+                .get_component_by_id_as::<Camera2DComponent>(child)
+                .is_some()
+            {
+                camera_system.update_camera_2d_from_parent_transform(world, visuals, child, node);
+            }
+
+            if world
+                .get_component_by_id_as::<Camera3DComponent>(child)
+                .is_some()
+            {
+                camera_system.update_camera_3d_from_parent_transform(world, visuals, child, node);
+            }
+        }
+
+        if steps.renderable
+            && let Some(handle) = world
+                .get_component_by_id_as::<RenderableComponent>(child)
+                .and_then(|r| r.get_handle())
+        {
+            visuals.update_model(handle, next_world);
+            if steps.may_trace {
+                Self::trace_render_model_handoff(world, visuals, child, handle, next_world);
+            }
+        }
+        Some(next_world)
     }
 
     fn trace_resolved_visual_placement(
@@ -915,6 +1079,70 @@ mod tests {
     use crate::engine::graphics::VisualWorld;
     use crate::engine::graphics::bounds::Aabb;
     use crate::engine::transform::{TransformTrs, TransformTrsError};
+
+    #[test]
+    fn tree_range_propagation_matches_the_world_walk() {
+        use crate::engine::ecs::component::PointLightComponent;
+        use crate::engine::ecs::component::transform_operator::TransformChannel;
+        use crate::engine::ecs::system::SystemWorld;
+        let run = |world_walk_only: bool| {
+            let mut world = World::default();
+            let mut systems = SystemWorld::default();
+            let mut visuals = VisualWorld::default();
+            systems.transform.world_walk_only = world_walk_only;
+            let mut add = |c| world.add_component(c);
+            let root = add(TransformComponent::new()
+                .with_position(1.0, 0.0, 0.0)
+                .with_rotation_euler(0.0, 0.5, 0.0));
+            let a = add(TransformComponent::new().with_position(0.0, 2.0, 0.0));
+            let d = add(TransformComponent::new().with_position(1.0, 1.0, 1.0));
+            let b = add(TransformComponent::new()
+                .with_position(0.0, 0.0, 3.0)
+                .with_scale(2.0, 2.0, 2.0));
+            let c = add(TransformComponent::new().with_position(1.0, 0.0, 0.0));
+            let e = add(TransformComponent::new().with_position(0.0, 1.0, 0.0));
+            let f = add(TransformComponent::new().with_position(2.0, 0.0, 0.0));
+            let leaf = world.add_component(PointLightComponent::new());
+            let interior = world.add_component(PointLightComponent::new());
+            let fork = world.add_component(
+                TransformOperatorComponent::fork_trs().with_drop(TransformChannel::Rotation),
+            );
+            for (parent, child) in [
+                (root, a),
+                (a, leaf),
+                (a, fork),
+                (fork, d),
+                (root, interior),
+                (interior, b),
+                (b, c),
+                (root, e),
+                (e, f),
+            ] {
+                world.add_child(parent, child).unwrap();
+            }
+            world
+                .get_component_by_id_as_mut::<TransformComponent>(root)
+                .unwrap()
+                .transform
+                .translation = [5.0, 0.0, 0.0];
+            world
+                .get_component_by_id_as_mut::<TransformComponent>(root)
+                .unwrap()
+                .transform
+                .recompute_model();
+            systems.transform_changed(&mut world, &mut visuals, root);
+            assert_eq!(!systems.transform.tree.nodes().is_empty(), !world_walk_only);
+            [a, d, b, c, e, f].map(|id| TransformSystem::transform_world(&world, id).unwrap())
+        };
+        let (tree, walk) = (run(false), run(true));
+        for (tree, walk) in tree.iter().zip(&walk) {
+            for (t, w) in tree.iter().flatten().zip(walk.iter().flatten()) {
+                assert!((t - w).abs() < 1e-5, "tree {tree:?} != walk {walk:?}");
+            }
+        }
+        // The move reached the subtree: `a` sits 2 above the moved root.
+        assert!((walk[0][3][0] - 5.0).abs() < 1e-5 && (walk[0][3][1] - 2.0).abs() < 1e-5);
+    }
 
     #[test]
     fn world_matrix_accessors_read_transforms_and_skip_other_components() {

@@ -105,3 +105,14 @@ replace rebuilds if they show up in profiles.
 ## Progress
 
 - 2026-11-29: tracker written. Baseline: leaf-skip run (`ecb6904f`).
+- 2026-11-29, part 1 (unbuilt at commit time): `transform_tree.rs` builds
+  the tree in walk order; `TransformSystem::propagate_subtree` loops over
+  the moved node's descendant range and hands special nodes (operators,
+  camera anchors) to `propagate_subtree_walk`, the old walk. Both share
+  `visit_child`; the tree's flags only skip checks that can't apply
+  (follower target, layout placement and traces, cameras, renderables).
+  The tree rebuilds on a `query_revision` change at most once per frame
+  (`TransformSystem::begin_frame`), else the walk runs. Counters: tree
+  rebuilds and stale-tree walks; "propagate nodes" now excludes data
+  leaves on the tree path. Test: range propagation matches the walk with a
+  non-transform interior node, a leaf, a fork operator and a scaled branch.

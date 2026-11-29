@@ -1,0 +1,268 @@
+//! Compact transform tree: the propagation index `TransformSystem` keeps
+//! over the world's components. See docs/task/compact-transform-tree.md.
+//!
+//! It holds only the nodes propagation acts on: transforms, transform
+//! operators, renderables, 2D/3D cameras and camera-specific anchors. Data
+//! leaves and plain interior nodes are skipped; they pass their parent's
+//! world through, so a node's tree parent is its nearest included ancestor.
+//!
+//! Nodes are stored in the order the world walk (`propagate_subtree_walk`)
+//! visits them: a popped node visits all its children, then the last child's
+//! subtree is processed first. A node's descendants are then one contiguous
+//! range `descendants`, parents come before their children, and siblings are
+//! visited before either's subtree, exactly as in the walk.
+//!
+//! The tree is rebuilt when `World::query_revision` changes, at most once
+//! per frame; while it is stale after that rebuild, `range` returns `None`
+//! and the caller walks the world instead.
+
+use std::collections::HashMap;
+use std::ops::Range;
+
+use crate::engine::ecs::component::{
+    Camera2DComponent, Camera3DComponent, LayoutVisualPlacementComponent, RenderableComponent,
+    TransformComponent, TransformOperatorComponent,
+};
+use crate::engine::ecs::{ComponentId, World};
+use crate::engine::update_cpu_profile::{TransformCount, transform_count};
+
+pub(crate) const NO_PARENT: u32 = u32::MAX;
+/// `index` value for a component the walk reaches more than once (a shared
+/// declaration with several parents).
+const SHARED: u32 = u32::MAX;
+
+pub(crate) mod flag {
+    /// A `TransformComponent`.
+    pub(crate) const TRANSFORM: u8 = 1 << 0;
+    /// The world-tree parent is a `TransformComponent` (camera updates).
+    pub(crate) const WORLD_PARENT_IS_TRANSFORM: u8 = 1 << 1;
+    /// A transform with a layout visual placement child or the `__bg` label:
+    /// needs `effective_local_model` and the layout traces.
+    pub(crate) const LAYOUT: u8 = 1 << 2;
+    /// May sit under a traced layout visual root (render-model trace).
+    pub(crate) const MAY_TRACE: u8 = 1 << 3;
+    /// A transform operator or camera-specific anchor: its subtree goes
+    /// through the world walk, which owns operator semantics.
+    pub(crate) const SPECIAL: u8 = 1 << 4;
+    /// A transform-parent follower: its inherited world comes from its
+    /// target, and it is skipped while that target is unresolved.
+    pub(crate) const FOLLOWER: u8 = 1 << 5;
+    /// A `Camera2DComponent` or `Camera3DComponent`.
+    pub(crate) const CAMERA: u8 = 1 << 6;
+    /// A `RenderableComponent`.
+    pub(crate) const RENDERABLE: u8 = 1 << 7;
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct TreeNode {
+    pub(crate) id: ComponentId,
+    /// Index of the nearest included ancestor, or `NO_PARENT`.
+    pub(crate) parent: u32,
+    /// World-tree parent, as the walk names it to camera updates.
+    pub(crate) world_parent: Option<ComponentId>,
+    pub(crate) flags: u8,
+    /// This node's descendants, in walk order.
+    pub(crate) descendants: Range<u32>,
+}
+
+impl TreeNode {
+    pub(crate) fn has(&self, flag: u8) -> bool {
+        self.flags & flag != 0
+    }
+}
+
+#[derive(Debug, Default)]
+pub(crate) struct TransformTree {
+    nodes: Vec<TreeNode>,
+    index: HashMap<ComponentId, u32>,
+    built_at: Option<u64>,
+    rebuilt_this_frame: bool,
+}
+
+impl TransformTree {
+    /// Allow one rebuild in the new frame.
+    pub(crate) fn begin_frame(&mut self) {
+        self.rebuilt_this_frame = false;
+    }
+
+    pub(crate) fn nodes(&self) -> &[TreeNode] {
+        &self.nodes
+    }
+
+    /// Index of `root` and the range of its descendants, if the tree can
+    /// serve it: current, or rebuilt now (once per frame), and `root` is
+    /// reached exactly once by the walk.
+    pub(crate) fn range(&mut self, world: &World, root: ComponentId) -> Option<(usize, Range<usize>)> {
+        if self.built_at != Some(world.query_revision()) {
+            if self.rebuilt_this_frame {
+                transform_count(TransformCount::TreeFallbacks, 1);
+                return None;
+            }
+            self.rebuild(world);
+            self.rebuilt_this_frame = true;
+        }
+        let index = *self.index.get(&root)?;
+        if index == SHARED {
+            return None;
+        }
+        let node = &self.nodes[index as usize];
+        Some((
+            index as usize,
+            node.descendants.start as usize..node.descendants.end as usize,
+        ))
+    }
+
+    fn rebuild(&mut self, world: &World) {
+        enum Step {
+            /// Visit `node`'s children, then their subtrees.
+            Pop {
+                node: ComponentId,
+                /// Tree index of `node` if it is included, else of its
+                /// nearest included ancestor.
+                parent: u32,
+                /// Tree index of `node` itself if it is included.
+                own: Option<u32>,
+                may_trace: bool,
+            },
+            /// `node`'s subtree is done.
+            Close(u32),
+        }
+        self.nodes.clear();
+        self.index.clear();
+        let mut stack = Vec::new();
+        for root in world.world_roots() {
+            let (own, may_trace) = match self.include(world, root, None, NO_PARENT, false) {
+                Some(index) => (Some(index), self.nodes[index as usize].has(flag::MAY_TRACE)),
+                None => (None, false),
+            };
+            stack.push(Step::Pop {
+                node: root,
+                parent: own.unwrap_or(NO_PARENT),
+                own,
+                may_trace,
+            });
+            while let Some(step) = stack.pop() {
+                let (node, parent, own, may_trace) = match step {
+                    Step::Close(index) => {
+                        self.nodes[index as usize].descendants.end = self.nodes.len() as u32;
+                        continue;
+                    }
+                    Step::Pop {
+                        node,
+                        parent,
+                        own,
+                        may_trace,
+                    } => (node, parent, own, may_trace),
+                };
+                if let Some(index) = own {
+                    self.nodes[index as usize].descendants.start = self.nodes.len() as u32;
+                    stack.push(Step::Close(index));
+                }
+                let child_may_trace = may_trace || is_visual_root(world, node);
+                let children = world.children_of(node);
+                let mut pending = Vec::with_capacity(children.len());
+                for &child in children {
+                    let own = self.include(world, child, Some(node), parent, child_may_trace);
+                    // As in the walk: a leaf that is not an operator is done.
+                    if world.children_of(child).is_empty() && !is_operator(world, child) {
+                        if let Some(index) = own {
+                            let len = self.nodes.len() as u32;
+                            self.nodes[index as usize].descendants = len..len;
+                        }
+                        continue;
+                    }
+                    pending.push(Step::Pop {
+                        node: child,
+                        parent: own.unwrap_or(parent),
+                        own,
+                        may_trace: child_may_trace,
+                    });
+                }
+                stack.extend(pending);
+            }
+        }
+        self.built_at = Some(world.query_revision());
+        transform_count(TransformCount::TreeRebuilds, 1);
+    }
+
+    /// Append `node` if propagation acts on it; returns its index.
+    fn include(
+        &mut self,
+        world: &World,
+        node: ComponentId,
+        world_parent: Option<ComponentId>,
+        parent: u32,
+        may_trace: bool,
+    ) -> Option<u32> {
+        let transform = world.get_component_by_id_as::<TransformComponent>(node).is_some();
+        let operator = world.get_component_by_id_as::<TransformOperatorComponent>(node);
+        let follower = operator.and_then(|operator| operator.parent_settings()).is_some();
+        let camera = world.get_component_by_id_as::<Camera2DComponent>(node).is_some()
+            || world.get_component_by_id_as::<Camera3DComponent>(node).is_some();
+        let renderable = world.get_component_by_id_as::<RenderableComponent>(node).is_some();
+        let special = operator.is_some() || is_camera_anchor(world, node);
+        if !(transform || special || camera || renderable) {
+            return None;
+        }
+        let mut flags: u8 = 0;
+        let mut set = |condition: bool, bit: u8| {
+            if condition {
+                flags |= bit;
+            }
+        };
+        set(transform, flag::TRANSFORM);
+        set(
+            world_parent.is_some_and(|parent| {
+                world.get_component_by_id_as::<TransformComponent>(parent).is_some()
+            }),
+            flag::WORLD_PARENT_IS_TRANSFORM,
+        );
+        set(transform && is_visual_root(world, node), flag::LAYOUT);
+        set(may_trace, flag::MAY_TRACE);
+        set(special, flag::SPECIAL);
+        set(follower, flag::FOLLOWER);
+        set(camera, flag::CAMERA);
+        set(renderable, flag::RENDERABLE);
+        let index = self.nodes.len() as u32;
+        self.nodes.push(TreeNode {
+            id: node,
+            parent,
+            world_parent,
+            flags,
+            descendants: index..index,
+        });
+        self.index
+            .entry(node)
+            .and_modify(|existing| *existing = SHARED)
+            .or_insert(index);
+        Some(index)
+    }
+}
+
+fn is_operator(world: &World, node: ComponentId) -> bool {
+    world
+        .get_component_by_id_as::<TransformOperatorComponent>(node)
+        .is_some()
+}
+
+/// A node with a camera-specific operator child; `evaluate_operator` acts
+/// on it even though it is not an operator itself.
+fn is_camera_anchor(world: &World, node: ComponentId) -> bool {
+    world.children_of(node).iter().any(|&child| {
+        world
+            .get_component_by_id_as::<TransformOperatorComponent>(child)
+            .and_then(|operator| operator.camera_settings())
+            .is_some()
+    })
+}
+
+/// What `trace_render_model_handoff` stops at when looking for a traced
+/// root: a node with a layout visual placement child, or labelled `__bg`.
+fn is_visual_root(world: &World, node: ComponentId) -> bool {
+    world.component_label(node) == Some("__bg")
+        || world.children_of(node).iter().any(|&child| {
+            world
+                .get_component_by_id_as::<LayoutVisualPlacementComponent>(child)
+                .is_some()
+        })
+}

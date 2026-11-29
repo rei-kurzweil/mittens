@@ -116,6 +116,7 @@ pub mod texture_system;
 pub mod toggle_system;
 pub mod transform_operator;
 pub mod transform_system;
+pub(crate) mod transform_tree;
 pub mod transition_system;
 pub(crate) mod triangle_collision;
 pub mod velocity_system;
