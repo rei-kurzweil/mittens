@@ -11,6 +11,8 @@
 # Timers stay on in that mode; their overhead is small next to NPC logic.
 # REUSE=1 skips capture and summarizes existing $OUT/npcs{0,2}-*.json, e.g.
 # OUT=/tmp/interceptor-matrix REUSE=1 for a matrix run.
+# OUT defaults to target/ (on disk): a PERF=1 run writes about 2 GB of
+# perf.data, which fills a RAM-backed /tmp after a few runs.
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -22,7 +24,7 @@ MSAA="${MSAA:-4x}"
 BLOOM="${BLOOM:-off}"
 BASE_NPCS="${BASE_NPCS:-0}"
 NPCS="${NPCS:-2}"
-OUT="${OUT:-/tmp/interceptor-cpu}"
+OUT="${OUT:-target/interceptor-cpu}"
 mkdir -p "$OUT"
 
 name() { echo "npcs$1-msaa${MSAA}-bloom${BLOOM}"; }
