@@ -1,0 +1,150 @@
+# Transform changes walk the changed subtree four times, once per write
+
+Date: 2026-11-29
+
+Status: open. Diagnosed from the interceptor CPU profile; not yet counted
+per frame.
+
+## Symptom
+
+In the 2-NPC interceptor profile after the query fixes
+([benchmark](../benchmarks/interceptor-npc-profile.md), "After the query
+fixes"), the four transform-change handlers are the largest group of
+engine self time:
+
+| Function | Self time |
+|---|---|
+| `TransformSystem::propagate_subtree` | 5.9% |
+| `LightSystem::transform_changed` | 2.4% |
+| `SkinnedMeshSystem::transform_subtree_changed` | 2.3% |
+| `BvhSystem::queue_transform_subtree` | 0.9% |
+
+That is about 11.5%, plus some of the SipHash (`hash_one` 3.0%,
+`sip::Hasher::write` 1.8%) and malloc/free time they cause. Most of it
+grows with NPCs, whose avatars have large bone subtrees that IK,
+secondary motion and locomotion move every frame.
+
+## How a transform change is handled today
+
+Every write that changes a transform (an `UpdateTransform` intent,
+`apply_transform_immediate`, IK and secondary motion write-backs,
+`RegisterTransform`, and so on) calls `SystemWorld::transform_changed`
+(`src/engine/ecs/system/system_world.rs`) right away, for that one
+component:
+
+1. **`TransformSystem::transform_changed`** (`transform_system.rs`):
+   - Rebuilds the ancestor chain from the world root (or the nearest
+     operator boundary) down to the component and recomputes each
+     `matrix_world` on it. For each transform on the chain it probes the
+     non-transform parents for operator boundaries.
+   - `propagate_subtree` then walks **the whole subtree**. For every node
+     it runs `evaluate_operator`, copies `children_of` into a new `Vec`,
+     and does several typed lookups per child (transform-parent operator,
+     `TransformComponent`, `effective_local_model`, Camera2D, Camera3D,
+     Renderable). It writes `matrix_world` and pushes renderable models to
+     `VisualWorld`.
+   - **`LightSystem::transform_changed`** walks **the whole subtree
+     again**. For every descendant it computes
+     `TransformSystem::world_position` *before* checking whether the node
+     is a `PointLightComponent`. With no lights under an avatar, that is
+     a world-position read per bone, for nothing.
+   - Then transform-parent and inverse-local dependents, each with their
+     own `propagate_subtree` and light walk.
+2. **`SkinnedMeshSystem::transform_subtree_changed`** walks **the whole
+   subtree a third time**, doing two `HashMap` lookups per node
+   (`joint_to_bindings`, `mesh_transform_to_bindings`) with the default
+   SipHash hasher.
+3. **`BvhSystem::queue_transform_subtree`** walks **it a fourth time**,
+   allocating a `Vec` of children per node, to queue renderables for
+   refit.
+
+So one write costs about 4 × (size of its subtree), and nothing is shared
+between writes in the same frame. When several transforms in one hierarchy
+change in a frame (the NPC root moves, then IK writes each arm and spine
+bone, then secondary motion writes each chain joint), the overlapping
+subtrees are walked again for every write. The cost per frame is roughly
+the sum of the changed subtrees' sizes × 4, not the number of nodes that
+actually moved.
+
+## Why it was built this way
+
+- **Read-after-write.** Systems read `matrix_world` right after writing a
+  parent: IK reads bone world matrices after moving the root, attachments
+  read their anchor, secondary motion reads joint frames. Propagating
+  immediately keeps every cached `matrix_world` correct at all times, at
+  the cost of propagating once per write.
+- **Each consumer owns its reaction.** Lights, skinning and the BVH each
+  added "walk the subtree and find mine" at the single
+  `transform_changed` hook. Each walk is simple on its own, but they add
+  up, and none of them knows which of its components are actually under
+  the changed root.
+- See also [refresh-transform](../analysis/refresh-transform.md)
+  (`UpdateTransformWorld`, refresh without value changes) and
+  [gizmo-transform-propagation](../analysis/gizmo-transform-propagation.md).
+
+## Proposed fix
+
+### 1. Consumers find their own components without walking the subtree
+
+Each consumer keeps track of what it cares about and checks whether the
+changed root is an ancestor of it, instead of searching every descendant.
+
+- **Lights.** `LightSystem` keeps the set of light components it has
+  registered (it already upserts them by id). On a change at `root`, for
+  each light check whether `root` is the light or one of its ancestors
+  (walk up from the light, O(depth)), and update only those. Cost: lights
+  × depth, instead of the subtree size. The interceptor has a few lights;
+  an avatar has hundreds of bones. Until then, a one-line improvement:
+  check for `PointLightComponent` before computing `world_position`.
+- **Skinning.** A change at `root` affects a rig if `root` lies inside its
+  skeleton or above it. Walk up from `root` until the first ancestor that
+  is a joint or mesh transform of some binding (O(depth) lookups): that
+  rig is dirty. For rigs entirely below `root`, check each rig's armature
+  root against `root` (rigs × depth). Switch these maps to a fast hasher
+  (FxHash or ahash) while there; `ComponentId` keys don't need SipHash's
+  DoS resistance.
+- **BVH.** Renderables can be numerous, so a walk is reasonable here. But
+  it should not allocate per node, and it should share the walk that
+  `propagate_subtree` already does: that walk already visits every
+  renderable to push its model, and can queue the refit at the same time.
+
+This step keeps immediate propagation and changes no results.
+
+### 2. Each frame propagates each moved subtree once (design change)
+
+- **Mark, don't propagate.** A transform write marks the component dirty.
+- **Resolve on read.** `matrix_world` is resolved on read: a reader
+  (`world_model`, `world_position`) recomputes from the nearest dirty
+  ancestor down to itself. That keeps read-after-write correct without
+  propagating everything on every write.
+- **Flush once per frame.** At fixed flush points (before visual
+  publication, before skinning, before the BVH refit), drop dirty roots
+  that have a dirty ancestor, then propagate each remaining subtree once.
+  That single walk collects the renderables, lights and joints it passes,
+  and the consumers are notified from those lists.
+
+This removes both the four walks per write and the overlap between writes
+in the same frame. It changes when derived caches update, so it needs the
+measurement and tests below first. It is also the natural point to run
+independent avatar subtrees in parallel.
+
+## Measure first
+
+Add to `update_cpu_profile` (and the interceptor CPU report):
+
+- `transform_changed` calls per frame;
+- nodes visited per frame by each walk (propagate, light, skinned, BVH);
+- the sum of changed subtree sizes against distinct nodes visited. A large
+  ratio confirms the overlap and sizes the benefit of step 2.
+
+## Validation
+
+- Before and after step 1: `transform_system`, light, skinned mesh, BVH and
+  avatar tests pass, plus a test that a light under a moved parent still
+  updates and one under an unrelated subtree is not visited.
+- Interceptor CPU profile (`tests/profile-interceptor-cpu.sh`, `PERF=1`):
+  the four functions above shrink; `avatar_ik_and_flush`,
+  `secondary_motion` and `final_command_flush` per NPC drop.
+- Step 2 additionally needs read-after-write tests: write a parent, read a
+  child's world matrix in the same frame, with operators (sampler, hinge,
+  inverse-local, transform-parent) in the chain.
