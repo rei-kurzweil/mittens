@@ -167,18 +167,39 @@ impl LightSystem {
         if self.lights.is_empty() {
             return;
         }
-        if !self.below.is_current(world) {
-            self.lights
-                .retain(|&light| world.get_component_record(light).is_some());
-            self.below.rebuild(
-                world,
-                self.lights.iter().map(|&light| (light, vec![light])),
-                false,
-            );
+        let Self { lights, below } = self;
+        let current = below.refresh(
+            world,
+            || {
+                lights.retain(|&light| world.get_component_record(light).is_some());
+                lights
+                    .iter()
+                    .map(|&light| (light, vec![light]))
+                    .collect::<Vec<_>>()
+            },
+            false,
+        );
+        if current {
+            for &light in below.keys_below(component) {
+                Self::refresh_light(world, visuals, light);
+            }
+            return;
         }
-        for &light in self.below.keys_below(component) {
-            Self::refresh_light(world, visuals, light);
+        // Stale index after this frame's rebuild: walk the subtree.
+        let mut stack = vec![component];
+        while let Some(node) = stack.pop() {
+            for &child in world.children_of(node) {
+                stack.push(child);
+                if lights.contains(&child) {
+                    Self::refresh_light(world, visuals, child);
+                }
+            }
         }
+    }
+
+    /// Allow the light index one rebuild this frame.
+    pub fn begin_frame(&mut self) {
+        self.below.begin_frame();
     }
 }
 

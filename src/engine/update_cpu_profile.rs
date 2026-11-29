@@ -94,11 +94,12 @@ struct State {
     enabled: bool,
     milliseconds: [f64; COUNT],
     velocity_steps: usize,
-    counters: [u64; 13],
+    counters: [u64; 15],
     callback_labels: std::collections::BTreeMap<u64, String>,
     callback_samples: std::collections::BTreeMap<u64, (u64, f64)>,
+    transform_sites: std::collections::BTreeMap<(&'static str, u32), u64>,
 }
-thread_local! {static STATE: RefCell<State> = const {RefCell::new(State {enabled:false,milliseconds:[0.;COUNT],velocity_steps:0,counters:[0;13],callback_labels:std::collections::BTreeMap::new(),callback_samples:std::collections::BTreeMap::new()})};}
+thread_local! {static STATE: RefCell<State> = const {RefCell::new(State {enabled:false,milliseconds:[0.;COUNT],velocity_steps:0,counters:[0;15],callback_labels:std::collections::BTreeMap::new(),callback_samples:std::collections::BTreeMap::new(),transform_sites:std::collections::BTreeMap::new()})};}
 pub(crate) fn enable(enabled: bool) {
     STATE.with_borrow_mut(|s| s.enabled = enabled);
 }
@@ -110,7 +111,7 @@ pub(crate) fn velocity_steps(count: usize) {
     });
 }
 pub(crate) fn snapshot() -> serde_json::Value {
-    STATE.with_borrow(|s|serde_json::json!({"stages_ms":NAMES.iter().enumerate().map(|(i,&name)|(name,s.milliseconds[i])).collect::<std::collections::BTreeMap<_,_>>(),"velocity_steps":s.velocity_steps,"host_counters":s.counters,"callbacks":s.callback_samples.iter().filter(|(_,v)|v.0>0).map(|(id,&(count,ms))|serde_json::json!({"id":id,"label":s.callback_labels.get(id),"count":count,"ms":ms})).collect::<Vec<_>>()}))
+    STATE.with_borrow(|s|serde_json::json!({"stages_ms":NAMES.iter().enumerate().map(|(i,&name)|(name,s.milliseconds[i])).collect::<std::collections::BTreeMap<_,_>>(),"velocity_steps":s.velocity_steps,"host_counters":s.counters,"transform_change_sites":s.transform_sites.iter().map(|(&(file,line),&count)|serde_json::json!({"site":format!("{file}:{line}"),"count":count})).collect::<Vec<_>>(),"callbacks":s.callback_samples.iter().filter(|(_,v)|v.0>0).map(|(id,&(count,ms))|serde_json::json!({"id":id,"label":s.callback_labels.get(id),"count":count,"ms":ms})).collect::<Vec<_>>()}))
 }
 pub(crate) struct Timer {
     last: Option<Instant>,
@@ -124,6 +125,7 @@ impl Timer {
             for sample in s.callback_samples.values_mut() {
                 *sample = (0, 0.);
             }
+            s.transform_sites.clear();
         });
         Self::new()
     }
@@ -169,9 +171,23 @@ pub(crate) enum TransformCount {
     BvhNodes = 11,
     /// Light and skinning ancestor-index rebuilds.
     IndexRebuilds = 12,
+    /// Batched `transform_changed` calls skipped because a batched ancestor
+    /// covers them.
+    BatchSkipped = 13,
+    /// Light/skinning subtree walks while their index was stale (after the
+    /// frame's one rebuild).
+    IndexFallbackWalks = 14,
 }
 pub(crate) fn transform_count(counter: TransformCount, count: usize) {
     add_counter(counter as usize, count as u64);
+}
+/// Count a `SystemWorld::transform_changed` call by its call site.
+pub(crate) fn transform_change_site(site: &'static std::panic::Location<'static>) {
+    STATE.with_borrow_mut(|s| {
+        if s.enabled {
+            *s.transform_sites.entry((site.file(), site.line())).or_default() += 1;
+        }
+    });
 }
 fn add_counter(index: usize, count: u64) {
     STATE.with_borrow_mut(|s| {

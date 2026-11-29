@@ -36,7 +36,9 @@ COUNTERS = ["callbacks", "host queries", "host validations", "validated handles"
             "other host requests", "pickup queries", "VelocityChanged callbacks",
             "world queries (World::run_query, any caller)",
             "transform_changed calls", "propagate_subtree nodes visited",
-            "BVH refit-queue nodes visited", "light/skin ancestor-index rebuilds"]
+            "BVH refit-queue nodes visited", "light/skin ancestor-index rebuilds",
+            "batched transform changes skipped (ancestor covers them)",
+            "light/skin subtree walks (index stale after its one rebuild)"]
 FRAME = ["update_ms", "prepare_ms", "record_submit_ms", "wait_ms", "gpu_graphics_ms", "deformation_cpu_ms"]
 
 
@@ -75,6 +77,14 @@ class Run:
                 totals[label][0] += sample["count"]
                 totals[label][1] += sample["ms"]
         return {label: (count / self.n, ms / self.n) for label, (count, ms) in totals.items()}
+
+    def transform_sites(self):
+        """call site -> SystemWorld::transform_changed calls per frame."""
+        totals = collections.Counter()
+        for row in self.rows:
+            for sample in row["update_profile"].get("transform_change_sites", []):
+                totals[sample["site"]] += sample["count"]
+        return {site: count / self.n for site, count in totals.items()}
 
     def record_stages(self):
         names = sorted({name for row in self.rows for name in row.get("cpu_record_stages_ms", {})})
@@ -200,6 +210,16 @@ def main(base_path, npc_path, out_path):
         lines.append(f"| frames with a query_revision change | {rev_b[1]:.0%} | {rev_n[1]:.0%} | "
                      f"**{rev_n[1] - rev_b[1]:+.0%}** |")
     lines.append("")
+
+    sites_b, sites_n = base.transform_sites(), npc.transform_sites()
+    if sites_b or sites_n:
+        sites = sorted(set(sites_b) | set(sites_n), key=lambda k: -sites_n.get(k, 0))
+        lines += ["### transform_changed calls by call site (per frame)", "",
+                  "| Call site | Base | NPC | Δ |", "|---|---|---|---|"]
+        for site in sites[:20]:
+            b, n = sites_b.get(site, 0), sites_n.get(site, 0)
+            lines.append(f"| `{site}` | {b:.1f} | {n:.1f} | **{n - b:+.1f}** |")
+        lines.append("")
 
     cbs_b, cbs_n = base.callbacks(), npc.callbacks()
     labels = sorted(set(cbs_b) | set(cbs_n),

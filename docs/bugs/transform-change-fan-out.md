@@ -159,6 +159,27 @@ independent avatar subtrees in parallel.
   rebuild at most once per frame and walk the small new subtree for calls in
   between.
 
+- 2026-11-29, step 2 (reduced) and the rebuild fix. Full deferral was not
+  attempted: 198 direct `matrix_world` reads in 56 files would all have to
+  go through an on-demand accessor, and one missed read means silently
+  stale matrices. Instead:
+  - `SystemWorld::transform_changed_batch` (`system_world_transform.rs`)
+    for loops that write several transforms before reading any back
+    (static contact, attachment carries, gizmo anchors, secondary-motion
+    chain roots). It drops duplicates and skips a component when a batched
+    ancestor covers it: both plain transforms, only plain transforms between
+    them, no inverse-local dependents. Transform-parent followers are indexed
+    under every ancestor of their target (`sync_parent_index`), so the
+    ancestor's call refreshes them. Matrices are current after every call,
+    as before.
+  - `AncestorIndex::refresh` rebuilds at most once per frame
+    (`begin_frame` from `SystemWorld::tick`). Later in the frame a stale
+    index makes lights and skinning walk the subtree instead, so a spawn
+    burst costs a few small walks, not many full rebuilds.
+  - The profile counts skipped batch entries and fallback walks, and every
+    `transform_changed` call by call site (`#[track_caller]`), so the next
+    report shows where the remaining calls come from.
+
 ## Measure first
 
 Add to `update_cpu_profile` (and the interceptor CPU report):

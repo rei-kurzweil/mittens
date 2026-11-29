@@ -302,24 +302,49 @@ impl SkinnedMeshSystem {
         if self.joint_to_bindings.is_empty() && self.mesh_transform_to_bindings.is_empty() {
             return;
         }
-        if !self.affected_by.is_current(world) {
-            let mut nodes_by_binding: HashMap<usize, Vec<ComponentId>> = HashMap::new();
-            for (&node, indices) in self
-                .joint_to_bindings
-                .iter()
-                .chain(self.mesh_transform_to_bindings.iter())
-            {
-                for &index in indices {
-                    nodes_by_binding.entry(index).or_default().push(node);
+        let joint_to_bindings = &self.joint_to_bindings;
+        let mesh_transform_to_bindings = &self.mesh_transform_to_bindings;
+        let current = self.affected_by.refresh(
+            world,
+            || {
+                let mut nodes_by_binding: HashMap<usize, Vec<ComponentId>> = HashMap::new();
+                for (&node, indices) in joint_to_bindings
+                    .iter()
+                    .chain(mesh_transform_to_bindings.iter())
+                {
+                    for &index in indices {
+                        nodes_by_binding.entry(index).or_default().push(node);
+                    }
+                }
+                nodes_by_binding
+            },
+            true,
+        );
+        if current {
+            for &index in self.affected_by.keys_below(root) {
+                if self.bindings.get(index).is_some_and(Option::is_some) {
+                    self.dirty_bindings[index] = true;
                 }
             }
-            self.affected_by.rebuild(world, nodes_by_binding, true);
+            return;
         }
-        for &index in self.affected_by.keys_below(root) {
-            if self.bindings.get(index).is_some_and(Option::is_some) {
-                self.dirty_bindings[index] = true;
+        // Stale index after this frame's rebuild: walk the subtree.
+        let mut stack: Vec<ComponentId> = vec![root];
+        while let Some(node) = stack.pop() {
+            for map in [&self.joint_to_bindings, &self.mesh_transform_to_bindings] {
+                for &index in map.get(&node).into_iter().flatten() {
+                    if self.bindings.get(index).is_some_and(Option::is_some) {
+                        self.dirty_bindings[index] = true;
+                    }
+                }
             }
+            stack.extend_from_slice(world.children_of(node));
         }
+    }
+
+    /// Allow the transform-invalidation index one rebuild this frame.
+    pub fn begin_frame(&mut self) {
+        self.affected_by.begin_frame();
     }
 }
 

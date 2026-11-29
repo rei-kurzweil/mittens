@@ -2758,35 +2758,6 @@ impl SystemWorld {
         }
     }
 
-    /// Called when a TransformComponent changes.
-    pub fn transform_changed(
-        &mut self,
-        world: &mut World,
-        visuals: &mut VisualWorld,
-        component: ComponentId,
-    ) {
-        crate::engine::update_cpu_profile::transform_count(
-            crate::engine::update_cpu_profile::TransformCount::Changes,
-            1,
-        );
-        self.transform.transform_changed(
-            world,
-            visuals,
-            component,
-            &mut self.transform_operator,
-            &mut self.camera,
-            &mut self.light,
-        );
-
-        // Any transform changes can affect joint world matrices for skinning.
-        // Let SkinnedMeshSystem lazily recompute only affected rigs.
-        self.skinned_mesh
-            .transform_subtree_changed(&*world, component);
-
-        // Transform propagation may move many renderables in the subtree.
-        // Queue a BVH refit for that subtree (applied after command flush).
-        self.bvh.queue_transform_subtree(world, component);
-    }
 
     fn apply_transform_immediate(
         &mut self,

@@ -1,0 +1,155 @@
+//! Transform change dispatch: world matrices, lights, skinning and BVH refits
+//! after a transform write, one call or a batch.
+//! See docs/bugs/transform-change-fan-out.md.
+use super::system_world::SystemWorld;
+use crate::engine::ecs::{ComponentId, World};
+use crate::engine::graphics::VisualWorld;
+
+impl SystemWorld {
+    /// Called when a TransformComponent changes.
+    #[track_caller]
+    pub fn transform_changed(
+        &mut self,
+        world: &mut World,
+        visuals: &mut VisualWorld,
+        component: ComponentId,
+    ) {
+        self.transform_changed_from(world, visuals, component, std::panic::Location::caller());
+    }
+
+    /// `transform_changed` for components that were all written before any of
+    /// them is read back, such as the roots one system moved this step.
+    ///
+    /// A component whose ancestor is also in the batch is skipped when that
+    /// ancestor's propagation already covers everything its own call would:
+    /// both are plain transforms (no operator component), every node between
+    /// them is a plain transform, and it has no inverse-local dependents.
+    /// Transform-parent followers need no check: they are indexed under every
+    /// ancestor of their target, so the ancestor's call refreshes them.
+    #[track_caller]
+    pub fn transform_changed_batch(
+        &mut self,
+        world: &mut World,
+        visuals: &mut VisualWorld,
+        components: impl IntoIterator<Item = ComponentId>,
+    ) {
+        let site = std::panic::Location::caller();
+        let components: Vec<ComponentId> = components.into_iter().collect();
+        let batch: std::collections::HashSet<ComponentId> = components.iter().copied().collect();
+        let mut done = std::collections::HashSet::with_capacity(components.len());
+        let mut skipped = 0;
+        for component in components {
+            if !done.insert(component) || self.covered_by_batch_ancestor(world, component, &batch)
+            {
+                skipped += 1;
+                continue;
+            }
+            self.transform_changed_from(world, visuals, component, site);
+        }
+        crate::engine::update_cpu_profile::transform_count(
+            crate::engine::update_cpu_profile::TransformCount::BatchSkipped,
+            skipped,
+        );
+    }
+
+    fn covered_by_batch_ancestor(
+        &self,
+        world: &World,
+        component: ComponentId,
+        batch: &std::collections::HashSet<ComponentId>,
+    ) -> bool {
+        let plain_transform = |id| {
+            use crate::engine::ecs::component::{TransformComponent, TransformOperatorComponent};
+            world.get_component_by_id_as::<TransformComponent>(id).is_some()
+                && world
+                    .get_component_by_id_as::<TransformOperatorComponent>(id)
+                    .is_none()
+        };
+        if batch.len() < 2
+            || !plain_transform(component)
+            || !self
+                .transform_operator
+                .inverse_local_dependents(component)
+                .is_empty()
+        {
+            return false;
+        }
+        let mut node = component;
+        while let Some(parent) = world.parent_of(node) {
+            if !plain_transform(parent) {
+                return false;
+            }
+            if batch.contains(&parent) {
+                return true;
+            }
+            node = parent;
+        }
+        false
+    }
+
+    fn transform_changed_from(
+        &mut self,
+        world: &mut World,
+        visuals: &mut VisualWorld,
+        component: ComponentId,
+        site: &'static std::panic::Location<'static>,
+    ) {
+        crate::engine::update_cpu_profile::transform_count(
+            crate::engine::update_cpu_profile::TransformCount::Changes,
+            1,
+        );
+        crate::engine::update_cpu_profile::transform_change_site(site);
+        self.transform.transform_changed(
+            world,
+            visuals,
+            component,
+            &mut self.transform_operator,
+            &mut self.camera,
+            &mut self.light,
+        );
+
+        // Any transform changes can affect joint world matrices for skinning.
+        // Let SkinnedMeshSystem lazily recompute only affected rigs.
+        self.skinned_mesh
+            .transform_subtree_changed(&*world, component);
+
+        // Transform propagation may move many renderables in the subtree.
+        // Queue a BVH refit for that subtree (applied after command flush).
+        self.bvh.queue_transform_subtree(world, component);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::engine::ecs::World;
+    use crate::engine::ecs::component::TransformComponent;
+    use crate::engine::ecs::system::{SystemWorld, TransformSystem};
+    use crate::engine::graphics::VisualWorld;
+
+    #[test]
+    fn batch_matches_separate_calls_with_descendants_listed_first() {
+        let run = |batched: bool| {
+            let mut world = World::default();
+            let mut systems = SystemWorld::default();
+            let mut visuals = VisualWorld::default();
+            let mut at = |x, y, z| {
+                world.add_component(TransformComponent::new().with_position(x, y, z))
+            };
+            let [root, mid, tip, other] =
+                [at(1.0, 0.0, 0.0), at(0.0, 2.0, 0.0), at(0.0, 0.0, 3.0), at(5.0, 0.0, 0.0)];
+            world.add_child(root, mid).unwrap();
+            world.add_child(mid, tip).unwrap();
+            let order = [tip, other, root, mid, tip];
+            if batched {
+                systems.transform_changed_batch(&mut world, &mut visuals, order);
+            } else {
+                for id in order {
+                    systems.transform_changed(&mut world, &mut visuals, id);
+                }
+            }
+            [tip, mid, other].map(|id| TransformSystem::world_position(&world, id).unwrap())
+        };
+        assert_eq!(run(true), run(false));
+        assert_eq!(run(true)[0], [1.0, 2.0, 3.0]);
+    }
+}

@@ -36,6 +36,8 @@ impl SystemWorld {
         // Per-frame caches are reset here; global handlers are installed idempotently.
         // (Per-gizmo scoped handlers are installed when the gizmo is registered.)
         self.rx.begin_frame();
+        self.light.begin_frame();
+        self.skinned_mesh.begin_frame();
         SecondaryMotionSystem::install_handlers(&mut self.rx);
         crate::engine::ecs::system::JointBasisRetargetingSystem::install_handlers(&mut self.rx);
         crate::engine::ecs::system::HumanoidBoneMapSystem::install_handlers(&mut self.rx);
@@ -250,9 +252,8 @@ impl SystemWorld {
         // and become motion on the next fixed substep.
         // Seed sweep history before the first proposed fixed-step pose.
         self.prepare_avatar_capsule_contact(world, visuals);
-        for target in self.static_contact.tick_excluding(world, &self.attachment) {
-            self.transform_changed(world, visuals, target);
-        }
+        let targets = self.static_contact.tick_excluding(world, &self.attachment);
+        self.transform_changed_batch(world, visuals, targets);
         self.grabbable.prepare_climbing_velocity(world);
         #[cfg(test)]
         cpu_profile.mark(Phase::ContactBeforeVelocity);
@@ -273,16 +274,14 @@ impl SystemWorld {
             // Riders on a moving deck follow this step's deck motion before
             // contacts resolve against the deck (see attachment_carry.rs).
             let step_sec = crate::engine::ecs::system::velocity_system::STEP_SEC as f32;
-            for root in self.attachment.step_carries(world, queue, step_sec) {
-                self.transform_changed(world, visuals, root);
-            }
+            let roots = self.attachment.step_carries(world, queue, step_sec);
+            self.transform_changed_batch(world, visuals, roots);
             for change in self.attachment.take_carry_contacts() {
                 self.static_contact.apply_carry(change);
             }
             self.prepare_avatar_capsule_contact(world, visuals);
-            for target in self.static_contact.tick_substep(world, &self.attachment) {
-                self.transform_changed(world, visuals, target);
-            }
+            let targets = self.static_contact.tick_substep(world, &self.attachment);
+            self.transform_changed_batch(world, visuals, targets);
             #[cfg(test)]
             cpu_profile.mark(Phase::VelocityContact);
         }
@@ -340,9 +339,8 @@ impl SystemWorld {
         }
         self.tick_transition_runtime(world, visuals);
         self.prepare_avatar_capsule_contact(world, visuals);
-        for target in self.static_contact.tick_excluding(world, &self.attachment) {
-            self.transform_changed(world, visuals, target);
-        }
+        let targets = self.static_contact.tick_excluding(world, &self.attachment);
+        self.transform_changed_batch(world, visuals, targets);
 
         #[cfg(test)]
         cpu_profile.mark(Phase::XrInputContact);
@@ -360,9 +358,7 @@ impl SystemWorld {
             visuals,
             self.camera.has_active_window_camera(),
         );
-        for anchor in gizmo_anchors {
-            self.transform_changed(world, visuals, anchor);
-        }
+        self.transform_changed_batch(world, visuals, gizmo_anchors);
         self.bvh.tick(world, visuals, input, dt_sec);
 
         let activations = self
@@ -539,9 +535,7 @@ impl SystemWorld {
         #[cfg(test)]
         cpu_profile.mark(Phase::SecondaryMotion);
         let vr_stage_started = self.vr_perf_enabled.then(Instant::now);
-        for root in dirty_chain_transform_roots {
-            self.transform_changed(world, visuals, root);
-        }
+        self.transform_changed_batch(world, visuals, dirty_chain_transform_roots);
         if let Some(started) = vr_stage_started {
             self.vr_perf_pre_xr.spring_transform_propagation = started.elapsed();
         }

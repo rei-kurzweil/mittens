@@ -6,6 +6,11 @@
 //! lookup per change. It is rebuilt when `World::query_revision` changes,
 //! which covers every add, remove, attach, detach and reparent; typed
 //! component writes such as transform updates do not change it.
+//!
+//! A spawn adds components one at a time, changing the revision each time,
+//! so rebuilding on every change could rebuild many times in one frame.
+//! `refresh` rebuilds at most once per frame (`begin_frame`); after that a
+//! stale index reports false and the caller walks the subtree instead.
 //! See docs/bugs/transform-change-fan-out.md.
 
 use std::collections::HashMap;
@@ -16,6 +21,7 @@ use crate::engine::ecs::{ComponentId, World};
 pub(crate) struct AncestorIndex<K> {
     built_at: Option<u64>,
     below: HashMap<ComponentId, Vec<K>>,
+    rebuilt_this_frame: bool,
 }
 
 impl<K> Default for AncestorIndex<K> {
@@ -23,6 +29,7 @@ impl<K> Default for AncestorIndex<K> {
         Self {
             built_at: None,
             below: HashMap::new(),
+            rebuilt_this_frame: false,
         }
     }
 }
@@ -35,6 +42,38 @@ impl<K: Copy + PartialEq> AncestorIndex<K> {
 
     pub(crate) fn is_current(&self, world: &World) -> bool {
         self.built_at == Some(world.query_revision())
+    }
+
+    /// Allow one rebuild in the new frame.
+    pub(crate) fn begin_frame(&mut self) {
+        self.rebuilt_this_frame = false;
+    }
+
+    /// Make the index usable for `world` if it can: true when it is current,
+    /// or was rebuilt here from `targets` (once per frame). False when it is
+    /// stale and this frame's rebuild is spent; then walk the subtree.
+    pub(crate) fn refresh<T>(
+        &mut self,
+        world: &World,
+        targets: impl FnOnce() -> T,
+        include_self: bool,
+    ) -> bool
+    where
+        T: IntoIterator<Item = (K, Vec<ComponentId>)>,
+    {
+        if self.is_current(world) {
+            return true;
+        }
+        if self.rebuilt_this_frame {
+            crate::engine::update_cpu_profile::transform_count(
+                crate::engine::update_cpu_profile::TransformCount::IndexFallbackWalks,
+                1,
+            );
+            return false;
+        }
+        self.rebuild(world, targets(), include_self);
+        self.rebuilt_this_frame = true;
+        true
     }
 
     /// Rebuild from `targets`, one entry per key with every node that key
@@ -116,5 +155,20 @@ mod tests {
         index.rebuild(&world, [(7u32, vec![hand])], false);
         assert_eq!(index.keys_below(other), &[7]);
         assert!(index.keys_below(arm).is_empty());
+    }
+
+    #[test]
+    fn refresh_rebuilds_at_most_once_per_frame() {
+        let mut world = World::default();
+        let [root, child] = [(); 2].map(|_| world.add_component(TransformComponent::new()));
+        let mut index = AncestorIndex::default();
+        let targets = || [(1u32, vec![child])];
+        assert!(index.refresh(&world, targets, false));
+        world.add_child(root, child).unwrap();
+        // Stale, and this frame's rebuild is spent.
+        assert!(!index.refresh(&world, targets, false));
+        index.begin_frame();
+        assert!(index.refresh(&world, targets, false));
+        assert_eq!(index.keys_below(root), &[1]);
     }
 }
