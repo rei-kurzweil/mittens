@@ -81,6 +81,28 @@ Where a caller can't move cheaply, have it report a clear "not available
 until the editor rebuild" error. It must not fall back silently to something
 else.
 
+## Porting priority (maintainer, 2026-11-29)
+
+Port callers to the crate evaluator in this order:
+
+1. **Editor settings panel**: `editor_inspector_system_stopgap_mms_adapter.rs`
+   settings re-render. Check whether its shell comes from `panel_system.rs`
+   (`spawn_editor_panel_layout_tree`, `decorate_panel_root_ce`); if it does,
+   that part of the panel shell moves with it.
+2. **Inspector panel**: `editor_inspector_system.rs` rows and the stopgap
+   adapter's inspector path. Goal: open or refresh it again when an object
+   is selected with the transform gizmo.
+3. **Paint panel**: `editor_paint_system.rs`.
+4. **Pose capture**: `pose_capture_system.rs` library manifest.
+5. **Assets**: `asset_system.rs` catalog scan, previews and panel items
+   (sort the scan and skip bad modules first; see step 4 below).
+6. **Others**: `data_renderer_system.rs`, `editor/world_panel.rs`, the rest
+   of `panel_system.rs`, the REPL.
+
+The live spawn fallback in `host.rs` (step 3) isn't in this list. It blocks
+deleting `object.rs`, not porting these callers, so it can proceed in
+parallel.
+
 ## Steps
 
 1. **Guard.** Add a test that fails when production code (outside
