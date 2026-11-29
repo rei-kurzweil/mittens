@@ -198,11 +198,7 @@ impl ImplicitSurfaceSystem {
                                 let handle = visuals.register(
                                     root,
                                     GpuRenderable::new(gpu_mesh, material),
-                                    Transform {
-                                        model: root_model,
-                                        matrix_world: root_model,
-                                        ..Default::default()
-                                    },
+                                    Transform::from_model(root_model),
                                     color,
                                     1.0,
                                     false,

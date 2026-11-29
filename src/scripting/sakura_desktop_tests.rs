@@ -88,7 +88,7 @@ fn sakura_desktop_first_person_avatar_initializes_without_xr() {
         .get_component_by_id_as::<TransformComponent>(named(&scene, "sakura_desktop_camera"))
         .unwrap()
         .transform
-        .matrix_world;
+        .matrix_world();
     assert!(camera.iter().flatten().all(|v| v.is_finite()));
     assert!(
         (camera[3][0] + 18.0).abs() < 0.1 && (camera[3][2] + 1.4).abs() < 0.3,
@@ -151,13 +151,13 @@ fn sakura_desktop_first_person_avatar_initializes_without_xr() {
         .get_component_by_id_as::<TransformComponent>(root)
         .unwrap()
         .transform
-        .matrix_world[3];
+        .matrix_world()[3];
     let head_before = scene
         .world
         .get_component_by_id_as::<TransformComponent>(head)
         .unwrap()
         .transform
-        .matrix_world[3];
+        .matrix_world()[3];
     for _ in 0..60 {
         scene.update(1.0 / 60.0, &down);
         down.keys_pressed.clear();
@@ -185,7 +185,7 @@ fn sakura_desktop_first_person_avatar_initializes_without_xr() {
         "look-down must bend the neck within its limits: {bend}"
     );
     let expected = crate::utils::math::mat4_mul_vec4(
-        neck_pose.matrix_world,
+        neck_pose.matrix_world(),
         [
             head_rest.translation[0],
             head_rest.translation[1],
@@ -198,7 +198,7 @@ fn sakura_desktop_first_person_avatar_initializes_without_xr() {
         .get_component_by_id_as::<TransformComponent>(head)
         .unwrap()
         .transform
-        .matrix_world;
+        .matrix_world();
     for axis in 0..3 {
         assert!(
             (expected[axis] - head_world[3][axis]).abs() < 0.0001,
@@ -210,7 +210,7 @@ fn sakura_desktop_first_person_avatar_initializes_without_xr() {
         .get_component_by_id_as::<TransformComponent>(root)
         .unwrap()
         .transform
-        .matrix_world[3];
+        .matrix_world()[3];
     assert!(
         (root_before[0] - root_after[0]).abs() < 0.001
             && (root_before[2] - root_after[2]).abs() < 0.001,
@@ -228,7 +228,7 @@ fn sakura_desktop_first_person_avatar_initializes_without_xr() {
         .get_component_by_id_as::<TransformComponent>(named(&scene, "sakura_desktop_camera"))
         .unwrap()
         .transform
-        .matrix_world;
+        .matrix_world();
     assert!(-camera_down[2][1] < -0.4, "C3D must actually look down");
     // Probe actual skinned shirt/body surfaces through the authored C3D,
     // including the near clip plane; endpoint closure alone misses this bug.
@@ -303,7 +303,7 @@ fn sakura_desktop_first_person_avatar_initializes_without_xr() {
             .get_component_by_id_as::<TransformComponent>(named(&scene, "sakura_desktop_camera"))
             .unwrap()
             .transform
-            .matrix_world;
+            .matrix_world();
         let mut roll_hits = 0;
         for y in [0.0, -0.2, -0.4, -0.6] {
             for x in [-0.1, 0.0, 0.1] {
@@ -370,7 +370,7 @@ fn sakura_desktop_first_person_avatar_initializes_without_xr() {
         .get_component_by_id_as::<TransformComponent>(named(&scene, "sakura_desktop_camera"))
         .unwrap()
         .transform
-        .matrix_world;
+        .matrix_world();
     assert!(pose.iter().flatten().all(|v| v.is_finite()));
     assert!(
         (pose[3][0] - before[0]).hypot(pose[3][2] - before[2]) > 0.2,
@@ -411,7 +411,7 @@ fn sakura_desktop_first_person_avatar_initializes_without_xr() {
         .get_component_by_id_as::<TransformComponent>(camera_id)
         .unwrap()
         .transform
-        .matrix_world;
+        .matrix_world();
     for _ in 0..30 {
         scene.update(1.0 / 60.0, &Default::default());
     }
@@ -420,7 +420,7 @@ fn sakura_desktop_first_person_avatar_initializes_without_xr() {
         .get_component_by_id_as::<TransformComponent>(camera_id)
         .unwrap()
         .transform
-        .matrix_world;
+        .matrix_world();
     assert!(
         (final_pose[3][0] - stable[3][0]).abs() < 0.001
             && (final_pose[3][2] - stable[3][2]).abs() < 0.001,

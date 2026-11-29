@@ -64,7 +64,7 @@ pub(super) fn apply_head_motion_gaze_policy(
             world.parent_of(eye).and_then(|parent| {
                 world
                     .get_component_by_id_as::<TransformComponent>(parent)
-                    .map(|transform| mat_to_quat(transform.transform.matrix_world))
+                    .map(|transform| mat_to_quat(transform.transform.matrix_world()))
             })
         });
     let Some(basis) = basis else {
@@ -314,7 +314,7 @@ pub(super) fn gaze_in_eye_parent_basis(
         return gaze.direction;
     };
     quat_rotate_vec3(
-        quat_conjugate(mat_to_quat(parent_transform.transform.matrix_world)),
+        quat_conjugate(mat_to_quat(parent_transform.transform.matrix_world())),
         gaze.direction,
     )
 }

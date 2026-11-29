@@ -4,7 +4,7 @@ use crate::engine::ecs::component::{CollidableComponent, ZoneComponent};
 fn posed(world: &mut World, position: [f32; 3]) -> ComponentId {
     let mut transform =
         TransformComponent::new().with_position(position[0], position[1], position[2]);
-    transform.transform.matrix_world = transform.transform.model;
+    transform.transform.set_matrix_world(transform.transform.model);
     world.add_component(transform)
 }
 
@@ -201,7 +201,7 @@ fn foreign_hand_contacts_are_live_scoped_scaled_and_removable() {
         .get_component_by_id_as_mut::<TransformComponent>(foreign_joint)
         .unwrap()
         .transform
-        .matrix_world[3][0] = 50.0;
+        .matrix_world_mut()[3][0] = 50.0;
     let frame = system.collision_frame(&world);
     assert_eq!(system.collider_pool_revision, revision);
     let contacts = chain_contacts(&world, state(&system, chain), &settings, &frame, None);
@@ -209,8 +209,8 @@ fn foreign_hand_contacts_are_live_scoped_scaled_and_removable() {
     let transform = world
         .get_component_by_id_as_mut::<TransformComponent>(foreign_joint)
         .unwrap();
-    transform.transform.matrix_world[3][0] = 1.0;
-    transform.transform.matrix_world[0][0] = 2.0;
+    transform.transform.matrix_world_mut()[3][0] = 1.0;
+    transform.transform.matrix_world_mut()[0][0] = 2.0;
     let frame = system.collision_frame(&world);
     assert_eq!(frame.by_source[&(config, foreign_joint)].radius, 0.4);
     world

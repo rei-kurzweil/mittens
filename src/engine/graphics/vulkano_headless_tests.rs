@@ -94,13 +94,11 @@ fn headless_scene_draws_stereo_without_surface_extensions() -> Result<(), Box<dy
         // Draw two back-facing quads away from the front-facing red quad.
         // The opaque one should disappear while the blended one stays visible.
         for (x, opacity) in [(-0.75, 1.0), (0.75, 0.5)] {
-            let mut back_face = Transform {
-                translation: [x, 0.0, 0.0],
-                scale: [-0.4, 0.4, 1.0],
-                ..Default::default()
-            };
+            let mut back_face = Transform::default();
+            back_face.translation = [x, 0.0, 0.0];
+            back_face.scale = [-0.4, 0.4, 1.0];
             back_face.recompute_model();
-            back_face.matrix_world = back_face.model;
+            back_face.set_matrix_world(back_face.model);
             visuals.register(
                 crate::engine::ecs::ComponentId::default(),
                 GpuRenderable::new(mesh, MaterialHandle::UNLIT_MESH),
@@ -232,7 +230,7 @@ fn material_instances_render_independent_revisions_in_both_eyes() -> Result<(), 
     for (offset, id) in [(-0.5, id_a), (0.5, id_b)] {
         let mut transform = Transform::default();
         transform.model[3][0] = offset;
-        transform.matrix_world = transform.model;
+        transform.set_matrix_world(transform.model);
         let handle = visuals.register(a, GpuRenderable::new(mesh, MaterialHandle::ANIME_MESH), transform,
             [1.0; 4], 1.0, false, false, false, false, false, 0.0, None, 3.0);
         assert!(visuals.bind_material_instance(handle, Some(id)));

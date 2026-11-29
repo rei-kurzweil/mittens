@@ -558,7 +558,7 @@ fn laser_hit_spawns_world_space_impact_only_for_its_own_ray_and_despawns() {
                 .get_component_by_id_as_mut::<TransformComponent>(id)
                 .unwrap()
                 .transform
-                .matrix_world = model;
+                .set_matrix_world(model);
         }
     }
     world

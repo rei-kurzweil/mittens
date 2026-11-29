@@ -217,7 +217,7 @@ fn thigh_rockets_unlock_xr_flight_until_one_leaves_equipment() {
             })
         {
             if flames.contains(&Some(instance.component)) {
-                let axis = instance.transform.matrix_world[2];
+                let axis = instance.transform.matrix_world()[2];
                 longest_flame =
                     longest_flame.max(crate::utils::math::vec3_len([axis[0], axis[1], axis[2]]));
             } else if instance.component == ComponentId::default() {

@@ -1967,7 +1967,7 @@ mod tests {
         let source_transform = world
             .get_component_by_id_as_mut::<TransformComponent>(source)
             .unwrap();
-        source_transform.transform.matrix_world = source_transform.transform.model;
+        source_transform.transform.set_matrix_world(source_transform.transform.model);
 
         let pose =
             invoke_component_method(&mut world, source, "TransformWorld", "trs", &[], |_| {})

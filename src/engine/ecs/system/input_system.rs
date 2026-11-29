@@ -370,7 +370,7 @@ impl InputSystem {
         let mut current = Some(start);
         while let Some(component) = current {
             if let Some(transform) = world.get_component_by_id_as::<TransformComponent>(component) {
-                return Some(math::mat_to_quat(transform.transform.matrix_world));
+                return Some(math::mat_to_quat(transform.transform.matrix_world()));
             }
             current = world.parent_of(component);
         }

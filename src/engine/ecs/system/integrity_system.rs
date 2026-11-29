@@ -68,7 +68,7 @@ mod tests {
         let transform = world
             .get_component_by_id_as_mut::<TransformComponent>(frame)
             .unwrap();
-        transform.transform.matrix_world = transform.transform.model;
+        transform.transform.set_matrix_world(transform.transform.model);
         let mut integrity = IntegrityComponent::new();
         integrity.reach = 0.5;
         integrity.thresholds = vec![("smoking".into(), 0.5, false), ("wrecked".into(), 0.0, false)];

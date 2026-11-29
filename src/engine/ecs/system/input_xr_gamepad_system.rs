@@ -500,7 +500,7 @@ fn apply_locomotion(
     let camera_world = visuals
         .visual_camera(CameraTarget::Xr)
         .and_then(|camera| camera.eyes.first())
-        .map(|eye| eye.transform.matrix_world)
+        .map(|eye| eye.transform.matrix_world())
         .or_else(|| TransformSystem::world_model(world, target_tcid));
     let (right, back) = if cfg.flying {
         let rotation = camera_world

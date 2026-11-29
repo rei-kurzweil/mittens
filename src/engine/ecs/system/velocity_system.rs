@@ -427,7 +427,7 @@ mod tests {
             std::f32::consts::FRAC_1_SQRT_2,
         ];
         eye.recompute_model();
-        eye.matrix_world = eye.model;
+        eye.set_matrix_world(eye.model);
         let mut visuals = VisualWorld::default();
         visuals.set_active_xr_camera(Some(camera));
         visuals.set_camera_mono_for_target_with_transform(
@@ -454,7 +454,7 @@ mod tests {
             .zero_linear();
         eye.rotation = math::quat_from_axis_angle([1.0, 0.0, 0.0], std::f32::consts::FRAC_PI_4);
         eye.recompute_model();
-        eye.matrix_world = eye.model;
+        eye.set_matrix_world(eye.model);
         visuals.set_camera_mono_for_target_with_transform(
             CameraTarget::Xr,
             eye.model,
@@ -707,7 +707,7 @@ impl VelocitySystem {
                         .visual_camera(CameraTarget::Xr)
                         .and_then(|camera| camera.eyes.first())
                         .ok_or("Velocity: active XR eye pose is unavailable")?;
-                    math::mat_to_quat(eye.transform.matrix_world)
+                    math::mat_to_quat(eye.transform.matrix_world())
                 }
                 Some(source)
                     if world

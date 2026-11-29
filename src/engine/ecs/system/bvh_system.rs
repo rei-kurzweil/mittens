@@ -750,7 +750,7 @@ mod tests {
         let mut world = World::default();
         let mut pose = TransformComponent::new().with_position(2.0, 3.0, 4.0);
         // This fixture bypasses normal propagation; BVH reads the cached world pose.
-        pose.transform.matrix_world = pose.transform.model;
+        pose.transform.set_matrix_world(pose.transform.model);
         let transform = world.add_component(pose);
         let renderable = world.add_component(RenderableComponent::new(Renderable::new(
             CpuMeshHandle(999),

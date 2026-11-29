@@ -219,11 +219,7 @@ impl CombineMeshSystem {
             let handle = visuals.register(
                 root,
                 GpuRenderable::new(gpu_mesh, material),
-                Transform {
-                    model: root_model,
-                    matrix_world: root_model,
-                    ..Default::default()
-                },
+                Transform::from_model(root_model),
                 color,
                 1.0,
                 false,
@@ -635,7 +631,7 @@ mod tests {
             );
             assert_eq!(combine.outputs[&root].handle, handle);
             assert_eq!(
-                visuals.instance(handle).unwrap().transform.matrix_world,
+                visuals.instance(handle).unwrap().transform.matrix_world(),
                 TransformSystem::world_model(&world, root).unwrap()
             );
         }
@@ -681,7 +677,7 @@ mod tests {
             .get_component_by_id_as_mut::<TransformComponent>(local)
             .unwrap()
             .transform
-            .matrix_world[3][0] = 3.;
+            .matrix_world_mut()[3][0] = 3.;
         assert_ne!(before, fingerprint(&world, &assets, root, &[source], true));
         // Also cover an operator nested inside the retained batch.
         world.add_child(scene, root).unwrap();
@@ -692,7 +688,7 @@ mod tests {
             .get_component_by_id_as_mut::<TransformComponent>(local)
             .unwrap()
             .transform
-            .matrix_world[3][0] = 5.;
+            .matrix_world_mut()[3][0] = 5.;
         assert_ne!(before, fingerprint(&world, &assets, root, &[source], true));
     }
 

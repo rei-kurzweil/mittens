@@ -1174,7 +1174,7 @@ fn simulate_step(world: &World, state: &mut BoundChain, contacts: &ChainContacts
             } else {
                 world
                     .get_component_by_id_as::<TransformComponent>(joint.parent_id)
-                    .map(|transform| mat_to_quat(transform.transform.matrix_world))
+                    .map(|transform| mat_to_quat(transform.transform.matrix_world()))
                     .unwrap_or([0.0, 0.0, 0.0, 1.0])
             };
             if let Some(limit) = joint.swing_limit {
@@ -1391,7 +1391,7 @@ fn apply_rotations(world: &mut World, state: &BoundChain, rest_weight: f32) -> f
         } else {
             world
                 .get_component_by_id_as::<TransformComponent>(joint.parent_id)
-                .map(|transform| mat_to_quat(transform.transform.matrix_world))
+                .map(|transform| mat_to_quat(transform.transform.matrix_world()))
                 .unwrap_or([0.0, 0.0, 0.0, 1.0])
         };
         let head = if index == 0 {

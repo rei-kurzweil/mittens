@@ -44,7 +44,7 @@ pub(super) fn uniform(matrix: TransformMatrix) -> Result<TransformTrs, &'static 
 pub(super) fn matrix(world: &World, id: ComponentId) -> Result<TransformMatrix, &'static str> {
     world
         .get_component_by_id_as::<TransformComponent>(id)
-        .map(|t| t.transform.matrix_world)
+        .map(|t| t.transform.matrix_world())
         .ok_or("missing leg transform")
 }
 pub(super) fn point(matrix: TransformMatrix, p: [f32; 3]) -> [f32; 3] {

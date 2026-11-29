@@ -487,7 +487,7 @@ impl Default for VisualWorld {
         ];
         let mut t = Transform::default();
         t.model = ident4;
-        t.matrix_world = ident4;
+        t.set_matrix_world(ident4);
 
         Self {
             materials: MaterialRegistry::default(),

@@ -1335,8 +1335,8 @@ mod tests {
             spacing: 0.5,
             origin_world: [0.0, 0.0, 0.0],
             normal_world: [0.0, 1.0, 0.0],
-            matrix_world: TransformComponent::new().transform.matrix_world,
-            inverse_world: TransformComponent::new().transform.matrix_world,
+            matrix_world: TransformComponent::new().transform.matrix_world(),
+            inverse_world: TransformComponent::new().transform.matrix_world(),
         };
 
         let snapped = GridSystem::snap_hit(&active, [0.24, 0.76, 0.18]);
@@ -1355,8 +1355,8 @@ mod tests {
             spacing: 0.5,
             origin_world: [0.0, 0.0, 0.0],
             normal_world: [0.0, 1.0, 0.0],
-            matrix_world: TransformComponent::new().transform.matrix_world,
-            inverse_world: TransformComponent::new().transform.matrix_world,
+            matrix_world: TransformComponent::new().transform.matrix_world(),
+            inverse_world: TransformComponent::new().transform.matrix_world(),
         };
 
         let snapped = GridSystem::snap_point_preserving_plane_offset(&active, [0.24, 0.76, 0.18]);
@@ -1378,8 +1378,8 @@ mod tests {
             size_z: 2,
             origin_world: [0.0, 0.0, 0.0],
             normal_world: [0.0, 1.0, 0.0],
-            matrix_world: TransformComponent::new().transform.matrix_world,
-            inverse_world: TransformComponent::new().transform.matrix_world,
+            matrix_world: TransformComponent::new().transform.matrix_world(),
+            inverse_world: TransformComponent::new().transform.matrix_world(),
         };
         let address = GridAddress { u: 0, v: 0 };
         assert_eq!(
@@ -1405,8 +1405,8 @@ mod tests {
             size_z: 4,
             origin_world: [0.0, 0.0, 0.0],
             normal_world: [0.0, 1.0, 0.0],
-            matrix_world: TransformComponent::new().transform.matrix_world,
-            inverse_world: TransformComponent::new().transform.matrix_world,
+            matrix_world: TransformComponent::new().transform.matrix_world(),
+            inverse_world: TransformComponent::new().transform.matrix_world(),
         };
         let hit =
             GridSystem::intersect_captured_grid_plane(&grid, [0.5, 3.0, 0.5], [0.0, -1.0, 0.0])

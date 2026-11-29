@@ -145,7 +145,7 @@ mod tests {
             .get_component_by_id_as_mut::<TransformComponent>(child)
             .unwrap()
             .transform
-            .matrix_world[3][1] = 2.0;
+            .matrix_world_mut()[3][1] = 2.0;
         assert_eq!(world.query_revision(), revision);
         world.get_component_record_mut(child).unwrap().name = "renamed".into();
         assert!(world.query_revision() > revision);

@@ -402,7 +402,7 @@ impl DestroyableSystem {
             let model = TransformSystem::world_model(world, surface.frame).unwrap();
             if let Some((cpu, gpu)) = render_upload {
                 let mut transform = TransformComponent::new();
-                transform.transform.matrix_world = model;
+                transform.transform.set_matrix_world(model);
                 let frame = attach(world, surface.frame, transform);
                 attach(world, frame, SerializeComponent::off());
                 attach(
@@ -505,7 +505,7 @@ impl DestroyableSystem {
                 );
             }
             t.transform.recompute_model();
-            t.transform.matrix_world = t.transform.model;
+            t.transform.set_matrix_world(t.transform.model);
             if let Some(handle) = world
                 .get_component_by_id_as::<RenderableComponent>(d.render)
                 .and_then(|r| r.handle)
@@ -909,7 +909,7 @@ fn partition(
                 let mut t = TransformComponent::new()
                     .with_position(center[0], center[1], center[2])
                     .with_scale(size[0], size[1], size[2]);
-                t.transform.matrix_world = mat4_mul(model, t.transform.model);
+                t.transform.set_matrix_world(mat4_mul(model, t.transform.model));
                 let frame = attach(world, surface.frame, t);
                 attach(world, frame, SerializeComponent::off());
                 attach(
@@ -972,7 +972,7 @@ pub(super) fn register_visual(
 ) -> InstanceHandle {
     let mut transform = style.transform;
     transform.model = model;
-    transform.matrix_world = model;
+    transform.set_matrix_world(model);
     let handle = visuals.register(
         render,
         GpuRenderable::new(mesh, style.renderable.material),
@@ -1036,7 +1036,7 @@ fn spawn_debris(
         }
     };
     let mut transform = TransformComponent::new().with_position(centroid[0], centroid[1], centroid[2]);
-    transform.transform.matrix_world = transform.transform.model;
+    transform.transform.set_matrix_world(transform.transform.model);
     let root_model = transform.transform.model;
     let root = world.add_component(transform);
     attach(world, root, SerializeComponent::off());

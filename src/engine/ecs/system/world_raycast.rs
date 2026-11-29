@@ -124,7 +124,7 @@ mod tests {
             TransformComponent::new().with_position(position[0], position[1], position[2]),
         );
         let t = world.get_component_by_id_as_mut::<TransformComponent>(frame).unwrap();
-        t.transform.matrix_world = t.transform.model;
+        t.transform.set_matrix_world(t.transform.model);
         let zone = world.add_component(ZoneComponent::new(shape));
         let collidable = world.add_component(CollidableComponent::static_());
         world.add_child(frame, zone).unwrap();

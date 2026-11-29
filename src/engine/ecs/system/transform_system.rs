@@ -178,7 +178,7 @@ impl TransformSystem {
             // inherited basis supplied to their direct children.
             if operator_outputs.is_some() {
                 if let Some(t) = world.get_component_by_id_as_mut::<TransformComponent>(node) {
-                    t.transform.matrix_world = current_world;
+                    t.transform.set_matrix_world(current_world);
                 }
             }
 
@@ -208,7 +208,7 @@ impl TransformSystem {
                     let effective_local = Self::effective_local_model(world, child, authored_local);
                     let w = Self::mat4_mul(inherited, effective_local);
                     if let Some(t) = world.get_component_by_id_as_mut::<TransformComponent>(child) {
-                        t.transform.matrix_world = w;
+                        t.transform.set_matrix_world(w);
                     }
                     Self::trace_resolved_visual_placement(world, child, inherited, w);
                     Self::trace_resolved_layout_background(world, child, inherited, w);
@@ -481,7 +481,7 @@ impl TransformSystem {
         let mut root = owner;
         while let Some(parent) = world.parent_of(root) {
             if let Some(transform) = world.get_component_by_id_as::<TransformComponent>(parent) {
-                return (root, transform.transform.matrix_world);
+                return (root, transform.transform.matrix_world());
             }
             root = parent;
         }
@@ -495,14 +495,14 @@ impl TransformSystem {
     pub fn world_model(world: &World, cid: ComponentId) -> Option<TransformMatrix> {
         // If this node is a transform, its cached world matrix is the answer.
         if let Some(t) = world.get_component_by_id_as::<TransformComponent>(cid) {
-            return Some(t.transform.matrix_world);
+            return Some(t.transform.matrix_world());
         }
 
         // Otherwise, return the cached world matrix of the nearest ancestor TransformComponent.
         let mut cur = cid;
         while let Some(parent) = world.parent_of(cur) {
             if let Some(t) = world.get_component_by_id_as::<TransformComponent>(parent) {
-                return Some(t.transform.matrix_world);
+                return Some(t.transform.matrix_world());
             }
             cur = parent;
         }
@@ -523,7 +523,7 @@ impl TransformSystem {
     ) -> Result<TransformMatrix, TransformAccessError> {
         world
             .get_component_by_id_as::<TransformComponent>(component)
-            .map(|transform| transform.transform.matrix_world)
+            .map(|transform| transform.transform.matrix_world())
             .ok_or(TransformAccessError::NotTransform(component))
     }
 
@@ -594,7 +594,7 @@ impl TransformSystem {
                 break Self::mat4_identity();
             };
             if let Some(transform) = world.get_component_by_id_as::<TransformComponent>(parent) {
-                break transform.transform.matrix_world;
+                break transform.transform.matrix_world();
             }
             if let Some(transform_parent) = world
                 .get_component_by_id_as::<TransformOperatorComponent>(parent)
@@ -810,7 +810,7 @@ impl TransformSystem {
         } else if operator_boundary && !transform_chain.is_empty() {
             let cached = world
                 .get_component_by_id_as::<TransformComponent>(transform_chain[0])
-                .map(|t| t.transform.matrix_world)
+                .map(|t| t.transform.matrix_world())
                 .unwrap_or_else(Self::mat4_identity);
             (1, cached)
         } else {
@@ -827,14 +827,14 @@ impl TransformSystem {
             let effective_local = Self::effective_local_model(world, tid, authored_local);
             chain_world = Self::mat4_mul(chain_world, effective_local);
             if let Some(t) = world.get_component_by_id_as_mut::<TransformComponent>(tid) {
-                t.transform.matrix_world = chain_world;
+                t.transform.set_matrix_world(chain_world);
             }
         }
 
         // Start propagation from this transform's world matrix.
         let root_world = match world
             .get_component_by_id_as::<TransformComponent>(component)
-            .map(|t| t.transform.matrix_world)
+            .map(|t| t.transform.matrix_world())
         {
             Some(m) => m,
             None => return,
@@ -1210,7 +1210,7 @@ mod tests {
         let root_transform = world
             .get_component_by_id_as_mut::<TransformComponent>(root)
             .unwrap();
-        root_transform.transform.matrix_world = root_transform.transform.model;
+        root_transform.transform.set_matrix_world(root_transform.transform.model);
         let non_transform = world.add_component(TransformOperatorComponent::parent());
 
         assert_eq!(
@@ -1289,9 +1289,9 @@ mod tests {
             let component = world
                 .get_component_by_id_as_mut::<TransformComponent>(transform)
                 .unwrap();
-            component.transform.matrix_world[1][0] = 0.25;
-            component.transform.matrix_world[3] = [4.0, 5.0, 6.0, 1.0];
-            component.transform.matrix_world
+            component.transform.matrix_world_mut()[1][0] = 0.25;
+            component.transform.matrix_world_mut()[3] = [4.0, 5.0, 6.0, 1.0];
+            component.transform.matrix_world()
         };
 
         assert_eq!(
@@ -1323,7 +1323,7 @@ mod tests {
         let parent_component = world
             .get_component_by_id_as_mut::<TransformComponent>(parent)
             .unwrap();
-        parent_component.transform.matrix_world = parent_component.transform.model;
+        parent_component.transform.set_matrix_world(parent_component.transform.model);
 
         let desired = TransformTrs::new([4.0, 5.0, 6.0], [0.0, 0.0, 0.0, 1.0], [1.0, 1.0, 1.0]);
         let local = TransformSystem::world_to_local_trs(
@@ -1338,7 +1338,7 @@ mod tests {
                 .get_component_by_id_as::<TransformComponent>(parent)
                 .unwrap()
                 .transform
-                .matrix_world,
+                .matrix_world(),
             local.to_matrix().unwrap(),
         );
         let desired_matrix = desired.to_matrix().unwrap();

@@ -271,7 +271,7 @@ impl SceneRenderer {
             let mut color = instance.color;
             color[3] *= instance.opacity;
             self.instances.push(Draw {
-                model: instance.transform.matrix_world,
+                model: instance.transform.matrix_world(),
                 color,
                 deformed_base: instance.deformed_base,
                 _pad: [0; 3],

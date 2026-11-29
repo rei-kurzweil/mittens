@@ -171,7 +171,7 @@ pub(super) fn uniform_world_scale(world: &World, transform: ComponentId) -> Opti
     let matrix = world
         .get_component_by_id_as::<TransformComponent>(transform)?
         .transform
-        .matrix_world;
+        .matrix_world();
     let trs = crate::engine::transform::TransformTrs::from_matrix(matrix).ok()?;
     let scale = trs.scale;
     (scale.iter().all(|value| value.is_finite() && *value > 1e-6)

@@ -788,11 +788,7 @@ impl RenderableSystem {
             let Some(model) = TransformSystem::world_model(world, renderable_cid) else {
                 continue;
             };
-            let transform = Transform {
-                model,
-                matrix_world: model,
-                ..Default::default()
-            };
+            let transform = Transform::from_model(model);
 
             let gpu_r = GpuRenderable { mesh, material };
             let _ = visuals.update(handle, gpu_r, transform);
@@ -1489,11 +1485,7 @@ impl RenderableSystem {
                 }
             };
 
-            let transform = Transform {
-                model,
-                matrix_world: model,
-                ..Default::default()
-            };
+            let transform = Transform::from_model(model);
 
             let color = self
                 .pending_color
@@ -1676,9 +1668,9 @@ impl RenderableSystem {
                         transform.transform.model[3][2],
                     ],
                     [
-                        transform.transform.matrix_world[3][0],
-                        transform.transform.matrix_world[3][1],
-                        transform.transform.matrix_world[3][2],
+                        transform.transform.matrix_world()[3][0],
+                        transform.transform.matrix_world()[3][1],
+                        transform.transform.matrix_world()[3][2],
                     ],
                 )
             })
@@ -1697,9 +1689,9 @@ impl RenderableSystem {
             };
             if let Some(transform) = world.get_component_by_id_as::<TransformComponent>(node) {
                 break Some([
-                    transform.transform.matrix_world[3][0],
-                    transform.transform.matrix_world[3][1],
-                    transform.transform.matrix_world[3][2],
+                    transform.transform.matrix_world()[3][0],
+                    transform.transform.matrix_world()[3][1],
+                    transform.transform.matrix_world()[3][2],
                 ]);
             }
             parent = world.parent_of(node);

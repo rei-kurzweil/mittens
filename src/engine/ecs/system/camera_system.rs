@@ -672,7 +672,7 @@ impl System for CameraSystem {
 fn transform_from_matrix_world(m: [[f32; 4]; 4]) -> Transform {
     let mut t = Transform::default();
     t.model = m;
-    t.matrix_world = m;
+    t.set_matrix_world(m);
     t.translation = [m[3][0], m[3][1], m[3][2]];
     t
 }

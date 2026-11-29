@@ -95,7 +95,7 @@ T.position(1.0, 0.0, -3.0) { R.cube() { C.rgba(0.0, 0.0, 1.0, 1.0) } }
             .iter()
             .find(|instance| instance.color == color)
             .unwrap();
-        assert_eq!(&instance.transform.matrix_world[3][..3], &position);
+        assert_eq!(&instance.transform.matrix_world()[3][..3], &position);
     }
 
     let (operations, indices) = universe.visuals.opaque_stream();

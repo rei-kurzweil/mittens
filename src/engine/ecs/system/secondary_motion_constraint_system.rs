@@ -239,10 +239,10 @@ fn sampled_pose(
     let anchor_world = world
         .get_component_by_id_as::<TransformComponent>(anchor)?
         .transform
-        .matrix_world;
+        .matrix_world();
     let basis_world = basis
         .and_then(|id| world.get_component_by_id_as::<TransformComponent>(id))
-        .map(|t| t.transform.matrix_world);
+        .map(|t| t.transform.matrix_world());
     let relative = if let Some(matrix) = basis_world {
         mat4_mul(mat4_inverse(matrix)?, anchor_world)
     } else {

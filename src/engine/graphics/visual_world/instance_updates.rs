@@ -259,7 +259,7 @@ impl VisualWorld {
     pub fn update_model(&mut self, handle: InstanceHandle, model: TransformMatrix) -> bool {
         if let Some(&idx) = self.handle_to_index.get(&handle) {
             self.instances[idx].transform.model = model;
-            self.instances[idx].transform.matrix_world = model;
+            self.instances[idx].transform.set_matrix_world(model);
             visual_data_dirty!(self, UpdateModel);
             // model-only doesn’t affect batching by (material, mesh)
             true

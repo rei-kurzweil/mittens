@@ -126,12 +126,12 @@ fn native_head_neck_body_aligns_mapped_eyes_with_xr_view_on_checked_in_rigs() {
                 .get_component_by_id_as::<TransformComponent>(driven)
                 .unwrap()
                 .transform
-                .matrix_world;
+                .matrix_world();
             let eye_world = world
                 .get_component_by_id_as::<TransformComponent>(wrapper)
                 .unwrap()
                 .transform
-                .matrix_world;
+                .matrix_world();
             let delta = vec3_sub(
                 eye_world[3][..3].try_into().unwrap(),
                 view[3][..3].try_into().unwrap(),
@@ -251,13 +251,13 @@ fn head_binding_splices_both_desktop_and_xr_before_shared_body_solving() {
             .get_component_by_id_as::<TransformComponent>(neck)
             .unwrap()
             .transform
-            .matrix_world;
+            .matrix_world();
         let endpoint = crate::utils::math::mat4_mul_vec4(neck_world, [0.0, 0.12, 0.0, 1.0]);
         let head_world = world
             .get_component_by_id_as::<TransformComponent>(head)
             .unwrap()
             .transform
-            .matrix_world;
+            .matrix_world();
         for axis in 0..3 {
             assert!((endpoint[axis] - head_world[3][axis]).abs() < 0.00003);
         }

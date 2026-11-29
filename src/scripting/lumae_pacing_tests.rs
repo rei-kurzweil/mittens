@@ -49,7 +49,7 @@ fn position(scene: &Universe) -> [f32; 3] {
         .get_component_by_id_as::<TransformComponent>(named(scene, "pacing_body"))
         .unwrap()
         .transform
-        .matrix_world[3][..3]
+        .matrix_world()[3][..3]
         .try_into()
         .unwrap()
 }

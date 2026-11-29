@@ -51,7 +51,7 @@ fn desktop_bvh_animation_uses_custom_shader_and_dims_previous_levels()
     let editor = world.add_component(EditorComponent::new());
     for (x, height) in [(-0.3, 0.3), (0.3, 0.2)] {
         let mut pose = TransformComponent::new().with_position(x, 0., 0.5);
-        pose.transform.matrix_world = pose.transform.model;
+        pose.transform.set_matrix_world(pose.transform.model);
         let frame = world.add_component(pose);
         world.add_child(editor, frame)?;
         let zone = world.add_component(ZoneComponent::cube([0.2, height, 0.05]));

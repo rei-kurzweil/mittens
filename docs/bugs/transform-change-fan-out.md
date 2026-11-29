@@ -128,6 +128,32 @@ in the same frame. It changes when derived caches update, so it needs the
 measurement and tests below first. It is also the natural point to run
 independent avatar subtrees in parallel.
 
+### 3. Body-space bones (plan, 2026-11-29)
+
+Every node caches an absolute `matrix_world` (parent world × local,
+`propagate_subtree`), so moving an avatar root or the head target it
+follows rewrites every node below it, ~1300–1500 per move, 4–6 moves per
+avatar per frame. Skinning already cancels rigid moves
+(`inverse(mesh_world) × joint_world × IBM`) and runs once per rig per frame,
+so the cost is the propagation, not skinning.
+
+1. **Accessor (done 2026-11-29).** `Transform::matrix_world` is private;
+   reads go through `matrix_world()`, writes through `set_matrix_world()`
+   (`matrix_world_mut()` for in-place edits, mostly tests), and
+   `Transform::from_model` replaces the struct literals. No behavior change.
+2. **Reads through the world.** Move ECS reads from a component's cached
+   value to `TransformSystem::world_model(world, id)`, which can compose
+   through a boundary; restrict `set_matrix_world` on components to
+   `TransformSystem`.
+3. **Boundary at the avatar model root.** Nodes below store a matrix
+   relative to it; `world_model` returns `boundary_world × body_matrix`, so
+   pointers, raycasters and attachments always read a current value.
+   Propagation from above stops at the boundary: an avatar move updates one
+   matrix. IK, animation and springs still update the bones they write.
+4. **Consumers.** Skinning reads body-space joint matrices directly (drops
+   `inverse(mesh_world)`); visual publication and the BVH take mesh pieces'
+   world matrices from `world_model`.
+
 ## Progress
 
 - 2026-11-29, step 1: `ancestor_index.rs` (node → tracked keys below it,

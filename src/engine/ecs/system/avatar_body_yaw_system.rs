@@ -52,7 +52,7 @@ fn tick_one(id: ComponentId, world: &mut World, emit: &mut dyn SignalEmitter, dt
         let Some(t) = world.get_component_by_id_as::<TransformComponent>(hmd_id) else {
             return;
         };
-        extract_world_yaw(t.transform.matrix_world, forward_plus_z)
+        extract_world_yaw(t.transform.matrix_world(), forward_plus_z)
     };
 
     let delta = signed_yaw_diff(hmd_yaw, body_yaw);

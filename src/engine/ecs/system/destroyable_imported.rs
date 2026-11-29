@@ -262,7 +262,7 @@ impl ImportedSources {
         let model = TransformSystem::world_model(world, surface.frame)
             .ok_or("imported source has no transform")?;
         let mut t = TransformComponent::new();
-        t.transform.matrix_world = model;
+        t.transform.set_matrix_world(model);
         let frame = attach(world, surface.frame, t);
         attach(world, frame, SerializeComponent::off());
         attach(

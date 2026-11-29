@@ -488,7 +488,7 @@ mod tests {
         let transform = world
             .get_component_by_id_as_mut::<TransformComponent>(frame)
             .unwrap();
-        transform.transform.matrix_world = transform.transform.model;
+        transform.transform.set_matrix_world(transform.transform.model);
         let zone = world.add_component(ZoneComponent::cube([1.0, 0.5, 0.5]));
         world.add_child(frame, zone).unwrap();
 
@@ -585,7 +585,7 @@ mod tests {
         let transform = world
             .get_component_by_id_as_mut::<TransformComponent>(frame)
             .unwrap();
-        transform.transform.matrix_world = transform.transform.model;
+        transform.transform.set_matrix_world(transform.transform.model);
         let zone = world.add_component(ZoneComponent::cube([1.0; 3]));
         world.add_child(frame, zone).unwrap();
 
@@ -621,7 +621,7 @@ mod tests {
             let transform = world
                 .get_component_by_id_as_mut::<TransformComponent>(id)
                 .unwrap();
-            transform.transform.matrix_world = transform.transform.model;
+            transform.transform.set_matrix_world(transform.transform.model);
         }
         let a = world.add_component(ZoneComponent::cube([1.0, 0.1, 0.1]));
         let b = world.add_component(ZoneComponent::sphere(0.2));
@@ -635,7 +635,7 @@ mod tests {
             .unwrap();
         transform.transform.translation = [0.65, 0.65, 0.0];
         transform.transform.recompute_model();
-        transform.transform.matrix_world = transform.transform.model;
+        transform.transform.set_matrix_world(transform.transform.model);
         assert!(overlap_zones(&world, a, b).unwrap().intersects);
 
         let transform = world
@@ -644,7 +644,7 @@ mod tests {
         transform.transform.translation = [2.0, 0.0, 0.0];
         transform.transform.scale = [2.0, 1.0, 1.0];
         transform.transform.recompute_model();
-        transform.transform.matrix_world = transform.transform.model;
+        transform.transform.set_matrix_world(transform.transform.model);
         assert!(!overlap_zones(&world, a, b).unwrap().intersects);
     }
 
@@ -657,7 +657,7 @@ mod tests {
         let transform = world
             .get_component_by_id_as_mut::<TransformComponent>(singular_frame)
             .unwrap();
-        transform.transform.matrix_world = transform.transform.model;
+        transform.transform.set_matrix_world(transform.transform.model);
         let a = world.add_component(ZoneComponent::sphere(1.0));
         let disabled = world.add_component(ZoneComponent::sphere(1.0).enabled(false));
         let singular = world.add_component(ZoneComponent::sphere(1.0));
@@ -682,7 +682,7 @@ mod tests {
         let transform = world
             .get_component_by_id_as_mut::<TransformComponent>(b_frame)
             .unwrap();
-        transform.transform.matrix_world = transform.transform.model;
+        transform.transform.set_matrix_world(transform.transform.model);
         let a = world.add_component(ZoneComponent::capsule_y(0.5, 1.0));
         let b = world.add_component(ZoneComponent::sphere(1.0).role("decorative"));
         world.add_child(a_frame, a).unwrap();
@@ -694,7 +694,7 @@ mod tests {
             .unwrap();
         transform.transform.translation = [1.51, 0.0, 0.0];
         transform.transform.recompute_model();
-        transform.transform.matrix_world = transform.transform.model;
+        transform.transform.set_matrix_world(transform.transform.model);
         assert!(!overlap_zones(&world, a, b).unwrap().intersects);
     }
 
@@ -713,7 +713,7 @@ mod tests {
             let t = world
                 .get_component_by_id_as_mut::<TransformComponent>(id)
                 .unwrap();
-            t.transform.matrix_world = t.transform.model;
+            t.transform.set_matrix_world(t.transform.model);
         }
         let capsule = world.add_component(ZoneComponent::capsule_y(0.5, 1.0));
         let floor = world.add_component(ZoneComponent::cube([5.0, 0.5, 5.0]));
@@ -749,7 +749,7 @@ mod tests {
             let t = world
                 .get_component_by_id_as_mut::<TransformComponent>(id)
                 .unwrap();
-            t.transform.matrix_world = t.transform.model;
+            t.transform.set_matrix_world(t.transform.model);
         }
         let moving = world.add_component(ZoneComponent::capsule_y(0.25, 0.75));
         let floor = world.add_component(ZoneComponent::cube([2.0, 0.1, 2.0]));
@@ -782,7 +782,7 @@ mod tests {
         let t = world
             .get_component_by_id_as_mut::<TransformComponent>(frame)
             .unwrap();
-        t.transform.matrix_world = t.transform.model;
+        t.transform.set_matrix_world(t.transform.model);
         let other_frame = world.add_component(TransformComponent::new());
         let a = world.add_component(ZoneComponent::cube([1.0; 3]));
         let b = world.add_component(ZoneComponent::sphere(0.2));

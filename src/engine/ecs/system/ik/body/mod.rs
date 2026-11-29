@@ -398,7 +398,7 @@ fn publish_posture(
 fn world_matrix(world: &World, id: ComponentId) -> Option<TransformMatrix> {
     world
         .get_component_by_id_as::<TransformComponent>(id)
-        .map(|t| t.transform.matrix_world)
+        .map(|t| t.transform.matrix_world())
 }
 
 /// World-space rise of a root-frame vector.

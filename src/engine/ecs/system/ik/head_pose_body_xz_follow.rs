@@ -78,7 +78,7 @@ pub(super) fn tick_one(
     let Some(head_world) = restored_head_world.or_else(|| {
         world
             .get_component_by_id_as::<TransformComponent>(head_bone_id)
-            .map(|t| t.transform.matrix_world)
+            .map(|t| t.transform.matrix_world())
     }) else {
         return;
     };
@@ -87,7 +87,7 @@ pub(super) fn tick_one(
     // world translation. Y stays at HMD y + body_local_y for height.
     let Some(current_world) = world
         .get_component_by_id_as::<TransformComponent>(model_root_id)
-        .map(|t| t.transform.matrix_world)
+        .map(|t| t.transform.matrix_world())
     else {
         return;
     };
@@ -123,7 +123,7 @@ pub(super) fn tick_one(
     if let Some(tc) = world.get_component_by_id_as_mut::<TransformComponent>(model_root_id) {
         tc.transform.translation = new_local_t;
         tc.transform.recompute_model();
-        tc.transform.matrix_world = next_world;
+        tc.transform.set_matrix_world(next_world);
     }
 
     // Trigger child propagation: `UpdateTransformWorld` calls

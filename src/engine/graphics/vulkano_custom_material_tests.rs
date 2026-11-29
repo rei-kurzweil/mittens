@@ -765,11 +765,10 @@ fn youtuber_room_shared_anime_shading_and_seated_mitten() -> Result<(), Box<dyn 
                 .map(|_| crate::engine::graphics::CameraData {
                     view,
                     proj,
-                    transform: crate::engine::graphics::primitives::Transform {
-                        model: matrix,
-                        matrix_world: matrix,
-                        translation: [matrix[3][0], matrix[3][1], matrix[3][2]],
-                        ..Default::default()
+                    transform: {
+                        let mut transform = crate::engine::graphics::primitives::Transform::from_model(matrix);
+                        transform.translation = [matrix[3][0], matrix[3][1], matrix[3][2]];
+                        transform
                     },
                 })
                 .collect(),
@@ -936,11 +935,7 @@ fn youtuber_room_shared_anime_shading_and_seated_mitten() -> Result<(), Box<dyn 
                 marker_mesh,
                 crate::engine::graphics::MaterialHandle::UNLIT_MESH,
             ),
-            crate::engine::graphics::primitives::Transform {
-                model,
-                matrix_world: model,
-                ..Default::default()
-            },
+            crate::engine::graphics::primitives::Transform::from_model(model),
             color,
             1.0,
             false,
@@ -998,11 +993,10 @@ fn youtuber_room_shared_anime_shading_and_seated_mitten() -> Result<(), Box<dyn 
                 .map(|_| crate::engine::graphics::CameraData {
                     view,
                     proj,
-                    transform: crate::engine::graphics::primitives::Transform {
-                        model: matrix,
-                        matrix_world: matrix,
-                        translation: position,
-                        ..Default::default()
+                    transform: {
+                        let mut transform = crate::engine::graphics::primitives::Transform::from_model(matrix);
+                        transform.translation = position;
+                        transform
                     },
                 })
                 .collect(),
@@ -1102,11 +1096,7 @@ fn youtuber_room_shared_anime_shading_and_seated_mitten() -> Result<(), Box<dyn 
             mesh,
             crate::engine::graphics::MaterialHandle::ANIME_MESH,
         ),
-        crate::engine::graphics::primitives::Transform {
-            model,
-            matrix_world: model,
-            ..Default::default()
-        },
+        crate::engine::graphics::primitives::Transform::from_model(model),
         [1.0; 4],
         1.0,
         false,
@@ -2131,7 +2121,7 @@ fn sakura_rooftop_scene_renders_typed_sky_and_background_sun()
                         scene.world.component_label(id),
                         Some("hit_number_text" | "sakura_can_hit_readout")
                     ) {
-                        let column = instance.transform.matrix_world[0];
+                        let column = instance.transform.matrix_world()[0];
                         let width =
                             (column[0] * column[0] + column[1] * column[1] + column[2] * column[2])
                                 .sqrt();
@@ -2399,7 +2389,7 @@ fn sakura_desktop_first_person_body_surfaces_render() -> Result<(), Box<dyn std:
             .get_component_by_id_as::<TransformComponent>(camera)
             .unwrap()
             .transform
-            .matrix_world;
+            .matrix_world();
         // Use the actual authored C3D projection and world transform. Offscreen
         // targets are a GPU test transport, not an XR pose driver for this avatar.
         let projection = scene.visuals.camera_proj_for(CameraTarget::Window);

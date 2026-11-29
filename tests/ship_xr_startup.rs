@@ -151,7 +151,7 @@ fn ship_xr_avatar_camera_stays_inside_the_bridge_after_initialization() {
     }
     assert_eq!(views.len(), 2, "the XR rig must publish both eye views");
     for view in views {
-        let y = view.transform.matrix_world[3][1];
+        let y = view.transform.matrix_world()[3][1];
         assert!(
             y > 0.3 && y < 3.2,
             "rendered eye must be inside the bridge: {y}"

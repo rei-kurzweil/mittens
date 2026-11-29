@@ -58,7 +58,7 @@ impl RestTargets {
     pub(super) fn rotation(&self, world: &World) -> [f32; 4] {
         self.frame
             .and_then(|id| world.get_component_by_id_as::<TransformComponent>(id))
-            .map(|transform| mat_to_quat(transform.transform.matrix_world))
+            .map(|transform| mat_to_quat(transform.transform.matrix_world()))
             .unwrap_or([0.0, 0.0, 0.0, 1.0])
     }
 }

@@ -511,7 +511,7 @@ fn global_pause_restores_once_preserves_authored_flags_and_resumes_from_live_pos
             .get_component_by_id_as_mut::<TransformComponent>(*joint)
             .unwrap()
             .transform;
-        transform.matrix_world[3] = [10.0, 20.0 + index as f32, 30.0, 1.0];
+        transform.matrix_world_mut()[3] = [10.0, 20.0 + index as f32, 30.0, 1.0];
     }
     assert!(
         fixture

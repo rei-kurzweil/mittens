@@ -52,7 +52,7 @@ fn world_pos(world: &World, id: ComponentId) -> [f32; 3] {
     world
         .get_component_by_id_as::<TransformComponent>(id)
         .map(|t| {
-            let m = t.transform.matrix_world;
+            let m = t.transform.matrix_world();
             [m[3][0], m[3][1], m[3][2]]
         })
         .unwrap_or([0.0; 3])
@@ -61,7 +61,7 @@ fn world_pos(world: &World, id: ComponentId) -> [f32; 3] {
 fn world_rot_quat(world: &World, id: ComponentId) -> [f32; 4] {
     world
         .get_component_by_id_as::<TransformComponent>(id)
-        .map(|t| mat_to_quat(t.transform.matrix_world))
+        .map(|t| mat_to_quat(t.transform.matrix_world()))
         .unwrap_or([0.0, 0.0, 0.0, 1.0])
 }
 

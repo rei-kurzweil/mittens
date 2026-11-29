@@ -566,7 +566,7 @@ fn fired_laser_copies_world_trs_and_stays_put_when_barrel_moves() {
                 .get_component_by_id_as_mut::<TransformComponent>(id)
                 .unwrap()
                 .transform
-                .matrix_world = model;
+                .set_matrix_world(model);
         }
     }
     let flight = named(&world, "frozen_laser_flight");
@@ -822,7 +822,7 @@ fn player_building_chunks_confine_geometry_and_rebuild_only_the_edited_floor() {
                     .get_component_by_id_as_mut::<TransformComponent>(id)
                     .unwrap()
                     .transform
-                    .matrix_world = matrix;
+                    .set_matrix_world(matrix);
             }
         }
     };

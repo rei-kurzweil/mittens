@@ -273,7 +273,7 @@ fn set_xr_view(scene: &mut Universe, view: [[f32; 4]; 4]) {
         eye.transform.rotation = trs.rotation_quat_xyzw;
         eye.transform.scale = trs.scale;
         eye.transform.model = model;
-        eye.transform.matrix_world = model;
+        eye.transform.set_matrix_world(model);
     }
     scene.visuals.set_xr_camera(eyes);
 }

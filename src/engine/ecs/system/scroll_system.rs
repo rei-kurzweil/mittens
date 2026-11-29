@@ -128,7 +128,7 @@ impl ScrollingSystem {
         let mut cur = transform_cid;
         while let Some(parent) = world.parent_of(cur) {
             if let Some(t) = world.get_component_by_id_as::<TransformComponent>(parent) {
-                return Some(t.transform.matrix_world);
+                return Some(t.transform.matrix_world());
             }
             cur = parent;
         }

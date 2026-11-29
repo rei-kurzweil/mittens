@@ -85,7 +85,7 @@ impl ControllerGripHold {
         let parent_world = world
             .get_component_by_id_as::<TransformComponent>(parent)?
             .transform
-            .matrix_world;
+            .matrix_world();
         TransformTrs::from_matrix(mat4_mul(
             mat4_inverse(parent_world)?,
             desired.to_matrix().ok()?,

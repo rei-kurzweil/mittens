@@ -47,7 +47,7 @@ fn surface(
     let mut t = TransformComponent::new()
         .with_position(x, 0., 0.)
         .with_scale(2., 0.10, 2.);
-    t.transform.matrix_world = t.transform.model;
+    t.transform.set_matrix_world(t.transform.model);
     let model = t.transform.model;
     let frame = world.add_component(t);
     let marker = attach(world, frame, DestroyableComponent::default());
@@ -61,11 +61,7 @@ fn surface(
     let handle = visuals.register(
         r,
         GpuRenderable::new(gpu, crate::engine::graphics::MaterialHandle::TOON_MESH),
-        crate::engine::graphics::primitives::Transform {
-            model,
-            matrix_world: model,
-            ..Default::default()
-        },
+        crate::engine::graphics::primitives::Transform::from_model(model),
         [1.; 4],
         1.,
         false,

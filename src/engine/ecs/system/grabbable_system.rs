@@ -647,7 +647,7 @@ pub fn reparent_preserving_world(
     transform.transform.rotation = rotation;
     transform.transform.scale = scale;
     transform.transform.recompute_model();
-    transform.transform.matrix_world = world_matrix;
+    transform.transform.set_matrix_world(world_matrix);
     emit.push_event(
         child,
         EventSignal::ParentChanged {
@@ -808,7 +808,7 @@ mod tests {
             .get_component_by_id_as_mut::<TransformComponent>(id)
             .unwrap()
             .transform
-            .matrix_world = matrix;
+            .set_matrix_world(matrix);
     }
 
     #[test]

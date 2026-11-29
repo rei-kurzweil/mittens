@@ -1054,14 +1054,14 @@ fn parent_world_matrix(world: &World, id: ComponentId) -> Option<[[f32; 4]; 4]> 
     let parent = world.parent_of(id)?;
     world
         .get_component_by_id_as::<TransformComponent>(parent)
-        .map(|t| t.transform.matrix_world)
+        .map(|t| t.transform.matrix_world())
 }
 
 fn parent_world_rotation(world: &World, id: ComponentId) -> Option<[f32; 4]> {
     let parent = world.parent_of(id)?;
     world
         .get_component_by_id_as::<TransformComponent>(parent)
-        .map(|t| mat_to_quat(t.transform.matrix_world))
+        .map(|t| mat_to_quat(t.transform.matrix_world()))
 }
 
 fn forearm_axis_world(world: &World, lower_arm: ComponentId, hand: ComponentId) -> [f32; 3] {
@@ -1147,7 +1147,7 @@ fn world_pos(world: &World, id: ComponentId) -> [f32; 3] {
     world
         .get_component_by_id_as::<TransformComponent>(id)
         .map(|t| {
-            let m = t.transform.matrix_world;
+            let m = t.transform.matrix_world();
             [m[3][0], m[3][1], m[3][2]]
         })
         .unwrap_or([0.0; 3])
@@ -1156,7 +1156,7 @@ fn world_pos(world: &World, id: ComponentId) -> [f32; 3] {
 fn world_rot(world: &World, id: ComponentId) -> [f32; 4] {
     world
         .get_component_by_id_as::<TransformComponent>(id)
-        .map(|t| mat_to_quat(t.transform.matrix_world))
+        .map(|t| mat_to_quat(t.transform.matrix_world()))
         .unwrap_or(ident_quat())
 }
 

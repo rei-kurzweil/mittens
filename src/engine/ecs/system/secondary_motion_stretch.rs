@@ -91,7 +91,7 @@ pub(super) fn apply(world: &mut World, state: &BoundChain, rest_weight: f32) {
         } else {
             world
                 .get_component_by_id_as::<TransformComponent>(joint.parent_id)
-                .map(|t| t.transform.matrix_world)
+                .map(|t| t.transform.matrix_world())
         };
         let Some(parent) = parent else { return };
         if index > 0 {

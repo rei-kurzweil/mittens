@@ -15,8 +15,10 @@ pub struct Transform {
     /// Cached world matrix (column-major).
     ///
     /// This is computed/maintained by `TransformSystem` by propagating parent transforms.
-    /// It should be treated as derived runtime state.
-    pub matrix_world: TransformMatrix,
+    /// It should be treated as derived runtime state. Private so every read and write goes
+    /// through `matrix_world()` / `set_matrix_world()`; see
+    /// docs/bugs/transform-change-fan-out.md (body-space bones).
+    matrix_world: TransformMatrix,
 }
 
 impl Default for Transform {
@@ -41,6 +43,29 @@ impl Default for Transform {
 }
 
 impl Transform {
+    /// Default TRS with `model` and the cached world matrix both set to `model`.
+    pub fn from_model(model: TransformMatrix) -> Self {
+        Self {
+            model,
+            matrix_world: model,
+            ..Default::default()
+        }
+    }
+
+    /// Cached world matrix (column-major).
+    pub fn matrix_world(&self) -> TransformMatrix {
+        self.matrix_world
+    }
+
+    pub fn set_matrix_world(&mut self, matrix_world: TransformMatrix) {
+        self.matrix_world = matrix_world;
+    }
+
+    /// In-place edits of the cached world matrix, e.g. one translation component.
+    pub fn matrix_world_mut(&mut self) -> &mut TransformMatrix {
+        &mut self.matrix_world
+    }
+
     pub fn trs(&self) -> TransformTrs {
         TransformTrs::new(self.translation, self.rotation, self.scale)
     }
@@ -132,7 +157,7 @@ mod transform_tests {
         assert_eq!(copied.rotation_quat_xyzw, [0.0, 0.0, 0.0, 1.0]);
         assert_eq!(copied.scale, source.scale);
         assert_eq!(transform.model, copied.to_matrix().unwrap());
-        assert_eq!(transform.matrix_world, transform.model);
+        assert_eq!(transform.matrix_world(), transform.model);
     }
 }
 

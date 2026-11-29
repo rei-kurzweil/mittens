@@ -177,7 +177,7 @@ fn mitten_palm_down_and_roll_survive_retargeting_and_arm_ik() {
                     .get_component_by_id_as::<TransformComponent>(id)
                     .unwrap()
                     .transform
-                    .matrix_world;
+                    .matrix_world();
                 [model[3][0], model[3][1], model[3][2]]
             };
             // Measure the evaluated finger geometry rather than reusing the correction matrix.

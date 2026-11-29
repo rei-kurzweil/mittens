@@ -5126,12 +5126,12 @@ fn secondary_motion_desktop_head_camera_survives_gltf_and_avatar_initialization(
         .get_component_by_id_as::<TransformComponent>(camera_rig)
         .unwrap()
         .transform
-        .matrix_world;
+        .matrix_world();
     let driver_world = world
         .get_component_by_id_as::<TransformComponent>(avatar_driver)
         .unwrap()
         .transform
-        .matrix_world;
+        .matrix_world();
     let camera_forward = crate::utils::math::mat4_mul_vec4(camera_world, [0.0, 0.0, -1.0, 0.0]);
     let avatar_forward = crate::utils::math::mat4_mul_vec4(driver_world, [0.0, 0.0, -1.0, 0.0]);
     let dot = camera_forward[0] * avatar_forward[0]

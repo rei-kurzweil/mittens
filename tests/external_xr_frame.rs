@@ -108,7 +108,7 @@ fn external_frame_drives_avatar_free_controller_and_locomotion() {
         .get_component_by_id_as::<TransformComponent>(driver)
         .unwrap()
         .transform
-        .matrix_world;
+        .matrix_world();
     assert!(
         (hand_pose[3][0] - (player_position[0] - 0.3)).abs() < 0.1,
         "hand did not follow the rig: {:?}",

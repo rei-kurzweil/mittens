@@ -412,7 +412,7 @@ fn launcher_launch_button_has_a_visible_hittable_quad() {
     let world_matrix = |id| {
         world
             .get_component_by_id_as::<TransformComponent>(id)
-            .map(|t| t.transform.matrix_world)
+            .map(|t| t.transform.matrix_world())
     };
     let bg = world
         .children_of(launch)

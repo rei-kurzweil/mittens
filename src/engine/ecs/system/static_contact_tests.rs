@@ -12,7 +12,7 @@ fn add_zone(
     let transform = world
         .get_component_by_id_as_mut::<TransformComponent>(frame)
         .unwrap();
-    transform.transform.matrix_world = transform.transform.model;
+    transform.transform.set_matrix_world(transform.transform.model);
     let zone = world.add_component(ZoneComponent::new(shape));
     let collidable = world.add_component(match mode {
         CollidableMode::Static => CollidableComponent::static_(),
@@ -406,7 +406,7 @@ fn capsule_crossing_thin_floor_is_caught() {
         .unwrap();
     transform.transform.translation[1] = -1.0;
     transform.transform.recompute_model();
-    transform.transform.matrix_world = transform.transform.model;
+    transform.transform.set_matrix_world(transform.transform.model);
     assert_eq!(system.tick(&mut world), vec![mover]);
     let local = world
         .get_component_by_id_as::<TransformComponent>(mover)
@@ -474,7 +474,7 @@ fn yawed_stage_has_real_box_contacts_and_catches_fast_capsule_falls() {
         .transform
         .rotation;
     t.transform.recompute_model();
-    t.transform.matrix_world = t.transform.model;
+    t.transform.set_matrix_world(t.transform.model);
     let (target, _) = add_zone(
         &mut world,
         [1.0, 0.9, 1.0],
@@ -491,7 +491,7 @@ fn yawed_stage_has_real_box_contacts_and_catches_fast_capsule_falls() {
         .unwrap();
     t.transform.translation = [1.0, 0.9, -1.0];
     t.transform.recompute_model();
-    t.transform.matrix_world = t.transform.model;
+    t.transform.set_matrix_world(t.transform.model);
     assert_eq!(system.tick(&mut world), vec![target]);
     assert!(
         (world
@@ -508,7 +508,7 @@ fn yawed_stage_has_real_box_contacts_and_catches_fast_capsule_falls() {
         .unwrap();
     t.transform.translation[1] = -3.0;
     t.transform.recompute_model();
-    t.transform.matrix_world = t.transform.model;
+    t.transform.set_matrix_world(t.transform.model);
     assert_eq!(system.tick(&mut world), vec![target]);
     assert!(
         (world

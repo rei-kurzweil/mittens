@@ -113,7 +113,7 @@ mod tests {
         let t = world
             .get_component_by_id_as_mut::<TransformComponent>(frame)
             .unwrap();
-        t.transform.matrix_world = t.transform.model;
+        t.transform.set_matrix_world(t.transform.model);
         let zone = world.add_component(ZoneComponent::cube([1.0, 1.0, 0.01]));
         let solid = world.add_component(CollidableComponent::static_());
         world.add_child(frame, zone).unwrap();

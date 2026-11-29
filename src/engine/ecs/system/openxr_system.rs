@@ -2160,7 +2160,7 @@ impl OpenXRSystem {
         t.transform.rotation = local_rotation;
         t.transform.recompute_model();
         // Hands consume this head frame before the queued propagation flush.
-        t.transform.matrix_world = Self::mul_mat4(&parent_world, &t.transform.model);
+        t.transform.set_matrix_world(Self::mul_mat4(&parent_world, &t.transform.model));
 
         let transform = t.transform;
         emit.push_intent_now(
@@ -2529,7 +2529,7 @@ impl OpenXRSystem {
             if let Some(t) = world
                 .get_component_by_id_as::<crate::engine::ecs::component::TransformComponent>(parent)
             {
-                if let Some(inv) = math::mat4_inverse(t.transform.matrix_world) {
+                if let Some(inv) = math::mat4_inverse(t.transform.matrix_world()) {
                     let p_local = math::mat4_mul_vec4(
                         inv,
                         [desired_world[0], desired_world[1], desired_world[2], 1.0],
@@ -2550,7 +2550,7 @@ impl OpenXRSystem {
             if let Some(t) = world
                 .get_component_by_id_as::<crate::engine::ecs::component::TransformComponent>(parent)
             {
-                return Some(math::mat_to_quat(t.transform.matrix_world));
+                return Some(math::mat_to_quat(t.transform.matrix_world()));
             }
             cur = parent;
         }
@@ -3625,7 +3625,7 @@ If this fails with Vulkan extension errors, the Vulkan instance/device created b
     ) -> crate::engine::graphics::primitives::Transform {
         let mut t = crate::engine::graphics::primitives::Transform::default();
         t.model = m;
-        t.matrix_world = m;
+        t.set_matrix_world(m);
         t
     }
 
@@ -4879,20 +4879,20 @@ mod floor_calibration_tests {
                 let head_world = TransformSystem::world_model(&world, head).unwrap();
                 near(head_world[3][1], 3.0 + height - correction);
                 for eye in &eyes {
-                    near(eye.transform.matrix_world[3][1], head_world[3][1]);
+                    near(eye.transform.matrix_world()[3][1], head_world[3][1]);
                     // Avatar surfaces 5 cm from the eyes must survive near clipping.
                     let clip = math::mat4_mul_vec4(eye.proj, [0.0, 0.0, -0.05, 1.0]);
                     assert!(clip[2] >= 0.0 && clip[2] <= clip[3]);
                 }
                 let eye_delta: [f32; 3] = std::array::from_fn(|i| {
-                    eyes[1].transform.matrix_world[3][i] - eyes[0].transform.matrix_world[3][i]
+                    eyes[1].transform.matrix_world()[3][i] - eyes[0].transform.matrix_world()[3][i]
                 });
                 near(math::vec3_len(eye_delta), 0.064);
                 // The head center is exactly between the rendered eyes; wrapper Y=17 has no effect.
                 for axis in 0..3 {
                     near(
-                        (eyes[0].transform.matrix_world[3][axis]
-                            + eyes[1].transform.matrix_world[3][axis])
+                        (eyes[0].transform.matrix_world()[3][axis]
+                            + eyes[1].transform.matrix_world()[3][axis])
                             * 0.5,
                         head_world[3][axis],
                     );
@@ -4916,11 +4916,11 @@ mod floor_calibration_tests {
                     .get_component_by_id_as_mut::<TransformComponent>(head)
                     .unwrap()
                     .transform
-                    .matrix_world[3][1] += 0.23;
+                    .matrix_world_mut()[3][1] += 0.23;
                 let moved =
                     OpenXRSystem::eye_cameras(&world, &visuals, sampled_head, &views).unwrap();
                 near(
-                    moved[0].transform.matrix_world[3][1] - eyes[0].transform.matrix_world[3][1],
+                    moved[0].transform.matrix_world()[3][1] - eyes[0].transform.matrix_world()[3][1],
                     0.23,
                 );
             }

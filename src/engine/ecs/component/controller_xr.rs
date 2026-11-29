@@ -124,7 +124,7 @@ impl ControllerXRComponent {
         let mut parent = world.parent_of(id);
         while let Some(id) = parent {
             if let Some(t) = world.get_component_by_id_as::<super::TransformComponent>(id) {
-                return t.transform.matrix_world;
+                return t.transform.matrix_world();
             }
             parent = world.parent_of(id);
         }

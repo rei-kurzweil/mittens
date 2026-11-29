@@ -225,7 +225,7 @@ pub(super) fn pos(world: &World, id: ComponentId) -> Option<[f32; 3]> {
     let matrix = world
         .get_component_by_id_as::<TransformComponent>(id)?
         .transform
-        .matrix_world;
+        .matrix_world();
     Some([matrix[3][0], matrix[3][1], matrix[3][2]])
 }
 
@@ -408,7 +408,7 @@ pub(super) fn world_max_scale(world: &World, id: ComponentId) -> f32 {
     world
         .get_component_by_id_as::<TransformComponent>(id)
         .map(|transform| {
-            let matrix = transform.transform.matrix_world;
+            let matrix = transform.transform.matrix_world();
             [
                 vec3_len([matrix[0][0], matrix[0][1], matrix[0][2]]),
                 vec3_len([matrix[1][0], matrix[1][1], matrix[1][2]]),
@@ -430,7 +430,7 @@ pub(super) fn build_chain(
     if let Some(anchor) = owner_anchor(world, gltf_id)
         .and_then(|id| world.get_component_by_id_as::<TransformComponent>(id))
     {
-        let matrix = anchor.transform.matrix_world;
+        let matrix = anchor.transform.matrix_world();
         let det = matrix[0][0] * (matrix[1][1] * matrix[2][2] - matrix[1][2] * matrix[2][1])
             - matrix[1][0] * (matrix[0][1] * matrix[2][2] - matrix[0][2] * matrix[2][1])
             + matrix[2][0] * (matrix[0][1] * matrix[1][2] - matrix[0][2] * matrix[1][1]);
@@ -644,7 +644,7 @@ pub(super) fn build_chain(
     let instance_scale = owner_anchor(world, gltf_id)
         .and_then(|id| world.get_component_by_id_as::<TransformComponent>(id))
         .map(|anchor| {
-            let matrix = anchor.transform.matrix_world;
+            let matrix = anchor.transform.matrix_world();
             [
                 vec3_len([matrix[0][0], matrix[0][1], matrix[0][2]]),
                 vec3_len([matrix[1][0], matrix[1][1], matrix[1][2]]),
@@ -682,7 +682,7 @@ pub(super) fn build_chain(
         };
         let parent_q = world
             .get_component_by_id_as::<TransformComponent>(joints[index].parent_id)
-            .map(|transform| mat_to_quat(transform.transform.matrix_world))
+            .map(|transform| mat_to_quat(transform.transform.matrix_world()))
             .unwrap_or([0.0, 0.0, 0.0, 1.0]);
         let tail = vec3_add(
             head,

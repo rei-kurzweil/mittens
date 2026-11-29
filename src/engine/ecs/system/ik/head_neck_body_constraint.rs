@@ -64,7 +64,7 @@ fn matrix(world: &World, id: ComponentId) -> Option<TransformMatrix> {
         world
             .get_component_by_id_as::<TransformComponent>(id)?
             .transform
-            .matrix_world,
+            .matrix_world(),
     )
 }
 
@@ -127,7 +127,7 @@ impl HeadNeckBodyConstraint {
             .get_component_by_id_as::<TransformComponent>(driven)
             .ok_or("missing pose driver transform")?;
         let driver_parent = mat4_mul(
-            driven_t.transform.matrix_world,
+            driven_t.transform.matrix_world(),
             mat4_inverse(driven_t.transform.model).ok_or("singular pose driver")?,
         );
         let parent_rotation = uniform(driver_parent)?.rotation_quat_xyzw;
@@ -469,7 +469,7 @@ impl Candidate {
             .unwrap();
         root.transform.translation = self.root_local.translation;
         root.transform.recompute_model();
-        root.transform.matrix_world = self.root_world;
+        root.transform.set_matrix_world(self.root_world);
         emit.push_intent_now(
             self.root,
             IntentValue::UpdateTransformWorld {

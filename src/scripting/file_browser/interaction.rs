@@ -58,7 +58,7 @@ pub(super) fn install(rx: &mut RxWorld, root: ComponentId) {
         let scale = world
             .get_component_by_id_as::<TransformComponent>(root)
             .map(|t| {
-                let y = t.transform.matrix_world[1];
+                let y = t.transform.matrix_world()[1];
                 (y[0] * y[0] + y[1] * y[1] + y[2] * y[2]).sqrt()
             })
             .unwrap_or(1.0)

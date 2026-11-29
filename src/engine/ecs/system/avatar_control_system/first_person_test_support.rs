@@ -36,7 +36,7 @@ pub(crate) fn body_hit(
                         .get_component_by_id_as::<TransformComponent>(nodes[joint.index()])
                         .unwrap()
                         .transform
-                        .matrix_world,
+                        .matrix_world(),
                     inverse[i],
                 )
             })

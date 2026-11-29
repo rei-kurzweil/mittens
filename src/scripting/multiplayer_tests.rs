@@ -724,7 +724,7 @@ fn twilight_rooftop_loads_xr_only_without_a_peer() {
         .get_component_by_id_as_mut::<crate::engine::ecs::component::TransformComponent>(hand)
         .unwrap()
         .transform
-        .matrix_world = pose;
+        .set_matrix_world(pose);
     let original_parent = scene.world.parent_of(grip);
     let input = Default::default();
     let activations = crate::engine::ecs::system::pointer_system::PointerActivations {

@@ -87,7 +87,7 @@ fn position(world: &World, id: ComponentId) -> [f32; 3] {
         .get_component_by_id_as::<TransformComponent>(id)
         .expect("sampled joint transform")
         .transform
-        .matrix_world;
+        .matrix_world();
     [m[3][0], m[3][1], m[3][2]]
 }
 
@@ -97,7 +97,7 @@ fn rotation(world: &World, id: ComponentId) -> [f32; 4] {
             .get_component_by_id_as::<TransformComponent>(id)
             .expect("sampled joint transform")
             .transform
-            .matrix_world,
+            .matrix_world(),
     )
 }
 

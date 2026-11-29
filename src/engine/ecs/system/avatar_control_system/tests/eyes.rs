@@ -292,7 +292,7 @@ fn cancel_head_rotation_converts_world_gaze_to_eye_parent_basis() {
     let parent_transform = world
         .get_component_by_id_as_mut::<TransformComponent>(parent)
         .unwrap();
-    parent_transform.transform.matrix_world = parent_transform.transform.model;
+    parent_transform.transform.set_matrix_world(parent_transform.transform.model);
     let eye = world.add_component(TransformComponent::new());
     world.add_child(parent, eye).unwrap();
 
@@ -348,7 +348,7 @@ fn freeze_head_motion_policy_holds_last_gaze_during_a_rapid_turn() {
         .get_component_by_id_as_mut::<TransformComponent>(parent)
         .unwrap()
         .transform
-        .matrix_world = rotated;
+        .set_matrix_world(rotated);
     let incoming = ResolvedEyeGaze {
         direction: [-0.5, 0.0, -1.0],
         compensation: HeadRotationCompensation::Off,
@@ -404,7 +404,7 @@ fn freeze_policy_holds_the_already_limited_gaze() {
         .get_component_by_id_as_mut::<TransformComponent>(parent)
         .unwrap()
         .transform
-        .matrix_world = rotated;
+        .set_matrix_world(rotated);
     let incoming = clamp_eye_gaze_rotation(ResolvedEyeGaze {
         direction: [-1.0, 0.0, -1.0],
         compensation: HeadRotationCompensation::Off,

@@ -283,7 +283,7 @@ pub(super) fn log_hand_alignment(
             let rotation = |id| {
                 world
                     .get_component_by_id_as::<TransformComponent>(id)
-                    .map(|t| mat_to_quat(t.transform.matrix_world))
+                    .map(|t| mat_to_quat(t.transform.matrix_world()))
             };
             let target = rotation(raw?)?;
             let observed_canonical = quat_mul(rotation(bone?)?, mount?);

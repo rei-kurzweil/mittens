@@ -130,11 +130,7 @@ impl EffectVisual {
             let handle = visuals.register(
                 ComponentId::default(),
                 GpuRenderable::new(mesh, program),
-                Transform {
-                    model,
-                    matrix_world: model,
-                    ..Default::default()
-                },
+                Transform::from_model(model),
                 color,
                 1.0,
                 false,
@@ -157,7 +153,7 @@ impl EffectVisual {
         if let Some(handle) = self.handle.filter(|_| self.visible) {
             // Keep the retained slot but collapse its coverage while unused.
             if let Some(instance) = visuals.instance(handle) {
-                let mut model = instance.transform.matrix_world;
+                let mut model = instance.transform.matrix_world();
                 model[0][0] = 0.00001;
                 model[1][1] = 0.00001;
                 model[2][2] = 0.00001;
@@ -413,7 +409,7 @@ mod tests {
             acceleration: [0.0, -4.0, 0.0],
             ..ParticleEmission::default()
         };
-        let transform = Some(Transform::default().matrix_world);
+        let transform = Some(Transform::default().matrix_world());
         emitter.configure(Some(config));
         emitter.tick(transform, 0.05);
         let old_particle = emitter.slots[0].particle.unwrap();

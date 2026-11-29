@@ -761,12 +761,12 @@ fn rest_relative_height_ignores_stale_xr_world_matrices_and_live_pose() {
         .get_component_by_id_as_mut::<TransformComponent>(model_root)
         .unwrap()
         .transform
-        .matrix_world[3][1] = 1.75;
+        .matrix_world_mut()[3][1] = 1.75;
     world
         .get_component_by_id_as_mut::<TransformComponent>(head)
         .unwrap()
         .transform
-        .matrix_world[3][1] = 0.0;
+        .matrix_world_mut()[3][1] = 0.0;
 
     let relative = rest_model_relative_to(&world, model_root, head).unwrap();
     assert!((relative[3][1] - 1.6).abs() < 1e-6);
@@ -849,7 +849,7 @@ fn generated_desktop_capsule_follows_a_scaled_rig() {
         .get_component_by_id_as_mut::<TransformComponent>(model)
         .unwrap()
         .transform
-        .matrix_world = TransformComponent::new().with_scale(0.5, 0.5, 0.5).transform.model;
+        .set_matrix_world(TransformComponent::new().with_scale(0.5, 0.5, 0.5).transform.model);
     let tall_mesh = world.add_component(
         TransformComponent::new()
             .with_position(0.0, 0.5, 0.0)

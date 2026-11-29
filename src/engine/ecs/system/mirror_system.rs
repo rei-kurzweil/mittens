@@ -308,7 +308,7 @@ impl MirrorSystem {
             let transform = world
                 .get_component_by_id_as::<TransformComponent>(transform_cid)
                 .unwrap();
-            let world_matrix = transform.transform.matrix_world;
+            let world_matrix = transform.transform.matrix_world();
 
             // 2. Find parent renderable (the surface that should be reflective).
             let mut renderable_cid = world
@@ -427,7 +427,7 @@ impl MirrorSystem {
                         });
                         continue;
                     }
-                    let camera_world = eye_data.transform.matrix_world;
+                    let camera_world = eye_data.transform.matrix_world();
                     let cam_pos = [camera_world[3][0], camera_world[3][1], camera_world[3][2]];
                     let cam_up = [camera_world[1][0], camera_world[1][1], camera_world[1][2]];
                     let cam_back = [camera_world[2][0], camera_world[2][1], camera_world[2][2]];
@@ -476,7 +476,7 @@ impl MirrorSystem {
                         math::mat4_inverse(ref_world).unwrap_or_else(math::mat4_identity);
 
                     let mut reflected_transform = eye_data.transform;
-                    reflected_transform.matrix_world = ref_world;
+                    reflected_transform.set_matrix_world(ref_world);
                     reflected_transform.model = ref_world;
                     reflected_transform.translation = ref_pos;
 

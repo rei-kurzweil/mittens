@@ -190,7 +190,7 @@ mod tests {
         let t = world
             .get_component_by_id_as_mut::<TransformComponent>(frame)
             .unwrap();
-        t.transform.matrix_world[3][0] = 5.0;
+        t.transform.matrix_world_mut()[3][0] = 5.0;
         system.tick(&world, &mounts, &mut queue);
         system.tick(&world, &mounts, &mut queue);
         queue.drain_into_rx(&mut rx);
@@ -204,7 +204,7 @@ mod tests {
             .get_component_by_id_as_mut::<TransformComponent>(frame)
             .unwrap()
             .transform
-            .matrix_world[3][0] = 0.0;
+            .matrix_world_mut()[3][0] = 0.0;
         system.tick(&world, &mounts, &mut queue);
         queue.drain_into_rx(&mut rx);
         assert!(matches!(
@@ -230,7 +230,7 @@ mod tests {
             .get_component_by_id_as_mut::<TransformComponent>(frame)
             .unwrap()
             .transform
-            .matrix_world[3][1] = -100.0;
+            .matrix_world_mut()[3][1] = -100.0;
         system.tick(&world, &mounts, &mut queue);
         queue.drain_into_rx(&mut rx);
         let events = rx.drain_ready_events();

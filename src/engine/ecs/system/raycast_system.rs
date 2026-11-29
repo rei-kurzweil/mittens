@@ -1088,7 +1088,7 @@ mod tests {
     fn add_raycastable_cube(world: &mut World, z: f32) -> crate::engine::ecs::ComponentId {
         let mut transform = TransformComponent::new().with_position(0.0, 0.0, z);
         // This focused query test bypasses TransformSystem's normal frame update.
-        transform.transform.matrix_world = transform.transform.model;
+        transform.transform.set_matrix_world(transform.transform.model);
         let transform = world.add_component(transform);
         let renderable = world.add_component(RenderableComponent::cube());
         let raycastable = world.add_component(RaycastableComponent::enabled());
@@ -1169,7 +1169,7 @@ mod tests {
     fn active_spatial_pointer_retains_current_ray_without_hits() {
         let mut world = World::default();
         let mut pose_component = TransformComponent::new().with_position(1.0, 2.0, 3.0);
-        pose_component.transform.matrix_world = pose_component.transform.model;
+        pose_component.transform.set_matrix_world(pose_component.transform.model);
         let pose = world.add_component(pose_component);
         let camera = world.add_component(CameraXRComponent::on());
         let pointer = world.add_component(PointerComponent::new());

@@ -431,7 +431,7 @@ impl TransformOperatorSystem {
         let mut output = input;
         for axis in 0..3 {
             if settings.axes.contains(axis) {
-                let value = source.transform.matrix_world[3][axis];
+                let value = source.transform.matrix_world()[3][axis];
                 if !value.is_finite() {
                     state.status = TranslationSampleStatus::NonFinite;
                     return input;
@@ -597,13 +597,13 @@ impl TransformOperatorSystem {
 
     fn world_model(world: &World, cid: ComponentId) -> Option<TransformMatrix> {
         if let Some(t) = world.get_component_by_id_as::<TransformComponent>(cid) {
-            return Some(t.transform.matrix_world);
+            return Some(t.transform.matrix_world());
         }
 
         let mut cur = cid;
         while let Some(parent) = world.parent_of(cur) {
             if let Some(t) = world.get_component_by_id_as::<TransformComponent>(parent) {
-                return Some(t.transform.matrix_world);
+                return Some(t.transform.matrix_world());
             }
             cur = parent;
         }
@@ -721,7 +721,7 @@ impl TransformOperatorSystem {
         while let Some(parent) = world.parent_of(cur) {
             if let Some(t) = world.get_component_by_id_as::<TransformComponent>(parent) {
                 if found == skip {
-                    return Some(t.transform.matrix_world);
+                    return Some(t.transform.matrix_world());
                 }
                 found += 1;
             }
@@ -1200,7 +1200,7 @@ mod tests {
                 .get_component_by_id_as_mut::<TransformComponent>(source)
                 .unwrap()
                 .transform
-                .matrix_world[3][0] = i as f32;
+                .matrix_world_mut()[3][0] = i as f32;
             assert_eq!(
                 system.transform_parent_dependents(&world, root),
                 vec![(owner, source)]
@@ -1271,7 +1271,7 @@ mod tests {
             .get_component_by_id_as_mut::<TransformComponent>(source)
             .unwrap()
             .transform
-            .matrix_world[3] = [100.0, 200.0, 300.0, 1.0];
+            .matrix_world_mut()[3] = [100.0, 200.0, 300.0, 1.0];
         let owner = world.add_component(TransformOperatorComponent::sample_translation(guid_ref(
             &world, source,
         )));
@@ -1329,7 +1329,7 @@ mod tests {
                 .get_component_by_id_as_mut::<TransformComponent>(source)
                 .unwrap()
                 .transform
-                .matrix_world[3][1] = value as f32;
+                .matrix_world_mut()[3][1] = value as f32;
             assert_eq!(
                 world.query_revision(),
                 revision,
@@ -1378,7 +1378,7 @@ mod tests {
             .get_component_by_id_as_mut::<TransformComponent>(replacement)
             .unwrap()
             .transform
-            .matrix_world[3][1] = 42.0;
+            .matrix_world_mut()[3][1] = 42.0;
         assert_eq!(
             system.evaluate_operator(&world, owner, input).unwrap().0[3][1],
             42.0
@@ -1407,7 +1407,7 @@ mod tests {
             .get_component_by_id_as_mut::<TransformComponent>(source)
             .unwrap()
             .transform
-            .matrix_world[3][1] = f32::NAN;
+            .matrix_world_mut()[3][1] = f32::NAN;
         assert_eq!(
             system.evaluate_operator(&world, owner, input).unwrap().0,
             input
@@ -1420,7 +1420,7 @@ mod tests {
             .get_component_by_id_as_mut::<TransformComponent>(source)
             .unwrap()
             .transform
-            .matrix_world[3][1] = 7.0;
+            .matrix_world_mut()[3][1] = 7.0;
         assert_eq!(
             system.evaluate_operator(&world, owner, input).unwrap().0[3][1],
             7.0

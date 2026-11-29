@@ -258,8 +258,8 @@ T.position(0.0, 0.0, -3.0).scale(0.65, 0.65, 0.65) {{ R.cube() {{ Material(defin
         .instances()
         .iter()
         .find(|instance| {
-            instance.transform.matrix_world[3][2] > -2.5
-                && instance.transform.matrix_world[3][0].abs() < 0.1
+            instance.transform.matrix_world()[3][2] > -2.5
+                && instance.transform.matrix_world()[3][0].abs() < 0.1
         })
         .unwrap()
         .component;

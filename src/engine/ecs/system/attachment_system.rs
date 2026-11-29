@@ -749,7 +749,7 @@ fn effective_parent_world(world: &World, parent: Option<ComponentId>) -> [[f32; 
     };
     loop {
         if let Some(transform) = world.get_component_by_id_as::<TransformComponent>(current) {
-            return transform.transform.matrix_world;
+            return transform.transform.matrix_world();
         }
         if let Some(transform_parent) = world
             .get_component_by_id_as::<TransformOperatorComponent>(current)
@@ -786,7 +786,7 @@ fn set_parent_and_world(
     transform.transform.rotation = trs.rotation_quat_xyzw;
     transform.transform.scale = trs.scale;
     transform.transform.recompute_model();
-    transform.transform.matrix_world = desired_world;
+    transform.transform.set_matrix_world(desired_world);
     emit.push_event(
         root,
         EventSignal::ParentChanged {
@@ -849,7 +849,7 @@ mod tests {
         let component = world
             .get_component_by_id_as_mut::<TransformComponent>(id)
             .unwrap();
-        component.transform.matrix_world = component.transform.model;
+        component.transform.set_matrix_world(component.transform.model);
         id
     }
 
@@ -1090,7 +1090,7 @@ mod tests {
             .get_component_by_id_as_mut::<TransformComponent>(target)
             .unwrap()
             .transform
-            .matrix_world = [[0.0; 4]; 4];
+            .set_matrix_world([[0.0; 4]; 4]);
         let baseline = fixture.world.component_count();
         let mut system = AttachmentSystem::default();
         let mut emit = CommandQueue::new();
@@ -1279,7 +1279,7 @@ mod tests {
                 .get_component_by_id_as_mut::<TransformComponent>(fixture.anchor)
                 .unwrap()
                 .transform
-                .matrix_world = TransformTrs::IDENTITY.to_matrix().unwrap();
+                .set_matrix_world(TransformTrs::IDENTITY.to_matrix().unwrap());
             assert!(system.try_mount_from_hit(
                 &mut fixture.world,
                 fixture.pointer,
@@ -1390,7 +1390,7 @@ mod tests {
             .get_component_by_id_as_mut::<TransformComponent>(fixture.anchor)
             .unwrap()
             .transform
-            .matrix_world = mat4_mul(root_world, anchor_local);
+            .set_matrix_world(mat4_mul(root_world, anchor_local));
 
         system.begin_frame();
         assert!(system.try_dismount_for_pointer(&mut fixture.world, fixture.pointer, &mut emit,));
@@ -1476,12 +1476,12 @@ mod tests {
             .get_component_by_id_as_mut::<TransformComponent>(root)
             .unwrap()
             .transform
-            .matrix_world = root_world;
+            .set_matrix_world(root_world);
         world
             .get_component_by_id_as_mut::<TransformComponent>(anchor)
             .unwrap()
             .transform
-            .matrix_world = mat4_mul(root_world, anchor_local);
+            .set_matrix_world(mat4_mul(root_world, anchor_local));
 
         let target_world = TransformTrs::new(
             [8.0, 3.0, -4.0],

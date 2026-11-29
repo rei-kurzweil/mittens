@@ -15,7 +15,7 @@ fn translation(world: &World, component: mittens_engine::engine::ecs::ComponentI
         .get_component_by_id_as::<TransformComponent>(component)
         .expect("transform")
         .transform
-        .matrix_world;
+        .matrix_world();
     [matrix[3][0], matrix[3][1], matrix[3][2]]
 }
 

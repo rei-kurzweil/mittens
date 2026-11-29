@@ -67,7 +67,7 @@ impl HingeGrab {
             ray.origin_world[i] + self.distance * ray.direction_world[i]
         });
         let [x, y, z, w] = mat4_mul_vec4(
-            mat4_inverse(target.matrix_world)?,
+            mat4_inverse(target.matrix_world())?,
             [point[0], point[1], point[2], 1.0],
         );
         // Recover the unrotated hinge frame from the current driven transform.

@@ -175,7 +175,7 @@ mod tests {
         let mut transform = crate::engine::graphics::primitives::Transform::default();
         transform.translation = [0.0, 0.0, 1.0];
         transform.recompute_model();
-        transform.matrix_world = transform.model;
+        transform.set_matrix_world(transform.model);
         visuals.set_camera_mono_for_target_with_transform(
             crate::engine::graphics::CameraTarget::Window,
             view,
@@ -284,7 +284,7 @@ mod tests {
             .get_component_by_id_as::<TransformComponent>(displaced_head)
             .unwrap();
         assert_eq!(head.transform.translation, [0.0, 0.0, 0.0]);
-        assert_eq!(head.transform.matrix_world[3][1], 0.0);
+        assert_eq!(head.transform.matrix_world()[3][1], 0.0);
         assert_ne!(
             head.transform.rotation,
             [0.0, 0.0, 0.0, 1.0],
@@ -294,7 +294,7 @@ mod tests {
             .get_component_by_id_as::<TransformComponent>(spring_tip)
             .unwrap()
             .transform
-            .matrix_world[3][0];
+            .matrix_world()[3][0];
         assert!(
             spring_tip_world_x.abs() > 1e-5,
             "secondary motion must propagate its local rotation into descendant world matrices"
@@ -304,7 +304,7 @@ mod tests {
             .get_component_by_id_as::<TransformComponent>(model_root)
             .unwrap();
         assert_eq!(
-            body.transform.matrix_world[3][1], 0.0,
+            body.transform.matrix_world()[3][1], 0.0,
             "body-follow must sample the corrected head, not its queued rest translation"
         );
     }
@@ -389,7 +389,7 @@ mod tests {
             .get_component_by_id_as::<TransformComponent>(tip)
             .unwrap()
             .transform
-            .matrix_world[3][0];
+            .matrix_world()[3][0];
         assert!(
             first_tip_world_x.abs() > 1e-5,
             "gravity must affect the cached world pose without an input transform update"
@@ -407,7 +407,7 @@ mod tests {
             .get_component_by_id_as::<TransformComponent>(tip)
             .unwrap()
             .transform
-            .matrix_world[3][0];
+            .matrix_world()[3][0];
         assert!(
             (second_tip_world_x - first_tip_world_x).abs() > 1e-5,
             "secondary motion must continue advancing while the owning transform is stationary"
@@ -449,7 +449,7 @@ mod tests {
                     .get_component_by_id_as::<TransformComponent>(tip)
                     .unwrap()
                     .transform
-                    .matrix_world[3][0],
+                    .matrix_world()[3][0],
                 second_tip_world_x
             );
         }
@@ -469,7 +469,7 @@ mod tests {
                 .get_component_by_id_as::<TransformComponent>(tip)
                 .unwrap()
                 .transform
-                .matrix_world[3][0]
+                .matrix_world()[3][0]
                 .abs()
                 > 1e-5,
             "resume must continue from the retained pose instead of restoring rest"
@@ -494,7 +494,7 @@ mod tests {
                     .get_component_by_id_as::<TransformComponent>(tip)
                     .unwrap()
                     .transform
-                    .matrix_world[3][0]
+                    .matrix_world()[3][0]
                     .abs()
                     < 1e-6,
                 "global off must restore and propagate the normal pose, then skip integration"
@@ -525,7 +525,7 @@ mod tests {
                 .get_component_by_id_as::<TransformComponent>(tip)
                 .unwrap()
                 .transform
-                .matrix_world[3][0]
+                .matrix_world()[3][0]
                 .abs()
                 < 1e-6,
             "the first resumed frame resets from the normal live pose"
@@ -543,7 +543,7 @@ mod tests {
                 .get_component_by_id_as::<TransformComponent>(tip)
                 .unwrap()
                 .transform
-                .matrix_world[3][0]
+                .matrix_world()[3][0]
                 .abs()
                 > 1e-5,
             "subsequent frames must resume simulation"
@@ -749,11 +749,10 @@ mod tests {
                         crate::engine::graphics::CameraData {
                             view: crate::utils::math::mat4_inverse(matrix).unwrap(),
                             proj,
-                            transform: crate::engine::graphics::primitives::Transform {
-                                model: matrix,
-                                matrix_world: matrix,
-                                translation: [matrix[3][0], y, z],
-                                ..Default::default()
+                            transform: {
+                                let mut transform = crate::engine::graphics::primitives::Transform::from_model(matrix);
+                                transform.translation = [matrix[3][0], y, z];
+                                transform
                             },
                         }
                     })
@@ -770,7 +769,7 @@ mod tests {
                 .collect();
             assert_eq!(eyes.len(), 2);
             for (eye, capture) in eyes.iter().enumerate() {
-                let reflected = capture.camera.transform.matrix_world[3];
+                let reflected = capture.camera.transform.matrix_world()[3];
                 assert!((reflected[0] - (x + eye as f32 * 0.064)).abs() < 0.0001);
                 assert!((reflected[1] - y).abs() < 0.0001);
                 assert!((reflected[2] + z).abs() < 0.0001);
@@ -1060,7 +1059,7 @@ mod tests {
         let mut xr_transform = crate::engine::graphics::primitives::Transform::default();
         xr_transform.translation = [0.0, 0.0, 1.0];
         xr_transform.recompute_model();
-        xr_transform.matrix_world = xr_transform.model;
+        xr_transform.set_matrix_world(xr_transform.model);
         visuals.set_xr_camera(vec![
             crate::engine::graphics::CameraData {
                 view: xr_view,
@@ -1133,7 +1132,7 @@ mod tests {
             .set_mirrors_enabled(false, &mut queue);
         systems.process_commands(&mut world, &mut visuals, &mut assets, &mut queue);
         let mut behind = xr_transform;
-        behind.matrix_world[3][2] = -1.0;
+        behind.matrix_world_mut()[3][2] = -1.0;
         visuals.set_xr_camera(vec![
             crate::engine::graphics::CameraData {
                 view: xr_view,
@@ -1259,7 +1258,7 @@ mod tests {
         let mut xr_transform = crate::engine::graphics::primitives::Transform::default();
         xr_transform.translation = [0.0, 0.0, 1.0];
         xr_transform.recompute_model();
-        xr_transform.matrix_world = xr_transform.model;
+        xr_transform.set_matrix_world(xr_transform.model);
         visuals.set_xr_camera(vec![
             crate::engine::graphics::CameraData {
                 view: xr_view,

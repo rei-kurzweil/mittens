@@ -52,7 +52,7 @@ fn click_row(universe: &mut Universe, row_name: &str, expected: EditorInteractio
         .get_component_by_id_as::<TransformComponent>(bg)
         .unwrap()
         .transform
-        .matrix_world[3];
+        .matrix_world()[3];
     let player = world
         .all_components()
         .find(|&id| world.component_label(id) == Some("sakura_mobile_player"))
@@ -61,7 +61,7 @@ fn click_row(universe: &mut Universe, row_name: &str, expected: EditorInteractio
         .get_component_by_id_as::<TransformComponent>(player)
         .unwrap()
         .transform
-        .matrix_world[3];
+        .matrix_world()[3];
     let view = xr::View {
         pose: pose(0.0, 0.0, 0.0),
         fov: xr::Fovf {

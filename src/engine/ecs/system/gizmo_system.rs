@@ -76,7 +76,7 @@ impl TransformGizmoSystem {
             };
             let p = world
                 .get_component_by_id_as::<TransformComponent>(anchor)
-                .map(|t| t.transform.matrix_world[3])
+                .map(|t| t.transform.matrix_world()[3])
                 .unwrap_or([0.0, 0.0, 0.0, 1.0]);
             let views: Vec<[[f32; 4]; 4]> = if let Some(c) = stereo_eyes {
                 c.eyes.iter().map(|e| e.view).collect()
@@ -363,7 +363,7 @@ impl TransformGizmoSystem {
             if let Some(t) = world
                 .get_component_by_id_as::<crate::engine::ecs::component::TransformComponent>(parent)
             {
-                return Some(t.transform.matrix_world);
+                return Some(t.transform.matrix_world());
             }
             cur = parent;
         }
@@ -2400,7 +2400,7 @@ mod tests {
             .get_component_by_id_as_mut::<TransformComponent>(parent)
             .expect("parent transform")
             .transform
-            .matrix_world = parent_world;
+            .set_matrix_world(parent_world);
 
         let local =
             TransformGizmoSystem::world_delta_to_target_local(&world, target, [1.0, 0.0, 0.0]);
@@ -2424,7 +2424,7 @@ mod tests {
             .get_component_by_id_as_mut::<TransformComponent>(target)
             .expect("target transform")
             .transform
-            .matrix_world = target_world;
+            .set_matrix_world(target_world);
         let axis = TransformGizmoSystem::translation_axis_world(
             &world,
             target,
@@ -2451,7 +2451,7 @@ mod tests {
             .get_component_by_id_as_mut::<TransformComponent>(target)
             .expect("target transform")
             .transform
-            .matrix_world = target_world;
+            .set_matrix_world(target_world);
 
         let world_axes = TransformGizmoSystem::translation_plane_axes_world(
             &world,
@@ -2622,7 +2622,7 @@ mod tests {
             .get_component_by_id_as_mut::<TransformComponent>(parent)
             .expect("parent transform")
             .transform
-            .matrix_world = parent_world;
+            .set_matrix_world(parent_world);
 
         let next = TransformGizmoSystem::translation_drag_next_local(
             &world,

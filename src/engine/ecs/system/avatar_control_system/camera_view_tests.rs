@@ -74,7 +74,7 @@ fn eyes(scene: &Universe, target: CameraTarget) -> &[CameraData] {
 }
 
 fn eye_position(eye: &CameraData) -> [f32; 3] {
-    let [x, y, z, _] = eye.transform.matrix_world[3];
+    let [x, y, z, _] = eye.transform.matrix_world()[3];
     [x, y, z]
 }
 
@@ -191,8 +191,8 @@ fn third_person_xr_keeps_stereo_and_head_motion_separate_from_the_tracked_head()
     assert!((vec3_len(vec3_sub(eye_position(right), eye_position(left))) - 0.064).abs() < 1e-4);
     assert!(vec3_len(vec3_sub(eye_position(left), eye_position(&first))) > 0.4);
     assert_ne!(
-        left.transform.matrix_world[2],
-        first.transform.matrix_world[2]
+        left.transform.matrix_world()[2],
+        first.transform.matrix_world()[2]
     );
     near(
         TransformSystem::world_position(&scene.world, head).unwrap(),
@@ -275,7 +275,7 @@ fn third_person_camera_pulls_in_before_a_wall_but_not_the_players_own_collider()
             TransformComponent::new().with_position(position[0], position[1], position[2]),
         );
         let t = world.get_component_by_id_as_mut::<TransformComponent>(frame).unwrap();
-        t.transform.matrix_world = t.transform.model;
+        t.transform.set_matrix_world(t.transform.model);
         let zone = world.add_component(ZoneComponent::new(CollisionShape::cube_half_extents([half; 3])));
         let collidable = world.add_component(CollidableComponent::static_());
         world.add_child(frame, zone).unwrap();
