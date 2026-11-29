@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # sakura-twilight-simpler stereo timing: MSAA 2x/4x x bloom off/on (4 runs),
-# from the local player's spawn with a gently moving head and no peer (the
-# remote avatar is still built and shown, as the scene does today).
+# from the local player's spawn with a gently moving head and no peer (since
+# 025c6b43 the remote avatar is built only when a peer joins).
 # FRAMES is simulated frames at 75 Hz: 1500 = 20 s per run.
 # Results: $OUT/results.md and results.csv, plus a JSON report and log per run.
 set -euo pipefail
