@@ -11,7 +11,6 @@ use crate::engine::ecs::{
 };
 use crate::engine::graphics::primitives::Renderable;
 use crate::engine::graphics::{CameraTarget, RenderAssets, VisualWorld};
-use crate::scripting::runner::MeowMeowRunner;
 use crate::utils::math::{quat_rotate_vec3, vec3_add, vec3_dot, vec3_sub};
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::sync::{Arc, Mutex};
@@ -316,7 +315,7 @@ impl PawMesh {
         // Evaluate the shared MMS silhouette once. Only the mesh handles and
         // authored local transforms are needed for future instances.
         let mut template = World::default();
-        let output = MeowMeowRunner::eval_with_runtime_spec(
+        let output = crate::scripting::runner::eval_with_runtime_spec(
             PAW_SOURCE,
             &mut template,
             &mut RxWorld::default(),

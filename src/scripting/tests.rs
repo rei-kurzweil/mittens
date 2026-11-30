@@ -2598,7 +2598,7 @@ fn runtime_spec_json_host_api_round_trips_heap_backed_tables() {
     let mut rx = RxWorld::default();
     let mut emit = CommandQueue::new();
     let output =
-        MeowMeowRunner::eval_with_runtime_spec(source, &mut world, &mut rx, None, &mut emit);
+        crate::scripting::runner::eval_with_runtime_spec(source, &mut world, &mut rx, None, &mut emit);
     assert!(output.errors.is_empty(), "errors: {:?}", output.errors);
 }
 
@@ -2607,7 +2607,7 @@ fn runtime_spec_file_read_text_is_a_host_api() {
     let mut world = World::default();
     let mut rx = RxWorld::default();
     let mut emit = CommandQueue::new();
-    let output = MeowMeowRunner::eval_with_runtime_spec(
+    let output = crate::scripting::runner::eval_with_runtime_spec(
         r#"
             let text = File.read_text("examples/data/bar-samples.json")
             let records = JSON.parse(text)
@@ -2629,7 +2629,7 @@ fn data_viz_json_file_demo_loads_three_fixture_bars() {
     let mut systems = crate::engine::ecs::system::SystemWorld::default();
     let mut emit = CommandQueue::new();
     let mut assets = RenderAssets::new();
-    let output = MeowMeowRunner::eval_with_runtime_spec_at_path(
+    let output = crate::scripting::runner::eval_with_runtime_spec_at_path(
         &source,
         path.to_str(),
         &mut world,
@@ -2783,7 +2783,7 @@ fn planar_transparency_demo_runtime_spec_materializes_layout_loops() {
     let mut systems = crate::engine::ecs::system::SystemWorld::default();
     let mut emit = CommandQueue::new();
     let mut assets = RenderAssets::new();
-    let output = MeowMeowRunner::eval_with_runtime_spec_at_path(
+    let output = crate::scripting::runner::eval_with_runtime_spec_at_path(
         &source,
         path.to_str(),
         &mut world,
@@ -2888,7 +2888,7 @@ fn runtime_spec_json_host_api_reports_parse_and_encode_errors() {
         let mut rx = RxWorld::default();
         let mut emit = CommandQueue::new();
         let output =
-            MeowMeowRunner::eval_with_runtime_spec(source, &mut world, &mut rx, None, &mut emit);
+            crate::scripting::runner::eval_with_runtime_spec(source, &mut world, &mut rx, None, &mut emit);
         assert!(
             output.errors.iter().any(|error| error.contains(expected)),
             "expected an error containing {expected:?}, got {:?}",
@@ -2902,7 +2902,7 @@ fn runtime_spec_background_color_rgba_creates_its_color_child() {
     let mut world = World::default();
     let mut rx = RxWorld::default();
     let mut emit = CommandQueue::new();
-    let output = MeowMeowRunner::eval_with_runtime_spec(
+    let output = crate::scripting::runner::eval_with_runtime_spec(
         "BGC.rgba(0.1, 0.2, 0.3, 0.4)",
         &mut world,
         &mut rx,
@@ -2935,7 +2935,7 @@ fn runtime_spec_style_supports_individual_margin_sides() {
     let mut world = World::default();
     let mut rx = RxWorld::default();
     let mut emit = CommandQueue::new();
-    let output = MeowMeowRunner::eval_with_runtime_spec(
+    let output = crate::scripting::runner::eval_with_runtime_spec(
         "Style { margin_top(1) margin_right(2) margin_bottom(3) margin_left(4) }",
         &mut world,
         &mut rx,
@@ -3032,7 +3032,7 @@ fn live_eval_imported_kawaii_background_module_emits_without_errors() {
     let mut emit = CommandQueue::new();
     let mut assets = RenderAssets::new();
 
-    let out = MeowMeowRunner::eval_with_runtime_spec_at_path(
+    let out = crate::scripting::runner::eval_with_runtime_spec_at_path(
         src,
         Some("examples/_mms_test_star_kawaii_background_import.mms"),
         &mut world,
@@ -3062,7 +3062,7 @@ fn star_kawaii_background_configures_density_and_size_without_scaling_positions(
         let mut rx = RxWorld::default();
         let mut emit = CommandQueue::new();
         let mut assets = RenderAssets::new();
-        let out = MeowMeowRunner::eval_with_runtime_spec_at_path(
+        let out = crate::scripting::runner::eval_with_runtime_spec_at_path(
             &src,
             Some("examples/_mms_test_star_kawaii_background_import.mms"),
             &mut world,
@@ -7611,7 +7611,7 @@ fn toon_outline_for_matching_rejects_invalid_settings_tables() {
         let mut rx = RxWorld::default();
         let mut emit = CommandQueue::new();
         let output =
-            MeowMeowRunner::eval_with_runtime_spec(source, &mut world, &mut rx, None, &mut emit);
+            crate::scripting::runner::eval_with_runtime_spec(source, &mut world, &mut rx, None, &mut emit);
         assert!(
             output.errors.iter().any(|error| error.contains(expected)),
             "expected {expected:?} from {source:?}, got {:?}",
@@ -10822,7 +10822,7 @@ fn top_nested_outputs_preserve_offsets_source_updates_and_roundtrip() {
     let mut systems = SystemWorld::default();
     let mut queue = CommandQueue::new();
     let mut visuals = VisualWorld::default();
-    let out = MeowMeowRunner::eval_with_runtime_spec(
+    let out = crate::scripting::runner::eval_with_runtime_spec(
         source,
         &mut world,
         &mut systems.rx,
@@ -10849,7 +10849,7 @@ fn top_nested_outputs_preserve_offsets_source_updates_and_roundtrip() {
     assert!(!text.contains("TransformMap"), "{text}");
     let mut loaded = World::default();
     let mut loaded_systems = SystemWorld::default();
-    let out = MeowMeowRunner::eval_with_runtime_spec(
+    let out = crate::scripting::runner::eval_with_runtime_spec(
         &text,
         &mut loaded,
         &mut loaded_systems.rx,
@@ -10911,7 +10911,7 @@ fn top_translation_sample_ancestor_variables_scopes_and_roundtrip() {
     let mut systems = SystemWorld::default();
     let mut queue = CommandQueue::new();
     let mut visuals = VisualWorld::default();
-    let out = MeowMeowRunner::eval_with_runtime_spec(
+    let out = crate::scripting::runner::eval_with_runtime_spec(
         source,
         &mut world,
         &mut systems.rx,
@@ -10944,7 +10944,7 @@ fn top_translation_sample_ancestor_variables_scopes_and_roundtrip() {
     assert!(text.contains(".axes(\"xz\")"), "{text}");
     let mut loaded = World::default();
     let mut loaded_systems = SystemWorld::default();
-    let out = MeowMeowRunner::eval_with_runtime_spec(
+    let out = crate::scripting::runner::eval_with_runtime_spec(
         &text,
         &mut loaded,
         &mut loaded_systems.rx,
@@ -11005,7 +11005,7 @@ fn top_rejects_wrong_kind_builders_channels_and_legacy_authoring() {
         "TransformMapRotation {}",
         "QuatYawFollow.new(0.5, 2.0) {}",
     ] {
-        let out = MeowMeowRunner::eval_with_runtime_spec(
+        let out = crate::scripting::runner::eval_with_runtime_spec(
             source,
             &mut World::default(),
             &mut RxWorld::default(),
@@ -11040,7 +11040,7 @@ fn top_constructors_and_last_channel_setting_are_valid_in_runtime_spec() {
         }
     "##;
     let mut world = World::default();
-    let out = MeowMeowRunner::eval_with_runtime_spec(
+    let out = crate::scripting::runner::eval_with_runtime_spec(
         source,
         &mut world,
         &mut RxWorld::default(),
@@ -11103,7 +11103,7 @@ fn top_migrated_fork_examples_load_in_runtime_spec() {
         let path = repo_path(fixture);
         let source = fs::read_to_string(&path).unwrap();
         let mut world = World::default();
-        let out = MeowMeowRunner::eval_with_runtime_spec_at_path(
+        let out = crate::scripting::runner::eval_with_runtime_spec_at_path(
             &source,
             path.to_str(),
             &mut world,
@@ -14281,7 +14281,7 @@ fn retired_collision_constructors_aliases_and_events_are_rejected() {
         "let target = T {}\non(target, \"CollisionEnded\", fn(event) {})\ntarget",
     ] {
         let mut world = World::default();
-        let out = MeowMeowRunner::eval_with_runtime_spec_at_path(
+        let out = crate::scripting::runner::eval_with_runtime_spec_at_path(
             source,
             None,
             &mut world,

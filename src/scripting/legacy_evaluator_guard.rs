@@ -18,7 +18,7 @@ const PATTERNS: &[&str] = &[
     "spawn_mms_module_component",
 ];
 
-/// Lines matching a pattern, per file (2026-11-30).
+/// Lines matching a pattern, per file (2026-11-30; pose capture, animation tests and paw capture done).
 const ALLOWED: &[(&str, usize)] = &[
     ("src/engine/ecs/system/asset_system.rs", 7),
     ("src/engine/ecs/system/editor_paint_system.rs", 4),
@@ -26,10 +26,7 @@ const ALLOWED: &[(&str, usize)] = &[
     ("src/engine/ecs/system/panel_system.rs", 3),
     ("src/engine/ecs/system/editor/world_panel.rs", 3),
     ("src/engine/ecs/system/data_renderer_system.rs", 3),
-    ("src/engine/ecs/system/animation_system.rs", 3),
     ("src/scripting/mod.rs", 2),
-    ("src/engine/ecs/system/pose_capture_system.rs", 2),
-    ("src/engine/ecs/system/ik/body/paw_capture.rs", 2),
     ("src/engine/ecs/system/editor/grid_panel.rs", 2),
     ("src/engine/ecs/system/editor_inspector_system_stopgap_mms_adapter.rs", 1),
 ];

@@ -1162,7 +1162,7 @@ pub(super) fn legacy_event_value_to_transport(
     })
 }
 
-fn external_tree_to_legacy(
+pub(crate) fn external_tree_to_legacy(
     tree: mms::MaterializedCE,
 ) -> Result<legacy::MaterializedCE, mms::HostError> {
     if matches!(tree.component_type.as_str(), "Animation" | "Keyframe") {

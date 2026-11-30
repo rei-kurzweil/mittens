@@ -108,6 +108,19 @@ parallel.
 - 2026-11-30: the maintainer put this ahead of the closure and VM work in
   [meowbyte](meowbyte.md). Step 1 is
   `src/scripting/legacy_evaluator_guard.rs` (35 references in 12 files).
+- 2026-11-30: pose capture evaluates its manifest with the crate evaluator
+  and `mms::StandardHost` (the legacy registry still spawns the tree, which
+  step 3 replaces). The animation system's legacy test module was never
+  compiled (`#[cfg(all(test, any()))]`) and is removed; keyframe stepping
+  coverage belongs with `SessionCallbackRef` keyframes. `paw_capture.rs`
+  already used the crate evaluator; `eval_with_runtime_spec*` are free
+  functions in `runner.rs` now, not `MeowMeowRunner` methods.
+- Next: one crate-evaluator helper for the "call an export of a module file
+  and spawn the result" pattern (asset system, paint, panels, data rows,
+  world/grid panels), with the asset catalog listing exports by parsing
+  instead of evaluating. The REPL backend is built on the legacy evaluator
+  thread and protocol: port it to a crate session or remove it (maintainer
+  decision pending).
 
 ## Steps
 

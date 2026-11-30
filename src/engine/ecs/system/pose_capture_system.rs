@@ -7,7 +7,6 @@ use crate::engine::ecs::signals::SignalEmitter;
 use crate::engine::ecs::{ComponentId, IntentValue, PoseApplyMode, World};
 use crate::scripting::component_registry::spawn_tree_uninitialized;
 use crate::scripting::object::{CeChild, MaterializedCE};
-use crate::scripting::runner::MeowMeowRunner;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
@@ -701,33 +700,44 @@ fn load_validated_pose_library(
     world: &mut World,
     emit: &mut dyn SignalEmitter,
 ) -> Result<ComponentId, String> {
-    let manifest_text = manifest.to_str().ok_or_else(|| {
-        format!(
-            "pose manifest path is not valid UTF-8: {}",
-            manifest.display()
-        )
-    })?;
-    let module = MeowMeowRunner::load_module_file(manifest_text)?;
-    if module.sequence.len() != 1 {
-        return Err(format!(
-            "pose manifest must contain exactly one library root; found {}",
-            module.sequence.len()
-        ));
-    }
-    validate_library_materialized(&module.sequence[0])?;
+    let root = evaluate_pose_manifest(manifest)?;
+    validate_library_materialized(&root)?;
 
     let mut validation_world = World::default();
     let mut validation_emit = NullEmitter;
-    let validation_root = spawn_tree_uninitialized(
-        &module.sequence[0],
-        &mut validation_world,
-        &mut validation_emit,
-    )
-    .map_err(|error| format!("pose manifest validation failed: {error}"))?;
+    let validation_root =
+        spawn_tree_uninitialized(&root, &mut validation_world, &mut validation_emit)
+            .map_err(|error| format!("pose manifest validation failed: {error}"))?;
     validate_library_world(&validation_world, validation_root)?;
 
-    spawn_tree_uninitialized(&module.sequence[0], world, emit)
+    spawn_tree_uninitialized(&root, world, emit)
         .map_err(|error| format!("pose manifest hydration failed: {error}"))
+}
+
+/// Evaluates the manifest (it imports one file per pose) with the crate
+/// evaluator and a collecting host, and returns its one library tree.
+fn evaluate_pose_manifest(manifest: &Path) -> Result<MaterializedCE, String> {
+    use meow_meow_script as mms;
+    let failed = |error: String| format!("pose manifest {}: {error}", manifest.display());
+    let source = std::fs::read_to_string(manifest).map_err(|error| failed(error.to_string()))?;
+    let configured = crate::scripting::runtime_config::build_mittens_runtime()
+        .map_err(|error| failed(error.to_string()))?;
+    let mut session = configured.runtime().session(mms::StandardHost::new());
+    session
+        .eval_with_source_id(&source, Some(mms::SourceId::new(manifest.to_string_lossy())))
+        .map_err(|error| failed(error.to_string()))?;
+    let mut roots = session
+        .host()
+        .resolved_roots()
+        .map_err(|error| failed(error.to_string()))?;
+    if roots.len() != 1 {
+        return Err(format!(
+            "pose manifest must contain exactly one library root; found {}",
+            roots.len()
+        ));
+    }
+    crate::scripting::host::external_tree_to_legacy(roots.remove(0).tree)
+        .map_err(|error| failed(error.to_string()))
 }
 
 fn validate_library_materialized(root: &MaterializedCE) -> Result<(), String> {
