@@ -32,7 +32,7 @@ fn item_text(item, open) {
 // table records its open panel frame (item.frame), so the open state survives
 // those rebuilds without a separate list.
 fn dock_button(item, mount) {
-    let label = Text { name = "dock_" + item.id + "_label" item_text(item, item["frame"] != null) }
+    let label = Text.sdf(true) { name = "dock_" + item.id + "_label" item_text(item, item["frame"] != null) }
     let button = T {
         name = "dock_" + item.id
         Grabbable.off()
@@ -83,6 +83,7 @@ export fn dock(options) {
         width_gu = WIDTH_GU
         unit_scale = UNIT_SCALE
         title = "Panels"
+        sdf = true
         toggle_icon_glow_intensity = 0.0
         material = options["material"]
         content_factory = fn() { return dock_content(options.groups, options.mount) }

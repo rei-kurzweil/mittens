@@ -152,3 +152,22 @@ If you want live updates today, you generally need to either:
 - Outline / SDF fonts
 - Per-span styling (rich text)
 - Proper multiline measurement API (to avoid heuristic centering)
+
+### Signed distance field font
+
+Opt in with `Text.sdf(true) { "Hello" }` in MMS or
+`TextComponent::new("Hello").with_sdf(true)` in Rust. Text uses its existing
+glyph quads and shares one Material V3 instance across the generated glyphs
+and their shadows.
+
+A `Texture` child may specify an atlas stem such as
+`assets/textures/font_system`. The SDF mode appends `.sdf` before the image
+extension. Desktop prefers DDS and the packaged runtime prefers PNG. A full
+filename selects that file directly. An SDF override uses the default SDF
+layout of 16 columns, 8 rows, and 4 pixels of padding per 32-pixel cell.
+
+The built-in SDF assets are `assets/textures/font_system.sdf.png` and
+`assets/textures/font_system.sdf.dds`. The PNG stores one grayscale channel
+and the DDS uses linear BC7 for the desktop DDS loader. Both expose the
+distance in the red channel. Desktop blends the shader's edge coverage.
+The Android opaque surface uses the same distance threshold for a hard edge.

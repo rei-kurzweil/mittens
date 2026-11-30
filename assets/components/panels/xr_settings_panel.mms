@@ -49,7 +49,7 @@ export fn settings_slider_row(label, slider, readout, track_width_gu) {
                 display("flex") width(12.0) height(3.2)
                 align_items("center") padding_xy(0.35, 0.0) font_size(0.62)
             }
-            T.position(0.0, 0.0, 0.03) { Text { label } }
+            T.position(0.0, 0.0, 0.03) { Text.sdf(true) { label } }
         }
         T {
             Grabbable.off()
@@ -72,7 +72,7 @@ export fn settings_slider_row(label, slider, readout, track_width_gu) {
 export fn xr_floor_settings_content(calibration_file, track_width_gu) {
     let correction = XrSettings.floor.correction_meters()
     let slider = settings_slider("xr_floor_correction_slider", -1.0, 1.0, 0.005, correction, track_width_gu)
-    let readout = Text { name = "xr_floor_correction_readout" correction_text(correction) }
+    let readout = Text.sdf(true) { name = "xr_floor_correction_readout" correction_text(correction) }
     let reset = T {
         name = "xr_floor_correction_reset"
         Raycastable.click_only() { interaction_priority(120.0) }
@@ -81,7 +81,7 @@ export fn xr_floor_settings_content(calibration_file, track_width_gu) {
             align_items("center") justify_content("center") font_size(0.62)
             background_color([0.88, 0.81, 0.66, 1.0]) background_z(0.01)
         }
-        Text { "Reset to zero" }
+        Text.sdf(true) { "Reset to zero" }
     }
     on(slider, "SliderChanged", fn(event) {
         XrSettings.floor.set_correction_meters(event.value)
@@ -107,7 +107,7 @@ export fn xr_floor_settings_content(calibration_file, track_width_gu) {
         settings_slider_row("Floor correction", slider, readout, track_width_gu)
         T {
             Style { display("block") width(100%) font_size(0.55) }
-            Text { "Positive lowers view and hands; negative raises them." }
+            Text.sdf(true) { "Positive lowers view and hands; negative raises them." }
         }
         T {
             Style {
@@ -134,6 +134,7 @@ export fn xr_settings_panel(options) {
     let title = "XR settings"
     if options["title"] != null { title = options.title }
     let panel = info_panel({
+        sdf = true
         root_name = options.root_name
         width_gu = 32.0
         unit_scale = UNIT_SCALE

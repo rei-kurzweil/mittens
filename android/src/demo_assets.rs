@@ -107,6 +107,21 @@ pub(crate) const LAUNCHER_FILES: &[(&str, &[u8])] = bundle![
     "assets/shaders/anime-surface.frag",
     "assets/shaders/bvh-snapshot.frag",
 ];
+const FONT_FILES: &[(&str, &[u8])] = &[
+    (
+        "assets/textures/font_system.png",
+        include_bytes!("../assets/font_system.png"),
+    ),
+    (
+        "assets/textures/font_system.sdf.png",
+        include_bytes!("../../assets/textures/font_system.sdf.png"),
+    ),
+    (
+        "assets/shaders/font-sdf.frag",
+        include_bytes!("../../assets/shaders/font-sdf.frag"),
+    ),
+];
+
 /// Writes bundled files that are missing under `root`, without rewriting
 /// paths: launcher scenes run with `root` as the working directory.
 #[cfg(feature = "launcher")]
@@ -120,11 +135,7 @@ pub(crate) fn install_all(root: &Path, files: &[(&str, &[u8])]) -> Result<()> {
 }
 #[cfg(feature = "launcher")]
 fn install_files(root: &Path, files: &[(&str, &[u8])], overwrite: bool) -> Result<()> {
-    let font: (&str, &[u8]) = (
-        "assets/textures/font_system.png",
-        include_bytes!("../assets/font_system.png"),
-    );
-    for &(relative, bytes) in files.iter().chain(std::iter::once(&font)) {
+    for &(relative, bytes) in files.iter().chain(FONT_FILES) {
         let target = root.join(relative);
         if !overwrite && target.exists() {
             continue;
@@ -187,7 +198,7 @@ pub(crate) fn install(directory: &Path, scene: DemoScene) -> Result<SceneSource>
                     .map_err(|e| e.to_string())?;
                 }
             }
-            for &(relative, bytes) in files {
+            for &(relative, bytes) in files.iter().chain(FONT_FILES) {
                 let target = root.join(relative);
                 std::fs::create_dir_all(target.parent().unwrap()).map_err(|e| e.to_string())?;
                 #[cfg(all(target_os = "android", feature = "foveation-visualization"))]
@@ -209,10 +220,6 @@ pub(crate) fn install(directory: &Path, scene: DemoScene) -> Result<SceneSource>
                     std::fs::write(target, bytes).map_err(|e| e.to_string())?;
                 }
             }
-            let font = root.join("assets/textures/font_system.png");
-            std::fs::create_dir_all(font.parent().unwrap()).map_err(|e| e.to_string())?;
-            std::fs::write(font, include_bytes!("../assets/font_system.png"))
-                .map_err(|e| e.to_string())?;
             let (relative, label) = match scene {
                 DemoScene::Shell => (
                     "android/examples/shell-server.mms",

@@ -12,7 +12,7 @@ export fn mirror_panel(options) {
             -(button_height - label_size) * header_unit / 2.0, 0.03]
     }
     let state = { enabled = false }
-    let label = Text { name = options.name + "_toggle_label" "Off" }
+    let label = Text.sdf(true) { name = options.name + "_toggle_label" "Off" }
     let initial = centered_label("Off")
     let label_anchor = T.position(initial[0], initial[1], initial[2]) { Raycastable.disabled() label }
     let button = T {
@@ -43,7 +43,7 @@ export fn mirror_panel(options) {
         T.position(-options.width / 2.0, options.height / 2.0 + header_height + 0.025, 0.0) {
             Unlit {}
             LayoutRoot { available_width(options.width / header_unit) unit_scale(header_unit)
-                title_bar("Mirror", [button], false)
+                title_bar("Mirror", [button], false, true)
             }
         }
         T.scale(options.width, options.height, 1.0) {

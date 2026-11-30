@@ -37,7 +37,7 @@ let INFO_PANEL_BODY_BACKGROUND = [0.98, 0.95, 0.84, 1.0]
 let INFO_PANEL_TITLE_TEXT = [0.0, 0.0, 0.0, 1.0]
 let INFO_PANEL_BODY_TEXT = [0.0, 0.0, 0.0, 1.0]
 
-fn info_panel_title(title, text_color) {
+fn info_panel_title(title, text_color, sdf) {
     return T {
         name = "info_panel_title"
         Style {
@@ -49,7 +49,7 @@ fn info_panel_title(title, text_color) {
             padding_xy(0.9, 0.3)
             color(text_color)
         }
-        T.position(0.0, 0.0, 0.02) { Text { title } }
+        T.position(0.0, 0.0, 0.02) { Text.sdf(sdf) { title } }
     }
 }
 
@@ -184,7 +184,7 @@ export fn info_panel(options) {
         )
     }
 
-    let title = info_panel_title(options.title, title_text_color)
+    let title = info_panel_title(options.title, title_text_color, options["sdf"] == true)
     let icon = options["icon"]
     if icon {
         return panel_with_title_children(

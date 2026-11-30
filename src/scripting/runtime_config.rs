@@ -731,6 +731,7 @@ pub fn build_mittens_runtime() -> Result<MittensRuntime, mms::RuntimeSpecError> 
                 "Text" => {
                     component.positional(mms::ValueType::String);
                     component.builder_call("font_size", floats(1));
+                    constructor_and_builder(component, "sdf", booleans(1));
                     host_method(
                         component,
                         canonical,
@@ -828,7 +829,7 @@ pub fn build_mittens_runtime() -> Result<MittensRuntime, mms::RuntimeSpecError> 
                     component.builder_call("gravity", any(2));
                 }
                 "RendererStats" => {
-                    for method in ["enabled", "emissive"] {
+                    for method in ["enabled", "emissive", "sdf"] {
                         constructor_and_builder(component, method, booleans(1));
                     }
                     for method in ["update_interval_sec", "smoothing"] {

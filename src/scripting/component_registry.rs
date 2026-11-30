@@ -2135,7 +2135,13 @@ fn create_component(
             }
             Ok(id)
         }
-        "Text" => add!(TextComponent::new("")),
+        "Text" => {
+            let mut text = TextComponent::new("");
+            if ctor == Some("sdf") {
+                text = text.with_sdf(arg_bool(args, 0)?);
+            }
+            add!(text)
+        }
         "TextInput" => add!(TextInputComponent::new("")),
         "TextShadow" => {
             let id = world.add_component(TextShadowComponent::new());
@@ -3398,6 +3404,7 @@ fn apply_call(
             "smoothing" => rs.smoothing = arg_f32(args, 0)?,
             "color" => rs.color = arg_f32_arr::<4>(args, 0)?,
             "emissive" => rs.emissive = arg_bool(args, 0)?,
+            "sdf" => rs.sdf = arg_bool(args, 0)?,
             "camera_target" => {
                 let target = match arg_str(args, 0)? {
                     "Xr" | "xr" => CameraTarget::Xr,
@@ -3995,6 +4002,7 @@ fn apply_call(
     if let Some(text) = world.get_component_by_id_as_mut::<TextComponent>(id) {
         match method {
             "font_size" => text.set_font_size(arg_f32(args, 0)?),
+            "sdf" => text.sdf = arg_bool(args, 0)?,
             _ => {}
         }
         return Ok(());

@@ -20,7 +20,7 @@ fn setting_row(label, control, faded) {
         }
         T {
             Style { display("block") width(0.0) flex_grow(1.0) color(ink) font_size(0.68) }
-            Text { label }
+            Text.sdf(true) { label }
         }
         control
     }
@@ -37,7 +37,7 @@ fn settings_content() {
         }
         T.position(0.0, 0.0, 0.03) {
             Raycastable.disabled()
-            Text { name = "network_asset_auto_accept_value" auto_accept_text() }
+            Text.sdf(true) { name = "network_asset_auto_accept_value" auto_accept_text() }
         }
     }
     on(auto_accept, "Click", fn(event) {
@@ -50,7 +50,7 @@ fn settings_content() {
             display("flex") width(7.4) height(2.1) align_items("center") justify_content("center")
             background_color([0.85, 0.83, 0.82, 1.0]) color(DISABLED_INK) font_size(0.55)
         }
-        T.position(0.0, 0.0, 0.03) { Text { "Coming soon" } }
+        T.position(0.0, 0.0, 0.03) { Text.sdf(true) { "Coming soon" } }
     }
     return T {
         Style { display("flex") flex_direction("column") width(100%) row_gap(0.48) }
@@ -62,6 +62,7 @@ fn settings_content() {
 // Required: root_name. The caller owns world placement.
 export fn network_settings_panel(options) {
     let panel = info_panel({
+        sdf = true
         root_name = options.root_name title = "Network settings"
         width_gu = 40.0 unit_scale = 0.06 content_factory = settings_content
     })

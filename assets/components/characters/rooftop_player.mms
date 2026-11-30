@@ -269,7 +269,7 @@ export fn make_rooftop_player(options) {
     let hit_zone = null
     let hitbox = null
     if options["show_health"] == true {
-        health = health_bar(Text { "HEALTH" font_size(0.65) C.rgba(1.0, 1.0, 1.0, 1.0) Unlit {} })
+        health = health_bar(Text.sdf(true) { "HEALTH" font_size(0.65) C.rgba(1.0, 1.0, 1.0, 1.0) Unlit {} })
         if local_player {
             // hud_extra: optional content beside the health bar, in metres.
             let hud_extra = options["hud_extra"]

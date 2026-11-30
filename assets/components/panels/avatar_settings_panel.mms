@@ -42,7 +42,7 @@ fn camera_view_row(camera_view) {
                 display("flex") width(12.0) height(3.2)
                 align_items("center") padding_xy(0.35, 0.0) font_size(0.62)
             }
-            Text { "Third person camera" }
+            Text.sdf(true) { "Third person camera" }
         }
         T {
             name = "avatar_camera_control"
@@ -56,7 +56,7 @@ fn camera_view_row(camera_view) {
             }
             T.position(0.0, 0.0, 0.03) {
                 Raycastable.disabled()
-                Text { name = "avatar_camera_readout" camera_view_text(enabled) }
+                Text.sdf(true) { name = "avatar_camera_readout" camera_view_text(enabled) }
             }
         }
     }
@@ -67,7 +67,7 @@ fn avatar_settings_content(options) {
     let slider_start = desired_meters
     if slider_start == null { slider_start = SLIDER_START_METERS }
     let slider = settings_slider("avatar_height_slider", 0.025, 3.0, 0.005, slider_start, TRACK_WIDTH_GU)
-    let readout = Text { name = "avatar_height_readout" height_text(desired_meters) }
+    let readout = Text.sdf(true) { name = "avatar_height_readout" height_text(desired_meters) }
     on(slider, "SliderChanged", fn(event) { readout.set_text(height_text(event.value)) })
     on(slider, "SliderCommitted", fn(event) {
         let previous = AvatarSettings.height.meters()
@@ -83,7 +83,7 @@ fn avatar_settings_content(options) {
         if options["show_xr"] != false {
             T {
                 Style { display("block") width(100%) font_size(0.70) }
-                Text { "XR settings" }
+                Text.sdf(true) { "XR settings" }
             }
             xr_floor_settings_content(options["calibration_file"], TRACK_WIDTH_GU)
         }
@@ -92,6 +92,7 @@ fn avatar_settings_content(options) {
 
 export fn avatar_settings_panel(options) {
     let panel = info_panel({
+        sdf = true
         root_name = options.root_name
         width_gu = 44.0
         unit_scale = 0.08

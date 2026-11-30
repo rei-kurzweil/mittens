@@ -12,14 +12,14 @@ fn avatar_button(choice, on_select) {
             background_color([0.88, 0.81, 0.66, 1.0]) background_z(0.01)
         }
         // The layout background supplies a single hit surface under the whole label.
-        T.position(0.0, 0.0, 0.03) { Raycastable.disabled() Text { choice.label } }
+        T.position(0.0, 0.0, 0.03) { Raycastable.disabled() Text.sdf(true) { choice.label } }
     }
     on(button, "Click", fn(event) { on_select(choice.id) })
     return button
 }
 
 export fn avatar_picker_panel(options) {
-    let status = Text { name = "avatar_picker_status" options.status }
+    let status = Text.sdf(true) { name = "avatar_picker_status" options.status }
     let panel_width = 1.6
     for choice in options.choices { panel_width = panel_width + 6.95 }
     let content = T {
@@ -31,7 +31,7 @@ export fn avatar_picker_panel(options) {
         }
         T {
             Style { display("block") width(100%) height(1.25) font_size(0.82) }
-            T.position(0.0, 0.0, 0.03) { Text { "Your avatar" } }
+            T.position(0.0, 0.0, 0.03) { Text.sdf(true) { "Your avatar" } }
         }
         T {
             Style { display("flex") flex_direction("row") width(100%) gap(0.45) }

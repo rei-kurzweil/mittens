@@ -1,5 +1,8 @@
 use crate::engine::ecs::ComponentId;
 use crate::engine::ecs::World;
+use crate::engine::ecs::component::material::{
+    MaterialBaseComponent, MaterialComponent, MaterialDefinitionComponent,
+};
 use crate::engine::ecs::component::{
     ColorComponent, EmissiveComponent, OpacityComponent, RaycastableComponent, RenderableComponent,
     SerializeComponent, TextComponent, TextInputComponent, TextInputGlyphHitComponent,
@@ -13,6 +16,7 @@ use crate::engine::graphics::VisualWorld;
 pub struct TextSystem;
 
 pub(crate) const OWNED_TEXT_BLOCK_LABEL: &str = "__text_block";
+const SDF_MATERIAL_LABEL: &str = "__sdf_font_material";
 
 impl TextSystem {
     /// Return the stable, generated transform which owns this Text's glyph roots.
@@ -325,25 +329,13 @@ impl TextSystem {
         let font_size = text_comp.font_size;
         let word_wrap = text_comp.word_wrap;
         let word_wrap_tokens = text_comp.word_wrap_tokens.clone();
-        // Allow overriding the font atlas by attaching an immediate TextureComponent to the
-        // TextComponent root.
-        let inherited_font_texture_uri = world
-            .children_of(component)
-            .iter()
-            .find_map(|&ch| {
-                world
-                    .get_component_by_id_as::<TextureComponent>(ch)
-                    .and_then(|t| t.uri().map(|s| s.to_string()))
-            })
-            .unwrap_or_else(|| {
-                if crate::engine::runtime_assets::configured() {
-                    crate::engine::runtime_assets::path("assets/textures/font_system.png")
-                        .to_string_lossy()
-                        .into_owned()
-                } else {
-                    "assets/textures/font_system.dds".into()
-                }
-            });
+        let sdf = text_comp.sdf;
+        let font_override = world.children_of(component).iter().find_map(|&child| {
+            world
+                .get_component_by_id_as::<TextureComponent>(child)
+                .and_then(TextureComponent::uri)
+        });
+        let inherited_font_texture_uri = font_texture_uri(font_override, sdf);
         // If the TextComponent has an immediate TextureFilteringComponent child,
         // propagate it to all glyph renderables we spawn.
         let inherited_filtering = world.children_of(component).iter().find_map(|&ch| {
@@ -380,6 +372,7 @@ impl TextSystem {
             text_comp.mark_built();
         }
         let text_block = Self::ensure_owned_text_block(world, component);
+        configure_sdf_material(world, text_block, sdf);
         let text_input_root = {
             let mut cur = world.parent_of(component);
             let mut found = None;
@@ -457,7 +450,7 @@ impl TextSystem {
                 let _ = world.add_child(text_block, t_id);
                 let t_serialize = world.add_component(SerializeComponent::off());
                 let _ = world.add_child(t_id, t_serialize);
-                let glyph_uvs = uvs_for_glyph(ch);
+                let glyph_uvs = uvs_for_glyph(ch, sdf);
                 let (r_id, uv_id, tex_id) = Self::spawn_glyph_quad(
                     world,
                     t_id,
@@ -637,28 +630,106 @@ impl crate::engine::ecs::system::System for TextSystem {
         // Text expansion currently happens via registration.
     }
 }
-fn uvs_for_glyph(ch: char) -> Vec<[f32; 2]> {
-    const COLS: f32 = 16.0;
-    const ROWS: f32 = 16.0;
-    // Atlas layout is ASCII-order in a 16x16 grid:
-    // row = ascii_code / 16, col = ascii_code % 16
-    // e.g. '!': 33 => row 2, col 1 (with the two initial blank/control rows).
-    let code: u8 = if ch.is_ascii() {
-        ch as u8
+fn font_texture_uri(font_override: Option<&str>, sdf: bool) -> String {
+    use crate::engine::runtime_assets;
+    use std::path::Path;
+
+    let stem = font_override.unwrap_or("assets/textures/font_system");
+    let path = stem.strip_prefix("file://").unwrap_or(stem);
+    if Path::new(path).extension().is_some() || (path == stem && stem.contains(':')) {
+        return stem.to_owned();
+    }
+
+    let variant = if sdf { ".sdf" } else { "" };
+    let packaged = runtime_assets::configured();
+    let candidate = |ext| format!("{stem}{variant}.{ext}");
+    if font_override.is_none() && packaged {
+        return runtime_assets::path(&candidate("png"))
+            .to_string_lossy()
+            .into_owned();
+    }
+
+    let (preferred, fallback) = if packaged {
+        ("png", "dds")
     } else {
-        b'?' // fallback
+        ("dds", "png")
     };
-    let row = (code / 16) as f32;
-    let col = (code % 16) as f32;
-    let u0 = col / COLS;
-    let u1 = (col + 1.0) / COLS;
-    // Atlas convention for `assets/textures/font_system.dds` (and `font.dds`):
-    // - Row 0 is the TOP row of the image.
-    // - Our texture sampling treats v=0 as TOP and v=1 as BOTTOM.
-    // - Each glyph is centered within its 1/16 × 1/16 cell (no baseline offset);
-    //   layout therefore treats the quad as 1×1 with the letter centered at the quad's center.
-    let v0 = row / ROWS;
-    let v1 = (row + 1.0) / ROWS;
+    let preferred = candidate(preferred);
+    let fallback = candidate(fallback);
+    let exists = |uri: &str| {
+        let path = uri.strip_prefix("file://").unwrap_or(uri);
+        Path::new(path).is_file() || runtime_assets::path(path).is_file()
+    };
+    let uri = if !exists(&preferred) && exists(&fallback) {
+        fallback
+    } else {
+        preferred
+    };
+    let path = uri.strip_prefix("file://").unwrap_or(&uri);
+    if packaged && Path::new(path).is_relative() && runtime_assets::path(path).is_file() {
+        return runtime_assets::path(path).to_string_lossy().into_owned();
+    }
+    uri
+}
+
+fn configure_sdf_material(world: &mut World, text_block: ComponentId, sdf: bool) {
+    let existing = world
+        .children_of(text_block)
+        .iter()
+        .copied()
+        .find(|&child| world.component_label(child) == Some(SDF_MATERIAL_LABEL));
+    match (sdf, existing) {
+        (false, Some(source)) => {
+            let _ = world.remove_component_subtree(source);
+        }
+        (true, None) => {
+            let base = world.add_component(MaterialBaseComponent::default());
+            let definition = world.add_component(MaterialDefinitionComponent {
+                base,
+                fragment_uri: crate::engine::runtime_assets::path("assets/shaders/font-sdf.frag")
+                    .to_string_lossy()
+                    .into_owned(),
+                fields: vec!["threshold".into(), "smooth_edges".into()],
+                opaque_bucket: None,
+                builtin: None,
+            });
+            let source = world.add_component_boxed_named(
+                SDF_MATERIAL_LABEL,
+                Box::new(MaterialComponent {
+                    definition,
+                    values: [
+                        ("threshold".into(), vec![0.5]),
+                        (
+                            "smooth_edges".into(),
+                            vec![if cfg!(target_os = "android") {
+                                0.0
+                            } else {
+                                1.0
+                            }],
+                        ),
+                    ]
+                    .into(),
+                }),
+            );
+            let _ = world.add_child(definition, base);
+            let _ = world.add_child(source, definition);
+            let _ = world.add_child(text_block, source);
+        }
+        _ => {}
+    }
+}
+
+fn uvs_for_glyph(ch: char, sdf: bool) -> Vec<[f32; 2]> {
+    // Both atlases use ASCII order. The SDF atlas only stores the first eight
+    // rows and has a four-texel border around each 24-texel glyph area.
+    let code = if ch.is_ascii() { ch as u8 } else { b'?' };
+    let row = f32::from(code / 16);
+    let col = f32::from(code % 16);
+    let (rows, inset) = if sdf { (8.0, 4.0 / 32.0) } else { (16.0, 0.0) };
+    let u0 = (col + inset) / 16.0;
+    let u1 = (col + 1.0 - inset) / 16.0;
+    let v0 = (row + inset) / rows;
+    let v1 = (row + 1.0 - inset) / rows;
     // Quad vertex order from MeshFactory::quad_2d():
     // 0 bottom-left, 1 bottom-right, 2 top-right, 3 top-left
     // Since row 0 is the *top* of the atlas, bottom vertices must use v1.
@@ -686,6 +757,45 @@ mod tests {
             }
         }
         out
+    }
+
+    #[test]
+    fn sdf_glyphs_share_a_custom_material_and_use_the_sdf_atlas() {
+        use super::super::material_system::MaterialSystem;
+        use crate::engine::ecs::component::{TextureComponent, UVComponent};
+
+        let mut world = World::default();
+        let mut visuals = VisualWorld::new();
+        let text = world.add_component(TextComponent::new("AB").with_sdf(true));
+        let texture = world.add_component(TextureComponent::new("assets/textures/font_system"));
+        world.add_child(text, texture).unwrap();
+
+        let glyphs = TextSystem::default().register_text(&mut world, &mut visuals, text);
+        assert_eq!(glyphs.len(), 2);
+        let material = MaterialSystem::resolve_instance(&world, &mut visuals, glyphs[0].renderable)
+            .expect("SDF material");
+        for glyph in &glyphs {
+            assert_eq!(
+                MaterialSystem::resolve_instance(&world, &mut visuals, glyph.renderable),
+                Some(material)
+            );
+            let atlas = world
+                .get_component_by_id_as::<TextureComponent>(glyph.texture)
+                .unwrap();
+            assert_eq!(atlas.uri(), Some("assets/textures/font_system.sdf.dds"));
+        }
+        let uv = world
+            .get_component_by_id_as::<UVComponent>(glyphs[0].uv)
+            .unwrap();
+        assert_eq!(uv.uvs[3], [36.0 / 512.0, 132.0 / 256.0]);
+
+        let bitmap = world.add_component(TextComponent::new("A"));
+        let glyph = TextSystem::default().register_text(&mut world, &mut visuals, bitmap)[0];
+        assert!(MaterialSystem::resolve_source(&world, glyph.renderable).is_none());
+        let atlas = world
+            .get_component_by_id_as::<TextureComponent>(glyph.texture)
+            .unwrap();
+        assert_eq!(atlas.uri(), Some("assets/textures/font_system.dds"));
     }
 
     #[test]

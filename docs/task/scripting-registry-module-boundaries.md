@@ -179,3 +179,7 @@ to those declarations as one XR gamepad family, keeping the typed direct
 dispatch arm and the shared argument conversion. Validate the live
 locomotion gate test, stick-mode parsing errors, and the Sakura Twilight
 input settings scene test. This note does not perform the split.
+
+When moving Text construction and methods, keep font size and SDF mode in the
+same handler. Validate MMS round trips and ensure generated glyphs share the
+same material instance after loading.

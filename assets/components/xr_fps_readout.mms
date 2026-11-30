@@ -13,9 +13,10 @@ export fn xr_fps_readout(position) {
             smoothing(0.85)
             color([1.0, 1.0, 1.0, 1.0])
             emissive(true)
+            sdf(true)
         }
         T.position(2.4, -0.15, 0.0) {
-            Text { "fps" font_size(0.5) C.rgba(1.0, 1.0, 1.0, 1.0) Unlit {} }
+            Text.sdf(true) { "fps" font_size(0.5) C.rgba(1.0, 1.0, 1.0, 1.0) Unlit {} }
         }
     }
 }

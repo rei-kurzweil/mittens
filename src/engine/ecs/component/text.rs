@@ -8,6 +8,9 @@ use crate::engine::ecs::component::Component;
 pub struct TextComponent {
     pub text: String,
 
+    /// Use the signed distance field font atlas and material.
+    pub sdf: bool,
+
     /// Effective visual scale applied to spawned glyph quads.
     ///
     /// This affects glyph rendering only; layout still measures text in glyph
@@ -75,6 +78,7 @@ impl TextComponent {
     pub fn new(text: impl Into<String>) -> Self {
         Self {
             text: text.into(),
+            sdf: false,
             font_size: Self::DEFAULT_FONT_SIZE,
             authored_font_size: Self::DEFAULT_FONT_SIZE,
             wrap_at: Self::DEFAULT_WRAP_AT,
@@ -101,6 +105,7 @@ impl TextComponent {
     pub fn with_wrap(text: impl Into<String>, wrap_at: usize) -> Self {
         Self {
             text: text.into(),
+            sdf: false,
             font_size: Self::DEFAULT_FONT_SIZE,
             authored_font_size: Self::DEFAULT_FONT_SIZE,
             wrap_at,
@@ -127,6 +132,7 @@ impl TextComponent {
     pub fn with_word_wrap(text: impl Into<String>, wrap_at: usize) -> Self {
         Self {
             text: text.into(),
+            sdf: false,
             font_size: Self::DEFAULT_FONT_SIZE,
             authored_font_size: Self::DEFAULT_FONT_SIZE,
             wrap_at,
@@ -167,6 +173,7 @@ impl TextComponent {
 
         Self {
             text: text.into(),
+            sdf: false,
             font_size: Self::DEFAULT_FONT_SIZE,
             authored_font_size: Self::DEFAULT_FONT_SIZE,
             wrap_at,
@@ -190,6 +197,11 @@ impl TextComponent {
 
     pub(crate) fn mark_built(&mut self) {
         self.built = true;
+    }
+
+    pub fn with_sdf(mut self, enabled: bool) -> Self {
+        self.sdf = enabled;
+        self
     }
 
     pub fn with_font_size(mut self, font_size: f32) -> Self {
@@ -251,6 +263,9 @@ impl Component for TextComponent {
         }
         if (self.authored_font_size - Self::DEFAULT_FONT_SIZE).abs() > f32::EPSILON {
             node = node.with_call("font_size", nums([self.authored_font_size as f64]));
+        }
+        if self.sdf {
+            node = node.with_call("sdf", vec![Expression::Bool(true)]);
         }
         node
     }

@@ -74,7 +74,7 @@ fn toggle_control(toggle, label, control_name) {
             color(TEXT_COLOR) background_color([0.88, 0.81, 0.66, 1.0])
             background_z(0.01)
         }
-        T.position(0.0, 0.0, 0.03) { Text { label } }
+        T.position(0.0, 0.0, 0.03) { Text.sdf(true) { label } }
     }
 }
 
@@ -84,7 +84,7 @@ fn setting_label(text) {
             display("flex") width(12.0) height(ROW_HEIGHT)
             align_items("center") padding_xy(0.35, 0.0) font_size(0.62)
         }
-        T.position(0.0, 0.0, 0.03) { Text { text } }
+        T.position(0.0, 0.0, 0.03) { Text.sdf(true) { text } }
     }
 }
 
@@ -96,7 +96,7 @@ fn section_heading(text, heading_name) {
             align_items("center") padding_xy(0.35, 0.0)
             font_size(0.75) color(TEXT_COLOR)
         }
-        T.position(0.0, 0.0, 0.03) { Text { text } }
+        T.position(0.0, 0.0, 0.03) { Text.sdf(true) { text } }
     }
 }
 
@@ -136,7 +136,7 @@ fn foveation_content(state) {
     }
     let foveation_slider = Slider.range(0, 3).step(1).value(state.foveation_index).width(SLIDER_WIDTH)
         .track(foveation_track).thumb(foveation_thumb) { name = "graphics_foveation_quality_slider" }
-    let foveation_readout = Text { name = "graphics_foveation_quality_readout" FOVEATION_LABELS[state.foveation_index] }
+    let foveation_readout = Text.sdf(true) { name = "graphics_foveation_quality_readout" FOVEATION_LABELS[state.foveation_index] }
     on(foveation_slider, "SliderChanged", fn(event) {
         GraphicsSettings.foveation.quality(FOVEATION_LEVELS[event.value])
         read_settings(state)
@@ -151,7 +151,7 @@ fn foveation_content(state) {
             display("flex") width(5.0) height(2.1) align_items("center") justify_content("center")
             font_size(0.65) color([0.45, 0.45, 0.43, 1]) background_color([0.82, 0.81, 0.77, 1])
         }
-        T.position(0, 0, 0.03) { Text { "Off" } }
+        T.position(0, 0, 0.03) { Text.sdf(true) { "Off" } }
     }
     return T {
         name = "graphics_foveation_content"
@@ -160,11 +160,11 @@ fn foveation_content(state) {
         setting_row("Quality level", foveation_slider, foveation_readout)
         T {
             Style { color([0.45, 0.45, 0.43, 1]) }
-            setting_row("Eye tracking", foveation_eye_control, Text { "Coming soon" })
+            setting_row("Eye tracking", foveation_eye_control, Text.sdf(true) { "Coming soon" })
         }
         T {
             Style { width(100%) font_size(0.55) padding_xy(0.35, 0.15) }
-            Text { name = "graphics_foveation_status" foveation_status_text() }
+            Text.sdf(true) { name = "graphics_foveation_status" foveation_status_text() }
         }
     }
 }
@@ -175,7 +175,7 @@ fn settings_content(state, foveation_only) {
     if foveation_only { return foveation }
     let bloom_toggle = setting_toggle(state.bloom, "graphics_bloom_toggle")
     let bloom_control = toggle_control(bloom_toggle, "Toggle", "graphics_bloom_toggle_control")
-    let bloom_readout = Text { name = "graphics_bloom_readout" enabled_text(state.bloom) }
+    let bloom_readout = Text.sdf(true) { name = "graphics_bloom_readout" enabled_text(state.bloom) }
     let bloom_track = T.scale(TRACK_WIDTH * 0.5, 0.025, 0.10) {
         R.cube() { C.rgba(0.73, 0.65, 0.50, 1.0) Raycastable.enabled() { interaction_priority(120.0) } }
     }
@@ -184,7 +184,7 @@ fn settings_content(state, foveation_only) {
     }
     let bloom_layers = Slider.range(1.0, 6.0).step(1.0).value(state.bloom_layers).width(SLIDER_WIDTH)
         .track(bloom_track).thumb(bloom_thumb) { name = "graphics_bloom_layers_slider" }
-    let bloom_layers_readout = Text { name = "graphics_bloom_layers_readout" "" + state.bloom_layers }
+    let bloom_layers_readout = Text.sdf(true) { name = "graphics_bloom_layers_readout" "" + state.bloom_layers }
     on(bloom_toggle, "ToggleChanged", fn(event) {
         GraphicsSettings.bloom.toggle(event.value)
         state.bloom = GraphicsSettings.bloom.enabled()
@@ -197,7 +197,7 @@ fn settings_content(state, foveation_only) {
     })
     let mirror_toggle = setting_toggle(state.enabled, "graphics_mirrors_toggle")
     let mirror_control = toggle_control(mirror_toggle, "Toggle", "graphics_mirrors_toggle_control")
-    let toggle_readout = Text {
+    let toggle_readout = Text.sdf(true) {
         name = "graphics_mirrors_enabled_readout"
         enabled_text(state.enabled)
     }
@@ -215,19 +215,19 @@ fn settings_content(state, foveation_only) {
     }
     let quality_slider = Slider.range(0.0, 6.0).step(1.0).value(state.quality_index).width(SLIDER_WIDTH)
         .track(track).thumb(thumb) { name = "graphics_mirrors_quality_slider" }
-    let quality_readout = Text {
+    let quality_readout = Text.sdf(true) {
         name = "graphics_mirrors_quality_readout"
         quality_text(state)
     }
     let motion_toggle = setting_toggle(state.motion_enabled, "graphics_secondary_motion_toggle")
     let motion_control = toggle_control(motion_toggle, "Toggle", "graphics_secondary_motion_toggle_control")
-    let motion_readout = Text {
+    let motion_readout = Text.sdf(true) {
         name = "graphics_secondary_motion_readout"
         enabled_text(state.motion_enabled)
     }
     let pause_toggle = setting_toggle(state.motion_paused, "graphics_secondary_motion_pause_toggle")
     let pause_control = toggle_control(pause_toggle, "Pause", "graphics_secondary_motion_pause_control")
-    let pause_readout = Text {
+    let pause_readout = Text.sdf(true) {
         name = "graphics_secondary_motion_pause_readout"
         enabled_text(state.motion_paused)
     }
@@ -277,6 +277,7 @@ export fn graphics_settings_panel(options) {
     if options["title"] != null { title = options.title }
     let state = { bloom = true bloom_layers = 1 enabled = true motion_enabled = true motion_paused = false quality = null quality_index = 3 foveation = "off" foveation_index = 0 }
     let panel = info_panel({
+        sdf = true
         root_name = options.root_name
         material = options["material"]
         width_gu = 32.0

@@ -29,6 +29,9 @@ pub struct RendererStatsComponent {
     /// Whether spawned glyphs should be emissive (unlit).
     pub emissive: bool,
 
+    /// Whether the FPS number uses the signed distance field font.
+    pub sdf: bool,
+
     // --- runtime-only state (not serialized) ---
     component_id: Option<ComponentId>,
     time_since_update_sec: f32,
@@ -49,6 +52,7 @@ impl RendererStatsComponent {
             smoothing: 0.9,
             color: [1.0, 1.0, 1.0, 1.0],
             emissive: true,
+            sdf: false,
 
             component_id: None,
             time_since_update_sec: 0.0,
@@ -158,5 +162,6 @@ impl Component for RendererStatsComponent {
                 vec![array(nums(self.color.iter().map(|&v| v as f64)))],
             )
             .with_call("emissive", vec![b(self.emissive)])
+            .with_call("sdf", vec![b(self.sdf)])
     }
 }

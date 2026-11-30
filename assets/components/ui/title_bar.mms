@@ -5,7 +5,7 @@ import { minimize_circle_icon } from "../icons.mms"
 // Future close/minimize/maximize order puts minimize in the middle.
 // Maximize sizing is deliberately left to the owning panel/container.
 // Use LayoutRoot.unit_scale(1); scale the owning panel's transform for world size.
-export fn title_bar(title, buttons, grab_parent) {
+export fn title_bar(title, buttons, grab_parent, sdf) {
     return T {
         name = "title_bar"
         if grab_parent != false { Grabbable.parent() }
@@ -17,7 +17,7 @@ export fn title_bar(title, buttons, grab_parent) {
         }
         T {
             Style { width(0) flex_grow(1) padding_xy(0.5, 0) font_size(1.65) }
-            Text { title }
+            Text.sdf(sdf == true) { title }
         }
         for button in buttons { button }
     }

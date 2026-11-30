@@ -24,7 +24,7 @@ fn stick_mode_button(mode) {
         }
         T.position(0.0, 0.0, 0.03) {
             Raycastable.disabled()
-            Text { name = "input_stick_mode_" + mode.id + "_label" radio_text(mode, InputSettings.xr.stick_mode()) }
+            Text.sdf(true) { name = "input_stick_mode_" + mode.id + "_label" radio_text(mode, InputSettings.xr.stick_mode()) }
         }
     }
     on(button, "Click", fn(event) { InputSettings.xr.set_stick_mode(mode.id) })
@@ -45,7 +45,7 @@ fn input_settings_content() {
         Style { display("flex") flex_direction("column") width(100%) row_gap(0.5) }
         T {
             Style { display("block") width(100%) font_size(0.70) }
-            Text { "XR controls" }
+            Text.sdf(true) { "XR controls" }
         }
         T {
             Style {
@@ -58,13 +58,13 @@ fn input_settings_content() {
                     display("flex") width(8.0) height(3.2)
                     align_items("center") padding_xy(0.35, 0.0) font_size(0.62)
                 }
-                T.position(0.0, 0.0, 0.03) { Text { "Right stick" } }
+                T.position(0.0, 0.0, 0.03) { Text.sdf(true) { "Right stick" } }
             }
             for mode in STICK_MODES { stick_mode_button(mode) }
         }
         T {
             Style { display("block") width(100%) font_size(0.55) }
-            Text { "The left stick moves and strafes." }
+            Text.sdf(true) { "The left stick moves and strafes." }
         }
     }
 }
@@ -72,6 +72,7 @@ fn input_settings_content() {
 // Required: root_name. The caller owns world placement.
 export fn input_settings_panel(options) {
     let panel = info_panel({
+        sdf = true
         root_name = options.root_name
         width_gu = 40.0
         unit_scale = 0.08
