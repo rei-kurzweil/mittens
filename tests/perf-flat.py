@@ -97,7 +97,10 @@ def samples(data):
     """
     report = subprocess.run(
         ["perf", "report", "-i", data, "--no-children", "--sort", "symbol", "--stdio",
-         "-g", "folded,0,caller,function,percent", "--percent-limit", "0.05"],
+         "-g", "folded,0,caller,function,percent", "--percent-limit", "0.05",
+         # Inline expansion runs addr2line per frame; it is slow and fails on
+         # a stale build-id cache, which leaves no chains at all.
+         "--no-inline"],
         capture_output=True, text=True, check=True).stdout
     for line in report.splitlines():
         m = re.match(r"^\s*([\d.]+)%\s+(.*)$", line)

@@ -62,7 +62,7 @@ for line in sys.stdin:
             # ones, nearest caller first (callee order), for symbols above 0.9%.
             python3 "$(dirname "$0")/perf-flat.py" "$OUT/$run.perf.data" 80 > "$OUT/$run.perf.txt"
             perf report -i "$OUT/$run.perf.data" --no-children --sort symbol -g callee,0.5 \
-                --percent-limit 0.9 --stdio 2>/dev/null | grep -v '^$' > "$OUT/$run.perf-callers.txt"
+                --no-inline --percent-limit 0.9 --stdio 2>/dev/null | grep -v '^$' > "$OUT/$run.perf-callers.txt"
             echo "   perf: $OUT/$run.perf.txt, $OUT/$run.perf-callers.txt"
         fi
     done
