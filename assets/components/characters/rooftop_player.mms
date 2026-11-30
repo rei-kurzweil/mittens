@@ -13,6 +13,7 @@ import { miku_twintails, miku_hand_colliders, prepare_miku_arms, install_miku_eq
 import { detach_avatar_equipment, install_vroid_equipment } from "./avatar_equipment.mms"
 import { miku_humanoid_bone_map } from "../humanoid_bone_maps/tda_miku.mms"
 import { health_bar } from "../health_bar.mms"
+import { shield_hud } from "../shield_hud.mms"
 import { hud } from "../hud.mms"
 import { player_hitbox } from "./player_hitbox.mms"
 
@@ -264,6 +265,7 @@ export fn make_rooftop_player(options) {
     let head = T.position(0.0, initial.eye_height, 0.0) { name = prefix + "_head_target" avatar }
     let label = Text { prefix C.rgba(0.12, 0.14, 0.20, 1.0) }
     let health = null
+    let shield_meter = null
     let health_view = null
     let head_display = null
     let hit_zone = null
@@ -271,10 +273,14 @@ export fn make_rooftop_player(options) {
     if options["show_health"] == true {
         health = health_bar(Text.sdf(true) { "HEALTH" font_size(0.65) C.rgba(1.0, 1.0, 1.0, 1.0) Unlit {} })
         if local_player {
+            if shield_mount { shield_meter = shield_hud() }
             // hud_extra: optional content beside the health bar, in metres.
             let hud_extra = options["hud_extra"]
             health_view = hud(prefix + "_health_hud", [0.0, 0.34, -1.10], T {
-                T.scale(0.043, 0.043, 0.043) { health }
+                T.scale(0.043, 0.043, 0.043) {
+                    health
+                    if shield_meter { shield_meter }
+                }
                 if hud_extra { hud_extra }
             })
             // XR renders the tracked target pose. Desktop uses the mapped camera.
@@ -533,7 +539,7 @@ export fn make_rooftop_player(options) {
         dispose = fn() { cancel_avatar_load() state.avatar_timeout.remove() }
         root = root locomotion = locomotion velocity = velocity head = head left = left right = right model = initial.model
         left_driver = left_driver right_driver = right_driver label = label health = health health_view = health_view hit_zone = hit_zone
-        shield_mount = shield_mount
+        shield_mount = shield_mount shield_meter = shield_meter
         select_avatar = select_avatar watch_pointer = watch_pointer blink = blink head_pose = head_pose
         apply_desired_height = apply_desired_height toggle_camera_view = toggle_camera_view
         desired_height = desired_height set_remote_height = set_remote_height

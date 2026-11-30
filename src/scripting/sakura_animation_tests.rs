@@ -649,7 +649,7 @@ fn laser_hit_spawns_world_space_impact_only_for_its_own_ray_and_despawns() {
 }
 
 #[test]
-fn sakura_pistol_modes_have_continuous_auto_and_independent_triggers() {
+fn sakura_pistol_modes_respect_safe_and_independent_triggers() {
     use crate::engine::ecs::component::{
         AnimationComponent, AnimationState, AudioClipComponent, ControllerHand, KeyframeComponent,
         SelectionComponent, XrButtonControl,
@@ -730,15 +730,15 @@ fn sakura_pistol_modes_have_continuous_auto_and_independent_triggers() {
         grip,
         grab(right, grip),
     );
-    let auto = named(&world, "sakura_pistol_laser_mode_auto");
+    let safe = named(&world, "sakura_pistol_laser_mode_safe");
     deliver_scene_event(
         &mut world,
         &mut rx,
         &mut session,
         &mut assets,
         &mut queue,
-        auto,
-        click(auto),
+        safe,
+        click(safe),
     );
     let mut animation = AnimationSystem::new();
     for id in world.all_components().collect::<Vec<_>>() {
@@ -783,16 +783,16 @@ fn sakura_pistol_modes_have_continuous_auto_and_independent_triggers() {
         ComponentId::default(),
         down(ControllerHand::Right),
     );
-    assert!(start.iter().any(|i| matches!(
-        i,
+    assert!(!start.iter().any(|intent| matches!(
+        intent,
         IntentValue::SetAnimationState {
-            state: AnimationState::Looping,
+            state: AnimationState::Playing | AnimationState::Looping,
             ..
         }
     )));
     consume(&mut animation, start, 0);
     for step in 0..400 {
-        // Releasing the other pointer must not interrupt Auto.
+        // Release both pointers before changing modes.
         if step == 40 || step == 100 {
             let hand = if step == 40 {
                 ControllerHand::Left
@@ -912,21 +912,9 @@ fn sakura_pistol_modes_have_continuous_auto_and_independent_triggers() {
         assert!(errors.is_empty(), "{errors:?}");
         consume(&mut animation, callback_intents, step);
     }
-    let automatic: Vec<_> = shot_times.iter().copied().filter(|&t| t < 0.5).collect();
-    assert_eq!(
-        automatic.len(),
-        5,
-        "continuous 9.2 shots/s Auto: {shot_times:?}"
-    );
-    for pair in automatic.windows(2) {
-        assert!(
-            (0.104999..=0.115001).contains(&(pair[1] - pair[0])),
-            "no gap at a cycle boundary: {automatic:?}"
-        );
-    }
     assert!(
-        !shot_times.iter().any(|&t| (0.5..0.7).contains(&t)),
-        "release stops future Auto shots"
+        shot_times.iter().all(|&t| t >= 0.7),
+        "Safe must block every shot"
     );
     assert_eq!(
         shot_times
@@ -950,25 +938,20 @@ fn sakura_pistol_modes_have_continuous_auto_and_independent_triggers() {
         "Burst fires three shots"
     );
     for (step, id) in sounds {
-        assert!(
-            !(100..140).contains(&step),
-            "release must not queue another automatic recording"
-        );
+        assert!(step >= 140, "Safe must not schedule a shot sound");
         let clip = world
             .get_component_by_id_as::<AudioClipComponent>(id)
             .unwrap();
         assert_eq!(
             clip.uri,
-            if step < 100 {
-                "assets/audio/tool/laser_machine_pistol_B.0.wav"
-            } else if step < 280 {
+            if step < 280 {
                 "assets/audio/tool/laser_machine_pistol_A.0.wav"
             } else {
                 "assets/audio/tool/laser_machine_pistol_C.0.wav"
             }
         );
     }
-    // All three tools own their mode/trigger state, including two-hand use.
+    // Each pistol owns its mode and trigger state, including two-hand use.
     deliver_scene_event(
         &mut world,
         &mut rx,
@@ -982,7 +965,16 @@ fn sakura_pistol_modes_have_continuous_auto_and_independent_triggers() {
         },
     );
     let second = named(&world, "sakura_machine_pistol_2_placement");
-    let third = named(&world, "sakura_machine_pistol_3_placement");
+    let semi = named(&world, "sakura_pistol_laser_mode_semi");
+    deliver_scene_event(
+        &mut world,
+        &mut rx,
+        &mut session,
+        &mut assets,
+        &mut queue,
+        semi,
+        click(semi),
+    );
     deliver_scene_event(
         &mut world,
         &mut rx,
@@ -998,12 +990,12 @@ fn sakura_pistol_modes_have_continuous_auto_and_independent_triggers() {
         &mut session,
         &mut assets,
         &mut queue,
-        third,
-        grab(left, third),
+        grip,
+        grab(left, grip),
     );
     for (hand, expected) in [
         (ControllerHand::Right, "sakura_pistol_laser_2_semi"),
-        (ControllerHand::Left, "sakura_pistol_laser_3_semi"),
+        (ControllerHand::Left, "sakura_pistol_laser_semi"),
     ] {
         let result = deliver_scene_event(
             &mut world,

@@ -53,10 +53,10 @@ export fn shield_pickups(prefix, positions, player, pointers, network) {
         item.stand.attach(item.shield)
         item.shield.update_transform([0.0, RAISED, 0.0], [0.0, 0.0, 0.0], [1.0, 1.0, 1.0])
     }
-    fn mount_on(item, mount) {
+    fn mount_on(item, mount, listener) {
         mount.attach(item.shield)
         item.shield.update_transform([0.0, 0.0, 0.0], [0.0, 0.0, 0.0], [1.0, 1.0, 1.0])
-        item.shield.set_worn(true, false)
+        item.shield.set_worn(true, false, listener)
     }
     // Back on its stand, worn by nobody.
     fn release(item) {
@@ -69,7 +69,11 @@ export fn shield_pickups(prefix, positions, player, pointers, network) {
             if state.worn != item { rest(item) }
             return
         }
-        mount_on(item, player.shield_mount)
+        let listener = null
+        if player["shield_meter"] {
+            listener = fn(value, damaged) { player.shield_meter.set_integrity(value, damaged) }
+        }
+        mount_on(item, player.shield_mount, listener)
         state.worn = item
         send(TAKEN, item)
     }

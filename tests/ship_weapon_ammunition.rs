@@ -2,7 +2,7 @@ use mittens_engine::engine::{
     Universe,
     ecs::{
         ComponentId, EventSignal, KeyboardEvent, SignalEmitter, SignalKind, World,
-        component::{AnimationComponent, AnimationState, TextComponent},
+        component::TextComponent,
     },
 };
 use std::sync::{
@@ -137,14 +137,16 @@ fn ship_pistol_stops_at_75_and_throttles_its_counter() {
     let counter = "ship_rack_pistol_0_ammo_count";
     assert_eq!(text(&scene, counter), "75");
     grab(&mut scene, "ship_rack_pistol_0_grip");
-    click(&mut scene, "ship_rack_pistol_0_laser_mode_auto");
+    click(&mut scene, "ship_rack_pistol_0_laser_mode_burst");
     advance(&mut scene, &clock);
-    key(&mut scene, true);
     let mut previous = "75".to_string();
     let mut updates = Vec::new();
-    // At 9.2 shots/s the magazine takes over eight seconds; allow the trailing
-    // one-second display update to settle after the final shot as well.
-    for step in 1..=600 {
+    for step in 1..=800 {
+        if step % 30 == 1 {
+            key(&mut scene, true);
+        } else if step % 30 == 8 {
+            key(&mut scene, false);
+        }
         advance(&mut scene, &clock);
         let displayed = text(&scene, counter);
         if displayed != previous {
@@ -155,7 +157,7 @@ fn ship_pistol_stops_at_75_and_throttles_its_counter() {
     assert_eq!(
         shots.load(Ordering::Relaxed),
         75,
-        "a held automatic trigger must stop at 75"
+        "burst fire must stop at 75"
     );
     assert_eq!(other_shots.load(Ordering::Relaxed), 0);
     assert_eq!(
@@ -174,19 +176,7 @@ fn ship_pistol_stops_at_75_and_throttles_its_counter() {
             "counter updates must be at least one second apart: {updates:?}"
         );
     }
-    let auto = scene
-        .world
-        .get_component_by_id_as::<AnimationComponent>(named(
-            &scene.world,
-            "ship_rack_pistol_0_laser_auto",
-        ))
-        .unwrap();
-    assert_eq!(
-        auto.state,
-        AnimationState::Paused,
-        "empty auto fire must stop its animation"
-    );
-    for mode in ["semi", "burst", "auto"] {
+    for mode in ["safe", "semi", "burst"] {
         key(&mut scene, false);
         advance(&mut scene, &clock);
         click(&mut scene, &format!("ship_rack_pistol_0_laser_mode_{mode}"));
@@ -276,7 +266,7 @@ fn a_partial_burst_spends_only_the_remaining_rounds() {
 
 #[test]
 fn pistol_hit_context_carries_mode_damage_and_burst_totals_six() {
-    for (mode, damage, total) in [("semi", 3.0, 3.0), ("burst", 2.0, 6.0), ("auto", 1.5, 4.5)] {
+    for (mode, damage, total) in [("safe", 0.0, 0.0), ("semi", 3.0, 3.0), ("burst", 2.0, 6.0)] {
         let mut scene = Universe::new(World::default());
         let clock = Arc::new(TestClock::default());
         scene.systems.clock.set_driver(clock.clone());
@@ -335,7 +325,6 @@ fn pistol_hit_context_carries_mode_damage_and_burst_totals_six() {
                 );
             }
         }
-        // Deliver the final hit without advancing the animation into another Auto shot.
         scene.update(0., &Default::default());
         assert_eq!(
             text(&scene, "damage_last").parse::<f32>().unwrap(),

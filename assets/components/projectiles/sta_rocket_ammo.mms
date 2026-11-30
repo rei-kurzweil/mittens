@@ -2,17 +2,34 @@ import { loose_rocket_exhaust } from "./rocket_exhaust.mms"
 
 let ammo_zone_name = "sta_rocket_ammo_zone"
 
-fn sta_rocket_model() {
-    return T {
+fn sta_rocket_model(fast) {
+    let mesh = GLTF.new("assets/models/STA_rocket_bullet.glb") {}
+    let state = { fast = fast renderables = [] }
+    fn tint() {
+        let color = [0.90, 0.32, 0.32, 1.0]
+        // The untextured GLB uses a white base color for its silver finish.
+        if state.fast { color = [1.0, 1.0, 1.0, 1.0] }
+        for part in state.renderables { part.set_color(color) }
+    }
+    on(mesh, "GLTFInitialized", fn(event) {
+        state.renderables = event.gltf.query_all("renderable")
+        tint()
+    })
+    let model = T {
         name = "sta_rocket_model"
         T.position(0.191356, -1.507589, -0.111893) {
-            GLTF.new("assets/models/STA_rocket_bullet.glb") {}
+            mesh
         }
     }
+    model.set_fast = fn(value) {
+        state.fast = value
+        tint()
+    }
+    return model
 }
 
-export fn sta_rocket_body(name) {
-    return T { name = name sta_rocket_model() }
+export fn sta_rocket_body(name, fast) {
+    return T { name = name sta_rocket_model(fast) }
 }
 
 export fn sta_rocket_ammo(name) {

@@ -19,7 +19,7 @@ export fn shared_sta_launcher(label, options) {
     let tool = sta_rocket_launcher({
         name = label socket = options["socket"] weapon_id = options.weapon_id
         can_fire = options["can_fire"] on_hit = options["on_hit"] on_explosion = options["on_explosion"]
-        on_ammo = on_ammo can_reload = can_reload
+        on_ammo = on_ammo can_reload = can_reload fast_rocket = options["fast_rocket"]
     })
     let grip = T.rotation_quat(0.5, -0.5, -0.5, 0.5) {
         name = label + "_grip"

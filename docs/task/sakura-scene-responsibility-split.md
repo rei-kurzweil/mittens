@@ -25,6 +25,11 @@ avoid scripted frame subscriptions for presentation. Validate placement and
 health changes in the simpler scene with both desktop and XR tracking, after
 avatar replacement, and on both sides of a peer session.
 
+Include the local shield meter in the presentation component. Keep integrity
+and recharge with the wearable and drive the HUD from integrity changes and
+a restartable one-shot clip. Validate that repeated hits extend visibility,
+including when a hit breaks the shield, and that the health bar stays put.
+
 Keep arena rules and player-health replication in their own component. The
 scene connects the weapon roster, player hit zones, peer channels, and picker
 callback. Reuse native ray and projectile collision, use one typed health
@@ -53,3 +58,9 @@ replay it.
 Bake the shield artwork offline and keep death burst scheduling in a separate
 animation component. Verify the texture wraps at the capsule seam, death
 effects retire after their last burst, and both peers hear the same damage cue.
+
+Keep target-practice blast balance and hit routing separate from NPC setup and
+presentation. Keep the Sakura launcher roster and its round variants with arena
+equipment. Preserve native fixed-step flight, the existing impact replication
+stream, and one blast evaluation per recipient. Validate both accelerations,
+inner and outer damage boundaries, and one impact per peer.

@@ -261,8 +261,9 @@ fn pistol_rack(label, first, x, y, z) {
 }
 pistol_rack("sakura_twilight_main_pistol_rack", 0, roof_x - 2.25, roof_height, -3.25)
 pistol_rack("sakura_twilight_row_pistol_rack", 3, row[1].x - 1.9, storey_height, row_z + 3.8)
-fn make_launcher(label, id) {
+fn make_launcher(label, id, fast_rocket) {
     let options = weapon_options(id)
+    options.fast_rocket = fast_rocket
     options.on_explosion = fn(point) {
         // Until rockets have their own explosion sound, use the damage cue.
         arena_sounds.damage(1.0)
@@ -273,7 +274,7 @@ fn make_launcher(label, id) {
     return shared_sta_launcher(label, options)
 }
 let launcher = make_launcher("rooftop_sta_launcher", "arena.sta.1")
-let street_launcher = make_launcher("sakura_twilight_row_sta_launcher", "arena.sta.2")
+let street_launcher = make_launcher("sakura_twilight_row_sta_launcher", "arena.sta.2", true)
 fn weapon_stand(x, weapon) {
     return T.position(x, roof_height, -3.1) {
         T.position(0.0, 1.04, 0.0) { weapon }

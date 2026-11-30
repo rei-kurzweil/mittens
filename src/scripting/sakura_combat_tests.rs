@@ -176,7 +176,7 @@ fn sakura_combat_native_hits_replicate_once_and_reset_health() {
     check(&host, &client, 0.9);
     event(&mut host, "Rocket");
     step(&mut host, &mut client, 95);
-    check(&host, &client, 0.4);
+    check(&host, &client, 0.3);
     event(&mut host, "Rocket");
     step(&mut host, &mut client, 95);
     check(&host, &client, 0.0);
@@ -243,8 +243,8 @@ fn sakura_combat_native_hits_replicate_once_and_reset_health() {
     assert_eq!(report_shield(&mut host, &mut client), "90");
     event(&mut client, "Splash");
     step(&mut host, &mut client, 12);
-    check(&host, &client, 0.4);
-    assert_eq!(report_shield(&mut host, &mut client), "40");
+    check(&host, &client, 0.3);
+    assert_eq!(report_shield(&mut host, &mut client), "30");
     event(&mut client, "Splash");
     step(&mut host, &mut client, 12);
     check(&host, &client, 0.0);

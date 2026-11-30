@@ -17,8 +17,8 @@ import { mitten_leg_rockets } from "./characters/mitten_leg_rockets.mms"
 // leave a sliver; out to 6 m it takes 25 shield only.
 // Damage cues: 1 health, 2 shield, 3 both.
 let FULL = 10.0
-let INNER_BLAST = { radius = 2.0 shield = 50.0 health = 4.9 }
-let OUTER_BLAST = { radius = 6.0 shield = 25.0 health = 0.0 }
+let INNER_BLAST = { radius = 4.0 shield = 60.0 health = 5.88 }
+let OUTER_BLAST = { radius = 12.0 shield = 30.0 health = 0.0 }
 // A pistol point's worth of shield, as on Mitten's own shield.
 let SHIELD_PER_POINT = 10.0
 // Players are down for 30 s and NPCs for a minute (the death burst,

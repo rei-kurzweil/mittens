@@ -31,10 +31,10 @@ fn exhaust_trail(material) {
     }
 }
 
-// The cut reaches 1.5 m; the blast pushes debris and Blastable bodies out
-// to 6 m (the outer blast ring), at up to 9 m/s and 8 rad/s.
+// The cut reaches 3 m; the blast pushes debris and Blastable bodies out
+// to 12 m (the outer blast ring), at up to 9 m/s and 8 rad/s.
 export fn apply_rocket_impact(point, amount, rotation) {
-    Damage.at(point[0], point[1], point[2], 1.5, amount).blast(6.0, 9.0, 8.0)
+    Damage.at(point[0], point[1], point[2], 3.0, amount).blast(12.0, 9.0, 8.0)
     rocket_explosion(point, rotation)
 }
 
@@ -43,6 +43,7 @@ export fn launch_rocket(round, spec) {
     let state = { alive = true }
     let zone = Zone.sphere(0.055) { ProjectileImpact {} }
     let model = round.query("[name='sta_rocket_model']")
+    model.set_fast(spec["fast"])
     let nozzle = rocket_flame("sta_rocket_nozzle", nozzle_z, 1.0)
     let launch = spec.pose.translation
     let trail = exhaust_trail(toon_rocket_exhaust(
@@ -52,10 +53,13 @@ export fn launch_rocket(round, spec) {
         trail_radius,
     ))
     let motion = Velocity {}
+    let acceleration = 12.0
+    if spec["fast"] { acceleration = 18.0 }
+    let damage = 9.6
     let root = T {
         name = "sta_rocket_flight"
         Raycastable.disabled()
-        Acceleration.local([0.0, 0.0, -12.0]).max_speed(18.0) { motion }
+        Acceleration.local([0.0, 0.0, -acceleration]).max_speed(18.0) { motion }
     }
     root
     model.attach(nozzle)
@@ -76,20 +80,21 @@ export fn launch_rocket(round, spec) {
         state.alive = false
         let point = event.point
         let rotation = root.world_trs().rotation_quat_xyzw
-        if spec["impact"] { spec.impact(point, 8.0, rotation) }
-        else { apply_rocket_impact(point, 8.0, rotation) }
+        if spec["impact"] { spec.impact(point, damage, rotation) }
+        else { apply_rocket_impact(point, damage, rotation) }
         if spec["on_hit"] != null {
-            spec.on_hit({ hit_point = point normal = event.normal other_zone = event.other_zone source_tool = spec.source_tool source_user = spec.source_user projectile = root damage = 8.0 })
+            spec.on_hit({ hit_point = point normal = event.normal other_zone = event.other_zone source_tool = spec.source_tool source_user = spec.source_user projectile = root damage = damage })
         }
         expiry.pause()
-        // Velocity stopped at the contact, so the trail stays where it was laid
-        // down. Hide the rocket and fade the smoke out over half a second.
+        // Velocity stopped at contact, so the same flight trail lingers in place.
         model.remove_subtree()
-        let fade = Animation.paused().length(1.0) {
-            Keyframe.at(0.25) { trail.set_color([1.0, 1.0, 1.0, 0.7]) }
-            Keyframe.at(0.5) { trail.set_color([1.0, 1.0, 1.0, 0.45]) }
-            Keyframe.at(0.75) { trail.set_color([1.0, 1.0, 1.0, 0.2]) }
-            Keyframe.at(1.0) { root.remove_subtree() }
+        let fade_beats = 1.0
+        if spec["linger_trail"] { fade_beats = 2.0 }
+        let fade = Animation.paused().length(fade_beats) {
+            Keyframe.at(fade_beats * 0.25) { trail.set_color([1.0, 1.0, 1.0, 0.7]) }
+            Keyframe.at(fade_beats * 0.5) { trail.set_color([1.0, 1.0, 1.0, 0.45]) }
+            Keyframe.at(fade_beats * 0.75) { trail.set_color([1.0, 1.0, 1.0, 0.2]) }
+            Keyframe.at(fade_beats) { root.remove_subtree() }
         }
         root.attach(fade)
         fade.play()
@@ -100,5 +105,5 @@ export fn launch_rocket(round, spec) {
 }
 
 export fn rocket(spec) {
-    return launch_rocket(sta_rocket_body("sta_rocket_body"), spec)
+    return launch_rocket(sta_rocket_body("sta_rocket_body", spec["fast"]), spec)
 }

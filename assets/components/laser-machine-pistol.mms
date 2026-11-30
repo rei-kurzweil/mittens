@@ -7,7 +7,7 @@ import { pistol_replication } from "./network/pistol_replication.mms"
 // Shot sounds play at 60% of the clips' level.
 let SHOT_GAIN = 0.6
 
-// Semi: one shot. Burst: three fast shots. Auto: slower, continuous firing.
+// Safe blocks firing. Semi-auto fires once and Burst fires up to three shots per press.
 export fn laser_machine_pistol(options) {
     let label = "laser_machine_pistol"
     if options["name"] != null { label = options.name }
@@ -16,7 +16,6 @@ export fn laser_machine_pistol(options) {
     let shot_interval = (2.5 / 75.0) / 1.05
     let burst_interval = 0.45 / 1.05 // 5% faster spacing and repeat cadence
     let semi_shot_interval = 0.45 / (1.4 * 1.15 * 1.5)
-    let auto_shot_interval = 1.0 / (8.0 * 1.15) // Another 15% faster Auto cadence
     let device_state = { firing = false cancelled = false trigger_held = false mode = "semi" burst_mode = "semi" bursts_fired = 0 shots_fired = 0 ammunition = null user = null requested_user = null tool = null }
     // A null limit preserves unlimited ammunition for existing callers.
     if options["ammunition"] != null {
@@ -26,7 +25,6 @@ export fn laser_machine_pistol(options) {
     let flash = muzzle_flash({ name = label size = options.flash_size beats_per_second = beats_per_second })
     let single_sound = AudioClip.wav("assets/audio/tool/laser_machine_pistol_A.0.wav") { name = label + "_single_sound" AudioGain.new(SHOT_GAIN) }
     let sound = AudioClip.wav("assets/audio/tool/laser_machine_pistol_C.0.wav") { name = label + "_sound" AudioGain.new(SHOT_GAIN) }
-    let auto_sound = AudioClip.wav("assets/audio/tool/laser_machine_pistol_B.0.wav") { name = label + "_auto_sound" AudioGain.new(SHOT_GAIN) }
     let completion = T { name = label + "_completion" }
     let first_aim = T { name = label + "_first_aim" }
     let second_aim = T.rotation(0.009, 0.012, 0.0) { name = label + "_second_aim" }
@@ -44,7 +42,6 @@ export fn laser_machine_pistol(options) {
             if index == 0 {
                 if mode == 0.0 { single_sound.play() }
                 if mode == 1.0 { sound.play() }
-                if mode == 2.0 { auto_sound.play() }
             }
         }
         network = pistol_replication({ socket = options.socket name = options.weapon_id play = play_remote })
@@ -65,7 +62,6 @@ export fn laser_machine_pistol(options) {
             flash.play()
             let damage=3.0
             if device_state.burst_mode=="burst" {damage=2.0}
-            if device_state.burst_mode=="auto" {damage=1.5}
             let pose = aim.world_trs()
             projectile.launch({ pose = pose source_tool = device_state.tool source_user = device_state.user damage=damage on_hit = on_hit })
             if options["on_shot"] { options.on_shot(pose, device_state.burst_mode) }
@@ -92,15 +88,6 @@ export fn laser_machine_pistol(options) {
         Keyframe.at(2.0 * shot_interval * beats_per_second) { request_shot(third, third_aim, "FireThird") }
         Keyframe.at(burst_interval * beats_per_second) { emit_data(completion, "BurstComplete") }
     }
-    let automatic = Animation.paused().length(3.0 * auto_shot_interval * beats_per_second) {
-        name = label + "_auto"
-        // Sound is triggered by this visual event, so lookahead cannot queue an
-        // extra automatic recording after the user releases the trigger.
-        Keyframe.at(0.0) { emit_data(completion, "AutoCycle") }
-        Keyframe.at(0.0) { request_shot(first, first_aim, "FireFirst") }
-        Keyframe.at(auto_shot_interval * beats_per_second) { request_shot(second, second_aim, "FireSecond") }
-        Keyframe.at(2.0 * auto_shot_interval * beats_per_second) { request_shot(third, third_aim, "FireThird") }
-    }
     fn begin_fire() {
         if device_state.ammunition != null && device_state.ammunition <= 0 { return }
         if !can_fire(device_state.requested_user) { return }
@@ -108,12 +95,8 @@ export fn laser_machine_pistol(options) {
         device_state.firing = true
         device_state.cancelled = false
         device_state.burst_mode = device_state.mode
-        if device_state.mode == "auto" {
-            automatic.loop_anim()
-        } else {
-            device_state.bursts_fired = device_state.bursts_fired + 1
-            if device_state.mode == "burst" { burst.play() } else { semi.play() }
-        }
+        device_state.bursts_fired = device_state.bursts_fired + 1
+        if device_state.mode == "burst" { burst.play() } else { semi.play() }
     }
     on(completion, "DataEvent", fn(event) {
         if event == "FireFirst" { emit_shot(first,first_aim,0) }
@@ -121,23 +104,10 @@ export fn laser_machine_pistol(options) {
         if event == "FireThird" { emit_shot(third,third_aim,2) }
         if event == "BurstComplete" {
             device_state.firing = false
-            if device_state.trigger_held && device_state.mode == "auto" { begin_fire() }
-        }
-        if event == "AutoCycle" && device_state.firing && !device_state.cancelled && device_state.burst_mode == "auto" && (device_state.ammunition == null || device_state.ammunition > 0) {
-            if !can_fire(device_state.user) {
-                automatic.pause()
-                device_state.cancelled = true
-                device_state.firing = false
-                flash.stop()
-                return
-            }
-            auto_sound.play()
-            device_state.bursts_fired = device_state.bursts_fired + 1
         }
         if event == "ShotFired" {
             device_state.shots_fired = device_state.shots_fired + 1
             if device_state.ammunition != null && device_state.ammunition <= 0 {
-                automatic.pause()
                 device_state.cancelled = true
                 device_state.firing = false
             }
@@ -151,10 +121,9 @@ export fn laser_machine_pistol(options) {
         second_aim
         third_aim
         completion
-        AudioOutput { single_sound sound auto_sound }
+        AudioOutput { single_sound sound }
         semi
         burst
-        automatic
     }
     device_state.tool = root
     fn use_start(context) {
@@ -163,32 +132,31 @@ export fn laser_machine_pistol(options) {
         if device_state.trigger_held { return false }
         device_state.trigger_held = true
         device_state.requested_user = context.user
-        if device_state.firing { return false }
+        if device_state.firing || device_state.mode == "safe" { return false }
         begin_fire()
         return true
     }
     fn use_end() {
         device_state.cancelled = true
         device_state.trigger_held = false
-        if device_state.burst_mode == "auto" {
-            automatic.pause()
-            device_state.firing = false
-        }
         flash.stop()
     }
-    let semi_label = Text { name = label + "_mode_semi_label" "# Semi" }
+    let semi_label = Text { name = label + "_mode_semi_label" "# Semi-auto" }
     let burst_label = Text { name = label + "_mode_burst_label" "  Burst" }
-    let auto_label = Text { name = label + "_mode_auto_label" "  Auto" }
+    let safe_label = Text { name = label + "_mode_safe_label" "  Safe" }
     fn set_mode(mode) {
-        if mode != "semi" && mode != "burst" && mode != "auto" { return false }
-        if mode != device_state.mode && device_state.burst_mode == "auto" && device_state.firing { use_end() }
+        if mode != "semi" && mode != "burst" && mode != "safe" { return false }
+        if mode == "safe" && device_state.firing {
+            device_state.cancelled = true
+            flash.stop()
+        }
         device_state.mode = mode
-        semi_label.set_text("  Semi")
+        semi_label.set_text("  Semi-auto")
         burst_label.set_text("  Burst")
-        auto_label.set_text("  Auto")
-        if mode == "semi" { semi_label.set_text("# Semi") }
+        safe_label.set_text("  Safe")
+        if mode == "semi" { semi_label.set_text("# Semi-auto") }
         if mode == "burst" { burst_label.set_text("# Burst") }
-        if mode == "auto" { auto_label.set_text("# Auto") }
+        if mode == "safe" { safe_label.set_text("# Safe") }
         return true
     }
     fn mode_option(mode, text) {
@@ -219,11 +187,11 @@ export fn laser_machine_pistol(options) {
                 name = label + "_mode_options"
                 Selection.root("#" + label + "_mode_options").visual_feedback(false) { name = label + "_mode_selection" }
                 Style { display("flex") flex_direction("column") width(14.0) row_gap(0.5) }
+                mode_option("safe", safe_label)
                 mode_option("semi", semi_label)
                 mode_option("burst", burst_label)
-                mode_option("auto", auto_label)
             }
         }
     }
-    return { root = root completion = completion projectiles = [first.root, second.root, third.root] animation = burst semi_animation = semi auto_animation = automatic device_state = device_state use_start = use_start use_end = use_end flash = flash mode_selector = mode_selector set_mode = set_mode network = network }
+    return { root = root completion = completion projectiles = [first.root, second.root, third.root] animation = burst semi_animation = semi device_state = device_state use_start = use_start use_end = use_end flash = flash mode_selector = mode_selector set_mode = set_mode network = network }
 }

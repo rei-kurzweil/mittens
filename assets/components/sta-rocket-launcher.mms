@@ -16,6 +16,7 @@ export fn sta_rocket_launcher(options) {
     let on_explosion = options["on_explosion"]
     let on_ammo = options["on_ammo"]
     let can_reload = options["can_reload"]
+    let fast = options["fast_rocket"]
     // A socket-enabled caller connects network to its peer channel group.
     let network = null
     fn apply_impact(point, amount, rotation) {
@@ -31,7 +32,7 @@ export fn sta_rocket_launcher(options) {
         if network { network.hit(point, amount, rotation) }
         else { apply_impact(point, amount, rotation) }
     }
-    let initial_round = sta_rocket_body(label + "_initial_round")
+    let initial_round = sta_rocket_body(label + "_initial_round", fast)
     let state = { trigger_held = false pending = false user = null round = initial_round }
     let hinge = TOP.hinge([-1.0, 0.0, 0.0]).limits(0.0, 75.0 * Math.pi / 180.0) {
         name = label + "_hinge"
@@ -69,6 +70,7 @@ export fn sta_rocket_launcher(options) {
         if can_reload && !can_reload() { return }
         let round = claim_sta_rocket_ammo(event)
         if !round { return }
+        round.query("#sta_rocket_model").set_fast(fast)
         state.round = round
         chamber.attach(round)
         round.trs({ translation = [0, 0, 0] rotation_quat_xyzw = [0, 0, 0, 1] scale = [1, 1, 1] })
@@ -105,7 +107,8 @@ export fn sta_rocket_launcher(options) {
             let round = state.round
             state.round = null
             launch_sound.play()
-            launch_rocket(round, { pose = muzzle.world_trs() source_tool = root source_user = state.user impact = impact on_hit = on_hit })
+            launch_rocket(round, { pose = muzzle.world_trs() source_tool = root source_user = state.user
+                impact = impact on_hit = on_hit fast = fast linger_trail = true })
             if on_ammo { on_ammo(0) }
             if options["on_launch"] != null {
                 options.on_launch({ pose = muzzle.world_trs() source_tool = root source_user = state.user })
@@ -131,7 +134,7 @@ export fn sta_rocket_launcher(options) {
             hinge.set_angle(0.0)
         }
         if amount > 0 && !state.round {
-            let round = sta_rocket_body(label + "_initial_round")
+            let round = sta_rocket_body(label + "_initial_round", fast)
             chamber.attach(round)
             state.round = round
         }

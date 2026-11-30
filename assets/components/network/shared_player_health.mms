@@ -105,13 +105,13 @@ export fn shared_player_health(socket) {
         }
         record_hit(state.hit_zone, points)
     }
-    fn rocket_hit(hit) { record_hit(hit.other_zone, 5.0) }
+    fn rocket_hit(hit) { record_hit(hit.other_zone, 6.0) }
     fn within_blast(point, mount) {
         let center = mount.world_trs().translation
         let x = point[0] - center[0]
         let y = point[1] - center[1]
         let z = point[2] - center[2]
-        return x * x + y * y + z * z <= 1.5 * 1.5
+        return x * x + y * y + z * z <= 3.0 * 3.0
     }
     // Shared rocket impacts already replay once on each peer. Each peer
     // computes splash against its own player and updates the visible shields.
@@ -120,12 +120,12 @@ export fn shared_player_health(socket) {
         if state.points > 0.0 && within_blast(point, state.shields.local_mount) {
             let shield = state.shields.local_equipped()
             let shield_hit = shield && shield.integrity() > 0.0
-            if shield { shield.take_damage(50.0) }
-            set_points(Math.clamp(state.points - 5.0, 0.0, full))
+            if shield { shield.take_damage(60.0) }
+            set_points(Math.clamp(state.points - 6.0, 0.0, full))
             announce_damage(true, shield_hit)
         }
         let peer_shield = state.shields.remote_equipped()
-        if peer_shield && within_blast(point, state.shields.remote_mount) { peer_shield.take_damage(50.0) }
+        if peer_shield && within_blast(point, state.shields.remote_mount) { peer_shield.take_damage(60.0) }
     }
     // A hit on the local player decided on this machine, such as a local
     // NPC's shot: a charged worn shield takes it (10 per point), otherwise

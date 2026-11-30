@@ -1,9 +1,9 @@
 let BEATS_PER_SECOND = 2.0
-// The NPC alternates PHASE_SECONDS of semi-auto and of full auto. Each
+// The NPC alternates PHASE_SECONDS of semi-auto and of burst fire. Each
 // cycle it turns to the player (AIM_TURN_SECONDS), then pulls the trigger:
 //   semi: one shot every SEMI_PERIOD_SECONDS, SEMI_POINTS if it lands
-//   auto: AUTO_HOLD_SECONDS bursts AUTO_WAIT_SECONDS apart, AUTO_POINTS per
-//         landed shot at the pistol's auto cadence
+//   burst: BURST_HOLD_SECONDS bursts BURST_WAIT_SECONDS apart, BURST_POINTS per
+//         landed shot at the pistol's burst cadence
 // A shot lands if the player is still within SHOT_HALF_WIDTH of the aimed
 // line (the NPC does not track during a burst).
 let PHASE_SECONDS = 30.0
@@ -14,11 +14,11 @@ let SEMI_PERIOD_SECONDS = 5.0
 // Semi fires on a keyframe shortly after the press; release after this.
 let SEMI_HOLD_SECONDS = 0.3
 let SEMI_POINTS = 1.0
-let AUTO_HOLD_SECONDS = 1.5
-let AUTO_WAIT_SECONDS = 6.0
-let AUTO_POINTS = 0.5
-// laser_machine_pistol's auto cadence.
-let AUTO_SHOT_SECONDS = 1.0 / (8.0 * 1.15)
+let BURST_HOLD_SECONDS = 0.45 / 1.05
+let BURST_WAIT_SECONDS = 6.0
+let BURST_POINTS = 0.5
+// laser_machine_pistol's burst cadence.
+let BURST_SHOT_SECONDS = (2.5 / 75.0) / 1.05
 // mitten_antagonist's single shots: aim, fire, release, repeating every
 // SINGLE_PERIOD_SECONDS. SINGLE_RATE scales the whole cycle; at 3 a shot
 // leaves every ~0.42 s, above the pistol's semi interval (~0.19 s).
@@ -26,7 +26,7 @@ let SINGLE_RATE = 3.0
 let SINGLE_PERIOD_SECONDS = (2.0 / 1.6) / SINGLE_RATE
 let SINGLE_AIM_SECONDS = 0.4 / SINGLE_RATE
 let SINGLE_HOLD_SECONDS = SEMI_HOLD_SECONDS / SINGLE_RATE
-// Singles before switching to an auto burst; scaled so the semi stretch
+// Singles before switching to a burst; scaled so the semi stretch
 // lasts as long as before.
 let SINGLES_BEFORE_BURST = 5 * SINGLE_RATE
 
@@ -47,28 +47,28 @@ export fn practice_combat(options) {
     //   wait -> aim -> fire -> wait ...    (down while the NPC is dead)
     // Entering an activity performs its one action: aim turns to the player,
     // fire presses the trigger, leaving fire releases it. A looping 30 s
-    // phase animation flips semi/auto; the flip applies when a wait begins,
+    // phase animation flips semi/burst; the flip applies when a wait begins,
     // never mid-burst.
     let combat = { activity = "down" next = "wait" mode = "semi" flip = false }
     let events = T {}
     let timers = { wait = null aim = null fire = null }
     timers.wait = {
         semi = after_seconds(events, SEMI_PERIOD_SECONDS - AIM_SECONDS - SEMI_HOLD_SECONDS, "WaitDone")
-        auto = after_seconds(events, AUTO_WAIT_SECONDS, "WaitDone")
+        burst = after_seconds(events, BURST_WAIT_SECONDS, "WaitDone")
     }
     timers.aim = after_seconds(events, AIM_SECONDS, "AimDone")
     timers.fire = { semi = after_seconds(events, SEMI_HOLD_SECONDS, "FireDone") }
-    // An auto burst checks each shot at the pistol's cadence.
-    let burst_beats = AUTO_HOLD_SECONDS * BEATS_PER_SECOND
-    let shot_beats = AUTO_SHOT_SECONDS * BEATS_PER_SECOND
+    // A burst checks each shot at the pistol's cadence.
+    let burst_beats = BURST_HOLD_SECONDS * BEATS_PER_SECOND
+    let shot_beats = BURST_SHOT_SECONDS * BEATS_PER_SECOND
     let burst = Animation.paused().length(burst_beats) {
         Keyframe.at(0.0) {}
-        for shot in range(Math.floor(AUTO_HOLD_SECONDS / AUTO_SHOT_SECONDS)) {
+        for shot in range(2) {
             Keyframe.at((shot + 1) * shot_beats) { emit_data(events, "Shot") }
         }
         Keyframe.at(burst_beats) { emit_data(events, "FireDone") }
     }
-    timers.fire.auto = burst
+    timers.fire.burst = burst
     let phase = Animation.looping().length(PHASE_SECONDS * BEATS_PER_SECOND) {
         Keyframe.at(0.0) {}
         // Just inside the loop: a keyframe on a looping clip's very end may
@@ -77,20 +77,20 @@ export fn practice_combat(options) {
     }
     let timer_root = T {
         name = options.name + "_combat_timers"
-        events timers.wait.semi timers.wait.auto timers.aim timers.fire.semi burst phase
+        events timers.wait.semi timers.wait.burst timers.aim timers.fire.semi burst phase
     }
     fn check_shot() {
         if options["can_attack"] && !options.can_attack() { return }
         let points = SEMI_POINTS
-        if combat.mode == "auto" { points = AUTO_POINTS }
+        if combat.mode == "burst" { points = BURST_POINTS }
         if options.shot_lands(null) && options["on_player_hit"] { options.on_player_hit(points) }
     }
     fn stop_timers() {
         timers.wait.semi.pause()
-        timers.wait.auto.pause()
+        timers.wait.burst.pause()
         timers.aim.pause()
         timers.fire.semi.pause()
-        timers.fire.auto.pause()
+        timers.fire.burst.pause()
     }
     fn enter(activity) {
         if combat.activity == "fire" { gun.fire_end() }
@@ -98,7 +98,7 @@ export fn practice_combat(options) {
         if activity == "wait" {
             if combat.flip {
                 combat.flip = false
-                if combat.mode == "semi" { combat.mode = "auto" } else { combat.mode = "semi" }
+                if combat.mode == "semi" { combat.mode = "burst" } else { combat.mode = "semi" }
                 gun.set_mode(combat.mode)
             }
             combat.next = "aim"
@@ -112,7 +112,7 @@ export fn practice_combat(options) {
         if activity == "fire" {
             gun.fire_start()
             combat.next = "wait"
-            // The first shot leaves with the press; auto keyframes check the rest.
+            // The first shot leaves with the press; burst keyframes check the rest.
             check_shot()
             timers.fire[combat.mode].play()
         }
@@ -131,7 +131,7 @@ export fn practice_combat(options) {
 }
 
 // Keyframes own the cadence. Frame updates are only needed to track the
-// target during the wind-up before a single shot and during automatic fire.
+// target during the wind-up before a single shot and during burst fire.
 export fn mitten_antagonist(options) {
     let gun = options.gun
     let state = { phase = "down" aiming = false holding = false singles = 0 last_hit = null }
@@ -142,7 +142,7 @@ export fn mitten_antagonist(options) {
         Keyframe.at(SINGLE_AIM_SECONDS * BEATS_PER_SECOND) { emit_data(events, "SingleFire") }
         Keyframe.at((SINGLE_AIM_SECONDS + SINGLE_HOLD_SECONDS) * BEATS_PER_SECOND) { emit_data(events, "SingleDone") }
     }
-    let burst = after_seconds(events, 3.0, "BurstDone")
+    let burst = after_seconds(events, BURST_HOLD_SECONDS, "BurstDone")
     let cooldown = after_seconds(events, 5.0, "BurstReady")
     let retry = after_seconds(events, 0.25, "BurstReady")
     let reaction = after_seconds(events, 0.6, "ReactionReady")
@@ -214,7 +214,7 @@ export fn mitten_antagonist(options) {
             release()
             if state.singles >= SINGLES_BEFORE_BURST {
                 singles.pause()
-                gun.set_mode("auto")
+                gun.set_mode("burst")
                 begin_burst()
             }
         } else if event == "BurstDone" && state.phase == "burst" {
@@ -251,7 +251,7 @@ export fn mitten_antagonist(options) {
         if !state.last_hit || !options["on_player_hit"] { return }
         if options["player_alive"] && !options.player_alive() { return }
         let points = SEMI_POINTS
-        if mode == "auto" { points = AUTO_POINTS }
+        if mode == "burst" { points = BURST_POINTS }
         options.on_player_hit(points)
     }
     fn attacked() {

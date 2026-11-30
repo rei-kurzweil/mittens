@@ -17,7 +17,8 @@ let DISC_RADIUS = 0.022
 // options (optional): { worn = true } for a shield worn from the start (an
 // NPC's), which skips building the loose pickup only to remove it.
 export fn energy_shield(name, beats_per_second, options) {
-    let state = { integrity = 100.0 worn = false opponent = false visual = null proxy = null pickup = null grab = null }
+    let state = { integrity = 100.0 worn = false opponent = false visual = null proxy = null pickup = null grab = null
+        on_integrity = null }
     let material = ui_unlit_material()
     // The wearer mount is the transform above the item. Keep both the flash
     // and the hit proxy on that pose even if the item's own grip pose is stale.
@@ -58,6 +59,7 @@ export fn energy_shield(name, beats_per_second, options) {
     fn recharge() {
         state.integrity = Math.clamp(state.integrity + 20.0, 0.0, 100.0)
         sync_collision()
+        if state.on_integrity { state.on_integrity(state.integrity, false) }
     }
     let recovery = Animation.paused().length(8.0 * beats_per_second) {
         Keyframe.at(0.0) {}
@@ -74,7 +76,9 @@ export fn energy_shield(name, beats_per_second, options) {
     root.attach(recovery)
     root.take_damage = fn(amount) {
         if !state.worn || amount <= 0.0 { return false }
-        state.integrity = Math.clamp(state.integrity - amount, 0.0, 100.0)
+        let previous = state.integrity
+        state.integrity = Math.clamp(previous - amount, 0.0, 100.0)
+        if state.on_integrity && state.integrity < previous { state.on_integrity(state.integrity, true) }
         sync_collision()
         recovery.play()
         // A broken shield shows no shell, even mid-flash.
@@ -148,7 +152,8 @@ export fn energy_shield(name, beats_per_second, options) {
         state.pickup = pickup
     }
     if options && options["worn"] == true { state.worn = true } else { loose_pickup() }
-    root.set_worn = fn(worn, opponent) {
+    root.set_worn = fn(worn, opponent, integrity_listener) {
+        state.on_integrity = integrity_listener
         if worn != state.worn {
             if worn {
                 if state.grab { state.grab.remove_subtree() }

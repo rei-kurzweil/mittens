@@ -32,6 +32,12 @@ use std::sync::{
 };
 #[derive(Default)]
 pub(super) struct TestClock(AtomicU64);
+impl TestClock {
+    pub(super) fn advance_frames(&self, frames: u64) {
+        self.0.fetch_add(frames, Ordering::Relaxed);
+    }
+}
+
 impl crate::engine::ecs::system::ClockDriver for TestClock {
     fn name(&self) -> &'static str {
         "rocket-test"
@@ -41,7 +47,7 @@ impl crate::engine::ecs::system::ClockDriver for TestClock {
     }
 }
 pub(super) fn advance(scene: &mut crate::engine::Universe, clock: &TestClock) {
-    clock.0.fetch_add(1, Ordering::Relaxed);
+    clock.advance_frames(1);
     scene.update(1.0 / 120.0, &Default::default());
 }
 use crate::engine::ecs::World;
@@ -349,13 +355,18 @@ fn rocket_native_acceleration_caps_speed_and_expires_in_empty_space() {
 
 #[test]
 fn rocket_device_delayed_launch_runs_through_live_callback() {
+    use crate::engine::ecs::component::AccelerationComponent;
     let mut scene = crate::engine::Universe::new(World::default());
     scene
         .load_mms_source_at_path(
             r#"
         import { sta_rocket_launcher } from "../assets/components/sta-rocket-launcher.mms"
-        let device = sta_rocket_launcher({name="test_launcher"})
+        let device = sta_rocket_launcher({name="test_launcher" fast_rocket=true})
         device.root
+        T.position(0,0,-2).scale(4,4,0.02) {
+            R.cube()
+            Zone.cube([0.5,0.5,0.5]) { Collidable.static() {} }
+        }
         on_global("DataEvent", fn(event) {
             if event == "FireTest" { device.use_start({user=null}) }
         })
@@ -377,6 +388,34 @@ fn rocket_device_delayed_launch_runs_through_live_callback() {
         advance(&mut scene, &clock);
     }
     assert!(has(&scene.world, "sta_rocket_flight"));
+    let flight = scene
+        .world
+        .all_components()
+        .find(|&id| scene.world.component_label(id) == Some("sta_rocket_flight"))
+        .unwrap();
+    let acceleration = scene.world.find_component(flight, "acceleration").unwrap();
+    let acceleration = scene
+        .world
+        .get_component_by_id_as::<AccelerationComponent>(acceleration)
+        .unwrap();
+    assert_eq!(acceleration.local, [0.0, 0.0, -18.0]);
+    assert_eq!(acceleration.max_speed, 18.0);
+
+    for _ in 0..120 {
+        advance(&mut scene, &clock);
+        if !has(&scene.world, "sta_rocket_nozzle") {
+            break;
+        }
+    }
+    assert!(!has(&scene.world, "sta_rocket_nozzle"));
+    for _ in 0..90 {
+        advance(&mut scene, &clock);
+    }
+    assert!(has(&scene.world, "sta_rocket_trail"));
+    for _ in 0..40 {
+        advance(&mut scene, &clock);
+    }
+    assert!(!has(&scene.world, "sta_rocket_trail"));
 }
 
 #[test]

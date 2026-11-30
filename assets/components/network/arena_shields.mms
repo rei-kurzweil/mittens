@@ -20,7 +20,13 @@ export fn arena_shields(socket, rank, mounts, local, remote, positions, can_equi
         shield.update_transform(position)
         let grab = shared_grabbable({
             socket = socket rank = rank name = "arena.shield." + id target = shield mounts = mounts
-            on_mount = fn(slot) { shield.set_worn(slot == local_slot || slot == remote_slot, slot == remote_slot) }
+            on_mount = fn(slot) {
+                let listener = null
+                if slot == local_slot && local["shield_meter"] {
+                    listener = fn(value, damaged) { local.shield_meter.set_integrity(value, damaged) }
+                }
+                shield.set_worn(slot == local_slot || slot == remote_slot, slot == remote_slot, listener)
+            }
         })
         shield.wear_key = fn() { return id + state.count * grab.state.revision }
         return grab

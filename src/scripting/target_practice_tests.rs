@@ -103,14 +103,17 @@ fn practice_target_shield_takes_pistol_hits_and_splash_takes_health() {
                     target.pistol_hit(hit)
                 } })
             }
-            if event == "Splash" { target.rocket_splash(target.center()) }
+            if event == "Splash" {
+                let c = target.center()
+                target.rocket_splash([c[0] + 3.5, c[1], c[2]])
+            }
             if event == "OuterSplash" {
                 let c = target.center()
-                target.rocket_splash([c[0] + 4.0, c[1], c[2]])
+                target.rocket_splash([c[0] + 11.5, c[1], c[2]])
             }
             if event == "FarSplash" {
                 let c = target.center()
-                target.rocket_splash([c[0] + 6.5, c[1], c[2]])
+                target.rocket_splash([c[0] + 12.5, c[1], c[2]])
             }
             if event == "Report" { report.set_text("" + target.shield_integrity()) }
         })
@@ -129,31 +132,23 @@ fn practice_target_shield_takes_pistol_hits_and_splash_takes_health() {
     assert_eq!(report(&scene), "90");
     assert!((fill(&scene, "npc_health_overhead") - 1.0).abs() < 1e-5);
 
-    // Beyond 6 m nothing happens; the outer ring takes 25 shield only.
+    // Beyond 12 m nothing happens. The outer ring takes 30 shield only.
     event(&mut scene, "FarSplash");
     event(&mut scene, "OuterSplash");
     event(&mut scene, "Report");
     step(&mut scene, &clock, 2);
     assert!((fill(&scene, "npc_health_overhead") - 1.0).abs() < 1e-5);
-    assert_eq!(report(&scene), "65");
+    assert_eq!(report(&scene), "60");
 
-    // Within 2 m, splash takes 49% health and 50 shield.
+    // The inner ring takes 58.8% health and breaks the remaining 60 shield.
     event(&mut scene, "Splash");
     event(&mut scene, "Report");
     step(&mut scene, &clock, 2);
-    assert!((fill(&scene, "npc_health_overhead") - 0.51).abs() < 1e-4);
-    assert_eq!(report(&scene), "15");
-
-    // Two close hits leave a sliver; the shield is broken but still worn.
-    event(&mut scene, "Splash");
-    event(&mut scene, "Report");
-    step(&mut scene, &clock, 2);
-    assert!((fill(&scene, "npc_health_overhead") - 0.02).abs() < 1e-4);
+    assert!((fill(&scene, "npc_health_overhead") - 0.412).abs() < 1e-4);
     assert_eq!(report(&scene), "0");
     assert!(has_label(&scene, "npc_shield"));
 
-    // With the shield broken, a pistol shot reaches the tagged body and
-    // takes the rest; the NPC drops its shield.
+    // With the shield broken, the pistol can damage the body.
     assert!(
         scene
             .world
@@ -164,12 +159,15 @@ fn practice_target_shield_takes_pistol_hits_and_splash_takes_health() {
     );
     event(&mut scene, "Pistol");
     step(&mut scene, &clock, 12);
+    assert!((fill(&scene, "npc_health_overhead") - 0.312).abs() < 1e-4);
+    event(&mut scene, "Splash");
     step(&mut scene, &clock, 2);
     assert!(fill(&scene, "npc_health_overhead").abs() < 1e-5);
     assert!(!has_label(&scene, "npc_shield"));
 
-    // Six seconds later it is back, full, with a fresh shield.
-    step(&mut scene, &clock, 6 * 120 + 10);
+    // After the one-minute NPC respawn timer it returns with a fresh shield.
+    clock.advance_frames(60 * 120);
+    step(&mut scene, &clock, 10);
     assert!((fill(&scene, "npc_health_overhead") - 1.0).abs() < 1e-5);
     assert!(has_label(&scene, "npc_shield"));
 }
