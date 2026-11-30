@@ -89,9 +89,14 @@ Scene benchmark, idle (600 frames after 120 warm-up frames):
 |---|---|---|---|---|
 | `examples/truck-bed-demo.mms` | 147.9 | 1.973 | 0.048 | 1.0 |
 | `examples/interceptor.mms` | 282.1 | 1.352 | 0.049 | 2.0 |
+| `examples/sakura-twilight-simpler.mms` | 324.0 | 2.015 | 0.184 | 2.0 |
 
 Idle scenes run little script; the NPC workload is the comparison that
 matters. Interceptor CPU profile with 2 NPCs and a loopback peer
 (`CONNECT=1`, `tests/compare-interceptor-pumps.sh`, after the shared link
 FrameTick): `callback_invoke` 3.02 ms per frame (interpreter 2.88 ms),
-10.8 callbacks per frame. Sakura and the 2-NPC scene benchmark: pending.
+10.8 callbacks per frame. The 2-NPC scene benchmark: pending.
+
+Seen while running it (not a benchmark issue): Sakura's secondary motion
+chains for `shared_gohei_joint_1` and `shared_gohei_second_shide_joint_1`
+match no transforms in the armature, so those chains don't run.
