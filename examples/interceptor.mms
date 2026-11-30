@@ -408,6 +408,23 @@ on_global("DataEvent", fn(event) {
     if event == "AvatarSettingsChanged" { apply_avatar_height() }
 })
 
+// SDF text comparison: the same label with SDF text on (top) and off.
+T.position(spawn_x - 1.9, roof_y + 1.35, spawn_z - 2.4).scale(0.08, 0.08, 0.08) {
+    name = "interceptor_sdf_compare"
+    Raycastable.disabled()
+    Selectable.off()
+    Unlit {}
+    LayoutRoot {
+        available_width(14.0)
+        unit_scale(1.0)
+        T {
+            Style { display("flex") flex_direction("column") row_gap(0.4) }
+            T { Text.sdf(true) { "foo bar (sdf on)" font_size(1.0) C.rgba(1.0, 1.0, 1.0, 1.0) } }
+            T { Text.sdf(false) { "foo bar again (sdf off)" font_size(1.0) C.rgba(1.0, 1.0, 1.0, 1.0) } }
+        }
+    }
+}
+
 let panels = T { name = "interceptor_panels" }
 panels
 // Match the dock's offset from the player in Sakura Twilight Simpler.
