@@ -155,3 +155,18 @@ replace rebuilds if they show up in profiles.
     callbacks are 2.1 ms per frame with 2 NPCs (0.09 with none, ~300 µs per
     call), then render record/submit at +1.0 ms. Lights and skinning
     (part 3b) and dirty marking (part 2) remain, each under the script cost.
+- Side fixes found by the update profile (same interceptor run, means):
+  - World selector queries are now listed by call site in `cpu.md`
+    (`654f3a49`). Nearly all of them were SecondaryMotion rebuilding its
+    SpringBone collider pool every frame: blink and mouth wrote morph
+    weights through `get_component_by_id_as_mut::<GLTFComponent>`, which
+    advances the spring collision revision. `World::gltf_morph_factors_mut`
+    now writes morph weights without it (`2d87367e`).
+  - World queries per frame 1,926 → 75 (0 NPCs) and 5,806 → 894 (2 NPCs).
+    `secondary_motion` 0.34 → 0.09 ms and 1.05 → 0.39 ms; CPU work
+    7.70 → 7.64 and 14.52 → 14.06 ms; update 7.84 → 7.23 ms with NPCs.
+  - The remaining ~860 queries come from the frames that do change
+    `query_revision` (12% of frames with NPCs): each one still rebuilds the
+    whole pool, so `secondary_motion` p95 is 1.1 ms.
+  - Bone uploads use one staging buffer and one copy per frame
+    (`0d68d0dd`); `deformation_record` did not move measurably.
