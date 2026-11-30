@@ -83,3 +83,22 @@ with `CAT_PROFILE_SPATIAL` before and after.
   pistol hits, shield blocks and weapon grabs still work in play.
 - Interceptor profile: `command_reuse_blocked_sorted_transparency` 0, fewer
   draws and visual instances.
+
+## Measured (interceptor CPU profile, GTX 1080, MSAA 4x, 4,500 frames)
+
+After `2a3fa5fa` (draw-cache skip), `89a893af` and `0abd3687` (zones as BVH
+entries). Library tests: same 111 failures, 2 new tests pass.
+
+| Mean per frame | 0 NPCs before | 0 NPCs after | 2 NPCs before | 2 NPCs after |
+|---|---|---|---|---|
+| CPU work | 7.59 ms | **3.17 ms** | 14.18 ms | **10.10 ms** |
+| record/submit | 5.07 ms | **0.85 ms** | 6.42 ms | **2.25 ms** |
+| `command_buffer_build` | 2.57 ms | 0.09 ms | 3.13 ms | 0.61 ms |
+| GPU graphics | 3.87 ms | 3.01 ms | 4.79 ms | 4.61 ms |
+
+- Scene reuse: `blocked_sorted_transparency` 2 → 0 per frame; hits 1.65,
+  rebuilds 0.16 per frame (of 2 views). With NPCs, record/submit p95 is still
+  7.5 ms: the frames that rebuild (structural draw-cache changes such as
+  attaching weapons or lasers) record both eyes fresh.
+- The NPC run had 14.5k world components against 12.6k before; the
+  0-NPC run is unchanged. Not explained yet (more spawned effects?).
