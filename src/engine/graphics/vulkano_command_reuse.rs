@@ -45,6 +45,15 @@ struct CommandReuseStats {
     hits: u64,
     rebuilds: u64,
     invalidations: u64,
+    /// Views recorded fresh because scene reuse was ineligible, by the first
+    /// condition that ruled it out.
+    blocked_disabled: u64,
+    blocked_mirror: u64,
+    blocked_scene_color: u64,
+    blocked_runtime_texture: u64,
+    blocked_stencil_debug: u64,
+    blocked_sorted_transparency: u64,
+    blocked_post_output: u64,
 }
 impl CommandReuseStats {
     fn delta(self, old: Self) -> Self {
@@ -52,6 +61,14 @@ impl CommandReuseStats {
             hits: self.hits - old.hits,
             rebuilds: self.rebuilds - old.rebuilds,
             invalidations: self.invalidations - old.invalidations,
+            blocked_disabled: self.blocked_disabled - old.blocked_disabled,
+            blocked_mirror: self.blocked_mirror - old.blocked_mirror,
+            blocked_scene_color: self.blocked_scene_color - old.blocked_scene_color,
+            blocked_runtime_texture: self.blocked_runtime_texture - old.blocked_runtime_texture,
+            blocked_stencil_debug: self.blocked_stencil_debug - old.blocked_stencil_debug,
+            blocked_sorted_transparency: self.blocked_sorted_transparency
+                - old.blocked_sorted_transparency,
+            blocked_post_output: self.blocked_post_output - old.blocked_post_output,
         }
     }
 }

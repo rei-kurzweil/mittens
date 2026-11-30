@@ -406,25 +406,42 @@ impl VulkanoState {
             && post_process
                 .as_ref()
                 .is_some_and(|post| self.bloom_can_split(post));
-        let scene_candidate = self.command_reuse.enabled
-            && self.command_reuse.scene_enabled
-            && !matches!(render_view.kind, RenderViewKind::Mirror { .. })
-            && excluded_instance.is_none()
-            && !sample_scene_color
-            && runtime_texture_publication.is_none()
-            && !stencil_clip_debug_requested
-            && visual_world.transparent_multi_draw_order().is_empty()
-            && post_process.as_ref().is_none_or(|post| {
-                post.config
-                    .emissive_pass
+        let post_output = post_process.as_ref().is_some_and(|post| {
+            post.config
+                .emissive_pass
+                .as_ref()
+                .is_some_and(|cfg| cfg.output_texture.is_some())
+                || post
+                    .config
+                    .bloom
                     .as_ref()
-                    .is_none_or(|cfg| cfg.output_texture.is_none())
-                    && post
-                        .config
-                        .bloom
-                        .as_ref()
-                        .is_none_or(|cfg| cfg.output_texture.is_none())
-            });
+                    .is_some_and(|cfg| cfg.output_texture.is_some())
+        });
+        // The first condition that rules out scene reuse, counted per view.
+        let stats = &mut self.command_reuse.stats;
+        let blocked = if !(self.command_reuse.enabled && self.command_reuse.scene_enabled) {
+            Some(&mut stats.blocked_disabled)
+        } else if matches!(render_view.kind, RenderViewKind::Mirror { .. })
+            || excluded_instance.is_some()
+        {
+            Some(&mut stats.blocked_mirror)
+        } else if sample_scene_color {
+            Some(&mut stats.blocked_scene_color)
+        } else if runtime_texture_publication.is_some() {
+            Some(&mut stats.blocked_runtime_texture)
+        } else if stencil_clip_debug_requested {
+            Some(&mut stats.blocked_stencil_debug)
+        } else if !visual_world.transparent_multi_draw_order().is_empty() {
+            Some(&mut stats.blocked_sorted_transparency)
+        } else if post_output {
+            Some(&mut stats.blocked_post_output)
+        } else {
+            None
+        };
+        let scene_candidate = blocked.is_none();
+        if let Some(count) = blocked {
+            *count += 1;
+        }
         let scene_attachments = Self::scene_attachments(
             &color_attachment_view,
             color_resolve_view.as_ref(),

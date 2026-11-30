@@ -618,7 +618,18 @@ fn profile_ship_stereo() -> Result<(), Box<dyn Error>> {
             summarize_counts(&values),
         );
     }
-    for field in ["hits", "rebuilds", "invalidations"] {
+    for field in [
+        "hits",
+        "rebuilds",
+        "invalidations",
+        "blocked_disabled",
+        "blocked_mirror",
+        "blocked_scene_color",
+        "blocked_runtime_texture",
+        "blocked_stencil_debug",
+        "blocked_sorted_transparency",
+        "blocked_post_output",
+    ] {
         let values: Vec<_> = rows
             .iter()
             .map(|r| r["command_reuse"][field].as_f64().unwrap())
