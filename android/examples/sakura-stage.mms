@@ -87,13 +87,15 @@ T.position(18.0, -roof_height, -3.0) {
         EditorUI { panels([{ panel = "settings" }]) ui_material Opacity.opacity(0.998) }
     }
     editor_ui_anchor
-    let editor_icons_ready = false
+    // A table field: a handler's write to a captured plain variable is lost
+    // after each call (docs/task/meowbyte.md).
+    let editor_icons = { ready = false }
     on_global("FrameTick", fn(event) {
-        if !editor_icons_ready && editor_ui_anchor.query("#editor_settings_panel_root") != null {
+        if !editor_icons.ready && editor_ui_anchor.query("#editor_settings_panel_root") != null {
             // The shared accordion icon is authored as emissive. This app's
             // unlit UI shader already displays it without a bloom pass.
             for emission in editor_ui_anchor.query_all("emissive") { emission.off() }
-            editor_icons_ready = true
+            editor_icons.ready = true
         }
     })
     // Keep exactly one cube per surrounding building in this first mobile scene.

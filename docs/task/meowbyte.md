@@ -55,6 +55,14 @@ The VM implements these; the tree walker changes to them first so both agree.
 Each listed site is fixed in the script or confirmed harmless before the
 semantics change.
 
+First run (2026-11-30, 413 scripts): one real lost write,
+`android/examples/sakura-stage.mms` (`editor_icons_ready`: the handler
+re-ran its query and emissive switch every frame), now a table field. No
+stale reads and no dynamic lookups once declarations are hoisted (forward
+helper calls such as `spawn_one` → `add_actor` resolve lexically). Two
+examples don't parse, unrelated to this change: `examples/html-layout.mms`
+(`HtmlElement.body {`) and `examples/ik-rest-pose-vr.mms`.
+
 ## Steps
 
 0. **Baselines**: `closure_call_bench` and `mms_scene_bench` results recorded

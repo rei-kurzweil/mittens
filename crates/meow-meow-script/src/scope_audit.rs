@@ -16,8 +16,10 @@
 //!
 //! Declarations count for their whole function (hoisted, function-wide), so
 //! the audit errs toward fewer dynamic lookups and more stale reads. Inside a
-//! component body, unresolved calls are builder calls and unresolved
-//! assignments are field assignments, as the evaluator treats them.
+//! component body, unresolved calls are builder calls, and `name`, `id`,
+//! `guid`, `class` and unresolved names are property assignments, as the
+//! evaluator treats them. The call on the right of `->` is a method of the
+//! query result, like the right of `.`.
 use crate::ast::{BinOpKind, BlockStatement, ElseBranch, Expression, IfStatement, ImportItem, Statement};
 use std::collections::HashSet;
 
@@ -116,6 +118,9 @@ impl Walker {
             Statement::Reassign { target, value } => {
                 self.expression(value, context);
                 match target {
+                    // Always a component property inside a component body.
+                    Expression::Identifier(name)
+                        if context.in_body && matches!(name.0.as_str(), "name" | "id" | "guid" | "class") => {}
                     Expression::Identifier(name) => {
                         let seq = self.tick();
                         self.events.push(Event::Write {
@@ -250,7 +255,7 @@ impl Walker {
                 self.block(&component.body, context);
                 context.in_body = outer;
             }
-            Expression::BinaryOp { op: BinOpKind::Dot, lhs, rhs } => {
+            Expression::BinaryOp { op: BinOpKind::Dot | BinOpKind::Query, lhs, rhs } => {
                 self.expression(lhs, context);
                 // The right side names a field or method, not a variable.
                 match rhs.as_ref() {
@@ -439,6 +444,10 @@ mod tests {
             fn first() { second() caller_only() }
             fn second() { print("ok") }
             T { label("builder") name = "field" }
+            fn shield(name) {
+                T { name = name + "_shell" }
+                "#target" -> set_text("query method")
+            }
             "#,
         );
         assert_eq!(found, [(FindingKind::DynamicLookup, "caller_only".into(), "<module> > first".into())]);
