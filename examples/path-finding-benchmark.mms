@@ -29,6 +29,7 @@ RenderGraph {
     EmissivePass {}
     Bloom { intensity(0.53) radius_ndc(0.023) emissive_scale(1.0) half_res(true) }
 }
+GraphicsSettings.bloom.toggle(false)
 
 let glow = emissive_surface()
 let sky = Material(MaterialDefinition(MaterialBase())

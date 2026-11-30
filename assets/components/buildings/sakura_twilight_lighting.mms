@@ -4,6 +4,17 @@ import { kawaii_twilight_sky_material } from "../materials/kawaii-twilight-sky.m
 import { sky_cloud_banks } from "../backgrounds/clouds.mms"
 import { settings_slider, settings_slider_row } from "../panels/xr_settings_panel.mms"
 
+let NIGHT_SKY = {
+    low_color = [0.035, 0.043, 0.085],
+    middle_color = [0.015, 0.023, 0.059],
+    high_color = [0.006, 0.010, 0.032],
+    cloud_color = [0.037, 0.045, 0.085], cloud_strength = 0.40,
+    moon_strength = 1.4, glow_strength = 0.95,
+    bank_tint = [0.049, 0.062, 0.11],
+    ambient = [0.055, 0.065, 0.12],
+    key_color = [0.67, 0.77, 1.0], key_intensity = 0.28,
+    fill_color = [0.49, 0.52, 0.85], fill_intensity = 0.10
+}
 let EVENING_SKY = {
     low_color = [0.93, 0.80, 0.66], low_point = 0.0,
     middle_color = [0.68, 0.56, 0.84], middle_point = 0.24,
@@ -18,7 +29,11 @@ let MORNING_SKY = {
     middle_color = [0.55, 0.76, 0.92],
     high_color = [0.19, 0.43, 0.78],
     cloud_color = [1.0, 0.96, 0.88], cloud_strength = 0.53,
-    moon_strength = 0.0, glow_strength = 0.0
+    moon_strength = 0.0, glow_strength = 0.0,
+    bank_tint = [0.85, 0.87, 0.95],
+    ambient = [0.54, 0.58, 0.66],
+    key_color = [1.0, 0.93, 0.78], key_intensity = 1.8,
+    fill_color = [0.77, 0.86, 1.0], fill_intensity = 0.56
 }
 let SAMPLE_TYPE = { revision: f32, owner: f32, value: f32 }
 let CHANNEL_NAME = "arena.sky.time"
@@ -27,14 +42,15 @@ fn blend(a, b, t) { return a + (b - a) * t }
 fn blend_rgb(a, b, t) {
     return [blend(a[0], b[0], t), blend(a[1], b[1], t), blend(a[2], b[2], t)]
 }
-fn light_color(light, evening, morning, t) {
-    let rgb = blend_rgb(evening, morning, t)
+fn light_color(light, from_color, to_color, t) {
+    let rgb = blend_rgb(from_color, to_color, t)
     light.set_rgb(rgb[0], rgb[1], rgb[2])
 }
 fn time_text(value) {
-    if value < 0.005 { return "Evening" }
+    if value < -0.995 { return "Night" }
+    if value == 0.0 { return "Evening" }
     if value > 0.995 { return "Morning" }
-    return "" + Math.round(value * 100.0) + "%"
+    return "" + Math.round((value + 1.0) * 50.0) + "%"
 }
 
 export fn sakura_twilight_lighting(rank, pedestal_material, implicit_clouds) {
@@ -68,29 +84,37 @@ export fn sakura_twilight_lighting(rank, pedestal_material, implicit_clouds) {
     }
 
     let track_width_gu = 10.5
-    let slider = settings_slider("sakura_twilight_time_slider", 0.0, 1.0, 0.01, 0.0, track_width_gu)
+    let slider = settings_slider("sakura_twilight_time_slider", -1.0, 1.0, 0.01, 0.0, track_width_gu)
     let readout = Text { name = "sakura_twilight_time_readout" "Evening" }
     let state = { value = 0.0 revision = 0 owner = 0 outgoing = null incoming = null repeats = 0 }
     fn apply(value) {
         if state.value == value { return }
         state.value = value
+        let t = value
+        let other_sky = MORNING_SKY
+        let key_position = [0.78, 0.50, -0.32]
+        if t < 0.0 {
+            t = -t
+            other_sky = NIGHT_SKY
+            key_position = EVENING_SKY.moon_direction
+        }
         for field in ["low_color", "middle_color", "high_color", "cloud_color"] {
-            sky_material.set_input(field, blend_rgb(EVENING_SKY[field], MORNING_SKY[field], value))
+            sky_material.set_input(field, blend_rgb(EVENING_SKY[field], other_sky[field], t))
         }
         for field in ["moon_strength", "glow_strength"] {
-            sky_material.set_input(field, blend(EVENING_SKY[field], MORNING_SKY[field], value))
+            sky_material.set_input(field, blend(EVENING_SKY[field], other_sky[field], t))
         }
         if implicit_clouds {
-            cloud_banks.set_tint(blend_rgb(evening_cloud, [0.85, 0.87, 0.95], value))
+            cloud_banks.set_tint(blend_rgb(evening_cloud, other_sky.bank_tint, t))
         } else {
-            sky_material.set_input("cloud_strength", blend(EVENING_SKY.cloud_strength, MORNING_SKY.cloud_strength, value))
+            sky_material.set_input("cloud_strength", blend(EVENING_SKY.cloud_strength, other_sky.cloud_strength, t))
         }
-        light_color(ambient, [0.26, 0.24, 0.32], [0.54, 0.58, 0.66], value)
-        light_color(key, [1.0, 0.86, 0.70], [1.0, 0.93, 0.78], value)
-        light_color(fill, [0.70, 0.66, 1.0], [0.77, 0.86, 1.0], value)
-        key.set_intensity(blend(1.3, 1.8, value))
-        fill.set_intensity(blend(0.4, 0.56, value))
-        key_direction.update_transform(blend_rgb([-0.70, 0.35, -0.60], [0.78, 0.50, -0.32], value))
+        light_color(ambient, [0.26, 0.24, 0.32], other_sky.ambient, t)
+        light_color(key, [1.0, 0.86, 0.70], other_sky.key_color, t)
+        light_color(fill, [0.70, 0.66, 1.0], other_sky.fill_color, t)
+        key.set_intensity(blend(1.3, other_sky.key_intensity, t))
+        fill.set_intensity(blend(0.4, other_sky.fill_intensity, t))
+        key_direction.update_transform(blend_rgb([-0.70, 0.35, -0.60], key_position, t))
         readout.set_text(time_text(value))
     }
     on(slider, "SliderChanged", fn(event) {
@@ -138,7 +162,7 @@ export fn sakura_twilight_lighting(rank, pedestal_material, implicit_clouds) {
         on(incoming, "UdpSample", fn(event) {
             if state.incoming != incoming { return }
             let sample = event.value
-            if !(sample.value >= 0.0 && sample.value <= 1.0) { return }
+            if !(sample.value >= -1.0 && sample.value <= 1.0) { return }
             if sample.owner != 1 && sample.owner != 2 { return }
             if sample.revision < 1 || sample.revision != Math.floor(sample.revision) { return }
             // Higher revision wins. For simultaneous edits the host wins the tie.

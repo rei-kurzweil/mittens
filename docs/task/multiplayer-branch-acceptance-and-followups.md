@@ -39,6 +39,14 @@ not silently supplied by the existing scene.
 
 ## Follow-ups after basic acceptance
 
+**Scene responsibilities.** Extract reusable environment setup, local player
+setup, and peer lifecycle code from the large multiplayer examples. Keep
+benchmark workloads in their scene and keep render-graph defaults separate
+from connection handling. Preserve mesh batching, existing render passes,
+and event-driven replication. Validate desktop and XR startup, bloom toggling,
+and host/client join and reconnect. Compare frame and startup timings if the
+split changes batching or subscriptions.
+
 1. **Remote motion quality and lifecycle.** Pose interpolation; explicit freshness
    and validity for head/body as well as hands; decide visual behavior on stale
    samples/disconnect rather than permanently displaying a frozen live avatar.

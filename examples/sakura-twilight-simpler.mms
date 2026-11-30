@@ -95,6 +95,7 @@ RenderGraph {
     EmissivePass {}
     Bloom { intensity(0.65) radius_ndc(0.035) emissive_scale(1.0) half_res(true) }
 }
+GraphicsSettings.bloom.toggle(false)
 
 // The roof furniture and ramp follow the height of the main building.
 let storey_height = 3.2

@@ -188,7 +188,7 @@ fn tick(scene: &mut Universe) {
 }
 
 #[test]
-fn sakura_lighting_defaults_and_restores_the_original_evening_sky() {
+fn sakura_lighting_reaches_night_and_morning_and_restores_evening() {
     let mut scene = load(&format!(
         "{LIGHTING_FIXTURE}\n{}",
         r#"
@@ -205,6 +205,20 @@ fn sakura_lighting_defaults_and_restores_the_original_evening_sky() {
     assert_eq!(evening["moon_strength"], [1.2]);
     assert_eq!(scene.visuals.ambient_light(), [0.26, 0.24, 0.32]);
     assert_eq!(slider_value(&scene), 0.0);
+    set_slider(&mut scene, -1.0);
+    for _ in 0..3 {
+        tick(&mut scene);
+    }
+    assert_eq!(sky(&scene).values["low_color"], [0.035, 0.043, 0.085]);
+    assert_eq!(sky(&scene).values["moon_strength"], [1.4]);
+    assert_eq!(scene.visuals.ambient_light(), [0.055, 0.065, 0.12]);
+    assert!(
+        scene
+            .visuals
+            .lights()
+            .iter()
+            .any(|light| { light.color == [0.67, 0.77, 1.0] && light.intensity == 0.28 })
+    );
     set_slider(&mut scene, 1.0);
     for _ in 0..3 {
         tick(&mut scene);
@@ -284,7 +298,7 @@ fn sakura_environment_udp_sends_late_join_state_and_slider_edits_in_both_directi
     set_slider(&mut client, 0.25);
     wait_for_value(&mut host, &mut client, 0.25);
     assert!((sky(&host).values["moon_strength"][0] - 0.9).abs() < 1e-4);
-    set_slider(&mut host, 0.0);
-    wait_for_value(&mut host, &mut client, 0.0);
-    assert_eq!(sky(&client).values["moon_strength"], [1.2]);
+    set_slider(&mut host, -1.0);
+    wait_for_value(&mut host, &mut client, -1.0);
+    assert_eq!(sky(&client).values["moon_strength"], [1.4]);
 }

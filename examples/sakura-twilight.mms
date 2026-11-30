@@ -77,6 +77,7 @@ RenderGraph {
     EmissivePass {}
     Bloom { intensity(0.65) radius_ndc(0.035) emissive_scale(1.0) half_res(true) }
 }
+GraphicsSettings.bloom.toggle(false)
 
 // City: the players' three-storey building, a road, and across it a row of
 // short buildings split from twilight_rooftop's north and east buildings.
