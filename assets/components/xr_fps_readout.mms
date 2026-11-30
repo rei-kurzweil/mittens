@@ -7,16 +7,25 @@ export fn xr_fps_readout(position) {
         name = "xr_fps_readout"
         Raycastable.disabled()
         Selectable.off()
-        RendererStats {
-            camera_target("Xr")
-            update_interval_sec(0.5)
-            smoothing(0.85)
-            color([1.0, 1.0, 1.0, 1.0])
-            emissive(true)
-            sdf(true)
-        }
-        T.position(2.4, -0.15, 0.0) {
-            Text.sdf(true) { "fps" font_size(0.5) C.rgba(1.0, 1.0, 1.0, 1.0) Unlit {} }
+        LayoutRoot {
+            available_width(10.0)
+            T {
+                name = "xr_fps_number_box"
+                Style { display("inline-block") }
+                RendererStats {
+                    camera_target("Xr")
+                    update_interval_sec(0.5)
+                    smoothing(0.85)
+                    color([1.0, 1.0, 1.0, 1.0])
+                    emissive(true)
+                    sdf(true)
+                }
+            }
+            T {
+                name = "xr_fps_label_box"
+                Style { display("inline-block") margin_left(0.25) }
+                Text.sdf(true) { name = "xr_fps_label" "fps" font_size(0.5) C.rgba(1.0, 1.0, 1.0, 1.0) }
+            }
         }
     }
 }

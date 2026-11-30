@@ -29,6 +29,36 @@ impl TextSystem {
         })
     }
 
+    pub(crate) fn invalidate_layout_for_text_change(
+        world: &mut World,
+        text: ComponentId,
+        columns_changed: bool,
+    ) {
+        use crate::engine::ecs::component::{LayoutComponent, RendererStatsComponent};
+
+        let parent = world.parent_of(text);
+        let stats_width_changed = columns_changed
+            && parent.is_some_and(|id| {
+                world
+                    .get_component_by_id_as::<RendererStatsComponent>(id)
+                    .is_some()
+            });
+        let text_input_owned = std::iter::successors(parent, |&id| world.parent_of(id)).any(|id| {
+            world
+                .get_component_by_id_as::<TextInputComponent>(id)
+                .is_some()
+        });
+        if stats_width_changed || text_input_owned {
+            let mut current = parent;
+            while let Some(id) = current {
+                if let Some(layout) = world.get_component_by_id_as_mut::<LayoutComponent>(id) {
+                    layout.mark_dirty();
+                }
+                current = world.parent_of(id);
+            }
+        }
+    }
+
     fn ensure_owned_text_block(world: &mut World, text: ComponentId) -> ComponentId {
         if let Some(block) = Self::owned_text_block(world, text) {
             return block;

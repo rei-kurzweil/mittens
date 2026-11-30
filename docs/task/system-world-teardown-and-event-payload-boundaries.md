@@ -67,3 +67,7 @@ adding global state or per-datagram dispatch allocations.
 Native event consumers such as avatar mount membership belong with world
 event dispatch if that code is split out. Keep native handling in the existing
 single dispatch pass and validate mount event delivery with the rooftop scene.
+
+When extracting text intent handling, keep intrinsic-size invalidation with
+generated text updates. Verify that FPS digit-count changes reflow the label
+without rebuilding its glyphs, and that same-width updates skip reflow.

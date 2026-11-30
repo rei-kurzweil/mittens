@@ -241,3 +241,71 @@ fn rooftop_health_hud_projects_above_center_in_desktop_and_xr() {
         }
     }
 }
+
+#[test]
+fn xr_fps_readout_reflows_its_sdf_label_as_the_number_grows() {
+    use crate::engine::ecs::{IntentValue, component::TextComponent};
+
+    let mut scene = load(
+        r#"
+        import { xr_fps_readout } from "../assets/components/xr_fps_readout.mms"
+        xr_fps_readout([0.0, 0.0, 0.0])
+        "#,
+    );
+    advance(&mut scene, 36);
+    let number_box = named(&scene, "xr_fps_number_box");
+    let label_box = named(&scene, "xr_fps_label_box");
+    let label = named(&scene, "xr_fps_label");
+    let glyph_block = scene.world.find_component(label, "#__text_block").unwrap();
+    let label_glyphs = scene.world.children_of(glyph_block).to_vec();
+    let number = scene.world.find_component(number_box, "text").unwrap();
+    for node in [number, label] {
+        assert!(
+            scene
+                .world
+                .get_component_by_id_as::<TextComponent>(node)
+                .unwrap()
+                .sdf
+        );
+    }
+
+    for (value, columns) in [("90.0", 4.0), ("144.0", 5.0), ("--", 2.0)] {
+        scene.command_queue.push_intent_now(
+            number,
+            IntentValue::SetText {
+                component_id: number,
+                text: value.into(),
+            },
+        );
+        advance(&mut scene, 4);
+        let number_x = TransformSystem::world_position(&scene.world, number_box).unwrap()[0];
+        let label_x = TransformSystem::world_position(&scene.world, label_box).unwrap()[0];
+        assert!(
+            ((label_x - number_x) / 0.0625 - (columns + 0.25)).abs() < 0.001,
+            "label x={label_x}, number x={number_x} for {value}",
+        );
+        assert_eq!(scene.world.children_of(glyph_block), label_glyphs);
+    }
+
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    for (_, instance) in scene.visuals.materials.instances() {
+        let definition = scene
+            .visuals
+            .materials
+            .definition(instance.definition)
+            .unwrap();
+        if let Some(shader) = &definition.custom {
+            let compiled = loop {
+                if let Some(compiled) = shader.compiled.get() {
+                    break compiled;
+                }
+                assert!(
+                    std::time::Instant::now() < deadline,
+                    "material compile timed out"
+                );
+                std::thread::sleep(std::time::Duration::from_millis(5));
+            };
+            compiled.as_ref().expect("SDF material compiles");
+        }
+    }
+}
