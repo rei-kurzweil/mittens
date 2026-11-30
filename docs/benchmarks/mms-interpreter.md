@@ -64,4 +64,34 @@ MMS_BENCH_OUTPUT=docs/benchmarks/data/mms-scene-before.json \
 
 ## Results
 
-Not yet recorded.
+### Baseline, tree walker with copied closure environments (2026-11-30, acer-10400, release)
+
+Closure micro-benchmark, µs per iteration over 20,000 iterations:
+
+| Scope at definition | empty loop | named fn call | table fn call | closure create |
+|---|---|---|---|---|
+| 0 numbers | 0.572 | 1.054 | 1.069 | 0.663 |
+| 16 numbers | 0.519 | 1.666 | 1.701 | 2.931 |
+| 128 numbers | 0.529 | 8.553 | 8.575 | 20.617 |
+| 1024 numbers | 0.515 | 65.602 | 65.322 | 166.030 |
+| 4 arrays x 64 | 0.529 | 4.825 | 5.314 | 4.712 |
+| 32 arrays x 64 | 0.527 | 33.040 | 36.938 | 35.764 |
+| 16 functions | 0.516 | 3.620 | 3.619 | 4.484 |
+| 128 functions | 0.531 | 25.162 | 25.643 | 38.003 |
+
+Calls and closure creation grow linearly with the bindings visible at the
+definition; arrays cost more per binding (deep clones). The loop itself is
+flat.
+
+Scene benchmark, idle (600 frames after 120 warm-up frames):
+
+| Scene | load_ms | update_ms/frame | callback_invoke/frame | callbacks/frame |
+|---|---|---|---|---|
+| `examples/truck-bed-demo.mms` | 147.9 | 1.973 | 0.048 | 1.0 |
+| `examples/interceptor.mms` | 282.1 | 1.352 | 0.049 | 2.0 |
+
+Idle scenes run little script; the NPC workload is the comparison that
+matters. Interceptor CPU profile with 2 NPCs and a loopback peer
+(`CONNECT=1`, `tests/compare-interceptor-pumps.sh`, after the shared link
+FrameTick): `callback_invoke` 3.02 ms per frame (interpreter 2.88 ms),
+10.8 callbacks per frame. Sakura and the 2-NPC scene benchmark: pending.
