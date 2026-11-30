@@ -70,12 +70,12 @@ pub(super) fn update_amplitude_mouth_open(
             })
             .unwrap_or_default()
     });
-    if let Some(gltf) = world.get_component_by_id_as_mut::<GLTFComponent>(gltf_id) {
-        for state in gltf.morph_factors.values_mut() {
+    if let Some((_, morph_factors)) = world.gltf_morph_factors_mut(gltf_id) {
+        for state in morph_factors.values_mut() {
             state.amplitude_mouth_open = None;
         }
         for key in &matched_keys {
-            if let Some(state) = gltf.morph_factors.get_mut(key) {
+            if let Some(state) = morph_factors.get_mut(key) {
                 state.amplitude_mouth_open = Some(weight.clamp(0.0, 1.0));
             }
         }

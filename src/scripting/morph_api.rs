@@ -55,16 +55,20 @@ pub(super) fn set_weight(
         })
         .cloned()
         .ok_or("unknown morph slot")?;
-    let model = world
-        .get_component_by_id_as_mut::<GLTFComponent>(id)
-        .ok_or("receiver is not a GLTF instance")?;
-    if !model.spawned {
+    let spawned = world
+        .get_component_by_id_as::<GLTFComponent>(id)
+        .ok_or("receiver is not a GLTF instance")?
+        .spawned;
+    if !spawned {
         return Err("morph target is not initialized".into());
     }
+    let (morph_targets, morph_factors) = world
+        .gltf_morph_factors_mut(id)
+        .ok_or("receiver is not a GLTF instance")?;
     let mut found = false;
-    for info in &model.morph_targets {
+    for info in morph_targets {
         if info.label.as_ref() == Some(&label) {
-            if let Some(factor) = model.morph_factors.get_mut(&info.key) {
+            if let Some(factor) = morph_factors.get_mut(&info.key) {
                 factor.script = value;
                 found = true;
             }

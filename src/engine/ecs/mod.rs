@@ -512,6 +512,22 @@ impl World {
         node.component.as_any().downcast_ref::<T>()
     }
 
+    /// A GLTF instance's morph targets and writable morph factors. Unlike
+    /// `get_component_by_id_as_mut::<GLTFComponent>`, this does not advance the
+    /// spring collision revision: morph weights change every frame (blink,
+    /// mouth, scripts) and do not affect collider targets.
+    pub(crate) fn gltf_morph_factors_mut(
+        &mut self,
+        c: ComponentId,
+    ) -> Option<(
+        &[component::MorphTargetInfo],
+        &mut std::collections::BTreeMap<component::MorphTargetKey, component::MorphFactorState>,
+    )> {
+        let node = self.components.get_mut(c)?;
+        let gltf = node.component.as_any_mut().downcast_mut::<component::GLTFComponent>()?;
+        Some((&gltf.morph_targets, &mut gltf.morph_factors))
+    }
+
     pub fn get_component_by_id_as_mut<T: 'static>(&mut self, c: ComponentId) -> Option<&mut T> {
         let node = self.components.get_mut(c)?;
         let typed = node.component.as_any_mut().downcast_mut::<T>()?;

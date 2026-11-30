@@ -93,9 +93,7 @@ fn apply_factors(
             .map(|map| map.slots().clone())
     });
     let Some(labels) = labels else { return };
-    let Some(gltf) =
-        world.get_component_by_id_as_mut::<crate::engine::ecs::component::GLTFComponent>(gltf_id)
-    else {
+    let Some((morph_targets, morph_factors)) = world.gltf_morph_factors_mut(gltf_id) else {
         return;
     };
     for (channel, closure) in [
@@ -105,12 +103,11 @@ fn apply_factors(
         let Some(label) = labels.get(channel) else {
             continue;
         };
-        for info in gltf
-            .morph_targets
+        for info in morph_targets
             .iter()
             .filter(|info| info.label.as_deref() == Some(label.as_str()))
         {
-            if let Some(state) = gltf.morph_factors.get_mut(&info.key) {
+            if let Some(state) = morph_factors.get_mut(&info.key) {
                 state.driver = closure;
                 state.idle_blink = fallback;
             }
