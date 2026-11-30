@@ -72,7 +72,7 @@ export fn interceptor_range(local, socket, rank, roof_y, spawn_x, spawn_z, mater
     // of which slots it has asked the host to fill. Each filled slot is an
     // actor: an Agent on the host, a replica on the client (labelled "CPU n").
     // A slot remembers its avatar after it empties.
-    let npcs = { slots = [] spawn_seconds = 0.0 host_peer = 0 }
+    let npcs = { slots = [] spawn_seconds = 0.0 host_peer = 0 connected = false fast = 0.0 slow = 0.0 }
     for index in range(NPC_MAX) {
         npcs.slots.push({
             index = index + 1 current = null spawns = 0 position = null link = null requested = false
@@ -95,7 +95,21 @@ export fn interceptor_range(local, socket, rank, roof_y, spawn_x, spawn_z, mater
     fn apply_secondary_motion(subtree) {
         for motion in subtree.query_all("secondary_motion") { motion.set_paused(!secondary.enabled) }
     }
-    on_global("FrameTick", fn(event) { npcs.spawn_seconds = npcs.spawn_seconds + event.dt_sec })
+    // One FrameTick for the range: the spawn clock, and while a peer is
+    // connected the 20 Hz beat (once a second for empty slots) for every
+    // slot's link, instead of a FrameTick per link.
+    on_global("FrameTick", fn(event) {
+        let dt = event.dt_sec
+        npcs.spawn_seconds = npcs.spawn_seconds + dt
+        if !npcs.connected { return }
+        npcs.fast = npcs.fast + dt
+        if npcs.fast < 0.05 { return }
+        npcs.slow = npcs.slow + npcs.fast
+        let slow = npcs.slow >= 1.0
+        if slow { npcs.slow = 0.0 }
+        for slot in npcs.slots { slot.link.pulse(npcs.fast, slow) }
+        npcs.fast = 0.0
+    })
     fn hash01(value) {
         let raw = Math.sin(value * 12.9898 + 78.233) * 43758.5453
         return raw - Math.floor(raw)
@@ -277,7 +291,7 @@ export fn interceptor_range(local, socket, rank, roof_y, spawn_x, spawn_z, mater
     fn make_npc_link(state) {
         let name = "interceptor_mitten_" + state.index
         let link = shared_npc({
-            socket = socket name = name host = is_host
+            socket = socket name = name host = is_host pump = false
             prefix = name avatar = "mitten" position = [spawn_x, roof_y, spawn_z]
             health_view = local.health_view on_damage = sounds.damage
             on_puppet_spawned = fn(puppet_root) { apply_secondary_motion(puppet_root) }
@@ -318,10 +332,14 @@ export fn interceptor_range(local, socket, rank, roof_y, spawn_x, spawn_z, mater
         if peer_id != null { npcs.host_peer = peer_id }
         pistol_impacts.connect(group, address)
         for slot in npcs.slots { slot.link.connect(group, address) }
+        npcs.connected = true
+        npcs.fast = 0.0
+        npcs.slow = 0.0
     }
     fn disconnect() {
         pistol_impacts.disconnect()
         for slot in npcs.slots { slot.link.disconnect() }
+        npcs.connected = false
     }
     // Two rocket launchers: one by the spawn, one beside the pistol rack.
     fn make_launcher(label, weapon_id) {

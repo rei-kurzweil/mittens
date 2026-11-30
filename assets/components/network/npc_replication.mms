@@ -281,6 +281,8 @@ fn npc_shot_effects(label) {
 //   client's avatar requests (optional)
 //   client only (optional): on_present(present) when the host's NPC appears
 //   or goes, on_avatar(avatar) when its avatar changes
+//   pump = false: no FrameTick of its own; the caller calls pulse(dt, slow)
+//   every 0.05 s for all its links, with slow true once a second
 // The host calls spawned(), removed(), shot(pose, mode), down(kind) and
 // respawned() from the NPC's hooks, and set_avatar(avatar) before spawning
 // with a new one. A client's set_avatar(avatar) asks the host. The client routes its pistol hits through
@@ -301,7 +303,7 @@ export fn shared_npc(options) {
         // last sent), the client's avatar requests and whether the host's NPC
         // exists as far as the client knows.
         avatar = options.avatar avatar_request = 0.0 requested_avatar = "" avatar_request_seen = 0.0
-        present = false
+        present = false connected = false
     }
     let shots = npc_shot_effects(options.prefix + "_puppet_shot")
     root.attach(shots.root)
@@ -535,16 +537,29 @@ export fn shared_npc(options) {
 
     // The host's pose goes out at 20 Hz while the NPC exists and once a
     // second otherwise; the client's report once a second and on each change.
-    link.pump = on_global("FrameTick", fn(event) {
-        link.clock = link.clock + event.dt_sec
-        link.elapsed = link.elapsed + event.dt_sec
-        let period = 1.0
-        if host && options.current() { period = 0.05 }
-        if link.elapsed < period { return }
-        link.elapsed = 0.0
+    // pulse(dt, slow): the 20 Hz beat from a caller's shared timer.
+    fn pulse(dt, slow) {
+        if !link.connected { return }
+        link.clock = link.clock + dt
+        if host && options.current() {
+            send_pose()
+            return
+        }
+        if !slow { return }
         if host { send_pose() } else { send_report() }
-    })
-    link.pump.bypass(true)
+    }
+    if options["pump"] != false {
+        link.pump = on_global("FrameTick", fn(event) {
+            link.clock = link.clock + event.dt_sec
+            link.elapsed = link.elapsed + event.dt_sec
+            let period = 1.0
+            if host && options.current() { period = 0.05 }
+            if link.elapsed < period { return }
+            link.elapsed = 0.0
+            if host { send_pose() } else { send_report() }
+        })
+        link.pump.bypass(true)
+    }
 
     fn disconnect() {
         link.generation = link.generation + 1
@@ -562,7 +577,8 @@ export fn shared_npc(options) {
         link.avatar_request = 0.0
         link.avatar_request_seen = 0.0
         actions.disconnect()
-        link.pump.bypass(true)
+        link.connected = false
+        if link.pump { link.pump.bypass(true) }
         // Without the host there is no NPC to show.
         remove_puppet()
     }
@@ -590,7 +606,8 @@ export fn shared_npc(options) {
             })
         }
         link.elapsed = 0.0
-        link.pump.bypass(false)
+        link.connected = true
+        if link.pump { link.pump.bypass(false) }
     }
 
     // Host hooks. A new life clears what the client reported for the last.
@@ -665,6 +682,6 @@ export fn shared_npc(options) {
     return {
         root = root connect = connect disconnect = disconnect
         spawned = spawned spawned_at = spawned_at removed = removed shot = shot down = down respawned = respawned
-        pistol_hit = pistol_hit request = request set_avatar = set_avatar avatar = avatar
+        pistol_hit = pistol_hit request = request set_avatar = set_avatar avatar = avatar pulse = pulse
     }
 }
