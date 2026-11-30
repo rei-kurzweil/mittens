@@ -9,6 +9,8 @@
 # names via perf-flat.py) and
 # $OUT/<run>.perf-callers.txt (nearest callers of symbols above 0.9%).
 # Timers stay on in that mode; their overhead is small next to NPC logic.
+# PERF_CALLGRAPH picks the unwinder (default dwarf,16384); lbr uses the Intel
+# branch stack, which works without frame pointers but keeps ~32 frames.
 # REUSE=1 skips capture and summarizes existing $OUT/npcs{0,2}-*.json, e.g.
 # OUT=/tmp/interceptor-matrix REUSE=1 for a matrix run.
 # OUT defaults to target/ (on disk): a PERF=1 run writes about 2 GB of
@@ -44,7 +46,7 @@ for line in sys.stdin:
         echo "== $run"
         wrap=()
         if [ "${PERF:-0}" = 1 ]; then
-            wrap=(perf record -F 999 --call-graph dwarf,16384 -o "$OUT/$run.perf.data" --)
+            wrap=(perf record -F 999 --call-graph "${PERF_CALLGRAPH:-dwarf,16384}" -o "$OUT/$run.perf.data" --)
         fi
         env SHIP_PROFILE_SOURCE=examples/interceptor.mms SHIP_PROFILE_ROOM=interceptor \
             SHIP_PROFILE_CASE=full SHIP_PROFILE_MOTION=interceptor_play \
