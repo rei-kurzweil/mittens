@@ -7,7 +7,7 @@
 # PERF=1 also samples each run with perf (call graphs, line tables in the
 # release build) and writes $OUT/<run>.perf.txt (self time per symbol, short
 # names via perf-flat.py) and
-# $OUT/<run>.perf-callers.txt (call paths into symbols above 2%).
+# $OUT/<run>.perf-callers.txt (nearest callers of symbols above 0.9%).
 # Timers stay on in that mode; their overhead is small next to NPC logic.
 # REUSE=1 skips capture and summarizes existing $OUT/npcs{0,2}-*.json, e.g.
 # OUT=/tmp/interceptor-matrix REUSE=1 for a matrix run.
@@ -58,10 +58,11 @@ for line in sys.stdin:
         grep -h "WARNING\|INTERCEPTOR_GRAB\|INTERCEPTOR_NPCS" "$OUT/$run.log" || true
         if [ "${PERF:-0}" = 1 ]; then
             # Includes load and warm-up; the stage tables cover sampled frames only.
-            # perf.txt: flat self time per symbol. perf-callers.txt: who calls the top ones.
+            # perf.txt: flat self time per symbol. perf-callers.txt: who calls the top
+            # ones, nearest caller first (callee order), for symbols above 0.9%.
             python3 "$(dirname "$0")/perf-flat.py" "$OUT/$run.perf.data" 80 > "$OUT/$run.perf.txt"
-            perf report -i "$OUT/$run.perf.data" --no-children --sort symbol -g caller,0.5,callee \
-                --percent-limit 2 --stdio 2>/dev/null | grep -v '^$' > "$OUT/$run.perf-callers.txt"
+            perf report -i "$OUT/$run.perf.data" --no-children --sort symbol -g callee,0.5 \
+                --percent-limit 0.9 --stdio 2>/dev/null | grep -v '^$' > "$OUT/$run.perf-callers.txt"
             echo "   perf: $OUT/$run.perf.txt, $OUT/$run.perf-callers.txt"
         fi
     done
