@@ -9,6 +9,7 @@ pub mod object;
 pub mod parser;
 pub mod runner;
 pub mod runtime;
+pub mod scope_audit;
 pub mod standard_host;
 pub mod token;
 pub mod tokenizer;

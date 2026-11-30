@@ -2,6 +2,10 @@
 
 Status: proposed, 2026-11-24. Investigation; nothing started.
 
+Update 2026-11-30: direction changed to a bytecode VM ("meowbyte") after
+VM-friendly prerequisites; see [`meowbyte.md`](meowbyte.md). The proposal
+below still applies.
+
 ## Why
 
 MMS now carries real game logic per frame and per event: NPC combat and

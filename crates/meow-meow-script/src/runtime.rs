@@ -1284,11 +1284,29 @@ impl Runtime {
     pub fn component_names(&self) -> impl Iterator<Item = &str> {
         self.catalog.components.keys().map(String::as_str)
     }
-    pub fn materialize_component(&self, source: &str) -> Result<MaterializedCE, EvalError> {
+    /// Parses `source` with this runtime's component names and namespaces,
+    /// without evaluating it (static passes such as `scope_audit`).
+    pub fn parse_program(&self, source: &str) -> Result<Vec<Statement>, EvalError> {
         let tokens = MeowMeowTokenizer::new(source)
             .tokenize()
             .map_err(|e| EvalError::Tokenize(crate::evaluator::located(source, e.span.start, &e.message)))?;
-        let parser = match self.catalog.component_name_policy {
+        self.parser(tokens)
+            .parse_program()
+            .map_err(|e| EvalError::Parse(crate::evaluator::located(source, e.span.start, &e.message)))
+    }
+
+    /// True for names the runtime provides rather than scripts: builtins,
+    /// host APIs, namespaces and component types.
+    pub fn provides_name(&self, name: &str) -> bool {
+        let catalog = &self.catalog;
+        catalog.builtins.contains(name)
+            || catalog.apis.contains_key(&api_key(None, name))
+            || catalog.namespaces.contains(name)
+            || self.spec.component(name).is_some()
+    }
+
+    fn parser(&self, tokens: Vec<crate::Token>) -> MeowMeowParser {
+        match self.catalog.component_name_policy {
             ComponentNamePolicy::OpenUppercase => {
                 MeowMeowParser::with_open_component_names_namespaces_and_static_apis(
                     tokens,
@@ -1305,7 +1323,14 @@ impl Runtime {
                     self.catalog.static_component_api_paths(),
                 )
             }
-        };
+        }
+    }
+
+    pub fn materialize_component(&self, source: &str) -> Result<MaterializedCE, EvalError> {
+        let tokens = MeowMeowTokenizer::new(source)
+            .tokenize()
+            .map_err(|e| EvalError::Tokenize(crate::evaluator::located(source, e.span.start, &e.message)))?;
+        let parser = self.parser(tokens);
         let statements = parser
             .parse_program()
             .map_err(|e| EvalError::Parse(crate::evaluator::located(source, e.span.start, &e.message)))?;

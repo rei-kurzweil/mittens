@@ -88,6 +88,8 @@ mod multiplayer_tests;
 #[cfg(test)]
 mod actor_tests;
 #[cfg(test)]
+mod closure_semantics_audit;
+#[cfg(test)]
 mod untracked_avatar_tests;
 
 #[cfg(test)]
