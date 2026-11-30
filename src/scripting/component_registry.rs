@@ -81,6 +81,8 @@ mod geometry_registry;
 pub(super) mod gravity_registry;
 #[path = "registries/multiplayer_registry.rs"]
 pub(super) mod multiplayer_registry;
+#[path = "registries/actor_registry.rs"]
+pub(super) mod actor_registry;
 #[path = "registries/xr_gamepad_registry.rs"]
 mod xr_gamepad_registry;
 use editor_ui_registry::parse_editor_ui_panel_specs;
@@ -162,6 +164,9 @@ pub const SUPPORTED_COMPONENT_NAMES: &[&str] = &[
     "UdpSubscription",
     "MultiplayerSession",
     "PathGraph",
+    "Actor",
+    "Player",
+    "Agent",
     "XREyeTracking",
     "Zone",
     "XREyeTrackingHTC",
@@ -1825,6 +1830,7 @@ fn create_component(
         }
         "UdpPublication" | "UdpSubscription" => Err("create channels through a socket's publish/subscribe methods".into()),
         "MultiplayerSession" => multiplayer_registry::create(world, type_name, ctor, args),
+        "Actor" | "Player" | "Agent" => actor_registry::create(world, type_name, ctor, args),
         "PathGraph" => super::path_graph_api::create(world, ctor, args),
         "XREyeTracking" => match ctor { Some("on") | None => add!(XREyeTrackingComponent::on()), Some("listen") => add!(XREyeTrackingComponent::listen(arg_str(args, 0)?, arg_f32(args, 1)? as u16)), Some(method) => Err(format!("XREyeTracking: unknown constructor '{method}'")) },
         "XREyeTrackingHTC" => match ctor { Some("on") | None => add!(XREyeTrackingHtcComponent::on()), Some("listen") => add!(XREyeTrackingHtcComponent::listen(arg_str(args, 0)?, arg_f32(args, 1)? as u16)), Some(method) => Err(format!("XREyeTrackingHTC: unknown constructor '{method}'")) },
@@ -3035,6 +3041,12 @@ fn apply_call(
         .is_some()
     {
         return multiplayer_registry::apply(world, id, method, args);
+    }
+    if world
+        .get_component_by_id_as::<crate::engine::ecs::component::ActorComponent>(id)
+        .is_some()
+    {
+        return actor_registry::apply(world, id, method, args);
     }
     if world
         .get_component_by_id_as::<XREyeTrackingComponent>(id)

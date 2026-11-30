@@ -667,6 +667,13 @@ impl mms::Host for MittensHost<'_, '_> {
                         .map(S::Value)
                         .map_err(|e| mms::HostError::failure(format!("GLTF.{method}"), e));
                 }
+                if matches!(*component_type, "Actor" | "Player" | "Agent") {
+                    return super::component_registry::actor_registry::invoke(
+                        self.world, self.emit, id, method, &args,
+                    )
+                    .map(S::Value)
+                    .map_err(|e| mms::HostError::failure(format!("Actor.{method}"), e));
+                }
                 if *component_type == "PathGraph" {
                     return super::path_graph_api::invoke(self.world, id, method, &args)
                         .map(S::Value)

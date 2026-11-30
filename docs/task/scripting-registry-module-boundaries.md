@@ -183,3 +183,11 @@ input settings scene test. This note does not perform the split.
 When moving Text construction and methods, keep font size and SDF mode in the
 same handler. Validate MMS round trips and ensure generated glyphs share the
 same material instance after loading.
+
+## Actor family (2026-11-30)
+
+`Actor`, `Player` and `Agent` keep construction, builders and methods in
+`registries/actor_registry.rs` and their vocabulary in
+`registries/actor_runtime_config.rs`. The central files only gained one arm
+each (`create_component`, `apply_call`, the runtime-config match and the typed
+host dispatch in `host.rs`). Later actor methods belong in those two files.

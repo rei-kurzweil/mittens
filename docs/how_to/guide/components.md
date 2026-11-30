@@ -1071,6 +1071,14 @@ One multiplayer endpoint per process. `MultiplayerSession.host(addr?)` binds and
 MultiplayerSession.host("0.0.0.0:7010").player_name("rei") {}
 ```
 
+### `ActorComponent`
+<!-- catalog:component source="ActorComponent" mms="direct" names="Actor,Player,Agent" -->
+A participant in the scene and its roster entry. `Player.local()` is a person at this machine, `Agent.script()` is driven by script on this machine, and `Actor.replica(peer_id)` is a copy of another peer's actor (`.represents("player" | "agent")`); `Actor {}` takes part but decides nothing. Builders: `label`, `avatar`, `order`. Methods: `label()`, `avatar()`, `kind()` (`actor`, `player`, `agent`, `replica`), `represents()`, `order()`, `peer()`, `body()`, `set_label(text)`, `set_avatar(id)`, `set_body(component | null)`. A label or avatar change pushes an `ActorChanged` `DataEvent` on the actor. `query_all("actor")` finds every kind. See [actors and agents](../../task/actors-and-agents.md).
+**Directly constructible** as `Actor`, `Player` and `Agent`. Sources: [Rust implementation](../../../src/engine/ecs/component/actor.rs) and [MMS registry](../../../src/scripting/registries/actor_registry.rs).
+```mms parse-only
+Agent.script().label("CPU 1").avatar("miku").order(1) {}
+```
+
 ### `RouterComponent`
 <!-- catalog:component source="RouterComponent" mms="direct" names="Router" -->
 Routes selected signals between scopes according to configured routing rules. Use it when a tree needs this state or behavior. RX/pipeline systems; registration intents and routed events are the important signals.

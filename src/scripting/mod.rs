@@ -86,6 +86,8 @@ mod sakura_desktop_tests;
 #[cfg(test)]
 mod multiplayer_tests;
 #[cfg(test)]
+mod actor_tests;
+#[cfg(test)]
 mod untracked_avatar_tests;
 
 #[cfg(test)]

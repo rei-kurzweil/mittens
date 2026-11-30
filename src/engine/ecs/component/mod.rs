@@ -644,3 +644,6 @@ pub use pose_input::PoseInputComponent;
 
 pub mod path_graph;
 pub use path_graph::PathGraphComponent;
+
+pub mod actor;
+pub use actor::{ActorComponent, ActorKind, ActorRole, AgentBrain};
