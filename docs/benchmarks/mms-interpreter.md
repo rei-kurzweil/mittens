@@ -95,7 +95,16 @@ Idle scenes run little script; the NPC workload is the comparison that
 matters. Interceptor CPU profile with 2 NPCs and a loopback peer
 (`CONNECT=1`, `tests/compare-interceptor-pumps.sh`, after the shared link
 FrameTick): `callback_invoke` 3.02 ms per frame (interpreter 2.88 ms),
-10.8 callbacks per frame. The 2-NPC scene benchmark: pending.
+10.8 callbacks per frame.
+
+Scene benchmark, interceptor with 2 NPCs (`MMS_BENCH_INTERCEPTOR_NPCS=2`, no
+peer, no play fixture), the NPC workload the VM is compared on:
+
+| load_ms | update_ms/frame | callback_invoke/frame | interpreter/frame | worst frame invoke | callbacks/frame |
+|---|---|---|---|---|---|
+| 321.8 | 4.429 | 1.580 | 1.512 | 6.189 | 7.2 |
+
+The 7 FrameTick callbacks per frame take 1.505 ms (about 215 µs each).
 
 Seen while running it (not a benchmark issue): Sakura's secondary motion
 chains for `shared_gohei_joint_1` and `shared_gohei_second_shide_joint_1`

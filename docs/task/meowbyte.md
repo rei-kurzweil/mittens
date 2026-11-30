@@ -71,7 +71,7 @@ to it. No other script performance work in the meantime.
 
 ## Steps
 
-0. **Baselines**: `closure_call_bench` and `mms_scene_bench` results recorded
+0. **Baselines** (recorded 2026-11-30): `closure_call_bench` and `mms_scene_bench` results
    in [`docs/benchmarks/mms-interpreter.md`](../benchmarks/mms-interpreter.md),
    plus the interceptor CPU profile with `CONNECT=1` (2 NPCs:
    `callback_invoke` 3.02 ms per frame on 2026-11-30, after the shared link
