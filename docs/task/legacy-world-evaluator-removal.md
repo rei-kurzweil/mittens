@@ -63,7 +63,7 @@ constructors (cutover §2 and §4) or spawn directly from `mms` trees.
 | Caller | Use | Route to |
 |---|---|---|
 | `pose_capture_system.rs:710` | Pose library manifest via `MeowMeowRunner::load_module_file` | Crate evaluator module load |
-| `scripting/repl/backend.rs` (`eval_mms_fn`, 2 calls) | REPL / live navigation | Crate session (cutover §5 REPL item), or remove the REPL commands that need it |
+| `scripting/repl/backend.rs` (`eval_mms_fn`, 2 calls) | MMS-language REPL | **Removed 2026-11-30** (maintainer: rebuild later on the crate evaluator). Nothing called `enable_meow_meow_repl`; the `ls`/`cd` scene REPL in `engine/repl` stays. |
 | `scripting/runner.rs` module helpers (`load_module_file`, `load_module_source`, `call_mms_module_fn`, `materialize_mms_module_component*`, `spawn_mms_module_component*`; 26 references) | Shared entry points for every caller here | Reimplement on the crate evaluator or delete with their callers |
 
 ### Editor callers: may break
@@ -119,8 +119,7 @@ parallel.
   and spawn the result" pattern (asset system, paint, panels, data rows,
   world/grid panels), with the asset catalog listing exports by parsing
   instead of evaluating. The REPL backend is built on the legacy evaluator
-  thread and protocol: port it to a crate session or remove it (maintainer
-  decision pending).
+  thread and protocol; removed, to be rebuilt on the crate evaluator.
 
 ## Steps
 

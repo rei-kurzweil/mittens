@@ -124,9 +124,6 @@ fn material_inputs_use_type_records_for_definitions_and_values_for_instances() {
     }
     let value = session.eval("schema").unwrap().value.unwrap();
     let retained = external_value_to_legacy(value.clone()).unwrap();
-    let formatted =
-        crate::scripting::repl::format_repl_value(&retained, session.host().world).unwrap();
-    assert!(formatted.contains("gain: f32"), "{formatted}");
     assert_eq!(legacy_value_to_external(retained).unwrap(), value);
     assert_eq!(session.host().legacy_component_fallbacks(), 0);
     assert_eq!(session.host().legacy_method_fallbacks(), 0);
@@ -201,16 +198,7 @@ fn type_tags_work_in_the_configured_mittens_runtime_and_repl() {
         .unwrap();
     assert_eq!(value, mms::Value::TypeTag(mms::TypeTag::F32));
     let retained = external_value_to_legacy(value.clone()).unwrap();
-    assert_eq!(
-        crate::scripting::repl::format_repl_value(&retained, session.host().world).unwrap(),
-        "<type f32>"
-    );
     assert_eq!(legacy_value_to_external(retained).unwrap(), value);
-    let schema = external_value_to_legacy(session.eval("schema").unwrap().value.unwrap()).unwrap();
-    let formatted =
-        crate::scripting::repl::format_repl_value(&schema, session.host().world).unwrap();
-    assert!(formatted.contains("progress = f32"), "{formatted}");
-    assert!(formatted.contains("direction = vec2"), "{formatted}");
     assert_eq!(session.host().legacy_component_fallbacks(), 0);
 }
 

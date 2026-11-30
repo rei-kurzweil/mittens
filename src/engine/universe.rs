@@ -21,7 +21,6 @@ pub struct Universe {
 
     repl: Option<crate::engine::repl::Repl>,
     repl_backend: Option<crate::engine::repl::ReplBackend>,
-    meow_meow_repl: Option<crate::scripting::repl::MeowMeowRepl>,
     runtime_spec_session: Option<crate::scripting::runner::RuntimeSpecSession>,
 
     renderer: graphics::VulkanoRenderer,
@@ -41,7 +40,6 @@ impl Universe {
 
             repl: None,
             repl_backend: None,
-            meow_meow_repl: None,
             runtime_spec_session: None,
         }
     }
@@ -65,7 +63,7 @@ impl Universe {
     }
 
     pub fn enable_repl(&mut self) {
-        if self.repl.is_none() && self.meow_meow_repl.is_none() {
+        if self.repl.is_none() {
             match crate::engine::repl::Repl::try_new() {
                 Ok(repl) => {
                     self.repl = Some(repl);
@@ -74,21 +72,6 @@ impl Universe {
                 }
                 Err(error) => eprintln!("[REPL] {error}"),
             }
-        }
-    }
-
-    /// Enable the persistent MMS-language stdin REPL.
-    pub fn enable_meow_meow_repl(&mut self) {
-        if self.repl.is_some() || self.meow_meow_repl.is_some() {
-            eprintln!("[mms] an stdin REPL is already active");
-            return;
-        }
-        match crate::scripting::repl::MeowMeowRepl::new() {
-            Ok(repl) => {
-                self.meow_meow_repl = Some(repl);
-                println!("[mms] Ready. Enter MMS expressions; help() lists capabilities.");
-            }
-            Err(error) => eprintln!("[mms] {error}"),
         }
     }
 
@@ -417,7 +400,7 @@ impl Universe {
         Ok(new_children[0])
     }
 
-    fn sync_repl(&mut self, service_meow_meow: bool) {
+    fn sync_repl(&mut self) {
         // Always drain queued system-driven REPL commands so they don't grow unbounded
         // when REPL is disabled.
         let scripted = self.systems.take_repl_commands();
@@ -425,14 +408,6 @@ impl Universe {
         if let (Some(repl), Some(backend)) = (&self.repl, self.repl_backend.as_mut()) {
             backend.exec_all(&self.world, repl.try_recv_all());
             backend.exec_all(&self.world, scripted);
-        }
-        if service_meow_meow && let Some(repl) = self.meow_meow_repl.as_mut() {
-            repl.sync(
-                &mut self.world,
-                &mut self.systems.rx,
-                &mut self.render_assets,
-                &mut self.command_queue,
-            );
         }
     }
 
@@ -570,7 +545,7 @@ impl Universe {
         let benchmark_ticket = self.systems.benchmarks.frame_ticket();
         let benchmark_started = self.systems.benchmarks.has_active().then(Instant::now);
         let vr_update_started = self.systems.vr_perf_enabled().then(Instant::now);
-        self.sync_repl(true);
+        self.sync_repl();
         // 1. Process input events (handled inside systems for now).
         // 2. Let systems call methods on components,
         //      for example, to update transforms or renderables, which
@@ -624,7 +599,7 @@ impl Universe {
 
         // Editor systems may enqueue REPL navigation commands during this update.
         // Sync once more so the REPL reflects the just-applied world topology.
-        self.sync_repl(false);
+        self.sync_repl();
         if let Some(started) = benchmark_started {
             self.systems
                 .benchmarks
