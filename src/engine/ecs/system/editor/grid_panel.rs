@@ -841,7 +841,6 @@ mod tests {
     fn startup_grids_are_hidden_and_show_on_first_toggle() {
         use crate::engine::ecs::component::OpacityComponent;
         use crate::engine::ecs::{CommandQueue, RxWorld};
-        use crate::scripting::runner::MeowMeowRunner;
 
         for authored_example in [false, true] {
             let mut world = World::default();
@@ -853,11 +852,12 @@ mod tests {
                     "/examples/paint-grids-desktop.mms"
                 );
                 let source = std::fs::read_to_string(path).unwrap();
-                let out = MeowMeowRunner::eval_with_world_at_path(
+                let out = crate::scripting::runner::eval_with_runtime_spec_at_path(
                     &source,
                     Some(path),
                     &mut world,
                     &mut RxWorld::default(),
+                    None,
                     &mut emit,
                 );
                 assert!(out.errors.is_empty(), "{:?}", out.errors);

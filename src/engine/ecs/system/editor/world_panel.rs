@@ -26,7 +26,7 @@ use crate::scripting::component_registry::{
     filtered_root_ids_for_roots, filtered_roots_to_ce_ast, spawn_tree,
 };
 use crate::scripting::object::{MaterializedCE, Value};
-use crate::scripting::runner::MeowMeowRunner;
+use crate::scripting::module_calls;
 
 pub const ITEM_PREFIX: &str = "item_";
 pub const WORLD_PANEL_PAYLOAD_NAME: &str = "world_panel_payload";
@@ -493,13 +493,7 @@ fn rerender_panel_status(
     }
 
     let spawned_status_root =
-        match MeowMeowRunner::spawn_mms_module_component_uninitialized_from_file(
-            world_panel_status_asset_path(),
-            "world_panel_status",
-            vec![Value::String(label.to_string())],
-            world,
-            emit,
-        ) {
+        match module_calls::spawn_module_export(world_panel_status_asset_path(), "world_panel_status", &vec![Value::String(label.to_string())], world, emit, None, false) {
             Ok(component_id) => component_id,
             Err(error) => {
                 eprintln!("[InspectorSystemStopgapMmsAdapter] panel status spawn error: {error}");
@@ -940,9 +934,9 @@ pub(crate) fn load_world_panel_scene_from_path(
     let Some(path_str) = path.to_str() else {
         return Err(format!("non-utf8 path: {}", path.display()));
     };
-    let module = MeowMeowRunner::load_module_source(&source, Some(path_str))?;
+    let roots = module_calls::materialize_module_roots(&source, path_str)?;
     let mut loaded_roots = 0;
-    for component in &module.sequence {
+    for component in &roots {
         if should_skip_loaded_root(component) {
             continue;
         }

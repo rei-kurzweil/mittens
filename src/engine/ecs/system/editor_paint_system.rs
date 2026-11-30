@@ -34,7 +34,7 @@ use crate::engine::ecs::{
     ComponentId, EventSignal, IntentValue, RxWorld, Signal, SignalEmitter, SignalKind, World,
 };
 use crate::scripting::object::Value;
-use crate::scripting::runner::{LoadedMmsModule, MeowMeowRunner};
+use crate::scripting::module_calls;
 
 const PAINT_PANEL_ROOT_SELECTOR: &str = "#paint_panel_root";
 const PAINT_TOOL_SELECTION_SELECTOR: &str = "#paint_tool_selection";
@@ -56,7 +56,8 @@ fn paint_perf(label: &str, start: Instant, detail: impl AsRef<str>) {
 pub struct PaintAssetTemplate {
     pub key: String,
     pub title: String,
-    pub module: Arc<LoadedMmsModule>,
+    /// The MMS module file that exports the asset function.
+    pub module_path: std::path::PathBuf,
     pub export_name: String,
     pub param_names: Vec<String>,
 }
@@ -2507,13 +2508,14 @@ fn spawn_asset_subtree(
     asset: &PaintAssetTemplate,
     selected_color: [f32; 4],
 ) -> Result<ComponentId, String> {
-    let asset_root = MeowMeowRunner::spawn_mms_module_component_uninitialized_with_assets(
-        &asset.module,
+    let asset_root = module_calls::spawn_module_export(
+        &asset.module_path.to_string_lossy(),
         &asset.export_name,
-        default_asset_args(asset, selected_color),
+        &default_asset_args(asset, selected_color),
         world,
-        Some(render_assets),
         emit,
+        Some(render_assets),
+        false,
     )
     .map_err(|error| format!("paint failed: asset spawn error: {error}"))?;
     sanitize_painted_asset_subtree(world, asset_root);
@@ -3051,21 +3053,26 @@ mod tests {
         );
     }
 
+    /// Evaluates an example scene with the crate evaluator into a fresh world.
+    fn eval_example(path: &str) -> crate::scripting::runner::EvalOutput {
+        let source = std::fs::read_to_string(path).unwrap();
+        let mut world = World::default();
+        let mut rx = crate::engine::ecs::RxWorld::default();
+        let mut queue = crate::engine::ecs::CommandQueue::new();
+        crate::scripting::runner::eval_with_runtime_spec_at_path(
+            &source, Some(path), &mut world, &mut rx, None, &mut queue,
+        )
+    }
+
     #[test]
     fn paint_stroke_debug_example_evaluates() {
-        let output = MeowMeowRunner::eval_with_path(
-            include_str!("../../../../examples/paint-stroke-debug.mms"),
-            "examples/paint-stroke-debug.mms",
-        );
+        let output = eval_example("examples/paint-stroke-debug.mms");
         assert!(output.errors.is_empty(), "{:?}", output.errors);
     }
 
     #[test]
     fn paint_grids_desktop_example_evaluates() {
-        let output = MeowMeowRunner::eval_with_path(
-            include_str!("../../../../examples/paint-grids-desktop.mms"),
-            "examples/paint-grids-desktop.mms",
-        );
+        let output = eval_example("examples/paint-grids-desktop.mms");
         assert!(output.errors.is_empty(), "{:?}", output.errors);
     }
 

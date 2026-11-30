@@ -3,7 +3,6 @@ use std::path::{Path, PathBuf};
 
 use std::cell::RefCell;
 use std::collections::HashSet;
-use std::sync::Arc;
 
 use crate::engine::ecs::component::{
     LayoutComponent, RaycastableComponent, StyleComponent, TransformComponent,
@@ -12,7 +11,7 @@ use crate::engine::ecs::system::bounds_system::{BoundsSystem, RenderableBoundsMe
 use crate::engine::ecs::system::editor_paint_system::PaintAssetTemplate;
 use crate::engine::ecs::{ComponentId, SignalEmitter, World};
 use crate::scripting::object::Value;
-use crate::scripting::runner::{LoadedMmsModule, MeowMeowRunner};
+use crate::scripting::module_calls;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct AssetModuleId(u32);
@@ -21,7 +20,6 @@ pub struct AssetModuleId(u32);
 pub struct AssetModule {
     pub id: AssetModuleId,
     pub path: PathBuf,
-    pub module: Arc<LoadedMmsModule>,
 }
 
 #[derive(Debug, Clone)]
@@ -132,11 +130,10 @@ impl AssetSystem {
         if self.module_paths.contains_key(&normalized_path) {
             return Ok(());
         }
-        let module = Arc::new(MeowMeowRunner::load_module_file(
-            normalized_path
-                .to_str()
-                .ok_or_else(|| format!("non-UTF8 asset path: {}", normalized_path.display()))?,
-        )?);
+        normalized_path
+            .to_str()
+            .ok_or_else(|| format!("non-UTF8 asset path: {}", normalized_path.display()))?;
+        let functions = module_calls::module_functions(&normalized_path)?;
 
         let module_id = AssetModuleId(self.next_module_id);
         self.next_module_id += 1;
@@ -146,28 +143,20 @@ impl AssetSystem {
             .and_then(|stem| stem.to_str())
             .unwrap_or("asset");
 
-        for (name, value) in &module.named_exports {
-            if let Value::Function { params, .. } = value {
-                println!(
-                    "[AssetSystem][debug]   found export function: {} (params: {:?})",
-                    name, params
-                );
-
-                let title = if name == "main" || name == file_stem {
-                    file_stem.to_string()
-                } else {
-                    format!("{}: {}", file_stem, name)
-                };
-
-                self.items.push(AssetItem {
-                    module_id,
-                    export_name: name.clone(),
-                    title,
-                    description: None,
-                    category: None,
-                    param_names: params.clone(),
-                });
-            }
+        for function in functions {
+            let title = if function.name == "main" || function.name == file_stem {
+                file_stem.to_string()
+            } else {
+                format!("{}: {}", file_stem, function.name)
+            };
+            self.items.push(AssetItem {
+                module_id,
+                export_name: function.name,
+                title,
+                description: None,
+                category: None,
+                param_names: function.params,
+            });
         }
         self.module_paths.insert(normalized_path.clone(), module_id);
         self.modules.insert(
@@ -175,22 +164,10 @@ impl AssetSystem {
             AssetModule {
                 id: module_id,
                 path: normalized_path,
-                module,
             },
         );
 
         Ok(())
-    }
-
-    pub fn get_item_module(&self, item: &AssetItem) -> Option<&LoadedMmsModule> {
-        self.modules
-            .get(&item.module_id)
-            .map(|module| module.module.as_ref())
-    }
-
-    pub fn asset_function(&self, item: &AssetItem) -> Option<&Value> {
-        self.get_item_module(item)
-            .and_then(|module| module.named_export(&item.export_name))
     }
 
     pub fn get_module_name(&self, module_id: AssetModuleId) -> Option<String> {
@@ -210,7 +187,7 @@ impl AssetSystem {
                 Some(PaintAssetTemplate {
                     key: item.asset_key(&module.path),
                     title: item.title.clone(),
-                    module: Arc::clone(&module.module),
+                    module_path: module.path.clone(),
                     export_name: item.export_name.clone(),
                     param_names: item.param_names.clone(),
                 })
@@ -229,14 +206,7 @@ impl AssetSystem {
             "/assets/components/internal/asset_module_header.mms"
         );
 
-        MeowMeowRunner::spawn_mms_module_component_from_file(
-            asset_header_path,
-            "asset_module_header",
-            vec![Value::String(module_name.to_string())],
-            None,
-            world,
-            emit,
-        )
+        module_calls::spawn_module_export(asset_header_path, "asset_module_header", &vec![Value::String(module_name.to_string())], world, emit, None, true)
     }
 
     pub fn spawn_asset_component(
@@ -253,13 +223,14 @@ impl AssetSystem {
             )
         })?;
 
-        MeowMeowRunner::spawn_mms_module_component(
-            &module.module,
+        module_calls::spawn_module_export(
+            &module.path.to_string_lossy(),
             &item.export_name,
-            args,
-            None,
+            &args,
             world,
             emit,
+            None,
+            true,
         )
     }
 
@@ -278,13 +249,14 @@ impl AssetSystem {
             )
         })?;
 
-        MeowMeowRunner::spawn_mms_module_component_uninitialized_with_assets(
-            &module.module,
+        module_calls::spawn_module_export(
+            &module.path.to_string_lossy(),
             &item.export_name,
-            args,
+            &args,
             world,
-            Some(render_assets),
             emit,
+            Some(render_assets),
+            false,
         )
     }
 
@@ -308,10 +280,7 @@ impl AssetSystem {
             None => "Assets".to_string(),
         };
 
-        let panel_root = MeowMeowRunner::spawn_mms_module_component_from_file(
-            Self::assets_panel_asset_path(),
-            "asset_panel",
-            vec![
+        let panel_root = module_calls::spawn_module_export(Self::assets_panel_asset_path(), "asset_panel", &vec![
                 Value::String(panel_title),
                 Value::Array(Vec::new()),
                 Value::Array(vec![
@@ -332,11 +301,7 @@ impl AssetSystem {
                     Value::Number(0.92),
                     Value::Number(1.0),
                 ]),
-            ],
-            None,
-            world,
-            emit,
-        )?;
+            ], world, emit, None, true)?;
 
         let wrapper = world.add_component_boxed_named(
             "assets_panel_shell",
@@ -492,10 +457,7 @@ impl AssetSystem {
             )
         })?;
 
-        let item_root = MeowMeowRunner::spawn_mms_module_component_from_file(
-            asset_item_path,
-            "asset_item",
-            vec![
+        let item_root = module_calls::spawn_module_export(asset_item_path, "asset_item", &vec![
                 Value::String(item.title.clone()),
                 Value::String(item.asset_key(&module.path)),
                 Value::Array(vec![
@@ -504,11 +466,7 @@ impl AssetSystem {
                     Value::Number(0.92),
                     Value::Number(1.0),
                 ]),
-            ],
-            None,
-            world,
-            emit,
-        )?;
+            ], world, emit, None, true)?;
 
         // Pass dummy arguments based on param_names
         let mut args = Vec::new();

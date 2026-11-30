@@ -115,10 +115,22 @@ parallel.
   coverage belongs with `SessionCallbackRef` keyframes. `paw_capture.rs`
   already used the crate evaluator; `eval_with_runtime_spec*` are free
   functions in `runner.rs` now, not `MeowMeowRunner` methods.
-- Next: one crate-evaluator helper for the "call an export of a module file
-  and spawn the result" pattern (asset system, paint, panels, data rows,
-  world/grid panels), with the asset catalog listing exports by parsing
-  instead of evaluating. The REPL backend is built on the legacy evaluator
+- 2026-11-30: `src/scripting/module_calls.rs` replaces the legacy module
+  helpers: `module_functions` (exports by parsing, for the asset catalog),
+  `materialize_module_export`/`materialize_module_roots` (a component tree
+  through `mms::StandardHost`, for panel shells, data rows, the inspector
+  body and world panel scene loads) and `spawn_module_export` (live, through
+  `MittensHost`, initialized or not, for assets, paint and the world panel
+  status). As before, a call keeps no session, so module `on(...)` handlers
+  are dropped. Paint templates hold the module path instead of a loaded
+  module. The paint and grid example tests evaluate with the crate
+  evaluator. No production file references the legacy evaluator now; the
+  guard allows only the module declaration in `scripting/mod.rs`.
+- Next: delete `world_evaluator.rs` and the legacy parts of `runner.rs`
+  (`MeowMeowRunner`, `LoadedMmsModule`, the module helpers), porting or
+  deleting the tests that use them (`scripting/tests.rs`, about 105 calls).
+  `object.rs` and `component_registry.rs` stay until the live spawn
+  fallback (step 3) is replaced. The REPL backend is built on the legacy evaluator
   thread and protocol; removed, to be rebuilt on the crate evaluator.
 
 ## Steps

@@ -389,13 +389,7 @@ impl EditorInspectorSystemStopgapMmsAdapter {
                     if world.find_component(*mount, "#accordion_body").is_some() {
                         return;
                     }
-                    let Ok(ce) = crate::scripting::runner::MeowMeowRunner::materialize_mms_module_component_from_file(
-                        concat!(env!("CARGO_MANIFEST_DIR"), "/assets/components/internal/panels.mms"),
-                        "inspector_panel_body",
-                        Vec::new(),
-                        Some(world),
-                        Some(emit),
-                    ) else { return; };
+                    let Ok(ce) = crate::scripting::module_calls::materialize_module_export(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/components/internal/panels.mms"), "inspector_panel_body", &Vec::new()) else { return; };
                     let Ok(body) = crate::scripting::component_registry::spawn_tree(&ce, None, world, emit) else { return; };
                     if world.add_child(*mount, body).is_err() {
                         let _ = world.remove_component_subtree(body);

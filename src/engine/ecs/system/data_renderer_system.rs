@@ -6,7 +6,7 @@ use crate::engine::ecs::component::{
 use crate::engine::ecs::{ComponentId, IntentValue, SignalEmitter, World};
 use crate::scripting::component_registry::spawn_tree;
 use crate::scripting::object::Value;
-use crate::scripting::runner::MeowMeowRunner;
+use crate::scripting::module_calls;
 
 // ── Payload types ──
 
@@ -213,13 +213,7 @@ fn render_item(
             to_args,
         } => {
             let args = (to_args)(item);
-            let ce = MeowMeowRunner::materialize_mms_module_component_from_file(
-                asset_path,
-                export_name,
-                args,
-                Some(world),
-                Some(emit),
-            )
+            let ce = module_calls::materialize_module_export(asset_path, export_name, &args)
             .map_err(|e| format!("MMS materialization failed: {e}"))?;
             spawn_tree(&ce, None, world, emit).map_err(|e| format!("spawn_tree failed: {e}"))
         }
@@ -240,13 +234,7 @@ fn render_detail_item(
             to_args,
         } => {
             let args = (to_args)(detail);
-            let ce = MeowMeowRunner::materialize_mms_module_component_from_file(
-                asset_path,
-                export_name,
-                args,
-                Some(world),
-                Some(emit),
-            )
+            let ce = module_calls::materialize_module_export(asset_path, export_name, &args)
             .map_err(|e| format!("MMS materialization failed: {e}"))?;
             spawn_tree(&ce, None, world, emit).map_err(|e| format!("spawn_tree failed: {e}"))
         }

@@ -12,7 +12,7 @@ use crate::engine::ecs::system::editor::world_panel::WorldPanelModel;
 use crate::engine::ecs::{ComponentId, SignalEmitter, World};
 use crate::scripting::component_registry::spawn_tree;
 use crate::scripting::object::{CeChild, MaterializedCE, Value};
-use crate::scripting::runner::MeowMeowRunner;
+use crate::scripting::module_calls;
 
 pub const EDITOR_RUNTIME_UI_ROOT_NAME: &str = "editor_runtime_ui_root";
 pub const PANEL_LAYOUT_MOUNT_NAME: &str = "editor_panel_layout_mount";
@@ -257,13 +257,7 @@ pub fn build_panel_shell_component_expr(
     emit: &mut dyn SignalEmitter,
     spec: &PanelShellSpec,
 ) -> Result<MaterializedCE, String> {
-    MeowMeowRunner::materialize_mms_module_component_from_file(
-        &spec.asset_path,
-        &spec.export_name,
-        spec.args.clone(),
-        Some(world),
-        Some(emit),
-    )
+    module_calls::materialize_module_export(&spec.asset_path, &spec.export_name, &spec.args.clone())
 }
 
 pub fn decorate_panel_root_ce(
@@ -444,13 +438,7 @@ pub fn restore_panel_body(
     }
     panel.restore_pending = true;
     let result = (|| {
-        let ce = MeowMeowRunner::materialize_mms_module_component_from_file(
-            &spec.asset_path,
-            &spec.export_name,
-            spec.args.clone(),
-            Some(world),
-            Some(emit),
-        )?;
+        let ce = module_calls::materialize_module_export(&spec.asset_path, &spec.export_name, &spec.args.clone())?;
         let body = spawn_tree(&ce, None, world, emit)?;
         if !world.component_matches_selector(body, &spec.root_selector) {
             let _ = world.remove_component_subtree(body);

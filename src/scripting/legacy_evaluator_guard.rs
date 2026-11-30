@@ -18,16 +18,10 @@ const PATTERNS: &[&str] = &[
     "spawn_mms_module_component",
 ];
 
-/// Lines matching a pattern, per file (2026-11-30; pose capture, animation tests, paw capture and the MMS REPL done).
+/// Lines matching a pattern, per file (2026-11-30; every caller ported).
 const ALLOWED: &[(&str, usize)] = &[
-    ("src/engine/ecs/system/asset_system.rs", 7),
-    ("src/engine/ecs/system/editor_paint_system.rs", 4),
-    ("src/engine/ecs/system/panel_system.rs", 3),
-    ("src/engine/ecs/system/editor/world_panel.rs", 3),
-    ("src/engine/ecs/system/data_renderer_system.rs", 3),
+    // The module declaration and its re-export, until the file is deleted.
     ("src/scripting/mod.rs", 2),
-    ("src/engine/ecs/system/editor/grid_panel.rs", 2),
-    ("src/engine/ecs/system/editor_inspector_system_stopgap_mms_adapter.rs", 1),
 ];
 
 /// The legacy evaluator itself, its runner, and test-only files.

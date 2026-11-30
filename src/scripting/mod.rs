@@ -14,6 +14,7 @@ mod file_api;
 mod file_browser;
 #[path = "component_bindings/material_definition.rs"]
 mod material_definition_binding;
+pub(crate) mod module_calls;
 #[path = "component_bindings/mirror.rs"]
 mod mirror_binding;
 mod rigging_binding;

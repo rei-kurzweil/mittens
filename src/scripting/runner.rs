@@ -1879,7 +1879,7 @@ impl MeowMeowRunner {
     }
 }
 
-fn source_identity(path: &str) -> Result<mms::SourceId, String> {
+pub(crate) fn source_identity(path: &str) -> Result<mms::SourceId, String> {
     let path = std::path::Path::new(path);
     let resolved = match path.canonicalize() {
         Ok(path) => path,
