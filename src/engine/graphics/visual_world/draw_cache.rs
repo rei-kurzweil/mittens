@@ -2,6 +2,14 @@
 use super::*;
 
 impl VisualWorld {
+    /// Opacity 0 without a custom material draws nothing: invisible raycast
+    /// proxies (`Opacity.opacity(0.0)`) and hidden parts. They stay out of
+    /// every color stream; stencil clips are still collected. Opacity changes
+    /// always reclassify (`update_opacity_state`), so a fade-in is picked up.
+    fn draws_nothing(inst: &VisualInstance) -> bool {
+        inst.opacity <= 0.0 && inst.material_instance.is_none()
+    }
+
     pub fn prepare_draw_cache(&mut self) -> bool {
         #[cfg(test)]
         self.draw_cache_profile.prepare(self.dirty_draw_cache);
@@ -42,6 +50,9 @@ impl VisualWorld {
             }
             if inst.is_stencil_clip {
                 self.stencil_clip_order.push(i as u32);
+            }
+            if Self::draws_nothing(inst) {
+                continue;
             }
             if inst.overlay {
                 self.overlay_order.push(i as u32);
@@ -384,7 +395,7 @@ impl VisualWorld {
             if inst.transparent_cutout {
                 continue;
             }
-            if inst.multiple_layers && Self::is_transparent(inst) {
+            if inst.multiple_layers && Self::is_transparent(inst) && !Self::draws_nothing(inst) {
                 self.transparent_multi_draw_order.push(i as u32);
             }
         }
