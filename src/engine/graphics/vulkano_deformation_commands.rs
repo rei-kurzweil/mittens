@@ -113,12 +113,19 @@ impl VulkanoState {
         } else {
             dirty_bones.to_vec()
         };
-        for range in upload_ranges {
-            let start = range.base as usize;
-            let end = start + range.vertex_count as usize;
-            if end > visual_world.bones_palette().len() {
+        // One staging buffer and one copy for all dirty ranges: each copy and
+        // allocation is tracked by vulkano, and a rig is one range per frame.
+        // Dirty ranges are merged and sorted when marked, so regions are disjoint.
+        let palette = visual_world.bones_palette();
+        let mut staged = 0usize;
+        for range in &upload_ranges {
+            if range.base as usize + range.vertex_count as usize > palette.len() {
                 return Err("dirty bones interval is outside the palette".into());
             }
+            staged += range.vertex_count as usize;
+        }
+        if staged > 0 {
+            let matrix_bytes = size_of::<GpuMat4>() as DeviceSize;
             let staging = Buffer::from_iter(
                 memory_allocator.clone(),
                 BufferCreateInfo {
@@ -130,20 +137,38 @@ impl VulkanoState {
                         | MemoryTypeFilter::HOST_SEQUENTIAL_WRITE,
                     ..Default::default()
                 },
-                visual_world.bones_palette()[start..end]
+                upload_ranges
                     .iter()
-                    .copied()
-                    .map(|cols| GpuMat4 { cols }),
+                    .flat_map(|range| {
+                        let start = range.base as usize;
+                        palette[start..start + range.vertex_count as usize]
+                            .iter()
+                            .map(|&cols| GpuMat4 { cols })
+                    })
+                    .collect::<Vec<_>>(),
             )?;
-            cbb.copy_buffer(CopyBufferInfo::buffers(
-                staging,
-                bones_buffer
-                    .clone()
-                    .slice(start as DeviceSize..end as DeviceSize),
-            ))?;
+            let mut src_offset = 0;
+            let regions = upload_ranges
+                .iter()
+                .filter(|range| range.vertex_count > 0)
+                .map(|range| {
+                    let size = range.vertex_count as DeviceSize * matrix_bytes;
+                    let region = vulkano::command_buffer::BufferCopy {
+                        src_offset,
+                        dst_offset: range.base as DeviceSize * matrix_bytes,
+                        size,
+                        ..Default::default()
+                    };
+                    src_offset += size;
+                    region
+                })
+                .collect();
+            cbb.copy_buffer(CopyBufferInfo {
+                regions,
+                ..CopyBufferInfo::buffers(staging, bones_buffer.clone())
+            })?;
             self.deformation_stats.buffer_allocations += 1;
-            self.deformation_stats.bone_upload_bytes +=
-                (range.vertex_count as usize * size_of::<GpuMat4>()) as u64;
+            self.deformation_stats.bone_upload_bytes += staged as u64 * matrix_bytes;
         }
 
         let mut jobs = Vec::new();
