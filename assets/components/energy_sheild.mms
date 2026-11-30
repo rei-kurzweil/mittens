@@ -33,7 +33,7 @@ export fn energy_shield(name, beats_per_second, options) {
     fn sync_collision() {
         let blocking = state.worn && state.opponent && state.integrity > 0.0
         if blocking && !state.proxy {
-            let ray_box = R.cube() { Opacity.opacity(0.0).multiple_layers() Raycastable.enabled() }
+            let ray_box = Zone.cube([0.5, 0.5, 0.5]) { Raycastable.enabled() }
             ray_box.energy_shield = root
             let proxy = T.scale(0.96, 1.92, 0.96) { name = name + "_bullet_proxy" ray_box }
             worn_geometry.attach(proxy)

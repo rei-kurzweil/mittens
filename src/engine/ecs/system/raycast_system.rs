@@ -2,6 +2,8 @@
 mod climbing_raycast;
 #[path = "raycast_pointer.rs"]
 mod raycast_pointer;
+#[path = "raycast_zones.rs"]
+mod raycast_zones;
 pub(crate) use climbing_raycast::ClimbingRayHit;
 
 use crate::engine::ecs::ComponentId;
@@ -35,6 +37,9 @@ pub struct RayCastSystem {
     ///
     /// This is used to avoid scanning `world.all_components()` for brute-force fallback tests.
     eligible_renderables: HashSet<ComponentId>,
+    /// Zones with an enabled direct `Raycastable` child (raycast_zones.rs).
+    /// Ordered so equal-distance hits resolve the same way every run.
+    raycastable_zones: std::collections::BTreeSet<ComponentId>,
     profile_frames: u64,
     profile_rays: u64,
     profile_bvh_hits: u64,
@@ -1272,8 +1277,9 @@ impl System for RayCastSystem {
                 },
             );
 
-            let hits =
+            let mut hits =
                 self.cast_against_renderables(world, origin, dir, rc.min_distance, rc.max_distance);
+            self.cast_against_zones(world, origin, dir, rc.min_distance, rc.max_distance, &mut hits);
             let best = hits.first().copied();
 
             match rc.mode {

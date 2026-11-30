@@ -55,8 +55,15 @@ impl SystemWorld {
     }
 
     pub(super) fn refresh_raycastable_bindings(&mut self, world: &World, component: ComponentId) {
-        use crate::engine::ecs::component::RenderableComponent;
+        use crate::engine::ecs::component::{RenderableComponent, ZoneComponent};
         use std::collections::HashSet;
+
+        // A marker directly under a Zone makes that zone a raycast target.
+        if let Some(parent) = world.parent_of(component)
+            && world.get_component_by_id_as::<ZoneComponent>(parent).is_some()
+        {
+            self.raycast.notify_zone_raycastable(world, parent);
+        }
 
         let mut renderables = HashSet::new();
 

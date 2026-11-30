@@ -27,7 +27,7 @@ export fn shared_sta_launcher(label, options) {
         Grabbable.to_hand(true).hand_offset([0.0, 0.0, -0.105]) {}
         // Give the narrow handle a hand-sized pickup target from either side.
         T.scale(0.16, 0.16, 0.14) {
-            R.cube() { Opacity.opacity(0.0).multiple_layers() Raycastable.enabled() }
+            Zone.cube([0.5, 0.5, 0.5]) { Raycastable.enabled() }
         }
         tool.root
         tool.model

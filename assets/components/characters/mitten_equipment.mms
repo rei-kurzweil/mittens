@@ -140,9 +140,8 @@ export fn mitten_weapon_slot(mount, armory, can_fire, on_shot, on_disarmed, upri
         weapon.set_scripted_fire(can_fire, on_shot)
         if armory {
             let pickup_target = T.scale(0.15, 0.17, 0.13) {
-                R.cube() {
+                Zone.cube([0.5, 0.5, 0.5]) {
                     name = "mitten_weapon_pickup"
-                    Opacity.opacity(0.0).multiple_layers()
                     Raycastable.drag_only() { interaction_priority(185.0) }
                 }
             }

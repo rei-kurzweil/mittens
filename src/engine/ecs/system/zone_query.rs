@@ -283,7 +283,7 @@ pub fn overlap_zones(
     })
 }
 
-fn zone_shape_frame(
+pub(crate) fn zone_shape_frame(
     world: &World,
     id: ComponentId,
 ) -> Result<(CollisionShape, [[f32; 4]; 4]), ZoneQueryError> {
