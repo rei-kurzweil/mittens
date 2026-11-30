@@ -63,29 +63,58 @@ helper calls such as `spawn_one` → `add_actor` resolve lexically). Two
 examples don't parse, unrelated to this change: `examples/html-layout.mms`
 (`HtmlElement.body {`) and `examples/ik-rest-pose-vr.mms`.
 
-## Steps
+## Priority (maintainer, 2026-11-30)
 
-Before anything else (maintainer, 2026-11-30): remove the legacy evaluator,
-per [legacy-world-evaluator-removal](legacy-world-evaluator-removal.md).
-Its `RuntimeClosure`/`Value::Function` conversions in `src/scripting/host.rs`
-would otherwise have to follow the closure change.
+Until the compiler and VM run NPC scripts and are benchmarked against the
+tree walker, work is limited to clearing what is in the way of that, or next
+to it. No other script performance work in the meantime.
+
+## Steps
 
 0. **Baselines**: `closure_call_bench` and `mms_scene_bench` results recorded
    in [`docs/benchmarks/mms-interpreter.md`](../benchmarks/mms-interpreter.md),
-   plus the interceptor CPU profile.
-1. **Closures by reference + hoisting** in the tree walker, after the audit.
-   Tests: persistent captured writes, live reads, per-iteration loop
-   bindings, forward `fn` references, no caller fallback.
-2. **Heap-only tables** (finish).
-3. **Heap arrays**, with their script audit.
-4. **Meowbyte 1: resolver.** Names to local slots, upvalue cells and module
-   slots; builtins and host operation IDs resolved once. The tree walker can
-   use the resolved slots as well.
-5. **Meowbyte 2: chunks, compiler, VM** behind a switch, with the
-   differential harness (tree walker and VM produce the same host request
-   stream and errors for every example and test scene).
-6. **Meowbyte 3: vector instructions** (below).
-7. Switch scenes to the VM; keep the tree walker as the reference.
+   plus the interceptor CPU profile with `CONNECT=1` (2 NPCs:
+   `callback_invoke` 3.02 ms per frame on 2026-11-30, after the shared link
+   FrameTick). These are what the VM is measured against.
+1. **Remove the legacy evaluator**
+   ([legacy-world-evaluator-removal](legacy-world-evaluator-removal.md)):
+   one evaluator, one value model. Its `RuntimeClosure`/`Value::Function`
+   conversions in `src/scripting/host.rs` would otherwise have to follow
+   the closure change.
+2. **Source spans in the AST** (statements and expressions): needed for the
+   VM's line tables, checker errors and audit locations.
+3. **Closures by reference + hoisting** in the tree walker. Tests: persistent
+   captured writes, live reads, per-iteration loop bindings, forward `fn`
+   references, no caller fallback.
+4. **Heap-only tables** (finish) and **heap arrays**, with their audit.
+5. **Meowbyte 1: resolver.** Names to local slots, upvalue cells and module
+   slots; builtins and host operation IDs resolved once.
+6. **Meowbyte 2: chunks, compiler, VM** behind a switch, untyped (dynamic
+   values), with the differential harness (tree walker and VM produce the
+   same host request stream and errors for every example and test scene).
+7. **Benchmark NPC scripts** on both: the interceptor profile (2 NPCs,
+   `CONNECT=1`) and `mms_scene_bench`, VM against tree walker.
+8. **Types**: annotations required (below), the checker, then typed
+   instructions; **Meowbyte 3: vector instructions** (below).
+9. Switch scenes to the VM; keep the tree walker as the reference.
+
+## Required type annotations (maintainer, 2026-11-30)
+
+Annotations become required instead of optional (reverses the "gradual"
+rule in `crates/meow-meow-script/docs/draft/type-system-epic.md`), so the
+compiler knows types without runtime checks:
+
+- required: function parameters and return types, `let` without an
+  initializer, exported bindings;
+- inferred: `let` with an initializer;
+- `any` for values that really are dynamic (untyped host results).
+
+A checker enforces it for every file except those on a migration list
+(today's scripts), which may only shrink, as
+`src/scripting/legacy_evaluator_guard.rs` does for legacy references.
+Prerequisites: AST spans (step 2), annotation parsing, typed host bindings
+in `RuntimeSpec`, the checker ([mms-static-analyzer](mms-static-analyzer.md)).
+The untyped VM (step 6) doesn't wait for this.
 
 ## Vector and matrix instructions
 
