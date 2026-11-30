@@ -115,9 +115,9 @@ over the existing HTTP machinery and serialised per endpoint.
 - **Slice 1** (`86f7d28c`): `ActorComponent` (`src/engine/ecs/component/actor.rs`)
   created by `Player`, `Agent` and `Actor`; bindings in
   `src/scripting/registries/actor_registry.rs` and
-  `actor_runtime_config.rs`. `ActorChanged` is a `DataEvent` scoped to the
-  actor (handlers get only the name); adding or removing any actor pushes an
-  unscoped `ActorsChanged` `DataEvent`.
+  `actor_runtime_config.rs`. `ActorChanged { actor }` is a signal scoped
+  to the actor; adding or removing any actor pushes the unscoped
+  `ActorsChanged`, so listeners don't wake for unrelated `DataEvent`s.
 - **Slice 2**: interceptor's slots are actors. The host creates
   `Agent.script()` "CPU n" (order 10 + n) before spawning the body, so the
   body uses the actor's avatar; an `ActorChanged` with a new avatar respawns

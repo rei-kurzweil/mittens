@@ -394,8 +394,8 @@ let actors = T { name = "interceptor_actors" }
 actors
 let me = Player.local().label("Player").avatar(local.avatar_id()).order(0) { name = "interceptor_me" }
 actors.attach(me)
-on(me, "DataEvent", fn(event) {
-    if event != "ActorChanged" || me.avatar() == local.avatar_id() { return }
+on(me, "ActorChanged", fn(event) {
+    if me.avatar() == local.avatar_id() { return }
     let wanted = me.avatar()
     local.select_avatar(wanted, fn(message, ok) {
         report_avatar(message)

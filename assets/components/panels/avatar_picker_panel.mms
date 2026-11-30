@@ -5,7 +5,7 @@
 // (docs/task/actors-and-agents.md): a row of chips picks who is choosing
 // (the local player first), each card lists the actors using that avatar,
 // and a card sets the chosen actor's avatar. The caller loads avatars from
-// the actors' ActorChanged events.
+// the actors' ActorChanged signals.
 let UNIT_SCALE = 0.06
 let CARD_WIDTH = 6.5
 let CHIP_HEIGHT = 0.95
@@ -83,7 +83,7 @@ export fn avatar_picker_panel(options) {
     let status = Text.sdf(true) { name = "avatar_picker_status" options.status }
     let panel_width = 1.6
     for choice in options.choices { panel_width = panel_width + CARD_WIDTH + 0.45 }
-    let state = { selected = null chips = [] binding = null }
+    let state = { selected = null chips = [] bindings = [] }
     // Chip mounts: the "choosing for" row and one stack under each card.
     let actor_row = null
     if show_actors {
@@ -191,13 +191,16 @@ export fn avatar_picker_panel(options) {
         refresh()
         // Label and avatar changes, and actors added or removed. Stops with
         // the panel.
-        state.binding = on_global("DataEvent", fn(event) {
-            if !panel.is_alive() {
-                state.binding.remove()
+        fn refresh_while_open(event) {
+            if panel.is_alive() {
+                refresh()
                 return
             }
-            if event == "ActorChanged" || event == "ActorsChanged" { refresh() }
-        })
+            for binding in state.bindings { binding.remove() }
+            state.bindings = []
+        }
+        state.bindings.push(on_global("ActorChanged", refresh_while_open))
+        state.bindings.push(on_global("ActorsChanged", refresh_while_open))
     }
     return { root = panel width = panel_width * UNIT_SCALE set_status = fn(text) { status.set_text(text) } }
 }

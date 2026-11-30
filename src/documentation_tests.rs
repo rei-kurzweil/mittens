@@ -306,6 +306,7 @@ fn event_exposure_classifications_match_mms_conversion() {
         "MultiplayerPeerLeft",
         "MultiplayerMessage",
         "MultiplayerError",
+        "ActorChanged",
         "ToggleChanged",
         "SliderChanged",
         "SliderCommitted",

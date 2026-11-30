@@ -63,20 +63,9 @@ pub struct ActorComponent {
     pub remember: Option<String>,
 }
 
-/// Name of the `DataEvent` pushed on an actor when its label or avatar changes.
-pub const ACTOR_CHANGED: &str = "ActorChanged";
-/// Name of the unscoped `DataEvent` (global handlers only) pushed when an
-/// actor is added to or removed from the world.
-pub const ACTORS_CHANGED: &str = "ActorsChanged";
-
-fn roster_changed(emit: &mut dyn SignalEmitter) {
-    emit.push_event(
-        ComponentId::default(),
-        EventSignal::DataEvent {
-            name: ACTORS_CHANGED.into(),
-            payload: None,
-        },
-    );
+/// `ActorsChanged`, unscoped so only global handlers receive it.
+fn roster_changed(emit: &mut dyn SignalEmitter, actor: ComponentId) {
+    emit.push_event(ComponentId::default(), EventSignal::ActorsChanged { actor });
 }
 
 impl ActorComponent {
@@ -170,11 +159,11 @@ impl Component for ActorComponent {
     fn as_any_mut(&mut self) -> &mut dyn std::any::Any {
         self
     }
-    fn init(&mut self, emit: &mut dyn SignalEmitter, _: ComponentId) {
-        roster_changed(emit);
+    fn init(&mut self, emit: &mut dyn SignalEmitter, component: ComponentId) {
+        roster_changed(emit, component);
     }
-    fn cleanup(&mut self, emit: &mut dyn SignalEmitter, _: ComponentId) {
-        roster_changed(emit);
+    fn cleanup(&mut self, emit: &mut dyn SignalEmitter, component: ComponentId) {
+        roster_changed(emit, component);
     }
     fn to_mms_ast(
         &self,

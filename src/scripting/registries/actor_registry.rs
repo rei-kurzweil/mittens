@@ -1,7 +1,6 @@
 //! `Actor`, `Player` and `Agent` authoring and methods. All three create an
 //! `ActorComponent` (docs/task/actors-and-agents.md).
 use super::{ComponentId, Value, World, arg_str, arg_u32};
-use crate::engine::ecs::component::actor::ACTOR_CHANGED;
 use crate::engine::ecs::component::{ActorComponent, ActorKind, ActorRole};
 use crate::engine::ecs::{EventSignal, SignalEmitter};
 use crate::scripting::host::MittensHost;
@@ -73,9 +72,9 @@ pub(super) fn apply(
     Ok(())
 }
 
-/// Methods on an actor handle. Label and avatar changes push an
-/// `ActorChanged` `DataEvent` scoped to the actor, which `on(actor, ...)`
-/// and `on_global("DataEvent", ...)` handlers receive.
+/// Methods on an actor handle. Label and avatar changes push `ActorChanged`
+/// scoped to the actor, which `on(actor, ...)` and `on_global(...)` handlers
+/// receive.
 pub(crate) fn invoke(
     world: &mut World,
     emit: &mut dyn SignalEmitter,
@@ -134,13 +133,7 @@ pub(crate) fn invoke(
         _ => return Err(format!("unknown method '{method}'")),
     };
     if changed {
-        emit.push_event(
-            id,
-            EventSignal::DataEvent {
-                name: ACTOR_CHANGED.into(),
-                payload: Some(id),
-            },
-        );
+        emit.push_event(id, EventSignal::ActorChanged { actor: id });
     }
     Ok(mms::Value::Null)
 }

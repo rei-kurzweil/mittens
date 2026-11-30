@@ -544,6 +544,22 @@ on(scope, "Click", fn(event) { print(event) })
 scope
 ```
 
+#### `ActorChanged`
+<!-- catalog:signal source="ActorChanged" kind="event" mms="observable-payload" -->
+**Event.** An actor's label or avatar changed through `set_label` or `set_avatar` (not when the value was already the same). Scoped to the actor; the payload contains the live `actor`. See [`ActorComponent`](components.md#actorcomponent).
+```mms parse-only
+let actor = Agent.script().label("CPU 1").avatar("mitten") {}
+on(actor, "ActorChanged", fn(event) { print(event.actor.avatar()) })
+actor
+```
+
+#### `ActorsChanged`
+<!-- catalog:signal source="ActorsChanged" kind="event" mms="observable-null" -->
+**Event.** An actor was added to or removed from the world. Unscoped, so only `on_global` handlers receive it; the handler gets `null`. Query the actors again (`query_all("actor")`).
+```mms parse-only
+on_global("ActorsChanged", fn(event) { print(len(query_all("actor"))) })
+```
+
 #### `ToggleChanged`
 <!-- catalog:signal source="ToggleChanged" kind="event" mms="observable-payload" -->
 **Event.** A `Toggle` changed value. The payload contains the live toggle component and its boolean `value`.

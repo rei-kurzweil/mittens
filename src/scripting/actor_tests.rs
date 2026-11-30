@@ -82,9 +82,7 @@ fn players_agents_and_replicas_are_actors_with_their_own_kind_and_role() {
         .drain_ready_events()
         .into_iter()
         .filter_map(|signal| match signal.event {
-            Some(EventSignal::DataEvent { name, payload }) if name == "ActorChanged" => {
-                Some((signal.scope, payload))
-            }
+            Some(EventSignal::ActorChanged { actor }) => Some((signal.scope, Some(actor))),
             _ => None,
         })
         .collect();

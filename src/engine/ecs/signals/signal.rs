@@ -293,6 +293,17 @@ pub enum EventSignal {
         screen_pos_px: Option<(f32, f32)>,
     },
 
+    /// An actor's label or avatar changed. Scoped to the actor.
+    ActorChanged {
+        actor: ComponentId,
+    },
+
+    /// An actor was added to or removed from the world (`actor` may no
+    /// longer exist). Unscoped: only global handlers receive it.
+    ActorsChanged {
+        actor: ComponentId,
+    },
+
     /// A generic boolean UI toggle changed value.
     ToggleChanged {
         toggle: ComponentId,
@@ -516,6 +527,8 @@ impl EventSignal {
             EventSignal::PostureChanged { .. } => SignalKind::PostureChanged,
             EventSignal::MountEnded { .. } => SignalKind::MountEnded,
             EventSignal::Click { .. } => SignalKind::Click,
+            EventSignal::ActorChanged { .. } => SignalKind::ActorChanged,
+            EventSignal::ActorsChanged { .. } => SignalKind::ActorsChanged,
             EventSignal::ToggleChanged { .. } => SignalKind::ToggleChanged,
             EventSignal::SliderChanged { .. } => SignalKind::SliderChanged,
             EventSignal::SliderCommitted { .. } => SignalKind::SliderCommitted,
@@ -1408,6 +1421,8 @@ pub enum SignalKind {
     MountEnded,
     PostureChanged,
     Click,
+    ActorChanged,
+    ActorsChanged,
     ToggleChanged,
     SliderChanged,
     SliderCommitted,

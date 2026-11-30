@@ -3298,6 +3298,8 @@ fn parse_signal_kind(s: &str) -> Result<SignalKind, String> {
         "MouseButtonUp" => Ok(SignalKind::MouseButtonUp),
         "GLTFInitialized" => Ok(SignalKind::GltfInitialized),
         "Click" => Ok(SignalKind::Click),
+        "ActorChanged" => Ok(SignalKind::ActorChanged),
+        "ActorsChanged" => Ok(SignalKind::ActorsChanged),
         "ToggleChanged" => Ok(SignalKind::ToggleChanged),
         "SliderChanged" => Ok(SignalKind::SliderChanged),
         "SliderCommitted" => Ok(SignalKind::SliderCommitted),

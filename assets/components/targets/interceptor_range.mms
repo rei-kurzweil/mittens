@@ -220,8 +220,8 @@ export fn interceptor_range(local, socket, rank, roof_y, spawn_x, spawn_z, mater
             actor = Actor.replica(npcs.host_peer).represents("agent").label(label).avatar(state.avatar).order(10 + state.index) { name = name }
         }
         actors.attach(actor)
-        on(actor, "DataEvent", fn(event) {
-            if event == "ActorChanged" && actor.avatar() != state.avatar { choose_avatar(state, actor.avatar()) }
+        on(actor, "ActorChanged", fn(event) {
+            if actor.avatar() != state.avatar { choose_avatar(state, actor.avatar()) }
         })
         state.actor = actor
     }

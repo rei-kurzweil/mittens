@@ -1062,6 +1062,8 @@ fn signal_kind(name: &str) -> Option<SignalKind> {
         "MouseButtonUp" => SignalKind::MouseButtonUp,
         "GLTFInitialized" => SignalKind::GltfInitialized,
         "Click" => SignalKind::Click,
+        "ActorChanged" => SignalKind::ActorChanged,
+        "ActorsChanged" => SignalKind::ActorsChanged,
         "ToggleChanged" => SignalKind::ToggleChanged,
         "SliderChanged" => SignalKind::SliderChanged,
         "SliderCommitted" => SignalKind::SliderCommitted,

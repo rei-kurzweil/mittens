@@ -671,6 +671,15 @@ pub(crate) fn event_arg_value(signal: &crate::engine::ecs::Signal) -> Value {
         Some(crate::engine::ecs::EventSignal::DataEvent { name, .. }) => {
             Value::String(name.clone())
         }
+        Some(crate::engine::ecs::EventSignal::ActorChanged { actor }) => {
+            Value::Map(HashMap::from([(
+                "actor".into(),
+                Value::ComponentObject {
+                    id: *actor,
+                    component_type: "Actor".into(),
+                },
+            )]))
+        }
         Some(crate::engine::ecs::EventSignal::ToggleChanged { toggle, value }) => {
             Value::Map(HashMap::from([
                 (

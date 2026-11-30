@@ -1505,6 +1505,8 @@ pub fn build_mittens_runtime() -> Result<MittensRuntime, mms::RuntimeSpecError> 
         "MouseButtonUp",
         "GLTFInitialized",
         "Click",
+        "ActorChanged",
+        "ActorsChanged",
         "ToggleChanged",
         "SliderChanged",
         "SliderCommitted",
