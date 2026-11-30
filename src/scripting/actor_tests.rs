@@ -48,23 +48,23 @@ fn players_agents_and_replicas_are_actors_with_their_own_kind_and_role() {
         assert_eq!(text(eval(&mut session, &format!("{actor}.kind()"))), kind);
         assert_eq!(text(eval(&mut session, &format!("{actor}.represents()"))), role);
     }
-    assert_eq!(text(eval(&mut session, r#"roster.query("#cpu1").avatar()"#)), "mitten");
-    assert_eq!(text(eval(&mut session, r#"roster.query("#dan").peer()"#)), "Number(7.0)");
-    assert_eq!(text(eval(&mut session, r#"roster.query("#me").peer()"#)), "Null");
+    assert_eq!(text(eval(&mut session, r##"roster.query("#cpu1").avatar()"##)), "mitten");
+    assert_eq!(text(eval(&mut session, r##"roster.query("#dan").peer()"##)), "Number(7.0)");
+    assert_eq!(text(eval(&mut session, r##"roster.query("#me").peer()"##)), "Null");
 
     // The body is a plain reference, set and cleared by scripts.
-    eval(&mut session, r#"roster.query("#cpu1").set_body(body)"#);
+    eval(&mut session, r##"roster.query("#cpu1").set_body(body)"##);
     assert!(matches!(
-        eval(&mut session, r#"roster.query("#cpu1").body()"#),
+        eval(&mut session, r##"roster.query("#cpu1").body()"##),
         mms::Value::ComponentObject { .. }
     ));
-    eval(&mut session, r#"roster.query("#cpu1").set_body(null)"#);
-    assert_eq!(text(eval(&mut session, r#"roster.query("#cpu1").body()"#)), "Null");
+    eval(&mut session, r##"roster.query("#cpu1").set_body(null)"##);
+    assert_eq!(text(eval(&mut session, r##"roster.query("#cpu1").body()"##)), "Null");
 
     // One ActorChanged per real change, scoped to the actor.
-    eval(&mut session, r#"roster.query("#cpu1").set_avatar("miku")"#);
-    eval(&mut session, r#"roster.query("#cpu1").set_avatar("miku")"#);
-    eval(&mut session, r#"roster.query("#me").set_label("Player")"#);
+    eval(&mut session, r##"roster.query("#cpu1").set_avatar("miku")"##);
+    eval(&mut session, r##"roster.query("#cpu1").set_avatar("miku")"##);
+    eval(&mut session, r##"roster.query("#me").set_label("Player")"##);
     assert!(session.eval(r#"Player.local().represents("agent") {}"#).is_err());
     drop(session);
 
@@ -131,7 +131,7 @@ fn actors_round_trip_through_mms() {
 fn avatar_panel_sets_the_chosen_actors_avatar_and_stacks_chips_under_cards() {
     use crate::engine::Universe;
     use crate::engine::ecs::component::TextComponent;
-    use crate::engine::ecs::ComponentId;
+    use crate::engine::ecs::{ComponentId, SignalEmitter};
     let mut scene = Universe::new(World::default());
     scene
         .load_mms_source_at_path(
@@ -216,7 +216,8 @@ fn avatar_panel_sets_the_chosen_actors_avatar_and_stacks_chips_under_cards() {
         })
         .unwrap();
     click(&mut scene, cpu1_chip);
-    click(&mut scene, named(&scene, "avatar_picker_miku"));
+    let miku_card = named(&scene, "avatar_picker_miku");
+    click(&mut scene, miku_card);
     let cpu1 = named(&scene, "cpu1");
     assert_eq!(
         scene.world.get_component_by_id_as::<ActorComponent>(cpu1).unwrap().avatar,
