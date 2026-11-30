@@ -1269,13 +1269,17 @@ impl<'a, H: Host> Evaluator<'a, H> {
                 )?;
             }
             for property in &tree.properties {
-                let ty = spec.properties.get(&property.name).ok_or_else(|| {
-                    unknown(
+                let Some(ty) = spec.properties.get(&property.name) else {
+                    // Props-only bodies (`Data`) hold open-ended fields.
+                    if spec.body_mode == ComponentBodyMode::PropsOnly {
+                        continue;
+                    }
+                    return Err(unknown(
                         "property",
                         &property.name,
                         spec.properties.keys().map(String::as_str),
-                    )
-                })?;
+                    ));
+                };
                 if !ty.accepts(&property.value) {
                     return Err(EvalError::Runtime(format!(
                         "property '{}.{}' has the wrong value type",

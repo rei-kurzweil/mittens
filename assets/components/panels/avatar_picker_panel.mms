@@ -33,7 +33,7 @@ fn avatar_button(choice, on_select) {
 
 // A small label brick. Clickable chips carry their own hit surface (the
 // layout background), like the avatar cards.
-fn chip(label, width, selected, clickable) {
+fn chip(label, chip_width, selected, clickable) {
     let background = CHIP
     let text = CHIP_TEXT
     if selected {
@@ -45,7 +45,7 @@ fn chip(label, width, selected, clickable) {
         return T {
             Raycastable.click_only() { interaction_priority(181.0) }
             Style {
-                display("flex") width(width) height(CHIP_HEIGHT)
+                display("flex") width(chip_width) height(CHIP_HEIGHT)
                 text_align("center") vertical_align("middle") font_size(0.5)
                 background_color(background) background_z(0.012) color(text)
             }
@@ -54,7 +54,7 @@ fn chip(label, width, selected, clickable) {
     }
     return T {
         Style {
-            display("flex") width(width) height(CHIP_HEIGHT)
+            display("flex") width(chip_width) height(CHIP_HEIGHT)
             text_align("center") vertical_align("middle") font_size(0.5)
             background_color(background) background_z(0.012) color(text)
         }
