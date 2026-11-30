@@ -1078,10 +1078,6 @@ pub fn build_mittens_runtime() -> Result<MittensRuntime, mms::RuntimeSpecError> 
                         constructor_and_builder(component, method, strings(1));
                     }
                 }
-                // Pose library manifests (`save_pose_library_asset`).
-                "PoseCaptureLibrary" => {
-                    component.constructor("new", no_args());
-                }
                 "PoseCapturePose" => {
                     component.constructor("new", strings(1)).builder_call(
                         "joint",
@@ -1743,6 +1739,7 @@ mod tests {
             "InspectLayout",
             "Option",
             "Overlay",
+            "PoseCaptureLibrary",
             "SecondaryMotion",
             "SpringColliders",
             "Unlit",

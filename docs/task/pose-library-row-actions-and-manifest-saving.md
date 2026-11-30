@@ -46,6 +46,6 @@ assets/components/poses/<asset_name>/001-<sanitized-name>.pose.mms
 ...
 ```
 
-Pose modules are written atomically in ECS child order. The manifest imports each module, calls each exported `pose()` in that order beneath one `PoseCaptureLibrary.new()`, and is atomically published after all modules succeed. Generated `NNN-*.pose.mms` files not referenced by the new manifest are removed after publication. Other files in the directory are preserved.
+Pose modules are written atomically in ECS child order. The manifest imports each module, calls each exported `pose()` in that order beneath one `PoseCaptureLibrary { ... }`, and is atomically published after all modules succeed. Generated `NNN-*.pose.mms` files not referenced by the new manifest are removed after publication. Other files in the directory are preserved.
 
 Rename, delete, reorder, dirty tracking, per-pose save, and import UI are out of scope.

@@ -1,3 +1,3 @@
 
-PoseCaptureLibrary.new() {
+PoseCaptureLibrary {
 }

@@ -302,7 +302,7 @@ impl Component for PoseCaptureLibraryComponent {
         _world: &crate::engine::ecs::World,
     ) -> crate::scripting::ast::ComponentExpression {
         use crate::engine::ecs::component::ce_helpers::*;
-        ce_call("PoseCaptureLibrary", "new", vec![])
+        ce("PoseCaptureLibrary")
     }
 }
 
@@ -387,7 +387,7 @@ pub fn save_pose_library_asset(
             relative.replace('\\', "\\\\").replace('"', "\\\"")
         ));
     }
-    manifest.push_str("\nPoseCaptureLibrary.new() {\n");
+    manifest.push_str("\nPoseCaptureLibrary {\n");
     for index in 0..paths.len() {
         manifest.push_str(&format!("    pose_{index}()\n"));
     }
@@ -531,7 +531,7 @@ mod tests {
         );
         assert!(manifest_text.contains("import { pose as pose_1 } from \"001-Wave.pose.mms\""));
         assert!(manifest_text.find("pose_0()").unwrap() < manifest_text.find("pose_1()").unwrap());
-        assert!(manifest_text.contains("PoseCaptureLibrary.new()"));
+        assert!(manifest_text.contains("PoseCaptureLibrary {"));
         assert!(!directory.join("009-stale.pose.mms").exists());
         assert_eq!(
             std::fs::read_to_string(directory.join("notes.mms")).unwrap(),

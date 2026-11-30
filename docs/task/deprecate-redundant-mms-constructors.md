@@ -8,6 +8,11 @@ MMS uses `XRHand(enabled, hand, pose)`, its serializer emits that form, and the
 engine rejects `XRHand(...)`. Other required-data constructors remain out
 of scope.
 
+`PoseCaptureLibrary` (2026-11-30): the serializer, the manifest writer and
+both authored libraries use the bare `PoseCaptureLibrary { ... }`. The crate
+evaluator, which now loads manifests, declares no `new` for it. The target
+reference round trip (step 4) is still open.
+
 ## Goal
 
 Make the default component expression the natural spelling. A component that needs no constructor arguments should read `Type` or `Type { ... }`, including when it has builder calls in its body. Keep named factories when they choose a meaningful variant, and keep constructors that supply required data. Do not force MMS authors to mirror a Rust `::new()` method that adds no information.

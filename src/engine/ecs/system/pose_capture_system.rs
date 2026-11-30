@@ -1416,7 +1416,7 @@ mod tests {
         std::fs::create_dir_all(&directory).unwrap();
         std::fs::write(
             directory.join("library.mms"),
-            "PoseCaptureLibrary.new()\nPoseCaptureLibrary.new()\n",
+            "PoseCaptureLibrary {}\nPoseCaptureLibrary {}\n",
         )
         .unwrap();
         let mut world = World::default();
