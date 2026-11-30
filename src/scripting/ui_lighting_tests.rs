@@ -42,9 +42,33 @@ fn assert_unlit_panel(world: &World, root: ComponentId) {
         assert_eq!(
             MaterialSystem::resolve_surface(world, id),
             Some(SurfaceSource::Unlit),
-            "renderable {id:?} did not inherit unlit shading"
+            "renderable {id:?} in {:?} did not inherit unlit shading; path: {}",
+            world.component_label(root),
+            path_to(world, id, root)
         );
     }
+}
+// `type#label [child types]` for each node from `id` up to `root`.
+fn path_to(world: &World, id: ComponentId, root: ComponentId) -> String {
+    let mut parts = Vec::new();
+    let mut node = Some(id);
+    while let Some(current) = node {
+        let children: Vec<_> = world
+            .children_of(current)
+            .iter()
+            .filter_map(|&child| world.component_name(child))
+            .collect();
+        parts.push(format!(
+            "{}#{} {children:?}",
+            world.component_name(current).unwrap_or("?"),
+            world.component_label(current).unwrap_or("")
+        ));
+        if current == root {
+            break;
+        }
+        node = world.parent_of(current);
+    }
+    parts.join(" < ")
 }
 
 #[test]
