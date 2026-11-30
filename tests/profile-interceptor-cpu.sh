@@ -11,6 +11,8 @@
 # Timers stay on in that mode; their overhead is small next to NPC logic.
 # PERF_CALLGRAPH picks the unwinder (default dwarf,16384); lbr uses the Intel
 # branch stack, which works without frame pointers but keeps ~32 frames.
+# CONNECT=1 connects the range to a loopback peer that never answers, so the
+# network links run as on a host with one client (NPC poses at 20 Hz).
 # REUSE=1 skips capture and summarizes existing $OUT/npcs{0,2}-*.json, e.g.
 # OUT=/tmp/interceptor-matrix REUSE=1 for a matrix run.
 # OUT defaults to target/ (on disk): a PERF=1 run writes about 2 GB of
@@ -51,6 +53,7 @@ for line in sys.stdin:
         env SHIP_PROFILE_SOURCE=examples/interceptor.mms SHIP_PROFILE_ROOM=interceptor \
             SHIP_PROFILE_CASE=full SHIP_PROFILE_MOTION=interceptor_play \
             SHIP_PROFILE_MSAA="$MSAA" SHIP_PROFILE_BLOOM="$BLOOM" SHIP_PROFILE_INTERCEPTOR_NPCS="$npcs" \
+            SHIP_PROFILE_INTERCEPTOR_CONNECT="${CONNECT:-0}" \
             SHIP_PROFILE_WIDTH="$SIZE" SHIP_PROFILE_HEIGHT="$SIZE" \
             SHIP_PROFILE_GPU_PASSES=1 SHIP_PROFILE_UPDATE_TIMINGS=1 \
             SHIP_PROFILE_WARMUP="$WARMUP" SHIP_PROFILE_FRAMES="$FRAMES" \

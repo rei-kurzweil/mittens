@@ -130,6 +130,16 @@ fn profile_ship_stereo() -> Result<(), Box<dyn Error>> {
         // Unharmed player, click-proof pedestals: the captured scene stays as set up.
         source.push_str("\nrange_gear.set_benchmark_mode(true)\n");
     }
+    if room == "interceptor"
+        && std::env::var("SHIP_PROFILE_INTERCEPTOR_CONNECT").as_deref() == Ok("1")
+    {
+        // A peer that never answers: the range's network links run as on a
+        // host with a client (NPC poses go to an unused loopback port).
+        source.push_str(
+            "\nlet profile_peer = T { name = \"profile_peer\" }\nprofile_peer\n\
+             range_gear.connect(profile_peer, \"127.0.0.1:7019\", 2)\n",
+        );
+    }
     if room == "interceptor" && interceptor_npcs > 0 {
         if std::env::var("SHIP_PROFILE_INTERCEPTOR_SECONDARY_MOTION").as_deref() == Ok("off") {
             source.push_str("\nrange_gear.set_secondary_motion(false)\n");
