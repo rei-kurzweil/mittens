@@ -102,6 +102,14 @@ class Run:
                 total[2] = total[2] or sample.get("selector", "")
         return {site: (c / self.n, ms / self.n, sel) for site, (c, ms, sel) in totals.items()}
 
+    def spring_rebinds(self):
+        """(trigger, component) -> per-frame SecondaryMotion chain rebinds."""
+        totals = collections.defaultdict(float)
+        for row in self.rows:
+            for sample in row["update_profile"].get("secondary_motion_rebinds", []):
+                totals[(sample["trigger"], sample["component"])] += sample["count"]
+        return {key: count / self.n for key, count in totals.items()}
+
     def transform_targets(self):
         """component label -> per-frame (calls, propagate nodes) of SystemWorld::transform_changed."""
         totals = collections.defaultdict(lambda: [0.0, 0.0])
@@ -270,6 +278,18 @@ def main(base_path, npc_path, out_path):
             selector = (n[2] or b[2]).replace("|", "\\|")[:60]
             lines.append(f"| `{site}` | `{selector}` | {b[0]:.1f} | {n[0]:.1f} | "
                          f"**{n[0] - b[0]:+.1f}** | {fmt(b[1])} | {fmt(n[1])} |")
+        lines.append("")
+
+    rebinds_b, rebinds_n = base.spring_rebinds(), npc.spring_rebinds()
+    if rebinds_b or rebinds_n:
+        keys = sorted(set(rebinds_b) | set(rebinds_n), key=lambda k: -rebinds_n.get(k, 0))
+        lines += ["### SecondaryMotion chain rebinds (top 20 by NPC, per frame)", "",
+                  "Each rebind resolves the chain's selectors against the avatar's GLTF nodes. "
+                  "Trigger is the hook that ran it; component is what the hook was called for.", "",
+                  "| Trigger | Component | Base | NPC |", "|---|---|---|---|"]
+        for trigger, name in keys[:20]:
+            lines.append(f"| {trigger} | `{name}` | {rebinds_b.get((trigger, name), 0):.2f} | "
+                         f"{rebinds_n.get((trigger, name), 0):.2f} |")
         lines.append("")
 
     targets_b, targets_n = base.transform_targets(), npc.transform_targets()

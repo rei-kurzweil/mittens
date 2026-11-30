@@ -46,3 +46,12 @@ pub(crate) fn transform_change_site(
     _component: crate::engine::ecs::ComponentId,
 ) {
 }
+
+#[inline(always)]
+pub(crate) fn secondary_motion_rebinds(
+    _trigger: &'static str,
+    _world: &crate::engine::ecs::World,
+    _component: crate::engine::ecs::ComponentId,
+    _binds: u64,
+) {
+}

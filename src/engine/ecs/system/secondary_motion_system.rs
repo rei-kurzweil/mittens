@@ -341,6 +341,7 @@ impl SecondaryMotionSystem {
 
     pub fn topology_changed(&mut self, world: &World, component: ComponentId) {
         let started = Instant::now();
+        let attempts_before = self.profile.binding_attempts;
         let binding_before = self.profile.binding;
         self.profile.invalidations += 1;
         let mut chains = HashSet::new();
@@ -441,10 +442,17 @@ impl SecondaryMotionSystem {
         self.profile.invalidation += started
             .elapsed()
             .saturating_sub(self.profile.binding.saturating_sub(binding_before));
+        crate::engine::update_cpu_profile::secondary_motion_rebinds(
+            "topology_changed",
+            world,
+            component,
+            self.profile.binding_attempts - attempts_before,
+        );
     }
 
     pub fn configuration_changed(&mut self, world: &World, component: ComponentId) {
         let started = Instant::now();
+        let attempts_before = self.profile.binding_attempts;
         let binding_before = self.profile.binding;
         self.profile.invalidations += 1;
         let collider_chains: Vec<_> = self
@@ -478,6 +486,12 @@ impl SecondaryMotionSystem {
         self.profile.invalidation += started
             .elapsed()
             .saturating_sub(self.profile.binding.saturating_sub(binding_before));
+        crate::engine::update_cpu_profile::secondary_motion_rebinds(
+            "configuration_changed",
+            world,
+            component,
+            self.profile.binding_attempts - attempts_before,
+        );
     }
 
     pub fn gltf_initialized(&mut self, world: &World, armature_owner: ComponentId) {
@@ -588,9 +602,16 @@ impl SecondaryMotionSystem {
                 chains.extend(self.roots[root].children.iter().copied());
             }
         }
+        let attempts_before = self.profile.binding_attempts;
         for chain in chains {
             self.bind_chain(world, chain);
         }
+        crate::engine::update_cpu_profile::secondary_motion_rebinds(
+            "reset",
+            world,
+            target,
+            self.profile.binding_attempts - attempts_before,
+        );
     }
 
     fn remove_root(&mut self, root: ComponentId) {
@@ -907,6 +928,7 @@ impl SecondaryMotionSystem {
         }
         for chain in collider_stale {
             self.bind_chain(world, chain);
+            crate::engine::update_cpu_profile::secondary_motion_rebinds("tick: collider removed", world, chain, 1);
         }
         self.profile.simulation += started.elapsed();
         if self.debug_frames % 120 == 0 && std::env::var_os("CAT_DEBUG_SECONDARY_MOTION").is_some()
