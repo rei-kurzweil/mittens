@@ -440,7 +440,7 @@ mod tests {
     #[test]
     fn later_helpers_resolve_when_hoisted_and_unknown_names_are_dynamic() {
         let found = findings(
-            r#"
+            r##"
             fn first() { second() caller_only() }
             fn second() { print("ok") }
             T { label("builder") name = "field" }
@@ -448,7 +448,7 @@ mod tests {
                 T { name = name + "_shell" }
                 "#target" -> set_text("query method")
             }
-            "#,
+             "##,
         );
         assert_eq!(found, [(FindingKind::DynamicLookup, "caller_only".into(), "<module> > first".into())]);
     }
