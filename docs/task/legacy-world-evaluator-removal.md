@@ -103,6 +103,12 @@ The live spawn fallback in `host.rs` (step 3) isn't in this list. It blocks
 deleting `object.rs`, not porting these callers, so it can proceed in
 parallel.
 
+## Progress
+
+- 2026-11-30: the maintainer put this ahead of the closure and VM work in
+  [meowbyte](meowbyte.md). Step 1 is
+  `src/scripting/legacy_evaluator_guard.rs` (35 references in 12 files).
+
 ## Steps
 
 1. **Guard.** Add a test that fails when production code (outside

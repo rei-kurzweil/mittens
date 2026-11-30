@@ -65,6 +65,11 @@ examples don't parse, unrelated to this change: `examples/html-layout.mms`
 
 ## Steps
 
+Before anything else (maintainer, 2026-11-30): remove the legacy evaluator,
+per [legacy-world-evaluator-removal](legacy-world-evaluator-removal.md).
+Its `RuntimeClosure`/`Value::Function` conversions in `src/scripting/host.rs`
+would otherwise have to follow the closure change.
+
 0. **Baselines**: `closure_call_bench` and `mms_scene_bench` results recorded
    in [`docs/benchmarks/mms-interpreter.md`](../benchmarks/mms-interpreter.md),
    plus the interceptor CPU profile.
