@@ -537,6 +537,7 @@ impl World {
     ///
     /// `selector` is parsed as MMQ — `#name`, `Type`, `Type#name`, `[name='...']`, etc.
     /// See `crates/mittens-query/src/mmq/parser.rs`.
+    #[track_caller]
     pub fn find_component(&self, root: ComponentId, selector: &str) -> Option<ComponentId> {
         let adapter = crate::engine::ecs::world_query_adapter::WorldQueryAdapter::new(self);
         self.with_query(root, selector, |ast| {
@@ -546,6 +547,7 @@ impl World {
     }
 
     /// Find all components under `root` matching `selector` (DFS pre-order).
+    #[track_caller]
     pub fn find_all_components(&self, root: ComponentId, selector: &str) -> Vec<ComponentId> {
         self.run_query(root, selector)
     }
@@ -574,6 +576,7 @@ impl World {
 
     /// Whether `component` itself matches `selector` (rooted at `component`);
     /// its subtree is not walked.
+    #[track_caller]
     pub fn component_matches_selector(&self, component: ComponentId, selector: &str) -> bool {
         let adapter = crate::engine::ecs::world_query_adapter::WorldQueryAdapter::new(self);
         self.with_query(component, selector, |ast| {
@@ -590,6 +593,7 @@ impl World {
 
     /// Parse `selector` and run `query` on it; `None` when `root` is gone or
     /// the selector does not parse.
+    #[track_caller]
     fn with_query<R>(
         &self,
         root: ComponentId,
@@ -598,12 +602,17 @@ impl World {
     ) -> Option<R> {
         use mittens_query::QuerySyntax;
 
-        crate::engine::update_cpu_profile::world_query();
-        self.get_component_record(root)?;
-        let ast = self.mmq_parser.borrow_mut().parse(selector).ok()?;
-        Some(query(&*ast))
+        let site = std::panic::Location::caller();
+        let started = crate::engine::update_cpu_profile::world_query_begin();
+        let result = self.get_component_record(root).and_then(|_| {
+            let ast = self.mmq_parser.borrow_mut().parse(selector).ok()?;
+            Some(query(&*ast))
+        });
+        crate::engine::update_cpu_profile::world_query_site(site, started, selector);
+        result
     }
 
+    #[track_caller]
     fn run_query(&self, root: ComponentId, selector: &str) -> Vec<ComponentId> {
         use crate::engine::ecs::world_query_adapter::WorldQueryAdapter;
         use mittens_query::QueryEvaluator;

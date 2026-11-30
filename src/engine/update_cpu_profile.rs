@@ -100,8 +100,9 @@ struct State {
     transform_sites: std::collections::BTreeMap<(&'static str, u32), SiteSample>,
     transform_targets: std::collections::BTreeMap<String, (u64, u64)>,
     walked_below: std::collections::BTreeMap<crate::engine::ecs::ComponentId, u64>,
+    query_sites: std::collections::BTreeMap<(&'static str, u32), QuerySite>,
 }
-thread_local! {static STATE: RefCell<State> = const {RefCell::new(State {enabled:false,milliseconds:[0.;COUNT],velocity_steps:0,counters:[0;17],callback_labels:std::collections::BTreeMap::new(),callback_samples:std::collections::BTreeMap::new(),transform_sites:std::collections::BTreeMap::new(),transform_targets:std::collections::BTreeMap::new(),walked_below:std::collections::BTreeMap::new()})};}
+thread_local! {static STATE: RefCell<State> = const {RefCell::new(State {enabled:false,milliseconds:[0.;COUNT],velocity_steps:0,counters:[0;17],callback_labels:std::collections::BTreeMap::new(),callback_samples:std::collections::BTreeMap::new(),transform_sites:std::collections::BTreeMap::new(),transform_targets:std::collections::BTreeMap::new(),walked_below:std::collections::BTreeMap::new(),query_sites:std::collections::BTreeMap::new()})};}
 pub(crate) fn enable(enabled: bool) {
     STATE.with_borrow_mut(|s| s.enabled = enabled);
 }
@@ -113,7 +114,7 @@ pub(crate) fn velocity_steps(count: usize) {
     });
 }
 pub(crate) fn snapshot() -> serde_json::Value {
-    STATE.with_borrow(|s|serde_json::json!({"stages_ms":NAMES.iter().enumerate().map(|(i,&name)|(name,s.milliseconds[i])).collect::<std::collections::BTreeMap<_,_>>(),"velocity_steps":s.velocity_steps,"host_counters":s.counters,"transform_change_sites":s.transform_sites.iter().map(|(&(file,line),site)|serde_json::json!({"site":format!("{file}:{line}"),"count":site.calls,"propagate_nodes":site.propagate_nodes,"bvh_nodes":site.bvh_nodes,"rewalked_nodes":site.rewalked_nodes,"ms":site.ms})).collect::<Vec<_>>(),"transform_change_targets":s.transform_targets.iter().map(|(name,&(calls,nodes))|serde_json::json!({"target":name,"count":calls,"propagate_nodes":nodes})).collect::<Vec<_>>(),"callbacks":s.callback_samples.iter().filter(|(_,v)|v.0>0).map(|(id,&(count,ms))|serde_json::json!({"id":id,"label":s.callback_labels.get(id),"count":count,"ms":ms})).collect::<Vec<_>>()}))
+    STATE.with_borrow(|s|serde_json::json!({"stages_ms":NAMES.iter().enumerate().map(|(i,&name)|(name,s.milliseconds[i])).collect::<std::collections::BTreeMap<_,_>>(),"velocity_steps":s.velocity_steps,"host_counters":s.counters,"transform_change_sites":s.transform_sites.iter().map(|(&(file,line),site)|serde_json::json!({"site":format!("{file}:{line}"),"count":site.calls,"propagate_nodes":site.propagate_nodes,"bvh_nodes":site.bvh_nodes,"rewalked_nodes":site.rewalked_nodes,"ms":site.ms})).collect::<Vec<_>>(),"transform_change_targets":s.transform_targets.iter().map(|(name,&(calls,nodes))|serde_json::json!({"target":name,"count":calls,"propagate_nodes":nodes})).collect::<Vec<_>>(),"world_query_sites":s.query_sites.iter().map(|(&(file,line),site)|serde_json::json!({"site":format!("{file}:{line}"),"count":site.calls,"ms":site.ms,"selector":site.selector})).collect::<Vec<_>>(),"callbacks":s.callback_samples.iter().filter(|(_,v)|v.0>0).map(|(id,&(count,ms))|serde_json::json!({"id":id,"label":s.callback_labels.get(id),"count":count,"ms":ms})).collect::<Vec<_>>()}))
 }
 pub(crate) struct Timer {
     last: Option<Instant>,
@@ -130,6 +131,7 @@ impl Timer {
             s.transform_sites.clear();
             s.transform_targets.clear();
             s.walked_below.clear();
+            s.query_sites.clear();
         });
         Self::new()
     }
@@ -160,8 +162,38 @@ pub(crate) fn callbacks(count: usize) {
         }
     });
 }
-pub(crate) fn world_query() {
-    add_counter(8, 1);
+/// Calls and time for one `World` selector query call site; `selector` is
+/// the first one it ran this frame.
+#[derive(Default)]
+pub(crate) struct QuerySite {
+    calls: u64,
+    ms: f64,
+    selector: String,
+}
+/// Start timing one `World` selector query; pass the result to
+/// `world_query_site`. None when profiling is off.
+pub(crate) fn world_query_begin() -> Option<Instant> {
+    STATE.with_borrow(|s| s.enabled.then(Instant::now))
+}
+/// Count a `World` selector query (`find_component`, `find_all_components`,
+/// `component_matches_selector`) and charge it to its call site.
+pub(crate) fn world_query_site(
+    site: &'static std::panic::Location<'static>,
+    started: Option<Instant>,
+    selector: &str,
+) {
+    let Some(at) = started else {
+        return;
+    };
+    STATE.with_borrow_mut(|s| {
+        s.counters[8] += 1;
+        let sample = s.query_sites.entry((site.file(), site.line())).or_default();
+        if sample.calls == 0 {
+            sample.selector = selector.to_string();
+        }
+        sample.calls += 1;
+        sample.ms += at.elapsed().as_secs_f64() * 1000.;
+    });
 }
 
 /// Transform fan-out (docs/bugs/transform-change-fan-out.md).

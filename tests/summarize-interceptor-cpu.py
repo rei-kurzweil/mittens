@@ -91,6 +91,17 @@ class Run:
                     total[i] += sample.get(key, 0)
         return {site: tuple(v / self.n for v in total) for site, total in totals.items()}
 
+    def query_sites(self):
+        """call site -> per-frame (calls, ms, first selector) of World selector queries."""
+        totals = collections.defaultdict(lambda: [0.0, 0.0, ""])
+        for row in self.rows:
+            for sample in row["update_profile"].get("world_query_sites", []):
+                total = totals[sample["site"]]
+                total[0] += sample["count"]
+                total[1] += sample["ms"]
+                total[2] = total[2] or sample.get("selector", "")
+        return {site: (c / self.n, ms / self.n, sel) for site, (c, ms, sel) in totals.items()}
+
     def transform_targets(self):
         """component label -> per-frame (calls, propagate nodes) of SystemWorld::transform_changed."""
         totals = collections.defaultdict(lambda: [0.0, 0.0])
@@ -242,6 +253,23 @@ def main(base_path, npc_path, out_path):
             per_call = n[1] / n[0] if n[0] else 0
             lines.append(f"| `{site}` | {b[0]:.1f} | {n[0]:.1f} | {n[1]:.0f} | {per_call:.0f} | "
                          f"{n[4]:.0f} | {n[2]:.0f} | {fmt(b[3])} | {fmt(n[3])} |")
+        lines.append("")
+
+    queries_b, queries_n = base.query_sites(), npc.query_sites()
+    if queries_n:
+        zero = (0, 0, "")
+        sites = sorted(set(queries_b) | set(queries_n), key=lambda k: -queries_n.get(k, zero)[0])
+        lines += ["### World queries by call site (top 25 by NPC calls, per frame)", "",
+                  "`find_component`, `find_all_components` and `component_matches_selector`; "
+                  "the site is the first caller outside the query helpers (closures stop "
+                  "`#[track_caller]`). Selector is the first one the site ran.", "",
+                  "| Call site | Selector | Base calls | NPC calls | Δ calls | Base ms | NPC ms |",
+                  "|---|---|---|---|---|---|---|"]
+        for site in sites[:25]:
+            b, n = queries_b.get(site, zero), queries_n.get(site, zero)
+            selector = (n[2] or b[2]).replace("|", "\\|")[:60]
+            lines.append(f"| `{site}` | `{selector}` | {b[0]:.1f} | {n[0]:.1f} | "
+                         f"**{n[0] - b[0]:+.1f}** | {fmt(b[1])} | {fmt(n[1])} |")
         lines.append("")
 
     targets_b, targets_n = base.transform_targets(), npc.transform_targets()

@@ -69,6 +69,7 @@ pub fn parse_scoped_query(input: &str) -> ScopedQuery<'_> {
     }
 }
 
+#[track_caller]
 pub fn resolve_component_ref(
     world: &World,
     src: &ComponentRef,
@@ -81,6 +82,7 @@ pub fn resolve_component_ref(
     }
 }
 
+#[track_caller]
 pub fn resolve_scoped_query(
     world: &World,
     owner: Option<ComponentId>,
@@ -117,6 +119,7 @@ fn climb_scope(world: &World, mut current: ComponentId, levels_up: usize) -> Opt
     Some(current)
 }
 
+#[track_caller]
 fn resolve_world_root_query(world: &World, selector: &str) -> Option<ComponentId> {
     if let Some(stripped) = selector.strip_prefix('>') {
         let child_selector = stripped.trim_start();

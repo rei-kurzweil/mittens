@@ -21,7 +21,17 @@ pub(crate) enum TransformCount {
 pub(crate) fn transform_count(_counter: TransformCount, _count: usize) {}
 
 #[inline(always)]
-pub(crate) fn world_query() {}
+pub(crate) fn world_query_begin() -> Option<()> {
+    None
+}
+
+#[inline(always)]
+pub(crate) fn world_query_site(
+    _site: &'static std::panic::Location<'static>,
+    _started: Option<()>,
+    _selector: &str,
+) {
+}
 
 #[inline(always)]
 pub(crate) fn transform_change_begin() -> Option<()> {
