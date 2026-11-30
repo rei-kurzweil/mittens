@@ -1,7 +1,7 @@
 //! Participants in a scene: people, software agents and copies of other
 //! peers' actors. See docs/task/actors-and-agents.md.
 use super::Component;
-use crate::engine::ecs::{ComponentId, SignalEmitter};
+use crate::engine::ecs::{ComponentId, EventSignal, SignalEmitter};
 
 /// Who drives an actor on this machine.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -58,10 +58,26 @@ pub struct ActorComponent {
     pub order: u32,
     /// The character currently driven, set by scripts when it changes.
     pub body: Option<ComponentId>,
+    /// Key under which avatar changes are saved and restored
+    /// (`engine::actor_avatars`).
+    pub remember: Option<String>,
 }
 
 /// Name of the `DataEvent` pushed on an actor when its label or avatar changes.
 pub const ACTOR_CHANGED: &str = "ActorChanged";
+/// Name of the unscoped `DataEvent` (global handlers only) pushed when an
+/// actor is added to or removed from the world.
+pub const ACTORS_CHANGED: &str = "ActorsChanged";
+
+fn roster_changed(emit: &mut dyn SignalEmitter) {
+    emit.push_event(
+        ComponentId::default(),
+        EventSignal::DataEvent {
+            name: ACTORS_CHANGED.into(),
+            payload: None,
+        },
+    );
+}
 
 impl ActorComponent {
     pub fn new(kind: ActorKind) -> Self {
@@ -71,6 +87,7 @@ impl ActorComponent {
             avatar: String::new(),
             order: 0,
             body: None,
+            remember: None,
         }
     }
     pub fn player() -> Self {
@@ -153,7 +170,12 @@ impl Component for ActorComponent {
     fn as_any_mut(&mut self) -> &mut dyn std::any::Any {
         self
     }
-    fn init(&mut self, _: &mut dyn SignalEmitter, _: ComponentId) {}
+    fn init(&mut self, emit: &mut dyn SignalEmitter, _: ComponentId) {
+        roster_changed(emit);
+    }
+    fn cleanup(&mut self, emit: &mut dyn SignalEmitter, _: ComponentId) {
+        roster_changed(emit);
+    }
     fn to_mms_ast(
         &self,
         _: &crate::engine::ecs::World,
@@ -180,6 +202,9 @@ impl Component for ActorComponent {
         }
         if self.order != 0 {
             expression = expression.with_call("order", vec![num(self.order as f64)]);
+        }
+        if let Some(key) = &self.remember {
+            expression = expression.with_call("remember", vec![s(key)]);
         }
         expression
     }

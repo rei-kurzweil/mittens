@@ -69,11 +69,17 @@ export fn interceptor_range(local, socket, rank, roof_y, spawn_x, spawn_z, mater
     let pistol_impacts = shared_impact({ socket = socket name = "interceptor.pistols" apply = apply_machine_pistol_impact })
     // Up to NPC_MAX NPCs, added and removed one at a time from the pedestals.
     // Each slot keeps its network link; requested is the client's own view
-    // of which slots it has asked the host to fill.
-    let npcs = { slots = [] spawn_seconds = 0.0 }
+    // of which slots it has asked the host to fill. Each filled slot is an
+    // actor: an Agent on the host, a replica on the client (labelled "CPU n").
+    // A slot remembers its avatar after it empties.
+    let npcs = { slots = [] spawn_seconds = 0.0 host_peer = 0 }
     for index in range(NPC_MAX) {
-        npcs.slots.push({ index = index + 1 current = null spawns = 0 position = null link = null requested = false })
+        npcs.slots.push({
+            index = index + 1 current = null spawns = 0 position = null link = null requested = false
+            avatar = "mitten" actor = null
+        })
     }
+    let actors = T { name = "interceptor_cpu_actors" }
     fn npc_count() {
         let count = 0
         for slot in npcs.slots {
@@ -157,8 +163,9 @@ export fn interceptor_range(local, socket, rank, roof_y, spawn_x, spawn_z, mater
         let weapon_name = "interceptor_mitten_" + index + "_pistol"
         if state.spawns > 0 { weapon_name = weapon_name + "_" + state.spawns }
         state.spawns = state.spawns + 1
+        add_actor(state)
         let target = practice_target({
-            prefix = "interceptor_mitten_" + index avatar = "mitten" use_xr = true use_desktop = false
+            prefix = "interceptor_mitten_" + index avatar = state.avatar use_xr = true use_desktop = false
             position = placement.position yaw = placement.yaw strafe = 0.0
             combat = mitten_antagonist player_alive = player.alive
             health_view = local.health_view player = local.shield_mount on_damage = sounds.damage
@@ -173,6 +180,7 @@ export fn interceptor_range(local, socket, rank, roof_y, spawn_x, spawn_z, mater
         })
         target.root
         state.current = target
+        state.actor.set_body(target.root)
         apply_secondary_motion(target.root)
         state.position = placement.position
         if is_host {
@@ -181,13 +189,55 @@ export fn interceptor_range(local, socket, rank, roof_y, spawn_x, spawn_z, mater
         }
         refresh_count_label()
     }
-    fn remove_one(state) {
-        if !state.current { return }
+    fn despawn_body(state) {
         state.current.remove()
         state.current = null
         state.position = null
+    }
+    fn remove_one(state) {
+        if !state.current { return }
+        despawn_body(state)
+        drop_actor(state)
         if is_host { state.link.removed() }
         refresh_count_label()
+    }
+    // The slot's actor: an Agent here on the host, a replica of the host's on
+    // a client. Choosing its avatar (the avatar panel) respawns the NPC on the
+    // host; a client asks the host through the slot's link.
+    fn add_actor(state) {
+        if state.actor { return }
+        let name = "interceptor_cpu_" + state.index
+        let actor = null
+        // The host remembers each CPU's avatar between sessions (not in
+        // benchmarks, which always use Mitten).
+        if is_host && benchmark.enabled {
+            actor = Agent.script().label("CPU " + state.index).avatar(state.avatar).order(10 + state.index) { name = name }
+        } else if is_host {
+            actor = Agent.script().label("CPU " + state.index).avatar(state.avatar).remember("interceptor.cpu" + state.index).order(10 + state.index) { name = name }
+            state.avatar = actor.avatar()
+        } else {
+            let label = "CPU " + state.index
+            actor = Actor.replica(npcs.host_peer).represents("agent").label(label).avatar(state.avatar).order(10 + state.index) { name = name }
+        }
+        actors.attach(actor)
+        on(actor, "DataEvent", fn(event) {
+            if event == "ActorChanged" && actor.avatar() != state.avatar { choose_avatar(state, actor.avatar()) }
+        })
+        state.actor = actor
+    }
+    fn drop_actor(state) {
+        if !state.actor { return }
+        state.actor.remove_subtree()
+        state.actor = null
+    }
+    fn choose_avatar(state, avatar) {
+        state.avatar = avatar
+        if state.actor && state.actor.avatar() != avatar { state.actor.set_avatar(avatar) }
+        state.link.set_avatar(avatar)
+        if is_host && state.current {
+            despawn_body(state)
+            spawn_one(state)
+        }
     }
     // The pedestals: one more NPC (up to NPC_MAX), or one fewer. A client
     // asks the host through the slot's link.
@@ -234,6 +284,14 @@ export fn interceptor_range(local, socket, rank, roof_y, spawn_x, spawn_z, mater
             current = fn() { return state.current }
             spawn = fn() { spawn_one(state) }
             remove = fn() { remove_one(state) }
+            choose_avatar = fn(avatar) { choose_avatar(state, avatar) }
+            on_present = fn(present) {
+                if present { add_actor(state) } else { drop_actor(state) }
+            }
+            on_avatar = fn(avatar) {
+                state.avatar = avatar
+                if state.actor && state.actor.avatar() != avatar { state.actor.set_avatar(avatar) }
+            }
         })
         state.link = link
         return link
@@ -255,7 +313,9 @@ export fn interceptor_range(local, socket, rank, roof_y, spawn_x, spawn_z, mater
             for text in control.query_all("text") { text.set_text(secondary_motion_label()) }
         }
     }
-    fn connect(group, address) {
+    // peer_id: the other peer's session id (the host's, on a client).
+    fn connect(group, address, peer_id) {
+        if peer_id != null { npcs.host_peer = peer_id }
         pistol_impacts.connect(group, address)
         for slot in npcs.slots { slot.link.connect(group, address) }
     }
@@ -286,6 +346,7 @@ export fn interceptor_range(local, socket, rank, roof_y, spawn_x, spawn_z, mater
     let root = T.position(0.0, roof_y, 0.0) {
         name = "interceptor_range"
         sounds.root
+        actors
         for slot in npcs.slots { slot.link.root }
         armory.root
         paths.root

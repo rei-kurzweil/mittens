@@ -377,6 +377,19 @@ fn interceptor_pedestal_switches_npc_secondary_motion_without_polling() {
     let paused = npc_motion(&scene);
     assert!(!paused.is_empty(), "both NPCs should carry secondary motion");
     assert!(paused.iter().all(|&p| p), "{paused:?}");
+    // Each spawned NPC is a CPU agent with its body, beside the local player.
+    for (name, kind, label) in [
+        ("interceptor_me", "player", "Player"),
+        ("interceptor_cpu_1", "agent", "CPU 1"),
+        ("interceptor_cpu_2", "agent", "CPU 2"),
+    ] {
+        let actor = scene
+            .world
+            .get_component_by_id_as::<crate::engine::ecs::component::ActorComponent>(named(&scene, name))
+            .unwrap();
+        assert_eq!((actor.kind_name(), actor.label.as_str(), actor.avatar.as_str()), (kind, label, "mitten"));
+        assert_eq!(actor.body.is_some(), kind == "agent", "{name}");
+    }
 
     // Back on: every NPC chain resumes, and stays resumed with no
     // visibility polling to pause it again.

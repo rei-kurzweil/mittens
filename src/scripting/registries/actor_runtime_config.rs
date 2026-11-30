@@ -22,6 +22,7 @@ pub(super) fn configure(
     constructor_and_builder(component, "label", component_signature([T::String]));
     constructor_and_builder(component, "avatar", component_signature([T::String]));
     constructor_and_builder(component, "order", component_signature([T::U32]));
+    constructor_and_builder(component, "remember", component_signature([T::String]));
     for name in ["label", "avatar", "kind", "represents"] {
         host_method(component, canonical, name, S::new(vec![], T::String));
     }

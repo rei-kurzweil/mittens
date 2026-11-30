@@ -2,7 +2,8 @@
 
 Date: 2026-11-30
 
-Status: planning. Nothing implemented yet.
+Status: slices 1–4 written (unbuilt here; awaiting a build and a headset
+test). See Progress.
 
 ## Why
 
@@ -109,6 +110,41 @@ over the existing HTTP machinery and serialised per endpoint.
 10. **Compaction, delegation (squad coordinator from
     `npc-mitten-squads.md`), `Agent.external()` REST API.**
 
+## Progress
+
+- **Slice 1** (`86f7d28c`): `ActorComponent` (`src/engine/ecs/component/actor.rs`)
+  created by `Player`, `Agent` and `Actor`; bindings in
+  `src/scripting/registries/actor_registry.rs` and
+  `actor_runtime_config.rs`. `ActorChanged` is a `DataEvent` scoped to the
+  actor (handlers get only the name); adding or removing any actor pushes an
+  unscoped `ActorsChanged` `DataEvent`.
+- **Slice 2**: interceptor's slots are actors. The host creates
+  `Agent.script()` "CPU n" (order 10 + n) before spawning the body, so the
+  body uses the actor's avatar; an `ActorChanged` with a new avatar respawns
+  the body. `shared_npc`'s pose carries the avatar (the client rebuilds the
+  puppet) and its peer report carries the client's avatar requests
+  (`set_avatar`, `choose_avatar`).
+- **Slice 3**: `avatar_picker_panel({ show_actors = true })`: a "choosing
+  for" chip row (the local player selected first; other people are left
+  out, they choose their own), cards set the selected actor's avatar, and
+  each card stacks chips for the actors using it. It refreshes on
+  `ActorChanged` and `ActorsChanged` and stops when the panel is gone.
+- **Slice 4**: interceptor creates `Player.local()` ("Player", the network
+  name while a peer is present) and a `represents("player")` replica for the
+  peer, updated from the pose's avatar. On a client each host CPU is a
+  `represents("agent")` replica that appears and goes with the host's NPC
+  (`shared_npc` `on_present`, `on_avatar`). `Actor.remember(key)` restores and
+  saves an actor's avatar in `actor-avatars.json` (user config directory);
+  the host's CPUs use it except in benchmark mode. The local player's avatar
+  is not remembered, so benchmarks and profiles start as before. Tests never
+  touch the file.
+
+### Not done
+
+- The other scenes (Sakura Twilight Simpler) don't create actors yet.
+- An avatar change respawns a CPU at a new spawn point; a live swap
+  (`select_avatar`) would keep its place.
+
 ## Constraints
 
 - No per-frame `ComponentRef` resolution; `body` is set on change.
@@ -122,5 +158,8 @@ over the existing HTTP machinery and serialised per endpoint.
 - Slice 1: round-trip and signal tests; `cargo build --release` and
   `cargo test --release --lib` with the same failure set.
 - Slices 2–3: interceptor with player Miku and two CPU Mikus in headset; the
-  peer sees the same avatars.
+  peer sees the same avatars. Tests: `actor_tests.rs` (kinds, methods,
+  events, MMS round trip, panel clicks and chip stacks),
+  `actor_avatars.rs` (store), and the interceptor secondary-motion test
+  (CPU agents with bodies).
 - Slice 5: interceptor CPU profile and a two-machine session.

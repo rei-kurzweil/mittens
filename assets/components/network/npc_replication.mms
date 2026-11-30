@@ -1,4 +1,4 @@
-import { f32, vec2, vec3, vec4 } from "types"
+import { f32, str, vec2, vec3, vec4 } from "types"
 import { make_rooftop_player } from "../characters/rooftop_player.mms"
 import { lie_down, get_up } from "../characters/downed.mms"
 import { mitten_right_wrist_basis, pistol_grip } from "../poses/bisket/pistol_grip.mms"
@@ -16,7 +16,9 @@ import { secondary_motion_visibility } from "../characters/secondary_motion_visi
 //   <name>.actions  host -> client, each event once and in order
 //                   (npc_action_window): spawn, remove, shot, down, respawn
 //   <name>.peer     client -> host, latest value: cumulative damage to the
-//                   NPC's current life and the latest spawn/remove request
+//                   NPC's current life, the latest spawn/remove request and
+//                   the latest avatar request
+// The pose also carries the NPC's avatar; a change rebuilds the puppet.
 // Cumulative counters survive loss like shared_player_health's reports.
 let ONE = [1.0, 1.0, 1.0]
 let IDENTITY = [0.0, 0.0, 0.0, 1.0]
@@ -37,9 +39,10 @@ let SHOT_RUN_GAP = 0.4
 let pose_sample = {
     root_pos: vec3, root_rot: vec4, head_pos: vec3, head_rot: vec4,
     left_pos: vec3, left_rot: vec4, right_pos: vec3, right_rot: vec4,
-    life: f32, actions: f32, spawned: f32, alive: f32, health: f32, shield: f32, lying: f32, holding: f32
+    life: f32, actions: f32, spawned: f32, alive: f32, health: f32, shield: f32, lying: f32, holding: f32,
+    avatar: str
 }
-let peer_sample = { life: f32, points: f32, shield: f32, request: f32, wanted: f32 }
+let peer_sample = { life: f32, points: f32, shield: f32, request: f32, wanted: f32, avatar_request: f32, avatar: str }
 // Up to four consecutive events: kind and argument, then a pose (shots).
 let action_sample = {
     first: f32, count: f32,
@@ -274,9 +277,13 @@ fn npc_shot_effects(label) {
 //   "_puppet"), avatar, position (the puppet's spawn point before the
 //   first pose), health_view, on_damage(cue) (the client's hit cues)
 //   host only: current() the live practice_target or null; spawn() and
-//   remove() for the client's requests
+//   remove() for the client's requests; choose_avatar(avatar) for the
+//   client's avatar requests (optional)
+//   client only (optional): on_present(present) when the host's NPC appears
+//   or goes, on_avatar(avatar) when its avatar changes
 // The host calls spawned(), removed(), shot(pose, mode), down(kind) and
-// respawned() from the NPC's hooks. The client routes its pistol hits through
+// respawned() from the NPC's hooks, and set_avatar(avatar) before spawning
+// with a new one. A client's set_avatar(avatar) asks the host. The client routes its pistol hits through
 // pistol_hit(hit) and its pedestal presses through request(wanted).
 export fn shared_npc(options) {
     let host = options.host == true
@@ -290,6 +297,11 @@ export fn shared_npc(options) {
         // for, and the cumulative report for the life it last saw.
         puppet = null serial = 0 pose_actions = 0.0
         report_life = 0.0 points_sent = 0.0 shield_sent = 0.0 request = 0.0 wanted = 0.0
+        // The NPC's avatar (host: what it spawns with; client: what the host
+        // last sent), the client's avatar requests and whether the host's NPC
+        // exists as far as the client knows.
+        avatar = options.avatar avatar_request = 0.0 requested_avatar = "" avatar_request_seen = 0.0
+        present = false
     }
     let shots = npc_shot_effects(options.prefix + "_puppet_shot")
     root.attach(shots.root)
@@ -326,7 +338,7 @@ export fn shared_npc(options) {
         link.serial = link.serial + 1
         let prefix = options.prefix + "_puppet"
         let player = make_rooftop_player({
-            prefix = prefix local_player = false avatar = options.avatar use_xr = true use_desktop = false
+            prefix = prefix local_player = false avatar = link.avatar use_xr = true use_desktop = false
             opaque_bucket = "near" show_health = true health_view = options["health_view"] shield_mount = true
             relaxed_pose = true
         })
@@ -335,7 +347,7 @@ export fn shared_npc(options) {
         player.right_driver.set_pose_valid(true)
         // Held as practice_target holds it; the label stays unique per spawn.
         let wrist_basis = null
-        if options.avatar == "mitten" { wrist_basis = mitten_right_wrist_basis() }
+        if link.avatar == "mitten" { wrist_basis = mitten_right_wrist_basis() }
         let gun = ship_machine_pistol(prefix + "_pistol_" + link.serial, { opaque_bucket = "near" world_damage = false })
         for grab in gun.grip.query_all("grabbable") { grab.remove_subtree() }
         let grip_offset = [0.0, 0.0, -0.105]
@@ -370,8 +382,15 @@ export fn shared_npc(options) {
         set_alive(puppet, true)
         link.puppet = puppet
         if options["on_puppet_spawned"] { options.on_puppet_spawned(player.root) }
+        set_present(true)
     }
-    fn remove_puppet() {
+    fn set_present(present) {
+        if present == link.present { return }
+        link.present = present
+        if options["on_present"] { options.on_present(present) }
+    }
+    // The body only; an avatar change rebuilds it without the NPC leaving.
+    fn drop_puppet() {
         let puppet = link.puppet
         if !puppet { return }
         link.puppet = null
@@ -379,12 +398,17 @@ export fn shared_npc(options) {
         puppet.player.dispose()
         puppet.player.root.remove_subtree()
     }
+    fn remove_puppet() {
+        drop_puppet()
+        set_present(false)
+    }
 
     fn send_report() {
         if host || !link.peer || !link.peer.ready() { return }
         link.peer.write({
             life = link.report_life points = link.points_sent shield = link.shield_sent
             request = link.request wanted = link.wanted
+            avatar_request = link.avatar_request avatar = link.requested_avatar
         })
     }
     // A new life starts a new cumulative report.
@@ -422,6 +446,13 @@ export fn shared_npc(options) {
     let actions = npc_action_window({ socket = options.socket name = options.name apply = apply_action })
 
     fn receive_pose(sample) {
+        if sample.avatar != "" && sample.avatar != link.avatar {
+            link.avatar = sample.avatar
+            let had_puppet = link.puppet != null
+            drop_puppet()
+            if had_puppet { spawn_puppet(null, null) }
+            if options["on_avatar"] { options.on_avatar(sample.avatar) }
+        }
         // State (spawned, alive, lying) only from a pose no older than the
         // events already applied, so a late pose cannot undo one.
         if sample.actions >= actions.received() {
@@ -457,7 +488,7 @@ export fn shared_npc(options) {
             root_pos = [0.0, 0.0, 0.0] root_rot = IDENTITY head_pos = [0.0, 0.0, 0.0] head_rot = IDENTITY
             left_pos = [0.0, 0.0, 0.0] left_rot = IDENTITY right_pos = [0.0, 0.0, 0.0] right_rot = IDENTITY
             life = link.life actions = actions.sent() spawned = 0.0 alive = 0.0 health = 0.0 shield = 0.0
-            lying = 0.0 holding = 0.0
+            lying = 0.0 holding = 0.0 avatar = link.avatar
         }
         if target {
             let npc = target.npc
@@ -487,6 +518,10 @@ export fn shared_npc(options) {
         if sample.request > link.request_seen {
             link.request_seen = sample.request
             if sample.wanted > 0.5 { options.spawn() } else { options.remove() }
+        }
+        if sample.avatar_request > link.avatar_request_seen {
+            link.avatar_request_seen = sample.avatar_request
+            if options["choose_avatar"] && sample.avatar != "" { options.choose_avatar(sample.avatar) }
         }
         let target = options.current()
         if !target || sample.life != link.life { return }
@@ -524,6 +559,8 @@ export fn shared_npc(options) {
         link.shield_sent = 0.0
         link.request = 0.0
         link.wanted = 0.0
+        link.avatar_request = 0.0
+        link.avatar_request_seen = 0.0
         actions.disconnect()
         link.pump.bypass(true)
         // Without the host there is no NPC to show.
@@ -602,6 +639,20 @@ export fn shared_npc(options) {
         if options["on_damage"] { options.on_damage(cue) }
         send_report()
     }
+    // Host: the avatar the next spawn uses, sent with the pose. Client: ask
+    // the host for it.
+    fn set_avatar(avatar) {
+        if host {
+            link.avatar = avatar
+            send_pose()
+            return
+        }
+        if !link.peer { return }
+        link.avatar_request = link.avatar_request + 1.0
+        link.requested_avatar = avatar
+        send_report()
+    }
+    fn avatar() { return link.avatar }
     // Client: ask the host to spawn (true) or remove (false) the NPC.
     fn request(wanted) {
         if host || !link.peer { return }
@@ -614,6 +665,6 @@ export fn shared_npc(options) {
     return {
         root = root connect = connect disconnect = disconnect
         spawned = spawned spawned_at = spawned_at removed = removed shot = shot down = down respawned = respawned
-        pistol_hit = pistol_hit request = request
+        pistol_hit = pistol_hit request = request set_avatar = set_avatar avatar = avatar
     }
 }

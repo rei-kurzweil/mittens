@@ -54,6 +54,14 @@ pub(super) fn apply(
         "label" => actor.label = arg_str(args, 0)?.to_string(),
         "avatar" => actor.avatar = arg_str(args, 0)?.to_string(),
         "order" => actor.order = arg_u32(args, 0)?,
+        // Restores the avatar saved under the key, so it goes after avatar().
+        "remember" => {
+            let key = arg_str(args, 0)?.to_string();
+            if let Some(avatar) = crate::engine::actor_avatars::remembered(&key) {
+                actor.avatar = avatar;
+            }
+            actor.remember = Some(key);
+        }
         "represents" => {
             let text = arg_str(args, 0)?;
             let role = ActorRole::parse(text)
@@ -104,7 +112,13 @@ pub(crate) fn invoke(
                 .map_or(mms::Value::Null, |peer| mms::Value::Number(peer as f64)));
         }
         "set_label" => actor.set_label(text(0)?),
-        "set_avatar" => actor.set_avatar(text(0)?),
+        "set_avatar" => {
+            let changed = actor.set_avatar(text(0)?);
+            if changed && let Some(key) = &actor.remember {
+                crate::engine::actor_avatars::remember(key, &actor.avatar);
+            }
+            changed
+        }
         "set_body" => {
             actor.body = match args.first() {
                 Some(mms::Value::ComponentObject { id, .. }) => Some(MittensHost::component_id(*id)),

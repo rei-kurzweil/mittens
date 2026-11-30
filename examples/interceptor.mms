@@ -386,6 +386,24 @@ fn report_avatar(message) {
     if line { line.set_text(message) }
 }
 fn apply_avatar_height() { local.apply_desired_height(report_avatar) }
+
+// Actors (docs/task/actors-and-agents.md): you, the peer's replica and the
+// range's CPUs. The avatar panel sets an actor's avatar; yours loads here and
+// goes back to the current one if the load fails.
+let actors = T { name = "interceptor_actors" }
+actors
+let me = Player.local().label("Player").avatar(local.avatar_id()).order(0) { name = "interceptor_me" }
+actors.attach(me)
+on(me, "DataEvent", fn(event) {
+    if event != "ActorChanged" || me.avatar() == local.avatar_id() { return }
+    let wanted = me.avatar()
+    local.select_avatar(wanted, fn(message, ok) {
+        report_avatar(message)
+        // Refused (holding items, mounted) or failed: show the body you have.
+        if ok != true && message != "Loading " + wanted + "…" { me.set_avatar(local.avatar_id()) }
+    })
+})
+local.on_avatar_changed(fn(head, model, choice) { me.set_avatar(choice) })
 on_global("DataEvent", fn(event) {
     if event == "AvatarSettingsChanged" { apply_avatar_height() }
 })
@@ -399,7 +417,7 @@ T.position(spawn_x - 0.8, roof_y + 1.6, spawn_z - 1.65) {
             { id = "avatar", label = "Avatar", root_name = "interceptor_avatar_picker",
                 position = [spawn_x - 0.95, roof_y + 2.3, 4.82], build = fn() {
                     let picker = avatar_picker_panel({
-                        root_name = "interceptor_avatar_picker", status = picker_status.text,
+                        root_name = "interceptor_avatar_picker", status = picker_status.text, show_actors = true,
                         choices = [{ id = "mitten" label = "Mitten" }, { id = "lumae" label = "Lumae" },
                             { id = "miku" label = "Miku" }, { id = "succubus" label = "Succubus" }],
                         on_select = fn(choice) { local.select_avatar(choice, report_avatar) }
@@ -443,7 +461,7 @@ let pose_sample = {
 }
 let peer_scene = T { name = "interceptor_peer_scene" }
 peer_scene
-let peer = { id = null group = null player = null head = null outgoing = null avatar = null elapsed = 0.0 }
+let peer = { id = null group = null player = null head = null outgoing = null avatar = null elapsed = 0.0 actor = null }
 
 on(net, "MultiplayerPeerJoined", fn(event) {
     if peer.id != null { return }
@@ -461,13 +479,17 @@ on(net, "MultiplayerPeerJoined", fn(event) {
     let group = T { name = "interceptor_peer" remote.root outgoing incoming }
     for gear_launcher in range_gear.launchers { gear_launcher.connect(group, address) }
     range_gear.shields.connect(group, address, remote)
-    range_gear.connect(group, address)
+    range_gear.connect(group, address, event.peer_id)
     peer.id = event.peer_id
     peer.group = group
     peer.player = remote
     peer.head = remote.head
     peer.outgoing = outgoing
     peer.avatar = "mitten"
+    // With two people, chips show network names.
+    peer.actor = Actor.replica(event.peer_id).represents("player").label(event.name).avatar("mitten").order(1) { name = "interceptor_peer_actor" }
+    actors.attach(peer.actor)
+    me.set_label(net.local_name())
     remote.on_avatar_changed(fn(head, model, choice) { peer.head = head })
     on(incoming, "UdpSample", fn(event) {
         if peer.group != group { return }
@@ -475,6 +497,7 @@ on(net, "MultiplayerPeerJoined", fn(event) {
         if pose.avatar != peer.avatar {
             peer.avatar = pose.avatar
             remote.select_avatar(pose.avatar, fn(message) {})
+            if peer.actor { peer.actor.set_avatar(pose.avatar) }
         }
         let height = null
         if pose.height > 0.0 { height = pose.height }
@@ -496,6 +519,9 @@ on(net, "MultiplayerPeerLeft", fn(event) {
     range_gear.disconnect()
     peer.player.dispose()
     peer.group.remove_subtree()
+    if peer.actor { peer.actor.remove_subtree() }
+    peer.actor = null
+    me.set_label("Player")
     peer.id = null
     peer.group = null
     peer.player = null
