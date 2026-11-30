@@ -21,6 +21,10 @@ const MIRROR_ENABLE_OBLIQUE_CLIP_PLANE: bool = false;
 pub struct MirrorSystem {
     pending_texture_registrations: Vec<ComponentId>,
     logged_debug_sample: bool,
+    /// MirrorComponents in the world, and the `World::query_revision` they
+    /// were found at; adding or removing a component changes the revision.
+    mirror_components: Vec<ComponentId>,
+    mirror_components_at: Option<u64>,
 }
 
 impl MirrorSystem {
@@ -263,8 +267,23 @@ impl MirrorSystem {
         visuals.clear_mirrors();
         let mut pending_texture_registrations = HashSet::new();
 
-        let mirror_cids: Vec<ComponentId> = world
-            .all_components()
+        // Candidates are the MirrorComponents plus the components that own a
+        // visual instance (planar surfaces), in world order, rather than
+        // every component in the world.
+        let revision = world.query_revision();
+        if self.mirror_components_at != Some(revision) {
+            self.mirror_components = world
+                .all_components()
+                .filter(|&id| world.get_component_by_id_as::<MirrorComponent>(id).is_some())
+                .collect();
+            self.mirror_components_at = Some(revision);
+        }
+        let mut candidates = self.mirror_components.clone();
+        candidates.extend(visuals.material_instance_components());
+        candidates.sort_unstable();
+        candidates.dedup();
+        let mirror_cids: Vec<ComponentId> = candidates
+            .into_iter()
             .filter(|&id| {
                 world
                     .get_component_by_id_as::<MirrorComponent>(id)

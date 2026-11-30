@@ -631,6 +631,15 @@ impl VisualWorld {
         self.component_to_handle.get(&component).copied()
     }
 
+    /// Components that own an instance with a material instance (the only
+    /// instances whose material can request a planar reflection).
+    pub(crate) fn material_instance_components(&self) -> impl Iterator<Item = ComponentId> + '_ {
+        self.instances
+            .iter()
+            .filter(|instance| instance.material_instance.is_some())
+            .map(|instance| instance.component)
+    }
+
     pub fn instance(&self, handle: InstanceHandle) -> Option<&VisualInstance> {
         let idx = *self.handle_to_index.get(&handle)?;
         self.instances.get(idx)
