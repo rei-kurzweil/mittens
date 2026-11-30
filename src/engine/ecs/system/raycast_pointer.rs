@@ -113,14 +113,6 @@ impl RayCastSystem {
                         self.profile_fallback_candidates += self.eligible_renderables.len() as u64;
                     }
                 }
-                self.cast_against_zones(
-                    world,
-                    origin,
-                    dir,
-                    min_distance,
-                    max_distance,
-                    &mut hits,
-                );
                 if let Some(started) = query_started {
                     self.profile_query_time += started.elapsed();
                 }

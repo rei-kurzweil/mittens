@@ -1,7 +1,7 @@
 use crate::engine::ecs::ComponentId;
 use crate::engine::ecs::World;
 use crate::engine::ecs::component::RenderableComponent;
-use crate::engine::ecs::component::{BoundsComponent, RaycastableComponent};
+use crate::engine::ecs::component::{BoundsComponent, RaycastableComponent, ZoneComponent};
 use crate::engine::ecs::system::TransformSystem;
 use crate::engine::graphics::VisualWorld;
 use crate::engine::graphics::primitives::{CpuMeshHandle, TransformMatrix};
@@ -16,6 +16,10 @@ use std::collections::{HashMap, HashSet};
 use std::sync::OnceLock;
 use std::time::Instant;
 
+/// The raycast BVH. Its entries are raycast targets: raycastable renderables
+/// (bounded by their mesh) and raycastable zones (a Zone with an enabled
+/// direct `Raycastable` child, bounded by its analytic shape). Both are
+/// stored the same way; the raycast narrow phase tells them apart.
 #[derive(Debug, Default)]
 pub struct BvhSystem {
     shapes: Vec<RenderableAabb>,
@@ -24,11 +28,16 @@ pub struct BvhSystem {
     /// Map ECS ComponentId -> shape index in `shapes`.
     index_by_component: HashMap<ComponentId, usize>,
 
-    /// Renderables that were registered this frame (via command flush).
+    /// Targets that were registered this frame (via command flush).
     pending_add: Vec<ComponentId>,
 
-    /// Renderables whose AABBs need updating due to transform propagation.
+    /// Targets whose AABBs need updating due to transform propagation.
     pending_refit: HashSet<ComponentId>,
+
+    /// Zone entries whose frame comes from `frame_source` rather than an
+    /// ancestor: a moved ancestor does not list them, so they refit on every
+    /// flush.
+    sourced_zones: HashSet<ComponentId>,
 
     /// Shape indices that need refitting in the BVH.
     pending_refit_shape_indices: HashSet<usize>,
@@ -37,9 +46,20 @@ pub struct BvhSystem {
     dirty_rebuild: bool,
 }
 
+/// What a BVH entry is, recorded when it is added so queries hand it back
+/// without a component lookup.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum TargetKind {
+    /// A raycastable renderable, tested against its mesh.
+    Renderable,
+    /// A raycastable zone, tested against its analytic shape.
+    Zone,
+}
+
 #[derive(Debug, Clone)]
 struct RenderableAabb {
     component: ComponentId,
+    kind: TargetKind,
     aabb: AABB,
     node_index: usize,
 }
@@ -50,6 +70,7 @@ impl RenderableAabb {
         let max = Point3::new(max[0], max[1], max[2]);
         Self {
             component,
+            kind: TargetKind::Renderable,
             aabb: AABB::with_bounds(min, max),
             node_index: 0,
         }
@@ -138,6 +159,27 @@ impl BvhSystem {
         Self::find_raycastable_for_renderable(world, renderable_cid).is_some()
     }
 
+    /// The enabled `Raycastable` directly under `zone`, which makes it a
+    /// raycast target. Unlike renderables, zones do not inherit a marker from
+    /// an ancestor; they opt in one by one.
+    pub(crate) fn zone_raycastable(world: &World, zone: ComponentId) -> Option<RaycastableComponent> {
+        world.get_component_by_id_as::<ZoneComponent>(zone)?;
+        world
+            .children_of(zone)
+            .iter()
+            .find_map(|&child| world.get_component_by_id_as::<RaycastableComponent>(child))
+            .copied()
+            .filter(|marker| marker.enable)
+    }
+
+    fn target_is_raycastable(world: &World, cid: ComponentId) -> bool {
+        if world.get_component_by_id_as::<ZoneComponent>(cid).is_some() {
+            Self::zone_raycastable(world, cid).is_some()
+        } else {
+            Self::renderable_is_raycastable(world, cid)
+        }
+    }
+
     /// Return the `RaycastableComponent` governing a renderable (enabled only).
     ///
     /// Checks children of the renderable first (common panel topology), then walks ancestors.
@@ -188,10 +230,21 @@ impl BvhSystem {
         self.pending_add.push(component);
     }
 
+    /// Add or drop `zone` as a BVH entry after its `Raycastable` marker
+    /// changed.
+    pub(crate) fn queue_zone_changed(&mut self, world: &World, zone: ComponentId) {
+        if Self::zone_raycastable(world, zone).is_some() {
+            self.queue_renderable_added(zone);
+        } else {
+            self.queue_renderable_removed(zone);
+        }
+    }
+
     pub fn queue_renderable_removed(&mut self, component: ComponentId) {
         // If it's still pending add (not committed to shapes yet), just drop it.
         self.pending_add.retain(|&c| c != component);
         self.pending_refit.remove(&component);
+        self.sourced_zones.remove(&component);
 
         let Some(index) = self.index_by_component.remove(&component) else {
             return;
@@ -211,13 +264,14 @@ impl BvhSystem {
         self.pending_refit_shape_indices.clear();
     }
 
-    /// Queue renderables for BVH refit, such as those the transform tree
-    /// lists below a moved node.
-    pub(crate) fn queue_renderables(&mut self, renderables: impl IntoIterator<Item = ComponentId>) {
+    /// Queue targets (renderables and zones) for BVH refit, such as those the
+    /// transform tree lists below a moved node. Ones that are not entries are
+    /// skipped at flush.
+    pub(crate) fn queue_targets(&mut self, targets: impl IntoIterator<Item = ComponentId>) {
         let mut queued = 0;
-        for renderable in renderables {
+        for target in targets {
             queued += 1;
-            self.pending_refit.insert(renderable);
+            self.pending_refit.insert(target);
         }
         crate::engine::update_cpu_profile::transform_count(
             crate::engine::update_cpu_profile::TransformCount::BvhNodes,
@@ -225,8 +279,8 @@ impl BvhSystem {
         );
     }
 
-    /// Queue all renderables under the given transform subtree for BVH
-    /// refit, walking the world below it.
+    /// Queue all renderables and zones under the given transform subtree for
+    /// BVH refit, walking the world below it.
     pub fn queue_transform_subtree(&mut self, world: &World, transform_root: ComponentId) {
         let mut stack = vec![transform_root];
         let mut visited = 0;
@@ -235,6 +289,7 @@ impl BvhSystem {
             if world
                 .get_component_by_id_as::<RenderableComponent>(node)
                 .is_some()
+                || world.get_component_by_id_as::<ZoneComponent>(node).is_some()
             {
                 self.pending_refit.insert(node);
             }
@@ -253,6 +308,20 @@ impl BvhSystem {
             Point3::new(p, p, p),
             Point3::new(p + 0.001, p + 0.001, p + 0.001),
         )
+    }
+
+    fn compute_aabb_for_target(world: &World, cid: ComponentId) -> Option<AABB> {
+        if world.get_component_by_id_as::<ZoneComponent>(cid).is_some() {
+            let (shape, frame) =
+                crate::engine::ecs::system::zone_query::zone_shape_frame(world, cid).ok()?;
+            let (min, max) =
+                crate::engine::ecs::system::collision_geometry::transformed_aabb(shape, frame);
+            return Some(AABB::with_bounds(
+                Point3::new(min[0], min[1], min[2]),
+                Point3::new(max[0], max[1], max[2]),
+            ));
+        }
+        Self::compute_aabb_for_renderable(world, cid)
     }
 
     fn compute_aabb_for_renderable(world: &World, cid: ComponentId) -> Option<AABB> {
@@ -322,7 +391,7 @@ impl BvhSystem {
                     continue;
                 }
 
-                if !Self::renderable_is_raycastable(world, cid) {
+                if !Self::target_is_raycastable(world, cid) {
                     if Self::debug_grid_raycast_enabled() {
                         eprintln!(
                             "grid_raycast_trace phase=bvh_add_rejected renderable={cid:?} reason=no_enabled_marker"
@@ -331,18 +400,30 @@ impl BvhSystem {
                     continue;
                 }
 
-                let aabb = Self::compute_aabb_for_renderable(world, cid)
+                let aabb = Self::compute_aabb_for_target(world, cid)
                     .unwrap_or_else(Self::placeholder_aabb);
 
                 if Self::debug_grid_raycast_enabled() {
                     eprintln!(
                         "grid_raycast_trace phase=bvh_add renderable={cid:?} bounds={aabb:?} computed_bounds={}",
-                        Self::compute_aabb_for_renderable(world, cid).is_some()
+                        Self::compute_aabb_for_target(world, cid).is_some()
                     );
                 }
+                if world
+                    .get_component_by_id_as::<ZoneComponent>(cid)
+                    .is_some_and(|zone| zone.frame_source.is_some())
+                {
+                    self.sourced_zones.insert(cid);
+                }
                 let idx = self.shapes.len();
+                let kind = if world.get_component_by_id_as::<ZoneComponent>(cid).is_some() {
+                    TargetKind::Zone
+                } else {
+                    TargetKind::Renderable
+                };
                 let mut shape = RenderableAabb {
                     component: cid,
+                    kind,
                     aabb,
                     node_index: 0,
                 };
@@ -356,7 +437,8 @@ impl BvhSystem {
             self.dirty_rebuild = true;
         }
 
-        // Update AABBs for moved renderables.
+        // Update AABBs for moved targets.
+        self.pending_refit.extend(self.sourced_zones.iter().copied());
         if !self.pending_refit.is_empty() {
             let moved = std::mem::take(&mut self.pending_refit);
             for cid in moved {
@@ -364,16 +446,17 @@ impl BvhSystem {
                     continue;
                 };
 
-                // If the renderable disappeared, drop it.
+                // If the renderable or zone disappeared, drop it.
                 if world
                     .get_component_by_id_as::<RenderableComponent>(cid)
                     .is_none()
+                    && world.get_component_by_id_as::<ZoneComponent>(cid).is_none()
                 {
                     self.queue_renderable_removed(cid);
                     continue;
                 }
 
-                let new_aabb = Self::compute_aabb_for_renderable(world, cid)
+                let new_aabb = Self::compute_aabb_for_target(world, cid)
                     .unwrap_or_else(Self::placeholder_aabb);
 
                 if let Some(s) = self.shapes.get_mut(shape_index) {
@@ -481,7 +564,8 @@ impl BvhSystem {
         best
     }
 
-    /// Return ray/AABB hit candidates (sorted by ascending t).
+    /// Return ray/AABB hit candidates (sorted by ascending t), renderables and
+    /// zones alike.
     ///
     /// This is intended to support narrow-phase hit tests that may reject the closest AABB hit
     /// and need to fall through to the next-best candidates.
@@ -492,6 +576,20 @@ impl BvhSystem {
         max_distance: f32,
         limit: usize,
     ) -> Vec<(ComponentId, f32)> {
+        self.raycast_target_candidates(origin, dir, max_distance, limit)
+            .into_iter()
+            .map(|(component, t, _)| (component, t))
+            .collect()
+    }
+
+    /// As `raycast_renderables_candidates`, with each entry's kind.
+    pub(crate) fn raycast_target_candidates(
+        &self,
+        origin: [f32; 3],
+        dir: [f32; 3],
+        max_distance: f32,
+        limit: usize,
+    ) -> Vec<(ComponentId, f32, TargetKind)> {
         let Some(bvh) = &self.bvh else {
             return Vec::new();
         };
@@ -502,7 +600,7 @@ impl BvhSystem {
 
         let candidates = bvh.traverse(&ray, &self.shapes);
 
-        let mut hits: Vec<(ComponentId, f32)> = Vec::new();
+        let mut hits: Vec<(ComponentId, f32, TargetKind)> = Vec::new();
         for s in candidates {
             let min = [s.aabb.min.x, s.aabb.min.y, s.aabb.min.z];
             let max = [s.aabb.max.x, s.aabb.max.y, s.aabb.max.z];
@@ -514,7 +612,7 @@ impl BvhSystem {
             if !t.is_finite() || t < 0.0 || t > max_distance {
                 continue;
             }
-            hits.push((s.component, t));
+            hits.push((s.component, t, s.kind));
         }
 
         hits.sort_by(|a, b| a.1.partial_cmp(&b.1).unwrap_or(std::cmp::Ordering::Equal));

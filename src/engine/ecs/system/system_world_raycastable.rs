@@ -58,10 +58,12 @@ impl SystemWorld {
         use crate::engine::ecs::component::{RenderableComponent, ZoneComponent};
         use std::collections::HashSet;
 
-        // A marker directly under a Zone makes that zone a raycast target.
+        // A marker directly under a Zone makes that zone a raycast target: a
+        // BVH entry, and a brute-force fallback candidate.
         if let Some(parent) = world.parent_of(component)
             && world.get_component_by_id_as::<ZoneComponent>(parent).is_some()
         {
+            self.bvh.queue_zone_changed(world, parent);
             self.raycast.notify_zone_raycastable(world, parent);
         }
 

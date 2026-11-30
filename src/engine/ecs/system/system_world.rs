@@ -1411,6 +1411,13 @@ impl SystemWorld {
                 self.skinned_mesh.remove_renderable(n);
             }
             if world
+                .get_component_by_id_as::<crate::engine::ecs::component::ZoneComponent>(n)
+                .is_some()
+            {
+                // A raycastable zone's BVH entry; a no-op for other zones.
+                self.bvh.queue_renderable_removed(n);
+            }
+            if world
                 .get_component_by_id_as::<AvatarControlComponent>(n)
                 .is_some()
             {

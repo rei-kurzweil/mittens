@@ -1,22 +1,22 @@
-//! Zones as raycast targets. A Zone with a direct `Raycastable` child is hit by
-//! pointer and RayCast rays against its analytic shape, with no renderable or
-//! visual instance behind it (docs/task/raycastable-zones.md).
+//! Zones as raycast targets. A Zone with an enabled direct `Raycastable`
+//! child is a BVH entry like a raycastable renderable (`TargetKind::Zone`),
+//! tested against its analytic shape instead of a mesh; there is no
+//! renderable or visual instance behind it (docs/task/raycastable-zones.md).
 use super::*;
-use crate::engine::ecs::component::{CollisionShape, ZoneComponent};
+use crate::engine::ecs::component::CollisionShape;
 
 impl RayCastSystem {
-    /// Track `zone` as a raycast target while it has an enabled direct
-    /// `Raycastable` child. Casts check this again, so a stale entry only
-    /// costs a lookup until the next `prune_raycastable_zones`.
+    /// Track `zone` for the brute-force fallback (used before the BVH has an
+    /// index), as `eligible_renderables` does for renderables.
     pub(crate) fn notify_zone_raycastable(&mut self, world: &World, zone: ComponentId) {
-        if zone_raycastable(world, zone).is_some() {
+        if BvhSystem::zone_raycastable(world, zone).is_some() {
             self.raycastable_zones.insert(zone);
         } else {
             self.raycastable_zones.remove(&zone);
         }
     }
 
-    /// Drop zones that were removed from the world.
+    /// Drop fallback zones that were removed from the world.
     pub(super) fn prune_raycastable_zones(&mut self, world: &World) {
         if !self.raycastable_zones.is_empty() {
             self.raycastable_zones
@@ -24,9 +24,9 @@ impl RayCastSystem {
         }
     }
 
-    /// Add hits on raycastable zones to `hits` and re-sort them with the
-    /// renderable hits (priority, then distance).
-    pub(super) fn cast_against_zones(
+    /// Brute-force fallback: hits on every raycastable zone, for
+    /// `cast_against_renderables`.
+    pub(super) fn fallback_zone_hits(
         &self,
         world: &World,
         origin: [f32; 3],
@@ -35,51 +35,32 @@ impl RayCastSystem {
         max_distance: f32,
         hits: &mut Vec<(ComponentId, f32)>,
     ) {
-        if self.raycastable_zones.is_empty() {
-            return;
-        }
-        let before = hits.len();
         for &zone in &self.raycastable_zones {
-            if zone_raycastable(world, zone).is_none() {
-                continue;
-            }
-            let Ok((shape, frame)) = crate::engine::ecs::system::zone_query::zone_shape_frame(world, zone) else {
-                continue;
-            };
-            let Some(inverse) = math::mat4_inverse(frame) else {
-                continue;
-            };
-            // An affine map keeps the ray parameter, so a local hit at t is
-            // the world hit at t.
-            let local_origin = Self::mat4_mul_vec4(inverse, [origin[0], origin[1], origin[2], 1.0]);
-            let local_dir = Self::mat4_mul_vec4(inverse, [dir[0], dir[1], dir[2], 0.0]);
-            let Some(t) = ray_shape(
-                shape,
-                [local_origin[0], local_origin[1], local_origin[2]],
-                [local_dir[0], local_dir[1], local_dir[2]],
-            ) else {
-                continue;
-            };
-            if Self::distance_in_interval(t, min_distance, max_distance) {
+            if let Some(t) = zone_narrow_phase(world, zone, origin, dir)
+                && Self::distance_in_interval(t, min_distance, max_distance)
+            {
                 hits.push((zone, t));
             }
-        }
-        if hits.len() > before {
-            Self::sort_hits_by_priority(world, hits);
         }
     }
 }
 
-/// The enabled `Raycastable` directly under `zone`. Raycastables on ancestors
-/// do not make a zone hittable; zones opt in one by one.
-fn zone_raycastable(world: &World, zone: ComponentId) -> Option<RaycastableComponent> {
-    world.get_component_by_id_as::<ZoneComponent>(zone)?;
-    world
-        .children_of(zone)
-        .iter()
-        .find_map(|&child| world.get_component_by_id_as::<RaycastableComponent>(child))
-        .copied()
-        .filter(|marker| marker.enable)
+/// Narrow phase for a zone entry: the ray against the zone's shape in its
+/// frame, if the zone is still an enabled raycast target.
+pub(super) fn zone_narrow_phase(
+    world: &World,
+    zone: ComponentId,
+    origin: [f32; 3],
+    dir: [f32; 3],
+) -> Option<f32> {
+    BvhSystem::zone_raycastable(world, zone)?;
+    let (shape, frame) = crate::engine::ecs::system::zone_query::zone_shape_frame(world, zone).ok()?;
+    let inverse = math::mat4_inverse(frame)?;
+    // An affine map keeps the ray parameter, so a local hit at t is the world
+    // hit at t.
+    let o = RayCastSystem::mat4_mul_vec4(inverse, [origin[0], origin[1], origin[2], 1.0]);
+    let d = RayCastSystem::mat4_mul_vec4(inverse, [dir[0], dir[1], dir[2], 0.0]);
+    ray_shape(shape, [o[0], o[1], o[2]], [d[0], d[1], d[2]])
 }
 
 /// Nearest non-negative ray parameter where the ray meets the shape's
@@ -178,7 +159,7 @@ fn ray_capsule_y(origin: [f32; 3], dir: [f32; 3], radius: f32, half: f32) -> Opt
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::engine::ecs::component::{RenderableComponent, TransformComponent};
+    use crate::engine::ecs::component::{RenderableComponent, TransformComponent, ZoneComponent};
 
     fn close(a: f32, b: f32) {
         assert!((a - b).abs() < 1.0e-4, "{a} != {b}");
@@ -201,7 +182,7 @@ mod tests {
     }
 
     #[test]
-    fn a_zone_with_a_raycastable_child_is_hit_in_its_scaled_frame_without_a_renderable() {
+    fn a_raycastable_zone_is_a_bvh_entry_hit_in_its_scaled_frame_without_a_renderable() {
         let mut world = World::default();
         let frame = world.add_component(
             TransformComponent::new()
@@ -214,17 +195,26 @@ mod tests {
         transform.transform.set_matrix_world(transform.transform.model);
         let zone = world.add_component(ZoneComponent::cube([0.5, 0.5, 0.5]));
         world.add_child(frame, zone).unwrap();
-        let mut raycasts = RayCastSystem::default();
-        // Without a Raycastable child the zone is not a target.
-        raycasts.notify_zone_raycastable(&world, zone);
-        let mut hits = Vec::new();
-        raycasts.cast_against_zones(&world, [0.0; 3], [0.0, 0.0, -1.0], 0.0, 10.0, &mut hits);
-        assert!(hits.is_empty());
+        let mut bvh = BvhSystem::default();
+        let raycasts = RayCastSystem::default();
+        let cast = |world: &World, bvh: &BvhSystem, max| {
+            raycasts.cast_against_renderables_bvh(world, bvh, [0.0; 3], [0.0, 0.0, -1.0], 0.0, max)
+        };
+
+        // Without a Raycastable child the zone is not an entry.
+        bvh.queue_zone_changed(&world, zone);
+        bvh.flush_pending(&world);
+        assert!(cast(&world, &bvh, 10.0).is_empty());
 
         let marker = world.add_component(RaycastableComponent::enabled());
         world.add_child(zone, marker).unwrap();
-        raycasts.notify_zone_raycastable(&world, zone);
-        raycasts.cast_against_zones(&world, [0.0; 3], [0.0, 0.0, -1.0], 0.0, 10.0, &mut hits);
+        bvh.queue_zone_changed(&world, zone);
+        bvh.flush_pending(&world);
+        assert_eq!(
+            bvh.raycast_target_candidates([0.0; 3], [0.0, 0.0, -1.0], 10.0, 0)[0].2,
+            crate::engine::ecs::system::bvh_system::TargetKind::Zone
+        );
+        let hits = cast(&world, &bvh, 10.0);
         assert_eq!(hits.len(), 1);
         assert_eq!(hits[0].0, zone);
         // Scaled by 2: the near face is at z = -2.
@@ -236,12 +226,9 @@ mod tests {
                 .all(|&c| world.get_component_by_id_as::<RenderableComponent>(c).is_none())
         );
 
-        // Out of range and disabled zones are skipped.
-        hits.clear();
-        raycasts.cast_against_zones(&world, [0.0; 3], [0.0, 0.0, -1.0], 0.0, 1.5, &mut hits);
-        assert!(hits.is_empty());
+        // Out of range, then disabled: no hit.
+        assert!(cast(&world, &bvh, 1.5).is_empty());
         world.get_component_by_id_as_mut::<ZoneComponent>(zone).unwrap().enabled = false;
-        raycasts.cast_against_zones(&world, [0.0; 3], [0.0, 0.0, -1.0], 0.0, 10.0, &mut hits);
-        assert!(hits.is_empty());
+        assert!(cast(&world, &bvh, 10.0).is_empty());
     }
 }

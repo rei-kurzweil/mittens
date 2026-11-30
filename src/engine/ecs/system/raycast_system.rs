@@ -14,6 +14,7 @@ use crate::engine::ecs::component::{
 };
 use crate::engine::ecs::system::BvhSystem;
 use crate::engine::ecs::system::System;
+use crate::engine::ecs::system::bvh_system::TargetKind;
 use crate::engine::ecs::system::TransformSystem;
 use crate::engine::ecs::{EventSignal, RxWorld};
 use crate::engine::graphics::VisualWorld;
@@ -37,7 +38,8 @@ pub struct RayCastSystem {
     ///
     /// This is used to avoid scanning `world.all_components()` for brute-force fallback tests.
     eligible_renderables: HashSet<ComponentId>,
-    /// Zones with an enabled direct `Raycastable` child (raycast_zones.rs).
+    /// Zones with an enabled direct `Raycastable` child, for the same
+    /// brute-force fallback (raycast_zones.rs); the BVH holds them as entries.
     /// Ordered so equal-distance hits resolve the same way every run.
     raycastable_zones: std::collections::BTreeSet<ComponentId>,
     profile_frames: u64,
@@ -917,6 +919,7 @@ impl RayCastSystem {
 
             hits.push((cid, t2));
         }
+        self.fallback_zone_hits(world, origin, dir, min_distance, max_distance, &mut hits);
 
         Self::sort_hits_by_priority(world, &mut hits);
         hits
@@ -935,18 +938,23 @@ impl RayCastSystem {
     ) -> Vec<(ComponentId, f32)> {
         // Do not cap candidates here: a rejected near hit must never prevent a farther valid
         // surface from being considered.
-        let candidates = bvh.raycast_renderables_candidates(origin, dir, max_distance, 0);
+        let candidates = bvh.raycast_target_candidates(origin, dir, max_distance, 0);
 
         let mut hits: Vec<(ComponentId, f32)> = Vec::new();
-        for (cid, t_aabb) in candidates {
-            if world
-                .get_component_by_id_as::<RenderableComponent>(cid)
-                .is_none()
-            {
-                continue;
-            }
-
-            let Some(t2) = Self::narrow_phase_accept(world, cid, origin, dir, t_aabb) else {
+        for (cid, t_aabb, kind) in candidates {
+            let narrow = match kind {
+                TargetKind::Renderable => {
+                    if world
+                        .get_component_by_id_as::<RenderableComponent>(cid)
+                        .is_none()
+                    {
+                        continue;
+                    }
+                    Self::narrow_phase_accept(world, cid, origin, dir, t_aabb)
+                }
+                TargetKind::Zone => raycast_zones::zone_narrow_phase(world, cid, origin, dir),
+            };
+            let Some(t2) = narrow else {
                 continue;
             };
             // See the fallback path: filter the final narrow-phase distance, not its AABB
@@ -1277,9 +1285,8 @@ impl System for RayCastSystem {
                 },
             );
 
-            let mut hits =
+            let hits =
                 self.cast_against_renderables(world, origin, dir, rc.min_distance, rc.max_distance);
-            self.cast_against_zones(world, origin, dir, rc.min_distance, rc.max_distance, &mut hits);
             let best = hits.first().copied();
 
             match rc.mode {

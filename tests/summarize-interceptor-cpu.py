@@ -36,7 +36,7 @@ COUNTERS = ["callbacks", "host queries", "host validations", "validated handles"
             "other host requests", "pickup queries", "VelocityChanged callbacks",
             "world queries (World::run_query, any caller)",
             "transform_changed calls", "propagate_subtree nodes visited (tree path skips data leaves)",
-            "BVH refit-queue nodes visited (renderables queued on the tree path)", "light/skin ancestor-index rebuilds",
+            "BVH refit-queue nodes visited (renderables and zones queued on the tree path)", "light/skin ancestor-index rebuilds",
             "batched transform changes skipped (ancestor covers them)",
             "light/skin subtree walks (index stale after its one rebuild)",
             "transform tree rebuilds",

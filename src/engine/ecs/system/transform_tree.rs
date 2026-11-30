@@ -14,9 +14,10 @@
 //! that order including when each special node is popped (evaluated as an
 //! operator), since an operator may read a sibling visited before its pop.
 //!
-//! `renderables` lists the renderables in node order, so the ones below a
-//! node are one slice (`TreeNode::renderables`); the BVH refit queue reads
-//! it instead of walking the world below a moved node.
+//! `bvh_targets` lists the BVH's possible entries, renderables and zones, in
+//! walk order, so the ones below a node are one slice (`TreeNode::bvh_targets`);
+//! the BVH refit queue reads it instead of walking the world below a moved
+//! node. Zones are listed but are not nodes: propagation does not act on them.
 //!
 //! The tree is rebuilt when `World::query_revision` changes, at most once
 //! per frame; while it is stale after that rebuild, `range` returns `None`
@@ -27,7 +28,7 @@ use std::ops::Range;
 
 use crate::engine::ecs::component::{
     Camera2DComponent, Camera3DComponent, LayoutVisualPlacementComponent, RenderableComponent,
-    TransformComponent, TransformOperatorComponent,
+    TransformComponent, TransformOperatorComponent, ZoneComponent,
 };
 use crate::engine::ecs::{ComponentId, World};
 use crate::engine::update_cpu_profile::{TransformCount, transform_count};
@@ -73,8 +74,8 @@ pub(crate) struct TreeNode {
     pub(crate) descendants: Range<u32>,
     /// The events after this node's own pop up to the end of its subtree.
     pub(crate) events: Range<u32>,
-    /// This node's descendant renderables, as indices into `renderables`.
-    pub(crate) renderables: Range<u32>,
+    /// This node's descendant BVH targets, as indices into `bvh_targets`.
+    pub(crate) bvh_targets: Range<u32>,
 }
 
 impl TreeNode {
@@ -89,8 +90,8 @@ pub(crate) struct TransformTree {
     /// Walk order: a node index for each visit, `index | POP` for each pop
     /// of a special node.
     events: Vec<u32>,
-    /// Renderable nodes in node order.
-    renderables: Vec<ComponentId>,
+    /// Renderables and zones in walk order.
+    bvh_targets: Vec<ComponentId>,
     index: HashMap<ComponentId, u32>,
     built_at: Option<u64>,
     rebuilt_this_frame: bool,
@@ -131,9 +132,10 @@ impl TransformTree {
         ))
     }
 
-    /// The renderables at or below `root` (`root` itself first if it is
-    /// one), if the tree can serve `root` as in `range`.
-    pub(crate) fn renderables_at_or_below(
+    /// The BVH targets (renderables and zones) at or below `root` (`root`
+    /// itself first if it is a renderable), if the tree can serve `root` as
+    /// in `range`.
+    pub(crate) fn bvh_targets_at_or_below(
         &mut self,
         world: &World,
         root: ComponentId,
@@ -143,8 +145,8 @@ impl TransformTree {
         }
         let node = &self.nodes[self.node_index(root)?];
         let own = node.has(flag::RENDERABLE).then_some(node.id);
-        let below = node.renderables.start as usize..node.renderables.end as usize;
-        Some((own, &self.renderables[below]))
+        let below = node.bvh_targets.start as usize..node.bvh_targets.end as usize;
+        Some((own, &self.bvh_targets[below]))
     }
 
     /// True when the tree matches `world`, rebuilding it if this frame's
@@ -184,7 +186,7 @@ impl TransformTree {
         }
         self.nodes.clear();
         self.events.clear();
-        self.renderables.clear();
+        self.bvh_targets.clear();
         self.index.clear();
         let mut stack = Vec::new();
         for root in world.world_roots() {
@@ -205,7 +207,7 @@ impl TransformTree {
                         let node = &mut self.nodes[index as usize];
                         node.descendants.end = ends.0;
                         node.events.end = ends.1;
-                        node.renderables.end = ends.2;
+                        node.bvh_targets.end = ends.2;
                         continue;
                     }
                     Step::Pop {
@@ -223,7 +225,7 @@ impl TransformTree {
                     let node = &mut self.nodes[index as usize];
                     node.descendants.start = starts.0;
                     node.events.start = starts.1;
-                    node.renderables.start = starts.2;
+                    node.bvh_targets.start = starts.2;
                     stack.push(Step::Close(index));
                 }
                 let child_may_trace = may_trace || is_visual_root(world, node);
@@ -238,7 +240,7 @@ impl TransformTree {
                             let node = &mut self.nodes[index as usize];
                             node.descendants = ends.0..ends.0;
                             node.events = ends.1..ends.1;
-                            node.renderables = ends.2..ends.2;
+                            node.bvh_targets = ends.2..ends.2;
                         }
                         continue;
                     }
@@ -261,7 +263,7 @@ impl TransformTree {
         (
             self.nodes.len() as u32,
             self.events.len() as u32,
-            self.renderables.len() as u32,
+            self.bvh_targets.len() as u32,
         )
     }
 
@@ -282,6 +284,11 @@ impl TransformTree {
         let renderable = world.get_component_by_id_as::<RenderableComponent>(node).is_some();
         let special = operator.is_some() || is_camera_anchor(world, node);
         if !(transform || special || camera || renderable) {
+            // A zone moves with its frame like a renderable; list it for BVH
+            // refits without making it a node.
+            if world.get_component_by_id_as::<ZoneComponent>(node).is_some() {
+                self.bvh_targets.push(node);
+            }
             return None;
         }
         let mut flags: u8 = 0;
@@ -303,7 +310,7 @@ impl TransformTree {
         set(follower, flag::FOLLOWER);
         set(camera, flag::CAMERA);
         set(renderable, flag::RENDERABLE);
-        let (index, event, renderables) = self.ends();
+        let (index, event, targets) = self.ends();
         self.nodes.push(TreeNode {
             id: node,
             parent,
@@ -311,11 +318,11 @@ impl TransformTree {
             flags,
             descendants: index..index,
             events: event..event,
-            renderables: renderables..renderables,
+            bvh_targets: targets..targets,
         });
         self.events.push(index);
         if renderable {
-            self.renderables.push(node);
+            self.bvh_targets.push(node);
         }
         self.index
             .entry(node)
@@ -359,10 +366,11 @@ mod tests {
     use crate::engine::ecs::World;
     use crate::engine::ecs::component::{
         PointLightComponent, RenderableComponent, TransformComponent, TransformOperatorComponent,
+        ZoneComponent,
     };
 
     #[test]
-    fn renderables_below_a_node_match_a_world_walk() {
+    fn bvh_targets_below_a_node_match_a_world_walk() {
         let mut world = World::default();
         let root = world.add_component(TransformComponent::new());
         let arm = world.add_component(TransformComponent::new());
@@ -371,6 +379,7 @@ mod tests {
         let tip = world.add_component(TransformComponent::new());
         let [on_root, leaf, under_interior, under_fork, on_tip, outside] =
             [(); 6].map(|_| world.add_component(RenderableComponent::cube()));
+        let zone = world.add_component(ZoneComponent::cube([0.5, 0.5, 0.5]));
         for (parent, child) in [
             (root, on_root),
             (root, arm),
@@ -381,6 +390,7 @@ mod tests {
             (fork, under_fork),
             (fork, tip),
             (tip, on_tip),
+            (arm, zone),
         ] {
             world.add_child(parent, child).unwrap();
         }
@@ -389,7 +399,9 @@ mod tests {
             let mut found = Vec::new();
             let mut stack = vec![from];
             while let Some(node) = stack.pop() {
-                if world.get_component_by_id_as::<RenderableComponent>(node).is_some() {
+                if world.get_component_by_id_as::<RenderableComponent>(node).is_some()
+                    || world.get_component_by_id_as::<ZoneComponent>(node).is_some()
+                {
                     found.push(node);
                 }
                 stack.extend_from_slice(world.children_of(node));
@@ -399,11 +411,11 @@ mod tests {
         };
         let mut tree = TransformTree::default();
         for from in [root, arm, fork, tip, on_tip] {
-            let (own, below) = tree.renderables_at_or_below(&world, from).unwrap();
+            let (own, below) = tree.bvh_targets_at_or_below(&world, from).unwrap();
             let mut listed: Vec<_> = own.into_iter().chain(below.iter().copied()).collect();
             listed.sort();
-            assert_eq!(listed, walk(from), "renderables at or below {from:?}");
+            assert_eq!(listed, walk(from), "BVH targets at or below {from:?}");
         }
-        assert_eq!(walk(arm).len(), 4);
+        assert_eq!(walk(arm).len(), 5);
     }
 }
