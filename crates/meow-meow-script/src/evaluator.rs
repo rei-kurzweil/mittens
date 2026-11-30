@@ -265,6 +265,7 @@ impl<'a, H: Host> Evaluator<'a, H> {
                     _ => return Err(EvalError::Runtime("table key must be a string".into())),
                 };
                 let value = self.eval_expr(value)?;
+                let value = self.register_live_component_value(value)?;
                 match base {
                     Value::Object(id) => id
                         .with_map_mut(|map| map.insert(key, value))
@@ -294,6 +295,7 @@ impl<'a, H: Host> Evaluator<'a, H> {
                     }
                 };
                 let value = self.eval_expr(value)?;
+                let value = self.register_live_component_value(value)?;
                 match base {
                     Value::Object(id) => id
                         .with_map_mut(|map| map.insert(key, value))
