@@ -1,0 +1,52 @@
+import { f32 } from "types"
+
+// Additive glow halos: MaterialBase.splat() (assets/shaders/splat-mesh.vert).
+// A halo is the built-in quad whose X/Y scale is the shape and whose Z scale
+// is the glow radius. Every halo sharing one glow_material() and the quad is
+// one instanced draw. Its colour comes from C.rgba; alpha scales its
+// brightness. Halos are depth-tested but never occlude, so place them a little
+// in front of the surface they belong to, and keep them out of raycasts
+// (Raycastable.disabled()): picking sees the unexpanded quad.
+let definition = MaterialDefinition(MaterialBase.splat())
+    .fragment("assets/shaders/splat-glow.frag")
+    .inputs({ intensity: f32, falloff: f32 })
+
+// falloff: "poly" (default, exactly zero at the radius) or "gaussian".
+export fn glow_material(intensity: f32, falloff: str): any {
+    if intensity == null { intensity = 1.0 }
+    let mode = 0.0
+    if falloff == "gaussian" { mode = 1.0 }
+    return Material(definition).inputs({ intensity = intensity falloff = mode })
+}
+
+// Thinner than the vertex stage's 1 mm threshold: no extent on that axis.
+let flat = 0.0001
+
+fn halo(width: f32, height: f32, radius: f32, color: any): any {
+    let alpha = 1.0
+    if len(color) > 3 { alpha = color[3] }
+    return T.scale(width, height, radius) {
+        R.square() { C.rgba(color[0], color[1], color[2], alpha) }
+    }
+}
+
+// A halo around a point, turned square to each view.
+export fn glow_point(radius: f32, color: any): any {
+    return halo(flat, flat, radius, color)
+}
+
+// A halo around a segment along local X, turned about it to face each view.
+export fn glow_line(length: f32, radius: f32, color: any): any {
+    return halo(length, flat, radius, color)
+}
+
+// A halo around a rectangle in the local XY plane.
+export fn glow_rect(width: f32, height: f32, radius: f32, color: any): any {
+    return halo(width, height, radius, color)
+}
+
+// A soft elliptical splat in the local XY plane, width by height across,
+// brightest at its centre and fading to zero at its rim.
+export fn glow_ellipse(width: f32, height: f32, color: any): any {
+    return halo(width, height, flat, color)
+}

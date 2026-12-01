@@ -620,6 +620,8 @@ impl VisualWorld {
                     && !instance.is_stencil_clip
                     && instance.bones_count == 0
             }
+            // Splats are already the glow; bloom must not extract them again.
+            MaterialStateProfile::AdditiveSplat => false,
         }
     }
 

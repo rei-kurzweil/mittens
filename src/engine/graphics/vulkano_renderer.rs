@@ -251,6 +251,14 @@ mod vulkano_backend {
         }
     }
 
+    // MaterialBase.splat(): a local-XY quad expanded by its glow radius.
+    mod splat_mesh_vs {
+        vulkano_shaders::shader! {
+            ty: "vertex",
+            path: "assets/shaders/splat-mesh.vert",
+        }
+    }
+
     mod mirror_mesh_vs {
         vulkano_shaders::shader! {
             ty: "vertex",

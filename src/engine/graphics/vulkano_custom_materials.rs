@@ -70,6 +70,9 @@ impl VulkanoState {
                         MaterialBaseKind::VertexLambert => {
                             Some(vertex_lambert_mesh_vs::load(self.context.device().clone()))
                         }
+                        MaterialBaseKind::Splat => {
+                            Some(splat_mesh_vs::load(self.context.device().clone()))
+                        }
                         _ => None,
                     };
                     if let Some(vertex) = vertex {
@@ -100,6 +103,33 @@ impl VulkanoState {
                             .entry_point("main")
                             .ok_or("missing fragment entry point")?,
                     );
+                    if custom.base == MaterialBaseKind::Splat {
+                        // Additive glow commutes, so halos draw unsorted with no
+                        // depth write; both pass slots get the same state.
+                        create.rasterization_state = Some(RasterizationState::default());
+                        create.depth_stencil_state = Some(DepthStencilState {
+                            depth: Some(DepthState {
+                                write_enable: false,
+                                ..DepthState::simple()
+                            }),
+                            ..Default::default()
+                        });
+                        create.color_blend_state = Some(ColorBlendState::with_attachment_states(
+                            1,
+                            ColorBlendAttachmentState {
+                                blend: Some(AttachmentBlend {
+                                    src_color_blend_factor: BlendFactor::One,
+                                    dst_color_blend_factor: BlendFactor::One,
+                                    color_blend_op: BlendOp::Add,
+                                    src_alpha_blend_factor: BlendFactor::Zero,
+                                    dst_alpha_blend_factor: BlendFactor::One,
+                                    alpha_blend_op: BlendOp::Add,
+                                }),
+                                color_write_enable: true,
+                                color_write_mask: ColorComponents::all(),
+                            },
+                        ));
+                    }
                     let pipeline =
                         GraphicsPipeline::new(self.context.device().clone(), None, create.clone())
                             .map_err(|e| e.to_string())?;

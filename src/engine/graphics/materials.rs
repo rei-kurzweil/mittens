@@ -25,12 +25,20 @@ pub enum MaterialBaseKind {
     AxialBillboard,
     /// Static meshes with geometric face normals and flat vertex lighting.
     VertexLambert,
+    /// Additive glow halos around a local-XY quad, expanded by a glow radius
+    /// (glowing points, lines and rectangles). Unsorted, no depth write.
+    Splat,
 }
 
 impl MaterialBaseKind {
     /// Billboards replace the mesh vertex stage and never deform.
     pub fn is_billboard(self) -> bool {
         matches!(self, Self::Billboard | Self::AxialBillboard)
+    }
+
+    /// Bases whose engine-owned vertex stage has no cached-deformation variant.
+    pub fn never_deforms(self) -> bool {
+        self.is_billboard() || matches!(self, Self::VertexLambert | Self::Splat)
     }
 
     pub fn supports_opaque_bucket(self) -> bool {
@@ -173,6 +181,9 @@ pub enum MaterialStateProfile {
     BuiltinMeshCompatibility,
     /// Current custom programs support ordinary opaque/alpha surface passes.
     CustomSurface,
+    /// Additive glow: drawn unsorted in the single-layer transparent pass with
+    /// depth test on and depth write off, never extracted for bloom.
+    AdditiveSplat,
 }
 
 /// Renderer-facing behavior, separate from shader/pipeline handle identity.
@@ -311,6 +322,7 @@ pub struct MaterialRegistry {
     pub billboard_base: MaterialBaseId,
     pub axial_billboard_base: MaterialBaseId,
     vertex_lambert_base: MaterialBaseId,
+    splat_base: MaterialBaseId,
     pub anime_definition: MaterialDefinitionId,
     pub toon_definition: MaterialDefinitionId,
 }
@@ -350,6 +362,10 @@ impl Default for MaterialRegistry {
         });
         let vertex_lambert_base = bases.insert(MaterialBase {
             name: "VertexLambertV1",
+            ..bases[surface_base].clone()
+        });
+        let splat_base = bases.insert(MaterialBase {
+            name: "SplatQuadV1",
             ..bases[surface_base].clone()
         });
         let mut definitions = SlotMap::with_key();
@@ -401,6 +417,7 @@ impl Default for MaterialRegistry {
             billboard_base,
             axial_billboard_base,
             vertex_lambert_base,
+            splat_base,
             anime_definition,
             toon_definition,
         }
@@ -612,7 +629,11 @@ impl MaterialRegistry {
                     MaterialEmission::None
                 },
                 transmission: MaterialTransmission::None,
-                state_profile: MaterialStateProfile::CustomSurface,
+                state_profile: if custom.base == MaterialBaseKind::Splat {
+                    MaterialStateProfile::AdditiveSplat
+                } else {
+                    MaterialStateProfile::CustomSurface
+                },
             },
             base: match custom.base {
                 MaterialBaseKind::Surface => self.surface_base,
@@ -621,10 +642,9 @@ impl MaterialRegistry {
                 MaterialBaseKind::Billboard => self.billboard_base,
                 MaterialBaseKind::AxialBillboard => self.axial_billboard_base,
                 MaterialBaseKind::VertexLambert => self.vertex_lambert_base,
+                MaterialBaseKind::Splat => self.splat_base,
             },
-            deformed_program: (!custom.base.is_billboard()
-                && custom.base != MaterialBaseKind::VertexLambert)
-                .then_some(deformed_program),
+            deformed_program: (!custom.base.never_deforms()).then_some(deformed_program),
             custom: Some(custom),
             name: "Custom",
             static_program: program,

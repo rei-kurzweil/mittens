@@ -62,6 +62,12 @@ impl VisualWorld {
                 } else {
                     self.background_order.push(i as u32);
                 }
+            } else if capabilities.material.state_profile
+                == crate::engine::graphics::materials::MaterialStateProfile::AdditiveSplat
+            {
+                // Additive halos commute: the unsorted single-layer pass batches
+                // every halo sharing a mesh and material into one instanced draw.
+                self.transparent_single_draw_order.push(i as u32);
             } else if capabilities.material.transmission
                 == crate::engine::graphics::materials::MaterialTransmission::Sharp
             {
@@ -395,7 +401,18 @@ impl VisualWorld {
             if inst.transparent_cutout {
                 continue;
             }
-            if inst.multiple_layers && Self::is_transparent(inst) && !Self::draws_nothing(inst) {
+            // Splats always draw unsorted in the single-layer pass; only
+            // candidates pay for the material lookup.
+            if inst.multiple_layers
+                && Self::is_transparent(inst)
+                && !Self::draws_nothing(inst)
+                && self
+                    .materials
+                    .resolved_capabilities(inst.material_instance, inst.renderable.material)
+                    .material
+                    .state_profile
+                    != crate::engine::graphics::materials::MaterialStateProfile::AdditiveSplat
+            {
                 self.transparent_multi_draw_order.push(i as u32);
             }
         }
@@ -650,6 +667,55 @@ mod tests {
                 .unwrap()
                 .opaque_bucket,
             OpaqueBucket::Middle
+        );
+    }
+
+    #[test]
+    fn splats_draw_unsorted_in_one_single_layer_batch_and_never_extract() {
+        let mut visuals = VisualWorld::default();
+        let definition = visuals.materials.register_custom_definition(
+            cid(100),
+            Arc::new(CustomMaterialDefinition {
+                base: MaterialBaseKind::Splat,
+                fields: vec!["intensity".into()],
+                fragment_uri: "splat-test.frag".into(),
+                compiled: OnceLock::new(),
+            }),
+        );
+        let entry = visuals.materials.definition(definition).unwrap();
+        let program = entry.static_program;
+        assert!(entry.deformed_program.is_none());
+        let material = visuals
+            .materials
+            .upsert_source(cid(101), definition, vec![1.0]);
+        for n in 1..=3 {
+            add(&mut visuals, n, program, Some(material));
+        }
+        // A faded, multi-layer halo still skips the sorted pass.
+        let faded = add(&mut visuals, 4, program, Some(material));
+        let index = visuals.handle_to_index[&faded];
+        visuals.instances[index].multiple_layers = true;
+        visuals.instances[index].opacity = 0.5;
+        visuals.prepare_draw_cache();
+        assert!(visuals.draw_order.is_empty());
+        assert_eq!(visuals.transparent_single_draw_order, [0, 1, 2, 3]);
+        let (ops, _) = visuals.transparent_single_stream();
+        let batches: Vec<_> = ops
+            .iter()
+            .filter_map(|op| match op {
+                RenderOp::DrawBatch(batch) => Some(batch),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(batches.len(), 1);
+        assert_eq!(batches[0].count, 4);
+        visuals.prepare_transparent_multi_draw_cache_for_view(Transform::default().model);
+        assert!(visuals.transparent_multi_draw_order.is_empty());
+        assert!(
+            visuals
+                .instances
+                .iter()
+                .all(|instance| !VisualWorld::is_emissive_instance(instance, &visuals.materials))
         );
     }
 }

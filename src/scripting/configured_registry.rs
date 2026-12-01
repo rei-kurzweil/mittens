@@ -291,6 +291,7 @@ fn create_component(
             Some("vertex_lambert") => {
                 crate::engine::graphics::materials::MaterialBaseKind::VertexLambert
             }
+            Some("splat") => crate::engine::graphics::materials::MaterialBaseKind::Splat,
             _ => crate::engine::graphics::materials::MaterialBaseKind::Surface,
         })),
         "MaterialDefinition" => {
@@ -422,6 +423,7 @@ fn create_component(
                 | (
                     "MaterialBase",
                     "extracted_emissive" | "planar_reflective" | "billboard" | "axial_billboard" | "vertex_lambert"
+                        | "splat"
                 )
                 | ("MaterialDefinition", "anime" | "toon")
                 | (
