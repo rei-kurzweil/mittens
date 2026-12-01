@@ -84,7 +84,11 @@ to it. No other script performance work in the meantime.
    conversions in `src/scripting/host.rs` would otherwise have to follow
    the closure change.
 2. **Source spans in the AST** (statements and expressions): needed for the
-   VM's line tables, checker errors and audit locations.
+   VM's line tables, checker errors and audit locations. Statements done
+   2026-12-01: `BlockStatement.spans` runs parallel to `statements`
+   (`span_of(i)`, `Span::line_column`; `parse_program_block` for top
+   level), never affects equality, and code-built blocks have none.
+   Expression spans wait for the checker, which is their first consumer.
 3. **Closures by reference + hoisting** in the tree walker. Tests: persistent
    captured writes, live reads, per-iteration loop bindings, forward `fn`
    references, no caller fallback.

@@ -541,9 +541,7 @@ pub trait Component: std::any::Any {
         crate::scripting::ast::ComponentExpression {
             component_type: crate::scripting::ast::Ident(self.name().to_string()),
             constructors: Vec::new(),
-            body: crate::scripting::ast::BlockStatement {
-                statements: Vec::new(),
-            },
+            body: crate::scripting::ast::BlockStatement::new(Vec::new()),
         }
     }
 }
@@ -563,9 +561,7 @@ pub mod ce_helpers {
         ComponentExpression {
             component_type: Ident(type_name.to_string()),
             constructors: Vec::new(),
-            body: BlockStatement {
-                statements: Vec::new(),
-            },
+            body: BlockStatement::new(Vec::new()),
         }
     }
 
@@ -577,9 +573,7 @@ pub mod ce_helpers {
                 method: Ident(method.to_string()),
                 args,
             }],
-            body: BlockStatement {
-                statements: Vec::new(),
-            },
+            body: BlockStatement::new(Vec::new()),
         }
     }
 
