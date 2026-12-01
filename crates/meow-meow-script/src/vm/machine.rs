@@ -140,8 +140,12 @@ impl Vm {
     }
 
     /// Between evaluations and callbacks no register is live: the roots are
-    /// module slots, retained callbacks and component fields.
+    /// module slots, retained callbacks and component fields. Runs only when
+    /// the heap has grown enough since the last collection.
     fn collect_garbage(&mut self) {
+        if !self.heap.should_collect() {
+            return;
+        }
         let roots: Vec<VmValue> = self
             .modules
             .iter()

@@ -57,6 +57,10 @@ pub struct Heap {
     component_types: Vec<Box<str>>,
     component_type_ids: HashMap<Box<str>, u32>,
     live: usize,
+    /// Allocations since the last collection, and how many objects survived
+    /// it: `should_collect` paces collections by growth, not by call.
+    allocated_since_collect: usize,
+    live_after_collect: usize,
 }
 
 impl Heap {
@@ -66,6 +70,7 @@ impl Heap {
 
     pub fn alloc(&mut self, object: HeapObject) -> Handle {
         self.live += 1;
+        self.allocated_since_collect += 1;
         if let Some(index) = self.free.pop() {
             let slot = &mut self.slots[index as usize];
             slot.object = Some(object);
@@ -126,6 +131,13 @@ impl Heap {
         self.live
     }
 
+    /// Collect once allocation since the last collection reaches the size
+    /// of what survived it (at least 8192 objects), so a collection's cost
+    /// is paid for by as much allocation: amortised, not per callback.
+    pub fn should_collect(&self) -> bool {
+        self.allocated_since_collect >= self.live_after_collect.max(8192)
+    }
+
     /// Mark everything reachable from `roots` (and interned strings), free
     /// the rest. Returns how many objects were freed. Call only between
     /// callbacks: registers are not roots.
@@ -167,6 +179,8 @@ impl Heap {
             }
         }
         self.live -= freed;
+        self.allocated_since_collect = 0;
+        self.live_after_collect = self.live;
         freed
     }
 }

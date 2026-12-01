@@ -132,3 +132,20 @@ names, a call is 47× cheaper (65.6 → 1.39 µs) and creating a closure 236×
 the empty loop about 0.13 µs slower than before: each variable access now
 goes through a shared, locked cell. The resolver and VM (steps 5–6) replace
 both with register and upvalue indexing.
+
+### Interceptor with 2 NPCs after steps 3–6 (2026-12-01, acer-10400, release, fa5edd48)
+
+`mms_scene_bench`, `MMS_BENCH_INTERCEPTOR_NPCS=2`, no peer:
+
+| Evaluator | callback_invoke/frame | interpreter/frame | FrameTick (7 calls) | per call |
+|---|---|---|---|---|
+| Tree walker, baseline (2026-11-30) | 1.580 | 1.512 | 1.505 | ~215 µs |
+| Tree walker, closures by reference + heap arrays | 0.221 | 0.168 | 0.217 | ~31 µs |
+| VM, first version (`MMS_VM=1`) | 2.463 | 2.374 | 2.360 | ~337 µs |
+
+The tree walker's NPC script time fell about 9× from steps 3 and 4. The
+first VM run is 14× slower than it: it ran a full mark-and-sweep of the
+heap after every callback (7 per frame over every table, closure and
+template the scene holds). Collection is now paced by allocation since the
+last one; rerun pending. The VM run also delivered more `DataEvent`
+callbacks per frame (0.12 against 0.02), to check.
