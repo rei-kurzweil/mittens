@@ -180,3 +180,17 @@ fn functions_in_a_session_see_later_evaluations_of_their_variables() {
         Some(Value::Number(4.0))
     );
 }
+
+#[test]
+fn a_function_captures_the_type_names_its_record_types_use() {
+    // Type tags are bindings imported from "types"; a record type inside a
+    // function body must capture them like any other name.
+    let value = value_of(
+        r#"
+        import { f32, vec2 } from "types"
+        fn schema() { return { progress: f32, direction: vec2 } }
+    "#,
+        "schema()",
+    );
+    assert!(matches!(value, Some(Value::RecordType(_))), "{value:?}");
+}

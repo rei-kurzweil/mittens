@@ -208,11 +208,25 @@ fn expression_names(expression: &Expression, names: &mut HashSet<String>) {
         }
         Expression::UnaryOp { operand, .. } => expression_names(operand, names),
         Expression::Function { body, .. } => block_names(body, names),
+        // Type names (`f32`, `vec3`) are bindings imported from "types".
+        Expression::Type(ty) => type_names(ty, names),
         Expression::String(_)
         | Expression::Number(_)
         | Expression::Dimension(..)
         | Expression::Bool(_)
-        | Expression::Null
-        | Expression::Type(_) => {}
+        | Expression::Null => {}
+    }
+}
+
+fn type_names(ty: &crate::ast::TypeExpression, names: &mut HashSet<String>) {
+    match ty {
+        crate::ast::TypeExpression::Named { name, .. } => {
+            names.insert(name.0.clone());
+        }
+        crate::ast::TypeExpression::Record { fields, .. } => {
+            for field in fields {
+                type_names(&field.ty, names);
+            }
+        }
     }
 }

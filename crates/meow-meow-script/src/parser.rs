@@ -829,9 +829,13 @@ impl MeowMeowParser {
     }
 
     fn expect_ident(&mut self) -> Result<Ident, ParseError> {
+        // Report the offending token, not the one after it.
+        if !matches!(self.peek_kind(), TokenKind::Ident(_)) {
+            return Err(self.err("Expected identifier"));
+        }
         match self.bump().kind {
             TokenKind::Ident(s) => Ok(Ident(s)),
-            _ => Err(self.err("Expected identifier")),
+            _ => unreachable!("checked above"),
         }
     }
 
