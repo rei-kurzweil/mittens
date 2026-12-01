@@ -174,7 +174,29 @@ impl Heap {
     /// `roots` is asked for at the start of marking and again before
     /// sweeping. Returns true while a collection is in progress.
     pub fn step(&mut self, budget: usize, roots: &mut dyn FnMut() -> Vec<VmValue>) -> bool {
+        self.step_until(budget, None, roots)
+    }
+
+    /// Whether allocation has outrun collection: the heap holds more than 3x
+    /// what survived the last collection. Then steps ignore their deadline.
+    pub fn behind(&self) -> bool {
+        self.live > 3 * self.live_after_collect.max(8192)
+    }
+
+    /// `step`, also stopping at `deadline` (checked every 64 units of
+    /// work), so one step's time stays bounded.
+    pub fn step_until(
+        &mut self,
+        budget: usize,
+        deadline: Option<std::time::Instant>,
+        roots: &mut dyn FnMut() -> Vec<VmValue>,
+    ) -> bool {
         let mut budget = budget + 2 * std::mem::take(&mut self.allocated_since_step);
+        let mut work = 0usize;
+        let mut out_of_time = move || {
+            work += 1;
+            work % 64 == 0 && deadline.is_some_and(|deadline| std::time::Instant::now() >= deadline)
+        };
         loop {
             match self.phase {
                 Phase::Idle => {
@@ -190,6 +212,9 @@ impl Heap {
                         let Some(handle) = self.gray.pop() else { break };
                         self.trace(handle);
                         budget -= 1;
+                        if out_of_time() {
+                            return true;
+                        }
                     }
                     if budget == 0 {
                         return true;
@@ -203,9 +228,15 @@ impl Heap {
                     }
                 }
                 Phase::Sweeping(cursor) => {
-                    let end = (cursor + budget.max(1)).min(self.slots.len());
+                    let limit = (cursor + budget.max(1)).min(self.slots.len());
                     let mut freed = 0;
-                    for index in cursor..end {
+                    let mut end = cursor;
+                    while end < limit {
+                        if out_of_time() {
+                            break;
+                        }
+                        let index = end;
+                        end += 1;
                         let slot = &mut self.slots[index];
                         if slot.marked {
                             slot.marked = false;
@@ -439,6 +470,26 @@ mod tests {
         assert!(kept.iter().all(|handle| heap.get(*handle).is_some()));
         assert!(dropped.iter().all(|handle| heap.get(*handle).is_none()));
         assert_eq!(heap.live_objects(), 51);
+    }
+
+    #[test]
+    fn a_step_past_its_deadline_stops_early_and_the_collection_still_finishes() {
+        let mut heap = Heap::new();
+        let kept = heap.alloc(HeapObject::Array(Vec::new()));
+        let dropped: Vec<Handle> = (0..1000).map(|_| heap.alloc(HeapObject::Array(Vec::new()))).collect();
+        make_due(&mut heap);
+        heap.allocated_since_step = 0;
+        let roots = [VmValue::Array(kept)];
+        let mut roots_fn = || roots.to_vec();
+        let mut steps = 0;
+        // A deadline already passed: each step does at most 64 units of work.
+        while heap.step_until(100_000, Some(std::time::Instant::now()), &mut roots_fn) {
+            steps += 1;
+        }
+        assert!(steps >= 1000 / 64, "the collection was spread over {steps} steps");
+        assert!(heap.get(kept).is_some());
+        assert!(dropped.iter().all(|handle| heap.get(*handle).is_none()));
+        assert_eq!(heap.live_objects(), 1);
     }
 
     #[test]

@@ -205,7 +205,10 @@ to it. No other script performance work in the meantime.
    twice the allocation since the last step), with an insertion write
    barrier (`Heap::barrier`) on stores into tables, arrays and upvalues,
    allocation during a collection born marked, and a root rescan before
-   sweeping.
+   sweeping. That still paused 1.7 ms (each step about 0.25 ms of sweeping,
+   7 callbacks a frame; 0.33 ms worst frame with collection off), so each
+   step also stops after 50 µs (`Heap::step_until`), unless the heap holds
+   more than 3x what survived the last collection (`Heap::behind`).
 5. **Meowbyte 1: resolver** (design focus 1). Names to registers,
    upvalues and module slots; builtins and host operation IDs resolved once.
 6. **Meowbyte 2: chunks, register compiler, VM** (design focus 2 and 3)

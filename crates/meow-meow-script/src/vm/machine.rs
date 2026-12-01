@@ -31,6 +31,11 @@ const MAX_FRAMES: usize = 10_000;
 /// last step.
 const GC_STEP: usize = 2048;
 
+/// The most time one collection step takes (unless the heap is outgrowing
+/// collection): interceptor makes 7 callbacks per frame, so at most about
+/// 0.35 ms of collection per frame.
+const GC_STEP_TIME: std::time::Duration = std::time::Duration::from_micros(50);
+
 pub(crate) struct Frame {
     closure: Handle,
     /// Index into `Vm::modules`: whose slots GETMODULE/SETMODULE use.
@@ -178,7 +183,11 @@ impl Vm {
                 .chain(fields.values().flat_map(|fields| fields.values().copied()))
                 .collect()
         };
-        heap.step(GC_STEP, &mut roots);
+        // Steps after callbacks stop after GC_STEP_TIME, unless the heap is
+        // outgrowing collection; a frame with many callbacks then still pays
+        // only a bounded total.
+        let deadline = (!heap.behind()).then(|| std::time::Instant::now() + GC_STEP_TIME);
+        heap.step_until(GC_STEP, deadline, &mut roots);
         if let (Some(started), Some(before)) = (started, before) {
             let elapsed = started.elapsed();
             if elapsed.as_secs_f64() > 0.0002 {
