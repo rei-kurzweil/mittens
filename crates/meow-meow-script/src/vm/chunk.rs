@@ -118,6 +118,9 @@ opcodes! {
     MakeRecord = Abc, "MAKERECORD";
     // runtime error with message K[Bx]
     Fail = ABx, "FAIL";
+    // R[A] = first match of selector R[C] under R[B] (a component; anything
+    // else queries the world)
+    Query = Abc, "QUERY";
 }
 
 /// The range of a signed jump offset.

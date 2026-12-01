@@ -8,9 +8,12 @@
 //!
 //! Arithmetic on numbers runs natively; other operand types fall back to the
 //! tree walker's `binary_values`, so both evaluators agree on every case.
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use super::chunk::{Constant, OpCode, Proto, decode};
+use super::host_calls::{HostLink, require};
+use crate::host::{CallbackHandle, ComponentHandle};
 use super::compile::compile;
 use super::convert::{from_host, to_host};
 use super::heap::{Closure, Heap, HeapObject, Upvalue};
@@ -23,7 +26,7 @@ use crate::{MeowMeowParser, MeowMeowTokenizer};
 /// Deepest call nesting before a script is stopped.
 const MAX_FRAMES: usize = 10_000;
 
-struct Frame {
+pub(crate) struct Frame {
     closure: Handle,
     proto: Arc<Proto>,
     pc: usize,
@@ -36,13 +39,20 @@ struct Frame {
 /// A session on the VM: its heap, module slots and registers persist across
 /// [`Vm::eval`] calls, like a tree-walker session's top-level scope.
 pub struct Vm {
-    heap: Heap,
+    pub(super) heap: Heap,
     module_slots: Vec<String>,
     modules: Vec<VmValue>,
-    registers: Vec<VmValue>,
+    pub(super) registers: Vec<VmValue>,
     /// Open upvalues: (absolute register, upvalue handle), any order.
     open_upvalues: Vec<(usize, Handle)>,
-    provided: Box<dyn Fn(&str) -> bool>,
+    /// The session's runtime: how to parse (component and namespace names)
+    /// and which names the host provides. `None`: any uppercase name is a
+    /// component and the host provides nothing.
+    runtime: Option<crate::Runtime>,
+    /// Callbacks the host can invoke (`on(...)` handlers), by handle.
+    pub(super) callbacks: HashMap<CallbackHandle, VmValue>,
+    /// Script fields set on live components (`node.state = ...`).
+    pub(super) component_fields: HashMap<ComponentHandle, HashMap<Box<str>, VmValue>>,
 }
 
 impl Default for Vm {
@@ -53,19 +63,55 @@ impl Default for Vm {
 
 impl Vm {
     pub fn new() -> Self {
-        Self::with_provided(|_| false)
+        Self::create(None)
     }
 
-    /// `provided` names what a host supplies (component types, namespaces).
-    pub fn with_provided(provided: impl Fn(&str) -> bool + 'static) -> Self {
+    /// A VM that parses and resolves names as `runtime` does.
+    pub fn with_runtime(runtime: crate::Runtime) -> Self {
+        Self::create(Some(runtime))
+    }
+
+    fn create(runtime: Option<crate::Runtime>) -> Self {
         Vm {
             heap: Heap::new(),
             module_slots: Vec::new(),
             modules: Vec::new(),
             registers: Vec::new(),
             open_upvalues: Vec::new(),
-            provided: Box::new(provided),
+            runtime,
+            callbacks: HashMap::new(),
+            component_fields: HashMap::new(),
         }
+    }
+
+    pub fn has_callback(&self, handle: CallbackHandle) -> bool {
+        self.callbacks.contains_key(&handle)
+    }
+
+    pub fn release_callback(&mut self, handle: CallbackHandle) -> bool {
+        self.callbacks.remove(&handle).is_some()
+    }
+
+    /// Drop script fields of components the host no longer has.
+    pub(crate) fn retain_component_fields(&mut self, live: impl Fn(ComponentHandle) -> bool) {
+        self.component_fields.retain(|id, _| live(*id));
+    }
+
+    pub(crate) fn field_components(&self) -> Vec<ComponentHandle> {
+        self.component_fields.keys().copied().collect()
+    }
+
+    /// Between evaluations and callbacks no register is live: the roots are
+    /// module slots, retained callbacks and component fields.
+    fn collect_garbage(&mut self) {
+        let roots: Vec<VmValue> = self
+            .modules
+            .iter()
+            .copied()
+            .chain(self.callbacks.values().copied())
+            .chain(self.component_fields.values().flat_map(|fields| fields.values().copied()))
+            .collect();
+        self.heap.collect(roots);
     }
 
     pub fn heap(&self) -> &Heap {
@@ -76,28 +122,74 @@ impl Vm {
     /// expression statement, as plain data (like the tree walker's
     /// `Evaluation::value`).
     pub fn eval(&mut self, source: &str) -> Result<Option<Value>, String> {
-        let proto = self.compile(source)?;
-        let has_result = proto.1;
-        let closure = self.heap.alloc(HeapObject::Closure(Closure { proto: proto.0, upvalues: Vec::new() }));
-        let result = self.run(closure);
+        self.eval_linked(source, None)
+    }
+
+    /// `eval` with a host session behind it (see `Session::use_vm`).
+    pub(crate) fn eval_linked(&mut self, source: &str, mut link: Option<HostLink<'_>>) -> Result<Option<Value>, String> {
+        let (proto, has_result) = self.compile(source)?;
+        let closure = self.heap.alloc(HeapObject::Closure(Closure { proto, upvalues: Vec::new() }));
+        let frame = self.enter(closure, &[])?;
+        let result = self.execute(vec![frame], &mut link);
         self.registers.clear();
         self.open_upvalues.clear();
         let result = result.and_then(|value| to_host(&self.heap, value));
-        // Between evaluations no register is live: only module slots are
-        // roots.
-        self.heap.collect(self.modules.iter().copied());
-        Ok(if has_result { Some(result?) } else { result.map(|_| ())?; None })
+        self.collect_garbage();
+        let value = result?;
+        Ok(has_result.then_some(value))
+    }
+
+    /// Run a retained callback with `args`; the result is plain data.
+    pub(crate) fn invoke_callback(
+        &mut self,
+        handle: CallbackHandle,
+        args: Vec<Value>,
+        mut link: Option<HostLink<'_>>,
+    ) -> Result<Value, String> {
+        let VmValue::Function(closure) = *self.callbacks.get(&handle).ok_or("callback is no longer retained")? else {
+            return Err("callback is not callable".into());
+        };
+        let args: Vec<VmValue> = args.into_iter().map(|arg| from_host(&mut self.heap, arg)).collect();
+        let frame = self.enter(closure, &args)?;
+        let result = self.execute(vec![frame], &mut link);
+        self.registers.clear();
+        self.open_upvalues.clear();
+        let result = result.and_then(|value| to_host(&self.heap, value));
+        self.collect_garbage();
+        result
+    }
+
+    /// A frame for `closure` at the bottom of the register file, with `args`
+    /// as its parameters.
+    fn enter(&mut self, closure: Handle, args: &[VmValue]) -> Result<Frame, String> {
+        let proto = Arc::clone(&self.closure(closure)?.proto);
+        self.registers.clear();
+        self.ensure_registers((proto.max_registers as usize).max(args.len()));
+        let params = proto.params as usize;
+        for (index, arg) in args.iter().take(params).enumerate() {
+            self.registers[index] = *arg;
+        }
+        Ok(Frame { closure, proto, pc: 0, base: 0, return_to: None })
     }
 
     /// The compiled program, for tests and debugging (`vm::chunk::disassemble`).
     pub fn compile_only(&self, source: &str) -> Result<Arc<Proto>, String> {
-        let program = parse(source)?;
-        Ok(compile(&program, source, &self.module_slots, &*self.provided)?.main)
+        let program = self.parse(source)?;
+        let provided = |name: &str| self.runtime.as_ref().is_some_and(|runtime| runtime.provides_name(name));
+        Ok(compile(&program, source, &self.module_slots, &provided)?.main)
+    }
+
+    fn parse(&self, source: &str) -> Result<crate::ast::BlockStatement, String> {
+        match &self.runtime {
+            Some(runtime) => runtime.parse_program_block(source).map_err(|error| error.to_string()),
+            None => parse(source),
+        }
     }
 
     fn compile(&mut self, source: &str) -> Result<(Arc<Proto>, bool), String> {
-        let program = parse(source)?;
-        let compiled = compile(&program, source, &self.module_slots, &*self.provided)?;
+        let program = self.parse(source)?;
+        let provided = |name: &str| self.runtime.as_ref().is_some_and(|runtime| runtime.provides_name(name));
+        let compiled = compile(&program, source, &self.module_slots, &provided)?;
         self.module_slots = compiled.module_slots;
         self.modules.resize(self.module_slots.len(), VmValue::Null);
         Ok((compiled.main, compiled.has_result))
@@ -110,10 +202,7 @@ impl Vm {
         }
     }
 
-    fn run(&mut self, main: Handle) -> Result<VmValue, String> {
-        let proto = Arc::clone(&self.closure(main)?.proto);
-        self.ensure_registers(proto.max_registers as usize);
-        let mut frames = vec![Frame { closure: main, proto, pc: 0, base: 0, return_to: None }];
+    fn execute(&mut self, mut frames: Vec<Frame>, link: &mut Option<HostLink<'_>>) -> Result<VmValue, String> {
         loop {
             let frame = frames.last_mut().expect("a frame is running");
             let Some(&instruction) = frame.proto.code.get(frame.pc) else {
@@ -121,7 +210,7 @@ impl Vm {
             };
             let pc = frame.pc;
             frame.pc += 1;
-            match self.step(&mut frames, instruction) {
+            match self.step(&mut frames, instruction, link) {
                 Ok(Some(value)) => return Ok(value),
                 Ok(None) => {}
                 Err(error) => {
@@ -142,7 +231,12 @@ impl Vm {
     }
 
     /// Run one instruction; `Some` when the main function returns.
-    fn step(&mut self, frames: &mut Vec<Frame>, instruction: u32) -> Result<Option<VmValue>, String> {
+    fn step(
+        &mut self,
+        frames: &mut Vec<Frame>,
+        instruction: u32,
+        link: &mut Option<HostLink<'_>>,
+    ) -> Result<Option<VmValue>, String> {
         let d = decode(instruction).map_err(|byte| format!("invalid opcode {byte}"))?;
         let frame = frames.last().expect("a frame is running");
         let base = frame.base;
@@ -196,21 +290,21 @@ impl Vm {
             }
             OpCode::GetField => {
                 let key = self.key(&frame.proto, d.c)?;
-                let value = self.get_field(self.registers[r(d.b)], &key)?;
+                let value = self.get_field(self.registers[r(d.b)], &key, link)?;
                 self.registers[r(d.a)] = value;
             }
             OpCode::SetField => {
                 let key = self.key(&frame.proto, d.b)?;
                 let value = self.registers[r(d.c)];
-                self.set_field(self.registers[r(d.a)], key, value)?;
+                self.set_field(self.registers[r(d.a)], key, value, link)?;
             }
             OpCode::GetIndex => {
-                let value = self.get_index(self.registers[r(d.b)], self.registers[r(d.c)])?;
+                let value = self.get_index(self.registers[r(d.b)], self.registers[r(d.c)], link)?;
                 self.registers[r(d.a)] = value;
             }
             OpCode::SetIndex => {
                 let (base_value, index, value) = (self.registers[r(d.a)], self.registers[r(d.b)], self.registers[r(d.c)]);
-                self.set_index(base_value, index, value)?;
+                self.set_index(base_value, index, value, link)?;
             }
             OpCode::Add | OpCode::Sub | OpCode::Mul | OpCode::Div | OpCode::Rem | OpCode::Lt | OpCode::Le => {
                 let (a, b) = (self.registers[r(d.b)], self.registers[r(d.c)]);
@@ -241,16 +335,27 @@ impl Vm {
             }
             OpCode::Call => {
                 let callee = self.registers[r(d.a)];
-                self.call(frames, callee, r(d.a) + 1, d.b as usize, r(d.a))?;
+                self.call(frames, link, callee, r(d.a) + 1, d.b as usize, r(d.a))?;
             }
-            OpCode::Invoke => self.invoke(frames, r(d.a), d.b as usize)?,
+            OpCode::Invoke => self.invoke(frames, link, r(d.a), d.b as usize)?,
+            OpCode::Query => {
+                let scope = self.registers[r(d.b)];
+                // As in the tree walker, anything but a component queries the world.
+                let scope = self.scope_of(scope).unwrap_or(None);
+                let selector = match self.registers[r(d.c)] {
+                    VmValue::Str(handle) => self.heap.string(handle).unwrap_or_default().to_string(),
+                    other => crate::evaluator::value_text(&self.plain(other)),
+                };
+                let link = require(link, "->")?;
+                self.registers[r(d.a)] = self.host_query(link, scope, selector, false)?;
+            }
             OpCode::Return => {
                 let value = if d.b == 1 { self.registers[r(d.a)] } else { VmValue::Null };
                 let finished = frames.pop().expect("a frame is running");
                 self.close_upvalues(finished.base);
                 match finished.return_to {
-                    Some(at) => self.registers[at] = value,
-                    None => return Ok(Some(value)),
+                    Some(at) if !frames.is_empty() => self.registers[at] = value,
+                    _ => return Ok(Some(value)),
                 }
             }
             OpCode::Closure => {
@@ -359,7 +464,7 @@ impl Vm {
         to_host(&self.heap, value).unwrap_or(Value::Identifier("<function>".into()))
     }
 
-    fn get_field(&mut self, base: VmValue, key: &str) -> Result<VmValue, String> {
+    fn get_field(&mut self, base: VmValue, key: &str, link: &mut Option<HostLink<'_>>) -> Result<VmValue, String> {
         match base {
             VmValue::Table(handle) => match self.heap.get(handle) {
                 Some(HeapObject::Table(fields)) => Ok(fields.get(key).copied().unwrap_or(VmValue::Null)),
@@ -375,12 +480,35 @@ impl Vm {
                 Value::RecordType(ty) => Ok(ty.0.get(key).copied().map_or(VmValue::Null, VmValue::TypeTag)),
                 other => Err(format!("field access requires a table; receiver was {other:?}")),
             },
-            VmValue::Component { .. } => Err("component fields need meowbyte slice F".into()),
+            VmValue::Component { handle, .. } => {
+                let link = require(link, "component fields")?;
+                self.component_field(link, handle, key)
+            }
+            // `Namespace.child` names a nested namespace.
+            VmValue::Symbol(name) => {
+                let namespace = self.heap.string(name).unwrap_or_default().to_string();
+                let child = format!("{namespace}.{key}");
+                match link.as_ref() {
+                    Some(link) if link.catalog.has_namespace(&namespace) && link.catalog.has_namespace(&child) => {
+                        Ok(VmValue::Symbol(self.heap.intern(&child)))
+                    }
+                    Some(link) if link.catalog.has_namespace(&namespace) => {
+                        Err(format!("unknown namespace table entry '{child}'"))
+                    }
+                    _ => Err(format!("field access requires a table; receiver was Identifier({namespace:?})")),
+                }
+            }
             other => Err(format!("field access requires a table; receiver was {:?}", self.plain(other))),
         }
     }
 
-    fn set_field(&mut self, base: VmValue, key: Box<str>, value: VmValue) -> Result<(), String> {
+    fn set_field(
+        &mut self,
+        base: VmValue,
+        key: Box<str>,
+        value: VmValue,
+        link: &mut Option<HostLink<'_>>,
+    ) -> Result<(), String> {
         match base {
             VmValue::Table(handle) => match self.heap.get_mut(handle) {
                 Some(HeapObject::Table(fields)) => {
@@ -389,7 +517,10 @@ impl Vm {
                 }
                 _ => Err("stale table reference".into()),
             },
-            VmValue::Component { .. } => Err("component fields need meowbyte slice F".into()),
+            VmValue::Component { handle, .. } => {
+                let link = require(link, "component fields")?;
+                self.set_component_field(link, handle, key, value)
+            }
             _ => Err("field reassignment requires a table".into()),
         }
     }
@@ -401,20 +532,26 @@ impl Vm {
         }
     }
 
-    fn get_index(&mut self, base: VmValue, index: VmValue) -> Result<VmValue, String> {
+    fn get_index(&mut self, base: VmValue, index: VmValue, link: &mut Option<HostLink<'_>>) -> Result<VmValue, String> {
         match (base, index) {
             (VmValue::Array(handle), VmValue::Number(index)) => {
                 Ok(self.array(handle)?.get(index as usize).copied().unwrap_or(VmValue::Null))
             }
             (VmValue::Table(_) | VmValue::Opaque(_), key) => match self.string_key(key) {
-                Some(key) => self.get_field(base, &key),
+                Some(key) => self.get_field(base, &key, link),
                 None => Err("invalid index operation".into()),
             },
             _ => Err("invalid index operation".into()),
         }
     }
 
-    fn set_index(&mut self, base: VmValue, index: VmValue, value: VmValue) -> Result<(), String> {
+    fn set_index(
+        &mut self,
+        base: VmValue,
+        index: VmValue,
+        value: VmValue,
+        link: &mut Option<HostLink<'_>>,
+    ) -> Result<(), String> {
         match (base, index) {
             (VmValue::Array(handle), VmValue::Number(i)) => {
                 let items = self.array_mut(handle)?;
@@ -426,7 +563,7 @@ impl Vm {
             }
             (VmValue::Table(_), key) => {
                 let key = self.string_key(key).ok_or("table key must be a string")?;
-                self.set_field(base, key, value)
+                self.set_field(base, key, value, link)
             }
             _ => Err("index reassignment requires a table".into()),
         }
@@ -484,7 +621,15 @@ impl Vm {
         }
     }
 
-    fn call(&mut self, frames: &mut Vec<Frame>, callee: VmValue, args: usize, argc: usize, result: usize) -> Result<(), String> {
+    pub(super) fn call(
+        &mut self,
+        frames: &mut Vec<Frame>,
+        link: &mut Option<HostLink<'_>>,
+        callee: VmValue,
+        args: usize,
+        argc: usize,
+        result: usize,
+    ) -> Result<(), String> {
         match callee {
             VmValue::Function(handle) => {
                 if frames.len() >= MAX_FRAMES {
@@ -503,8 +648,14 @@ impl Vm {
             }
             VmValue::Builtin(builtin) => {
                 let values = self.registers[args..args + argc].to_vec();
-                let value = self.builtin(builtin, &values)?;
+                let value = self.builtin(builtin, &values, link)?;
                 self.registers[result] = value;
+                Ok(())
+            }
+            VmValue::Symbol(name) => {
+                let name = self.heap.string(name).unwrap_or_default().to_string();
+                let values = self.registers[args..args + argc].to_vec();
+                self.registers[result] = self.symbol_call(link, &name, None, &values)?;
                 Ok(())
             }
             _ => Err("callback is not callable".into()),
@@ -513,7 +664,13 @@ impl Vm {
 
     /// `receiver.method(args)`: an array's `push`, a table's function field
     /// (called without the table), or a `Math` function.
-    fn invoke(&mut self, frames: &mut Vec<Frame>, at: usize, argc: usize) -> Result<(), String> {
+    fn invoke(
+        &mut self,
+        frames: &mut Vec<Frame>,
+        link: &mut Option<HostLink<'_>>,
+        at: usize,
+        argc: usize,
+    ) -> Result<(), String> {
         let receiver = self.registers[at];
         let method = self.string_key(self.registers[at + 1]).ok_or("invalid method name")?;
         let args = at + 2;
@@ -530,8 +687,8 @@ impl Vm {
                 Ok(())
             }
             VmValue::Table(_) => {
-                let callee = self.get_field(receiver, &method)?;
-                self.call(frames, callee, args, argc, at)
+                let callee = self.get_field(receiver, &method, link)?;
+                self.call(frames, link, callee, args, argc, at)
             }
             VmValue::Builtin(Builtin::Math) => {
                 let values: Vec<Value> = self.registers[args..args + argc].iter().map(|v| self.plain(*v)).collect();
@@ -539,12 +696,30 @@ impl Vm {
                 self.registers[at] = from_host(&mut self.heap, result);
                 Ok(())
             }
-            VmValue::Component { .. } => Err(format!("component methods need meowbyte slice F ('{method}')")),
+            VmValue::Component { handle, kind } => {
+                let link = require(link, "component methods")?;
+                self.component_method(frames, link, handle, kind, &method, at, args, argc)
+            }
+            VmValue::Symbol(name) => {
+                let name = self.heap.string(name).unwrap_or_default().to_string();
+                let values = self.registers[args..args + argc].to_vec();
+                self.registers[at] = self.symbol_call(link, &name, Some(&method), &values)?;
+                Ok(())
+            }
+            VmValue::Opaque(_) => match self.plain(receiver) {
+                Value::EventBinding(callback) => {
+                    let values = self.registers[args..args + argc].to_vec();
+                    let link = require(link, "event bindings")?;
+                    self.registers[at] = self.event_binding_method(link, callback, &method, &values)?;
+                    Ok(())
+                }
+                other => Err(format!("cannot call method '{method}' on {other:?}")),
+            },
             other => Err(format!("cannot call method '{method}' on {:?}", self.plain(other))),
         }
     }
 
-    fn builtin(&mut self, builtin: Builtin, args: &[VmValue]) -> Result<VmValue, String> {
+    fn builtin(&mut self, builtin: Builtin, args: &[VmValue], link: &mut Option<HostLink<'_>>) -> Result<VmValue, String> {
         let text = |vm: &Self, value: Option<&VmValue>| match value {
             Some(value) => crate::evaluator::print_text(&vm.plain(*value)),
             None => "null".to_string(),
@@ -583,9 +758,19 @@ impl Vm {
                 [value] => Ok(VmValue::Bool(matches!(value, VmValue::Str(_)))),
                 _ => Err("is_string expects exactly one argument".into()),
             },
-            Builtin::Query | Builtin::QueryAll | Builtin::On | Builtin::OnGlobal | Builtin::World | Builtin::Math => {
-                Err(format!("'{}' needs a host (meowbyte slice F)", builtin.name()))
+            Builtin::Query | Builtin::QueryAll => {
+                let selector = match args.first() {
+                    Some(VmValue::Str(handle)) => self.heap.string(*handle).unwrap_or_default().to_string(),
+                    _ => return Err("query expects a selector string".into()),
+                };
+                let link = require(link, builtin.name())?;
+                self.host_query(link, None, selector, builtin == Builtin::QueryAll)
             }
+            Builtin::On | Builtin::OnGlobal => {
+                let link = require(link, builtin.name())?;
+                self.register_signal(link, args, builtin == Builtin::OnGlobal)
+            }
+            Builtin::World | Builtin::Math => Err(format!("'{}' is not callable", builtin.name())),
         }
     }
 

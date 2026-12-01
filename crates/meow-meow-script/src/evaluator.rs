@@ -2004,7 +2004,7 @@ impl<'a, H: Host> Evaluator<'a, H> {
     }
 }
 
-fn response_to_query_value(response: HostResponse) -> Result<Value, EvalError> {
+pub(crate) fn response_to_query_value(response: HostResponse) -> Result<Value, EvalError> {
     match response {
         HostResponse::Component {
             handle,
@@ -2046,7 +2046,7 @@ fn detach_request(request: &mut HostRequest) {
     }
 }
 
-fn adopt_component_response(context: &mut HostContext, response: &HostResponse) {
+pub(crate) fn adopt_component_response(context: &mut HostContext, response: &HostResponse) {
     match response {
         HostResponse::Component { handle, .. } => context.adopt_component(*handle),
         HostResponse::Components(values) => {
@@ -2100,7 +2100,7 @@ pub(crate) fn transport_to_value(value: TransportValue) -> Result<Value, EvalErr
 /// Checks `args` against `signature`. A `wu` value passed where the host
 /// expects a float becomes a plain number: world units are the engine's float
 /// unit, as the legacy evaluator treated them.
-fn validate_args(
+pub(crate) fn validate_args(
     name: &str,
     signature: &ValueSignature,
     args: &mut [Value],
@@ -2144,7 +2144,7 @@ fn validate_args(
     Ok(())
 }
 
-fn unknown<'a>(kind: &str, name: &str, known: impl Iterator<Item = &'a str>) -> EvalError {
+pub(crate) fn unknown<'a>(kind: &str, name: &str, known: impl Iterator<Item = &'a str>) -> EvalError {
     let suggestion = known
         .min_by_key(|candidate| edit_distance(&candidate.to_lowercase(), &name.to_lowercase()));
     let suffix = suggestion.map_or(String::new(), |candidate| {
@@ -2507,7 +2507,7 @@ fn print_text_at(value: &Value, depth: usize) -> String {
     }
 }
 
-fn value_text(value: &Value) -> String {
+pub(crate) fn value_text(value: &Value) -> String {
     match value {
         Value::String(s) | Value::Identifier(s) => s.clone(),
         Value::Number(n) => n.to_string(),

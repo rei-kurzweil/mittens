@@ -16,6 +16,11 @@ impl<H: Host> Session<H> {
             }
             .into());
         }
+        // On the VM, a callback runs whole (keyframe phase splitting
+        // arrives with component expressions, meowbyte slice G).
+        if let Some((vm, link)) = self.vm_link() {
+            return vm.invoke_callback(handle, args, Some(link)).map_err(EvalError::Runtime);
+        }
         let callback = self
             .callbacks
             .get(&handle)
@@ -62,6 +67,11 @@ impl<H: Host> Session<H> {
                 message: format!("callback handle {handle:?} belongs to another session"),
             }
             .into());
+        }
+        // On the VM, a callback runs whole (keyframe phase splitting
+        // arrives with component expressions, meowbyte slice G).
+        if let Some((vm, link)) = self.vm_link() {
+            return vm.invoke_callback(handle, args, Some(link)).map_err(EvalError::Runtime);
         }
         let callback = self
             .callbacks
@@ -111,7 +121,9 @@ impl<H: Host> Session<H> {
         }
         // Removal or bypass can happen earlier in the same deferred batch.
         // Foreign identities above remain errors; cancelled local work is skipped.
-        if !self.callbacks.contains_key(&invocation.callback)
+        let retained = self.callbacks.contains_key(&invocation.callback)
+            || self.vm.as_ref().is_some_and(|vm| vm.has_callback(invocation.callback));
+        if !retained
             || self
                 .context
                 .event_bindings

@@ -240,6 +240,17 @@ operand types, builtins, module slots kept across `eval`s, mark and sweep
 after each evaluation). Host features compile to code that fails when
 reached. `tests/closure_semantics.rs` and `tests/heap_arrays.rs` run every
 script on both evaluators.
+
+F1 implemented 2026-12-01, unbuilt: `Session::use_vm()` routes evaluation,
+callback invocation, callback release and component-field pruning to the
+VM, which parses with the session's runtime. `vm/host_calls.rs` follows the
+tree walker's paths for component methods and script fields, `query`,
+`query_all` and `->`, `on`/`on_global` with VM closures as callbacks and
+`binding.bypass`/`remove`, and namespace and top-level host APIs.
+`tests/vm_host.rs` runs each case on both evaluators. Still to do: F2
+(imports and modules), G (component expressions, registration of returned
+trees, keyframe bodies and their phase split), H (the switch in Mittens
+and the example harness).
 7. **Benchmark NPC scripts** on both: the interceptor profile (2 NPCs,
    `CONNECT=1`) and `mms_scene_bench`, VM against tree walker.
 8. **Types**: annotations required (below), the checker, then typed

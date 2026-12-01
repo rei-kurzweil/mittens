@@ -605,7 +605,11 @@ impl Compiler<'_, '_> {
                 let k = self.key_constant(&key.0)?;
                 self.emit(abc(OpCode::GetField, target, base, k));
             }
-            BinOpKind::Query => self.fail("component queries (->) need meowbyte slice F".into()),
+            BinOpKind::Query => {
+                let scope = self.operand(lhs)?;
+                let selector = self.operand(rhs)?;
+                self.emit(abc(OpCode::Query, target, scope, selector));
+            }
             _ => {
                 let a = self.operand(lhs)?;
                 let b = self.operand(rhs)?;

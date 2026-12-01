@@ -1297,6 +1297,17 @@ impl Runtime {
             .map_err(|e| EvalError::Parse(crate::evaluator::located(source, e.span.start, &e.message)))
     }
 
+    /// The program as a block with statement spans, parsed with this
+    /// runtime's component and namespace names.
+    pub(crate) fn parse_program_block(&self, source: &str) -> Result<crate::ast::BlockStatement, EvalError> {
+        let tokens = MeowMeowTokenizer::new(source)
+            .tokenize()
+            .map_err(|e| EvalError::Tokenize(crate::evaluator::located(source, e.span.start, &e.message)))?;
+        self.parser(tokens)
+            .parse_program_block()
+            .map_err(|e| EvalError::Parse(crate::evaluator::located(source, e.span.start, &e.message)))
+    }
+
     /// True for names the runtime provides rather than scripts: builtins,
     /// host APIs, namespaces and component types.
     pub fn provides_name(&self, name: &str) -> bool {
@@ -1362,6 +1373,7 @@ impl Runtime {
             callbacks: HashMap::new(),
             module_cache: HashMap::new(),
             context: HostContext::new(tag),
+            vm: None,
         }
     }
 }
@@ -1475,6 +1487,9 @@ pub struct Session<H: Host> {
     pub(crate) callbacks: HashMap<CallbackHandle, Value>,
     module_cache: HashMap<crate::SourceId, Value>,
     pub(crate) context: HostContext,
+    /// Set by [`Session::use_vm`]: evaluation and callbacks run on the
+    /// meowbyte VM instead of the tree walker.
+    pub(crate) vm: Option<Box<crate::vm::Vm>>,
 }
 
 impl<H: Host> Session<H> {
@@ -1484,7 +1499,32 @@ impl<H: Host> Session<H> {
 
     /// Stop retaining a callback. Existing host references become stale.
     pub fn release_callback(&mut self, handle: CallbackHandle) -> bool {
-        self.callbacks.remove(&handle).is_some()
+        let vm = self.vm.as_mut().is_some_and(|vm| vm.release_callback(handle));
+        self.callbacks.remove(&handle).is_some() || vm
+    }
+
+    /// Run this session on the meowbyte VM from now on (before its first
+    /// evaluation). Imports and component expressions are not supported yet
+    /// (meowbyte slices F2 and G) and fail when reached.
+    pub fn use_vm(&mut self) {
+        self.vm = Some(Box::new(crate::vm::Vm::with_runtime(self.runtime.clone())));
+    }
+
+    pub fn uses_vm(&self) -> bool {
+        self.vm.is_some()
+    }
+
+    /// The VM's run, linked to this session's host.
+    pub(crate) fn vm_link(&mut self) -> Option<(&mut crate::vm::Vm, crate::vm::host_calls::HostLink<'_>)> {
+        let vm = self.vm.as_deref_mut()?;
+        Some((
+            vm,
+            crate::vm::host_calls::HostLink {
+                host: &mut self.host,
+                context: &mut self.context,
+                catalog: &self.runtime.catalog,
+            },
+        ))
     }
     /// Temporarily service this session through another host.
     ///
@@ -1505,6 +1545,7 @@ impl<H: Host> Session<H> {
             callbacks,
             module_cache,
             context,
+            vm,
         } = self;
         let mut active = Session {
             runtime,
@@ -1514,6 +1555,7 @@ impl<H: Host> Session<H> {
             callbacks,
             module_cache,
             context,
+            vm,
         };
         let result = service(&mut active);
         let Session {
@@ -1524,6 +1566,7 @@ impl<H: Host> Session<H> {
             callbacks,
             module_cache,
             context,
+            vm,
         } = active;
         (
             Session {
@@ -1534,6 +1577,7 @@ impl<H: Host> Session<H> {
                 callbacks,
                 module_cache,
                 context,
+                vm,
             },
             result,
         )
@@ -1549,6 +1593,10 @@ impl<H: Host> Session<H> {
         source_id: Option<crate::SourceId>,
     ) -> Result<Evaluation, EvalError> {
         self.prune_component_fields()?;
+        if let Some((vm, link)) = self.vm_link() {
+            let value = vm.eval_linked(source, Some(link)).map_err(EvalError::Runtime)?;
+            return Ok(Evaluation { value, emitted: Vec::new() });
+        }
         let scopes = std::mem::take(&mut self.scopes);
         let callbacks = std::mem::take(&mut self.callbacks);
         let module_cache = std::mem::take(&mut self.module_cache);
@@ -1580,10 +1628,12 @@ impl<H: Host> Session<H> {
     }
 
     fn prune_component_fields(&mut self) -> Result<(), EvalError> {
-        if self.context.component_fields.is_empty() {
+        let vm_fields = self.vm.as_ref().map(|vm| vm.field_components()).unwrap_or_default();
+        if self.context.component_fields.is_empty() && vm_fields.is_empty() {
             return Ok(());
         }
-        let components = self.context.component_fields.keys().copied().collect();
+        let mut components: Vec<_> = self.context.component_fields.keys().copied().collect();
+        components.extend(vm_fields);
         let response = self.host.dispatch_with_context(
             &mut self.context,
             crate::HostRequest::ValidateComponents { components },
@@ -1597,6 +1647,9 @@ impl<H: Host> Session<H> {
         self.context
             .component_fields
             .retain(|id, _| live.contains(id));
+        if let Some(vm) = self.vm.as_mut() {
+            vm.retain_component_fields(|id| live.contains(&id));
+        }
         Ok(())
     }
 }
