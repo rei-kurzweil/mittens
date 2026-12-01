@@ -107,12 +107,12 @@ from beyond an opening (follow-up ideas, not part of this ticket).
 
 ## Open questions
 
-- **Desktop parity.** Desktop implements `MaterialBase.splat` too (same
-  authoring on both), or rejects it explicitly. Desktop bloom for
-  `ExtractedEmissive` is unaffected either way.
-- **Authoring granularity.** A `T {}` node per light is simplest to author and
-  edit; a record-list component scales better for generated content (city
-  windows). Both can feed the same buffer.
+- **Desktop parity and authoring** (settled 2026-12-01 in
+  [`docs/task/glow-splat-material-base.md`](../../../docs/task/glow-splat-material-base.md)):
+  desktop implements it first, with the same authoring on both. Shapes are
+  hand-authored points, lines and rectangles, or clusters of small points
+  inside one of them, one `Glow` node per shape; triangles are out. The
+  shape lives on the node, so `MaterialBase.splat()` takes no kind.
 - **Custom fragment interface.** Fix the varying locations and the set/binding
   for per-splat custom inputs so the existing descriptor check in
   `android/src/renderer/materials.rs` can validate them.
