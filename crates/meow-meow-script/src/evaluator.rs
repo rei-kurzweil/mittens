@@ -847,6 +847,13 @@ impl<'a, H: Host> Evaluator<'a, H> {
                     println!("[mms] {text}");
                     return Ok(Value::Null);
                 }
+                "assert" => {
+                    if args.first().is_some_and(truthy) {
+                        return Ok(Value::Null);
+                    }
+                    let message = args.get(1).map(print_text).unwrap_or_else(|| "assertion failed".into());
+                    return Err(EvalError::Runtime(format!("assert failed: {message}")));
+                }
                 "is_string" => {
                     let [value] = args.as_slice() else {
                         return Err(EvalError::Runtime(
@@ -1512,7 +1519,7 @@ impl<'a, H: Host> Evaluator<'a, H> {
         if self.lookup(name).is_some()
             || matches!(
                 name,
-                "print" | "range" | "len" | "byte_len" | "query" | "query_all"
+                "print" | "assert" | "range" | "len" | "byte_len" | "query" | "query_all"
             )
         {
             return false;

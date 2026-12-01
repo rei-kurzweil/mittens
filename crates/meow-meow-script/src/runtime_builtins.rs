@@ -5,6 +5,7 @@ impl<I> RuntimeSpecBuilder<I> {
         for name in [
             "null",
             "print",
+            "assert",
             "range",
             "len",
             "byte_len",
