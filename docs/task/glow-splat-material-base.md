@@ -2,7 +2,8 @@
 
 Date: 2026-12-01
 
-Status: proposed, not implemented. Desktop renderer. The Android design is
+Status: desktop first slice implemented 2026-12-01, not yet built or run
+(see **First slice** below). Desktop renderer. The Android design is
 [`android/docs/task/glow-splat-material-base.md`](../../android/docs/task/glow-splat-material-base.md);
 this ticket uses the same shading and blending and settles its authoring
 and desktop-parity questions. Adding the base to the Android renderer still
@@ -102,6 +103,47 @@ T.position(0.0, 3.2, -3.0) {
 A halo is depth-tested at its own depth, so geometry in front hides it. It
 reads as light scattered in the air near the source, not lens bloom, and
 doesn't bleed over the edges of what is in front.
+
+## First slice (2026-12-01)
+
+Halos ride the existing instance path instead of a new record buffer, which
+gives the same draw shape (one instanced draw per mesh and material, no
+vertex buffer churn, no new passes) with much less new renderer code:
+
+- `MaterialBase.splat()` (`MaterialBaseKind::Splat`, base `SplatQuadV1`)
+  is a custom-material base like the billboards. Its engine-owned vertex
+  stage, `assets/shaders/splat-mesh.vert`, takes the built-in quad
+  (`R.square`) and reads the shape from the model's columns: X/Y scale are
+  the width and height, Z scale is the glow radius. Both ~0 is a point
+  (faces each view), height ~0 is a line along local X (turns about it), and
+  otherwise it's a rectangle in local XY. The quad is expanded by the radius.
+  A rectangle with radius ~0 is an ellipse filling it (a large soft splat),
+  so ellipses share the material and the draw with the other shapes.
+- Definitions get `MaterialStateProfile::AdditiveSplat`: both pipeline slots
+  use `One, One` blending, depth test on, depth write off, culling off; the
+  draw cache routes them into the unsorted single-layer transparent pass
+  (also when opaque or multi-layer), which batches by mesh and material; they
+  are never emission-extracted and never deform.
+- Default fragment `assets/shaders/splat-glow.frag`: distance to the
+  point/segment/rectangle over the radius, with `poly` or `gaussian`
+  falloff; colour is the instance's `C.rgba` (alpha scales brightness) times
+  the material's `intensity`; fades out between 0.15 and 0.6 m from the eye.
+- MMS: `assets/components/materials/glow_splat.mms` exports
+  `glow_material(intensity, falloff)`, `glow_point`, `glow_line` and
+  `glow_rect` and `glow_ellipse` helpers (the `Glow` component is still to
+  come).
+- Demo: `examples/interceptor-glow.mms`, a copy of `interceptor.mms` with a
+  rounded-rectangle splat (`glow_rect`, 1 m radius) in front of every lit
+  city window in its window's colour, all one draw.
+- Test: `splats_draw_unsorted_in_one_single_layer_batch_and_never_extract`
+  (`visual_world/draw_cache.rs`).
+
+Still to do: the `Glow` component (nodes instead of helper functions),
+polygons, clusters, the on-screen radius clamp, culling bounds expanded by the
+radius (a halo whose shape is just off-screen can be culled while its edge
+is visible), and picking (keep halos under `Raycastable.disabled()`).
+Splats draw with the single-layer transparent pass, so sorted multi-layer
+glass draws after them, but single-layer transparents may draw on either side.
 
 ## Out of scope
 

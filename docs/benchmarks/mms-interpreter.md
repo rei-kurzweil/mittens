@@ -143,6 +143,9 @@ both with register and upvalue indexing.
 | Tree walker, closures by reference + heap arrays | 0.221 | 0.168 | 0.217 | ~31 µs |
 | VM, first version (`MMS_VM=1`) | 2.463 | 2.374 | 2.360 | ~337 µs |
 | VM, collection paced by heap growth (3d6ee78b) | 0.195 | 0.133 | — | — |
+| VM, incremental collection (32fe6ba9) | 0.183 | 0.125 | — | — |
+| VM, collection off (`MMS_VM_GC=0`, diagnostic) | 0.183 | 0.123 | — | — |
+| VM, collection steps capped at 50 µs (cc941512) | — | 0.132 | — | — |
 
 The tree walker's NPC script time fell about 9× from steps 3 and 4. The
 first VM run is 14× slower than it: it ran a full mark-and-sweep of the
@@ -154,3 +157,8 @@ ms against the tree walker's 0.45: a full collection lands in one
 callback. Next: incremental (or generational) collection, and fewer
 allocations per callback. The VM run also delivered more `DataEvent`
 callbacks per frame (0.12 against 0.02), to check.
+
+Worst frame invoke (interceptor, 2 NPCs): tree walker 0.453 ms; VM with
+paced full collections 2.039, incremental 1.661, steps capped at 50 µs
+0.619, collection off 0.328. Uncapped incremental steps each swept about
+0.25 ms, and 7 callbacks a frame each ran one.

@@ -98,8 +98,9 @@ they do not become correct or cheaper merely by setting the view mask.
 Group engine-owned vertex stages and their custom pipeline selection in a
 material-base module when splitting the desktop renderer. Keep shader modules
 and pipelines cached by material definition, with no selection or creation
-work per draw. Validate stereo layouts, billboard materials and the vertex
-Lambert base with a cut truck mesh.
+work per draw. Validate stereo layouts, billboard materials, splat glow
+(`examples/interceptor-glow.mms`) and the vertex Lambert base with a cut
+truck mesh.
 
 Keep the three public material concepts. Resolve base capabilities into a small
 internal pass/state description, then select a cached pipeline variant using
