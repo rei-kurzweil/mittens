@@ -685,7 +685,7 @@ impl<'a, H: Host> Evaluator<'a, H> {
                 }
             }
             Expression::BinaryOp { op, lhs, rhs } => self.eval_binary(op, lhs, rhs),
-            Expression::Function { params, body } => {
+            Expression::Function { params, body, .. } => {
                 let params: Vec<String> = params.iter().map(|p| p.0.clone()).collect();
                 let captured_env = self.capture(&params, body);
                 Ok(Value::Function {

@@ -249,6 +249,8 @@ compiler knows types without runtime checks:
 A checker enforces it for every file except those on a migration list
 (today's scripts), which may only shrink, as
 `src/scripting/legacy_evaluator_guard.rs` does for legacy references.
+The lint and the list are [brushy-brushy](brushy-brushy.md) (CLI in
+`crates/brushy-brushy`, list in `brushy-untyped.txt`).
 Prerequisites: AST spans (step 2), annotation parsing, typed host bindings
 in `RuntimeSpec`, the checker ([mms-static-analyzer](mms-static-analyzer.md)).
 The untyped VM (step 6) doesn't wait for this.

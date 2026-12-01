@@ -79,7 +79,18 @@ pub enum Expression {
     Function {
         params: Vec<Ident>,
         body: BlockStatement,
+        /// `fn f(a: f32): bool` annotations; `None` when it has none.
+        /// Checked by tools (brushy-brushy); evaluation ignores them.
+        annotations: Option<Box<FunctionAnnotations>>,
     },
+}
+
+/// A function's postfix type annotations (`name: Type`), parallel to its
+/// parameters, and its return annotation (after the parameter list).
+#[derive(Debug, Clone, PartialEq)]
+pub struct FunctionAnnotations {
+    pub params: Vec<Option<TypeExpression>>,
+    pub returns: Option<TypeExpression>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -243,6 +254,8 @@ pub struct AssignmentStatement {
     pub value: Expression,
     /// `true` when declared with `export let` / `export fn`.
     pub exported: bool,
+    /// `let name: Type = value`; evaluation ignores it.
+    pub ty: Option<TypeExpression>,
 }
 
 /// One item in an `import { ... } from "..."` list.

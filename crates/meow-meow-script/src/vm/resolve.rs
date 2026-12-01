@@ -335,7 +335,7 @@ impl Resolver<'_> {
         }
         for statement in statements {
             if let Statement::Assignment(assignment) = statement
-                && let Expression::Function { params, body } = &assignment.value
+                && let Expression::Function { params, body, .. } = &assignment.value
             {
                 self.function(Some(&assignment.name.0), params, body)?;
                 self.initialize(&assignment.name.0);
@@ -578,7 +578,7 @@ impl Resolver<'_> {
                 self.expression(rhs)?;
             }
             Expression::UnaryOp { operand, .. } => self.expression(operand)?,
-            Expression::Function { params, body } => self.function(None, params, body)?,
+            Expression::Function { params, body, .. } => self.function(None, params, body)?,
         }
         Ok(())
     }

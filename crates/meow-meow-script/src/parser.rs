@@ -1,6 +1,6 @@
 use crate::ast::{
     AssignmentStatement, BinOpKind, BlockStatement, CallExpression, ComponentExpression,
-    ConstructorCall, ElseBranch, Expression, Ident, IfStatement, ImportItem, ReturnStatement, Span,
+    ConstructorCall, ElseBranch, Expression, FunctionAnnotations, Ident, IfStatement, ImportItem, ReturnStatement, Span,
     Statement, StatementSpans, TableFieldValue, TypeExpression, TypeField, UnaryOpKind,
     POSITIONAL_COMPONENT_CONSTRUCTOR,
 };
@@ -215,6 +215,7 @@ impl MeowMeowParser {
             TokenKind::Let => {
                 self.consume(&TokenKind::Let)?;
                 let name = self.expect_ident()?;
+                let ty = self.parse_optional_annotation()?;
                 self.consume(&TokenKind::Eq)?;
                 let value = self.parse_expression()?;
                 self.bound_names.insert(name.0.clone());
@@ -223,6 +224,7 @@ impl MeowMeowParser {
                     name,
                     value,
                     exported: false,
+                    ty,
                 }))
             }
             TokenKind::Fn => {
@@ -236,6 +238,7 @@ impl MeowMeowParser {
                         name,
                         value: func,
                         exported: false,
+                        ty: None,
                     }))
                 } else {
                     // anonymous fn in statement position — unusual but valid
@@ -251,6 +254,7 @@ impl MeowMeowParser {
                     TokenKind::Let => {
                         self.bump();
                         let name = self.expect_ident()?;
+                        let ty = self.parse_optional_annotation()?;
                         self.consume(&TokenKind::Eq)?;
                         let value = self.parse_expression()?;
                         self.bound_names.insert(name.0.clone());
@@ -259,6 +263,7 @@ impl MeowMeowParser {
                             name,
                             value,
                             exported,
+                            ty,
                         }))
                     }
                     TokenKind::Fn => {
@@ -270,6 +275,7 @@ impl MeowMeowParser {
                             name,
                             value: func,
                             exported,
+                            ty: None,
                         }))
                     }
                     _ => Err(self.err("Expected 'let' or 'fn' after 'export'")),
@@ -592,9 +598,11 @@ impl MeowMeowParser {
     fn parse_fn_body(&mut self) -> Result<Expression, ParseError> {
         self.consume(&TokenKind::LParen)?;
         let mut params = Vec::new();
+        let mut param_types = Vec::new();
         if !matches!(self.peek_kind(), TokenKind::RParen) {
             loop {
                 params.push(self.expect_ident()?);
+                param_types.push(self.parse_optional_annotation()?);
                 if !self.try_consume(&TokenKind::Comma) {
                     break;
                 }
@@ -604,12 +612,29 @@ impl MeowMeowParser {
             }
         }
         self.consume(&TokenKind::RParen)?;
+        let returns = self.parse_optional_annotation()?;
+        let annotations = (returns.is_some() || param_types.iter().any(Option::is_some)).then(|| {
+            Box::new(FunctionAnnotations {
+                params: param_types,
+                returns,
+            })
+        });
         let outer_bindings = self.bound_names.clone();
         self.bound_names
             .extend(params.iter().map(|param| param.0.clone()));
         let body = self.parse_block_statement()?;
         self.bound_names = outer_bindings;
-        Ok(Expression::Function { params, body })
+        Ok(Expression::Function { params, body, annotations })
+    }
+
+    /// `: Type` after a binding, parameter or parameter list, if present.
+    fn parse_optional_annotation(&mut self) -> Result<Option<TypeExpression>, ParseError> {
+        if !self.try_consume(&TokenKind::Colon) {
+            return Ok(None);
+        }
+        let span = self.tokens[self.pos].span.clone();
+        let name = self.expect_ident()?;
+        Ok(Some(TypeExpression::Named { name, span }))
     }
 
     fn parse_array(&mut self) -> Result<Expression, ParseError> {
@@ -943,6 +968,60 @@ fn is_assignable_target(expr: &Expression) -> bool {
             rhs,
         } => is_assignable_target(lhs) && matches!(rhs.as_ref(), Expression::Identifier(_)),
         _ => false,
+    }
+}
+
+#[cfg(test)]
+mod annotation_tests {
+    use crate::ast::{Expression, Statement, TypeExpression};
+
+    fn parse(source: &str) -> Vec<Statement> {
+        let tokens = crate::MeowMeowTokenizer::new(source).tokenize().unwrap();
+        super::MeowMeowParser::new(tokens).parse_program().unwrap()
+    }
+
+    fn type_name(ty: &Option<TypeExpression>) -> Option<&str> {
+        match ty {
+            Some(TypeExpression::Named { name, .. }) => Some(&name.0),
+            _ => None,
+        }
+    }
+
+    #[test]
+    fn lets_parameters_and_returns_take_postfix_annotations() {
+        let program = parse(
+            "let speed: f32 = 2.0\nexport let label: str = \"x\"\nfn scale(v: vec3, by): vec3 { return v }",
+        );
+        let Statement::Assignment(speed) = &program[0] else { panic!() };
+        assert_eq!(type_name(&speed.ty), Some("f32"));
+        let Statement::Assignment(label) = &program[1] else { panic!() };
+        assert_eq!(type_name(&label.ty), Some("str"));
+        let Statement::Assignment(scale) = &program[2] else { panic!() };
+        let Expression::Function { annotations: Some(annotations), .. } = &scale.value else {
+            panic!("expected annotations on {:?}", scale.value)
+        };
+        assert_eq!(type_name(&annotations.params[0]), Some("vec3"));
+        assert_eq!(type_name(&annotations.params[1]), None);
+        assert_eq!(type_name(&annotations.returns), Some("vec3"));
+    }
+
+    #[test]
+    fn unannotated_code_parses_as_before() {
+        let program = parse("let a = 1\nfn f(x) { return x }\non(a, \"Click\", fn(e) { print(e) })");
+        let Statement::Assignment(a) = &program[0] else { panic!() };
+        assert!(a.ty.is_none());
+        let Statement::Assignment(f) = &program[1] else { panic!() };
+        assert!(matches!(&f.value, Expression::Function { annotations: None, .. }));
+    }
+
+    #[test]
+    fn annotations_survive_unparsing() {
+        let source = "let speed: f32 = 2.0\nfn scale(v: vec3, by: f32): vec3 { return v }";
+        let program = parse(source);
+        let text = crate::unparser::unparse_program(&program);
+        assert!(text.contains("let speed: f32 = 2.0"), "{text}");
+        assert!(text.contains("fn scale(v: vec3, by: f32): vec3 {"), "{text}");
+        assert_eq!(parse(&text), program);
     }
 }
 

@@ -128,14 +128,18 @@ impl<'a> Printer<'a> {
             self.out.push_str("export ");
         }
         // `fn name(...) { ... }` is the natural form when assigning a Function.
-        if let Expression::Function { params, body } = &a.value {
+        if let Expression::Function { params, body, annotations } = &a.value {
             self.out.push_str("fn ");
             self.out.push_str(&a.name.0);
-            self.params_and_body(params, body);
+            self.params_and_body(params, body, annotations.as_deref());
             return;
         }
         self.out.push_str("let ");
         self.out.push_str(&a.name.0);
+        if let Some(ty) = &a.ty {
+            self.out.push_str(": ");
+            self.type_expression(ty);
+        }
         self.out.push_str(" = ");
         self.expression(&a.value);
     }
@@ -192,15 +196,29 @@ impl<'a> Printer<'a> {
         self.out.push('}');
     }
 
-    fn params_and_body(&mut self, params: &[Ident], body: &BlockStatement) {
+    fn params_and_body(
+        &mut self,
+        params: &[Ident],
+        body: &BlockStatement,
+        annotations: Option<&crate::ast::FunctionAnnotations>,
+    ) {
         self.out.push('(');
         for (i, p) in params.iter().enumerate() {
             if i > 0 {
                 self.out.push_str(", ");
             }
             self.out.push_str(&p.0);
+            if let Some(ty) = annotations.and_then(|a| a.params.get(i)).and_then(Option::as_ref) {
+                self.out.push_str(": ");
+                self.type_expression(ty);
+            }
         }
-        self.out.push_str(") ");
+        self.out.push(')');
+        if let Some(ty) = annotations.and_then(|a| a.returns.as_ref()) {
+            self.out.push_str(": ");
+            self.type_expression(ty);
+        }
+        self.out.push(' ');
         self.block(body);
     }
 
@@ -246,9 +264,9 @@ impl<'a> Printer<'a> {
                 self.out.push_str(sym);
                 self.atom(operand);
             }
-            Expression::Function { params, body } => {
+            Expression::Function { params, body, annotations } => {
                 self.out.push_str("fn");
-                self.params_and_body(params, body);
+                self.params_and_body(params, body, annotations.as_deref());
             }
         }
     }

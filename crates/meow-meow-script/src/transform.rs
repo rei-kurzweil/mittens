@@ -262,5 +262,6 @@ fn wrap_method_shorthand(method: Ident, args: Vec<Expression>) -> Expression {
     Expression::Function {
         params: vec![receiver],
         body: BlockStatement::new(vec![Statement::Expression(call)]),
+        annotations: None,
     }
 }

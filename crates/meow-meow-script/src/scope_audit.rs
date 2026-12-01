@@ -109,7 +109,7 @@ impl Walker {
             Statement::Assignment(assignment) => {
                 self.declare(context.frame, &assignment.name.0);
                 match &assignment.value {
-                    Expression::Function { params, body } => {
+                    Expression::Function { params, body, .. } => {
                         self.function(Some(&assignment.name.0), params, body, context)
                     }
                     value => self.expression(value, context),
@@ -273,7 +273,7 @@ impl Walker {
                 self.expression(rhs, context);
             }
             Expression::UnaryOp { operand, .. } => self.expression(operand, context),
-            Expression::Function { params, body } => self.function(None, params, body, context),
+            Expression::Function { params, body, .. } => self.function(None, params, body, context),
         }
     }
 
