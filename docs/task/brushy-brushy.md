@@ -23,6 +23,10 @@ scripts written before the rule that may skip them.
 - **Allowlist** `brushy-untyped.txt` at the workspace root. A listed file may
   break the rule; a listed file that passes or no longer exists is an error
   until its line is removed, so the list only shrinks.
+- **Built-in list**: the binary compiles `brushy-untyped.txt` in
+  (`BUILT_IN_ALLOWLIST`), so `check` needs no `--allowlist`; the flag
+  substitutes another list. Checking another project against the built-in
+  list skips the stale-entry check.
 - **CLI**: `brushy-brushy check [--root DIR] [--allowlist FILE] [PATH...]`
   (exit 1 on problems) and `brushy-brushy allowlist --write` (adopt once).
   Parses with any uppercase name as a component (the standard runtime's

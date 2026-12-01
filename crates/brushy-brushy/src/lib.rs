@@ -16,8 +16,13 @@ use std::path::{Path, PathBuf};
 use meow_meow_script::ast::{BlockStatement, ElseBranch, Expression, IfStatement, Statement};
 use meow_meow_script::{MeowMeowParser, MeowMeowTokenizer};
 
-/// The default allowlist, relative to the root being checked.
+/// The allowlist's file name at the workspace root (`allowlist --write`
+/// writes it there).
 pub const ALLOWLIST: &str = "brushy-untyped.txt";
+
+/// The workspace's allowlist, compiled in: `check` uses it unless
+/// `--allowlist` names another. Rebuilding picks up edits to the file.
+pub const BUILT_IN_ALLOWLIST: &str = include_str!("../../../brushy-untyped.txt");
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Finding {

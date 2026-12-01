@@ -4,13 +4,13 @@
 //!   brushy-brushy allowlist --write [--root DIR] [--allowlist FILE] [PATH...]
 //!
 //! `check` lints every `.mms` file under the paths (default: the root) and
-//! exits 1 on violations. `allowlist --write` writes an allowlist exempting
+//! exits 1 on violations. It uses the built-in allowlist (the workspace's
+//! `brushy-untyped.txt`, compiled in) unless `--allowlist` names a file. `allowlist --write` writes an allowlist exempting
 //! exactly the files that fail today (run once, when adopting the rule).
-use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use brushy_brushy::{ALLOWLIST, check, generate_allowlist, parse_allowlist, scripts};
+use brushy_brushy::{ALLOWLIST, BUILT_IN_ALLOWLIST, check, generate_allowlist, parse_allowlist, scripts};
 
 const USAGE: &str = "usage:
   brushy-brushy check [--root DIR] [--allowlist FILE] [PATH...]
@@ -80,20 +80,23 @@ fn main() -> ExitCode {
     let files = files(&args.root, &args.paths);
     match args.command.as_str() {
         "check" => {
-            let allowlist = match std::fs::read_to_string(&allowlist_path) {
-                Ok(text) => parse_allowlist(&text),
-                Err(_) => {
-                    eprintln!(
-                        "no allowlist at {} (treating every file as new; create one with `brushy-brushy allowlist --write`)",
-                        allowlist_path.display()
-                    );
-                    BTreeSet::new()
-                }
+            let (allowlist, built_in) = match &args.allowlist {
+                None => (parse_allowlist(BUILT_IN_ALLOWLIST), true),
+                Some(path) => match std::fs::read_to_string(path) {
+                    Ok(text) => (parse_allowlist(&text), false),
+                    Err(error) => {
+                        eprintln!("cannot read allowlist {}: {error}", path.display());
+                        return ExitCode::from(2);
+                    }
+                },
             };
-            // A path subset can't tell whether other listed files still exist.
             let report = check(&args.root, &files, &allowlist);
+            // A path subset can't tell whether other listed files still
+            // exist, and neither can another project checked against the
+            // built-in (workspace) list.
+            let other_project = built_in && report.missing.len() == allowlist.len();
             let report = brushy_brushy::Report {
-                missing: if args.paths.is_empty() { report.missing } else { Vec::new() },
+                missing: if args.paths.is_empty() && !other_project { report.missing } else { Vec::new() },
                 ..report
             };
             for (file, findings) in &report.violations {

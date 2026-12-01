@@ -11,12 +11,14 @@ A Meow Meow Script linter. Its first rule supports the meowbyte VM
 Anonymous functions (event callbacks) are exempt until event types exist.
 
 Scripts written before the rule are listed in `brushy-untyped.txt` at the
-workspace root. A listed file may break the rule; any other may not. The list
+workspace root, which is compiled into the binary as the built-in list:
+`check` uses it with no flags, from any directory (`--allowlist FILE` uses
+another list). A listed file may break the rule; any other may not. The list
 only shrinks: when a listed file passes, or is deleted, `check` fails until
-its line is removed.
+its line is removed (and the tool is rebuilt).
 
 ```
-cargo run -p brushy-brushy -- check --root .
+cargo run -p brushy-brushy -- check
 cargo run -p brushy-brushy -- check --root . examples/interceptor.mms
 cargo run -p brushy-brushy -- allowlist --write --root .   # once, when adopting the rule
 ```

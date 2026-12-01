@@ -1,20 +1,14 @@
-//! The workspace's scripts pass brushy-brushy against `brushy-untyped.txt`:
+//! The workspace's scripts pass brushy-brushy against the built-in allowlist
+//! (`brushy-untyped.txt`, compiled in):
 //! no new unannotated script, and no stale allowlist entry.
 use std::path::Path;
 
-use brushy_brushy::{ALLOWLIST, check, parse_allowlist, scripts};
+use brushy_brushy::{ALLOWLIST, BUILT_IN_ALLOWLIST, check, parse_allowlist, scripts};
 
 #[test]
 fn workspace_scripts_follow_the_annotation_rule() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let allowlist_path = root.join(ALLOWLIST);
-    let text = std::fs::read_to_string(&allowlist_path).unwrap_or_else(|_| {
-        panic!(
-            "no {ALLOWLIST} at the workspace root; create it once with\n  \
-             cargo run -p brushy-brushy -- allowlist --write --root .\nand commit it"
-        )
-    });
-    let report = check(&root, &scripts(&root), &parse_allowlist(&text));
+    let report = check(&root, &scripts(&root), &parse_allowlist(BUILT_IN_ALLOWLIST));
     let mut problems = Vec::new();
     for (file, findings) in &report.violations {
         for finding in findings {
