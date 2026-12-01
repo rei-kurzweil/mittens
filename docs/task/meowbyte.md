@@ -266,7 +266,15 @@ audio/visual passes; `LIVE` registers trees in `let`s, reassignments and
 function returns; `STMTVALUE` emits top-level trees (not while an import
 runs) and attaches live components. `tests/vm_components.rs` compares the
 trees both evaluators send. Not yet: `import ast` and positional imports
-(module templates). Still to do: G's leftovers above (component expressions, registration of returned
+(module templates).
+
+H implemented 2026-12-01, unbuilt: `MMS_VM=1` (or any value but `0`)
+starts every retained Mittens scene session on the VM
+(`runner::new_session`; tests use `runner::with_vm`), so
+`MMS_VM=1 cargo run --release -- load examples/x.mms` runs a scene on it.
+`vm_differential` (ignored test) loads every example on both evaluators and
+compares load errors, queued intents and the world's components by type and
+name; report in `target/vm-differential.md`. Still to do: G's leftovers above (component expressions, registration of returned
 trees, keyframe bodies and their phase split), H (the switch in Mittens
 and the example harness).
 7. **Benchmark NPC scripts** on both: the interceptor profile (2 NPCs,

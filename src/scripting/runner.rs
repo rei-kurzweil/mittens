@@ -98,7 +98,7 @@ impl RuntimeSpecSession {
     ) -> Result<Self, String> {
         let callback_invocations = Arc::new(Mutex::new(Vec::new()));
         let callback_delivery_enabled = Arc::new(AtomicBool::new(true));
-        let session = configured.runtime().session(IdleMittensHost);
+        let session = new_session(&configured);
         let mut retained = Self {
             configured,
             session: Some(session),
@@ -278,7 +278,7 @@ impl RuntimeSpecSession {
         if let Some(render_assets) = render_assets {
             host = host.with_render_assets(render_assets);
         }
-        let session = configured.runtime().session(IdleMittensHost);
+        let session = new_session(&configured);
         let (session, evaluation) = session.with_host(host, |session| {
             session.eval_with_source_id(source, source_id)
         });
@@ -1603,4 +1603,40 @@ fn callback_phases(
         DeferredCallbackMode::VisualOnly => (Host::Visual, mms::CallbackPhase::Visual),
         DeferredCallbackMode::VisualWithAudio => (Host::Visual, mms::CallbackPhase::All),
     }
+}
+
+thread_local! {
+    /// Tests choose the evaluator per thread (`with_vm`); otherwise `MMS_VM`.
+    static VM_OVERRIDE: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
+}
+
+/// Run `f` with the retained sessions it starts on the meowbyte VM (`true`)
+/// or the tree walker (`false`).
+#[cfg(test)]
+pub(crate) fn with_vm<R>(vm: bool, f: impl FnOnce() -> R) -> R {
+    let previous = VM_OVERRIDE.with(|cell| cell.replace(Some(vm)));
+    let result = f();
+    VM_OVERRIDE.with(|cell| cell.set(previous));
+    result
+}
+
+/// Whether new retained sessions run on the meowbyte VM: `MMS_VM=1` (or any
+/// value but `0`), unless a test chose with `with_vm`.
+fn uses_vm() -> bool {
+    VM_OVERRIDE
+        .with(std::cell::Cell::get)
+        .unwrap_or_else(|| std::env::var_os("MMS_VM").is_some_and(|value| value != "0"))
+}
+
+/// A retained scene session on the evaluator `uses_vm` picks.
+fn new_session(
+    configured: &crate::scripting::runtime_config::MittensRuntime,
+) -> mms::Session<IdleMittensHost> {
+    let mut session = configured.runtime().session(IdleMittensHost);
+    if uses_vm() {
+        static ANNOUNCED: std::sync::Once = std::sync::Once::new();
+        ANNOUNCED.call_once(|| eprintln!("[mms] scripts run on the meowbyte VM (MMS_VM)"));
+        session.use_vm();
+    }
+    session
 }
