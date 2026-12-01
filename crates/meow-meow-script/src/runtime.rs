@@ -1344,7 +1344,10 @@ impl Runtime {
         };
         let mut host = Hostless;
         let mut evaluator = Evaluator::for_materialization(&mut host, self.catalog.clone());
-        evaluator.materialize(component)
+        // The tree goes to the host: plain data, as through dispatch.
+        let mut tree = evaluator.materialize(component)?;
+        tree.detach_values();
+        Ok(tree)
     }
     pub fn session<H: Host>(&self, host: H) -> Session<H> {
         let tag = NEXT_SESSION_TAG.fetch_add(1, Ordering::Relaxed);
@@ -1715,11 +1718,11 @@ mod tests {
         eval("add(\"c\")");
         eval("add(\"d\")");
         assert_eq!(eval("len(state.list)"), number(4.0));
-        // Arrays are values: a copy doesn't see later pushes.
+        // Arrays are shared, like tables: a second name sees later pushes.
         eval("let a = [1]");
         eval("let b = a");
         eval("a.push(2)");
-        assert_eq!(eval("len(a) * 10 + len(b)"), number(21.0));
+        assert_eq!(eval("len(a) * 10 + len(b)"), number(22.0));
         // A temporary pushes and returns its length; nothing keeps it.
         assert_eq!(eval("[1, 2].push(3)"), number(3.0));
         eval("let one = fn() { return [1] }");
