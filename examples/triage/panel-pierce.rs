@@ -4,7 +4,7 @@
 // and populates the scroll track with rows so the bug is observable: try to
 // click+drag the yellow viewport — the drag is intercepted by background cubes.
 
-use mittens_engine::{engine, engine::ecs::SignalEmitter, scripting, utils};
+use mittens_engine::{engine, utils};
 
 fn find_named(world: &engine::ecs::World, label: &str) -> engine::ecs::ComponentId {
     world
@@ -74,27 +74,23 @@ fn main() {
     mittens_engine::example_support::ensure_model_assets();
     utils::logger::init();
 
-    let output = scripting::MeowMeowRunner::eval(include_str!("panel-pierce.mms"));
+    let world = engine::ecs::World::default();
+    let mut universe = engine::Universe::new(world);
 
-    for error in &output.errors {
-        eprintln!("[mms] {error}");
-    }
+    let output = match universe.load_mms_source_at_path(
+        include_str!("panel-pierce.mms"),
+        "examples/triage/panel-pierce.mms",
+    ) {
+        Ok(output) => output,
+        Err(error) => {
+            eprintln!("[mms] {error}");
+            std::process::exit(1);
+        }
+    };
     println!(
         "[mms] {} intent(s) from panel-pierce.mms",
         output.intents.len()
     );
-
-    if !output.errors.is_empty() {
-        std::process::exit(1);
-    }
-
-    let world = engine::ecs::World::default();
-    let mut universe = engine::Universe::new(world);
-
-    let scope = engine::ecs::ComponentId::default();
-    for intent in output.intents {
-        universe.command_queue.push_intent_now(scope, intent);
-    }
 
     universe.systems.process_commands(
         &mut universe.world,

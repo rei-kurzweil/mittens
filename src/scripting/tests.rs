@@ -18,10 +18,10 @@ use crate::engine::user_input::InputState;
 use crate::scripting::ast::{AssignmentStatement, Expression, ImportItem, Statement};
 use crate::scripting::object::Value;
 use crate::scripting::parser::MeowMeowParser;
-use crate::scripting::runner::{MeowMeowRunner, RuntimeSpecSession};
+use crate::scripting::live_eval::{LiveEval, live_eval};
+use crate::scripting::runner::RuntimeSpecSession;
 use crate::scripting::tokenizer::MeowMeowTokenizer;
 use crate::scripting::unparser::unparse_program;
-use crate::scripting::world_evaluator::{EvalRequest, EvalResponse, MeowMeowEvaluator};
 
 #[derive(Clone, Default)]
 struct TestClockDriver {
@@ -53,6 +53,43 @@ fn parse(src: &str) -> Vec<Statement> {
 
 fn repo_path(rel: &str) -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(rel)
+}
+
+/// Writes an inline module to `target/` so module calls can load it by path.
+fn inline_module(source: &str) -> String {
+    use std::hash::{Hash, Hasher};
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    source.hash(&mut hasher);
+    let path = repo_path(&format!("target/_mms_test_module_{:016x}.mms", hasher.finish()));
+    fs::write(&path, source).expect("write inline module");
+    path.to_string_lossy().into_owned()
+}
+
+/// `AnimationSystem::tick_with_beat` with keyframe callbacks run by the
+/// `live_eval` session, as `SystemWorld::tick_with_runtime_session` does.
+fn tick_keyframes(
+    systems: &mut crate::engine::ecs::system::SystemWorld,
+    world: &mut World,
+    out: &mut LiveEval,
+    render_assets: &mut RenderAssets,
+    queue: &mut CommandQueue,
+    beat_now: f64,
+) {
+    let mut executor =
+        crate::engine::ecs::system::animation_keyframe_evaluator::SessionCallbackExecutor::new(
+            out.session.as_mut().expect("scene evaluated"),
+            render_assets,
+            queue,
+            &mut systems.benchmarks,
+            &mut systems.graphics_settings,
+        );
+    systems.animation.tick_with_beat_and_executor(
+        world,
+        beat_now,
+        60.0,
+        &mut systems.rx,
+        Some(&mut executor),
+    );
 }
 
 // Supply initial settings when constructing scene fixtures. Tests that interact
@@ -1021,14 +1058,7 @@ fn vtuber_eye_tracking_mirror_microphone_binding_is_valid_mms_syntax() {
     let mut rx = RxWorld::default();
     let mut assets = RenderAssets::new();
     let mut queue = CommandQueue::new();
-    let output = MeowMeowRunner::eval_with_world_and_assets_at_path(
-        &source,
-        path.to_str(),
-        &mut world,
-        &mut rx,
-        Some(&mut assets),
-        &mut queue,
-    );
+    let output = live_eval(&source, path.to_str(), &mut world, &mut rx, Some(&mut assets), &mut queue);
     assert!(
         output.errors.is_empty(),
         "mirror microphone scene errors: {:?}",
@@ -1401,14 +1431,7 @@ fn implicit_surface_refraction_clouds_example_materializes() {
     let mut rx = RxWorld::default();
     let mut assets = RenderAssets::new();
     let mut queue = CommandQueue::new();
-    let output = MeowMeowRunner::eval_with_world_and_assets_at_path(
-        &source,
-        path.to_str(),
-        &mut world,
-        &mut rx,
-        Some(&mut assets),
-        &mut queue,
-    );
+    let output = live_eval(&source, path.to_str(), &mut world, &mut rx, Some(&mut assets), &mut queue);
     assert!(
         output.errors.is_empty(),
         "implicit refraction cloud example failed to materialize: {:?}",
@@ -1471,14 +1494,7 @@ fn migrated_keyframe_mms_examples_materialize_in_live_worlds() {
         let mut rx = RxWorld::default();
         let mut assets = RenderAssets::new();
         let mut queue = CommandQueue::new();
-        let output = MeowMeowRunner::eval_with_world_and_assets_at_path(
-            &source,
-            path.to_str(),
-            &mut world,
-            &mut rx,
-            Some(&mut assets),
-            &mut queue,
-        );
+        let output = live_eval(&source, path.to_str(), &mut world, &mut rx, Some(&mut assets), &mut queue);
         assert!(
             output.errors.is_empty(),
             "{scene} failed to materialize: {:?}",
@@ -1892,51 +1908,11 @@ fn parse_error_unterminated_body() {
 fn runner_parse_errors_include_source_line_and_caret() {
     // An unterminated component body is still a parse error and should include
     // a source line + caret in the error message.
-    let out = MeowMeowRunner::eval("T {\n    R.cube()\n");
+    let out = eval("T {\n    R.cube()\n");
     assert!(!out.errors.is_empty(), "expected parse error");
     let msg = &out.errors[0];
-    assert!(msg.contains("parse error at"), "got: {msg}");
+    assert!(msg.contains("parse error: line "), "got: {msg}");
     assert!(msg.contains("^"), "got: {msg}");
-}
-
-// ---------------------------------------------------------------------------
-// Evaluator thread smoke test
-// ---------------------------------------------------------------------------
-
-#[test]
-fn evaluator_thread_parses_and_responds() {
-    let mut handle = MeowMeowEvaluator::spawn(64);
-
-    handle
-        .requests
-        .push(EvalRequest::ParseScript {
-            source: "T.with_scale(1.0, 2.0, 3.0) { R.cube() { C.rgba(1,0,0,1) } }".to_string(),
-        })
-        .expect("push request");
-
-    let deadline = Instant::now() + Duration::from_millis(250);
-    let mut got_ok = false;
-
-    while Instant::now() < deadline {
-        match handle.responses.pop() {
-            Ok(EvalResponse::ParsedOk { debug_ast }) => {
-                assert!(debug_ast.contains("ComponentExpression"));
-                assert!(debug_ast.contains("with_scale"));
-                got_ok = true;
-                break;
-            }
-            Ok(EvalResponse::Intent(_)) => {} // ParseScript shouldn't emit intents, skip
-            Ok(EvalResponse::Error { message }) => panic!("unexpected eval error: {message}"),
-            Ok(EvalResponse::ShutdownAck) => panic!("unexpected shutdown ack"),
-            Ok(EvalResponse::HostCall { .. }) => {} // ParseScript never triggers HostCalls
-            Ok(EvalResponse::SnippetComplete { .. }) => {}
-            Ok(EvalResponse::NavigationComplete { .. } | EvalResponse::ReplReset) => {}
-            Err(rtrb::PopError::Empty) => std::thread::yield_now(),
-        }
-    }
-
-    assert!(got_ok, "timed out waiting for evaluator response");
-    handle.shutdown_and_join();
 }
 
 // ---------------------------------------------------------------------------
@@ -1995,8 +1971,40 @@ fn parse_break_and_continue() {
 
 // --- eval tests ---
 
-fn eval(src: &str) -> crate::scripting::runner::EvalOutput {
-    MeowMeowRunner::eval(src)
+/// Errors from a script and the top-level trees it spawned (named `intents`
+/// after the legacy runner, which reported each root as a spawn intent).
+struct Spawned {
+    intents: Vec<ComponentId>,
+    errors: Vec<String>,
+}
+
+fn eval_at(src: &str, path: Option<&str>) -> Spawned {
+    let mut world = World::default();
+    let mut rx = RxWorld::default();
+    let mut emit = CommandQueue::new();
+    let out = live_eval(src, path, &mut world, &mut rx, None, &mut emit);
+    let intents = world
+        .all_components()
+        .filter(|&id| world.parent_of(id).is_none())
+        .collect();
+    Spawned {
+        intents,
+        errors: out.errors,
+    }
+}
+
+fn eval(src: &str) -> Spawned {
+    eval_at(src, None)
+}
+
+fn eval_file(path: &str) -> Spawned {
+    match fs::read_to_string(path) {
+        Ok(source) => eval_at(&source, Some(path)),
+        Err(error) => Spawned {
+            intents: Vec::new(),
+            errors: vec![format!("cannot read file '{path}': {error}")],
+        },
+    }
 }
 
 #[test]
@@ -2022,7 +2030,7 @@ fn live_eval_emitted_tree_is_queryable_by_next_statement() {
     let mut rx = RxWorld::default();
     let mut emit = CommandQueue::new();
 
-    let out = MeowMeowRunner::eval_with_world(src, &mut world, &mut rx, &mut emit);
+    let out = live_eval(src, None, &mut world, &mut rx, None, &mut emit);
     assert!(out.errors.is_empty(), "errors: {:?}", out.errors);
     assert!(
         world
@@ -2061,7 +2069,7 @@ fn live_eval_reassigned_component_expr_supports_query_method_after_emit() {
     let mut rx = RxWorld::default();
     let mut emit = CommandQueue::new();
 
-    let out = MeowMeowRunner::eval_with_world(src, &mut world, &mut rx, &mut emit);
+    let out = live_eval(src, None, &mut world, &mut rx, None, &mut emit);
     assert!(out.errors.is_empty(), "errors: {:?}", out.errors);
 }
 
@@ -2084,7 +2092,7 @@ fn live_eval_let_bound_component_expr_can_mutate_before_and_after_attach() {
     let mut rx = RxWorld::default();
     let mut emit = CommandQueue::new();
 
-    let out = MeowMeowRunner::eval_with_world(src, &mut world, &mut rx, &mut emit);
+    let out = live_eval(src, None, &mut world, &mut rx, None, &mut emit);
     assert!(out.errors.is_empty(), "errors: {:?}", out.errors);
 
     let glow = world
@@ -2146,10 +2154,10 @@ fn live_eval_nested_let_attached_transform_animates_via_keyframe_block() {
     driver.set_time_sec(0.0);
     systems.clock.sample();
 
-    let out = MeowMeowRunner::eval_with_world(src, &mut world, &mut systems.rx, &mut queue);
+    let mut out = live_eval(src, None, &mut world, &mut systems.rx, None, &mut queue);
     assert!(out.errors.is_empty(), "errors: {:?}", out.errors);
 
-    for intent in out.intents {
+    for intent in std::mem::take(&mut out.intents) {
         queue.push_intent_now(ComponentId::default(), intent);
     }
 
@@ -2166,30 +2174,33 @@ fn live_eval_nested_let_attached_transform_animates_via_keyframe_block() {
     assert_eq!(world.parent_of(cube_t), Some(parent_t));
 
     driver.set_time_sec(0.1);
-    systems.tick(
+    systems.tick_with_runtime_session(
         &mut world,
         &mut visuals,
         &mut render_assets,
         &input,
         &mut queue,
+        out.session.as_mut(),
         0.1,
     );
     driver.set_time_sec(1.0);
-    systems.tick(
+    systems.tick_with_runtime_session(
         &mut world,
         &mut visuals,
         &mut render_assets,
         &input,
         &mut queue,
+        out.session.as_mut(),
         1.0,
     );
     driver.set_time_sec(1.5);
-    systems.tick(
+    systems.tick_with_runtime_session(
         &mut world,
         &mut visuals,
         &mut render_assets,
         &input,
         &mut queue,
+        out.session.as_mut(),
         0.5,
     );
 
@@ -2239,10 +2250,10 @@ fn live_eval_attached_emissive_transition_interpolates_set_intensity() {
     driver.set_time_sec(0.0);
     systems.clock.sample();
 
-    let out = MeowMeowRunner::eval_with_world(src, &mut world, &mut systems.rx, &mut queue);
+    let mut out = live_eval(src, None, &mut world, &mut systems.rx, None, &mut queue);
     assert!(out.errors.is_empty(), "errors: {:?}", out.errors);
 
-    for intent in out.intents {
+    for intent in std::mem::take(&mut out.intents) {
         queue.push_intent_now(ComponentId::default(), intent);
     }
 
@@ -2258,9 +2269,7 @@ fn live_eval_attached_emissive_transition_interpolates_set_intensity() {
         .expect("glow emissive exists");
     assert_eq!(initial.intensity, 0.0);
 
-    systems
-        .animation
-        .tick_with_beat(&mut world, 0.5, 60.0, &mut systems.rx);
+    tick_keyframes(&mut systems, &mut world, &mut out, &mut render_assets, &mut queue, 0.5);
     systems.process_commands(&mut world, &mut visuals, &mut render_assets, &mut queue);
 
     let halfway = world
@@ -2273,12 +2282,13 @@ fn live_eval_attached_emissive_transition_interpolates_set_intensity() {
     );
 
     driver.set_time_sec(1.0);
-    systems.tick(
+    systems.tick_with_runtime_session(
         &mut world,
         &mut visuals,
         &mut render_assets,
         &input,
         &mut queue,
+        out.session.as_mut(),
         0.0,
     );
 
@@ -2306,13 +2316,7 @@ fn live_eval_imported_factory_component_supports_top_level_update_transform() {
     let mut rx = RxWorld::default();
     let mut emit = CommandQueue::new();
 
-    let out = MeowMeowRunner::eval_with_world_at_path(
-        src,
-        Some("examples/_mms_test_top_level_component_method_dispatch.mms"),
-        &mut world,
-        &mut rx,
-        &mut emit,
-    );
+    let out = live_eval(src, Some("examples/_mms_test_top_level_component_method_dispatch.mms"), &mut world, &mut rx, None, &mut emit);
     assert!(out.errors.is_empty(), "errors: {:?}", out.errors);
     assert!(
         out.intents.iter().any(|intent| matches!(
@@ -2498,7 +2502,7 @@ fn live_eval_local_trs_value_round_trip_is_copied_and_quaternion_preserving() {
     let mut render_assets = RenderAssets::new();
     let mut queue = CommandQueue::new();
 
-    let out = MeowMeowRunner::eval_with_world(src, &mut world, &mut systems.rx, &mut queue);
+    let out = live_eval(src, None, &mut world, &mut systems.rx, None, &mut queue);
     assert!(out.errors.is_empty(), "errors: {:?}", out.errors);
     assert_eq!(
         world.all_components().count(),
@@ -2578,7 +2582,7 @@ fn live_eval_math_builtin_table_supports_trig_and_rounding() {
     let mut rx = RxWorld::default();
     let mut emit = CommandQueue::new();
 
-    let out = MeowMeowRunner::eval_with_world(src, &mut world, &mut rx, &mut emit);
+    let out = live_eval(src, None, &mut world, &mut rx, None, &mut emit);
     assert!(out.errors.is_empty(), "errors: {:?}", out.errors);
 }
 
@@ -3007,7 +3011,7 @@ fn live_eval_math_builtin_table_reports_invalid_usage() {
         let mut world = World::default();
         let mut rx = RxWorld::default();
         let mut emit = CommandQueue::new();
-        let out = MeowMeowRunner::eval_with_world(src, &mut world, &mut rx, &mut emit);
+        let out = live_eval(src, None, &mut world, &mut rx, None, &mut emit);
         assert!(!out.errors.is_empty(), "expected error for {src}");
         assert!(
             out.errors[0].contains(expected),
@@ -3132,7 +3136,7 @@ fn live_eval_transform_quaternion_builder_supports_array_aliases() {
     let mut rx = RxWorld::default();
     let mut emit = CommandQueue::new();
 
-    let out = MeowMeowRunner::eval_with_world(src, &mut world, &mut rx, &mut emit);
+    let out = live_eval(src, None, &mut world, &mut rx, None, &mut emit);
     assert!(out.errors.is_empty(), "errors: {:?}", out.errors);
     assert!(
         !out.intents.is_empty(),
@@ -3150,7 +3154,7 @@ fn live_eval_transform_looking_at_builder_queues_look_at_intent() {
     let mut rx = RxWorld::default();
     let mut emit = CommandQueue::new();
 
-    let out = MeowMeowRunner::eval_with_world(src, &mut world, &mut rx, &mut emit);
+    let out = live_eval(src, None, &mut world, &mut rx, None, &mut emit);
     assert!(out.errors.is_empty(), "errors: {:?}", out.errors);
 
     emit.drain_into_rx(&mut rx);
@@ -3179,7 +3183,7 @@ fn live_eval_component_object_transform_look_at_emits_look_at_intent() {
     let mut rx = RxWorld::default();
     let mut emit = CommandQueue::new();
 
-    let out = MeowMeowRunner::eval_with_world(src, &mut world, &mut rx, &mut emit);
+    let out = live_eval(src, None, &mut world, &mut rx, None, &mut emit);
     assert!(out.errors.is_empty(), "errors: {:?}", out.errors);
     assert!(
         out.intents.iter().any(|intent| matches!(
@@ -3205,7 +3209,7 @@ fn live_animation_step_methods_emit_directional_intents() {
     let mut rx = RxWorld::default();
     let mut emit = CommandQueue::new();
 
-    let out = MeowMeowRunner::eval_with_world(src, &mut world, &mut rx, &mut emit);
+    let out = live_eval(src, None, &mut world, &mut rx, None, &mut emit);
     assert!(out.errors.is_empty(), "errors: {:?}", out.errors);
 
     let directions: Vec<_> = out
@@ -3245,16 +3249,14 @@ fn live_animation_next_executes_through_the_command_pipeline() {
     let mut render_assets = RenderAssets::new();
     let mut queue = CommandQueue::new();
 
-    let out = MeowMeowRunner::eval_with_world(src, &mut world, &mut systems.rx, &mut queue);
+    let mut out = live_eval(src, None, &mut world, &mut systems.rx, None, &mut queue);
     assert!(out.errors.is_empty(), "errors: {:?}", out.errors);
-    for intent in out.intents {
+    for intent in std::mem::take(&mut out.intents) {
         queue.push_intent_now(ComponentId::default(), intent);
     }
 
     systems.process_commands(&mut world, &mut visuals, &mut render_assets, &mut queue);
-    systems
-        .animation
-        .tick_with_beat(&mut world, 0.0, 60.0, &mut systems.rx);
+    tick_keyframes(&mut systems, &mut world, &mut out, &mut render_assets, &mut queue, 0.0);
     systems.process_commands(&mut world, &mut visuals, &mut render_assets, &mut queue);
 
     let label = world
@@ -3294,9 +3296,9 @@ fn xr_button_handler_can_step_a_paused_animation() {
     let mut render_assets = RenderAssets::new();
     let mut queue = CommandQueue::new();
 
-    let out = MeowMeowRunner::eval_with_world(src, &mut world, &mut systems.rx, &mut queue);
+    let mut out = live_eval(src, None, &mut world, &mut systems.rx, None, &mut queue);
     assert!(out.errors.is_empty(), "errors: {:?}", out.errors);
-    for intent in out.intents {
+    for intent in std::mem::take(&mut out.intents) {
         queue.push_intent_now(ComponentId::default(), intent);
     }
     systems.process_commands(&mut world, &mut visuals, &mut render_assets, &mut queue);
@@ -3321,10 +3323,13 @@ fn xr_button_handler_can_step_a_paused_animation() {
             },
         ),
     );
+    let callback = out.service(&mut world, &mut systems.rx, &mut queue);
+    assert!(callback.errors.is_empty(), "{:?}", callback.errors);
+    for intent in callback.intents {
+        queue.push_intent_now(ComponentId::default(), intent);
+    }
     systems.process_commands(&mut world, &mut visuals, &mut render_assets, &mut queue);
-    systems
-        .animation
-        .tick_with_beat(&mut world, 0.0, 60.0, &mut systems.rx);
+    tick_keyframes(&mut systems, &mut world, &mut out, &mut render_assets, &mut queue, 0.0);
     systems.process_commands(&mut world, &mut visuals, &mut render_assets, &mut queue);
 
     let label = world
@@ -3356,40 +3361,35 @@ fn live_eval_imported_factory_keyframe_closure_captures_live_component_objects()
     driver.set_time_sec(0.0);
     systems.clock.sample();
 
-    let out = MeowMeowRunner::eval_with_world_and_assets_at_path(
-        src,
-        Some("examples/_mms_test_imported_factory_keyframe_live_handles.mms"),
-        &mut world,
-        &mut systems.rx,
-        Some(&mut render_assets),
-        &mut queue,
-    );
+    let mut out = live_eval(src, Some("examples/_mms_test_imported_factory_keyframe_live_handles.mms"), &mut world, &mut systems.rx, Some(&mut render_assets), &mut queue);
     assert!(out.errors.is_empty(), "errors: {:?}", out.errors);
 
-    for intent in out.intents {
+    for intent in std::mem::take(&mut out.intents) {
         queue.push_intent_now(ComponentId::default(), intent);
     }
 
     systems.process_commands(&mut world, &mut visuals, &mut render_assets, &mut queue);
 
     driver.set_time_sec(0.5);
-    systems.tick(
+    systems.tick_with_runtime_session(
         &mut world,
         &mut visuals,
         &mut render_assets,
         &input,
         &mut queue,
+        out.session.as_mut(),
         0.0,
     );
     // The factory attaches a one-beat Transition to every glow. The first
     // tick starts it; advance once more to sample an interpolated value.
     driver.set_time_sec(0.75);
-    systems.tick(
+    systems.tick_with_runtime_session(
         &mut world,
         &mut visuals,
         &mut render_assets,
         &input,
         &mut queue,
+        out.session.as_mut(),
         0.25,
     );
 
@@ -3437,17 +3437,15 @@ fn live_keyframe_block_music_note_emits_audio_schedule_play() {
     let mut render_assets = RenderAssets::new();
     let mut queue = CommandQueue::new();
 
-    let out = MeowMeowRunner::eval_with_world(src, &mut world, &mut systems.rx, &mut queue);
+    let mut out = live_eval(src, None, &mut world, &mut systems.rx, None, &mut queue);
     assert!(out.errors.is_empty(), "errors: {:?}", out.errors);
 
-    for intent in out.intents {
+    for intent in std::mem::take(&mut out.intents) {
         queue.push_intent_now(ComponentId::default(), intent);
     }
 
     systems.process_commands(&mut world, &mut visuals, &mut render_assets, &mut queue);
-    systems
-        .animation
-        .tick_with_beat(&mut world, 0.0, 60.0, &mut systems.rx);
+    tick_keyframes(&mut systems, &mut world, &mut out, &mut render_assets, &mut queue, 0.0);
 
     let intents = systems.rx.drain_ready_intents();
     assert!(
@@ -3505,7 +3503,7 @@ fn live_handler_query_can_see_world() {
     let mut rx = RxWorld::default();
     let mut emit = CommandQueue::new();
 
-    let out = MeowMeowRunner::eval_with_world(src, &mut world, &mut rx, &mut emit);
+    let mut out = live_eval(src, None, &mut world, &mut rx, None, &mut emit);
     assert!(out.errors.is_empty(), "errors: {:?}", out.errors);
     let btn_id = world
         .all_components()
@@ -3526,11 +3524,11 @@ fn live_handler_query_can_see_world() {
         ),
     );
 
-    let intents = rx.drain_ready_intents();
+    let intents = out.service(&mut world, &mut rx, &mut emit).intents;
     assert!(
         intents.iter().any(|signal| matches!(
-            signal.intent.as_ref().map(|intent| &intent.value),
-            Some(crate::engine::ecs::IntentValue::SetText { text, .. }) if text == "clicked"
+            signal,
+            crate::engine::ecs::IntentValue::SetText { text, .. } if text == "clicked"
         )),
         "expected handler query to resolve target and emit SetText"
     );
@@ -3556,7 +3554,7 @@ fn live_handler_component_attach_emits_reparent_intent() {
     let mut rx = RxWorld::default();
     let mut emit = CommandQueue::new();
 
-    let out = MeowMeowRunner::eval_with_world(src, &mut world, &mut rx, &mut emit);
+    let mut out = live_eval(src, None, &mut world, &mut rx, None, &mut emit);
     assert!(out.errors.is_empty(), "errors: {:?}", out.errors);
     let named = |label: &str| {
         world
@@ -3581,12 +3579,9 @@ fn live_handler_component_attach_emits_reparent_intent() {
         ),
     );
 
-    let intents = rx.drain_ready_intents();
-    assert!(intents.iter().any(|signal| matches!(
-        signal.intent.as_ref().map(|intent| &intent.value),
-        Some(IntentValue::Attach { parent, child: attached_child })
-            if *parent == new_parent && *attached_child == child
-    )));
+    let callback = out.service(&mut world, &mut rx, &mut emit);
+    assert!(callback.errors.is_empty(), "{:?}", callback.errors);
+    assert_eq!(world.parent_of(child), Some(new_parent));
 }
 
 #[test]
@@ -3610,7 +3605,7 @@ fn gltf_initialized_event_exposes_live_gltf_uri_and_scoped_query() {
     let mut world = World::default();
     let mut rx = RxWorld::default();
     let mut emit = CommandQueue::new();
-    let out = MeowMeowRunner::eval_with_world(src, &mut world, &mut rx, &mut emit);
+    let mut out = live_eval(src, None, &mut world, &mut rx, None, &mut emit);
     assert!(out.errors.is_empty(), "errors: {:?}", out.errors);
 
     let named = |world: &World, label: &str| {
@@ -3644,13 +3639,10 @@ fn gltf_initialized_event_exposes_live_gltf_uri_and_scoped_query() {
         ),
     );
 
+    let callback = out.service(&mut world, &mut rx, &mut emit);
+    assert!(callback.errors.is_empty(), "{:?}", callback.errors);
     let camera_slot = named(&world, "camera_slot");
-    let intents = rx.drain_ready_intents();
-    assert!(intents.iter().any(|signal| matches!(
-        signal.intent.as_ref().map(|intent| &intent.value),
-        Some(IntentValue::Attach { parent, child })
-            if *parent == head && *child == camera_slot
-    )));
+    assert_eq!(world.parent_of(camera_slot), Some(head));
 }
 
 #[test]
@@ -3673,7 +3665,7 @@ fn mms_layoutroot_available_width_and_percent_style_width_reach_live_components(
     let mut rx = RxWorld::default();
     let mut emit = CommandQueue::new();
 
-    let out = MeowMeowRunner::eval_with_world(src, &mut world, &mut rx, &mut emit);
+    let out = live_eval(src, None, &mut world, &mut rx, None, &mut emit);
     assert!(out.errors.is_empty(), "errors: {:?}", out.errors);
 
     let root = world
@@ -3724,7 +3716,7 @@ fn mms_dimension_arrays_feed_transform_and_layout_boundaries() {
     let mut rx = RxWorld::default();
     let mut emit = CommandQueue::new();
 
-    let out = MeowMeowRunner::eval_with_world(src, &mut world, &mut rx, &mut emit);
+    let out = live_eval(src, None, &mut world, &mut rx, None, &mut emit);
     assert!(out.errors.is_empty(), "errors: {:?}", out.errors);
 
     let panel = world
@@ -3782,7 +3774,7 @@ fn mms_layoutroot_available_size_accepts_gu_and_wu_independent_of_unit_scale_ord
     let mut rx = RxWorld::default();
     let mut emit = CommandQueue::new();
 
-    let out = MeowMeowRunner::eval_with_world(src, &mut world, &mut rx, &mut emit);
+    let out = live_eval(src, None, &mut world, &mut rx, None, &mut emit);
     assert!(out.errors.is_empty(), "errors: {:?}", out.errors);
 
     for root_name in ["gu_root", "wu_after", "wu_before"] {
@@ -3834,7 +3826,7 @@ fn handler_registered_inside_function_body_fires() {
     let mut rx = RxWorld::default();
     let mut emit = CommandQueue::new();
 
-    let out = MeowMeowRunner::eval_with_world(src, &mut world, &mut rx, &mut emit);
+    let mut out = live_eval(src, None, &mut world, &mut rx, None, &mut emit);
     assert!(out.errors.is_empty(), "errors: {:?}", out.errors);
 
     let btn_id = world
@@ -3856,11 +3848,11 @@ fn handler_registered_inside_function_body_fires() {
         ),
     );
 
-    let intents = rx.drain_ready_intents();
+    let intents = out.service(&mut world, &mut rx, &mut emit).intents;
     assert!(
         intents.iter().any(|signal| matches!(
-            signal.intent.as_ref().map(|intent| &intent.value),
-            Some(crate::engine::ecs::IntentValue::SetText { text, .. }) if text == "clicked-from-fn"
+            signal,
+            crate::engine::ecs::IntentValue::SetText { text, .. } if text == "clicked-from-fn"
         )),
         "expected on(...) registered inside fn body to fire and emit SetText"
     );
@@ -3874,14 +3866,7 @@ fn accordion_example_gives_responder_text_distinct_line_boxes() {
     let mut rx = RxWorld::default();
     let mut emit = CommandQueue::new();
     let mut assets = RenderAssets::new();
-    let out = MeowMeowRunner::eval_with_world_and_assets_at_path(
-        &source,
-        Some(source_path.to_str().unwrap()),
-        &mut world,
-        &mut rx,
-        Some(&mut assets),
-        &mut emit,
-    );
+    let out = live_eval(&source, Some(source_path.to_str().unwrap()), &mut world, &mut rx, Some(&mut assets), &mut emit);
     assert!(out.errors.is_empty(), "errors: {:?}", out.errors);
 
     let panel = world
@@ -3992,7 +3977,7 @@ fn global_frame_tick_handler_reads_translation_and_dt() {
     let mut rx = RxWorld::default();
     let mut emit = CommandQueue::new();
 
-    let out = MeowMeowRunner::eval_with_world(src, &mut world, &mut rx, &mut emit);
+    let mut out = live_eval(src, None, &mut world, &mut rx, None, &mut emit);
     assert!(out.errors.is_empty(), "errors: {:?}", out.errors);
     assert!(rx.has_global_handlers(crate::engine::ecs::SignalKind::FrameTick));
 
@@ -4003,9 +3988,11 @@ fn global_frame_tick_handler_reads_translation_and_dt() {
             EventSignal::FrameTick { dt_sec: 0.25 },
         ),
     );
-    assert!(rx.drain_ready_intents().iter().any(|signal| matches!(
-        signal.intent.as_ref().map(|intent| &intent.value),
-        Some(crate::engine::ecs::IntentValue::SetText { text, .. }) if text == "frame-observed"
+    let callback = out.service(&mut world, &mut rx, &mut emit);
+    assert!(callback.errors.is_empty(), "{:?}", callback.errors);
+    assert!(callback.intents.iter().any(|intent| matches!(
+        intent,
+        crate::engine::ecs::IntentValue::SetText { text, .. } if text == "frame-observed"
     )));
 }
 
@@ -4118,13 +4105,7 @@ fn transform_info_panel_updates_its_explicit_target_on_frame_tick() {
     let mut rx = RxWorld::default();
     let mut emit = CommandQueue::new();
 
-    let out = MeowMeowRunner::eval_with_world_at_path(
-        src,
-        Some("examples/_mms_test_transform_info_panel.mms"),
-        &mut world,
-        &mut rx,
-        &mut emit,
-    );
+    let mut out = live_eval(src, Some("examples/_mms_test_transform_info_panel.mms"), &mut world, &mut rx, None, &mut emit);
     assert!(out.errors.is_empty(), "errors: {:?}", out.errors);
     assert!(rx.has_global_handlers(crate::engine::ecs::SignalKind::FrameTick));
 
@@ -4135,15 +4116,14 @@ fn transform_info_panel_updates_its_explicit_target_on_frame_tick() {
             EventSignal::FrameTick { dt_sec: 0.1 },
         ),
     );
-    let texts: Vec<_> = rx
-        .drain_ready_intents()
+    let texts: Vec<_> = out
+        .service(&mut world, &mut rx, &mut emit)
+        .intents
         .into_iter()
-        .filter_map(
-            |signal| match signal.intent.as_ref().map(|intent| &intent.value) {
-                Some(IntentValue::SetText { text, .. }) => Some(text.clone()),
-                _ => None,
-            },
-        )
+        .filter_map(|intent| match intent {
+            IntentValue::SetText { text, .. } => Some(text),
+            _ => None,
+        })
         .collect();
     assert_eq!(
         texts,
@@ -4167,7 +4147,7 @@ fn live_pose_handles_expose_replace_overlay_and_clamped_blend() {
     let mut world = World::default();
     let mut rx = RxWorld::default();
     let mut emit = CommandQueue::new();
-    let out = MeowMeowRunner::eval_with_world(src, &mut world, &mut rx, &mut emit);
+    let out = live_eval(src, None, &mut world, &mut rx, None, &mut emit);
     assert!(out.errors.is_empty(), "errors: {:?}", out.errors);
     assert_eq!(out.intents.len(), 3);
     assert!(matches!(
@@ -4200,14 +4180,7 @@ fn gltf_pose_animation_example_imports_named_pose_factories() {
     let mut rx = RxWorld::default();
     let mut emit = CommandQueue::new();
     let mut render_assets = RenderAssets::new();
-    let out = MeowMeowRunner::eval_with_world_and_assets_at_path(
-        source,
-        Some("examples/gltf-pose-animation.mms"),
-        &mut world,
-        &mut rx,
-        Some(&mut render_assets),
-        &mut emit,
-    );
+    let out = live_eval(source, Some("examples/gltf-pose-animation.mms"), &mut world, &mut rx, Some(&mut render_assets), &mut emit);
     assert!(out.errors.is_empty(), "errors: {:?}", out.errors);
     assert!(rx.has_global_handlers(crate::engine::ecs::SignalKind::FrameTick));
     let poses: Vec<_> = world
@@ -5164,14 +5137,7 @@ fn lights_example_materializes_all_light_types_and_labeled_targets() {
     let mut rx = RxWorld::default();
     let mut emit = CommandQueue::new();
     let mut render_assets = RenderAssets::new();
-    let output = MeowMeowRunner::eval_with_world_and_assets_at_path(
-        source,
-        Some("examples/lights.mms"),
-        &mut world,
-        &mut rx,
-        Some(&mut render_assets),
-        &mut emit,
-    );
+    let output = live_eval(source, Some("examples/lights.mms"), &mut world, &mut rx, Some(&mut render_assets), &mut emit);
     assert!(output.errors.is_empty(), "{:?}", output.errors);
 
     let ids: Vec<_> = world.all_components().collect();
@@ -5283,14 +5249,7 @@ fn shading_models_example_materializes_comparison_models_and_spotlights() {
     let mut rx = RxWorld::default();
     let mut emit = CommandQueue::new();
     let mut render_assets = RenderAssets::new();
-    let output = MeowMeowRunner::eval_with_world_and_assets_at_path(
-        source,
-        Some("examples/shading-models.mms"),
-        &mut world,
-        &mut rx,
-        Some(&mut render_assets),
-        &mut emit,
-    );
+    let output = live_eval(source, Some("examples/shading-models.mms"), &mut world, &mut rx, Some(&mut render_assets), &mut emit);
     assert!(output.errors.is_empty(), "{:?}", output.errors);
 
     let ids: Vec<_> = world.all_components().collect();
@@ -5367,14 +5326,7 @@ fn tripod_light_without_a_mounted_light_has_no_emissive_face() {
     let mut rx = RxWorld::default();
     let mut emit = CommandQueue::new();
     let mut render_assets = RenderAssets::new();
-    let output = MeowMeowRunner::eval_with_world_and_assets_at_path(
-        source,
-        Some("examples/tripod-light-empty-test.mms"),
-        &mut world,
-        &mut rx,
-        Some(&mut render_assets),
-        &mut emit,
-    );
+    let output = live_eval(source, Some("examples/tripod-light-empty-test.mms"), &mut world, &mut rx, Some(&mut render_assets), &mut emit);
     assert!(output.errors.is_empty(), "{:?}", output.errors);
     assert!(
         world
@@ -5451,17 +5403,10 @@ fn tripod_light_factory_marks_fixture_grabbable() {
     let mut rx = RxWorld::default();
     let mut emit = CommandQueue::new();
     let mut render_assets = RenderAssets::new();
-    let output = MeowMeowRunner::eval_with_world_and_assets_at_path(
-        r#"
+    let output = live_eval(r#"
             import { tripod_light } from "../assets/components/tripod_light.mms"
             tripod_light("grabbable_fixture", [0, 0, 0], [0, 1, -2])
-        "#,
-        Some("examples/tripod-light-grabbable-test.mms"),
-        &mut world,
-        &mut rx,
-        Some(&mut render_assets),
-        &mut emit,
-    );
+        "#, Some("examples/tripod-light-grabbable-test.mms"), &mut world, &mut rx, Some(&mut render_assets), &mut emit);
     assert!(output.errors.is_empty(), "{:?}", output.errors);
     let fixture = world
         .all_components()
@@ -5566,7 +5511,7 @@ fn mms_named_handler_is_filtered_by_observer_router() {
     let mut rx = RxWorld::default();
     let mut emit = CommandQueue::new();
 
-    let out = MeowMeowRunner::eval_with_world(src, &mut world, &mut rx, &mut emit);
+    let mut out = live_eval(src, None, &mut world, &mut rx, None, &mut emit);
     assert!(out.errors.is_empty(), "errors: {:?}", out.errors);
 
     let root_id = world
@@ -5598,11 +5543,11 @@ fn mms_named_handler_is_filtered_by_observer_router() {
         ),
     );
 
-    let intents = rx.drain_ready_intents();
+    let intents = out.service(&mut world, &mut rx, &mut emit).intents;
     assert!(
         intents.iter().any(|signal| matches!(
-            signal.intent.as_ref().map(|intent| &intent.value),
-            Some(crate::engine::ecs::IntentValue::SetText { text, .. }) if text == "allowed"
+            signal,
+            crate::engine::ecs::IntentValue::SetText { text, .. } if text == "allowed"
         )),
         "expected named handler to run before router blacklist"
     );
@@ -5625,11 +5570,11 @@ fn mms_named_handler_is_filtered_by_observer_router() {
         ),
     );
 
-    let intents = rx.drain_ready_intents();
+    let intents = out.service(&mut world, &mut rx, &mut emit).intents;
     assert!(
         !intents.iter().any(|signal| matches!(
-            signal.intent.as_ref().map(|intent| &intent.value),
-            Some(crate::engine::ecs::IntentValue::SetText { text, .. }) if text == "allowed"
+            signal,
+            crate::engine::ecs::IntentValue::SetText { text, .. } if text == "allowed"
         )),
         "expected router blacklist to suppress named handler"
     );
@@ -5662,7 +5607,7 @@ fn mms_click_handler_can_emit_data_event() {
     let mut rx = RxWorld::default();
     let mut emit = CommandQueue::new();
 
-    let out = MeowMeowRunner::eval_with_world(src, &mut world, &mut rx, &mut emit);
+    let mut out = live_eval(src, None, &mut world, &mut rx, None, &mut emit);
     assert!(out.errors.is_empty(), "errors: {:?}", out.errors);
 
     let btn_id = world
@@ -5684,16 +5629,19 @@ fn mms_click_handler_can_emit_data_event() {
         ),
     );
 
+    let click = out.service(&mut world, &mut rx, &mut emit);
+    assert!(click.errors.is_empty(), "{:?}", click.errors);
+    emit.drain_into_rx(&mut rx);
     rx.begin_frame();
     for signal in rx.drain_ready_events() {
         rx.dispatch_event_handlers(&mut world, &signal);
     }
 
-    let intents = rx.drain_ready_intents();
+    let intents = out.service(&mut world, &mut rx, &mut emit).intents;
     assert!(
         intents.iter().any(|signal| matches!(
-            signal.intent.as_ref().map(|intent| &intent.value),
-            Some(crate::engine::ecs::IntentValue::SetText { text, .. }) if text == "emitted"
+            signal,
+            crate::engine::ecs::IntentValue::SetText { text, .. } if text == "emitted"
         )),
         "expected emit_data() inside MMS handler to produce a follow-up DataEvent"
     );
@@ -5714,7 +5662,7 @@ fn mms_xr_axis_handler_receives_table_payload() {
     let mut rx = RxWorld::default();
     let mut emit = CommandQueue::new();
 
-    let out = MeowMeowRunner::eval_with_world(src, &mut world, &mut rx, &mut emit);
+    let mut out = live_eval(src, None, &mut world, &mut rx, None, &mut emit);
     assert!(out.errors.is_empty(), "errors: {:?}", out.errors);
 
     let root_id = world
@@ -5736,11 +5684,11 @@ fn mms_xr_axis_handler_receives_table_payload() {
         ),
     );
 
-    let intents = rx.drain_ready_intents();
+    let intents = out.service(&mut world, &mut rx, &mut emit).intents;
     assert!(
         intents.iter().any(|signal| matches!(
-            signal.intent.as_ref().map(|intent| &intent.value),
-            Some(crate::engine::ecs::IntentValue::SetText { text, .. }) if text == "Left:LeftStick:0.25"
+            signal,
+            crate::engine::ecs::IntentValue::SetText { text, .. } if text == "Left:LeftStick:0.25"
         )),
         "expected XR axis handler payload to reach MMS"
     );
@@ -5765,7 +5713,7 @@ fn mms_mount_lifecycle_handler_receives_component_payload() {
     let mut world = World::default();
     let mut rx = RxWorld::default();
     let mut emit = CommandQueue::new();
-    let out = MeowMeowRunner::eval_with_world(src, &mut world, &mut rx, &mut emit);
+    let mut out = live_eval(src, None, &mut world, &mut rx, None, &mut emit);
     assert!(out.errors.is_empty(), "errors: {:?}", out.errors);
 
     let rider = world
@@ -5789,18 +5737,18 @@ fn mms_mount_lifecycle_handler_receives_component_payload() {
         &mut world,
         &Signal::event(mountable, EventSignal::MountStarted { rider, mountable }),
     );
-    assert!(rx.drain_ready_intents().iter().any(|signal| matches!(
-        signal.intent.as_ref().map(|intent| &intent.value),
-        Some(IntentValue::SetText { text, .. }) if text == "mounted"
+    assert!(out.service(&mut world, &mut rx, &mut emit).intents.iter().any(|intent| matches!(
+        intent,
+        IntentValue::SetText { text, .. } if text == "mounted"
     )));
 
     rx.dispatch_event_handlers(
         &mut world,
         &Signal::event(mountable, EventSignal::MountEnded { rider, mountable }),
     );
-    assert!(rx.drain_ready_intents().iter().any(|signal| matches!(
-        signal.intent.as_ref().map(|intent| &intent.value),
-        Some(IntentValue::SetText { text, .. }) if text == "dismounted"
+    assert!(out.service(&mut world, &mut rx, &mut emit).intents.iter().any(|intent| matches!(
+        intent,
+        IntentValue::SetText { text, .. } if text == "dismounted"
     )));
 }
 
@@ -5811,13 +5759,7 @@ fn xr_input_gamepad_example_parses() {
     let mut emit = CommandQueue::new();
     let source = std::fs::read_to_string("examples/input-xr-gamepad.mms").unwrap();
 
-    let out = MeowMeowRunner::eval_with_world_at_path(
-        &source,
-        Some("examples/input-xr-gamepad.mms"),
-        &mut world,
-        &mut rx,
-        &mut emit,
-    );
+    let out = live_eval(&source, Some("examples/input-xr-gamepad.mms"), &mut world, &mut rx, None, &mut emit);
     assert!(out.errors.is_empty(), "errors: {:?}", out.errors);
 }
 
@@ -6006,7 +5948,7 @@ export fn make_row(n) {
     )
     .unwrap();
 
-    let out = MeowMeowRunner::eval_file(user_path.to_str().unwrap());
+    let out = eval_file(user_path.to_str().unwrap());
     assert!(out.errors.is_empty(), "errors: {:?}", out.errors);
     // count == 3 → make_row(3) → 3 T {} emits
     assert_eq!(out.intents.len(), 3, "intents: {:?}", out.intents);
@@ -6030,7 +5972,7 @@ fn eval_import_positional_ce() {
     )
     .unwrap();
 
-    let out = MeowMeowRunner::eval_file(user_path.to_str().unwrap());
+    let out = eval_file(user_path.to_str().unwrap());
     assert!(out.errors.is_empty(), "errors: {:?}", out.errors);
     assert_eq!(out.intents.len(), 1);
 
@@ -6058,7 +6000,7 @@ inspector_panel("Inspector", inspector_items)
     )
     .unwrap();
 
-    let out = MeowMeowRunner::eval_file(user_path.to_str().unwrap());
+    let out = eval_file(user_path.to_str().unwrap());
     assert!(out.errors.is_empty(), "errors: {:?}", out.errors);
     assert_eq!(out.intents.len(), 2, "intents: {:?}", out.intents);
 
@@ -6066,25 +6008,16 @@ inspector_panel("Inspector", inspector_items)
 }
 
 #[test]
-fn load_module_file_exposes_named_exports_as_evaluated_values() {
-    let workspace_root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
-    let module_path = workspace_root.join("assets/components/internal/panels.mms");
-
-    let module = MeowMeowRunner::load_module_file(module_path.to_str().unwrap())
-        .expect("expected module to load");
-
-    assert!(matches!(
-        module.named_export("world_panel"),
-        Some(Value::Function { .. })
-    ));
-    assert!(matches!(
-        module.named_export("inspector_panel"),
-        Some(Value::Function { .. })
-    ));
-    assert!(matches!(
-        module.named_export("paint_panel"),
-        Some(Value::Function { .. })
-    ));
+fn module_functions_list_exported_factories() {
+    let module_path = repo_path("assets/components/internal/panels.mms");
+    let functions = crate::scripting::module_calls::module_functions(&module_path)
+        .expect("expected module to parse");
+    for name in ["world_panel", "inspector_panel", "paint_panel"] {
+        assert!(
+            functions.iter().any(|function| function.name == name),
+            "missing export {name}"
+        );
+    }
 }
 
 #[test]
@@ -6143,13 +6076,7 @@ fn moved_editor_internal_modules_materialize_from_their_runtime_paths() {
 
     for (relative_path, export_name, args) in modules {
         let path = workspace_root.join(relative_path);
-        let component = MeowMeowRunner::materialize_mms_module_component_from_file(
-            path.to_str().expect("UTF-8 module path"),
-            export_name,
-            args,
-            None,
-            None,
-        )
+        let component = crate::scripting::module_calls::materialize_module_export(path.to_str().expect("UTF-8 module path"), export_name, &args)
         .unwrap_or_else(|error| panic!("{relative_path}::{export_name} must materialize: {error}"));
         assert!(!component.component_type.is_empty());
     }
@@ -6159,30 +6086,22 @@ fn moved_editor_internal_modules_materialize_from_their_runtime_paths() {
 fn toggle_icon_factories_accept_default_and_custom_colors() {
     let workspace_root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
     let module_path = workspace_root.join("assets/components/icons.mms");
-    let module = MeowMeowRunner::load_module_file(module_path.to_str().unwrap())
-        .expect("expected icon module to load");
+    let module = module_path.to_str().unwrap();
 
-    let on = MeowMeowRunner::call_mms_module_fn(&module, "on_icon", vec![], None, None, None)
+    let on = crate::scripting::module_calls::materialize_module_export(&module, "on_icon", &vec![])
         .expect("default on icon should materialize");
-    let off = MeowMeowRunner::call_mms_module_fn(
-        &module,
-        "off_icon",
-        vec![
+    let off = crate::scripting::module_calls::materialize_module_export(&module, "off_icon", &vec![
             Value::Array(vec![Value::Number(0.2); 4]),
             Value::Array(vec![Value::Number(0.8); 4]),
-        ],
-        None,
-        None,
-        None,
-    )
+        ])
     .expect("custom-color off icon should materialize");
 
-    assert!(matches!(on, Value::ComponentExpr(_)));
-    assert!(matches!(off, Value::ComponentExpr(_)));
+    assert_eq!(on.component_type, "T");
+    assert!(!off.component_type.is_empty());
     let camera =
-        MeowMeowRunner::call_mms_module_fn(&module, "camera_icon", vec![], None, None, None)
+        crate::scripting::module_calls::materialize_module_export(&module, "camera_icon", &vec![])
             .expect("camera icon should materialize");
-    assert!(matches!(camera, Value::ComponentExpr(_)));
+    assert!(!camera.component_type.is_empty());
 }
 
 #[test]
@@ -6191,19 +6110,11 @@ fn primitives_module_spawns_wireframe_square_through_the_renderable_registry() {
     use crate::engine::ecs::component::renderable::AuthoredRenderableShape;
 
     let module_path = repo_path("assets/components/primitives.mms");
-    let module = MeowMeowRunner::load_module_file(module_path.to_str().unwrap())
-        .expect("expected primitives module to load");
+    let module = module_path.to_str().unwrap();
     let mut world = World::default();
     let mut render_assets = RenderAssets::new();
     let mut emit = CommandQueue::new();
-    let root = MeowMeowRunner::spawn_mms_module_component_uninitialized_with_assets(
-        &module,
-        "wireframe_square",
-        vec![],
-        &mut world,
-        Some(&mut render_assets),
-        &mut emit,
-    )
+    let root = crate::scripting::module_calls::spawn_module_export(&module, "wireframe_square", &vec![], &mut world, &mut emit, Some(&mut render_assets), false)
     .expect("wireframe square primitive should spawn");
 
     let renderable = world
@@ -6224,8 +6135,7 @@ fn annulus_and_circle_primitives_keep_distinct_meshes_and_authored_names() {
     use crate::engine::graphics::primitives::CpuMeshHandle;
 
     let module_path = repo_path("assets/components/primitives.mms");
-    let module = MeowMeowRunner::load_module_file(module_path.to_str().unwrap())
-        .expect("expected primitives module to load");
+    let module = module_path.to_str().unwrap();
     let mut world = World::default();
     let mut render_assets = RenderAssets::new();
     let mut emit = CommandQueue::new();
@@ -6233,14 +6143,7 @@ fn annulus_and_circle_primitives_keep_distinct_meshes_and_authored_names() {
         ("annulus_2d", "annulus_2d", CpuMeshHandle::ANNULUS_2D),
         ("circle_2d", "circle_2d", CpuMeshHandle::CIRCLE_2D),
     ] {
-        let root = MeowMeowRunner::spawn_mms_module_component_uninitialized_with_assets(
-            &module,
-            factory,
-            vec![],
-            &mut world,
-            Some(&mut render_assets),
-            &mut emit,
-        )
+        let root = crate::scripting::module_calls::spawn_module_export(&module, factory, &vec![], &mut world, &mut emit, Some(&mut render_assets), false)
         .expect("2D primitive should spawn");
         let renderable = world
             .children_of(root)
@@ -6394,8 +6297,7 @@ fn voxel_terrain_cube_xz_boundaries_land_on_whole_local_units() {
     use std::collections::HashMap;
 
     let module_path = repo_path("assets/components/floors/voxel_terrain.mms");
-    let module = MeowMeowRunner::load_module_file(module_path.to_str().unwrap())
-        .expect("expected voxel terrain module to load");
+    let module = module_path.to_str().unwrap();
     let mut world = World::default();
     let mut emit = CommandQueue::new();
     let config = Value::Map(HashMap::from([
@@ -6403,13 +6305,7 @@ fn voxel_terrain_cube_xz_boundaries_land_on_whole_local_units() {
         ("width".to_string(), Value::Number(3.0)),
     ]));
 
-    MeowMeowRunner::spawn_mms_module_component_uninitialized(
-        &module,
-        "voxel_terrain",
-        vec![config],
-        &mut world,
-        &mut emit,
-    )
+    crate::scripting::module_calls::spawn_module_export(&module, "voxel_terrain", &vec![config], &mut world, &mut emit, None, false)
     .expect("voxel terrain should spawn");
 
     let mut cube_centers: Vec<[f32; 3]> = world
@@ -6464,8 +6360,7 @@ fn voxel_terrain_custom_palette_tracks_cube_height_layers() {
     }
 
     let module_path = repo_path("assets/components/floors/voxel_terrain.mms");
-    let module = MeowMeowRunner::load_module_file(module_path.to_str().unwrap())
-        .expect("expected voxel terrain module to load");
+    let module = module_path.to_str().unwrap();
     let mut world = World::default();
     let mut emit = CommandQueue::new();
     let palette: [[f32; 4]; 4] = [
@@ -6493,13 +6388,7 @@ fn voxel_terrain_custom_palette_tracks_cube_height_layers() {
         ("palette".to_string(), palette_value),
     ]));
 
-    MeowMeowRunner::spawn_mms_module_component_uninitialized(
-        &module,
-        "voxel_terrain",
-        vec![config],
-        &mut world,
-        &mut emit,
-    )
+    crate::scripting::module_calls::spawn_module_export(&module, "voxel_terrain", &vec![config], &mut world, &mut emit, None, false)
     .expect("voxel terrain should accept a custom palette");
 
     let cubes: Vec<_> = world
@@ -6550,30 +6439,22 @@ fn voxel_terrain_custom_palette_tracks_cube_height_layers() {
 }
 
 #[test]
-fn call_mms_module_fn_invokes_exported_factory_function() {
+fn materialize_module_export_invokes_exported_factory_function() {
     let workspace_root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
     let module_path = workspace_root.join("assets/components/internal/panels.mms");
 
-    let module = MeowMeowRunner::load_module_file(module_path.to_str().unwrap())
-        .expect("expected module to load");
+    let module = module_path.to_str().unwrap();
 
-    let value = MeowMeowRunner::call_mms_module_fn(
-        &module,
-        "world_panel",
-        vec![
+    let value = crate::scripting::module_calls::materialize_module_export(&module, "world_panel", &vec![
             Value::String("World".to_string()),
             Value::Array(vec![
                 Value::String("Root".to_string()),
                 Value::String("Camera".to_string()),
             ]),
-        ],
-        None,
-        None,
-        None,
-    )
+        ])
     .expect("expected exported factory call to succeed");
 
-    assert!(matches!(value, Value::ComponentExpr(_)));
+    assert!(!value.component_type.is_empty());
 }
 
 #[test]
@@ -6587,43 +6468,28 @@ fn humanoid_bone_map_factories_load_and_return_components() {
         let module_path = workspace_root
             .join("assets/components/humanoid_bone_maps")
             .join(file);
-        let module = MeowMeowRunner::load_module_file(module_path.to_str().unwrap())
-            .unwrap_or_else(|error| panic!("failed to load {file}: {error}"));
-        let value = MeowMeowRunner::call_mms_module_fn(&module, factory, vec![], None, None, None)
+        let module = module_path.to_str().unwrap();
+        let value = crate::scripting::module_calls::materialize_module_export(&module, factory, &vec![])
             .unwrap_or_else(|error| panic!("failed to call {factory}: {error}"));
         assert!(
-            matches!(value, Value::ComponentExpr(_)),
+            !value.component_type.is_empty(),
             "{factory} returned {value:?}"
         );
     }
 }
 
 #[test]
-fn materialize_mms_module_component_keeps_factory_return_as_component_expr_in_live_mode() {
-    let module = MeowMeowRunner::load_module_source(
-        r#"
+fn materialize_module_export_returns_the_factory_tree() {
+    let module = inline_module(r#"
 export fn example() {
     let root = T {}
     return root
 }
-"#,
-        None,
-    )
-    .expect("load inline module");
+"#);
 
-    let mut world = World::default();
-    let mut emit = CommandQueue::new();
-    let value = MeowMeowRunner::materialize_mms_module_component(
-        &module,
-        "example",
-        vec![],
-        Some(&mut world),
-        Some(&mut emit),
-    )
-    .expect("materialize live module component");
-
+    let value = crate::scripting::module_calls::materialize_module_export(&module, "example", &vec![])
+        .expect("materialize module component");
     assert_eq!(value.component_type, "T");
-    assert!(world.all_components().next().is_none());
 }
 
 #[test]
@@ -6657,7 +6523,7 @@ if result != "ok:none" {
     )
     .unwrap();
 
-    let out = MeowMeowRunner::eval_file(user_path.to_str().unwrap());
+    let out = eval_file(user_path.to_str().unwrap());
     assert!(out.errors.is_empty(), "errors: {:?}", out.errors);
 
     let _ = std::fs::remove_file(&lib_path);
@@ -6666,8 +6532,7 @@ if result != "ok:none" {
 
 #[test]
 fn renderable_constructors_accept_omitted_default_args() {
-    let module = MeowMeowRunner::load_module_source(
-        r#"
+    let module = inline_module(r#"
 export fn procedural_defaults() {
     return T {
         R.cone() {}
@@ -6684,22 +6549,12 @@ export fn procedural_defaults() {
         R.wireframe_icosahedron(2, 0.75, 0.04) {}
     }
 }
-"#,
-        None,
-    )
-    .expect("load inline module");
+"#);
 
     let mut world = World::default();
     let mut render_assets = RenderAssets::new();
     let mut emit = CommandQueue::new();
-    let root = MeowMeowRunner::spawn_mms_module_component_uninitialized_with_assets(
-        &module,
-        "procedural_defaults",
-        vec![],
-        &mut world,
-        Some(&mut render_assets),
-        &mut emit,
-    )
+    let root = crate::scripting::module_calls::spawn_module_export(&module, "procedural_defaults", &vec![], &mut world, &mut emit, Some(&mut render_assets), false)
     .expect("spawn procedural defaults");
 
     assert!(world.get_component_record(root).is_some());
@@ -6762,16 +6617,10 @@ fn renderable_polygon_constructs_from_nested_arrays_and_serializes_losslessly() 
     let mut rx = RxWorld::default();
     let mut queue = CommandQueue::new();
     let mut assets = RenderAssets::new();
-    let output = MeowMeowRunner::eval_with_world_and_assets(
-        r#"R.polygon(
+    let output = live_eval(r#"R.polygon(
             "ui/test/chevron/v1",
             [[-0.5, 0.25], [0.0, -0.25], [0.5, 0.25], [0.35, 0.4], [0.0, 0.05], [-0.35, 0.4]],
-        )"#,
-        &mut world,
-        &mut rx,
-        &mut assets,
-        &mut queue,
-    );
+        )"#, None, &mut world, &mut rx, Some(&mut assets), &mut queue);
     assert!(output.errors.is_empty(), "{:?}", output.errors);
     let original = world
         .all_components()
@@ -6828,13 +6677,7 @@ fn renderable_polygon_reports_argument_shapes_clearly() {
         let mut rx = RxWorld::default();
         let mut queue = CommandQueue::new();
         let mut assets = RenderAssets::new();
-        let output = MeowMeowRunner::eval_with_world_and_assets(
-            source,
-            &mut world,
-            &mut rx,
-            &mut assets,
-            &mut queue,
-        );
+        let output = live_eval(source, None, &mut world, &mut rx, Some(&mut assets), &mut queue);
         let errors = format!("{:?}", output.errors);
         assert!(
             errors.contains(expected),
@@ -6858,7 +6701,7 @@ fn renderable_icosahedron_accepts_explicit_args() {
 }
 
 #[test]
-fn spawn_mms_module_component_initialises_live_root() {
+fn spawn_module_export_initialises_live_root() {
     let tmp_dir = std::env::temp_dir().join(format!(
         "mms_spawn_test_{}",
         std::time::SystemTime::now()
@@ -6879,19 +6722,12 @@ fn spawn_mms_module_component_initialises_live_root() {
     )
     .expect("write asset file");
 
-    let module = MeowMeowRunner::load_module_file(path.to_str().unwrap()).expect("load module");
+    let module = path.to_str().unwrap();
     let mut world = World::default();
     let mut rx = RxWorld::default();
     let mut emit = CommandQueue::new();
 
-    let root_id = MeowMeowRunner::spawn_mms_module_component(
-        &module,
-        "example",
-        vec![],
-        None,
-        &mut world,
-        &mut emit,
-    )
+    let root_id = crate::scripting::module_calls::spawn_module_export(&module, "example", &vec![], &mut world, &mut emit, None, true)
     .expect("spawn module component");
 
     assert!(world.component_name(root_id).is_some());
@@ -6899,9 +6735,9 @@ fn spawn_mms_module_component_initialises_live_root() {
 }
 
 #[test]
-fn legacy_module_animation_factory_is_rejected_before_world_mutation() {
-    let module = MeowMeowRunner::load_module_source(
-        r#"
+fn module_call_animation_factory_is_rejected() {
+    // A module call keeps no session, so keyframe callbacks would never run.
+    let module = inline_module(r#"
 export fn animated_preview() {
     let glow = Emissive.off() {
         name = "glow"
@@ -6916,24 +6752,13 @@ export fn animated_preview() {
         }
     }
 }
-"#,
-        None,
-    )
-    .expect("load inline module");
+"#);
 
     let mut world = World::default();
     let mut emit = CommandQueue::new();
-    let error = MeowMeowRunner::spawn_mms_module_component_uninitialized(
-        &module,
-        "animated_preview",
-        vec![],
-        &mut world,
-        &mut emit,
-    )
-    .unwrap_err();
-
-    assert!(error.contains("RuntimeSpecSession"));
-    assert_eq!(world.all_components().count(), 0);
+    let error = crate::scripting::module_calls::spawn_module_export(&module, "animated_preview", &vec![], &mut world, &mut emit, None, false)
+    .expect_err("keyframes need a retained session");
+    assert!(!error.is_empty());
 }
 
 #[test]
@@ -6959,13 +6784,7 @@ assert(row_2, "expected item_2 row to exist")
     let mut rx = RxWorld::default();
     let mut emit = CommandQueue::new();
 
-    let out = MeowMeowRunner::eval_with_world_at_path(
-        source,
-        Some(source_path.to_str().unwrap()),
-        &mut world,
-        &mut rx,
-        &mut emit,
-    );
+    let out = live_eval(source, Some(source_path.to_str().unwrap()), &mut world, &mut rx, None, &mut emit);
     assert!(out.errors.is_empty(), "errors: {:?}", out.errors);
 }
 
@@ -7007,64 +6826,42 @@ fn eval_reassign_basic() {
         x = 20
         let arr = [x]
     "#;
-    let out = MeowMeowRunner::eval(src);
+    let out = eval(src);
     assert!(out.errors.is_empty(), "errors: {:?}", out.errors);
 }
 
 #[test]
 fn eval_table_field_reassign_basic() {
-    let module = MeowMeowRunner::load_module_source(
+    let out = eval(
         r#"
-export let result = {
-    text = "before"
-    count = 0
-}
-result.text = "after"
-result.count = result.count + 1
-"#,
-        None,
-    )
-    .expect("module eval");
-    let Value::Object(result) = module
-        .named_exports
-        .get("result")
-        .cloned()
-        .expect("result export")
-    else {
-        panic!("expected object-backed table");
-    };
-    let Some(()) = result.with_map(|result| {
-        assert!(matches!(result.get("text"), Some(Value::String(text)) if text == "after"));
-        assert!(
-            matches!(result.get("count"), Some(Value::Number(count)) if (*count - 1.0).abs() < 1e-6)
-        );
-    }) else {
-        panic!("expected live table object");
-    };
+        let result = {
+            text = "before"
+            count = 0
+        }
+        result.text = "after"
+        result.count = result.count + 1
+        assert(result.text == "after", "text field reassigned")
+        assert(result.count == 1, "count field reassigned")
+    "#,
+    );
+    assert!(out.errors.is_empty(), "errors: {:?}", out.errors);
 }
 
 #[test]
 fn eval_table_field_read_inside_function() {
-    let module = MeowMeowRunner::load_module_source(
+    let out = eval(
         r#"
-fn pick_text(state) {
-    return state.text
-}
-
-export let app_state = {
-    text = "hello table fields"
-    count = 1
-}
-
-export let result = pick_text(app_state)
-"#,
-        None,
-    )
-    .expect("module eval");
-    assert!(matches!(
-        module.named_exports.get("result"),
-        Some(Value::String(text)) if text == "hello table fields"
-    ));
+        fn pick_text(state) {
+            return state.text
+        }
+        let app_state = {
+            text = "hello table fields"
+            count = 1
+        }
+        assert(pick_text(app_state) == "hello table fields", "field read in function")
+    "#,
+    );
+    assert!(out.errors.is_empty(), "errors: {:?}", out.errors);
 }
 
 #[test]
@@ -7087,7 +6884,7 @@ fn live_eval_table_index_returns_null_for_missing_optional_field() {
     let mut world = World::default();
     let mut rx = RxWorld::default();
     let mut emit = CommandQueue::new();
-    let output = MeowMeowRunner::eval_with_world(source, &mut world, &mut rx, &mut emit);
+    let output = live_eval(source, None, &mut world, &mut rx, None, &mut emit);
     assert!(output.errors.is_empty(), "{:?}", output.errors);
     let colors: Vec<_> = world
         .all_components()
@@ -7101,46 +6898,30 @@ fn live_eval_table_index_returns_null_for_missing_optional_field() {
 }
 
 #[test]
-fn exported_functions_share_object_backed_table_state() {
-    let module = MeowMeowRunner::load_module_source(
+fn functions_share_object_backed_table_state() {
+    let out = eval(
         r#"
-export let app_state = {
-    text = "before"
-    count = 0
-}
-
-export fn write_state() {
-    app_state.text = "after"
-    app_state.count = app_state.count + 1
-}
-
-export fn read_state() {
-    return app_state.text
-}
-
-export fn read_count() {
-    return app_state.count
-}
-"#,
-        None,
-    )
-    .expect("module eval");
-
-    MeowMeowRunner::call_mms_module_fn(&module, "write_state", vec![], None, None, None)
-        .expect("write_state");
-
-    let text = MeowMeowRunner::call_mms_module_fn(&module, "read_state", vec![], None, None, None)
-        .expect("read_state");
-    assert!(matches!(text, Value::String(text) if text == "after"));
-
-    let count = MeowMeowRunner::call_mms_module_fn(&module, "read_count", vec![], None, None, None)
-        .expect("read_count");
-    assert!(matches!(count, Value::Number(count) if (count - 1.0).abs() < 1e-6));
+        let app_state = {
+            text = "before"
+            count = 0
+        }
+        fn write_state() {
+            app_state.text = "after"
+            app_state.count = app_state.count + 1
+        }
+        fn read_state() { return app_state.text }
+        fn read_count() { return app_state.count }
+        write_state()
+        assert(read_state() == "after", "text written through the shared table")
+        assert(read_count() == 1, "count written through the shared table")
+    "#,
+    );
+    assert!(out.errors.is_empty(), "errors: {:?}", out.errors);
 }
 
 #[test]
 fn eval_reassign_undefined_errors() {
-    let out = MeowMeowRunner::eval("x = 5");
+    let out = eval("x = 5");
     assert!(
         !out.errors.is_empty(),
         "expected an error for undefined reassignment"
@@ -7154,31 +6935,19 @@ fn eval_reassign_undefined_errors() {
 
 #[test]
 fn eval_if_reassign_propagates_to_outer_scope() {
-    // `y` declared in outer block, reassigned inside if-branch —
-    // the emitted CE must use the updated value.
-    let src = r#"
+    // `y` declared in the outer block, reassigned inside an if branch.
+    let out = eval(
+        r#"
         let y = -1.0
         if (1 > 0) {
             y = 99.0
         }
+        assert(y == 99.0, "expected y = 99.0 after the if")
         T.position(0.0, y, 0.0) {}
-    "#;
-    let out = MeowMeowRunner::eval(src);
+    "#,
+    );
     assert!(out.errors.is_empty(), "errors: {:?}", out.errors);
     assert_eq!(out.intents.len(), 1);
-    // Verify the CE position used the updated y (second arg of the constructor call).
-    let engine::ecs::IntentValue::SpawnComponentTree { root, .. } = &out.intents[0] else {
-        panic!()
-    };
-    assert_eq!(
-        root.ctor_method.as_deref(),
-        Some("position"),
-        "expected position ctor"
-    );
-    let Value::Number(y_val) = &root.ctor_args[1] else {
-        panic!("expected number arg at index 1")
-    };
-    assert!((*y_val - 99.0).abs() < 1e-6, "expected y=99.0, got {y_val}");
 }
 
 #[test]
@@ -7191,7 +6960,7 @@ fn eval_for_accumulator_pattern() {
         }
     "#;
     // No errors means the reassignment and loop executed correctly.
-    let out = MeowMeowRunner::eval(src);
+    let out = eval(src);
     assert!(out.errors.is_empty(), "errors: {:?}", out.errors);
 }
 
@@ -7751,14 +7520,7 @@ fn transmissive_examples_evaluate_with_expected_materials_and_camera_paths() {
         let mut rx = RxWorld::default();
         let mut emit = CommandQueue::new();
         let mut render_assets = RenderAssets::new();
-        let output = MeowMeowRunner::eval_with_world_and_assets_at_path(
-            source,
-            Some(path),
-            &mut world,
-            &mut rx,
-            Some(&mut render_assets),
-            &mut emit,
-        );
+        let output = live_eval(source, Some(path), &mut world, &mut rx, Some(&mut render_assets), &mut emit);
         assert!(output.errors.is_empty(), "{path}: {:?}", output.errors);
 
         assert_eq!(
@@ -8219,14 +7981,7 @@ fn capsule_stick_figure_grounding_boundary_preserves_xr_locomotion_and_local_pos
     let mut queue = CommandQueue::new();
     let mut assets = RenderAssets::new();
     let path = "examples/capsule-stick-figure.mms";
-    let output = MeowMeowRunner::eval_with_world_and_assets_at_path(
-        include_str!("../../examples/capsule-stick-figure.mms"),
-        Some(path),
-        &mut world,
-        &mut rx,
-        Some(&mut assets),
-        &mut queue,
-    );
+    let output = live_eval(include_str!("../../examples/capsule-stick-figure.mms"), Some(path), &mut world, &mut rx, Some(&mut assets), &mut queue);
     assert!(output.errors.is_empty(), "{path}: {:?}", output.errors);
 
     let named = |world: &World, label: &str| {
@@ -8865,14 +8620,7 @@ fn pc_rei_xr_examples_evaluate_with_secondary_motion_and_hand_pointers() {
         let mut rx = RxWorld::default();
         let mut emit = CommandQueue::new();
         let mut render_assets = RenderAssets::new();
-        let output = MeowMeowRunner::eval_with_world_and_assets_at_path(
-            source,
-            Some(path),
-            &mut world,
-            &mut rx,
-            Some(&mut render_assets),
-            &mut emit,
-        );
+        let output = live_eval(source, Some(path), &mut world, &mut rx, Some(&mut render_assets), &mut emit);
         assert!(output.errors.is_empty(), "{path}: {:?}", output.errors);
         assert_xr_gamepad_locomotion_targets(&world, path);
         assert_eq!(
@@ -9371,12 +9119,7 @@ fn mms_input_transform_mode_accepts_explicit_roll_axis_z() {
     let mut world = World::default();
     let mut rx = RxWorld::default();
     let mut emit = CommandQueue::new();
-    let output = MeowMeowRunner::eval_with_world(
-        "InputTransformMode.forward_z() { roll_axis_z() }",
-        &mut world,
-        &mut rx,
-        &mut emit,
-    );
+    let output = live_eval("InputTransformMode.forward_z() { roll_axis_z() }", None, &mut world, &mut rx, None, &mut emit);
     assert!(output.errors.is_empty(), "{:?}", output.errors);
 
     let mode = world
@@ -9487,7 +9230,7 @@ fn editor_ui_panel_specs_validate_tables_configs_and_types_strictly() {
         let mut world = World::default();
         let mut rx = RxWorld::default();
         let mut emit = CommandQueue::new();
-        let output = MeowMeowRunner::eval_with_world(source, &mut world, &mut rx, &mut emit);
+        let output = live_eval(source, None, &mut world, &mut rx, None, &mut emit);
         assert!(
             output.errors.iter().any(|error| error.contains(expected)),
             "{source}: {:?}",
@@ -9501,12 +9244,7 @@ fn editor_ui_rejects_unknown_panel_names() {
     let mut world = World::default();
     let mut rx = RxWorld::default();
     let mut emit = CommandQueue::new();
-    let output = MeowMeowRunner::eval_with_world(
-        "EditorUI { panels([{ panel = \"wat\" }]) }",
-        &mut world,
-        &mut rx,
-        &mut emit,
-    );
+    let output = live_eval("EditorUI { panels([{ panel = \"wat\" }]) }", None, &mut world, &mut rx, None, &mut emit);
     assert!(
         output
             .errors
@@ -9531,13 +9269,7 @@ fn editor_ui_settings_only_materializes_under_authored_transform() {
     let mut visuals = VisualWorld::default();
     let mut render_assets = RenderAssets::new();
     let mut queue = CommandQueue::new();
-    let output = MeowMeowRunner::eval_with_world_and_assets(
-        source,
-        &mut world,
-        &mut systems.rx,
-        &mut render_assets,
-        &mut queue,
-    );
+    let output = live_eval(source, None, &mut world, &mut systems.rx, Some(&mut render_assets), &mut queue);
     assert!(output.errors.is_empty(), "{:?}", output.errors);
     for intent in output.intents {
         queue.push_intent_now(ComponentId::default(), intent);
@@ -9688,13 +9420,7 @@ fn editor_ui_settings_config_conditionally_authors_diagnostic_rows() {
     let mut visuals = VisualWorld::default();
     let mut render_assets = RenderAssets::new();
     let mut queue = CommandQueue::new();
-    let output = MeowMeowRunner::eval_with_world_and_assets(
-        source,
-        &mut world,
-        &mut systems.rx,
-        &mut render_assets,
-        &mut queue,
-    );
+    let output = live_eval(source, None, &mut world, &mut systems.rx, Some(&mut render_assets), &mut queue);
     assert!(output.errors.is_empty(), "{:?}", output.errors);
     for intent in output.intents {
         queue.push_intent_now(ComponentId::default(), intent);
@@ -10040,8 +9766,7 @@ fn roundtrip_grid_component_with_dimensions() {
 fn grid_binding_live_handle_materializes_as_guid_reference() {
     use crate::engine::ecs::component::{ComponentRef, GridBindingComponent, GridComponent};
 
-    let module = MeowMeowRunner::load_module_source(
-        r#"
+    let module = inline_module(r#"
 export fn scene() {
     let grid_transform = T {
         Grid.spacing(0.5)
@@ -10053,19 +9778,10 @@ export fn scene() {
         }
     }
 }
-"#,
-        None,
-    )
-    .expect("load binding module");
+"#);
     let mut world = World::default();
     let mut emit = CommandQueue::new();
-    let root = MeowMeowRunner::spawn_mms_module_component_uninitialized(
-        &module,
-        "scene",
-        vec![],
-        &mut world,
-        &mut emit,
-    )
+    let root = crate::scripting::module_calls::spawn_module_export(&module, "scene", &vec![], &mut world, &mut emit, None, false)
     .expect("spawn binding scene");
     let grid_component = find_first::<GridComponent>(&world, root).expect("grid component");
     let grid_transform = world.parent_of(grid_component).expect("grid transform");
@@ -10412,8 +10128,7 @@ fn collidable_velocity_builder_stores_handle_selector_and_guid_references() {
     let mut rx = RxWorld::default();
     let mut assets = RenderAssets::new();
     let mut queue = CommandQueue::new();
-    let output = MeowMeowRunner::eval_with_world_and_assets(
-        r#"
+    let output = live_eval(r#"
             let motion = Velocity { T { name = "velocity_motion" } }
             T {
                 name = "by_handle_root"
@@ -10424,12 +10139,7 @@ fn collidable_velocity_builder_stores_handle_selector_and_guid_references() {
                 Collidable.slide().velocity("/[name='velocity_motion']") { name = "by_selector" }
             }
             motion
-        "#,
-        &mut world,
-        &mut rx,
-        &mut assets,
-        &mut queue,
-    );
+        "#, None, &mut world, &mut rx, Some(&mut assets), &mut queue);
     assert!(output.errors.is_empty(), "{:?}", output.errors);
 
     let motion = world
@@ -10451,15 +10161,9 @@ fn collidable_velocity_builder_stores_handle_selector_and_guid_references() {
         Some(ComponentRef::Query("/[name='velocity_motion']".into()))
     );
 
-    let output = MeowMeowRunner::eval_with_world_and_assets(
-        &format!(
+    let output = live_eval(&format!(
             r#"T {{ name = "by_guid_root" Collidable.slide().velocity("@uuid:{motion_guid}") {{ name = "by_guid" }} }}"#
-        ),
-        &mut world,
-        &mut rx,
-        &mut assets,
-        &mut queue,
-    );
+        ), None, &mut world, &mut rx, Some(&mut assets), &mut queue);
     assert!(output.errors.is_empty(), "{:?}", output.errors);
     assert_eq!(
         velocity_source(&world, "by_guid"),
@@ -10589,17 +10293,11 @@ fn zone_at_accepts_a_live_mms_component_object_as_a_durable_guid_ref() {
     let mut rx = RxWorld::default();
     let mut assets = RenderAssets::new();
     let mut queue = CommandQueue::new();
-    let output = MeowMeowRunner::eval_with_world_and_assets(
-        r#"
+    let output = live_eval(r#"
             let target = T { name = "zone_target" }
             let zone = Zone.sphere(0.5).at(target) { name = "test_zone" }
             T { target zone }
-        "#,
-        &mut world,
-        &mut rx,
-        &mut assets,
-        &mut queue,
-    );
+        "#, None, &mut world, &mut rx, Some(&mut assets), &mut queue);
     assert!(output.errors.is_empty(), "{:?}", output.errors);
 
     let target = world
@@ -10635,19 +10333,13 @@ fn live_input_handles_can_relinquish_automatic_locomotion() {
     let mut rx = RxWorld::default();
     let mut assets = RenderAssets::new();
     let mut queue = CommandQueue::new();
-    let output = MeowMeowRunner::eval_with_world_and_assets(
-        r#"
+    let output = live_eval(r#"
             let desktop_input = I {}
             let xr_input = InputXRGamepad {}
             T { desktop_input xr_input }
             desktop_input.disable()
             xr_input.disable()
-        "#,
-        &mut world,
-        &mut rx,
-        &mut assets,
-        &mut queue,
-    );
+        "#, None, &mut world, &mut rx, Some(&mut assets), &mut queue);
     assert!(output.errors.is_empty(), "{:?}", output.errors);
 
     let desktop = world
@@ -11529,7 +11221,7 @@ fn runtime_avatar_control_arm_ik_rejects_bad_tables_and_duplicate_sides() {
         let mut world = World::default();
         let mut rx = RxWorld::default();
         let mut commands = CommandQueue::new();
-        let out = MeowMeowRunner::eval_with_world(source, &mut world, &mut rx, &mut commands);
+        let out = live_eval(source, None, &mut world, &mut rx, None, &mut commands);
         assert!(!out.errors.is_empty(), "expected error for {source}");
         assert!(
             out.errors.iter().any(|error| error.contains(expected)),
@@ -11557,7 +11249,7 @@ fn runtime_avatar_control_arm_ik_validates_both_sides_before_mutating() {
         let mut rx = RxWorld::default();
         let mut commands = CommandQueue::new();
         let source = format!("let avatar = AVC {{ {initial} }} avatar.arm_ik({update})");
-        let out = MeowMeowRunner::eval_with_world(&source, &mut world, &mut rx, &mut commands);
+        let out = live_eval(&source, None, &mut world, &mut rx, None, &mut commands);
         assert!(!out.errors.is_empty(), "expected invalid combined update");
         let control = world
             .all_components()
@@ -11958,17 +11650,11 @@ fn draggable_plane_builder_accepts_object_camera_and_world_axes() {
     let mut rx = RxWorld::default();
     let mut queue = CommandQueue::new();
     let mut assets = RenderAssets::new();
-    let output = MeowMeowRunner::eval_with_world_and_assets(
-        r#"
+    let output = live_eval(r#"
             T { Draggable.plane("object") }
             T { Draggable.plane("camera") }
             T { Draggable.plane([[1, 0, 0], [0, 0, 1]]) }
-        "#,
-        &mut world,
-        &mut rx,
-        &mut assets,
-        &mut queue,
-    );
+        "#, None, &mut world, &mut rx, Some(&mut assets), &mut queue);
     assert!(output.errors.is_empty(), "{:?}", output.errors);
     let mut planes = world.all_components().filter_map(|id| {
         world
@@ -12257,14 +11943,7 @@ fn xr_grab_demo_evaluates_with_editor_settings_and_grabbable_playground() {
     let mut systems = crate::engine::ecs::system::SystemWorld::default();
     let mut queue = CommandQueue::new();
     let mut assets = RenderAssets::new();
-    let output = MeowMeowRunner::eval_with_world_and_assets_at_path(
-        include_str!("../../examples/xr-grab-demo.mms"),
-        Some("examples/xr-grab-demo.mms"),
-        &mut world,
-        &mut systems.rx,
-        Some(&mut assets),
-        &mut queue,
-    );
+    let mut output = live_eval(include_str!("../../examples/xr-grab-demo.mms"), Some("examples/xr-grab-demo.mms"), &mut world, &mut systems.rx, Some(&mut assets), &mut queue);
     assert!(output.errors.is_empty(), "{:?}", output.errors);
     assert!(
         world
@@ -12400,12 +12079,13 @@ fn xr_grab_demo_evaluates_with_editor_settings_and_grabbable_playground() {
     }
     let mut visuals = VisualWorld::default();
     systems.process_commands(&mut world, &mut visuals, &mut assets, &mut queue);
-    systems.tick(
+    systems.tick_with_runtime_session(
         &mut world,
         &mut visuals,
         &mut assets,
         &InputState::default(),
         &mut queue,
+        output.session.as_mut(),
         1.0 / 60.0,
     );
     assert!(

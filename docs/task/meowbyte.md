@@ -76,7 +76,8 @@ to it. No other script performance work in the meantime.
    plus the interceptor CPU profile with `CONNECT=1` (2 NPCs:
    `callback_invoke` 3.02 ms per frame on 2026-11-30, after the shared link
    FrameTick). These are what the VM is measured against.
-1. **Remove the legacy evaluator**
+1. **Remove the legacy evaluator** (evaluator deleted 2026-11-30; the
+   legacy value model remains behind the live spawn fallback)
    ([legacy-world-evaluator-removal](legacy-world-evaluator-removal.md)):
    one evaluator, one value model. Its `RuntimeClosure`/`Value::Function`
    conversions in `src/scripting/host.rs` would otherwise have to follow

@@ -7,7 +7,7 @@
 /// Click the green cube → resume the spinning animation.
 ///
 /// Run: cargo run --release --example component-method-call
-use mittens_engine::{engine, engine::ecs::SignalEmitter, scripting, utils};
+use mittens_engine::{engine, utils};
 
 fn main() {
     mittens_engine::example_support::ensure_model_assets();
@@ -17,24 +17,12 @@ fn main() {
     let mut universe = engine::Universe::new(world);
 
     let source = include_str!("component-method-call.mms");
-    let output = scripting::MeowMeowRunner::eval_with_world(
+    if let Err(error) = universe.load_mms_source_at_path(
         source,
-        &mut universe.world,
-        &mut universe.systems.rx,
-        &mut universe.command_queue,
-    );
-
-    for err in &output.errors {
-        eprintln!("[mms] {err}");
-    }
-    if !output.errors.is_empty() {
+        "examples/component-method-call.mms",
+    ) {
+        eprintln!("[mms] {error}");
         std::process::exit(1);
-    }
-
-    for intent in output.intents {
-        universe
-            .command_queue
-            .push_intent_now(engine::ecs::ComponentId::default(), intent);
     }
 
     universe.systems.process_commands(

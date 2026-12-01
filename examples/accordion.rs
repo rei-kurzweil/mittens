@@ -8,7 +8,7 @@ use mittens_engine::engine::ecs::component::{
 use mittens_engine::engine::ecs::{
     ComponentId, EventSignal, IntentValue, SignalEmitter, SignalKind, World,
 };
-use mittens_engine::{engine, scripting, utils};
+use mittens_engine::{engine, utils};
 
 fn find_named(world: &World, name: &str) -> Option<ComponentId> {
     world
@@ -76,23 +76,12 @@ fn main() {
 
     let world = World::default();
     let mut universe = engine::Universe::new(world);
-    let output = scripting::MeowMeowRunner::eval_with_world_and_assets_at_path(
-        include_str!("accordion.mms"),
-        Some("examples/accordion.mms"),
-        &mut universe.world,
-        &mut universe.systems.rx,
-        Some(&mut universe.render_assets),
-        &mut universe.command_queue,
-    );
-
-    for error in &output.errors {
+    if let Err(error) =
+        universe.load_mms_source_at_path(include_str!("accordion.mms"), "examples/accordion.mms")
+    {
         eprintln!("[mms] {error}");
+        panic!("MMS evaluation produced errors: {error}");
     }
-    assert!(
-        output.errors.is_empty(),
-        "MMS evaluation produced errors: {:?}",
-        output.errors,
-    );
 
     let native_panel = find_named(&universe.world, "native_accordion")
         .expect("accordion.mms must create #native_accordion");
@@ -149,10 +138,6 @@ fn main() {
         },
     );
 
-    let scope = ComponentId::default();
-    for intent in output.intents {
-        universe.command_queue.push_intent_now(scope, intent);
-    }
     universe.systems.process_commands(
         &mut universe.world,
         &mut universe.visuals,

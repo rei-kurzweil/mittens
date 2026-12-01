@@ -1,4 +1,4 @@
-use mittens_engine::{engine, engine::ecs::SignalEmitter, scripting, utils};
+use mittens_engine::{engine, utils};
 
 fn main() {
     mittens_engine::example_support::ensure_model_assets();
@@ -8,27 +8,21 @@ fn main() {
     let mut universe = engine::Universe::new(world);
 
     let source = include_str!("bisket-bones-and-ik.mms");
-    let output = scripting::MeowMeowRunner::eval_with_world_at_path(
+    let output = match universe.load_mms_source_at_path(
         source,
-        Some("examples/bisket-bones-and-ik.mms"),
-        &mut universe.world,
-        &mut universe.systems.rx,
-        &mut universe.command_queue,
-    );
+        "examples/bisket-bones-and-ik.mms",
+    ) {
+        Ok(output) => output,
+        Err(error) => {
+            eprintln!("[mms] {error}");
+            Default::default()
+        }
+    };
 
-    for error in &output.errors {
-        eprintln!("[mms] {error}");
-    }
     println!(
         "[mms] {} intent(s) from bisket-bones-and-ik.mms",
         output.intents.len()
     );
-
-    for intent in output.intents {
-        universe
-            .command_queue
-            .push_intent_now(engine::ecs::ComponentId::default(), intent);
-    }
 
     universe.systems.process_commands(
         &mut universe.world,

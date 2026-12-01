@@ -7,7 +7,7 @@ use mittens_engine::engine::ecs::{
     ComponentId, EventSignal, Signal, SignalEmitter, SignalKind, World,
 };
 use mittens_engine::utils::math::{mat_to_quat, quat_rotate_vec3, quat_rotation_y};
-use mittens_engine::{engine, scripting, utils};
+use mittens_engine::{engine, utils};
 use std::sync::OnceLock;
 
 // Bones the dump-button reports.  Spine first, then arms — same ordering as
@@ -283,27 +283,21 @@ fn main() {
     let world = engine::ecs::World::default();
     let mut universe = engine::Universe::new(world);
 
-    let output = scripting::MeowMeowRunner::eval_with_world_and_assets_at_path(
+    let output = match universe.load_mms_source_at_path(
         include_str!("bisket-vr-demo.mms"),
-        Some("examples/bisket-vr-demo.mms"),
-        &mut universe.world,
-        &mut universe.systems.rx,
-        Some(&mut universe.render_assets),
-        &mut universe.command_queue,
-    );
+        "examples/bisket-vr-demo.mms",
+    ) {
+        Ok(output) => output,
+        Err(error) => {
+            eprintln!("[mms] {error}");
+            Default::default()
+        }
+    };
 
-    for error in &output.errors {
-        eprintln!("[mms] {error}");
-    }
     println!(
         "[mms] {} intent(s) from bisket-vr-demo.mms",
         output.intents.len()
     );
-
-    let scope = engine::ecs::ComponentId::default();
-    for intent in output.intents {
-        universe.command_queue.push_intent_now(scope, intent);
-    }
 
     universe.systems.process_commands(
         &mut universe.world,

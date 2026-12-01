@@ -1,5 +1,4 @@
-use mittens_engine::engine::ecs::SignalEmitter;
-use mittens_engine::{engine, scripting, utils};
+use mittens_engine::{engine, utils};
 
 #[path = "util/mod.rs"]
 mod util;
@@ -12,26 +11,18 @@ fn main() {
     let mut universe = engine::Universe::new(world);
 
     let source = include_str!("camera-toggle.mms");
-    let output = scripting::MeowMeowRunner::eval_with_world_at_path(
-        source,
-        Some("examples/camera-toggle.mms"),
-        &mut universe.world,
-        &mut universe.systems.rx,
-        &mut universe.command_queue,
-    );
+    let output = match universe.load_mms_source_at_path(source, "examples/camera-toggle.mms") {
+        Ok(output) => output,
+        Err(error) => {
+            eprintln!("[mms] {error}");
+            Default::default()
+        }
+    };
 
-    for error in &output.errors {
-        eprintln!("[mms] {error}");
-    }
     println!(
         "[mms] {} intent(s) from camera-toggle.mms",
         output.intents.len()
     );
-
-    let scope = engine::ecs::ComponentId::default();
-    for intent in output.intents {
-        universe.command_queue.push_intent_now(scope, intent);
-    }
 
     universe.systems.process_commands(
         &mut universe.world,

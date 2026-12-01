@@ -8,7 +8,7 @@
 //
 // See docs/draft/audio-clip-instance-cloning.md.
 
-use mittens_engine::{engine, engine::ecs::SignalEmitter, scripting, utils};
+use mittens_engine::{engine, utils};
 
 fn main() {
     mittens_engine::example_support::ensure_model_assets();
@@ -49,27 +49,21 @@ fn main() {
     universe.add(clear);
 
     let source = include_str!("audio-clip-instance-demo.mms");
-    let output = scripting::MeowMeowRunner::eval_with_world_at_path(
+    let output = match universe.load_mms_source_at_path(
         source,
-        Some("examples/audio-clip-instance-demo.mms"),
-        &mut universe.world,
-        &mut universe.systems.rx,
-        &mut universe.command_queue,
-    );
+        "examples/audio-clip-instance-demo.mms",
+    ) {
+        Ok(output) => output,
+        Err(error) => {
+            eprintln!("[mms] {error}");
+            Default::default()
+        }
+    };
 
-    for error in &output.errors {
-        eprintln!("[mms] {error}");
-    }
     println!(
         "[audio-clip-instance-demo] mms ok: {} intent(s)",
         output.intents.len()
     );
-
-    for intent in output.intents {
-        universe
-            .command_queue
-            .push_intent_now(engine::ecs::ComponentId::default(), intent);
-    }
 
     universe.systems.process_commands(
         &mut universe.world,

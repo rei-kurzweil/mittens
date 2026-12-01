@@ -5,11 +5,7 @@
 /// Use WASD/RF/QE + right-drag to navigate.
 ///
 ///   cargo run --example mms-loops
-use mittens_engine::{
-    engine,
-    engine::ecs::{IntentValue, SignalEmitter},
-    scripting, utils,
-};
+use mittens_engine::{engine, engine::ecs::IntentValue, utils};
 
 #[path = "example_util/mod.rs"]
 mod example_util;
@@ -18,30 +14,24 @@ fn main() {
     mittens_engine::example_support::ensure_model_assets();
     utils::logger::init();
 
-    let output = scripting::MeowMeowRunner::eval(include_str!("mms-loops.mms"));
+    let world = engine::ecs::World::default();
+    let mut universe = engine::Universe::new(world);
 
-    for error in &output.errors {
-        eprintln!("[mms] error: {error}");
-    }
-    assert!(
-        output.errors.is_empty(),
-        "MMS evaluation produced errors: {:?}",
-        output.errors
-    );
+    let output = match universe
+        .load_mms_source_at_path(include_str!("mms-loops.mms"), "examples/mms-loops.mms")
+    {
+        Ok(output) => output,
+        Err(error) => {
+            eprintln!("[mms] error: {error}");
+            panic!("MMS evaluation produced errors: {error}");
+        }
+    };
 
     println!("[mms] {} intent(s):", output.intents.len());
     for intent in &output.intents {
         if let IntentValue::SpawnComponentTree { root, .. } = intent {
             println!("  spawn {}", root.component_type);
         }
-    }
-
-    let world = engine::ecs::World::default();
-    let mut universe = engine::Universe::new(world);
-
-    let scope = engine::ecs::ComponentId::default();
-    for intent in output.intents {
-        universe.command_queue.push_intent_now(scope, intent);
     }
 
     example_util::spawn_mms_demo_rig(&mut universe, [1.5, 6.0, 9.0]);

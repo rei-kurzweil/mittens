@@ -126,12 +126,16 @@ parallel.
   module. The paint and grid example tests evaluate with the crate
   evaluator. No production file references the legacy evaluator now; the
   guard allows only the module declaration in `scripting/mod.rs`.
-- Next: delete `world_evaluator.rs` and the legacy parts of `runner.rs`
-  (`MeowMeowRunner`, `LoadedMmsModule`, the module helpers), porting or
-  deleting the tests that use them (`scripting/tests.rs`, about 105 calls).
-  `object.rs` and `component_registry.rs` stay until the live spawn
-  fallback (step 3) is replaced. The REPL backend is built on the legacy evaluator
-  thread and protocol; removed, to be rebuilt on the crate evaluator.
+- 2026-11-30: `world_evaluator.rs` is deleted, with `MeowMeowRunner`,
+  `LoadedMmsModule` and the module helpers in `runner.rs`. Example launchers
+  load through `Universe::load_mms_source_at_path`. Tests use
+  `scripting::live_eval` (a retained crate session; `service` runs queued
+  callbacks, keyframes tick through `tick_with_runtime_session` or the
+  executor) and `module_calls`. Tests that read the legacy value model were
+  rewritten as MMS `assert(...)` scripts; the evaluator-thread smoke test is
+  gone. The guard now allows no references anywhere in `src`.
+- Next: step 3, the live spawn fallback (`external_tree_to_legacy` and
+  `component_registry::spawn_tree`), which keeps `object.rs` alive.
 
 ## Steps
 
