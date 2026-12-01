@@ -631,6 +631,9 @@ impl<'a, H: Host> Evaluator<'a, H> {
                 let value = self.eval_expr(operand)?;
                 match (op, value) {
                     (UnaryOpKind::Neg, Value::Number(value)) => Ok(Value::Number(-value)),
+                    (UnaryOpKind::Neg, Value::Dimension { value, unit }) => {
+                        Ok(Value::Dimension { value: -value, unit })
+                    }
                     (UnaryOpKind::Not, value) => Ok(Value::Bool(!truthy(&value))),
                     _ => Err(EvalError::Runtime("invalid unary operand".into())),
                 }
@@ -2176,6 +2179,9 @@ fn math(method: &str, args: &[Value]) -> Result<Value, EvalError> {
                 None
             },
         ))),
+        "perlin" => Err(EvalError::Runtime(
+            "Math.perlin(): expected 2 or 3 numeric arguments".into(),
+        )),
         "clamp" => {
             require_len(3)?;
             Ok(Value::Number(number(0)?.clamp(number(1)?, number(2)?)))
@@ -2325,6 +2331,22 @@ fn binary_values(op: &BinOpKind, lhs: Value, rhs: Value) -> Result<Value, EvalEr
         (BinOpKind::Mul, Value::Number(a), Value::Number(b)) => Ok(Value::Number(a * b)),
         (BinOpKind::Div, Value::Number(a), Value::Number(b)) => Ok(Value::Number(a / b)),
         (BinOpKind::Rem, Value::Number(a), Value::Number(b)) => Ok(Value::Number(a % b)),
+        // Unit values scale by plain numbers and add to the same unit.
+        (BinOpKind::Mul, Value::Dimension { value, unit }, Value::Number(n))
+        | (BinOpKind::Mul, Value::Number(n), Value::Dimension { value, unit }) => {
+            Ok(Value::Dimension { value: value * n, unit })
+        }
+        (BinOpKind::Div, Value::Dimension { value, unit }, Value::Number(n)) => {
+            Ok(Value::Dimension { value: value / n, unit })
+        }
+        (
+            op @ (BinOpKind::Add | BinOpKind::Sub),
+            Value::Dimension { value: a, unit },
+            Value::Dimension { value: b, unit: other },
+        ) if unit == other => Ok(Value::Dimension {
+            value: if matches!(op, BinOpKind::Add) { a + b } else { a - b },
+            unit,
+        }),
         // Query and event adapters can use different dispatch type names for
         // the same live component. Identity belongs to its opaque handle.
         (
