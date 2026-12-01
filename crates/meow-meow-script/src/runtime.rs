@@ -1349,7 +1349,10 @@ impl Runtime {
         Session {
             runtime: self.clone(),
             host,
-            scopes: vec![HashMap::from([("null".into(), Value::Null)])],
+            scopes: vec![crate::object::Scope::from([(
+                "null".into(),
+                crate::object::Binding::new(Value::Null),
+            )])],
             heap: HeapHandle::new(),
             callbacks: HashMap::new(),
             module_cache: HashMap::new(),
@@ -1462,7 +1465,7 @@ fn compile_catalog(spec: &RuntimeSpec) -> Catalog {
 pub struct Session<H: Host> {
     runtime: Runtime,
     host: H,
-    pub(crate) scopes: Vec<HashMap<String, Value>>,
+    pub(crate) scopes: Vec<crate::object::Scope>,
     pub(crate) heap: HeapHandle,
     pub(crate) callbacks: HashMap<CallbackHandle, Value>,
     module_cache: HashMap<crate::SourceId, Value>,
@@ -2747,9 +2750,9 @@ mod tests {
             "#,
             )
             .unwrap();
-        let first = session.scopes[0].get("first").cloned().unwrap();
-        let second = session.scopes[0].get("second").cloned().unwrap();
-        let template = session.scopes[0].get("template").cloned().unwrap();
+        let first = session.scopes[0].get("first").and_then(crate::object::Binding::get).unwrap();
+        let second = session.scopes[0].get("second").and_then(crate::object::Binding::get).unwrap();
+        let template = session.scopes[0].get("template").and_then(crate::object::Binding::get).unwrap();
         let Value::ComponentObject { id: first, .. } = first else {
             panic!("ordinary import was not live")
         };

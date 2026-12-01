@@ -1,3 +1,5 @@
+#[path = "evaluator_scopes.rs"]
+mod scopes;
 #[path = "evaluator_signals.rs"]
 mod signals;
 
@@ -15,8 +17,8 @@ use crate::host::{
     HostResponse, TransportValue,
 };
 use crate::object::{
-    CeChild, HeapHandle, MaterializedCE, MaterializedConstructor, MaterializedOperation,
-    MaterializedProperty, Object, ObjectId, RuntimeClosure, Value,
+    Binding, CapturedEnv, CeChild, HeapHandle, MaterializedCE, MaterializedConstructor, MaterializedOperation,
+    MaterializedProperty, Object, ObjectId, RuntimeClosure, Scope, Value,
 };
 use crate::runtime::{
     Catalog, ComponentBodyMode, ComponentNamePolicy, ComponentOperationIds, ComponentSpec,
@@ -68,7 +70,7 @@ enum Flow {
 /// `Host::dispatch`; the evaluator never imports an engine type.
 pub struct Evaluator<'a, H: Host> {
     host: &'a mut H,
-    scopes: Vec<HashMap<String, Value>>,
+    scopes: Vec<Scope>,
     emitted: Vec<MaterializedCE>,
     heap: HeapHandle,
     callbacks: HashMap<CallbackHandle, Value>,
@@ -82,8 +84,8 @@ pub struct Evaluator<'a, H: Host> {
 
 impl<'a, H: Host> Evaluator<'a, H> {
     pub fn new(host: &'a mut H) -> Self {
-        let mut root = HashMap::new();
-        root.insert("null".into(), Value::Null);
+        let mut root = Scope::new();
+        root.insert("null".into(), Binding::new(Value::Null));
         Self {
             host,
             scopes: vec![root],
@@ -101,7 +103,7 @@ impl<'a, H: Host> Evaluator<'a, H> {
 
     pub(crate) fn for_session(
         host: &'a mut H,
-        scopes: Vec<HashMap<String, Value>>,
+        scopes: Vec<Scope>,
         heap: HeapHandle,
         callbacks: HashMap<CallbackHandle, Value>,
         catalog: Arc<Catalog>,
@@ -127,7 +129,7 @@ impl<'a, H: Host> Evaluator<'a, H> {
     pub(crate) fn for_materialization(host: &'a mut H, catalog: Arc<Catalog>) -> Self {
         Self {
             host,
-            scopes: vec![HashMap::from([("null".into(), Value::Null)])],
+            scopes: vec![Scope::from([("null".into(), Binding::new(Value::Null))])],
             emitted: Vec::new(),
             heap: HeapHandle::new(),
             callbacks: HashMap::new(),
@@ -143,7 +145,7 @@ impl<'a, H: Host> Evaluator<'a, H> {
     pub(crate) fn into_session_state(
         self,
     ) -> (
-        Vec<HashMap<String, Value>>,
+        Vec<Scope>,
         HashMap<CallbackHandle, Value>,
         HashMap<SourceId, Value>,
     ) {
@@ -152,6 +154,7 @@ impl<'a, H: Host> Evaluator<'a, H> {
 
     pub fn evaluate(&mut self, source: &str) -> Result<Evaluation, EvalError> {
         let statements = self.parse(source)?;
+        self.hoist(&statements)?;
         let mut value = None;
         for statement in &statements {
             if let Statement::Expression(expression) = statement {
@@ -213,8 +216,9 @@ impl<'a, H: Host> Evaluator<'a, H> {
     }
 
     fn eval_block(&mut self, block: &BlockStatement) -> Result<Flow, EvalError> {
-        self.scopes.push(HashMap::new());
+        self.scopes.push(Scope::new());
         let result = (|| {
+            self.hoist(&block.statements)?;
             for statement in &block.statements {
                 let flow = self.eval_statement(statement)?;
                 if !matches!(flow, Flow::Continue) {
@@ -230,12 +234,19 @@ impl<'a, H: Host> Evaluator<'a, H> {
     fn eval_statement(&mut self, statement: &Statement) -> Result<Flow, EvalError> {
         match statement {
             Statement::Assignment(assignment) => {
+                // Hoisting already created the block's functions.
+                if matches!(assignment.value, Expression::Function { .. })
+                    && self
+                        .scopes
+                        .last()
+                        .and_then(|scope| scope.get(&assignment.name.0))
+                        .is_some_and(Binding::is_initialized)
+                {
+                    return Ok(Flow::Continue);
+                }
                 let value = self.eval_expr(&assignment.value)?;
                 let value = self.register_live_component_value(value)?;
-                self.scopes
-                    .last_mut()
-                    .unwrap()
-                    .insert(assignment.name.0.clone(), value);
+                self.define(&assignment.name.0, value);
                 Ok(Flow::Continue)
             }
             Statement::Reassign {
@@ -244,11 +255,9 @@ impl<'a, H: Host> Evaluator<'a, H> {
             } => {
                 let value = self.eval_expr(value)?;
                 let value = self.register_live_component_value(value)?;
-                for scope in self.scopes.iter_mut().rev() {
-                    if scope.contains_key(&name.0) {
-                        scope.insert(name.0.clone(), value);
-                        return Ok(Flow::Continue);
-                    }
+                if let Some(binding) = self.binding(&name.0) {
+                    binding.set(value);
+                    return Ok(Flow::Continue);
                 }
                 Err(EvalError::Runtime(format!(
                     "reassignment: '{}' is not defined",
@@ -362,10 +371,12 @@ impl<'a, H: Host> Evaluator<'a, H> {
                     }
                 };
                 for value in values {
-                    self.scopes
-                        .push(HashMap::from([(binding.0.clone(), value)]));
-                    let flow = self.eval_block(body)?;
+                    // A fresh variable per iteration: closures made in the
+                    // body keep their own.
+                    self.push_scope([(binding.0.clone(), value)]);
+                    let flow = self.eval_block(body);
                     self.scopes.pop();
+                    let flow = flow?;
                     match flow {
                         Flow::Break => break,
                         Flow::Return(v) => return Ok(Flow::Return(v)),
@@ -501,7 +512,7 @@ impl<'a, H: Host> Evaluator<'a, H> {
                 }
                 value
             };
-            self.scopes.last_mut().unwrap().insert(local, value);
+            self.define(&local, value);
         }
         if !live_sequence_updates.is_empty() {
             if let Value::Module { live_sequence, .. } = &mut module {
@@ -543,7 +554,9 @@ impl<'a, H: Host> Evaluator<'a, H> {
                 Ok((local.clone(), Value::TypeTag(tag)))
             })
             .collect::<Result<Vec<_>, EvalError>>()?;
-        self.scopes.last_mut().unwrap().extend(bindings);
+        for (local, value) in bindings {
+            self.define(&local, value);
+        }
         Ok(Flow::Continue)
     }
 
@@ -557,24 +570,30 @@ impl<'a, H: Host> Evaluator<'a, H> {
         })?;
         let previous_source = self.source_id.replace(identity);
         self.module_depth += 1;
-        self.scopes.push(HashMap::new());
+        self.scopes.push(Scope::new());
         let emitted_start = self.emitted.len();
         let result = (|| {
+            self.hoist(&statements)?;
             let mut named = HashMap::new();
             let mut ast_named = HashMap::new();
             for statement in &statements {
                 if let Statement::Assignment(assignment) = statement
                     && assignment.exported
                 {
-                    let raw = self.eval_expr(&assignment.value)?;
+                    // Hoisting already created exported functions.
+                    let raw = match self.lookup(&assignment.name.0) {
+                        Some(function @ Value::Function { .. })
+                            if matches!(assignment.value, Expression::Function { .. }) =>
+                        {
+                            function
+                        }
+                        _ => self.eval_expr(&assignment.value)?,
+                    };
                     if let Value::ComponentExpr(tree) = &raw {
                         ast_named.insert(assignment.name.0.clone(), (**tree).clone());
                     }
                     let value = self.register_live_component_value(raw)?;
-                    self.scopes
-                        .last_mut()
-                        .unwrap()
-                        .insert(assignment.name.0.clone(), value.clone());
+                    self.define(&assignment.name.0, value.clone());
                     named.insert(assignment.name.0.clone(), value);
                 } else {
                     self.eval_statement(statement)?;
@@ -610,7 +629,6 @@ impl<'a, H: Host> Evaluator<'a, H> {
             Expression::Null => Ok(Value::Null),
             Expression::Identifier(name) => self
                 .lookup(&name.0)
-                .cloned()
                 .or_else(|| Some(Value::Identifier(name.0.clone())))
                 .ok_or_else(|| EvalError::Runtime(format!("unknown identifier '{}'", name.0))),
             Expression::Array(items) => items
@@ -639,12 +657,16 @@ impl<'a, H: Host> Evaluator<'a, H> {
                 }
             }
             Expression::BinaryOp { op, lhs, rhs } => self.eval_binary(op, lhs, rhs),
-            Expression::Function { params, body } => Ok(Value::Function {
-                params: params.iter().map(|p| p.0.clone()).collect(),
-                body: Arc::new(body.clone()),
-                captured_env: Arc::new(self.snapshot()),
-                heap: self.heap.clone(),
-            }),
+            Expression::Function { params, body } => {
+                let params: Vec<String> = params.iter().map(|p| p.0.clone()).collect();
+                let captured_env = self.capture(&params, body);
+                Ok(Value::Function {
+                    params,
+                    body: Arc::new(body.clone()),
+                    captured_env,
+                    heap: self.heap.clone(),
+                })
+            }
             Expression::Call(call) => self.eval_call(&call.callee, &call.args),
             Expression::Component(component) => self
                 .materialize(component)
@@ -675,14 +697,13 @@ impl<'a, H: Host> Evaluator<'a, H> {
     fn push_in_place(&mut self, receiver: &Expression, args: &[Value]) -> Result<Pushed, EvalError> {
         match receiver {
             Expression::Identifier(name) => {
-                if let Some(slot) = self
-                    .scopes
-                    .iter_mut()
-                    .rev()
-                    .find_map(|scope| scope.get_mut(&name.0))
-                {
-                    if let Value::Array(items) = slot {
-                        return push_value(items, args).map(Pushed::Length);
+                if let Some(binding) = self.binding(&name.0) {
+                    let pushed = binding.with_value_mut(|slot| match slot {
+                        Value::Array(items) => Some(push_value(items, args)),
+                        _ => None,
+                    });
+                    if let Some(Some(length)) = pushed {
+                        return length.map(Pushed::Length);
                     }
                 }
                 self.eval_expr(receiver).map(Pushed::Receiver)
@@ -900,19 +921,10 @@ impl<'a, H: Host> Evaluator<'a, H> {
                 body,
                 captured_env,
                 ..
-            }) = self.lookup(&name.0).cloned()
+            }) = self.lookup(&name.0)
             {
-                self.scopes.push((*captured_env).clone());
-                self.scopes.push(
-                    params
-                        .into_iter()
-                        .enumerate()
-                        .map(|(i, p)| (p, args.get(i).cloned().unwrap_or(Value::Null)))
-                        .collect(),
-                );
-                let result = self.eval_block(&body);
-                self.scopes.pop();
-                self.scopes.pop();
+                let result =
+                    self.with_closure_env(&captured_env, params, &args, |this| this.eval_block(&body));
                 return match result? {
                     // A direct factory return is still a live value at the
                     // call boundary.  Promote it here so callbacks capture a
@@ -1200,7 +1212,7 @@ impl<'a, H: Host> Evaluator<'a, H> {
             let effect_profile = crate::KeyframeEffectProfile::from(&analysis);
             let closure = RuntimeClosure {
                 body: component.body.clone(),
-                captured_env: Arc::new(self.snapshot()),
+                captured_env: self.capture(&[], &component.body),
                 heap: self.heap.clone(),
                 analysis: Some(analysis),
             };
@@ -1327,8 +1339,9 @@ impl<'a, H: Host> Evaluator<'a, H> {
         component_spec: Option<&ComponentSpec>,
         body_mode: ComponentBodyMode,
     ) -> Result<Flow, EvalError> {
-        self.scopes.push(HashMap::new());
+        self.scopes.push(Scope::new());
         let result = (|| {
+            self.hoist(&block.statements)?;
             for statement in &block.statements {
                 let flow = self.eval_component_body_statement(
                     statement,
@@ -1456,16 +1469,16 @@ impl<'a, H: Host> Evaluator<'a, H> {
                     }
                 };
                 for value in values {
-                    self.scopes
-                        .push(HashMap::from([(binding.0.clone(), value)]));
+                    self.push_scope([(binding.0.clone(), value)]);
                     let flow = self.eval_component_body_block(
                         body,
                         tree,
                         operations,
                         component_spec,
                         body_mode,
-                    )?;
+                    );
                     self.scopes.pop();
+                    let flow = flow?;
                     match flow {
                         Flow::Break => break,
                         Flow::LoopContinue => continue,
@@ -1620,7 +1633,7 @@ impl<'a, H: Host> Evaluator<'a, H> {
         use crate::ast::TypeExpression;
         match ty {
             TypeExpression::Named { name, span } => match self.lookup(&name.0) {
-                Some(Value::TypeTag(tag)) => Ok(Value::TypeTag(*tag)),
+                Some(Value::TypeTag(tag)) => Ok(Value::TypeTag(tag)),
                 _ => Err(EvalError::Runtime(format!(
                     "expected primitive type tag for '{}' at {}..{}",
                     name.0, span.start, span.end
@@ -1765,17 +1778,8 @@ impl<'a, H: Host> Evaluator<'a, H> {
         else {
             return Err(EvalError::Runtime("callback is not callable".into()));
         };
-        self.scopes.push((*captured_env).clone());
-        self.scopes.push(
-            params
-                .into_iter()
-                .enumerate()
-                .map(|(i, p)| (p, args.get(i).cloned().unwrap_or(Value::Null)))
-                .collect(),
-        );
-        let result = self.eval_block(&body);
-        self.scopes.pop();
-        self.scopes.pop();
+        let result =
+            self.with_closure_env(&captured_env, params, &args, |this| this.eval_block(&body));
         match result? {
             Flow::Return(value) => self.register_live_component_value(value),
             _ => Ok(Value::Null),
@@ -1800,41 +1804,35 @@ impl<'a, H: Host> Evaluator<'a, H> {
         else {
             return Err(EvalError::Runtime("callback is not callable".into()));
         };
-        self.scopes.push((*captured_env).clone());
-        self.scopes.push(
-            params
-                .into_iter()
-                .enumerate()
-                .map(|(i, p)| (p, args.get(i).cloned().unwrap_or(Value::Null)))
-                .collect(),
-        );
-        // Decide every statement's pass before any of them runs, so a local
-        // bound in the visual pass can't move a later statement out of both.
-        let runs: Vec<bool> = body
-            .statements
-            .iter()
-            .map(|statement| match phase {
-                crate::CallbackPhase::Audio => self.is_audio_statement(statement),
-                crate::CallbackPhase::Visual => !self.is_audio_statement(statement),
-                crate::CallbackPhase::All => true,
-            })
-            .collect();
-        self.scopes.push(HashMap::new());
-        let result: Result<Flow, EvalError> = (|| {
-            for (statement, runs) in body.statements.iter().zip(runs) {
-                if !runs {
-                    continue;
+        let result = self.with_closure_env(&captured_env, params, &args, |this| {
+            // Decide every statement's pass before any of them runs, so a local
+            // bound in the visual pass can't move a later statement out of both.
+            let runs: Vec<bool> = body
+                .statements
+                .iter()
+                .map(|statement| match phase {
+                    crate::CallbackPhase::Audio => this.is_audio_statement(statement),
+                    crate::CallbackPhase::Visual => !this.is_audio_statement(statement),
+                    crate::CallbackPhase::All => true,
+                })
+                .collect();
+            this.scopes.push(Scope::new());
+            let result: Result<Flow, EvalError> = (|| {
+                this.hoist(&body.statements)?;
+                for (statement, runs) in body.statements.iter().zip(runs) {
+                    if !runs {
+                        continue;
+                    }
+                    let flow = this.eval_statement(statement)?;
+                    if !matches!(flow, Flow::Continue) {
+                        return Ok(flow);
+                    }
                 }
-                let flow = self.eval_statement(statement)?;
-                if !matches!(flow, Flow::Continue) {
-                    return Ok(flow);
-                }
-            }
-            Ok(Flow::Continue)
-        })();
-        self.scopes.pop();
-        self.scopes.pop();
-        self.scopes.pop();
+                Ok(Flow::Continue)
+            })();
+            this.scopes.pop();
+            result
+        });
         match result? {
             Flow::Return(value) => self.register_live_component_value(value),
             _ => Ok(Value::Null),
@@ -1868,10 +1866,6 @@ impl<'a, H: Host> Evaluator<'a, H> {
             Some(Value::ComponentObject { component_type, .. })
                 if matches!(component_type.as_str(), "AudioClip" | "AudioOscillator" | "AudioGain")
         )
-    }
-
-    fn lookup(&self, name: &str) -> Option<&Value> {
-        self.scopes.iter().rev().find_map(|scope| scope.get(name))
     }
 
     fn component_field(&self, id: ComponentHandle, name: &str) -> Option<Value> {
@@ -1953,9 +1947,6 @@ impl<'a, H: Host> Evaluator<'a, H> {
             .unwrap_or(&mut self.local_component_fields);
         fields.entry(id).or_default().insert(name, value);
         Ok(())
-    }
-    fn snapshot(&self) -> HashMap<String, Value> {
-        self.scopes.iter().flat_map(|scope| scope.clone()).collect()
     }
 }
 

@@ -25,7 +25,7 @@ pub enum BuiltinTableKind {
 #[derive(Debug, Clone, PartialEq)]
 pub struct RuntimeClosure {
     pub body: BlockStatement,
-    pub captured_env: Arc<HashMap<String, Value>>,
+    pub captured_env: CapturedEnv,
     pub heap: HeapHandle,
     pub analysis: Option<BlockEffectAnalysis>,
 }
@@ -158,13 +158,14 @@ pub enum Value {
     /// Produced whenever a `ComponentExpression` AST node is evaluated.
     ComponentExpr(Box<MaterializedCE>),
 
-    /// A closure: params + body AST + captured environment snapshot.
+    /// A closure: params, body AST, and the variables it captured by
+    /// reference (see [`Binding`]).
     Function {
         params: Vec<String>,
         // Code is immutable after materialization. Captured scopes and callback
         // lookups clone function values frequently; never deep-copy their ASTs.
         body: Arc<crate::ast::BlockStatement>,
-        captured_env: Arc<HashMap<String, Value>>,
+        captured_env: CapturedEnv,
         heap: HeapHandle,
     },
 
@@ -284,6 +285,66 @@ impl Heap {
         self.objects.is_empty()
     }
 }
+
+/// One variable's storage. Closures capture variables by reference: a
+/// closure holds the `Binding`s of the outer variables its body names, so it
+/// reads their current values and its writes persist. `None` is a declared
+/// (hoisted) variable whose `let` hasn't run yet.
+///
+/// A closure stored in a variable it captures (a recursive local `fn`) keeps
+/// that variable alive: a reference cycle until the VM heap's collector
+/// (meowbyte step 4).
+#[derive(Clone, Default)]
+pub struct Binding(Arc<Mutex<Option<Value>>>);
+
+impl Binding {
+    pub fn new(value: Value) -> Self {
+        Self(Arc::new(Mutex::new(Some(value))))
+    }
+
+    /// A hoisted variable, not yet initialized.
+    pub fn declared() -> Self {
+        Self::default()
+    }
+
+    /// The current value; `None` before the variable's `let` runs.
+    pub fn get(&self) -> Option<Value> {
+        self.0.lock().expect("binding lock poisoned").clone()
+    }
+
+    pub fn is_initialized(&self) -> bool {
+        self.0.lock().expect("binding lock poisoned").is_some()
+    }
+
+    pub fn set(&self, value: Value) {
+        *self.0.lock().expect("binding lock poisoned") = Some(value);
+    }
+
+    /// Mutate the value in place (e.g. `items.push(x)` without copying).
+    pub fn with_value_mut<R>(&self, f: impl FnOnce(&mut Value) -> R) -> Option<R> {
+        self.0.lock().expect("binding lock poisoned").as_mut().map(f)
+    }
+}
+
+/// Bindings are the same variable only if they share storage.
+impl PartialEq for Binding {
+    fn eq(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.0, &other.0)
+    }
+}
+
+/// Never prints the value: a closure's environment can contain the closure.
+impl std::fmt::Debug for Binding {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(if self.is_initialized() { "Binding(..)" } else { "Binding(declared)" })
+    }
+}
+
+/// One lexical scope: each name declared in it and its storage.
+pub type Scope = HashMap<String, Binding>;
+
+/// The outer variables a closure captured, by name.
+pub type CapturedEnv = Arc<Scope>;
 
 #[derive(Debug, Clone)]
 pub struct HeapHandle(Arc<Mutex<Heap>>);

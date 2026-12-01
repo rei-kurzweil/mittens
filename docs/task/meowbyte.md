@@ -151,7 +151,17 @@ to it. No other script performance work in the meantime.
 3. **Closures by reference + hoisting** in the tree walker (design focus 1).
    Tests: persistent captured writes, live reads, per-iteration loop
    bindings, forward `fn` references, no caller fallback. Then rerun
-   `closure_call_bench`.
+   `closure_call_bench`. Implemented 2026-12-01, unbuilt
+   (`evaluator_scopes.rs`, `tests/closure_semantics.rs`): every variable is
+   a shared `Binding`; a closure captures the bindings of the outer names
+   its body mentions; a call runs with only those and its parameters, so
+   the caller's scopes are gone; blocks hoist `let`/`fn`/import names and
+   create their functions at entry; a declared-but-unrun `let` is skipped by
+   reads and reassignments, so an outer variable of the same name stays
+   visible until it runs. A name nothing declares still evaluates to a
+   symbolic identifier (used for flag arguments), not an error; the
+   resolver can tell the two apart. Recursive local functions form a
+   reference cycle (the VM heap's collector, step 4).
 4. **Heap-only tables** (finish) and **heap arrays**, with their audit: the
    aliasing semantics both evaluators share. Also decide how the VM heap
    frees objects (design focus 3).
