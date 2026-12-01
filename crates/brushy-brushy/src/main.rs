@@ -4,8 +4,9 @@
 //!   brushy-brushy allowlist --write [--root DIR] [--allowlist FILE] [PATH...]
 //!
 //! `check` lints every `.mms` file under the paths (default: the root) and
-//! exits 1 on violations. It uses the built-in allowlist (the workspace's
-//! `brushy-untyped.txt`, compiled in) unless `--allowlist` names a file. `allowlist --write` writes an allowlist exempting
+//! exits 1 on violations. A file is exempt if the built-in allowlist (the
+//! workspace's `brushy-untyped.txt`, compiled in) or an `--allowlist` file
+//! names it. `allowlist --write` writes an allowlist exempting
 //! exactly the files that fail today (run once, when adopting the rule).
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -80,25 +81,31 @@ fn main() -> ExitCode {
     let files = files(&args.root, &args.paths);
     match args.command.as_str() {
         "check" => {
-            let (allowlist, built_in) = match &args.allowlist {
-                None => (parse_allowlist(BUILT_IN_ALLOWLIST), true),
-                Some(path) => match std::fs::read_to_string(path) {
-                    Ok(text) => (parse_allowlist(&text), false),
+            // A file is exempt if either list names it: the built-in list
+            // (the workspace's, compiled in) or the `--allowlist` file.
+            let built_in = parse_allowlist(BUILT_IN_ALLOWLIST);
+            let mut allowlist = built_in.clone();
+            if let Some(path) = &args.allowlist {
+                match std::fs::read_to_string(path) {
+                    Ok(text) => allowlist.extend(parse_allowlist(&text)),
                     Err(error) => {
                         eprintln!("cannot read allowlist {}: {error}", path.display());
                         return ExitCode::from(2);
                     }
-                },
-            };
+                }
+            }
             let report = check(&args.root, &files, &allowlist);
             // A path subset can't tell whether other listed files still
-            // exist, and neither can another project checked against the
-            // built-in (workspace) list.
-            let other_project = built_in && report.missing.len() == allowlist.len();
-            let report = brushy_brushy::Report {
-                missing: if args.paths.is_empty() && !other_project { report.missing } else { Vec::new() },
-                ..report
-            };
+            // exist. Checking another project, none of the built-in list's
+            // files exist there: those entries aren't stale.
+            let other_project = built_in.iter().all(|entry| report.missing.contains(entry));
+            let missing = report
+                .missing
+                .iter()
+                .filter(|entry| args.paths.is_empty() && !(other_project && built_in.contains(*entry)))
+                .cloned()
+                .collect();
+            let report = brushy_brushy::Report { missing, ..report };
             for (file, findings) in &report.violations {
                 for finding in findings {
                     println!("{file}:{}: {} ({})", finding.line, finding.message, finding.function);
