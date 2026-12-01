@@ -2331,6 +2331,22 @@ fn binary_values(op: &BinOpKind, lhs: Value, rhs: Value) -> Result<Value, EvalEr
         (BinOpKind::Mul, Value::Number(a), Value::Number(b)) => Ok(Value::Number(a * b)),
         (BinOpKind::Div, Value::Number(a), Value::Number(b)) => Ok(Value::Number(a / b)),
         (BinOpKind::Rem, Value::Number(a), Value::Number(b)) => Ok(Value::Number(a % b)),
+        // Unit values scale by plain numbers and add to the same unit.
+        (BinOpKind::Mul, Value::Dimension { value, unit }, Value::Number(n))
+        | (BinOpKind::Mul, Value::Number(n), Value::Dimension { value, unit }) => {
+            Ok(Value::Dimension { value: value * n, unit })
+        }
+        (BinOpKind::Div, Value::Dimension { value, unit }, Value::Number(n)) => {
+            Ok(Value::Dimension { value: value / n, unit })
+        }
+        (
+            op @ (BinOpKind::Add | BinOpKind::Sub),
+            Value::Dimension { value: a, unit },
+            Value::Dimension { value: b, unit: other },
+        ) if unit == other => Ok(Value::Dimension {
+            value: if matches!(op, BinOpKind::Add) { a + b } else { a - b },
+            unit,
+        }),
         // Query and event adapters can use different dispatch type names for
         // the same live component. Identity belongs to its opaque handle.
         (

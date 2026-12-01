@@ -135,7 +135,7 @@ parallel.
   rewritten as MMS `assert(...)` scripts; the evaluator-thread smoke test is
   gone. The guard now allows no references anywhere in `src`.
 - 2026-11-30: first test run after the deletion. The crate evaluator gained
-  `assert(cond, msg)`, unary minus on unit values (`-2wu`) and a Math.perlin
+  `assert(cond, msg)`, arithmetic on unit values (`-a`, `a / 2.0`, `a + b` in one unit) and a Math.perlin
   arity message. `materialize_module_export` drops `on(...)` registrations
   as spawning does (the world panel factory registers handlers, and the
   pure host refused them). `RendererSettings.msaa_samples` was never a
