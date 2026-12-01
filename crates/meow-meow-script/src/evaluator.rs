@@ -838,7 +838,7 @@ impl<'a, H: Host> Evaluator<'a, H> {
     }
 
     fn eval_call(&mut self, callee: &Expression, args: &[Expression]) -> Result<Value, EvalError> {
-        let args = args
+        let mut args = args
             .iter()
             .map(|arg| self.eval_expr(arg))
             .collect::<Result<Vec<_>, _>>()?;
@@ -999,7 +999,7 @@ impl<'a, H: Host> Evaluator<'a, H> {
                                 spec.methods.keys().map(String::as_str),
                             )
                         })?;
-                        validate_args(&format!("{component_type}.{method}"), signature, &args)?;
+                        validate_args(&format!("{component_type}.{method}"), signature, &mut args)?;
                         catalog
                             .component_operations
                             .get(&component_type.to_lowercase())
@@ -1263,10 +1263,10 @@ impl<'a, H: Host> Evaluator<'a, H> {
                 validate_args(
                     &format!("{}.{}", spec.name, name),
                     signature,
-                    &tree.constructor.arguments,
+                    &mut tree.constructor.arguments,
                 )?;
             }
-            for call in &tree.initializer_calls {
+            for call in &mut tree.initializer_calls {
                 let signature = spec.builder_calls.get(&call.name).ok_or_else(|| {
                     unknown(
                         "builder call",
@@ -1277,7 +1277,7 @@ impl<'a, H: Host> Evaluator<'a, H> {
                 validate_args(
                     &format!("{}.{}", spec.name, call.name),
                     signature,
-                    &call.arguments,
+                    &mut call.arguments,
                 )?;
             }
             for property in &tree.properties {
@@ -1578,7 +1578,7 @@ impl<'a, H: Host> Evaluator<'a, H> {
         &mut self,
         namespace: Option<&str>,
         name: &str,
-        args: Vec<Value>,
+        mut args: Vec<Value>,
     ) -> Result<Value, EvalError> {
         let key = api_key(namespace, name);
         let spec = self
@@ -1587,7 +1587,7 @@ impl<'a, H: Host> Evaluator<'a, H> {
             .and_then(|c| c.apis.get(&key))
             .cloned()
             .ok_or_else(|| EvalError::Runtime(format!("unknown host API '{key}'")))?;
-        validate_args(&spec.id, &spec.signature, &args)?;
+        validate_args(&spec.id, &spec.signature, &mut args)?;
         let transport = args
             .into_iter()
             .map(|value| self.to_transport(value))
@@ -2036,7 +2036,24 @@ pub(crate) fn transport_to_value(value: TransportValue) -> Result<Value, EvalErr
     })
 }
 
-fn validate_args(name: &str, signature: &ValueSignature, args: &[Value]) -> Result<(), EvalError> {
+/// Checks `args` against `signature`. A `wu` value passed where the host
+/// expects a float becomes a plain number: world units are the engine's float
+/// unit, as the legacy evaluator treated them.
+fn validate_args(
+    name: &str,
+    signature: &ValueSignature,
+    args: &mut [Value],
+) -> Result<(), EvalError> {
+    for (ty, arg) in signature.arguments.iter().zip(args.iter_mut()) {
+        if let Value::Dimension {
+            value,
+            unit: crate::token::Unit::WorldUnits,
+        } = *arg
+            && matches!(ty, crate::ValueType::F32 | crate::ValueType::F64 | crate::ValueType::Number)
+        {
+            *arg = Value::Number(value);
+        }
+    }
     let too_few = args.len() < signature.minimum_arguments;
     let too_many = !signature.variadic && args.len() > signature.arguments.len();
     if too_few || too_many {

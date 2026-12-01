@@ -2966,25 +2966,33 @@ fn runtime_spec_style_supports_individual_margin_sides() {
 
 #[test]
 fn live_eval_math_builtin_table_reports_invalid_usage() {
-    // Unknown identifiers fail before the Math call, so those cases only name
-    // the identifier.
+    // An unknown name (`nope`) reaches Math as a non-number.
     let cases = [
         (
             "Math.perlin(0.5)",
             "Math.perlin(): expected 2 or 3 numeric arguments",
         ),
-        ("Math.perlin(0.5, 1.0, nope)", "nope"),
+        (
+            "Math.perlin(0.5, 1.0, nope)",
+            "Math.perlin(): argument 2 must be a number",
+        ),
         ("Math.dot([1.0, 2.0, 3.0])", "Math.dot(): expected 2 arguments, got 1"),
         (
             "Math.dot([1.0, 2.0], [3.0, 4.0, 5.0])",
             "Math.dot(): arrays must have equal length",
         ),
-        ("Math.dot([1.0, test], [3.0, 4.0])", "test"),
+        (
+            "Math.dot([1.0, test], [3.0, 4.0])",
+            "Math.dot(): argument 0 contains a non-number",
+        ),
         (
             "Math.cross([1.0, 0.0], [0.0, 1.0])",
             "Math.cross(): both arguments must be three-element arrays",
         ),
-        ("Math.cross([1.0, 0.0, 0.0], [0.0, nope, 0.0])", "nope"),
+        (
+            "Math.cross([1.0, 0.0, 0.0], [0.0, nope, 0.0])",
+            "Math.cross(): argument 1 contains a non-number",
+        ),
         ("Math.clamp(0.5, 0.0)", "Math.clamp(): expected 3 arguments, got 2"),
         (
             "Math.smoothstep(0.5, 0.0)",
