@@ -26,6 +26,13 @@ impl LightSystem {
         Self::default()
     }
 
+    pub(crate) fn unregister(&mut self, visuals: &mut VisualWorld, component: ComponentId) {
+        if visuals.remove_light(component) {
+            self.lights.retain(|&id| id != component);
+            self.below.invalidate();
+        }
+    }
+
     fn spot_direction(world: &World, component: ComponentId) -> [f32; 3] {
         let Some(model) = TransformSystem::world_model(world, component) else {
             return [0.0, 0.0, 1.0];

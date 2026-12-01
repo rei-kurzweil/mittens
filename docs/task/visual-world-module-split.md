@@ -14,7 +14,8 @@ scheduled; implement it only when approved.
   650–1950 today, the biggest block).
 - `visual_world/cameras.rs`: `CameraData`, `VisualCamera`, the camera
   setters and getters, the viewport and the 2D camera.
-- `visual_world/lights.rs`: `VisualLight`, upsert and dirty tracking.
+- `visual_world/lights.rs`: `VisualLight`, upsert, unregistration and dirty
+  tracking. Preserve light order and keep removals out of frame updates.
 - `visual_world/mirrors.rs`: mirror registration, capture flags,
   quality override, texture keys and the planar-candidate query used by
   `MirrorSystem`.

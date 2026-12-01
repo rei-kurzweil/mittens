@@ -125,7 +125,7 @@ export fn sakura_pool_hall(label, origin, tiles, trim_color, player_probe) {
 
     fn load() {
         if state.hall { return }
-        let pool = indoor_pool([0.0, 0.0, 0.0], HALL.width, HALL.length, HALL.basin_width, HALL.basin_length, true)
+        let pool = indoor_pool([0.0, 0.0, 0.0], HALL.width, HALL.length, HALL.basin_width, HALL.basin_length, true, true)
         state.stop_water = pool.stop_water
         let hall = T {
             name = label + "_interior"

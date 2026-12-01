@@ -1390,6 +1390,7 @@ impl SystemWorld {
 
         for n in nodes.iter().copied().rev() {
             super::material_system::MaterialSystem::retire_source(visuals, n);
+            self.light.unregister(visuals, n);
             if world
                 .get_component_by_id_as::<SignalRouteUpwardComponent>(n)
                 .is_some()

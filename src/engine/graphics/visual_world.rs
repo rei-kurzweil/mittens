@@ -2158,6 +2158,20 @@ impl VisualWorld {
         self.dirty_lights = true;
     }
 
+    pub(crate) fn remove_light(&mut self, cid: ComponentId) -> bool {
+        let Some(index) = self.light_index_by_component.remove(&cid) else {
+            return false;
+        };
+        self.lights.remove(index);
+        for active_index in self.light_index_by_component.values_mut() {
+            if *active_index > index {
+                *active_index -= 1;
+            }
+        }
+        self.dirty_lights = true;
+        true
+    }
+
     pub fn camera_dirty(&self) -> bool {
         self.dirty_camera
     }

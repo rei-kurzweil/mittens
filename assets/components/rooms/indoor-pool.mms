@@ -4,9 +4,11 @@ import { f32 } from "types"
 import { pool_tile_material } from "../materials/pool_tiles.mms"
 import { matcap_metal } from "../materials/matcap_metal.mms"
 
-fn tile_box(position, size, material) {
+fn tile_box(position, size, material, destructible) {
     return T.position(position[0], position[1], position[2]).scale(size[0], size[1], size[2]) {
+        if destructible { Destroyable.threshold(3.0) }
         R.cube() {
+            if destructible { Raycastable.enabled() }
             C.rgba(1.0, 1.0, 1.0, 1.0)
             material
             Texture.with_uri("assets/textures/pool/white-tiles-surface.png")
@@ -31,7 +33,7 @@ fn metal_cylinder(position, radius, height, material) {
 
 // Left/right are viewed from the entrance looking down the pool toward local +Z.
 // These colors affect the spotlights only; the luminous window panels stay white.
-export fn indoor_pool_with_window_lights(origin, width, length, basin_width, basin_length, water_enabled, left_light_color, right_light_color) {
+export fn indoor_pool_with_window_lights(origin, width, length, basin_width, basin_length, water_enabled, left_light_color, right_light_color, destructible) {
     let tiles = pool_tile_material()
     let chrome = matcap_metal()
     let water_definition = MaterialDefinition(MaterialBase.planar_reflective()).fragment("assets/shaders/pool-water.frag").inputs({
@@ -89,69 +91,78 @@ export fn indoor_pool_with_window_lights(origin, width, length, basin_width, bas
         })
 
         // Four deck strips leave a real opening over the basin.
-        for side in [-1.0, 1.0] {
-            tile_box([center_x + side * (width + basin_width) / 4.0, -0.06, length / 2.0],
-                [(width - basin_width) / 2.0, 0.12, length], tiles)
+        T {
+            name = "pool_deck"
+            for side in [-1.0, 1.0] {
+                tile_box([center_x + side * (width + basin_width) / 4.0, -0.06, length / 2.0],
+                    [(width - basin_width) / 2.0, 0.12, length], tiles)
+            }
+            tile_box([center_x, -0.06, end_deck / 2.0], [basin_width, 0.12, end_deck], tiles)
+            tile_box([center_x, -0.06, length - back_deck / 2.0], [basin_width, 0.12, back_deck], tiles)
         }
-        tile_box([center_x, -0.06, end_deck / 2.0], [basin_width, 0.12, end_deck], tiles)
-        tile_box([center_x, -0.06, length - back_deck / 2.0], [basin_width, 0.12, back_deck], tiles)
 
         // Tiled basin: 1.4 m deep, with independent, correctly lit vertical sides.
-        tile_box([center_x, -1.46, basin_center_z], [basin_width, 0.12, basin_length], tiles)
+        T {
+            name = "pool_basin_floor"
+            tile_box([center_x, -1.46, basin_center_z], [basin_width, 0.12, basin_length], tiles)
+        }
         for side in [-1.0, 1.0] {
             tile_box([center_x + side * (basin_width / 2.0 + 0.06), -0.70, basin_center_z],
-                [0.12, 1.4, basin_length + 0.24], tiles)
+                [0.12, 1.4, basin_length + 0.24], tiles, destructible)
         }
-        tile_box([center_x, -0.70, end_deck - 0.06], [basin_width, 1.4, 0.12], tiles)
-        tile_box([center_x, -0.70, basin_end_z + 0.06], [basin_width, 1.4, 0.12], tiles)
+        tile_box([center_x, -0.70, end_deck - 0.06], [basin_width, 1.4, 0.12], tiles, destructible)
+        tile_box([center_x, -0.70, basin_end_z + 0.06], [basin_width, 1.4, 0.12], tiles, destructible)
 
         // White ceiling and end walls; the near wall has the same 2.5 m doorway.
-        tile_box([center_x, hall_height + 0.08, length / 2.0], [width + 0.32, 0.16, length + 0.32], tiles)
-        tile_box([center_x, hall_height / 2.0, length + 0.08], [width + 0.32, hall_height, 0.16], tiles)
+        tile_box([center_x, hall_height + 0.08, length / 2.0], [width + 0.32, 0.16, length + 0.32], tiles, destructible)
+        tile_box([center_x, hall_height / 2.0, length + 0.08], [width + 0.32, hall_height, 0.16], tiles, destructible)
         for side in [-1.0, 1.0] {
             let room_edge = center_x + side * half_width
             let doorway_edge = side * 1.25
             tile_box([(room_edge + doorway_edge) / 2.0, hall_height / 2.0, -0.08],
-                [side * (room_edge - doorway_edge), hall_height, 0.16], tiles)
+                [side * (room_edge - doorway_edge), hall_height, 0.16], tiles, destructible)
         }
-        tile_box([0.0, (hall_height + 2.4) / 2.0, -0.08], [2.5, hall_height - 2.4, 0.16], tiles)
+        tile_box([0.0, (hall_height + 2.4) / 2.0, -0.08], [2.5, hall_height - 2.4, 0.16], tiles, destructible)
 
         // Each side wall is built around three actual rectangular holes.
         for side in [-1.0, 1.0] {
             let window_light_color = right_light_color
             if side > 0.0 { window_light_color = left_light_color }
             tile_box([center_x + side * (half_width + 0.08), cut_bottom / 2.0, length / 2.0],
-                [0.16, cut_bottom, length], tiles)
+                [0.16, cut_bottom, length], tiles, destructible)
             tile_box([center_x + side * (half_width + 0.08), (hall_height + cut_top) / 2.0, length / 2.0],
-                [0.16, hall_height - cut_top, length], tiles)
+                [0.16, hall_height - cut_top, length], tiles, destructible)
             for segment in range(4) {
                 let a = 0.0
                 let b = length
                 if segment > 0 { a = length * segment / 4.0 + cut_width / 2.0 }
                 if segment < 3 { b = length * (segment + 1) / 4.0 - cut_width / 2.0 }
                 tile_box([center_x + side * (half_width + 0.08), (cut_bottom + cut_top) / 2.0, (a + b) / 2.0],
-                    [0.16, cut_height, b - a], tiles)
+                    [0.16, cut_height, b - a], tiles, destructible)
             }
             for slot in range(3) {
                 let z = length * (slot + 1) / 4.0
                 // Recess the luminous panel beyond the wall thickness; the
                 // aperture's jambs remain physical tile surfaces around it.
-                T.position(center_x + side * (half_width + 0.22), (cut_bottom + cut_top) / 2.0, z)
-                    .scale(0.025, cut_height - 0.10, cut_width - 0.10) {
-                    R.cube() {
-                        C.rgba(1.0, 1.0, 1.0, 1.0)
-                        Material(MaterialDefinition.toon())
-                        EM.on().intensity(1.8)
+                T.position(center_x + side * (half_width + 0.22), (cut_bottom + cut_top) / 2.0, z) {
+                    name = "pool_window_fixture"
+                    if destructible {
+                        Destroyable.breakaway().threshold(3.0)
+                        Zone.cube([0.0125, (cut_height - 0.10) / 2.0, (cut_width - 0.10) / 2.0]) {}
                     }
-                }
-                // Throw across the width toward the opposite wall, with only
-                // a shallow downward pitch instead of aiming below the basin.
-                // Local rotations, so the hall can sit under a turned parent.
-                T.position(center_x + side * (half_width - 0.03), (cut_bottom + cut_top) / 2.0, z)
-                    .rotation_euler(0.0, -side * Math.pi / 2.0, 0.0) {
-                    T.rotation_euler(Math.atan2(width * 0.25, width - 0.03), 0.0, 0.0) {
-                        SL.color(window_light_color[0], window_light_color[1], window_light_color[2])
-                            .intensity(1.8).distance(light_range).angle(0.85).penumbra(0.35)
+                    T.scale(0.025, cut_height - 0.10, cut_width - 0.10) {
+                        R.cube() {
+                            C.rgba(1.0, 1.0, 1.0, 1.0)
+                            Material(MaterialDefinition.toon())
+                            EM.on().intensity(1.8)
+                        }
+                    }
+                    // The light shares the panel's lifetime and points across the room.
+                    T.position(-side * 0.25, 0.0, 0.0).rotation_euler(0.0, -side * Math.pi / 2.0, 0.0) {
+                        T.rotation_euler(Math.atan2(width * 0.25, width - 0.03), 0.0, 0.0) {
+                            SL.color(window_light_color[0], window_light_color[1], window_light_color[2])
+                                .intensity(1.8).distance(light_range).angle(0.85).penumbra(0.35)
+                        }
                     }
                 }
             }
@@ -172,23 +183,27 @@ export fn indoor_pool_with_window_lights(origin, width, length, basin_width, bas
         }
 
         // Chrome ladder: ordinary cylinders with semicircular handle tops.
-        for side in [-1.0, 1.0] {
-            T { Climbable {} metal_cylinder([side * 0.28, 0.0, end_deck - 0.24], 0.025, 0.55, chrome) }
-            T { Climbable {} metal_cylinder([side * 0.28, -1.20, end_deck + 0.20], 0.025, 1.75, chrome) }
-            T.position(side * 0.28, 0.55, end_deck - 0.02).rotation_euler(0.0, 0.0, Math.pi / 2.0) {
-                Climbable {}
-                R.helix_tube(0.22, 0.025, 0.0, -Math.pi / 2.0, Math.pi, 24, 16) {
-                    chrome
-                    Texture.with_uri("assets/textures/pool/chrome-matcap.png")
+        T {
+            name = "pool_access_ladder"
+            if destructible { Destroyable.breakaway().threshold(3.0) }
+            for side in [-1.0, 1.0] {
+                T { Climbable {} metal_cylinder([side * 0.28, 0.0, end_deck - 0.24], 0.025, 0.55, chrome) }
+                T { Climbable {} metal_cylinder([side * 0.28, -1.20, end_deck + 0.20], 0.025, 1.75, chrome) }
+                T.position(side * 0.28, 0.55, end_deck - 0.02).rotation_euler(0.0, 0.0, Math.pi / 2.0) {
+                    Climbable {}
+                    R.helix_tube(0.22, 0.025, 0.0, -Math.pi / 2.0, Math.pi, 24, 16) {
+                        chrome
+                        Texture.with_uri("assets/textures/pool/chrome-matcap.png")
+                    }
                 }
             }
-        }
-        for step in range(4) {
-            T.position(0.28, 0.18 - step * 0.34, end_deck + 0.20).rotation_euler(0.0, 0.0, Math.pi / 2.0) {
-                Climbable {}
-                R.cylinder(0.022, 0.56, 16) {
-                    chrome
-                    Texture.with_uri("assets/textures/pool/chrome-matcap.png")
+            for step in range(4) {
+                T.position(0.28, 0.18 - step * 0.34, end_deck + 0.20).rotation_euler(0.0, 0.0, Math.pi / 2.0) {
+                    Climbable {}
+                    R.cylinder(0.022, 0.56, 16) {
+                        chrome
+                        Texture.with_uri("assets/textures/pool/chrome-matcap.png")
+                    }
                 }
             }
         }
@@ -230,6 +245,11 @@ export fn indoor_pool_with_window_lights(origin, width, length, basin_width, bas
         // This lateral offset keeps the exit capsule inside the basin while
         // the tube and collars remain clear of the left wall.
         T.position(-0.70, 0.0, slide_z) {
+            name = "pool_slide_assembly"
+            if destructible {
+                Destroyable.breakaway().threshold(6.0)
+                Zone.cube([2.9, 6.0, 3.5]).role("breakaway_bounds") {}
+            }
             T.position(0.0, slide_bottom, 0.0) {
                 R.helix_tube(slide_radius, 0.60, slide_height, 0.0, slide_sweep, 320, 32) {
                     name = "pool_helix_slide"
@@ -368,7 +388,7 @@ export fn indoor_pool_with_window_lights(origin, width, length, basin_width, bas
     return root
 }
 
-export fn indoor_pool(origin, width, length, basin_width, basin_length, water_enabled) {
+export fn indoor_pool(origin, width, length, basin_width, basin_length, water_enabled, destructible) {
     return indoor_pool_with_window_lights(origin, width, length, basin_width, basin_length,
-        water_enabled, [1.0, 1.0, 1.0], [1.0, 1.0, 1.0])
+        water_enabled, [1.0, 1.0, 1.0], [1.0, 1.0, 1.0], destructible)
 }

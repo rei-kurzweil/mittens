@@ -8,6 +8,10 @@ slide collision proxy from `indoor-pool.mms` into a slide component. Keep its
 placement and the room's water and deck in the pool component. Preserve mesh
 tessellation, batching, one-time construction and collision panel counts.
 Validate hall streaming, ladder grips and slide traversal after extraction.
+Keep the Sakura-only damage policy with the static tile shell and the slide
+assembly. A slide hit must release the visual shell and all its collision
+panels together. Verify that deck and water stay usable after damage and
+compare an undamaged room's draw and collision counts.
 
 The same youtuber-room.mms now opens through its existing front doorway into a
 2 m hallway and a parameterized pool hall. The resized hall is 8.2 x 14 x 8.91 m

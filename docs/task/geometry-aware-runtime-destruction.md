@@ -216,6 +216,10 @@ for committed cut meshes and debris. A piece can inherit the policy from an
 ancestor marker. The pickup uses the static `MaterialBase.vertex_lambert()`
 stage with the normals from the CSG exporter. Its intact batch keeps baked AO.
 
+Keep breakaway fixture hit collection beside the destruction pipeline when
+splitting it further. Use existing collision shapes, run only on damage, and
+validate that large prop hierarchies release all visuals and collision once.
+
 Depends on slice 4; required before shipping textured GLB destruction.
 
 - [ ] Preserve source material/primitive identity, UV seams and appropriate normals

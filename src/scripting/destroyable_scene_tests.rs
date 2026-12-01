@@ -3,6 +3,103 @@ use crate::engine::ecs::component::{
 };
 use crate::engine::ecs::{CommandQueue, RxWorld, World};
 use crate::engine::graphics::RenderAssets;
+
+#[test]
+fn pool_interior_cuts_walls_and_breaks_fixtures_but_keeps_deck_and_water() {
+    use super::rocket_motion_tests::Uploader;
+    use crate::engine::Universe;
+    use crate::engine::ecs::system::TransformSystem;
+
+    let mut scene = Universe::new(World::default());
+    scene
+        .load_mms_source_at_path(
+            r#"
+        import { indoor_pool } from "../assets/components/rooms/indoor-pool.mms"
+        indoor_pool([0.0, 0.0, 0.0], 8.2, 10.6, 3.5, 8.0, true, true)
+        "#,
+            "examples/_pool_destruction_test.mms",
+        )
+        .unwrap();
+    let mut uploader = Uploader::default();
+    let mut tick = |scene: &mut Universe| {
+        scene.update(1.0 / 60.0, &Default::default());
+        scene.systems.prepare_render(
+            &mut scene.world,
+            &mut scene.visuals,
+            &mut scene.render_assets,
+            &mut uploader,
+            &mut scene.command_queue,
+        );
+    };
+    let named = |scene: &Universe, label| {
+        scene
+            .world
+            .all_components()
+            .find(|&id| scene.world.component_label(id) == Some(label))
+            .unwrap()
+    };
+    let damage = |scene: &mut Universe, position, radius, amount| {
+        scene.world.add_component(DamageComponent {
+            position,
+            radius,
+            amount,
+            blast: None,
+        });
+    };
+    tick(&mut scene);
+    let water = named(&scene, "pool_water_surface");
+    let mut floor_zones = Vec::new();
+    for label in ["pool_deck", "pool_basin_floor"] {
+        let floor = named(&scene, label);
+        assert!(scene.world.find_component(floor, "destroyable").is_none());
+        floor_zones.extend(scene.world.find_all_components(floor, "zone"));
+    }
+    assert_eq!(floor_zones.len(), 5);
+    let slide = named(&scene, "pool_slide_assembly");
+    let ladder = named(&scene, "pool_access_ladder");
+    let fixture = named(&scene, "pool_window_fixture");
+    let panel = named(&scene, "slide_wall_collision");
+    let panel_position = TransformSystem::world_position(&scene.world, panel).unwrap();
+    let fixture_position = TransformSystem::world_position(&scene.world, fixture).unwrap();
+    let lamp_count = scene.visuals.lights().len();
+
+    damage(&mut scene, [-2.5, 0.0, 2.0], 0.22, 9.0);
+    damage(&mut scene, [0.5, -1.4, 5.0], 0.22, 9.0);
+    damage(&mut scene, [0.5, -0.12, 5.0], 0.22, 9.0);
+    tick(&mut scene);
+    assert_eq!(scene.systems.destroyable.cuts, 0);
+    assert!(scene.world.get_component_record(water).is_some());
+
+    damage(&mut scene, fixture_position, 0.15, 3.0);
+    damage(&mut scene, panel_position, 0.15, 3.0);
+    tick(&mut scene);
+    assert!(scene.world.get_component_record(fixture).is_none());
+    assert_eq!(scene.visuals.lights().len(), lamp_count - 1);
+    assert!(scene.world.get_component_record(slide).is_some());
+    damage(&mut scene, panel_position, 0.15, 3.0);
+    tick(&mut scene);
+    assert!(scene.world.get_component_record(slide).is_none());
+    assert!(scene.world.get_component_record(panel).is_none());
+    assert!(scene.world.get_component_record(ladder).is_some());
+
+    damage(&mut scene, [0.5, 1.2, 10.68], 0.28, 9.0);
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    while scene.systems.destroyable.cuts == 0 {
+        tick(&mut scene);
+        assert!(
+            std::time::Instant::now() < deadline,
+            "pool wall cut did not finish"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(2));
+    }
+    assert!(scene.world.get_component_record(water).is_some());
+    assert!(
+        floor_zones
+            .iter()
+            .all(|&zone| scene.world.get_component_record(zone).is_some())
+    );
+}
+
 #[test]
 fn destruction_bindings_validate_and_sakura_cans_remain_indestructible() {
     let (mut world, mut rx, mut queue, mut assets) = (
@@ -174,9 +271,16 @@ fn a_blast_rides_the_queued_impact_and_bad_blasts_are_rejected() {
     assert_eq!(queued[0].blast, Some(Blast::new(6., 9., 8.).unwrap()));
     let blastable = world
         .all_components()
-        .find_map(|id| world.get_component_by_id_as::<BlastableComponent>(id).copied())
+        .find_map(|id| {
+            world
+                .get_component_by_id_as::<BlastableComponent>(id)
+                .copied()
+        })
         .unwrap();
-    assert_eq!((blastable.mass, blastable.spin, blastable.tumble), (2.0, 0.5, true));
+    assert_eq!(
+        (blastable.mass, blastable.spin, blastable.tumble),
+        (2.0, 0.5, true)
+    );
     for source in [
         "Damage.at(1,2,3,1.5,1).blast(0,9,8)",
         "Damage.at(1,2,3,1.5,1).blast(6,-1,8)",

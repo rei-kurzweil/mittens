@@ -57,6 +57,10 @@ pub(super) fn apply(
         return Ok(());
     }
     if let Some(s) = world.get_component_by_id_as_mut::<DestroyableComponent>(id) {
+        if method == "breakaway" {
+            s.breakaway = true;
+            return Ok(());
+        }
         let value = arg_f32(args, 0)?;
         if !value.is_finite() || value <= 0. {
             return Err("Destroyable values must be finite and positive".into());

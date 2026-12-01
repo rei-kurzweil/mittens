@@ -53,6 +53,9 @@ impl DestroyableGroups {
             let config = *world
                 .get_component_by_id_as::<DestroyableComponent>(id)
                 .unwrap();
+            if config.breakaway {
+                continue;
+            }
             if let Some(group) = self.groups.get(&id) {
                 for &piece in &group.pieces {
                     if let Some(value) =
@@ -83,6 +86,13 @@ impl DestroyableGroups {
                         .get_component_by_id_as::<DestroyableComponent>(child)
                         .is_some()
                 });
+                if explicit.is_some_and(|marker| {
+                    world
+                        .get_component_by_id_as::<DestroyableComponent>(marker)
+                        .is_some_and(|c| c.breakaway)
+                }) {
+                    continue;
+                }
                 if piece_source(world, node).is_some() {
                     let piece = explicit.unwrap_or_else(|| {
                         let piece = attach(world, node, config);

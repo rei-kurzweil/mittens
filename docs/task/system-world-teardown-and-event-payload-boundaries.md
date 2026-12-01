@@ -29,6 +29,9 @@ Every new I/O or interaction family adds another arm to both.
 No dynamic dispatch or per-node allocation in teardown; keep one subtree walk.
 Validate with `cargo test --lib` (documentation catalog tests included) and a
 subtree-removal-heavy scene such as `examples/sweeping-zone-query-events.mms`.
+Keep light unregistration on that same pass. Verify that breaking a fixture
+and unloading a streamed pool free their light slots without reordering the
+surviving lights.
 
 ## Naming review (2026-11-13)
 

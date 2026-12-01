@@ -562,6 +562,13 @@ impl DestroyableSystem {
                 })
                 .collect();
             for owner in owners {
+                let Some(marker) = world.get_component_by_id_as::<DestroyableComponent>(owner) else {
+                    continue;
+                };
+                if marker.breakaway {
+                    super::destroyable_breakaway::apply(systems, world, visuals, owner, event);
+                    continue;
+                }
                 if !self.surfaces.contains_key(&owner) {
                     if self.surfaces.len() >= MAX_SURFACES {
                         continue;

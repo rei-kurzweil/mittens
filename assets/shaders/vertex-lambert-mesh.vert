@@ -19,6 +19,8 @@ layout(set = 0, binding = 1, std430) readonly buffer LightsSSBO {
     uint count; uint _pad0; uint _pad1; uint _pad2; Light lights[64];
 } scene;
 
+layout(location = 0) out vec3 v_world_pos;
+layout(location = 1) flat out vec3 v_normal;
 layout(location = 3) flat out vec4 v_color;
 layout(location = 7) flat out vec3 v_diffuse;
 
@@ -50,6 +52,8 @@ void main() {
         diffuse += max(light.color_distance.rgb, vec3(0.0)) *
             (lambert * attenuation * max(light.pos_intensity.w, 0.0));
     }
+    v_world_pos = world.xyz;
+    v_normal = normal;
     v_diffuse = diffuse;
     v_color = vec4(i_color.rgb, i_color.a * i_opacity);
     gl_Position = camera.proj * camera.view * world;
