@@ -232,7 +232,7 @@ unresolved names across every script in `target/vm-resolver-audit.md`.
 Audit (2026-12-01): 418 scripts, 0 unresolved names, so no standard flag
 list is needed yet; the 2 unparsed files are the known broken examples.
 
-D and E implemented 2026-12-01, unbuilt: `vm/compile.rs` (resolves while
+D and E done 2026-12-01 (all crate tests pass on both evaluators): `vm/compile.rs` (resolves while
 emitting, through the resolver's scope primitives) and `vm/machine.rs`
 (`Vm`: frames over one register file, Lua-style open/closed upvalues,
 native number arithmetic with the tree walker's `binary_values` for other
@@ -241,7 +241,7 @@ after each evaluation). Host features compile to code that fails when
 reached. `tests/closure_semantics.rs` and `tests/heap_arrays.rs` run every
 script on both evaluators.
 
-F1 implemented 2026-12-01, unbuilt: `Session::use_vm()` routes evaluation,
+F1 done 2026-12-01 (`tests/vm_host.rs` passes on both evaluators): `Session::use_vm()` routes evaluation,
 callback invocation, callback release and component-field pruning to the
 VM, which parses with the session's runtime. `vm/host_calls.rs` follows the
 tree walker's paths for component methods and script fields, `query`,
