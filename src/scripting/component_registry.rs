@@ -72,7 +72,6 @@ use crate::scripting::ast::{
 };
 use crate::scripting::host::MittensHost;
 use crate::scripting::object::Value;
-use meow_meow_script as mms;
 use crate::scripting::token::expand_component_shortform;
 use std::cell::RefCell;
 #[path = "registries/editor_ui_registry.rs"]
