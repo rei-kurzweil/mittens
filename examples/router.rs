@@ -1,4 +1,4 @@
-use mittens_engine::{engine, engine::ecs::SignalEmitter, scripting, utils};
+use mittens_engine::{engine, utils};
 
 fn spawn_runtime_text(
     universe: &mut engine::Universe,
@@ -45,27 +45,16 @@ fn main() {
     let world = engine::ecs::World::default();
     let mut universe = engine::Universe::new(world);
 
-    let output = scripting::MeowMeowRunner::eval_with_world_at_path(
-        include_str!("router.mms"),
-        Some("examples/router.mms"),
-        &mut universe.world,
-        &mut universe.systems.rx,
-        &mut universe.command_queue,
-    );
+    let output =
+        match universe.load_mms_source_at_path(include_str!("router.mms"), "examples/router.mms") {
+            Ok(output) => output,
+            Err(error) => {
+                eprintln!("[mms] {error}");
+                std::process::exit(1);
+            }
+        };
 
-    for error in &output.errors {
-        eprintln!("[mms] {error}");
-    }
     println!("[mms] {} intent(s) from router.mms", output.intents.len());
-
-    if !output.errors.is_empty() {
-        std::process::exit(1);
-    }
-
-    let scope = engine::ecs::ComponentId::default();
-    for intent in output.intents {
-        universe.command_queue.push_intent_now(scope, intent);
-    }
 
     universe.systems.process_commands(
         &mut universe.world,

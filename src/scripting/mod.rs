@@ -22,7 +22,6 @@ mod controller_pose_api;
 pub use file_browser::interaction::scroll as scroll_file_browser;
 pub mod host;
 mod json_api;
-pub mod world_evaluator;
 pub mod lowering {
     pub use meow_meow_script::lowering::*;
 }
@@ -58,10 +57,11 @@ pub use runner::*;
 pub use runtime_config::*;
 pub use token::*;
 pub use tokenizer::*;
-pub use world_evaluator::*;
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+pub(crate) mod live_eval;
 
 #[cfg(test)]
 mod sakura_scene_tests;

@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use mittens_engine::engine::ecs::component::{MirrorComponent, SecondaryMotionComponent};
 use mittens_engine::engine::vr_perf::{VrPerfCase, VrPerfConfig};
-use mittens_engine::{engine, engine::ecs::SignalEmitter, scripting, utils};
+use mittens_engine::{engine, engine::ecs::SignalEmitter, utils};
 
 fn main() -> ExitCode {
     let perf = match parse_args() {
@@ -17,21 +17,15 @@ fn main() -> ExitCode {
 
     mittens_engine::example_support::ensure_model_assets();
     utils::logger::init();
-    // A path-aware evaluation is required so the scene can import its MMS preset module.
-    let output = scripting::MeowMeowRunner::eval_file("examples/vtuber-secondary-motion.mms");
-    for error in &output.errors {
-        eprintln!("[mms] {error}");
-    }
-    assert!(
-        output.errors.is_empty(),
-        "MMS evaluation produced errors: {:?}",
-        output.errors
-    );
-
     let mut universe = engine::Universe::new(engine::ecs::World::default());
-    let scope = engine::ecs::ComponentId::default();
-    for intent in output.intents {
-        universe.command_queue.push_intent_now(scope, intent);
+    // A path-aware evaluation is required so the scene can import its MMS preset module.
+    let mms_path = "examples/vtuber-secondary-motion.mms";
+    let output = std::fs::read_to_string(mms_path)
+        .map_err(|error| format!("cannot read file '{mms_path}': {error}"))
+        .and_then(|source| universe.load_mms_source_at_path(&source, mms_path));
+    if let Err(error) = output {
+        eprintln!("[mms] {error}");
+        panic!("MMS evaluation produced errors: {error}");
     }
     universe.systems.process_commands(
         &mut universe.world,

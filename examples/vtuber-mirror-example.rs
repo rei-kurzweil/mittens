@@ -2,7 +2,7 @@ use mittens_engine::engine::ecs::component::{ControllerHand, ControllerXRCompone
 use mittens_engine::engine::ecs::{
     ComponentId, EventSignal, Signal, SignalEmitter, SignalKind, World,
 };
-use mittens_engine::{engine, scripting, utils};
+use mittens_engine::{engine, utils};
 
 #[path = "example_util/mod.rs"]
 mod example_util;
@@ -79,19 +79,19 @@ fn main() {
     mittens_engine::example_support::ensure_model_assets();
     utils::logger::init();
 
-    let output = scripting::MeowMeowRunner::eval_with_path(
+    let world = engine::ecs::World::default();
+    let mut universe = engine::Universe::new(world);
+
+    let output = match universe.load_mms_source_at_path(
         include_str!("vtuber-mirror-example.mms"),
         "examples/vtuber-mirror-example.mms",
-    );
-
-    for error in &output.errors {
-        eprintln!("[mms] {error}");
-    }
-    assert!(
-        output.errors.is_empty(),
-        "MMS evaluation produced errors: {:?}",
-        output.errors,
-    );
+    ) {
+        Ok(output) => output,
+        Err(error) => {
+            eprintln!("[mms] {error}");
+            panic!("MMS evaluation produced errors: {error}");
+        }
+    };
     println!(
         "[mms] {} intent(s) from vtuber-mirror-example.mms",
         output.intents.len()
@@ -99,14 +99,6 @@ fn main() {
     println!(
         "[vtuber-mirror-example] expected XR-only views: 2 XR eye views plus mirror-derived views; no desktop scene view unless a Camera3D/Camera2D is added"
     );
-
-    let world = engine::ecs::World::default();
-    let mut universe = engine::Universe::new(world);
-
-    let scope = engine::ecs::ComponentId::default();
-    for intent in output.intents {
-        universe.command_queue.push_intent_now(scope, intent);
-    }
 
     universe.systems.process_commands(
         &mut universe.world,

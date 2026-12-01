@@ -4,7 +4,7 @@
 /// handlers via `on()`. Clicking a cube prints its name to stdout.
 ///
 /// Run: cargo run --release --example signal-handler
-use mittens_engine::{engine, engine::ecs::SignalEmitter, scripting, utils};
+use mittens_engine::{engine, utils};
 
 fn main() {
     mittens_engine::example_support::ensure_model_assets();
@@ -16,26 +16,9 @@ fn main() {
     // Evaluate the MMS script with live world access.
     // on() calls inside the script register Click handlers into universe.systems.rx.
     let source = include_str!("signal-handler.mms");
-    let output = scripting::MeowMeowRunner::eval_with_world(
-        source,
-        &mut universe.world,
-        &mut universe.systems.rx,
-        &mut universe.command_queue,
-    );
-
-    for err in &output.errors {
-        eprintln!("[mms] {err}");
-    }
-    if !output.errors.is_empty() {
+    if let Err(error) = universe.load_mms_source_at_path(source, "examples/signal-handler.mms") {
+        eprintln!("[mms] {error}");
         std::process::exit(1);
-    }
-
-    // Any bare CE emissions from the script (not let-bound) are in output.intents.
-    // Our script only uses let-bindings so this is empty, but handle it anyway.
-    for intent in output.intents {
-        universe
-            .command_queue
-            .push_intent_now(engine::ecs::ComponentId::default(), intent);
     }
 
     universe.systems.process_commands(

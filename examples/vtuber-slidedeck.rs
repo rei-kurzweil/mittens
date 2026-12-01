@@ -2,7 +2,7 @@ use mittens_engine::engine::ecs::component::{ControllerHand, ControllerXRCompone
 use mittens_engine::engine::ecs::{
     ComponentId, EventSignal, Signal, SignalEmitter, SignalKind, World,
 };
-use mittens_engine::{engine, scripting, utils};
+use mittens_engine::{engine, utils};
 
 #[path = "example_util/mod.rs"]
 mod example_util;
@@ -96,26 +96,18 @@ mod tests {
     };
     use mittens_engine::engine::ecs::system::TransformSystem;
     use mittens_engine::engine::ecs::{EventSignal, IntentValue, Signal, SignalEmitter};
-    use mittens_engine::scripting;
 
     #[test]
     fn button_b_places_a_detached_slide_and_advances_its_content() {
         let world = engine::ecs::World::default();
         let mut universe = engine::Universe::new(world);
-        let output = scripting::MeowMeowRunner::eval_with_world_and_assets_at_path(
+        if let Err(error) = universe.load_mms_source_at_path(
             include_str!("vtuber-slidedeck.mms"),
-            Some("examples/vtuber-slidedeck.mms"),
-            &mut universe.world,
-            &mut universe.systems.rx,
-            Some(&mut universe.render_assets),
-            &mut universe.command_queue,
-        );
-        assert!(output.errors.is_empty(), "{:?}", output.errors);
-
-        let scope = engine::ecs::ComponentId::default();
-        for intent in output.intents {
-            universe.command_queue.push_intent_now(scope, intent);
+            "examples/vtuber-slidedeck.mms",
+        ) {
+            panic!("{error}");
         }
+
         universe.systems.process_commands(
             &mut universe.world,
             &mut universe.visuals,
@@ -378,33 +370,21 @@ fn main() {
 
     let world = engine::ecs::World::default();
     let mut universe = engine::Universe::new(world);
-    let output = scripting::MeowMeowRunner::eval_with_world_and_assets_at_path(
+    let output = match universe.load_mms_source_at_path(
         include_str!("vtuber-slidedeck.mms"),
-        Some("examples/vtuber-slidedeck.mms"),
-        &mut universe.world,
-        &mut universe.systems.rx,
-        Some(&mut universe.render_assets),
-        &mut universe.command_queue,
-    );
-
-    for error in &output.errors {
-        eprintln!("[mms] {error}");
-    }
-    assert!(
-        output.errors.is_empty(),
-        "MMS evaluation produced errors: {:?}",
-        output.errors,
-    );
+        "examples/vtuber-slidedeck.mms",
+    ) {
+        Ok(output) => output,
+        Err(error) => {
+            eprintln!("[mms] {error}");
+            panic!("MMS evaluation produced errors: {error}");
+        }
+    };
     println!(
         "[mms] {} intent(s) from vtuber-slidedeck.mms",
         output.intents.len()
     );
     println!("[vtuber-slidedeck] controls: B = next slide, A = previous slide");
-
-    let scope = engine::ecs::ComponentId::default();
-    for intent in output.intents {
-        universe.command_queue.push_intent_now(scope, intent);
-    }
 
     universe.systems.process_commands(
         &mut universe.world,

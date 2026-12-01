@@ -32,7 +32,7 @@ use mittens_engine::utils::math::{
     quat_mul, quat_rotate_vec3, quat_rotation_y, quat_to_axis_angle, vec3_len, vec3_normalize,
     vec3_sub,
 };
-use mittens_engine::{engine, scripting, utils};
+use mittens_engine::{engine, utils};
 
 const SPINE_BONES: &[&str] = &[
     "J_Bip_C_Hips",
@@ -170,22 +170,15 @@ fn main() {
     let mut universe = engine::Universe::new(world);
 
     let source = include_str!("bisket-vr-debug.mms");
-    let output = scripting::MeowMeowRunner::eval_with_world_at_path(
-        source,
-        Some("examples/bisket-vr-debug.mms"),
-        &mut universe.world,
-        &mut universe.systems.rx,
-        &mut universe.command_queue,
-    );
-    for e in &output.errors {
-        eprintln!("[mms] {e}");
-    }
+    let output = match universe.load_mms_source_at_path(source, "examples/bisket-vr-debug.mms") {
+        Ok(output) => output,
+        Err(error) => {
+            eprintln!("[mms] {error}");
+            Default::default()
+        }
+    };
+
     println!("[mms] {} intent(s)", output.intents.len());
-    for intent in output.intents {
-        universe
-            .command_queue
-            .push_intent_now(ComponentId::default(), intent);
-    }
     drain(&mut universe);
     tick_gltf(&mut universe);
     drain(&mut universe);

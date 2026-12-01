@@ -1,4 +1,4 @@
-use super::runner::MeowMeowRunner;
+use super::live_eval::live_eval;
 use crate::engine::ecs::component::{EditorPanel, EditorUIComponent};
 use crate::engine::ecs::system::SystemWorld;
 use crate::engine::ecs::{CommandQueue, ComponentId, SignalEmitter, World};
@@ -22,13 +22,7 @@ fn bvh_snapshot_controls_can_be_authored_independently_and_start_off() {
             RenderAssets::new(),
             CommandQueue::new(),
         );
-        let output = MeowMeowRunner::eval_with_world_and_assets(
-            &source,
-            &mut world,
-            &mut systems.rx,
-            &mut assets,
-            &mut queue,
-        );
+        let output = live_eval(&source, None, &mut world, &mut systems.rx, Some(&mut assets), &mut queue);
         assert!(output.errors.is_empty(), "{:?}", output.errors);
         for intent in output.intents {
             queue.push_intent_now(ComponentId::default(), intent);

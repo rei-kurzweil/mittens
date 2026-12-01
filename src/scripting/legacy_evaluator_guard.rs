@@ -1,7 +1,6 @@
-//! Guard for docs/task/legacy-world-evaluator-removal.md: code outside the
-//! legacy evaluator may only reference it from the files listed here, at most
-//! as often as listed. Lower an entry (or remove it) when a caller is ported;
-//! the test reports entries that can shrink.
+//! Guard for docs/task/legacy-world-evaluator-removal.md: the legacy
+//! evaluator is deleted and nothing in `src` (tests included) may bring back
+//! its module, runner or module helpers.
 use std::path::Path;
 
 /// Names that reach the legacy evaluator: the module, its runner and the
@@ -18,19 +17,12 @@ const PATTERNS: &[&str] = &[
     "spawn_mms_module_component",
 ];
 
-/// Lines matching a pattern, per file (2026-11-30; every caller ported).
-const ALLOWED: &[(&str, usize)] = &[
-    // The module declaration and its re-export, until the file is deleted.
-    ("src/scripting/mod.rs", 2),
-];
+/// Lines matching a pattern, per file. The legacy evaluator is deleted
+/// (2026-11-30), so nothing may reference it.
+const ALLOWED: &[(&str, usize)] = &[];
 
-/// The legacy evaluator itself, its runner, and test-only files.
 fn exempt(path: &str) -> bool {
-    path == "src/scripting/world_evaluator.rs"
-        || path == "src/scripting/runner.rs"
-        || path == "src/scripting/legacy_evaluator_guard.rs"
-        || path.ends_with("_tests.rs")
-        || path.ends_with("/tests.rs")
+    path == "src/scripting/legacy_evaluator_guard.rs"
 }
 
 fn rust_files(dir: &Path, out: &mut Vec<std::path::PathBuf>) {

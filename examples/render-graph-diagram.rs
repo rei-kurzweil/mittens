@@ -13,7 +13,7 @@
 ///   docs/spec/render-graph-post-processing.md
 ///   docs/spec/render-graph-pipeline.svg
 ///   docs/spec/render-graph-pipeline-post-processing.svg
-use mittens_engine::{engine, engine::ecs::SignalEmitter, scripting, utils};
+use mittens_engine::{engine, utils};
 
 #[path = "example_util/mod.rs"]
 mod example_util;
@@ -22,32 +22,27 @@ fn main() {
     mittens_engine::example_support::ensure_model_assets();
     utils::logger::init();
 
-    let output = scripting::MeowMeowRunner::eval_file("examples/render-graph-diagram.mms");
+    let world = engine::ecs::World::default();
+    let mut universe = engine::Universe::new(world);
 
-    for error in &output.errors {
-        eprintln!("[mms] error: {error}");
-    }
-    if !output.errors.is_empty() {
-        eprintln!(
-            "[mms] {} error(s) — scene may be incomplete",
-            output.errors.len()
-        );
-    }
+    let mms_path = "examples/render-graph-diagram.mms";
+    let output = std::fs::read_to_string(mms_path)
+        .map_err(|error| format!("cannot read file '{mms_path}': {error}"))
+        .and_then(|source| universe.load_mms_source_at_path(&source, mms_path));
+    let output = match output {
+        Ok(output) => output,
+        Err(error) => {
+            eprintln!("[mms] error: {error}");
+            eprintln!("[mms] 1 error(s) — scene may be incomplete");
+            Default::default()
+        }
+    };
 
     println!("[mms] {} intent(s) emitted:", output.intents.len());
     for intent in &output.intents {
         if let engine::ecs::IntentValue::SpawnComponentTree { root, .. } = intent {
             println!("  spawn {}", root.component_type);
         }
-    }
-
-    let world = engine::ecs::World::default();
-    let mut universe = engine::Universe::new(world);
-
-    // Push all MMS-emitted intents into the engine.
-    let scope = engine::ecs::ComponentId::default();
-    for intent in output.intents {
-        universe.command_queue.push_intent_now(scope, intent);
     }
 
     // Camera: pulled back and slightly elevated so the full scene is in view.

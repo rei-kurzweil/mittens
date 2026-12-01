@@ -6,7 +6,7 @@ use crate::engine::ecs::{CommandQueue, RxWorld, World};
 use crate::engine::graphics::RenderAssets;
 use crate::scripting::component_registry::SUPPORTED_COMPONENT_NAMES;
 use crate::scripting::parser::MeowMeowParser;
-use crate::scripting::runner::MeowMeowRunner;
+use crate::scripting::live_eval::live_eval;
 use crate::scripting::tokenizer::MeowMeowTokenizer;
 
 const COMPONENT_GUIDE: &str = "docs/how_to/guide/components.md";
@@ -239,13 +239,7 @@ fn guide_mms_examples_tokenize_parse_and_runnable_examples_evaluate() {
                 let mut rx = RxWorld::default();
                 let mut assets = RenderAssets::new();
                 let mut emit = CommandQueue::new();
-                let output = MeowMeowRunner::eval_with_world_and_assets(
-                    &source,
-                    &mut world,
-                    &mut rx,
-                    &mut assets,
-                    &mut emit,
-                );
+                let output = live_eval(&source, None, &mut world, &mut rx, Some(&mut assets), &mut emit);
                 assert!(
                     output.errors.is_empty(),
                     "evaluate {relative} example:\n{source}\n{:?}",
@@ -331,20 +325,20 @@ fn event_exposure_classifications_match_mms_conversion() {
 
     // Keep these labels coupled to both sides of the MMS bridge. A new `on(...)`
     // spelling or payload conversion must be accompanied by a guide change.
-    let evaluator = read("src/scripting/world_evaluator.rs");
-    let handler_parser = evaluator
-        .split("fn parse_signal_kind")
+    let host = read("src/scripting/host.rs");
+    let handler_parser = host
+        .split("fn signal_kind")
         .nth(1)
-        .expect("parse_signal_kind")
-        .split("fn is_truthy")
+        .expect("signal_kind")
+        .split("fn event_arg_transport")
         .next()
-        .expect("parse_signal_kind body");
+        .expect("signal_kind body");
     let runner = read("src/scripting/runner.rs");
     let payload_converter = runner
         .split("fn event_arg_value")
         .nth(1)
         .expect("event_arg_value")
-        .split("impl MeowMeowRunner")
+        .split("fn look_value")
         .next()
         .expect("event_arg_value body");
 
@@ -356,7 +350,7 @@ fn event_exposure_classifications_match_mms_conversion() {
     for name in payload {
         assert_eq!(actual[name], "observable-payload", "{name}");
         assert!(
-            handler_parser.contains(&format!("\"{}\" => Ok(", handler_name(name))),
+            handler_parser.contains(&format!("\"{}\" => SignalKind::", handler_name(name))),
             "{name} is not accepted by on(...)"
         );
         assert!(
@@ -367,7 +361,7 @@ fn event_exposure_classifications_match_mms_conversion() {
     for name in partial {
         assert_eq!(actual[name], "observable-partial-payload", "{name}");
         assert!(
-            handler_parser.contains(&format!("\"{}\" => Ok(", handler_name(name))),
+            handler_parser.contains(&format!("\"{}\" => SignalKind::", handler_name(name))),
             "{name} is not accepted by on(...)"
         );
         assert!(
@@ -377,11 +371,11 @@ fn event_exposure_classifications_match_mms_conversion() {
     }
     for (name, exposure) in actual {
         if name == "LayoutRootSizeAvailable" {
-            assert!(!handler_parser.contains(&format!("\"{}\" => Ok(", handler_name(&name))));
+            assert!(!handler_parser.contains(&format!("\"{}\" => SignalKind::", handler_name(&name))));
             continue;
         }
         assert!(
-            handler_parser.contains(&format!("\"{}\" => Ok(", handler_name(&name))),
+            handler_parser.contains(&format!("\"{}\" => SignalKind::", handler_name(&name))),
             "{name} is not accepted by on(...)"
         );
         if !payload.contains(&name.as_str()) && !partial.contains(&name.as_str()) {
