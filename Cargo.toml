@@ -21,6 +21,14 @@ exclude = [
     # Models exceed the crates.io upload limit; examples/scripts/download-model-assets.sh
     # fetches them from the matching git tag.
     "*.glb",
+    # Pre-compressed texture sidecars for those models (DDS for desktop, ASTC
+    # for Android). Optional: without them the engine decodes the textures
+    # embedded in the .glb.
+    "*.glb.textures/**",
+    # Android-only textures and GPU noise-profile inputs.
+    "*.astc",
+    "assets/textures/noise/**",
+    "assets/models/*.preview.png",
     "assets/models/blender/**",
     "assets/images/**",
     "!assets/images/flash_red_0.png",
