@@ -28,6 +28,8 @@ const MAX_FRAMES: usize = 10_000;
 
 pub(crate) struct Frame {
     closure: Handle,
+    /// Index into `Vm::modules`: whose slots GETMODULE/SETMODULE use.
+    module: usize,
     proto: Arc<Proto>,
     pc: usize,
     base: usize,
@@ -36,12 +38,21 @@ pub(crate) struct Frame {
     return_to: Option<usize>,
 }
 
+/// One module's top-level variables. Module 0 is the session's own program
+/// (every `eval` adds to it); imported modules follow, one per source.
+struct Module {
+    source: Option<crate::SourceId>,
+    slot_names: Vec<String>,
+    values: Vec<VmValue>,
+    exports: Vec<String>,
+}
+
 /// A session on the VM: its heap, module slots and registers persist across
 /// [`Vm::eval`] calls, like a tree-walker session's top-level scope.
 pub struct Vm {
     pub(super) heap: Heap,
-    module_slots: Vec<String>,
-    modules: Vec<VmValue>,
+    modules: Vec<Module>,
+    module_ids: HashMap<crate::SourceId, usize>,
     pub(super) registers: Vec<VmValue>,
     /// Open upvalues: (absolute register, upvalue handle), any order.
     open_upvalues: Vec<(usize, Handle)>,
@@ -74,8 +85,8 @@ impl Vm {
     fn create(runtime: Option<crate::Runtime>) -> Self {
         Vm {
             heap: Heap::new(),
-            module_slots: Vec::new(),
-            modules: Vec::new(),
+            modules: vec![Module { source: None, slot_names: Vec::new(), values: Vec::new(), exports: Vec::new() }],
+            module_ids: HashMap::new(),
             registers: Vec::new(),
             open_upvalues: Vec::new(),
             runtime,
@@ -107,7 +118,7 @@ impl Vm {
         let roots: Vec<VmValue> = self
             .modules
             .iter()
-            .copied()
+            .flat_map(|module| module.values.iter().copied())
             .chain(self.callbacks.values().copied())
             .chain(self.component_fields.values().flat_map(|fields| fields.values().copied()))
             .collect();
@@ -122,13 +133,23 @@ impl Vm {
     /// expression statement, as plain data (like the tree walker's
     /// `Evaluation::value`).
     pub fn eval(&mut self, source: &str) -> Result<Option<Value>, String> {
-        self.eval_linked(source, None)
+        self.eval_linked(source, None, None)
     }
 
     /// `eval` with a host session behind it (see `Session::use_vm`).
-    pub(crate) fn eval_linked(&mut self, source: &str, mut link: Option<HostLink<'_>>) -> Result<Option<Value>, String> {
+    /// `source_id` is the program's identity, which relative imports resolve
+    /// against.
+    pub(crate) fn eval_linked(
+        &mut self,
+        source: &str,
+        source_id: Option<crate::SourceId>,
+        mut link: Option<HostLink<'_>>,
+    ) -> Result<Option<Value>, String> {
+        if source_id.is_some() {
+            self.modules[0].source = source_id;
+        }
         let (proto, has_result) = self.compile(source)?;
-        let closure = self.heap.alloc(HeapObject::Closure(Closure { proto, upvalues: Vec::new() }));
+        let closure = self.heap.alloc(HeapObject::Closure(Closure { proto, module: 0, upvalues: Vec::new() }));
         let frame = self.enter(closure, &[])?;
         let result = self.execute(vec![frame], &mut link);
         self.registers.clear();
@@ -169,14 +190,15 @@ impl Vm {
         for (index, arg) in args.iter().take(params).enumerate() {
             self.registers[index] = *arg;
         }
-        Ok(Frame { closure, proto, pc: 0, base: 0, return_to: None })
+        let module = self.closure(closure)?.module as usize;
+        Ok(Frame { closure, module, proto, pc: 0, base: 0, return_to: None })
     }
 
     /// The compiled program, for tests and debugging (`vm::chunk::disassemble`).
     pub fn compile_only(&self, source: &str) -> Result<Arc<Proto>, String> {
         let program = self.parse(source)?;
         let provided = |name: &str| self.runtime.as_ref().is_some_and(|runtime| runtime.provides_name(name));
-        Ok(compile(&program, source, &self.module_slots, &provided)?.main)
+        Ok(compile(&program, source, &self.modules[0].slot_names, &provided)?.main)
     }
 
     fn parse(&self, source: &str) -> Result<crate::ast::BlockStatement, String> {
@@ -189,10 +211,52 @@ impl Vm {
     fn compile(&mut self, source: &str) -> Result<(Arc<Proto>, bool), String> {
         let program = self.parse(source)?;
         let provided = |name: &str| self.runtime.as_ref().is_some_and(|runtime| runtime.provides_name(name));
-        let compiled = compile(&program, source, &self.module_slots, &provided)?;
-        self.module_slots = compiled.module_slots;
-        self.modules.resize(self.module_slots.len(), VmValue::Null);
+        let compiled = compile(&program, source, &self.modules[0].slot_names, &provided)?;
+        let session = &mut self.modules[0];
+        session.slot_names = compiled.module_slots;
+        session.values.resize(session.slot_names.len(), VmValue::Null);
+        session.exports.extend(compiled.exports);
         Ok((compiled.main, compiled.has_result))
+    }
+
+    /// The module `specifier` names, relative to module `importer`: loaded
+    /// through the host and run the first time, then cached by identity.
+    fn import_module(&mut self, importer: usize, specifier: &str, link: &mut Option<HostLink<'_>>) -> Result<usize, String> {
+        let from = self.modules[importer].source.clone();
+        let host = require(link, "imports")?;
+        let response = self.dispatch(host, crate::HostRequest::LoadSource { importer: from, specifier: specifier.into() })?;
+        let crate::HostResponse::Source(loaded) = response else {
+            return Err("host returned a non-source response".into());
+        };
+        if let Some(index) = self.module_ids.get(&loaded.identity) {
+            return Ok(*index);
+        }
+        let in_module = |error: String| format!("in {}: {error}", loaded.identity.as_str());
+        let program = self.parse(&loaded.source).map_err(in_module)?;
+        let provided = |name: &str| self.runtime.as_ref().is_some_and(|runtime| runtime.provides_name(name));
+        let compiled = compile(&program, &loaded.source, &[], &provided).map_err(in_module)?;
+        let index = self.modules.len();
+        self.modules.push(Module {
+            source: Some(loaded.identity.clone()),
+            values: vec![VmValue::Null; compiled.module_slots.len()],
+            slot_names: compiled.module_slots,
+            exports: compiled.exports,
+        });
+        self.module_ids.insert(loaded.identity.clone(), index);
+        // Run its top level above the importer's registers.
+        let closure = self.heap.alloc(HeapObject::Closure(Closure {
+            proto: compiled.main,
+            module: index as u32,
+            upvalues: Vec::new(),
+        }));
+        let base = self.registers.len();
+        let proto = Arc::clone(&self.closure(closure)?.proto);
+        self.ensure_registers(base + proto.max_registers as usize);
+        let frame = Frame { closure, module: index, proto, pc: 0, base, return_to: None };
+        let result = self.execute(vec![frame], link);
+        self.registers.truncate(base);
+        result.map_err(in_module)?;
+        Ok(index)
     }
 
     fn closure(&self, handle: Handle) -> Result<&Closure, String> {
@@ -269,8 +333,36 @@ impl Vm {
                     _ => return Err("stale upvalue".into()),
                 }
             }
-            OpCode::GetModule => self.registers[r(d.a)] = self.modules[d.bx as usize],
-            OpCode::SetModule => self.modules[d.bx as usize] = self.registers[r(d.a)],
+            OpCode::GetModule => self.registers[r(d.a)] = self.modules[frame.module].values[d.bx as usize],
+            OpCode::SetModule => {
+                let module = frame.module;
+                self.modules[module].values[d.bx as usize] = self.registers[r(d.a)];
+            }
+            OpCode::ImportModule => {
+                let Constant::String(specifier) = &frame.proto.constants[d.bx as usize] else {
+                    return Err("import specifier constant missing".into());
+                };
+                let (specifier, importer) = (specifier.clone(), frame.module);
+                let index = self.import_module(importer, &specifier, link)?;
+                self.registers[r(d.a)] = VmValue::Number(index as f64);
+            }
+            OpCode::GetExport => {
+                let VmValue::Number(index) = self.registers[r(d.b)] else {
+                    return Err("import lost its module".into());
+                };
+                let name = self.key(&frame.proto, d.c)?;
+                let module = &self.modules[index as usize];
+                let source = module.source.as_ref().map_or("<session>", |id| id.as_str()).to_string();
+                let value = module
+                    .exports
+                    .iter()
+                    .any(|export| **export == *name)
+                    .then(|| module.slot_names.iter().position(|slot| **slot == *name))
+                    .flatten()
+                    .map(|slot| module.values[slot])
+                    .ok_or_else(|| format!("import item for '{name}' is unavailable from '{source}'"))?;
+                self.registers[r(d.a)] = value;
+            }
             OpCode::GetBuiltin => self.registers[r(d.a)] = VmValue::Builtin(Builtin::ALL[d.bx as usize]),
             OpCode::NewTable => {
                 let handle = self.heap.alloc(HeapObject::Table(Default::default()));
@@ -369,7 +461,8 @@ impl Vm {
                         parent[desc.index as usize]
                     });
                 }
-                let handle = self.heap.alloc(HeapObject::Closure(Closure { proto: child, upvalues }));
+                let module = frame.module as u32;
+                let handle = self.heap.alloc(HeapObject::Closure(Closure { proto: child, module, upvalues }));
                 self.registers[r(d.a)] = VmValue::Function(handle);
             }
             OpCode::Close => self.close_upvalues(r(d.a)),
@@ -643,7 +736,8 @@ impl Vm {
                 for value in &mut self.registers[args + argc.min(params)..args + proto.max_registers as usize] {
                     *value = VmValue::Null;
                 }
-                frames.push(Frame { closure: handle, proto, pc: 0, base: args, return_to: Some(result) });
+                let module = self.closure(handle)?.module as usize;
+                frames.push(Frame { closure: handle, module, proto, pc: 0, base: args, return_to: Some(result) });
                 Ok(())
             }
             VmValue::Builtin(builtin) => {

@@ -28,6 +28,8 @@ use crate::types::TypeTag;
 pub struct Compiled {
     pub main: Arc<Proto>,
     pub module_slots: Vec<String>,
+    /// Top-level names declared with `export`.
+    pub exports: Vec<String>,
     /// Whether the program has top-level expression statements, whose last
     /// value is the evaluation's result.
     pub has_result: bool,
@@ -64,7 +66,15 @@ pub fn compile(
     let mut main = compiler.protos.pop().expect("module proto");
     let (resolved, module_slots) = compiler.scopes.finish_main();
     main.max_registers = resolved.locals;
-    Ok(Compiled { main: Arc::new(main), module_slots, has_result })
+    let exports = program
+        .statements
+        .iter()
+        .filter_map(|statement| match statement {
+            Statement::Assignment(assignment) if assignment.exported => Some(assignment.name.0.clone()),
+            _ => None,
+        })
+        .collect();
+    Ok(Compiled { main: Arc::new(main), module_slots, exports, has_result })
 }
 
 struct Loop {
@@ -364,7 +374,19 @@ impl Compiler<'_, '_> {
                     self.emit(abx(OpCode::LoadK, reg, k));
                 }
                 ("types", _, _) => self.fail(format!("unknown type tag '{name}' in 'types'")),
-                _ => self.fail(format!("importing '{path}' needs meowbyte slice F")),
+                (_, true, _) => self.fail(format!("import ast from '{path}' needs meowbyte slice G")),
+                (_, false, _) if matches!(item, ImportItem::PositionalAlias { .. }) => {
+                    self.fail(format!("positional imports from '{path}' need meowbyte slice G"))
+                }
+                _ => {
+                    // The module runs once per session (cached by source
+                    // identity); each item reads one of its exports.
+                    let module = self.temp()?;
+                    let specifier = self.constant(Constant::String(path.into()));
+                    self.emit(abx(OpCode::ImportModule, module, specifier));
+                    let export = self.key_constant(name)?;
+                    self.emit(abc(OpCode::GetExport, reg, module, export));
+                }
             }
             self.scopes.initialize(local);
             let target = self.scopes.lookup(local, false);

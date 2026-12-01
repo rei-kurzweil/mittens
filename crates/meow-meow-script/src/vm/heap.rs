@@ -34,6 +34,8 @@ pub enum Upvalue {
 #[derive(Debug, Clone)]
 pub struct Closure {
     pub proto: Arc<Proto>,
+    /// The module whose slots the closure's code reads and writes.
+    pub module: u32,
     /// Handles of `HeapObject::Upvalue`s, one per `proto.upvalues` entry.
     pub upvalues: Vec<Handle>,
 }
@@ -193,6 +195,7 @@ mod tests {
         let cell = heap.alloc(HeapObject::Upvalue(Upvalue::Closed(VmValue::Str(leaf))));
         let closure = heap.alloc(HeapObject::Closure(Closure {
             proto: Arc::new(Proto::new("f", 0)),
+            module: 0,
             upvalues: vec![cell],
         }));
         let array = heap.alloc(HeapObject::Array(vec![VmValue::Function(closure)]));
@@ -211,6 +214,7 @@ mod tests {
         let cell = heap.alloc(HeapObject::Upvalue(Upvalue::Closed(VmValue::Table(state))));
         let handler = heap.alloc(HeapObject::Closure(Closure {
             proto: Arc::new(Proto::new("handler", 0)),
+            module: 0,
             upvalues: vec![cell],
         }));
         if let Some(HeapObject::Table(fields)) = heap.get_mut(state) {

@@ -141,3 +141,74 @@ fn unknown_signals_are_errors() {
         assert!(error.contains("Tick"), "{mode}: {error}");
     });
 }
+
+/// `EventStreamHost` plus in-memory module sources for imports.
+struct ModuleHost {
+    events: EventStreamHost,
+    sources: std::collections::HashMap<&'static str, &'static str>,
+}
+
+impl Host for ModuleHost {
+    fn dispatch_with_context(&mut self, context: &mut HostContext, request: HostRequest) -> Result<HostResponse, HostError> {
+        match request {
+            HostRequest::LoadSource { specifier, .. } => {
+                let source = self.sources.get(specifier.as_str()).ok_or_else(|| HostError {
+                    kind: HostErrorKind::SourceFailure,
+                    operation: "load_source".into(),
+                    message: format!("no module {specifier}"),
+                })?;
+                Ok(HostResponse::Source(LoadedSource {
+                    identity: SourceId::new(specifier),
+                    source: (*source).to_string(),
+                }))
+            }
+            other => self.events.dispatch_with_context(context, other),
+        }
+    }
+}
+
+fn both_with_modules(check: impl Fn(&mut Session<ModuleHost>, &str)) {
+    let configured = runtime();
+    let host = || ModuleHost {
+        events: EventStreamHost::new(),
+        sources: std::collections::HashMap::from([(
+            "math.mms",
+            "test.echo(\"loaded\")\nexport fn double(x) { return x * 2 }\nexport let base = 10\nlet hidden = 1",
+        )]),
+    };
+    let mut walker = configured.runtime().session(host());
+    check(&mut walker, "tree walker");
+    let mut vm = configured.runtime().session(host());
+    vm.use_vm();
+    check(&mut vm, "vm");
+}
+
+#[test]
+fn imported_functions_and_values_work_and_a_module_runs_once() {
+    both_with_modules(|session, mode| {
+        let value = session
+            .eval("import { double, base } from \"math.mms\"\ndouble(base)")
+            .unwrap_or_else(|error| panic!("{mode}: {error}"))
+            .value;
+        assert_eq!(value, Some(Value::Number(20.0)), "{mode}");
+        session
+            .eval("import { double as twice } from \"math.mms\"\ntwice(1)")
+            .unwrap_or_else(|error| panic!("{mode}: {error}"));
+        let loads = session
+            .host()
+            .events
+            .events
+            .iter()
+            .filter(|event| matches!(event, HostEvent::ApiById { .. }))
+            .count();
+        assert_eq!(loads, 1, "{mode}: the module's top level ran once");
+    });
+}
+
+#[test]
+fn only_exported_names_can_be_imported() {
+    both_with_modules(|session, mode| {
+        let error = session.eval("import { hidden } from \"math.mms\"").unwrap_err().to_string();
+        assert!(error.contains("hidden"), "{mode}: {error}");
+    });
+}

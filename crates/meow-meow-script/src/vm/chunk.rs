@@ -121,6 +121,10 @@ opcodes! {
     // R[A] = first match of selector R[C] under R[B] (a component; anything
     // else queries the world)
     Query = Abc, "QUERY";
+    // R[A] = the module that source specifier K[Bx] names (loaded and run once)
+    ImportModule = ABx, "IMPORTMODULE";
+    // R[A] = export K[C] of module R[B]
+    GetExport = Abc, "GETEXPORT";
 }
 
 /// The range of a signed jump offset.
@@ -291,7 +295,8 @@ fn operands(proto: &Proto, pc: usize, d: Decoded) -> String {
         OpCode::GetModule | OpCode::SetModule => format!("{name:<11} r{} m{}", d.a, d.bx),
         OpCode::GetBuiltin => format!("{name:<11} r{} b{}", d.a, d.bx),
         OpCode::Closure => format!("{name:<11} r{} p{}", d.a, d.bx),
-        OpCode::Fail => format!("{name:<11} k{} ; {}", d.bx, constant(d.bx)),
+        OpCode::Fail | OpCode::ImportModule => format!("{name:<11} r{} k{} ; {}", d.a, d.bx, constant(d.bx)),
+        OpCode::GetExport => format!("{name:<11} r{} r{} k{} ; {}", d.a, d.b, d.c, constant(d.c as u16)),
         OpCode::Append => format!("{name:<11} r{} r{}", d.a, d.b),
         OpCode::Invoke | OpCode::MakeRecord => format!("{name:<11} r{} {}", d.a, d.b),
         OpCode::GetUpval | OpCode::SetUpval => format!("{name:<11} r{} u{}", d.a, d.b),

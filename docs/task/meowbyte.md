@@ -247,8 +247,14 @@ VM, which parses with the session's runtime. `vm/host_calls.rs` follows the
 tree walker's paths for component methods and script fields, `query`,
 `query_all` and `->`, `on`/`on_global` with VM closures as callbacks and
 `binding.bypass`/`remove`, and namespace and top-level host APIs.
-`tests/vm_host.rs` runs each case on both evaluators. Still to do: F2
-(imports and modules), G (component expressions, registration of returned
+`tests/vm_host.rs` runs each case on both evaluators.
+
+F2 implemented 2026-12-01, unbuilt: each imported module has its own slot
+table (`Module`; 0 is the session's program), loaded through
+`HostRequest::LoadSource` relative to the importer's identity, run once and
+cached by identity; closures and frames carry their module. `IMPORTMODULE`
+and `GETEXPORT` read exported names only. `import ast` and positional
+imports wait for G (they import component templates). Still to do: G (component expressions, registration of returned
 trees, keyframe bodies and their phase split), H (the switch in Mittens
 and the example harness).
 7. **Benchmark NPC scripts** on both: the interceptor profile (2 NPCs,
