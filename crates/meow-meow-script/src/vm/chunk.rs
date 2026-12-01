@@ -125,6 +125,27 @@ opcodes! {
     ImportModule = ABx, "IMPORTMODULE";
     // R[A] = export K[C] of module R[B]
     GetExport = Abc, "GETEXPORT";
+    // R[A] = a new component tree for component type K[Bx]
+    Tree = ABx, "TREE";
+    // tree R[A], name R[A+1], args R[A+2] .. R[A+1+B]; C: 0 constructor,
+    // 1 builder call, 2 property (one value)
+    TreeOp = Abc, "TREEOP";
+    // a body statement's value R[B] joins tree R[A]: a tree is a child, a
+    // live component is attached, a string is positional
+    TreeAdd = Abc, "TREEADD";
+    // tree R[A] keeps closure R[B] as its deferred body (effect profile C)
+    TreeDefer = Abc, "TREEDEFER";
+    // finish tree R[A]: canonical type, operation IDs, validation
+    TreeEnd = Abc, "TREEEND";
+    // in a session, a tree in R[A] is registered and becomes its component
+    Live = Abc, "LIVE";
+    // an expression statement's value R[A]: a tree is emitted (spawned),
+    // a live component attached to the world root
+    StmtValue = Abc, "STMTVALUE";
+    // keyframe pass guard: skip this statement (pc += sBx) in the other
+    // pass; A = 255 audio, 254 visual, else a register whose component
+    // type decides
+    PhaseGuard = AsBx, "PHASEGUARD";
 }
 
 /// The range of a signed jump offset.
@@ -197,6 +218,8 @@ pub struct Proto {
     pub lines: Vec<u32>,
     pub constants: Vec<Constant>,
     pub protos: Vec<Arc<Proto>>,
+    /// Effect profiles of deferred component bodies (`TREEDEFER`'s C).
+    pub effect_profiles: Vec<crate::KeyframeEffectProfile>,
 }
 
 impl Proto {
@@ -297,6 +320,11 @@ fn operands(proto: &Proto, pc: usize, d: Decoded) -> String {
         OpCode::Closure => format!("{name:<11} r{} p{}", d.a, d.bx),
         OpCode::Fail | OpCode::ImportModule => format!("{name:<11} r{} k{} ; {}", d.a, d.bx, constant(d.bx)),
         OpCode::GetExport => format!("{name:<11} r{} r{} k{} ; {}", d.a, d.b, d.c, constant(d.c as u16)),
+        OpCode::Tree => format!("{name:<11} r{} k{} ; {}", d.a, d.bx, constant(d.bx)),
+        OpCode::TreeEnd | OpCode::Live | OpCode::StmtValue => format!("{name:<11} r{}", d.a),
+        OpCode::TreeAdd => format!("{name:<11} r{} r{}", d.a, d.b),
+        OpCode::TreeOp | OpCode::TreeDefer => format!("{name:<11} r{} {} {}", d.a, d.b, d.c),
+        OpCode::PhaseGuard => format!("{name:<11} {} {:+} ; to {}", d.a, d.sbx, pc as i32 + 1 + d.sbx),
         OpCode::Append => format!("{name:<11} r{} r{}", d.a, d.b),
         OpCode::Invoke | OpCode::MakeRecord => format!("{name:<11} r{} {}", d.a, d.b),
         OpCode::GetUpval | OpCode::SetUpval => format!("{name:<11} r{} u{}", d.a, d.b),

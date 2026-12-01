@@ -64,6 +64,11 @@ pub struct Vm {
     pub(super) callbacks: HashMap<CallbackHandle, VmValue>,
     /// Script fields set on live components (`node.state = ...`).
     pub(super) component_fields: HashMap<ComponentHandle, HashMap<Box<str>, VmValue>>,
+    /// Nonzero while an imported module's top level runs: its expression
+    /// statements' trees are not emitted (as the tree walker's module depth).
+    importing: usize,
+    /// The keyframe pass a deferred body runs in (`PHASEGUARD`).
+    phase: crate::CallbackPhase,
 }
 
 impl Default for Vm {
@@ -92,6 +97,8 @@ impl Vm {
             runtime,
             callbacks: HashMap::new(),
             component_fields: HashMap::new(),
+            importing: 0,
+            phase: crate::CallbackPhase::All,
         }
     }
 
@@ -165,14 +172,28 @@ impl Vm {
         &mut self,
         handle: CallbackHandle,
         args: Vec<Value>,
+        link: Option<HostLink<'_>>,
+    ) -> Result<Value, String> {
+        self.invoke_callback_in_phase(handle, args, crate::CallbackPhase::All, link)
+    }
+
+    /// One keyframe pass of a deferred body: its top-level statements are
+    /// split between the audio and visual passes (`PHASEGUARD`).
+    pub(crate) fn invoke_callback_in_phase(
+        &mut self,
+        handle: CallbackHandle,
+        args: Vec<Value>,
+        phase: crate::CallbackPhase,
         mut link: Option<HostLink<'_>>,
     ) -> Result<Value, String> {
+        self.phase = phase;
         let VmValue::Function(closure) = *self.callbacks.get(&handle).ok_or("callback is no longer retained")? else {
             return Err("callback is not callable".into());
         };
         let args: Vec<VmValue> = args.into_iter().map(|arg| from_host(&mut self.heap, arg)).collect();
         let frame = self.enter(closure, &args)?;
         let result = self.execute(vec![frame], &mut link);
+        self.phase = crate::CallbackPhase::All;
         self.registers.clear();
         self.open_upvalues.clear();
         let result = result.and_then(|value| to_host(&self.heap, value));
@@ -198,7 +219,8 @@ impl Vm {
     pub fn compile_only(&self, source: &str) -> Result<Arc<Proto>, String> {
         let program = self.parse(source)?;
         let provided = |name: &str| self.runtime.as_ref().is_some_and(|runtime| runtime.provides_name(name));
-        Ok(compile(&program, source, &self.modules[0].slot_names, &provided)?.main)
+        let catalog = self.catalog();
+        Ok(compile(&program, source, &self.modules[0].slot_names, &provided, catalog.as_deref())?.main)
     }
 
     fn parse(&self, source: &str) -> Result<crate::ast::BlockStatement, String> {
@@ -211,7 +233,8 @@ impl Vm {
     fn compile(&mut self, source: &str) -> Result<(Arc<Proto>, bool), String> {
         let program = self.parse(source)?;
         let provided = |name: &str| self.runtime.as_ref().is_some_and(|runtime| runtime.provides_name(name));
-        let compiled = compile(&program, source, &self.modules[0].slot_names, &provided)?;
+        let catalog = self.catalog();
+        let compiled = compile(&program, source, &self.modules[0].slot_names, &provided, catalog.as_deref())?;
         let session = &mut self.modules[0];
         session.slot_names = compiled.module_slots;
         session.values.resize(session.slot_names.len(), VmValue::Null);
@@ -234,7 +257,8 @@ impl Vm {
         let in_module = |error: String| format!("in {}: {error}", loaded.identity.as_str());
         let program = self.parse(&loaded.source).map_err(in_module)?;
         let provided = |name: &str| self.runtime.as_ref().is_some_and(|runtime| runtime.provides_name(name));
-        let compiled = compile(&program, &loaded.source, &[], &provided).map_err(in_module)?;
+        let catalog = self.catalog();
+        let compiled = compile(&program, &loaded.source, &[], &provided, catalog.as_deref()).map_err(in_module)?;
         let index = self.modules.len();
         self.modules.push(Module {
             source: Some(loaded.identity.clone()),
@@ -253,7 +277,9 @@ impl Vm {
         let proto = Arc::clone(&self.closure(closure)?.proto);
         self.ensure_registers(base + proto.max_registers as usize);
         let frame = Frame { closure, module: index, proto, pc: 0, base, return_to: None };
+        self.importing += 1;
         let result = self.execute(vec![frame], link);
+        self.importing -= 1;
         self.registers.truncate(base);
         result.map_err(in_module)?;
         Ok(index)
@@ -504,6 +530,77 @@ impl Vm {
                 }
                 let record = Value::RecordType(crate::types::RecordType(fields));
                 self.registers[r(d.a)] = from_host(&mut self.heap, record);
+            }
+            OpCode::Tree => {
+                let Constant::String(component) = &frame.proto.constants[d.bx as usize] else {
+                    return Err("component type constant missing".into());
+                };
+                let tree = crate::object::MaterializedCE {
+                    component_type: component.to_string(),
+                    component_property_assignment_only: false,
+                    constructor: crate::object::MaterializedConstructor { name: None, operation_id: None, arguments: Vec::new() },
+                    initializer_calls: Vec::new(),
+                    properties: Vec::new(),
+                    positionals: Vec::new(),
+                    deferred_block: None,
+                    deferred_callback: None,
+                    deferred_callback_effect_profile: None,
+                    children: Vec::new(),
+                };
+                let handle = self.heap.alloc(HeapObject::Tree(Box::new(tree)));
+                self.registers[r(d.a)] = VmValue::Tree(handle);
+            }
+            OpCode::TreeOp => {
+                let name = self.string_key(self.registers[r(d.a) + 1]).ok_or("tree operation name missing")?;
+                let args = self.registers[r(d.a) + 2..r(d.a) + 2 + d.b as usize].to_vec();
+                self.tree_op(r(d.a), &name, &args, d.c, link)?;
+            }
+            OpCode::TreeAdd => {
+                let value = self.registers[r(d.b)];
+                self.tree_add(self.registers[r(d.a)], value)?;
+            }
+            OpCode::TreeDefer => {
+                let profile = frame.proto.effect_profiles[d.c as usize];
+                let closure = self.registers[r(d.b)];
+                let tree = self.registers[r(d.a)];
+                let host = require(link, "deferred component bodies")?;
+                let callback = host.context.allocate_callback();
+                let session = host.context.session_handle();
+                self.callbacks.insert(callback, closure);
+                let tree = self.tree_mut(tree)?;
+                tree.deferred_callback = Some(crate::SessionCallbackRef { session, callback });
+                tree.deferred_callback_effect_profile = Some(profile);
+            }
+            OpCode::TreeEnd => {
+                let tree = self.registers[r(d.a)];
+                self.finish_tree(tree)?;
+            }
+            OpCode::Live => {
+                let value = self.registers[r(d.a)];
+                self.registers[r(d.a)] = self.live(value, link)?;
+            }
+            OpCode::StmtValue => {
+                let value = self.registers[r(d.a)];
+                self.registers[r(d.a)] = self.statement_value(value, link)?;
+            }
+            OpCode::PhaseGuard => {
+                let audio = match d.a {
+                    255 => true,
+                    254 => false,
+                    register => matches!(
+                        self.registers[r(register)],
+                        VmValue::Component { kind, .. }
+                            if matches!(self.heap.component_type(kind), "AudioClip" | "AudioOscillator" | "AudioGain")
+                    ),
+                };
+                let skip = match self.phase {
+                    crate::CallbackPhase::All => false,
+                    crate::CallbackPhase::Audio => !audio,
+                    crate::CallbackPhase::Visual => audio,
+                };
+                if skip {
+                    self.jump(frames, d.sbx);
+                }
             }
             OpCode::Fail => {
                 return Err(match &frame.proto.constants[d.bx as usize] {
@@ -868,6 +965,180 @@ impl Vm {
         }
     }
 
+    fn tree_mut(&mut self, tree: VmValue) -> Result<&mut crate::object::MaterializedCE, String> {
+        match tree {
+            VmValue::Tree(handle) => match self.heap.get_mut(handle) {
+                Some(HeapObject::Tree(tree)) => Ok(tree),
+                _ => Err("stale component tree".into()),
+            },
+            _ => Err("not a component tree".into()),
+        }
+    }
+
+    fn catalog(&self) -> Option<Arc<crate::runtime::Catalog>> {
+        self.runtime.as_ref().map(|runtime| Arc::clone(&runtime.catalog))
+    }
+
+    /// A constructor (C = 0), builder call (1) or property (2) on the tree
+    /// at register `at`, as the tree walker's `materialize` records them.
+    fn tree_op(&mut self, at: usize, name: &str, args: &[VmValue], kind: u8, link: &mut Option<HostLink<'_>>) -> Result<(), String> {
+        let tree_value = self.registers[at];
+        let component = match self.heap.get(tree_value.handle().ok_or("not a component tree")?) {
+            Some(HeapObject::Tree(tree)) => tree.component_type.to_lowercase(),
+            _ => return Err("stale component tree".into()),
+        };
+        let catalog = self.catalog();
+        let spec = catalog.as_ref().and_then(|catalog| catalog.components.get(&component).cloned());
+        let operations = catalog.as_ref().and_then(|catalog| catalog.component_operations.get(&component).cloned());
+        let mut values = Vec::with_capacity(args.len());
+        for (index, arg) in args.iter().enumerate() {
+            // A component-typed constructor argument accepts an inline
+            // construction with the identity a `let` would give it.
+            let component_arg = kind == 0
+                && spec
+                    .as_ref()
+                    .and_then(|spec| spec.constructors.get(name))
+                    .and_then(|signature| signature.arguments.get(index))
+                    == Some(&crate::ValueType::Component);
+            let arg = if component_arg { self.live(*arg, link)? } else { *arg };
+            values.push(to_host(&self.heap, arg)?);
+        }
+        let lower = name.to_lowercase();
+        let tree = self.tree_mut(tree_value)?;
+        match kind {
+            0 => {
+                tree.constructor = crate::object::MaterializedConstructor {
+                    operation_id: operations.as_ref().and_then(|ids| ids.constructors.get(&lower).copied()),
+                    name: Some(name.to_string()),
+                    arguments: values,
+                };
+            }
+            1 => tree.initializer_calls.push(crate::object::MaterializedOperation {
+                operation_id: operations.as_ref().and_then(|ids| ids.builder_calls.get(&lower).copied()),
+                name: name.to_string(),
+                arguments: values,
+            }),
+            _ => tree.properties.push(crate::object::MaterializedProperty {
+                operation_id: operations.as_ref().and_then(|ids| ids.properties.get(&lower).copied()),
+                name: name.to_string(),
+                value: values.into_iter().next().unwrap_or(Value::Null),
+            }),
+        }
+        Ok(())
+    }
+
+    /// A body statement's value joins the tree.
+    fn tree_add(&mut self, tree: VmValue, value: VmValue) -> Result<(), String> {
+        let child = match value {
+            VmValue::Tree(handle) => match self.heap.get(handle) {
+                Some(HeapObject::Tree(child)) => Some(crate::object::CeChild::Spawn((**child).clone())),
+                _ => return Err("stale component tree".into()),
+            },
+            VmValue::Component { handle, .. } => Some(crate::object::CeChild::Attach(handle)),
+            VmValue::Str(handle) => {
+                let text = self.heap.string(handle).unwrap_or_default().to_string();
+                self.tree_mut(tree)?.positionals.push(Value::String(text));
+                None
+            }
+            _ => None,
+        };
+        if let Some(child) = child {
+            self.tree_mut(tree)?.children.push(child);
+        }
+        Ok(())
+    }
+
+    /// The end of `materialize`: canonical type name, default constructor,
+    /// and the catalog's checks.
+    fn finish_tree(&mut self, tree: VmValue) -> Result<(), String> {
+        let catalog = self.catalog();
+        let tree = self.tree_mut(tree)?;
+        let Some(catalog) = catalog else { return Ok(()) };
+        let key = tree.component_type.to_lowercase();
+        let Some(spec) = catalog.components.get(&key).cloned() else {
+            if catalog.component_name_policy == crate::runtime::ComponentNamePolicy::OpenUppercase {
+                return Ok(());
+            }
+            return Err(crate::evaluator::unknown("component", &tree.component_type, catalog.components.keys().map(String::as_str)).to_string());
+        };
+        let operations = catalog.component_operations.get(&key).cloned();
+        tree.component_type = spec.name.clone();
+        tree.component_property_assignment_only = spec.body_mode == crate::runtime::ComponentBodyMode::PropsOnly;
+        if tree.constructor.name.is_none() {
+            tree.constructor.operation_id = operations.as_ref().and_then(|ids| ids.default_constructor);
+        }
+        let error = |error: crate::EvalError| error.to_string();
+        if let Some(name) = tree.constructor.name.clone() {
+            let signature = spec
+                .constructors
+                .get(&name)
+                .ok_or_else(|| error(crate::evaluator::unknown("constructor", &name, spec.constructors.keys().map(String::as_str))))?;
+            crate::evaluator::validate_args(&format!("{}.{}", spec.name, name), signature, &mut tree.constructor.arguments)
+                .map_err(error)?;
+        }
+        for call in &mut tree.initializer_calls {
+            let signature = spec.builder_calls.get(&call.name).ok_or_else(|| {
+                error(crate::evaluator::unknown("builder call", &call.name, spec.builder_calls.keys().map(String::as_str)))
+            })?;
+            crate::evaluator::validate_args(&format!("{}.{}", spec.name, call.name), signature, &mut call.arguments)
+                .map_err(error)?;
+        }
+        for property in &tree.properties {
+            let Some(ty) = spec.properties.get(&property.name) else {
+                if spec.body_mode == crate::runtime::ComponentBodyMode::PropsOnly {
+                    continue;
+                }
+                return Err(error(crate::evaluator::unknown("property", &property.name, spec.properties.keys().map(String::as_str))));
+            };
+            if !ty.accepts(&property.value) {
+                return Err(format!("property '{}.{}' has the wrong value type", spec.name, property.name));
+            }
+        }
+        for (index, value) in tree.positionals.iter().enumerate() {
+            let Some(ty) = spec.positional.get(index) else {
+                return Err(format!("component '{}' does not accept positional value {}", spec.name, index + 1));
+            };
+            if !ty.accepts(value) {
+                return Err(format!("positional value {} for '{}' has the wrong type", index + 1, spec.name));
+            }
+        }
+        Ok(())
+    }
+
+    /// In a session, a tree becomes a registered (detached) component, as
+    /// the tree walker's `register_live_component_value`.
+    fn live(&mut self, value: VmValue, link: &mut Option<HostLink<'_>>) -> Result<VmValue, String> {
+        let (VmValue::Tree(handle), Some(host)) = (value, link.as_mut()) else {
+            return Ok(value);
+        };
+        let Some(HeapObject::Tree(tree)) = self.heap.get(handle) else {
+            return Err("stale component tree".into());
+        };
+        let tree = (**tree).clone();
+        let response = self.dispatch(host, crate::HostRequest::RegisterComponent { tree })?;
+        self.response_value(response)
+    }
+
+    /// An expression statement's value: outside imported modules a tree is
+    /// emitted and a live component attached to the world root.
+    fn statement_value(&mut self, value: VmValue, link: &mut Option<HostLink<'_>>) -> Result<VmValue, String> {
+        match (value, link.as_mut()) {
+            (VmValue::Tree(handle), Some(host)) if self.importing == 0 => {
+                let Some(HeapObject::Tree(tree)) = self.heap.get(handle) else {
+                    return Err("stale component tree".into());
+                };
+                let tree = (**tree).clone();
+                let response = self.dispatch(host, crate::HostRequest::Emit { tree })?;
+                self.response_value(response)
+            }
+            (VmValue::Component { handle, .. }, Some(host)) => {
+                self.dispatch(host, crate::HostRequest::Attach { parent: None, child: handle })?;
+                Ok(value)
+            }
+            _ => Ok(value),
+        }
+    }
+
     /// The upvalue for absolute register `index`, shared by every closure
     /// that captures that register while its frame runs.
     fn open_upvalue(&mut self, index: usize) -> Handle {
@@ -970,8 +1241,12 @@ mod tests {
     }
 
     #[test]
-    fn unreachable_host_features_compile() {
+    fn without_a_session_a_component_expression_is_a_tree() {
         assert_eq!(eval("let x = 1\nif false { T { } }\nx"), Some(Value::Number(1.0)));
-        assert!(Vm::new().eval("T { }").unwrap_err().contains("slice G"));
+        let Some(Value::ComponentExpr(tree)) = eval("T { T { } \"label\" }") else {
+            panic!("expected a component tree");
+        };
+        assert_eq!(tree.children.len(), 1);
+        assert_eq!(tree.positionals, [Value::String("label".into())]);
     }
 }

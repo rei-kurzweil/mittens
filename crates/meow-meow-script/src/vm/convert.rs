@@ -55,6 +55,10 @@ fn to_host_inner(heap: &Heap, value: VmValue, stack: &mut Vec<Handle>) -> Result
             plain
         }
         VmValue::Function(_) => return Err("a function cannot be passed to the host".into()),
+        VmValue::Tree(handle) => match heap.get(handle).ok_or_else(stale)? {
+            HeapObject::Tree(tree) => Value::ComponentExpr(tree.clone()),
+            other => return Err(format!("expected a component tree, found {other:?}")),
+        },
         VmValue::Opaque(handle) => match heap.get(handle).ok_or_else(stale)? {
             HeapObject::Opaque(value) => value.clone(),
             other => return Err(format!("expected an opaque value, found {other:?}")),
@@ -82,6 +86,7 @@ pub fn from_host(heap: &mut Heap, value: Value) -> VmValue {
             VmValue::Array(heap.alloc(HeapObject::Array(items)))
         }
         Value::Map(fields) => table(heap, fields),
+        Value::ComponentExpr(tree) => VmValue::Tree(heap.alloc(HeapObject::Tree(tree))),
         // The tree walker's heap objects, copied.
         Value::Object(id) => match id.get() {
             Some(Object::Map(fields)) => table(heap, fields),

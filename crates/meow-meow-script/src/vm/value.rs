@@ -37,6 +37,9 @@ pub enum VmValue {
     Table(Handle),
     Array(Handle),
     Function(Handle),
+    /// A component expression's tree (a template until it is registered or
+    /// emitted).
+    Tree(Handle),
     /// A value the VM carries but doesn't model (record types, event
     /// bindings, component templates, modules), kept as an `mms::Value`.
     Opaque(Handle),
@@ -51,6 +54,7 @@ impl VmValue {
             | VmValue::Table(handle)
             | VmValue::Array(handle)
             | VmValue::Function(handle)
+            | VmValue::Tree(handle)
             | VmValue::Opaque(handle) => Some(handle),
             _ => None,
         }

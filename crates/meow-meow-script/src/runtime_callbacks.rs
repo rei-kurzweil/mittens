@@ -16,8 +16,6 @@ impl<H: Host> Session<H> {
             }
             .into());
         }
-        // On the VM, a callback runs whole (keyframe phase splitting
-        // arrives with component expressions, meowbyte slice G).
         if let Some((vm, link)) = self.vm_link() {
             return vm.invoke_callback(handle, args, Some(link)).map_err(EvalError::Runtime);
         }
@@ -68,10 +66,10 @@ impl<H: Host> Session<H> {
             }
             .into());
         }
-        // On the VM, a callback runs whole (keyframe phase splitting
-        // arrives with component expressions, meowbyte slice G).
         if let Some((vm, link)) = self.vm_link() {
-            return vm.invoke_callback(handle, args, Some(link)).map_err(EvalError::Runtime);
+            return vm
+                .invoke_callback_in_phase(handle, args, phase, Some(link))
+                .map_err(EvalError::Runtime);
         }
         let callback = self
             .callbacks

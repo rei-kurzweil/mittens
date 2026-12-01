@@ -254,7 +254,19 @@ table (`Module`; 0 is the session's program), loaded through
 `HostRequest::LoadSource` relative to the importer's identity, run once and
 cached by identity; closures and frames carry their module. `IMPORTMODULE`
 and `GETEXPORT` read exported names only. `import ast` and positional
-imports wait for G (they import component templates). Still to do: G (component expressions, registration of returned
+imports wait for G (they import component templates).
+
+G implemented 2026-12-01, unbuilt: component expressions compile to
+`TREE`/`TREEOP`/`TREEADD`/`TREEEND` (header constructor and builder calls,
+body builder calls, properties with the tree walker's capture rule and
+props-only bodies, children, attached live components, positionals, then
+catalog validation); deferred bodies (`Keyframe`) compile to closures kept
+as session callbacks (`TREEDEFER`) with per-statement `PHASEGUARD`s for the
+audio/visual passes; `LIVE` registers trees in `let`s, reassignments and
+function returns; `STMTVALUE` emits top-level trees (not while an import
+runs) and attaches live components. `tests/vm_components.rs` compares the
+trees both evaluators send. Not yet: `import ast` and positional imports
+(module templates). Still to do: G's leftovers above (component expressions, registration of returned
 trees, keyframe bodies and their phase split), H (the switch in Mittens
 and the example harness).
 7. **Benchmark NPC scripts** on both: the interceptor profile (2 NPCs,

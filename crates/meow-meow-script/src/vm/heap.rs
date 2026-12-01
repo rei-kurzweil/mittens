@@ -19,6 +19,8 @@ pub enum HeapObject {
     Array(Vec<VmValue>),
     Upvalue(Upvalue),
     Closure(Closure),
+    /// A component tree; its values are already plain host data.
+    Tree(Box<crate::object::MaterializedCE>),
     Opaque(crate::object::Value),
 }
 
@@ -145,7 +147,12 @@ impl Heap {
                 }
                 Some(HeapObject::Upvalue(Upvalue::Closed(value))) => pending.extend(value.handle()),
                 Some(HeapObject::Closure(closure)) => pending.extend(closure.upvalues.iter().copied()),
-                Some(HeapObject::Str(_) | HeapObject::Upvalue(Upvalue::Open(_)) | HeapObject::Opaque(_))
+                Some(
+                    HeapObject::Str(_)
+                    | HeapObject::Upvalue(Upvalue::Open(_))
+                    | HeapObject::Tree(_)
+                    | HeapObject::Opaque(_),
+                )
                 | None => {}
             }
         }

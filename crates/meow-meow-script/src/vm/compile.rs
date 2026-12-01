@@ -19,9 +19,11 @@ use std::sync::Arc;
 use super::chunk::{Constant, OpCode, Proto, abc, abx, asbx};
 use super::resolve::{BlockKind, Builtin, Resolution, Resolver};
 use crate::ast::{
-    BinOpKind, BlockStatement, ElseBranch, Expression, Ident, IfStatement, ImportItem, Statement,
-    TypeExpression, UnaryOpKind,
+    BinOpKind, BlockStatement, ComponentExpression, ElseBranch, Expression, Ident, IfStatement,
+    ImportItem, Statement, TypeExpression, UnaryOpKind,
 };
+use crate::block_effect_analyzer::{BlockEffectAnalyzer, EffectKind, classify_statement};
+use crate::runtime::{Catalog, ComponentBodyMode, ComponentSpec, api_key};
 use crate::types::TypeTag;
 
 /// The compiled program and the module's slot names afterwards.
@@ -38,16 +40,20 @@ pub struct Compiled {
 /// Compile a program. `module_slots` are the session's top-level names from
 /// earlier evaluations (they keep their slots); `provided` names what the
 /// host supplies.
-pub fn compile(
+pub(crate) fn compile(
     program: &BlockStatement,
     source: &str,
     module_slots: &[String],
     provided: &dyn Fn(&str) -> bool,
+    catalog: Option<&Catalog>,
 ) -> Result<Compiled, String> {
     let mut compiler = Compiler {
         scopes: Resolver::new(provided),
         protos: vec![Proto::new("<module>", 0)],
         loops: vec![Vec::new()],
+        bodies: vec![Vec::new()],
+        catalog,
+        guard_statements: false,
         source,
         line: 0,
     };
@@ -84,16 +90,42 @@ struct Loop {
     continues: Vec<usize>,
 }
 
+/// A component body being compiled: its statements add to the tree.
+struct Body {
+    tree: u8,
+    props_only: bool,
+    spec: Option<std::sync::Arc<ComponentSpec>>,
+}
+
 struct Compiler<'s, 'p> {
     scopes: Resolver<'p>,
     protos: Vec<Proto>,
     /// Open loops, per function being compiled.
     loops: Vec<Vec<Loop>>,
+    /// Open component bodies, per function being compiled.
+    bodies: Vec<Vec<Body>>,
+    catalog: Option<&'p Catalog>,
+    /// The next block's top-level statements get keyframe pass guards
+    /// (a deferred body).
+    guard_statements: bool,
     source: &'s str,
     line: u32,
 }
 
 impl Compiler<'_, '_> {
+    fn body(&self) -> Option<&Body> {
+        self.bodies.last().and_then(|bodies| bodies.last())
+    }
+
+    fn spec(&self, component: &str) -> Option<std::sync::Arc<ComponentSpec>> {
+        self.catalog.and_then(|catalog| catalog.components.get(&component.to_lowercase()).cloned())
+    }
+
+    /// Inside a function, a returned tree becomes live at the call boundary
+    /// (the tree walker's `register_live_component_value`).
+    fn in_function(&self) -> bool {
+        self.protos.len() > 1
+    }
     fn proto(&mut self) -> &mut Proto {
         self.protos.last_mut().expect("a function is being compiled")
     }
@@ -152,6 +184,7 @@ impl Compiler<'_, '_> {
     /// Declarations, hoisted functions, then statements of the open block.
     /// `result`: at the top level, where expression statements' values go.
     fn block_body(&mut self, block: &BlockStatement, result: Option<u8>) -> Result<(), String> {
+        let guard = std::mem::take(&mut self.guard_statements);
         self.scopes.declare_block_names(&block.statements)?;
         self.hoist(&block.statements)?;
         for (index, statement) in block.statements.iter().enumerate() {
@@ -159,10 +192,35 @@ impl Compiler<'_, '_> {
                 self.line = span.line_column(self.source).0 as u32;
             }
             let mark = self.scopes.next_register();
+            let skip = if guard { Some(self.phase_guard(statement)?) } else { None };
             self.statement(statement, result)?;
+            if let Some(skip) = skip {
+                self.jump_here(skip);
+            }
             self.scopes.set_next_register(mark);
         }
         Ok(())
+    }
+
+    /// A keyframe body statement runs in the audio pass if it is statically
+    /// audio or a call on a variable holding an audio component, otherwise
+    /// in the visual pass (the tree walker's `is_audio_statement`).
+    fn phase_guard(&mut self, statement: &Statement) -> Result<usize, String> {
+        let mode = if classify_statement(statement) == EffectKind::Audio {
+            255
+        } else if let Statement::Expression(Expression::Call(call)) = statement
+            && let Expression::BinaryOp { op: BinOpKind::Dot, lhs, .. } = call.callee.as_ref()
+            && let Expression::Identifier(name) = lhs.as_ref()
+            && let resolution @ (Resolution::Local(_) | Resolution::Upvalue(_) | Resolution::Module(_)) =
+                self.scopes.lookup(&name.0, false)
+        {
+            let reg = self.temp()?;
+            self.load(&resolution, &name.0, reg);
+            reg
+        } else {
+            254
+        };
+        Ok(self.emit(asbx(OpCode::PhaseGuard, mode, 0)))
     }
 
     fn block(&mut self, kind: BlockKind, block: &BlockStatement) -> Result<(), String> {
@@ -176,6 +234,9 @@ impl Compiler<'_, '_> {
     }
 
     fn statement(&mut self, statement: &Statement, result: Option<u8>) -> Result<(), String> {
+        if self.body().is_some() && self.body_statement(statement)? {
+            return Ok(());
+        }
         match statement {
             Statement::Assignment(assignment) => {
                 let name = &assignment.name.0;
@@ -187,6 +248,7 @@ impl Compiler<'_, '_> {
                 }
                 let value = self.temp()?;
                 self.expression(&assignment.value, value)?;
+                self.emit(abc(OpCode::Live, value, 0, 0));
                 self.scopes.initialize(name);
                 let target = self.scopes.lookup(name, false);
                 self.scopes.record(name, target.clone(), true);
@@ -197,6 +259,7 @@ impl Compiler<'_, '_> {
                 match target {
                     Expression::Identifier(name) => {
                         self.expression(value, reg)?;
+                        self.emit(abc(OpCode::Live, reg, 0, 0));
                         let target = self.scopes.lookup(&name.0, false);
                         self.scopes.record(&name.0, target.clone(), true);
                         self.store(&target, &name.0, reg)?;
@@ -205,6 +268,7 @@ impl Compiler<'_, '_> {
                         let base = self.operand(base)?;
                         let index = self.operand(index)?;
                         self.expression(value, reg)?;
+                        self.emit(abc(OpCode::Live, reg, 0, 0));
                         self.emit(abc(OpCode::SetIndex, base, index, reg));
                     }
                     Expression::BinaryOp { op: BinOpKind::Dot, lhs, rhs } => {
@@ -214,6 +278,7 @@ impl Compiler<'_, '_> {
                             return Ok(());
                         };
                         self.expression(value, reg)?;
+                        self.emit(abc(OpCode::Live, reg, 0, 0));
                         let k = self.key_constant(&key.0)?;
                         self.emit(abc(OpCode::SetField, base, k, reg));
                     }
@@ -223,7 +288,15 @@ impl Compiler<'_, '_> {
             Statement::Return(ret) => match &ret.value {
                 Some(value) => {
                     let reg = self.operand(value)?;
-                    self.emit(abc(OpCode::Return, reg, 1, 0));
+                    if self.in_function() {
+                        // Live in a temporary: `reg` may be a local.
+                        let live = self.temp()?;
+                        self.emit(abc(OpCode::Move, live, reg, 0));
+                        self.emit(abc(OpCode::Live, live, 0, 0));
+                        self.emit(abc(OpCode::Return, live, 1, 0));
+                    } else {
+                        self.emit(abc(OpCode::Return, reg, 1, 0));
+                    }
                 }
                 None => {
                     self.emit(abc(OpCode::Return, 0, 0, 0));
@@ -231,13 +304,15 @@ impl Compiler<'_, '_> {
             },
             Statement::If(statement) => self.if_statement(statement)?,
             Statement::Block(block) => self.block(BlockKind::Plain, block)?,
-            Statement::Expression(expression) => match result {
-                Some(result) => self.expression(expression, result)?,
-                None => {
-                    let reg = self.temp()?;
-                    self.expression(expression, reg)?;
-                }
-            },
+            Statement::Expression(expression) => {
+                // Trees are emitted, live components attached to the root.
+                let reg = match result {
+                    Some(result) => result,
+                    None => self.temp()?,
+                };
+                self.expression(expression, reg)?;
+                self.emit(abc(OpCode::StmtValue, reg, 0, 0));
+            }
             Statement::ForIn { binding, iterable, body } => self.for_in(binding, iterable, body)?,
             Statement::While { condition, body } => self.while_loop(condition, body)?,
             Statement::Break | Statement::Continue => {
@@ -256,6 +331,121 @@ impl Compiler<'_, '_> {
                 }
             }
             Statement::Import { items, path, ast } => self.import(items, path, *ast)?,
+        }
+        Ok(())
+    }
+
+    /// Statements a component body treats specially: builder calls,
+    /// properties, and expression values that join the tree. `false`: an
+    /// ordinary statement.
+    fn body_statement(&mut self, statement: &Statement) -> Result<bool, String> {
+        let body = self.body().expect("inside a component body");
+        let (tree, props_only, spec) = (body.tree, body.props_only, body.spec.clone());
+        match statement {
+            Statement::Expression(expression) => {
+                if let Expression::Call(call) = expression
+                    && let Expression::Identifier(method) = call.callee.as_ref()
+                    && self.is_builder_call(&method.0)
+                {
+                    self.scopes.record(&method.0, Resolution::BuilderCall, false);
+                    self.tree_op(tree, &method.0, &call.args, 1)?;
+                    return Ok(true);
+                }
+                let reg = self.temp()?;
+                self.expression(expression, reg)?;
+                self.emit(abc(OpCode::TreeAdd, tree, reg, 0));
+                Ok(true)
+            }
+            Statement::Reassign { target: Expression::Identifier(name), value } => {
+                let resolution = self.scopes.lookup(&name.0, false);
+                let variable = matches!(
+                    resolution,
+                    Resolution::Local(_) | Resolution::Upvalue(_) | Resolution::Module(_) | Resolution::Builtin(_)
+                );
+                let property = props_only
+                    || matches!(name.0.as_str(), "name" | "id" | "guid" | "class")
+                    || (!variable && spec.as_ref().is_none_or(|spec| spec.properties.contains_key(&name.0)));
+                if !property {
+                    return Ok(false);
+                }
+                self.scopes.record(&name.0, Resolution::Property, true);
+                self.tree_op(tree, &name.0, std::slice::from_ref(value), 2)?;
+                Ok(true)
+            }
+            _ => Ok(false),
+        }
+    }
+
+    /// The tree walker's `is_component_body_builder_call`: a name that is not
+    /// a variable, a builtin or a host API.
+    fn is_builder_call(&mut self, name: &str) -> bool {
+        let variable = matches!(
+            self.scopes.lookup(name, false),
+            Resolution::Local(_) | Resolution::Upvalue(_) | Resolution::Module(_)
+        );
+        if variable || matches!(name, "print" | "assert" | "range" | "len" | "byte_len" | "query" | "query_all") {
+            return false;
+        }
+        !self
+            .catalog
+            .is_some_and(|catalog| catalog.builtins.contains(name) || catalog.apis.contains_key(&api_key(None, name)))
+    }
+
+    /// `TREEOP`: R[op] tree, R[op+1] name, then the arguments.
+    fn tree_op(&mut self, tree: u8, name: &str, args: &[Expression], kind: u8) -> Result<(), String> {
+        let mark = self.scopes.next_register();
+        let op = self.temp()?;
+        self.emit(abc(OpCode::Move, op, tree, 0));
+        let name_reg = self.temp()?;
+        let k = self.constant(Constant::String(name.into()));
+        self.emit(abx(OpCode::LoadK, name_reg, k));
+        self.arguments(args)?;
+        let argc = u8::try_from(args.len()).map_err(|_| "more than 255 arguments".to_string())?;
+        self.emit(abc(OpCode::TreeOp, op, argc, kind));
+        self.scopes.set_next_register(mark);
+        Ok(())
+    }
+
+    /// A component expression: the tree, its header calls, then its body run
+    /// now (adding to the tree) or kept as a deferred closure.
+    fn component(&mut self, component: &ComponentExpression, target: u8) -> Result<(), String> {
+        let tree = self.temp()?;
+        let type_name = &component.component_type.0;
+        let k = self.constant(Constant::String(type_name.as_str().into()));
+        self.emit(abx(OpCode::Tree, tree, k));
+        for (index, constructor) in component.constructors.iter().enumerate() {
+            let kind = if index == 0 { 0 } else { 1 };
+            self.tree_op(tree, &constructor.method.0, &constructor.args, kind)?;
+        }
+        let spec = self.spec(type_name);
+        let mode = spec.as_ref().map_or(ComponentBodyMode::Standard, |spec| spec.body_mode);
+        if mode == ComponentBodyMode::Deferred {
+            let analysis = BlockEffectAnalyzer::analyze_keyframe_block(&component.body);
+            let profile = crate::KeyframeEffectProfile::from(&analysis);
+            let index = u8::try_from(self.proto().effect_profiles.len())
+                .map_err(|_| "more than 256 deferred bodies in one function".to_string())?;
+            self.proto().effect_profiles.push(profile);
+            let closure = self.temp()?;
+            self.guard_statements = true;
+            self.function(None, &[], &component.body, closure)?;
+            self.emit(abc(OpCode::TreeDefer, tree, closure, index));
+        } else {
+            self.scopes.open_block(BlockKind::Body);
+            self.bodies.last_mut().expect("a function is open").push(Body {
+                tree,
+                props_only: mode == ComponentBodyMode::PropsOnly,
+                spec,
+            });
+            self.block_body(&component.body, None)?;
+            self.bodies.last_mut().expect("a function is open").pop();
+            let (base, captures) = self.scopes.pop_block();
+            if captures {
+                self.emit(abc(OpCode::Close, base, 0, 0));
+            }
+        }
+        self.emit(abc(OpCode::TreeEnd, tree, 0, 0));
+        if tree != target {
+            self.emit(abc(OpCode::Move, target, tree, 0));
         }
         Ok(())
     }
@@ -404,8 +594,10 @@ impl Compiler<'_, '_> {
         let param_count = u8::try_from(params.len()).map_err(|_| format!("{label}: more than 255 parameters"))?;
         self.protos.push(Proto::new(label, param_count));
         self.loops.push(Vec::new());
+        self.bodies.push(Vec::new());
         self.block(BlockKind::Plain, body)?;
         self.emit(abc(OpCode::Return, 0, 0, 0));
+        self.bodies.pop();
         self.loops.pop();
         let resolved = self.scopes.close_function();
         let mut proto = self.protos.pop().expect("the function's proto");
@@ -501,7 +693,7 @@ impl Compiler<'_, '_> {
                 self.emit(abc(OpCode::GetIndex, target, base, index));
             }
             Expression::Call(call) => self.call(&call.callee, &call.args, target)?,
-            Expression::Component(_) => self.fail("component expressions need meowbyte slice G".into()),
+            Expression::Component(component) => self.component(component, target)?,
             Expression::BinaryOp { op, lhs, rhs } => self.binary(op, lhs, rhs, target)?,
             Expression::UnaryOp { op, operand } => {
                 let reg = self.operand(operand)?;
