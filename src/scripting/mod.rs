@@ -91,6 +91,8 @@ mod actor_tests;
 #[cfg(test)]
 mod closure_semantics_audit;
 #[cfg(test)]
+mod vm_resolver_audit;
+#[cfg(test)]
 mod legacy_evaluator_guard;
 #[cfg(test)]
 mod untracked_avatar_tests;

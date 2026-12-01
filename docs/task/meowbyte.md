@@ -222,6 +222,13 @@ Each slice is testable on its own; the first three need no engine changes.
 | **H. Switch and differential harness** | A per-session switch; run every example and test scene on both and compare host request streams and errors | The harness over `examples/` and the scene tests |
 
 Then step 7, the NPC benchmark (interceptor with 2 NPCs needs D–H).
+
+Progress: A, B and C implemented 2026-12-01, unbuilt, in
+`crates/meow-meow-script/src/vm/` (`resolve.rs`; `value.rs`, `heap.rs`,
+`convert.rs`; `chunk.rs`). The resolver records uses in traversal order
+(hoisted functions at block entry, then statements); the compiler (D) walks
+the same order. The audit `vm_resolver_audit` (Mittens, ignored test) lists
+unresolved names across every script in `target/vm-resolver-audit.md`.
 7. **Benchmark NPC scripts** on both: the interceptor profile (2 NPCs,
    `CONNECT=1`) and `mms_scene_bench`, VM against tree walker.
 8. **Types**: annotations required (below), the checker, then typed

@@ -16,6 +16,7 @@ pub mod tokenizer;
 pub mod transform;
 pub mod types;
 pub mod unparser;
+pub mod vm;
 pub mod worker;
 
 pub use ast::*;
