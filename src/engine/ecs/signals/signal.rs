@@ -598,7 +598,7 @@ pub enum IntentValue {
     /// Spawn a component tree described by a fully-evaluated `MaterializedCE` and optionally
     /// attach it to a parent. If `parent` is `None` the root becomes a world root.
     SpawnComponentTree {
-        root: Box<crate::scripting::object::MaterializedCE>,
+        root: Box<meow_meow_script::MaterializedCE>,
         parent: Option<ComponentId>,
     },
     Print {

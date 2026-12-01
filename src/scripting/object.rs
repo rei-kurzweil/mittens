@@ -4,8 +4,6 @@ use std::sync::{Arc, Mutex, Weak};
 
 use crate::engine::ecs::ComponentId;
 use crate::engine::transform::TransformTrs;
-use crate::scripting::ast::BlockStatement;
-use crate::scripting::block_effect_analyzer::BlockEffectAnalysis;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum BuiltinTableKind {
@@ -13,61 +11,8 @@ pub enum BuiltinTableKind {
     MusicNote,
 }
 
-// ---------------------------------------------------------------------------
-// Materialized component expression
-// ---------------------------------------------------------------------------
-
-/// A fully-evaluated component expression: all values are concrete `Value`s,
-/// all control flow has been expanded, all constructor args evaluated.
-///
-/// Produced by the evaluator when a `ComponentExpression` AST node is
-/// evaluated. Passed to `spawn_tree` in the registry — no MMS expression
-/// evaluation needed on the main thread.
-#[derive(Debug, Clone, PartialEq)]
-pub struct RuntimeClosure {
-    pub body: BlockStatement,
-    pub captured_env: Arc<HashMap<String, Value>>,
-    pub heap: HeapHandle,
-    pub analysis: Option<BlockEffectAnalysis>,
-}
-
-#[derive(Debug, Clone, PartialEq)]
-pub struct MaterializedCE {
-    /// Component type name (short or full, e.g. `"T"` / `"Transform"`).
-    pub component_type: String,
-    /// When true, `name = expr` inside the CE body is captured as a named
-    /// component property instead of a lexical reassignment.
-    pub component_property_assignment_only: bool,
-    /// First constructor call method, e.g. `"position"` from `T.position(...)`.
-    pub ctor_method: Option<String>,
-    /// First constructor call args, evaluated.
-    pub ctor_args: Vec<Value>,
-    /// Remaining chained constructor calls + body builder calls, in source order.
-    /// e.g. `.scale(...)` after `.position(...)`, plus `fps_rotation()` in the body.
-    pub calls: Vec<(String, Vec<Value>)>,
-    /// Named property assignments from the body, e.g. `intensity = 0.9`.
-    pub named: Vec<(String, Value)>,
-    /// String-type positional content (e.g. `Text { "hello " + name }`).
-    pub positionals: Vec<Value>,
-    /// Deferred executable block payload for components that own imperative
-    /// runtime bodies, such as `Keyframe.at(...) { ... }`.
-    pub deferred_block: Option<RuntimeClosure>,
-    /// Child component trees, in source order. Each entry is either a CE to
-    /// spawn fresh, or a pre-Registered `ComponentId` to splice in.
-    pub children: Vec<CeChild>,
-}
-
-/// A child slot inside a `MaterializedCE`.
-///
-/// `Spawn` is the normal case (the body produced a fresh CE). `Attach` is used
-/// when the body referenced a `Value::ComponentObject` — a previously
-/// `Register`ed component — that should be attached as a child rather than
-/// re-created.
-#[derive(Debug, Clone, PartialEq)]
-pub enum CeChild {
-    Spawn(MaterializedCE),
-    Attach(ComponentId),
-}
+// Component trees are the crate's `meow_meow_script::MaterializedCE`; the
+// component registry builds them directly.
 
 // ---------------------------------------------------------------------------
 // Runtime values
@@ -124,9 +69,6 @@ pub enum Value {
     /// Host-provided built-in namespace/table.
     BuiltinTable(BuiltinTableKind),
 
-    /// A fully-evaluated component expression ready to spawn.
-    /// Produced whenever a `ComponentExpression` AST node is evaluated.
-    ComponentExpr(Box<MaterializedCE>),
 
     /// A closure: params + body AST + captured environment snapshot.
     Function {
@@ -136,12 +78,6 @@ pub enum Value {
         heap: HeapHandle,
     },
 
-    /// A loaded module: named exports + ordered sequence of root CE emits.
-    Module {
-        named: HashMap<String, Value>,
-        sequence: Vec<MaterializedCE>,
-        heap: HeapHandle,
-    },
 }
 
 // ---------------------------------------------------------------------------

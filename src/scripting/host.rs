@@ -411,7 +411,6 @@ impl mms::Host for MittensHost<'_, '_> {
                     .map_err(|error| mms::HostError::failure("spawn", error))?;
                 }
                 self.legacy_component_fallbacks += 1;
-                let tree = external_tree_to_legacy(tree)?;
                 let result = if let Some(assets) = self.render_assets.as_deref_mut() {
                     crate::scripting::component_registry::with_live_render_assets(assets, || {
                         crate::scripting::component_registry::spawn_tree(
@@ -460,7 +459,6 @@ impl mms::Host for MittensHost<'_, '_> {
                     .map_err(|error| mms::HostError::failure("register", error))?;
                 }
                 self.legacy_component_fallbacks += 1;
-                let tree = external_tree_to_legacy(tree)?;
                 let result = if let Some(assets) = self.render_assets.as_deref_mut() {
                     crate::scripting::component_registry::with_live_render_assets(assets, || {
                         crate::scripting::component_registry::spawn_tree_uninitialized(
@@ -1162,78 +1160,10 @@ pub(super) fn legacy_event_value_to_transport(
     })
 }
 
-pub(crate) fn external_tree_to_legacy(
-    tree: mms::MaterializedCE,
-) -> Result<legacy::MaterializedCE, mms::HostError> {
-    if matches!(tree.component_type.as_str(), "Animation" | "Keyframe") {
-        return Err(mms::HostError::failure(
-            "legacy component conversion",
-            "Animation/Keyframe trees must use the RuntimeSpec direct path",
-        ));
-    }
-    let ctor_method = tree.constructor.name;
-    let ctor_args = tree.constructor.arguments;
-    Ok(legacy::MaterializedCE {
-        component_type: tree.component_type,
-        component_property_assignment_only: tree.component_property_assignment_only,
-        ctor_method,
-        ctor_args: ctor_args
-            .into_iter()
-            .map(external_value_to_legacy)
-            .collect::<Result<_, _>>()?,
-        calls: tree
-            .initializer_calls
-            .into_iter()
-            .map(|call| {
-                Ok((
-                    call.name,
-                    call.arguments
-                        .into_iter()
-                        .map(external_value_to_legacy)
-                        .collect::<Result<_, _>>()?,
-                ))
-            })
-            .collect::<Result<_, mms::HostError>>()?,
-        named: tree
-            .properties
-            .into_iter()
-            .map(|property| Ok((property.name, external_value_to_legacy(property.value)?)))
-            .collect::<Result<_, mms::HostError>>()?,
-        positionals: tree
-            .positionals
-            .into_iter()
-            .map(external_value_to_legacy)
-            .collect::<Result<_, _>>()?,
-        deferred_block: tree
-            .deferred_block
-            .map(|closure| {
-                Ok(legacy::RuntimeClosure {
-                    body: closure.body,
-                    captured_env: Arc::new(
-                        closure
-                            .captured_env
-                            .iter()
-                            .map(|(k, v)| Ok((k.clone(), external_value_to_legacy(v.clone())?)))
-                            .collect::<Result<HashMap<_, _>, mms::HostError>>()?,
-                    ),
-                    heap: legacy::HeapHandle::new(),
-                    analysis: closure.analysis,
-                })
-            })
-            .transpose()?,
-        children: tree
-            .children
-            .into_iter()
-            .map(|child| match child {
-                mms::CeChild::Spawn(tree) => {
-                    Ok(legacy::CeChild::Spawn(external_tree_to_legacy(tree)?))
-                }
-                mms::CeChild::Attach(handle) => {
-                    Ok(legacy::CeChild::Attach(MittensHost::component_id(handle)))
-                }
-            })
-            .collect::<Result<_, mms::HostError>>()?,
-    })
+/// An evaluator value as the engine's script value (`scripting::object::Value`),
+/// for the component registry's per-node arguments.
+pub(crate) fn engine_value(value: &mms::Value) -> Result<legacy::Value, String> {
+    external_value_to_legacy(value.clone()).map_err(|error| error.to_string())
 }
 
 pub(super) fn external_value_to_legacy(value: mms::Value) -> Result<legacy::Value, mms::HostError> {
@@ -1270,8 +1200,11 @@ pub(super) fn external_value_to_legacy(value: mms::Value) -> Result<legacy::Valu
             mms::BuiltinTableKind::Math => legacy::BuiltinTableKind::Math,
             mms::BuiltinTableKind::MusicNote => legacy::BuiltinTableKind::MusicNote,
         }),
-        mms::Value::ComponentExpr(tree) => {
-            legacy::Value::ComponentExpr(Box::new(external_tree_to_legacy(*tree)?))
+        mms::Value::ComponentExpr(_) => {
+            return Err(mms::HostError::failure(
+                "value_conversion",
+                "a component expression cannot be passed as an engine value; spawn it or bind it with let",
+            ));
         }
         mms::Value::Function {
             params,
@@ -1296,19 +1229,12 @@ pub(super) fn external_value_to_legacy(value: mms::Value) -> Result<legacy::Valu
                 .map(|(k, v)| Ok((k, external_value_to_legacy(v)?)))
                 .collect::<Result<_, mms::HostError>>()?,
         ),
-        mms::Value::Module {
-            named, sequence, ..
-        } => legacy::Value::Module {
-            named: named
-                .into_iter()
-                .map(|(k, v)| Ok((k, external_value_to_legacy(v)?)))
-                .collect::<Result<_, mms::HostError>>()?,
-            sequence: sequence
-                .into_iter()
-                .map(external_tree_to_legacy)
-                .collect::<Result<_, _>>()?,
-            heap: legacy::HeapHandle::new(),
-        },
+        mms::Value::Module { .. } => {
+            return Err(mms::HostError::failure(
+                "value_conversion",
+                "a module cannot be passed as an engine value",
+            ));
+        }
     })
 }
 

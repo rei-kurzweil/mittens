@@ -143,7 +143,19 @@ parallel.
   Known gap: a module call keeps no session, so keyframe blocks in a
   spawned factory never run and nothing reports it. Retaining a session
   per module call (or rejecting keyframe callbacks only) is open.
-- Next: step 3, the live spawn fallback (`external_tree_to_legacy` and
+- 2026-12-01: step 3, part 1. The component registry builds the crate's
+  `mms::MaterializedCE` directly (`spawn_tree`, `spawn_tree_uninitialized`,
+  `ce_ast_to_materialized`); `external_tree_to_legacy` and the legacy
+  `MaterializedCE`/`CeChild`/`RuntimeClosure` types are gone, as are the
+  legacy `Value::ComponentExpr` and `Value::Module` variants. Engine-built
+  trees (panel mounts, placeholders, tests) use `scripting::tree_build`.
+  Only per-node arguments still convert, through `host::engine_value`, to
+  the engine's script value (`scripting::object::Value`).
+  `legacy_component_fallbacks` now counts registry builds, not conversions.
+- Next: step 3, part 2. Strip `object::Value` to plain data (drop
+  `Function`, `Object` and the heap, `BuiltinTable`), so the engine never
+  sees evaluator internals. The VM then changes only `host.rs` conversion.
+- Earlier plan for step 3: the live spawn fallback (`external_tree_to_legacy` and
   `component_registry::spawn_tree`), which keeps `object.rs` alive.
 
 ## Steps
