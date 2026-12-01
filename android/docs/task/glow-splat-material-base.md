@@ -110,9 +110,10 @@ from beyond an opening (follow-up ideas, not part of this ticket).
 - **Desktop parity and authoring** (settled 2026-12-01 in
   [`docs/task/glow-splat-material-base.md`](../../../docs/task/glow-splat-material-base.md)):
   desktop implements it first, with the same authoring on both. Shapes are
-  hand-authored points, lines and rectangles, or clusters of small points
-  inside one of them, one `Glow` node per shape; triangles are out. The
-  shape lives on the node, so `MaterialBase.splat()` takes no kind.
+  hand-authored points, lines, rectangles and polygons, or clusters of small points
+  inside one of them, one `Glow` node per shape; triangles generalise to
+  polygons of up to 8 vertices, each one signed-distance halo. The shape
+  lives on the node, so `MaterialBase.splat()` takes no kind.
 - **Custom fragment interface.** Fix the varying locations and the set/binding
   for per-splat custom inputs so the existing descriptor check in
   `android/src/renderer/materials.rs` can validate them.
