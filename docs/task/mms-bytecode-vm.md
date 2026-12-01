@@ -1,5 +1,10 @@
 # Accelerate the MMS runtime: bytecode and a stack + register VM
 
+> 2026-12-01: the plan of record is [`meowbyte.md`](meowbyte.md). Its design
+> focus refines this proposal: a pure register VM (call arguments in
+> consecutive registers, no operand stack) and a separate VM value of at most
+> 16 bytes over a session-owned heap of index handles.
+
 Status: proposed, 2026-11-24. Investigation; nothing started.
 
 Update 2026-11-30: direction changed to a bytecode VM ("meowbyte") after

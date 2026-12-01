@@ -2,7 +2,7 @@
 
 Date: 2026-11-30
 
-Status: planning. Supersedes the 2026-11-26 "no VM yet, AOT first" note in
+Status: in progress (steps 0–2 done; step 3 next). Supersedes the 2026-11-26 "no VM yet, AOT first" note in
 [`mms-bytecode-vm.md`](mms-bytecode-vm.md): Mittens builds a bytecode VM
 ("meowbyte") inside `crates/meow-meow-script`, after the VM-friendly
 prerequisites below. That ticket's proposal (slots, chunks, host calls at the
@@ -63,6 +63,65 @@ helper calls such as `spawn_one` → `add_actor` resolve lexically). Two
 examples don't parse, unrelated to this change: `examples/html-layout.mms`
 (`HtmlElement.body {`) and `examples/ik-rest-pose-vr.mms`.
 
+## Design focus (maintainer, 2026-12-01)
+
+Three choices carry most of the expected speedup. Each step below serves one
+of them, and each has a measurement that says whether it worked.
+
+1. **Names resolve at compile time.** At runtime no variable is looked up by
+   name and no scope is copied. The resolver (step 5) gives every name one
+   home:
+   - a local is a register in its function's frame;
+   - a captured local is an upvalue (a shared cell; the resolver knows which
+     locals are captured, so only those get cells);
+   - a module-level binding or import is a module slot;
+   - builtins and host operations are IDs fixed at compile time (no string
+     matching, no `to_lowercase` per call).
+
+   Step 3 is the tree walker's half: closures share cells instead of copying
+   the visible scope at creation and on every call. Measure:
+   `closure_call_bench`'s call and closure columns go flat (today 65.6 µs per
+   call with 1,024 names in scope against 1.05 µs with none).
+2. **A register VM, Lua 5 style.** Locals and temporaries are registers, so
+   `a = b + c` is one `ADD a, b, c`:
+   - one register file (`Vec<Value>`) per session; a call's frame is a window
+     `[base, base + frame_size)`, so a call allocates nothing once the file
+     has grown;
+   - the compiler allocates temporaries stack-fashion above the locals;
+   - a call puts the callee and its arguments in consecutive registers
+     (`CALL a, argc, retc`), so there is no separate operand stack. This
+     refines [`mms-bytecode-vm.md`](mms-bytecode-vm.md), which kept a stack
+     for arguments and temporaries;
+   - fixed 32-bit instructions (8-bit opcode, operands `A B C` or `A Bx`),
+     constants in a per-chunk pool, a line table from statement spans
+     (step 2);
+   - dispatch is a `match` loop over the opcode.
+
+   Measure: instructions executed per NPC callback, and the 2-NPC script
+   time per frame (step 7).
+3. **A small value that is cheap to copy.** The VM's value type is its own,
+   at most 16 bytes, with a `size_of` test that fails if it grows:
+   - immediate: null, bool, number (`f64`), unit values, component handles,
+     type tags, and `vec2`/`vec3` (f32 lanes);
+   - strings interned or held in the heap; tables, arrays, closures and
+     cells are heap handles, so copying any value is a word copy, never a
+     deep copy;
+   - the heap is owned by the session and addressed by index handles (slot
+     and generation), not `Arc<Mutex<…>>` and not `Rc`: scripts run on one
+     thread at a time, but a session may move to a worker thread as a whole
+     (`worker.rs`), so the heap moves with it and needs no locks. Freeing
+     (reference counts in the heap, or mark and sweep between callbacks with
+     registers, module slots and retained callbacks as roots) is decided in
+     step 4;
+   - `vec4`, quaternions and `mat4` don't fit in 16 bytes: they stay heap
+     values until the vector instructions show whether a 24-byte value pays
+     for itself.
+
+   The tree walker keeps `mms::Value` as the reference implementation; the
+   differential harness compares host request streams, not values, so the
+   two value types never need to match. Values convert only at the
+   `HostRequest` boundary.
+
 ## Priority (maintainer, 2026-11-30)
 
 Until the compiler and VM run NPC scripts and are benchmarked against the
@@ -89,15 +148,19 @@ to it. No other script performance work in the meantime.
    (`span_of(i)`, `Span::line_column`; `parse_program_block` for top
    level), never affects equality, and code-built blocks have none.
    Expression spans wait for the checker, which is their first consumer.
-3. **Closures by reference + hoisting** in the tree walker. Tests: persistent
-   captured writes, live reads, per-iteration loop bindings, forward `fn`
-   references, no caller fallback.
-4. **Heap-only tables** (finish) and **heap arrays**, with their audit.
-5. **Meowbyte 1: resolver.** Names to local slots, upvalue cells and module
-   slots; builtins and host operation IDs resolved once.
-6. **Meowbyte 2: chunks, compiler, VM** behind a switch, untyped (dynamic
-   values), with the differential harness (tree walker and VM produce the
-   same host request stream and errors for every example and test scene).
+3. **Closures by reference + hoisting** in the tree walker (design focus 1).
+   Tests: persistent captured writes, live reads, per-iteration loop
+   bindings, forward `fn` references, no caller fallback. Then rerun
+   `closure_call_bench`.
+4. **Heap-only tables** (finish) and **heap arrays**, with their audit: the
+   aliasing semantics both evaluators share. Also decide how the VM heap
+   frees objects (design focus 3).
+5. **Meowbyte 1: resolver** (design focus 1). Names to registers, upvalue
+   cells and module slots; builtins and host operation IDs resolved once.
+6. **Meowbyte 2: chunks, register compiler, VM** (design focus 2 and 3)
+   behind a switch, untyped (dynamic values), with the differential harness
+   (tree walker and VM produce the same host request stream and errors for
+   every example and test scene).
 7. **Benchmark NPC scripts** on both: the interceptor profile (2 NPCs,
    `CONNECT=1`) and `mms_scene_bench`, VM against tree walker.
 8. **Types**: annotations required (below), the checker, then typed

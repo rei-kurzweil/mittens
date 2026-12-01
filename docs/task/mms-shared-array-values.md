@@ -1,5 +1,8 @@
 # MMS shared array values
 
+> 2026-12-01: scheduled as [`meowbyte.md`](meowbyte.md) step 4. The VM's
+> value type (design focus 3) makes arrays heap handles from the start.
+
 Date: 2026-11-22
 
 Status: proposal (not scheduled)
