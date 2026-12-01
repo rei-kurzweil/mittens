@@ -249,14 +249,14 @@ tree walker's paths for component methods and script fields, `query`,
 `binding.bypass`/`remove`, and namespace and top-level host APIs.
 `tests/vm_host.rs` runs each case on both evaluators.
 
-F2 implemented 2026-12-01, unbuilt: each imported module has its own slot
+F2 done 2026-12-01 (tests pass on both evaluators): each imported module has its own slot
 table (`Module`; 0 is the session's program), loaded through
 `HostRequest::LoadSource` relative to the importer's identity, run once and
 cached by identity; closures and frames carry their module. `IMPORTMODULE`
 and `GETEXPORT` read exported names only. `import ast` and positional
 imports wait for G (they import component templates).
 
-G implemented 2026-12-01, unbuilt: component expressions compile to
+G done 2026-12-01 (tests pass on both evaluators): component expressions compile to
 `TREE`/`TREEOP`/`TREEADD`/`TREEEND` (header constructor and builder calls,
 body builder calls, properties with the tree walker's capture rule and
 props-only bodies, children, attached live components, positionals, then

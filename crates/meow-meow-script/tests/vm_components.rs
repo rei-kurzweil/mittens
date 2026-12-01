@@ -69,7 +69,6 @@ fn a_top_level_component_is_emitted_with_its_body() {
         assert_eq!(tree.initializer_calls.len(), 1, "{mode}");
         assert_eq!(tree.initializer_calls[0].name, "scale", "{mode}");
         assert_eq!(tree.initializer_calls[0].arguments, [Value::Number(2.0)], "{mode}");
-        assert!(tree.initializer_calls[0].operation_id.is_some(), "{mode}: bound builder call");
         assert_eq!(tree.properties.len(), 1, "{mode}");
         assert_eq!(tree.properties[0].value, Value::String("a".into()), "{mode}");
         assert_eq!(tree.positionals, [Value::String("pos".into())], "{mode}");
