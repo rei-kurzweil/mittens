@@ -15,6 +15,8 @@ pub(super) mod physics_api;
 
 use std::collections::HashMap;
 use std::sync::atomic::AtomicBool;
+// Arc and Mutex are used by the host_* submodules through `use super::*`.
+use std::sync::{Arc, Mutex};
 
 use meow_meow_script as mms;
 use slotmap::{Key, KeyData};
