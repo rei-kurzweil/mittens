@@ -2,7 +2,7 @@
 
 Date: 2026-11-30
 
-Status: in progress (steps 0–2 done; step 3 next). Supersedes the 2026-11-26 "no VM yet, AOT first" note in
+Status: in progress (steps 0–3 done; step 4 next). Supersedes the 2026-11-26 "no VM yet, AOT first" note in
 [`mms-bytecode-vm.md`](mms-bytecode-vm.md): Mittens builds a bytecode VM
 ("meowbyte") inside `crates/meow-meow-script`, after the VM-friendly
 prerequisites below. That ticket's proposal (slots, chunks, host calls at the
@@ -151,7 +151,10 @@ to it. No other script performance work in the meantime.
 3. **Closures by reference + hoisting** in the tree walker (design focus 1).
    Tests: persistent captured writes, live reads, per-iteration loop
    bindings, forward `fn` references, no caller fallback. Then rerun
-   `closure_call_bench`. Implemented 2026-12-01, unbuilt
+   `closure_call_bench`. Done 2026-12-01: no new test failures; call and
+   closure cost are flat in scope size (1,024 names: call 65.6 → 1.39 µs,
+   closure creation 166 → 0.70 µs; [results](../benchmarks/mms-interpreter.md)).
+   Implementation
    (`evaluator_scopes.rs`, `tests/closure_semantics.rs`): every variable is
    a shared `Binding`; a closure captures the bindings of the outer names
    its body mentions; a call runs with only those and its parameters, so

@@ -79,6 +79,29 @@ Closure micro-benchmark, µs per iteration over 20,000 iterations:
 | 16 functions | 0.516 | 3.620 | 3.619 | 4.484 |
 | 128 functions | 0.531 | 25.162 | 25.643 | 38.003 |
 
+### Closures by reference (2026-12-01, acer-10400, release, 611cb7f7)
+
+Meowbyte step 3: closures capture shared bindings of the names they use;
+calls run in the closure's environment.
+
+| Scope at definition | empty loop | named fn call | table fn call | closure create |
+|---|---|---|---|---|
+| 0 numbers | 0.701 | 1.419 | 1.319 | 0.707 |
+| 16 numbers | 0.646 | 1.386 | 1.287 | 0.701 |
+| 128 numbers | 0.637 | 1.371 | 1.279 | 0.710 |
+| 1024 numbers | 0.649 | 1.387 | 1.298 | 0.702 |
+| 4 arrays x 64 | 0.650 | 1.377 | 1.277 | 0.711 |
+| 32 arrays x 64 | 0.634 | 1.369 | 1.265 | 0.712 |
+| 16 functions | 0.639 | 1.385 | 1.330 | 0.769 |
+| 128 functions | 0.642 | 1.360 | 1.272 | 0.704 |
+
+Call and creation cost no longer depend on what is in scope: with 1,024
+names, a call is 47× cheaper (65.6 → 1.39 µs) and creating a closure 236×
+(166 → 0.70 µs). With nothing in scope a call is about 0.35 µs slower and
+the empty loop about 0.13 µs slower than before: each variable access now
+goes through a shared, locked cell. The resolver and VM (steps 5–6) replace
+both with register and upvalue indexing.
+
 Calls and closure creation grow linearly with the bindings visible at the
 definition; arrays cost more per binding (deep clones). The loop itself is
 flat.
