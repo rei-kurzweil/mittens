@@ -11,7 +11,9 @@ use crate::engine::ecs::system::data_renderer_system::{
 use crate::engine::ecs::system::editor::world_panel::WorldPanelModel;
 use crate::engine::ecs::{ComponentId, SignalEmitter, World};
 use crate::scripting::component_registry::spawn_tree;
-use crate::scripting::object::{CeChild, MaterializedCE, Value};
+use crate::scripting::object::Value;
+use crate::scripting::tree_build::{TreeBuild, n, operation, s, tree};
+use meow_meow_script::{CeChild, MaterializedCE};
 use crate::scripting::module_calls;
 
 pub const EDITOR_RUNTIME_UI_ROOT_NAME: &str = "editor_runtime_ui_root";
@@ -273,60 +275,38 @@ pub fn decorate_panel_root_ce(
             }) if component_type == "Style"
         )
     }) {
-        style_ce.calls.push((
-            "display".to_string(),
-            vec![Value::String("inline-block".to_string())],
-        ));
-        style_ce.calls.push((
-            "margin_right".to_string(),
-            vec![Value::Number(margin_right_gu)],
-        ));
+        style_ce
+            .initializer_calls
+            .push(operation("display", [s("inline-block")]));
+        style_ce
+            .initializer_calls
+            .push(operation("margin_right", [n(margin_right_gu)]));
     }
 
     panel_root
 }
 
 pub fn build_panel_layout_mount_ce(spec: PanelLayoutMountSpec) -> MaterializedCE {
-    let shared_layout_root = MaterializedCE {
-        component_type: "LayoutRoot".to_string(),
-        component_property_assignment_only: false,
-        ctor_method: None,
-        ctor_args: Vec::new(),
-        calls: vec![
-            (
-                "available_width".to_string(),
-                vec![Value::Number(spec.available_width_gu)],
-            ),
-            (
-                "available_height".to_string(),
-                vec![Value::Number(spec.total_height_gu)],
-            ),
-            (
-                "unit_scale".to_string(),
-                vec![Value::Number(spec.text_scale)],
-            ),
-        ],
-        named: vec![("name".to_string(), Value::String(spec.layout_name))],
-        positionals: Vec::new(),
-        deferred_block: None,
-        children: spec.children.into_iter().map(CeChild::Spawn).collect(),
-    };
-
-    MaterializedCE {
-        component_type: "T".to_string(),
-        component_property_assignment_only: false,
-        ctor_method: Some("position".to_string()),
-        ctor_args: vec![
-            Value::Number(spec.anchor_pos.0 as f64),
-            Value::Number(spec.anchor_pos.1 as f64),
-            Value::Number(spec.anchor_pos.2 as f64),
-        ],
-        calls: Vec::new(),
-        named: vec![("name".to_string(), Value::String(spec.mount_name))],
-        positionals: Vec::new(),
-        deferred_block: None,
-        children: vec![CeChild::Spawn(shared_layout_root)],
+    let mut shared_layout_root = tree("LayoutRoot")
+        .call("available_width", [n(spec.available_width_gu)])
+        .call("available_height", [n(spec.total_height_gu)])
+        .call("unit_scale", [n(spec.text_scale)])
+        .prop("name", s(spec.layout_name));
+    for child in spec.children {
+        shared_layout_root = shared_layout_root.child(child);
     }
+
+    tree("T")
+        .ctor(
+            "position",
+            [
+                n(spec.anchor_pos.0 as f64),
+                n(spec.anchor_pos.1 as f64),
+                n(spec.anchor_pos.2 as f64),
+            ],
+        )
+        .prop("name", s(spec.mount_name))
+        .child(shared_layout_root)
 }
 
 pub fn spawn_panel_layout_mount(
@@ -627,43 +607,13 @@ pub fn build_editor_panel_component_expr(
 }
 
 pub fn build_placeholder_panel_component_expr(title_name: &str, title: &str) -> MaterializedCE {
-    MaterializedCE {
-        component_type: "T".to_string(),
-        component_property_assignment_only: false,
-        ctor_method: None,
-        ctor_args: Vec::new(),
-        calls: Vec::new(),
-        named: vec![("name".to_string(), Value::String(title_name.to_string()))],
-        positionals: Vec::new(),
-        deferred_block: None,
-        children: vec![CeChild::Spawn(MaterializedCE {
-            component_type: "T".to_string(),
-            component_property_assignment_only: false,
-            ctor_method: None,
-            ctor_args: Vec::new(),
-            calls: Vec::new(),
-            named: vec![(
-                "name".to_string(),
-                Value::String(format!("{title_name}_title")),
-            )],
-            positionals: Vec::new(),
-            deferred_block: None,
-            children: vec![CeChild::Spawn(MaterializedCE {
-                component_type: "Text".to_string(),
-                component_property_assignment_only: false,
-                ctor_method: None,
-                ctor_args: Vec::new(),
-                calls: Vec::new(),
-                named: vec![(
-                    "name".to_string(),
-                    Value::String(format!("{title_name}_label")),
-                )],
-                positionals: vec![Value::String(title.to_string())],
-                deferred_block: None,
-                children: Vec::new(),
-            })],
-        })],
-    }
+    tree("T").prop("name", s(title_name)).child(
+        tree("T").prop("name", s(format!("{title_name}_title"))).child(
+            tree("Text")
+                .prop("name", s(format!("{title_name}_label")))
+                .positional(s(title)),
+        ),
+    )
 }
 
 pub fn world_panel_asset_path() -> &'static str {
@@ -1010,7 +960,8 @@ mod tests {
     use crate::engine::ecs::component::TransformComponent;
     use crate::engine::ecs::system::data_renderer_system::DataRendererSystem;
     use crate::engine::ecs::{CommandQueue, World};
-    use crate::scripting::object::{CeChild, Value};
+    use crate::scripting::object::Value;
+    use meow_meow_script::CeChild;
     use std::collections::HashMap;
 
     #[test]
@@ -1032,11 +983,8 @@ mod tests {
         };
         assert_eq!(layout_root.component_type, "LayoutRoot");
         assert_eq!(
-            layout_root.named,
-            vec![(
-                "name".to_string(),
-                Value::String("panel_layout".to_string())
-            )]
+            crate::scripting::tree_build::tree_name(layout_root),
+            Some("panel_layout")
         );
     }
 

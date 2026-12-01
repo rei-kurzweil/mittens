@@ -70,7 +70,9 @@ use crate::engine::graphics::render_assets::RenderAssets;
 use crate::scripting::ast::{
     BlockStatement, ComponentExpression, Expression, Ident, Statement, UnaryOpKind,
 };
-use crate::scripting::object::{CeChild, MaterializedCE, Value};
+use crate::scripting::host::MittensHost;
+use crate::scripting::object::Value;
+use meow_meow_script as mms;
 use crate::scripting::token::expand_component_shortform;
 use std::cell::RefCell;
 #[path = "registries/editor_ui_registry.rs"]
@@ -276,62 +278,65 @@ fn with_render_assets_mut<R>(
 // Public entry point
 // ---------------------------------------------------------------------------
 
-/// Recursively spawn the component tree described by `ce`, attach it to `parent` (if any),
-/// and initialise it. Returns the root `ComponentId`.
+/// Spawn the component tree `ce`, attach it to `parent` (if any), and
+/// initialise it when `parent` is absent or already initialised. Returns the
+/// root `ComponentId`.
 pub fn spawn_tree(
-    ce: &MaterializedCE,
+    ce: &mms::MaterializedCE,
     parent: Option<ComponentId>,
     world: &mut World,
     emit: &mut dyn SignalEmitter,
 ) -> Result<ComponentId, String> {
-    reject_legacy_animation_or_keyframe_tree(ce)?;
+    reject_animation_or_keyframe_tree(ce)?;
+    let id = build_tree(ce, parent, world)?;
+    let parent_initialised = parent.map(|p| world.is_initialized(p)).unwrap_or(false);
+    if parent.is_none() || parent_initialised {
+        world.init_component_tree(id, emit);
+    }
+    Ok(id)
+}
+
+/// Like `spawn_tree`, but does **not** attach to a parent and does **not**
+/// run `init_component_tree`. The resulting subtree exists in the `World`'s
+/// component slotmap as a detached, uninitialised tree, addressable by the
+/// returned `ComponentId`.
+///
+/// Used for `let x = CE`, so a script holds a live `ComponentId` before the
+/// tree joins the world graph. A later attach (or a `CeChild::Attach` inside
+/// another tree) places it and runs init.
+pub fn spawn_tree_uninitialized(
+    ce: &mms::MaterializedCE,
+    world: &mut World,
+    _emit: &mut dyn SignalEmitter,
+) -> Result<ComponentId, String> {
+    reject_animation_or_keyframe_tree(ce)?;
+    build_tree(ce, None, world)
+}
+
+/// Create `ce`'s component, apply its calls, properties and positionals,
+/// attach it to `parent`, then build its children below it. Nothing is
+/// initialised.
+fn build_tree(
+    ce: &mms::MaterializedCE,
+    parent: Option<ComponentId>,
+    world: &mut World,
+) -> Result<ComponentId, String> {
     let type_name = resolve_type_name(&ce.component_type);
-    let id = create_component(world, &type_name, ce.ctor_method.as_deref(), &ce.ctor_args)?;
+    let ctor_args = engine_values(&ce.constructor.arguments)?;
+    let id = create_component(world, &type_name, ce.constructor.name.as_deref(), &ctor_args)?;
 
     // Extra ctor calls + body builder calls (already evaluated).
-    for (method, args) in &ce.calls {
-        apply_call(world, id, method, args)?;
+    for call in &ce.initializer_calls {
+        apply_call(world, id, &call.name, &engine_values(&call.arguments)?)?;
     }
-
-    // Named property assignments — intercept node-level fields first.
-    for (prop, val) in &ce.named {
-        match prop.as_str() {
-            "name" | "id" => {
-                if let Some(node) = world.get_component_record_mut(id) {
-                    node.name = val_as_str(val).unwrap_or("").to_string();
-                }
-            }
-            "guid" => apply_guid_named_prop(world, id, val)?,
-            "class" => {
-                if let Some(node) = world.get_component_record_mut(id) {
-                    match val {
-                        Value::String(s) => {
-                            node.classes = s.split_whitespace().map(str::to_string).collect();
-                        }
-                        Value::Array(arr) => {
-                            node.classes = arr
-                                .iter()
-                                .filter_map(|v| {
-                                    if let Value::String(s) = v {
-                                        Some(s.clone())
-                                    } else {
-                                        None
-                                    }
-                                })
-                                .collect();
-                        }
-                        _ => {}
-                    }
-                }
-            }
-            _ => apply_named_assignment(world, id, prop, val)?,
-        }
+    for property in &ce.properties {
+        apply_node_property(world, id, &property.name, &engine_value(&property.value)?)?;
     }
 
     validate_operator_configuration(world, id)?;
     // Positional content (strings etc).
-    for val in &ce.positionals {
-        apply_positional(world, id, val)?;
+    for value in &ce.positionals {
+        apply_positional(world, id, &engine_value(value)?)?;
     }
 
     // Attach to parent before recursing into children.
@@ -341,118 +346,75 @@ pub fn spawn_tree(
         }
     }
 
-    // Recurse into children. Spawn-children create fresh subtrees; Attach-children
-    // splice an already-Registered (detached, uninitialised) subtree into place.
+    // Spawn-children create fresh subtrees; Attach-children splice an
+    // already-registered (detached, uninitialised) subtree into place.
     for child in &ce.children {
         match child {
-            CeChild::Spawn(child_ce) => {
-                spawn_tree(child_ce, Some(id), world, emit)?;
+            mms::CeChild::Spawn(child_ce) => {
+                build_tree(child_ce, Some(id), world)?;
             }
-            CeChild::Attach(existing_id) => {
-                if let Err(e) = world.add_child(id, *existing_id) {
+            mms::CeChild::Attach(handle) => {
+                let existing_id = MittensHost::component_id(*handle);
+                if let Err(e) = world.add_child(id, existing_id) {
                     return Err(format!(
                         "attach existing child {:?} failed: {e}",
                         existing_id
                     ));
                 }
-                // No init here: the init walk below covers the whole subtree.
             }
         }
-    }
-
-    // Initialise tree (if parent is already initialised, or this is a new root).
-    let parent_initialised = parent.map(|p| world.is_initialized(p)).unwrap_or(false);
-    if parent.is_none() || parent_initialised {
-        world.init_component_tree(id, emit);
     }
 
     Ok(id)
 }
 
-/// Like `spawn_tree`, but does **not** attach to a parent and does **not**
-/// run `init_component_tree`. The resulting subtree exists in the `World`'s
-/// component slotmap as a detached, uninitialised tree, addressable by the
-/// returned `ComponentId`.
-///
-/// Used by `HostCallKind::Register` so that `let x = CE` can produce a live
-/// `ComponentId` without committing the tree to the live world graph yet.
-/// A later `Attach` HostCall (or splice as a `CeChild::Attach` inside another
-/// CE body) places it and runs init.
-pub fn spawn_tree_uninitialized(
-    ce: &MaterializedCE,
+/// Named property assignments: node-level fields first, then the component.
+fn apply_node_property(
     world: &mut World,
-    emit: &mut dyn SignalEmitter,
-) -> Result<ComponentId, String> {
-    reject_legacy_animation_or_keyframe_tree(ce)?;
-    let type_name = resolve_type_name(&ce.component_type);
-    let id = create_component(world, &type_name, ce.ctor_method.as_deref(), &ce.ctor_args)?;
-
-    for (method, args) in &ce.calls {
-        apply_call(world, id, method, args)?;
-    }
-
-    for (prop, val) in &ce.named {
-        match prop.as_str() {
-            "name" | "id" => {
-                if let Some(node) = world.get_component_record_mut(id) {
-                    node.name = val_as_str(val).unwrap_or("").to_string();
-                }
+    id: ComponentId,
+    prop: &str,
+    val: &Value,
+) -> Result<(), String> {
+    match prop {
+        "name" | "id" => {
+            if let Some(node) = world.get_component_record_mut(id) {
+                node.name = val_as_str(val).unwrap_or("").to_string();
             }
-            "guid" => apply_guid_named_prop(world, id, val)?,
-            "class" => {
-                if let Some(node) = world.get_component_record_mut(id) {
-                    match val {
-                        Value::String(s) => {
-                            node.classes = s.split_whitespace().map(str::to_string).collect();
-                        }
-                        Value::Array(arr) => {
-                            node.classes = arr
-                                .iter()
-                                .filter_map(|v| {
-                                    if let Value::String(s) = v {
-                                        Some(s.clone())
-                                    } else {
-                                        None
-                                    }
-                                })
-                                .collect();
-                        }
-                        _ => {}
+        }
+        "guid" => apply_guid_named_prop(world, id, val)?,
+        "class" => {
+            if let Some(node) = world.get_component_record_mut(id) {
+                match val {
+                    Value::String(s) => {
+                        node.classes = s.split_whitespace().map(str::to_string).collect();
                     }
-                }
-            }
-            _ => apply_named_assignment(world, id, prop, val)?,
-        }
-    }
-
-    validate_operator_configuration(world, id)?;
-    for val in &ce.positionals {
-        apply_positional(world, id, val)?;
-    }
-
-    // Children: spawn-children become children of this uninitialised parent
-    // (still uninitialised); attach-children splice in an already-Registered
-    // subtree without init.
-    for child in &ce.children {
-        match child {
-            CeChild::Spawn(child_ce) => {
-                let child_id = spawn_tree_uninitialized(child_ce, world, emit)?;
-                if let Err(e) = world.add_child(id, child_id) {
-                    return Err(format!("attach uninit child failed: {e}"));
-                }
-            }
-            CeChild::Attach(existing_id) => {
-                if let Err(e) = world.add_child(id, *existing_id) {
-                    return Err(format!(
-                        "attach existing child {:?} failed: {e}",
-                        existing_id
-                    ));
+                    Value::Array(arr) => {
+                        node.classes = arr
+                            .iter()
+                            .filter_map(|v| {
+                                if let Value::String(s) = v {
+                                    Some(s.clone())
+                                } else {
+                                    None
+                                }
+                            })
+                            .collect();
+                    }
+                    _ => {}
                 }
             }
         }
+        _ => apply_named_assignment(world, id, prop, val)?,
     }
+    Ok(())
+}
 
-    Ok(id)
+fn engine_value(value: &mms::Value) -> Result<Value, String> {
+    crate::scripting::host::engine_value(value)
+}
+
+fn engine_values(values: &[mms::Value]) -> Result<Vec<Value>, String> {
+    values.iter().map(engine_value).collect()
 }
 
 // ---------------------------------------------------------------------------
@@ -491,16 +453,19 @@ fn resolve_type_name(raw: &str) -> String {
     snake_to_pascal(raw)
 }
 
-fn reject_legacy_animation_or_keyframe_tree(ce: &MaterializedCE) -> Result<(), String> {
+fn reject_animation_or_keyframe_tree(ce: &mms::MaterializedCE) -> Result<(), String> {
     let component = resolve_type_name(&ce.component_type);
-    if matches!(component.as_str(), "Animation" | "Keyframe") {
+    if matches!(component.as_str(), "Animation" | "Keyframe")
+        || ce.deferred_block.is_some()
+        || ce.deferred_callback.is_some()
+    {
         return Err(format!(
-            "legacy {component} evaluation is unsupported: executable animation requires the RuntimeSpec runtime (use RuntimeSpecSession)"
+            "{component} needs the configured RuntimeSpec construction path; the component registry does not run executable animation"
         ));
     }
     for child in &ce.children {
-        if let CeChild::Spawn(child) = child {
-            reject_legacy_animation_or_keyframe_tree(child)?;
+        if let mms::CeChild::Spawn(child) = child {
+            reject_animation_or_keyframe_tree(child)?;
         }
     }
     Ok(())
@@ -978,69 +943,60 @@ fn subtree_to_ce_ast_inner_limited(
 /// a `MaterializedCE` that `spawn_tree` consumes. This is the synchronous
 /// bridge between `to_mms_ast` output and the live spawn path; it does not
 /// involve the MMS evaluator thread.
-pub fn ce_ast_to_materialized(ce: &ComponentExpression) -> Result<MaterializedCE, String> {
-    let component_property_assignment_only =
-        component_expr_uses_property_assignment_only(&ce.component_type.0);
+pub fn ce_ast_to_materialized(ce: &ComponentExpression) -> Result<mms::MaterializedCE, String> {
+    use crate::scripting::tree_build::{TreeBuild, operation, tree};
     let is_keyframe = matches!(ce.component_type.0.as_str(), "KF" | "Keyframe");
-    let mut ctor_method: Option<String> = None;
-    let mut ctor_args: Vec<Value> = Vec::new();
-    let mut calls: Vec<(String, Vec<Value>)> = Vec::new();
-
-    let mut ctor_iter = ce.constructors.iter();
-    if let Some(first) = ctor_iter.next() {
-        ctor_method = Some(first.method.0.clone());
-        ctor_args = first
-            .args
-            .iter()
-            .map(expression_to_value)
-            .collect::<Result<_, _>>()?;
-    }
-    for ctor in ctor_iter {
-        let args: Vec<Value> = ctor
-            .args
-            .iter()
-            .map(expression_to_value)
-            .collect::<Result<_, _>>()?;
-        calls.push((ctor.method.0.clone(), args));
-    }
-
     if is_keyframe {
         return Err(
             "legacy Keyframe evaluation is unsupported: executable animation requires the RuntimeSpec runtime (use RuntimeSpecSession)"
                 .into(),
         );
     }
+    let mut out = tree(&ce.component_type.0);
+    let property_assignment_only = out.component_property_assignment_only;
 
-    let mut children: Vec<CeChild> = Vec::new();
-    let mut named: Vec<(String, Value)> = Vec::new();
+    let mut ctor_iter = ce.constructors.iter();
+    if let Some(first) = ctor_iter.next() {
+        let args = first
+            .args
+            .iter()
+            .map(expression_to_value)
+            .collect::<Result<Vec<_>, _>>()?;
+        out = out.ctor(&first.method.0, args);
+    }
+    for ctor in ctor_iter {
+        let args = ctor
+            .args
+            .iter()
+            .map(expression_to_value)
+            .collect::<Result<Vec<_>, _>>()?;
+        out.initializer_calls.push(operation(&ctor.method.0, args));
+    }
+
     for stmt in &ce.body.statements {
         match stmt {
             Statement::Expression(Expression::Component(child_ce)) => {
-                children.push(CeChild::Spawn(ce_ast_to_materialized(child_ce)?));
+                out = out.child(ce_ast_to_materialized(child_ce)?);
             }
             Statement::Expression(Expression::Call(c)) => {
                 // Body builder call, e.g. `scale(0.5, 0.5, 0.5)`.
                 if let Expression::Identifier(Ident(name)) = &*c.callee {
-                    let args: Vec<Value> = c
+                    let args = c
                         .args
                         .iter()
                         .map(expression_to_value)
-                        .collect::<Result<_, _>>()?;
-                    calls.push((name.clone(), args));
+                        .collect::<Result<Vec<_>, _>>()?;
+                    out = out.call(name, args);
                 }
             }
             Statement::Reassign { target, value } => {
                 let Expression::Identifier(name) = target else {
                     continue;
                 };
-                if component_property_assignment_only || is_universal_component_named_prop(&name.0)
-                {
-                    // Named-prop in a property-bag CE body, e.g. `row_name = "hero"`.
-                    // The full evaluator handles this via builder.named.push in
-                    // evaluator.rs; replicate the same mapping here so the
-                    // ground-CE dump path preserves named props on round-trip.
-                    let val = expression_to_value(value)?;
-                    named.push((name.0.clone(), val));
+                if property_assignment_only || is_universal_component_named_prop(&name.0) {
+                    // Named-prop in a property-bag CE body, e.g. `row_name = "hero"`,
+                    // as the evaluator records it, so a dump round-trips.
+                    out = out.prop(&name.0, expression_to_value(value)?);
                 }
             }
             _ => {
@@ -1051,17 +1007,7 @@ pub fn ce_ast_to_materialized(ce: &ComponentExpression) -> Result<MaterializedCE
         }
     }
 
-    Ok(MaterializedCE {
-        component_type: ce.component_type.0.clone(),
-        component_property_assignment_only,
-        ctor_method,
-        ctor_args,
-        calls,
-        named,
-        positionals: Vec::new(),
-        deferred_block: None,
-        children,
-    })
+    Ok(out)
 }
 
 pub fn component_expr_uses_property_assignment_only(raw: &str) -> bool {
@@ -1072,25 +1018,25 @@ pub fn is_universal_component_named_prop(name: &str) -> bool {
     matches!(name, "name" | "id" | "guid" | "class")
 }
 
-fn expression_to_value(e: &Expression) -> Result<Value, String> {
+fn expression_to_value(e: &Expression) -> Result<mms::Value, String> {
     match e {
-        Expression::Number(n) => Ok(Value::Number(*n)),
-        Expression::String(s) => Ok(Value::String(s.clone())),
-        Expression::Bool(b) => Ok(Value::Bool(*b)),
-        Expression::Null => Ok(Value::Null),
-        Expression::Dimension(n, u) => Ok(Value::Dimension {
+        Expression::Number(n) => Ok(mms::Value::Number(*n)),
+        Expression::String(s) => Ok(mms::Value::String(s.clone())),
+        Expression::Bool(b) => Ok(mms::Value::Bool(*b)),
+        Expression::Null => Ok(mms::Value::Null),
+        Expression::Dimension(n, u) => Ok(mms::Value::Dimension {
             value: *n,
             unit: *u,
         }),
-        Expression::Identifier(Ident(s)) => Ok(Value::Identifier(s.clone())),
+        Expression::Identifier(Ident(s)) => Ok(mms::Value::Identifier(s.clone())),
         Expression::Array(items) => {
-            let vals: Vec<Value> = items
+            let vals: Vec<mms::Value> = items
                 .iter()
                 .map(expression_to_value)
                 .collect::<Result<_, _>>()?;
-            Ok(Value::Array(vals))
+            Ok(mms::Value::Array(vals))
         }
-        Expression::Table(fields) => Ok(Value::Map(
+        Expression::Table(fields) => Ok(mms::Value::Map(
             fields
                 .iter()
                 .map(|field| Ok((field.name.0.clone(), expression_to_value(&field.value)?)))
@@ -1101,7 +1047,7 @@ fn expression_to_value(e: &Expression) -> Result<Value, String> {
             let base = expression_to_value(base)?;
             let index = expression_to_value(index)?;
             match (base, index) {
-                (Value::Array(items), Value::Number(n)) => {
+                (mms::Value::Array(items), mms::Value::Number(n)) => {
                     if n.fract() != 0.0 || n < 0.0 {
                         return Err(format!("index: expected non-negative integer, got {n}"));
                     }
@@ -1109,9 +1055,9 @@ fn expression_to_value(e: &Expression) -> Result<Value, String> {
                         format!("index: {n} out of bounds for array of {}", items.len())
                     })
                 }
-                (Value::Map(fields), Value::String(key))
-                | (Value::Map(fields), Value::Identifier(key)) => {
-                    Ok(fields.get(&key).cloned().unwrap_or(Value::Null))
+                (mms::Value::Map(fields), mms::Value::String(key))
+                | (mms::Value::Map(fields), mms::Value::Identifier(key)) => {
+                    Ok(fields.get(&key).cloned().unwrap_or(mms::Value::Null))
                 }
                 (base, index) => Err(format!(
                     "index: expected array + numeric index or table + string key, got {:?}[{:?}]",
@@ -1123,8 +1069,8 @@ fn expression_to_value(e: &Expression) -> Result<Value, String> {
             op: UnaryOpKind::Neg,
             operand,
         } => match expression_to_value(operand)? {
-            Value::Number(n) => Ok(Value::Number(-n)),
-            Value::Dimension { value, unit } => Ok(Value::Dimension {
+            mms::Value::Number(n) => Ok(mms::Value::Number(-n)),
+            mms::Value::Dimension { value, unit } => Ok(mms::Value::Dimension {
                 value: -value,
                 unit,
             }),
@@ -1132,7 +1078,7 @@ fn expression_to_value(e: &Expression) -> Result<Value, String> {
         },
         Expression::Component(child_ce) => {
             let m = ce_ast_to_materialized(child_ce)?;
-            Ok(Value::ComponentExpr(Box::new(m)))
+            Ok(mms::Value::ComponentExpr(Box::new(m)))
         }
         other => Err(format!(
             "expression_to_value: unsupported expression {other:?}"
@@ -4735,16 +4681,10 @@ fn apply_layout_bounds_ctor(
 mod tests {
     use super::*;
     use crate::engine::ecs::component::RayCastComponent;
+    use crate::scripting::tree_build::{TreeBuild, n, s, tree};
     #[test]
     fn legacy_eye_offset_without_arguments_returns_error() {
-        let ce = MaterializedCE {
-            component_type: "AVC".into(),
-            component_property_assignment_only: false,
-            ctor_method: None,
-            ctor_args: vec![],
-            calls: vec![("eye_offset".into(), vec![])],
-            named: vec![], positionals: vec![], deferred_block: None, children: vec![],
-        };
+        let ce = tree("AVC").call("eye_offset", []);
         let mut world = World::default();
         let mut emit = crate::engine::ecs::RxWorld::default();
         assert!(spawn_tree(&ce, None, &mut world, &mut emit).is_err());
@@ -4752,22 +4692,12 @@ mod tests {
 
     #[test]
     fn legacy_keyframe_spawn_is_rejected_before_world_mutation() {
-        let ce = MaterializedCE {
-            component_type: "Keyframe".to_string(),
-            component_property_assignment_only: false,
-            ctor_method: Some("at".to_string()),
-            ctor_args: vec![Value::Number(1.0)],
-            calls: vec![],
-            named: vec![],
-            positionals: vec![],
-            deferred_block: None,
-            children: vec![],
-        };
+        let ce = tree("Keyframe").ctor("at", [n(1.0)]);
 
         let mut world = World::default();
         let mut emit = crate::engine::ecs::RxWorld::default();
         let error = spawn_tree(&ce, None, &mut world, &mut emit).unwrap_err();
-        assert!(error.contains("RuntimeSpecSession"));
+        assert!(error.contains("RuntimeSpec"), "{error}");
         assert_eq!(world.all_components().count(), 0);
     }
 
@@ -4800,20 +4730,9 @@ mod tests {
 
     #[test]
     fn eye_tracking_head_rotation_compensation_builder_is_applied() {
-        let ce = MaterializedCE {
-            component_type: "XREyeTracking".to_string(),
-            component_property_assignment_only: false,
-            ctor_method: Some("on".to_string()),
-            ctor_args: vec![],
-            calls: vec![(
-                "head_rotation_compensation".to_string(),
-                vec![Value::String("cancel".to_string())],
-            )],
-            named: vec![],
-            positionals: vec![],
-            deferred_block: None,
-            children: vec![],
-        };
+        let ce = tree("XREyeTracking")
+            .ctor("on", [])
+            .call("head_rotation_compensation", [s("cancel")]);
 
         let mut world = World::default();
         let mut emit = crate::engine::ecs::RxWorld::default();
@@ -5019,20 +4938,7 @@ mod tests {
 
     #[test]
     fn avatar_control_head_motion_gaze_policy_builder_is_applied() {
-        let ce = MaterializedCE {
-            component_type: "AvatarControl".to_string(),
-            component_property_assignment_only: false,
-            ctor_method: None,
-            ctor_args: vec![],
-            calls: vec![(
-                "head_motion_gaze_policy".to_string(),
-                vec![Value::String("freeze".to_string())],
-            )],
-            named: vec![],
-            positionals: vec![],
-            deferred_block: None,
-            children: vec![],
-        };
+        let ce = tree("AvatarControl").call("head_motion_gaze_policy", [s("freeze")]);
 
         let mut world = World::default();
         let mut emit = crate::engine::ecs::RxWorld::default();

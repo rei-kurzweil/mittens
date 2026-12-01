@@ -6,7 +6,7 @@ use crate::engine::ecs::component::{
 use crate::engine::ecs::signals::SignalEmitter;
 use crate::engine::ecs::{ComponentId, IntentValue, PoseApplyMode, World};
 use crate::scripting::component_registry::spawn_tree_uninitialized;
-use crate::scripting::object::{CeChild, MaterializedCE};
+use meow_meow_script::{CeChild, MaterializedCE};
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
@@ -736,8 +736,7 @@ fn evaluate_pose_manifest(manifest: &Path) -> Result<MaterializedCE, String> {
             roots.len()
         ));
     }
-    crate::scripting::host::external_tree_to_legacy(roots.remove(0).tree)
-        .map_err(|error| failed(error.to_string()))
+    Ok(roots.remove(0).tree)
 }
 
 fn validate_library_materialized(root: &MaterializedCE) -> Result<(), String> {

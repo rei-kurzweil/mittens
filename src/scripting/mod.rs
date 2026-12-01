@@ -31,6 +31,7 @@ pub mod parser {
 }
 pub mod runner;
 pub mod runtime_config;
+pub(crate) mod tree_build;
 pub mod token {
     pub use meow_meow_script::token::*;
 }

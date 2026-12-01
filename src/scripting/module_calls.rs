@@ -8,7 +8,7 @@
 use crate::engine::ecs::{ComponentId, SignalEmitter, World};
 use crate::engine::graphics::RenderAssets;
 use crate::scripting::host::MittensHost;
-use crate::scripting::object::{MaterializedCE, Value};
+use crate::scripting::object::Value;
 use crate::scripting::runtime_config::MittensRuntime;
 use meow_meow_script as mms;
 use std::path::Path;
@@ -73,7 +73,7 @@ pub(crate) fn materialize_module_export(
     path: &str,
     export: &str,
     args: &[Value],
-) -> Result<MaterializedCE, String> {
+) -> Result<mms::MaterializedCE, String> {
     let (source, source_id) = call_source(path, export, args, false)?;
     let mut roots = materialize_source(&source, source_id)?;
     if roots.len() != 1 {
@@ -89,7 +89,7 @@ pub(crate) fn materialize_module_export(
 pub(crate) fn materialize_module_roots(
     source: &str,
     path: &str,
-) -> Result<Vec<MaterializedCE>, String> {
+) -> Result<Vec<mms::MaterializedCE>, String> {
     let source_id = crate::scripting::runner::source_identity(path)?;
     materialize_source(source, source_id)
 }
@@ -97,7 +97,7 @@ pub(crate) fn materialize_module_roots(
 fn materialize_source(
     source: &str,
     source_id: mms::SourceId,
-) -> Result<Vec<MaterializedCE>, String> {
+) -> Result<Vec<mms::MaterializedCE>, String> {
     let configured = runtime()?;
     let mut session = configured.runtime().session(DropSignalHandlers(mms::StandardHost::new()));
     session
@@ -109,10 +109,7 @@ fn materialize_source(
         .resolved_roots()
         .map_err(|error| error.to_string())?
         .into_iter()
-        .map(|root| {
-            crate::scripting::host::external_tree_to_legacy(root.tree)
-                .map_err(|error| error.to_string())
-        })
+        .map(|root| Ok(root.tree))
         .collect()
 }
 

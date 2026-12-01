@@ -25,7 +25,8 @@ use crate::engine::ecs::{ComponentId, IntentValue, SignalEmitter, World};
 use crate::scripting::component_registry::{
     filtered_root_ids_for_roots, filtered_roots_to_ce_ast, spawn_tree,
 };
-use crate::scripting::object::{MaterializedCE, Value};
+use crate::scripting::object::Value;
+use meow_meow_script::MaterializedCE;
 use crate::scripting::module_calls;
 
 pub const ITEM_PREFIX: &str = "item_";
@@ -905,15 +906,7 @@ fn should_skip_loaded_root(component: &MaterializedCE) -> bool {
 }
 
 fn materialized_ce_name(component: &MaterializedCE) -> Option<&str> {
-    component.named.iter().find_map(|(key, value)| {
-        if key != "name" {
-            return None;
-        }
-        match value {
-            Value::String(name) => Some(name.as_str()),
-            _ => None,
-        }
-    })
+    crate::scripting::tree_build::tree_name(component)
 }
 
 pub(crate) fn load_world_panel_scene_from_path(
