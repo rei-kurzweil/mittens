@@ -152,9 +152,15 @@ parallel.
   Only per-node arguments still convert, through `host::engine_value`, to
   the engine's script value (`scripting::object::Value`).
   `legacy_component_fallbacks` now counts registry builds, not conversions.
-- Next: step 3, part 2. Strip `object::Value` to plain data (drop
-  `Function`, `Object` and the heap, `BuiltinTable`), so the engine never
-  sees evaluator internals. The VM then changes only `host.rs` conversion.
+- 2026-12-01: step 3, part 2. `scripting::object::Value` is plain data:
+  `Function`, `Object` and the legacy heap, `ObjectWorld` and its scope
+  frames (with their tests) are deleted, leaving `object.rs` at the value
+  enum. Heap tables already arrived as maps through `host.rs`, so the five
+  engine `Value::Object` branches are gone; passing a function to engine
+  code is now a conversion error, as component trees and modules are. The
+  VM changes only the `host.rs` conversion. Part 1 ran clean (no new test
+  failures against `target/failures-before.txt`).
+- Next: meowbyte step 2 (AST spans).
 - Earlier plan for step 3: the live spawn fallback (`external_tree_to_legacy` and
   `component_registry::spawn_tree`), which keeps `object.rs` alive.
 

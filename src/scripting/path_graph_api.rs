@@ -19,9 +19,6 @@ pub(super) fn create(
     };
     let fields = match table {
         Value::Map(fields) => fields.clone(),
-        Value::Object(id) => id
-            .with_map(Clone::clone)
-            .ok_or_else(|| error("stale table".into()))?,
         _ => return Err(error("expected a table".into())),
     };
     for key in fields.keys() {
