@@ -15,7 +15,6 @@ pub(super) mod physics_api;
 
 use std::collections::HashMap;
 use std::sync::atomic::AtomicBool;
-use std::sync::{Arc, Mutex};
 
 use meow_meow_script as mms;
 use slotmap::{Key, KeyData};
@@ -1206,22 +1205,12 @@ pub(super) fn external_value_to_legacy(value: mms::Value) -> Result<legacy::Valu
                 "a component expression cannot be passed as an engine value; spawn it or bind it with let",
             ));
         }
-        mms::Value::Function {
-            params,
-            body,
-            captured_env,
-            ..
-        } => legacy::Value::Function {
-            params,
-            body: body.as_ref().clone(),
-            captured_env: Arc::new(
-                captured_env
-                    .iter()
-                    .map(|(k, v)| Ok((k.clone(), external_value_to_legacy(v.clone())?)))
-                    .collect::<Result<_, mms::HostError>>()?,
-            ),
-            heap: legacy::HeapHandle::new(),
-        },
+        mms::Value::Function { .. } => {
+            return Err(mms::HostError::failure(
+                "value_conversion",
+                "a function cannot be passed as an engine value",
+            ));
+        }
         mms::Value::Object(id) => legacy::Value::Map(
             id.with_map(|map| map.clone())
                 .unwrap_or_default()

@@ -24,9 +24,6 @@ pub(super) fn parse_editor_ui_panel_specs(
     for (index, entry) in entries.iter().enumerate() {
         let fields = match entry {
             Value::Map(fields) => fields.clone(),
-            Value::Object(object) => object
-                .with_map(Clone::clone)
-                .ok_or_else(|| format!("EditorUI.panels entry {index} must be a table"))?,
             _ => return Err(format!("EditorUI.panels entry {index} must be a table")),
         };
         for key in fields.keys() {
@@ -49,14 +46,8 @@ pub(super) fn parse_editor_ui_panel_specs(
         }
         let config = match fields.get("config") {
             None => EditorUIPanelSpec::new(panel).config,
-            Some(value @ (Value::Map(_) | Value::Object(_))) => {
-                let config = match value {
-                    Value::Map(config) => config.clone(),
-                    Value::Object(object) => object.with_map(Clone::clone).ok_or_else(|| {
-                        format!("EditorUI panel '{panel_name}' config must be a table")
-                    })?,
-                    _ => unreachable!(),
-                };
+            Some(Value::Map(config)) => {
+                let config = config.clone();
                 match panel {
                     EditorPanel::Settings => {
                         const KEYS: [&str; 8] = [

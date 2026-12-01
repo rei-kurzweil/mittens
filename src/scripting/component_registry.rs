@@ -1292,9 +1292,6 @@ fn arg_f32_arr<const N: usize>(args: &[Value], i: usize) -> Result<[f32; N], Str
 fn parse_arm_two_bone_ik(value: &Value, side: &str) -> Result<ArmTwoBoneIkConfig, String> {
     let fields = match value {
         Value::Map(fields) => fields.clone(),
-        Value::Object(object) => object
-            .with_map(Clone::clone)
-            .ok_or_else(|| format!("{side}_two_bone_ik expects a table"))?,
         _ => return Err(format!("{side}_two_bone_ik expects a table")),
     };
     let mut config = if side == "left" {
@@ -1451,9 +1448,6 @@ pub(crate) fn arg_component_ref_vec(
 fn toon_outline_override_arg(args: &[Value], i: usize) -> Result<ToonOutlineOverride, String> {
     let fields = match arg(args, i)? {
         Value::Map(fields) => fields.clone(),
-        Value::Object(object) => object
-            .with_map(Clone::clone)
-            .ok_or_else(|| "ToonOutline.for_matching settings must be a table".to_string())?,
         other => {
             return Err(format!(
                 "ToonOutline.for_matching settings must be a table, got {other:?}"
@@ -4015,9 +4009,6 @@ fn apply_call(
             "arm_ik" => {
                 let fields = match arg(args, 0)? {
                     Value::Map(fields) => fields.clone(),
-                    Value::Object(object) => object.with_map(Clone::clone).ok_or_else(|| {
-                        "arm_ik expects a table with left and/or right".to_string()
-                    })?,
                     _ => return Err("arm_ik expects a table with left and/or right".to_string()),
                 };
                 let mut left = None;
