@@ -62,11 +62,13 @@ impl ValueType {
                     | (Self::RecordType, Value::RecordType(_))
                     | (Self::String, Value::String(_))
                     | (Self::Array, Value::Array(_))
-                    | (Self::Table, Value::Map(_) | Value::Object(_))
+                    | (Self::Table, Value::Map(_))
                     | (Self::Component, Value::ComponentObject { .. })
                     | (Self::Callback, Value::Function { .. })
             )
             || match (self, value) {
+                (Self::Array, Value::Object(id)) => id.is_array(),
+                (Self::Table, Value::Object(id)) => !id.is_array(),
                 (Self::I8, Value::Number(value)) => integer_in_range(*value, i8::MIN, i8::MAX),
                 (Self::I16, Value::Number(value)) => integer_in_range(*value, i16::MIN, i16::MAX),
                 (Self::I32, Value::Number(value)) => integer_in_range(*value, i32::MIN, i32::MAX),

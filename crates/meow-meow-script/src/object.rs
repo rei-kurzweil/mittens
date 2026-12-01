@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 use std::hash::{Hash, Hasher};
-use std::sync::{Arc, Mutex, Weak};
+use std::sync::{Arc, Mutex};
 
 use crate::ComponentHandle;
 use crate::ast::BlockStatement;
@@ -190,40 +190,66 @@ pub enum Value {
 // MMS heap objects
 // ---------------------------------------------------------------------------
 
-#[derive(Debug, Clone)]
-pub struct ObjectId {
-    slot: u32,
-    heap: Weak<Mutex<Heap>>,
-}
+/// A table or array on the MMS heap. Copying the handle shares the object
+/// (`let b = a` aliases), and the object is freed when its last handle goes.
+/// An object that contains itself, directly or through others, is a cycle
+/// and is not freed (the VM heap's collector covers that; meowbyte step 4).
+#[derive(Clone)]
+pub struct ObjectId(Arc<Mutex<Object>>);
 
 impl ObjectId {
-    pub fn as_u32(&self) -> u32 {
-        self.slot
+    pub fn new(object: Object) -> Self {
+        Self(Arc::new(Mutex::new(object)))
     }
 
+    pub fn array(items: Vec<Value>) -> Self {
+        Self::new(Object::Array(items))
+    }
+
+    /// A copy of the object's current contents.
     pub fn get(&self) -> Option<Object> {
-        let heap = self.heap.upgrade()?;
-        heap.lock().ok()?.get(self.clone()).cloned()
+        Some(self.0.lock().ok()?.clone())
     }
 
+    pub fn is_array(&self) -> bool {
+        self.0.lock().is_ok_and(|object| matches!(*object, Object::Array(_)))
+    }
+
+    /// `f` on the table's fields; `None` if this is not a table.
     pub fn with_map<R>(&self, f: impl FnOnce(&HashMap<String, Value>) -> R) -> Option<R> {
-        let heap = self.heap.upgrade()?;
-        let heap = heap.lock().ok()?;
-        let Object::Map(map) = heap.get(self.clone())?;
-        Some(f(map))
+        match &*self.0.lock().ok()? {
+            Object::Map(map) => Some(f(map)),
+            Object::Array(_) => None,
+        }
     }
 
     pub fn with_map_mut<R>(&self, f: impl FnOnce(&mut HashMap<String, Value>) -> R) -> Option<R> {
-        let heap = self.heap.upgrade()?;
-        let mut heap = heap.lock().ok()?;
-        let Object::Map(map) = heap.get_mut(self.clone())?;
-        Some(f(map))
+        match &mut *self.0.lock().ok()? {
+            Object::Map(map) => Some(f(map)),
+            Object::Array(_) => None,
+        }
+    }
+
+    /// `f` on the array's items; `None` if this is not an array.
+    pub fn with_array<R>(&self, f: impl FnOnce(&Vec<Value>) -> R) -> Option<R> {
+        match &*self.0.lock().ok()? {
+            Object::Array(items) => Some(f(items)),
+            Object::Map(_) => None,
+        }
+    }
+
+    pub fn with_array_mut<R>(&self, f: impl FnOnce(&mut Vec<Value>) -> R) -> Option<R> {
+        match &mut *self.0.lock().ok()? {
+            Object::Array(items) => Some(f(items)),
+            Object::Map(_) => None,
+        }
     }
 }
 
+/// Handles are equal when they share one object (identity).
 impl PartialEq for ObjectId {
     fn eq(&self, other: &Self) -> bool {
-        self.slot == other.slot && Weak::as_ptr(&self.heap) == Weak::as_ptr(&other.heap)
+        Arc::ptr_eq(&self.0, &other.0)
     }
 }
 
@@ -231,8 +257,15 @@ impl Eq for ObjectId {}
 
 impl Hash for ObjectId {
     fn hash<H: Hasher>(&self, state: &mut H) {
-        self.slot.hash(state);
-        Weak::as_ptr(&self.heap).hash(state);
+        Arc::as_ptr(&self.0).hash(state);
+    }
+}
+
+/// Never prints the contents: an object can contain itself.
+impl std::fmt::Debug for ObjectId {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let kind = if self.is_array() { "array" } else { "table" };
+        write!(f, "ObjectId({kind} {:p})", Arc::as_ptr(&self.0))
     }
 }
 
@@ -240,49 +273,28 @@ impl Hash for ObjectId {
 pub enum Object {
     /// Simple string-keyed map.
     Map(HashMap<String, Value>),
+    /// An array: `[...]` literals and arrays from the host.
+    Array(Vec<Value>),
 }
 
-#[derive(Debug, Default)]
-pub struct Heap {
-    objects: Vec<Object>,
-}
+/// Allocates heap objects. Objects own themselves (reference counted), so the
+/// handle holds no storage; it is kept as the allocation entry point.
+#[derive(Debug, Clone, Default)]
+pub struct HeapHandle(Arc<()>);
 
-impl Heap {
+impl HeapHandle {
     pub fn new() -> Self {
         Self::default()
     }
 
-    fn alloc_in(handle: &HeapHandle, object: Object) -> ObjectId {
-        let slot = {
-            let mut heap = handle.0.lock().expect("heap lock poisoned");
-            let slot = heap
-                .objects
-                .len()
-                .try_into()
-                .expect("too many heap objects");
-            heap.objects.push(object);
-            slot
-        };
-        ObjectId {
-            slot,
-            heap: Arc::downgrade(&handle.0),
-        }
+    pub fn alloc(&self, object: Object) -> ObjectId {
+        ObjectId::new(object)
     }
+}
 
-    pub fn get(&self, id: ObjectId) -> Option<&Object> {
-        self.objects.get(id.slot as usize)
-    }
-
-    pub fn get_mut(&mut self, id: ObjectId) -> Option<&mut Object> {
-        self.objects.get_mut(id.slot as usize)
-    }
-
-    pub fn len(&self) -> usize {
-        self.objects.len()
-    }
-
-    pub fn is_empty(&self) -> bool {
-        self.objects.is_empty()
+impl PartialEq for HeapHandle {
+    fn eq(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.0, &other.0)
     }
 }
 
@@ -340,36 +352,112 @@ impl std::fmt::Debug for Binding {
     }
 }
 
+impl Value {
+    /// A plain copy for the host: heap arrays become `Value::Array` and heap
+    /// tables `Value::Map`, all the way down, so host code sees data, never
+    /// handles into the session. A table or array that contains itself is
+    /// cut with `null` where it repeats.
+    pub fn detached(self) -> Value {
+        detach(self, &mut Vec::new())
+    }
+
+    /// Arrays from the host become heap arrays, so a script aliases them like
+    /// `[...]` literals.
+    pub fn adopted(self) -> Value {
+        match self {
+            Value::Array(items) => {
+                Value::Object(ObjectId::array(items.into_iter().map(Value::adopted).collect()))
+            }
+            Value::Map(fields) => Value::Map(
+                fields
+                    .into_iter()
+                    .map(|(key, value)| (key, value.adopted()))
+                    .collect(),
+            ),
+            other => other,
+        }
+    }
+
+    /// The items of an array (heap or plain), copied.
+    pub fn array_items(&self) -> Option<Vec<Value>> {
+        match self {
+            Value::Array(items) => Some(items.clone()),
+            Value::Object(id) => id.with_array(Clone::clone),
+            _ => None,
+        }
+    }
+
+    pub fn is_array(&self) -> bool {
+        match self {
+            Value::Array(_) => true,
+            Value::Object(id) => id.is_array(),
+            _ => false,
+        }
+    }
+}
+
+fn detach(value: Value, stack: &mut Vec<ObjectId>) -> Value {
+    match value {
+        Value::Object(id) => {
+            if stack.contains(&id) {
+                return Value::Null;
+            }
+            stack.push(id.clone());
+            let plain = match id.get() {
+                Some(Object::Array(items)) => {
+                    Value::Array(items.into_iter().map(|item| detach(item, stack)).collect())
+                }
+                Some(Object::Map(fields)) => Value::Map(
+                    fields
+                        .into_iter()
+                        .map(|(key, value)| (key, detach(value, stack)))
+                        .collect(),
+                ),
+                None => Value::Null,
+            };
+            stack.pop();
+            plain
+        }
+        Value::Array(items) => {
+            Value::Array(items.into_iter().map(|item| detach(item, stack)).collect())
+        }
+        Value::Map(fields) => Value::Map(
+            fields
+                .into_iter()
+                .map(|(key, value)| (key, detach(value, stack)))
+                .collect(),
+        ),
+        other => other,
+    }
+}
+
+impl MaterializedCE {
+    /// Detach every value in the tree for the host (see [`Value::detached`]).
+    pub fn detach_values(&mut self) {
+        let detach = |value: &mut Value| {
+            *value = std::mem::replace(value, Value::Null).detached();
+        };
+        self.constructor.arguments.iter_mut().for_each(detach);
+        for call in &mut self.initializer_calls {
+            call.arguments.iter_mut().for_each(detach);
+        }
+        for property in &mut self.properties {
+            detach(&mut property.value);
+        }
+        self.positionals.iter_mut().for_each(detach);
+        for child in &mut self.children {
+            if let CeChild::Spawn(child) = child {
+                child.detach_values();
+            }
+        }
+    }
+}
+
 /// One lexical scope: each name declared in it and its storage.
 pub type Scope = HashMap<String, Binding>;
 
 /// The outer variables a closure captured, by name.
 pub type CapturedEnv = Arc<Scope>;
-
-#[derive(Debug, Clone)]
-pub struct HeapHandle(Arc<Mutex<Heap>>);
-
-impl HeapHandle {
-    pub fn new() -> Self {
-        Self(Arc::new(Mutex::new(Heap::new())))
-    }
-
-    pub fn alloc(&self, object: Object) -> ObjectId {
-        Heap::alloc_in(self, object)
-    }
-}
-
-impl Default for HeapHandle {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
-impl PartialEq for HeapHandle {
-    fn eq(&self, other: &Self) -> bool {
-        Arc::ptr_eq(&self.0, &other.0)
-    }
-}
 
 // ---------------------------------------------------------------------------
 // ObjectWorld — the MMS worker thread's evaluated object layer
@@ -592,6 +680,19 @@ impl ObjectWorld {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn heap_objects_are_freed_with_their_last_handle() {
+        let table = ObjectId::new(Object::Map(HashMap::new()));
+        let array = ObjectId::array(vec![Value::Object(table.clone())]);
+        let table_weak = Arc::downgrade(&table.0);
+        let array_weak = Arc::downgrade(&array.0);
+        drop(table);
+        assert!(table_weak.upgrade().is_some(), "the array still holds the table");
+        drop(array);
+        assert!(array_weak.upgrade().is_none(), "array freed");
+        assert!(table_weak.upgrade().is_none(), "table freed with it");
+    }
+
     use super::*;
     use std::sync::Arc;
 

@@ -178,9 +178,14 @@ impl<'a, H: Host> Evaluator<'a, H> {
                 break;
             }
         }
+        // The result goes to the host: plain data, like a request.
+        let mut emitted = std::mem::take(&mut self.emitted);
+        for tree in &mut emitted {
+            tree.detach_values();
+        }
         Ok(Evaluation {
-            value,
-            emitted: std::mem::take(&mut self.emitted),
+            value: value.map(Value::detached),
+            emitted,
         })
     }
 
@@ -269,12 +274,31 @@ impl<'a, H: Host> Evaluator<'a, H> {
                 value,
             } => {
                 let base = self.eval_expr(base)?;
-                let key = match self.eval_expr(index)? {
+                let index = self.eval_expr(index)?;
+                let value = self.eval_expr(value)?;
+                let value = self.register_live_component_value(value)?;
+                // `xs[i] = v` writes through the shared array.
+                if let (Value::Object(id), Value::Number(i)) = (&base, &index)
+                    && id.is_array()
+                {
+                    let i = *i;
+                    return id
+                        .with_array_mut(|items| {
+                            if i < 0.0 || i.fract() != 0.0 || i as usize >= items.len() {
+                                return Err(EvalError::Runtime(format!(
+                                    "array index {i} out of range for {} items",
+                                    items.len()
+                                )));
+                            }
+                            items[i as usize] = value;
+                            Ok(Flow::Continue)
+                        })
+                        .unwrap_or_else(|| Err(EvalError::Runtime("not an array".into())));
+                }
+                let key = match index {
                     Value::String(key) | Value::Identifier(key) => key,
                     _ => return Err(EvalError::Runtime("table key must be a string".into())),
                 };
-                let value = self.eval_expr(value)?;
-                let value = self.register_live_component_value(value)?;
                 match base {
                     Value::Object(id) => id
                         .with_map_mut(|map| map.insert(key, value))
@@ -362,9 +386,13 @@ impl<'a, H: Host> Evaluator<'a, H> {
                 iterable,
                 body,
             } => {
-                let values = match self.eval_expr(iterable)? {
-                    Value::Array(values) => values,
-                    other => {
+                // Iterates a copy: changes to the array during the loop
+                // don't change which items it visits.
+                let iterated = self.eval_expr(iterable)?;
+                let values = match iterated.array_items() {
+                    Some(values) => values,
+                    None => {
+                        let other = iterated;
                         return Err(EvalError::Runtime(format!(
                             "for/in expected array, got {other:?}"
                         )));
@@ -635,7 +663,7 @@ impl<'a, H: Host> Evaluator<'a, H> {
                 .iter()
                 .map(|item| self.eval_expr(item))
                 .collect::<Result<Vec<_>, _>>()
-                .map(Value::Array),
+                .map(|items| Value::Object(ObjectId::array(items))),
             Expression::Table(fields) => {
                 let map = fields
                     .iter()
@@ -687,6 +715,10 @@ impl<'a, H: Host> Evaluator<'a, H> {
     /// ordinary method dispatch, so a table's own `push` field still works.
     fn push_to_array(&mut self, receiver: &Expression, args: &[Value]) -> Result<Pushed, EvalError> {
         match self.push_in_place(receiver, args)? {
+            Pushed::Receiver(Value::Object(id)) if id.is_array() => id
+                .with_array_mut(|items| push_value(items, args))
+                .expect("checked is_array")
+                .map(Pushed::Length),
             Pushed::Receiver(Value::Array(mut items)) => {
                 push_value(&mut items, args).map(Pushed::Length)
             }
@@ -897,7 +929,10 @@ impl<'a, H: Host> Evaluator<'a, H> {
                         Some(Value::Array(v)) => v.len(),
                         Some(Value::String(v)) => v.chars().count(),
                         Some(Value::Map(v)) => v.len(),
-                        Some(Value::Object(id)) => id.with_map(|v| v.len()).unwrap_or(0),
+                        Some(Value::Object(id)) => id
+                            .with_map(|v| v.len())
+                            .or_else(|| id.with_array(|v| v.len()))
+                            .unwrap_or(0),
                         _ => 0,
                     } as f64));
                 }
@@ -1460,9 +1495,13 @@ impl<'a, H: Host> Evaluator<'a, H> {
                 iterable,
                 body,
             } => {
-                let values = match self.eval_expr(iterable)? {
-                    Value::Array(values) => values,
-                    other => {
+                // Iterates a copy: changes to the array during the loop
+                // don't change which items it visits.
+                let iterated = self.eval_expr(iterable)?;
+                let values = match iterated.array_items() {
+                    Some(values) => values,
+                    None => {
+                        let other = iterated;
                         return Err(EvalError::Runtime(format!(
                             "for/in expected array, got {other:?}"
                         )));
@@ -1545,20 +1584,28 @@ impl<'a, H: Host> Evaluator<'a, H> {
         })
     }
 
-    fn dispatch(&mut self, request: HostRequest) -> Result<HostResponse, EvalError> {
-        if let Some(context) = self.context.as_deref_mut() {
+    /// Every host request goes through here: values leave as plain copies
+    /// ([`Value::detached`]) and arrays come back as heap arrays.
+    fn dispatch(&mut self, mut request: HostRequest) -> Result<HostResponse, EvalError> {
+        detach_request(&mut request);
+        let response = if let Some(context) = self.context.as_deref_mut() {
             let response = self
                 .host
                 .dispatch_with_context(context, request)
                 .map_err(EvalError::from)?;
             adopt_component_response(context, &response);
-            Ok(response)
+            response
         } else {
-            self.host.dispatch(request).map_err(Into::into)
-        }
+            self.host.dispatch(request)?
+        };
+        Ok(match response {
+            HostResponse::Value(value) => HostResponse::Value(value.adopted()),
+            other => other,
+        })
     }
 
-    fn emit_component(&mut self, tree: MaterializedCE) -> Result<HostResponse, EvalError> {
+    fn emit_component(&mut self, mut tree: MaterializedCE) -> Result<HostResponse, EvalError> {
+        tree.detach_values();
         if let Some(context) = self.context.as_deref_mut() {
             let response = self
                 .host
@@ -1665,12 +1712,12 @@ impl<'a, H: Host> Evaluator<'a, H> {
             TransportValue::TypeTag(tag) => Value::TypeTag(tag),
             TransportValue::RecordType(ty) => Value::RecordType(ty),
             TransportValue::String(value) => Value::String(value),
-            TransportValue::Array(values) => Value::Array(
+            TransportValue::Array(values) => Value::Object(ObjectId::array(
                 values
                     .into_iter()
                     .map(|value| self.from_transport(value))
                     .collect::<Result<_, _>>()?,
-            ),
+            )),
             TransportValue::Table(values) => {
                 let values = values
                     .into_iter()
@@ -1732,14 +1779,21 @@ impl<'a, H: Host> Evaluator<'a, H> {
                         message: "cyclic table cannot cross the host boundary".into(),
                     }));
                 }
-                let map = id
-                    .with_map(Clone::clone)
-                    .ok_or_else(|| EvalError::Runtime("stale table reference".into()))?;
-                let converted = map
-                    .into_iter()
-                    .map(|(k, v)| Ok((k, self.to_transport_inner(v, visiting)?)))
-                    .collect::<Result<_, EvalError>>()
-                    .map(TransportValue::Table);
+                let converted = if let Some(items) = id.with_array(Clone::clone) {
+                    items
+                        .into_iter()
+                        .map(|v| self.to_transport_inner(v, visiting))
+                        .collect::<Result<_, _>>()
+                        .map(TransportValue::Array)
+                } else {
+                    let map = id
+                        .with_map(Clone::clone)
+                        .ok_or_else(|| EvalError::Runtime("stale table reference".into()))?;
+                    map.into_iter()
+                        .map(|(k, v)| Ok((k, self.to_transport_inner(v, visiting)?)))
+                        .collect::<Result<_, EvalError>>()
+                        .map(TransportValue::Table)
+                };
                 visiting.remove(&id);
                 converted
             }
@@ -1959,13 +2013,13 @@ fn response_to_query_value(response: HostResponse) -> Result<Value, EvalError> {
             id: handle,
             component_type,
         }),
-        HostResponse::Components(values) => Ok(Value::Array(
+        HostResponse::Components(values) => Ok(Value::Object(ObjectId::array(
             values
                 .into_iter()
                 .map(|(id, component_type)| Value::ComponentObject { id, component_type })
                 .collect(),
-        )),
-        HostResponse::Value(value) => Ok(value),
+        ))),
+        HostResponse::Value(value) => Ok(value.adopted()),
         HostResponse::Transport(value) => transport_to_value(value),
         HostResponse::Unit => Ok(Value::Null),
         HostResponse::Source(_) => Err(EvalError::Host(HostError {
@@ -1973,6 +2027,22 @@ fn response_to_query_value(response: HostResponse) -> Result<Value, EvalError> {
             operation: "query".into(),
             message: "host returned source data for a query".into(),
         })),
+    }
+}
+
+fn detach_request(request: &mut HostRequest) {
+    match request {
+        HostRequest::RegisterComponent { tree }
+        | HostRequest::Emit { tree }
+        | HostRequest::Spawn { tree }
+        | HostRequest::Register { tree } => tree.detach_values(),
+        HostRequest::InvokeComponentMethod { args, .. }
+        | HostRequest::InvokeComponentMethodByName { args, .. } => {
+            for arg in args {
+                *arg = std::mem::replace(arg, Value::Null).detached();
+            }
+        }
+        _ => {}
     }
 }
 
@@ -1996,12 +2066,12 @@ pub(crate) fn transport_to_value(value: TransportValue) -> Result<Value, EvalErr
         TransportValue::TypeTag(tag) => Value::TypeTag(tag),
         TransportValue::RecordType(ty) => Value::RecordType(ty),
         TransportValue::String(v) => Value::String(v),
-        TransportValue::Array(values) => Value::Array(
+        TransportValue::Array(values) => Value::Object(ObjectId::array(
             values
                 .into_iter()
                 .map(transport_to_value)
                 .collect::<Result<_, _>>()?,
-        ),
+        )),
         TransportValue::Table(values) => Value::Map(
             values
                 .into_iter()
@@ -2134,9 +2204,9 @@ fn range(args: &[Value]) -> Result<Value, EvalError> {
             ));
         }
     };
-    Ok(Value::Array(
+    Ok(Value::Object(ObjectId::array(
         (start..end).map(|n| Value::Number(n as f64)).collect(),
-    ))
+    )))
 }
 
 fn math(method: &str, args: &[Value]) -> Result<Value, EvalError> {
@@ -2231,11 +2301,11 @@ fn math(method: &str, args: &[Value]) -> Result<Value, EvalError> {
                     "Math.cross(): both arguments must be three-element arrays".into(),
                 ));
             }
-            Ok(Value::Array(vec![
+            Ok(Value::Object(ObjectId::array(vec![
                 Value::Number(lhs[1] * rhs[2] - lhs[2] * rhs[1]),
                 Value::Number(lhs[2] * rhs[0] - lhs[0] * rhs[2]),
                 Value::Number(lhs[0] * rhs[1] - lhs[1] * rhs[0]),
-            ]))
+            ])))
         }
         _ => Err(EvalError::Runtime(format!(
             "unknown or invalid Math.{method}"
@@ -2244,7 +2314,7 @@ fn math(method: &str, args: &[Value]) -> Result<Value, EvalError> {
 }
 
 fn number_array(value: &Value, context: &str) -> Result<Vec<f64>, EvalError> {
-    let Value::Array(values) = value else {
+    let Some(values) = value.array_items() else {
         return Err(EvalError::Runtime(format!("{context} must be an array")));
     };
     values
@@ -2275,10 +2345,13 @@ fn index_value(base: Value, index: Value) -> Result<Value, EvalError> {
             .copied()
             .map(Value::TypeTag)
             .unwrap_or(Value::Null)),
+        (Value::Object(id), Value::Number(index)) if id.is_array() => Ok(id
+            .with_array(|values| values.get(index as usize).cloned().unwrap_or(Value::Null))
+            .unwrap_or(Value::Null)),
         (Value::Object(id), Value::String(key))
         | (Value::Object(id), Value::Identifier(key)) => id
             .with_map(|values| values.get(&key).cloned().unwrap_or(Value::Null))
-            .ok_or_else(|| EvalError::Runtime("stale table reference".into())),
+            .ok_or_else(|| EvalError::Runtime("indexing an array needs a number".into())),
         _ => Err(EvalError::Runtime("invalid index operation".into())),
     }
 }
@@ -2367,8 +2440,8 @@ fn binary_values(op: &BinOpKind, lhs: Value, rhs: Value) -> Result<Value, EvalEr
             Value::ComponentObject { id: a, .. },
             Value::ComponentObject { id: b, .. },
         ) => Ok(Value::Bool(a != b)),
-        (BinOpKind::Eq, a, b) => Ok(Value::Bool(a == b)),
-        (BinOpKind::NotEq, a, b) => Ok(Value::Bool(a != b)),
+        (BinOpKind::Eq, a, b) => Ok(Value::Bool(values_equal(&a, &b))),
+        (BinOpKind::NotEq, a, b) => Ok(Value::Bool(!values_equal(&a, &b))),
         (BinOpKind::Lt, Value::Number(a), Value::Number(b)) => Ok(Value::Bool(a < b)),
         (BinOpKind::Gt, Value::Number(a), Value::Number(b)) => Ok(Value::Bool(a > b)),
         (BinOpKind::LtEq, Value::Number(a), Value::Number(b)) => Ok(Value::Bool(a <= b)),
@@ -2376,6 +2449,17 @@ fn binary_values(op: &BinOpKind, lhs: Value, rhs: Value) -> Result<Value, EvalEr
         (_, a, b) => Err(EvalError::Runtime(format!(
             "invalid binary operands {a:?} and {b:?}"
         ))),
+    }
+}
+
+/// `==`: arrays compare by contents (so `[1, 2] == [1, 2]`); tables, like
+/// everything else, compare as values, which for a heap table is identity.
+fn values_equal(a: &Value, b: &Value) -> bool {
+    match (a.array_items(), b.array_items()) {
+        (Some(a), Some(b)) => {
+            a.len() == b.len() && a.iter().zip(&b).all(|(a, b)| values_equal(a, b))
+        }
+        _ => a == b,
     }
 }
 
@@ -2412,6 +2496,9 @@ fn print_text_at(value: &Value, depth: usize) -> String {
                 .join(", ")
         ),
         Value::Map(map) => format!("{{{}}}", entries(map)),
+        Value::Object(id) if id.is_array() => {
+            print_text_at(&id.with_array(|items| Value::Array(items.clone())).unwrap(), depth)
+        }
         Value::Object(id) => match id.with_map(|map| map.clone()) {
             Some(map) => format!("{{{}}}", entries(&map)),
             None => "{}".into(),
@@ -2427,7 +2514,7 @@ fn value_text(value: &Value) -> String {
         Value::TypeTag(tag) => format!("<type {tag}>"),
         Value::Bool(b) => b.to_string(),
         Value::Null => "null".into(),
-        other => format!("{other:?}"),
+        other => format!("{:?}", other.clone().detached()),
     }
 }
 

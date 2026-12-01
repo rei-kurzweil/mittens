@@ -45,7 +45,7 @@ impl<H: Host> Session<H> {
         self.scopes = scopes;
         self.callbacks = callbacks;
         self.module_cache = module_cache;
-        result
+        result.map(Value::detached)
     }
     /// Invoke a retained keyframe callback for one pass; see `CallbackPhase`.
     pub fn invoke_callback_in_phase(
@@ -92,7 +92,7 @@ impl<H: Host> Session<H> {
         self.scopes = scopes;
         self.callbacks = callbacks;
         self.module_cache = module_cache;
-        result
+        result.map(Value::detached)
     }
     pub fn invoke_callback_invocation(
         &mut self,

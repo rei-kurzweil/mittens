@@ -1213,6 +1213,14 @@ pub(super) fn external_value_to_legacy(value: mms::Value) -> Result<legacy::Valu
                 "a function cannot be passed as an engine value",
             ));
         }
+        // Requests arrive detached, so a heap array here is a stray; copy it.
+        mms::Value::Object(id) if id.is_array() => legacy::Value::Array(
+            id.with_array(Clone::clone)
+                .unwrap_or_default()
+                .into_iter()
+                .map(external_value_to_legacy)
+                .collect::<Result<_, _>>()?,
+        ),
         mms::Value::Object(id) => legacy::Value::Map(
             id.with_map(|map| map.clone())
                 .unwrap_or_default()

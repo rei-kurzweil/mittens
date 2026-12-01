@@ -167,7 +167,30 @@ to it. No other script performance work in the meantime.
    reference cycle (the VM heap's collector, step 4).
 4. **Heap-only tables** (finish) and **heap arrays**, with their audit: the
    aliasing semantics both evaluators share. Also decide how the VM heap
-   frees objects (design focus 3).
+   frees objects (design focus 3). Implemented 2026-12-01, unbuilt
+   (`tests/heap_arrays.rs`):
+   - the tree walker's heap was append-only (every table literal evaluated
+     stayed allocated until the session ended); objects are now reference
+     counted and freed with their last handle;
+   - `[...]` is a heap array (`Object::Array`): `let b = a` aliases,
+     closures and table fields share it, `xs[i] = v` writes through it
+     (bounds-checked), `for` iterates a copy taken at loop start;
+   - `==` on arrays compares contents, so `[1, 2] == [1, 2]` still holds;
+     tables compare by identity as before;
+   - the host boundary is one place, `Evaluator::dispatch`: requests and
+     evaluation results leave as plain copies (`Value::detached`: arrays and
+     tables become `Value::Array`/`Value::Map`), and arrays from the host
+     become heap arrays (`Value::adopted`), so engine code is unchanged;
+   - audit: all 28 `.push(` sites in `assets/` and `examples/` push to a
+     fresh local or a table field, so none relied on arrays being copied.
+
+   **VM heap freeing (decided):** tracing mark and sweep between callbacks,
+   not reference counts. Cycles are ordinary in MMS (a state table holding
+   a handler that captures the table; a recursive local `fn`), and
+   reference counting never frees them; between callbacks no register is
+   live, so the roots are just module slots, retained callbacks and session
+   bindings. The tree walker keeps reference counting (and leaks those
+   cycles) as the reference implementation.
 5. **Meowbyte 1: resolver** (design focus 1). Names to registers, upvalue
    cells and module slots; builtins and host operation IDs resolved once.
 6. **Meowbyte 2: chunks, register compiler, VM** (design focus 2 and 3)
