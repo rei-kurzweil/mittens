@@ -134,6 +134,15 @@ parallel.
   executor) and `module_calls`. Tests that read the legacy value model were
   rewritten as MMS `assert(...)` scripts; the evaluator-thread smoke test is
   gone. The guard now allows no references anywhere in `src`.
+- 2026-11-30: first test run after the deletion. The crate evaluator gained
+  `assert(cond, msg)`, unary minus on unit values (`-2wu`) and a Math.perlin
+  arity message. `materialize_module_export` drops `on(...)` registrations
+  as spawning does (the world panel factory registers handlers, and the
+  pure host refused them). `RendererSettings.msaa_samples` was never a
+  builder; the legacy path ignored it, so `pc-rei-mirror-example` drops it.
+  Known gap: a module call keeps no session, so keyframe blocks in a
+  spawned factory never run and nothing reports it. Retaining a session
+  per module call (or rejecting keyframe callbacks only) is open.
 - Next: step 3, the live spawn fallback (`external_tree_to_legacy` and
   `component_registry::spawn_tree`), which keeps `object.rs` alive.
 

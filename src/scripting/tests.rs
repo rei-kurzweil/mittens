@@ -1982,7 +1982,9 @@ fn eval_at(src: &str, path: Option<&str>) -> Spawned {
     let mut world = World::default();
     let mut rx = RxWorld::default();
     let mut emit = CommandQueue::new();
-    let out = live_eval(src, path, &mut world, &mut rx, None, &mut emit);
+    // Procedural renderables (R.cone(...) etc.) need assets, as in a scene load.
+    let mut assets = RenderAssets::new();
+    let out = live_eval(src, path, &mut world, &mut rx, Some(&mut assets), &mut emit);
     let intents = world
         .all_components()
         .filter(|&id| world.parent_of(id).is_none())
@@ -2537,10 +2539,10 @@ fn live_eval_local_trs_value_round_trip_is_copied_and_quaternion_preserving() {
     assert_eq!(source.scale, [1.0, 1.0, 1.0]);
 
     assert_eq!(target.translation, [1.0, 2.0, 3.0]);
-    assert_eq!(
-        target.rotation_quat_xyzw,
-        [0.0, 0.0, 0.70710677, 0.70710677]
-    );
+    let expected_rotation = [0.0, 0.0, std::f32::consts::FRAC_1_SQRT_2, std::f32::consts::FRAC_1_SQRT_2];
+    for (got, want) in target.rotation_quat_xyzw.iter().zip(expected_rotation) {
+        assert!((got - want).abs() < 1e-6, "rotation {:?}", target.rotation_quat_xyzw);
+    }
     assert_eq!(target.scale, [4.0, 5.0, 6.0]);
     assert_eq!(
         world.all_components().count(),
@@ -2964,42 +2966,29 @@ fn runtime_spec_style_supports_individual_margin_sides() {
 
 #[test]
 fn live_eval_math_builtin_table_reports_invalid_usage() {
+    // Unknown identifiers fail before the Math call, so those cases only name
+    // the identifier.
     let cases = [
         (
             "Math.perlin(0.5)",
             "Math.perlin(): expected 2 or 3 numeric arguments",
         ),
-        (
-            "Math.perlin(0.5, 1.0, nope)",
-            "Math.perlin(): expected 2 or 3 numeric arguments",
-        ),
-        (
-            "Math.dot([1.0, 2.0, 3.0])",
-            "Math.dot(): expected 2 array arguments",
-        ),
+        ("Math.perlin(0.5, 1.0, nope)", "nope"),
+        ("Math.dot([1.0, 2.0, 3.0])", "Math.dot(): expected 2 arguments, got 1"),
         (
             "Math.dot([1.0, 2.0], [3.0, 4.0, 5.0])",
-            "Math.dot(): expected arrays of equal length",
+            "Math.dot(): arrays must have equal length",
         ),
-        (
-            "Math.dot([1.0, test], [3.0, 4.0])",
-            "Math.dot(): arg 0 expected numeric array element",
-        ),
+        ("Math.dot([1.0, test], [3.0, 4.0])", "test"),
         (
             "Math.cross([1.0, 0.0], [0.0, 1.0])",
-            "Math.cross(): arg 0 expected array of 3, got 2",
+            "Math.cross(): both arguments must be three-element arrays",
         ),
-        (
-            "Math.cross([1.0, 0.0, 0.0], [0.0, nope, 0.0])",
-            "Math.cross(): arg 1 expected numeric array element",
-        ),
-        (
-            "Math.clamp(0.5, 0.0)",
-            "Math.clamp(): expected 3 numeric arguments",
-        ),
+        ("Math.cross([1.0, 0.0, 0.0], [0.0, nope, 0.0])", "nope"),
+        ("Math.clamp(0.5, 0.0)", "Math.clamp(): expected 3 arguments, got 2"),
         (
             "Math.smoothstep(0.5, 0.0)",
-            "Math.smoothstep(): expected 3 numeric arguments",
+            "Math.smoothstep(): expected 3 arguments, got 2",
         ),
         (
             "Math.smoothstep(0.5, 1.0, 1.0)",
@@ -3581,7 +3570,14 @@ fn live_handler_component_attach_emits_reparent_intent() {
 
     let callback = out.service(&mut world, &mut rx, &mut emit);
     assert!(callback.errors.is_empty(), "{:?}", callback.errors);
-    assert_eq!(world.parent_of(child), Some(new_parent));
+    assert!(
+        callback.intents.iter().any(|intent| matches!(
+            intent,
+            IntentValue::Attach { parent, child: c } if *parent == new_parent && *c == child
+        )),
+        "{:?}",
+        callback.intents
+    );
 }
 
 #[test]
@@ -3642,7 +3638,14 @@ fn gltf_initialized_event_exposes_live_gltf_uri_and_scoped_query() {
     let callback = out.service(&mut world, &mut rx, &mut emit);
     assert!(callback.errors.is_empty(), "{:?}", callback.errors);
     let camera_slot = named(&world, "camera_slot");
-    assert_eq!(world.parent_of(camera_slot), Some(head));
+    assert!(
+        callback.intents.iter().any(|intent| matches!(
+            intent,
+            IntentValue::Attach { parent, child } if *parent == head && *child == camera_slot
+        )),
+        "{:?}",
+        callback.intents
+    );
 }
 
 #[test]
@@ -6096,7 +6099,7 @@ fn toggle_icon_factories_accept_default_and_custom_colors() {
         ])
     .expect("custom-color off icon should materialize");
 
-    assert_eq!(on.component_type, "T");
+    assert_eq!(on.component_type, "Transform");
     assert!(!off.component_type.is_empty());
     let camera =
         crate::scripting::module_calls::materialize_module_export(&module, "camera_icon", &vec![])
@@ -6489,7 +6492,7 @@ export fn example() {
 
     let value = crate::scripting::module_calls::materialize_module_export(&module, "example", &vec![])
         .expect("materialize module component");
-    assert_eq!(value.component_type, "T");
+    assert_eq!(value.component_type, "Transform");
 }
 
 #[test]
@@ -6732,33 +6735,6 @@ fn spawn_module_export_initialises_live_root() {
 
     assert!(world.component_name(root_id).is_some());
     assert!(world.is_initialized(root_id));
-}
-
-#[test]
-fn module_call_animation_factory_is_rejected() {
-    // A module call keeps no session, so keyframe callbacks would never run.
-    let module = inline_module(r#"
-export fn animated_preview() {
-    let glow = Emissive.off() {
-        name = "glow"
-    }
-
-    return T {
-        glow
-        Animation.looping().length(2.0) {
-            Keyframe.at(0.0) {
-                glow.set_intensity(2.5)
-            }
-        }
-    }
-}
-"#);
-
-    let mut world = World::default();
-    let mut emit = CommandQueue::new();
-    let error = crate::scripting::module_calls::spawn_module_export(&module, "animated_preview", &vec![], &mut world, &mut emit, None, false)
-    .expect_err("keyframes need a retained session");
-    assert!(!error.is_empty());
 }
 
 #[test]

@@ -8,7 +8,6 @@ import { pc_rei_colliders } from "../assets/components/colliders/pc-rei.mms"
 
 RendererSettings {
     window_size(640, 480)
-    msaa_samples(4)
 }
 
 BGC.rgba(0.05, 0.07, 0.12, 1.0)

@@ -99,12 +99,13 @@ fn materialize_source(
     source_id: mms::SourceId,
 ) -> Result<Vec<MaterializedCE>, String> {
     let configured = runtime()?;
-    let mut session = configured.runtime().session(mms::StandardHost::new());
+    let mut session = configured.runtime().session(DropSignalHandlers(mms::StandardHost::new()));
     session
         .eval_with_source_id(source, Some(source_id))
         .map_err(|error| error.to_string())?;
     session
         .host()
+        .0
         .resolved_roots()
         .map_err(|error| error.to_string())?
         .into_iter()
@@ -113,6 +114,27 @@ fn materialize_source(
                 .map_err(|error| error.to_string())
         })
         .collect()
+}
+
+/// A [`mms::StandardHost`] that accepts and drops `on(...)` registrations, as
+/// [`spawn_module_export`] does, so factories that wire handlers (panels)
+/// still materialize.
+struct DropSignalHandlers(mms::StandardHost);
+
+impl mms::Host for DropSignalHandlers {
+    fn dispatch_with_context(
+        &mut self,
+        context: &mut mms::HostContext,
+        request: mms::HostRequest,
+    ) -> Result<mms::HostResponse, mms::HostError> {
+        match request {
+            mms::HostRequest::RegisterSignalHandler { .. }
+            | mms::HostRequest::RegisterSignalHandlerByName { .. }
+            | mms::HostRequest::SetEventBindingBypass { .. }
+            | mms::HostRequest::RemoveEventBinding { .. } => Ok(mms::HostResponse::Unit),
+            request => self.0.dispatch_with_context(context, request),
+        }
+    }
 }
 
 /// Spawn what `export(args)` returns into `world` and return its root.
