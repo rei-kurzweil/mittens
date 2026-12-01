@@ -17,7 +17,7 @@ impl<H: Host> Session<H> {
             .into());
         }
         if let Some((vm, link)) = self.vm_link() {
-            return vm.invoke_callback(handle, args, Some(link)).map_err(EvalError::Runtime);
+            return vm.invoke_callback(handle, args, Some(link)).map_err(crate::vm::eval_error);
         }
         let callback = self
             .callbacks
@@ -69,7 +69,7 @@ impl<H: Host> Session<H> {
         if let Some((vm, link)) = self.vm_link() {
             return vm
                 .invoke_callback_in_phase(handle, args, phase, Some(link))
-                .map_err(EvalError::Runtime);
+                .map_err(crate::vm::eval_error);
         }
         let callback = self
             .callbacks

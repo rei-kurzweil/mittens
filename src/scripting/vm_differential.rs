@@ -47,10 +47,33 @@ fn load(path: &str, source: &str) -> Result<Scene, String> {
     })
 }
 
+/// An error without its "runtime error: " kinds and "line N: " locations
+/// (the VM reports lines, the tree walker doesn't), so only the problem
+/// itself is compared.
+fn normalize(error: &str) -> String {
+    let error = error.replace("runtime error: ", "");
+    let mut out = String::with_capacity(error.len());
+    let mut rest = error.as_str();
+    while let Some(at) = rest.find("line ") {
+        let after = &rest[at + 5..];
+        let digits = after.chars().take_while(char::is_ascii_digit).count();
+        if digits > 0 && after[digits..].starts_with(": ") {
+            out.push_str(&rest[..at]);
+            rest = &after[digits + 2..];
+        } else {
+            out.push_str(&rest[..at + 5]);
+            rest = after;
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
 /// What differs between two loads, briefly.
 fn difference(walked: &Scene, compiled: &Scene) -> Vec<String> {
     let mut notes = Vec::new();
-    if walked.errors != compiled.errors {
+    let errors = |scene: &Scene| scene.errors.iter().map(|error| normalize(error)).collect::<Vec<_>>();
+    if errors(walked) != errors(compiled) {
         notes.push(format!("errors: tree walker {:?}; vm {:?}", walked.errors, compiled.errors));
     }
     if walked.intents != compiled.intents {

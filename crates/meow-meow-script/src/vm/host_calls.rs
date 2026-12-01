@@ -45,7 +45,7 @@ impl Vm {
     pub(super) fn response_value(&mut self, response: HostResponse) -> Result<VmValue, String> {
         let value = match response {
             HostResponse::Value(value) => value,
-            HostResponse::Transport(value) => transport_to_value(value).map_err(|error| error.to_string())?,
+            HostResponse::Transport(value) => transport_to_value(value).map_err(super::message)?,
             HostResponse::Unit => Value::Null,
             HostResponse::Component { handle, component_type } => Value::ComponentObject { id: handle, component_type },
             HostResponse::Components(values) => Value::Array(
@@ -71,7 +71,7 @@ impl Vm {
         multiple: bool,
     ) -> Result<VmValue, String> {
         let response = self.dispatch(link, HostRequest::Query { selector, scope, multiple })?;
-        let value = crate::evaluator::response_to_query_value(response).map_err(|error| error.to_string())?;
+        let value = crate::evaluator::response_to_query_value(response).map_err(super::message)?;
         Ok(from_host(&mut self.heap, value))
     }
 
@@ -114,7 +114,7 @@ impl Vm {
             .get(&signal.to_lowercase())
             .map(SignalDeclaration::operation_id);
         if operation_id.is_none() && !link.catalog.signals.is_empty() {
-            return Err(unknown("signal", &signal, link.catalog.signals.values().map(SignalDeclaration::name)).to_string());
+            return Err(super::message(unknown("signal", &signal, link.catalog.signals.values().map(SignalDeclaration::name))));
         }
         let callback = link.context.allocate_callback();
         self.callbacks.insert(callback, function);
@@ -280,7 +280,7 @@ impl Vm {
             return Ok(());
         }
         let Some(spec) = link.catalog.components.get(&component_type.to_lowercase()).cloned() else {
-            return Err(unknown("component", &component_type, link.catalog.components.keys().map(String::as_str)).to_string());
+            return Err(super::message(unknown("component", &component_type, link.catalog.components.keys().map(String::as_str))));
         };
         let Some(signature) = spec.methods.get(method) else {
             // A stale receiver reports that before a missing method.
@@ -288,7 +288,7 @@ impl Vm {
             return Err(format!("component field or method '{method}' is missing"));
         };
         let mut values = self.plain_args(&self.registers[args..args + argc].to_vec())?;
-        validate_args(&format!("{component_type}.{method}"), signature, &mut values).map_err(|error| error.to_string())?;
+        validate_args(&format!("{component_type}.{method}"), signature, &mut values).map_err(super::message)?;
         let operation_id = link
             .catalog
             .component_operations
@@ -319,7 +319,7 @@ impl Vm {
         let key = api_key(namespace, name);
         let spec = link.catalog.apis.get(&key).cloned().ok_or_else(|| format!("unknown host API '{key}'"))?;
         let mut values = self.plain_args(args)?;
-        validate_args(&spec.id, &spec.signature, &mut values).map_err(|error| error.to_string())?;
+        validate_args(&spec.id, &spec.signature, &mut values).map_err(super::message)?;
         let transport = values
             .into_iter()
             .map(|value| self.to_transport(link, value))
@@ -366,7 +366,7 @@ impl Vm {
         let link = require(link, &format!("'{symbol}'"))?;
         match method {
             Some(method) if link.catalog.has_namespace(symbol) => self.call_api(link, Some(symbol), method, args),
-            Some(_) => Err(unknown("component or namespace", symbol, link.catalog.components.keys().map(String::as_str)).to_string()),
+            Some(_) => Err(super::message(unknown("component or namespace", symbol, link.catalog.components.keys().map(String::as_str)))),
             None if link.catalog.apis.contains_key(&api_key(None, symbol)) => self.call_api(link, None, symbol, args),
             None => Err(format!("value is not callable: {symbol}")),
         }

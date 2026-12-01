@@ -1594,7 +1594,7 @@ impl<H: Host> Session<H> {
     ) -> Result<Evaluation, EvalError> {
         self.prune_component_fields()?;
         if let Some((vm, link)) = self.vm_link() {
-            let value = vm.eval_linked(source, source_id, Some(link)).map_err(EvalError::Runtime)?;
+            let value = vm.eval_linked(source, source_id, Some(link)).map_err(crate::vm::eval_error)?;
             return Ok(Evaluation { value, emitted: Vec::new() });
         }
         let scopes = std::mem::take(&mut self.scopes);

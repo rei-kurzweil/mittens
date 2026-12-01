@@ -20,3 +20,24 @@ pub mod resolve;
 pub mod value;
 
 pub use machine::Vm;
+
+/// A VM error as the session reports it: parse errors keep their kind.
+pub(crate) fn eval_error(message: String) -> crate::EvalError {
+    if let Some(rest) = message.strip_prefix("parse error: ") {
+        crate::EvalError::Parse(rest.to_string())
+    } else if let Some(rest) = message.strip_prefix("tokenize error: ") {
+        crate::EvalError::Tokenize(rest.to_string())
+    } else {
+        crate::EvalError::Runtime(message)
+    }
+}
+
+/// A shared helper's error as the VM reports it: the message of a runtime
+/// error (the session adds the "runtime error" kind once), anything else in
+/// full.
+pub(crate) fn message(error: crate::EvalError) -> String {
+    match error {
+        crate::EvalError::Runtime(message) => message,
+        other => other.to_string(),
+    }
+}

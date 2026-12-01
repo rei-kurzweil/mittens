@@ -83,6 +83,11 @@ pub(crate) fn compile(
     Ok(Compiled { main: Arc::new(main), module_slots, exports, has_result })
 }
 
+enum FieldKey {
+    Constant(u8),
+    Register(u8),
+}
+
 struct Loop {
     /// The loop block's first register: `CLOSE` from here ends an iteration.
     base: u8,
@@ -248,6 +253,13 @@ impl Compiler<'_, '_> {
                 }
                 let value = self.temp()?;
                 self.expression(&assignment.value, value)?;
+                if assignment.exported {
+                    // `import ast` gets the tree as written, before it is live.
+                    let name_reg = self.temp()?;
+                    let k = self.constant(Constant::String(name.as_str().into()));
+                    self.emit(abx(OpCode::LoadK, name_reg, k));
+                    self.emit(abc(OpCode::Template, value, name_reg, 0));
+                }
                 self.emit(abc(OpCode::Live, value, 0, 0));
                 self.scopes.initialize(name);
                 let target = self.scopes.lookup(name, false);
@@ -279,8 +291,7 @@ impl Compiler<'_, '_> {
                         };
                         self.expression(value, reg)?;
                         self.emit(abc(OpCode::Live, reg, 0, 0));
-                        let k = self.key_constant(&key.0)?;
-                        self.emit(abc(OpCode::SetField, base, k, reg));
+                        self.set_field(base, &key.0, reg)?;
                     }
                     _ => self.fail("unsupported reassignment target".into()),
                 }
@@ -564,18 +575,25 @@ impl Compiler<'_, '_> {
                     self.emit(abx(OpCode::LoadK, reg, k));
                 }
                 ("types", _, _) => self.fail(format!("unknown type tag '{name}' in 'types'")),
-                (_, true, _) => self.fail(format!("import ast from '{path}' needs meowbyte slice G")),
-                (_, false, _) if matches!(item, ImportItem::PositionalAlias { .. }) => {
-                    self.fail(format!("positional imports from '{path}' need meowbyte slice G"))
-                }
                 _ => {
                     // The module runs once per session (cached by source
-                    // identity); each item reads one of its exports.
+                    // identity); each item reads one of its exports, its
+                    // template (`import ast`) or a top-level tree by index.
                     let module = self.temp()?;
                     let specifier = self.constant(Constant::String(path.into()));
                     self.emit(abx(OpCode::ImportModule, module, specifier));
-                    let export = self.key_constant(name)?;
-                    self.emit(abc(OpCode::GetExport, reg, module, export));
+                    match item {
+                        ImportItem::PositionalAlias { index, .. } => {
+                            let index = u8::try_from(*index).map_err(|_| "positional import index above 255".to_string())?;
+                            let op = if ast { OpCode::GetPositionalAst } else { OpCode::GetPositional };
+                            self.emit(abc(op, reg, module, index));
+                        }
+                        _ => {
+                            let export = self.key_constant(name)?;
+                            let op = if ast { OpCode::GetTemplate } else { OpCode::GetExport };
+                            self.emit(abc(op, reg, module, export));
+                        }
+                    }
                 }
             }
             self.scopes.initialize(local);
@@ -614,6 +632,34 @@ impl Compiler<'_, '_> {
     fn key_constant(&mut self, key: &str) -> Result<u8, String> {
         let k = self.constant(Constant::String(key.into()));
         u8::try_from(k).map_err(|_| "more than 256 constants used as field names in one function".to_string())
+    }
+
+    /// A field name for GETFIELD/SETFIELD: its constant index, or, past 256
+    /// constants, a register holding it (GETFIELDR/SETFIELDR).
+    fn field_key(&mut self, key: &str) -> Result<FieldKey, String> {
+        let k = self.constant(Constant::String(key.into()));
+        if let Ok(k) = u8::try_from(k) {
+            return Ok(FieldKey::Constant(k));
+        }
+        let reg = self.temp()?;
+        self.emit(abx(OpCode::LoadK, reg, k));
+        Ok(FieldKey::Register(reg))
+    }
+
+    fn get_field(&mut self, target: u8, base: u8, key: &str) -> Result<(), String> {
+        match self.field_key(key)? {
+            FieldKey::Constant(k) => self.emit(abc(OpCode::GetField, target, base, k)),
+            FieldKey::Register(reg) => self.emit(abc(OpCode::GetFieldR, target, base, reg)),
+        };
+        Ok(())
+    }
+
+    fn set_field(&mut self, base: u8, key: &str, value: u8) -> Result<(), String> {
+        match self.field_key(key)? {
+            FieldKey::Constant(k) => self.emit(abc(OpCode::SetField, base, k, value)),
+            FieldKey::Register(reg) => self.emit(abc(OpCode::SetFieldR, base, reg, value)),
+        };
+        Ok(())
     }
 
     /// A register holding `expression`'s value: a local's own register, or a
@@ -680,8 +726,7 @@ impl Compiler<'_, '_> {
                 for field in fields {
                     let mark = self.scopes.next_register();
                     let reg = self.operand(&field.value)?;
-                    let k = self.key_constant(&field.name.0)?;
-                    self.emit(abc(OpCode::SetField, table, k, reg));
+                    self.set_field(table, &field.name.0, reg)?;
                     self.scopes.set_next_register(mark);
                 }
                 self.emit(abc(OpCode::Move, target, table, 0));
@@ -816,8 +861,7 @@ impl Compiler<'_, '_> {
                     self.fail("table field must be an identifier".into());
                     return Ok(());
                 };
-                let k = self.key_constant(&key.0)?;
-                self.emit(abc(OpCode::GetField, target, base, k));
+                self.get_field(target, base, &key.0)?;
             }
             BinOpKind::Query => {
                 let scope = self.operand(lhs)?;

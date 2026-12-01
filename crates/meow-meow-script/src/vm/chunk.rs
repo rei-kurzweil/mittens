@@ -142,6 +142,18 @@ opcodes! {
     // an expression statement's value R[A]: a tree is emitted (spawned),
     // a live component attached to the world root
     StmtValue = Abc, "STMTVALUE";
+    // R[A] = R[B][R[C] as a field name] (a function with over 256 constants)
+    GetFieldR = Abc, "GETFIELDR";
+    // R[A][R[B] as a field name] = R[C]
+    SetFieldR = Abc, "SETFIELDR";
+    // module export R[B] (a name) keeps tree R[A] as its template (`import ast`)
+    Template = Abc, "TEMPLATE";
+    // R[A] = a copy of the template of export K[C] of module R[B]
+    GetTemplate = Abc, "GETTEMPLATE";
+    // R[A] = the live instance of top-level tree C of module R[B]
+    GetPositional = Abc, "GETPOSITIONAL";
+    // R[A] = a copy of top-level tree C of module R[B]
+    GetPositionalAst = Abc, "GETPOSITIONALAST";
     // keyframe pass guard: skip this statement (pc += sBx) in the other
     // pass; A = 255 audio, 254 visual, else a register whose component
     // type decides

@@ -45,6 +45,26 @@ struct Module {
     slot_names: Vec<String>,
     values: Vec<VmValue>,
     exports: Vec<String>,
+    /// Exported trees as written, before registration (`import ast`).
+    templates: HashMap<String, Handle>,
+    /// Trees its top level emitted while it was imported (positional imports).
+    sequence: Vec<Handle>,
+    /// Registered instances of `sequence` entries, once imported.
+    live_sequence: HashMap<usize, VmValue>,
+}
+
+impl Module {
+    fn new(source: Option<crate::SourceId>, slot_names: Vec<String>, exports: Vec<String>) -> Self {
+        Module {
+            source,
+            values: vec![VmValue::Null; slot_names.len()],
+            slot_names,
+            exports,
+            templates: HashMap::new(),
+            sequence: Vec::new(),
+            live_sequence: HashMap::new(),
+        }
+    }
 }
 
 /// A session on the VM: its heap, module slots and registers persist across
@@ -90,7 +110,7 @@ impl Vm {
     fn create(runtime: Option<crate::Runtime>) -> Self {
         Vm {
             heap: Heap::new(),
-            modules: vec![Module { source: None, slot_names: Vec::new(), values: Vec::new(), exports: Vec::new() }],
+            modules: vec![Module::new(None, Vec::new(), Vec::new())],
             module_ids: HashMap::new(),
             registers: Vec::new(),
             open_upvalues: Vec::new(),
@@ -125,7 +145,15 @@ impl Vm {
         let roots: Vec<VmValue> = self
             .modules
             .iter()
-            .flat_map(|module| module.values.iter().copied())
+            .flat_map(|module| {
+                module
+                    .values
+                    .iter()
+                    .copied()
+                    .chain(module.templates.values().map(|handle| VmValue::Tree(*handle)))
+                    .chain(module.sequence.iter().map(|handle| VmValue::Tree(*handle)))
+                    .chain(module.live_sequence.values().copied())
+            })
             .chain(self.callbacks.values().copied())
             .chain(self.component_fields.values().flat_map(|fields| fields.values().copied()))
             .collect();
@@ -225,7 +253,7 @@ impl Vm {
 
     fn parse(&self, source: &str) -> Result<crate::ast::BlockStatement, String> {
         match &self.runtime {
-            Some(runtime) => runtime.parse_program_block(source).map_err(|error| error.to_string()),
+            Some(runtime) => runtime.parse_program_block(source).map_err(super::message),
             None => parse(source),
         }
     }
@@ -260,12 +288,7 @@ impl Vm {
         let catalog = self.catalog();
         let compiled = compile(&program, &loaded.source, &[], &provided, catalog.as_deref()).map_err(in_module)?;
         let index = self.modules.len();
-        self.modules.push(Module {
-            source: Some(loaded.identity.clone()),
-            values: vec![VmValue::Null; compiled.module_slots.len()],
-            slot_names: compiled.module_slots,
-            exports: compiled.exports,
-        });
+        self.modules.push(Module::new(Some(loaded.identity.clone()), compiled.module_slots, compiled.exports));
         self.module_ids.insert(loaded.identity.clone(), index);
         // Run its top level above the importer's registers.
         let closure = self.heap.alloc(HeapObject::Closure(Closure {
@@ -581,7 +604,67 @@ impl Vm {
             }
             OpCode::StmtValue => {
                 let value = self.registers[r(d.a)];
+                if let (VmValue::Tree(handle), true) = (value, self.importing > 0) {
+                    let module = frame.module;
+                    self.modules[module].sequence.push(handle);
+                }
                 self.registers[r(d.a)] = self.statement_value(value, link)?;
+            }
+            OpCode::GetFieldR => {
+                let key = self.string_key(self.registers[r(d.c)]).ok_or("field name register lost its name")?;
+                let value = self.get_field(self.registers[r(d.b)], &key, link)?;
+                self.registers[r(d.a)] = value;
+            }
+            OpCode::SetFieldR => {
+                let key = self.string_key(self.registers[r(d.b)]).ok_or("field name register lost its name")?;
+                let value = self.registers[r(d.c)];
+                self.set_field(self.registers[r(d.a)], key, value, link)?;
+            }
+            OpCode::Template => {
+                if let VmValue::Tree(handle) = self.registers[r(d.a)] {
+                    let name = self.string_key(self.registers[r(d.b)]).ok_or("template name lost")?;
+                    let copy = self.copy_tree(handle)?;
+                    let module = frame.module;
+                    self.modules[module].templates.insert(name.to_string(), copy);
+                }
+            }
+            OpCode::GetTemplate => {
+                let VmValue::Number(index) = self.registers[r(d.b)] else {
+                    return Err("import lost its module".into());
+                };
+                let name = self.key(&frame.proto, d.c)?;
+                let module = &self.modules[index as usize];
+                let template = module.templates.get(&*name).copied().ok_or_else(|| {
+                    format!(
+                        "import ast item '{name}' from '{}' is not a component template",
+                        module.source.as_ref().map_or("<session>", |id| id.as_str())
+                    )
+                })?;
+                self.registers[r(d.a)] = VmValue::Tree(self.copy_tree(template)?);
+            }
+            OpCode::GetPositional | OpCode::GetPositionalAst => {
+                let VmValue::Number(index) = self.registers[r(d.b)] else {
+                    return Err("import lost its module".into());
+                };
+                let (module, position) = (index as usize, d.c as usize);
+                let source = self.modules[module].source.as_ref().map_or("<session>", |id| id.as_str()).to_string();
+                let unavailable = || format!("import item {position} is unavailable from '{source}'");
+                if d.op == OpCode::GetPositional
+                    && let Some(live) = self.modules[module].live_sequence.get(&position)
+                {
+                    self.registers[r(d.a)] = *live;
+                } else {
+                    let tree = *self.modules[module].sequence.get(position).ok_or_else(unavailable)?;
+                    let copy = VmValue::Tree(self.copy_tree(tree)?);
+                    self.registers[r(d.a)] = if d.op == OpCode::GetPositional {
+                        // One live instance per import, kept for later imports.
+                        let live = self.live(copy, link)?;
+                        self.modules[module].live_sequence.insert(position, live);
+                        live
+                    } else {
+                        copy
+                    };
+                }
             }
             OpCode::PhaseGuard => {
                 let audio = match d.a {
@@ -783,7 +866,7 @@ impl Vm {
             OpCode::Le => BinOpKind::LtEq,
             _ => unreachable!("arithmetic opcode"),
         };
-        let result = crate::evaluator::binary_values(&op, self.plain(a), self.plain(b)).map_err(|error| error.to_string())?;
+        let result = crate::evaluator::binary_values(&op, self.plain(a), self.plain(b)).map_err(super::message)?;
         Ok(from_host(&mut self.heap, result))
     }
 
@@ -883,7 +966,7 @@ impl Vm {
             }
             VmValue::Builtin(Builtin::Math) => {
                 let values: Vec<Value> = self.registers[args..args + argc].iter().map(|v| self.plain(*v)).collect();
-                let result = crate::evaluator::math(&method, &values).map_err(|error| error.to_string())?;
+                let result = crate::evaluator::math(&method, &values).map_err(super::message)?;
                 self.registers[at] = from_host(&mut self.heap, result);
                 Ok(())
             }
@@ -929,7 +1012,7 @@ impl Vm {
             }
             Builtin::Range => {
                 let values: Vec<Value> = args.iter().map(|v| self.plain(*v)).collect();
-                let range = crate::evaluator::range(&values).map_err(|error| error.to_string())?;
+                let range = crate::evaluator::range(&values).map_err(super::message)?;
                 Ok(from_host(&mut self.heap, range))
             }
             Builtin::Len => Ok(VmValue::Number(match args.first() {
@@ -963,6 +1046,14 @@ impl Vm {
             }
             Builtin::World | Builtin::Math => Err(format!("'{}' is not callable", builtin.name())),
         }
+    }
+
+    fn copy_tree(&mut self, handle: Handle) -> Result<Handle, String> {
+        let Some(HeapObject::Tree(tree)) = self.heap.get(handle) else {
+            return Err("stale component tree".into());
+        };
+        let tree = tree.clone();
+        Ok(self.heap.alloc(HeapObject::Tree(tree)))
     }
 
     fn tree_mut(&mut self, tree: VmValue) -> Result<&mut crate::object::MaterializedCE, String> {
@@ -1059,7 +1150,7 @@ impl Vm {
             if catalog.component_name_policy == crate::runtime::ComponentNamePolicy::OpenUppercase {
                 return Ok(());
             }
-            return Err(crate::evaluator::unknown("component", &tree.component_type, catalog.components.keys().map(String::as_str)).to_string());
+            return Err(super::message(crate::evaluator::unknown("component", &tree.component_type, catalog.components.keys().map(String::as_str))));
         };
         let operations = catalog.component_operations.get(&key).cloned();
         tree.component_type = spec.name.clone();
@@ -1067,7 +1158,7 @@ impl Vm {
         if tree.constructor.name.is_none() {
             tree.constructor.operation_id = operations.as_ref().and_then(|ids| ids.default_constructor);
         }
-        let error = |error: crate::EvalError| error.to_string();
+        let error = super::message;
         if let Some(name) = tree.constructor.name.clone() {
             let signature = spec
                 .constructors
