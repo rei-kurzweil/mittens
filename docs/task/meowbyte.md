@@ -229,6 +229,17 @@ Progress: A, B and C done 2026-12-01 (all crate tests pass), in
 (hoisted functions at block entry, then statements); the compiler (D) walks
 the same order. The audit `vm_resolver_audit` (Mittens, ignored test) lists
 unresolved names across every script in `target/vm-resolver-audit.md`.
+Audit (2026-12-01): 418 scripts, 0 unresolved names, so no standard flag
+list is needed yet; the 2 unparsed files are the known broken examples.
+
+D and E implemented 2026-12-01, unbuilt: `vm/compile.rs` (resolves while
+emitting, through the resolver's scope primitives) and `vm/machine.rs`
+(`Vm`: frames over one register file, Lua-style open/closed upvalues,
+native number arithmetic with the tree walker's `binary_values` for other
+operand types, builtins, module slots kept across `eval`s, mark and sweep
+after each evaluation). Host features compile to code that fails when
+reached. `tests/closure_semantics.rs` and `tests/heap_arrays.rs` run every
+script on both evaluators.
 7. **Benchmark NPC scripts** on both: the interceptor profile (2 NPCs,
    `CONNECT=1`) and `mms_scene_bench`, VM against tree walker.
 8. **Types**: annotations required (below), the checker, then typed

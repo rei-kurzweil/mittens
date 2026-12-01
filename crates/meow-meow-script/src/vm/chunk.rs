@@ -110,6 +110,14 @@ opcodes! {
     IterPrep = Abc, "ITERPREP";
     // if R[A+1] < len(R[A]) { R[A+2] = R[A][R[A+1]]; R[A+1] += 1 } else pc += sBx
     IterNext = AsBx, "ITERNEXT";
+    // R[A].push(R[B])
+    Append = Abc, "APPEND";
+    // R[A] = R[A].(R[A+1] as name)(R[A+2] .. R[A+1+B]): a method call
+    Invoke = Abc, "INVOKE";
+    // R[A] = record type of B fields (R[A+1+2i] name, R[A+2+2i] type tag)
+    MakeRecord = Abc, "MAKERECORD";
+    // runtime error with message K[Bx]
+    Fail = ABx, "FAIL";
 }
 
 /// The range of a signed jump offset.
@@ -163,6 +171,9 @@ pub enum Constant {
     Number(f64),
     String(Box<str>),
     Dimension(f64, Unit),
+    /// A name nothing declares, evaluated as a symbolic identifier.
+    Symbol(Box<str>),
+    TypeTag(crate::types::TypeTag),
 }
 
 /// A compiled function: its code, constants, line table, the upvalues its
@@ -267,6 +278,8 @@ fn operands(proto: &Proto, pc: usize, d: Decoded) -> String {
         Some(Constant::Number(n)) => format!("{n:?}"),
         Some(Constant::String(s)) => format!("{s:?}"),
         Some(Constant::Dimension(n, unit)) => format!("{n:?}{unit:?}"),
+        Some(Constant::Symbol(s)) => format!("#{s}"),
+        Some(Constant::TypeTag(tag)) => format!("<{}>", tag.name()),
         None => "?".into(),
     };
     let name = d.op.mnemonic();
@@ -275,6 +288,9 @@ fn operands(proto: &Proto, pc: usize, d: Decoded) -> String {
         OpCode::GetModule | OpCode::SetModule => format!("{name:<11} r{} m{}", d.a, d.bx),
         OpCode::GetBuiltin => format!("{name:<11} r{} b{}", d.a, d.bx),
         OpCode::Closure => format!("{name:<11} r{} p{}", d.a, d.bx),
+        OpCode::Fail => format!("{name:<11} k{} ; {}", d.bx, constant(d.bx)),
+        OpCode::Append => format!("{name:<11} r{} r{}", d.a, d.b),
+        OpCode::Invoke | OpCode::MakeRecord => format!("{name:<11} r{} {}", d.a, d.b),
         OpCode::GetUpval | OpCode::SetUpval => format!("{name:<11} r{} u{}", d.a, d.b),
         OpCode::GetField => format!("{name:<11} r{} r{} k{} ; {}", d.a, d.b, d.c, constant(d.c as u16)),
         OpCode::SetField => format!("{name:<11} r{} k{} r{} ; {}", d.a, d.b, d.c, constant(d.b as u16)),

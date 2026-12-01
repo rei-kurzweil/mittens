@@ -1,13 +1,19 @@
 //! Arrays are heap objects like tables (docs/task/meowbyte.md, step 4):
 //! `let b = a` aliases, closures see mutation, and values reach the host as
 //! plain copies.
+//!
+//! Every script runs on both evaluators, the tree walker and the meowbyte VM.
+use meow_meow_script::vm::Vm;
 use meow_meow_script::{Hostless, Runtime, Value};
 
 fn run(source: &str) {
     let runtime = Runtime::standard();
     let mut session = runtime.session(Hostless);
     if let Err(error) = session.eval(source) {
-        panic!("{error:?}\n--- source ---{source}");
+        panic!("tree walker: {error:?}\n--- source ---{source}");
+    }
+    if let Err(error) = Vm::new().eval(source) {
+        panic!("vm: {error}\n--- source ---{source}");
     }
 }
 
@@ -52,6 +58,8 @@ fn index_assignment_checks_bounds() {
     let mut session = runtime.session(Hostless);
     let error = session.eval("let xs = [1]\nxs[3] = 2").unwrap_err();
     assert!(format!("{error:?}").contains("out of range"), "{error:?}");
+    let error = Vm::new().eval("let xs = [1]\nxs[3] = 2").unwrap_err();
+    assert!(error.contains("out of range"), "{error}");
 }
 
 #[test]
@@ -86,6 +94,8 @@ fn results_reach_the_host_as_plain_arrays_and_tables() {
         .eval("let xs = [1, { y = [2] }]\nxs")
         .unwrap()
         .value;
+    let compiled = Vm::new().eval("let xs = [1, { y = [2] }]\nxs").unwrap();
+    assert_eq!(compiled, value, "the VM returns the same plain value");
     let Some(Value::Array(items)) = value else {
         panic!("expected a plain array, got {value:?}");
     };

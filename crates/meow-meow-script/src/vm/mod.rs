@@ -4,12 +4,16 @@
 //! - [`value`], [`heap`], [`convert`]: the 16-byte value, the session heap
 //!   and the host boundary (slice B);
 //! - [`chunk`]: instruction encoding, constants, line table and disassembly
-//!   (slice C).
-//!
-//! Nothing here runs scripts yet; the compiler and dispatch loop are slices
-//! D and E.
+//!   (slice C);
+//! - [`compile`], [`machine`]: the compiler and the VM for the language core
+//!   and closures (slices D and E). Host features (components, queries,
+//!   imports, `on`) arrive in slices F and G.
 pub mod chunk;
+pub mod compile;
 pub mod convert;
 pub mod heap;
+pub mod machine;
 pub mod resolve;
 pub mod value;
+
+pub use machine::Vm;

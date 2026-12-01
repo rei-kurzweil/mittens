@@ -1,21 +1,33 @@
 //! Closures capture variables by reference, blocks hoist their declarations,
 //! loops bind a fresh variable per iteration, and a call never sees its
 //! caller's variables (docs/task/meowbyte.md, step 3).
+//!
+//! Every script runs on both evaluators, the tree walker and the meowbyte VM.
+use meow_meow_script::vm::Vm;
 use meow_meow_script::{Hostless, Runtime, Value};
 
 fn run(source: &str) {
     let runtime = Runtime::standard();
     let mut session = runtime.session(Hostless);
     if let Err(error) = session.eval(source) {
-        panic!("{error:?}\n--- source ---{source}");
+        panic!("tree walker: {error:?}\n--- source ---{source}");
+    }
+    if let Err(error) = Vm::new().eval(source) {
+        panic!("vm: {error}\n--- source ---{source}");
     }
 }
 
+/// `expression`'s value after `source`, from both evaluators (they must agree).
 fn value_of(source: &str, expression: &str) -> Option<Value> {
     let runtime = Runtime::standard();
     let mut session = runtime.session(Hostless);
     session.eval(source).unwrap();
-    session.eval(expression).unwrap().value
+    let walked = session.eval(expression).unwrap().value;
+    let mut vm = Vm::new();
+    vm.eval(source).unwrap_or_else(|error| panic!("vm: {error}"));
+    let compiled = vm.eval(expression).unwrap_or_else(|error| panic!("vm: {error}"));
+    assert_eq!(compiled, walked, "the VM and the tree walker disagree on {expression}");
+    walked
 }
 
 #[test]
@@ -179,6 +191,10 @@ fn functions_in_a_session_see_later_evaluations_of_their_variables() {
         session.eval("current()").unwrap().value,
         Some(Value::Number(4.0))
     );
+    let mut vm = Vm::new();
+    vm.eval("let level = 1\nfn current() { return level }").unwrap();
+    vm.eval("level = 4").unwrap();
+    assert_eq!(vm.eval("current()").unwrap(), Some(Value::Number(4.0)));
 }
 
 #[test]

@@ -150,7 +150,8 @@ pub struct Close {
 pub struct ResolvedFunction {
     pub name: String,
     pub params: Vec<String>,
-    /// Registers its locals need at most (the compiler adds temporaries).
+    /// Registers its frame needs at most: locals, plus the compiler's
+    /// temporaries when it drives resolution.
     pub locals: u8,
     pub upvalues: Vec<UpvalueDesc>,
     /// Registers some closure captures.
@@ -211,14 +212,7 @@ impl fmt::Display for Resolved {
 /// Resolve a module's top-level statements. `provided` names what the host
 /// supplies (component types, namespaces, APIs).
 pub fn resolve(statements: &[Statement], provided: impl Fn(&str) -> bool) -> Result<Resolved, String> {
-    let mut resolver = Resolver {
-        provided: &provided,
-        functions: vec![FunctionState::new("<module>".into(), Vec::new(), "<module>".into())],
-        module_slots: Vec::new(),
-        uses: Vec::new(),
-        closes: Vec::new(),
-        anonymous: 0,
-    };
+    let mut resolver = Resolver::new(&provided);
     resolver.push_block(BlockKind::Module, statements)?;
     resolver.statements(statements)?;
     resolver.pop_block();
@@ -232,7 +226,7 @@ pub fn resolve(statements: &[Statement], provided: impl Fn(&str) -> bool) -> Res
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum BlockKind {
+pub(crate) enum BlockKind {
     Module,
     Plain,
     Loop,
@@ -299,7 +293,10 @@ impl FunctionState {
     }
 }
 
-struct Resolver<'p> {
+/// Scope bookkeeping shared by [`resolve`] and the compiler, which resolves
+/// names as it emits code (as Lua's compiler does) through the
+/// `pub(crate)` methods below.
+pub(crate) struct Resolver<'p> {
     provided: &'p dyn Fn(&str) -> bool,
     functions: Vec<FunctionState>,
     module_slots: Vec<String>,
@@ -308,12 +305,52 @@ struct Resolver<'p> {
     anonymous: usize,
 }
 
-impl Resolver<'_> {
+impl<'p> Resolver<'p> {
+    pub(crate) fn new(provided: &'p dyn Fn(&str) -> bool) -> Self {
+        Resolver {
+            provided,
+            functions: vec![FunctionState::new("<module>".into(), Vec::new(), "<module>".into())],
+            module_slots: Vec::new(),
+            uses: Vec::new(),
+            closes: Vec::new(),
+            anonymous: 0,
+        }
+    }
+
+    /// End resolution: the module function (registers for top-level
+    /// blocks' locals and temporaries) and the module slot names.
+    pub(crate) fn finish_main(mut self) -> (ResolvedFunction, Vec<String>) {
+        let main = self.functions.pop().expect("module function").finish();
+        (main, self.module_slots)
+    }
+
+    pub(crate) fn module_slots(&self) -> &[String] {
+        &self.module_slots
+    }
+
+    /// Declare a session's existing top-level names (from earlier
+    /// evaluations) in the open module block, keeping their slots.
+    pub(crate) fn seed_module(&mut self, names: &[String]) -> Result<(), String> {
+        for name in names {
+            self.declare(name, true)?;
+        }
+        Ok(())
+    }
+
     fn current(&mut self) -> &mut FunctionState {
         self.functions.last_mut().expect("a function is open")
     }
 
-    fn allocate_register(&mut self) -> Result<u8, String> {
+    pub(crate) fn next_register(&self) -> u8 {
+        self.functions.last().expect("a function is open").next_register
+    }
+
+    /// Free temporaries above `mark` (never below the open block's locals).
+    pub(crate) fn set_next_register(&mut self, mark: u8) {
+        self.current().next_register = mark;
+    }
+
+    pub(crate) fn allocate_register(&mut self) -> Result<u8, String> {
         let function = self.current();
         let register = function.next_register;
         function.next_register = register
@@ -323,16 +360,31 @@ impl Resolver<'_> {
         Ok(register)
     }
 
-    /// Open a block and declare its names (hoisting). Its functions are
-    /// resolved here, before its statements, as the evaluator creates them.
-    fn push_block(&mut self, kind: BlockKind, statements: &[Statement]) -> Result<(), String> {
+    pub(crate) fn open_block(&mut self, kind: BlockKind) {
         let base = self.current().next_register;
         self.current().blocks.push(Block { kind, names: Vec::new(), base, captures: false });
+    }
+
+    /// Hoisting: declare the `let`, `fn` and import names of a block's
+    /// statements in the open block.
+    pub(crate) fn declare_block_names(&mut self, statements: &[Statement]) -> Result<(), String> {
         for statement in statements {
             for name in declared_names(statement) {
                 self.declare(&name, false)?;
             }
         }
+        Ok(())
+    }
+
+    /// Open a block and declare its names (hoisting). Its functions are
+    /// resolved here, before its statements, as the evaluator creates them.
+    fn push_block(&mut self, kind: BlockKind, statements: &[Statement]) -> Result<(), String> {
+        self.open_block(kind);
+        self.declare_block_names(statements)?;
+        self.hoist_functions(statements)
+    }
+
+    fn hoist_functions(&mut self, statements: &[Statement]) -> Result<(), String> {
         for statement in statements {
             if let Statement::Assignment(assignment) = statement
                 && let Expression::Function { params, body, .. } = &assignment.value
@@ -344,7 +396,7 @@ impl Resolver<'_> {
         Ok(())
     }
 
-    fn declare(&mut self, name: &str, initialized: bool) -> Result<u16, String> {
+    pub(crate) fn declare(&mut self, name: &str, initialized: bool) -> Result<u16, String> {
         let kind = self.current().blocks.last().expect("a block is open").kind;
         if let Some(existing) = self
             .current()
@@ -366,7 +418,7 @@ impl Resolver<'_> {
         Ok(home)
     }
 
-    fn initialize(&mut self, name: &str) {
+    pub(crate) fn initialize(&mut self, name: &str) {
         if let Some(declared) = self
             .current()
             .blocks
@@ -378,8 +430,9 @@ impl Resolver<'_> {
     }
 
     /// Close the innermost block, recording a `CLOSE` if it declared a
-    /// captured local, and free its registers.
-    fn pop_block(&mut self) {
+    /// captured local, and free its registers. Returns its first register
+    /// and whether a closure captured one of its locals.
+    pub(crate) fn pop_block(&mut self) -> (u8, bool) {
         let function = self.current();
         let block = function.blocks.pop().expect("a block is open");
         function.next_register = block.base;
@@ -391,6 +444,7 @@ impl Resolver<'_> {
             let close = Close { function: function.path.clone(), from_register: block.base, at };
             self.closes.push(close);
         }
+        (block.base, block.captures)
     }
 
     fn statements(&mut self, statements: &[Statement]) -> Result<(), String> {
@@ -447,8 +501,12 @@ impl Resolver<'_> {
                 self.expression(iterable)?;
                 // The loop variable and the body's locals are fresh each
                 // iteration: one loop block holds both.
-                self.push_block(BlockKind::Loop, &body.statements)?;
+                // The binding is declared first, so it is the loop block's
+                // first register (the compiler's iterator writes it there).
+                self.open_block(BlockKind::Loop);
                 let register = self.declare(&binding.0, true)?;
+                self.declare_block_names(&body.statements)?;
+                self.hoist_functions(&body.statements)?;
                 self.record(&binding.0, Resolution::Local(register as u8), true);
                 self.statements(&body.statements)?;
                 self.pop_block();
@@ -484,6 +542,15 @@ impl Resolver<'_> {
     }
 
     fn function(&mut self, name: Option<&str>, params: &[Ident], body: &BlockStatement) -> Result<(), String> {
+        self.open_function(name, params)?;
+        self.block(BlockKind::Plain, body)?;
+        self.close_function();
+        Ok(())
+    }
+
+    /// Start a function: a new frame whose parameters are its first
+    /// registers. The caller then handles the body as a block.
+    pub(crate) fn open_function(&mut self, name: Option<&str>, params: &[Ident]) -> Result<(), String> {
         let name = name.map_or_else(
             || {
                 self.anonymous += 1;
@@ -499,14 +566,19 @@ impl Resolver<'_> {
         for param in &params {
             self.declare(param, true)?;
         }
-        self.block(BlockKind::Plain, body)?;
-        let function = self.functions.pop().expect("the function just pushed");
+        Ok(())
+    }
+
+    /// End the innermost function; returns what the compiler needs (its
+    /// register count and upvalue descriptors).
+    pub(crate) fn close_function(&mut self) -> ResolvedFunction {
+        let function = self.functions.pop().expect("a function is open");
         if !function.captured.is_empty() {
             self.closes.push(Close { function: function.path.clone(), from_register: 0, at: CloseAt::Return });
         }
         let finished = function.finish();
-        self.current().functions.push(finished);
-        Ok(())
+        self.current().functions.push(finished.clone());
+        finished
     }
 
     fn expression(&mut self, expression: &Expression) -> Result<(), String> {
@@ -597,7 +669,7 @@ impl Resolver<'_> {
         }
     }
 
-    fn record(&mut self, name: &str, resolution: Resolution, write: bool) {
+    pub(crate) fn record(&mut self, name: &str, resolution: Resolution, write: bool) {
         let function = self.current().path.clone();
         self.uses.push(Use { function, name: name.to_string(), resolution, write });
     }
@@ -605,7 +677,7 @@ impl Resolver<'_> {
     /// Resolve `name` from the innermost function. `from_closure` is true
     /// when an inner function is looking outward: then a declared but not
     /// yet initialized `let` counts (the closure captured it).
-    fn lookup(&mut self, name: &str, from_closure: bool) -> Resolution {
+    pub(crate) fn lookup(&mut self, name: &str, from_closure: bool) -> Resolution {
         let depth = self.functions.len() - 1;
         self.lookup_in(depth, name, from_closure)
     }

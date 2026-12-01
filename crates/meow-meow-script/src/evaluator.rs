@@ -2194,7 +2194,7 @@ fn component_response(response: HostResponse, component_type: String) -> Result<
     }
 }
 
-fn range(args: &[Value]) -> Result<Value, EvalError> {
+pub(crate) fn range(args: &[Value]) -> Result<Value, EvalError> {
     let (start, end) = match args {
         [Value::Number(end)] => (0, *end as i64),
         [Value::Number(start), Value::Number(end)] => (*start as i64, *end as i64),
@@ -2209,7 +2209,7 @@ fn range(args: &[Value]) -> Result<Value, EvalError> {
     )))
 }
 
-fn math(method: &str, args: &[Value]) -> Result<Value, EvalError> {
+pub(crate) fn math(method: &str, args: &[Value]) -> Result<Value, EvalError> {
     let number = |index: usize| match args.get(index) {
         Some(Value::Number(value)) => Ok(*value),
         _ => Err(EvalError::Runtime(format!(
@@ -2386,7 +2386,7 @@ fn push_to_entry(base: &Value, key: &str, args: &[Value]) -> Result<Option<Value
     .transpose()
 }
 
-fn binary_values(op: &BinOpKind, lhs: Value, rhs: Value) -> Result<Value, EvalError> {
+pub(crate) fn binary_values(op: &BinOpKind, lhs: Value, rhs: Value) -> Result<Value, EvalError> {
     if matches!(op, BinOpKind::Eq | BinOpKind::NotEq) {
         for (value, other) in [(&lhs, &rhs), (&rhs, &lhs)] {
             if let Value::Identifier(name) = value
@@ -2471,7 +2471,7 @@ fn truthy(value: &Value) -> bool {
 /// rather than as debug output, here with sorted keys. Heap tables are copied
 /// out before formatting so nested tables never take the heap lock twice, and
 /// nesting past a few levels (or a table that contains itself) is cut short.
-fn print_text(value: &Value) -> String {
+pub(crate) fn print_text(value: &Value) -> String {
     print_text_at(value, 0)
 }
 

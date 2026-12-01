@@ -1,0 +1,698 @@
+//! The VM (meowbyte slices D and E): a register machine over [`Proto`]s.
+//!
+//! One register file per session; a call's frame is the window starting
+//! right after the callee's register, where the arguments already are.
+//! Captured locals follow Lua: an upvalue is *open* (a register index)
+//! while its frame runs, and `CLOSE` or a return copies the value into the
+//! upvalue (*closed*).
+//!
+//! Arithmetic on numbers runs natively; other operand types fall back to the
+//! tree walker's `binary_values`, so both evaluators agree on every case.
+use std::sync::Arc;
+
+use super::chunk::{Constant, OpCode, Proto, decode};
+use super::compile::compile;
+use super::convert::{from_host, to_host};
+use super::heap::{Closure, Heap, HeapObject, Upvalue};
+use super::resolve::Builtin;
+use super::value::{Handle, VmValue};
+use crate::ast::BinOpKind;
+use crate::object::Value;
+use crate::{MeowMeowParser, MeowMeowTokenizer};
+
+/// Deepest call nesting before a script is stopped.
+const MAX_FRAMES: usize = 10_000;
+
+struct Frame {
+    closure: Handle,
+    proto: Arc<Proto>,
+    pc: usize,
+    base: usize,
+    /// Where the caller wants the result (absolute register); `None` for
+    /// the program's main function.
+    return_to: Option<usize>,
+}
+
+/// A session on the VM: its heap, module slots and registers persist across
+/// [`Vm::eval`] calls, like a tree-walker session's top-level scope.
+pub struct Vm {
+    heap: Heap,
+    module_slots: Vec<String>,
+    modules: Vec<VmValue>,
+    registers: Vec<VmValue>,
+    /// Open upvalues: (absolute register, upvalue handle), any order.
+    open_upvalues: Vec<(usize, Handle)>,
+    provided: Box<dyn Fn(&str) -> bool>,
+}
+
+impl Default for Vm {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl Vm {
+    pub fn new() -> Self {
+        Self::with_provided(|_| false)
+    }
+
+    /// `provided` names what a host supplies (component types, namespaces).
+    pub fn with_provided(provided: impl Fn(&str) -> bool + 'static) -> Self {
+        Vm {
+            heap: Heap::new(),
+            module_slots: Vec::new(),
+            modules: Vec::new(),
+            registers: Vec::new(),
+            open_upvalues: Vec::new(),
+            provided: Box::new(provided),
+        }
+    }
+
+    pub fn heap(&self) -> &Heap {
+        &self.heap
+    }
+
+    /// Compile and run `source`. Returns the value of the last top-level
+    /// expression statement, as plain data (like the tree walker's
+    /// `Evaluation::value`).
+    pub fn eval(&mut self, source: &str) -> Result<Option<Value>, String> {
+        let proto = self.compile(source)?;
+        let has_result = proto.1;
+        let closure = self.heap.alloc(HeapObject::Closure(Closure { proto: proto.0, upvalues: Vec::new() }));
+        let result = self.run(closure);
+        self.registers.clear();
+        self.open_upvalues.clear();
+        let result = result.and_then(|value| to_host(&self.heap, value));
+        // Between evaluations no register is live: only module slots are
+        // roots.
+        self.heap.collect(self.modules.iter().copied());
+        Ok(if has_result { Some(result?) } else { result.map(|_| ())?; None })
+    }
+
+    /// The compiled program, for tests and debugging (`vm::chunk::disassemble`).
+    pub fn compile_only(&self, source: &str) -> Result<Arc<Proto>, String> {
+        let program = parse(source)?;
+        Ok(compile(&program, source, &self.module_slots, &*self.provided)?.main)
+    }
+
+    fn compile(&mut self, source: &str) -> Result<(Arc<Proto>, bool), String> {
+        let program = parse(source)?;
+        let compiled = compile(&program, source, &self.module_slots, &*self.provided)?;
+        self.module_slots = compiled.module_slots;
+        self.modules.resize(self.module_slots.len(), VmValue::Null);
+        Ok((compiled.main, compiled.has_result))
+    }
+
+    fn closure(&self, handle: Handle) -> Result<&Closure, String> {
+        match self.heap.get(handle) {
+            Some(HeapObject::Closure(closure)) => Ok(closure),
+            _ => Err("stale closure".into()),
+        }
+    }
+
+    fn run(&mut self, main: Handle) -> Result<VmValue, String> {
+        let proto = Arc::clone(&self.closure(main)?.proto);
+        self.ensure_registers(proto.max_registers as usize);
+        let mut frames = vec![Frame { closure: main, proto, pc: 0, base: 0, return_to: None }];
+        loop {
+            let frame = frames.last_mut().expect("a frame is running");
+            let Some(&instruction) = frame.proto.code.get(frame.pc) else {
+                return Err("ran past the end of a function".into());
+            };
+            let pc = frame.pc;
+            frame.pc += 1;
+            match self.step(&mut frames, instruction) {
+                Ok(Some(value)) => return Ok(value),
+                Ok(None) => {}
+                Err(error) => {
+                    let frame = frames.last().expect("a frame is running");
+                    return Err(match frame.proto.line_of(pc) {
+                        Some(line) => format!("line {line}: {error}"),
+                        None => error,
+                    });
+                }
+            }
+        }
+    }
+
+    fn ensure_registers(&mut self, len: usize) {
+        if self.registers.len() < len {
+            self.registers.resize(len, VmValue::Null);
+        }
+    }
+
+    /// Run one instruction; `Some` when the main function returns.
+    fn step(&mut self, frames: &mut Vec<Frame>, instruction: u32) -> Result<Option<VmValue>, String> {
+        let d = decode(instruction).map_err(|byte| format!("invalid opcode {byte}"))?;
+        let frame = frames.last().expect("a frame is running");
+        let base = frame.base;
+        let r = |n: u8| base + n as usize;
+        match d.op {
+            OpCode::Move => self.registers[r(d.a)] = self.registers[r(d.b)],
+            OpCode::LoadK => {
+                let value = self.constant(&frame.proto.constants[d.bx as usize]);
+                self.registers[r(d.a)] = value;
+            }
+            OpCode::LoadNull => self.registers[r(d.a)] = VmValue::Null,
+            OpCode::LoadBool => self.registers[r(d.a)] = VmValue::Bool(d.b != 0),
+            OpCode::GetUpval => {
+                let handle = self.closure(frame.closure)?.upvalues[d.b as usize];
+                self.registers[r(d.a)] = match self.heap.get(handle) {
+                    Some(HeapObject::Upvalue(Upvalue::Open(index))) => self.registers[*index],
+                    Some(HeapObject::Upvalue(Upvalue::Closed(value))) => *value,
+                    _ => return Err("stale upvalue".into()),
+                };
+            }
+            OpCode::SetUpval => {
+                let handle = self.closure(frame.closure)?.upvalues[d.b as usize];
+                let value = self.registers[r(d.a)];
+                match self.heap.get_mut(handle) {
+                    Some(HeapObject::Upvalue(Upvalue::Open(index))) => {
+                        let index = *index;
+                        self.registers[index] = value;
+                    }
+                    Some(HeapObject::Upvalue(Upvalue::Closed(slot))) => *slot = value,
+                    _ => return Err("stale upvalue".into()),
+                }
+            }
+            OpCode::GetModule => self.registers[r(d.a)] = self.modules[d.bx as usize],
+            OpCode::SetModule => self.modules[d.bx as usize] = self.registers[r(d.a)],
+            OpCode::GetBuiltin => self.registers[r(d.a)] = VmValue::Builtin(Builtin::ALL[d.bx as usize]),
+            OpCode::NewTable => {
+                let handle = self.heap.alloc(HeapObject::Table(Default::default()));
+                self.registers[r(d.a)] = VmValue::Table(handle);
+            }
+            OpCode::NewArray => {
+                let items = self.registers[r(d.a) + 1..r(d.a) + 1 + d.b as usize].to_vec();
+                let handle = self.heap.alloc(HeapObject::Array(items));
+                self.registers[r(d.a)] = VmValue::Array(handle);
+            }
+            OpCode::Append => {
+                let value = self.registers[r(d.b)];
+                match self.registers[r(d.a)] {
+                    VmValue::Array(handle) => self.array_mut(handle)?.push(value),
+                    _ => return Err("append needs an array".into()),
+                }
+            }
+            OpCode::GetField => {
+                let key = self.key(&frame.proto, d.c)?;
+                let value = self.get_field(self.registers[r(d.b)], &key)?;
+                self.registers[r(d.a)] = value;
+            }
+            OpCode::SetField => {
+                let key = self.key(&frame.proto, d.b)?;
+                let value = self.registers[r(d.c)];
+                self.set_field(self.registers[r(d.a)], key, value)?;
+            }
+            OpCode::GetIndex => {
+                let value = self.get_index(self.registers[r(d.b)], self.registers[r(d.c)])?;
+                self.registers[r(d.a)] = value;
+            }
+            OpCode::SetIndex => {
+                let (base_value, index, value) = (self.registers[r(d.a)], self.registers[r(d.b)], self.registers[r(d.c)]);
+                self.set_index(base_value, index, value)?;
+            }
+            OpCode::Add | OpCode::Sub | OpCode::Mul | OpCode::Div | OpCode::Rem | OpCode::Lt | OpCode::Le => {
+                let (a, b) = (self.registers[r(d.b)], self.registers[r(d.c)]);
+                self.registers[r(d.a)] = self.arithmetic(d.op, a, b)?;
+            }
+            OpCode::Eq | OpCode::Ne => {
+                let equal = self.equal(self.registers[r(d.b)], self.registers[r(d.c)]);
+                self.registers[r(d.a)] = VmValue::Bool(equal == (d.op == OpCode::Eq));
+            }
+            OpCode::Neg => {
+                self.registers[r(d.a)] = match self.registers[r(d.b)] {
+                    VmValue::Number(n) => VmValue::Number(-n),
+                    VmValue::Dimension { value, unit } => VmValue::Dimension { value: -value, unit },
+                    _ => return Err("invalid unary operand".into()),
+                };
+            }
+            OpCode::Not => self.registers[r(d.a)] = VmValue::Bool(!self.registers[r(d.b)].truthy()),
+            OpCode::Jmp => self.jump(frames, d.sbx),
+            OpCode::JmpIfFalse => {
+                if !self.registers[r(d.a)].truthy() {
+                    self.jump(frames, d.sbx);
+                }
+            }
+            OpCode::JmpIfTrue => {
+                if self.registers[r(d.a)].truthy() {
+                    self.jump(frames, d.sbx);
+                }
+            }
+            OpCode::Call => {
+                let callee = self.registers[r(d.a)];
+                self.call(frames, callee, r(d.a) + 1, d.b as usize, r(d.a))?;
+            }
+            OpCode::Invoke => self.invoke(frames, r(d.a), d.b as usize)?,
+            OpCode::Return => {
+                let value = if d.b == 1 { self.registers[r(d.a)] } else { VmValue::Null };
+                let finished = frames.pop().expect("a frame is running");
+                self.close_upvalues(finished.base);
+                match finished.return_to {
+                    Some(at) => self.registers[at] = value,
+                    None => return Ok(Some(value)),
+                }
+            }
+            OpCode::Closure => {
+                let child = Arc::clone(&frame.proto.protos[d.bx as usize]);
+                let parent = self.closure(frame.closure)?.upvalues.clone();
+                let mut upvalues = Vec::with_capacity(child.upvalues.len());
+                for desc in &child.upvalues {
+                    upvalues.push(if desc.from_parent_local {
+                        self.open_upvalue(base + desc.index as usize)
+                    } else {
+                        parent[desc.index as usize]
+                    });
+                }
+                let handle = self.heap.alloc(HeapObject::Closure(Closure { proto: child, upvalues }));
+                self.registers[r(d.a)] = VmValue::Function(handle);
+            }
+            OpCode::Close => self.close_upvalues(r(d.a)),
+            OpCode::IterPrep => {
+                let items = match self.registers[r(d.a)] {
+                    VmValue::Array(handle) => self.array(handle)?.clone(),
+                    other => return Err(format!("for/in expected array, got {:?}", self.plain(other))),
+                };
+                let copy = self.heap.alloc(HeapObject::Array(items));
+                self.registers[r(d.a)] = VmValue::Array(copy);
+                self.registers[r(d.a) + 1] = VmValue::Number(0.0);
+            }
+            OpCode::IterNext => {
+                let VmValue::Array(handle) = self.registers[r(d.a)] else {
+                    return Err("iterator lost its array".into());
+                };
+                let VmValue::Number(index) = self.registers[r(d.a) + 1] else {
+                    return Err("iterator lost its index".into());
+                };
+                let item = self.array(handle)?.get(index as usize).copied();
+                match item {
+                    Some(item) => {
+                        self.registers[r(d.a) + 2] = item;
+                        self.registers[r(d.a) + 1] = VmValue::Number(index + 1.0);
+                    }
+                    None => self.jump(frames, d.sbx),
+                }
+            }
+            OpCode::MakeRecord => {
+                let mut fields = std::collections::BTreeMap::new();
+                for i in 0..d.b as usize {
+                    let name = self.registers[r(d.a) + 1 + 2 * i];
+                    let tag = self.registers[r(d.a) + 2 + 2 * i];
+                    let (VmValue::Str(name), VmValue::TypeTag(tag)) = (name, tag) else {
+                        return Err("record type fields must be type tags".into());
+                    };
+                    let name = self.heap.string(name).ok_or("stale string")?.to_string();
+                    fields.insert(name, tag);
+                }
+                let record = Value::RecordType(crate::types::RecordType(fields));
+                self.registers[r(d.a)] = from_host(&mut self.heap, record);
+            }
+            OpCode::Fail => {
+                return Err(match &frame.proto.constants[d.bx as usize] {
+                    Constant::String(message) => message.to_string(),
+                    other => format!("{other:?}"),
+                });
+            }
+        }
+        Ok(None)
+    }
+
+    fn jump(&self, frames: &mut [Frame], offset: i32) {
+        let frame = frames.last_mut().expect("a frame is running");
+        frame.pc = (frame.pc as i64 + offset as i64) as usize;
+    }
+
+    fn constant(&mut self, constant: &Constant) -> VmValue {
+        match constant {
+            Constant::Number(n) => VmValue::Number(*n),
+            Constant::String(text) => VmValue::Str(self.heap.intern(text)),
+            Constant::Dimension(value, unit) => VmValue::Dimension { value: *value, unit: *unit },
+            Constant::Symbol(name) => VmValue::Symbol(self.heap.intern(name)),
+            Constant::TypeTag(tag) => VmValue::TypeTag(*tag),
+        }
+    }
+
+    fn key(&self, proto: &Proto, index: u8) -> Result<Box<str>, String> {
+        match proto.constants.get(index as usize) {
+            Some(Constant::String(key)) => Ok(key.clone()),
+            _ => Err("field name constant missing".into()),
+        }
+    }
+
+    fn array(&self, handle: Handle) -> Result<&Vec<VmValue>, String> {
+        match self.heap.get(handle) {
+            Some(HeapObject::Array(items)) => Ok(items),
+            _ => Err("stale array".into()),
+        }
+    }
+
+    fn array_mut(&mut self, handle: Handle) -> Result<&mut Vec<VmValue>, String> {
+        match self.heap.get_mut(handle) {
+            Some(HeapObject::Array(items)) => Ok(items),
+            _ => Err("stale array".into()),
+        }
+    }
+
+    /// `value` as the tree walker's plain value, for messages and the
+    /// shared semantics helpers.
+    fn plain(&self, value: VmValue) -> Value {
+        to_host(&self.heap, value).unwrap_or(Value::Identifier("<function>".into()))
+    }
+
+    fn get_field(&mut self, base: VmValue, key: &str) -> Result<VmValue, String> {
+        match base {
+            VmValue::Table(handle) => match self.heap.get(handle) {
+                Some(HeapObject::Table(fields)) => Ok(fields.get(key).copied().unwrap_or(VmValue::Null)),
+                _ => Err("stale table reference".into()),
+            },
+            VmValue::Builtin(Builtin::Math) => match key {
+                "pi" => Ok(VmValue::Number(std::f64::consts::PI)),
+                "tau" => Ok(VmValue::Number(std::f64::consts::TAU)),
+                "e" => Ok(VmValue::Number(std::f64::consts::E)),
+                _ => Err(format!("unknown Math constant '{key}'")),
+            },
+            VmValue::Opaque(_) => match self.plain(base) {
+                Value::RecordType(ty) => Ok(ty.0.get(key).copied().map_or(VmValue::Null, VmValue::TypeTag)),
+                other => Err(format!("field access requires a table; receiver was {other:?}")),
+            },
+            VmValue::Component { .. } => Err("component fields need meowbyte slice F".into()),
+            other => Err(format!("field access requires a table; receiver was {:?}", self.plain(other))),
+        }
+    }
+
+    fn set_field(&mut self, base: VmValue, key: Box<str>, value: VmValue) -> Result<(), String> {
+        match base {
+            VmValue::Table(handle) => match self.heap.get_mut(handle) {
+                Some(HeapObject::Table(fields)) => {
+                    fields.insert(key, value);
+                    Ok(())
+                }
+                _ => Err("stale table reference".into()),
+            },
+            VmValue::Component { .. } => Err("component fields need meowbyte slice F".into()),
+            _ => Err("field reassignment requires a table".into()),
+        }
+    }
+
+    fn string_key(&self, value: VmValue) -> Option<Box<str>> {
+        match value {
+            VmValue::Str(handle) | VmValue::Symbol(handle) => self.heap.string(handle).map(Into::into),
+            _ => None,
+        }
+    }
+
+    fn get_index(&mut self, base: VmValue, index: VmValue) -> Result<VmValue, String> {
+        match (base, index) {
+            (VmValue::Array(handle), VmValue::Number(index)) => {
+                Ok(self.array(handle)?.get(index as usize).copied().unwrap_or(VmValue::Null))
+            }
+            (VmValue::Table(_) | VmValue::Opaque(_), key) => match self.string_key(key) {
+                Some(key) => self.get_field(base, &key),
+                None => Err("invalid index operation".into()),
+            },
+            _ => Err("invalid index operation".into()),
+        }
+    }
+
+    fn set_index(&mut self, base: VmValue, index: VmValue, value: VmValue) -> Result<(), String> {
+        match (base, index) {
+            (VmValue::Array(handle), VmValue::Number(i)) => {
+                let items = self.array_mut(handle)?;
+                if i < 0.0 || i.fract() != 0.0 || i as usize >= items.len() {
+                    return Err(format!("array index {i} out of range for {} items", items.len()));
+                }
+                items[i as usize] = value;
+                Ok(())
+            }
+            (VmValue::Table(_), key) => {
+                let key = self.string_key(key).ok_or("table key must be a string")?;
+                self.set_field(base, key, value)
+            }
+            _ => Err("index reassignment requires a table".into()),
+        }
+    }
+
+    fn arithmetic(&mut self, op: OpCode, a: VmValue, b: VmValue) -> Result<VmValue, String> {
+        if let (VmValue::Number(x), VmValue::Number(y)) = (a, b) {
+            return Ok(match op {
+                OpCode::Add => VmValue::Number(x + y),
+                OpCode::Sub => VmValue::Number(x - y),
+                OpCode::Mul => VmValue::Number(x * y),
+                OpCode::Div => VmValue::Number(x / y),
+                OpCode::Rem => VmValue::Number(x % y),
+                OpCode::Lt => VmValue::Bool(x < y),
+                OpCode::Le => VmValue::Bool(x <= y),
+                _ => unreachable!("arithmetic opcode"),
+            });
+        }
+        // Strings, units and errors: the tree walker's rules.
+        let op = match op {
+            OpCode::Add => BinOpKind::Add,
+            OpCode::Sub => BinOpKind::Sub,
+            OpCode::Mul => BinOpKind::Mul,
+            OpCode::Div => BinOpKind::Div,
+            OpCode::Rem => BinOpKind::Rem,
+            OpCode::Lt => BinOpKind::Lt,
+            OpCode::Le => BinOpKind::LtEq,
+            _ => unreachable!("arithmetic opcode"),
+        };
+        let result = crate::evaluator::binary_values(&op, self.plain(a), self.plain(b)).map_err(|error| error.to_string())?;
+        Ok(from_host(&mut self.heap, result))
+    }
+
+    /// `==`: arrays by contents, strings by text, everything else by value
+    /// (a table, closure or opaque value is equal only to itself).
+    fn equal(&self, a: VmValue, b: VmValue) -> bool {
+        match (a, b) {
+            (VmValue::Str(x), VmValue::Str(y)) => x == y || self.heap.string(x) == self.heap.string(y),
+            (VmValue::Array(x), VmValue::Array(y)) => {
+                if x == y {
+                    return true;
+                }
+                match (self.heap.get(x), self.heap.get(y)) {
+                    (Some(HeapObject::Array(xs)), Some(HeapObject::Array(ys))) => {
+                        xs.len() == ys.len() && xs.iter().zip(ys).all(|(a, b)| self.equal(*a, *b))
+                    }
+                    _ => false,
+                }
+            }
+            (VmValue::Component { handle: x, .. }, VmValue::Component { handle: y, .. }) => x == y,
+            (VmValue::Opaque(x), VmValue::Opaque(y)) => {
+                x == y || matches!((self.heap.get(x), self.heap.get(y)), (Some(HeapObject::Opaque(p)), Some(HeapObject::Opaque(q))) if p == q)
+            }
+            _ => a == b,
+        }
+    }
+
+    fn call(&mut self, frames: &mut Vec<Frame>, callee: VmValue, args: usize, argc: usize, result: usize) -> Result<(), String> {
+        match callee {
+            VmValue::Function(handle) => {
+                if frames.len() >= MAX_FRAMES {
+                    return Err("call stack overflow".into());
+                }
+                let proto = Arc::clone(&self.closure(handle)?.proto);
+                let params = proto.params as usize;
+                self.ensure_registers(args + proto.max_registers as usize);
+                // Missing arguments are null; extra ones and stale locals
+                // from earlier frames are cleared.
+                for value in &mut self.registers[args + argc.min(params)..args + proto.max_registers as usize] {
+                    *value = VmValue::Null;
+                }
+                frames.push(Frame { closure: handle, proto, pc: 0, base: args, return_to: Some(result) });
+                Ok(())
+            }
+            VmValue::Builtin(builtin) => {
+                let values = self.registers[args..args + argc].to_vec();
+                let value = self.builtin(builtin, &values)?;
+                self.registers[result] = value;
+                Ok(())
+            }
+            _ => Err("callback is not callable".into()),
+        }
+    }
+
+    /// `receiver.method(args)`: an array's `push`, a table's function field
+    /// (called without the table), or a `Math` function.
+    fn invoke(&mut self, frames: &mut Vec<Frame>, at: usize, argc: usize) -> Result<(), String> {
+        let receiver = self.registers[at];
+        let method = self.string_key(self.registers[at + 1]).ok_or("invalid method name")?;
+        let args = at + 2;
+        match receiver {
+            VmValue::Array(handle) if &*method == "push" => {
+                if argc != 1 {
+                    return Err("push expects exactly one value".into());
+                }
+                let value = self.registers[args];
+                let items = self.array_mut(handle)?;
+                items.push(value);
+                let length = items.len();
+                self.registers[at] = VmValue::Number(length as f64);
+                Ok(())
+            }
+            VmValue::Table(_) => {
+                let callee = self.get_field(receiver, &method)?;
+                self.call(frames, callee, args, argc, at)
+            }
+            VmValue::Builtin(Builtin::Math) => {
+                let values: Vec<Value> = self.registers[args..args + argc].iter().map(|v| self.plain(*v)).collect();
+                let result = crate::evaluator::math(&method, &values).map_err(|error| error.to_string())?;
+                self.registers[at] = from_host(&mut self.heap, result);
+                Ok(())
+            }
+            VmValue::Component { .. } => Err(format!("component methods need meowbyte slice F ('{method}')")),
+            other => Err(format!("cannot call method '{method}' on {:?}", self.plain(other))),
+        }
+    }
+
+    fn builtin(&mut self, builtin: Builtin, args: &[VmValue]) -> Result<VmValue, String> {
+        let text = |vm: &Self, value: Option<&VmValue>| match value {
+            Some(value) => crate::evaluator::print_text(&vm.plain(*value)),
+            None => "null".to_string(),
+        };
+        match builtin {
+            Builtin::Print => {
+                println!("[mms] {}", text(self, args.first()));
+                Ok(VmValue::Null)
+            }
+            Builtin::Assert => {
+                if args.first().is_some_and(VmValue::truthy) {
+                    return Ok(VmValue::Null);
+                }
+                let message = args.get(1).map_or_else(|| "assertion failed".to_string(), |m| text(self, Some(m)));
+                Err(format!("assert failed: {message}"))
+            }
+            Builtin::Range => {
+                let values: Vec<Value> = args.iter().map(|v| self.plain(*v)).collect();
+                let range = crate::evaluator::range(&values).map_err(|error| error.to_string())?;
+                Ok(from_host(&mut self.heap, range))
+            }
+            Builtin::Len => Ok(VmValue::Number(match args.first() {
+                Some(VmValue::Array(handle)) => self.array(*handle)?.len(),
+                Some(VmValue::Str(handle)) => self.heap.string(*handle).map_or(0, |s| s.chars().count()),
+                Some(VmValue::Table(handle)) => match self.heap.get(*handle) {
+                    Some(HeapObject::Table(fields)) => fields.len(),
+                    _ => 0,
+                },
+                _ => 0,
+            } as f64)),
+            Builtin::ByteLen => match args {
+                [VmValue::Str(handle)] => Ok(VmValue::Number(self.heap.string(*handle).map_or(0, str::len) as f64)),
+                _ => Err("byte_len expects one string".into()),
+            },
+            Builtin::IsString => match args {
+                [value] => Ok(VmValue::Bool(matches!(value, VmValue::Str(_)))),
+                _ => Err("is_string expects exactly one argument".into()),
+            },
+            Builtin::Query | Builtin::QueryAll | Builtin::On | Builtin::OnGlobal | Builtin::World | Builtin::Math => {
+                Err(format!("'{}' needs a host (meowbyte slice F)", builtin.name()))
+            }
+        }
+    }
+
+    /// The upvalue for absolute register `index`, shared by every closure
+    /// that captures that register while its frame runs.
+    fn open_upvalue(&mut self, index: usize) -> Handle {
+        if let Some((_, handle)) = self.open_upvalues.iter().find(|(at, _)| *at == index) {
+            return *handle;
+        }
+        let handle = self.heap.alloc(HeapObject::Upvalue(Upvalue::Open(index)));
+        self.open_upvalues.push((index, handle));
+        handle
+    }
+
+    /// Close every open upvalue at or above absolute register `from`: the
+    /// value moves into the upvalue, and closures keep sharing it.
+    fn close_upvalues(&mut self, from: usize) {
+        let mut index = 0;
+        while index < self.open_upvalues.len() {
+            let (at, handle) = self.open_upvalues[index];
+            if at >= from {
+                let value = self.registers[at];
+                if let Some(HeapObject::Upvalue(upvalue)) = self.heap.get_mut(handle) {
+                    *upvalue = Upvalue::Closed(value);
+                }
+                self.open_upvalues.swap_remove(index);
+            } else {
+                index += 1;
+            }
+        }
+    }
+}
+
+fn parse(source: &str) -> Result<crate::ast::BlockStatement, String> {
+    let tokens = MeowMeowTokenizer::new(source)
+        .tokenize()
+        .map_err(|error| crate::evaluator::located(source, error.span.start, &error.message))?;
+    // Any uppercase name is a component, as in the standard runtime.
+    MeowMeowParser::with_open_component_names_namespaces_and_static_apis(
+        tokens,
+        Vec::<String>::new(),
+        Vec::<String>::new(),
+        Vec::<String>::new(),
+    )
+    .parse_program_block()
+    .map_err(|error| crate::evaluator::located(source, error.span.start, &error.message))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn eval(source: &str) -> Option<Value> {
+        Vm::new().eval(source).unwrap_or_else(|error| panic!("{error}\n--- source ---\n{source}"))
+    }
+
+    #[test]
+    fn arithmetic_locals_and_control_flow() {
+        assert_eq!(eval("let a = 2\nlet b = a * 3 + 1\nb"), Some(Value::Number(7.0)));
+        assert_eq!(eval("let n = 0\nlet i = 0\nwhile i < 5 { n = n + i\n i = i + 1 }\nn"), Some(Value::Number(10.0)));
+        assert_eq!(eval("let x = 3\nif x > 2 { x = 1 } else { x = 0 }\nx"), Some(Value::Number(1.0)));
+        assert_eq!(eval("\"a\" + 1"), Some(Value::String("a1".into())));
+        assert_eq!(eval("1 > 2 || 3"), Some(Value::Number(3.0)));
+    }
+
+    #[test]
+    fn functions_recursion_and_closures() {
+        assert_eq!(eval("fn fact(n) { if n <= 1 { return 1 }\n return n * fact(n - 1) }\nfact(10)"), Some(Value::Number(3628800.0)));
+        assert_eq!(
+            eval("fn counter() { let n = 0\n return fn() { n = n + 1\n return n } }\nlet c = counter()\nc()\nc()"),
+            Some(Value::Number(2.0))
+        );
+    }
+
+    #[test]
+    fn loops_break_continue_and_per_iteration_captures() {
+        let source = "let fs = []\nfor i in [1, 2, 3, 4] {\n if i == 2 { continue }\n if i == 4 { break }\n fs.push(fn() { return i * 10 })\n}\nlet out = []\nfor f in fs { out.push(f()) }\nout";
+        assert_eq!(
+            eval(source),
+            Some(Value::Array(vec![Value::Number(10.0), Value::Number(30.0)]))
+        );
+    }
+
+    #[test]
+    fn tables_arrays_and_math() {
+        assert_eq!(eval("let t = { a = [1, 2] }\nt.a[1] = 5\nt.a[1] + len(t.a)"), Some(Value::Number(7.0)));
+        assert_eq!(eval("Math.floor(Math.pi)"), Some(Value::Number(3.0)));
+        assert_eq!(eval("[1, [2]] == [1, [2]]"), Some(Value::Bool(true)));
+    }
+
+    #[test]
+    fn module_slots_persist_across_evaluations() {
+        let mut vm = Vm::new();
+        vm.eval("let level = 1\nfn current() { return level }").unwrap();
+        vm.eval("level = 4").unwrap();
+        assert_eq!(vm.eval("current()").unwrap(), Some(Value::Number(4.0)));
+    }
+
+    #[test]
+    fn errors_name_the_line() {
+        let error = Vm::new().eval("let a = 1\nassert(a == 2, \"a is two\")").unwrap_err();
+        assert_eq!(error, "line 2: assert failed: a is two");
+    }
+
+    #[test]
+    fn unreachable_host_features_compile() {
+        assert_eq!(eval("let x = 1\nif false { T { } }\nx"), Some(Value::Number(1.0)));
+        assert!(Vm::new().eval("T { }").unwrap_err().contains("slice G"));
+    }
+}
