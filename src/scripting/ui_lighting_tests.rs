@@ -1,6 +1,7 @@
 use crate::engine::Universe;
 use crate::engine::ecs::component::{RenderableComponent, TextComponent, UnlitComponent};
 use crate::engine::ecs::system::material_system::{MaterialSystem, SurfaceSource};
+use crate::engine::ecs::system::text_system::SDF_MATERIAL_LABEL;
 use crate::engine::ecs::{ComponentId, World};
 
 fn named(world: &World, name: &str) -> ComponentId {
@@ -39,8 +40,15 @@ fn assert_unlit_panel(world: &World, root: ComponentId) {
         "panel should contain generated text and backgrounds"
     );
     for id in renderables {
+        let surface = MaterialSystem::resolve_surface(world, id);
+        // SDF glyphs use the font material, which applies no lighting.
+        if let Some(SurfaceSource::Material(source)) = surface
+            && world.component_label(source) == Some(SDF_MATERIAL_LABEL)
+        {
+            continue;
+        }
         assert_eq!(
-            MaterialSystem::resolve_surface(world, id),
+            surface,
             Some(SurfaceSource::Unlit),
             "renderable {id:?} in {:?} did not inherit unlit shading; path: {}",
             world.component_label(root),

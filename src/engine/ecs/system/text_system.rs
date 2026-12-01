@@ -16,7 +16,7 @@ use crate::engine::graphics::VisualWorld;
 pub struct TextSystem;
 
 pub(crate) const OWNED_TEXT_BLOCK_LABEL: &str = "__text_block";
-const SDF_MATERIAL_LABEL: &str = "__sdf_font_material";
+pub(crate) const SDF_MATERIAL_LABEL: &str = "__sdf_font_material";
 
 impl TextSystem {
     /// Return the stable, generated transform which owns this Text's glyph roots.
