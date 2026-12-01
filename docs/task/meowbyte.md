@@ -2,7 +2,7 @@
 
 Date: 2026-11-30
 
-Status: in progress (steps 0–3 done; step 4 next). Supersedes the 2026-11-26 "no VM yet, AOT first" note in
+Status: in progress (steps 0–4 done; step 5, the resolver, next). Supersedes the 2026-11-26 "no VM yet, AOT first" note in
 [`mms-bytecode-vm.md`](mms-bytecode-vm.md): Mittens builds a bytecode VM
 ("meowbyte") inside `crates/meow-meow-script`, after the VM-friendly
 prerequisites below. That ticket's proposal (slots, chunks, host calls at the
@@ -167,7 +167,7 @@ to it. No other script performance work in the meantime.
    reference cycle (the VM heap's collector, step 4).
 4. **Heap-only tables** (finish) and **heap arrays**, with their audit: the
    aliasing semantics both evaluators share. Also decide how the VM heap
-   frees objects (design focus 3). Implemented 2026-12-01, unbuilt
+   frees objects (design focus 3). Done 2026-12-01, no new test failures
    (`tests/heap_arrays.rs`):
    - the tree walker's heap was append-only (every table literal evaluated
      stayed allocated until the session ended); objects are now reference

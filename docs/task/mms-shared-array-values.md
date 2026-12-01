@@ -5,7 +5,7 @@
 
 Date: 2026-11-22
 
-Status: implemented 2026-12-01 (meowbyte step 4), unbuilt
+Status: done 2026-12-01 (meowbyte step 4)
 
 Related: [built-in array methods](mms-array-builtin-methods.md), the smaller
 change that unblocks `push` without changing array semantics.
