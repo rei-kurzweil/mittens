@@ -148,6 +148,18 @@ impl Vm {
     /// no register is live: the roots are module slots, module templates and
     /// trees, retained callbacks and component fields.
     fn collect_garbage(&mut self) {
+        // Diagnostics: MMS_VM_GC=0 never collects; MMS_VM_GC_TRACE=1 prints
+        // steps slower than 0.2 ms.
+        static SETTINGS: std::sync::OnceLock<(bool, bool)> = std::sync::OnceLock::new();
+        let (enabled, trace) = *SETTINGS.get_or_init(|| {
+            let flag = |name: &str| std::env::var_os(name).map(|value| value != "0");
+            (flag("MMS_VM_GC").unwrap_or(true), flag("MMS_VM_GC_TRACE").unwrap_or(false))
+        });
+        if !enabled {
+            return;
+        }
+        let started = trace.then(std::time::Instant::now);
+        let before = trace.then(|| self.heap.phase_name());
         let (heap, modules, callbacks, fields) =
             (&mut self.heap, &self.modules, &self.callbacks, &self.component_fields);
         let mut roots = || -> Vec<VmValue> {
@@ -167,6 +179,17 @@ impl Vm {
                 .collect()
         };
         heap.step(GC_STEP, &mut roots);
+        if let (Some(started), Some(before)) = (started, before) {
+            let elapsed = started.elapsed();
+            if elapsed.as_secs_f64() > 0.0002 {
+                eprintln!(
+                    "[mms vm gc] step {:.3} ms: {before} -> {} ({} live)",
+                    elapsed.as_secs_f64() * 1000.0,
+                    self.heap.phase_name(),
+                    self.heap.live_objects()
+                );
+            }
+        }
     }
 
     pub fn heap(&self) -> &Heap {

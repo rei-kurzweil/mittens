@@ -279,6 +279,15 @@ impl Heap {
         self.live
     }
 
+    /// The collection phase, for diagnostics.
+    pub fn phase_name(&self) -> String {
+        match self.phase {
+            Phase::Idle => "idle".into(),
+            Phase::Marking => format!("marking ({} queued)", self.gray.len()),
+            Phase::Sweeping(cursor) => format!("sweeping ({cursor}/{} slots)", self.slots.len()),
+        }
+    }
+
     /// Collect once allocation since the last collection reaches the size
     /// of what survived it (at least 8192 objects), so a collection's cost
     /// is paid for by as much allocation: amortised, not per callback.
