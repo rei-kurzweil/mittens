@@ -342,7 +342,15 @@ fn build_pool_building(label, origin, floor_spec, street_side, roof_access, tile
         } else {
             building_box(roof_data, [side * width / 2.0, height + 0.30, 0.0], [0.22, 0.60, depth], true)
         }
-        building_box(roof_data, [0.0, height + 0.30, side * depth / 2.0], [width, 0.60, 0.22], true)
+        let opening = null
+        if roof_exit {
+            if side < 0 { opening = roof_exit["north"] } else { opening = roof_exit["south"] }
+        }
+        if opening {
+            facade_band(roof_data, opening, "z", side, depth / 2.0, width, height + 0.30, 0.60, true)
+        } else {
+            building_box(roof_data, [0.0, height + 0.30, side * depth / 2.0], [width, 0.60, 0.22], true)
+        }
     }
     let detail_label = "_full_detail"
     if !full_detail { detail_label = "_top_two_only" }
@@ -365,8 +373,8 @@ fn build_pool_building(label, origin, floor_spec, street_side, roof_access, tile
 }
 
 // `floors` accepts either a count or ground-to-roof floor-to-floor heights.
-export fn pool_building(label, origin, floors, street_side, roof_access, tiles, trim_color, full_detail, per_floor) {
-    return build_pool_building(label, origin, floors, street_side, roof_access, tiles, trim_color, full_detail, per_floor, false, null)
+export fn pool_building(label, origin, floors, street_side, roof_access, tiles, trim_color, full_detail, per_floor, roof_exit) {
+    return build_pool_building(label, origin, floors, street_side, roof_access, tiles, trim_color, full_detail, per_floor, false, null, roof_exit)
 }
 
 // Full-detail, floor-batched building with facade openings (see facade_opening).

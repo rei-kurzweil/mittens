@@ -20,10 +20,10 @@ fn forward_of(q) {
 
 // The capsule's +Y cap points toward the nozzle. Its profile is visible from
 // behind the rocket as well as from the side of the flight line.
-fn exhaust_trail(material) {
+fn exhaust_trail(material, width_scale) {
     return T.position(0.0, 0.0, nozzle_z + trail_length * 0.5) {
         name = "sta_rocket_trail"
-        T.rotation(-Math.pi / 2.0, 0.0, 0.0) {
+        T.rotation(-Math.pi / 2.0, 0.0, 0.0).scale(width_scale, 1.0, width_scale) {
             R.capsule_y(trail_radius, trail_length * 0.5 - trail_radius) {
                 material C.rgba(1.0, 1.0, 1.0, 0.95)
             }
@@ -46,12 +46,20 @@ export fn launch_rocket(round, spec) {
     model.set_fast(spec["fast"])
     let nozzle = rocket_flame("sta_rocket_nozzle", nozzle_z, 1.0)
     let launch = spec.pose.translation
+    let width_scale = 1.0
+    let flame_length = 0.0
+    if spec["launcher_exhaust"] {
+        width_scale = 3.0
+        flame_length = 0.9
+    }
     let trail = exhaust_trail(toon_rocket_exhaust(
         [launch[0], launch[1], launch[2]],
         forward_of(spec.pose.rotation_quat_xyzw),
         trail_length,
         trail_radius,
-    ))
+        width_scale,
+        flame_length,
+    ), width_scale)
     let motion = Velocity {}
     let acceleration = 12.0
     if spec["fast"] { acceleration = 18.0 }

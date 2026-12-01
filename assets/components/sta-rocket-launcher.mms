@@ -108,7 +108,7 @@ export fn sta_rocket_launcher(options) {
             state.round = null
             launch_sound.play()
             launch_rocket(round, { pose = muzzle.world_trs() source_tool = root source_user = state.user
-                impact = impact on_hit = on_hit fast = fast linger_trail = true })
+                impact = impact on_hit = on_hit fast = fast linger_trail = true launcher_exhaust = true })
             if on_ammo { on_ammo(0) }
             if options["on_launch"] != null {
                 options.on_launch({ pose = muzzle.world_trs() source_tool = root source_user = state.user })

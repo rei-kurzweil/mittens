@@ -2,12 +2,12 @@ use super::rocket_motion_tests::{TestClock, Uploader, advance};
 use crate::engine::Universe;
 use crate::engine::ecs::component::material::MaterialComponent;
 use crate::engine::ecs::component::{
-    CollidableComponent, CollidableMode, EmissiveComponent, SliderComponent,
+    CollidableComponent, CollidableMode, EmissiveComponent, PathGraphComponent, SliderComponent,
 };
 use crate::engine::ecs::system::TransformSystem;
 use crate::engine::ecs::system::climbing_system::climbable_owner_for_hit;
 use crate::engine::ecs::system::external_xr_frame::ExternalXrFrame;
-use crate::engine::ecs::{ComponentId, IntentValue, SignalEmitter, World};
+use crate::engine::ecs::{ComponentId, EventSignal, IntentValue, SignalEmitter, World};
 use std::net::UdpSocket;
 use std::sync::Arc;
 use std::time::Duration;
@@ -287,6 +287,147 @@ fn sakura_moonlit_slider_fades_horizon_and_ambient_toward_night() {
         tick(&mut scene);
     }
     assert_eq!(sky(&scene).values, evening);
+}
+
+#[test]
+fn sakura_squad_pedestals_add_four_and_board_the_truck_at_their_base() {
+    let path = "examples/sakura-twilight-simpler.mms";
+    let source = std::fs::read_to_string(path)
+        .unwrap()
+        .replace("AudioInput {}", "AudioInput { enabled(false) }");
+    let mut scene = Universe::new(World::default());
+    scene
+        .systems
+        .xr
+        .set_external_frame(Some(Default::default()));
+    scene.load_mms_source_at_path(&source, path).unwrap();
+    let clock = Arc::new(TestClock::default());
+    scene.systems.clock.set_driver(clock.clone());
+    let graph = named(&scene, "sakura_twilight_mitten_paths");
+    let graph = &mut scene
+        .world
+        .get_component_by_id_as_mut::<PathGraphComponent>(graph)
+        .unwrap()
+        .graph;
+    let bridge = graph
+        .route([-7.5, 3.2, -24.0], [-15.0, 3.2, -4.55])
+        .unwrap()
+        .unwrap();
+    assert!(
+        bridge
+            .points
+            .starts_with(&[[-7.5, 3.2, -11.0], [-15.0, 3.2, -11.0]]),
+        "{bridge:?}"
+    );
+    let ramp = graph
+        .route([-15.0, 3.2, -31.9], [-15.0, -0.23, -42.0])
+        .unwrap()
+        .unwrap();
+    assert_eq!(ramp.points, [[-15.0, -0.23, -42.0]]);
+    let cover = named(&scene, "sakura_twilight_bridge_cover");
+    assert!(scene.world.find_component(cover, "destroyable").is_some());
+    for roof in ["main", "row_0", "row_1", "pool_hall", "row_3"] {
+        let lamp = named(&scene, &format!("sakura_twilight_{roof}_lamp"));
+        assert_eq!(scene.world.find_all_components(lamp, "spot_light").len(), 1);
+        named(&scene, &format!("sakura_twilight_{roof}_lamp_hinge"));
+        named(&scene, &format!("sakura_twilight_{roof}_roof_fill"));
+    }
+    let press = |scene: &mut Universe, pedestal: &str| {
+        let control = named(scene, pedestal);
+        let button = scene.world.find_component(control, "#button_root").unwrap();
+        scene.command_queue.push_event(
+            button,
+            EventSignal::Click {
+                raycaster: button,
+                renderable: button,
+                hit_point: [0.0; 3],
+                screen_pos_px: None,
+            },
+        );
+        for _ in 0..4 {
+            advance(scene, &clock);
+        }
+    };
+    let pickup = named(&scene, "sakura_twilight_pickup");
+    let truck = |scene: &Universe| scene.world.find_component(pickup, "#pickup_truck").unwrap();
+    let position =
+        |scene: &Universe, id| TransformSystem::world_position(&scene.world, id).unwrap();
+    let car = truck(&scene);
+    assert_eq!(position(&scene, car), [-10.0, -0.23, -15.0]);
+    let add = "sakura_twilight_spawn_mitten_control";
+    let remove = "sakura_twilight_remove_mitten_control";
+    press(&mut scene, add);
+    assert_eq!(
+        position(&scene, named(&scene, "sakura_twilight_mitten_frame"))[1],
+        3.2
+    );
+    for _ in 0..4 {
+        press(&mut scene, add);
+    }
+    let driver = named(&scene, "sakura_twilight_mitten_2_frame");
+    let gunner = named(&scene, "sakura_twilight_mitten_3_frame");
+    named(&scene, "sakura_twilight_mitten_4_frame");
+    assert!(
+        !scene.world.all_components().any(|id| {
+            scene.world.component_label(id) == Some("sakura_twilight_mitten_5_frame")
+        })
+    );
+    let aboard = |scene: &Universe, occupant, label| {
+        scene.world.find_component(truck(scene), label) == Some(occupant)
+    };
+    for _ in 0..180 {
+        advance(&mut scene, &clock);
+        if aboard(&scene, gunner, "#sakura_twilight_mitten_3_frame") {
+            break;
+        }
+    }
+    assert!(aboard(&scene, driver, "#sakura_twilight_mitten_2_frame"));
+    assert!(aboard(&scene, gunner, "#sakura_twilight_mitten_3_frame"));
+    for _ in 0..90 {
+        advance(&mut scene, &clock);
+    }
+    let driven = position(&scene, car);
+    assert!(
+        (driven[0] + 10.0).abs() + (driven[2] + 15.0).abs() > 0.1,
+        "{driven:?}"
+    );
+    scene.command_queue.push_intent_now(
+        car,
+        IntentValue::PatchTransformTrs {
+            component_id: car,
+            translation: Some([driven[0], 103.0, driven[2]]),
+            rotation: None,
+            space: crate::engine::transform::TransformSpace::World,
+        },
+    );
+    let mut replacement = None;
+    for _ in 0..30 {
+        advance(&mut scene, &clock);
+        replacement = scene
+            .world
+            .find_component(pickup, "#pickup_truck")
+            .filter(|&truck| truck != car);
+        if replacement.is_some() {
+            break;
+        }
+    }
+    let parked = position(&scene, replacement.unwrap());
+    assert!((parked[0] + 10.0).abs() + (parked[2] + 15.0).abs() < 0.01);
+    assert!(scene.world.get_component_record(driver).is_some());
+    assert!(scene.world.get_component_record(gunner).is_some());
+    for _ in 0..3 {
+        press(&mut scene, remove);
+    }
+    assert!(scene.world.get_component_record(driver).is_none());
+    assert!(scene.world.get_component_record(gunner).is_none());
+    named(&scene, "sakura_twilight_mitten_frame");
+    press(&mut scene, remove);
+    assert!(
+        !scene
+            .world
+            .all_components()
+            .any(|id| { scene.world.component_label(id) == Some("sakura_twilight_mitten_frame") })
+    );
 }
 
 #[test]

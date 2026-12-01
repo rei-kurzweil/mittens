@@ -2,6 +2,7 @@ import { f32, str, vec2, vec3, vec4 } from "types"
 import { make_rooftop_player } from "../characters/rooftop_player.mms"
 import { lie_down, get_up } from "../characters/downed.mms"
 import { mitten_right_wrist_basis, pistol_grip } from "../poses/bisket/pistol_grip.mms"
+import { seated_lower_body_pose } from "../poses/mitten/floor-seated.pose.mms"
 import { energy_shield } from "../energy_sheild.mms"
 import { player_death } from "../player_death.mms"
 import { ship_machine_pistol } from "../weapons/ship_machine_pistol.mms"
@@ -40,7 +41,7 @@ let pose_sample = {
     root_pos: vec3, root_rot: vec4, head_pos: vec3, head_rot: vec4,
     left_pos: vec3, left_rot: vec4, right_pos: vec3, right_rot: vec4,
     life: f32, actions: f32, spawned: f32, alive: f32, health: f32, shield: f32, lying: f32, holding: f32,
-    avatar: str
+    avatar: str, seated: f32
 }
 let peer_sample = { life: f32, points: f32, shield: f32, request: f32, wanted: f32, avatar_request: f32, avatar: str }
 // Up to four consecutive events: kind and argument, then a pose (shots).
@@ -173,11 +174,11 @@ export fn npc_action_window(options) {
 // only when another is clearly closer. root follows the chosen player's mount,
 // for practice_target's player option; alive() and hit(points) go to the
 // chosen player. players: [{ mount, alive(), hit(points) }]. origin() is the
-// NPC's position, or null while there is none. Runs between start() and stop().
+// NPC's position, or null while there is none. The caller pulses active switches.
 export fn npc_target_switch(name, players, origin) {
     let SWITCH_MARGIN = 1.5
     let root = T { name = name }
-    let state = { index = 0 elapsed = 0.0 pump = null }
+    let state = { index = 0 elapsed = 0.0 }
     fn distance(index, from) {
         let p = players[index].mount.world_trs().translation
         let x = p[0] - from[0]
@@ -202,31 +203,25 @@ export fn npc_target_switch(name, players, origin) {
         if best < 0 || best == state.index { return }
         if players[state.index].alive() && distance(state.index, from) - best_distance < SWITCH_MARGIN { return }
         state.index = best
+        players[best].mount.attach(root)
     }
-    fn follow() {
-        let p = players[state.index].mount.world_trs().translation
-        root.world_trs({ translation = p rotation_quat_xyzw = IDENTITY scale = ONE })
-    }
-    state.pump = on_global("FrameTick", fn(event) {
-        state.elapsed = state.elapsed + event.dt_sec
+    fn pulse(dt) {
+        state.elapsed = state.elapsed + dt
         if state.elapsed >= 0.5 {
             state.elapsed = 0.0
             choose()
         }
-        follow()
-    })
-    state.pump.bypass(true)
+    }
     return {
         root = root
         alive = fn() { return players[state.index].alive() }
         hit = fn(points) { players[state.index].hit(points) }
         start = fn() {
             state.elapsed = 0.0
+            players[state.index].mount.attach(root)
             choose()
-            follow()
-            state.pump.bypass(false)
         }
-        stop = fn() { state.pump.bypass(true) }
+        pulse = pulse
     }
 }
 
@@ -303,10 +298,8 @@ export fn shared_npc(options) {
         // last sent), the client's avatar requests and whether the host's NPC
         // exists as far as the client knows.
         avatar = options.avatar avatar_request = 0.0 requested_avatar = "" avatar_request_seen = 0.0
-        present = false connected = false
+        present = false connected = false shots = null
     }
-    let shots = npc_shot_effects(options.prefix + "_puppet_shot")
-    root.attach(shots.root)
 
     // Client puppet: a non-local rooftop player wearing the NPC's shield and
     // holding a pistol that never fires.
@@ -334,6 +327,20 @@ export fn shared_npc(options) {
             puppet.lying = 0
         }
         if code != 0 && lie_down(puppet.player, lying_kind(code), null) { puppet.lying = code }
+    }
+    fn set_seated(puppet, seated) {
+        if seated == puppet.seated { return }
+        let player = puppet.player
+        if seated {
+            if !player.model.query("#J_Bip_C_Hips") { return }
+            if !puppet.seat_pose {
+                puppet.seat_pose = seated_lower_body_pose()
+                player.root.attach(puppet.seat_pose)
+            }
+            player.set_legs_enabled(false)
+            puppet.seat_pose.overlay(player.model)
+        } else { player.set_legs_enabled(true) }
+        puppet.seated = seated
     }
     fn spawn_puppet(position, rotation) {
         if link.puppet { return }
@@ -380,7 +387,8 @@ export fn shared_npc(options) {
         if options["secondary_motion_observer"] {
             visibility = secondary_motion_visibility(player.model, player.shield_mount, options.secondary_motion_observer)
         }
-        let puppet = { player = player shield = null alive = false lying = 0 visibility = visibility }
+        let puppet = { player = player shield = null alive = false lying = 0 visibility = visibility
+            seated = false seat_pose = null }
         set_alive(puppet, true)
         link.puppet = puppet
         if options["on_puppet_spawned"] { options.on_puppet_spawned(player.root) }
@@ -431,10 +439,17 @@ export fn shared_npc(options) {
         if kind == REMOVE && current { remove_puppet() }
         let puppet = link.puppet
         if !puppet { return }
-        if kind == SHOT { shots.play(position, rotation, arg, link.clock) }
+        if kind == SHOT {
+            if !link.shots {
+                link.shots = npc_shot_effects(options.prefix + "_puppet_shot")
+                root.attach(link.shots.root)
+            }
+            link.shots.play(position, rotation, arg, link.clock)
+        }
         if kind == DOWN {
             player_death(puppet.player.shield_mount.world_trs().translation, 2.0)
             if current {
+                set_seated(puppet, false)
                 set_alive(puppet, false)
                 set_lying(puppet, Math.floor(arg))
             }
@@ -462,6 +477,7 @@ export fn shared_npc(options) {
             if sample.spawned > 0.5 { spawn_puppet(null, null) } else { remove_puppet() }
             if link.puppet {
                 set_alive(link.puppet, sample.alive > 0.5)
+                set_seated(link.puppet, sample.seated > 0.5)
                 set_lying(link.puppet, Math.clamp(Math.floor(sample.lying + 0.5), 0, 2))
             }
         }
@@ -490,7 +506,7 @@ export fn shared_npc(options) {
             root_pos = [0.0, 0.0, 0.0] root_rot = IDENTITY head_pos = [0.0, 0.0, 0.0] head_rot = IDENTITY
             left_pos = [0.0, 0.0, 0.0] left_rot = IDENTITY right_pos = [0.0, 0.0, 0.0] right_rot = IDENTITY
             life = link.life actions = actions.sent() spawned = 0.0 alive = 0.0 health = 0.0 shield = 0.0
-            lying = 0.0 holding = 0.0 avatar = link.avatar
+            lying = 0.0 holding = 0.0 avatar = link.avatar seated = 0.0
         }
         if target {
             let npc = target.npc
@@ -512,6 +528,7 @@ export fn shared_npc(options) {
             sample.shield = target.shield_integrity()
             sample.lying = lying_code(target.lying())
             if target.armed() { sample.holding = 1.0 }
+            if target["seated"] && target.seated() { sample.seated = 1.0 }
         }
         link.pose.write(sample)
     }

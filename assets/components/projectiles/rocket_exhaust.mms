@@ -27,6 +27,7 @@ fn profile(width, length, speed, source_radius, tail_radius, opacity) {
             lifetime = 0.24 speed = speed opacity = opacity edge_wobble = 0.07
             offset = [0.0, 0.0, nozzle_z] flow_wavelength = 0.36 stop_fade = 0.15
             source_radius = source_radius tail_radius = tail_radius
+            rigid_source_length = length
         }
     }
 }

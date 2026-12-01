@@ -1,8 +1,8 @@
 import { f32 } from "types"
 import { pickup_truck } from "./pickup_truck.mms"
 
-export fn sakura_pickup_fleet(socket, rank, mounts, ground_y, single_pickup) {
-    let state = { group = null address = null outgoing = null repeats = 0 sync_elapsed = 0.0 }
+export fn sakura_pickup_fleet(socket, rank, mounts, ground_y, single_pickup, parking) {
+    let state = { group = null address = null outgoing = null repeats = 0 sync_elapsed = 0.0 rider_hooks = null }
     let kind = { gold: f32, blue: f32 }
     let lower = ground_y - 50.0
     let upper = ground_y + 100.0
@@ -10,7 +10,8 @@ export fn sakura_pickup_fleet(socket, rank, mounts, ground_y, single_pickup) {
         let frame = T.position(x, ground_y, z).rotation(0, -Math.pi / 2.0, 0) { name = name }
         return { id = id color = color frame = frame truck = null motion = null channels = null generation = 0 stage = null }
     }
-    let gold = parking_slot(1, "sakura_twilight_pickup", -5.0, 4.5, [1.0, 0.86, 0.34])
+    if parking == null { parking = [-5.0, 4.5] }
+    let gold = parking_slot(1, "sakura_twilight_pickup", parking[0], parking[1], [1.0, 0.86, 0.34])
     let blue = null
     let slots = [gold]
     if !single_pickup {
@@ -35,6 +36,7 @@ export fn sakura_pickup_fleet(socket, rank, mounts, ground_y, single_pickup) {
         slot.truck = slot.motion.query("#pickup_truck")
         slot.stage = null
         connect_truck(slot)
+        if slot.id == gold.id && state.rider_hooks { state.rider_hooks.spawn(slot.truck, slot.motion.query("#pickup_chassis_frame")) }
     }
     for slot in slots { spawn(slot) }
 
@@ -69,6 +71,7 @@ export fn sakura_pickup_fleet(socket, rank, mounts, ground_y, single_pickup) {
 
     fn reset_step(slot) {
         if slot.stage == "retire" {
+            if slot.id == gold.id && state.rider_hooks { state.rider_hooks.retire() }
             slot.motion.dispose_replication()
             if slot.channels { slot.channels.remove_subtree() slot.channels = null }
             slot.truck.set_powered(false)
@@ -142,5 +145,9 @@ export fn sakura_pickup_fleet(socket, rank, mounts, ground_y, single_pickup) {
         T.position(44, lower - 100.0, -13) { low_box }
         T.position(44, upper + 100.0, -13) { high_box }
     }
-    return { root = fleet tick = tick connect = connect disconnect = disconnect respawn = respawn }
+    fn bind_riders(hooks) {
+        state.rider_hooks = hooks
+        hooks.spawn(gold.truck, gold.motion.query("#pickup_chassis_frame"))
+    }
+    return { root = fleet tick = tick connect = connect disconnect = disconnect respawn = respawn bind_riders = bind_riders }
 }

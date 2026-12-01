@@ -31,6 +31,8 @@ import { dock, dock_dropzone } from "../assets/components/ui/dock.mms"
 import { anime_surface_definition } from "../assets/components/materials/anime_surface.mms"
 import { pool_tile_material } from "../assets/components/materials/pool_tiles.mms"
 import { pool_building, pool_building_with_stairs, pool_washroom_building } from "../assets/components/buildings/pool_building.mms"
+import { sakura_rooftop_layout, sakura_rooftop_link } from "../assets/components/buildings/sakura_rooftop_link.mms"
+import { lamp } from "../assets/components/lamp.mms"
 import { ship_washroom_suite } from "../assets/components/rooms/ship_washroom_suite.mms"
 import { sakura_pool_hall, sakura_pool_hall_hole } from "../assets/components/rooms/sakura_pool_hall.mms"
 import { sakura_twilight_street } from "../assets/components/buildings/sakura_twilight_street.mms"
@@ -42,9 +44,7 @@ import { ship_input_controller } from "../assets/components/ship_input_controlle
 import { shared_sta_launcher } from "../assets/components/weapons/shared_sta_launcher.mms"
 import { sta_ammo_cabinet } from "../assets/components/sta_ammo_cabinet.mms"
 import { ship_machine_pistol, apply_machine_pistol_impact } from "../assets/components/weapons/ship_machine_pistol.mms"
-import { practice_target } from "../assets/components/target_practice.mms"
-import { mitten_antagonist } from "../assets/components/characters/target_combat.mms"
-import { npc_target_switch, shared_npc } from "../assets/components/network/npc_replication.mms"
+import { sakura_mitten_squad } from "../assets/components/targets/sakura_mitten_squad.mms"
 import { button } from "../assets/components/button.mms"
 
 // Sakura Twilight with five single-storey buildings, six pistols, one
@@ -154,12 +154,29 @@ fn roof_tree(origin, height) {
 }
 
 let ramp_entry_z = -0.4
-pool_building_with_stairs("sakura_twilight_main", [roof_x, 0.0, 0.0], [storey_height], 1.0, tiles, pink,
-    { side = 1.0 center = ramp_entry_z width = 5.0 })
-roof_tree([roof_x, 0.0, 0.0], roof_height)
-
 // Each street side (+Z) faces the road from the same 14 x 12 m footprint.
 let row_z = -26.0
+let mitten_base = [-10.0, storey_height, row_z]
+let pickup_parking = [mitten_base[0], mitten_base[2] + 11.0]
+let rooftop = sakura_rooftop_layout(roof_x, mitten_base, -0.23)
+let player_roof_exit = { side = 1.0 center = ramp_entry_z width = 5.0
+    north = { center = rooftop.player_bridge_x - roof_x width = rooftop.width } }
+let npc_roof_exit = {
+    south = { center = rooftop.npc_bridge_x - mitten_base[0] width = rooftop.width }
+    north = { center = rooftop.ramp_x - mitten_base[0] width = rooftop.width }
+}
+fn roof_lighting(label, x, y, z, corner_x) {
+    return T {
+        lamp(label + "_lamp", [x + corner_x, y, z - 4.9], 0.0, hardware)
+        T.position(x, y + 2.25, z) {
+            PL.color(1.0, 0.89, 0.82).intensity(1.35).distance(20.0) { name = label + "_roof_fill" }
+        }
+    }
+}
+pool_building_with_stairs("sakura_twilight_main", [roof_x, 0.0, 0.0], [storey_height], 1.0, tiles, pink, player_roof_exit)
+roof_tree([roof_x, 0.0, 0.0], roof_height)
+roof_lighting("sakura_twilight_main", roof_x, roof_height, 0.0, -5.7)
+sakura_rooftop_link(rooftop, tiles)
 // The pool hall beside the washroom is sunk below the street; the ground has
 // a hole under it instead of drawing grass beneath its floor.
 let pool_hall_origin = [6.0, 0.0, row_z]
@@ -174,7 +191,7 @@ let washroom_probe = Zone.sphere(0.18) {
 let washroom_probe_frame = T.position(0.0, 1.0, 0.0) { washroom_probe }
 let row = [
     { name = "sakura_twilight_row_0" x = -26.0 color = white },
-    { name = "sakura_twilight_row_1" x = -10.0 color = blue },
+    { name = "sakura_twilight_row_1" x = mitten_base[0] color = blue },
     { name = "sakura_twilight_pool_hall" x = 6.0 color = white pool_hall = true },
     { name = "sakura_twilight_row_3" x = 22.0 color = blue washroom = true },
 ]
@@ -184,12 +201,17 @@ for building in row {
         pool_washroom_building(building.name, origin, tiles, building.color)
         T.position(origin[0], origin[1], origin[2]) { ship_washroom_suite(washroom_probe) }
         roof_tree(origin, 5.2)
+        roof_lighting(building.name, building.x, 5.2, row_z, 5.7)
     } else if building["pool_hall"] {
         sakura_pool_hall(building.name, origin, tiles, building.color, washroom_probe)
         roof_tree(origin, 6.4)
+        roof_lighting(building.name, building.x, 6.4, row_z, 5.7)
     } else {
-        pool_building(building.name, origin, 1, 1.0, false, tiles, building.color, true, true)
+        let exits = null
+        if building.x == mitten_base[0] { exits = npc_roof_exit }
+        pool_building(building.name, origin, 1, 1.0, false, tiles, building.color, true, true, exits)
         roof_tree(origin, storey_height)
+        roof_lighting(building.name, building.x, storey_height, row_z, 5.7)
     }
 }
 
@@ -220,14 +242,12 @@ let pose_type = { translation: vec3, rotation_quat_xyzw: vec4, scale: vec3 }
 // Use the imported hood's yellow base color for the combined paint.
 // Shared items mounted on these frames (the truck bed) sync by one event each.
 let mounts = shared_mounts()
-let pickups = sakura_pickup_fleet(socket, grab_rank, mounts, -0.23, true)
+let pickups = sakura_pickup_fleet(socket, grab_rank, mounts, -0.23, true, pickup_parking)
 pickups.root
 T.position(roof_x + 2.55, roof_height, -1.35) {
     vehicle_respawn_pedestal(hardware, pickups.respawn)
 }
-// The NPC Mitten, spawned from pedestals on the main roof (see below). The
-// host runs her (current); link replicates her to the client as a puppet.
-let mitten_npc = { current = null spawns = 0 link = null }
+let encounter = { squad = null }
 fn weapon_options(id) {
     return { socket = socket weapon_id = id rank = grab_rank mounts = mounts opaque_bucket = "near"
         left_pointer = "#local_left_pointer" right_pointer = "#local_right_pointer" user = "#local_avatar"
@@ -242,12 +262,7 @@ fn make_pistol(index) {
     options.shared_impacts = pistol_impacts
     options.on_hit = fn(hit) {
         combat_health.pistol_hit(hit)
-        // The host hits Mitten herself; the client hits her puppet, which
-        // reports the damage to the host.
-        if hit.source_user != null {
-            if mitten_npc.current { mitten_npc.current.pistol_hit(hit) }
-            if mitten_npc.link { mitten_npc.link.pistol_hit(hit) }
-        }
+        if hit.source_user != null && encounter.squad { encounter.squad.pistol_hit(hit) }
     }
     return ship_machine_pistol(label, options)
 }
@@ -272,8 +287,7 @@ fn make_launcher(label, id, fast_rocket) {
         // Until rockets have their own explosion sound, use the damage cue.
         arena_sounds.damage(1.0)
         combat_health.rocket_splash(point)
-        // Explosions replay on both peers; only the host's Mitten takes them.
-        if mitten_npc.current { mitten_npc.current.rocket_splash(point) }
+        if encounter.squad { encounter.squad.rocket_splash(point) }
     }
     return shared_sta_launcher(label, options)
 }
@@ -381,87 +395,39 @@ let spawn_x = -1.5
 if !net.is_host() { spawn_x = 1.5 }
 local.root.update_transform([roof_x + spawn_x, roof_height, 0.0])
 
-// Spawn and Remove pedestals for Mitten on the main roof, beside the lighting
-// pedestal and facing the spawn. She appears on the other roof (row 1), the
-// one with the second pistol rack and rocket launcher, and isn't spawned by
-// default. She uses her own pistol (no armory: the scene's pistols are
-// networked), aims at the nearer living player and hurts them through
-// combat_health. She's host-authoritative: the host runs her and the client
-// sees a puppet (npc_replication.mms), whose pedestals ask the host.
+// The host runs the squad. Both peers can add or remove Mittens from the roof.
+let squad = sakura_mitten_squad({
+    base = mitten_base parking = pickup_parking ground_y = -0.23 pickups = pickups layout = rooftop
+    socket = socket host = net.is_host() health_view = local.health_view on_damage = arena_sounds.damage
+    players = [
+        { mount = local.shield_mount alive = combat_health.alive hit = combat_health.local_hit },
+        { mount = remote_anchor alive = combat_health.remote_alive hit = combat_health.remote_hit },
+    ]
+})
+squad.root
+encounter.squad = squad
 fn mitten_pedestal(name, label, x, z, tint, action) {
-    let control = button(label, { compact = true background_color = tint color = [0.12, 0.07, 0.15, 1.0] })
+    let control = button(label, { compact = true background_color = tint color = [0.12, 0.07, 0.15, 1.0] width = 6.6 height = 1.7 })
     let face = T.position(-0.29, 1.17, 0.23).scale(0.086, 0.086, 0.086) {
         name = name + "_control"
         LayoutRoot { available_width(7.0) available_height(2.0) control }
     }
     on(control, "Click", fn(event) { action() })
-    return T.position(x, roof_height, z).rotation(0.0, Math.pi, 0.0) {
+    let root = T.position(x, roof_height, z).rotation(0.0, Math.pi, 0.0) {
         name = name
         box([0.0, 0.08, 0.0], [0.50, 0.16, 0.48], white)
         box([0.0, 0.58, 0.0], [0.22, 0.84, 0.26], white)
         box([0.0, 1.10, 0.0], [0.65, 0.20, 0.40], white)
         face
     }
+    return { root = root control = control }
 }
-let mitten_position = [row[1].x + 2.5, storey_height, row_z + 2.0]
-// The host's Mitten aims at whichever player is nearer: the local one, or
-// the peer's, whose hits travel through combat_health's damage reports.
-let mitten_aim = npc_target_switch("sakura_twilight_mitten_aim", [
-    { mount = local.shield_mount alive = combat_health.alive hit = combat_health.local_hit },
-    { mount = remote_anchor alive = combat_health.remote_alive hit = combat_health.remote_hit },
-], fn() {
-    if mitten_npc.current { return mitten_npc.current.center() }
-    return null
-})
-mitten_aim.root
-// Host only: the real Mitten. Her hooks feed the replication link.
-fn spawn_mitten() {
-    if mitten_npc.current { return }
-    let weapon_name = "sakura_twilight_mitten_pistol"
-    if mitten_npc.spawns > 0 { weapon_name = weapon_name + "_" + mitten_npc.spawns }
-    mitten_npc.spawns = mitten_npc.spawns + 1
-    let target = practice_target({
-        prefix = "sakura_twilight_mitten" avatar = "mitten" use_xr = true use_desktop = false
-        position = mitten_position yaw = Math.pi
-        combat = mitten_antagonist player_alive = mitten_aim.alive
-        health_view = local.health_view player = mitten_aim.root on_damage = arena_sounds.damage
-        on_player_hit = mitten_aim.hit
-        world_damage = false weapon_name = weapon_name
-        on_shot = fn(pose, mode) { mitten_npc.link.shot(pose, mode) }
-        on_lie_down = fn(kind) { mitten_npc.link.down(kind) }
-        on_respawn = fn() { mitten_npc.link.respawned() }
-    })
-    target.root
-    mitten_npc.current = target
-    mitten_aim.start()
-    mitten_npc.link.spawned()
-}
-fn remove_mitten() {
-    if !mitten_npc.current { return }
-    mitten_aim.stop()
-    mitten_npc.current.remove()
-    mitten_npc.current = null
-    mitten_npc.link.removed()
-}
-mitten_npc.link = shared_npc({
-    socket = socket name = "mitten" host = net.is_host()
-    prefix = "sakura_twilight_mitten" avatar = "mitten" position = mitten_position
-    health_view = local.health_view on_damage = arena_sounds.damage
-    current = fn() { return mitten_npc.current } spawn = spawn_mitten remove = remove_mitten
-})
-mitten_npc.link.root
-// The host spawns and removes her; the client asks the host to.
-fn press_mitten(wanted) {
-    if !net.is_host() {
-        mitten_npc.link.request(wanted)
-        return
-    }
-    if wanted { spawn_mitten() } else { remove_mitten() }
-}
-mitten_pedestal("sakura_twilight_spawn_mitten", "Spawn Mitten", roof_x + 2.6, 3.4,
-    [0.59, 0.77, 0.57, 1.0], fn() { press_mitten(true) })
+let add_mitten = mitten_pedestal("sakura_twilight_spawn_mitten", "Add Mitten 0/4", roof_x + 2.6, 3.4,
+    [0.59, 0.77, 0.57, 1.0], fn() { squad.press(true) })
+add_mitten.root
+squad.bind_readout(add_mitten.control.query("text"))
 mitten_pedestal("sakura_twilight_remove_mitten", "Remove Mitten", roof_x + 3.31, 3.4,
-    [0.85, 0.50, 0.55, 1.0], fn() { press_mitten(false) })
+    [0.85, 0.50, 0.55, 1.0], fn() { squad.press(false) }).root
 respawn.at = [roof_x + spawn_x, roof_height, 0.0]
 local.root.attach(washroom_probe_frame)
 if use_desktop && !use_xr {
@@ -682,7 +648,7 @@ on(net, "MultiplayerPeerJoined", fn(event) {
     for item in shared_objects { item.connect(group, address) }
     for item in pistols { item.connect(group, address) }
     pistol_impacts.connect(group, address)
-    mitten_npc.link.connect(group, address)
+    squad.connect(group, address)
     pickups.connect(group, address)
     hand_curls.connect(group, address)
     lighting.connect(socket, group, address)
@@ -737,8 +703,7 @@ on(net, "MultiplayerPeerLeft", fn(event) {
     for item in shared_objects { item.disconnect() }
     for item in pistols { item.disconnect() }
     pistol_impacts.disconnect()
-    // The client's Mitten puppet goes with the host.
-    mitten_npc.link.disconnect()
+    squad.disconnect()
     pickups.disconnect()
     hand_curls.disconnect()
     lighting.disconnect()
@@ -776,6 +741,7 @@ on_global("FrameTick", fn(event) {
     if channel_state.send_elapsed < 0.05 { return }
     hand_curls.tick(channel_state.send_elapsed)
     pickups.tick(channel_state.send_elapsed)
+    squad.tick(channel_state.send_elapsed)
     channel_state.flight_elapsed = channel_state.flight_elapsed + channel_state.send_elapsed
     lighting.send()
     channel_state.send_elapsed = 0.0

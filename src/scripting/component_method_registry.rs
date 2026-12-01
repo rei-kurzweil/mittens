@@ -1480,6 +1480,7 @@ fn tube_trail(
         edge_wobble: 0.0,
         flow_wavelength: None,
         stop_fade: 0.30,
+        rigid_source_length: 0.0,
     };
     for (key, value) in options.into_iter().flatten() {
         let number = |min: f64, max: f64| match value {
@@ -1503,6 +1504,7 @@ fn tube_trail(
             "edge_wobble" => config.edge_wobble = number(0.0, 0.5)?,
             "flow_wavelength" => config.flow_wavelength = Some(number(0.01, 10.0)?),
             "stop_fade" => config.stop_fade = number(0.01, 2.0)?,
+            "rigid_source_length" => config.rigid_source_length = number(0.0, 10.0)?,
             _ => return Err(format!("set_tube_trail(): unknown option {key}")),
         }
     }

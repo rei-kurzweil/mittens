@@ -356,6 +356,7 @@ fn rocket_native_acceleration_caps_speed_and_expires_in_empty_space() {
 #[test]
 fn rocket_device_delayed_launch_runs_through_live_callback() {
     use crate::engine::ecs::component::AccelerationComponent;
+    use crate::engine::ecs::component::material::MaterialComponent;
     let mut scene = crate::engine::Universe::new(World::default());
     scene
         .load_mms_source_at_path(
@@ -400,6 +401,14 @@ fn rocket_device_delayed_launch_runs_through_live_callback() {
         .unwrap();
     assert_eq!(acceleration.local, [0.0, 0.0, -18.0]);
     assert_eq!(acceleration.max_speed, 18.0);
+    let trail_material = scene
+        .world
+        .all_components()
+        .filter_map(|id| scene.world.get_component_by_id_as::<MaterialComponent>(id))
+        .find(|material| material.values.contains_key("tail_width_scale"))
+        .unwrap();
+    assert_eq!(trail_material.values["tail_width_scale"], [3.0]);
+    assert_eq!(trail_material.values["flame_length"], [0.9]);
 
     for _ in 0..120 {
         advance(&mut scene, &clock);

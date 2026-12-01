@@ -34,6 +34,7 @@ pub struct TubeTrail {
     pub edge_wobble: f32,
     pub flow_wavelength: Option<f32>,
     pub stop_fade: f32,
+    pub rigid_source_length: f32,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -110,16 +111,20 @@ impl Trail {
             self.samples.pop_front();
         }
 
-        let centers: [[f32; 3]; RINGS] = std::array::from_fn(|ring| {
+        let rings: [([f32; 3], f32); RINGS] = std::array::from_fn(|ring| {
             let age = self.config.lifetime * ring as f32 / SEGMENTS as f32;
-            self.position_at_age(age)
+            let history_weight = self.history_weight(age);
+            (
+                self.ring_center(sample, age, history_weight),
+                history_weight,
+            )
         });
         let mut right = [model[0][0], model[0][1], model[0][2]];
-        for (ring, &center) in centers.iter().enumerate() {
+        for (ring, &(center, history_weight)) in rings.iter().enumerate() {
             let t = ring as f32 / SEGMENTS as f32;
             let delta = vec3_sub(
-                centers[(ring + 1).min(SEGMENTS)],
-                centers[ring.saturating_sub(1)],
+                rings[(ring + 1).min(SEGMENTS)].0,
+                rings[ring.saturating_sub(1)].0,
             );
             let tangent = if vec3_len(delta) > 0.00001 {
                 vec3_normalize(delta)
@@ -147,7 +152,7 @@ impl Trail {
                     std::f32::consts::TAU * (t * cycles - self.flow_cycles as f32)
                 },
             );
-            let swell = 1.0 + self.config.edge_wobble * t * phase.sin();
+            let swell = 1.0 + self.config.edge_wobble * t * history_weight * phase.sin();
             let radius = (base_radius * swell * cap_radius(t)).max(0.0001);
             let along = vec3_scale(tangent, radius);
             let center = vec3_sub(vec3_sub(center, position), vec3_scale(along, t));
@@ -160,6 +165,29 @@ impl Trail {
                 [center[0], center[1], center[2], 1.0],
             ];
         }
+    }
+
+    fn history_weight(&self, age: f32) -> f32 {
+        let length = self.config.rigid_source_length;
+        if length == 0.0 {
+            return 1.0;
+        }
+        let distance = age * self.config.speed;
+        let mix = ((distance - length) / (length * 0.5)).clamp(0.0, 1.0);
+        mix * mix * (3.0 - 2.0 * mix)
+    }
+
+    fn ring_center(&self, nozzle: Sample, age: f32, weight: f32) -> [f32; 3] {
+        if weight == 1.0 {
+            return self.position_at_age(age);
+        }
+        let straight =
+            std::array::from_fn(|axis| nozzle.position[axis] + age * nozzle.velocity[axis]);
+        if weight == 0.0 {
+            return straight;
+        }
+        let history = self.position_at_age(age);
+        std::array::from_fn(|axis| straight[axis] + (history[axis] - straight[axis]) * weight)
     }
 
     fn position_at_age(&self, age: f32) -> [f32; 3] {
@@ -311,6 +339,7 @@ mod tests {
             edge_wobble: 0.1,
             flow_wavelength: Some(0.5),
             stop_fade: 0.3,
+            rigid_source_length: 0.0,
         });
         trail.update(mat4_identity(), 0.0);
         let mut turned = [
@@ -346,5 +375,18 @@ mod tests {
         trail.update(turned, 0.05);
         assert!((trail.flow_cycles - 0.2).abs() < 1.0e-6);
         assert!((trail.instance_color()[0] - 0.02).abs() < 1.0e-6);
+
+        trail.config.rigid_source_length = 0.4;
+        turned[3][0] = 4.3;
+        trail.update(turned, 0.1);
+        let nozzle = *trail.samples.back().unwrap();
+        let near = trail.ring_center(nozzle, 0.08, trail.history_weight(0.08));
+        assert!((near[0] - 3.98).abs() < 1e-6);
+        assert_eq!(near[1..], [0.0; 2]);
+        assert_eq!(
+            trail.ring_center(nozzle, 0.25, trail.history_weight(0.25)),
+            trail.position_at_age(0.25)
+        );
+        assert!((trail.history_weight(0.125) - 0.5).abs() < 1e-6);
     }
 }

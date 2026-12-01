@@ -184,6 +184,13 @@ When moving Text construction and methods, keep font size and SDF mode in the
 same handler. Validate MMS round trips and ensure generated glyphs share the
 same material instance after loading.
 
+## Effect methods
+
+Move tube-trail and particle effect option parsing into their effect binding
+family. Keep the direct native intent dispatch and configure trails only on
+emission changes. Verify invalid options, both rocket flight profiles, and
+that trail updates retain their existing allocation and callback counts.
+
 ## Actor family (2026-11-30)
 
 `Actor`, `Player` and `Agent` keep construction, builders and methods in

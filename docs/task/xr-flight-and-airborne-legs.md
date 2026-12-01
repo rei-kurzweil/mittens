@@ -148,6 +148,9 @@ length in cycles from instance color R and G. The wave advances at the trail's
 speed. `source.set_tube_trail()` lets the current trail fade in place over
 `stop_fade` seconds. The leg rockets use 0.24 seconds of history and fade in
 0.15 seconds after stopping. The nozzle history has no gravity term.
+`rigid_source_length` keeps the tube aligned with the current nozzle across
+the flame cone. The native tube blends back into world-space history over
+another half cone length. Hover and thrust set it when their profiles change.
 
 ### Shared particle emitter
 

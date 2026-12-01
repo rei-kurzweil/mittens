@@ -206,6 +206,8 @@ export fn practice_health(bar, center, options) {
 //                ground_y (default 0) is her root's height off the truck.
 //                truck is the optional drive input target. turn_bounds marks
 //                the limits of the driving area for repositioning.
+//                Without seated the NPC walks to the door first. claim_driver
+//                reserves a networked truck; board_enabled can gate boarding.
 //                set_vehicle_chassis(chassis) moves her to another vehicle
 // The NPC's root may ride a moving, turned parent (a truck's chassis): it
 // aims in world space and turns relative to that parent.
@@ -213,7 +215,9 @@ export fn practice_target(options) {
     let physics = options["physics"] == true
     let armory = options["armory"]
     let gait = null
-    if armory { gait = { stride = 0.37 step_scale = 1.60 step_height = 0.075 } }
+    if armory || options["patrol"] || options["vehicle"] {
+        gait = { stride = 0.37 step_scale = 1.60 step_height = 0.075 }
+    }
     let npc = make_rooftop_player({
         prefix = options.prefix local_player = false avatar = options.avatar
         use_xr = options.use_xr use_desktop = options.use_desktop opaque_bucket = "near"
@@ -577,31 +581,39 @@ export fn practice_target(options) {
         hooks.respawn = fn() { if !rearm.phase { combat.controller.start() } }
     }
 
-    fn walk_to(destination, dt) {
+    fn walk_to(destination, dt, follow_height) {
         let here = npc.root.world_trs().translation
         let dx = destination[0] - here[0]
         let dz = destination[2] - here[2]
         let distance = Math.sqrt(dx * dx + dz * dz)
-        if distance < 0.08 { return true }
+        if distance < 0.08 {
+            if follow_height { npc.root.set_translation(destination, "world") }
+            return true
+        }
         let step = Math.clamp(RUN_SPEED * state.speed_scale * dt / distance, 0.0, 1.0)
         face(Math.atan2(-dx, -dz) - frame_yaw())
-        npc.root.set_translation([here[0] + dx * step, here[1], here[2] + dz * step], "world")
+        let y = here[1]
+        if follow_height { y = y + (destination[1] - y) * step }
+        npc.root.set_translation([here[0] + dx * step, y, here[2] + dz * step], "world")
         return false
     }
     // Death and disarming both take Mitten out through the driver's door.
     fn ride_vehicle(ride) {
-        state.seated = true
-        if driver { ride.truck.set_remote_occupied(true) }
+        state.seated = options["seated"] == true
+        if driver && state.seated { ride.truck.set_remote_occupied(true) }
         let ground = T { name = options.prefix + "_ground" }
         ground
         let seat_pose = null
-        if options.avatar == "mitten" && options["seated"] == true {
+        if options.avatar == "mitten" {
             seat_pose = seated_lower_body_pose()
             ground.attach(seat_pose)
             on(events, "DataEvent", fn(event) {
                 if event == "ApplySeatPose" && state.seated && npc.model.query("#J_Bip_C_Hips") {
                     seat_pose.overlay(npc.model)
                 }
+            })
+            on(npc.model, "GLTFInitialized", fn(event) {
+                if state.seated { emit_data(events, "ApplySeatPose") }
             })
         }
         fn chassis_point(local) {
@@ -613,9 +625,11 @@ export fn practice_target(options) {
             if !state.seated { return }
             if driver { driver.stop() }
             state.seated = false
+            if ride["on_seated"] { ride.on_seated(false) }
             if driver {
                 bearing.pause()
-                ride.truck.set_remote_occupied(false)
+                if ride["claim_driver"] { ride.truck.release_script_driver() }
+                else { ride.truck.set_remote_occupied(false) }
             }
             let door = chassis_point(ride.door)
             let ground_y = 0.0
@@ -628,6 +642,7 @@ export fn practice_target(options) {
         fn board() {
             state.seated = true
             state.waiting_for_seat = false
+            if ride["on_seated"] { ride.on_seated(true) }
             ride.chassis.attach(state.frame)
             state.frame.update_transform(ride.seat, [0.0, 0.0, 0.0], [1.0, 1.0, 1.0])
             npc.root.update_transform([0.0, 0.0, 0.0])
@@ -636,12 +651,13 @@ export fn practice_target(options) {
             if seat_pose { emit_data(events, "ApplySeatPose") }
             if driver {
                 driver.stop()
-                ride.truck.set_remote_occupied(true)
+                if !ride["claim_driver"] { ride.truck.set_remote_occupied(true) }
                 bearing.play()
             }
             hooks.refresh_motion()
         }
         hooks.approach = fn(dt) {
+            if !ride.chassis || ride["board_enabled"] == false { return false }
             let door = chassis_point(ride.door)
             let here = npc.root.world_trs().translation
             let dx = door[0] - here[0]
@@ -650,7 +666,9 @@ export fn practice_target(options) {
                 walk_to(door, dt)
                 return false
             }
-            if driver && ride.truck.drive_status().mounted {
+            let occupied = driver && ride.truck.drive_status().mounted
+            if driver && ride["claim_driver"] { occupied = !ride.truck.claim_script_driver() }
+            if occupied {
                 state.waiting_for_seat = true
                 bearing.play()
                 hooks.refresh_motion()
@@ -687,7 +705,7 @@ export fn practice_target(options) {
     state.frame = frame
     if vehicle { ride_vehicle(vehicle) }
     fn follow(path, route, dt) {
-        if walk_to(route.point(path.waypoint), dt) { path.waypoint = path.waypoint + 1 }
+        if walk_to(route.point(path.waypoint), dt, route["follow_height"]) { path.waypoint = path.waypoint + 1 }
         return path.waypoint == route.count
     }
 
@@ -908,6 +926,11 @@ export fn practice_target(options) {
             return
         }
         if !state.seated { return }
+        if vehicle["claim_driver"] && !vehicle.truck.script_driver_active() {
+            hooks.eject()
+            refresh_motion()
+            return
+        }
         if !options["player_alive"] || options.player_alive() { driver.update() }
         else { driver.stop() }
         if !driver.turning() { bearing.play() }
@@ -1036,6 +1059,8 @@ export fn practice_target(options) {
             if combat.controller { combat.controller.stop() }
             activity.tick.remove()
             if driver { driver.stop() }
+            if state.seated && vehicle["claim_driver"] { vehicle.truck.release_script_driver() }
+            if state.seated && vehicle["on_seated"] { vehicle.on_seated(false) }
             if combat.gun { combat.gun.dispose() }
             npc.dispose()
             frame.remove_subtree()
@@ -1046,6 +1071,8 @@ export fn practice_target(options) {
         // "back" or "side" while lying down, else null.
         lying = fn() { return fall.kind }
         armed = fn() { return combat.gun != null && combat.gun.ready() }
+        seated = fn() { return state.seated }
+        leave_vehicle = fn() { if hooks.eject { hooks.eject() refresh_motion() } }
         set_vehicle_chassis = fn(chassis) { if hooks.set_chassis { hooks.set_chassis(chassis) } }
         center = fn() { return npc.shield_mount.world_trs().translation }
         shield_integrity = fn() {

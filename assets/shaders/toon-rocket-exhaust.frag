@@ -17,7 +17,19 @@ layout(set = 1, binding = 0, std140) uniform RocketExhaustInputs {
     float wave_amplitude;
     float trail_length;
     float trail_radius;
+    float tail_width_scale;
+    float flame_length;
 } exhaust;
+
+vec3 plume_color(float t, float shade) {
+    vec3 smoke = mix(exhaust.shadow_color, exhaust.light_color, shade);
+    if (exhaust.flame_length <= 0.0) return smoke;
+    float distance = t * exhaust.trail_length;
+    float heat = clamp(distance / exhaust.flame_length, 0.0, 1.0);
+    vec3 flame = mix(vec3(1.0, 0.88, 0.36), vec3(1.0, 0.32, 0.06), heat);
+    flame *= mix(0.7, 1.0, shade);
+    return mix(flame, smoke, smoothstep(0.55, 1.0, heat));
+}
 
 // Scale the original ribbon profile with the capsule's radius.
 vec4 ribbon_smoke(vec3 projected, vec3 center, vec3 axis, vec3 side) {
@@ -32,24 +44,27 @@ vec4 ribbon_smoke(vec3 projected, vec3 center, vec3 axis, vec3 side) {
     float sway = expansion * exhaust.wave_amplitude * (primary + 0.4 * secondary);
     float half_width = mix(0.021, 0.22, expansion);
     half_width *= 1.0 + expansion * (0.13 * primary - 0.09 * secondary);
+    half_width *= mix(1.0, exhaust.tail_width_scale, smoothstep(0.0, 1.0, t));
     float ribbon_width = 2.4 * exhaust.trail_radius;
     float across = (dot(projected - center, side) / ribbon_width - sway) / half_width;
     float outer = 1.0 - smoothstep(0.86, 1.0, abs(across));
     float middle = 1.0 - smoothstep(0.63, 0.73, abs(across + 0.12 * expansion * secondary));
     float core = 1.0 - smoothstep(0.27, 0.37, abs(across - 0.10 * expansion * primary));
-    vec3 grey = mix(exhaust.shadow_color, exhaust.light_color, 0.5 * (middle + core));
+    vec3 color = plume_color(t, 0.5 * (middle + core));
     float alpha = outer * (1.0 - smoothstep(0.2, 1.0, t)) * smoothstep(0.0, 0.12, along);
-    return vec4(grey, alpha);
+    return vec4(color, alpha);
 }
 
 vec4 cap_smoke(vec3 radial, vec3 to_eye, float t, float along) {
-    float radius = length(radial) / exhaust.trail_radius;
+    float width_scale = mix(1.0, exhaust.tail_width_scale, smoothstep(0.0, 1.0, t));
+    float radius = length(radial) / (exhaust.trail_radius * width_scale);
     float facing = dot(normalize(v_normal), normalize(to_eye));
     float edge = (1.0 - smoothstep(0.60, 1.0, radius)) * smoothstep(0.0, 0.55, facing);
     float shade = 1.0 - smoothstep(0.15, 0.8, radius);
-    vec3 grey = mix(exhaust.shadow_color, exhaust.light_color, shade);
+    vec3 color = plume_color(t, shade);
     float alpha = edge * mix(0.8, 0.40, t) * smoothstep(0.0, 0.12, along);
-    return vec4(grey, alpha);
+    if (exhaust.flame_length > 0.0) alpha *= 1.0 - smoothstep(0.2, 1.0, t);
+    return vec4(color, alpha);
 }
 
 void main() {

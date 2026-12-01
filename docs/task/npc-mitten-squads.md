@@ -2,7 +2,7 @@
 
 Date: 2026-11-29
 
-Status: planning. Nothing implemented yet.
+Status: in progress.
 
 Bring Sakura Twilight Simpler's NPC Mittens up to interceptor's behavior
 (armory, patrol, cover, leg rockets, multiple NPCs, host-authoritative
@@ -231,15 +231,17 @@ order.
   Each keeps the single activity `FrameTick` with `bypass`, so there are no
   per-frame callbacks per module. Do the split as part of slice 6 if
   approved, or separately.
+- Split `npc_replication.mms` into the action window, puppet presentation,
+  and host/peer lifecycle when expanding it further. Keep the existing
+  shared 20 Hz pose tick and bypassed action resend pumps. Verify late joins,
+  seated and downed poses, repeated actions, and channel counts on both peers.
 
 ## Decisions
 
 - The players' base is the spawn roof (main building, x = -18): the dock,
   the cabinet, the tree. The invasion and the truck loop both target it.
   The NPCs' base is row 1 (x = -10).
-- The driver brings the truck to the NPCs' base first. (My reading of "the
-  truck should move to the npc's base": to pick up gunners before the
-  assault. To be confirmed.)
+- Park the squad truck at the NPC base on initial spawn and replacement.
 - NPC gun-taking stays, with a 2 s debounce per weapon.
 - Empty weapons someone holds don't respawn.
 - Cabinet rounds sync, but only when interacted with (slice 9a).
@@ -262,6 +264,17 @@ order.
   client, each NPC is a puppet avatar, and the host has none.
 
 ## Progress
+
+- Sakura Simpler has four squad slots, a row-1 roof patrol, and truck
+  assignments at two and three Mittens. The truck spawns and resets on the
+  street at row 1. This uses the existing target-facing driver and a bed
+  gunner. Shared weapon carrying and a dedicated driving circuit remain
+  separate slices.
+- The first rooftop patrol crosses a dogleg around destructible ceramic
+  cover. The fourth slot patrols the back ramp using authored waypoint
+  heights. Keep the bridge slab and parapet openings in sync with the one
+  native PathGraph. Validate initial sightlines, corner routing, ramp height
+  interpolation, and player collision at each seam.
 
 - 2026-11-29: tracker written, from reading the code. No changes yet.
 - 2026-11-29: decisions recorded (bases, truck staging, gun-taking

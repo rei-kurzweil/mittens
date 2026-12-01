@@ -14,9 +14,13 @@ let definition = MaterialDefinition(MaterialBase())
         wave_amplitude: f32
         trail_length: f32
         trail_radius: f32
+        tail_width_scale: f32
+        flame_length: f32
     })
 
-export fn toon_rocket_exhaust(launch_origin, flight_direction, trail_length, trail_radius) {
+export fn toon_rocket_exhaust(launch_origin, flight_direction, trail_length, trail_radius, tail_width_scale, flame_length) {
+    if tail_width_scale == null { tail_width_scale = 1.0 }
+    if flame_length == null { flame_length = 0.0 }
     return Material(definition).inputs({
         launch_origin = launch_origin
         flight_direction = flight_direction
@@ -26,5 +30,7 @@ export fn toon_rocket_exhaust(launch_origin, flight_direction, trail_length, tra
         wave_amplitude = 0.08
         trail_length = trail_length
         trail_radius = trail_radius
+        tail_width_scale = tail_width_scale
+        flame_length = flame_length
     })
 }

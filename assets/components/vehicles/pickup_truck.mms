@@ -194,6 +194,21 @@ fn make_pickup(color, cargo, gravity_enabled, options) {
         if network.link {network.link.mount_changed(occupied)}
     }
     body.attach(pickup_driving(truck,motion,[-0.33,1.78,0.30],fn(value) {power.show_power(value)},mount_changed,drive))
+    let scripted_driver = { active = false }
+    truck.claim_script_driver = fn() {
+        if scripted_driver.active || truck.drive_status().mounted || !can_control() { return false }
+        scripted_driver.active = true
+        truck.set_remote_occupied(true)
+        mount_changed(true)
+        return true
+    }
+    truck.release_script_driver = fn() {
+        if !scripted_driver.active { return }
+        scripted_driver.active = false
+        truck.set_remote_occupied(false)
+        mount_changed(false)
+    }
+    truck.script_driver_active = fn() { return scripted_driver.active }
     body.attach(power)
     // The passenger seat and the bed deck sit beside the driver's seat on the
     // truck root; see pickup_ride_seats. The bed's collision context rides the
@@ -212,6 +227,7 @@ fn make_pickup(color, cargo, gravity_enabled, options) {
     body.attach(bed.context)
     if options && options["socket"] {
         fn follow_peer(following,occupied) {
+            if following { scripted_driver.active = false }
             truck.set_remote_occupied(occupied)
             if following {
                 motion.reset()
@@ -225,7 +241,7 @@ fn make_pickup(color, cargo, gravity_enabled, options) {
         }
         let link=pickup_replication({
             socket=options.socket name=options.vehicle_id rank=options.rank target=truck
-            powered=truck.powered mounted=fn() {return truck.drive_status().mounted}
+            powered=truck.powered mounted=fn() {return scripted_driver.active || truck.drive_status().mounted}
             hydraulics=ride.ratios apply_controls=apply_controls follow_peer=follow_peer
         })
         network.link=link
