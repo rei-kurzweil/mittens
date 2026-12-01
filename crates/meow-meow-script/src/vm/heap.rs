@@ -1,7 +1,16 @@
 //! The session heap (meowbyte slice B): objects in slots addressed by
-//! [`Handle`] (index + generation), freed by mark and sweep between
-//! callbacks, when no register is live. The roots are what the session
-//! keeps: module slots, retained callbacks and interned strings.
+//! [`Handle`] (index + generation), freed by mark and sweep. The roots are
+//! what the session keeps: module slots, retained callbacks, component
+//! fields and interned strings.
+//!
+//! Collection is incremental (`step`): each call does a bounded slice of
+//! marking or sweeping, so no single callback pays for a whole collection.
+//! Steps run only between callbacks, when no register is live. While a
+//! collection is marking, scripts keep mutating the heap, so every store of
+//! a reference into a heap object goes through [`Heap::barrier`], which
+//! marks the stored object (an insertion barrier). Objects allocated during
+//! a collection start marked, and the roots are scanned again before
+//! sweeping.
 //!
 //! The heap belongs to one session and moves with it (a session may run on
 //! a worker thread), so it needs no locks and no reference counts; cycles
@@ -49,6 +58,16 @@ struct Slot {
     object: Option<HeapObject>,
 }
 
+/// Where an incremental collection is.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+enum Phase {
+    #[default]
+    Idle,
+    Marking,
+    /// Sweeping slots from this index on.
+    Sweeping(usize),
+}
+
 #[derive(Debug, Default)]
 pub struct Heap {
     slots: Vec<Slot>,
@@ -61,6 +80,11 @@ pub struct Heap {
     /// it: `should_collect` paces collections by growth, not by call.
     allocated_since_collect: usize,
     live_after_collect: usize,
+    /// Allocations since the last `step`, to pace marking with allocation.
+    allocated_since_step: usize,
+    phase: Phase,
+    /// Marked objects whose references are not scanned yet.
+    gray: Vec<Handle>,
 }
 
 impl Heap {
@@ -71,14 +95,138 @@ impl Heap {
     pub fn alloc(&mut self, object: HeapObject) -> Handle {
         self.live += 1;
         self.allocated_since_collect += 1;
-        if let Some(index) = self.free.pop() {
+        self.allocated_since_step += 1;
+        let handle = if let Some(index) = self.free.pop() {
             let slot = &mut self.slots[index as usize];
             slot.object = Some(object);
-            return Handle { index, generation: slot.generation };
+            Handle { index, generation: slot.generation }
+        } else {
+            let index = u32::try_from(self.slots.len()).expect("heap slot index overflow");
+            self.slots.push(Slot { generation: 0, marked: false, object: Some(object) });
+            Handle { index, generation: 0 }
+        };
+        // During a collection a new object survives it: while marking it is
+        // born marked (and what it already holds is marked too); while
+        // sweeping, only slots the sweep has yet to reach keep a mark, which
+        // the sweep then clears.
+        let marked = match self.phase {
+            Phase::Idle => false,
+            Phase::Marking => true,
+            Phase::Sweeping(cursor) => handle.index as usize >= cursor,
+        };
+        self.slots[handle.index as usize].marked = marked;
+        if self.phase == Phase::Marking {
+            self.trace(handle);
         }
-        let index = u32::try_from(self.slots.len()).expect("heap slot index overflow");
-        self.slots.push(Slot { generation: 0, marked: false, object: Some(object) });
-        Handle { index, generation: 0 }
+        handle
+    }
+
+    /// The write barrier: call when `value` is stored into a heap object
+    /// (table field, array item, closed upvalue). While marking, the stored
+    /// object is marked so the collector can't miss it.
+    pub fn barrier(&mut self, value: VmValue) {
+        if self.phase == Phase::Marking
+            && let Some(handle) = value.handle()
+        {
+            self.shade(handle);
+        }
+    }
+
+    /// Mark `handle` and queue it for scanning, if it isn't marked yet.
+    fn shade(&mut self, handle: Handle) {
+        let Some(slot) = self.slots.get_mut(handle.index as usize) else { return };
+        if slot.generation == handle.generation && !slot.marked && slot.object.is_some() {
+            slot.marked = true;
+            self.gray.push(handle);
+        }
+    }
+
+    /// Mark what `handle` refers to.
+    fn trace(&mut self, handle: Handle) {
+        let children: Vec<Handle> = match self.get(handle) {
+            Some(HeapObject::Table(fields)) => fields.values().filter_map(VmValue::handle).collect(),
+            Some(HeapObject::Array(items)) => items.iter().filter_map(VmValue::handle).collect(),
+            Some(HeapObject::Upvalue(Upvalue::Closed(value))) => value.handle().into_iter().collect(),
+            Some(HeapObject::Closure(closure)) => closure.upvalues.clone(),
+            _ => return,
+        };
+        for child in children {
+            self.shade(child);
+        }
+    }
+
+    fn shade_roots(&mut self, roots: Vec<VmValue>) {
+        for root in roots {
+            if let Some(handle) = root.handle() {
+                self.shade(handle);
+            }
+        }
+        let interned: Vec<Handle> = self.interned.values().copied().collect();
+        for handle in interned {
+            self.shade(handle);
+        }
+    }
+
+    /// One slice of incremental collection: about `budget` objects marked or
+    /// slots swept (more when the program allocated a lot since the last
+    /// step, so collection keeps up). Starts a collection when the heap has
+    /// grown enough (`should_collect`). Call only between callbacks.
+    /// `roots` is asked for at the start of marking and again before
+    /// sweeping. Returns true while a collection is in progress.
+    pub fn step(&mut self, budget: usize, roots: &mut dyn FnMut() -> Vec<VmValue>) -> bool {
+        let mut budget = budget + 2 * std::mem::take(&mut self.allocated_since_step);
+        loop {
+            match self.phase {
+                Phase::Idle => {
+                    if !self.should_collect() {
+                        return false;
+                    }
+                    self.phase = Phase::Marking;
+                    let roots = roots();
+                    self.shade_roots(roots);
+                }
+                Phase::Marking => {
+                    while budget > 0 {
+                        let Some(handle) = self.gray.pop() else { break };
+                        self.trace(handle);
+                        budget -= 1;
+                    }
+                    if budget == 0 {
+                        return true;
+                    }
+                    // Roots changed while scripts ran; anything newly
+                    // reachable from them must be marked before sweeping.
+                    let roots = roots();
+                    self.shade_roots(roots);
+                    if self.gray.is_empty() {
+                        self.phase = Phase::Sweeping(0);
+                    }
+                }
+                Phase::Sweeping(cursor) => {
+                    let end = (cursor + budget.max(1)).min(self.slots.len());
+                    let mut freed = 0;
+                    for index in cursor..end {
+                        let slot = &mut self.slots[index];
+                        if slot.marked {
+                            slot.marked = false;
+                        } else if slot.object.take().is_some() {
+                            slot.generation = slot.generation.wrapping_add(1);
+                            self.free.push(index as u32);
+                            freed += 1;
+                        }
+                    }
+                    self.live -= freed;
+                    if end < self.slots.len() {
+                        self.phase = Phase::Sweeping(end);
+                        return true;
+                    }
+                    self.phase = Phase::Idle;
+                    self.allocated_since_collect = 0;
+                    self.live_after_collect = self.live;
+                    return false;
+                }
+            }
+        }
     }
 
     /// The object, or `None` for a handle to a freed slot.
@@ -139,9 +287,17 @@ impl Heap {
     }
 
     /// Mark everything reachable from `roots` (and interned strings), free
-    /// the rest. Returns how many objects were freed. Call only between
-    /// callbacks: registers are not roots.
+    /// the rest, all at once. Returns how many objects were freed. Call only
+    /// between callbacks: registers are not roots. An incremental collection
+    /// in progress is abandoned (its marks cleared) first.
     pub fn collect(&mut self, roots: impl IntoIterator<Item = VmValue>) -> usize {
+        if self.phase != Phase::Idle {
+            for slot in &mut self.slots {
+                slot.marked = false;
+            }
+            self.gray.clear();
+            self.phase = Phase::Idle;
+        }
         let mut pending: Vec<Handle> = roots.into_iter().filter_map(|value| value.handle()).collect();
         pending.extend(self.interned.values().copied());
         while let Some(handle) = pending.pop() {
@@ -243,6 +399,85 @@ mod tests {
         }
         assert_eq!(heap.collect([VmValue::Table(state)]), 0);
         assert_eq!(heap.collect([]), 3, "the cycle is freed once unreachable");
+    }
+
+    /// Run steps of `budget` until the collection finishes.
+    fn finish(heap: &mut Heap, budget: usize, roots: &[VmValue]) {
+        let mut roots = || roots.to_vec();
+        while heap.step(budget, &mut roots) {}
+    }
+
+    /// Make the heap due for a collection.
+    fn make_due(heap: &mut Heap) {
+        heap.allocated_since_collect = heap.live_after_collect.max(8192);
+    }
+
+    #[test]
+    fn small_incremental_steps_free_what_a_full_collection_would() {
+        let mut heap = Heap::new();
+        let kept: Vec<Handle> = (0..50).map(|i| heap.alloc(HeapObject::Array(vec![VmValue::Number(i as f64)]))).collect();
+        let root = heap.alloc(HeapObject::Array(kept.iter().map(|handle| VmValue::Array(*handle)).collect()));
+        let dropped: Vec<Handle> = (0..30).map(|_| heap.alloc(HeapObject::Array(Vec::new()))).collect();
+        make_due(&mut heap);
+        heap.allocated_since_step = 0;
+        let roots = [VmValue::Array(root)];
+        let mut steps = 0;
+        let mut roots_fn = || roots.to_vec();
+        while heap.step(3, &mut roots_fn) {
+            steps += 1;
+        }
+        assert!(steps > 10, "the collection was spread over {steps} steps");
+        assert!(kept.iter().all(|handle| heap.get(*handle).is_some()));
+        assert!(dropped.iter().all(|handle| heap.get(*handle).is_none()));
+        assert_eq!(heap.live_objects(), 51);
+    }
+
+    #[test]
+    fn the_barrier_keeps_an_object_moved_into_a_marked_table() {
+        let mut heap = Heap::new();
+        let holder = table(&mut heap, &[]);
+        let moved = heap.alloc(HeapObject::Array(Vec::new()));
+        let source = heap.alloc(HeapObject::Array(vec![VmValue::Array(moved)]));
+        make_due(&mut heap);
+        heap.allocated_since_step = 0;
+        // The gray stack pops the holder first: it is scanned (still empty)
+        // before the move, and `source` only after it.
+        let roots = [VmValue::Array(source), VmValue::Table(holder)];
+        let mut roots_fn = || roots.to_vec();
+        heap.step(1, &mut roots_fn);
+        assert_eq!(heap.phase, Phase::Marking);
+        // A script moves `moved` into the holder and drops it from `source`.
+        heap.barrier(VmValue::Array(moved));
+        if let Some(HeapObject::Table(fields)) = heap.get_mut(holder) {
+            fields.insert("item".into(), VmValue::Array(moved));
+        }
+        if let Some(HeapObject::Array(items)) = heap.get_mut(source) {
+            items.clear();
+        }
+        finish(&mut heap, 1, &roots);
+        assert!(heap.get(moved).is_some(), "the barrier marked the moved object");
+    }
+
+    #[test]
+    fn objects_allocated_during_a_collection_survive_it() {
+        let mut heap = Heap::new();
+        let _garbage: Vec<Handle> = (0..20).map(|_| heap.alloc(HeapObject::Array(Vec::new()))).collect();
+        make_due(&mut heap);
+        heap.allocated_since_step = 0;
+        let mut roots_fn = || Vec::<VmValue>::new();
+        heap.step(1, &mut roots_fn);
+        let during_marking = heap.alloc(HeapObject::Array(Vec::new()));
+        heap.allocated_since_step = 0;
+        while heap.phase == Phase::Marking {
+            heap.step(1, &mut roots_fn);
+        }
+        let during_sweep = heap.alloc(HeapObject::Array(Vec::new()));
+        heap.allocated_since_step = 0;
+        while heap.step(1, &mut roots_fn) {}
+        assert!(heap.get(during_marking).is_some());
+        assert!(heap.get(during_sweep).is_some());
+        // Unreferenced, they go in the next collection.
+        assert_eq!(heap.collect([]), 2);
     }
 
     #[test]

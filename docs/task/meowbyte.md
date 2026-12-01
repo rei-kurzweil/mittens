@@ -199,6 +199,13 @@ to it. No other script performance work in the meantime.
    live, so the roots are just module slots, retained callbacks and session
    bindings. The tree walker keeps reference counting (and leaks those
    cycles) as the reference implementation.
+   Incremental since 2026-12-01: the first paced collector paused a
+   callback for 2 ms (interceptor, 2 NPCs); `Heap::step` now marks or
+   sweeps a bounded slice per evaluation or callback (2048 objects plus
+   twice the allocation since the last step), with an insertion write
+   barrier (`Heap::barrier`) on stores into tables, arrays and upvalues,
+   allocation during a collection born marked, and a root rescan before
+   sweeping.
 5. **Meowbyte 1: resolver** (design focus 1). Names to registers,
    upvalues and module slots; builtins and host operation IDs resolved once.
 6. **Meowbyte 2: chunks, register compiler, VM** (design focus 2 and 3)

@@ -26,6 +26,11 @@ use crate::{MeowMeowParser, MeowMeowTokenizer};
 /// Deepest call nesting before a script is stopped.
 const MAX_FRAMES: usize = 10_000;
 
+/// Objects marked or slots swept per incremental collection step (after
+/// each evaluation and callback), plus twice what was allocated since the
+/// last step.
+const GC_STEP: usize = 2048;
+
 pub(crate) struct Frame {
     closure: Handle,
     /// Index into `Vm::modules`: whose slots GETMODULE/SETMODULE use.
@@ -139,29 +144,29 @@ impl Vm {
         self.component_fields.keys().copied().collect()
     }
 
-    /// Between evaluations and callbacks no register is live: the roots are
-    /// module slots, retained callbacks and component fields. Runs only when
-    /// the heap has grown enough since the last collection.
+    /// One incremental collection step. Between evaluations and callbacks
+    /// no register is live: the roots are module slots, module templates and
+    /// trees, retained callbacks and component fields.
     fn collect_garbage(&mut self) {
-        if !self.heap.should_collect() {
-            return;
-        }
-        let roots: Vec<VmValue> = self
-            .modules
-            .iter()
-            .flat_map(|module| {
-                module
-                    .values
-                    .iter()
-                    .copied()
-                    .chain(module.templates.values().map(|handle| VmValue::Tree(*handle)))
-                    .chain(module.sequence.iter().map(|handle| VmValue::Tree(*handle)))
-                    .chain(module.live_sequence.values().copied())
-            })
-            .chain(self.callbacks.values().copied())
-            .chain(self.component_fields.values().flat_map(|fields| fields.values().copied()))
-            .collect();
-        self.heap.collect(roots);
+        let (heap, modules, callbacks, fields) =
+            (&mut self.heap, &self.modules, &self.callbacks, &self.component_fields);
+        let mut roots = || -> Vec<VmValue> {
+            modules
+                .iter()
+                .flat_map(|module| {
+                    module
+                        .values
+                        .iter()
+                        .copied()
+                        .chain(module.templates.values().map(|handle| VmValue::Tree(*handle)))
+                        .chain(module.sequence.iter().map(|handle| VmValue::Tree(*handle)))
+                        .chain(module.live_sequence.values().copied())
+                })
+                .chain(callbacks.values().copied())
+                .chain(fields.values().flat_map(|fields| fields.values().copied()))
+                .collect()
+        };
+        heap.step(GC_STEP, &mut roots);
     }
 
     pub fn heap(&self) -> &Heap {
@@ -377,6 +382,7 @@ impl Vm {
             OpCode::SetUpval => {
                 let handle = self.closure(frame.closure)?.upvalues[d.b as usize];
                 let value = self.registers[r(d.a)];
+                self.heap.barrier(value);
                 match self.heap.get_mut(handle) {
                     Some(HeapObject::Upvalue(Upvalue::Open(index))) => {
                         let index = *index;
@@ -428,6 +434,7 @@ impl Vm {
             }
             OpCode::Append => {
                 let value = self.registers[r(d.b)];
+                self.heap.barrier(value);
                 match self.registers[r(d.a)] {
                     VmValue::Array(handle) => self.array_mut(handle)?.push(value),
                     _ => return Err("append needs an array".into()),
@@ -786,6 +793,7 @@ impl Vm {
         value: VmValue,
         link: &mut Option<HostLink<'_>>,
     ) -> Result<(), String> {
+        self.heap.barrier(value);
         match base {
             VmValue::Table(handle) => match self.heap.get_mut(handle) {
                 Some(HeapObject::Table(fields)) => {
@@ -831,6 +839,7 @@ impl Vm {
     ) -> Result<(), String> {
         match (base, index) {
             (VmValue::Array(handle), VmValue::Number(i)) => {
+                self.heap.barrier(value);
                 let items = self.array_mut(handle)?;
                 if i < 0.0 || i.fract() != 0.0 || i as usize >= items.len() {
                     return Err(format!("array index {i} out of range for {} items", items.len()));
@@ -958,6 +967,7 @@ impl Vm {
                     return Err("push expects exactly one value".into());
                 }
                 let value = self.registers[args];
+                self.heap.barrier(value);
                 let items = self.array_mut(handle)?;
                 items.push(value);
                 let length = items.len();
@@ -1253,6 +1263,7 @@ impl Vm {
             let (at, handle) = self.open_upvalues[index];
             if at >= from {
                 let value = self.registers[at];
+                self.heap.barrier(value);
                 if let Some(HeapObject::Upvalue(upvalue)) = self.heap.get_mut(handle) {
                     *upvalue = Upvalue::Closed(value);
                 }
