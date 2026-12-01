@@ -1,7 +1,7 @@
 use crate::ast::{
     AssignmentStatement, BinOpKind, BlockStatement, CallExpression, ComponentExpression,
     ConstructorCall, ElseBranch, Expression, Ident, IfStatement, ImportItem, ReturnStatement, Span,
-    Statement, TableFieldValue, TypeExpression, TypeField, UnaryOpKind,
+    Statement, StatementSpans, TableFieldValue, TypeExpression, TypeField, UnaryOpKind,
     POSITIONAL_COMPONENT_CONSTRUCTOR,
 };
 use crate::token::{Token, TokenKind};
@@ -177,15 +177,37 @@ impl MeowMeowParser {
             )
     }
 
-    pub fn parse_program(mut self) -> Result<Vec<Statement>, ParseError> {
+    pub fn parse_program(self) -> Result<Vec<Statement>, ParseError> {
+        Ok(self.parse_program_block()?.statements)
+    }
+
+    /// The program as a block, with each top-level statement's source span.
+    pub fn parse_program_block(mut self) -> Result<BlockStatement, ParseError> {
         let mut statements = Vec::new();
+        let mut spans = Vec::new();
         while !self.is_eof() {
             if self.try_consume(&TokenKind::Semicolon) {
                 continue;
             }
-            statements.push(self.parse_statement()?);
+            self.parse_spanned_statement(&mut statements, &mut spans)?;
         }
-        Ok(statements)
+        Ok(BlockStatement {
+            statements,
+            spans: StatementSpans(spans),
+        })
+    }
+
+    /// Parse one statement and record the source range it covered.
+    fn parse_spanned_statement(
+        &mut self,
+        statements: &mut Vec<Statement>,
+        spans: &mut Vec<Span>,
+    ) -> Result<(), ParseError> {
+        let start = self.tokens[self.pos].span.start;
+        statements.push(self.parse_statement()?);
+        let end = self.pos.checked_sub(1).map_or(start, |last| self.tokens[last].span.end);
+        spans.push(Span::new(start, end.max(start)));
+        Ok(())
     }
 
     fn parse_statement(&mut self) -> Result<Statement, ParseError> {
@@ -374,6 +396,7 @@ impl MeowMeowParser {
         self.consume(&TokenKind::LBrace)?;
         let outer_bindings = self.bound_names.clone();
         let mut statements = Vec::new();
+        let mut spans = Vec::new();
         while !self.try_consume(&TokenKind::RBrace) {
             if self.is_eof() {
                 return Err(self.err("Unterminated block"));
@@ -381,10 +404,13 @@ impl MeowMeowParser {
             if self.try_consume(&TokenKind::Semicolon) {
                 continue;
             }
-            statements.push(self.parse_statement()?);
+            self.parse_spanned_statement(&mut statements, &mut spans)?;
         }
         self.bound_names = outer_bindings;
-        Ok(BlockStatement { statements })
+        Ok(BlockStatement {
+            statements,
+            spans: StatementSpans(spans),
+        })
     }
 
     fn parse_if_statement(&mut self) -> Result<IfStatement, ParseError> {
@@ -716,7 +742,7 @@ impl MeowMeowParser {
             let body = if matches!(self.peek_kind(), TokenKind::LBrace) {
                 self.parse_block_statement()?
             } else {
-                BlockStatement { statements: vec![] }
+                BlockStatement::new(Vec::new())
             };
             return Ok(Expression::Component(ComponentExpression {
                 component_type: ident,
@@ -748,7 +774,7 @@ impl MeowMeowParser {
             let body = if matches!(self.peek_kind(), TokenKind::LBrace) {
                 self.parse_block_statement()?
             } else {
-                BlockStatement { statements: vec![] }
+                BlockStatement::new(Vec::new())
             };
             return Ok(Expression::Component(ComponentExpression {
                 component_type: ident,
@@ -913,6 +939,49 @@ fn is_assignable_target(expr: &Expression) -> bool {
             rhs,
         } => is_assignable_target(lhs) && matches!(rhs.as_ref(), Expression::Identifier(_)),
         _ => false,
+    }
+}
+
+#[cfg(test)]
+mod span_tests {
+    use crate::ast::{Expression, Statement};
+
+    #[test]
+    fn statements_record_their_source_lines() {
+        let source = "let a = 1\n\nfn f(x) {\n    let y = x + 1\n    return y\n}\nf(a)";
+        let tokens = crate::MeowMeowTokenizer::new(source).tokenize().unwrap();
+        let program = super::MeowMeowParser::new(tokens).parse_program_block().unwrap();
+        let lines: Vec<_> = (0..program.statements.len())
+            .map(|i| program.span_of(i).unwrap().line_column(source).0)
+            .collect();
+        assert_eq!(lines, [1, 3, 7]);
+
+        let Statement::Assignment(f) = &program.statements[1] else {
+            panic!("expected fn assignment, got {:?}", program.statements[1]);
+        };
+        let Expression::Function { body, .. } = &f.value else {
+            panic!("expected function");
+        };
+        let inner: Vec<_> = (0..body.statements.len())
+            .map(|i| body.span_of(i).unwrap().line_column(source))
+            .collect();
+        assert_eq!(inner, [(4, 5), (5, 5)]);
+        let first = body.span_of(0).unwrap();
+        assert_eq!(&source[first.start..first.end], "let y = x + 1");
+    }
+
+    #[test]
+    fn spans_do_not_affect_equality_and_code_built_blocks_have_none() {
+        let parse = |source: &str| {
+            let tokens = crate::MeowMeowTokenizer::new(source).tokenize().unwrap();
+            super::MeowMeowParser::new(tokens).parse_program_block().unwrap()
+        };
+        assert_eq!(parse("let a = 1"), parse("\n\n   let a = 1"));
+        let mut built = crate::ast::BlockStatement::new(parse("let a = 1").statements);
+        assert!(built.span_of(0).is_none());
+        let mut parsed = parse("let a = 1");
+        parsed.statements.push(built.statements.remove(0));
+        assert!(parsed.span_of(0).is_none(), "spans out of step with statements");
     }
 }
 

@@ -12,6 +12,27 @@ impl Span {
     pub fn new(start: usize, end: usize) -> Self {
         Self { start, end }
     }
+
+    /// 1-based line and column of the span's start in `source`.
+    pub fn line_column(&self, source: &str) -> (usize, usize) {
+        let offset = self.start.min(source.len());
+        let before = &source[..offset];
+        let line = before.matches('\n').count() + 1;
+        let column = before.rfind('\n').map_or(offset + 1, |newline| offset - newline);
+        (line, column)
+    }
+}
+
+/// Source byte ranges of a block's statements, parallel to `statements`.
+/// Blocks built in code have none. Spans never affect equality: two trees
+/// that differ only in where they were parsed from compare equal.
+#[derive(Debug, Clone, Default)]
+pub struct StatementSpans(pub Vec<Span>);
+
+impl PartialEq for StatementSpans {
+    fn eq(&self, _: &Self) -> bool {
+        true
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -156,6 +177,26 @@ pub struct ComponentExpression {
 #[derive(Debug, Clone, PartialEq)]
 pub struct BlockStatement {
     pub statements: Vec<Statement>,
+    pub spans: StatementSpans,
+}
+
+impl BlockStatement {
+    /// A block built in code, without source spans.
+    pub fn new(statements: Vec<Statement>) -> Self {
+        Self {
+            statements,
+            spans: StatementSpans::default(),
+        }
+    }
+
+    /// Where statement `index` was parsed from. `None` for code-built blocks,
+    /// or once statements were added or removed after parsing.
+    pub fn span_of(&self, index: usize) -> Option<&Span> {
+        if self.spans.0.len() != self.statements.len() {
+            return None;
+        }
+        self.spans.0.get(index)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]

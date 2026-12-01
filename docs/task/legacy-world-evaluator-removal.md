@@ -160,6 +160,8 @@ parallel.
   code is now a conversion error, as component trees and modules are. The
   VM changes only the `host.rs` conversion. Part 1 ran clean (no new test
   failures against `target/failures-before.txt`).
+- 2026-12-01: part 2 builds and runs with no new test failures. The
+  legacy evaluator removal is complete.
 - Next: meowbyte step 2 (AST spans).
 - Earlier plan for step 3: the live spawn fallback (`external_tree_to_legacy` and
   `component_registry::spawn_tree`), which keeps `object.rs` alive.

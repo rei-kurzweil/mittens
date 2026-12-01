@@ -1,5 +1,9 @@
 # MMS Shared Closure Captured Env
 
+> 2026-12-01: superseded by [`meowbyte.md`](meowbyte.md) step 3 (closures
+> capture by reference through shared cells). Sharing the snapshot behind an
+> `Arc` would still copy it per call; cells remove the snapshot.
+
 Date: 2026-06-19
 
 Status: follow-up implementation task from `docs/task/gltf-in-editor-startup-memory-trace-followup.md`.

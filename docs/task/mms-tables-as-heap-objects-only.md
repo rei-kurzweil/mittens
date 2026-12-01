@@ -1,5 +1,8 @@
 # MMS tables as heap objects only
 
+> 2026-12-01: finishing this is [`meowbyte.md`](meowbyte.md) step 4. The VM
+> heap is session-owned and indexed, not `Arc<Mutex<…>>` (design focus 3).
+
 Status: in progress
 
 ## Goal
