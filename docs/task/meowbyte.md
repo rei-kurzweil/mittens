@@ -268,13 +268,18 @@ runs) and attaches live components. `tests/vm_components.rs` compares the
 trees both evaluators send. Not yet: `import ast` and positional imports
 (module templates).
 
-H implemented 2026-12-01, unbuilt: `MMS_VM=1` (or any value but `0`)
+H done 2026-12-01: `MMS_VM=1` (or any value but `0`)
 starts every retained Mittens scene session on the VM
 (`runner::new_session`; tests use `runner::with_vm`), so
 `MMS_VM=1 cargo run --release -- load examples/x.mms` runs a scene on it.
 `vm_differential` (ignored test) loads every example on both evaluators and
 compares load errors, queued intents and the world's components by type and
-name; report in `target/vm-differential.md`. Still to do: G's leftovers above (component expressions, registration of returned
+name; report in `target/vm-differential.md`. First full run: 128 of 129 examples
+build the same scene on both evaluators, none panic; the other,
+`pipe-demo.mms`, fails on both (`|>` is unimplemented in either), only the
+message differs. Fixed on the way: field names past 256 constants in one
+function (GETFIELDR/SETFIELDR), `import ast` and positional imports, error
+wording. Still to do: G's leftovers above (component expressions, registration of returned
 trees, keyframe bodies and their phase split), H (the switch in Mittens
 and the example harness).
 7. **Benchmark NPC scripts** on both: the interceptor profile (2 NPCs,
