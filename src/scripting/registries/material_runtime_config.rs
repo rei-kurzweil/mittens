@@ -15,6 +15,7 @@ pub(super) fn register(
             host_constructor(component, canonical, "planar_reflective", no_args());
             host_constructor(component, canonical, "billboard", no_args());
             host_constructor(component, canonical, "axial_billboard", no_args());
+            host_constructor(component, canonical, "vertex_lambert", no_args());
         }
         "MaterialDefinition" => {
             host_constructor(component, canonical, "anime", no_args());

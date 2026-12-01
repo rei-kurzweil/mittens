@@ -9,6 +9,9 @@ let pose_type = { translation: vec3, rotation_quat_xyzw: vec4, scale: vec3 }
 // creates a rocket; its final contact is replicated by the launcher device.
 export fn shared_sta_launcher(label, options) {
     let restock_rate = options["restock_beats_per_second"]
+    // The one-chamber stock value also carries the round variant.
+    let default_ammo = 1
+    if options["fast_rocket"] { default_ammo = 2 }
     let restock = { timer = null grab = null }
     fn on_ammo(amount) {
         if !restock.timer { return }
@@ -52,7 +55,7 @@ export fn shared_sta_launcher(label, options) {
     let grab = null
     if options["socket"] {
         let stock = null
-        if restock_rate != null { stock = { capacity = 1 apply = apply_ammo } }
+        if restock_rate != null { stock = { capacity = default_ammo apply = apply_ammo } }
         grab = shared_grabbable({ socket = options.socket name = options.weapon_id + ".grip" target = grip rank = options.rank mounts = options["mounts"] stock = stock })
         if stock {
             restock.grab = grab
@@ -81,7 +84,7 @@ export fn shared_sta_launcher(label, options) {
     }
     // Scripted top-up (benchmarks and tests): chamber a round if it is empty.
     // It skips the restock timer and does not change the shared stock.
-    fn load() { tool.apply_ammo(1, false) }
+    fn load() { if !tool.has_ammo() { tool.apply_ammo(default_ammo, false) } }
     if !grab { return { root = grip grip = grip load = load } }
     fn bind_pointer(pointer) {
         grab.bind_pointer(pointer)

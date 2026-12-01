@@ -288,6 +288,9 @@ fn create_component(
             Some("axial_billboard") => {
                 crate::engine::graphics::materials::MaterialBaseKind::AxialBillboard
             }
+            Some("vertex_lambert") => {
+                crate::engine::graphics::materials::MaterialBaseKind::VertexLambert
+            }
             _ => crate::engine::graphics::materials::MaterialBaseKind::Surface,
         })),
         "MaterialDefinition" => {
@@ -418,7 +421,7 @@ fn create_component(
             ("MaterialBase" | "MaterialDefinition" | "Material", "new")
                 | (
                     "MaterialBase",
-                    "extracted_emissive" | "planar_reflective" | "billboard" | "axial_billboard"
+                    "extracted_emissive" | "planar_reflective" | "billboard" | "axial_billboard" | "vertex_lambert"
                 )
                 | ("MaterialDefinition", "anime" | "toon")
                 | (

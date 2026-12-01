@@ -59,21 +59,25 @@ impl VulkanoState {
                     }
                     .map_err(|e| e.to_string())?;
                     let mut create = self.custom_pipeline_template.clone();
-                    if custom.base.is_billboard() {
-                        // Same vertex streams as the mesh surface; only the
-                        // vertex stage turns the quad toward each view.
-                        let vertex = if custom.base
-                            == crate::engine::graphics::materials::MaterialBaseKind::AxialBillboard
-                        {
-                            axial_billboard_mesh_vs::load(self.context.device().clone())
-                        } else {
-                            billboard_mesh_vs::load(self.context.device().clone())
+                    use crate::engine::graphics::materials::MaterialBaseKind;
+                    let vertex = match custom.base {
+                        MaterialBaseKind::Billboard => {
+                            Some(billboard_mesh_vs::load(self.context.device().clone()))
                         }
-                        .map_err(|error| error.to_string())?;
+                        MaterialBaseKind::AxialBillboard => {
+                            Some(axial_billboard_mesh_vs::load(self.context.device().clone()))
+                        }
+                        MaterialBaseKind::VertexLambert => {
+                            Some(vertex_lambert_mesh_vs::load(self.context.device().clone()))
+                        }
+                        _ => None,
+                    };
+                    if let Some(vertex) = vertex {
                         create.stages[0] = PipelineShaderStageCreateInfo::new(
                             vertex
+                                .map_err(|error| error.to_string())?
                                 .entry_point("main")
-                                .ok_or("missing billboard entry point")?,
+                                .ok_or("missing material base vertex entry point")?,
                         );
                     }
                     if deformed {

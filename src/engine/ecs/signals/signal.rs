@@ -1046,6 +1046,7 @@ pub enum IntentValue {
     SetXrFlightEnabled {
         component_id: ComponentId,
         enabled: bool,
+        speed_scale: f32,
     },
     SetTubeTrail {
         component_id: ComponentId,

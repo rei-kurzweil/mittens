@@ -23,12 +23,18 @@ pub enum MaterialBaseKind {
     /// A local-XY quad that keeps its local Y axis and turns about it to face
     /// each view (trails, beams).
     AxialBillboard,
+    /// Static meshes with geometric face normals and flat vertex lighting.
+    VertexLambert,
 }
 
 impl MaterialBaseKind {
     /// Billboards replace the mesh vertex stage and never deform.
     pub fn is_billboard(self) -> bool {
         matches!(self, Self::Billboard | Self::AxialBillboard)
+    }
+
+    pub fn supports_opaque_bucket(self) -> bool {
+        matches!(self, Self::Surface | Self::VertexLambert)
     }
 }
 
@@ -304,6 +310,7 @@ pub struct MaterialRegistry {
     pub planar_reflective_base: MaterialBaseId,
     pub billboard_base: MaterialBaseId,
     pub axial_billboard_base: MaterialBaseId,
+    vertex_lambert_base: MaterialBaseId,
     pub anime_definition: MaterialDefinitionId,
     pub toon_definition: MaterialDefinitionId,
 }
@@ -339,6 +346,10 @@ impl Default for MaterialRegistry {
         });
         let axial_billboard_base = bases.insert(MaterialBase {
             name: "AxialBillboardQuadV1",
+            ..bases[surface_base].clone()
+        });
+        let vertex_lambert_base = bases.insert(MaterialBase {
+            name: "VertexLambertV1",
             ..bases[surface_base].clone()
         });
         let mut definitions = SlotMap::with_key();
@@ -389,6 +400,7 @@ impl Default for MaterialRegistry {
             planar_reflective_base,
             billboard_base,
             axial_billboard_base,
+            vertex_lambert_base,
             anime_definition,
             toon_definition,
         }
@@ -420,9 +432,9 @@ impl MaterialRegistry {
             .definitions
             .get_mut(id)
             .ok_or("missing material definition")?;
-        if definition.base != self.surface_base {
+        if definition.base != self.surface_base && definition.base != self.vertex_lambert_base {
             return Err(
-                "opaque_bucket is supported only by MaterialBase::Surface definitions".into(),
+                "opaque_bucket requires a Surface or VertexLambert definition".into(),
             );
         }
         let changed = definition.opaque_bucket != bucket;
@@ -439,7 +451,7 @@ impl MaterialRegistry {
             .and_then(|id| self.instance(id))
             .and_then(|record| self.definition(record.definition))
             .filter(|definition| {
-                definition.base == self.surface_base
+                (definition.base == self.surface_base || definition.base == self.vertex_lambert_base)
                     && (definition.static_program == program
                         || definition.deformed_program == Some(program))
             })
@@ -608,9 +620,11 @@ impl MaterialRegistry {
                 MaterialBaseKind::PlanarReflective => self.planar_reflective_base,
                 MaterialBaseKind::Billboard => self.billboard_base,
                 MaterialBaseKind::AxialBillboard => self.axial_billboard_base,
+                MaterialBaseKind::VertexLambert => self.vertex_lambert_base,
             },
-            // Billboards have no cached-deformation variant.
-            deformed_program: (!custom.base.is_billboard()).then_some(deformed_program),
+            deformed_program: (!custom.base.is_billboard()
+                && custom.base != MaterialBaseKind::VertexLambert)
+                .then_some(deformed_program),
             custom: Some(custom),
             name: "Custom",
             static_program: program,

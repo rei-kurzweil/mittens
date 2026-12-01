@@ -174,6 +174,14 @@ fn flight_moves_at_double_speed_can_rise_descend_and_suspends_gravity() {
     flying.xr.hands[0].thumbstick = Some([1., 0.]);
     flying.tick(0.1, false);
     assert!((flying.position()[0] - 2. * walking.position()[0]).abs() < 1e-5);
+    let normal_step = flying.position()[0];
+    flying
+        .world
+        .get_component_by_id_as_mut::<InputXRGamepadComponent>(flying.input)
+        .unwrap()
+        .flight_speed_scale = 1.5;
+    flying.tick(0.1, false);
+    assert!((flying.position()[0] - normal_step * 2.5).abs() < 1e-5);
     flying.xr.hands[0].thumbstick = Some([0.; 2]);
     let y = flying.position()[1];
     flying.tick(0.4, true);

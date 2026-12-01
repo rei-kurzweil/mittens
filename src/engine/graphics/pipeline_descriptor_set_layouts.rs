@@ -51,7 +51,7 @@ impl PipelineDescriptorSetLayouts {
         let mut lights_binding =
             DescriptorSetLayoutBinding::descriptor_type(DescriptorType::StorageBuffer);
         lights_binding.descriptor_count = 1;
-        lights_binding.stages = ShaderStages::FRAGMENT;
+        lights_binding.stages = ShaderStages::VERTEX | ShaderStages::FRAGMENT;
         bindings.insert(1, lights_binding);
 
         let mut scene_color_binding =

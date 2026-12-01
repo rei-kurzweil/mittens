@@ -144,6 +144,7 @@ impl Component for MaterialBaseComponent {
             MaterialBaseKind::AxialBillboard => {
                 ce("MaterialBase").with_call("axial_billboard", vec![])
             }
+            MaterialBaseKind::VertexLambert => ce("MaterialBase").with_call("vertex_lambert", vec![]),
         }
     }
 }

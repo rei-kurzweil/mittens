@@ -717,15 +717,20 @@ pub(crate) fn invoke_component_method(
             | "input_vr_gamepad",
             "set_flight_enabled",
         ) => {
-            let [Value::Bool(enabled)] = args else {
-                return Err(format!("{method}(): expected one bool, got {args:?}"));
+            let (enabled, speed_scale) = match args {
+                [Value::Bool(enabled)] => (*enabled, 1.0),
+                [Value::Bool(enabled), Value::Number(scale)] if (0.01..=100.0).contains(scale) => {
+                    (*enabled, *scale as f32)
+                }
+                _ => return Err(format!("{method}(): expected a bool and optional speed scale between 0.01 and 100")),
             };
             world
                 .get_component_by_id_as::<InputXRGamepadComponent>(id)
                 .ok_or_else(|| format!("{method}(): not an InputXRGamepadComponent"))?;
             emit_intent(IntentValue::SetXrFlightEnabled {
                 component_id: id,
-                enabled: *enabled,
+                enabled,
+                speed_scale,
             });
             Ok(Value::Null)
         }

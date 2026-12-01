@@ -360,18 +360,31 @@ fn rocket_device_delayed_launch_runs_through_live_callback() {
     let mut scene = crate::engine::Universe::new(World::default());
     scene
         .load_mms_source_at_path(
-            r#"
+            r##"
         import { sta_rocket_launcher } from "../assets/components/sta-rocket-launcher.mms"
+        import { sta_ammo_cabinet } from "../assets/components/sta_ammo_cabinet.mms"
         let device = sta_rocket_launcher({name="test_launcher" fast_rocket=true})
         device.root
+        let cabinet = sta_ammo_cabinet("test_cabinet")
+        T.position(8,0,0) { cabinet }
+        let fast_count = 0
+        for row in range(4) {
+            for col in range(5) {
+                let round = cabinet.query("#test_cabinet_round_" + row + "_" + col)
+                if round.fast { fast_count = fast_count + 1 }
+            }
+        }
+        assert(fast_count == 10, "ten silver rounds in a twenty-round cabinet")
         T.position(0,0,-2).scale(4,4,0.02) {
             R.cube()
             Zone.cube([0.5,0.5,0.5]) { Collidable.static() {} }
         }
         on_global("DataEvent", fn(event) {
-            if event == "FireTest" { device.use_start({user=null}) }
+            if event == "FireTest" { device.use_end() device.use_start({user=null}) }
+            if event == "OpenTest" { device.hinge.set_angle(1.1) }
+            if event == "CloseTest" { device.hinge.set_angle(0.0) }
         })
-    "#,
+    "##,
             "examples/_rocket_device_test.mms",
         )
         .unwrap();
@@ -425,6 +438,58 @@ fn rocket_device_delayed_launch_runs_through_live_callback() {
         advance(&mut scene, &clock);
     }
     assert!(!has(&scene.world, "sta_rocket_trail"));
+
+    let find = |scene: &crate::engine::Universe, label| {
+        scene
+            .world
+            .all_components()
+            .find(|&id| scene.world.component_label(id) == Some(label))
+    };
+    let data_event = |scene: &mut crate::engine::Universe, name: &str| {
+        scene.systems.rx.push_event(
+            Default::default(),
+            crate::engine::ecs::EventSignal::DataEvent {
+                name: name.into(),
+                payload: None,
+            },
+        );
+        advance(scene, &clock);
+    };
+    data_event(&mut scene, "OpenTest");
+    let round = find(&scene, "test_cabinet_round_0_0").unwrap();
+    let other_zone = scene
+        .world
+        .find_component(round, "#sta_rocket_ammo_zone")
+        .unwrap();
+    let zone = find(&scene, "test_launcher_reload_zone").unwrap();
+    scene.command_queue.push_event(
+        zone,
+        crate::engine::ecs::EventSignal::ZoneEntered {
+            zone,
+            other_zone,
+            collidable: other_zone,
+            movement_target: round,
+            movement_target_offset: [0.0; 3],
+        },
+    );
+    advance(&mut scene, &clock);
+    assert!(scene.world.get_component_record(other_zone).is_none());
+    data_event(&mut scene, "CloseTest");
+    data_event(&mut scene, "FireTest");
+    for _ in 0..30 {
+        advance(&mut scene, &clock);
+    }
+    let flight = find(&scene, "sta_rocket_flight").unwrap();
+    let acceleration = scene.world.find_component(flight, "acceleration").unwrap();
+    let acceleration = scene
+        .world
+        .get_component_by_id_as::<AccelerationComponent>(acceleration)
+        .unwrap();
+    assert_eq!(
+        acceleration.local,
+        [0.0, 0.0, -12.0],
+        "red ammo stays red in the fast launcher"
+    );
 }
 
 #[test]

@@ -29,10 +29,12 @@ fn sta_rocket_model(fast) {
 }
 
 export fn sta_rocket_body(name, fast) {
-    return T { name = name sta_rocket_model(fast) }
+    let round = T { name = name sta_rocket_model(fast) }
+    round.fast = fast == true
+    return round
 }
 
-export fn sta_rocket_ammo(name) {
+export fn sta_rocket_ammo(name, fast) {
     let state = { claimed = false exhaust = null }
     let pickup = Grabbable {}
     let pickup_target = Raycastable.enabled()
@@ -40,8 +42,9 @@ export fn sta_rocket_ammo(name) {
         name = name
         pickup
         pickup_target
-        sta_rocket_model()
+        sta_rocket_model(fast)
     }
+    round.fast = fast == true
     let probe = T.position(0.0, 0.0, -0.11) {
         Zone.sphere(0.035) {
             name = ammo_zone_name

@@ -180,9 +180,21 @@ dispatch arm and the shared argument conversion. Validate the live
 locomotion gate test, stick-mode parsing errors, and the Sakura Twilight
 input settings scene test. This note does not perform the split.
 
+Keep the flight-speed override with the XR gamepad permission intent when
+splitting the ECS signal and mutation files. Preserve native movement math
+and the existing equipment-event updates. Verify default and boosted flight
+speed, walking speed, and live equipment changes during flight.
+
 When moving Text construction and methods, keep font size and SDF mode in the
 same handler. Validate MMS round trips and ensure generated glyphs share the
 same material instance after loading.
+
+## Material base registration
+
+Move the material-base constructors out of `configured_registry.rs` beside
+material-definition dispatch. Keep the fixed vertex-stage selection in the
+renderer and validate constructor and serialization round trips, program
+reuse, and rejection of unsupported geometry on each renderer.
 
 ## Effect methods
 

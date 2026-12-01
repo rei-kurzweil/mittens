@@ -70,11 +70,13 @@ export fn sta_rocket_launcher(options) {
         if can_reload && !can_reload() { return }
         let round = claim_sta_rocket_ammo(event)
         if !round { return }
-        round.query("#sta_rocket_model").set_fast(fast)
         state.round = round
         chamber.attach(round)
         round.trs({ translation = [0, 0, 0] rotation_quat_xyzw = [0, 0, 0, 1] scale = [1, 1, 1] })
-        if on_ammo { on_ammo(1) }
+        // Stock tags for the single chamber: empty (0), red (1), silver (2).
+        let ammo = 1
+        if round.fast { ammo = 2 }
+        if on_ammo { on_ammo(ammo) }
     })
     fn closed() {
         return hinge.axis_angle().angle <= Math.pi / 90.0
@@ -108,7 +110,7 @@ export fn sta_rocket_launcher(options) {
             state.round = null
             launch_sound.play()
             launch_rocket(round, { pose = muzzle.world_trs() source_tool = root source_user = state.user
-                impact = impact on_hit = on_hit fast = fast linger_trail = true launcher_exhaust = true })
+                impact = impact on_hit = on_hit fast = round.fast linger_trail = true launcher_exhaust = true })
             if on_ammo { on_ammo(0) }
             if options["on_launch"] != null {
                 options.on_launch({ pose = muzzle.world_trs() source_tool = root source_user = state.user })
@@ -133,14 +135,15 @@ export fn sta_rocket_launcher(options) {
             launch_sequence.pause()
             hinge.set_angle(0.0)
         }
-        if amount > 0 && !state.round {
-            let round = sta_rocket_body(label + "_initial_round", fast)
-            chamber.attach(round)
-            state.round = round
-        }
-        if amount == 0 && state.round {
+        let fast_round = amount == 2
+        if state.round && (amount == 0 || state.round.fast != fast_round) {
             state.round.remove_subtree()
             state.round = null
+        }
+        if amount > 0 && !state.round {
+            let round = sta_rocket_body(label + "_initial_round", fast_round)
+            chamber.attach(round)
+            state.round = round
         }
     }
     return { root = root model = model muzzle = muzzle hinge = hinge reload_zone = reload_zone

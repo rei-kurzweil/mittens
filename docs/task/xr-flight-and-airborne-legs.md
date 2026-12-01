@@ -102,7 +102,9 @@ before and after either move.
 
 ## Flight permission from MMS
 
-Use `gamepad.set_flight_enabled(bool)` on the local `InputXRGamepad`.
+Use `gamepad.set_flight_enabled(bool, speed_scale?)` on the local
+`InputXRGamepad`. The optional multiplier defaults to 1.0 and applies only
+to flight. Each silver round adds 0.25 while both thigh slots have rockets.
 Permission enables the existing double tap. Revoking it clears flight and
 restores the controller's gravity immediately. Authored jump behavior and
 normal stick input continue while permission is withheld. The override

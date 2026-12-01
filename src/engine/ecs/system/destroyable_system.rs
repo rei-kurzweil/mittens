@@ -400,6 +400,9 @@ impl DestroyableSystem {
                 );
             }
             let model = TransformSystem::world_model(world, surface.frame).unwrap();
+            let (cut_style, cut_material) = super::destroyable_appearance::cut_appearance(
+                world, visuals, result.owner, surface.style,
+            );
             if let Some((cpu, gpu)) = render_upload {
                 let mut transform = TransformComponent::new();
                 transform.transform.set_matrix_world(model);
@@ -415,14 +418,19 @@ impl DestroyableSystem {
                     frame,
                     RenderableComponent::from_cpu_mesh_handle(
                         cpu,
-                        surface.style.renderable.material,
+                        cut_style.renderable.material,
                     ),
                 );
-                if surface.imported {
+                if let Some(source) = cut_material {
+                    world
+                        .get_component_by_id_as_mut::<RenderableComponent>(render)
+                        .unwrap()
+                        .material_scope = Some(source);
+                } else if surface.imported {
                     imported::inherit_material_scope(world, surface.source, render);
                 }
                 attach(world, render, RaycastableComponent::disabled());
-                let handle = register_visual(visuals, render, gpu, model, surface.style);
+                let handle = register_visual(visuals, render, gpu, model, cut_style);
                 world
                     .get_component_by_id_as_mut::<RenderableComponent>(render)
                     .unwrap()
@@ -454,7 +462,7 @@ impl DestroyableSystem {
                     uploader,
                     mesh,
                     model,
-                    surface.style,
+                    cut_style,
                     now,
                     surface.cut_impact,
                 ) {

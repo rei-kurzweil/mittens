@@ -1,7 +1,8 @@
 #[path = "mirror_mutation.rs"]
 mod mirror_mutation;
 use crate::engine::ecs::component::{
-    AnimationState, LayoutComponent, RenderableComponent, TextComponent, TransformComponent,
+    AnimationState, InputXRGamepadComponent, LayoutComponent, RenderableComponent, TextComponent,
+    TransformComponent,
 };
 use crate::engine::ecs::system::SystemWorld;
 use crate::engine::ecs::system::pose_capture_system::{
@@ -700,7 +701,16 @@ impl RxMutationExecutor {
                 let component = *component_id;
                 systems.register_input_xr_gamepad(world, visuals, component);
             }
-            IntentValue::SetXrFlightEnabled { component_id, enabled } => {
+            IntentValue::SetXrFlightEnabled {
+                component_id,
+                enabled,
+                speed_scale,
+            } => {
+                if let Some(input) =
+                    world.get_component_by_id_as_mut::<InputXRGamepadComponent>(*component_id)
+                {
+                    input.flight_speed_scale = *speed_scale;
+                }
                 systems
                     .input_xr_gamepad
                     .set_flight_enabled(world, *component_id, *enabled);

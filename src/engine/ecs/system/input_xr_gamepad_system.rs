@@ -528,7 +528,7 @@ fn apply_locomotion(
         .map(|m| math::vec3_len([m[1][0], m[1][1], m[1][2]]))
         .filter(|s| s.is_finite() && *s > 0.)
         .unwrap_or(1.);
-    let speed = cfg.speed * rig_scale * if cfg.flying { 2.0 } else { 1.0 };
+    let speed = cfg.speed * rig_scale * if cfg.flying { 2.0 * cfg.flight_speed_scale } else { 1.0 };
     let delta_world = move_world.map(|v| v * speed * dt_sec);
 
     // The locomotion target stores a local translation. Convert the world-space

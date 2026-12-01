@@ -23,7 +23,7 @@ export fn sta_ammo_cabinet(label) {
                 panel([0.0, -0.025, 0.01], [0.88, 0.05, 0.43], shelves)
                 for column in range(5) {
                     T.position((column - 2) * 0.15, 0.179, 0.10).rotation(Math.pi / 2, 0.0, 0.0) {
-                        sta_rocket_ammo(label + "_round_" + row + "_" + column)
+                        sta_rocket_ammo(label + "_round_" + row + "_" + column, (row + column) % 2 == 1)
                     }
                 }
             }

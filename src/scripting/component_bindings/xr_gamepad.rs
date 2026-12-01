@@ -37,7 +37,11 @@ pub(super) fn register(
         component,
         canonical,
         "set_flight_enabled",
-        mms::ValueSignature::new(vec![mms::ValueType::Bool], mms::ValueType::Null),
+        mms::ValueSignature::with_optional(
+            [mms::ValueType::Bool, mms::ValueType::F32],
+            1,
+            mms::ValueType::Null,
+        ),
     );
     for name in ["flight_enabled", "flying"] {
         host_method(

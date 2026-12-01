@@ -206,6 +206,16 @@ aggregate rebatching. The ship's truck body is not automatically destructible ye
 
 ## Slice 5: Appearance-preserving imported cuts
 
+Split the remaining destruction transaction and debris lifetime responsibilities
+out of `destroyable_system.rs` when expanding them. Keep appearance selection
+at cut commit and bind it once per published mesh. Compare cut-frame time and
+draw counts and verify that a failed upload keeps the intact mesh and AO.
+
+A material under a `Destroyable` marker supplies the untextured appearance
+for committed cut meshes and debris. A piece can inherit the policy from an
+ancestor marker. The pickup uses the static `MaterialBase.vertex_lambert()`
+stage with the normals from the CSG exporter. Its intact batch keeps baked AO.
+
 Depends on slice 4; required before shipping textured GLB destruction.
 
 - [ ] Preserve source material/primitive identity, UV seams and appropriate normals

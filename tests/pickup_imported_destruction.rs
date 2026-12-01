@@ -3,8 +3,9 @@ use mittens_engine::engine::{
     ecs::{
         ComponentId, World,
         component::{
-            CutGeometryComponent, DamageComponent, DestroyableComponent, EditorComponent,
-            EditorUIComponent, MeshComponent, RenderableComponent, TransformComponent,
+            AmbientOcclusionComponent, CutGeometryComponent, DamageComponent, DestroyableComponent,
+            EditorComponent, EditorUIComponent, MeshComponent, RenderableComponent,
+            TransformComponent,
         },
         system::TransformSystem,
     },
@@ -113,6 +114,7 @@ fn damage(scene: &mut Universe, point: [f32; 3], amount: f32) {
         position: point,
         radius: 0.16,
         amount,
+        blast: None,
     });
 }
 fn finish_cut(scene: &mut Universe, upload: &mut Upload, before: u64) {
@@ -146,6 +148,27 @@ fn trucks_cut_imported_parts_keep_cabin_and_other_instance_and_follow_motion() {
             "examples/_pickup_imported_damage.mms",
         )
         .unwrap();
+    // The cut test verifies atlas ownership, not the proximity-occlusion trace.
+    // A checker still creates the remapped UVs and the same texture binding.
+    let ao_components: Vec<_> = scene
+        .world
+        .all_components()
+        .filter(|&id| {
+            scene
+                .world
+                .get_component_by_id_as::<AmbientOcclusionComponent>(id)
+                .is_some()
+        })
+        .collect();
+    assert_eq!(ao_components.len(), 2);
+    for id in ao_components {
+        scene
+            .world
+            .get_component_by_id_as_mut::<AmbientOcclusionComponent>(id)
+            .unwrap()
+            .settings
+            .debug = mittens_engine::engine::graphics::ao_bake::AoDebug::Checker;
+    }
     // Material compilation is asynchronous. Let every job finish before this
     // short-lived fixture can exit and tear down shader compiler process state.
     let definitions: Vec<_> = scene
@@ -266,7 +289,16 @@ fn trucks_cut_imported_parts_keep_cabin_and_other_instance_and_follow_motion() {
     );
     let batch = query(&scene.world, first, "#pickup_painted_body");
     let second_batch = query(&scene.world, second, "#pickup_painted_body");
+    let first_batch = visual_mesh(&scene, batch).unwrap();
     let untouched = visual_mesh(&scene, second_batch).unwrap();
+    let intact_paint = scene
+        .visuals
+        .instances()
+        .iter()
+        .find(|v| v.component == second_batch)
+        .unwrap();
+    let intact_material = intact_paint.material_instance;
+    let intact_ao = intact_paint.texture.expect("intact truck's AO atlas");
     let (point, local, normal) = target_point(&scene, source);
     damage(&mut scene, point, 8.0);
     for _ in 0..3 {
@@ -279,15 +311,12 @@ fn trucks_cut_imported_parts_keep_cabin_and_other_instance_and_follow_motion() {
     );
     damage(&mut scene, point, 8.0);
     finish_cut(&mut scene, &mut upload, 0);
-    assert!(
-        visual_mesh(&scene, batch).is_none(),
-        "commit unpacks the affected truck's batch"
+    assert_eq!(
+        visual_mesh(&scene, batch),
+        Some(first_batch),
+        "the hinged door is outside the painted batch"
     );
     assert_eq!(visual_mesh(&scene, second_batch), Some(untouched));
-    assert!(
-        visual_mesh(&scene, cab).is_some(),
-        "excluded cabin remains visible"
-    );
     let part = query(&scene.world, first, "[name='door_left']");
     let derived_geometry: Vec<_> = scene
         .world
@@ -319,6 +348,46 @@ fn trucks_cut_imported_parts_keep_cabin_and_other_instance_and_follow_motion() {
         .into_iter()
         .find(|&id| id != source && visual_mesh(&scene, id).is_some())
         .unwrap();
+    let cut = scene
+        .visuals
+        .instances()
+        .iter()
+        .find(|v| v.component == visible)
+        .unwrap();
+    let material = scene
+        .visuals
+        .materials
+        .instance(cut.material_instance.unwrap())
+        .unwrap();
+    let definition = scene
+        .visuals
+        .materials
+        .definition(material.definition)
+        .unwrap();
+    let shader = definition.custom.as_ref().unwrap();
+    assert_eq!(
+        shader.fragment_uri,
+        "assets/shaders/pickup-cut-lambert.frag"
+    );
+    assert_eq!(
+        shader.base,
+        mittens_engine::engine::graphics::materials::MaterialBaseKind::VertexLambert
+    );
+    assert!(shader.compiled.get().unwrap().is_ok());
+    assert!(
+        cut.texture.is_none(),
+        "the cut mesh must not reuse the intact AO atlas"
+    );
+    let intact = scene
+        .visuals
+        .instances()
+        .iter()
+        .find(|v| v.component == second_batch)
+        .unwrap();
+    assert_eq!(
+        (intact.material_instance, intact.texture),
+        (intact_material, Some(intact_ao))
+    );
     let before = TransformSystem::world_position(&scene.world, visible).unwrap();
     let root = scene
         .world

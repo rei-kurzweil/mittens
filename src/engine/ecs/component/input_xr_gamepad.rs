@@ -84,6 +84,7 @@ pub struct InputXRGamepadComponent {
     /// Opt-in B double-tap flight. Runtime flight state is never serialized.
     pub enable_flying: bool,
     pub(crate) flight_permission: Option<bool>,
+    pub(crate) flight_speed_scale: f32,
     pub(crate) flying: bool,
     pub deadzone: f32,
     pub component_id: Option<ComponentId>,
@@ -102,6 +103,7 @@ impl InputXRGamepadComponent {
             turn_speed: DEFAULT_TURN_SPEED,
             enable_flying: false,
             flight_permission: None,
+            flight_speed_scale: 1.0,
             flying: false,
             deadzone: 0.2,
             component_id: None,

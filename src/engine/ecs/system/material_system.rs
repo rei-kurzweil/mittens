@@ -71,11 +71,9 @@ impl MaterialSystem {
             .get_component_by_id_as::<MaterialBaseComponent>(authored.base)
             .ok_or("definition references a missing MaterialBase")?
             .0;
-        if authored.opaque_bucket.is_some()
-            && base != crate::engine::graphics::materials::MaterialBaseKind::Surface
-        {
+        if authored.opaque_bucket.is_some() && !base.supports_opaque_bucket() {
             return Err(
-                "opaque_bucket is supported only by MaterialBase::Surface definitions".into(),
+                "opaque_bucket requires a Surface or VertexLambert definition".into(),
             );
         }
         let custom = CustomMaterialDefinition::prepare(

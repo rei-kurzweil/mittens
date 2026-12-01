@@ -167,7 +167,11 @@ fn thigh_rockets_unlock_xr_flight_until_one_leaves_equipment() {
             Velocity { name = "test_velocity" avatar }
         }
         T { name = "hand" Pointer { name = "test_pointer" } }
-        T.position(2, 0, 0) { sta_rocket_ammo("first_round") sta_rocket_ammo("second_round") }
+        T.position(2, 0, 0) {
+            sta_rocket_ammo("first_round", true)
+            sta_rocket_ammo("second_round", true)
+            sta_rocket_ammo("standard_round", false)
+        }
         require_leg_rockets_for_flight(avatar, gamepad)
         "#,
     );
@@ -175,6 +179,7 @@ fn thigh_rockets_unlock_xr_flight_until_one_leaves_equipment() {
     let right = named(&scene, "equipment_right_thigh");
     let first = named(&scene, "first_round");
     let second = named(&scene, "second_round");
+    let standard = named(&scene, "standard_round");
     let gamepad = named(&scene, "test_gamepad");
     let velocity = named(&scene, "test_velocity");
     let authored_gravity = named(&scene, "authored_gravity");
@@ -185,6 +190,13 @@ fn thigh_rockets_unlock_xr_flight_until_one_leaves_equipment() {
             .unwrap();
         (gamepad.flight_enabled(), gamepad.is_flying())
     };
+    let speed_scale = |scene: &Universe| {
+        scene
+            .world
+            .get_component_by_id_as::<InputXRGamepadComponent>(gamepad)
+            .unwrap()
+            .flight_speed_scale
+    };
     assert_eq!(flight(&scene), (false, false));
     drop_round_into(&mut scene, first, left);
     assert_eq!(flight(&scene), (false, false));
@@ -192,6 +204,7 @@ fn thigh_rockets_unlock_xr_flight_until_one_leaves_equipment() {
     assert_eq!(flight(&scene), (false, false));
     drop_round_into(&mut scene, second, right);
     assert_eq!(flight(&scene), (true, false));
+    assert_eq!(speed_scale(&scene), 1.5);
 
     let mut frame = ExternalXrFrame::default();
     frame.gamepad.active = true;
@@ -318,6 +331,7 @@ fn thigh_rockets_unlock_xr_flight_until_one_leaves_equipment() {
 
     grab(&mut scene, second);
     assert_eq!(flight(&scene), (false, false));
+    assert_eq!(speed_scale(&scene), 1.0);
     let (glow, tail) = exhaust(&mut scene);
     assert_eq!(glow, 0.0, "pickup shuts off both flames");
     assert!(!tail.is_empty(), "existing smoke remains to fade");
@@ -327,8 +341,9 @@ fn thigh_rockets_unlock_xr_flight_until_one_leaves_equipment() {
     );
     move_to(&mut scene, second, [3.0, 0.0, 0.0]);
     release(&mut scene, second);
-    drop_round_into(&mut scene, second, right);
+    drop_round_into(&mut scene, standard, right);
     assert_eq!(flight(&scene), (true, false));
+    assert_eq!(speed_scale(&scene), 1.25);
 
     for down in [true, false, true, false] {
         frame.gamepad.hands[1].button_b = Some((down, if down { 1.0 } else { 0.0 }));
@@ -534,7 +549,8 @@ fn succubus_preset_drops_equipment_on_the_crown_and_releases_it_on_removal() {
     if !std::path::Path::new("assets/models/local/succubus.glb").is_file() {
         return;
     }
-    let mut scene = scene(r#"
+    let mut scene = scene(
+        r#"
         import { make_rooftop_player } from "../assets/components/characters/rooftop_player.mms"
         import { detach_avatar_equipment } from "../assets/components/characters/avatar_equipment.mms"
         let avatar = make_rooftop_player({
@@ -550,7 +566,8 @@ fn succubus_preset_drops_equipment_on_the_crown_and_releases_it_on_removal() {
         })
         T { name = "hand" Pointer { name = "test_pointer" } }
         T.position(3, 0, 0) { name = "crown_prop" Grabbable {} R.cube() }
-    "#);
+    "#,
+    );
     let avatar = named(&scene, "succubus_test_root");
     let head = named(&scene, "equipment_head");
     let back = named(&scene, "equipment_back");

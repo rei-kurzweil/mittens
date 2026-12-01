@@ -1,7 +1,7 @@
 //! Per-definition material authoring, independent of ordinary component calls.
 use crate::engine::ecs::component::material::{MaterialBaseComponent, MaterialDefinitionComponent};
 use crate::engine::ecs::{ComponentId, World};
-use crate::engine::graphics::materials::{MaterialBaseKind, OpaqueBucket};
+use crate::engine::graphics::materials::OpaqueBucket;
 use crate::scripting::configured_registry::{material_reference, string_arg};
 use meow_meow_script as mms;
 
@@ -60,13 +60,12 @@ pub(crate) fn apply(
             .get_component_by_id_as::<MaterialDefinitionComponent>(id)
             .ok_or("missing material definition")?;
         if authored.builtin.is_none()
-            && world
+            && !world
                 .get_component_by_id_as::<MaterialBaseComponent>(authored.base)
-                .map(|base| base.0)
-                != Some(MaterialBaseKind::Surface)
+                .is_some_and(|base| base.0.supports_opaque_bucket())
         {
             return Err(
-                "opaque_bucket is supported only by MaterialBase::Surface definitions".into(),
+                "opaque_bucket requires a Surface or VertexLambert definition".into(),
             );
         }
         world

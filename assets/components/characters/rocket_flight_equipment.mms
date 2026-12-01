@@ -1,6 +1,6 @@
 // One loose STA rocket must be attached directly to each thigh drop zone.
 export fn require_leg_rockets_for_flight(avatar_root, gamepad) {
-    let state = { enabled = false moving = false mode = null left = null right = null departures = null }
+    let state = { enabled = false speed_scale = 1.0 moving = false mode = null left = null right = null departures = null }
     gamepad.set_flight_enabled(false)
 
     fn equipped_rocket(selector) {
@@ -39,9 +39,17 @@ export fn require_leg_rockets_for_flight(avatar_root, gamepad) {
         let left = equipped_rocket("#equipment_left_thigh > transform")
         let right = equipped_rocket("#equipment_right_thigh > transform")
         let enabled = left != null && right != null
+        let speed_scale = 1.0
+        if enabled {
+            if left.fast { speed_scale = speed_scale + 0.25 }
+            if right.fast { speed_scale = speed_scale + 0.25 }
+        }
+        if enabled != state.enabled || speed_scale != state.speed_scale {
+            gamepad.set_flight_enabled(enabled, speed_scale)
+            state.speed_scale = speed_scale
+        }
         if enabled != state.enabled {
             state.enabled = enabled
-            gamepad.set_flight_enabled(enabled)
             state.departures.bypass(!enabled)
         }
         if enabled { update_exhaust(left, right) }

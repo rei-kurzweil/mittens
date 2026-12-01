@@ -244,6 +244,13 @@ mod vulkano_backend {
         }
     }
 
+    mod vertex_lambert_mesh_vs {
+        vulkano_shaders::shader! {
+            ty: "vertex",
+            path: "assets/shaders/vertex-lambert-mesh.vert",
+        }
+    }
+
     mod mirror_mesh_vs {
         vulkano_shaders::shader! {
             ty: "vertex",
