@@ -171,7 +171,11 @@ export fn laser_machine_pistol(options) {
                 color([0.0, 0.0, 0.0, 1.0])
                 background_color([1.0, 0.86, 0.90, 1.0]) background_z(-0.04)
             }
-            T.position(0.0, 0.0, 0.03) { text }
+            T.position(0.0, 0.0, 0.03) {
+                // Keep the same hit target when the pointer moves across the label.
+                Raycastable.disabled()
+                text
+            }
         }
         on(row, "Click", fn(event) { set_mode(mode) })
         return row

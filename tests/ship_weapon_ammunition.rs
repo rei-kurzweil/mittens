@@ -1,9 +1,11 @@
 use mittens_engine::engine::{
     Universe,
     ecs::{
-        ComponentId, EventSignal, KeyboardEvent, SignalEmitter, SignalKind, World,
+        ComponentId, EventSignal, IntentValue, KeyboardEvent, SignalEmitter, SignalKind, World,
         component::TextComponent,
+        system::TransformSystem,
     },
+    user_input::{InputState, MouseButton},
 };
 use std::sync::{
     Arc,
@@ -112,6 +114,64 @@ fn text<'a>(scene: &'a Universe, label: &str) -> &'a str {
         .get_component_by_id_as::<TextComponent>(named(&scene.world, label))
         .unwrap()
         .text
+}
+
+#[test]
+fn pistol_mode_click_survives_moving_between_the_label_and_background() {
+    let mut scene = Universe::new(World::default());
+    scene
+        .load_mms_source_at_path(
+            r#"
+            import { ship_machine_pistol } from "../assets/components/weapons/ship_machine_pistol.mms"
+            ship_machine_pistol("test_pistol")
+            T {
+                name = "aim"
+                Pointer { Raycast.continuous().parent_forward(true) {} }
+            }
+            "#,
+            "examples/_pistol_mode_pick_test.mms",
+        )
+        .unwrap();
+    for _ in 0..10 {
+        scene.update(0.016, &Default::default());
+    }
+    let aim = named(&scene.world, "aim");
+    let row = named(&scene.world, "test_pistol_laser_mode_burst");
+    let background = scene.world.find_component(row, "#__bg").unwrap();
+    let model = TransformSystem::world_model(&scene.world, background).unwrap();
+    let pose = TransformSystem::world_trs(&scene.world, background).unwrap();
+    let normal_length = model[2][..3].iter().map(|v| v * v).sum::<f32>().sqrt();
+
+    assert_eq!(text(&scene, "test_pistol_laser_mode_burst_label"), "  Burst");
+    // Move the ray within the same row while keeping it perpendicular.
+    for (press, y) in [(true, 0.0), (false, 0.30)] {
+        let translation =
+            std::array::from_fn(|i| model[3][i] + y * model[1][i] + 0.3 * model[2][i] / normal_length);
+        scene.command_queue.push_intent_now(
+            aim,
+            IntentValue::UpdateTransform {
+                component_id: aim,
+                translation,
+                rotation_quat_xyzw: pose.rotation_quat_xyzw,
+                scale: [1.0; 3],
+            },
+        );
+        scene.update(0.016, &Default::default());
+        let mut input = InputState::default();
+        input.cursor_pos = Some((20.0, 20.0));
+        if press {
+            input.mouse_pressed.insert(MouseButton::Left);
+            input.mouse_down.insert(MouseButton::Left);
+        } else {
+            input.mouse_released.insert(MouseButton::Left);
+        }
+        scene.update(0.016, &input);
+    }
+    for _ in 0..4 {
+        scene.update(0.016, &Default::default());
+    }
+    finish_shaders(&scene);
+    assert_eq!(text(&scene, "test_pistol_laser_mode_burst_label"), "# Burst");
 }
 
 #[test]

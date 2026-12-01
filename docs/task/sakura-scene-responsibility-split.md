@@ -64,3 +64,9 @@ presentation. Keep the Sakura launcher roster and its round variants with arena
 equipment. Preserve native fixed-step flight, the existing impact replication
 stream, and one blast evaluation per recipient. Validate both accelerations,
 inner and outer damage boundaries, and one impact per peer.
+
+Move the simpler scene's environment material setup into its street and
+building assembly. Keep one shader definition per opaque bucket, preserve the
+street and building batches, and share material instances across their surfaces.
+Check the lighting slider across its range and compare draw counts and frame
+timing before and after the split.

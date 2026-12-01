@@ -547,6 +547,7 @@ mod tests {
                     "rim_strength",
                     "shade_threshold",
                     "lit_threshold",
+                    "ambient_strength",
                 ],
             ),
             (
@@ -622,7 +623,8 @@ mod tests {
                     "shininess".into(),
                     "rim_strength".into(),
                     "shade_threshold".into(),
-                    "lit_threshold".into()
+                    "lit_threshold".into(),
+                    "ambient_strength".into(),
                 ]
             )
             .is_err()
@@ -641,7 +643,8 @@ mod tests {
                     "shininess".into(),
                     "rim_strength".into(),
                     "shade_threshold".into(),
-                    "lit_threshold".into()
+                    "lit_threshold".into(),
+                    "ambient_strength".into(),
                 ]
             )
             .is_err()

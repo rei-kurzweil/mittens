@@ -1,8 +1,9 @@
 import { f32, vec3 } from "types"
 
 // Generic custom definition; the application renderer needs no Anime handle.
-export fn anime_surface() {
-    let definition = MaterialDefinition(MaterialBase())
+export fn anime_surface_definition(bucket) {
+    if bucket == null { bucket = "middle" }
+    return MaterialDefinition(MaterialBase()).opaque_bucket(bucket)
         .fragment("assets/shaders/anime-surface.frag")
         .inputs({
             shade_color: vec3
@@ -13,7 +14,10 @@ export fn anime_surface() {
             rim_strength: f32
             rim_power: f32
         })
-    return Material(definition).inputs({
+}
+
+export fn anime_surface() {
+    return Material(anime_surface_definition()).inputs({
         shade_color = [0.42, 0.43, 0.52]
         shade_strength = 0.6
         shade_threshold = 0.1

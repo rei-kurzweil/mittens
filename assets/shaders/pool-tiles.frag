@@ -45,6 +45,7 @@ layout(set=1,binding=0,std140) uniform TileInputs {
     float rim_strength;
     float shade_threshold;
     float lit_threshold;
+    float ambient_strength;
 } tile;
 
 // MeshSurfaceV1 world-space lighting. Return a surface-to-light direction and
@@ -112,6 +113,8 @@ void main() {
     vec3 color=albedo*mix(0.48,1.0,ramp);
     float rim=pow(1.0-max(dot(N,eye),0.0),4.0)*tile.rim_strength;
     color=min(albedo,color+vec3(rim));
+    vec3 illumination=clamp(ubo.ambient_light+vec3(light_amount),vec3(0.0),vec3(1.0));
+    color*=mix(vec3(1.0),illumination,tile.ambient_strength);
     // Direct reflected light may exceed albedo; only the Anime base/rim is capped.
     f_color=vec4(color+specular,v_color.a);
 }

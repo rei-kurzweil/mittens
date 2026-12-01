@@ -188,7 +188,7 @@ fn sakura_scene_has_open_ceramic_towers_typed_sky_rooftop_rig_and_reset() {
                     })
             })
             .unwrap();
-        assert_eq!(tile_definition.fields.len(), 7);
+        assert_eq!(tile_definition.fields.len(), 8);
         assert!(world.all_components().any(|id| {
             world
                 .get_component_by_id_as::<MaterialComponent>(id)

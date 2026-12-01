@@ -19,7 +19,7 @@ layout(set=1,binding=0,std140) uniform TwilightSky {
     vec3 moon_direction; float moon_radius;
     vec3 moon_color; float moon_strength;
     vec3 glow_color; float glow_strength;
-    float moon_rotation;
+    float moon_rotation; float horizon_strength;
 } sky;
 // Production: monochrome cloud panorama (linear UNORM). Sampled benchmark
 // variants instead bind packed R=cloud, G=moon body, B=baked glow.
@@ -41,6 +41,8 @@ void main() {
     float lower = smoothstep(sky.low_point, max(sky.middle_point, sky.low_point+0.001), direction.y);
     float upper = smoothstep(sky.middle_point, max(sky.high_point, sky.middle_point+0.001), direction.y);
     vec3 color = mix(mix(sky.low_color, sky.middle_color, lower), sky.high_color, upper);
+    float horizon = 1.0 - smoothstep(0.0, 0.20, abs(direction.y));
+    color = mix(color, vec3(1.0), horizon * sky.horizon_strength);
     if (sky.cloud_strength > 0.0) {
         vec2 texel = 1.0/vec2(textureSize(masks,0));
         vec2 cloud_uv = vec2(atan(direction.z, direction.x)/(2.0*pi)+0.5,

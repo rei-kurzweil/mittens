@@ -28,6 +28,7 @@ import { avatar_settings_panel } from "../assets/components/panels/avatar_settin
 import { mirror_panel } from "../assets/components/panels/mirror_panel.mms"
 import { input_settings_panel } from "../assets/components/panels/input_settings_panel.mms"
 import { dock, dock_dropzone } from "../assets/components/ui/dock.mms"
+import { anime_surface_definition } from "../assets/components/materials/anime_surface.mms"
 import { pool_tile_material } from "../assets/components/materials/pool_tiles.mms"
 import { pool_building, pool_building_with_stairs, pool_washroom_building } from "../assets/components/buildings/pool_building.mms"
 import { ship_washroom_suite } from "../assets/components/rooms/ship_washroom_suite.mms"
@@ -102,8 +103,8 @@ let storey_height = 3.2
 let roof_height = storey_height
 let roof_x = -18.0
 let quarter_turn = 1.57079633
-let tiles = pool_tile_material("middle")
-let anime = MaterialDefinition.anime()
+let tiles = pool_tile_material("middle", 1.0)
+let anime = anime_surface_definition("middle")
 let hardware = Material(anime).inputs({
     shade_color = [0.42, 0.43, 0.52]
     shade_strength = 0.6
@@ -111,22 +112,25 @@ let hardware = Material(anime).inputs({
     lit_threshold = 1.6
     rim_color = [1.0, 0.84, 0.92]
     rim_strength = 0.22
+    rim_power = 4.0
 })
-let lighting = sakura_twilight_lighting(grab_rank, hardware, true)
+let lighting = sakura_twilight_lighting(grab_rank, hardware, true, true)
 lighting.world
 // On the south side of the main roof, facing back toward the spawn.
 T.position(roof_x + 1.3, roof_height, 3.4).rotation(0.0, Math.pi, 0.0) {
     lighting.pedestal
 }
 // Ground and road: large, mostly covered surfaces drawn last.
-let far_anime = MaterialDefinition.anime().opaque_bucket("far")
+let far_anime = anime_surface_definition("far")
 fn flat_material(shade_color) {
     return Material(far_anime).inputs({
         shade_color = shade_color
         shade_strength = 0.45
         shade_threshold = 0.1
         lit_threshold = 1.6
+        rim_color = [1.0, 1.0, 1.0]
         rim_strength = 0.0
+        rim_power = 4.0
     })
 }
 let ground_material = flat_material([0.24, 0.32, 0.27])

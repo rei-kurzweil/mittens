@@ -37,6 +37,7 @@ let MORNING_SKY = {
 }
 let SAMPLE_TYPE = { revision: f32, owner: f32, value: f32 }
 let CHANNEL_NAME = "arena.sky.time"
+let TWILIGHT_HORIZON_STRENGTH = 0.38
 
 fn blend(a, b, t) { return a + (b - a) * t }
 fn blend_rgb(a, b, t) {
@@ -53,8 +54,11 @@ fn time_text(value) {
     return "" + Math.round((value + 1.0) * 50.0) + "%"
 }
 
-export fn sakura_twilight_lighting(rank, pedestal_material, implicit_clouds) {
+export fn sakura_twilight_lighting(rank, pedestal_material, implicit_clouds, moonlit) {
     let sky_material = kawaii_twilight_sky_material(EVENING_SKY)
+    if moonlit {
+        sky_material.set_input("horizon_strength", TWILIGHT_HORIZON_STRENGTH)
+    }
     let cloud_banks = null
     let cloud_root = null
     let evening_cloud = [0.62, 0.49, 0.70]
@@ -98,22 +102,35 @@ export fn sakura_twilight_lighting(rank, pedestal_material, implicit_clouds) {
             other_sky = NIGHT_SKY
             key_position = EVENING_SKY.moon_direction
         }
+        let ambient_color = other_sky.ambient
+        let fill_intensity = other_sky.fill_intensity
+        let moon_strength = other_sky.moon_strength
+        if moonlit {
+            let horizon_strength = TWILIGHT_HORIZON_STRENGTH
+            if value < 0.0 {
+                ambient_color = [0.0275, 0.0325, 0.06]
+                fill_intensity = 0.03
+                horizon_strength = horizon_strength * (1.0 - t)
+            } else {
+                moon_strength = 0.25
+            }
+            sky_material.set_input("horizon_strength", horizon_strength)
+        }
         for field in ["low_color", "middle_color", "high_color", "cloud_color"] {
             sky_material.set_input(field, blend_rgb(EVENING_SKY[field], other_sky[field], t))
         }
-        for field in ["moon_strength", "glow_strength"] {
-            sky_material.set_input(field, blend(EVENING_SKY[field], other_sky[field], t))
-        }
+        sky_material.set_input("moon_strength", blend(EVENING_SKY.moon_strength, moon_strength, t))
+        sky_material.set_input("glow_strength", blend(EVENING_SKY.glow_strength, other_sky.glow_strength, t))
         if implicit_clouds {
             cloud_banks.set_tint(blend_rgb(evening_cloud, other_sky.bank_tint, t))
         } else {
             sky_material.set_input("cloud_strength", blend(EVENING_SKY.cloud_strength, other_sky.cloud_strength, t))
         }
-        light_color(ambient, [0.26, 0.24, 0.32], other_sky.ambient, t)
+        light_color(ambient, [0.26, 0.24, 0.32], ambient_color, t)
         light_color(key, [1.0, 0.86, 0.70], other_sky.key_color, t)
         light_color(fill, [0.70, 0.66, 1.0], other_sky.fill_color, t)
         key.set_intensity(blend(1.3, other_sky.key_intensity, t))
-        fill.set_intensity(blend(0.4, other_sky.fill_intensity, t))
+        fill.set_intensity(blend(0.4, fill_intensity, t))
         key_direction.update_transform(blend_rgb([-0.70, 0.35, -0.60], key_position, t))
         readout.set_text(time_text(value))
     }

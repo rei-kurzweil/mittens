@@ -1,0 +1,103 @@
+[
+  {
+    "callback_invoke_ms_per_frame": 1.5799397816666678,
+    "callbacks_per_frame": 7.22,
+    "frame_tick_dispatch_ms_per_frame": 0.004902523333333333,
+    "frames": 600,
+    "host_ms_per_frame": 0.06835779833333323,
+    "hottest": [
+      {
+        "calls_per_frame": 7.0,
+        "label": "FrameTick scope=None type=None name=None",
+        "ms_per_frame": 1.5052489616666667
+      },
+      {
+        "calls_per_frame": 0.021666666666666667,
+        "label": "DataEvent scope=Some(ComponentId(14097v1)) type=Some(\"transform\") name=Some(\"\")",
+        "ms_per_frame": 0.01831429
+      },
+      {
+        "calls_per_frame": 0.021666666666666667,
+        "label": "DataEvent scope=Some(ComponentId(14464v1)) type=Some(\"transform\") name=Some(\"\")",
+        "ms_per_frame": 0.018237285000000002
+      },
+      {
+        "calls_per_frame": 0.04,
+        "label": "DataEvent scope=Some(ComponentId(14350v1)) type=Some(\"transform\") name=Some(\"interceptor_mitten_2_pistol_laser_completion\")",
+        "ms_per_frame": 0.011252835000000003
+      },
+      {
+        "calls_per_frame": 0.04,
+        "label": "DataEvent scope=Some(ComponentId(13983v1)) type=Some(\"transform\") name=Some(\"interceptor_mitten_1_pistol_laser_completion\")",
+        "ms_per_frame": 0.010989831666666667
+      },
+      {
+        "calls_per_frame": 0.006666666666666667,
+        "label": "RayIntersected scope=Some(ComponentId(14355v1)) type=Some(\"raycast\") name=Some(\"interceptor_mitten_2_pistol_laser_first_raycaster\")",
+        "ms_per_frame": 0.00867332
+      },
+      {
+        "calls_per_frame": 0.0016666666666666668,
+        "label": "RayIntersected scope=Some(ComponentId(13988v1)) type=Some(\"raycast\") name=Some(\"interceptor_mitten_1_pistol_laser_first_raycaster\")",
+        "ms_per_frame": 0.00221939
+      },
+      {
+        "calls_per_frame": 0.08333333333333333,
+        "label": "DataEvent scope=None type=None name=None",
+        "ms_per_frame": 0.002155143333333333
+      }
+    ],
+    "interpreter_ms_per_frame": 1.5115819833333346,
+    "load_ms": 321.812876,
+    "mitten_models": 3,
+    "paused_motion_roots_mean": 0.0,
+    "prepare_ms_per_frame": null,
+    "scene": "examples/interceptor.mms",
+    "stages_ms_per_frame": {
+      "animation": 0.05590548833333334,
+      "animation_signals_transitions": 0.013428819999999998,
+      "avatar_ik_and_flush": 0.2586965033333331,
+      "callback_invoke": 1.5799397816666678,
+      "callback_lease_enter": 0.00021059666666666698,
+      "callback_lease_exit": 0.00020851666666666668,
+      "camera_xr": 0.006434125000000003,
+      "contact_before_velocity": 0.12931004166666646,
+      "final_command_flush": 0.24061474666666663,
+      "final_command_flush_after_signals": 0.00007087999999999999,
+      "final_commands": 0.24257242000000004,
+      "final_material_audio_settings": 0.0015968766666666664,
+      "final_signal_drain": 0.000128945,
+      "frame_tick_dispatch": 0.004902523333333333,
+      "gltf_imports_and_flush": 0.0032528450000000003,
+      "hand_tracking": 0.008543844999999994,
+      "host_method": 0.03678696000000004,
+      "host_other": 0.0013840116666666668,
+      "host_query": 0.0,
+      "host_validation": 0.03018682666666668,
+      "initial_bvh": 0.033444216666666644,
+      "initial_skinning": 0.0580674833333333,
+      "input_and_signals": 0.001751205,
+      "layout_and_final_flush": 0.25819431333333337,
+      "pre_frame_flush": 0.030780553333333356,
+      "ray_gesture_input": 0.021218458333333353,
+      "runtime_callbacks": 1.5816483983333318,
+      "secondary_motion": 0.2806936616666667,
+      "spring_propagation": 0.18168708000000008,
+      "spring_visuals_and_skinning": 0.08782322333333337,
+      "systems_tick_total": 2.6014087700000026,
+      "transform_operators": 0.000031191666666666675,
+      "transform_tick": 0.000036736666666666704,
+      "universe_start": 0.0000712116666666668,
+      "universe_tail": 0.00017209999999999995,
+      "velocity_command_flush": 0.019747888333333338,
+      "velocity_contacts": 0.10205514333333346,
+      "velocity_integrate": 0.19680857,
+      "visual_publication": 0.4143561799999997,
+      "visualization_audio_clock": 0.3900482083333331,
+      "xr_input_and_contact": 0.04385750833333334
+    },
+    "update_ms_per_frame": 4.429397190000006,
+    "warmup_frames": 120,
+    "worst_frame_invoke_ms": 6.189349
+  }
+]

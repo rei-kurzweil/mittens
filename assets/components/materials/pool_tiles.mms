@@ -2,8 +2,9 @@
 // RGB tangent normals + alpha albedo: assets/textures/pool/white-tiles-surface.png
 import { f32 } from "types"
 
-export fn pool_tile_material(bucket) {
+export fn pool_tile_material(bucket, ambient_strength) {
     if bucket == null { bucket = "middle" }
+    if ambient_strength == null { ambient_strength = 0.0 }
     let definition = MaterialDefinition(MaterialBase()).opaque_bucket(bucket)
         .fragment("assets/shaders/pool-tiles.frag")
         .inputs({
@@ -14,6 +15,7 @@ export fn pool_tile_material(bucket) {
             rim_strength: f32
             shade_threshold: f32
             lit_threshold: f32
+            ambient_strength: f32
         })
     return Material(definition).inputs({
         tile_size = 0.25
@@ -23,5 +25,6 @@ export fn pool_tile_material(bucket) {
         rim_strength = 0.2
         shade_threshold = 0.05
         lit_threshold = 2.0
+        ambient_strength = ambient_strength
     })
 }

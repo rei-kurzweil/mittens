@@ -248,6 +248,48 @@ fn sakura_lighting_reaches_night_and_morning_and_restores_evening() {
 }
 
 #[test]
+fn sakura_moonlit_slider_fades_horizon_and_ambient_toward_night() {
+    let mut scene = load(&format!(
+        "{LIGHTING_FIXTURE}\n{}",
+        r#"
+        let lighting = sakura_twilight_lighting(1, fixture_material, true, true)
+        lighting.world
+        lighting.pedestal
+    "#
+    ));
+    tick(&mut scene);
+    let evening = sky(&scene).values.clone();
+    assert_eq!(evening["horizon_strength"], [0.38]);
+    assert_eq!(evening["cloud_strength"], [0.0]);
+    for (value, horizon, ambient) in [
+        (-0.5, 0.19, [0.14375, 0.13625, 0.19]),
+        (-1.0, 0.0, [0.0275, 0.0325, 0.06]),
+        (1.0, 0.38, [0.54, 0.58, 0.66]),
+    ] {
+        set_slider(&mut scene, value);
+        for _ in 0..3 {
+            tick(&mut scene);
+        }
+        assert_eq!(sky(&scene).values["horizon_strength"], [horizon]);
+        assert_eq!(scene.visuals.ambient_light(), ambient);
+        if value == -1.0 {
+            let lights = scene.visuals.lights();
+            let moon = lights.iter().find(|light| light.intensity == 0.28).unwrap();
+            assert_eq!(moon.position_ws, [-0.35, 0.34, -0.87]);
+            assert!(lights.iter().any(|light| light.intensity == 0.03));
+            assert_eq!(sky(&scene).values["moon_strength"], [1.4]);
+        } else if value == 1.0 {
+            assert_eq!(sky(&scene).values["moon_strength"], [0.25]);
+        }
+    }
+    set_slider(&mut scene, 0.0);
+    for _ in 0..3 {
+        tick(&mut scene);
+    }
+    assert_eq!(sky(&scene).values, evening);
+}
+
+#[test]
 fn sakura_environment_udp_sends_late_join_state_and_slider_edits_in_both_directions() {
     fn peer(rank: u8, local: u16, remote: u16) -> Universe {
         load(&format!(

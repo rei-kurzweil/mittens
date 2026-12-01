@@ -10,7 +10,7 @@ let definition = MaterialDefinition(MaterialBase())
         moon_direction: vec3, moon_radius: f32,
         moon_color: vec3, moon_strength: f32,
         glow_color: vec3, glow_strength: f32,
-        moon_rotation: f32
+        moon_rotation: f32, horizon_strength: f32
     })
 
 // Numeric colors are linear shader values. Angles are radians; gradient stops
@@ -24,13 +24,13 @@ export fn kawaii_twilight_sky_material(config) {
         moon_direction = [-0.35, 0.30, -0.88], moon_radius = 0.055,
         moon_color = [0.96, 0.91, 1.0], moon_strength = 1.25,
         glow_color = [0.95, 0.65, 0.90], glow_strength = 0.85,
-        moon_rotation = -0.25
+        moon_rotation = -0.25, horizon_strength = 0.0
     }
     if config {
         for field in ["low_color", "low_point", "middle_color", "middle_point",
             "high_color", "high_point", "cloud_color", "cloud_strength",
             "moon_direction", "moon_radius", "moon_color", "moon_strength",
-            "glow_color", "glow_strength", "moon_rotation"] {
+            "glow_color", "glow_strength", "moon_rotation", "horizon_strength"] {
             if config[field] != null { inputs[field] = config[field] }
         }
     }
