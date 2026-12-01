@@ -72,9 +72,17 @@ of them, and each has a measurement that says whether it worked.
    name and no scope is copied. The resolver (step 5) gives every name one
    home:
    - a local is a register in its function's frame;
-   - a captured local is an upvalue (a shared cell; the resolver knows which
-     locals are captured, so only those get cells);
+   - a captured local is an upvalue (see the Lua rule below);
    - a module-level binding or import is a module slot;
+   - captured locals follow Lua (maintainer, 2026-12-01): a captured local
+     stays an ordinary register while its function runs, and closures reach
+     it through an *open* upvalue (a register index, so the register file
+     can grow). When the frame returns, or a block or loop iteration that
+     declared it ends, `CLOSE` moves the value into a heap cell and the
+     upvalue points there instead (*closed*). Closures that capture the
+     same local share one upvalue through the session's open-upvalue list.
+     The defining function never pays for capture; a cell is allocated only
+     when a closure outlives the frame. Observable semantics are unchanged.
    - builtins and host operations are IDs fixed at compile time (no string
      matching, no `to_lowercase` per call).
 
@@ -191,12 +199,29 @@ to it. No other script performance work in the meantime.
    live, so the roots are just module slots, retained callbacks and session
    bindings. The tree walker keeps reference counting (and leaks those
    cycles) as the reference implementation.
-5. **Meowbyte 1: resolver** (design focus 1). Names to registers, upvalue
-   cells and module slots; builtins and host operation IDs resolved once.
+5. **Meowbyte 1: resolver** (design focus 1). Names to registers,
+   upvalues and module slots; builtins and host operation IDs resolved once.
 6. **Meowbyte 2: chunks, register compiler, VM** (design focus 2 and 3)
    behind a switch, untyped (dynamic values), with the differential harness
    (tree walker and VM produce the same host request stream and errors for
    every example and test scene).
+
+### Slices for steps 5 and 6
+
+Each slice is testable on its own; the first three need no engine changes.
+
+| Slice | Scope | Tested by |
+|---|---|---|
+| **A. Resolver** | Per function: locals to registers, hoisting (block pre-declaration), module slots, upvalue descriptors (from the parent's register or the parent's upvalue, as in Lua), which locals are captured and where `CLOSE` goes (returns, block exits, each loop iteration), builtins and host operations to IDs; a list of names nothing declares | A resolution dump per identifier (`Local(r3)`, `Upvalue(1)`, `Module(7)`, `Builtin(len)`, `Unresolved`), golden tests; unresolved names across `assets/` and `examples/` reported |
+| **B. Value and heap** | The VM value (≤ 16 bytes, `size_of` test), the session heap (index + generation handles; tables, arrays, closures, closed upvalue cells, strings), mark and sweep between callbacks, conversion to and from `mms::Value` at the boundary | Unit tests: size, handle reuse after free, cycle collection, round trips |
+| **C. Chunks** | Instruction encoding (32-bit, `A B C` / `A Bx`), constant pool, line table from statement spans, a disassembler | Encode/decode round trips; disassembly golden tests |
+| **D. Core VM** | Compiler and dispatch loop for locals, arithmetic, comparison, `if`/`while`/`for`, tables, arrays, index and field access, script calls and returns, `assert`/`print`/`len`/`range`/`push`, `Math` | The tree walker's pure-language tests (`Hostless`) run on both; results compared |
+| **E. Closures** | `CLOSURE`, `GETUPVAL`/`SETUPVAL`, the open-upvalue list, `CLOSE` | `tests/closure_semantics.rs` and `tests/heap_arrays.rs` pass on the VM |
+| **F. Host calls** | Component method calls, queries, `on(...)` (callbacks are VM closures), host APIs, imports and modules | Hostless and `StandardHost` tests on both evaluators |
+| **G. Component expressions** | `T { ... }` bodies, builder calls, properties, deferred keyframe bodies; trees built by the VM | Materialization tests compare trees from both evaluators |
+| **H. Switch and differential harness** | A per-session switch; run every example and test scene on both and compare host request streams and errors | The harness over `examples/` and the scene tests |
+
+Then step 7, the NPC benchmark (interceptor with 2 NPCs needs D–H).
 7. **Benchmark NPC scripts** on both: the interceptor profile (2 NPCs,
    `CONNECT=1`) and `mms_scene_bench`, VM against tree walker.
 8. **Types**: annotations required (below), the checker, then typed
