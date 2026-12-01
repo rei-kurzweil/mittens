@@ -1021,7 +1021,9 @@ mod annotation_tests {
         let text = crate::unparser::unparse_program(&program);
         assert!(text.contains("let speed: f32 = 2.0"), "{text}");
         assert!(text.contains("fn scale(v: vec3, by: f32): vec3 {"), "{text}");
-        assert_eq!(parse(&text), program);
+        // Annotation spans move with the formatting, so compare text: the
+        // unparsed form unparses to itself.
+        assert_eq!(crate::unparser::unparse_program(&parse(&text)), text);
     }
 }
 
