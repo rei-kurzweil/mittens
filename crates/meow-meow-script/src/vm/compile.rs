@@ -598,7 +598,7 @@ impl Compiler<'_, '_> {
             }
             BinOpKind::Dot => {
                 let base = self.operand(lhs)?;
-                let Expression::Identifier(key) = rhs.as_ref() else {
+                let Expression::Identifier(key) = rhs else {
                     self.fail("table field must be an identifier".into());
                     return Ok(());
                 };
