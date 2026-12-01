@@ -2,7 +2,8 @@
 
 Date: 2026-12-01
 
-Status: first slice implemented, unbuilt (`crates/brushy-brushy`).
+Status: first slice done 2026-12-01 (`crates/brushy-brushy`); 343 of 435
+scripts are on the allowlist.
 
 Implements the lint half of [meowbyte](meowbyte.md)'s required type
 annotations: a CLI that checks annotations are present, and a list of the
@@ -30,12 +31,10 @@ scripts written before the rule that may skip them.
 
 ## Next
 
-1. Generate and commit `brushy-untyped.txt` (`cargo run -p brushy-brushy --
-   allowlist --write --root .`).
-2. Type names: check annotation names against `types` tags, component
+1. Type names: check annotation names against `types` tags, component
    types and `any`; array and function types (`[str]`, `fn(f32): bool`).
-3. Event types, so callback parameters can be annotated and the anonymous
+2. Event types, so callback parameters can be annotated and the anonymous
    exemption narrowed.
-4. The checker ([mms-static-analyzer](mms-static-analyzer.md)): names
+3. The checker ([mms-static-analyzer](mms-static-analyzer.md)): names
    (meowbyte's resolver already lists unresolved ones), catalog calls,
    arity, then types; needs expression spans.

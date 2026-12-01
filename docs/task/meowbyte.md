@@ -223,7 +223,7 @@ Each slice is testable on its own; the first three need no engine changes.
 
 Then step 7, the NPC benchmark (interceptor with 2 NPCs needs D–H).
 
-Progress: A, B and C implemented 2026-12-01, unbuilt, in
+Progress: A, B and C done 2026-12-01 (all crate tests pass), in
 `crates/meow-meow-script/src/vm/` (`resolve.rs`; `value.rs`, `heap.rs`,
 `convert.rs`; `chunk.rs`). The resolver records uses in traversal order
 (hoisted functions at block entry, then statements); the compiler (D) walks
