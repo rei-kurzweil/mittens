@@ -1480,7 +1480,7 @@ dependencies = [
 
 [[package]]
 name = "meow-meow-script"
-version = "0.11.0"
+version = "0.12.0"
 
 [[package]]
 name = "microfft"
@@ -1538,7 +1538,7 @@ dependencies = [
 
 [[package]]
 name = "mittens-engine"
-version = "0.11.0"
+version = "0.12.0"
 dependencies = [
  "ash",
  "bvh",
@@ -1573,7 +1573,7 @@ dependencies = [
 
 [[package]]
 name = "mittens-query"
-version = "0.6.0"
+version = "0.6.1"
 
 [[package]]
 name = "moxcms"
