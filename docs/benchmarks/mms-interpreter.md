@@ -142,10 +142,15 @@ both with register and upvalue indexing.
 | Tree walker, baseline (2026-11-30) | 1.580 | 1.512 | 1.505 | ~215 µs |
 | Tree walker, closures by reference + heap arrays | 0.221 | 0.168 | 0.217 | ~31 µs |
 | VM, first version (`MMS_VM=1`) | 2.463 | 2.374 | 2.360 | ~337 µs |
+| VM, collection paced by heap growth (3d6ee78b) | 0.195 | 0.133 | — | — |
 
 The tree walker's NPC script time fell about 9× from steps 3 and 4. The
 first VM run is 14× slower than it: it ran a full mark-and-sweep of the
 heap after every callback (7 per frame over every table, closure and
 template the scene holds). Collection is now paced by allocation since the
-last one; rerun pending. The VM run also delivered more `DataEvent`
+last one: the VM is then 21% faster than the tree walker (0.133 against
+0.168 ms/frame), about 11× the original baseline. Its worst frame is 2.04
+ms against the tree walker's 0.45: a full collection lands in one
+callback. Next: incremental (or generational) collection, and fewer
+allocations per callback. The VM run also delivered more `DataEvent`
 callbacks per frame (0.12 against 0.02), to check.
