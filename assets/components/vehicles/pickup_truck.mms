@@ -234,7 +234,9 @@ fn make_pickup(color, cargo, gravity_enabled, options) {
     // so bed riders can stand on them.
     if options && options["bed_footing"] {
         let footing=options.bed_footing
-        bed.context.attach(T.position(0,0.64,1.50) {name="pickup_bed_cargo_footing" footing})
+        // Bind with let: a component written inline as an argument stays unbuilt.
+        let cargo_footing=T.position(0,0.64,1.50) {name="pickup_bed_cargo_footing" footing}
+        bed.context.attach(cargo_footing)
     }
     if options && options["socket"] {
         fn follow_peer(following,occupied) {
