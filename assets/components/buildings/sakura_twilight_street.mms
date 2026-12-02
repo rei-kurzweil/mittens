@@ -171,7 +171,9 @@ fn subtract_holes(regions, holes) {
 // neither grass nor ground collision, so nothing draws under their floors.
 // ramp_run: the ramp's length along X before its landing (default 40 m;
 // shorter is steeper and meets the road sooner).
-export fn sakura_twilight_street(roof_x, roof_height, ramp_z, ground_material, road_material, rail_material, single_tower, ground_holes, ramp_run) {
+// cross_roads: optional [{ x, width }], roads along Z centred on x that meet
+// the main road from the north (a T junction) and run to the ground's edge.
+export fn sakura_twilight_street(roof_x, roof_height, ramp_z, ground_material, road_material, rail_material, single_tower, ground_holes, ramp_run, cross_roads) {
     let road_z = -13.0
     let road_width = 9.0
     let road_x0 = -100.0
@@ -210,7 +212,15 @@ export fn sakura_twilight_street(roof_x, roof_height, ramp_z, ground_material, r
         [landing_end_x + outer_radius, ground_x1, turn_end_z, ramp_z + ramp_width / 2.0],
         [ground_x0, ground_x1, ramp_z + ramp_width / 2.0, ground_z1],
     ]
-    let grass = subtract_holes(grass_regions, ground_holes)
+    // Cross roads replace the grass north of the road, not the ground.
+    let grass_holes = []
+    if ground_holes { for hole in ground_holes { grass_holes.push(hole) } }
+    let crossings = []
+    if cross_roads { crossings = cross_roads }
+    for cross in crossings {
+        grass_holes.push([cross.x - cross.width / 2.0, cross.x + cross.width / 2.0, ground_z0, road_far_z])
+    }
+    let grass = subtract_holes(grass_regions, grass_holes)
     let solid = subtract_holes([[ground_x0, ground_x1, ground_z0, ground_z1]], ground_holes)
     return T {
         T { name = "sakura_twilight_ground"
@@ -269,12 +279,24 @@ export fn sakura_twilight_street(roof_x, roof_height, ramp_z, ground_material, r
                     -Math.pi / 2.0, Math.pi / 2.0, curve_segments) { road_material C.rgba(0.24, 0.23, 0.28, 1.0) }
             }
             flat_road(turn_end_x, surface_y, (turn_end_z + road_edge_z) / 2.0, ramp_width, turn_end_z - road_edge_z, road_material)
+            // Each cross road stops at the main road's far edge, so the
+            // junction is the main road's surface.
+            for cross in crossings {
+                flat_road(cross.x, surface_y, (ground_z0 + road_far_z) / 2.0, cross.width, road_far_z - ground_z0, road_material)
+            }
             CombineMesh.keep_transforms() {
                 name = "sakura_twilight_road_dashes"
                 road_material
                 for dash in range(Math.floor(road_length / 4.0)) {
                     T.position(road_x0 + 2.0 + dash * 4.0, -0.201, road_z).scale(2.0, 0.01, 0.18) {
                         R.cube() { C.rgba(0.93, 0.90, 0.80, 1.0) }
+                    }
+                }
+                for cross in crossings {
+                    for dash in range(Math.floor((road_far_z - ground_z0 - 2.0) / 4.0)) {
+                        T.position(cross.x, -0.201, road_far_z - 4.0 - dash * 4.0).scale(0.18, 0.01, 2.0) {
+                            R.cube() { C.rgba(0.93, 0.90, 0.80, 1.0) }
+                        }
                     }
                 }
             }

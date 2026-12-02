@@ -49,7 +49,7 @@ let bench_rifle_root = bench_rifle.root
 local.right.attach(bench_rifle_root)
 bench_rifle_root.update_transform([0.0, 0.0, 0.0], [0.0, 0.0, 0.0], [1.0, 1.0, 1.0])
 // Facing the Mitten base from the main roof.
-let BENCH_LOOK_YAW = Math.atan2(-8.0, 28.2)
+let BENCH_LOOK_YAW = Math.atan2(roof_x - 0.5 - mitten_base[0], 2.6 - mitten_base[2])
 let bench = { t = 0.0 firing = false }
 on_global("FrameTick", fn(event) {
     bench.t = bench.t + event.dt_sec

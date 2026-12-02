@@ -51,7 +51,9 @@ import { button } from "../assets/components/button.mms"
 
 // Minimal Town: Sakura Twilight (sakura-twilight-simpler.mms) cut down to the
 // main building and two in the row, with no gohei, washroom or pool hall. The
-// main roof's ramp is steeper and meets the road sooner. A pickup with a
+// main roof's ramp is steeper and meets the road sooner. The Mitten base stands
+// further out, beside a cross road that meets the main road from the north;
+// the walkway (with its wall) still runs over the main road between the roofs. A pickup with a
 // plasma turret parks on each roof facing its way down (the main roof's ramp;
 // the Mitten base's ramp; the row's west building toward the base), plus the
 // Mittens' own truck in front of their base. Plasma rifles with spare cells
@@ -162,8 +164,12 @@ fn roof_tree(origin: any, height: any): any {
 let ramp_entry_z = -0.4
 // Each street side (+Z) faces the road from the same 14 x 12 m footprint.
 let row_z = -26.0
-let mitten_base = [-10.0, storey_height, row_z]
-let pickup_parking = [mitten_base[0], mitten_base[2] + 11.0]
+// The Mitten base, further out than the row: 22 m north of the main roof, its
+// east side against the cross road.
+let mitten_base = [-2.0, storey_height, -34.0]
+let cross_road = { x = mitten_base[0] + 7.0 + 1.5 + 4.5 width = 9.0 }
+// West of the walkway, so the gunner stands clear of the deck above.
+let pickup_parking = [mitten_base[0] - 4.0, mitten_base[2] + 11.0]
 let rooftop = sakura_rooftop_layout(roof_x, mitten_base, -0.23)
 let player_roof_exit = { side = 1.0 center = ramp_entry_z width = 5.0
     north = { center = rooftop.player_bridge_x - roof_x width = rooftop.width } }
@@ -186,19 +192,19 @@ sakura_rooftop_link(rooftop, tiles)
 // A 20 m ramp (Sakura's is 40): steeper, and onto the road sooner.
 let main_ramp_run = 20.0
 sakura_twilight_street(roof_x, roof_height, ramp_entry_z, ground_material, road_material, hardware, true, null,
-    main_ramp_run)
+    main_ramp_run, [cross_road])
 
 let row = [
-    { name = "sakura_twilight_row_0" x = -26.0 color = white },
-    { name = "sakura_twilight_row_1" x = mitten_base[0] color = blue },
+    { name = "sakura_twilight_row_0" x = -26.0 z = row_z color = white },
+    { name = "sakura_twilight_row_1" x = mitten_base[0] z = mitten_base[2] color = blue },
 ]
 for building in row {
-    let origin = [building.x, 0.0, row_z]
+    let origin = [building.x, 0.0, building.z]
     let exits = null
     if building.x == mitten_base[0] { exits = npc_roof_exit }
     pool_building(building.name, origin, 1, 1.0, false, tiles, building.color, true, true, exits)
     roof_tree(origin, storey_height)
-    roof_lighting(building.name, building.x, storey_height, row_z, 5.7)
+    roof_lighting(building.name, building.x, storey_height, building.z, 5.7)
 }
 
 // Status board.
@@ -262,7 +268,7 @@ fn truck_cargo(vehicle_id: any): any {
 let truck_slots = [
     { x = pickup_parking[0] y = -0.23 z = pickup_parking[1] yaw = -Math.pi / 2.0 },
     { x = roof_x + 4.0 y = roof_height z = ramp_entry_z yaw = -Math.pi / 2.0 },
-    { x = mitten_base[0] - 5.2 y = storey_height z = row_z + 2.8 yaw = 0.0 },
+    { x = mitten_base[0] - 5.2 y = storey_height z = mitten_base[2] + 2.8 yaw = 0.0 },
     { x = row[0].x + 1.0 y = storey_height z = row_z - 1.0 yaw = -Math.pi / 2.0 },
 ]
 let pickups = sakura_pickup_fleet(socket, grab_rank, mounts, -0.23, true, pickup_parking,
@@ -306,7 +312,7 @@ fn pistol_rack(label: any, first: any, x: any, y: any, z: any): any {
     }
 }
 pistol_rack("sakura_twilight_main_pistol_rack", 0, roof_x - 2.25, roof_height, -3.25)
-pistol_rack("sakura_twilight_row_pistol_rack", 3, row[1].x - 1.9, storey_height, row_z + 3.8)
+pistol_rack("sakura_twilight_row_pistol_rack", 3, row[1].x - 1.9, storey_height, row[1].z + 3.8)
 fn make_launcher(label: any, id: any, fast_rocket: any): any {
     let options = weapon_options(id)
     options.fast_rocket = fast_rocket
@@ -339,7 +345,7 @@ fn ammo_cabinets(label: any): any {
 T.position(roof_x + 2.65, roof_height, -4.15) {
     ammo_cabinets("twilight_sta_ammo_cabinet")
 }
-T.position(row[1].x - 1.4, storey_height, row_z + 1.3) {
+T.position(row[1].x - 1.4, storey_height, row[1].z + 1.3) {
     T.position(0.0, 1.04, 0.0) { street_launcher.root }
     box([0.0, 0.48, 0.0], [0.55, 0.96, 0.55], pink)
     T.position(-1.8, 0.0, -0.4) { ammo_cabinets("sakura_twilight_row_sta_ammo_cabinet") }
@@ -366,7 +372,7 @@ fn rifle_stand(label: any, position: any, rifle: any): any {
 }
 // Between the pistol rack and the launcher, and beside the street launcher.
 rifle_stand("minimal_town_rifle_stand", [roof_x, roof_height, -3.1], rifles[0])
-rifle_stand("minimal_town_row_rifle_stand", [row[1].x + 1.0, storey_height, row_z + 1.3], rifles[1])
+rifle_stand("minimal_town_row_rifle_stand", [row[1].x + 1.0, storey_height, row[1].z + 1.3], rifles[1])
 // Rounds go live when first handled; the peer arms its copy by name.
 let round_arming = share_sta_round_arming(socket)
 // A shot round's blast hurts players and the squad like a fired rocket's.
