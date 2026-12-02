@@ -43,7 +43,8 @@ export fn surveillance_camera(options) {
     let label = "Camera"
     let yaw = 0.0
     let pitch = -0.4
-    let fov = 70.0
+    // Not named fov: a local of that name hides the camera block's fov() call.
+    let view_angle = 70.0
     let resolution = [512, 288]
     let gun_kind = "pistol"
     if options {
@@ -51,7 +52,7 @@ export fn surveillance_camera(options) {
         if options["label"] != null { label = options.label }
         if options["yaw"] != null { yaw = options.yaw }
         if options["pitch"] != null { pitch = options.pitch }
-        if options["fov"] != null { fov = options.fov }
+        if options["fov"] != null { view_angle = options.fov }
         if options["resolution"] != null { resolution = options.resolution }
         if options["gun"] == false { gun_kind = null }
         if options["gun"] == "plasma" { gun_kind = "plasma" }
@@ -59,7 +60,7 @@ export fn surveillance_camera(options) {
     let material = anime_surface()
     let grey = [0.62, 0.63, 0.65]
     let light_grey = [0.84, 0.85, 0.87]
-    let feed = C3D.capture_target(resolution[0], resolution[1]) { name = name + "_feed" fov(fov) near(0.05) far(200.0) }
+    let feed = C3D.capture_target(resolution[0], resolution[1]) { name = name + "_feed" fov(view_angle) near(0.05) far(200.0) }
     let view = CXR.enabled(false) { name = name + "_view" far(200.0) }
     let lens_front = -BODY[2] / 2.0 - LENS_LENGTH
     let tilt = T.rotation(pitch, 0.0, 0.0) {
