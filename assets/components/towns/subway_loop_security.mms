@@ -208,6 +208,17 @@ export fn subway_loop_security(layout, dark, player, options) {
     let room_spot = T.position(room_spec.x, floor_y, room_spec.z).rotation(0.0, Math.pi / 2.0, 0.0) { room.root }
 
     let lights = T { name = "subway_security_lights" }
+    // The washroom branch: a light along it and a sign on the corridor wall
+    // across from it.
+    let branch_light = fluorescent_light({ name = "subway_washroom_branch_light" intensity = 1.6 distance = 8.0 })
+    let branch_light_spot = T.position((branch.min_x + branch.max_x) / 2.0, ceiling, (branch.min_z + z0) / 2.0) { branch_light }
+    lights.attach(branch_light_spot)
+    let branch_sign = Text { "Washroom" C.rgba(0.95, 0.9, 0.7, 1.0) }
+    let branch_sign_spot = T.position(branch.min_x + 0.3, top + 2.1, z1 - 0.02).rotation(0.0, Math.pi, 0.0).scale(0.14, 0.14, 0.14) {
+        Raycastable.disabled()
+        branch_sign
+    }
+    lights.attach(branch_sign_spot)
     for spot_of in [[(corridor_x[0] + corridor_x[1]) / 2.0, top], [wing.stair_top_x - flight / 2.0, top - 1.0], [bottom_x + 1.0, landing_y]] {
         let fixture = fluorescent_light({ name = "subway_corridor_light_" + spot_of[0] intensity = 1.8 distance = 10.0 })
         let lamp_spot = T.position(spot_of[0], ceiling, (z0 + z1) / 2.0).rotation(0.0, Math.pi / 2.0, 0.0) { fixture }
@@ -255,6 +266,7 @@ export fn subway_loop_security(layout, dark, player, options) {
         state.built = true
         let built = washroom(layout.security.washroom, top, ceiling, dark, tiles)
         washroom_holder.attach(built)
+        print("[subway-station] washroom built")
     }
     // Before removing the wing: stop the scope and the guns.
     fn dispose() { room.dispose() }

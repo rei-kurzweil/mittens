@@ -15,7 +15,8 @@ import { fluorescent_light } from "../fluorescent_light.mms"
 //     its dirt banks, the mountain's dirt cliffs and slanted grassy top, the
 //     plateaus beside it, the floor under the mountain, the portals, and the
 //     line's entrances: the tunnel, track and a lamp from halfway round each
-//     curve inside out to the end of the turn outside;
+//     curve inside out to the end of the turn outside; and a short platform
+//     at each end of the line;
 //   build_interior(): the rest of the tunnel and track under the mountain
 //     and its lamps (the scene adds the stations and the security wing);
 //   build_exterior(): the long runs of track, the blossom trees and three
@@ -409,6 +410,82 @@ export fn subway_loop_terrain(layout) {
             }
         }
     }
+    // A short side platform at each end of the line, at the cars' floor
+    // height, on the north side (toward the buildings): tiles, a caution line
+    // along its edge, two short flights down to the terrace, and a buffer
+    // stop where the track ends. Always there (NPCs walk them while you're
+    // under the mountain).
+    let tiles = pool_tile_material("middle", 0.0)
+    let platform_top = layout.rail_y + layout.car_floor
+    let end_length = 34.0
+    let end_width = 4.0
+    let edge = 1.6
+    let step_count = 9
+    let step_run = 0.3
+    fn end_platform(name, end_point, toward, side) {
+        // toward: the unit direction from the end back along the track;
+        // side: 1 puts the platform on the track's local +X, -1 on -X.
+        let yaw = Math.atan2(-toward[0], -toward[1])
+        // A local X range on the platform's side, lowest first.
+        fn across(a, b) {
+            if side > 0.0 { return [a, b] }
+            return [-b, -a]
+        }
+        let center = [end_point[0] + toward[0] * end_length / 2.0, end_point[1] + toward[1] * end_length / 2.0]
+        let deck_x = across(edge, edge + end_width)
+        let line_x = across(edge + 0.1, edge + 0.4)
+        let deck = span(deck_x[0], deck_x[1], 0.0, platform_top, -end_length / 2.0, end_length / 2.0)
+        let line = span(line_x[0], line_x[1], platform_top, platform_top + 0.006, -end_length / 2.0, end_length / 2.0)
+        // Local frame: the track along Z (+Z toward the line's end), the
+        // platform on local +X; flights down along +X at a third and two
+        // thirds of its length.
+        let steps = []
+        let fine = []
+        for z in [-end_length / 6.0, end_length / 6.0] {
+            for i in range(step_count) {
+                let x0 = edge + end_width + i * step_run
+                let height = platform_top - (i + 1) * platform_top / (step_count + 1)
+                let step_x = across(x0, x0 + step_run)
+                steps.push(span(step_x[0], step_x[1], 0.0, height, z - 1.2, z + 1.2))
+                for k in range(5) {
+                    let f0 = x0 + k * step_run / 5.0
+                    let fine_x = across(f0, f0 + step_run / 5.0)
+                    fine.push(span(fine_x[0], fine_x[1], 0.0, platform_top - (i + k / 5.0 + 0.2) * platform_top / (step_count + 1),
+                        z - 1.2, z + 1.2))
+                }
+            }
+        }
+        // Just past the end of the track (the train stops with its last
+        // car's end at it).
+        let bumper = span(-1.0, 1.0, layout.ballast_top, layout.ballast_top + 1.0, end_length / 2.0, end_length / 2.0 + 0.6)
+        return T.position(center[0], terrace.y, center[1]).rotation(0.0, yaw, 0.0) {
+            name = name
+            CombineMesh {
+                tiles
+                Texture.with_uri("assets/textures/pool/white-tiles-surface.png")
+                TextureFiltering.linear()
+                cube(deck.position, deck.size, [0.92, 0.92, 0.90])
+            }
+            CombineMesh {
+                metal
+                cube(line.position, line.size, [1.0, 0.80, 0.08])
+                cube(bumper.position, bumper.size, [1.0, 0.80, 0.08])
+                for part in steps { cube(part.position, part.size, [0.62, 0.62, 0.62]) }
+            }
+            solid(deck.position, deck.size)
+            for part in fine { solid(part.position, part.size) }
+        }
+    }
+    let west_end = segments[0].from
+    let east_end = segments[8].to
+    let end_platforms = T {
+        name = "subway_end_platforms"
+        // Both on the north side: local +X is north at the east end, south
+        // at the west (the frames face opposite ways).
+        end_platform("subway_west_end_platform", west_end, [1.0, 0.0], -1.0)
+        end_platform("subway_east_end_platform", east_end, [-1.0, 0.0], 1.0)
+    }
+
     let entrance_tunnel = tunnel_group("subway_entrance_tunnels", entrance_rings, [])
     let entrance_rails = track_group("subway_entrance_track", entrance_track)
     let entrance_lamps = lamp_group("subway_entrance_lights", [[half, Math.pi / 8.0], [-half, 7.0 * Math.pi / 8.0]])
@@ -484,6 +561,7 @@ export fn subway_loop_terrain(layout) {
         entrance_rails
         entrance_lamps
         hill([40.0, 170.0], plain_y, 80.0, 18.0)
+        end_platforms
     }
     return { root = root dark = dark build_interior = build_interior build_exterior = build_exterior }
 }
