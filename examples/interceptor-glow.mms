@@ -26,6 +26,10 @@ import { avatar_settings_panel } from "../assets/components/panels/avatar_settin
 import { mirror_panel } from "../assets/components/panels/mirror_panel.mms"
 import { dock, dock_dropzone } from "../assets/components/ui/dock.mms"
 import { xr_fps_readout } from "../assets/components/xr_fps_readout.mms"
+import { shared_mounts } from "../assets/components/network/shared_mounts.mms"
+import { sakura_pickup_fleet } from "../assets/components/vehicles/sakura_pickup_fleet.mms"
+import { vehicle_pedestal } from "../assets/components/vehicles/vehicle_respawn_pedestal.mms"
+import { mountable_turret } from "../assets/components/mountable_turret.mms"
 
 RendererSettings { window_visible(false) }
 XR.on()
@@ -423,6 +427,51 @@ local.watch_pointer(query("#local_left_pointer"), "left")
 local.watch_pointer(query("#local_right_pointer"), "right")
 let range_gear = interceptor_range(local, socket, grab_rank, roof_y, spawn_x, spawn_z, hangar_anime, net.is_host())
 range_gear.root
+
+// Up to two pickups (pale blue, then pale yellow), each with a plasma turret
+// on the back of its bed facing out over the tailgate. They park around the
+// side of the hangar, on the roof's east strip between the wall and the rail,
+// facing -Z. None at first: the pedestals inside the east doorway add and
+// remove them, 0 to 2, synced with the peer. Turret bolts hurt Mittens as
+// the range's plasma rifle does.
+let truck_turrets = { list = [] }
+fn truck_cargo(vehicle_id: str): any {
+    let turret = mountable_turret("interceptor_truck_turret", {
+        socket = socket channel = vehicle_id + ".turret" separate_footing = true gun = "plasma"
+        left_pointer = "#local_left_pointer" right_pointer = "#local_right_pointer" user = "#local_avatar"
+        can_fire = range_gear.can_fire on_hit = range_gear.plasma_hit
+    })
+    truck_turrets.list.push(turret)
+    let turret_root = turret.root
+    let turret_footing = turret.footing
+    // Bind with let: a component written inline in a table stays unbuilt.
+    let cargo = T {
+        name = "interceptor_truck_cargo"
+        T.position(0.0, -0.04, 0.52).rotation(0.0, Math.pi, 0.0) { turret_root }
+    }
+    let footing = T.position(0.0, -0.04, 0.52).rotation(0.0, Math.pi, 0.0) { turret_footing }
+    return { root = cargo footing = footing connect = turret.connect disconnect = turret.disconnect }
+}
+// Triggers (and Space) reach whichever turret a hand holds.
+range_gear.add_input(fn(kind: str, event: any) {
+    for turret in truck_turrets.list { turret.ship_input(kind, event) }
+})
+let trucks = sakura_pickup_fleet(socket, grab_rank, shared_mounts(), roof_y, true, null, {
+    on_demand = true bed_cargo = truck_cargo
+    slots = [
+        { x = 11.95 y = roof_y z = 5.0 yaw = 0.0 color = [0.74, 0.88, 1.0] },
+        { x = 11.95 y = roof_y z = -4.0 yaw = 0.0 color = [1.0, 0.95, 0.72] },
+    ]
+})
+trucks.root
+on_global("FrameTick", fn(event) { trucks.tick(event.dt_sec) })
+// Facing into the hangar beside the east doorway.
+T.position(8.7, roof_y, 9.9).rotation(0.0, -Math.pi / 2.0, 0.0) {
+    vehicle_pedestal(hangar_anime, "Add truck", [0.62, 0.82, 0.95, 1.0], fn() { trucks.add() })
+}
+T.position(8.7, roof_y, 11.0).rotation(0.0, -Math.pi / 2.0, 0.0) {
+    vehicle_pedestal(hangar_anime, "Remove truck", [0.85, 0.50, 0.55, 1.0], fn() { trucks.remove() })
+}
 let calibration_file = XrSettings.floor.default_file()
 XrSettings.floor.set_correction_meters(XrSettings.floor.correction_meters({ file = calibration_file }))
 
@@ -544,6 +593,7 @@ on(net, "MultiplayerPeerJoined", fn(event) {
     for gear_launcher in range_gear.launchers { gear_launcher.connect(group, address) }
     range_gear.shields.connect(group, address, remote)
     range_gear.connect(group, address, event.peer_id)
+    trucks.connect(group, address)
     peer.id = event.peer_id
     peer.group = group
     peer.player = remote
@@ -581,6 +631,7 @@ on(net, "MultiplayerPeerLeft", fn(event) {
     for gear_launcher in range_gear.launchers { gear_launcher.disconnect() }
     range_gear.shields.disconnect()
     range_gear.disconnect()
+    trucks.disconnect()
     peer.player.dispose()
     peer.group.remove_subtree()
     if peer.actor { peer.actor.remove_subtree() }

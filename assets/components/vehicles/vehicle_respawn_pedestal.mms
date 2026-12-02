@@ -1,12 +1,13 @@
 import { button } from "../button.mms"
 
-export fn vehicle_respawn_pedestal(material, respawn) {
-    let control = button("Respawn vehicles", {
+// A pedestal with one button: label on a tint ([r, g, b, a]) runs action.
+export fn vehicle_pedestal(material, label, tint, action) {
+    let control = button(label, {
         compact = true
-        background_color = [0.88, 0.35, 0.61, 1.0]
+        background_color = tint
         color = [0.12, 0.07, 0.15, 1.0]
     })
-    on(control, "Click", fn(event) { respawn() })
+    on(control, "Click", fn(event) { action() })
     fn solid(x, y, z, width, height, depth, color) {
         return T.position(x, y, z).scale(width, height, depth) {
             R.cube() { material C.rgba(color[0], color[1], color[2], 1.0) }
@@ -22,4 +23,8 @@ export fn vehicle_respawn_pedestal(material, respawn) {
             LayoutRoot { available_width(12.0) available_height(1.5) control }
         }
     }
+}
+
+export fn vehicle_respawn_pedestal(material, respawn) {
+    return vehicle_pedestal(material, "Respawn vehicles", [0.88, 0.35, 0.61, 1.0], respawn)
 }
