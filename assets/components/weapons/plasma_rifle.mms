@@ -8,7 +8,9 @@
 // It holds PLASMA_CELL_SHOTS: push a plasma cell (plasma_rifle_ammo.mms)
 // into the handle to refill it. options.mounted builds it without the hand
 // grip for a turret or an NPC (fired by use_start/use_end), and
-// options.unlimited drops the charge count. Until plasma_rifle.glb lands it is the machine pistol model (placed as
+// options.unlimited drops the charge count. options.npc returns an assembly
+// with the machine pistol's NPC interface (fire_start, set_scripted_fire,
+// rounds, ...) for mitten_weapon_slot. Until plasma_rifle.glb lands it is the machine pistol model (placed as
 // ship_machine_pistol places it) with a white anime-shaded box over its top,
 // a barrel at its muzzle wound with a glowing translucent coil, and a soft
 // gaussian glow around the coil.
@@ -19,7 +21,7 @@
 // not the bolt's flight. Forward triggers with ship_input(kind, event) from
 // ship_input_controller, as for the other weapons.
 import { f32, str, vec3 } from "types"
-import { launch_plasma_bolt, apply_plasma_impact } from "../projectiles/plasma_bolt.mms"
+import { launch_plasma_bolt, apply_plasma_impact, show_plasma_impact } from "../projectiles/plasma_bolt.mms"
 import { shared_grabbable } from "../network/shared_grabbable.mms"
 import { shared_impact } from "../network/shared_impact.mms"
 import { ship_environment_material } from "../materials/ship_anime_materials.mms"
@@ -103,7 +105,8 @@ fn scatter(pose: any, spread: f32, seed: f32): any {
 
 // options: socket, weapon_id, rank, mounts, can_fire(user), on_hit(hit),
 // left_pointer, right_pointer, user (selectors, as for the launchers),
-// opaque_bucket (as for the pistols), mounted, unlimited, shots (the charge
+// opaque_bucket (as for the pistols), world_damage (false: hits only
+// flash), mounted, unlimited, npc, shots (the charge
 // it starts with; a full cell by default).
 // Hand-held: returns { root, grip, use_start, use_end } and, with a socket,
 // bind_pointer, connect and disconnect. Mounted: { root (the gun frame,
@@ -190,6 +193,9 @@ export fn plasma_rifle(label: str, options: any): any {
     // rifle costs nothing; time it skips is time nothing needed counting.
     // last: when the last shot left. shots: bolts in the current burst.
     // recent: times of the shots inside the heat window. ammo: charge left.
+    // An NPC holder's gate and shot callback (set_scripted_fire), and the
+    // mode it last asked for (only passed back to the callback).
+    let script = { can_fire = null shot = null mode = "burst" }
     let state = { trigger_held = false user = null now = 0.0 last = -10.0 shots = 0 fired = 0
         recent = [] venting = false vent_until = 0.0 clock = null pointer = null hand = "" grab = null
         ammo = shots }
@@ -209,6 +215,7 @@ export fn plasma_rifle(label: str, options: any): any {
     fn fire(user: any): any {
         if !unlimited && state.ammo <= 0 { return false }
         if can_fire && !can_fire(user) { return false }
+        if user == null && script.can_fire && !script.can_fire() { return false }
         if state.grab && state.grab.state.owner != options.rank { return false }
         let pose = muzzle.world_trs()
         if state.shots > 0 {
@@ -222,8 +229,10 @@ export fn plasma_rifle(label: str, options: any): any {
         if !unlimited { set_ammo(state.ammo - 1) }
         let impact = null
         if impacts { impact = fn(point, amount) { impacts.hit(point, amount) } }
+        else if options["world_damage"] == false { impact = fn(point, amount) { show_plasma_impact(point) } }
         launch_plasma_bolt({ pose = pose impact = impact on_hit = options["on_hit"]
             source_tool = tool source_user = user })
+        if user == null && script.shot { script.shot(pose, script.mode) }
         return true
     }
     fn overheat() {
@@ -359,6 +368,45 @@ export fn plasma_rifle(label: str, options: any): any {
         }
     }
 
+    if options["npc"] == true {
+        // The machine pistol's NPC interface (ship_machine_pistol's assembly),
+        // so mitten_weapon_slot can hold and fire it. NPC rifles aren't shared.
+        let assembly = T {
+            name = label + "_assembly"
+            grip
+        }
+        assembly.grip = grip
+        let grip_rest = grip.trs()
+        assembly.reset_grip = fn() { grip.trs(grip_rest) }
+        assembly.player_holds = fn() { return state.pointer != null }
+        assembly.take_from_player = fn() {
+            if !state.pointer { return false }
+            state.pointer = null
+            use_end()
+            assembly.attach(grip)
+            grip.trs(grip_rest)
+            return true
+        }
+        assembly.player_grab = fn(pointer) {
+            state.pointer = pointer
+            state.hand = "Desktop"
+            if options["left_pointer"] != null && pointer == query(options.left_pointer) { state.hand = "Left" }
+            if options["right_pointer"] != null && pointer == query(options.right_pointer) { state.hand = "Right" }
+        }
+        assembly.rounds = fn() {
+            if unlimited { return PLASMA_CELL_SHOTS }
+            return state.ammo
+        }
+        assembly.set_scripted_fire = fn(gate, callback) { script.can_fire = gate script.shot = callback }
+        assembly.fire_start = fn() {
+            use_start(null)
+            return true
+        }
+        assembly.fire_end = fn() { use_end() }
+        assembly.set_mode = fn(mode) { script.mode = mode }
+        assembly.muzzle_pose = fn() { return muzzle.world_trs() }
+        return { root = assembly grip = grip assembly = assembly use_start = use_start use_end = use_end }
+    }
     if !options["socket"] { return { root = grip grip = grip use_start = use_start use_end = use_end } }
     // The charge rides the grab sync, as the pistols' ammo does.
     let stock = null

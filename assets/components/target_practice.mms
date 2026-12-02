@@ -2,6 +2,7 @@ import { make_rooftop_player } from "./characters/rooftop_player.mms"
 import { energy_shield } from "./energy_sheild.mms"
 import { player_death } from "./player_death.mms"
 import { ship_machine_pistol } from "./weapons/ship_machine_pistol.mms"
+import { plasma_rifle } from "./weapons/plasma_rifle.mms"
 import { after_seconds, practice_combat } from "./characters/target_combat.mms"
 import { mitten_weapon_slot } from "./characters/mitten_equipment.mms"
 import { mitten_driver } from "./characters/mitten_driver.mms"
@@ -200,6 +201,9 @@ export fn practice_health(bar, center, options) {
 //   player       a transform to aim at: the NPC turns to face it and fires
 //                a machine pistol held in its right hand, alternating 30 s
 //                of single shots every 5 s with 30 s of 1.5 s auto bursts
+//   weapon       "pistol" (the default) or "plasma": a plasma rifle with
+//                unlimited charge instead, firing bolts (it spins up and
+//                overheats as a player's does)
 //   combat      optional controller factory such as mitten_antagonist
 //   player_alive() optional gate for the antagonist
 //   armory      an optional mitten_armory. Players can take the NPC's weapon,
@@ -511,13 +515,21 @@ export fn practice_target(options) {
         aim_hand(0.0)
         let weapon_name = options["weapon_name"]
         if !weapon_name { weapon_name = options.prefix + "_pistol" }
-        let weapon = ship_machine_pistol(weapon_name, {
-            opaque_bucket = "near" ammunition = 128
-            on_hit = fn(hit) { if hit.source_user != null { pistol_hit(hit) } }
-            world_damage = options["world_damage"]
-            shared_impacts = options["shared_impacts"]
-            left_pointer = "#local_left_pointer" right_pointer = "#local_right_pointer" user = "#local_avatar"
-        })
+        let weapon = null
+        if options["weapon"] == "plasma" {
+            weapon = plasma_rifle(weapon_name, {
+                npc = true unlimited = true opaque_bucket = "near" world_damage = options["world_damage"]
+                left_pointer = "#local_left_pointer" right_pointer = "#local_right_pointer" user = "#local_avatar"
+            }).assembly
+        } else {
+            weapon = ship_machine_pistol(weapon_name, {
+                opaque_bucket = "near" ammunition = 128
+                on_hit = fn(hit) { if hit.source_user != null { pistol_hit(hit) } }
+                world_damage = options["world_damage"]
+                shared_impacts = options["shared_impacts"]
+                left_pointer = "#local_left_pointer" right_pointer = "#local_right_pointer" user = "#local_avatar"
+            })
+        }
         if !armory {
             for grab in weapon.grip.query_all("grabbable") { grab.remove_subtree() }
         }

@@ -78,6 +78,11 @@ fn impact_burst(point: vec3) {
     burst.play()
 }
 
+// The burst alone, for hits that shouldn't damage the world.
+export fn show_plasma_impact(point: vec3) {
+    impact_burst(point)
+}
+
 // Damage and the burst at a hit, on whichever peer applies it.
 export fn apply_plasma_impact(point: vec3, amount: f32) {
     Damage.at(point[0], point[1], point[2], DAMAGE_RADIUS, amount)

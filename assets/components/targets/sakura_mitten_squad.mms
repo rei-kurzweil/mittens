@@ -4,6 +4,7 @@ import { npc_target_switch, shared_npc } from "../network/npc_replication.mms"
 import { practice_target } from "../target_practice.mms"
 
 let MAX_MITTENS = 4
+let WEAPONS = ["pistol", "plasma"]
 // Plasma bolt hits (plasma_hit).
 let PLASMA_RADIUS = 0.8
 let PLASMA_POINTS = 1.5
@@ -48,6 +49,8 @@ export fn sakura_mitten_squad(options) {
             health_view = options.health_view player = slot.aim.root on_damage = options.on_damage
             on_player_hit = slot.aim.hit world_damage = false
             weapon_name = slot.name + "_pistol_" + slot.spawns
+            // Every other Mitten carries a plasma rifle.
+            weapon = WEAPONS[slot.index % 2]
             on_shot = fn(pose, mode) { slot.link.shot(pose, mode) }
             on_lie_down = fn(kind) { slot.link.down(kind) }
             on_respawn = fn() { slot.link.respawned() }

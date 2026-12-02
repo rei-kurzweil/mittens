@@ -20,6 +20,8 @@ import { mitten_rocket_supply } from "../characters/mitten_leg_rockets.mms"
 
 // Most NPC Mitten the pedestals can add.
 let NPC_MAX = 12
+// By index % 2 (indices start at 1): the even-numbered Mittens carry plasma.
+let NPC_WEAPONS = ["plasma", "pistol"]
 
 fn stand(x, y, z, width, height, depth, material) {
     return T.position(x, y, z).scale(width, height, depth) {
@@ -199,6 +201,8 @@ export fn interceptor_range(local, socket, rank, roof_y, spawn_x, spawn_z, mater
             health_view = local.health_view player = local.shield_mount on_damage = sounds.damage
             on_player_hit = fn(points) { if !benchmark.enabled { player.hit(points) } }
             world_damage = true shared_impacts = pistol_impacts weapon_name = weapon_name
+            // Every other Mitten (the even-numbered ones) carries a plasma rifle.
+            weapon = NPC_WEAPONS[index % 2]
             armory = armory retreat = paths.retreat rocket_supply = rocket_supply
             patrol = { plan = paths.plan points = [[-11.35, roof_y, -13.5], [11.35, roof_y, -13.5],
                 [11.35, roof_y, 13.5], [-11.35, roof_y, 13.5]] }
