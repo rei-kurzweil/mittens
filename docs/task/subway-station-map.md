@@ -40,13 +40,30 @@ dead-ends in its tunnel both ways.
   middle stops at the straight's middle, x = 0).
 - The portal glow splats fade by the player's depth into the tunnel.
 
+## Portal view bake
+
+The portal glow splats take their colours from the real view out of each
+portal: `bake_subway_portal_views`
+(`src/engine/graphics/vulkano_subway_portal_bake.rs`, test-only) loads the
+scene offscreen with XR off and the glow at zero, renders from the track 14 m
+inside each portal looking out, averages the image into 16 x 16 cells, and
+writes one splat per cell whose ray goes through the opening (on a plane 2 m
+inside the cliff, sized to overlap) to
+`assets/components/towns/subway_portal_view.mms`. Until that file is baked
+(`baked = false`), the scene scatters sky, grass and blossom colours.
+
+    cargo test --release --lib bake_subway_portal_views -- --ignored --nocapture
+
+Settings: `SUBWAY_BAKE_SIZE` (192 px), `SUBWAY_BAKE_GRID` (16),
+`SUBWAY_BAKE_FOV` (40 degrees), `SUBWAY_BAKE_DISTANCE` (14 m),
+`SUBWAY_BAKE_PNG_DIR` (target/subway-portal-bake: the captures, to check).
+It flips the rows if the sky comes out at the bottom. Re-bake after changing
+what's outside the portals.
+
 ## Follow-ups
 
-- The tunnel view: bake a low-resolution capture of the view out of each
-  portal (the offscreen render and PNG readback in the test-only profile
-  harness, `vulkano_sakura_profile.rs`, already do this) and turn its pixels
-  into the portal's glow splats, a generated MMS data file of colours. MMS
-  has no general render-to-texture: only Mirror captures.
+- Live render-to-texture (a capture camera MMS can use) instead of the bake,
+  later. MMS has no general render-to-texture: only Mirror captures.
 
 - The upper line dead-ends both ways; connect it (or run a shuttle on it).
 - Trains aren't networked (`train_station.mms` shows the pattern).

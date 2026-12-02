@@ -738,6 +738,9 @@ mod noise;
 #[path = "vulkano_town_profile.rs"]
 mod town;
 
+#[path = "vulkano_subway_portal_bake.rs"]
+mod subway_portal_bake;
+
 #[path = "vulkano_ship_profile_motion.rs"]
 mod ship_motion;
 

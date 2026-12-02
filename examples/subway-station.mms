@@ -36,6 +36,7 @@ import { subway_loop_layout } from "../assets/components/towns/subway_loop_layou
 import { subway_loop_terrain } from "../assets/components/towns/subway_loop_terrain.mms"
 import { subway_loop_stations } from "../assets/components/towns/subway_loop_stations.mms"
 import { subway_loop_train } from "../assets/components/trains/subway_loop_train.mms"
+import { subway_portal_view } from "../assets/components/towns/subway_portal_view.mms"
 
 RendererSettings { window_visible(use_desktop) window_size(1280, 800) }
 Clock.bpm(120.0)
@@ -103,11 +104,15 @@ stations.root
 let train = subway_loop_train({ name = "subway_train" layout = layout })
 train.root
 
-// The outside, seen from the tunnel: soft glow splats filling each portal
-// (sky above, grass below, a few blossoms and sunlit specks), all one
-// material whose intensity follows how far into the tunnel you are.
+// The outside, seen from the tunnel: soft glow splats filling each portal,
+// all one material whose intensity follows how far into the tunnel you are.
+// Their colours come from a bake of the actual view out of each portal
+// (subway_portal_view.mms, written by bake_subway_portal_views in
+// src/engine/graphics/vulkano_subway_portal_bake.rs); until it's baked, they
+// are scattered sky, grass, blossom and sunlit colours.
 let PORTAL_SPLATS = 110
 let PORTAL_GLOW = 1.2
+let PORTAL_ALPHA = 0.35
 fn hash01(seed) {
     let x = Math.sin(seed * 12.9898 + 78.233) * 43758.5453
     return x - Math.floor(x)
@@ -127,10 +132,19 @@ let portal_glow = gaussian_glow_material(PORTAL_GLOW)
 let tunnel = layout.tunnel
 // Each half circle leaves the cliff here, heading straight out.
 let portal_x = layout.straight_half + layout.curve_radius
-let portal_splats = T {
-    name = "subway_portal_splats"
-    Raycastable.disabled()
-    portal_glow
+let portal_view = subway_portal_view()
+let portal_children = []
+if portal_view.baked {
+    for view in [portal_view.east, portal_view.west] {
+        for splat in view {
+            // Bind with let: a component written inline as an argument stays unbuilt.
+            let one = T.position(splat[0], splat[1], splat[2]) {
+                glow_point(splat[3], [splat[4], splat[5], splat[6], PORTAL_ALPHA])
+            }
+            portal_children.push(one)
+        }
+    }
+} else {
     for side in [-1.0, 1.0] {
         for i in range(PORTAL_SPLATS) {
             let seed = i * 3.1 + side * 977.0
@@ -138,11 +152,18 @@ let portal_splats = T {
             let x = side * portal_x + (hash01(seed + 2.0) - 0.5) * (2.0 * tunnel.half_width - 1.4)
             let y = 0.6 + height * (tunnel.height - 1.2)
             let z = -1.4 - hash01(seed + 3.0) * 2.0
-            T.position(x, y, z) {
+            let one = T.position(x, y, z) {
                 glow_point(0.9 + 1.2 * hash01(seed + 4.0), portal_splat_color(seed, height))
             }
+            portal_children.push(one)
         }
     }
+}
+let portal_splats = T {
+    name = "subway_portal_splats"
+    Raycastable.disabled()
+    portal_glow
+    for child in portal_children { child }
 }
 portal_splats
 
