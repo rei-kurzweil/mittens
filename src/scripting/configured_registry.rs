@@ -648,6 +648,14 @@ fn apply_call(
                 "fov" => camera.fov_y_degrees = f32_arg(args, 0)?,
                 "near" => camera.z_near = f32_arg(args, 0)?,
                 "far" => camera.z_far = f32_arg(args, 0)?,
+                "capture_target" => {
+                    let width = f32_arg(args, 0)?;
+                    let height = f32_arg(args, 1)?;
+                    if !(1.0..=4096.0).contains(&width) || !(1.0..=4096.0).contains(&height) {
+                        return Err("Camera3D.capture_target expects a width and height from 1 to 4096".into());
+                    }
+                    camera.capture_extent = Some([width as u32, height as u32]);
+                }
                 _ => return Err(format!("unsupported direct Camera3D call '{method}'")),
             }
         }
