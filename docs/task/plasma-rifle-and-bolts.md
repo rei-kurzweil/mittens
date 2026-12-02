@@ -22,15 +22,34 @@ the rack launcher; a bolt also hurts a Mitten within 0.8 m of its hit.
   `PLASMA_DAMAGE` (4.0; a pistol shot is 3.0) within 0.45 m and plays a pooled
   cyan `glow_burst`.
 - `weapons/plasma_rifle.mms`: `plasma_rifle(label, options)`, a hand-held
-  grip like the STA launcher's, fully automatic at 7 bolts/s while the trigger (Space on desktop) is held,
-  first shot true then a 1-2.6 degree scatter cone that resets on release,
-  unlimited charge. With a socket the grip and impacts are
-  shared; the peer sees hits, not the bolt's flight.
-
+  grip like the STA launcher's. Fully automatic while the trigger (Space on
+  desktop) is held, spinning up from 3.5 to 7 bolts/s over six shots; the
+  first shot of a burst goes true, later ones scatter in a 1-2.6 degree cone
+  that resets on release. 12 shots within 2 s overheat it: it vents for 2 s
+  and can't fire. It holds 200 shots (counter on the cover's back, synced
+  with the grab like pistol ammo). With a socket the grip and impacts are
+  shared; the peer sees hits, not the bolt's flight. `mounted` builds it
+  without the hand grip (turrets), `npc` returns the machine pistol's NPC
+  interface for `mitten_weapon_slot`, `unlimited` drops the count.
+- `weapons/plasma_rifle_overheated.mms`: the venting effect, four diagonal
+  vents (up and down on both sides) puffing blue, white and pink gaussian
+  streaks out of sync; `scale` and `vents` for a larger gun.
+- `weapons/plasma_rifle_ammo.mms`: a plasma cell, for now the bullet
+  magazine model with a blue glow about twice its width and a small
+  near-white one over the opening. Pushed into the handle it refills to 200.
+  Magazines carry `ammo_kind`, so cells and bullet magazines don't swap.
 - `weapons/plasma_muzzle_flash.mms`: `plasma_muzzle_flash(options)`, the
   plasma flash (white-cyan pop, short cyan cone, 5-6 ring rays, 0.1 s, glow
-  splats on shared materials). `scale` sizes it for a vehicle-mounted plasma
-  cannon (not built yet; the turret still carries the rocket launcher).
+  splats on shared materials). `scale` sizes it for larger guns.
+- `mountable_turret.mms` takes `gun = "plasma"` (the rifle at 1.6x, unlimited).
+  Sakura's and Minimal Town's truck turrets use it.
+- `practice_target` takes `weapon = "plasma"`; every other Mitten in the
+  Interceptor and Sakura squads carries one. Each bolt reports its pose to
+  the combat controller's shot check as a pistol shot does (hitscan at the
+  moment of firing). Peers still see a puppet fire pistol shots.
+- Squads take bolt hits through `plasma_hit(point)` (1.5 points within 0.8 m,
+  or 15 off a charged shield); a client reports its hits on puppets with
+  `area_hit`.
 
 ## To place one
 
@@ -43,5 +62,7 @@ Tune `MODEL_*` and `MUZZLE` in `plasma_rifle.mms` to the model.
 - A splat-cloud component (per-particle seeds, offsets computed in the splat
   vertex stage from time and parameters) once there are more particle users,
   so trails cost no per-splat transforms.
-- Recycling bolts instead of building each one; remote bolt visuals; a charge
-  or heat limit.
+- Recycling bolts instead of building each one; remote bolt visuals
+  (including NPC puppets' plasma shots on the peer).
+- NPC bolts land as hitscan when fired; they could land on impact instead.
+- Plasma damage to players (bolt hits only reach Mittens and the world).

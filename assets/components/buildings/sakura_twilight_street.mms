@@ -165,7 +165,9 @@ fn subtract_holes(regions, holes) {
 
 // ground_holes: optional [x0, x1, z0, z1] footprints (a sunken building) with
 // neither grass nor ground collision, so nothing draws under their floors.
-export fn sakura_twilight_street(roof_x, roof_height, ramp_z, ground_material, road_material, rail_material, single_tower, ground_holes) {
+// ramp_run: the ramp's length along X before its landing (default 40 m;
+// shorter is steeper and meets the road sooner).
+export fn sakura_twilight_street(roof_x, roof_height, ramp_z, ground_material, road_material, rail_material, single_tower, ground_holes, ramp_run) {
     let road_z = -13.0
     let road_width = 9.0
     let road_x0 = -100.0
@@ -179,7 +181,8 @@ export fn sakura_twilight_street(roof_x, roof_height, ramp_z, ground_material, r
     let ground_z1 = road_z + 90.0
     let road_far_z = road_z - road_width / 2.0
     let ramp_top_x = roof_x + 6.20
-    let ramp_bottom_x = ramp_top_x + 40.0
+    if ramp_run == null { ramp_run = 40.0 }
+    let ramp_bottom_x = ramp_top_x + ramp_run
     let ramp_width = 4.25
     let easing_run = 8.0
     let grade = (roof_height - ground_y) / (ramp_bottom_x - ramp_top_x - easing_run / 2.0)

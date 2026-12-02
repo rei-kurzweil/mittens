@@ -3,24 +3,38 @@ import { pickup_truck } from "./pickup_truck.mms"
 
 // options.bed_cargo(vehicle_id) builds each truck's cargo on every spawn and
 // returns { root, footing, connect(group, address), disconnect() }; footing
-// and connect are optional.
+// and connect are optional. options.slots ([{ x, y, z, yaw }], up to four)
+// parks a truck at each instead of the default one or two; yaw turns it
+// about Y (0: facing -Z; the default slots use -pi/2, facing +X). The first
+// is the one the riders (bind_riders) use.
 export fn sakura_pickup_fleet(socket, rank, mounts, ground_y, single_pickup, parking, options) {
     let state = { group = null address = null outgoing = null repeats = 0 sync_elapsed = 0.0 rider_hooks = null }
-    let kind = { gold: f32, blue: f32 }
+    // Each slot's respawn generation, in slot order.
+    let kind = { g0: f32, g1: f32, g2: f32, g3: f32 }
     let lower = ground_y - 50.0
     let upper = ground_y + 100.0
     fn parking_slot(id, name, x, z, color) {
-        let frame = T.position(x, ground_y, z).rotation(0, -Math.pi / 2.0, 0) { name = name }
+        return placed_slot(id, name, [x, ground_y, z], -Math.pi / 2.0, color)
+    }
+    fn placed_slot(id, name, position, yaw, color) {
+        let frame = T.position(position[0], position[1], position[2]).rotation(0, yaw, 0) { name = name }
         return { id = id color = color frame = frame truck = null motion = null channels = null generation = 0 stage = null cargo = null }
     }
     if parking == null { parking = [-5.0, 4.5] }
-    let gold = parking_slot(1, "sakura_twilight_pickup", parking[0], parking[1], [1.0, 0.86, 0.34])
-    let blue = null
-    let slots = [gold]
-    if !single_pickup {
-        blue = parking_slot(2, "sakura_twilight_ground_pickup", 5.0, -6.0, [1.0, 0.86, 0.34])
-        slots = [gold, blue]
+    let paint = [1.0, 0.86, 0.34]
+    let slots = []
+    if options && options["slots"] != null {
+        for i in range(len(options.slots)) {
+            let spot = options.slots[i]
+            let name = "sakura_twilight_pickup"
+            if i > 0 { name = name + "_" + (i + 1) }
+            slots.push(placed_slot(i + 1, name, [spot.x, spot.y, spot.z], spot.yaw, paint))
+        }
+    } else {
+        slots.push(parking_slot(1, "sakura_twilight_pickup", parking[0], parking[1], paint))
+        if !single_pickup { slots.push(parking_slot(2, "sakura_twilight_ground_pickup", 5.0, -6.0, paint)) }
     }
+    let gold = slots[0]
 
     fn connect_truck(slot) {
         if !state.group || slot.stage { return }
@@ -115,12 +129,17 @@ export fn sakura_pickup_fleet(socket, rank, mounts, ground_y, single_pickup, par
         }
         if !state.outgoing || !state.outgoing.ready() { return }
         state.sync_elapsed = state.sync_elapsed + dt
-        // Periodically repair a missed burst after either truck has respawned.
-        let blue_generation = 0
-        if blue { blue_generation = blue.generation }
-        let active = gold.generation > 0 || blue_generation > 0
+        // Periodically repair a missed burst after any truck has respawned.
+        let generations = []
+        let active = false
+        for i in range(4) {
+            let generation = 0
+            if i < len(slots) { generation = slots[i].generation }
+            if generation > 0 { active = true }
+            generations.push(generation)
+        }
         if state.repeats > 0 || (active && state.sync_elapsed >= 2.0) {
-            state.outgoing.write({ gold = gold.generation blue = blue_generation })
+            state.outgoing.write({ g0 = generations[0] g1 = generations[1] g2 = generations[2] g3 = generations[3] })
             state.sync_elapsed = 0.0
             if state.repeats > 0 { state.repeats = state.repeats - 1 }
         }
@@ -150,8 +169,11 @@ export fn sakura_pickup_fleet(socket, rank, mounts, ground_y, single_pickup, par
         state.sync_elapsed = 0.0
         on(incoming, "UdpSample", fn(sample) {
             if state.group != group { return }
-            queue_respawn(gold, sample.value.gold)
-            if blue { queue_respawn(blue, sample.value.blue) }
+            let value = sample.value
+            let generations = [value.g0, value.g1, value.g2, value.g3]
+            for i in range(len(slots)) {
+                if i < 4 { queue_respawn(slots[i], generations[i]) }
+            }
         })
     }
     let fleet = T {
