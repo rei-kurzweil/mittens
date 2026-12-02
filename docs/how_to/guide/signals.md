@@ -417,6 +417,31 @@ on(motion, "ZoneContact", fn(event) { print(event.other_zone) })
 motion
 ```
 
+#### `Impact`
+<!-- catalog:signal source="Impact" kind="event" mms="observable-payload" -->
+
+Emitted when contact resolution stops a `Velocity`'s motion into a surface
+faster than 1 m/s: a landing, a fall into a hole, a crash into a wall. Unlike
+`ZoneContact` it covers every body the static-contact pass corrects, capsules
+and avatar bodies included, against any surface, damaged meshes included, and
+it only reports hard hits, so walking across a cut floor stays quiet. Scoped
+to the `Velocity`; listen on it (or an ancestor, or globally).
+
+Payload: `velocity`, `speed` (the speed into the surface the contact removed,
+m/s) and `normal` (the surface's world normal; `normal[1] > 0.5` is a floor).
+A fall from height `h` lands at about `sqrt(2 * 9.8 * h)`, so a 3 m drop is
+about 7.7 m/s. Within one frame each `Velocity` reports at most once, its
+hardest hit.
+
+- **Opt-in and cost.** Nothing is recorded unless an `Impact` handler can
+  observe the `Velocity`; without one the contact pass does no extra work.
+
+```mms parse-only
+on(body_velocity, "Impact", fn(event) {
+    if event.normal[1] > 0.5 && event.speed > 7.7 { /* fell more than 3 m */ }
+})
+```
+
 #### `PostureChanged`
 <!-- catalog:signal source="PostureChanged" kind="event" mms="observable-payload" -->
 

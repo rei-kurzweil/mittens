@@ -114,7 +114,15 @@ pub struct StaticContactSystem {
     pub narrow_phase_tests: u64,
     pub correction_iterations: u64,
     pub non_convergences: u64,
+    /// Listeners for `Impact`; closed, no impact is recorded.
+    impact_gate: crate::engine::ecs::ListenerGate,
+    /// (velocity, speed, normal) per Velocity this pass, the fastest kept.
+    impacts: Vec<(ComponentId, f32, [f32; 3])>,
 }
+
+/// Slower contacts are resting or sliding contact, not impacts. Gravity
+/// alone adds about 0.08 m/s per fixed step.
+pub const IMPACT_MIN_SPEED: f32 = 1.0;
 
 impl Default for StaticContactSystem {
     fn default() -> Self {
@@ -142,11 +150,37 @@ impl Default for StaticContactSystem {
             narrow_phase_tests: 0,
             correction_iterations: 0,
             non_convergences: 0,
+            impact_gate: Default::default(),
+            impacts: Vec::new(),
         }
     }
 }
 
 impl StaticContactSystem {
+    /// Listener snapshot for `Impact`; without one no impact is recorded.
+    pub(crate) fn set_impact_listeners(&mut self, gate: crate::engine::ecs::ListenerGate) {
+        self.impact_gate = gate;
+    }
+
+    /// Impacts recorded since the last call, for the caller to emit.
+    pub(crate) fn take_impacts(&mut self) -> Vec<(ComponentId, f32, [f32; 3])> {
+        std::mem::take(&mut self.impacts)
+    }
+
+    fn record_impact(&mut self, world: &World, impact: Option<(ComponentId, f32, [f32; 3])>) {
+        let Some((velocity, speed, normal)) = impact else {
+            return;
+        };
+        if speed < IMPACT_MIN_SPEED || !self.impact_gate.allows(world, velocity) {
+            return;
+        }
+        match self.impacts.iter_mut().find(|entry| entry.0 == velocity) {
+            Some(entry) if entry.1 < speed => *entry = (velocity, speed, normal),
+            Some(_) => {}
+            None => self.impacts.push((velocity, speed, normal)),
+        }
+    }
+
     /// Borrow read-only observations from the latest contact pass; no scripting/event allocations.
     pub fn contacts(&self) -> &[ContactObservation] {
         &self.contacts
@@ -509,12 +543,15 @@ impl StaticContactSystem {
                             separation: displacement.map(|v| -v),
                         });
                     }
-                    resolve_contact_velocity(
+                    let impact = resolve_contact_velocity(
                         world,
                         target,
                         displacement,
                         if apply_friction { friction } else { 0.0 },
                     );
+                    if self.impact_gate.any() {
+                        self.record_impact(world, impact);
+                    }
                     for axis in 0..3 {
                         desired_center[axis] += displacement[axis];
                     }
@@ -732,34 +769,36 @@ fn spatial_profiling() -> bool {
 /// contact. An ancestor locomotion layer must not lose speed by proximity.
 #[cfg(test)]
 fn remove_inward_velocity(world: &mut World, target: ComponentId, normal: [f32; 3]) {
-    resolve_contact_velocity(world, target, normal, 0.0);
+    let _ = resolve_contact_velocity(world, target, normal, 0.0);
 }
 
+/// Returns the Velocity, the speed into the surface removed and the unit
+/// normal, when this contact removed any.
 fn resolve_contact_velocity(
     world: &mut World,
     target: ComponentId,
     normal: [f32; 3],
     friction: f32,
-) {
+) -> Option<(ComponentId, f32, [f32; 3])> {
     let Some(owner) = world.parent_of(target) else {
-        return;
+        return None;
     };
     if VelocitySystem::driven_transform(world, owner).ok() != Some(target) {
-        return;
+        return None;
     }
     let Some(velocity) = world.get_component_by_id_as::<VelocityComponent>(owner) else {
-        return;
+        return None;
     };
     if !velocity.enabled {
-        return;
+        return None;
     }
     let linear = velocity.linear_local_mps;
     let Ok(rotation) = VelocitySystem::parent_rotation(world, owner) else {
-        return;
+        return None;
     };
     let length = crate::utils::math::vec3_len(normal);
     if !length.is_finite() || length < 1.0e-6 {
-        return;
+        return None;
     }
     let normal = normal.map(|value| value / length);
     if normal[1] > 0.5 {
@@ -801,6 +840,7 @@ fn resolve_contact_velocity(
         .get_component_by_id_as_mut::<VelocityComponent>(owner)
         .unwrap()
         .set_linear_local(local);
+    (inward < 0.0).then_some((owner, -inward, normal))
 }
 
 pub(crate) fn movement_target(

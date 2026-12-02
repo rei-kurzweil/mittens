@@ -252,6 +252,16 @@ pub enum EventSignal {
         normal: [f32; 3],
         fraction: f32,
     },
+    /// A contact stopped a Velocity's motion into a surface: `speed` is the
+    /// speed into the surface it removed (at least `IMPACT_MIN_SPEED`, so a
+    /// landing or a crash, not resting contact), `normal` the surface's
+    /// world normal (`normal[1] > 0.5` for floors). Scoped to the Velocity
+    /// and produced only while a handler listens there or above.
+    Impact {
+        velocity: ComponentId,
+        speed: f32,
+        normal: [f32; 3],
+    },
 
     /// A Rider-to-Mountable attachment transaction committed.
     MountStarted {
@@ -523,6 +533,7 @@ impl EventSignal {
             EventSignal::ZoneExited { .. } => SignalKind::ZoneExited,
             EventSignal::ZoneDropped { .. } => SignalKind::ZoneDropped,
             EventSignal::ZoneContact { .. } => SignalKind::ZoneContact,
+            EventSignal::Impact { .. } => SignalKind::Impact,
             EventSignal::MountStarted { .. } => SignalKind::MountStarted,
             EventSignal::PostureChanged { .. } => SignalKind::PostureChanged,
             EventSignal::MountEnded { .. } => SignalKind::MountEnded,
@@ -1418,6 +1429,7 @@ pub enum SignalKind {
     ZoneExited,
     ZoneDropped,
     ZoneContact,
+    Impact,
     MountStarted,
     MountEnded,
     PostureChanged,

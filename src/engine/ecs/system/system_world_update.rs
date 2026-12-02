@@ -263,6 +263,8 @@ impl SystemWorld {
             self.rx
                 .listener_gate(crate::engine::ecs::SignalKind::ZoneContact),
         );
+        self.static_contact
+            .set_impact_listeners(self.rx.listener_gate(crate::engine::ecs::SignalKind::Impact));
         #[cfg(test)]
         crate::engine::update_cpu_profile::velocity_steps(velocity_steps);
         for _ in 0..velocity_steps {
@@ -283,6 +285,12 @@ impl SystemWorld {
             self.prepare_avatar_capsule_contact(world, visuals);
             let targets = self.static_contact.tick_substep(world, &self.attachment);
             self.transform_changed_batch(world, visuals, targets);
+            for (velocity, speed, normal) in self.static_contact.take_impacts() {
+                queue.push_event(
+                    velocity,
+                    crate::engine::ecs::EventSignal::Impact { velocity, speed, normal },
+                );
+            }
             #[cfg(test)]
             cpu_profile.mark(Phase::VelocityContact);
         }
