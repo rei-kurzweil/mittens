@@ -4,6 +4,7 @@ import { ground_surface } from "../materials/ground_surfaces.mms"
 import { fluorescent_light } from "../fluorescent_light.mms"
 import { pipe_bundle } from "../pipe_bundle.mms"
 import { indoor_pool } from "../rooms/indoor-pool.mms"
+import { subway_wall_map } from "./subway_loop_wall_map.mms"
 import { surveillance_camera } from "../control_room/surveillance_camera.mms"
 import { control_room } from "../control_room/control_room.mms"
 import { toilet } from "../toilet.mms"
@@ -225,9 +226,11 @@ export fn subway_loop_security(layout, dark, player, options) {
     if view {
         scope = { head = player.head player_view = view rider = rider camera_view = player.camera_view }
     }
+    let wall_map = subway_wall_map(layout)
     let room = control_room({
         name = "subway_security_room" cameras = cameras width = room_spec.width depth = room_spec.depth
         height = room_spec.height material = dark scope = scope on_capture = options["on_capture"]
+        left_wall = wall_map
     })
     let room_spot = T.position(room_spec.x, floor_y, room_spec.z).rotation(0.0, Math.pi / 2.0, 0.0) { room.root }
 

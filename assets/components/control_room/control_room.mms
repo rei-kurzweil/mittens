@@ -25,7 +25,9 @@ import { camera_scope } from "./camera_scope.mms"
 //   height (3.4); door ([width, height], [1.4, 2.4]); material (walls);
 //   scope (camera_scope's options: head, player_view, rider, camera_view;
 //   leave out for no scope); on_capture(camera_index) (optional: also told
-//   when a capture is pressed, e.g. to send it to the other player)
+//   when a capture is pressed, e.g. to send it to the other player);
+//   left_wall (optional: a component hung centred on the left-hand wall,
+//   facing into the room, e.g. a map)
 // Returns { root, monitors, capture(camera_index) (as the key), dispose() }
 // (dispose before removing it).
 let MONITORS = 3
@@ -161,6 +163,13 @@ export fn control_room(options) {
         wire(monitor, keyboard)
     }
     refresh_keys()
+    // Something to hang on the left-hand wall (facing the monitors): a
+    // component centred on its origin in its XY plane, facing +Z.
+    if options["left_wall"] {
+        let hanging = options.left_wall
+        let wall_spot = T.position(-hw + 0.03, height / 2.0, 0.0).rotation(0.0, Math.pi / 2.0, 0.0) { hanging }
+        root.attach(wall_spot)
+    }
     let stool = rolling_stool({ name = name + "_stool" })
     let stool_spot = T.position(0.0, 0.0, -hd + DESK_DEPTH + 0.5) { stool }
     root.attach(stool_spot)
