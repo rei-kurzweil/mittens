@@ -62,10 +62,25 @@ Status: proposed. Part of [the Subway Station map](subway-station-map.md).
    match. Blast-door breaches and the wheels coming off travel as events
    from the host.
 
+## Decided
+
+- **Blast doors take at least 30 s of shooting to breach** (2026-12-02).
+  Sustained plasma fire, overheat vents included, lands about 3.2 bolts a
+  second (12 shots in about 1.8 s, then a 2 s vent) at 4 damage each with a
+  little spread: about 95 hits and 380 damage in 30 s, spread over a few
+  damage cells. So the breach threshold is per cell and set to about 240
+  (about 60 bolts on one cell); every hit before that dents. Machine
+  pistols dent too and take far longer.
+- **A damaged door stays damaged.** Damage maps don't decay and cuts don't
+  heal. But the doors and walls under the mountain are part of the inside
+  group, rebuilt fresh each time a player comes back in, which would repair
+  them. So the blast doors move out of that group (they're always loaded;
+  three slabs cost little), and walls keeping their holes needs the subtree
+  rendering switch (hide the group instead of removing it), or a log of
+  impacts replayed on rebuild.
+
 ## Questions
 
 - Which walls: everything under the mountain, or the stations and security
   wing first (the tunnels' rebuild into thick pieces is the bigger job)?
-- Blast doors: how many plasma hits to breach (say 25)? Machine pistols too,
-  or plasma only?
 - The third-lost rule: for every Destroyable, or opt-in per part (trucks)?
