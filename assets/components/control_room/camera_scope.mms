@@ -4,13 +4,15 @@ import { anime_surface } from "../materials/anime_surface.mms"
 // through the selected surveillance camera (its CameraXR becomes the active
 // headset camera); the sticks pan and tilt that camera. Pull your head back
 // out (more than EXIT_DISTANCE from where it went in) or press grip to come
-// back to your own view. Under the eyepiece, a row of radio keys picks the
+// back to your own view. While you look through, either trigger fires the
+// camera's gun (its shots show in the view). Under the eyepiece, a row of radio keys picks the
 // camera and a toggle key turns the third-person view on and off.
 //
 // The origin is on the floor under the post; the eyepiece faces +Z (stand
 // on that side).
 //
-// cameras: surveillance_camera results ({ view, turn, label }).
+// cameras: surveillance_camera results ({ view, turn, label, fire_start,
+// fire_end }).
 // options:
 //   name; head (the player's head transform); player_view (the player's
 //   CameraXR, made active again on the way out); rider (the player's Rider:
@@ -109,6 +111,7 @@ export fn camera_scope(cameras, options) {
     fn leave() {
         if !state.viewing { return }
         state.viewing = false
+        cameras[state.selected].fire_end()
         options.player_view.make_active_camera()
         cameras[state.selected].view.enabled(false)
         if options["rider"] { options.rider.set_locomotion_enabled(state.locomotion) }
@@ -125,6 +128,14 @@ export fn camera_scope(cameras, options) {
     })
     on_global("XrButtonDown", fn(event) {
         if event.control == "LeftGrip" || event.control == "RightGrip" { leave() }
+        if state.viewing && (event.control == "LeftTrigger" || event.control == "RightTrigger") {
+            cameras[state.selected].fire_start()
+        }
+    })
+    on_global("XrButtonUp", fn(event) {
+        if state.viewing && (event.control == "LeftTrigger" || event.control == "RightTrigger") {
+            cameras[state.selected].fire_end()
+        }
     })
     on(world, "FrameTick", fn(event) {
         let dt = event.dt_sec

@@ -1,8 +1,18 @@
 import { anime_surface } from "../materials/anime_surface.mms"
+import { ship_environment_material } from "../materials/ship_anime_materials.mms"
+import { laser_machine_pistol } from "../laser-machine-pistol.mms"
+import { apply_machine_pistol_impact } from "../weapons/ship_machine_pistol.mms"
+import { plasma_rifle } from "../weapons/plasma_rifle.mms"
 
-// A ceiling-mounted surveillance camera on a pan/tilt mount. The origin is
-// on the ceiling; the mount hangs below it and the lens looks along the
-// mount's -Z (yaw and pitch from options turn it).
+// A ceiling surveillance camera with a machine pistol beside it. A short
+// light grey rod hangs from the ceiling (the origin) to a small junction box;
+// below that the pan/tilt joint carries the camera, a grey matchbox body with
+// a black lens tube along -Z and a red dot at the lens's centre, and, on a
+// small cradle joined to the body by a short tube, a gun: a machine pistol or
+// a plasma rifle. The gun turns with the camera and sits close beside the
+// lens, its muzzle far enough forward to show at the edge of the camera's
+// image, so its shots and muzzle flash appear in captures and through the
+// scope.
 //
 // It carries two cameras at the lens:
 //   feed  a capture-target Camera3D: renders only when captured, into its
@@ -11,10 +21,22 @@ import { anime_surface } from "../materials/anime_surface.mms"
 //         makes it the active headset camera, then hands back).
 //
 // options (all optional): name, label, yaw, pitch (radians; pitch negative
-// looks down), fov (degrees, 70), resolution ([512, 288]).
+// looks down), fov (degrees, 70), resolution ([512, 288]), gun ("pistol",
+// the default; "plasma" for a plasma rifle; false for none).
 // Returns { root, feed, view, label, aim(yaw, pitch), turn(dyaw, dpitch),
-// angles() }.
+// angles(), fire_start(), fire_end() } (the fire calls do nothing without
+// a gun).
 let PITCH_LIMIT = 1.2
+let ROD = 0.22
+let BODY = [0.07, 0.05, 0.12]
+let LENS_RADIUS = 0.018
+let LENS_LENGTH = 0.05
+// The pistol's grip, in the tilt frame: beside the body, a little below the
+// lens axis (its barrel is about 0.09 m above the grip).
+let GUN_SPOT = [0.1, -0.075, 0.03]
+// From ship_machine_pistol's grip frame (+Y up, barrel along -Z).
+let PISTOL_SCALE = 0.085
+let PISTOL_HAND_OFFSET = 0.05
 
 export fn surveillance_camera(options) {
     let name = "surveillance_camera"
@@ -23,6 +45,7 @@ export fn surveillance_camera(options) {
     let pitch = -0.4
     let fov = 70.0
     let resolution = [512, 288]
+    let gun_kind = "pistol"
     if options {
         if options["name"] != null { name = options.name }
         if options["label"] != null { label = options.label }
@@ -30,41 +53,105 @@ export fn surveillance_camera(options) {
         if options["pitch"] != null { pitch = options.pitch }
         if options["fov"] != null { fov = options.fov }
         if options["resolution"] != null { resolution = options.resolution }
+        if options["gun"] == false { gun_kind = null }
+        if options["gun"] == "plasma" { gun_kind = "plasma" }
     }
     let material = anime_surface()
+    let grey = [0.62, 0.63, 0.65]
+    let light_grey = [0.84, 0.85, 0.87]
     let feed = C3D.capture_target(resolution[0], resolution[1]) { name = name + "_feed" fov(fov) near(0.05) far(200.0) }
     let view = CXR.enabled(false) { name = name + "_view" far(200.0) }
+    let lens_front = -BODY[2] / 2.0 - LENS_LENGTH
     let tilt = T.rotation(pitch, 0.0, 0.0) {
         name = name + "_tilt"
         Raycastable.disabled()
-        T.scale(0.12, 0.1, 0.2) { R.cube() { material C.rgba(0.88, 0.89, 0.9, 1.0) } }
-        // The lens: a short cylinder along -Z (R.cylinder runs up +Y).
-        T.position(0.0, 0.0, -0.1).rotation(-Math.pi / 2.0, 0.0, 0.0).scale(0.07, 0.04, 0.07) {
-            R.cylinder() { material C.rgba(0.08, 0.08, 0.1, 1.0) }
+        CombineMesh {
+            material
+            T.scale(BODY[0], BODY[1], BODY[2]) { R.cube() { C.rgba(grey[0], grey[1], grey[2], 1.0) } }
+            // R.cylinder runs from its origin up +Y: turned to run along -Z.
+            T.position(0.0, 0.0, -BODY[2] / 2.0).rotation(-Math.pi / 2.0, 0.0, 0.0).scale(2.0 * LENS_RADIUS, LENS_LENGTH, 2.0 * LENS_RADIUS) {
+                R.cylinder() { C.rgba(0.05, 0.05, 0.06, 1.0) }
+            }
+            T.position(0.0, 0.0, lens_front).rotation(-Math.pi / 2.0, 0.0, 0.0).scale(0.016, 0.003, 0.016) {
+                R.cylinder() { C.rgba(0.95, 0.08, 0.06, 1.0) }
+            }
         }
-        T.position(0.0, 0.0, -0.15) { feed view }
+        T.position(0.0, 0.0, lens_front - 0.01) { feed view }
     }
-    let pan = T.position(0.0, -0.16, 0.0).rotation(0.0, yaw, 0.0) {
+    let pan = T.position(0.0, -ROD - 0.06, 0.0).rotation(0.0, yaw, 0.0) {
         name = name + "_pan"
         tilt
     }
     let root = T {
         name = name
         Raycastable.disabled()
-        T.position(0.0, -0.01, 0.0).scale(0.14, 0.02, 0.14) { R.cube() { material C.rgba(0.88, 0.89, 0.9, 1.0) } }
-        T.position(0.0, -0.08, 0.0).scale(0.03, 0.14, 0.03) { R.cube() { material C.rgba(0.5, 0.51, 0.53, 1.0) } }
+        CombineMesh {
+            material
+            T.position(0.0, -0.005, 0.0).scale(0.08, 0.01, 0.08) { R.cube() { C.rgba(light_grey[0], light_grey[1], light_grey[2], 1.0) } }
+            T.position(0.0, -ROD / 2.0, 0.0).scale(0.02, ROD, 0.02) { R.cube() { C.rgba(light_grey[0], light_grey[1], light_grey[2], 1.0) } }
+            // The junction box the camera hangs from.
+            T.position(0.0, -ROD - 0.025, 0.0).scale(0.06, 0.05, 0.06) { R.cube() { C.rgba(grey[0], grey[1], grey[2], 1.0) } }
+        }
         pan
     }
+
+    // The gun's frame: forward -Z, the grip at its origin (the barrel about
+    // 0.09 m above), as ship_machine_pistol and the mounted plasma rifle use.
+    let gun = { fire_start = null fire_end = null }
+    let gun_frame = null
+    if gun_kind == "pistol" {
+        let tool = laser_machine_pistol({
+            name = name + "_pistol" length = 60.0 flash_size = 0.22 beam_radius = 0.012 ray_origin_offset = 0.18
+            on_hit = fn(hit) { apply_machine_pistol_impact(hit.hit_point, hit.damage) }
+        })
+        gun.fire_start = fn() { tool.use_start({ user = null }) }
+        gun.fire_end = fn() { tool.use_end() }
+        let tool_root = tool.root
+        gun_frame = T {
+            T.position(0.0, 1.048425 * PISTOL_SCALE, PISTOL_HAND_OFFSET - 3.342659 * PISTOL_SCALE - 0.015) { tool_root }
+            T.position(0.0, 0.0, PISTOL_HAND_OFFSET).rotation(0.0, Math.pi, 0.0).scale(PISTOL_SCALE, PISTOL_SCALE, PISTOL_SCALE) {
+                GLTF.new("assets/models/sakura-machine-pistol.glb") { name = name + "_pistol_model" ship_environment_material(null) }
+            }
+        }
+    }
+    if gun_kind == "plasma" {
+        let rifle = plasma_rifle(name + "_plasma", { mounted = true })
+        gun.fire_start = fn() { rifle.use_start(null) }
+        gun.fire_end = fn() { rifle.use_end() }
+        let rifle_root = rifle.root
+        gun_frame = T { rifle_root }
+    }
+    if gun_frame {
+        let pistol = T.position(GUN_SPOT[0], GUN_SPOT[1], GUN_SPOT[2]) {
+            name = name + "_gun"
+            Raycastable.disabled()
+            gun_frame
+        }
+        // The cradle under the gun, and the short tube from it to the
+        // camera body's side.
+        let cradle = CombineMesh {
+            material
+            T.position(GUN_SPOT[0], -0.04, -0.02).scale(0.04, 0.012, 0.12) { R.cube() { C.rgba(grey[0], grey[1], grey[2], 1.0) } }
+            T.position(BODY[0] / 2.0, -0.02, -0.02).rotation(0.0, 0.0, -Math.pi / 2.0).scale(0.014, GUN_SPOT[0] - BODY[0] / 2.0, 0.014) {
+                R.cylinder() { C.rgba(light_grey[0], light_grey[1], light_grey[2], 1.0) }
+            }
+        }
+        tilt.attach(pistol)
+        tilt.attach(cradle)
+    }
+
     let angles = { yaw = yaw pitch = pitch }
     fn aim(next_yaw, next_pitch) {
         angles.yaw = next_yaw
         angles.pitch = Math.clamp(next_pitch, -PITCH_LIMIT, PITCH_LIMIT)
-        pan.update_transform([0.0, -0.16, 0.0], [0.0, angles.yaw, 0.0], [1.0, 1.0, 1.0])
+        pan.update_transform([0.0, -ROD - 0.06, 0.0], [0.0, angles.yaw, 0.0], [1.0, 1.0, 1.0])
         tilt.update_transform([0.0, 0.0, 0.0], [angles.pitch, 0.0, 0.0], [1.0, 1.0, 1.0])
     }
     return {
         root = root feed = feed view = view label = label aim = aim
         turn = fn(dyaw, dpitch) { aim(angles.yaw + dyaw, angles.pitch + dpitch) }
         angles = fn() { return { yaw = angles.yaw pitch = angles.pitch } }
+        fire_start = fn() { if gun.fire_start { gun.fire_start() } }
+        fire_end = fn() { if gun.fire_end { gun.fire_end() } }
     }
 }

@@ -168,10 +168,11 @@ export fn subway_loop_security(layout, dark, player, options) {
         box_span(branch.min_x - t, branch.max_x + t, ceiling, ceiling + t, branch.min_z, z0),
     ]
 
-    // Surveillance cameras round the stations, on their ceilings.
+    // Surveillance cameras round the stations, on their ceilings, each with a
+    // gun beside it: a plasma rifle on the first, machine pistols on the rest.
     let hall = layout.hall
     let camera_specs = [
-        { label = "Platform east" position = [hall.max_x - 4.0, layout.tunnel.height, layout.platform.min_z + 1.5] yaw = Math.pi / 2.0 pitch = -0.35 },
+        { label = "Platform east" position = [hall.max_x - 4.0, layout.tunnel.height, layout.platform.min_z + 1.5] yaw = Math.pi / 2.0 pitch = -0.35 gun = "plasma" },
         { label = "Platform west" position = [hall.min_x + 3.0, layout.tunnel.height, layout.straight_z - 2.0] yaw = -Math.pi / 2.0 pitch = -0.35 },
         { label = "Upper platform" position = [upper.hall.min_x + 2.0, upper.ceiling, upper.hall.min_z + 2.0] yaw = -2.68 pitch = -0.4 },
         { label = "East portal" position = [58.9, layout.tunnel.height, -7.9] yaw = Math.pi pitch = -0.15 },
@@ -180,7 +181,9 @@ export fn subway_loop_security(layout, dark, player, options) {
     let mounts = T { name = "subway_surveillance_cameras" }
     for i in range(len(camera_specs)) {
         let spec = camera_specs[i]
-        let camera = surveillance_camera({ name = "subway_camera_" + i label = spec.label yaw = spec.yaw pitch = spec.pitch })
+        let camera = surveillance_camera({
+            name = "subway_camera_" + i label = spec.label yaw = spec.yaw pitch = spec.pitch gun = spec["gun"]
+        })
         let spot = T.position(spec.position[0], spec.position[1], spec.position[2]) { camera.root }
         mounts.attach(spot)
         cameras.push(camera)
