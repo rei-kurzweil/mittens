@@ -7,11 +7,13 @@ import { str } from "types"
 let magazine_zone_name = "bullet_magazine_zone"
 let magazine_rounds = 128
 
-// The GLB's placement in the magazine's frame (top of the magazine at +Y);
-// tune these once the model is in.
-let model_position = [0.0, 0.0, 0.0]
+// The GLB's placement in the magazine's frame (top of the magazine at +Y).
+// The model is about 0.91 units tall (Y -0.53 to 0.38) with its cap at +Y,
+// so at the machine pistol's model scale (0.085) it is 7.8 cm tall and
+// 2.9 cm across; the offset centres it on the origin.
+let model_scale = 0.085
+let model_position = [0.0, 0.075 * 0.085, 0.0]
 let model_rotation = [0.0, 0.0, 0.0]
-let model_scale = 1.0
 // Beside the rocket booster in a thigh slot (the slot's frame, metres).
 let thigh_offset = [0.0, 0.07, 0.0]
 
@@ -21,8 +23,8 @@ export fn bullet_magazine(name: str): any {
     let magazine = T {
         name = name
         pickup
-        // A hand-sized pickup target, whatever the model's size.
-        T.scale(0.05, 0.12, 0.04) {
+        // A pickup target a little larger than the model, easy to grab.
+        T.scale(0.05, 0.10, 0.05) {
             Zone.cube([0.5, 0.5, 0.5]) { Raycastable.enabled() }
         }
         T.position(model_position[0], model_position[1], model_position[2])
@@ -31,8 +33,8 @@ export fn bullet_magazine(name: str): any {
             GLTF.new("assets/models/bullet_ammo.glb") { name = name + "_model" }
         }
     }
-    // The end that goes into the handle.
-    let probe = T.position(0.0, 0.05, 0.0) {
+    // The end that goes into the handle (the cap, 3.9 cm up).
+    let probe = T.position(0.0, 0.035, 0.0) {
         Zone.sphere(0.025) {
             name = magazine_zone_name
             Collidable.sensor().movement_target(magazine)
