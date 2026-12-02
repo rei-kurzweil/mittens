@@ -6,14 +6,14 @@
 // On the ground nothing changes, and nothing runs: callers tick only while
 // flying.
 //
-// rocket_fuel_bar(y) is a teal bar like the shield bar, built only while it
-// shows: attach it under a health bar (same 10 x 1 units) at height y.
+// rocket_fuel_bar() is a teal bar like the shield bar, built only while it
+// shows: stack it under a health bar (health.add_stacked; same 10 x 1 units).
 import { f32 } from "types"
 import { ui_unlit_material } from "../materials/ui_unlit.mms"
 
 // A full tank lasts this long moving, and refills this fast hovering.
-export let ROCKET_FUEL_MOVING_SECONDS: f32 = 8.0
-export let ROCKET_FUEL_REFILL_SECONDS: f32 = 30.0
+export let ROCKET_FUEL_MOVING_SECONDS: f32 = 8.8
+export let ROCKET_FUEL_REFILL_SECONDS: f32 = 25.0
 // Out of fuel, flight slows to a near-hover (as a flight speed scale) until
 // the tank is back above RECOVERED.
 export let ROCKET_FUEL_EMPTY_SPEED: f32 = 0.15
@@ -53,11 +53,11 @@ export fn rocket_fuel_left(rounds: any): f32 {
     return left
 }
 
-export fn rocket_fuel_bar(y: f32): any {
+export fn rocket_fuel_bar(): any {
     let material = ui_unlit_material()
     let teal = [0.12, 0.92, 0.86, 1.0]
     let state = { display = null fill = null shown = -1.0 }
-    let root = T.position(0.0, y, 0.0) {
+    let root = T {
         name = "rocket_fuel_bar"
         // Keep the shared material alive while the display is hidden.
         T { material }
@@ -75,7 +75,8 @@ export fn rocket_fuel_bar(y: f32): any {
             T.position(0.0, 0.0, -0.06).scale(9.6, 0.60, 0.08) {
                 R.cube() { material C.rgba(0.02, 0.10, 0.11, 1.0) }
             }
-            T.position(-5.0, 0.85, 0.12) {
+            // As high over the bar as the health bar's title.
+            T.position(-5.0, 1.32, 0.12) {
                 Text.sdf(true) { name = "rocket_fuel_label" "ROCKETS" font_size(0.65) C.rgba(0.55, 0.95, 0.92, 1.0) Unlit {} }
             }
             fill
@@ -87,6 +88,7 @@ export fn rocket_fuel_bar(y: f32): any {
             state.display = make_display()
             root.attach(state.display)
             state.shown = -1.0
+            if root.restack { root.restack() }
         }
         if Math.abs(fraction - state.shown) < 0.005 { return }
         state.shown = fraction
@@ -98,6 +100,8 @@ export fn rocket_fuel_bar(y: f32): any {
         state.display.remove_subtree()
         state.display = null
         state.fill = null
+        if root.restack { root.restack() }
     }
+    root.showing = fn() { return state.display != null }
     return root
 }

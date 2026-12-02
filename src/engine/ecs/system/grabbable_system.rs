@@ -454,7 +454,7 @@ impl GrabbableSystem {
         if self.active.contains_key(&pointer)
             || self.owned.contains(&target)
             || self.hinge_grabs.contains_key(&pointer)
-            || self.hinge_grabs.values().any(|grab| grab.hinge == hinge)
+            || self.hinge_grabs.values().any(|grab| grab.drives(hinge))
         {
             return;
         }

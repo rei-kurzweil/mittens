@@ -26,6 +26,31 @@ pub(super) fn hinge_for_target(world: &World, target: ComponentId) -> Option<Com
     None
 }
 
+/// The steered hinge a grab on `hinge` also turns: the next operator above it
+/// (past ordinary transforms), when that is a `steered()` hinge sitting
+/// directly under a transform, whose frame is then its unrotated frame.
+fn steered_above(world: &World, hinge: ComponentId) -> Option<ComponentId> {
+    let mut current = hinge;
+    while let Some(parent) = world.parent_of(current) {
+        if let Some(operator) = world.get_component_by_id_as::<TransformOperatorComponent>(parent) {
+            let steered = operator.hinge_settings().is_some_and(|settings| settings.steered());
+            let framed = world
+                .parent_of(parent)
+                .is_some_and(|frame| TransformSystem::transform_world(world, frame).is_some());
+            return (steered && framed).then_some(parent);
+        }
+        current = parent;
+    }
+    None
+}
+
+/// A steered hinge turned along with the grabbed one.
+#[derive(Debug)]
+struct SteeredHinge {
+    hinge: ComponentId,
+    previous_radius: Option<[f32; 3]>,
+}
+
 #[derive(Debug)]
 pub(super) struct HingeGrab {
     pub target: ComponentId,
@@ -33,6 +58,7 @@ pub(super) struct HingeGrab {
     pub raycaster: ComponentId,
     distance: f32,
     previous_radius: Option<[f32; 3]>,
+    steered: Option<SteeredHinge>,
 }
 
 impl HingeGrab {
@@ -51,9 +77,48 @@ impl HingeGrab {
             raycaster,
             distance,
             previous_radius: None,
+            steered: steered_above(world, hinge)
+                .map(|hinge| SteeredHinge { hinge, previous_radius: None }),
         };
         grab.previous_radius = grab.radius(world, ray);
+        let steered_radius = grab
+            .steered
+            .as_ref()
+            .and_then(|steered| grab.steered_radius(world, steered.hinge, ray));
+        if let Some(steered) = &mut grab.steered {
+            steered.previous_radius = steered_radius;
+        }
         Some(grab)
+    }
+
+    /// Whether this grab turns `hinge`, directly or as the steered one.
+    pub fn drives(&self, hinge: ComponentId) -> bool {
+        self.hinge == hinge || self.steered.as_ref().is_some_and(|steered| steered.hinge == hinge)
+    }
+
+    fn point(&self, ray: PointerRaySnapshot) -> [f32; 3] {
+        std::array::from_fn(|i| ray.origin_world[i] + self.distance * ray.direction_world[i])
+    }
+
+    /// The held point's direction from the steered hinge's axis, in its
+    /// parent transform's frame (the hinge's unrotated frame).
+    fn steered_radius(
+        &self,
+        world: &World,
+        hinge: ComponentId,
+        ray: PointerRaySnapshot,
+    ) -> Option<[f32; 3]> {
+        let axis = world
+            .get_component_by_id_as::<TransformOperatorComponent>(hinge)?
+            .hinge_settings()?
+            .axis();
+        let frame = TransformSystem::transform_world(world, world.parent_of(hinge)?)?;
+        let point = self.point(ray);
+        let [x, y, z, _] = mat4_mul_vec4(mat4_inverse(frame)?, [point[0], point[1], point[2], 1.0]);
+        let axial = vec3_dot([x, y, z], axis);
+        let radius = [x - axial * axis[0], y - axial * axis[1], z - axial * axis[2]];
+        let length = vec3_len(radius);
+        (length.is_finite() && length > 1e-4).then(|| vec3_normalize(radius))
     }
 
     fn radius(&self, world: &World, ray: PointerRaySnapshot) -> Option<[f32; 3]> {
@@ -63,9 +128,7 @@ impl HingeGrab {
         let target = &world
             .get_component_by_id_as::<TransformComponent>(self.target)?
             .transform;
-        let point = std::array::from_fn::<_, 3, _>(|i| {
-            ray.origin_world[i] + self.distance * ray.direction_world[i]
-        });
+        let point = self.point(ray);
         let [x, y, z, w] = mat4_mul_vec4(
             mat4_inverse(TransformSystem::transform_world(world, self.target)?)?,
             [point[0], point[1], point[2], 1.0],
@@ -81,38 +144,63 @@ impl HingeGrab {
         (length.is_finite() && length > 1e-4).then(|| vec3_normalize(radius))
     }
 
+    /// Both radii are measured before either hinge turns (world matrices
+    /// update after this tick), so a steered turn reaches the grabbed
+    /// hinge's frame next frame and the pair converges on the hand.
     pub fn update(
         &mut self,
         world: &mut World,
         ray: Option<PointerRaySnapshot>,
         emit: &mut dyn SignalEmitter,
     ) -> bool {
-        let Some(current) = ray.and_then(|ray| self.radius(world, ray)) else {
-            self.previous_radius = None;
-            return false;
+        let steered_current = match (&self.steered, ray) {
+            (Some(steered), Some(ray)) => self.steered_radius(world, steered.hinge, ray),
+            _ => None,
         };
-        let Some(previous) = self.previous_radius.replace(current) else {
-            return false;
-        };
-        let Some(hinge) = world
-            .get_component_by_id_as_mut::<TransformOperatorComponent>(self.hinge)
-            .and_then(|operator| operator.hinge_settings_mut())
-        else {
-            return false;
-        };
-        let delta = vec3_dot(hinge.axis(), vec3_cross(previous, current))
-            .atan2(vec3_dot(previous, current));
-        if delta.abs() < 1e-6 || !hinge.set_angle(hinge.angle() + delta).unwrap_or(false) {
-            return false;
+        let mut changed = false;
+        if let Some(steered) = &mut self.steered {
+            changed |= turn(world, steered.hinge, &mut steered.previous_radius, steered_current, emit);
         }
-        emit.push_intent_now(
-            self.hinge,
-            IntentValue::UpdateTransformWorld {
-                component_id: self.hinge,
-            },
-        );
-        true
+        let current = ray.and_then(|ray| self.radius(world, ray));
+        changed |= turn(world, self.hinge, &mut self.previous_radius, current, emit);
+        changed
     }
+}
+
+/// Turns `hinge` by the angle from the previous radius to the current one
+/// about its axis.
+fn turn(
+    world: &mut World,
+    hinge_id: ComponentId,
+    previous_radius: &mut Option<[f32; 3]>,
+    current: Option<[f32; 3]>,
+    emit: &mut dyn SignalEmitter,
+) -> bool {
+    let Some(current) = current else {
+        *previous_radius = None;
+        return false;
+    };
+    let Some(previous) = previous_radius.replace(current) else {
+        return false;
+    };
+    let Some(hinge) = world
+        .get_component_by_id_as_mut::<TransformOperatorComponent>(hinge_id)
+        .and_then(|operator| operator.hinge_settings_mut())
+    else {
+        return false;
+    };
+    let delta = vec3_dot(hinge.axis(), vec3_cross(previous, current))
+        .atan2(vec3_dot(previous, current));
+    if delta.abs() < 1e-6 || !hinge.set_angle(hinge.angle() + delta).unwrap_or(false) {
+        return false;
+    }
+    emit.push_intent_now(
+        hinge_id,
+        IntentValue::UpdateTransformWorld {
+            component_id: hinge_id,
+        },
+    );
+    true
 }
 
 #[cfg(test)]
@@ -221,5 +309,76 @@ mod tests {
                 .grabbable
                 .tick_hinge_grabs(&mut world, &raycasts, &mut queue)
         );
+    }
+
+    #[test]
+    fn grab_on_pitch_also_turns_a_steered_yaw_hinge_above() {
+        let mut world = World::default();
+        let mut systems = SystemWorld::default();
+        let mut visuals = VisualWorld::default();
+        let assets = RenderAssets::new();
+        let mut queue = CommandQueue::new();
+        let base = world.add_component(TransformComponent::new());
+        let mut yaw = TransformOperatorComponent::hinge([0.0, 1.0, 0.0]).unwrap();
+        yaw.hinge_settings_mut().unwrap().set_steered(true);
+        let yaw = world.add_component(yaw);
+        let yoke = world.add_component(TransformComponent::new());
+        let pitch = world.add_component(TransformOperatorComponent::hinge([1.0, 0.0, 0.0]).unwrap());
+        let mut handle = TransformComponent::new();
+        handle.transform.translation = [0.0, 0.0, 1.0];
+        handle.transform.recompute_model();
+        let handle = world.add_component(handle);
+        let pointer = world.add_component(PointerComponent::new());
+        world.add_child(base, yaw).unwrap();
+        world.add_child(yaw, yoke).unwrap();
+        world.add_child(yoke, pitch).unwrap();
+        world.add_child(pitch, handle).unwrap();
+        systems.transform_changed(&mut world, &mut visuals, base);
+        systems.grabbable.install_handlers(&mut systems.rx);
+
+        let raycaster = ComponentId::default();
+        let direction_world = [1.0, 0.0, 0.0];
+        systems.rx.dispatch_event_handlers(
+            &mut world,
+            &Signal::event(
+                handle,
+                EventSignal::GrabStart {
+                    pointer,
+                    target: handle,
+                    renderable: handle,
+                    raycaster,
+                    ray_origin_world: [-1.0, 0.0, 1.0],
+                    ray_dir_world: direction_world,
+                },
+            ),
+        );
+        systems.grabbable.tick(&mut world, &assets, &mut queue, 0.0);
+        let angle = |world: &World, id| {
+            world
+                .get_component_by_id_as::<TransformOperatorComponent>(id)
+                .and_then(|operator| operator.hinge_settings())
+                .unwrap()
+                .angle()
+        };
+
+        // Sideways: the yaw hinge swings the handle after the hand; no pitch.
+        let mut raycasts = RayCastSystem::default();
+        raycasts.set_current_ray_for_test(
+            raycaster,
+            PointerRaySnapshot { origin_world: [-0.5, 0.0, 1.0], direction_world },
+        );
+        assert!(systems.grabbable.tick_hinge_grabs(&mut world, &raycasts, &mut queue));
+        systems.transform_changed(&mut world, &mut visuals, yaw);
+        assert!((angle(&world, yaw) - 0.5f32.atan2(1.0)).abs() < 1e-4);
+        assert!(angle(&world, pitch).abs() < 1e-5);
+
+        // Up: the pitch hinge lifts the handle after the hand; yaw holds.
+        raycasts.set_current_ray_for_test(
+            raycaster,
+            PointerRaySnapshot { origin_world: [-0.5, 0.3, 1.0], direction_world },
+        );
+        assert!(systems.grabbable.tick_hinge_grabs(&mut world, &raycasts, &mut queue));
+        assert!((angle(&world, yaw) - 0.5f32.atan2(1.0)).abs() < 1e-4);
+        assert!(angle(&world, pitch) < -0.2);
     }
 }

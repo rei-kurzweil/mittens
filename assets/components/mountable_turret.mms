@@ -4,9 +4,11 @@
 // options.gun = "plasma" a plasma rifle at PLASMA_SCALE, with unlimited
 // charge), two handles and a plate under the gun.
 //
-// One grab drives one hinge (the nearest above the grabbed node), so:
-//   - the handles hang on the yaw hinge: hold them and swing to traverse;
-//   - the plate rides the pitch hinge with the gun: grab it to elevate;
+// The yaw hinge is steered: a grab on the pitch hinge turns both, so:
+//   - the handles hang on the pitch hinge behind the gun (spade grips):
+//     one hand on either aims it, swinging to traverse and lifting or
+//     pressing to elevate, with no roll and no sliding;
+//   - the plate rides the pitch hinge with the gun and aims the same way;
 //   - the launcher's breech opens as usual for reloading with STA rounds
 //     (the plasma rifle needs no reloading but still overheats).
 // A trigger (or Space on desktop) fires while that hand holds a handle.
@@ -53,9 +55,10 @@ fn cylinder(position: vec3, radius: f32, height: f32, color: vec3): any {
     }
 }
 
-// A grip on the yaw hinge. Its node is the grab target, so it stays unscaled.
+// A grip on the pitch hinge, below and behind its axis. Its node is the
+// grab target, so it stays unscaled.
 fn handle(side: f32): any {
-    return T.position(side * 0.2, 0.02, 0.32) {
+    return T.position(side * 0.2, 0.02 - pitch_height, 0.32) {
         Grabbable {}
         cylinder([0.0, -0.075, 0.0], 0.019, 0.15, grip_black)
     }
@@ -126,18 +129,21 @@ export fn mountable_turret(label: str, options: any): any {
         name = label + "_pitch"
         gun
         plate
+        // Rails out to the handles, tilting with the gun.
+        for side in [-1.0, 1.0] {
+            part([side * 0.2, 0.02 - pitch_height, 0.185], [0.03, 0.03, 0.27], steel)
+        }
+        part([0.0, 0.02 - pitch_height, 0.05], [0.43, 0.03, 0.04], steel)
+        left
+        right
     }
-    let yaw = TOP.hinge([0.0, 1.0, 0.0]).limits(-2.0, 2.0) {
+    let yaw = TOP.hinge([0.0, 1.0, 0.0]).limits(-2.0, 2.0).steered() {
         name = label + "_yaw"
         part([0.0, 0.03, 0.0], [0.16, 0.06, 0.16], steel)
         for side in [-1.0, 1.0] {
-            // Yoke arms up to the pitch axis, and rails out to the handles.
+            // Yoke arms up to the pitch axis.
             part([side * 0.12, 0.11, 0.0], [0.025, 0.16, 0.06], steel)
-            part([side * 0.2, 0.02, 0.185], [0.03, 0.03, 0.27], steel)
         }
-        part([0.0, 0.02, 0.05], [0.43, 0.03, 0.04], steel)
-        left
-        right
         T.position(0.0, pitch_height, 0.0) { pitch }
     }
     let footing = turret_footing(label)
@@ -153,10 +159,11 @@ export fn mountable_turret(label: str, options: any): any {
         if options["separate_footing"] != true { footing }
     }
 
-    // Each hinge syncs from whichever peer holds one of its grips.
+    // Each hinge syncs from whichever peer holds one of its grips. Every
+    // grip aims, so both hinges follow any of them.
     let axes = [
-        { key = "yaw" hinge = yaw grips = [left, right] held = 0 outgoing = null incoming = null },
-        { key = "pitch" hinge = pitch grips = [plate] held = 0 outgoing = null incoming = null },
+        { key = "yaw" hinge = yaw grips = [left, right, plate] held = 0 outgoing = null incoming = null },
+        { key = "pitch" hinge = pitch grips = [left, right, plate] held = 0 outgoing = null incoming = null },
     ]
     let breech = null
     if !plasma {
@@ -187,7 +194,8 @@ export fn mountable_turret(label: str, options: any): any {
     }
     watch(axes[0], left, fn(pointer) { holders.left = pointer if !pointer { tool.use_end() } })
     watch(axes[0], right, fn(pointer) { holders.right = pointer if !pointer { tool.use_end() } })
-    watch(axes[1], plate, null)
+    watch(axes[0], plate, null)
+    for grip in [left, right, plate] { watch(axes[1], grip, null) }
     // The breech's grip is a node of the launcher's GLTF.
     let mesh = null
     if !plasma { mesh = tool.model.query("[name='" + label + "_launcher']") }

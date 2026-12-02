@@ -40,7 +40,7 @@ Referenced transforms are data sources, not additional topology parents.
 | `TOP.parent(source)` | Route a referenced transform's world basis to downstream content. `.source(ref)` changes the source; `.root(ref)` scopes query resolution. `TOP.parent()` retains the existing unconfigured behavior. |
 | `TOP.inverse_local(source)` | Postmultiply the inherited matrix by the inverse of a referenced T's authored local matrix: `input_world * inverse(source_local)`. `.source(ref)` changes the source. |
 | `TOP.sample_translation().source(ref)` | Replace selected world translation coordinates from exactly one referenced structural ancestor T during normal propagation. `.axes("y")` or any nonempty set of x/y/z chooses coordinates; default xyz. `.root(ref)` scopes queries. Preserve the full incoming linear basis and apply downstream T offsets afterward. |
-| `TOP.hinge([x, y, z])` | Rotate the incoming local basis about its origin. The axis must be finite and nonzero. `.limits(min, max)` clamps the signed angle in radians. `.initial_angle(angle)` sets the starting angle, which defaults to zero and is clamped by any configured limits. |
+| `TOP.hinge([x, y, z])` | Rotate the incoming local basis about its origin. The axis must be finite and nonzero. `.limits(min, max)` clamps the signed angle in radians. `.initial_angle(angle)` sets the starting angle, which defaults to zero and is clamped by any configured limits. `.steered()` makes grabs of a hinge below it turn it too (see below). |
 | `TOP.camera_specific("monoscopic" / "stereoscopic")` | Select a settings T under a marker attached directly to an anchor T. See the exception below. |
 
 `TOP.drop(channel)` is also a constructor. It creates a fork with the selected
@@ -70,6 +70,13 @@ changing parentage. The grab system uses the first operator on the path up
 to the next ancestor `T`. If that operator is a hinge, it captures the current
 pointer position relative to the hinge and updates the angle from the pointer's
 motion around the axis. The angle stays at its last value after release.
+
+A `.steered()` hinge is also turned by grabs of the next hinge below it (the
+first operator above that hinge, past ordinary `T`s), when the steered hinge
+sits directly under a `T`. Each hinge follows the pointer about its own axis,
+so a yaw hinge steered over a pitch hinge aims the pitched part with one hand:
+two rotation axes, no roll and no translation. A second pointer cannot grab
+either hinge while one grab drives them.
 
 ## Sources and refresh
 

@@ -2,6 +2,11 @@ import { ui_unlit_material } from "./materials/ui_unlit.mms"
 
 // A 10 x 1 bar facing local +Z. Pass a title component or null.
 // The returned transform's set_health(health: f32) takes a fraction in [0, 1].
+//
+// Bars that show only sometimes (shields, rocket fuel) stack under it with
+// add_stacked(bar): the visible ones fill the slots below in the order they
+// were added, so there is never an empty slot between bars. A stacked bar
+// has showing() and calls its restack() when it appears or disappears.
 export fn health_bar(title) {
     let material = ui_unlit_material()
     let pink = [1.0, 0.32, 0.60, 1.0]
@@ -12,7 +17,7 @@ export fn health_bar(title) {
     let inner_width = width - 2.0 * border
     let inner_height = height - 2.0 * border
     let left = -inner_width / 2.0
-    let state = { critical = false }
+    let state = { critical = false stacked = [] }
 
     fn white_prism(x, y, z, w, h, depth) {
         return T.position(x, y, z).scale(w, h, depth) {
@@ -46,6 +51,23 @@ export fn health_bar(title) {
         fill
         if title { T.position(-width / 2.0, 1.32, 0.12) { title } }
         pulse
+    }
+    // One slot per bar: a bar and its title above it, clear of the next.
+    let slot = 2.6
+    fn restack() {
+        let y = 0.0
+        for bar in state.stacked {
+            if bar.showing() {
+                y = y - slot
+                bar.update_transform([0.0, y, 0.0], [0.0, 0.0, 0.0], [1.0, 1.0, 1.0])
+            }
+        }
+    }
+    root.add_stacked = fn(bar) {
+        state.stacked.push(bar)
+        bar.restack = restack
+        root.attach(bar)
+        restack()
     }
     root.set_health = fn(health) {
         let fraction = Math.clamp(health, 0.0, 1.0)

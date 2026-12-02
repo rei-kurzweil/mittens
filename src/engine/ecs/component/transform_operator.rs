@@ -340,6 +340,9 @@ pub struct TransformHingeSettings {
     axis: [f32; 3],
     limits: Option<[f32; 2]>,
     angle: f32,
+    /// A grab that drives a hinge below this one turns this one too
+    /// (`TOP.hinge(..).steered()`), so one hand aims a yaw-over-pitch mount.
+    steered: bool,
 }
 
 impl TransformHingeSettings {
@@ -352,6 +355,7 @@ impl TransformHingeSettings {
             axis: crate::utils::math::vec3_normalize(axis.map(|value| value / largest)),
             limits: None,
             angle: 0.0,
+            steered: false,
         })
     }
 
@@ -361,6 +365,14 @@ impl TransformHingeSettings {
 
     pub fn angle(&self) -> f32 {
         self.angle
+    }
+
+    pub fn steered(&self) -> bool {
+        self.steered
+    }
+
+    pub fn set_steered(&mut self, steered: bool) {
+        self.steered = steered;
     }
 
     pub fn set_limits(&mut self, min: f32, max: f32) -> Result<(), String> {
@@ -658,6 +670,9 @@ impl Component for TransformOperatorComponent {
                 }
                 if settings.angle != 0.0 {
                     out = out.with_call("initial_angle", vec![num(f64::from(settings.angle))]);
+                }
+                if settings.steered {
+                    out = out.with_call("steered", vec![]);
                 }
                 out
             }

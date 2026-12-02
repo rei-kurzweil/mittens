@@ -1,6 +1,6 @@
 import { ui_unlit_material } from "./materials/ui_unlit.mms"
 
-// Mount beside the health bar at the same scale. Integrity is in [0, 100].
+// Stack it under the health bar (health.add_stacked). Integrity is in [0, 100].
 export fn shield_hud() {
     let material = ui_unlit_material()
     let state = { display = null fill = null }
@@ -10,7 +10,7 @@ export fn shield_hud() {
         Keyframe.at(0.0) {}
         Keyframe.at(10.0) { emit_data(events, "HideShields") }
     }
-    let root = T.position(0.0, -2.0, 0.0) {
+    let root = T {
         events
         timer
         // Keep the shared material alive while the display is hidden.
@@ -21,6 +21,7 @@ export fn shield_hud() {
             state.display.remove_subtree()
             state.display = null
             state.fill = null
+            if root.restack { root.restack() }
         }
     })
     fn make_display() {
@@ -36,17 +37,20 @@ export fn shield_hud() {
             T.position(0.0, 0.0, -0.06).scale(9.6, 0.60, 0.08) {
                 R.cube() { material C.rgba(0.03, 0.06, 0.15, 1.0) }
             }
-            T.position(-5.0, 0.85, 0.12) {
+            // As high over the bar as the health bar's title.
+            T.position(-5.0, 1.32, 0.12) {
                 Text.sdf(true) { name = "shield_bar_label" "SHIELDS" font_size(0.65) C.rgba(0.60, 0.76, 1.0, 1.0) Unlit {} }
             }
             fill
         }
     }
+    root.showing = fn() { return state.display != null }
     root.set_integrity = fn(integrity, damaged) {
         if damaged {
             if !state.display {
                 state.display = make_display()
                 root.attach(state.display)
+                if root.restack { root.restack() }
             }
             timer.play()
         }

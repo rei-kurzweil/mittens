@@ -639,6 +639,7 @@ pub fn build_mittens_runtime() -> Result<MittensRuntime, mms::RuntimeSpecError> 
                     component.constructor("hinge", component_signature([mms::ValueType::Array]));
                     component.builder_call("limits", floats(2));
                     component.builder_call("initial_angle", floats(1));
+                    component.builder_call("steered", no_args());
                     host_method(
                         component, canonical, "axis_angle", method(vec![], mms::ValueType::Table),
                     );

@@ -277,13 +277,15 @@ export fn make_rooftop_player(options) {
     if options["show_health"] == true {
         health = health_bar(Text.sdf(true) { "HEALTH" font_size(0.65) C.rgba(1.0, 1.0, 1.0, 1.0) Unlit {} })
         if local_player {
-            if shield_mount { shield_meter = shield_hud() }
+            if shield_mount {
+                shield_meter = shield_hud()
+                health.add_stacked(shield_meter)
+            }
             // hud_extra: optional content beside the health bar, in metres.
             let hud_extra = options["hud_extra"]
             health_view = hud(prefix + "_health_hud", [0.0, 0.34, -1.10], T {
                 T.scale(0.043, 0.043, 0.043) {
                     health
-                    if shield_meter { shield_meter }
                 }
                 if hud_extra { hud_extra }
             })

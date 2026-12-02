@@ -882,8 +882,8 @@ export fn practice_target(options) {
         let flight = { phase = null altitude = 0.0 hover = 0.0 ready = true }
         let fuel_bar = null
         if npc.health {
-            fuel_bar = rocket_fuel_bar(-2.0)
-            npc.health.attach(fuel_bar)
+            fuel_bar = rocket_fuel_bar()
+            npc.health.add_stacked(fuel_bar)
         }
         let flight_cooldown = after_seconds(events, FLIGHT_COOLDOWN_SECONDS, "FlightReady")
         frame.attach(flight_cooldown)

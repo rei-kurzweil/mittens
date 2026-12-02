@@ -2731,6 +2731,10 @@ fn apply_call(
         return match (method, args.len()) {
             ("limits", 2) => hinge.set_limits(arg_f32(args, 0)?, arg_f32(args, 1)?),
             ("initial_angle", 1) => hinge.set_angle(arg_f32(args, 0)?).map(|_| ()),
+            ("steered", 0) => {
+                hinge.set_steered(true);
+                Ok(())
+            }
             _ => Err(format!("TOP.hinge does not support builder {method:?} with {} arguments", args.len())),
         };
     }
