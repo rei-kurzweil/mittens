@@ -75,8 +75,8 @@ fn noise(value: f32): f32 {
 }
 
 // Seconds between shots `shots` into a burst.
-// The shot's volume (the laser pistol's is 0.6).
-let SHOT_GAIN = 0.4
+// The shot's volume: half the laser pistol's (0.6).
+let SHOT_GAIN = 0.3
 
 fn fire_interval(shots: f32): f32 {
     let ramp = shots / RAMP_SHOTS
@@ -124,8 +124,8 @@ export fn plasma_rifle(label: str, options: any): any {
     }
     let flash = plasma_muzzle_flash({ name = label })
     let flash_root = flash.root
-    // Until it has its own: the laser pistol's semi-auto shot, a little
-    // quieter than the pistol's (0.6).
+    // Until it has its own: the laser pistol's semi-auto shot at half its
+    // volume, restarting with each bolt.
     let shot_sound = AudioClip.wav("assets/audio/tool/laser_machine_pistol_A.0.wav") {
         name = label + "_shot_sound" AudioGain.new(SHOT_GAIN)
     }

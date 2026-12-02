@@ -39,7 +39,7 @@ fn sakura_pistol_grab_gates_burst_and_release_only_stops_weapon_flash() {
         },
     );
     let burst = named(&world, "sakura_pistol_laser_burst");
-    let shots = ["first", "second", "third"]
+    let shots = ["first", "second", "third", "fourth", "fifth", "sixth"]
         .map(|shot| named(&world, &format!("sakura_pistol_laser_{shot}_shot")));
     let trigger = |hand| EventSignal::XrButtonDown {
         source_component: pointer,
@@ -246,7 +246,7 @@ fn sakura_pistol_grab_gates_burst_and_release_only_stops_weapon_flash() {
     }
     assert_eq!(
         fired, shots,
-        "burst must play all three distinct shot clips exactly once, including audio-lookahead scheduling"
+        "burst must play all six distinct shot clips exactly once, including audio-lookahead scheduling"
     );
     for pair in shot_times.windows(2) {
         assert!(
@@ -256,7 +256,7 @@ fn sakura_pistol_grab_gates_burst_and_release_only_stops_weapon_flash() {
     }
     assert_eq!(
         casts.len(),
-        3,
+        6,
         "each visual shot must request its own cast, without audio-lookahead duplication"
     );
     assert_eq!(
@@ -276,13 +276,13 @@ fn sakura_pistol_grab_gates_burst_and_release_only_stops_weapon_flash() {
     }
     assert_eq!(
         shown.len(),
-        3,
+        6,
         "each child clip must actually display its beam"
     );
     assert_eq!(
         sounds.len(),
-        1,
-        "one full-burst recording per accepted trigger"
+        2,
+        "the three-shot burst recording, once per three shots"
     );
     for id in sounds {
         let clip = world
@@ -295,7 +295,7 @@ fn sakura_pistol_grab_gates_burst_and_release_only_stops_weapon_flash() {
         world.parent_of(flash),
         Some(named(&world, "sakura_pistol_laser_root"))
     );
-    for name in ["first", "second", "third"] {
+    for name in ["first", "second", "third", "fourth", "fifth", "sixth"] {
         assert_eq!(
             world.parent_of(named(&world, &format!("sakura_pistol_laser_{name}_flight"))),
             None
@@ -934,8 +934,8 @@ fn sakura_pistol_modes_respect_safe_and_independent_triggers() {
     );
     assert_eq!(
         shot_times.iter().filter(|&&t| t >= 1.4).count(),
-        3,
-        "Burst fires three shots"
+        6,
+        "Burst fires six shots"
     );
     for (step, id) in sounds {
         assert!(step >= 140, "Safe must not schedule a shot sound");
