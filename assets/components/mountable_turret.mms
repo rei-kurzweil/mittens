@@ -79,12 +79,22 @@ export fn turret_footing(label: str): any {
     }
 }
 
+// A mounted plasma rifle's heat: overheating after 30 shots within 5 s
+// (about 4.5 s of holding the trigger at full rate, against 1.8 s by hand).
+let TURRET_PLASMA = { overheat_shots = 30 heat_window = 5.0 vent_seconds = 2.0 }
+
 // options: socket, channel (network name prefix), can_fire, on_hit,
 // on_explosion, fast_rocket, gun ("rocket", the default, or "plasma"),
+// plasma (the plasma rifle's firing and heat, as plasma_rifle's options:
+// start_rate, max_rate, ramp_seconds, overheat_shots, heat_window,
+// vent_seconds; by default a mounted rifle overheats far more slowly than a
+// hand-held one, TURRET_PLASMA),
 // left_pointer, right_pointer, user (selectors),
 // separate_footing (true: the caller attaches turret.footing itself).
-// Returns { root, footing, ship_input, connect, disconnect }.
+// Returns { root, footing, ship_input, connect, disconnect, tune(options) }
+// (tune: the plasma rifle's firing and heat later; nothing on a launcher).
 export fn mountable_turret(label: str, options: any): any {
+    let turret_tune = { tune = null }
     let socket = options["socket"]
     let channel = label
     if options["channel"] != null { channel = options.channel }
@@ -93,8 +103,15 @@ export fn mountable_turret(label: str, options: any): any {
     let gun = null
     if plasma {
         // The rifle's use_start takes the user; the launcher's a context.
-        let rifle = plasma_rifle(label + "_plasma", { mounted = true socket = socket weapon_id = channel + ".plasma"
-            can_fire = options["can_fire"] on_hit = options["on_hit"] })
+        let rifle_options = { mounted = true socket = socket weapon_id = channel + ".plasma"
+            can_fire = options["can_fire"] on_hit = options["on_hit"] }
+        let heat = TURRET_PLASMA
+        if options["plasma"] != null { heat = options.plasma }
+        for field in ["start_rate", "max_rate", "ramp_seconds", "ramp_shots", "overheat_shots", "heat_window", "vent_seconds"] {
+            if heat[field] != null { rifle_options[field] = heat[field] }
+        }
+        let rifle = plasma_rifle(label + "_plasma", rifle_options)
+        turret_tune.tune = rifle.tune
         tool = { root = rifle.root use_start = fn(context) { rifle.use_start(context.user) } use_end = rifle.use_end
             network = { connect = rifle.connect disconnect = rifle.disconnect } hinge = null model = null }
         // Puts the rifle's barrel axis on the pitch axis.
@@ -251,7 +268,8 @@ export fn mountable_turret(label: str, options: any): any {
             axis.incoming = null
         }
     }
-    return { root = root footing = footing ship_input = ship_input connect = connect disconnect = disconnect }
+    return { root = root footing = footing ship_input = ship_input connect = connect disconnect = disconnect
+        tune = fn(changes) { if turret_tune.tune { turret_tune.tune(changes) } } }
 }
 
 // Loose STA rounds lying side by side along Z, stacked in a pyramid (rows of

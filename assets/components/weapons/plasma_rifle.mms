@@ -32,12 +32,14 @@ import { claim_magazine } from "./bullet_magazine.mms"
 import { emissive_surface } from "../materials/emissive_surface.mms"
 import { gaussian_glow_material, glow_line, keep_shared } from "../materials/glow_splat.mms"
 
-// Shots a second: from START_RATE on the first shot of a burst up to
+// The defaults (each a constructor option; see plasma_tuning):
+// shots a second, from START_RATE on the first shot of a burst up to
 // MAX_RATE by RAMP_SHOTS shots in.
 let START_RATE = 4.9
 let MAX_RATE = 7.0
 let RAMP_SHOTS = 6.0
-// Holding the trigger from cold overheats it in about 1.8 seconds.
+// Holding the trigger from cold overheats it in about 1.8 seconds:
+// OVERHEAT_SHOTS within HEAT_WINDOW seconds, then VENT_SECONDS of venting.
 let OVERHEAT_SHOTS = 12
 let HEAT_WINDOW = 2.0
 let VENT_SECONDS = 2.0
@@ -78,10 +80,34 @@ fn noise(value: f32): f32 {
 // The shot's volume: half the laser pistol's (0.6).
 let SHOT_GAIN = 0.3
 
-fn fire_interval(shots: f32): f32 {
-    let ramp = shots / RAMP_SHOTS
+// The rifle's firing and heat, from options (all optional): start_rate and
+// max_rate (shots a second), ramp_seconds (time from start_rate to
+// max_rate) or ramp_shots (shots to get there), overheat_shots (that many
+// within heat_window seconds overheats it), heat_window and vent_seconds.
+fn plasma_tuning(options: any): any {
+    let tuning = {
+        start_rate = START_RATE max_rate = MAX_RATE ramp_shots = RAMP_SHOTS
+        overheat_shots = OVERHEAT_SHOTS heat_window = HEAT_WINDOW vent_seconds = VENT_SECONDS
+    }
+    apply_tuning(tuning, options)
+    return tuning
+}
+fn apply_tuning(tuning: any, options: any) {
+    if !options { return }
+    for field in ["start_rate", "max_rate", "ramp_shots", "overheat_shots", "heat_window", "vent_seconds"] {
+        if options[field] != null { tuning[field] = options[field] }
+    }
+    // A ramp given as time: the shots fired over it at the average rate.
+    if options["ramp_seconds"] != null {
+        tuning.ramp_shots = options.ramp_seconds * (tuning.start_rate + tuning.max_rate) / 2.0
+    }
+    if tuning.ramp_shots < 1.0 { tuning.ramp_shots = 1.0 }
+}
+
+fn fire_interval(tuning: any, shots: f32): f32 {
+    let ramp = shots / tuning.ramp_shots
     if ramp > 1.0 { ramp = 1.0 }
-    let rate = START_RATE + (MAX_RATE - START_RATE) * ramp
+    let rate = tuning.start_rate + (tuning.max_rate - tuning.start_rate) * ramp
     return 1.0 / rate
 }
 
@@ -110,12 +136,17 @@ fn scatter(pose: any, spread: f32, seed: f32): any {
 // left_pointer, right_pointer, user (selectors, as for the launchers),
 // opaque_bucket (as for the pistols), world_damage (false: hits only
 // flash), mounted, unlimited, npc, shots (the charge
-// it starts with; a full cell by default).
+// it starts with; a full cell by default), and its firing and heat:
+// start_rate, max_rate, ramp_seconds or ramp_shots, overheat_shots,
+// heat_window, vent_seconds (see plasma_tuning). tune(options) changes those
+// later (on every form of the rifle).
 // Hand-held: returns { root, grip, use_start, use_end } and, with a socket,
 // bind_pointer, connect and disconnect. Mounted: { root (the gun frame,
 // forward -Z), use_start, use_end, connect, disconnect }.
 export fn plasma_rifle(label: str, options: any): any {
     let can_fire = options["can_fire"]
+    let tuning = plasma_tuning(options)
+    fn tune(changes: any) { apply_tuning(tuning, changes) }
     let impacts = null
     if options["socket"] {
         // Oriented: each hit carries its splash frame to the peer.
@@ -248,7 +279,7 @@ export fn plasma_rifle(label: str, options: any): any {
     }
     fn overheat() {
         state.venting = true
-        state.vent_until = state.now + VENT_SECONDS
+        state.vent_until = state.now + tuning.vent_seconds
         state.recent = []
         state.shots = 0
         vents.start()
@@ -256,12 +287,12 @@ export fn plasma_rifle(label: str, options: any): any {
     fn shoot() {
         // Hold the cadence across frames, but never queue a second shot
         // after a hitch.
-        let interval = fire_interval(state.shots)
+        let interval = fire_interval(tuning, state.shots)
         if state.now - state.last < 2.0 * interval { state.last = state.last + interval } else { state.last = state.now }
         state.clock.bypass(false)
         if !fire(state.user) { return }
         state.recent.push(state.now)
-        if len(state.recent) >= OVERHEAT_SHOTS { overheat() }
+        if len(state.recent) >= tuning.overheat_shots { overheat() }
     }
     state.clock = on(world, "FrameTick", fn(event) {
         state.now = state.now + event.dt_sec
@@ -273,11 +304,11 @@ export fn plasma_rifle(label: str, options: any): any {
         // Forget shots that have left the heat window.
         let kept = []
         for t in state.recent {
-            if state.now - t < HEAT_WINDOW { kept.push(t) }
+            if state.now - t < tuning.heat_window { kept.push(t) }
         }
         state.recent = kept
         if state.trigger_held {
-            if state.now - state.last >= fire_interval(state.shots) { shoot() }
+            if state.now - state.last >= fire_interval(tuning, state.shots) { shoot() }
         } else if len(state.recent) == 0 {
             state.clock.bypass(true)
         }
@@ -292,7 +323,7 @@ export fn plasma_rifle(label: str, options: any): any {
         state.clock.bypass(false)
         // Taps can't beat the spin-up's first interval; a tap too soon fires
         // when it's up (the tick checks while held).
-        if !state.venting && state.now - state.last >= fire_interval(0.0) { shoot() }
+        if !state.venting && state.now - state.last >= fire_interval(tuning, 0.0) { shoot() }
     }
     fn use_end() {
         state.trigger_held = false
@@ -310,7 +341,7 @@ export fn plasma_rifle(label: str, options: any): any {
             use_end()
             if impacts { impacts.disconnect() }
         }
-        return { root = root use_start = use_start use_end = use_end connect = connect_mounted disconnect = disconnect_mounted }
+        return { root = root use_start = use_start use_end = use_end connect = connect_mounted disconnect = disconnect_mounted tune = tune }
     }
 
     // Pushing a plasma cell into the handle uses it up and refills the rifle.
@@ -419,9 +450,10 @@ export fn plasma_rifle(label: str, options: any): any {
         assembly.fire_end = fn() { use_end() }
         assembly.set_mode = fn(mode) { script.mode = mode }
         assembly.muzzle_pose = fn() { return muzzle.world_trs() }
-        return { root = assembly grip = grip assembly = assembly use_start = use_start use_end = use_end }
+        assembly.tune = tune
+        return { root = assembly grip = grip assembly = assembly use_start = use_start use_end = use_end tune = tune }
     }
-    if !options["socket"] { return { root = grip grip = grip use_start = use_start use_end = use_end } }
+    if !options["socket"] { return { root = grip grip = grip use_start = use_start use_end = use_end tune = tune } }
     // The charge rides the grab sync, as the pistols' ammo does.
     let stock = null
     if !unlimited {
@@ -444,5 +476,5 @@ export fn plasma_rifle(label: str, options: any): any {
         impacts.disconnect()
     }
     return { root = grab.root grip = grip use_start = use_start use_end = use_end bind_pointer = grab.bind_pointer
-        connect = connect disconnect = disconnect }
+        connect = connect disconnect = disconnect tune = tune }
 }
