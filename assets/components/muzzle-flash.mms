@@ -1,10 +1,16 @@
-import { glow_cone, glow_cone_material, keep_shared } from "./materials/glow_splat.mms"
+import { gaussian_glow_material, glow_cone, glow_cone_material, glow_point, keep_shared } from "./materials/glow_splat.mms"
 import { glow_burst } from "./materials/glow_burst.mms"
 
 // One cone material for every muzzle, owned by keep_shared so removing one
 // weapon's flash never removes it from the others (glow_burst shares the
 // rays' material the same way).
-let shared = { cone = null }
+let shared = { cone = null halo = null }
+fn halo_material() {
+    if !shared.halo {
+        shared.halo = keep_shared(gaussian_glow_material(HALO_INTENSITY))
+    }
+    return shared.halo
+}
 fn cone_material() {
     if !shared.cone {
         shared.cone = keep_shared(glow_cone_material(2.2, 0.3))
@@ -13,9 +19,14 @@ fn cone_material() {
 }
 
 // After the cone, 3 or 4 rays across the barrel (a "ring" glow_burst) fly
-// out, lengthen and fade over RAY_SECONDS.
+// out, lengthen and fade over RAY_SECONDS. Under it all a large round glow
+// centred on the muzzle swells and fades over HALO_SECONDS.
 let RAY_SECONDS = 0.12
-let RAY_INTENSITY = 3.0
+let RAY_INTENSITY = 4.2
+let RAY_RADIUS = 0.034
+let HALO_SECONDS = 0.09
+let HALO_RADIUS = 0.24
+let HALO_INTENSITY = 2.4
 
 fn glow_flash(label, glow, beats_per_second, frame_seconds) {
     // Shown by scale: at zero a halo has no area and draws nothing. The root
@@ -35,19 +46,38 @@ fn glow_flash(label, glow, beats_per_second, frame_seconds) {
     // (forward is -Z here), starting as the cone goes out.
     let rays = glow_burst({
         name = label + "_muzzle_rays" color = glow.color intensity = RAY_INTENSITY shape = "ring"
-        count = 4 min_count = 3 start = 0.05 end = 0.16 length = 0.07 radius = 0.022 stretch = 2.0
+        count = 4 min_count = 3 start = 0.05 end = 0.16 length = 0.08 radius = RAY_RADIUS stretch = 2.0
         seconds = RAY_SECONDS delay = cone_seconds beats_per_second = beats_per_second
     })
     let rays_root = rays.root
-    let animation = Animation.paused().length(cone_seconds * beats_per_second) {
+    // The halo: shown by scale, faded through its colour's alpha.
+    let halo_glow = halo_material()
+    let halo = T.scale(0.0, 0.0, 0.0) {
+        name = label + "_muzzle_halo"
+        halo_glow
+        glow_point(HALO_RADIUS, [glow.color[0], glow.color[1], glow.color[2], 1.0])
+    }
+    let halo_parts = halo.query_all("renderable")
+    fn halo_at(progress) {
+        let s = 0.7 + 0.5 * progress
+        if progress >= 1.0 { s = 0.0 }
+        halo.update_transform([0.0, 0.0, 0.0], [0.0, 0.0, 0.0], [s, s, s])
+        for part in halo_parts { part.set_color([glow.color[0], glow.color[1], glow.color[2], 1.0 - progress]) }
+    }
+    let halo_step = HALO_SECONDS / 3.0 * beats_per_second
+    let animation = Animation.paused().length(HALO_SECONDS * beats_per_second) {
         name = label + "_muzzle_flash_clip"
-        Keyframe.at(0.0) { show_cone(true) }
+        Keyframe.at(0.0) { show_cone(true) halo_at(0.0) }
         Keyframe.at(cone_seconds * beats_per_second) { show_cone(false) }
+        Keyframe.at(halo_step) { halo_at(0.33) }
+        Keyframe.at(2.0 * halo_step) { halo_at(0.66) }
+        Keyframe.at(HALO_SECONDS * beats_per_second) { halo_at(1.0) }
     }
     let root = T.rotation(0.0, 3.14159265, 0.0) {
         name = label + "_muzzle_flash"
         Raycastable.disabled()
         cone
+        halo
         T.position(0.0, 0.0, -0.02) { rays_root }
         animation
     }
@@ -58,6 +88,7 @@ fn glow_flash(label, glow, beats_per_second, frame_seconds) {
     fn stop() {
         animation.pause()
         show_cone(false)
+        halo_at(1.0)
         rays.stop()
     }
     return { root = root animation = animation play = play stop = stop }
