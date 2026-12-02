@@ -19,9 +19,9 @@ import { button } from "../button.mms"
 import { friendly_driver } from "../characters/friendly_driver.mms"
 
 // Minimal Town's fight (examples/minimal-town.mms), placed on its buildings
-// (minimal_town_buildings): shared player health and damage sounds; a pickup
-// with a plasma turret parked on each roof facing its way down, plus the
-// Mittens' own truck in front of their base; pistol racks with spare
+// (minimal_town_buildings): shared player health and damage sounds; two
+// pickups with plasma turrets, the players' on the road in front of the main
+// building and the Mittens' in front of their base; pistol racks with spare
 // magazines, STA launchers and rocket cabinets, and plasma rifles with spare
 // cells on the main roof and at the Mitten base; shield pickups; and the
 // Mitten squad (run by the host) with its add and remove pedestals, and a
@@ -88,18 +88,13 @@ export fn minimal_town_arena(options: any): any {
         let footing = T.position(0.0, -0.04, 0.52).rotation(0.0, Math.pi, 0.0) { turret_footing }
         return { root = cargo footing = footing connect = turret.connect disconnect = turret.disconnect }
     }
-    // The Mittens' truck first (its crew drive it from the ground in front of
-    // their base), then the home team's on the road in front of the main
-    // building (the friendly driver's), then one on each other roof facing its
-    // way down: yaw -pi/2 faces +X, 0 faces -Z. The Mitten base's faces its
-    // ramp along the west edge; the west row building's faces east toward the
-    // base.
+    // Two trucks: the Mittens' first (its crew drive it from the ground in
+    // front of their base), then the players' on the road in front of the main
+    // building (the friendly driver's). Yaw -pi/2 faces +X.
     let home_truck = [roof_x, -0.23, -9.5]
     let truck_slots = [
         { x = pickup_parking[0] y = -0.23 z = pickup_parking[1] yaw = -Math.pi / 2.0 },
         { x = home_truck[0] y = home_truck[1] z = home_truck[2] yaw = -Math.pi / 2.0 },
-        { x = mitten_base[0] - 5.2 y = storey_height z = mitten_base[2] + 2.8 yaw = 0.0 },
-        { x = row[0].x + 1.0 y = storey_height z = row_z - 1.0 yaw = -Math.pi / 2.0 },
     ]
     let pickups = sakura_pickup_fleet(socket, grab_rank, mounts, -0.23, true, pickup_parking,
         { bed_cargo = truck_cargo slots = truck_slots })

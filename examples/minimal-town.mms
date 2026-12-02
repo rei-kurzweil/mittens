@@ -30,12 +30,12 @@ import { minimal_town_arena } from "../assets/components/towns/minimal_town_aren
 // main roof's ramp is steeper and meets the road sooner. The Mitten base stands
 // further out, beside a cross road that meets the main road from the north;
 // the walkway (with its wall) still runs over the main road between the roofs.
-// Pickups with plasma turrets: the home team's on the road in front of the
-// main building, the Mittens' in front of their base, and one on the Mitten
-// base's and the west row building's roofs facing their way down. Plasma
+// Two pickups with plasma turrets: the players' on the road in front of the
+// main building and the Mittens' in front of their base. Plasma
 // rifles with spare cells stand on the main roof and by the street launcher.
 // The "Spawn driver" pedestal on the main roof (host) sends a friendly Miku
-// (Mitten if Miku's model won't load) to drive the home truck around the town.
+// (Mitten if Miku's model won't load) to drive the players' truck around the
+// town.
 // Both peers load this.
 //
 // Opaque depth buckets: avatars, the truck and the pistols draw first
@@ -201,7 +201,7 @@ fn select_local_avatar(choice: any) {
 local.label.set_text(net.local_name())
 let spawn_x = -1.5
 if !net.is_host() { spawn_x = 1.5 }
-// South of the main roof's truck.
+// Toward the south edge of the main roof.
 let spawn_z = 2.2
 local.root.update_transform([roof_x + spawn_x, roof_height, spawn_z])
 
