@@ -38,6 +38,8 @@ fn place_in_slot(anchor, zone, target) {
     }
     zone.attach(target)
     target.world_trs(pose)
+    // Worn ammo is live (sta_rocket_ammo), even when mounted without a grab.
+    if target.arm { target.arm() }
     return true
 }
 

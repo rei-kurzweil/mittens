@@ -3,9 +3,11 @@ import { rocket_blast, sta_rocket_damage } from "./rocket_explosion.mms"
 
 let ammo_zone_name = "sta_rocket_ammo_zone"
 
-// Loose and worn rounds explode when shot: a pistol bullet does 1.0
-// (laser.mms), so three set one off. Any Damage counts, so a blast within
-// reach sets off nearby rounds too (a cabinet or a pile goes up together).
+// Handled rounds explode when shot: a pistol bullet does 1.0 (laser.mms),
+// so three set one off. A round is inert until it is first grabbed, worn in
+// an equipment slot or burned as a booster, and live from then on, even
+// after it is put back down. Stored ammo (cabinets, the truck's pile) never
+// goes up, but any Damage counts on a live round, blasts included.
 let round_health = 3.0
 let detonation = { listeners = [] }
 
@@ -47,7 +49,7 @@ export fn sta_rocket_body(name, fast) {
 }
 
 export fn sta_rocket_ammo(name, fast) {
-    let state = { claimed = false exhaust = null }
+    let state = { claimed = false exhaust = null integrity = null }
     let pickup = Grabbable {}
     let pickup_target = Raycastable.enabled()
     let round = T {
@@ -64,10 +66,8 @@ export fn sta_rocket_ammo(name, fast) {
         }
     }
     round.attach(probe)
-    let integrity = Integrity.max(round_health).reach(0.05).threshold("detonate", 0.0) { name = name + "_integrity" }
-    round.attach(integrity)
-    on(integrity, "DataEvent", fn(event) {
-        if event != "detonate" || state.claimed { return }
+    fn detonate() {
+        if state.claimed { return }
         state.claimed = true
         // Read everything before the round is gone.
         let pose = round.world_trs()
@@ -76,11 +76,22 @@ export fn sta_rocket_ammo(name, fast) {
         round.remove_subtree()
         rocket_blast(pose.translation, sta_rocket_damage(fast), pose.rotation_quat_xyzw)
         for listener in detonation.listeners { listener(pose.translation, fast) }
-    })
+    }
+    // One-way: once live, a round stays live.
+    fn arm() {
+        if state.claimed || state.integrity { return }
+        let integrity = Integrity.max(round_health).reach(0.05).threshold("detonate", 0.0) { name = name + "_integrity" }
+        round.attach(integrity)
+        state.integrity = integrity
+        on(integrity, "DataEvent", fn(event) { if event == "detonate" { detonate() } })
+    }
+    on(round, "GrabStart", fn(event) { if event.target == round { arm() } })
+    round.arm = arm
     round.align_to_equipment_slot = true
     round.equipment_kind = "rocket"
     round.activate = fn(mode) {
         if state.claimed { return }
+        arm()
         if !state.exhaust { state.exhaust = loose_rocket_exhaust(round) }
         state.exhaust.activate(mode)
     }
@@ -94,7 +105,7 @@ export fn sta_rocket_ammo(name, fast) {
         pickup.remove_subtree()
         pickup_target.remove_subtree()
         probe.remove_subtree()
-        integrity.remove_subtree()
+        if state.integrity { state.integrity.remove_subtree() state.integrity = null }
         return true
     }
     return round

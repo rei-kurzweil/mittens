@@ -18,8 +18,10 @@ Status: first slice written, not yet built or run. The magazine model
   `equipment_kind`: a weapon (pistol or launcher grip, kept at its release
   pose), a rocket booster and a magazine (both snapped to the slot; the
   magazine sits `thigh_offset` beside the rocket).
-- Loose and worn STA rounds have an `Integrity` of 3.0, so three pistol
-  bullets (1.0 each) set one off: the round is removed and blows up with
+- STA rounds are inert until first grabbed, worn in an equipment slot or
+  burned as a booster, and live from then on (even when put back down), so
+  stored ammo never goes up. A live round has an `Integrity` of 3.0, so three
+  pistol bullets (1.0 each) set one off: the round is removed and blows up with
   `rocket_blast` at `sta_rocket_damage(fast)` (9.6 for both colours today).
   `on_sta_round_detonated(callback(point, fast))` lets a scene add its splash
   rules; the Sakura scene applies player and squad rocket splash.
@@ -32,9 +34,11 @@ Status: first slice written, not yet built or run. The magazine model
 - Model placement is a guess until the GLB lands: `model_position`,
   `model_rotation`, `model_scale` and `thigh_offset` in
   `bullet_magazine.mms`, and `magazine_well_position` in the pistol.
-- Any `Damage` counts toward a round's integrity, so a blast within 3 m
-  (including another round's) sets off every round in reach: a cabinet, the
-  truck's pile or a player's thigh booster goes up together.
+- Any `Damage` counts toward a live round's integrity, so a blast within
+  3 m (including another round's) sets off every live round in reach, such
+  as a player's thigh boosters. Untouched stored rounds are unaffected.
+- Arming is local: a round one peer has handled is still inert in the other
+  peer's copy of that cabinet.
 - Rounds and magazines are local to each peer. Pistol hits are shared, so a
   round at the same place on both machines (cabinets, the truck pile)
   detonates on both; rounds worn by the other player aren't on this machine,
