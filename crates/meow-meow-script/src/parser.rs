@@ -22,6 +22,14 @@ pub struct MeowMeowParser {
     bound_names: HashSet<String>,
     static_component_apis: HashSet<String>,
     open_uppercase_components: bool,
+    /// The runtime spec's component names are authoritative (strict
+    /// policy): an unregistered uppercase name followed by a block is
+    /// component syntax only at the head of a statement, so a mistyped
+    /// component still reports as unknown while `x >= LIMIT { ... }` keeps
+    /// LIMIT a value.
+    strict_catalog: bool,
+    /// Token index of the current expression statement's first token.
+    statement_start: Option<usize>,
 }
 
 impl MeowMeowParser {
@@ -34,6 +42,8 @@ impl MeowMeowParser {
             bound_names: HashSet::new(),
             static_component_apis: HashSet::new(),
             open_uppercase_components: true,
+            strict_catalog: false,
+            statement_start: None,
         }
     }
 
@@ -55,10 +65,14 @@ impl MeowMeowParser {
             non_component_names: HashSet::new(),
             bound_names: HashSet::new(),
             static_component_apis: HashSet::new(),
-            // Strict runtimes still parse uppercase component-shaped syntax;
-            // the runtime catalog then reports an unknown component instead
-            // of silently interpreting it as unrelated expressions.
+            // Strict runtimes still parse uppercase component-shaped syntax
+            // at the head of a statement; the runtime catalog then reports an
+            // unknown component instead of silently interpreting it as
+            // unrelated expressions. Inside an expression only registered
+            // names are components (see `starts_component_block`).
             open_uppercase_components: true,
+            strict_catalog: true,
+            statement_start: None,
         }
     }
 
@@ -96,6 +110,8 @@ impl MeowMeowParser {
             bound_names: HashSet::new(),
             static_component_apis: HashSet::new(),
             open_uppercase_components: true,
+            strict_catalog: false,
+            statement_start: None,
         }
     }
 
@@ -156,6 +172,19 @@ impl MeowMeowParser {
                 .as_ref()
                 .is_some_and(|names| names.contains(&name.to_lowercase()))
                 || self.open_uppercase_components && is_open_component_name(name))
+    }
+
+    /// Whether `name { ... }` (the identifier at token `index`) is a
+    /// component expression rather than a value followed by a block.
+    fn starts_component_block(&self, name: &str, index: usize) -> bool {
+        if !self.is_component_name(name) {
+            return false;
+        }
+        let registered = self
+            .component_names
+            .as_ref()
+            .is_some_and(|names| names.contains(&name.to_lowercase()));
+        registered || !self.strict_catalog || self.statement_start == Some(index)
     }
 
     fn is_static_component_api(&self, component: &str) -> bool {
@@ -394,6 +423,7 @@ impl MeowMeowParser {
             }
             TokenKind::LBrace => Ok(Statement::Block(self.parse_block_statement()?)),
             _ => {
+                self.statement_start = Some(self.pos);
                 let expr = self.parse_expression()?;
                 if self.try_consume(&TokenKind::Eq) {
                     if !is_assignable_target(&expr) {
@@ -742,6 +772,7 @@ impl MeowMeowParser {
     /// - `UpperType { body }`                                       → ComponentExpression, no ctor
     /// - `ident`                                                    → bare Identifier
     fn parse_ident_leading_expression(&mut self) -> Result<Expression, ParseError> {
+        let ident_index = self.pos;
         let ident = self.expect_ident()?;
         let is_builtin_table = matches!(ident.0.as_str(), "Math" | "MusicNote");
         let is_component_type = self.is_component_name(&ident.0);
@@ -834,7 +865,7 @@ impl MeowMeowParser {
         // `ident { body }` → component expression, no constructor.
         // Convention: component type names always start uppercase; lowercase = variable.
         // This prevents `if flag { ... }` from consuming `flag {` as a component expression.
-        let is_component_type = self.is_component_name(&ident.0);
+        let is_component_type = self.starts_component_block(&ident.0, ident_index);
         if !is_builtin_table && is_component_type && matches!(self.peek_kind(), TokenKind::LBrace) {
             let body = self.parse_block_statement()?;
             return Ok(Expression::Component(ComponentExpression {
@@ -1126,8 +1157,16 @@ mod member_tests {
             if x >= ALIAS { y = false }"#,
         );
         assert!(!imported.contains("ComponentExpression"), "{imported}");
-        // Not imported: still component syntax, so a typo reports itself.
+        // With the runtime's names, an unregistered name inside an
+        // expression is a value even when nothing bound it...
         let unbound = parse(r#"if x >= LIMIT { y = false }"#);
-        assert!(unbound.contains("ComponentExpression"), "{unbound}");
+        assert!(!unbound.contains("ComponentExpression"), "{unbound}");
+        // ...while at the head of a statement it is still component syntax,
+        // so a mistyped component reports as unknown, and registered names
+        // are components anywhere.
+        let typo = parse(r#"Txet { "hi" }"#);
+        assert!(typo.contains("ComponentExpression"), "{typo}");
+        let registered = parse(r#"let label = Text { "hi" }"#);
+        assert!(registered.contains("ComponentExpression"), "{registered}");
     }
 }
