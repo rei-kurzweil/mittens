@@ -13,16 +13,19 @@ import { gaussian_glow_material, glow_line, keep_shared } from "./materials/glow
 //   name, length (tube length, m; 1.2), color ([r, g, b] of the tubes),
 //   intensity and distance of the point light (2.2, 9.0), light (false
 //   leaves out the point light, e.g. to light every other fixture),
-//   glow (alpha of the glow lines, 0.55)
+//   glow (alpha of the glow lines, 0.8)
 let HOUSING = [0.30, 0.09]
 let TUBE_RADIUS = 0.016
 let TUBE_SPACING = 0.12
-let GLOW_RADIUS = 0.11
+// The glow lines hang just under the housing (inside it, its walls hid
+// them), wide enough to read from the platform.
+let GLOW_RADIUS = 0.26
+let GLOW_DROP = 0.03
 
 let shared = { glow = null tube = null housing = null }
 fn materials() {
     if !shared.glow {
-        shared.glow = keep_shared(gaussian_glow_material(1.6))
+        shared.glow = keep_shared(gaussian_glow_material(2.6))
         shared.tube = keep_shared(emissive_surface())
         shared.housing = keep_shared(anime_surface())
     }
@@ -42,7 +45,7 @@ export fn fluorescent_light(options) {
     let intensity = 2.2
     let distance = 9.0
     let with_light = true
-    let glow_alpha = 0.55
+    let glow_alpha = 0.8
     if options {
         if options["name"] != null { name = options.name }
         if options["length"] != null { length = options.length }
@@ -85,7 +88,7 @@ export fn fluorescent_light(options) {
         T {
             m.glow
             for side in [-1.0, 1.0] {
-                T.position(side * TUBE_SPACING / 2.0, tube_y - 0.01, 0.0).rotation(0.0, Math.pi / 2.0, 0.0) {
+                T.position(side * TUBE_SPACING / 2.0, -depth - GLOW_DROP, 0.0).rotation(0.0, Math.pi / 2.0, 0.0) {
                     glow_line(length, GLOW_RADIUS, [color[0], color[1], color[2], glow_alpha])
                 }
             }
