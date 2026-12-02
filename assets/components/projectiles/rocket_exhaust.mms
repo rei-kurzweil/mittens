@@ -1,5 +1,5 @@
 import { emissive_surface } from "../materials/emissive_surface.mms"
-import { glow_cone, glow_cone_material } from "../materials/glow_splat.mms"
+import { glow_cone, glow_cone_material, keep_shared } from "../materials/glow_splat.mms"
 import { f32 } from "types"
 
 let flame_width = 0.114
@@ -7,16 +7,12 @@ let flame_length = 0.48
 
 // A gaussian glow cone around every flame (launched rockets and leg rockets).
 // It is a child of the flame, so the leg rockets' hover and thrust scaling
-// resizes it too. All flames share one material, so they are one draw. It is
-// also mounted in the scene: a shared material is removed with a subtree only
-// when that subtree holds all its parents, so the first flame removed can't
-// take it with it (as plume_material below does for the trail).
+// resizes it too. All flames share one material, so they are one draw;
+// keep_shared owns it, so removing a flame can't remove it.
 let shared_glow = { material = null }
 fn flame_glow_material() {
     if !shared_glow.material {
-        let material = glow_cone_material(1.0, 0.3)
-        material
-        shared_glow.material = material
+        shared_glow.material = keep_shared(glow_cone_material(1.0, 0.3))
     }
     return shared_glow.material
 }

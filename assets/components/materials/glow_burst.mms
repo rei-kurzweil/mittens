@@ -6,7 +6,7 @@
 // glow_burst(options) builds one reusable burst; play() picks new random
 // directions and runs it (playing again restarts it). Options (all optional):
 //   name, color ([r, g, b]), material (a glow material; by default one shared
-//   gaussian material per intensity, mounted once so no burst removes it),
+//   gaussian material per intensity, owned by keep_shared so no burst removes it),
 //   intensity (2.5),
 //   shape: "sphere" (random directions in 3D, the default) or "ring" (in the
 //     local XY plane, spaced evenly round with jitter),
@@ -19,15 +19,13 @@
 //   seed: varies the pattern between bursts built alike.
 // Returns { root, play, stop }.
 import { f32, str } from "types"
-import { gaussian_glow_material, glow_line } from "./glow_splat.mms"
+import { gaussian_glow_material, glow_line, keep_shared } from "./glow_splat.mms"
 
 let shared = { materials = {} }
 fn shared_material(intensity: f32): any {
     let key = "" + intensity
     if !shared.materials[key] {
-        let material = gaussian_glow_material(intensity)
-        material
-        shared.materials[key] = material
+        shared.materials[key] = keep_shared(gaussian_glow_material(intensity))
     }
     return shared.materials[key]
 }

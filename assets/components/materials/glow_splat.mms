@@ -25,6 +25,25 @@ export fn gaussian_glow_material(intensity: f32): any {
     return Material(gaussian_definition).inputs({ intensity = intensity })
 }
 
+// Materials shared by many short-lived splats (rocket flames, muzzle rays)
+// must be owned by something that outlives them: a material's first parent
+// owns it, later ones only share it, and removing the owner removes it. A
+// bare statement doesn't give it a parent, so keep_shared attaches it to one
+// lasting holder; every later use is an extra parent, and removing a flame
+// leaves the material in place. Returns the material.
+let keeper = { root = null }
+export fn keep_shared(material: any): any {
+    if !keeper.root {
+        let root = T { name = "shared_glow_materials" }
+        root
+        keeper.root = root
+    }
+    // Bind with let so a component expression is built before attaching.
+    let built = material
+    keeper.root.attach(built)
+    return built
+}
+
 // Thinner than the vertex stage's 1 mm threshold: no extent on that axis.
 let flat = 0.0001
 

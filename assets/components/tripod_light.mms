@@ -1,4 +1,4 @@
-import { glow_material, glow_rect } from "./materials/glow_splat.mms"
+import { glow_material, glow_rect, keep_shared } from "./materials/glow_splat.mms"
 
 // Reusable studio light fixture.
 //
@@ -8,16 +8,14 @@ import { glow_material, glow_rect } from "./materials/glow_splat.mms"
 //
 // A lit face also carries an additive rounded-rectangle glow (MaterialBase.splat),
 // so it reads as a light source without bloom. Every fixture shares one glow
-// material, mounted once so no fixture can remove it; a fixture's intensity sets
+// material, owned by keep_shared so no fixture can remove it; a fixture's intensity sets
 // its glow's alpha (full at FULL_GLOW_INTENSITY).
 let GLOW_RADIUS = 0.3
 let FULL_GLOW_INTENSITY = 2.5
 let shared = { glow = null }
 fn face_glow_material() {
     if !shared.glow {
-        let material = glow_material(0.9)
-        material
-        shared.glow = material
+        shared.glow = keep_shared(glow_material(0.9))
     }
     return shared.glow
 }

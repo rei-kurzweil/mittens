@@ -1,15 +1,13 @@
-import { glow_cone, glow_cone_material } from "./materials/glow_splat.mms"
+import { glow_cone, glow_cone_material, keep_shared } from "./materials/glow_splat.mms"
 import { glow_burst } from "./materials/glow_burst.mms"
 
-// One cone material for every muzzle, mounted in the scene so removing one
-// weapon's flash never removes it from the others (the rays' material is
-// shared the same way by glow_burst).
+// One cone material for every muzzle, owned by keep_shared so removing one
+// weapon's flash never removes it from the others (glow_burst shares the
+// rays' material the same way).
 let shared = { cone = null }
 fn cone_material() {
     if !shared.cone {
-        let material = glow_cone_material(2.2, 0.3)
-        material
-        shared.cone = material
+        shared.cone = keep_shared(glow_cone_material(2.2, 0.3))
     }
     return shared.cone
 }
