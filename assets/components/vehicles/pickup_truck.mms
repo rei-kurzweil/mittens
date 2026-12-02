@@ -14,6 +14,7 @@ import { pickup_hydraulics_panel } from "./pickup_hydraulics_panel.mms"
 import { pickup_replication } from "../network/pickup_replication.mms"
 import { attach_drops } from "../network/shared_mounts.mms"
 import { pickup_doors } from "./pickup_doors.mms"
+import { light_headlights, pickup_headlight_glows } from "./pickup_headlights.mms"
 
 // Original procedural geometry remains in pickup_truck_prototype.mms.
 fn make_pickup(color, cargo, gravity_enabled, options) {
@@ -69,7 +70,9 @@ fn make_pickup(color, cargo, gravity_enabled, options) {
             // The doors hang on hinges outside the static batch.
             doors.install(event.gltf,chassis,paint_color)
             if network.group {doors.connect(options.socket,network.group,network.address)}
-            for name in ["car_seat","car_seat.passenger_seat","headlights","hood","roof","wheel_wells","truck_bed","steering_wheel"] {
+            // The headlights stay out: the batch's one paint colour would tint them.
+            light_headlights(event.gltf)
+            for name in ["car_seat","car_seat.passenger_seat","hood","roof","wheel_wells","truck_bed","steering_wheel"] {
                 let part=event.gltf.query("[name='"+name+"']")
                 if part { batch.attach(part) }
             }
@@ -113,6 +116,7 @@ fn make_pickup(color, cargo, gravity_enabled, options) {
                 SL.color(1.0,0.93,0.82).intensity(12.0).distance(25.0).angle(0.50).penumbra(0.40)
             }
         }
+        pickup_headlight_glows()
         // Rough placement behind the steering wheel on the new dashboard.
         gauges
         T.position(0,0.64,1.50) {
