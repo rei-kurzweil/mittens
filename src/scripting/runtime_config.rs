@@ -1209,6 +1209,11 @@ pub fn build_mittens_runtime() -> Result<MittensRuntime, mms::RuntimeSpecError> 
                 }
                 "AudioOutput" => {
                     component.constructor("off", no_args());
+                    component.constructor("flat", no_args());
+                    constructor_and_builder(component, "range", floats(2));
+                }
+                "AudioObserver" => {
+                    component.constructor("off", no_args());
                 }
                 "AudioInput" => {
                     no_arg_constructors(component, &["default"]);

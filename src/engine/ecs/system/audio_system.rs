@@ -8,7 +8,10 @@ use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use crate::engine::ecs::component::AudioBufferSizeComponent;
 use crate::engine::ecs::component::AudioOscillator;
 use crate::engine::ecs::component::AudioOscillatorComponent;
+use crate::engine::ecs::component::AudioObserverComponent;
 use crate::engine::ecs::component::AudioOutputComponent;
+use crate::engine::ecs::system::TransformSystem;
+use crate::engine::ecs::system::audio_spatial::spatial_gains;
 use crate::engine::ecs::system::System;
 use crate::engine::ecs::system::clock_system::ClockDriver;
 use crate::engine::ecs::{ComponentId, World};
@@ -121,6 +124,12 @@ pub struct AudioSystem {
     /// Voice registrations buffered until the RT producer is ready.
     /// Flushed on `register_audio_output` after asset uploads.
     pending_clip_instance_registrations: Vec<AudioQueueItem>,
+    /// Spatial audio (audio_spatial.rs): registered observers (the last
+    /// enabled one is the ears), every registered output, and the ear gains
+    /// last sent per source (`None`: flat).
+    observers: Vec<ComponentId>,
+    outputs: Vec<ComponentId>,
+    spatial_sent: std::collections::HashMap<ComponentId, Option<(f32, f32)>>,
 }
 
 /// Decode-progress for a shared asset. URI is kept for diagnostics.
@@ -157,6 +166,9 @@ impl Default for AudioSystem {
             asset_subscribers: std::collections::HashMap::new(),
             pending_clip_uploads: Vec::new(),
             pending_clip_instance_registrations: Vec::new(),
+            observers: Vec::new(),
+            outputs: Vec::new(),
+            spatial_sent: std::collections::HashMap::new(),
         }
     }
 }
@@ -257,11 +269,24 @@ impl AudioSystem {
     }
 
     pub fn register_audio_output(&mut self, world: &mut World, component: ComponentId) {
+        // AudioObserver registers through the same intent.
+        if world
+            .get_component_by_id_as::<AudioObserverComponent>(component)
+            .is_some()
+        {
+            if !self.observers.contains(&component) {
+                self.observers.push(component);
+            }
+            return;
+        }
         if world
             .get_component_by_id_as::<AudioOutputComponent>(component)
             .is_none()
         {
             return;
+        }
+        if !self.outputs.contains(&component) {
+            self.outputs.push(component);
         }
 
         if self.stream.is_some() {
@@ -799,6 +824,105 @@ impl System for AudioSystem {
         _dt_sec: f32,
     ) {
         self.drain_decode_completions(world);
+    }
+}
+
+/// A gain change smaller than this isn't sent (the audio thread glides).
+const SPATIAL_GAIN_STEP: f32 = 0.005;
+/// Spatial messages per frame at most, leaving room in the audio queue.
+const MAX_SPATIAL_MESSAGES_PER_FRAME: usize = 256;
+
+impl AudioSystem {
+    /// Sends each output's sources their ear gains for this frame: from the
+    /// output's nearest transform relative to the enabled `AudioObserver`,
+    /// or flat for `AudioOutput.flat()` and when there's no observer. Only
+    /// changed gains are sent, so still sounds and a still listener cost a
+    /// matrix read and a comparison per output.
+    /// Called once per frame after the frame's transforms settle.
+    pub fn update_spatial(&mut self, world: &World) {
+        let Self {
+            audio_tx,
+            observers,
+            outputs,
+            compiled_graphs_by_output,
+            spatial_sent,
+            ..
+        } = self;
+        let Some(tx) = audio_tx.as_mut() else {
+            return;
+        };
+        observers.retain(|&id| {
+            world
+                .get_component_by_id_as::<AudioObserverComponent>(id)
+                .is_some()
+        });
+        let listener = observers
+            .iter()
+            .rev()
+            .find(|&&id| {
+                world
+                    .get_component_by_id_as::<AudioObserverComponent>(id)
+                    .is_some_and(|observer| observer.enabled)
+            })
+            .and_then(|&id| TransformSystem::world_model(world, id));
+        outputs.retain(|&id| {
+            world
+                .get_component_by_id_as::<AudioOutputComponent>(id)
+                .is_some()
+        });
+        if spatial_sent.is_empty() && listener.is_none() {
+            return;
+        }
+        let mut sent = 0usize;
+        'outputs: for &output in outputs.iter() {
+            let Some(settings) = world.get_component_by_id_as::<AudioOutputComponent>(output) else {
+                continue;
+            };
+            let Some(graphs) = compiled_graphs_by_output.get(&output) else {
+                continue;
+            };
+            let gains = match listener {
+                Some(ears) if settings.spatial => TransformSystem::world_model(world, output).map(|at| {
+                    spatial_gains(
+                        &ears,
+                        [at[3][0], at[3][1], at[3][2]],
+                        settings.min_distance,
+                        settings.max_distance,
+                    )
+                }),
+                _ => None,
+            };
+            for graph in graphs {
+                let source = graph.root.component;
+                let previous = spatial_sent.get(&source).copied().flatten();
+                let changed = match (previous, gains) {
+                    (None, None) => false,
+                    (Some(a), Some(b)) => {
+                        (a.0 - b.0).abs() > SPATIAL_GAIN_STEP || (a.1 - b.1).abs() > SPATIAL_GAIN_STEP
+                    }
+                    _ => true,
+                };
+                if !changed {
+                    continue;
+                }
+                if sent >= MAX_SPATIAL_MESSAGES_PER_FRAME {
+                    break 'outputs;
+                }
+                let item = AudioQueueItem::SetSpatialGain {
+                    component_ffi: source.data().as_ffi(),
+                    gains,
+                };
+                if tx.push(item).is_err() {
+                    break 'outputs;
+                }
+                sent += 1;
+                if gains.is_some() {
+                    spatial_sent.insert(source, gains);
+                } else {
+                    spatial_sent.remove(&source);
+                }
+            }
+        }
     }
 }
 

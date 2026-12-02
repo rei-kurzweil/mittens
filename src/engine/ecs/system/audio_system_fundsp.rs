@@ -6,6 +6,7 @@ use heapless::Vec as HVec;
 use rtrb::Consumer;
 
 use crate::engine::ecs::component::AudioOscillator;
+use crate::engine::ecs::system::audio_spatial::{StereoGain, glide_rate};
 
 pub const AUDIO_QUEUE_CAP: usize = 1024;
 pub const MAX_OSCS_PER_COMPONENT: usize = 16;
@@ -454,6 +455,9 @@ pub(crate) struct SynthRtState {
     /// Maps `component_ffi` → `asset_key` so render can find the
     /// shared asset for any instance.
     pub(crate) clip_asset_for_instance: HashMap<u64, u64>,
+    /// Spatial ear gains per source `component_ffi`; sources without one
+    /// play flat (1:1 into both ears).
+    pub(crate) spatial: HashMap<u64, StereoGain>,
 
     // Debug-only tracing for audio ops from the RT thread.
     pub(crate) trace_lp_ops_inited: bool,
@@ -664,6 +668,12 @@ pub enum AudioQueueItem {
     /// asset.
     DropClipInstance {
         component_ffi: u64,
+    },
+    /// Spatial ear gains for one source (glided to), or `None` to play it
+    /// flat again.
+    SetSpatialGain {
+        component_ffi: u64,
+        gains: Option<(f32, f32)>,
     },
 }
 
@@ -896,30 +906,31 @@ fn process_graph_node(
     y
 }
 
-fn render_sample_from_map(
-    map: &mut HashMap<u64, Vec<AudioOscillator>>,
-    gains: &HashMap<u64, f32>,
-    gates: &mut HashMap<u64, ComponentGate>,
-    graphs: &mut HashMap<u64, RtAudioGraph>,
-    fundsp: &mut fundsp_backend::FundspState,
-    sample_rate_hz: u32,
-) -> f32 {
-    render_sample_from_map_unclamped(map, gains, gates, graphs, fundsp, sample_rate_hz)
-        .clamp(-1.0, 1.0)
+/// Adds one source's mono sample into the stereo mix at its spatial ear
+/// gains (1:1 when it has none).
+#[inline]
+fn mix_into(out: &mut (f32, f32), spatial: &mut HashMap<u64, StereoGain>, cid_ffi: u64, value: f32, glide: f32) {
+    let (left, right) = match spatial.get_mut(&cid_ffi) {
+        Some(gain) => gain.tick(glide),
+        None => (1.0, 1.0),
+    };
+    out.0 += value * left;
+    out.1 += value * right;
 }
 
-/// Same as `render_sample_from_map` but returns the raw sum without
-/// clamping. Used when mixing additional sources (e.g. clips) before the
-/// final clamp.
+/// One stereo frame from every oscillator source, without clamping, so
+/// clips can be mixed in before the final clamp.
 fn render_sample_from_map_unclamped(
     map: &mut HashMap<u64, Vec<AudioOscillator>>,
     gains: &HashMap<u64, f32>,
     gates: &mut HashMap<u64, ComponentGate>,
     graphs: &mut HashMap<u64, RtAudioGraph>,
     fundsp: &mut fundsp_backend::FundspState,
+    spatial: &mut HashMap<u64, StereoGain>,
+    glide: f32,
     sample_rate_hz: u32,
-) -> f32 {
-    let mut out = 0.0f32;
+) -> (f32, f32) {
+    let mut out = (0.0f32, 0.0f32);
     for (&cid_ffi, oscs) in map.iter_mut() {
         let base_g = gains.get(&cid_ffi).copied().unwrap_or(1.0);
         let base_g = if base_g.is_finite() {
@@ -953,13 +964,14 @@ fn render_sample_from_map_unclamped(
         }
         base *= g;
 
-        if let Some(graph) = graphs.get_mut(&cid_ffi) {
+        let value = if let Some(graph) = graphs.get_mut(&cid_ffi) {
             // Graph nodes are precompiled; node 0 is the oscillator root.
             let sr = (sample_rate_hz as f32).max(1.0);
-            out += process_graph_node(graph, 0, base, sr, 0);
+            process_graph_node(graph, 0, base, sr, 0)
         } else {
-            out += base;
-        }
+            base
+        };
+        mix_into(&mut out, spatial, cid_ffi, value, glide);
     }
     out
 }
@@ -976,9 +988,11 @@ fn render_sample_from_clips(
     gains: &HashMap<u64, f32>,
     gates: &mut HashMap<u64, ComponentGate>,
     graphs: &mut HashMap<u64, RtAudioGraph>,
+    spatial: &mut HashMap<u64, StereoGain>,
+    glide: f32,
     sample_rate_hz: u32,
-) -> f32 {
-    let mut out = 0.0f32;
+) -> (f32, f32) {
+    let mut out = (0.0f32, 0.0f32);
     for (&cid_ffi, voice) in clip_instances.iter_mut() {
         if !voice.playing {
             continue;
@@ -1025,12 +1039,13 @@ fn render_sample_from_clips(
         let base = (acc / ch as f32) * g;
         voice.cursor += 1.0;
 
-        if let Some(graph) = graphs.get_mut(&cid_ffi) {
+        let value = if let Some(graph) = graphs.get_mut(&cid_ffi) {
             let sr = (sample_rate_hz as f32).max(1.0);
-            out += process_graph_node(graph, 0, base, sr, 0);
+            process_graph_node(graph, 0, base, sr, 0)
         } else {
-            out += base;
-        }
+            base
+        };
+        mix_into(&mut out, spatial, cid_ffi, value, glide);
     }
     out
 }
@@ -1159,7 +1174,23 @@ pub(crate) fn render_buffer<T: Copy>(
             AudioQueueItem::DropClipInstance { component_ffi } => {
                 synth_state.clip_instances.remove(&component_ffi);
                 synth_state.clip_asset_for_instance.remove(&component_ffi);
+                synth_state.spatial.remove(&component_ffi);
             }
+            AudioQueueItem::SetSpatialGain {
+                component_ffi,
+                gains,
+            } => match gains {
+                Some((left, right)) => {
+                    synth_state
+                        .spatial
+                        .entry(component_ffi)
+                        .or_insert_with(|| StereoGain::new(1.0, 1.0))
+                        .retarget(left, right);
+                }
+                None => {
+                    synth_state.spatial.remove(&component_ffi);
+                }
+            },
             AudioQueueItem::GraphMessage(op) => {
                 if !op.beat.is_finite() {
                     continue;
@@ -1246,6 +1277,8 @@ pub(crate) fn render_buffer<T: Copy>(
     let clip_assets = &synth_state.clip_assets;
     let clip_instances = &mut synth_state.clip_instances;
     let clip_asset_for_instance = &synth_state.clip_asset_for_instance;
+    let spatial = &mut synth_state.spatial;
+    let glide = glide_rate(sample_rate_hz);
 
     const ENABLE_RAMP_SEC: f32 = 0.005;
     const DISABLE_RAMP_SEC: f32 = 0.010;
@@ -1457,6 +1490,8 @@ pub(crate) fn render_buffer<T: Copy>(
             gates,
             graphs,
             fundsp,
+            spatial,
+            glide,
             sample_rate_hz,
         );
         let clip_part = render_sample_from_clips(
@@ -1466,12 +1501,25 @@ pub(crate) fn render_buffer<T: Copy>(
             &*gains,
             gates,
             graphs,
+            spatial,
+            glide,
             sample_rate_hz,
         );
-        let s = (osc_part + clip_part).clamp(-1.0, 1.0);
-        let t = to_sample(s);
-        for v in frame.iter_mut() {
-            *v = t;
+        // Left and right go to the first two channels; any others (and a
+        // mono device) get their average.
+        let left = (osc_part.0 + clip_part.0).clamp(-1.0, 1.0);
+        let right = (osc_part.1 + clip_part.1).clamp(-1.0, 1.0);
+        let middle = to_sample((left + right) * 0.5);
+        if frame.len() >= 2 {
+            frame[0] = to_sample(left);
+            frame[1] = to_sample(right);
+            for v in frame.iter_mut().skip(2) {
+                *v = middle;
+            }
+        } else {
+            for v in frame.iter_mut() {
+                *v = middle;
+            }
         }
     }
 

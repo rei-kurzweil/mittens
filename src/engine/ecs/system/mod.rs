@@ -13,6 +13,7 @@ pub mod audio_graph_compiler;
 pub mod audio_input_system;
 pub mod audio_sample_format_convert;
 pub mod audio_system;
+pub(crate) mod audio_spatial;
 pub(crate) mod audio_system_fundsp;
 pub mod avatar_body_yaw_system;
 pub mod avatar_control_system;

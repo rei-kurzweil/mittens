@@ -3028,6 +3028,8 @@ impl SystemWorld {
         // ship to the RT thread and `AudioClipComponent.load_state`
         // updates land in the world.
         self.audio.drain_decode_completions_public(world);
+        // Spatial ear gains from this frame's settled transforms.
+        self.audio.update_spatial(world);
         let resumed_mirrors =
             self.graphics_settings.mirrors_enabled() && !visuals.mirror_captures_enabled();
         let mirror_quality_changed =

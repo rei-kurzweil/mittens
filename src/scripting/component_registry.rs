@@ -24,7 +24,7 @@ use crate::engine::ecs::component::{
     AlignItems, AmbientLightComponent, AmplitudeComponent, AnimationComponent, AnimationState,
     ArmTwoBoneIkConfig, AudioBandPassFilterComponent, AudioClipComponent,
     AudioGainComponent, AudioInputComponent, AudioLimiterComponent, AudioOscillator,
-    AudioOscillatorComponent, AudioOutputComponent, AudioTriggerMode, AvatarBodyYawComponent,
+    AudioObserverComponent, AudioOscillatorComponent, AudioOutputComponent, AudioTriggerMode, AvatarBodyYawComponent,
     AvatarControlComponent, BackgroundColorComponent, BackgroundComponent, BloomComponent,
     BlurPassComponent, BoundsComponent, BoxSizing, Camera2DComponent, Camera3DComponent,
     CameraXRComponent, ClockComponent, CollidableComponent, ColorComponent, CombineMeshComponent,
@@ -123,6 +123,7 @@ pub const SUPPORTED_COMPONENT_NAMES: &[&str] = &[
     "AudioGain",
     "AudioInput",
     "AudioLimiter",
+    "AudioObserver",
     "AudioOscillator",
     "AudioOutput",
     "AvatarBodyYaw",
@@ -2468,7 +2469,17 @@ fn create_component(
         }
         "AudioOutput" => match ctor {
             Some("off") => add!(AudioOutputComponent::off()),
+            Some("flat") => add!(AudioOutputComponent::flat()),
+            Some("range") => {
+                let mut output = AudioOutputComponent::new();
+                output.set_range(arg_f32(args, 0)?, arg_f32(args, 1)?)?;
+                add!(output)
+            }
             _ => add!(AudioOutputComponent::new()),
+        },
+        "AudioObserver" => match ctor {
+            Some("off") => add!(AudioObserverComponent::off()),
+            _ => add!(AudioObserverComponent::new()),
         },
         "AudioInput" => match ctor {
             None | Some("default") => add!(AudioInputComponent::new()),
@@ -2722,6 +2733,13 @@ fn apply_call(
             _ => {}
         }
         return Ok(());
+    }
+
+    if let Some(output) = world.get_component_by_id_as_mut::<AudioOutputComponent>(id) {
+        return match (method, args.len()) {
+            ("range", 2) => output.set_range(arg_f32(args, 0)?, arg_f32(args, 1)?),
+            _ => Ok(()),
+        };
     }
 
     if let Some(hinge) = world

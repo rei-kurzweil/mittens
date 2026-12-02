@@ -2937,6 +2937,56 @@ fn runtime_spec_background_color_rgba_creates_its_color_child() {
 }
 
 #[test]
+fn runtime_spec_builds_spatial_audio_outputs_and_observer() {
+    use crate::engine::ecs::component::{AudioObserverComponent, AudioOutputComponent};
+    let mut world = World::default();
+    let mut rx = RxWorld::default();
+    let mut emit = CommandQueue::new();
+    let output = crate::scripting::runner::eval_with_runtime_spec(
+        r#"
+        T { name = "spatial" AudioOutput {} }
+        T { name = "flat" AudioOutput.flat() {} }
+        T { name = "far" AudioOutput.range(2.0, 80.0) {} }
+        T { name = "far_flat" AudioOutput.flat().range(2.0, 60.0) {} }
+        T { name = "ears" AudioObserver {} }
+        T { name = "deaf" AudioObserver.off() {} }
+        "#,
+        &mut world,
+        &mut rx,
+        None,
+        &mut emit,
+    );
+    assert!(output.errors.is_empty(), "errors: {:?}", output.errors);
+    let child_of = |name: &str| {
+        let parent = world
+            .all_components()
+            .find(|&id| world.component_label(id) == Some(name))
+            .unwrap_or_else(|| panic!("missing {name}"));
+        *world.children_of(parent).first().expect("child")
+    };
+    let output_of = |name: &str| {
+        *world
+            .get_component_by_id_as::<AudioOutputComponent>(child_of(name))
+            .expect("AudioOutput")
+    };
+    let spatial = output_of("spatial");
+    assert!(spatial.spatial && spatial.min_distance == 1.0 && spatial.max_distance == 40.0);
+    assert!(!output_of("flat").spatial);
+    let far = output_of("far");
+    assert!(far.spatial && far.min_distance == 2.0 && far.max_distance == 80.0);
+    let far_flat = output_of("far_flat");
+    assert!(!far_flat.spatial && far_flat.max_distance == 60.0);
+    let observer = |name: &str| {
+        world
+            .get_component_by_id_as::<AudioObserverComponent>(child_of(name))
+            .expect("AudioObserver")
+            .enabled
+    };
+    assert!(observer("ears"));
+    assert!(!observer("deaf"));
+}
+
+#[test]
 fn runtime_spec_style_supports_individual_margin_sides() {
     let mut world = World::default();
     let mut rx = RxWorld::default();

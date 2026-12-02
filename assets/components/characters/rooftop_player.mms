@@ -267,6 +267,14 @@ export fn make_rooftop_player(options) {
     mount_body(avatar, initial, options.avatar)
     on(initial.model, "GLTFInitialized", fn(event) { animate_face(event.gltf, avatar) })
     let head = T.position(0.0, initial.eye_height, 0.0) { name = prefix + "_head_target" avatar }
+    // The local player's ears for spatial audio: on the tracked head in XR,
+    // on the desktop camera otherwise. Each avatar rebuilds the head target,
+    // so the observer moves to the new one.
+    let ears = null
+    if local_player {
+        ears = T { name = prefix + "_audio_observer" AudioObserver {} }
+        if use_xr { head.attach(ears) } else { camera.attach(ears) }
+    }
     let label = Text { prefix C.rgba(0.12, 0.14, 0.20, 1.0) }
     let health = null
     let shield_meter = null
@@ -453,6 +461,7 @@ export fn make_rooftop_player(options) {
             // AVC splices its head bone under the pose target, so that target
             // must be retired with the old AVC to remove the entire old rig.
             let next_head = T { name = prefix + "_head_target" body }
+            if ears && use_xr { next_head.attach(ears) }
             if state.capsule { state.capsule.remove_subtree() state.capsule = null }
             if choice == "miku" {
                 // Keep the authored capsule proportional to the imported avatar.

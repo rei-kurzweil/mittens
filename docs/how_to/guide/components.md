@@ -997,6 +997,14 @@ Carries audio mix state used when that engine feature is present in a component 
 AudioOutput {}
 ```
 
+### `AudioObserverComponent`
+<!-- catalog:component source="AudioObserverComponent" mms="direct" names="AudioObserver" -->
+The ears for spatial audio. Put one on the local player's rig, usually the head target; it takes its position and facing from its nearest transform. While an enabled observer exists, each `AudioOutput` is heard from its own position with distance falloff and left/right panning; without one, audio plays flat. `AudioObserver.off()` disables it. See [spatial audio](../../spec/spatial-audio.md).
+**Directly constructible** as `AudioObserver`. Sources: [Rust implementation](../../../src/engine/ecs/component/audio_observer.rs) and [MMS registry](../../../src/scripting/component_registry.rs).
+```mms parse-only
+T { name = "local_head_target" AudioObserver {} }
+```
+
 ### `AudioOscillatorComponent`
 <!-- catalog:component source="AudioOscillatorComponent" mms="direct" names="AudioOscillator" -->
 Carries audio oscillator state used when that engine feature is present in a component tree. Use it when a tree needs this state or behavior. Audio and clock systems; audio graph, scheduling, playback, and clock registration intents are relevant.
@@ -1008,9 +1016,12 @@ AudioOscillator {}
 ### `AudioOutputComponent`
 <!-- catalog:component source="AudioOutputComponent" mms="direct" names="AudioOutput" -->
 Carries audio output state used when that engine feature is present in a component tree. Use it when a tree needs this state or behavior. Audio and clock systems; audio graph, scheduling, playback, and clock registration intents are relevant.
+With an `AudioObserver` in the scene, an output is spatial by default: heard from its nearest transform, at full volume within 1 m and silent past 40 m. `.range(min, max)` changes those distances; `AudioOutput.flat()` plays centred at full volume (HUD and UI sounds, music).
 **Directly constructible** as `AudioOutput`. Sources: [Rust implementation](../../../src/engine/ecs/component/audio_output.rs) and [MMS registry](../../../src/scripting/component_registry.rs).
 ```mms parse-only
 AudioOutput {}
+AudioOutput.range(1.0, 80.0) {}
+AudioOutput.flat() {}
 ```
 
 ### `ClockComponent`
