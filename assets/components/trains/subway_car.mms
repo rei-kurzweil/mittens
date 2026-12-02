@@ -35,6 +35,8 @@ let DOOR_TOP = 3.05
 let WINDOW_BOTTOM = 1.75
 let WINDOW_TOP = 2.8
 let WINDOW_WIDTH = 1.0
+// How far under the floor boarding starts (see the carry deck).
+let BOARD_BELOW = 0.7
 // Window centres along one side (the same on both).
 let WINDOWS = [-6.55, -5.25, -1.95, -0.65, 0.65, 1.95, 5.25, 6.55]
 
@@ -217,9 +219,13 @@ export fn subway_car(options) {
         lights.attach(lamp)
     }
 
-    // The carry deck: feet in the board box (above the floor, inside the
-    // walls) put you aboard; leaving the stay box (the car plus a little
-    // past its doorways) puts you off.
+    // The carry deck. The car's floor and walls exist only in its
+    // CollisionContext, which a rider stands on once carried, so boarding has
+    // to start before their feet can drop: the board box reaches from
+    // BOARD_BELOW under the floor to the ceiling, and out to the doorway
+    // sills (a rider on the platform beside the car stays outside it).
+    // Leaving the stay box (the car plus a little past its doorways and
+    // under its floor) puts you off.
     let deck = CollisionContext {
         name = name + "_deck_context"
         deck_box([0.0, FLOOR_TOP - 0.1, 0.0], [WIDTH, 0.2, LENGTH])
@@ -234,12 +240,13 @@ export fn subway_car(options) {
         }
         for piece in deck_parts { piece }
     }
-    let board_frame = T.position(0.0, (FLOOR_TOP + CEILING) / 2.0, 0.0) { name = name + "_board_frame" }
-    let board = Zone.cube([WIDTH / 2.0 - WALL, (CEILING - FLOOR_TOP) / 2.0, half - WALL]).at(board_frame) {
+    let deck_low = FLOOR_TOP - BOARD_BELOW
+    let board_frame = T.position(0.0, (deck_low + CEILING) / 2.0, 0.0) { name = name + "_board_frame" }
+    let board = Zone.cube([WIDTH / 2.0 + 0.04, (CEILING - deck_low) / 2.0, half - WALL]).at(board_frame) {
         name = name + "_board_zone"
     }
-    let stay_frame = T.position(0.0, (FLOOR_TOP + CEILING) / 2.0, 0.0) { name = name + "_stay_frame" }
-    let stay = Zone.cube([WIDTH / 2.0 + 0.45, (CEILING - FLOOR_TOP) / 2.0 + 0.4, half + 0.3]).at(stay_frame) {
+    let stay_frame = T.position(0.0, (deck_low + CEILING) / 2.0, 0.0) { name = name + "_stay_frame" }
+    let stay = Zone.cube([WIDTH / 2.0 + 0.45, (CEILING - deck_low) / 2.0 + 0.4, half + 0.3]).at(stay_frame) {
         name = name + "_stay_zone"
     }
     let carry = Mountable.carry().entry_zone(stay).auto_mount_zone(board).context(deck) {

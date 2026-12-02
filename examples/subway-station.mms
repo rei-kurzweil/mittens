@@ -3,24 +3,25 @@
 let use_xr = true
 let use_desktop = false
 
-// Subway Station: two subway trains go round a circular loop, half of it in
-// the open on a grass terrace and half in a tunnel under a grassy mountain.
-// You start on the lower station's island platform, in the tunnel; the
-// trains stop there (12 s), and you can walk into a car through its open
-// doorways and ride it round (step out at the platform). Stairs from the
-// platform's middle climb to the upper station, whose line crosses above
-// along the other axis and dead-ends in its tunnel both ways; a car stands
-// at its platform. Leaving the tunnel, the brightness of the outside
-// (several hundred soft glow splats in each portal) fades as you come out.
+// Subway Station: a subway train goes round a loop shaped like a running
+// track, its south half in the open on a grass terrace and its north half in
+// a tunnel under a grassy mountain. You start on the lower station's
+// platform, beside the loop's north straight; the train stops there (12 s),
+// and you can walk into a car through its open doorways and ride it round
+// (step out at the platform). Behind the platform a stairwell (two flights
+// and a landing) climbs to the upper station, deeper in the mountain, whose
+// straight line crosses above the loop and dead-ends in its tunnel both
+// ways; a car stands at its platform. In each portal, soft glow splats stand
+// for the bright outside seen from the tunnel, fading as you come out.
 // Outside: a blue sky with a golden sun (in the sky shader), lit clouds, a
 // hill to the west on the plain below the terrace, and blossom trees.
 //
 //   cargo run --release -- load examples/subway-station.mms
 //
 // The map: assets/components/towns/subway_loop_layout.mms (plan),
-// subway_loop_terrain.mms and subway_loop_stations.mms; the trains:
+// subway_loop_terrain.mms and subway_loop_stations.mms; the train:
 // assets/components/trains/subway_loop_train.mms and subway_car.mms.
-// Solo only: the trains are not networked.
+// Solo only: the train is not networked.
 //
 // Desktop: WASD + right-drag, V toggles the camera view. XR: sticks move,
 // Y toggles the camera view.
@@ -98,43 +99,34 @@ terrain.root
 let stations = subway_loop_stations(layout, terrain.dark)
 stations.root
 
-// The inner train starts at the platform; the outer one opposite it, going
-// the other way.
-let inner_train = subway_loop_train({
-    name = "subway_inner_train" radius = layout.inner_radius rail_y = layout.rail_y
-    direction = 1.0 stop_angle = layout.station_angle
-})
-inner_train.root
-let outer_train = subway_loop_train({
-    name = "subway_outer_train" radius = layout.outer_radius rail_y = layout.rail_y
-    direction = -1.0 stop_angle = layout.station_angle start_angle = layout.station_angle + Math.pi
-})
-outer_train.root
+// The train starts at the platform.
+let train = subway_loop_train({ name = "subway_train" layout = layout })
+train.root
 
 // The outside, seen from the tunnel: soft glow splats filling each portal
 // (sky above, grass below, a few blossoms and sunlit specks), all one
 // material whose intensity follows how far into the tunnel you are.
-let PORTAL_SPLATS = 140
-let PORTAL_GLOW = 1.4
+let PORTAL_SPLATS = 110
+let PORTAL_GLOW = 1.2
 fn hash01(seed) {
     let x = Math.sin(seed * 12.9898 + 78.233) * 43758.5453
     return x - Math.floor(x)
 }
 fn portal_splat_color(seed, height) {
     let pick = hash01(seed + 5.0)
-    if pick < 0.12 { return [1.0, 0.72, 0.82, 0.35] }
+    if pick < 0.12 { return [1.0, 0.72, 0.82, 0.3] }
     if height > 0.42 {
-        if pick < 0.2 { return [1.0, 0.86, 0.52, 0.35] }
+        if pick < 0.2 { return [1.0, 0.86, 0.52, 0.3] }
         let pale = hash01(seed + 7.0)
-        return [0.55 + 0.4 * pale, 0.75 + 0.22 * pale, 1.0, 0.35]
+        return [0.55 + 0.4 * pale, 0.75 + 0.22 * pale, 1.0, 0.3]
     }
     let shade = hash01(seed + 9.0)
-    return [0.36 + 0.14 * shade, 0.80 + 0.12 * shade, 0.30, 0.35]
+    return [0.36 + 0.14 * shade, 0.80 + 0.12 * shade, 0.30, 0.3]
 }
 let portal_glow = gaussian_glow_material(PORTAL_GLOW)
 let tunnel = layout.tunnel
-let portal_mid = (tunnel.inner + tunnel.outer) / 2.0
-let portal_width = tunnel.outer - tunnel.inner
+// Each half circle leaves the cliff here, heading straight out.
+let portal_x = layout.straight_half + layout.curve_radius
 let portal_splats = T {
     name = "subway_portal_splats"
     Raycastable.disabled()
@@ -143,11 +135,11 @@ let portal_splats = T {
         for i in range(PORTAL_SPLATS) {
             let seed = i * 3.1 + side * 977.0
             let height = hash01(seed + 1.0)
-            let x = side * portal_mid + (hash01(seed + 2.0) - 0.5) * (portal_width - 1.0)
-            let y = 0.3 + height * (tunnel.height - 0.6)
-            let z = -1.3 - hash01(seed + 3.0) * 1.8
+            let x = side * portal_x + (hash01(seed + 2.0) - 0.5) * (2.0 * tunnel.half_width - 1.4)
+            let y = 0.6 + height * (tunnel.height - 1.2)
+            let z = -1.4 - hash01(seed + 3.0) * 2.0
             T.position(x, y, z) {
-                glow_point(0.35 + 0.6 * hash01(seed + 4.0), portal_splat_color(seed, height))
+                glow_point(0.9 + 1.2 * hash01(seed + 4.0), portal_splat_color(seed, height))
             }
         }
     }
@@ -164,10 +156,8 @@ let local = make_rooftop_player({
     camera_far = 420.0 voice_level = voice_level mouth_tuning = mouth_tuning opaque_bucket = "near"
 })
 local.label.set_text("You")
-// On the lower platform, west of the stairs.
-let spawn_x = -10.0
-let spawn_r = (layout.platform.inner + layout.platform.outer) / 2.0
-local.root.update_transform([spawn_x, layout.platform.top, -Math.sqrt(spawn_r * spawn_r - spawn_x * spawn_x)])
+// On the lower platform, west of the stairwell's door.
+local.root.update_transform([-10.0, layout.platform.top, layout.platform.edge_z - 4.0])
 if use_desktop && !use_xr {
     I.speed(2.0) {
         name = "local_desktop_locomotion"

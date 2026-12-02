@@ -7,16 +7,16 @@ import { fluorescent_light } from "../fluorescent_light.mms"
 
 // The Subway Station map's two stations (subway_loop_layout has the plan).
 //
-// Lower: a hall across the loop at the station angle, dark walls and
-// ceiling, an island platform of white tiles between the tracks with a
-// yellow caution line along both edges, two rows of pillars, and ceiling
-// fluorescents. From the platform's middle a stair climbs along +X through
-// the ceiling.
+// Lower: a hall round the loop's north straight, dark walls and ceiling, a
+// side platform of white tiles north of the track with a yellow caution line
+// along its edge, a row of pillars, and ceiling fluorescents. A doorway at
+// the platform's back wall opens on the stairwell: a flight east, a landing,
+// a flight back west, arriving on the upper platform.
 //
-// Upper: a hall over the lower one; the stair arrives on its tiled side
-// platform (railed round the stairwell). Beside it a straight line runs
-// along Z, under the lower line, into a tunnel each way that ends in a
-// buffer stop (dead ends for now). A subway car stands at the platform.
+// Upper: a hall deeper in the mountain over the stairwell (railed round
+// it), a tiled side platform beside a straight line along Z that crosses
+// above the lower line and runs into a tunnel each way to a buffer stop
+// (dead ends for now). A subway car stands at the platform.
 //
 // dark: the walls' material (subway_loop_terrain's subway_dark_surface()).
 // Returns { root }.
@@ -40,20 +40,6 @@ fn solid(part) {
         Zone.cube([0.5, 0.5, 0.5]) { Collidable.static().friction(0.85) {} }
     }
 }
-fn ring_piece(angle, radius, width, y0, y1, chord, color) {
-    return T.rotation(0.0, angle, 0.0) {
-        T.position(radius, (y0 + y1) / 2.0, 0.0).scale(width, y1 - y0, chord) {
-            R.cube() { C.rgba(color[0], color[1], color[2], 1.0) }
-        }
-    }
-}
-fn ring_solid(angle, radius, width, y0, y1, chord) {
-    return T.rotation(0.0, angle, 0.0) {
-        T.position(radius, (y0 + y1) / 2.0, 0.0).scale(width, y1 - y0, chord) {
-            Zone.cube([0.5, 0.5, 0.5]) { Collidable.static().friction(0.85) {} }
-        }
-    }
-}
 // A slab [x0, x1] x [z0, z1] from y0 to y1 with a rectangular hole: four boxes.
 fn holed_slab(x0, x1, z0, z1, y0, y1, hole) {
     return [
@@ -73,75 +59,119 @@ export fn subway_loop_stations(layout, dark) {
     })
     let hall = layout.hall
     let platform = layout.platform
-    let stairs = layout.stairs
+    let well = layout.stairwell
     let upper = layout.upper
+    let upper_hall = upper.hall
     let tunnel = layout.tunnel
-    let station = layout.station_angle
-    let r_mid = (platform.inner + platform.outer) / 2.0
+    let track_z = layout.straight_z
+    let w = tunnel.half_width
     let t = 0.3
+    let ceiling = tunnel.height
 
-    // The stairwell through the slab and the upper platform.
-    let stair_top_x = stairs.foot_x + stairs.run
-    let hole = { x0 = stairs.foot_x x1 = stair_top_x z0 = stairs.z - stairs.width / 2.0 - 0.1 z1 = stairs.z + stairs.width / 2.0 + 0.1 }
-
-    // ---- Lower hall: walls, the slab over it (the upper floor), platform.
+    // ---- Lower hall: walls (the ends open for the track), its ceiling
+    // slab, the platform and its pillars.
     let lower_walls = [
-        box_span(hall.min_x - t, hall.max_x + t, 0.0, tunnel.height, hall.max_z, hall.max_z + t),
-        box_span(hall.min_x - t, hall.max_x + t, 0.0, tunnel.height, hall.min_z - t, hall.min_z),
+        box_span(hall.min_x - t, hall.max_x + t, 0.0, ceiling, hall.max_z, hall.max_z + t),
+        // The back wall, open at the stairwell's door.
+        box_span(hall.min_x - t, well.min_x, 0.0, ceiling, hall.min_z - t, hall.min_z),
+        box_span(well.foot_x, hall.max_x + t, 0.0, ceiling, hall.min_z - t, hall.min_z),
+        box_span(well.min_x, well.foot_x, platform.top + 2.6, ceiling, hall.min_z - t, hall.min_z),
     ]
-    // The side walls close the hall either side of the tunnel's opening.
-    let opening_near = -Math.sqrt(tunnel.inner * tunnel.inner - hall.max_x * hall.max_x)
-    let opening_far = -Math.sqrt(tunnel.outer * tunnel.outer - hall.max_x * hall.max_x)
-    for side in [-1.0, 1.0] {
-        let x0 = hall.max_x
-        if side < 0.0 { x0 = hall.min_x - t }
-        lower_walls.push(box_span(x0, x0 + t, 0.0, tunnel.height, hall.min_z, opening_far - 0.1))
-        lower_walls.push(box_span(x0, x0 + t, 0.0, tunnel.height, opening_near + 0.1, hall.max_z))
+    for x0 in [hall.min_x - t, hall.max_x] {
+        lower_walls.push(box_span(x0, x0 + t, 0.0, ceiling, hall.min_z, track_z - w))
+        lower_walls.push(box_span(x0, x0 + t, 0.0, ceiling, track_z + w, hall.max_z))
     }
-    let slab = holed_slab(hall.min_x - t, hall.max_x + t, hall.min_z - t, hall.max_z + t, tunnel.height, upper.floor, hole)
+    let lower_ceiling = box_span(hall.min_x - t, hall.max_x + t, ceiling, upper.floor, hall.min_z - t, hall.max_z + t)
+    let platform_box = box_span(platform.min_x, platform.max_x, 0.0, platform.top, platform.min_z, platform.edge_z)
+    let pillar_z = (platform.min_z + platform.edge_z) / 2.0 + 0.5
+    let pillars = []
+    for i in range(7) {
+        let x = -18.0 + i * 6.0
+        pillars.push(box_span(x - 0.25, x + 0.25, platform.top, ceiling, pillar_z - 0.25, pillar_z + 0.25))
+    }
 
-    // The platform: chords round the station angle between the tracks.
-    let half_angle = Math.atan2(platform.half_x, Math.sqrt(r_mid * r_mid - platform.half_x * platform.half_x))
-    let count = Math.floor(2.0 * half_angle * r_mid / 1.5) + 1
-    let step = 2.0 * half_angle / count
-    let platform_angles = []
-    for i in range(count) { platform_angles.push(station - half_angle + (i + 0.5) * step) }
-    let platform_width = platform.outer - platform.inner
-    let platform_chord = 2.0 * platform.outer * Math.sin(step / 2.0) + 0.04
-    // Pillars in two rows, 6 m apart along the platform.
-    let pillar_rows = [platform.inner + 2.0, platform.outer - 2.0]
-    let pillar_angles = []
-    for k in [-2.0, -1.0, 0.0, 1.0, 2.0] { pillar_angles.push(station + k * 6.0 / r_mid) }
-
-    // ---- Stairs: 5 fine collision rises per visible step (as ship_stairs),
-    // and a solid side wall either side up to a metre over each step.
-    let rise = upper.platform_top - platform.top
-    let step_rise = rise / stairs.steps
-    let step_run = stairs.run / stairs.steps
-    let fine = stairs.steps * 5
+    // ---- The stairwell: walls round it up to the upper floor, its floor at
+    // the platform's height, two flights and the landing. Each flight has
+    // five fine collision rises per visible step (as ship_stairs) and walls
+    // either side a metre over its steps.
+    let flight_rise = (upper.platform_top - platform.top) / 2.0
+    let landing_top = platform.top + flight_rise
+    let well_walls = [
+        box_span(well.min_x - t, well.min_x, 0.0, upper.floor, well.min_z - t, well.max_z),
+        box_span(well.max_x, well.max_x + t, 0.0, upper.floor, well.min_z - t, well.max_z),
+        box_span(well.min_x - t, well.max_x + t, 0.0, upper.floor, well.min_z - t, well.min_z),
+    ]
+    let well_floor = box_span(well.min_x, well.max_x, 0.0, platform.top, well.min_z, well.max_z)
+    let landing = box_span(well.landing_x, well.max_x, platform.top, landing_top, well.min_z, well.max_z)
+    // Flight 1 climbs +X from foot_x; flight 2 climbs -X from landing_x.
+    let flights = [
+        { z = well.near_z start_x = well.foot_x direction = 1.0 base = platform.top },
+        { z = well.far_z start_x = well.landing_x direction = -1.0 base = landing_top },
+    ]
+    let steps = []
+    let step_walls = []
+    let fine_steps = []
+    for flight in flights {
+        for i in range(well.steps) {
+            let x0 = flight.start_x + flight.direction * i * well.step_run
+            let x1 = x0 + flight.direction * well.step_run
+            let lo = x0
+            let hi = x1
+            if x1 < x0 {
+                lo = x1
+                hi = x0
+            }
+            let height = flight.base + (i + 1) * well.step_rise
+            steps.push(box_span(lo, hi, platform.top, height, flight.z[0], flight.z[1]))
+            // Walls either side (the first flight's north side is the
+            // hall's back wall).
+            step_walls.push(box_span(lo, hi, platform.top, height + 1.0, flight.z[0] - 0.1, flight.z[0]))
+            if flight.direction < 0.0 {
+                step_walls.push(box_span(lo, hi, platform.top, height + 1.0, flight.z[1], flight.z[1] + 0.1))
+            }
+            for k in range(5) {
+                let f0 = flight.start_x + flight.direction * (i + k / 5.0) * well.step_run
+                let f1 = f0 + flight.direction * well.step_run / 5.0
+                let flo = f0
+                let fhi = f1
+                if f1 < f0 {
+                    flo = f1
+                    fhi = f0
+                }
+                fine_steps.push(box_span(flo, fhi, platform.top, flight.base + (i + (k + 1) / 5.0) * well.step_rise,
+                    flight.z[0], flight.z[1]))
+            }
+        }
+    }
+    // The hole over the flights and landing, in the upper floor.
+    let hole = { x0 = well.foot_x x1 = well.max_x z0 = well.min_z + 0.3 z1 = well.max_z }
 
     // ---- Upper hall.
     let upper_walls = [
-        box_span(hall.min_x - t, hall.min_x, upper.floor, upper.ceiling, hall.min_z - t, hall.max_z + t),
-        box_span(hall.max_x, hall.max_x + t, upper.floor, upper.ceiling, hall.min_z - t, hall.max_z + t),
+        box_span(upper_hall.min_x - t, upper_hall.min_x, upper.floor, upper.ceiling, upper_hall.min_z - t, upper_hall.max_z + t),
+        box_span(upper_hall.max_x, upper_hall.max_x + t, upper.floor, upper.ceiling, upper_hall.min_z - t, upper_hall.max_z + t),
     ]
-    for z in [hall.max_z, hall.min_z - t] {
-        upper_walls.push(box_span(hall.min_x, upper.tunnel_min_x, upper.floor, upper.ceiling, z, z + t))
-        upper_walls.push(box_span(upper.tunnel_max_x, hall.max_x, upper.floor, upper.ceiling, z, z + t))
+    for z in [upper_hall.max_z, upper_hall.min_z - t] {
+        upper_walls.push(box_span(upper_hall.min_x, upper.tunnel_min_x, upper.floor, upper.ceiling, z, z + t))
+        upper_walls.push(box_span(upper.tunnel_max_x, upper_hall.max_x, upper.floor, upper.ceiling, z, z + t))
     }
-    let upper_ceiling = box_span(hall.min_x - t, hall.max_x + t, upper.ceiling, upper.ceiling + 1.0, hall.min_z - t, hall.max_z + t)
-    let upper_platform = holed_slab(hall.min_x, upper.platform_edge, hall.min_z, hall.max_z, upper.floor, upper.platform_top, hole)
-    // Railings round the stairwell on the upper platform (the stair arrives
-    // at its +X end, which stays open).
+    let upper_ceiling = box_span(upper_hall.min_x - t, upper_hall.max_x + t, upper.ceiling, upper.ceiling + 1.0,
+        upper_hall.min_z - t, upper_hall.max_z + t)
+    let upper_slab = holed_slab(upper_hall.min_x - t, upper_hall.max_x + t, upper_hall.min_z - t, upper_hall.max_z + t,
+        tunnel.height, upper.floor, hole)
+    let upper_platform = holed_slab(upper_hall.min_x, upper.platform_edge, upper_hall.min_z, upper_hall.max_z,
+        upper.floor, upper.platform_top, hole)
+    // Railings round the stairwell, open where the second flight arrives.
     let rail_top = upper.platform_top + 1.0
     let railings = [
-        box_span(hole.x0, hole.x1, upper.platform_top, rail_top, hole.z0 - 0.08, hole.z0),
         box_span(hole.x0, hole.x1, upper.platform_top, rail_top, hole.z1, hole.z1 + 0.08),
-        box_span(hole.x0 - 0.08, hole.x0, upper.platform_top, rail_top, hole.z0 - 0.08, hole.z1 + 0.08),
+        box_span(hole.x0, hole.x1, upper.platform_top, rail_top, hole.z0 - 0.08, hole.z0),
+        box_span(hole.x1, hole.x1 + 0.08, upper.platform_top, rail_top, hole.z0 - 0.08, hole.z1 + 0.08),
+        box_span(hole.x0 - 0.08, hole.x0, upper.platform_top, rail_top, well.near_z[0], hole.z1 + 0.08),
     ]
     // The upper line's tunnel beyond the hall each way, to its dead ends.
     let tunnel_parts = []
-    for range_z in [[upper.min_z, hall.min_z - t], [hall.max_z + t, upper.max_z]] {
+    for range_z in [[upper.min_z, upper_hall.min_z - t], [upper_hall.max_z + t, upper.max_z]] {
         let z0 = range_z[0]
         let z1 = range_z[1]
         tunnel_parts.push(box_span(upper.tunnel_min_x - t, upper.tunnel_min_x, upper.floor, upper.ceiling, z0, z1))
@@ -158,24 +188,27 @@ export fn subway_loop_stations(layout, dark) {
         box_span(upper.x - 1.0, upper.x + 1.0, upper.floor + 0.3, upper.floor + 1.3, upper.max_z - 0.6, upper.max_z),
     ]
 
-    // ---- Lights: fluorescents on both ceilings, a lamp in every other one.
+    // ---- Lights: fluorescents (turned to run along X in the lower hall),
+    // a lamp in every other one.
     let lights = T { name = "subway_station_lights" }
     let fixture_index = 0
-    for row in pillar_rows {
-        for i in range(6) {
-            let angle = station + (i - 2.5) * 6.0 / r_mid
+    for z in [track_z - 1.5, pillar_z - 2.5, pillar_z + 2.5] {
+        for i in range(5) {
             let lit = fixture_index % 2 == 0
             let fixture = fluorescent_light({ name = "subway_lower_light_" + fixture_index
                 light = lit intensity = 2.4 distance = 11.0 })
             fixture_index = fixture_index + 1
-            let spot = T.rotation(0.0, angle, 0.0) { T.position(row, tunnel.height, 0.0) { fixture } }
+            let spot = T.position(-20.0 + i * 10.0, ceiling, z).rotation(0.0, Math.pi / 2.0, 0.0) { fixture }
             lights.attach(spot)
         }
     }
-    for i in range(6) {
+    let well_light = fluorescent_light({ name = "subway_stairwell_light" intensity = 2.0 distance = 9.0 })
+    let well_light_spot = T.position((well.min_x + well.foot_x) / 2.0, upper.floor, (well.min_z + well.max_z) / 2.0) { well_light }
+    lights.attach(well_light_spot)
+    for i in range(5) {
         let lit = i % 2 == 0
         let fixture = fluorescent_light({ name = "subway_upper_light_" + i light = lit intensity = 2.4 distance = 11.0 })
-        let spot = T.position(upper.platform_edge - 3.0, upper.ceiling, hall.min_z + 2.5 + i * 5.0) { fixture }
+        let spot = T.position(upper.platform_edge - 3.0, upper.ceiling, upper_hall.min_z + 2.5 + i * 4.5) { fixture }
         lights.attach(spot)
     }
     for z in [upper.min_z + 8.0, upper.max_z - 8.0] {
@@ -185,7 +218,7 @@ export fn subway_loop_stations(layout, dark) {
     }
 
     let parked = subway_car({ name = "subway_upper_parked_car" })
-    let parked_spot = T.position(upper.x, upper.rail_y, line_mid + 2.0) { parked.root }
+    let parked_spot = T.position(upper.x, upper.rail_y, (upper_hall.min_z + upper_hall.max_z) / 2.0) { parked.root }
     let upper_track = T.position(upper.x, 0.0, line_mid) {
         railroad_track("subway_upper_track", line_length, layout.gauge, 0.7, upper.rail_y,
             [0.27, 0.25, 0.23], [0.55, 0.57, 0.60], dark)
@@ -197,52 +230,39 @@ export fn subway_loop_stations(layout, dark) {
             name = "subway_station_walls"
             dark
             for part in lower_walls { cube(part, WALL) }
-            for part in slab { cube(part, WALL) }
+            cube(lower_ceiling, WALL)
+            for part in well_walls { cube(part, WALL) }
             for part in upper_walls { cube(part, WALL) }
             cube(upper_ceiling, WALL)
+            for part in upper_slab { cube(part, WALL) }
             for part in tunnel_parts { cube(part, WALL) }
-            for row in pillar_rows {
-                for angle in pillar_angles { ring_piece(angle, row, 0.5, platform.top, tunnel.height, 0.5, [0.42, 0.43, 0.45]) }
-            }
+            for part in pillars { cube(part, [0.42, 0.43, 0.45]) }
             for part in railings { cube(part, [0.50, 0.51, 0.53]) }
+            for part in step_walls { cube(part, WALL) }
         }
         CombineMesh {
             name = "subway_platform_tiles"
             tiles
             Texture.with_uri(TILES)
             TextureFiltering.linear()
-            for angle in platform_angles {
-                ring_piece(angle, r_mid, platform_width, 0.0, platform.top, platform_chord, TILE_COLOR)
-            }
+            cube(platform_box, TILE_COLOR)
+            cube(well_floor, TILE_COLOR)
             for part in upper_platform { cube(part, TILE_COLOR) }
         }
         CombineMesh {
             name = "subway_caution_lines"
             paint
-            for angle in platform_angles {
-                ring_piece(angle, platform.inner + 0.25, 0.3, platform.top, platform.top + 0.006, platform_chord, CAUTION)
-                ring_piece(angle, platform.outer - 0.25, 0.3, platform.top, platform.top + 0.006, platform_chord, CAUTION)
-            }
+            cube(box_span(platform.min_x, platform.max_x, platform.top, platform.top + 0.006,
+                platform.edge_z - 0.4, platform.edge_z - 0.1), CAUTION)
             cube(box_span(upper.platform_edge - 0.4, upper.platform_edge - 0.1, upper.platform_top, upper.platform_top + 0.006,
-                hall.min_z, hall.max_z), CAUTION)
+                upper_hall.min_z, upper_hall.max_z), CAUTION)
             for part in bumpers { cube(part, CAUTION) }
         }
         CombineMesh {
             name = "subway_stairs"
             paint
-            for i in range(stairs.steps) {
-                let height = (i + 1) * step_rise
-                let x = stairs.foot_x + (i + 0.5) * step_run
-                cube(box_span(x - step_run / 2.0, x + step_run / 2.0, platform.top, platform.top + height,
-                    stairs.z - stairs.width / 2.0, stairs.z + stairs.width / 2.0), STEP_COLOR)
-                cube(box_span(x - step_run / 2.0, x - step_run / 2.0 + 0.04, platform.top + height, platform.top + height + 0.004,
-                    stairs.z - stairs.width / 2.0, stairs.z + stairs.width / 2.0), CAUTION)
-                for side in [-1.0, 1.0] {
-                    let z = stairs.z + side * (stairs.width / 2.0 + 0.05)
-                    cube(box_span(x - step_run / 2.0, x + step_run / 2.0, platform.top, platform.top + height + 1.0,
-                        z - 0.05, z + 0.05), WALL)
-                }
-            }
+            for part in steps { cube(part, STEP_COLOR) }
+            cube(landing, STEP_COLOR)
         }
         CombineMesh {
             name = "subway_upper_ballast"
@@ -257,28 +277,19 @@ export fn subway_loop_stations(layout, dark) {
         lights
         // Collision.
         for part in lower_walls { solid(part) }
-        for part in slab { solid(part) }
+        solid(lower_ceiling)
+        for part in well_walls { solid(part) }
+        solid(well_floor)
+        solid(landing)
         for part in upper_walls { solid(part) }
+        for part in upper_slab { solid(part) }
         for part in tunnel_parts { solid(part) }
         for part in upper_platform { solid(part) }
         for part in railings { solid(part) }
-        for angle in platform_angles { ring_solid(angle, r_mid, platform_width, 0.0, platform.top, platform_chord) }
-        for row in pillar_rows {
-            for angle in pillar_angles { ring_solid(angle, row, 0.5, platform.top, tunnel.height, 0.5) }
-        }
-        for i in range(fine) {
-            let height = (i + 1) * rise / fine
-            solid(box_span(stairs.foot_x + i * stairs.run / fine, stairs.foot_x + (i + 1) * stairs.run / fine,
-                platform.top, platform.top + height, stairs.z - stairs.width / 2.0, stairs.z + stairs.width / 2.0))
-        }
-        for i in range(stairs.steps) {
-            for side in [-1.0, 1.0] {
-                let z = stairs.z + side * (stairs.width / 2.0 + 0.05)
-                let x = stairs.foot_x + (i + 0.5) * step_run
-                solid(box_span(x - step_run / 2.0, x + step_run / 2.0, platform.top, platform.top + (i + 1) * step_rise + 1.0,
-                    z - 0.05, z + 0.05))
-            }
-        }
+        solid(platform_box)
+        for part in pillars { solid(part) }
+        for part in fine_steps { solid(part) }
+        for part in step_walls { solid(part) }
     }
     return { root = root }
 }
