@@ -138,6 +138,15 @@ vertex buffer churn, no new passes) with much less new renderer code:
 - Test: `splats_draw_unsorted_in_one_single_layer_batch_and_never_extract`
   (`visual_world/draw_cache.rs`).
 
+- Glow cones (2026-12-01): `assets/shaders/splat-cone.frag` on the line
+  shape, a gaussian that narrows to `taper` and fades along its length;
+  `glow_cone_material(intensity, taper)` and `glow_cone(length, radius,
+  color)` (base at the origin, along +Z). `rocket_flame` carries one, so
+  launched rockets and leg rockets (scaled with hover and thrust) glow; the
+  laser machine pistol's muzzle flash shows one for each flash
+  (`muzzle_flash` option `glow`). Like lines, a cone seen straight down its
+  axis thins to a sliver.
+
 Still to do: the `Glow` component (nodes instead of helper functions),
 polygons, clusters, the on-screen radius clamp, culling bounds expanded by the
 radius (a halo whose shape is just off-screen can be culled while its edge

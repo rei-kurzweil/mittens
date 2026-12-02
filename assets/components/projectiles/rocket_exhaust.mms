@@ -1,8 +1,17 @@
 import { emissive_surface } from "../materials/emissive_surface.mms"
+import { glow_cone, glow_cone_material } from "../materials/glow_splat.mms"
 import { f32 } from "types"
 
 let flame_width = 0.114
 let flame_length = 0.48
+
+// A gaussian glow cone around every flame (launched rockets and leg rockets).
+// It is a child of the flame, so the leg rockets' hover and thrust scaling
+// resizes it too. All flames share one material, so they are one draw.
+let flame_glow = glow_cone_material(1.0, 0.3)
+let flame_glow_color = [1.0, 0.5, 0.12]
+let flame_glow_length = flame_length * 1.5
+let flame_glow_radius = 0.16
 
 export fn rocket_flame(name, origin_z, direction) {
     let rotation = 0.0
@@ -14,6 +23,12 @@ export fn rocket_flame(name, origin_z, direction) {
         Emissive.on().intensity(3.0)
         T.scale(flame_width, flame_width, flame_length) {
             R.cone() { C.rgba(1.0, 0.45, 0.04, 1.0) }
+        }
+        // The nozzle is at local -Z for either direction.
+        T.position(0.0, 0.0, -flame_length * 0.5) {
+            name = name + "_glow"
+            flame_glow
+            glow_cone(flame_glow_length, flame_glow_radius, flame_glow_color)
         }
     }
 }

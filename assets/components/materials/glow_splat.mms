@@ -56,3 +56,25 @@ export fn glow_rect(width: f32, height: f32, radius: f32, color: any): any {
 export fn glow_ellipse(width: f32, height: f32, color: any): any {
     return halo(width, height, flat, color)
 }
+
+// Gaussian glow cones (assets/shaders/splat-cone.frag) for exhaust and
+// muzzles. taper is the tip's radius as a fraction of the base's.
+let cone_definition = MaterialDefinition(MaterialBase.splat())
+    .fragment("assets/shaders/splat-cone.frag")
+    .inputs({ intensity: f32, taper: f32 })
+
+export fn glow_cone_material(intensity: f32, taper: f32): any {
+    if intensity == null { intensity = 1.0 }
+    if taper == null { taper = 0.3 }
+    return Material(cone_definition).inputs({ intensity = intensity taper = taper })
+}
+
+// A cone from the local origin along local +Z, length long and radius wide at
+// its base, under a glow_cone_material(). It turns about its axis to face each
+// view, so seen straight down the axis it thins to a sliver.
+export fn glow_cone(length: f32, radius: f32, color: any): any {
+    // Turning -90 degrees about Y lays the line's local X along +Z.
+    return T.position(0.0, 0.0, length * 0.5).rotation(0.0, -Math.pi / 2.0, 0.0) {
+        halo(length, flat, radius, color)
+    }
+}

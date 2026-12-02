@@ -22,7 +22,8 @@ export fn laser_machine_pistol(options) {
         device_state.ammunition = Math.floor(options.ammunition)
         if device_state.ammunition < 0 { device_state.ammunition = 0 }
     }
-    let flash = muzzle_flash({ name = label size = options.flash_size beats_per_second = beats_per_second })
+    let flash = muzzle_flash({ name = label size = options.flash_size beats_per_second = beats_per_second
+        glow = { length = 0.45 radius = 0.07 color = [1.0, 0.16, 0.1] } })
     let single_sound = AudioClip.wav("assets/audio/tool/laser_machine_pistol_A.0.wav") { name = label + "_single_sound" AudioGain.new(SHOT_GAIN) }
     let sound = AudioClip.wav("assets/audio/tool/laser_machine_pistol_C.0.wav") { name = label + "_sound" AudioGain.new(SHOT_GAIN) }
     let completion = T { name = label + "_completion" }

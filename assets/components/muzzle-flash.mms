@@ -1,6 +1,11 @@
 import { emissive_surface } from "./materials/emissive_surface.mms"
+import { glow_cone, glow_cone_material } from "./materials/glow_splat.mms"
+
+let cone_material = glow_cone_material(1.2, 0.3)
 
 // Reusable weapon-mounted sprite animation. Attach root beneath a muzzle.
+// options.glow = { length radius color } adds a gaussian glow cone along the
+// muzzle's +Z, shown for the two frames of each flash.
 export fn muzzle_flash(options) {
     let label = "laser"
     if options["name"] != null { label = options.name }
@@ -36,11 +41,24 @@ export fn muzzle_flash(options) {
             second_emission
         }
     }
+    // Shown by scale: at zero the halo has no area and draws nothing. The
+    // root is turned to face back down the muzzle, so turn the cone forward.
+    let cone = T.rotation(0.0, Math.pi, 0.0).scale(0.0, 0.0, 0.0) { name = label + "_muzzle_glow" }
+    if options["glow"] != null {
+        let glow = options.glow
+        cone.attach(T { cone_material glow_cone(glow.length, glow.radius, glow.color) })
+    }
+    fn show_cone(shown) {
+        let s = 0.0
+        if shown { s = 1.0 }
+        cone.update_transform([0.0, 0.0, 0.0], [0.0, Math.pi, 0.0], [s, s, s])
+    }
     fn hide() {
         first.update_transform([0.0, 0.0, 0.0], [0.0, 0.0, 0.0], [0.0, 0.0, 0.0])
         second.update_transform([0.0, 0.0, 0.002], [0.0, 0.0, 0.0], [0.0, 0.0, 0.0])
         first_emission.off()
         second_emission.off()
+        show_cone(false)
     }
     let animation = Animation.paused().length(2.0 * frame_seconds * beats_per_second) {
         name = label + "_muzzle_flash_clip"
@@ -49,6 +67,7 @@ export fn muzzle_flash(options) {
             second.update_transform([0.0, 0.0, 0.002], [0.0, 0.0, 0.0], [0.0, 0.0, 0.0])
             first_emission.set_intensity(intensity)
             second_emission.off()
+            show_cone(true)
         }
         Keyframe.at(frame_seconds * beats_per_second) {
             first.update_transform([0.0, 0.0, 0.0], [0.0, 0.0, 0.0], [0.0, 0.0, 0.0])
@@ -63,6 +82,7 @@ export fn muzzle_flash(options) {
         Raycastable.disabled()
         first
         second
+        cone
         animation
     }
     fn play() { animation.play() }
