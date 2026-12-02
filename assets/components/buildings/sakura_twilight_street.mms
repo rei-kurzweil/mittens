@@ -1,6 +1,10 @@
 import { radio_tower } from "./radio_tower.mms"
 import { cartoon_grass } from "../materials/cartoon_grass.mms"
 
+// The grass colour: a saturated green, a little deeper than the old pale
+// (0.80, 0.96, 0.62).
+let GRASS = [0.62, 0.93, 0.40]
+
 // One shared grass material, made on first use.
 let street = { grass = null }
 fn street_grass() {
@@ -50,7 +54,7 @@ fn grass_tile(x0, x1, z0, z1, y) {
     return T.position((x0 + x1) / 2.0, y, (z0 + z1) / 2.0).rotation(-Math.pi / 2.0, 0.0, 0.0).scale(width, depth, 1.0) {
         R.plane() {
             street_grass()
-            C.rgba(0.80, 0.96, 0.62, 1.0)
+            C.rgba(GRASS[0], GRASS[1], GRASS[2], 1.0)
             UV.uv(u0,v1).uv(u1,v1).uv(u1,v0).uv(u0,v0)
             Texture.with_uri("assets/textures/grass/cartoon-grass-tufts.png")
             TextureFiltering.linear()
@@ -92,7 +96,7 @@ fn corner_grass(label, outline, x, y, z) {
     return T.position(x, y, z).rotation(-Math.pi / 2.0, 0.0, 0.0) {
         R.polygon(label, outline) {
             street_grass()
-            C.rgba(0.80, 0.96, 0.62, 1.0)
+            C.rgba(GRASS[0], GRASS[1], GRASS[2], 1.0)
             UV {
                 for point in outline { uv((x + point[0]) / 4.0, (z - point[1]) / 4.0) }
             }

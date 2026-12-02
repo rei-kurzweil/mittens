@@ -13,7 +13,9 @@ python3 scripts/generate_grass_tufts.py
 
 A 512 px 2x2 atlas of four single tufts, each drawn as outlined arches (an
 upside-down U, an m, three n shapes, another m), base on the bottom edge of
-its quarter. RGB is the outline's lightness and alpha its coverage. Options:
+its quarter. R and B are the outline's lightness, G its coverage, and alpha
+the tuft's silhouette (outline and inside): the shader lets the nearest
+silhouette win, so overlapping tufts hide each other's lines. Options:
 `--arches` (four arch counts), `--outline` (line width, px), `--taper` (how
 far legs lean in at the bottom), `--width`, `--fill`, `--line`, `--seed`,
 `--size`, `--out`.

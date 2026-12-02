@@ -8,8 +8,11 @@ and it fills most of the quarter's width. The shader
 (assets/shaders/cartoon-grass.frag) scatters these over the ground and draws
 each one upright toward the viewer.
 
-RGB is the outline's lightness everywhere (so filtering never bleeds dark
-edges); alpha is the outline's coverage, plus `--fill` inside the arches.
+R and B are the outline's lightness everywhere (so filtering never bleeds
+dark edges); G is the outline's coverage; alpha is the tuft's silhouette
+(outline and the inside of its arches). The shader lets the nearest
+silhouette win, so a tuft's inside hides the tufts behind it, and darkens
+only where G covers. `--fill` lightens the inside.
 
     python3 scripts/generate_grass_tufts.py
     python3 scripts/generate_grass_tufts.py --outline 10 --taper 0.55 --arches 1,2,3,4
@@ -49,8 +52,7 @@ def generate(args):
         for curve in curves:
             points = [((cx + x * scale) * SUPERSAMPLE, (base_y + y * scale) * SUPERSAMPLE)
                       for x, y in curve]
-            if args.fill > 0:
-                draw_fill.polygon(points, fill=255)
+            draw_fill.polygon(points, fill=255)
             draw_line.line(points, fill=255, width=stroke, joint="curve")
             r = stroke / 2.0
             for end in (points[0], points[-1]):
@@ -60,12 +62,13 @@ def generate(args):
         return np.asarray(image.resize((args.size, args.size), Image.LANCZOS), dtype=np.float64) / 255.0
 
     line, fill = down(line_layer), down(fill_layer)
-    alpha = np.clip(line + fill * args.fill * (1 - line), 0, 1)
-    rgb = np.full((args.size, args.size), args.line)
-    # Where fill dominates, lighten instead of darken.
+    silhouette = np.clip(line + fill * (1 - line), 0, 1)
+    # The darkening: the outline, plus an optional lighter inside.
     lighter = fill * (1 - line) * args.fill
-    rgb = np.where(alpha > 0, (line * args.line + lighter * 1.0) / np.maximum(line + lighter, 1e-6), args.line)
-    out = np.dstack([np.clip(rgb, 0, 1)] * 3 + [alpha])
+    coverage = np.clip(line + lighter, 0, 1)
+    lightness = np.where(coverage > 0, (line * args.line + lighter * 1.0) / np.maximum(line + lighter, 1e-6), args.line)
+    lightness = np.clip(lightness, 0, 1)
+    out = np.dstack([lightness, coverage, lightness, silhouette])
     Image.fromarray((out * 255 + 0.5).astype(np.uint8), "RGBA").save(args.out)
     print(f"wrote {args.out}: arches {arches}, {args.size}px")
 

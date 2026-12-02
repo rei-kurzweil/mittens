@@ -67,7 +67,9 @@ layout(set = 1, binding = 0, std140) uniform CartoonGrass {
     vec3 dome_radii; float dome_pad1;
 } mat;
 
-// The tuft atlas: RGB is outline lightness, alpha its coverage.
+// The tuft atlas: R is outline lightness, G its coverage, alpha the tuft's
+// silhouette (outline and inside). The nearest silhouette wins, so a tuft's
+// inside hides the tufts behind it; only its outline darkens the ground.
 layout(set = 1, binding = 1) uniform sampler2D tufts;
 
 float hash12(vec2 p) {
@@ -155,7 +157,7 @@ void main() {
                 }
             }
         }
-        lightness = mix(lightness, hit.r, hit.a * mat.line_strength * fade);
+        lightness = mix(lightness, hit.r, hit.g * mat.line_strength * fade);
     }
 
     float facing_amount = 0.0;
