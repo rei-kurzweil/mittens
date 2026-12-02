@@ -23,10 +23,25 @@ import { plasma_rifle } from "../weapons/plasma_rifle.mms"
 // options (all optional): name, label, yaw, pitch (radians; pitch negative
 // looks down), fov (degrees, 70), resolution ([512, 288]), gun ("pistol",
 // the default; "plasma" for a plasma rifle; false for none).
+// options.targets(): optional, the world points the turret may shoot at
+// (players' and NPCs' heads), asked a few times a second while armed.
 // Returns { root, feed, view, label, aim(yaw, pitch), turn(dyaw, dpitch),
-// angles(), fire_start(), fire_end() } (the fire calls do nothing without
-// a gun).
+// angles(), fire_start(), fire_end(), armed(), set_armed(on), scanning(),
+// set_scanning(on), set_manual(on), dispose() } (the fire calls do nothing
+// without a gun; dispose before removing it).
 let PITCH_LIMIT = 1.2
+// The turret: how far it sees, how far round from its aim it notices, how
+// often it looks, how fast it tracks and scans (rad/s), when it's on target
+// (rad), how far it scans either side of its starting yaw, and how close to
+// the target a blocking hit can be (m) and still count as in sight.
+let TARGET_RANGE = 40.0
+let TARGET_CONE = 1.3
+let LOOK_SECONDS = 0.2
+let TRACK_RATE = 1.6
+let SCAN_RATE = 0.35
+let ON_TARGET = 0.06
+let SCAN_HALF_ANGLE = 0.8
+let SIGHT_MARGIN = 1.0
 let ROD = 0.22
 let BODY = [0.07, 0.05, 0.12]
 let LENS_RADIUS = 0.018
@@ -148,11 +163,104 @@ export fn surveillance_camera(options) {
         pan.update_transform([0.0, -ROD - 0.06, 0.0], [0.0, angles.yaw, 0.0], [1.0, 1.0, 1.0])
         tilt.update_transform([0.0, 0.0, 0.0], [angles.pitch, 0.0, 0.0], [1.0, 1.0, 1.0])
     }
+    // The turret: armed, it turns toward anyone in sight (options.targets)
+    // and fires once it's on them; scanning, with nobody in sight, it pans
+    // back and forth about where it started. Someone steering it (manual,
+    // through the scope) takes over both.
+    let turret = {
+        armed = false scanning = false manual = false firing = false
+        home_yaw = yaw home_pitch = pitch sweep = 1.0 look = 0.0 target = null
+    }
+    fn wrap(angle) {
+        let turn = 2.0 * Math.pi
+        let a = angle - turn * Math.floor((angle + Math.pi) / turn)
+        return a
+    }
+    fn step_toward(current, wanted, max_step) {
+        let d = wrap(wanted - current)
+        if d > max_step { d = max_step }
+        if d < -max_step { d = -max_step }
+        return current + d
+    }
+    fn hold_fire(on) {
+        if on == turret.firing { return }
+        turret.firing = on
+        if on && gun.fire_start { gun.fire_start() }
+        if !on && gun.fire_end { gun.fire_end() }
+    }
+    // The nearest target in range and in sight, and not too far round from
+    // where the camera points.
+    fn find_target() {
+        if !options || !options["targets"] { return null }
+        let lens = tilt.world_trs().translation
+        let best = null
+        let best_d = TARGET_RANGE
+        for point in options.targets() {
+            let d = [point[0] - lens[0], point[1] - lens[1], point[2] - lens[2]]
+            let distance = Math.sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2])
+            if distance < best_d && distance > 0.5 {
+                let off = Math.abs(wrap(Math.atan2(-d[0], -d[2]) - angles.yaw))
+                if off < TARGET_CONE {
+                    let hit = Physics.raycast(lens, d, distance)
+                    if hit == null || hit.distance > distance - SIGHT_MARGIN {
+                        best = point
+                        best_d = distance
+                    }
+                }
+            }
+        }
+        return best
+    }
+    let tick = on(world, "FrameTick", fn(event) {
+        let dt = event.dt_sec
+        if turret.manual || (!turret.armed && !turret.scanning) {
+            hold_fire(false)
+            return
+        }
+        if turret.armed {
+            turret.look = turret.look - dt
+            if turret.look <= 0.0 {
+                turret.look = LOOK_SECONDS
+                turret.target = find_target()
+            }
+        } else { turret.target = null }
+        if turret.target {
+            let lens = tilt.world_trs().translation
+            let d = [turret.target[0] - lens[0], turret.target[1] - lens[1], turret.target[2] - lens[2]]
+            let wanted_yaw = Math.atan2(-d[0], -d[2])
+            let wanted_pitch = Math.atan2(d[1], Math.sqrt(d[0] * d[0] + d[2] * d[2]))
+            aim(step_toward(angles.yaw, wanted_yaw, TRACK_RATE * dt), step_toward(angles.pitch, wanted_pitch, TRACK_RATE * dt))
+            hold_fire(Math.abs(wrap(wanted_yaw - angles.yaw)) < ON_TARGET && Math.abs(wanted_pitch - angles.pitch) < ON_TARGET)
+            return
+        }
+        hold_fire(false)
+        if turret.scanning {
+            let next = angles.yaw + turret.sweep * SCAN_RATE * dt
+            if wrap(next - turret.home_yaw) > SCAN_HALF_ANGLE { turret.sweep = -1.0 }
+            if wrap(next - turret.home_yaw) < -SCAN_HALF_ANGLE { turret.sweep = 1.0 }
+            aim(next, step_toward(angles.pitch, turret.home_pitch, SCAN_RATE * dt))
+        }
+    })
     return {
         root = root feed = feed view = view label = label aim = aim
         turn = fn(dyaw, dpitch) { aim(angles.yaw + dyaw, angles.pitch + dpitch) }
         angles = fn() { return { yaw = angles.yaw pitch = angles.pitch } }
         fire_start = fn() { if gun.fire_start { gun.fire_start() } }
         fire_end = fn() { if gun.fire_end { gun.fire_end() } }
+        armed = fn() { return turret.armed }
+        set_armed = fn(on) { turret.armed = on == true }
+        scanning = fn() { return turret.scanning }
+        set_scanning = fn(on) { turret.scanning = on == true }
+        // Someone is steering it: no tracking or scanning meanwhile.
+        set_manual = fn(on) {
+            turret.manual = on == true
+            if turret.manual { hold_fire(false) }
+        }
+        // Before removing it: stop firing and the turret's ticking.
+        dispose = fn() {
+            hold_fire(false)
+            if gun.fire_end { gun.fire_end() }
+            tick.remove()
+        }
     }
 }

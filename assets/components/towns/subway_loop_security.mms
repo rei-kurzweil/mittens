@@ -1,5 +1,6 @@
 import { anime_surface } from "../materials/anime_surface.mms"
 import { pool_tile_material } from "../materials/pool_tiles.mms"
+import { ground_surface } from "../materials/ground_surfaces.mms"
 import { fluorescent_light } from "../fluorescent_light.mms"
 import { surveillance_camera } from "../control_room/surveillance_camera.mms"
 import { control_room } from "../control_room/control_room.mms"
@@ -21,7 +22,7 @@ import { washroom_sink, hand_dryer, paper_towel_dispenser } from "../washroom_fi
 // Returns { root, room, cameras, tick(dt), dispose() } (tick: call often, for
 // the washroom's lazy build; dispose before removing root).
 let TILES = "assets/textures/pool/white-tiles-surface.png"
-let WALL = [0.30, 0.31, 0.33]
+let WALL = [0.62, 0.62, 0.61]
 let TILE_COLOR = [0.92, 0.92, 0.90]
 let STEP_COLOR = [0.62, 0.62, 0.62]
 let CAUTION = [1.0, 0.80, 0.08]
@@ -110,6 +111,7 @@ export fn subway_loop_security(layout, dark, player, options) {
     let wing = layout.security
     let upper = layout.upper
     let tiles = pool_tile_material("middle", 0.0)
+    let concrete = ground_surface("concrete", "middle")
     let paint = anime_surface()
     let t = 0.3
     let top = upper.platform_top
@@ -177,12 +179,16 @@ export fn subway_loop_security(layout, dark, player, options) {
         { label = "Upper platform" position = [upper.hall.min_x + 2.0, upper.ceiling, upper.hall.min_z + 2.0] yaw = -2.68 pitch = -0.4 },
         { label = "East portal" position = [58.9, layout.tunnel.height, -7.9] yaw = Math.pi pitch = -0.15 },
     ]
+    // What armed turrets shoot at: the local player's head (players over the
+    // network and NPCs join this list later).
+    fn turret_targets() { return [player.head.world_trs().translation] }
     let cameras = []
     let mounts = T { name = "subway_surveillance_cameras" }
     for i in range(len(camera_specs)) {
         let spec = camera_specs[i]
         let camera = surveillance_camera({
             name = "subway_camera_" + i label = spec.label yaw = spec.yaw pitch = spec.pitch gun = spec["gun"]
+            targets = turret_targets
         })
         let spot = T.position(spec.position[0], spec.position[1], spec.position[2]) { camera.root }
         mounts.attach(spot)
@@ -213,7 +219,9 @@ export fn subway_loop_security(layout, dark, player, options) {
         name = "subway_loop_security"
         CombineMesh {
             name = "subway_security_walls"
-            dark
+            concrete.material
+            Texture.with_uri(concrete.uri)
+            TextureFiltering.linear()
             for part in parts { cube(part, WALL) }
         }
         CombineMesh {
@@ -249,9 +257,6 @@ export fn subway_loop_security(layout, dark, player, options) {
         washroom_holder.attach(built)
     }
     // Before removing the wing: stop the scope and the guns.
-    fn dispose() {
-        room.dispose()
-        for camera in cameras { camera.fire_end() }
-    }
+    fn dispose() { room.dispose() }
     return { root = root room = room cameras = cameras tick = tick dispose = dispose }
 }

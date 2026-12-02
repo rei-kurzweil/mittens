@@ -7,7 +7,8 @@ import { fluorescent_light } from "../fluorescent_light.mms"
 
 // The Subway Station map's two stations (subway_loop_layout has the plan).
 //
-// Lower: a hall round the loop's north straight, dark walls and ceiling, a
+// Lower: a hall round the line's station straight, concrete walls and a
+// darker concrete ceiling, a
 // side platform of white tiles north of the track with a yellow caution line
 // along its edge, a row of pillars, and ceiling fluorescents. A doorway at
 // the platform's back wall opens on the stairwell: a flight east, a landing,
@@ -23,7 +24,11 @@ import { fluorescent_light } from "../fluorescent_light.mms"
 
 let TILES = "assets/textures/pool/white-tiles-surface.png"
 let CAUTION = [1.0, 0.80, 0.08]
-let WALL = [0.30, 0.31, 0.33]
+// Concrete (subway_loop_terrain's concrete surface), lighter walls than
+// ceilings so the two read apart; slab edges between.
+let WALL = [0.62, 0.62, 0.61]
+let CEILING = [0.34, 0.35, 0.37]
+let FLOOR_SLAB = [0.48, 0.48, 0.49]
 let TILE_COLOR = [0.92, 0.92, 0.90]
 let STEP_COLOR = [0.62, 0.62, 0.62]
 
@@ -52,6 +57,7 @@ fn holed_slab(x0, x1, z0, z1, y0, y1, hole) {
 
 export fn subway_loop_stations(layout, dark) {
     let tiles = pool_tile_material("middle", 0.0)
+    let concrete = ground_surface("concrete", "middle")
     let gravel = ground_surface("gravel", "middle")
     let paint = Material(anime_surface_definition("middle")).inputs({
         shade_color = [0.35, 0.32, 0.30] shade_strength = 0.7 shade_threshold = 0.15 lit_threshold = 1.0
@@ -233,13 +239,15 @@ export fn subway_loop_stations(layout, dark) {
         name = "subway_loop_stations"
         CombineMesh {
             name = "subway_station_walls"
-            dark
+            concrete.material
+            Texture.with_uri(concrete.uri)
+            TextureFiltering.linear()
             for part in lower_walls { cube(part, WALL) }
-            cube(lower_ceiling, WALL)
+            cube(lower_ceiling, CEILING)
             for part in well_walls { cube(part, WALL) }
             for part in upper_walls { cube(part, WALL) }
-            cube(upper_ceiling, WALL)
-            for part in upper_slab { cube(part, WALL) }
+            cube(upper_ceiling, CEILING)
+            for part in upper_slab { cube(part, FLOOR_SLAB) }
             for part in tunnel_parts { cube(part, WALL) }
             for part in pillars { cube(part, [0.42, 0.43, 0.45]) }
             for part in railings { cube(part, [0.50, 0.51, 0.53]) }

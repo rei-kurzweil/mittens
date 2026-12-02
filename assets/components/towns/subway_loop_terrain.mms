@@ -19,8 +19,10 @@ import { fluorescent_light } from "../fluorescent_light.mms"
 //     curve inside out to the end of the turn outside;
 //   build_interior(): the rest of the tunnel and track under the mountain
 //     and its lamps (the scene adds the stations and the security wing);
-//   build_exterior(): the long runs of track, the blossom trees, three pool
-//     buildings along the east run and two parked pickups.
+//   build_exterior(): the long runs of track, the blossom trees and three
+//     pool buildings along the east run.
+// Two parked pickups stay in root (building one bakes its ambient
+// occlusion, too slow for the way out of the tunnel).
 // The scene builds and removes the two groups as the player goes in and out
 // of the mountain.
 //
@@ -445,15 +447,7 @@ export fn subway_loop_terrain(layout) {
                 tiles, building.color, true, true, null)
             buildings.attach(one)
         }
-        let trucks = T { name = "subway_trucks" }
-        for i in range(len(TRUCKS)) {
-            let spec = TRUCKS[i]
-            let motion = pickup_truck(spec.color, null, true, { acceleration_drive = true vehicle_id = "subway_truck_" + i })
-            let place = T.position(spec.x, terrace.y, spec.z).rotation(0.0, spec.yaw, 0.0) { motion }
-            trucks.attach(place)
-            motion.query("#pickup_truck").set_control_input({ brake = true })
-        }
-        return T { name = "subway_exterior_terrain" rails trees buildings trucks }
+        return T { name = "subway_exterior_terrain" rails trees buildings }
     }
 
     let root = T {
@@ -498,5 +492,16 @@ export fn subway_loop_terrain(layout) {
         entrance_lamps
         hill([40.0, 170.0], plain_y, 80.0, 18.0)
     }
+    // The pickups stay loaded: building one bakes its ambient occlusion, a
+    // stall to keep off the way out of the tunnel.
+    let trucks = T { name = "subway_trucks" }
+    for i in range(len(TRUCKS)) {
+        let spec = TRUCKS[i]
+        let motion = pickup_truck(spec.color, null, true, { acceleration_drive = true vehicle_id = "subway_truck_" + i })
+        let place = T.position(spec.x, terrace.y, spec.z).rotation(0.0, spec.yaw, 0.0) { motion }
+        trucks.attach(place)
+        motion.query("#pickup_truck").set_control_input({ brake = true })
+    }
+    root.attach(trucks)
     return { root = root dark = dark build_interior = build_interior build_exterior = build_exterior }
 }

@@ -13,7 +13,9 @@ import { camera_scope } from "./camera_scope.mms"
 //
 // Camera: the next feed on that monitor. Capture: that monitor's feed renders
 // once (feed.capture()); every monitor showing that feed shows the new image
-// when it's ready (CaptureReady).
+// when it's ready (CaptureReady). Arm and Scan toggle that camera's turret
+// (armed: it shoots anyone in sight; scanning: it pans looking for them);
+// their keys glow green while on, yellow while off.
 //
 // The origin is on the floor at the room's centre. The room has no floor
 // (stand it on one).
@@ -103,15 +105,42 @@ export fn control_room(options) {
         on(feed, "CaptureReady", fn(event) { mark_captured(camera_index) })
     }
     for i in range(len(cameras)) { watch(i, cameras[i].feed) }
+    // Each keyboard works the camera its monitor shows: Capture, Camera
+    // (the next one), and the turret's Arm and Scan toggles, which glow
+    // green while on and yellow while off.
+    let stations = []
+    fn refresh_keys() {
+        for station in stations {
+            if len(cameras) > 0 {
+                let camera = cameras[station.monitor.selected()]
+                station.keyboard.set_lit("Arm", camera.armed())
+                station.keyboard.set_lit("Scan", camera.scanning())
+            }
+        }
+    }
     fn wire(monitor, keyboard) {
+        stations.push({ monitor = monitor keyboard = keyboard })
         on(keyboard.keys["Camera"], "Click", fn(event) {
             if len(feeds) == 0 { return }
             monitor.show((monitor.selected() + 1) % len(feeds))
+            refresh_keys()
         })
         on(keyboard.keys["Capture"], "Click", fn(event) {
             if len(feeds) == 0 { return }
             capture(monitor.selected())
             if options["on_capture"] { options.on_capture(monitor.selected()) }
+        })
+        on(keyboard.keys["Arm"], "Click", fn(event) {
+            if len(cameras) == 0 { return }
+            let camera = cameras[monitor.selected()]
+            camera.set_armed(!camera.armed())
+            refresh_keys()
+        })
+        on(keyboard.keys["Scan"], "Click", fn(event) {
+            if len(cameras) == 0 { return }
+            let camera = cameras[monitor.selected()]
+            camera.set_scanning(!camera.scanning())
+            refresh_keys()
         })
     }
     for i in range(MONITORS) {
@@ -119,7 +148,9 @@ export fn control_room(options) {
         let monitor = lcd_computer_monitor(feeds, { name = name + "_monitor_" + i })
         // Each monitor starts on a different camera.
         if len(feeds) > 0 { monitor.show(i % len(feeds)) }
-        let keyboard = computer_keyboard(["Capture", "Camera"], { name = name + "_keyboard_" + i })
+        let keyboard = computer_keyboard(["Capture", "Camera", "Arm", "Scan"], {
+            name = name + "_keyboard_" + i toggles = ["Arm", "Scan"]
+        })
         let monitor_spot = T.position(x, DESK_HEIGHT, -hd + 0.3) { monitor.root }
         let keyboard_spot = T.position(x, DESK_HEIGHT, -hd + 0.72) { keyboard.root }
         root.attach(monitor_spot)
@@ -127,6 +158,7 @@ export fn control_room(options) {
         monitors.push(monitor)
         wire(monitor, keyboard)
     }
+    refresh_keys()
     let stool = rolling_stool({ name = name + "_stool" })
     let stool_spot = T.position(0.0, 0.0, -hd + DESK_DEPTH + 0.5) { stool }
     root.attach(stool_spot)
@@ -141,6 +173,9 @@ export fn control_room(options) {
         root.attach(scope_spot)
     }
     // Before removing the room: release the scope.
-    fn dispose() { if scope_handle.scope { scope_handle.scope.dispose() } }
+    fn dispose() {
+        if scope_handle.scope { scope_handle.scope.dispose() }
+        for camera in cameras { camera.dispose() }
+    }
     return { root = root monitors = monitors capture = capture dispose = dispose }
 }

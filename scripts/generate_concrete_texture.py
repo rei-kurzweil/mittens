@@ -57,7 +57,7 @@ def generate(args):
         if not near.any():
             continue
         d2 = (dx[near] ** 2 + dy[near] ** 2) / (r * r)
-        value[near] *= 1.0 - 0.3 * np.exp(-d2)
+        value[near] *= 1.0 - 0.18 * np.exp(-d2)
     gray = (np.clip(value, 0.0, 1.0) * 255 + 0.5).astype(np.uint8)
     Image.fromarray(np.stack([gray] * 3, axis=-1), "RGB").save(args.out)
     print(f"wrote {args.out}: {size}px")
@@ -69,11 +69,11 @@ def main():
     parser.add_argument("--size", type=int, default=512)
     parser.add_argument("--seed", type=int, default=9)
     parser.add_argument("--base", type=float, default=0.80, help="average lightness")
-    parser.add_argument("--mottle", type=float, default=0.07, help="large soft variation")
-    parser.add_argument("--grain", type=float, default=0.03, help="fine grain")
+    parser.add_argument("--mottle", type=float, default=0.09, help="large soft variation")
+    parser.add_argument("--grain", type=float, default=0.05, help="fine grain")
     parser.add_argument("--boards", type=int, default=2, help="form-board seams per tile")
-    parser.add_argument("--seam", type=float, default=0.18, help="seam darkening")
-    parser.add_argument("--pores", type=int, default=600, help="dark specks per tile")
+    parser.add_argument("--seam", type=float, default=0.08, help="seam darkening")
+    parser.add_argument("--pores", type=int, default=250, help="dark specks per tile")
     generate(parser.parse_args())
 
 

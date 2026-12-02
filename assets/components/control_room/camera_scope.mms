@@ -4,8 +4,9 @@ import { anime_surface } from "../materials/anime_surface.mms"
 // through the selected surveillance camera (its CameraXR becomes the active
 // headset camera); the sticks pan and tilt that camera. Pull your head back
 // out (more than EXIT_DISTANCE from where it went in) or press grip to come
-// back to your own view. While you look through, either trigger fires the
-// camera's gun (its shots show in the view). Under the eyepiece, a row of radio keys picks the
+// back to your own view (B also works). While you look through, either
+// trigger fires the camera's gun (its shots show in the view), and the
+// camera's own tracking and scanning pause. Under the eyepiece, a row of radio keys picks the
 // camera and a toggle key turns the third-person view on and off.
 //
 // The origin is on the floor under the post; the eyepiece faces +Z (stand
@@ -101,8 +102,10 @@ export fn camera_scope(cameras, options) {
         state.viewing = true
         state.armed = false
         state.entry = options.head.world_trs().translation
+        camera.set_manual(true)
         camera.view.set_enabled(true)
         camera.view.make_active_camera()
+        print("[camera_scope] looking through " + camera.label)
         if options["rider"] {
             state.locomotion = options.rider.locomotion_enabled()
             options.rider.set_locomotion_enabled(false)
@@ -114,6 +117,8 @@ export fn camera_scope(cameras, options) {
         cameras[state.selected].fire_end()
         options.player_view.make_active_camera()
         cameras[state.selected].view.set_enabled(false)
+        cameras[state.selected].set_manual(false)
+        print("[camera_scope] back to your own view")
         if options["rider"] { options.rider.set_locomotion_enabled(state.locomotion) }
     }
     fn distance(a, b) {
@@ -126,9 +131,11 @@ export fn camera_scope(cameras, options) {
     bindings.push(on_global("XrAxisChanged", fn(event) {
         if !state.viewing { return }
         if event.control == "LeftStick" || event.control == "RightStick" { state.stick = event.value }
+        // A grip squeezed most of the way also leaves (as its button).
+        if (event.control == "LeftGrip" || event.control == "RightGrip") && event.value[0] > 0.7 { leave() }
     }))
     bindings.push(on_global("XrButtonDown", fn(event) {
-        if event.control == "LeftGrip" || event.control == "RightGrip" { leave() }
+        if event.control == "LeftGrip" || event.control == "RightGrip" || event.control == "ButtonB" { leave() }
         if state.viewing && (event.control == "LeftTrigger" || event.control == "RightTrigger") {
             cameras[state.selected].fire_start()
         }
