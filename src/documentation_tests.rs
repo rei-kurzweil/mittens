@@ -302,6 +302,7 @@ fn event_exposure_classifications_match_mms_conversion() {
         "MultiplayerError",
         "ActorChanged",
         "ToggleChanged",
+        "CaptureReady",
         "SliderChanged",
         "SliderCommitted",
         "ZoneEntered",

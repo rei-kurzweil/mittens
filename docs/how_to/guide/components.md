@@ -379,6 +379,7 @@ Carries texture state used when that engine feature is present in a component tr
 ```mms parse-only
 Texture {}
 ```
+`Texture.camera(camera)` samples a capture-target `Camera3D`'s last capture (see `Camera3DComponent`).
 
 ### `TextureFilteringComponent`
 <!-- catalog:component source="TextureFilteringComponent" mms="direct" names="TextureFiltering" -->
@@ -735,6 +736,14 @@ Carries camera3 d state used when that engine feature is present in a component 
 **Directly constructible** as `Camera3D`. Sources: [Rust implementation](../../../src/engine/ecs/component/camera_3d.rs) and [MMS registry](../../../src/scripting/component_registry.rs).
 ```mms parse-only
 Camera3D {}
+```
+
+A capture target (`capture_target(width, height)`) never becomes the window camera: it renders the scene once into its own texture each time `capture()` is called, then emits `CaptureReady` on itself. Surfaces show the last capture with `Texture.camera(camera)`.
+```mms parse-only
+let feed = C3D.capture_target(512, 288) { fov(70.0) }
+T.position(0.0, 3.0, 4.0) { feed }
+R.square() { Texture.camera(feed) }
+feed.capture()
 ```
 
 ### `CameraXRComponent`

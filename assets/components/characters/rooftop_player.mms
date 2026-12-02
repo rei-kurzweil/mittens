@@ -214,7 +214,7 @@ export fn make_rooftop_player(options) {
         }
         if local_player && use_xr {
             name = "local_xr_camera_anchor"
-            CXR { if camera_far != null { far(camera_far) } }
+            CXR { name = prefix + "_xr_camera" if camera_far != null { far(camera_far) } }
         }
     }
     let eye_tracking = XREyeTracking.on().priority(["htc", "vrchat_osc"]).enable_pupil_direction_tracking(false)
@@ -583,6 +583,9 @@ export fn make_rooftop_player(options) {
         current_model = fn() { return state.model }
         lay = lay
         xr_input = fn() { if local_player && use_xr { return driver } return null }
+        // The local XR player's CameraXR (null otherwise), e.g. to make it the
+        // active headset camera again after looking through another.
+        xr_camera = fn() { return camera.query("[name='" + prefix + "_xr_camera']") }
         gamepad = gamepad
         flying = flying set_remote_flying = set_remote_flying
         camera_view = { enabled = third_person_enabled set = set_third_person }

@@ -147,8 +147,13 @@ export fn subway_loop_stations(layout, dark) {
     let hole = { x0 = well.foot_x x1 = well.max_x z0 = well.min_z + 0.3 z1 = well.max_z }
 
     // ---- Upper hall.
+    // The west wall is open onto the security wing's corridor.
+    let wing = layout.security
     let upper_walls = [
-        box_span(upper_hall.min_x - t, upper_hall.min_x, upper.floor, upper.ceiling, upper_hall.min_z - t, upper_hall.max_z + t),
+        box_span(upper_hall.min_x - t, upper_hall.min_x, upper.floor, upper.ceiling, upper_hall.min_z - t, wing.min_z),
+        box_span(upper_hall.min_x - t, upper_hall.min_x, upper.floor, upper.ceiling, wing.max_z, upper_hall.max_z + t),
+        box_span(upper_hall.min_x - t, upper_hall.min_x, wing.ceiling, upper.ceiling, wing.min_z, wing.max_z),
+        box_span(upper_hall.min_x - t, upper_hall.min_x, upper.floor, upper.platform_top, wing.min_z, wing.max_z),
         box_span(upper_hall.max_x, upper_hall.max_x + t, upper.floor, upper.ceiling, upper_hall.min_z - t, upper_hall.max_z + t),
     ]
     for z in [upper_hall.max_z, upper_hall.min_z - t] {

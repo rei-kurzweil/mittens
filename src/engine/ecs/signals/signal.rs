@@ -310,6 +310,12 @@ pub enum EventSignal {
         value: bool,
     },
 
+    /// A capture-target Camera3D's `capture()` has been rendered into its
+    /// texture.
+    CaptureReady {
+        camera: ComponentId,
+    },
+
     SliderChanged {
         slider: ComponentId,
         value: f32,
@@ -530,6 +536,7 @@ impl EventSignal {
             EventSignal::ActorChanged { .. } => SignalKind::ActorChanged,
             EventSignal::ActorsChanged { .. } => SignalKind::ActorsChanged,
             EventSignal::ToggleChanged { .. } => SignalKind::ToggleChanged,
+            EventSignal::CaptureReady { .. } => SignalKind::CaptureReady,
             EventSignal::SliderChanged { .. } => SignalKind::SliderChanged,
             EventSignal::SliderCommitted { .. } => SignalKind::SliderCommitted,
             EventSignal::SelectionChanged { .. } => SignalKind::SelectionChanged,
@@ -1425,6 +1432,7 @@ pub enum SignalKind {
     ActorChanged,
     ActorsChanged,
     ToggleChanged,
+    CaptureReady,
     SliderChanged,
     SliderCommitted,
     SelectionChanged,

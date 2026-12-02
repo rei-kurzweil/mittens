@@ -11,9 +11,13 @@ let use_desktop = false
 // (step out at the platform). Behind the platform a stairwell (two flights
 // and a landing) climbs to the upper station, deeper in the mountain, whose
 // straight line crosses above the loop and dead-ends in its tunnel both
-// ways; a car stands at its platform. In each portal, soft glow splats stand
-// for the bright outside seen from the tunnel, fading as you come out.
-// Outside: a blue sky with a golden sun (in the sky shader), lit clouds, a
+// ways; a car stands at its platform. From the upper platform a corridor
+// leads to the security room, whose monitors show snapshots from ceiling
+// cameras round the stations (Capture on a monitor's keyboard; Camera picks
+// which) and whose scope lets you look through one live (head to the
+// eyepiece; pull back or grip to leave). In each portal, soft glow splats
+// stand for the bright outside seen from the tunnel, fading as you come out.
+// Outside: a blue sky with a pastel gold sun (in the sky shader), lit clouds, a
 // hill to the west on the plain below the terrace, and blossom trees.
 //
 //   cargo run --release -- load examples/subway-station.mms
@@ -37,6 +41,7 @@ import { subway_loop_terrain } from "../assets/components/towns/subway_loop_terr
 import { subway_loop_stations } from "../assets/components/towns/subway_loop_stations.mms"
 import { subway_loop_train } from "../assets/components/trains/subway_loop_train.mms"
 import { subway_portal_view } from "../assets/components/towns/subway_portal_view.mms"
+import { subway_loop_security } from "../assets/components/towns/subway_loop_security.mms"
 
 RendererSettings { window_visible(use_desktop) window_size(1280, 800) }
 Clock.bpm(120.0)
@@ -197,6 +202,14 @@ if use_xr {
     on_global("XrButtonDown", fn(event) { if event.control == "ButtonY" { local.toggle_camera_view() } })
 }
 fall_respawn("subway_fall_respawn", { min_x = -60.0 max_x = 60.0 min_z = 0.0 max_z = 60.0 }, layout.plain_y, 6.0)
+
+// The security wing off the upper station: a corridor, a stairwell back
+// down, the security room (monitors showing captures from ceiling cameras
+// round the stations, and a viewing scope), and a washroom built when you
+// first come near it.
+let security = subway_loop_security(layout, terrain.dark, local, {})
+security.root
+on_global("FrameTick", fn(event) { security.tick(event.dt_sec) })
 
 // From outside, a dark film just inside each portal keeps the tunnel looking
 // dark: one transparent black sheet per portal, easing out over the last

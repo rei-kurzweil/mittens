@@ -1064,6 +1064,7 @@ fn signal_kind(name: &str) -> Option<SignalKind> {
         "ActorChanged" => SignalKind::ActorChanged,
         "ActorsChanged" => SignalKind::ActorsChanged,
         "ToggleChanged" => SignalKind::ToggleChanged,
+        "CaptureReady" => SignalKind::CaptureReady,
         "SliderChanged" => SignalKind::SliderChanged,
         "SliderCommitted" => SignalKind::SliderCommitted,
         "DataEvent" => SignalKind::DataEvent,

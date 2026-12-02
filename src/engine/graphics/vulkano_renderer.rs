@@ -2593,7 +2593,93 @@ mod vulkano_backend {
                 visual_world,
                 color_format,
                 crate::engine::graphics::visual_world::MirrorViewerFamily::Stereoscopic,
-            )
+            )?;
+            self.render_camera_captures(visual_world, color_format)
+        }
+
+        /// On-demand captures from capture-target Camera3Ds (`capture()`):
+        /// each queued one renders the scene once, mono, from its camera into
+        /// an offscreen target (the mirror targets' path) and is published to
+        /// its runtime texture; then it is reported done. Not gated by the
+        /// mirror pause: a capture is a single, asked-for frame.
+        fn render_camera_captures(
+            &mut self,
+            visual_world: &mut VisualWorld,
+            color_format: Format,
+        ) -> Result<(), Box<dyn std::error::Error>> {
+            if !visual_world.has_camera_captures() {
+                return Ok(());
+            }
+            let device = self.context.device().clone();
+            let queue = self.context.graphics_queue().clone();
+            let msaa_samples = self.msaa_samples;
+            for capture in visual_world.take_camera_captures() {
+                let extent = [capture.extent[0].max(1), capture.extent[1].max(1)];
+                let (color_views, msaa_color_views, depth_views) = {
+                    let targets =
+                        self.ensure_mirror_offscreen_targets(&capture.target_key, 1, extent, color_format)?;
+                    (
+                        targets.color_views.clone(),
+                        targets.msaa_color_views.clone(),
+                        targets.depth_views.clone(),
+                    )
+                };
+                let render_view = RenderView {
+                    view: capture.camera.view,
+                    proj: capture.camera.proj,
+                    viewport: [extent[0] as f32, extent[1] as f32],
+                    kind: RenderViewKind::Mirror {
+                        mirror_component: capture.component,
+                        family: crate::engine::graphics::visual_world::MirrorViewerFamily::Monoscopic,
+                        view_index: 0,
+                        plane_origin: [0.0; 3],
+                        plane_normal: [0.0, 0.0, 1.0],
+                        excluded_instance: None,
+                    },
+                };
+                let (color_attachment_view, color_resolve_view) =
+                    if msaa_samples != SampleCount::Sample1 {
+                        (msaa_color_views[0].clone(), Some(color_views[0].clone()))
+                    } else {
+                        (color_views[0].clone(), None)
+                    };
+                let depth_view = depth_views[0].clone();
+                let runtime_texture_publication = visual_world
+                    .runtime_texture_handle(&capture.target_key)
+                    .map(|handle| {
+                        let src_view = color_resolve_view
+                            .clone()
+                            .unwrap_or_else(|| color_attachment_view.clone());
+                        (handle, src_view)
+                    });
+                // Nothing samples it yet: still report it done.
+                if runtime_texture_publication.is_some() {
+                    let cb = self.build_draw_batches_command_buffer(
+                        visual_world,
+                        &render_view,
+                        0,
+                        1,
+                        color_attachment_view,
+                        color_resolve_view,
+                        depth_view,
+                        extent,
+                        None,
+                        runtime_texture_publication,
+                        None,
+                        None,
+                    )?;
+                    let prior = self
+                        .submission_future
+                        .take()
+                        .unwrap_or_else(|| sync::now(device.clone()).boxed());
+                    let future = cb.execute(prior, queue.clone())?
+                        .then_signal_fence_and_flush()?;
+                    self.perf_queue_submissions += 1;
+                    self.submission_future = Some(future.boxed());
+                }
+                visual_world.push_completed_camera_capture(capture.component);
+            }
+            Ok(())
         }
 
         fn render_mirror_captures(
@@ -3502,6 +3588,7 @@ mod vulkano_backend {
                 swapchain.image_format(),
                 crate::engine::graphics::visual_world::MirrorViewerFamily::Monoscopic,
             )?;
+            self.render_camera_captures(visual_world, swapchain.image_format())?;
 
             let (color_attachment_view, color_resolve_view, depth_view) = if let Some(post) =
                 post_process.as_ref()
@@ -4323,7 +4410,8 @@ impl VulkanoRenderer {
         &mut self,
         visual_world: &mut VisualWorld,
     ) -> Result<(), Box<dyn std::error::Error>> {
-        if !visual_world.mirror_captures_enabled() {
+        // Camera captures render even while mirror captures are paused.
+        if !visual_world.mirror_captures_enabled() && !visual_world.has_camera_captures() {
             return Ok(());
         }
         let Some(vulkano) = self.vulkano.as_mut() else {

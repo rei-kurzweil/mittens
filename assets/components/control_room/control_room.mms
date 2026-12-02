@@ -1,0 +1,141 @@
+import { anime_surface } from "../materials/anime_surface.mms"
+import { fluorescent_light } from "../fluorescent_light.mms"
+import { lcd_computer_monitor } from "./lcd_computer_monitor.mms"
+import { computer_keyboard } from "./computer_keyboard.mms"
+import { rolling_stool } from "./rolling_stool.mms"
+import { camera_scope } from "./camera_scope.mms"
+
+// A security control room: a box a little wider than deep with its doorway
+// in the middle of the +Z wall. Along the back (-Z) wall a desk shelf holds
+// three LCD monitors, each with its own keyboard (Capture, Camera), and a
+// higher shelf above; a rolling stool waits at the middle monitor and a
+// viewing scope stands by the side wall.
+//
+// Camera: the next feed on that monitor. Capture: that monitor's feed renders
+// once (feed.capture()); every monitor showing that feed shows the new image
+// when it's ready (CaptureReady).
+//
+// The origin is on the floor at the room's centre. The room has no floor
+// (stand it on one).
+//
+// options:
+//   name; cameras (surveillance_camera results); width (8), depth (7),
+//   height (3.4); door ([width, height], [1.4, 2.4]); material (walls);
+//   scope (camera_scope's options: head, player_view, rider, camera_view;
+//   leave out for no scope); on_capture(camera_index) (optional: also told
+//   when a capture is pressed, e.g. to send it to the other player)
+// Returns { root, monitors, capture(camera_index) } (capture: as the key).
+let MONITORS = 3
+let DESK_HEIGHT = 0.75
+let DESK_DEPTH = 0.9
+let SHELF_HEIGHT = 1.6
+let WALL = 0.3
+
+fn box(position, size, color, material, solid) {
+    let piece = T.position(position[0], position[1], position[2]).scale(size[0], size[1], size[2]) {
+        R.cube() { material C.rgba(color[0], color[1], color[2], 1.0) }
+    }
+    if solid {
+        let zone = Zone.cube([0.5, 0.5, 0.5]) { Collidable.static().friction(0.85) {} }
+        piece.attach(zone)
+    }
+    return piece
+}
+
+export fn control_room(options) {
+    let name = "control_room"
+    let width = 8.0
+    let depth = 7.0
+    let height = 3.4
+    let door = [1.4, 2.4]
+    let cameras = []
+    let material = null
+    if options["name"] != null { name = options.name }
+    if options["width"] != null { width = options.width }
+    if options["depth"] != null { depth = options.depth }
+    if options["height"] != null { height = options.height }
+    if options["door"] != null { door = options.door }
+    if options["cameras"] != null { cameras = options.cameras }
+    if options["material"] != null { material = options.material }
+    if !material { material = anime_surface() }
+    let furniture = anime_surface()
+    let wall = [0.32, 0.33, 0.36]
+    let shelf = [0.55, 0.56, 0.58]
+    let hw = width / 2.0
+    let hd = depth / 2.0
+    let side = (width - door[0]) / 2.0
+
+    let root = T {
+        name = name
+        // Walls (the front one either side of the doorway and over it) and
+        // the ceiling.
+        box([0.0, height / 2.0, -hd - WALL / 2.0], [width + 2.0 * WALL, height, WALL], wall, material, true)
+        box([-hw - WALL / 2.0, height / 2.0, 0.0], [WALL, height, depth], wall, material, true)
+        box([hw + WALL / 2.0, height / 2.0, 0.0], [WALL, height, depth], wall, material, true)
+        box([-hw + side / 2.0 - WALL / 2.0, height / 2.0, hd + WALL / 2.0], [side + WALL, height, WALL], wall, material, true)
+        box([hw - side / 2.0 + WALL / 2.0, height / 2.0, hd + WALL / 2.0], [side + WALL, height, WALL], wall, material, true)
+        box([0.0, (door[1] + height) / 2.0, hd + WALL / 2.0], [door[0], height - door[1], WALL], wall, material, true)
+        box([0.0, height + WALL / 2.0, 0.0], [width + 2.0 * WALL, WALL, depth + 2.0 * WALL], wall, material, false)
+        // The desk shelf (on two legs) and the shelf above it.
+        box([0.0, DESK_HEIGHT - 0.02, -hd + DESK_DEPTH / 2.0], [width - 0.4, 0.04, DESK_DEPTH], shelf, furniture, true)
+        box([-hw + 0.4, DESK_HEIGHT / 2.0, -hd + DESK_DEPTH / 2.0], [0.05, DESK_HEIGHT, DESK_DEPTH - 0.1], shelf, furniture, true)
+        box([hw - 0.4, DESK_HEIGHT / 2.0, -hd + DESK_DEPTH / 2.0], [0.05, DESK_HEIGHT, DESK_DEPTH - 0.1], shelf, furniture, true)
+        box([0.0, SHELF_HEIGHT, -hd + 0.2], [width - 0.4, 0.04, 0.4], shelf, furniture, true)
+    }
+    for x in [-width / 4.0, width / 4.0] {
+        let lamp = fluorescent_light({ name = name + "_light_" + x intensity = 2.2 distance = 9.0 })
+        let lamp_spot = T.position(x, height, 0.0) { lamp }
+        root.attach(lamp_spot)
+    }
+
+    let feeds = []
+    for camera in cameras { feeds.push({ feed = camera.feed label = camera.label }) }
+    let monitors = []
+    let spacing = 1.6
+    fn mark_captured(camera_index) {
+        for monitor in monitors { monitor.captured(camera_index) }
+    }
+    fn capture(camera_index) {
+        if camera_index < len(cameras) { cameras[camera_index].feed.capture() }
+    }
+    fn watch(camera_index, feed) {
+        on(feed, "CaptureReady", fn(event) { mark_captured(camera_index) })
+    }
+    for i in range(len(cameras)) { watch(i, cameras[i].feed) }
+    fn wire(monitor, keyboard) {
+        on(keyboard.keys["Camera"], "Click", fn(event) {
+            if len(feeds) == 0 { return }
+            monitor.show((monitor.selected() + 1) % len(feeds))
+        })
+        on(keyboard.keys["Capture"], "Click", fn(event) {
+            if len(feeds) == 0 { return }
+            capture(monitor.selected())
+            if options["on_capture"] { options.on_capture(monitor.selected()) }
+        })
+    }
+    for i in range(MONITORS) {
+        let x = (i - (MONITORS - 1) / 2.0) * spacing
+        let monitor = lcd_computer_monitor(feeds, { name = name + "_monitor_" + i })
+        // Each monitor starts on a different camera.
+        if len(feeds) > 0 { monitor.show(i % len(feeds)) }
+        let keyboard = computer_keyboard(["Capture", "Camera"], { name = name + "_keyboard_" + i })
+        let monitor_spot = T.position(x, DESK_HEIGHT, -hd + 0.3) { monitor.root }
+        let keyboard_spot = T.position(x, DESK_HEIGHT, -hd + 0.72) { keyboard.root }
+        root.attach(monitor_spot)
+        root.attach(keyboard_spot)
+        monitors.push(monitor)
+        wire(monitor, keyboard)
+    }
+    let stool = rolling_stool({ name = name + "_stool" })
+    let stool_spot = T.position(0.0, 0.0, -hd + DESK_DEPTH + 0.5) { stool }
+    root.attach(stool_spot)
+    if options["scope"] {
+        let scope_options = options.scope
+        scope_options.name = name + "_scope"
+        let scope = camera_scope(cameras, scope_options)
+        // By the right-hand wall, eyepiece toward the room's middle.
+        let scope_spot = T.position(hw - 0.7, 0.0, 0.6).rotation(0.0, -Math.pi / 2.0, 0.0) { scope.root }
+        root.attach(scope_spot)
+    }
+    return { root = root monitors = monitors capture = capture }
+}

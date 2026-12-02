@@ -55,6 +55,17 @@ pub struct VisualCamera {
 
 pub use super::visual_mirror::{MirrorCaptureRequest, MirrorViewerFamily, VisualMirror};
 
+/// One on-demand render of a capture-target Camera3D (`capture()`): the
+/// scene from `camera`, `extent` pixels, published to the runtime texture
+/// `target_key` (what `Texture.camera(feed)` samples).
+#[derive(Debug, Clone)]
+pub struct VisualCameraCapture {
+    pub component: ComponentId,
+    pub target_key: String,
+    pub camera: CameraData,
+    pub extent: [u32; 2],
+}
+
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct DrawBatch {
     pub material: crate::engine::graphics::MaterialHandle,
@@ -205,6 +216,11 @@ pub struct VisualWorld {
     mirrors: Vec<VisualMirror>,
     mirror_captures_enabled: bool,
     mirror_quality_override: Option<i32>,
+    // On-demand captures from capture-target Camera3Ds: queued by the camera
+    // system, rendered (and drained) by the renderer, which reports them done
+    // for the camera system's CaptureReady events.
+    camera_captures: Vec<VisualCameraCapture>,
+    completed_camera_captures: Vec<ComponentId>,
 
     // Frame timing stats captured from the main loop (window) and the XR render path.
     // These are best-effort diagnostics and are not used for simulation.
@@ -503,6 +519,8 @@ impl Default for VisualWorld {
             mirrors: Vec::new(),
             mirror_captures_enabled: true,
             mirror_quality_override: None,
+            camera_captures: Vec::new(),
+            completed_camera_captures: Vec::new(),
             window_frame_dt_sec: 0.0,
             xr_frame_dt_sec: None,
 
@@ -2337,6 +2355,28 @@ impl VisualWorld {
 
     pub fn mirror_captures_enabled(&self) -> bool {
         self.mirror_captures_enabled
+    }
+
+    /// Queue one render of a capture-target Camera3D into its texture.
+    pub fn push_camera_capture(&mut self, capture: VisualCameraCapture) {
+        self.camera_captures.push(capture);
+    }
+
+    pub fn has_camera_captures(&self) -> bool {
+        !self.camera_captures.is_empty()
+    }
+
+    pub fn take_camera_captures(&mut self) -> Vec<VisualCameraCapture> {
+        std::mem::take(&mut self.camera_captures)
+    }
+
+    /// The renderer has rendered (and published) this camera's capture.
+    pub fn push_completed_camera_capture(&mut self, component: ComponentId) {
+        self.completed_camera_captures.push(component);
+    }
+
+    pub fn take_completed_camera_captures(&mut self) -> Vec<ComponentId> {
+        std::mem::take(&mut self.completed_camera_captures)
     }
 
     pub fn set_mirror_quality_override(&mut self, quality: Option<i32>) {

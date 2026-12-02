@@ -388,6 +388,9 @@ pub fn build_mittens_runtime() -> Result<MittensRuntime, mms::RuntimeSpecError> 
                         host_constructor_and_builder(component, canonical, method, floats(1));
                     }
                     constructor_and_builder(component, "target", strings(1));
+                    // A capture target renders only into its texture, on capture().
+                    host_constructor_and_builder(component, canonical, "capture_target", floats(2));
+                    host_method(component, "Camera3D", "capture", mms::ValueSignature::new([], mms::ValueType::Null));
                 }
                 "Camera2D" => constructor_and_builder(component, "target", strings(1)),
                 "CameraXR" => super::camera_xr_binding::configure(component),
@@ -705,6 +708,8 @@ pub fn build_mittens_runtime() -> Result<MittensRuntime, mms::RuntimeSpecError> 
                     for method in ["render_image", "with_uri", "uri", "from_png", "from_dds"] {
                         constructor_and_builder(component, method, strings(1));
                     }
+                    // A capture-target Camera3D's texture.
+                    constructor_and_builder(component, "camera", any(1));
                 }
                 "Transition" => {
                     no_arg_constructors(component, &["on", "off"]);
@@ -1514,6 +1519,7 @@ pub fn build_mittens_runtime() -> Result<MittensRuntime, mms::RuntimeSpecError> 
         "ActorChanged",
         "ActorsChanged",
         "ToggleChanged",
+        "CaptureReady",
         "SliderChanged",
         "SliderCommitted",
         "DataEvent",

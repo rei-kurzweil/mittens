@@ -2296,6 +2296,10 @@ fn create_component(
         },
         "Texture" => match ctor {
             Some("render_image") => add!(TextureComponent::render_image(arg_str(args, 0)?)),
+            Some("camera") => {
+                let selector = camera_capture_selector(world, args)?;
+                add!(TextureComponent::render_image(selector))
+            }
             Some("with_uri") | Some("uri") => add!(TextureComponent::with_uri(arg_str(args, 0)?)),
             Some("from_png") => add!(TextureComponent::from_png(arg_str(args, 0)?)),
             Some("from_dds") => add!(TextureComponent::from_dds(arg_str(args, 0)?)),
@@ -3719,6 +3723,14 @@ fn apply_call(
             "fov" => *c3 = c3.clone().with_fov(arg_f32(args, 0)?),
             "near" => *c3 = c3.clone().with_near(arg_f32(args, 0)?),
             "far" => *c3 = c3.clone().with_far(arg_f32(args, 0)?),
+            "capture_target" => {
+                let width = arg_f32(args, 0)?;
+                let height = arg_f32(args, 1)?;
+                if !(width >= 1.0 && height >= 1.0 && width <= 4096.0 && height <= 4096.0) {
+                    return Err("Camera3D.capture_target expects a width and height from 1 to 4096".into());
+                }
+                c3.capture_extent = Some([width as u32, height as u32]);
+            }
             "target" => {
                 c3.target = match arg_str(args, 0)? {
                     "xr" => CameraTarget::Xr,
@@ -4327,6 +4339,14 @@ fn apply_call(
         return Ok(());
     }
 
+    // Texture.camera(feed): resolve the camera before borrowing the texture.
+    if method == "camera" && world.get_component_by_id_as::<TextureComponent>(id).is_some() {
+        let selector = camera_capture_selector(world, args)?;
+        if let Some(tex) = world.get_component_by_id_as_mut::<TextureComponent>(id) {
+            *tex = TextureComponent::render_image(selector);
+        }
+        return Ok(());
+    }
     if let Some(tex) = world.get_component_by_id_as_mut::<TextureComponent>(id) {
         match method {
             "render_image" => *tex = TextureComponent::render_image(arg_str(args, 0)?),
@@ -4964,4 +4984,20 @@ mod tests {
             crate::engine::ecs::component::HeadMotionGazePolicy::Freeze,
         );
     }
+}
+
+/// `Texture.camera(feed)`: the runtime texture a capture-target Camera3D
+/// publishes into (`Camera3DComponent::capture_selector`).
+fn camera_capture_selector(world: &World, args: &[Value]) -> Result<String, String> {
+    let Some(Value::ComponentObject { id, .. }) = args.first() else {
+        return Err("Texture.camera expects a Camera3D component".into());
+    };
+    if world.get_component_by_id_as::<Camera3DComponent>(*id).is_none() {
+        return Err("Texture.camera expects a Camera3D component".into());
+    }
+    let guid = world
+        .get_component_node(*id)
+        .map(|node| node.guid)
+        .ok_or("Texture.camera: the camera has no identity")?;
+    Ok(Camera3DComponent::capture_selector(guid))
 }

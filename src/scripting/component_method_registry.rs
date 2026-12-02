@@ -81,6 +81,7 @@ pub(crate) fn legacy_supports_component_method(component_type: &str, method: &st
         || (matches!(component_type, "Amplitude" | "amplitude")
             && matches!(method, "value" | "set_highpass" | "set_highpass_resonance"))
         || (matches!(component_type, "Mirror" | "mirror") && method == "set_enabled")
+        || (matches!(component_type, "Camera3D" | "camera3d") && method == "capture")
         || (matches!(component_type, "SecondaryMotion" | "secondary_motion") && method == "set_paused")
         || (matches!(component_type, "Gravity" | "gravity") && matches!(method, "set_enabled" | "on" | "off" | "auto"))
         || (matches!(component_type, "Velocity" | "velocity")
@@ -286,6 +287,17 @@ pub(crate) fn invoke_component_method(
             Ok(Value::Null)
         }
         ("Mirror" | "mirror", "set_enabled") => super::mirror_binding::set_enabled(world,id,args,emit_intent),
+        ("Camera3D" | "camera3d", "capture") => {
+            let camera = world
+                .get_component_by_id_as_mut::<crate::engine::ecs::component::Camera3DComponent>(id)
+                .ok_or("capture(): expected a Camera3D")?;
+            if camera.capture_extent.is_none() {
+                return Err("capture(): the Camera3D needs capture_target(width, height)".into());
+            }
+            // Handed to the renderer on the next visual publication.
+            camera.capture_requests = camera.capture_requests.saturating_add(1);
+            Ok(Value::Null)
+        }
         ("SecondaryMotion" | "secondary_motion", "set_paused") => {
             let [Value::Bool(paused)] = args else { return Err("set_paused(): expected a boolean".into()); };
             let motion = world.get_component_by_id_as_mut::<crate::engine::ecs::component::SecondaryMotionComponent>(id)

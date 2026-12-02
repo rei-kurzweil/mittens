@@ -721,6 +721,15 @@ pub(crate) fn event_arg_value(signal: &crate::engine::ecs::Signal) -> Value {
                 },
             )]))
         }
+        Some(crate::engine::ecs::EventSignal::CaptureReady { camera }) => {
+            Value::Map(HashMap::from([(
+                "camera".into(),
+                Value::ComponentObject {
+                    id: *camera,
+                    component_type: "Camera3D".into(),
+                },
+            )]))
+        }
         Some(crate::engine::ecs::EventSignal::ToggleChanged { toggle, value }) => {
             Value::Map(HashMap::from([
                 (

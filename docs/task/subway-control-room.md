@@ -2,7 +2,8 @@
 
 Date: 2026-12-02
 
-Status: proposed. Part of [the Subway Station map](subway-station-map.md).
+Status: first slice written 2026-12-02, not yet built or run. Part of [the
+Subway Station map](subway-station-map.md).
 
 ## Outcome
 
@@ -51,19 +52,39 @@ switch once it exists, otherwise built on approach).
 
 ## Engine work
 
-1. **Camera capture (render to texture, on demand).** A `CameraCapture`
-   component on a transform: `capture()` renders the scene once from that
-   pose into its texture (mono, low resolution such as 512 x 288), which a
-   material can sample. Build it on the existing mirror capture path
-   (offscreen target + `RenderView`), without the reflection: a mirror is
-   already "render the scene from another camera into a texture". Cost is
-   one extra scene render per press, not per frame. A live variant (every
-   frame or a few times a second) is a later option for the scope.
-2. **Remote view.** Switch the local `CameraXR` (and `Camera3D`) to render
-   from another transform, keeping headset rotation (optionally) and eye
-   separation, without moving the player. The third-person camera already
-   publishes an offset view the same way; this generalises it to any pose.
-   The scope uses it; exit restores the player's own view.
+1. **Camera capture (done, unbuilt).** A `Camera3D` with
+   `capture_target(width, height)` never becomes the window camera; each
+   `capture()` renders the scene once from its pose (mono) into its own
+   texture and then emits `CaptureReady` on it. Surfaces sample the last
+   capture with `Texture.camera(camera)` (the runtime texture
+   `capture.camera.<guid>.color`).
+
+   ```mms
+   let feed = C3D.capture_target(512, 288) { fov(70.0) }
+   T.position(10.0, 5.6, -36.0).rotation(-0.5, 0.8, 0.0) { feed }
+   R.square() { screen_material Texture.camera(feed) }
+   feed.capture()
+   on(feed, "CaptureReady", fn(event) { ... })
+   ```
+
+   Path: `capture()` counts a request on the component;
+   `CameraSystem::publish_camera_captures` (each frame, after mirrors) queues
+   a `VisualCameraCapture` with the camera's view and projection; the
+   renderer's `render_camera_captures` renders it on the mirror offscreen
+   path (`RenderViewKind::Mirror` with no plane exclusion) for the window and
+   XR frames, publishes the image to the runtime texture and reports it
+   done; the next frame emits `CaptureReady`. Not gated by the mirror pause.
+   Later: `.live(hz)`, `.exclude(subtree)`.
+2. **Remote view: no engine work.** Each surveillance camera carries a
+   `CameraXR`, off until used; the scope enables it and makes it the active
+   headset camera (`make_active_camera()`), turns the player's walking off
+   and sends the sticks to the camera's pan and tilt, then makes the
+   player's `CameraXR` active again.
+
+To check first: whether the capture comes out upside down on the monitors
+(render targets and texture coordinates may disagree on V), and whether the
+scope's view follows head rotation (a plain `CameraXR` under a fixed mount
+may not apply headset motion; the sticks steer it either way).
 
 ## Multiplayer
 

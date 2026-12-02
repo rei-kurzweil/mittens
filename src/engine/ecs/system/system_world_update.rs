@@ -623,6 +623,9 @@ impl SystemWorld {
         for texture_component in self.mirror.take_pending_texture_registrations() {
             self.register_texture(world, visuals, texture_component);
         }
+        // Capture-target cameras: finished captures report CaptureReady, and
+        // this frame's capture() requests go to the renderer.
+        self.camera.publish_camera_captures(world, visuals, queue);
         #[cfg(test)]
         cpu_profile.mark(Phase::VisualPublication);
     }

@@ -188,6 +188,14 @@ impl CameraSystem {
         self.cameras.push((h, AnyCamera::Camera3D(cam)));
         self.camera3d_components.insert(h, component);
 
+        // A capture target only renders into its texture: never the window.
+        if world
+            .get_component_by_id_as::<Camera3DComponent>(component)
+            .is_some_and(|c| c.capture_extent.is_some())
+        {
+            return h;
+        }
+
         // Newest becomes active (window target).
         self.active_window_camera = Some(h);
         visuals.set_camera_mono_for_target_with_transform(
@@ -233,7 +241,9 @@ impl CameraSystem {
             return world
                 .get_component_by_id_as::<Camera3DComponent>(*cid)
                 .is_some_and(|c| {
-                    c.enabled && matches!(c.target, crate::engine::graphics::CameraTarget::Window)
+                    c.enabled
+                        && c.capture_extent.is_none()
+                        && matches!(c.target, crate::engine::graphics::CameraTarget::Window)
                 });
         }
         if let Some(cid) = self.camera2d_components.get(&handle) {
@@ -405,6 +415,58 @@ impl CameraSystem {
 
     pub fn active_xr_camera_component(&self) -> Option<ComponentId> {
         self.active_xr_camera
+    }
+
+    /// Capture-target cameras: report the captures the renderer finished
+    /// (`CaptureReady` on each camera), then hand the renderer this frame's
+    /// asked-for captures, each from its camera's current pose.
+    pub(crate) fn publish_camera_captures(
+        &mut self,
+        world: &mut World,
+        visuals: &mut VisualWorld,
+        emit: &mut dyn crate::engine::ecs::SignalEmitter,
+    ) {
+        for camera in visuals.take_completed_camera_captures() {
+            if world.get_component_by_id_as::<Camera3DComponent>(camera).is_some() {
+                emit.push_event(camera, crate::engine::ecs::EventSignal::CaptureReady { camera });
+            }
+        }
+        let components: Vec<ComponentId> = self.camera3d_components.values().copied().collect();
+        for component in components {
+            let Some(camera) = world.get_component_by_id_as::<Camera3DComponent>(component) else {
+                continue;
+            };
+            let (Some(extent), true) = (camera.capture_extent, camera.capture_requests > 0) else {
+                continue;
+            };
+            let aspect = extent[0] as f32 / extent[1].max(1) as f32;
+            let proj = Camera3D::perspective_rh_zo(
+                camera.fov_y_degrees.to_radians(),
+                aspect,
+                camera.z_near,
+                camera.z_far,
+            );
+            let Some(model) = TransformSystem::world_model(world, component) else {
+                continue;
+            };
+            let guid = world
+                .get_component_node(component)
+                .map(|node| node.guid)
+                .unwrap_or_default();
+            visuals.push_camera_capture(crate::engine::graphics::visual_world::VisualCameraCapture {
+                component,
+                target_key: Camera3DComponent::capture_selector(guid),
+                camera: crate::engine::graphics::CameraData {
+                    view: invert_affine_transform(&model),
+                    proj,
+                    transform: transform_from_matrix_world(model),
+                },
+                extent,
+            });
+            if let Some(camera) = world.get_component_by_id_as_mut::<Camera3DComponent>(component) {
+                camera.capture_requests = 0;
+            }
+        }
     }
 
     /// Update Camera3D view/proj from the component tree.

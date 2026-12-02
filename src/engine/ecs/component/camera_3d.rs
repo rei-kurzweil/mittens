@@ -30,6 +30,14 @@ pub struct Camera3DComponent {
     pub fov_y_degrees: f32,
     pub z_near: f32,
     pub z_far: f32,
+
+    /// Capture target: `Some([width, height])` makes this camera render only
+    /// into its own texture (sampled with `Texture.camera(camera)`), once per
+    /// `capture()`, and never be chosen as the window camera.
+    pub capture_extent: Option<[u32; 2]>,
+    /// Captures asked for (`capture()`) and not yet handed to the renderer.
+    /// Runtime-only.
+    pub capture_requests: u32,
 }
 
 impl Camera3DComponent {
@@ -47,7 +55,15 @@ impl Camera3DComponent {
             fov_y_degrees: Self::DEFAULT_FOV_Y_DEGREES,
             z_near: Self::DEFAULT_Z_NEAR,
             z_far: Self::DEFAULT_Z_FAR,
+            capture_extent: None,
+            capture_requests: 0,
         }
+    }
+
+    /// The runtime texture a capture-target camera publishes into, by the
+    /// camera component's guid.
+    pub fn capture_selector(guid: impl std::fmt::Display) -> String {
+        format!("capture.camera.{guid}.color")
     }
 
     pub fn with_fov(mut self, fov_y_degrees: f32) -> Self {
@@ -123,11 +139,16 @@ impl Component for Camera3DComponent {
             CameraTarget::Window => "window",
             CameraTarget::Xr => "xr",
         };
-        ce("Camera3D")
+        let expression = ce("Camera3D")
             .with_call("enabled", vec![b(self.enabled)])
             .with_call("target", vec![s(target)])
             .with_call("fov", vec![num(self.fov_y_degrees as f64)])
             .with_call("near", vec![num(self.z_near as f64)])
-            .with_call("far", vec![num(self.z_far as f64)])
+            .with_call("far", vec![num(self.z_far as f64)]);
+        match self.capture_extent {
+            Some([width, height]) => expression
+                .with_call("capture_target", vec![num(width as f64), num(height as f64)]),
+            None => expression,
+        }
     }
 }

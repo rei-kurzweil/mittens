@@ -185,6 +185,9 @@ impl RenderToTextureSystem {
 fn producer_kind_for_selector(selector: &str) -> RenderTextureProducerKind {
     if selector.starts_with("capture.mirror.") {
         RenderTextureProducerKind::Mirror
+    } else if selector.starts_with("capture.camera.") {
+        // A capture-target Camera3D (Texture.camera).
+        RenderTextureProducerKind::SceneCapture
     } else {
         RenderTextureProducerKind::InternalRendererImage
     }

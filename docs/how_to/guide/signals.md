@@ -569,6 +569,15 @@ on(scope, "ToggleChanged", fn(event) { print(event.value) })
 scope
 ```
 
+#### `CaptureReady`
+<!-- catalog:signal source="CaptureReady" kind="event" mms="observable-payload" -->
+**Event.** A capture-target `Camera3D` (`capture_target(width, height)`) has rendered its `capture()` into its texture, which surfaces sample with `Texture.camera(camera)`. Scoped to the camera. The payload contains the live `camera` component.
+```mms parse-only
+let feed = C3D.capture_target(512, 288) {}
+on(feed, "CaptureReady", fn(event) { print("captured") })
+feed
+```
+
 #### `SliderChanged`
 <!-- catalog:signal source="SliderChanged" kind="event" mms="observable-payload" -->
 **Event.** A `Slider` received a user or emitting programmatic value change. The payload contains the live slider component and its normalized numeric `value`.
