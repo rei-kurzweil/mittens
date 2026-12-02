@@ -18,6 +18,7 @@ import { launch_plasma_bolt, apply_plasma_impact } from "../projectiles/plasma_b
 import { shared_grabbable } from "../network/shared_grabbable.mms"
 import { shared_impact } from "../network/shared_impact.mms"
 import { ship_environment_material } from "../materials/ship_anime_materials.mms"
+import { plasma_muzzle_flash } from "./plasma_muzzle_flash.mms"
 import { emissive_surface } from "../materials/emissive_surface.mms"
 import { gaussian_glow_material, glow_line, keep_shared } from "../materials/glow_splat.mms"
 
@@ -84,7 +85,9 @@ export fn plasma_rifle(label: str, options: any): any {
     if options["socket"] {
         impacts = shared_impact({ socket = options.socket name = options.weapon_id + ".plasma" apply = apply_plasma_impact })
     }
-    let muzzle = T.position(MUZZLE[0], MUZZLE[1], MUZZLE[2]) { name = label + "_muzzle" }
+    let flash = plasma_muzzle_flash({ name = label })
+    let flash_root = flash.root
+    let muzzle = T.position(MUZZLE[0], MUZZLE[1], MUZZLE[2]) { name = label + "_muzzle" flash_root }
     let tool = T {
         name = label + "_tool"
         Raycastable.disabled()
@@ -98,8 +101,9 @@ export fn plasma_rifle(label: str, options: any): any {
         T.position(0.0, 0.0, 0.05).rotation(0.0, Math.pi, 0.0).scale(PISTOL_SCALE, PISTOL_SCALE, PISTOL_SCALE) {
             GLTF.new("assets/models/sakura-machine-pistol.glb") { name = label + "_pistol" ship_environment_material(bucket) }
         }
-        // White anime-shaded box over the whole top: narrow, tall, long.
-        T.position(0.0, 0.13, -0.10).scale(0.05, 0.07, 0.36) {
+        // White anime-shaded box over the top: narrow, tall, long. Its front
+        // stops just short of the coil.
+        T.position(0.0, 0.13, -0.05).scale(0.05, 0.07, 0.36) {
             name = label + "_top_cover"
             R.cube() { Material(MaterialDefinition.anime()) C.rgba(0.95, 0.95, 0.97, 1.0) }
         }
@@ -152,6 +156,7 @@ export fn plasma_rifle(label: str, options: any): any {
             if ramp > 1.0 { ramp = 1.0 }
             pose = scatter(pose, MIN_SPREAD + (MAX_SPREAD - MIN_SPREAD) * ramp, state.fired * 1.618 + 0.5)
         }
+        flash.play()
         state.shots = state.shots + 1
         state.fired = state.fired + 1
         let impact = null

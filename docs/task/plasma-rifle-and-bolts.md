@@ -27,6 +27,11 @@ the rack launcher; a bolt also hurts a Mitten within 0.8 m of its hit.
   unlimited charge. With a socket the grip and impacts are
   shared; the peer sees hits, not the bolt's flight.
 
+- `weapons/plasma_muzzle_flash.mms`: `plasma_muzzle_flash(options)`, the
+  plasma flash (white-cyan pop, short cyan cone, 5-6 ring rays, 0.1 s, glow
+  splats on shared materials). `scale` sizes it for a vehicle-mounted plasma
+  cannon (not built yet; the turret still carries the rocket launcher).
+
 ## To place one
 
 Add it beside the other weapons, bind its pointers and connect it like the
