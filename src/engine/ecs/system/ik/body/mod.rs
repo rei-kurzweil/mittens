@@ -225,10 +225,15 @@ impl BodySolverSystem {
             } else if let Some((height, _, _)) = body_floor {
                 instance.support = Some(height);
             }
+            // The crawl decision uses only a floor found this frame. With
+            // nothing under the body (falling) the remembered floor would read
+            // the drop as the head sinking and switch to hands and knees
+            // mid-fall; no floor keeps the current mode instead.
+            let current_floor = sampled.map(|(height, _)| height).or(body_floor.map(|(height, _, _)| height));
             instance.mounted = mounted;
             instance.dwell += dt;
             let scale = (0..3).map(|r| root[0][r] * root[0][r]).sum::<f32>().sqrt();
-            let head_above = instance.support.map(|floor| head[3][1] - floor);
+            let head_above = current_floor.map(|floor| head[3][1] - floor);
             let standing = spine.head_rest_height * scale;
             let lower_status = lower.status(id);
             let enter = if lower_status == LowerBodyStatus::Limited {

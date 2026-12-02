@@ -158,7 +158,9 @@ export fn make_rooftop_player(options) {
             crouch_enabled(!seated)
             walking_enabled(!seated)
             // Get low enough and crouching gives way to hands and knees.
-            posture("auto")
+            // Scripted NPCs with physics always stand: they have no reason to
+            // crawl, and falls and long strides shouldn't put them down.
+            if physical { posture("vertical") } else { posture("auto") }
             third_person(view.third_person)
             // Torso spheres keep the pitched body colliding on hands and knees.
             collision_detail("detailed")
