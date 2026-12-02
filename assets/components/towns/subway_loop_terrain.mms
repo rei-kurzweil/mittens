@@ -17,9 +17,9 @@ import { fluorescent_light } from "../fluorescent_light.mms"
 //
 // Returns { root, dark }: dark(color) is the stations' dark anime surface.
 
-// Pastel green that stays green under the sun (as Bliss).
+// A light pastel green that stays green under the sun and in shade.
 let GRASS = {
-    albedo = [0.40, 0.89, 0.29] shade_color = [0.32, 0.42, 0.40] lit_threshold = 1.2
+    albedo = [0.56, 0.93, 0.46] shade_color = [0.44, 0.55, 0.52] lit_threshold = 1.2
     fade_near = 10.0 fade_far = 18.0
 }
 let GRASS_TEXTURE = "assets/textures/grass/cartoon-grass-tufts.png"
@@ -119,6 +119,51 @@ fn hill(position_xz, ground_y, base_radius, height) {
     }
 }
 
+// Turn children (a list of components) about the X axis through (y, z) by
+// slant radians, so what lies north (-Z) of that line rises.
+fn slanted(y, z, slant, children) {
+    return T.position(0.0, y, z).rotation(slant, 0.0, 0.0) {
+        T.position(0.0, -y, -z) { for child in children { child } }
+    }
+}
+
+// Plateaus beside the mountain: like it, dirt sides and a grassy top that
+// rises away from its front edge. [x, z, width, depth, top y at the front,
+// slant (radians), yaw (radians)]. Out of reach, so they don't collide.
+let PLATEAUS = [
+    [-165.0, -95.0, 80.0, 70.0, 11.0, 0.13, 0.3],
+    [160.0, -70.0, 90.0, 80.0, 21.0, 0.08, -0.25],
+]
+fn plateau(spec, plain_y, grass, dirt) {
+    let width = spec[2]
+    let depth = spec[3]
+    let top = spec[4]
+    let deep = plain_y - 16.0
+    let front = depth / 2.0
+    return T.position(spec[0], 0.0, spec[1]).rotation(0.0, spec[6], 0.0) {
+        name = "subway_plateau"
+        Raycastable.disabled()
+        T.position(0.0, top, front).rotation(spec[5], 0.0, 0.0) {
+            T.position(0.0, -top, -front) {
+                T.position(0.0, (deep + top - 0.05) / 2.0, 0.0).scale(width, top - 0.05 - deep, depth) {
+                    R.cube() {
+                        dirt.material C.rgba(1.0, 1.0, 1.0, 1.0)
+                        Texture.with_uri(dirt.uri)
+                        TextureFiltering.linear()
+                    }
+                }
+                T.position(0.0, top - 0.025, 0.0).scale(width, 0.05, depth) {
+                    R.cube() {
+                        grass C.rgba(1.0, 1.0, 1.0, 1.0)
+                        Texture.with_uri(GRASS_TEXTURE)
+                        TextureFiltering.linear()
+                    }
+                }
+            }
+        }
+    }
+}
+
 export fn subway_loop_terrain(layout) {
     let grass = cartoon_grass("far", GRASS)
     let dirt = ground_surface("dirt", "far")
@@ -144,23 +189,20 @@ export fn subway_loop_terrain(layout) {
     let w = tunnel.half_width
     let t = 0.3
 
-    // Grass: the plain, the terrace's top and the mountain's top.
+    // Grass: the plain and the terrace's top (the mountain's top is slanted,
+    // below).
     let grass_parts = [
         span(-500.0, 500.0, plain_y - 1.0, plain_y, -500.0, 500.0),
         span(terrace.min_x, terrace.max_x, terrace.y - 0.05, terrace.y, 0.0, terrace.max_z),
-        span(mountain.min_x, mountain.max_x, top - 0.05, top, mountain.min_z, 0.0),
     ]
-    // Dirt: the terrace's banks and the mountain's cliffs, the south cliff
-    // open below the tunnel's height where each half circle passes out.
+    // Dirt: the terrace's banks and the mountain's south cliff, open below
+    // the tunnel's height where each half circle passes out.
     let face = mountain.face
     let below = plain_y + 0.01
     let portal_x0 = half + r - w
     let portal_x1 = half + r + w
     let dirt_parts = [
         span(terrace.min_x, terrace.max_x, below, terrace.y - 0.05, 0.0, terrace.max_z),
-        span(mountain.min_x, mountain.min_x + face, below, top - 0.05, mountain.min_z, 0.0),
-        span(mountain.max_x - face, mountain.max_x, below, top - 0.05, mountain.min_z, 0.0),
-        span(mountain.min_x, mountain.max_x, below, top - 0.05, mountain.min_z, mountain.min_z + face),
         span(mountain.min_x, -portal_x1, below, top - 0.05, -face, 0.0),
         span(-portal_x0, portal_x0, below, top - 0.05, -face, 0.0),
         span(portal_x1, mountain.max_x, below, top - 0.05, -face, 0.0),
@@ -169,6 +211,25 @@ export fn subway_loop_terrain(layout) {
         span(-portal_x1, -portal_x0, below, terrace.y, -face, 0.0),
         span(portal_x0, portal_x1, below, terrace.y, -face, 0.0),
     ]
+    // The cliff is solid (all of it but the terrace's banks).
+    let cliff_solids = []
+    for i in range(len(dirt_parts) - 1) { cliff_solids.push(dirt_parts[i + 1]) }
+    // The mountain's top rises northward from the cliff's top edge
+    // (mountain.slant radians), its side and back faces tilting with it and
+    // reaching down past the plain.
+    let deep = plain_y - 14.0
+    let slanted_dirt = [
+        span(mountain.min_x, mountain.min_x + face, deep, top - 0.05, mountain.min_z, 0.0),
+        span(mountain.max_x - face, mountain.max_x, deep, top - 0.05, mountain.min_z, 0.0),
+        span(mountain.min_x, mountain.max_x, deep, top - 0.05, mountain.min_z, mountain.min_z + face),
+    ]
+    let slanted_dirt_cubes = []
+    for part in slanted_dirt {
+        let piece = cube(part.position, part.size, white)
+        slanted_dirt_cubes.push(piece)
+    }
+    let slanted_grass = span(mountain.min_x, mountain.max_x, top - 0.05, top, mountain.min_z, 0.0)
+    let slanted_grass_cube = cube(slanted_grass.position, slanted_grass.size, white)
 
     // The tunnel: the north straight's ends beyond the hall, and a quarter
     // circle on each side out to the cliff (the hall has its own walls).
@@ -286,7 +347,7 @@ export fn subway_loop_terrain(layout) {
     let trees = T { name = "subway_trees" }
     for tree in [[0.0, 0.0, 12.0, 2.2], [15.0, 0.0, 10.0, 2.0], [-14.0, 0.0, 8.0, 2.3],
         [0.0, 0.0, 50.0, 2.4], [40.0, 0.0, 50.0, 2.2], [-45.0, 0.0, 48.0, 2.1],
-        [-20.0, top, -18.0, 2.4], [30.0, top, -64.0, 2.2], [95.0, plain_y, 40.0, 2.6], [-90.0, plain_y, 75.0, 2.4]] {
+        [-20.0, top + 18.0 * Math.tan(mountain.slant), -18.0, 2.4], [30.0, top + 64.0 * Math.tan(mountain.slant), -64.0, 2.2], [95.0, plain_y, 40.0, 2.6], [-90.0, plain_y, 75.0, 2.4]] {
         let one = T.position(tree[0], tree[1], tree[2]).scale(tree[3], tree[3], tree[3]) { sakura_tree(3, 1.15, 0.24) }
         trees.attach(one)
     }
@@ -307,7 +368,17 @@ export fn subway_loop_terrain(layout) {
             Texture.with_uri(dirt.uri)
             TextureFiltering.linear()
             for part in dirt_parts { cube(part.position, part.size, white) }
+            slanted(top, 0.0, mountain.slant, slanted_dirt_cubes)
         }
+        CombineMesh {
+            name = "subway_mountain_top"
+            grass
+            Texture.with_uri(GRASS_TEXTURE)
+            TextureFiltering.linear()
+            slanted(top, 0.0, mountain.slant, [slanted_grass_cube])
+        }
+        for part in cliff_solids { solid(part.position, part.size) }
+        for plateau_spec in PLATEAUS { plateau(plateau_spec, plain_y, grass, dirt) }
         // The floor under the mountain (the tunnels' and the halls').
         CombineMesh {
             name = "subway_tunnel_floor"

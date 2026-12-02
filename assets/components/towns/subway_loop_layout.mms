@@ -9,7 +9,8 @@
 // ends in dirt banks down to a wide grass plain (y = -3). Two half circles
 // (radius curve_radius about (+-straight_half, 0)) join them, each passing
 // out through the mountain's south cliff (along z = 0) in its own
-// single-track tunnel. The mountain is a plateau with a grassy top at y = 15.
+// single-track tunnel. The mountain is a plateau with a grassy top rising
+// northward from y = 15 at its cliff (mountain.slant radians).
 //
 // The lower station is a hall round the north straight: a side platform
 // north of the track (tiles, a caution line, pillars). Behind the platform a
@@ -34,7 +35,7 @@ export fn subway_loop_layout() {
         car_floor = car_floor
         terrace = { min_x = -72.0 max_x = 72.0 max_z = 70.0 y = 0.0 }
         plain_y = -3.0
-        mountain = { min_x = -90.0 max_x = 90.0 min_z = -90.0 top = 15.0 face = 1.0 }
+        mountain = { min_x = -90.0 max_x = 90.0 min_z = -90.0 top = 15.0 face = 1.0 slant = 0.1 }
         // Single-track tunnels: walls half_width either side of the track.
         tunnel = { half_width = 3.0 height = 6.0 slab_top = slab_top }
         hall = { min_x = -25.0 max_x = 25.0 min_z = -42.3 max_z = -26.4 }

@@ -12,7 +12,9 @@
 //! through the portal opening becomes one splat on a plane just inside the
 //! portal, where that ray crosses it, in the cell's average colour, sized to
 //! overlap its neighbours. If the image came out upside down (the sky's blue
-//! found at the bottom), rows are read bottom-up.
+//! found at the bottom), rows are read bottom-up; if mirrored (the cells
+//! whose rays go through the opening come out darker than their mirror
+//! images), columns are read right to left.
 //!
 //! Also saves each capture as PNG (SUBWAY_BAKE_PNG_DIR, default
 //! target/subway-portal-bake) to check what was baked.
@@ -134,39 +136,80 @@ fn splats_from_capture(
     let up = cross(right, forward);
     let half = (0.5 * fov.to_radians()).tan();
     let cell_angle = 2.0 * half / grid as f32;
+    // The opening is brighter than the tunnel round it: read the columns
+    // whichever way puts the brighter cells in it.
+    let luminance = |c: [f32; 3]| 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+    let opening_brightness = |mirrored: bool| -> f32 {
+        let mut total = 0.0;
+        for gy in 0..grid {
+            for gx in 0..grid {
+                let column = if mirrored { grid - 1 - gx } else { gx };
+                if cell_hit(gx, gy, grid, half, flipped, right, up, forward, position, portal_x).is_some() {
+                    total += luminance(averages[(gy * grid + column) as usize]);
+                }
+            }
+        }
+        total
+    };
+    let mirrored = opening_brightness(true) > opening_brightness(false);
+    if mirrored {
+        eprintln!("subway portal bake: image is mirrored; reading columns right to left");
+    }
     let mut splats = Vec::new();
     for gy in 0..grid {
         for gx in 0..grid {
-            let u = (gx as f32 + 0.5) / grid as f32 * 2.0 - 1.0;
-            let mut v = 1.0 - (gy as f32 + 0.5) / grid as f32 * 2.0;
-            if flipped {
-                v = -v;
-            }
-            let ray: [f32; 3] = std::array::from_fn(|i| forward[i] + u * half * right[i] + v * half * up[i]);
-            if ray[2].abs() < 1e-4 {
+            let Some((hit, distance)) = cell_hit(gx, gy, grid, half, flipped, right, up, forward, position, portal_x) else {
                 continue;
-            }
-            let t = (SPLAT_PLANE_Z - position[2]) / ray[2];
-            if t <= 0.0 {
-                continue;
-            }
-            let hit: [f32; 3] = std::array::from_fn(|i| position[i] + t * ray[i]);
-            let inside = (hit[0] - portal_x).abs() < TUNNEL_HALF_WIDTH - 0.3
-                && hit[1] > 0.3
-                && hit[1] < TUNNEL_HEIGHT - 0.3;
-            if !inside {
-                continue;
-            }
-            let distance = t * (ray[0] * ray[0] + ray[1] * ray[1] + ray[2] * ray[2]).sqrt();
+            };
+            let column = if mirrored { grid - 1 - gx } else { gx };
             splats.push(Splat {
                 position: hit,
                 // Overlap the neighbouring cells' splats.
                 radius: 1.6 * distance * cell_angle,
-                color: averages[(gy * grid + gx) as usize],
+                color: averages[(gy * grid + column) as usize],
             });
         }
     }
     splats
+}
+
+/// Where cell (gx, gy)'s ray crosses the splat plane, and how far away, if
+/// that's inside the portal opening.
+#[allow(clippy::too_many_arguments)]
+fn cell_hit(
+    gx: u32,
+    gy: u32,
+    grid: u32,
+    half: f32,
+    flipped: bool,
+    right: [f32; 3],
+    up: [f32; 3],
+    forward: [f32; 3],
+    position: [f32; 3],
+    portal_x: f32,
+) -> Option<([f32; 3], f32)> {
+    let u = (gx as f32 + 0.5) / grid as f32 * 2.0 - 1.0;
+    let mut v = 1.0 - (gy as f32 + 0.5) / grid as f32 * 2.0;
+    if flipped {
+        v = -v;
+    }
+    let ray: [f32; 3] = std::array::from_fn(|i| forward[i] + u * half * right[i] + v * half * up[i]);
+    if ray[2].abs() < 1e-4 {
+        return None;
+    }
+    let t = (SPLAT_PLANE_Z - position[2]) / ray[2];
+    if t <= 0.0 {
+        return None;
+    }
+    let hit: [f32; 3] = std::array::from_fn(|i| position[i] + t * ray[i]);
+    let inside = (hit[0] - portal_x).abs() < TUNNEL_HALF_WIDTH - 0.3
+        && hit[1] > 0.3
+        && hit[1] < TUNNEL_HEIGHT - 0.3;
+    if !inside {
+        return None;
+    }
+    let distance = t * (ray[0] * ray[0] + ray[1] * ray[1] + ray[2] * ray[2]).sqrt();
+    Some((hit, distance))
 }
 
 fn write_splats(out: &mut String, name: &str, splats: &[Splat]) {

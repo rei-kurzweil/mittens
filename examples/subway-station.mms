@@ -45,8 +45,8 @@ BGC.rgba(0.36, 0.58, 0.88, 1.0)
 // The sun, about 35 degrees up in the south-east, ahead of the portals.
 let SUN = [0.36, 0.57, 0.74]
 
-// Sky (Bliss's shader): blue, deepest overhead, with a golden sun and its
-// glow. All colours are linear.
+// Sky (Bliss's shader): blue, deepest overhead, with a pale, pastel gold
+// sun and its glow. All colours are linear.
 let sky_definition = MaterialDefinition(MaterialBase()).fragment("assets/shaders/bliss-sky.frag")
     .inputs({
         zenith_color: vec3, zenith_power: f32, horizon_color: vec3, haze_width: f32,
@@ -57,9 +57,9 @@ let sky = Material(sky_definition).inputs({
     zenith_color = [0.05, 0.22, 0.66], zenith_power = 1.5,
     horizon_color = [0.55, 0.74, 0.94], haze_width = 0.08,
     ground_color = [0.30, 0.46, 0.30], sun_radius = 0.03,
-    sun_direction = SUN, sun_strength = 1.3,
-    glow_color = [1.0, 0.80, 0.42], glow_strength = 0.7,
-    sun_color = [1.0, 0.86, 0.45], glow_width = 1.0
+    sun_direction = SUN, sun_strength = 1.15,
+    glow_color = [1.0, 0.93, 0.84], glow_strength = 0.5,
+    sun_color = [1.0, 0.97, 0.88], glow_width = 1.0
 })
 // Clouds: solid, white with a slightly blue shade on the side away from the sun.
 let cloud_material = Material(anime_surface_definition("far")).inputs({
@@ -91,7 +91,7 @@ Raycastable.disabled() {
 
 // Low ambient keeps the tunnels dark away from their lights.
 AL.rgb(0.30, 0.34, 0.42)
-T.position(SUN[0], SUN[1], SUN[2]) { DL.color(1.0, 0.93, 0.78).intensity(1.6) }
+T.position(SUN[0], SUN[1], SUN[2]) { DL.color(1.0, 0.96, 0.90).intensity(1.6) }
 T.position(-0.5, 0.4, -0.6) { DL.color(0.62, 0.74, 1.0).intensity(0.35) }
 
 let layout = subway_loop_layout()
@@ -199,10 +199,11 @@ if use_xr {
 fall_respawn("subway_fall_respawn", { min_x = -60.0 max_x = 60.0 min_z = 0.0 max_z = 60.0 }, layout.plain_y, 6.0)
 
 // From outside, a dark film just inside each portal keeps the tunnel looking
-// dark: one transparent black sheet per portal, fading out over the last few
-// metres as you walk up to it, and taken out of the scene while you're in
+// dark: one transparent black sheet per portal, easing out over the last
+// FILM_FADE metres as you walk up to it, and taken out of the scene while you're in
 // the tunnel (built again when you come back out).
 let FILM_ALPHA = 0.8
+let FILM_FADE = 20.0
 let film_holder = T { name = "subway_portal_film_holder" Raycastable.disabled() }
 film_holder
 let films = { root = null sheets = [] alpha = -1.0 }
@@ -225,8 +226,8 @@ build_films()
 // Ten times a second, from where you are:
 //   the portal glow: full from 7 m inside the cliff, none outside it (or
 //   above the lower tunnel), the splats hidden while it's none;
-//   the films: gone while you're inside, otherwise fading out within a few
-//   metres of the nearer portal.
+//   the films: gone while you're inside, otherwise easing out within
+//   FILM_FADE metres of the nearer portal.
 let portal_fade = { elapsed = 0.0 level = -1.0 }
 on_global("FrameTick", fn(event) {
     portal_fade.elapsed = portal_fade.elapsed + event.dt_sec
@@ -247,7 +248,9 @@ on_global("FrameTick", fn(event) {
             let d = Math.sqrt(dx * dx + p[2] * p[2])
             if d < nearest { nearest = d }
         }
-        let alpha = FILM_ALPHA * Math.clamp((nearest - 1.5) / 6.0, 0.0, 1.0)
+        // Easing in from 2 m to FILM_FADE metres away.
+        let t = Math.clamp((nearest - 2.0) / (FILM_FADE - 2.0), 0.0, 1.0)
+        let alpha = FILM_ALPHA * t * t * (3.0 - 2.0 * t)
         alpha = Math.floor(alpha * 20.0 + 0.5) / 20.0
         if alpha != films.alpha {
             films.alpha = alpha
