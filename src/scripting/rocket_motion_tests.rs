@@ -64,6 +64,7 @@ fn has(world: &World, name: &str) -> bool {
 
 #[test]
 fn rocket_bursts_use_second_based_timing_and_fade_the_outer_burst() {
+    // Explosions are pooled: parts never leave the scene, they show by scale.
     use crate::engine::ecs::system::TransformSystem;
     use crate::engine::ecs::{ComponentId, SignalKind, component::ColorComponent};
 
@@ -105,12 +106,15 @@ fn rocket_bursts_use_second_based_timing_and_fade_the_outer_burst() {
     let inner_scale = TransformSystem::world_trs(&scene.world, inner)
         .unwrap()
         .scale;
+    let scale = |scene: &crate::engine::Universe, id| {
+        TransformSystem::world_trs(&scene.world, id).unwrap().scale
+    };
+    let outer = find(&scene, "rocket_explosion_outer").unwrap();
     for _ in 30..47 {
         advance(&mut scene, &clock);
     }
-    assert!(find(&scene, "rocket_explosion_outer").is_none());
+    assert_eq!(scale(&scene, outer), [0.0; 3], "the outer burst waits for its delay");
     advance(&mut scene, &clock);
-    let outer = find(&scene, "rocket_explosion_outer").unwrap();
     let at_start = TransformSystem::world_trs(&scene.world, outer).unwrap();
     assert_eq!(at_start.translation, [1.0, 2.0, 3.0]);
     near(
@@ -127,7 +131,7 @@ fn rocket_bursts_use_second_based_timing_and_fade_the_outer_burst() {
     for _ in 48..78 {
         advance(&mut scene, &clock);
     }
-    assert!(find(&scene, "rocket_explosion_inner").is_none());
+    assert_eq!(scale(&scene, inner), [0.0; 3], "the inner burst is over");
     let outer_scale = TransformSystem::world_trs(&scene.world, outer)
         .unwrap()
         .scale;
@@ -147,7 +151,10 @@ fn rocket_bursts_use_second_based_timing_and_fade_the_outer_burst() {
     let [r, g, b, a] = color(&scene, outer);
     assert!(r < 0.04 && g < 0.04 && b == 0.0 && a < 0.012);
     advance(&mut scene, &clock);
-    assert!(!has(&scene.world, "rocket_explosion"));
+    // The pooled instance is idle again, ready for the next blast, and its
+    // bypassed frame handler costs nothing.
+    assert_eq!(scale(&scene, inner), [0.0; 3]);
+    assert_eq!(scale(&scene, outer), [0.0; 3]);
     assert!(!scene.systems.rx.has_global_handlers(SignalKind::FrameTick));
 }
 

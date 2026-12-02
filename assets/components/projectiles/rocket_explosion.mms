@@ -22,9 +22,16 @@ fn outer_burst() {
     }
 }
 
-export fn rocket_explosion(position, rotation) {
-    if !rotation { rotation = [0.0, 0.0, 0.0, 1.0] }
-    let inner = T.scale(0.04, 0.04, 0.04) {
+// Explosions come from a small pool built once and mounted in the scene:
+// each blast takes the next instance in turn (the oldest when all are busy),
+// moves it to the blast, restarts its timer and replays its spark clip,
+// instead of building and removing a new tree per rocket. An idle
+// instance's frame handler is bypassed, so it costs nothing between blasts.
+let POOL_SIZE = 4
+let pool = { instances = [] next = 0 }
+
+fn explosion_instance(index) {
+    let inner = T.scale(0.0, 0.0, 0.0) {
         name = "rocket_explosion_inner"
         R.sphere() {
             Material(inner_material)
@@ -32,55 +39,70 @@ export fn rocket_explosion(position, rotation) {
             Emissive.on().intensity(5.0)
         }
     }
-    // Sparks: 16 gaussian rays flying out in random directions, fading
-    // within the explosion's lifetime (removed with it).
+    let outer = outer_burst()
+    // Sparks: 16 gaussian rays flying out in random directions.
     let sparks = glow_burst({
-        name = "rocket_explosion_sparks" color = [1.0, 0.72, 0.32] intensity = 2.5
+        name = "rocket_explosion_sparks_" + index color = [1.0, 0.72, 0.32] intensity = 2.5
         count = 16 start = 0.3 end = 3.0 length = 0.35 radius = 0.05 stretch = 2.5 seconds = 0.45
-        seed = position[0] * 1.3 + position[1] * 2.1 + position[2] * 0.7
+        seed = index * 7.0
     })
     let sparks_root = sparks.root
-    let root = T.position(position[0], position[1], position[2])
-        .rotation_quat(rotation[0], rotation[1], rotation[2], rotation[3]) {
+    let root = T {
         name = "rocket_explosion"
         Raycastable.disabled()
         inner
+        outer
         sparks_root
     }
     root
-    sparks.play()
-
+    let state = { elapsed = 0.0 tick = null }
+    fn hide() {
+        inner.update_transform([0, 0, 0], [0, 0, 0], [0, 0, 0])
+        outer.update_transform([0, 0, 0], [0, 0, 0], [0, 0, 0])
+    }
+    hide()
     // The effect lasts in seconds even in scenes with a different animation tempo.
-    let state = { elapsed = 0.0 inner = inner outer = null tick = null }
     state.tick = on(world, "FrameTick", fn(event) {
         state.elapsed = state.elapsed + event.dt_sec
         if state.elapsed >= outer_delay + burst_duration {
-            state.tick.remove()
-            root.remove_subtree()
+            hide()
+            state.tick.bypass(true)
             return
         }
-        if state.inner {
-            if state.elapsed >= burst_duration {
-                state.inner.remove_subtree()
-                state.inner = null
-            } else {
-                let size = burst_size(state.elapsed / burst_duration)
-                inner.update_transform([0, 0, 0], [0, 0, 0], [size, size, size])
-            }
+        if state.elapsed < burst_duration {
+            let size = burst_size(state.elapsed / burst_duration)
+            inner.update_transform([0, 0, 0], [0, 0, 0], [size, size, size])
+        } else {
+            inner.update_transform([0, 0, 0], [0, 0, 0], [0, 0, 0])
         }
         if state.elapsed < outer_delay { return }
-        if !state.outer {
-            let outer = outer_burst()
-            root.attach(outer)
-            state.outer = outer
-        }
         let progress = (state.elapsed - outer_delay) / burst_duration
         let size = burst_size(progress)
         let blue = 1.0 - Math.clamp(2.0 * progress, 0.0, 1.0)
         let brightness = 1.0 - Math.clamp(2.0 * progress - 1.0, 0.0, 1.0)
-        state.outer.update_transform([0, 0, 0], [0, 0, 0], [4.0 * size, 4.0 * size, 2.0 * size])
-        state.outer.set_color([brightness, brightness, blue, outer_opacity * (1.0 - progress)])
+        outer.update_transform([0, 0, 0], [0, 0, 0], [4.0 * size, 4.0 * size, 2.0 * size])
+        outer.set_color([brightness, brightness, blue, outer_opacity * (1.0 - progress)])
     })
+    state.tick.bypass(true)
+    fn play(position, rotation) {
+        root.world_trs({ translation = position rotation_quat_xyzw = rotation scale = [1.0, 1.0, 1.0] })
+        state.elapsed = 0.0
+        let size = burst_size(0.0)
+        inner.update_transform([0, 0, 0], [0, 0, 0], [size, size, size])
+        outer.update_transform([0, 0, 0], [0, 0, 0], [0, 0, 0])
+        sparks.play()
+        state.tick.bypass(false)
+    }
+    return { play = play }
+}
+
+export fn rocket_explosion(position, rotation) {
+    if !rotation { rotation = [0.0, 0.0, 0.0, 1.0] }
+    let index = pool.next
+    pool.next = (pool.next + 1) % POOL_SIZE
+    // The pool grows on first use, in order, up to POOL_SIZE.
+    if index >= len(pool.instances) { pool.instances.push(explosion_instance(index)) }
+    pool.instances[index].play(position, rotation)
 }
 
 // An STA round's damage: by flight, or when a loose or worn round is shot.
