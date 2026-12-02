@@ -84,7 +84,7 @@ export fn require_leg_rockets_for_flight(avatar_root, gamepad, bar_parent) {
         if bar { bar.show(left) }
         let empty = state.empty
         if left <= 0.0 { empty = true }
-        if state.empty && left >= ROCKET_FUEL_RECOVERED { empty = false }
+        if state.empty && ROCKET_FUEL_RECOVERED <= left { empty = false }
         if empty != state.empty {
             state.empty = empty
             gamepad.set_flight_enabled(true, flight_speed())

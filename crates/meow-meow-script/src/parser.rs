@@ -332,6 +332,20 @@ impl MeowMeowParser {
                     _ => return Err(self.err("Expected string path after 'from'")),
                 };
                 self.try_consume(&TokenKind::Semicolon);
+                // Imported values bind their local names, so an imported
+                // constant before a block (`if x >= LIMIT { ... }`) stays a
+                // value, as a `let` would. `import ast` may bring component
+                // templates, which keep their component syntax.
+                if !ast {
+                    for item in &items {
+                        let local = match item {
+                            ImportItem::Named(name) => name,
+                            ImportItem::NamedAlias { alias, .. } => alias,
+                            ImportItem::PositionalAlias { alias, .. } => alias,
+                        };
+                        self.bound_names.insert(local.0.clone());
+                    }
+                }
                 Ok(Statement::Import { ast, items, path })
             }
             TokenKind::Return => {
@@ -1095,5 +1109,25 @@ mod member_tests {
         assert!(!looped.contains("ComponentExpression"), "{looped}");
         let after = parse(r#"for text in items { } text.set_text("x")"#);
         assert!(after.contains("ComponentExpression"), "{after}");
+    }
+
+    #[test]
+    fn an_imported_constant_before_a_block_is_a_value() {
+        let parse = |source: &str| {
+            let tokens = crate::MeowMeowTokenizer::new(source).tokenize().unwrap();
+            let program = super::MeowMeowParser::with_component_names(tokens, ["Text"])
+                .parse_program()
+                .unwrap();
+            format!("{program:?}")
+        };
+        let imported = parse(
+            r#"import { LIMIT, OTHER as ALIAS } from "./limits.mms"
+            if x >= LIMIT { y = false }
+            if x >= ALIAS { y = false }"#,
+        );
+        assert!(!imported.contains("ComponentExpression"), "{imported}");
+        // Not imported: still component syntax, so a typo reports itself.
+        let unbound = parse(r#"if x >= LIMIT { y = false }"#);
+        assert!(unbound.contains("ComponentExpression"), "{unbound}");
     }
 }
