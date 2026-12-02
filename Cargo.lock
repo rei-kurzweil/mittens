@@ -224,6 +224,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "brushy-brushy"
+version = "0.1.0"
+dependencies = [
+ "meow-meow-script",
+]
+
+[[package]]
 name = "bumpalo"
 version = "3.19.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"

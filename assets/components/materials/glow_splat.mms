@@ -7,16 +7,22 @@ import { f32 } from "types"
 // brightness. Halos are depth-tested but never occlude, so place them a little
 // in front of the surface they belong to, and keep them out of raycasts
 // (Raycastable.disabled()): picking sees the unexpanded quad.
-let definition = MaterialDefinition(MaterialBase.splat())
+let polynomial_definition = MaterialDefinition(MaterialBase.splat())
     .fragment("assets/shaders/splat-glow.frag")
-    .inputs({ intensity: f32, falloff: f32 })
+    .inputs({ intensity: f32 })
 
-// falloff: "poly" (default, exactly zero at the radius) or "gaussian".
-export fn glow_material(intensity: f32, falloff: str): any {
+let gaussian_definition = MaterialDefinition(MaterialBase.splat())
+    .fragment("assets/shaders/splat-glow-gaussian.frag")
+    .inputs({ intensity: f32 })
+
+export fn glow_material(intensity: f32): any {
     if intensity == null { intensity = 1.0 }
-    let mode = 0.0
-    if falloff == "gaussian" { mode = 1.0 }
-    return Material(definition).inputs({ intensity = intensity falloff = mode })
+    return Material(polynomial_definition).inputs({ intensity = intensity })
+}
+
+export fn gaussian_glow_material(intensity: f32): any {
+    if intensity == null { intensity = 1.0 }
+    return Material(gaussian_definition).inputs({ intensity = intensity })
 }
 
 // Thinner than the vertex stage's 1 mm threshold: no extent on that axis.

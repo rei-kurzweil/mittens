@@ -124,14 +124,14 @@ vertex buffer churn, no new passes) with much less new renderer code:
   draw cache routes them into the unsorted single-layer transparent pass
   (also when opaque or multi-layer), which batches by mesh and material; they
   are never emission-extracted and never deform.
-- Default fragment `assets/shaders/splat-glow.frag`: distance to the
-  point/segment/rectangle over the radius, with `poly` or `gaussian`
-  falloff; colour is the instance's `C.rgba` (alpha scales brightness) times
-  the material's `intensity`; fades out between 0.15 and 0.6 m from the eye.
+- The polynomial fragment `assets/shaders/splat-glow.frag` and Gaussian
+  fragment `assets/shaders/splat-glow-gaussian.frag` evaluate the distance
+  from the shape relative to the radius. Both multiply the instance's
+  `C.rgba` by the material's intensity and fade near the eye.
 - MMS: `assets/components/materials/glow_splat.mms` exports
-  `glow_material(intensity, falloff)`, `glow_point`, `glow_line` and
-  `glow_rect` and `glow_ellipse` helpers (the `Glow` component is still to
-  come).
+  `glow_material(intensity)` for polynomial and
+  `gaussian_glow_material(intensity)` for Gaussian. Both work with
+  `glow_point`, `glow_line`, `glow_rect` and `glow_ellipse`.
 - Demo: `examples/interceptor-glow.mms`, a copy of `interceptor.mms` with a
   rounded-rectangle splat (`glow_rect`, 1 m radius) in front of every lit
   city window in its window's colour, all one draw.
