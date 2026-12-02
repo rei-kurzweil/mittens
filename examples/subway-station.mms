@@ -3,20 +3,23 @@
 let use_xr = true
 let use_desktop = false
 
-// Subway Station: a subway train goes round a loop shaped like a running
-// track, its south half in the open on a grass terrace and its north half in
-// a tunnel under a grassy mountain. You start on the lower station's
-// platform, beside the loop's north straight; the train stops there (12 s),
-// and you can walk into a car through its open doorways and ride it round
-// (step out at the platform). Behind the platform a stairwell (two flights
-// and a landing) climbs to the upper station, deeper in the mountain, whose
-// straight line crosses above the loop and dead-ends in its tunnel both
-// ways; a car stands at its platform. From the upper platform a corridor
-// leads to the security room, whose monitors show snapshots from ceiling
-// cameras round the stations (Capture on a monitor's keyboard; Camera picks
-// which) and whose scope lets you look through one live (head to the
-// eyepiece; pull back or grip to leave). In each portal, soft glow splats
-// stand for the bright outside seen from the tunnel, fading as you come out.
+// Subway Station: a subway train shuttles along a line through a grassy
+// mountain: out of the west portal it turns west for a while, out of the east
+// portal east much further, past three pool buildings and parked pickups, on
+// a long grass terrace. You start on the lower station's platform, under the
+// mountain; the train stops there each way (12 s) and waits at each end,
+// and you can walk into a car through its open doorways and ride it (step
+// out at the platform). Behind the platform a stairwell (two flights and a
+// landing) climbs to the upper station, deeper in the mountain, whose
+// straight line crosses above and dead-ends in its tunnel both ways; a car
+// stands at its platform. From the upper platform a corridor leads to the
+// security room, whose monitors show snapshots from ceiling cameras round the
+// stations (Capture on a monitor's keyboard; Camera picks which) and whose
+// scope lets you look through one live and fire its gun (head to the
+// eyepiece, trigger to fire; pull back or grip to leave). In each portal,
+// soft glow splats stand for the bright outside seen from the tunnel, fading
+// as you come out. Going in, what's outside is removed; coming out, what's
+// inside is (see LOAD_EVERYTHING).
 // Outside: a blue sky with a pastel gold sun (in the sky shader), lit clouds, a
 // hill to the west on the plain below the terrace, and blossom trees.
 //
@@ -42,6 +45,7 @@ import { subway_loop_stations } from "../assets/components/towns/subway_loop_sta
 import { subway_loop_train } from "../assets/components/trains/subway_loop_train.mms"
 import { subway_portal_view } from "../assets/components/towns/subway_portal_view.mms"
 import { subway_loop_security } from "../assets/components/towns/subway_loop_security.mms"
+import { ship_input_controller } from "../assets/components/ship_input_controller.mms"
 
 RendererSettings { window_visible(use_desktop) window_size(1280, 800) }
 Clock.bpm(120.0)
@@ -102,10 +106,7 @@ T.position(-0.5, 0.4, -0.6) { DL.color(0.62, 0.74, 1.0).intensity(0.35) }
 let layout = subway_loop_layout()
 let terrain = subway_loop_terrain(layout)
 terrain.root
-let stations = subway_loop_stations(layout, terrain.dark)
-stations.root
-
-// The train starts at the platform.
+// The train starts at the platform; it shuttles end to end.
 let train = subway_loop_train({ name = "subway_train" layout = layout })
 train.root
 
@@ -201,15 +202,89 @@ if use_desktop {
 if use_xr {
     on_global("XrButtonDown", fn(event) { if event.control == "ButtonY" { local.toggle_camera_view() } })
 }
-fall_respawn("subway_fall_respawn", { min_x = -60.0 max_x = 60.0 min_z = 0.0 max_z = 60.0 }, layout.plain_y, 6.0)
+fall_respawn("subway_fall_respawn", { min_x = -200.0 max_x = 340.0 min_z = 10.0 max_z = 65.0 }, layout.plain_y, 6.0)
 
 // The security wing off the upper station: a corridor, a stairwell back
 // down, the security room (monitors showing captures from ceiling cameras
 // round the stations, and a viewing scope), and a washroom built when you
 // first come near it.
-let security = subway_loop_security(layout, terrain.dark, local, {})
-security.root
-on_global("FrameTick", fn(event) { security.tick(event.dt_sec) })
+// Driving the parked pickups outside.
+ship_input_controller(false, [], [], null)
+
+// What's under the mountain past its entrances (the rest of the tunnel and
+// track, both stations, the security wing) and what's outside past them (the
+// long runs of track, trees, pool buildings, pickups) are built and removed
+// as you go in and out, by zone events on your movement root:
+//   deep: well inside the mountain, past both entrances;
+//   east, west: round each portal, from inside its curve out onto the
+//     terrace.
+// Inside stays while you're deep or at either entrance; outside stays while
+// you're not deep. The entrances themselves (the tunnel and track from
+// halfway round each curve to the end of the turn outside) stay throughout.
+// The portal bake keeps both (LOAD_EVERYTHING).
+let LOAD_EVERYTHING = false
+let world_holder = T { name = "subway_loaded_groups" }
+world_holder
+let loaded = { interior = null security = null exterior = null deep = true east = false west = false }
+fn load_interior() {
+    let stations = subway_loop_stations(layout, terrain.dark)
+    let security = subway_loop_security(layout, terrain.dark, local, {})
+    let inner = terrain.build_interior()
+    let stations_root = stations.root
+    let security_root = security.root
+    let root = T { name = "subway_interior" inner stations_root security_root }
+    world_holder.attach(root)
+    loaded.interior = root
+    loaded.security = security
+}
+fn unload_interior() {
+    loaded.security.dispose()
+    loaded.interior.remove_subtree()
+    loaded.interior = null
+    loaded.security = null
+}
+fn load_exterior() {
+    let root = terrain.build_exterior()
+    world_holder.attach(root)
+    loaded.exterior = root
+}
+fn unload_exterior() {
+    loaded.exterior.remove_subtree()
+    loaded.exterior = null
+}
+fn apply_loading() {
+    let want_interior = LOAD_EVERYTHING || loaded.deep || loaded.east || loaded.west
+    let want_exterior = LOAD_EVERYTHING || !loaded.deep
+    if want_interior && !loaded.interior { load_interior() }
+    if want_exterior && !loaded.exterior { load_exterior() }
+    if !want_interior && loaded.interior { unload_interior() }
+    if !want_exterior && loaded.exterior { unload_exterior() }
+}
+let portal_mid_x = layout.straight_half + layout.curve_radius
+let deep_zone = Zone.cube([88.0, 12.0, 33.0]).enable_events() { name = "subway_deep_zone" }
+let east_zone = Zone.cube([25.0, 15.0, 32.0]).enable_events() { name = "subway_east_entrance_zone" }
+let west_zone = Zone.cube([25.0, 15.0, 32.0]).enable_events() { name = "subway_west_entrance_zone" }
+T.position(0.0, 2.0, -55.0) { deep_zone }
+T.position(portal_mid_x, 5.0, 8.0) { east_zone }
+T.position(-portal_mid_x, 5.0, 8.0) { west_zone }
+fn watch_zone(zone, field) {
+    on(zone, "ZoneEntered", fn(event) {
+        if event.movement_target != local.root { return }
+        loaded[field] = true
+        apply_loading()
+    })
+    on(zone, "ZoneExited", fn(event) {
+        if event.movement_target != local.root { return }
+        loaded[field] = false
+        apply_loading()
+    })
+}
+watch_zone(deep_zone, "deep")
+watch_zone(east_zone, "east")
+watch_zone(west_zone, "west")
+// You start on the lower platform, deep inside.
+apply_loading()
+on_global("FrameTick", fn(event) { if loaded.security { loaded.security.tick(event.dt_sec) } })
 
 // From outside, a dark film just inside each portal keeps the tunnel looking
 // dark: one transparent black sheet per portal, easing out over the last

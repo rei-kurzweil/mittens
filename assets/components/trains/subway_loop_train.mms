@@ -1,20 +1,22 @@
 import { subway_car } from "./subway_car.mms"
-import { subway_loop_length, subway_loop_point } from "../towns/subway_loop_layout.mms"
+import { subway_line_length, subway_line_point, subway_line_station } from "../towns/subway_loop_layout.mms"
 
-// A subway train going round the Subway Station map's loop
-// (subway_loop_layout) and stopping at the station on its north straight.
+// A subway train shuttling along the Subway Station map's line
+// (subway_loop_layout): from one end to the other and back, stopping at the
+// station under the mountain each way and waiting at each end before it
+// reverses.
 //
-// Each frame the controller moves the train's distance along the loop and
-// places every car on the loop by its own middle (straights and half
-// circles alike), turned along it. Riders on a car's carry deck follow the
-// car however it moves. The speed cruises, brakes evenly to a stop with the
-// train's middle at the station, waits dwell seconds, then pulls away.
+// Each frame the controller moves the train's distance along the line and
+// places every car on it by its own middle (straights and curves alike),
+// turned along it. Riders on a car's carry deck follow the car however it
+// moves. The speed cruises, brakes evenly to each stop, waits there, then
+// pulls away.
 //
 // options:
-//   name, layout, cars (2), speed (cruising m/s, 9), dwell (s, 12),
-//   start (metres along the loop to begin at; default the station, so it
-//   begins standing at the platform)
-// Returns { root }; attach root.
+//   name, layout, cars (2), speed (cruising m/s, 9), dwell (s at the
+//   station, 12), end_dwell (s at each end, 8)
+// Returns { root }; attach root. It starts standing at the station, about to
+// head east.
 let ACCELERATION = 1.1
 let BRAKE_DISTANCE = 40.0
 let CRAWL = 0.6
@@ -30,8 +32,10 @@ export fn subway_loop_train(options) {
     if options["speed"] != null { cruise = options.speed }
     let dwell = 12.0
     if options["dwell"] != null { dwell = options.dwell }
-    let station = layout.straight_half
-    let total = subway_loop_length(layout)
+    let end_dwell = 8.0
+    if options["end_dwell"] != null { end_dwell = options.end_dwell }
+    let station = subway_line_station(layout)
+    let total = subway_line_length(layout)
 
     let root = T { name = name }
     let cars = []
@@ -42,50 +46,57 @@ export fn subway_loop_train(options) {
         root.attach(car.root)
         cars.push(car.root)
     }
-    let state = { s = station phase = "dwell" timer = dwell speed = 0.0 leaving = false }
-    if options["start"] != null {
-        state.s = options.start
-        state.phase = "run"
+    // The train's middle stays this far from each end of the track.
+    let reach = count * spacing / 2.0
+    let state = { s = station direction = 1.0 phase = "dwell" timer = dwell speed = 0.0 target = station }
+    fn next_target() {
+        if state.direction > 0.0 {
+            if station > state.s + 1.0 { return station }
+            return total - reach
+        }
+        if station < state.s - 1.0 { return station }
+        return reach
     }
     fn place() {
         for i in range(count) {
-            // The first car leads.
-            let at = subway_loop_point(layout, state.s + ((count - 1) / 2.0 - i) * spacing)
+            // The first car is the east one.
+            let at = subway_line_point(layout, state.s + ((count - 1) / 2.0 - i) * spacing)
             cars[i].update_transform([at[0], layout.rail_y, at[1]], [0.0, at[2], 0.0], [1.0, 1.0, 1.0])
         }
     }
     place()
     on(world, "FrameTick", fn(event) {
         let dt = event.dt_sec
-        let ahead = station - state.s
-        ahead = ahead - total * Math.floor(ahead / total)
         if state.phase == "dwell" {
             state.speed = 0.0
             state.timer = state.timer - dt
-            if state.timer <= 0.0 {
-                state.phase = "run"
-                state.leaving = true
-            }
-            return
+            if state.timer > 0.0 { return }
+            // At an end, turn round.
+            if state.s >= total - reach - 1.0 { state.direction = -1.0 }
+            if state.s <= reach + 1.0 { state.direction = 1.0 }
+            state.target = next_target()
+            state.phase = "run"
         }
-        // Past halfway round, look for the station again.
-        if state.leaving && ahead < total / 2.0 { state.leaving = false }
+        let ahead = (state.target - state.s) * state.direction
         let want = cruise
-        if !state.leaving && ahead < BRAKE_DISTANCE {
-            want = cruise * Math.sqrt(ahead / BRAKE_DISTANCE)
+        if ahead < BRAKE_DISTANCE {
+            want = cruise * Math.sqrt(Math.clamp(ahead, 0.0, BRAKE_DISTANCE) / BRAKE_DISTANCE)
             if want < CRAWL { want = CRAWL }
-            if ahead < STOP_WITHIN {
-                state.phase = "dwell"
-                state.timer = dwell
-                state.speed = 0.0
-                return
-            }
+        }
+        if ahead < STOP_WITHIN {
+            state.s = state.target
+            state.phase = "dwell"
+            state.timer = dwell
+            if state.target != station { state.timer = end_dwell }
+            state.speed = 0.0
+            place()
+            return
         }
         if want > state.speed {
             state.speed = state.speed + ACCELERATION * dt
             if state.speed > want { state.speed = want }
         } else { state.speed = want }
-        state.s = state.s + state.speed * dt
+        state.s = state.s + state.direction * state.speed * dt
         place()
     })
     return { root = root }

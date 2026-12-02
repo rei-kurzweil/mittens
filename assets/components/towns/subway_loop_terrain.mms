@@ -3,19 +3,29 @@ import { vertex_lambert_rim } from "../materials/pickup_cut_lambert.mms"
 import { cartoon_grass, cartoon_grass_dome } from "../materials/cartoon_grass.mms"
 import { ground_surface } from "../materials/ground_surfaces.mms"
 import { railroad_arc, railroad_track } from "../trains/railroad_track.mms"
+import { subway_line_segments } from "./subway_loop_layout.mms"
+import { pool_tile_material } from "../materials/pool_tiles.mms"
+import { pool_building } from "../buildings/pool_building.mms"
+import { pickup_truck } from "../vehicles/pickup_truck.mms"
 import { sakura_tree } from "../plants/sakura_tree.mms"
 import { fluorescent_light } from "../fluorescent_light.mms"
 
 // The Subway Station map's ground, mountain, tunnel and track
-// (subway_loop_layout has the plan): the grass plain with a hill to the
-// west, the terrace with its dirt banks, the mountain's dirt cliffs and
-// grassy top, the loop's single-track tunnel (dark walls and ceiling round
-// the north half, open through the station hall), its two portals, the
-// loop's track on gravel ballast, the tunnel's lights, and blossom trees.
-// The stations (hall, platforms, stairs, the upper line) are
-// subway_loop_stations.
+// (subway_loop_layout has the plan), in three groups:
+//   root (always there): the grass plain with a hill, the long terrace with
+//     its dirt banks, the mountain's dirt cliffs and slanted grassy top, the
+//     plateaus beside it, the floor under the mountain, the portals, and the
+//     line's entrances: the tunnel, track and a lamp from halfway round each
+//     curve inside out to the end of the turn outside;
+//   build_interior(): the rest of the tunnel and track under the mountain
+//     and its lamps (the scene adds the stations and the security wing);
+//   build_exterior(): the long runs of track, the blossom trees, three pool
+//     buildings along the east run and two parked pickups.
+// The scene builds and removes the two groups as the player goes in and out
+// of the mountain.
 //
-// Returns { root, dark }: dark(color) is the stations' dark anime surface.
+// Returns { root, dark (the stations' dark surface), build_interior(),
+// build_exterior() } (each build returns a new root to attach).
 
 // A light pastel green that stays green under the sun and in shade.
 let GRASS = {
@@ -164,6 +174,26 @@ fn plateau(spec, plain_y, grass, dirt) {
     }
 }
 
+// Outside (the exterior group). Trees: [x, z, ""] on the terrace (or the
+// mountain's top where z < 0), or [x, z, "plain"] on the plain below.
+let TREES = [
+    [0.0, 12.0, ""], [15.0, 22.0, ""], [-14.0, 8.0, ""], [0.0, 60.0, ""], [-40.0, 60.0, ""],
+    [75.0, 60.0, ""], [130.0, 62.0, ""], [200.0, 64.0, ""], [-140.0, 62.0, ""], [-190.0, 20.0, ""],
+    [-20.0, -18.0, ""], [30.0, -64.0, ""], [120.0, 95.0, "plain"], [-90.0, 95.0, "plain"],
+]
+// Pool buildings along the long east run, north of it, their street sides
+// (+Z) facing the track.
+let POOL_BUILDINGS = [
+    { name = "subway_pool_building_0" x = 160.0 z = 26.0 floors = 2 color = [0.88, 0.65, 0.73] },
+    { name = "subway_pool_building_1" x = 230.0 z = 26.0 floors = 3 color = [0.94, 0.96, 0.97] },
+    { name = "subway_pool_building_2" x = 300.0 z = 26.0 floors = 2 color = [0.64, 0.78, 0.86] },
+]
+// Pickups parked south of the long east run (not networked).
+let TRUCKS = [
+    { x = 175.0 z = 56.0 yaw = -1.4 color = [1.0, 0.86, 0.34] },
+    { x = 250.0 z = 58.0 yaw = 1.7 color = [0.62, 0.78, 0.92] },
+]
+
 export fn subway_loop_terrain(layout) {
     let grass = cartoon_grass("far", GRASS)
     let dirt = ground_surface("dirt", "far")
@@ -231,8 +261,26 @@ export fn subway_loop_terrain(layout) {
     let slanted_grass = span(mountain.min_x, mountain.max_x, top - 0.05, top, mountain.min_z, 0.0)
     let slanted_grass_cube = cube(slanted_grass.position, slanted_grass.size, white)
 
-    // The tunnel: the north straight's ends beyond the hall, and a quarter
-    // circle on each side out to the cliff (the hall has its own walls).
+    // The line's pieces, by group. Under the mountain each quarter circle is
+    // split at its middle: the half by the portal stays with the entrance;
+    // the inner half, the station straight and the tunnel's lamps there go
+    // with the interior. Beyond the portals the runs out and the turns stay;
+    // the two long runs go with the exterior.
+    let segments = subway_line_segments(layout)
+    let quarter = Math.pi / 4.0
+    let west_quarter = segments[3]
+    let east_quarter = segments[5]
+    let entrance_track = [segments[1], segments[2], segments[6], segments[7],
+        { kind = "arc" center = west_quarter.center radius = r from = Math.pi to = 3.0 * quarter },
+        { kind = "arc" center = east_quarter.center radius = r from = quarter to = 0.0 }]
+    let interior_track = [segments[4],
+        { kind = "arc" center = west_quarter.center radius = r from = 3.0 * quarter to = Math.pi / 2.0 },
+        { kind = "arc" center = east_quarter.center radius = r from = Math.pi / 2.0 to = quarter }]
+    let exterior_track = [segments[0], segments[8]]
+    // Tunnel quarter rings: [centre x, from angle, to angle].
+    let entrance_rings = [[-half, 3.0 * quarter, Math.pi], [half, 0.0, quarter]]
+    let interior_rings = [[-half, Math.pi / 2.0, 3.0 * quarter], [half, quarter, Math.pi / 2.0]]
+    // The station straight's tunnel beyond the hall (the hall has its own walls).
     let straight_parts = []
     for side in [-1.0, 1.0] {
         let x0 = hall.max_x
@@ -245,76 +293,112 @@ export fn subway_loop_terrain(layout) {
         straight_parts.push(span(x0, x1, 0.0, tunnel.height, track_z + w, track_z + w + t))
         straight_parts.push(span(x0, x1, tunnel.height, tunnel.slab_top, track_z - w - t, track_z + w + t))
     }
-    // Quarter circles: yaw angles 0 to pi/2 about (+half, 0) and pi/2 to pi
-    // about (-half, 0).
-    let east = ring_angles(r + w, 0.0, Math.pi / 2.0)
-    let west = ring_angles(r + w, Math.pi / 2.0, Math.pi)
-    let step = east.step
-    let inner_chord = chord_length(r - w, step)
-    let outer_chord = chord_length(r + w + t, step)
-    let quarters = [{ x = half angles = east.angles }, { x = -half angles = west.angles }]
     let tunnel_surface = subway_tunnel_surface()
-    let tunnel_render = CombineMesh {
-        name = "subway_tunnel"
-        tunnel_surface
-        for part in straight_parts { cube(part.position, part.size, wall_color) }
-        for quarter in quarters {
-            T.position(quarter.x, 0.0, 0.0) {
-                for angle in quarter.angles {
+    let sleepers = [0.27, 0.25, 0.23]
+    let steel = [0.55, 0.57, 0.60]
+
+    // The tunnel's walls and ceiling for quarter rings (and straight parts),
+    // drawn and solid.
+    fn tunnel_group(name, rings, parts) {
+        let pieces = []
+        let solids = []
+        for ring in rings {
+            let around = ring_angles(r + w, ring[1], ring[2])
+            let inner_chord = chord_length(r - w, around.step)
+            let outer_chord = chord_length(r + w + t, around.step)
+            let drawn = T.position(ring[0], 0.0, 0.0) {
+                for angle in around.angles {
                     ring_piece(angle, r - w - t / 2.0, t, 0.0, tunnel.height, inner_chord, wall_color)
                     ring_piece(angle, r + w + t / 2.0, t, 0.0, tunnel.height, outer_chord, wall_color)
                     ring_piece(angle, r, 2.0 * (w + t), tunnel.height, tunnel.slab_top, outer_chord, wall_color)
                 }
             }
-        }
-    }
-    let tunnel_solids = T {
-        name = "subway_tunnel_walls"
-        for part in straight_parts { solid(part.position, part.size) }
-        for quarter in quarters {
-            T.position(quarter.x, 0.0, 0.0) {
-                for angle in quarter.angles {
+            pieces.push(drawn)
+            let walls = T.position(ring[0], 0.0, 0.0) {
+                for angle in around.angles {
                     ring_solid(angle, r - w - t / 2.0, t, 0.0, tunnel.height, inner_chord)
                     ring_solid(angle, r + w + t / 2.0, t, 0.0, tunnel.height, outer_chord)
                 }
             }
+            solids.push(walls)
+        }
+        for part in parts {
+            let drawn_part = cube(part.position, part.size, wall_color)
+            pieces.push(drawn_part)
+            let solid_part = solid(part.position, part.size)
+            solids.push(solid_part)
+        }
+        return T {
+            name = name
+            CombineMesh { tunnel_surface for piece in pieces { piece } }
+            for piece in solids { piece }
         }
     }
 
-    // The track on a gravel bed: two straights along X, two half circles.
-    let curve = ring_angles(r, -Math.pi / 2.0, Math.pi / 2.0)
-    let ballast_chord = chord_length(r + 1.6, curve.step)
-    let ballast = CombineMesh {
-        name = "subway_ballast"
-        gravel.material
-        Texture.with_uri(gravel.uri)
-        TextureFiltering.linear()
-        for z in [-r, r] {
-            cube([0.0, layout.ballast_top / 2.0, z], [2.0 * half + 0.4, layout.ballast_top, 3.2], gravel_color)
+    // Gravel and rails for line pieces (straights and arcs).
+    fn track_group(name, pieces) {
+        let gravel_parts = []
+        let rail_parts = []
+        for i in range(len(pieces)) {
+            let piece = pieces[i]
+            if piece.kind == "straight" {
+                let dx = piece.to[0] - piece.from[0]
+                let dz = piece.to[1] - piece.from[1]
+                let length = Math.sqrt(dx * dx + dz * dz)
+                let yaw = Math.atan2(dx, dz)
+                let mid = [(piece.from[0] + piece.to[0]) / 2.0, (piece.from[1] + piece.to[1]) / 2.0]
+                let bed = T.position(mid[0], 0.0, mid[1]).rotation(0.0, yaw, 0.0) {
+                    cube([0.0, layout.ballast_top / 2.0, 0.0], [3.2, layout.ballast_top, length + 0.2], gravel_color)
+                }
+                gravel_parts.push(bed)
+                let rails = T.position(mid[0], 0.0, mid[1]).rotation(0.0, yaw, 0.0) {
+                    railroad_track(name + "_" + i, length, layout.gauge, 0.7, layout.rail_y, sleepers, steel, metal)
+                }
+                rail_parts.push(rails)
+            } else {
+                let a0 = piece.from
+                let a1 = piece.to
+                if a1 < a0 {
+                    a0 = piece.to
+                    a1 = piece.from
+                }
+                let around = ring_angles(piece.radius, a0, a1)
+                let chord = chord_length(piece.radius + 1.6, around.step)
+                let bed = T.position(piece.center[0], 0.0, piece.center[1]) {
+                    for angle in around.angles { ring_piece(angle, piece.radius, 3.2, 0.0, layout.ballast_top, chord, gravel_color) }
+                }
+                gravel_parts.push(bed)
+                let rails = T.position(piece.center[0], 0.0, piece.center[1]) {
+                    railroad_arc(name + "_" + i, piece.radius, a0, a1, layout.gauge, 0.7, layout.rail_y, sleepers, steel, metal)
+                }
+                rail_parts.push(rails)
+            }
         }
-        T.position(half, 0.0, 0.0) {
-            for angle in curve.angles { ring_piece(angle, r, 3.2, 0.0, layout.ballast_top, ballast_chord, gravel_color) }
-        }
-        T.position(-half, 0.0, 0.0).rotation(0.0, Math.pi, 0.0) {
-            for angle in curve.angles { ring_piece(angle, r, 3.2, 0.0, layout.ballast_top, ballast_chord, gravel_color) }
+        return T {
+            name = name
+            CombineMesh {
+                gravel.material
+                Texture.with_uri(gravel.uri)
+                TextureFiltering.linear()
+                for part in gravel_parts { part }
+            }
+            for part in rail_parts { part }
         }
     }
-    let sleepers = [0.27, 0.25, 0.23]
-    let steel = [0.55, 0.57, 0.60]
-    let rails = T {
-        name = "subway_rails"
-        T.position(0.0, 0.0, -r).rotation(0.0, Math.pi / 2.0, 0.0) {
-            railroad_track("subway_north_track", 2.0 * half, layout.gauge, 0.7, layout.rail_y, sleepers, steel, metal)
+
+    // Lights in the tunnel: a fixture along the ceiling's middle and a dim
+    // lamp under it, at [centre x, angle].
+    fn lamp_group(name, spots) {
+        let lamps = T { name = name }
+        for i in range(len(spots)) {
+            let spot_of = spots[i]
+            let fixture = fluorescent_light({ name = name + "_" + i intensity = 1.4 distance = 16.0 })
+            let spot = T.position(spot_of[0], 0.0, 0.0) {
+                T.rotation(0.0, spot_of[1], 0.0) { T.position(r, tunnel.height, 0.0) { fixture } }
+            }
+            lamps.attach(spot)
         }
-        T.position(0.0, 0.0, r).rotation(0.0, Math.pi / 2.0, 0.0) {
-            railroad_track("subway_south_track", 2.0 * half, layout.gauge, 0.7, layout.rail_y, sleepers, steel, metal)
-        }
-        T.position(half, 0.0, 0.0) {
-            railroad_arc("subway_east_curve", r, -Math.pi / 2.0, Math.pi / 2.0, layout.gauge, 0.7, layout.rail_y, sleepers, steel, metal)
-        }
-        T.position(-half, 0.0, 0.0) {
-            railroad_arc("subway_west_curve", r, Math.pi / 2.0, 1.5 * Math.pi, layout.gauge, 0.7, layout.rail_y, sleepers, steel, metal)
-        }
+        return lamps
     }
 
     // Concrete frames round the two portals.
@@ -330,26 +414,46 @@ export fn subway_loop_terrain(layout) {
             }
         }
     }
+    let entrance_tunnel = tunnel_group("subway_entrance_tunnels", entrance_rings, [])
+    let entrance_rails = track_group("subway_entrance_track", entrance_track)
+    let entrance_lamps = lamp_group("subway_entrance_lights", [[half, Math.pi / 8.0], [-half, 7.0 * Math.pi / 8.0]])
 
-    // Lights along each quarter circle: a fixture along the ceiling's middle
-    // and a dim lamp under it.
-    let lamps = T { name = "subway_tunnel_lights" }
-    let lamp_spots = [[half, Math.pi / 6.0], [half, Math.pi / 3.0], [-half, 2.0 * Math.pi / 3.0], [-half, 5.0 * Math.pi / 6.0]]
-    for i in range(len(lamp_spots)) {
-        let spot_of = lamp_spots[i]
-        let fixture = fluorescent_light({ name = "subway_tunnel_light_" + i intensity = 1.4 distance = 16.0 })
-        let spot = T.position(spot_of[0], 0.0, 0.0) {
-            T.rotation(0.0, spot_of[1], 0.0) { T.position(r, tunnel.height, 0.0) { fixture } }
-        }
-        lamps.attach(spot)
+    // Everything under the mountain past the entrances.
+    fn build_interior() {
+        let tunnels = tunnel_group("subway_inner_tunnels", interior_rings, straight_parts)
+        let rails = track_group("subway_inner_track", interior_track)
+        let lamps = lamp_group("subway_inner_lights", [[half, 3.0 * Math.pi / 8.0], [-half, 5.0 * Math.pi / 8.0]])
+        return T { name = "subway_interior_terrain" tunnels rails lamps }
     }
 
-    let trees = T { name = "subway_trees" }
-    for tree in [[0.0, 0.0, 12.0, 2.2], [15.0, 0.0, 10.0, 2.0], [-14.0, 0.0, 8.0, 2.3],
-        [0.0, 0.0, 50.0, 2.4], [40.0, 0.0, 50.0, 2.2], [-45.0, 0.0, 48.0, 2.1],
-        [-20.0, top + 18.0 * Math.tan(mountain.slant), -18.0, 2.4], [30.0, top + 64.0 * Math.tan(mountain.slant), -64.0, 2.2], [95.0, plain_y, 40.0, 2.6], [-90.0, plain_y, 75.0, 2.4]] {
-        let one = T.position(tree[0], tree[1], tree[2]).scale(tree[3], tree[3], tree[3]) { sakura_tree(3, 1.15, 0.24) }
-        trees.attach(one)
+    // Outside, beyond the entrances: the long runs, trees, pool buildings
+    // and parked trucks.
+    fn build_exterior() {
+        let rails = track_group("subway_outer_track", exterior_track)
+        let trees = T { name = "subway_trees" }
+        for tree in TREES {
+            let y = terrace.y
+            if tree[1] < 0.0 { y = top - tree[1] * Math.tan(mountain.slant) }
+            if tree[2] == "plain" { y = plain_y }
+            let one = T.position(tree[0], y, tree[1]).scale(2.2, 2.2, 2.2) { sakura_tree(3, 1.15, 0.24) }
+            trees.attach(one)
+        }
+        let tiles = pool_tile_material("middle", 0.0)
+        let buildings = T { name = "subway_pool_buildings" }
+        for building in POOL_BUILDINGS {
+            let one = pool_building(building.name, [building.x, terrace.y, building.z], building.floors, 1.0, false,
+                tiles, building.color, true, true, null)
+            buildings.attach(one)
+        }
+        let trucks = T { name = "subway_trucks" }
+        for i in range(len(TRUCKS)) {
+            let spec = TRUCKS[i]
+            let motion = pickup_truck(spec.color, null, true, { acceleration_drive = true vehicle_id = "subway_truck_" + i })
+            let place = T.position(spec.x, terrace.y, spec.z).rotation(0.0, spec.yaw, 0.0) { motion }
+            trucks.attach(place)
+            motion.query("#pickup_truck").set_control_input({ brake = true })
+        }
+        return T { name = "subway_exterior_terrain" rails trees buildings trucks }
     }
 
     let root = T {
@@ -388,14 +492,11 @@ export fn subway_loop_terrain(layout) {
         }
         for part in grass_parts { solid(part.position, part.size) }
         solid([0.0, (below + terrace.y) / 2.0, mountain.min_z / 2.0], [mountain.max_x - mountain.min_x, terrace.y - below, -mountain.min_z])
-        tunnel_render
-        tunnel_solids
-        ballast
-        rails
         portals
-        lamps
-        trees
-        hill([-150.0, 40.0], plain_y, 80.0, 18.0)
+        entrance_tunnel
+        entrance_rails
+        entrance_lamps
+        hill([40.0, 170.0], plain_y, 80.0, 18.0)
     }
-    return { root = root dark = dark }
+    return { root = root dark = dark build_interior = build_interior build_exterior = build_exterior }
 }

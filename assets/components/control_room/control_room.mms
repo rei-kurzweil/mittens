@@ -24,7 +24,8 @@ import { camera_scope } from "./camera_scope.mms"
 //   scope (camera_scope's options: head, player_view, rider, camera_view;
 //   leave out for no scope); on_capture(camera_index) (optional: also told
 //   when a capture is pressed, e.g. to send it to the other player)
-// Returns { root, monitors, capture(camera_index) } (capture: as the key).
+// Returns { root, monitors, capture(camera_index) (as the key), dispose() }
+// (dispose before removing it).
 let MONITORS = 3
 let DESK_HEIGHT = 0.75
 let DESK_DEPTH = 0.9
@@ -129,13 +130,17 @@ export fn control_room(options) {
     let stool = rolling_stool({ name = name + "_stool" })
     let stool_spot = T.position(0.0, 0.0, -hd + DESK_DEPTH + 0.5) { stool }
     root.attach(stool_spot)
+    let scope_handle = { scope = null }
     if options["scope"] {
         let scope_options = options.scope
         scope_options.name = name + "_scope"
         let scope = camera_scope(cameras, scope_options)
+        scope_handle.scope = scope
         // By the right-hand wall, eyepiece toward the room's middle.
         let scope_spot = T.position(hw - 0.7, 0.0, 0.6).rotation(0.0, -Math.pi / 2.0, 0.0) { scope.root }
         root.attach(scope_spot)
     }
-    return { root = root monitors = monitors capture = capture }
+    // Before removing the room: release the scope.
+    fn dispose() { if scope_handle.scope { scope_handle.scope.dispose() } }
+    return { root = root monitors = monitors capture = capture dispose = dispose }
 }

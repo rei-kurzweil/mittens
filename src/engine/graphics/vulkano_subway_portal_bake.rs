@@ -3,8 +3,9 @@
 //! glow splats (positions, sizes and colours) for the scene's portal glow:
 //! assets/components/towns/subway_portal_view.mms. Test-only.
 //!
-//! The scene (examples/subway-station.mms) loads with XR off and its portal
-//! glow at zero intensity, so the capture sees only the outside. Each camera
+//! The scene (examples/subway-station.mms) loads with XR off, its portal
+//! glow at zero intensity (so the capture sees only the outside) and both its
+//! inside and outside loaded (LOAD_EVERYTHING). Each camera
 //! stands on the track SUBWAY_BAKE_DISTANCE metres before its portal at about
 //! eye height in a car, looking along the track toward the opening. The
 //! image (SUBWAY_BAKE_SIZE square, SUBWAY_BAKE_FOV degrees) is averaged into
@@ -251,6 +252,8 @@ fn bake_subway_portal_views() -> Result<(), Box<dyn Error>> {
     for (from, to) in [
         ("let use_xr = true", "let use_xr = false"),
         ("let PORTAL_GLOW = 1.2", "let PORTAL_GLOW = 0.0"),
+        // Keep what's outside loaded though the player starts inside.
+        ("let LOAD_EVERYTHING = false", "let LOAD_EVERYTHING = true"),
     ] {
         assert!(source.contains(from), "{SCENE} no longer contains `{from}`");
         source = source.replace(from, to);

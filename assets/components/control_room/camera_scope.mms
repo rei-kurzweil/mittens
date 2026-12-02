@@ -18,7 +18,7 @@ import { anime_surface } from "../materials/anime_surface.mms"
 //   CameraXR, made active again on the way out); rider (the player's Rider:
 //   walking is off while looking through); camera_view ({ enabled(), set(on) },
 //   for the third-person toggle; optional)
-// Returns { root, viewing() }.
+// Returns { root, viewing(), dispose() } (dispose before removing it).
 let EYE_HEIGHT = 1.55
 let ENTER_DISTANCE = 0.16
 let EXIT_DISTANCE = 0.3
@@ -122,22 +122,23 @@ export fn camera_scope(cameras, options) {
         let dz = a[2] - b[2]
         return Math.sqrt(dx * dx + dy * dy + dz * dz)
     }
-    on_global("XrAxisChanged", fn(event) {
+    let bindings = []
+    bindings.push(on_global("XrAxisChanged", fn(event) {
         if !state.viewing { return }
         if event.control == "LeftStick" || event.control == "RightStick" { state.stick = event.value }
-    })
-    on_global("XrButtonDown", fn(event) {
+    }))
+    bindings.push(on_global("XrButtonDown", fn(event) {
         if event.control == "LeftGrip" || event.control == "RightGrip" { leave() }
         if state.viewing && (event.control == "LeftTrigger" || event.control == "RightTrigger") {
             cameras[state.selected].fire_start()
         }
-    })
-    on_global("XrButtonUp", fn(event) {
+    }))
+    bindings.push(on_global("XrButtonUp", fn(event) {
         if state.viewing && (event.control == "LeftTrigger" || event.control == "RightTrigger") {
             cameras[state.selected].fire_end()
         }
-    })
-    on(world, "FrameTick", fn(event) {
+    }))
+    bindings.push(on(world, "FrameTick", fn(event) {
         let dt = event.dt_sec
         if state.viewing {
             let x = state.stick[0]
@@ -158,6 +159,11 @@ export fn camera_scope(cameras, options) {
         // After leaving, the head has to come away before it can go in again.
         if near > EXIT_DISTANCE { state.armed = true }
         if state.armed && near < ENTER_DISTANCE && count > 0 { enter() }
-    })
-    return { root = root viewing = fn() { return state.viewing } }
+    }))
+    // Before removing the scope: hand the view back and stop listening.
+    fn dispose() {
+        leave()
+        for binding in bindings { binding.remove() }
+    }
+    return { root = root viewing = fn() { return state.viewing } dispose = dispose }
 }

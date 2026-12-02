@@ -6,13 +6,19 @@ Status: first slice written, not yet built or run.
 
 ## What's there
 
-`examples/subway-station.mms`: one train on a loop shaped like a running
-track (two 60 m straights, two 30 m-radius half circles), the south half
-outdoors on a grass terrace and the north half in a single-track tunnel
-under a grassy mountain. The lower station is a side platform on the north
-straight; behind it a stairwell (two flights, one landing) climbs to an
-upper station on a straight line that crosses above the loop and
-dead-ends in its tunnel both ways.
+`examples/subway-station.mms`: a train shuttling along one line (not a
+loop) through a grassy mountain. Under it: the lower station on the
+straight, a stairwell (two flights, one landing) up to the upper station on
+a dead-ended line crossing above, and the security wing. Outside, each end
+runs out of its portal and turns away from the other: west for a while, east
+much further past three pool buildings and parked pickups.
+
+Loading: the inside (past the entrances) and the outside (past the
+entrances) are separate groups the scene builds and removes on zone events
+on the player's movement root (`deep`, `east`, `west` zones). Destroy and
+rebuild, since MMS can't hide a subtree; groups with global handlers
+(the scope) are disposed first. A subtree rendering switch in the engine
+would make this a toggle instead.
 
 | Piece | File |
 |---|---|

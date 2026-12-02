@@ -18,8 +18,8 @@ import { washroom_sink, hand_dryer, paper_towel_dispenser } from "../washroom_fi
 // (make_rooftop_player's result; its head, XR camera and rider drive the
 // scope). options (all optional): on_capture(camera_index) (passed to the
 // control room).
-// Returns { root, room, cameras, tick() } (tick: call often, for the washroom's
-// lazy build).
+// Returns { root, room, cameras, tick(dt), dispose() } (tick: call often, for
+// the washroom's lazy build; dispose before removing root).
 let TILES = "assets/textures/pool/white-tiles-surface.png"
 let WALL = [0.30, 0.31, 0.33]
 let TILE_COLOR = [0.92, 0.92, 0.90]
@@ -248,5 +248,10 @@ export fn subway_loop_security(layout, dark, player, options) {
         let built = washroom(layout.security.washroom, top, ceiling, dark, tiles)
         washroom_holder.attach(built)
     }
-    return { root = root room = room cameras = cameras tick = tick }
+    // Before removing the wing: stop the scope and the guns.
+    fn dispose() {
+        room.dispose()
+        for camera in cameras { camera.fire_end() }
+    }
+    return { root = root room = room cameras = cameras tick = tick dispose = dispose }
 }
