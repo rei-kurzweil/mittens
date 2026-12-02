@@ -8,8 +8,10 @@
 //   name, color ([r, g, b]), material (a glow material; by default one shared
 //   gaussian material per intensity, owned by keep_shared so no burst removes it),
 //   intensity (2.5),
-//   shape: "sphere" (random directions in 3D, the default) or "ring" (in the
-//     local XY plane, spaced evenly round with jitter),
+//   shape: "sphere" (random directions in 3D, the default), "ring" (in the
+//     local XY plane, spaced evenly round with jitter) or "fan" (in the local
+//     XY plane, spaced across +-spread radians either side of +X),
+//   spread: the fan's half-angle (0.6),
 //   count (16) and min_count (count): each play uses a random count between,
 //   start and end: each ray's distance from the centre over the burst (m),
 //   length and radius: the ray at the start; stretch: its length at the end,
@@ -45,7 +47,10 @@ export fn glow_burst(options: any): any {
     let color = option(options, "color", [1.0, 0.7, 0.3])
     let count = option(options, "count", 16)
     let min_count = option(options, "min_count", count)
-    let ring = option(options, "shape", "sphere") == "ring"
+    let shape = option(options, "shape", "sphere")
+    let ring = shape == "ring"
+    let fan = shape == "fan"
+    let spread = option(options, "spread", 0.6)
     let start = option(options, "start", 0.2)
     let end = option(options, "end", 2.0)
     let length = option(options, "length", 0.4)
@@ -86,7 +91,12 @@ export fn glow_burst(options: any): any {
         for i in range(state.active) {
             let a = noise(seed + 2.0 + i * 1.7)
             let b = noise(seed + 3.0 + i * 2.3)
-            if ring {
+            if fan {
+                // Spaced across the fan, each jittered by up to a third of the gap.
+                let angle = -spread + (i + 0.5 + (a - 0.5) * 0.7) * 2.0 * spread / state.active
+                rays[i].yaw.update_transform([0.0, 0.0, 0.0], [0.0, 0.0, 0.0], [1.0, 1.0, 1.0])
+                rays[i].tilt.update_transform([0.0, 0.0, 0.0], [0.0, 0.0, angle], [1.0, 1.0, 1.0])
+            } else if ring {
                 // Even spacing round the plane, each jittered by up to a third
                 // of the gap.
                 let angle = turn + (i + (a - 0.5) * 0.7) * 2.0 * Math.pi / state.active

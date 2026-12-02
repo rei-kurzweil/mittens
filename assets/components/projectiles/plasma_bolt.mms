@@ -2,8 +2,9 @@
 // gaussian splats. The front (a white core, then a light cyan one) leads;
 // ten translucent cyan streaks trail at their own lag, offset across the
 // flight line, lengthening as the bolt speeds up. Only the front carries a
-// hit sensor; on a hit the whole bolt goes and a small cyan burst and the
-// damage land at the contact.
+// hit sensor; on a hit the whole bolt goes, the damage lands at the contact
+// and a plasma_explosion splashes across the surface, sprayed along the
+// bolt's direction.
 //
 // Motion is native (Velocity under Acceleration, as rocket.mms). The speed
 // curve is fixed, so the trail's shape is a function of time since launch:
@@ -12,7 +13,7 @@
 // frame in MMS.
 import { f32, str, vec3 } from "types"
 import { gaussian_glow_material, glow_line, glow_point, keep_shared } from "../materials/glow_splat.mms"
-import { glow_burst } from "../materials/glow_burst.mms"
+import { plasma_explosion, plasma_splash_rotation } from "./plasma_explosion.mms"
 
 let START_SPEED = 12.0
 let ACCELERATION = 70.0
@@ -46,7 +47,7 @@ let PARTS = [
     { color = CYAN alpha = 0.22 lag = 0.050 length = 0.28 radius = 0.016 x = -0.004 y = -0.03 stretch = 3.2 },
 ]
 
-let shared = { material = null impacts = [] next = 0 }
+let shared = { material = null }
 fn bolt_material(): any {
     if !shared.material { shared.material = keep_shared(gaussian_glow_material(2.2)) }
     return shared.material
@@ -58,35 +59,25 @@ fn speed_at(seconds: f32): f32 {
     return speed
 }
 
-// Impact bursts come from a small pool, as rocket explosions do.
-let IMPACT_POOL = 4
-fn impact_burst(point: vec3) {
-    let index = shared.next
-    shared.next = (shared.next + 1) % IMPACT_POOL
-    if index >= len(shared.impacts) {
-        let burst = glow_burst({
-            name = "plasma_impact_" + index color = CYAN intensity = 2.2 count = 8
-            start = 0.03 end = 0.45 length = 0.12 radius = 0.025 stretch = 2.0 seconds = 0.25
-            seed = index * 5.0
-        })
-        let root = burst.root
-        root
-        shared.impacts.push(burst)
-    }
-    let burst = shared.impacts[index]
-    burst.root.world_trs({ translation = point rotation_quat_xyzw = [0.0, 0.0, 0.0, 1.0] scale = [1.0, 1.0, 1.0] })
-    burst.play()
+// rotation: the splash frame (plasma_splash_rotation); null splashes
+// straight up. Impacts shared with oriented = true carry it to the peer.
+// The splash alone, for hits that shouldn't damage the world.
+export fn show_plasma_impact(point: vec3, rotation: any) {
+    plasma_explosion(point, rotation)
 }
 
-// The burst alone, for hits that shouldn't damage the world.
-export fn show_plasma_impact(point: vec3) {
-    impact_burst(point)
-}
-
-// Damage and the burst at a hit, on whichever peer applies it.
-export fn apply_plasma_impact(point: vec3, amount: f32) {
+// Damage and the splash at a hit, on whichever peer applies it.
+export fn apply_plasma_impact(point: vec3, amount: f32, rotation: any) {
     Damage.at(point[0], point[1], point[2], DAMAGE_RADIUS, amount)
-    impact_burst(point)
+    plasma_explosion(point, rotation)
+}
+
+// A rotated vector: q is [x, y, z, w].
+fn rotate(q: any, v: vec3): any {
+    let t = [2.0 * (q[1] * v[2] - q[2] * v[1]), 2.0 * (q[2] * v[0] - q[0] * v[2]), 2.0 * (q[0] * v[1] - q[1] * v[0])]
+    return [v[0] + q[3] * t[0] + q[1] * t[2] - q[2] * t[1],
+        v[1] + q[3] * t[1] + q[2] * t[0] - q[0] * t[2],
+        v[2] + q[3] * t[2] + q[0] * t[1] - q[1] * t[0]]
 }
 
 // One splat of the bolt. A slide node carries the offset and stretch (its Z
@@ -110,8 +101,8 @@ fn bolt_part(part: any, index: f32): any {
     }
 }
 
-// spec: { pose (muzzle world TRS; flies along its -Z), impact(point, amount)
-// to apply or share a hit (default apply_plasma_impact), on_hit(hit),
+// spec: { pose (muzzle world TRS; flies along its -Z), impact(point, amount,
+// rotation) to apply or share a hit (default apply_plasma_impact), on_hit(hit),
 // source_tool, source_user }. Returns the bolt's root.
 export fn launch_plasma_bolt(spec: any): any {
     let state = { alive = true }
@@ -181,7 +172,11 @@ export fn launch_plasma_bolt(spec: any): any {
         if !state.alive { return }
         state.alive = false
         let point = event.point
-        if spec["impact"] != null { spec.impact(point, PLASMA_DAMAGE) } else { apply_plasma_impact(point, PLASMA_DAMAGE) }
+        // The splash sprays along the bolt's heading across the surface.
+        let heading = rotate(root.world_trs().rotation_quat_xyzw, [0.0, 0.0, -1.0])
+        let rotation = plasma_splash_rotation(event.normal, heading)
+        if spec["impact"] != null { spec.impact(point, PLASMA_DAMAGE, rotation) }
+        else { apply_plasma_impact(point, PLASMA_DAMAGE, rotation) }
         if spec["on_hit"] != null {
             spec.on_hit({ hit_point = point normal = event.normal other_zone = event.other_zone
                 source_tool = spec["source_tool"] source_user = spec["source_user"] projectile = root damage = PLASMA_DAMAGE })

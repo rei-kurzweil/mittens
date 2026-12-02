@@ -31,6 +31,11 @@ the rack launcher; a bolt also hurts a Mitten within 0.8 m of its hit.
   shared; the peer sees hits, not the bolt's flight. `mounted` builds it
   without the hand grip (turrets), `npc` returns the machine pistol's NPC
   interface for `mitten_weapon_slot`, `unlimited` drops the count.
+- `projectiles/plasma_explosion.mms`: the impact. A white-cyan pop, a ring
+  of thick cyan streaks flat across the surface and a fan of longer streaks
+  sprayed onward along the bolt's direction, lifted 16 degrees off the
+  surface; pooled (6). The splash frame (normal and heading along the
+  surface) rides the rifle's oriented shared_impact to the peer.
 - `weapons/plasma_rifle_overheated.mms`: the venting effect, four diagonal
   vents (up and down on both sides) puffing blue, white and pink gaussian
   streaks out of sync; `scale` and `vents` for a larger gun.

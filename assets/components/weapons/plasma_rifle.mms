@@ -115,7 +115,9 @@ export fn plasma_rifle(label: str, options: any): any {
     let can_fire = options["can_fire"]
     let impacts = null
     if options["socket"] {
-        impacts = shared_impact({ socket = options.socket name = options.weapon_id + ".plasma" apply = apply_plasma_impact })
+        // Oriented: each hit carries its splash frame to the peer.
+        impacts = shared_impact({ socket = options.socket name = options.weapon_id + ".plasma" apply = apply_plasma_impact
+            oriented = true })
     }
     let flash = plasma_muzzle_flash({ name = label })
     let flash_root = flash.root
@@ -228,8 +230,8 @@ export fn plasma_rifle(label: str, options: any): any {
         state.fired = state.fired + 1
         if !unlimited { set_ammo(state.ammo - 1) }
         let impact = null
-        if impacts { impact = fn(point, amount) { impacts.hit(point, amount) } }
-        else if options["world_damage"] == false { impact = fn(point, amount) { show_plasma_impact(point) } }
+        if impacts { impact = fn(point, amount, rotation) { impacts.hit(point, amount, rotation) } }
+        else if options["world_damage"] == false { impact = fn(point, amount, rotation) { show_plasma_impact(point, rotation) } }
         launch_plasma_bolt({ pose = pose impact = impact on_hit = options["on_hit"]
             source_tool = tool source_user = user })
         if user == null && script.shot { script.shot(pose, script.mode) }
