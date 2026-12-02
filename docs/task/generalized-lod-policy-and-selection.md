@@ -98,7 +98,7 @@ struct LodSelectionKey {
 }
 ```
 
-`LODSelectionSystem` evaluates policy after camera/viewer state and world bounds
+`LodSystem` (`lod_system.rs`; `selection_system.rs` is object selection) evaluates policy after camera/viewer state and world bounds
 are available, but before consumers build view-specific render work.
 
 ## Open API decisions

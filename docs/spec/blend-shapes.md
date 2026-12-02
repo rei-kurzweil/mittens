@@ -566,7 +566,7 @@ leaving plenty of 8 GB headroom for textures and the rest of the scene.
 
 ### 10.3 LOD selection system
 
-Use the generalized `LODSelectionSystem`, ticked after camera/viewer state and
+Use the generalized `LodSystem` (`lod_system.rs`), ticked after camera/viewer state and
 world bounds are available but before renderable build. It selects a tier per
 viewer family, preferring projected coverage and applying the shared
 hysteresis/cooldown policy.
@@ -634,7 +634,7 @@ criteria for the second milestone, not the first.
    `assets/.cache/morph/<hash>.<ver>.bin`.
 10. `skinned-morph-sparse-toon-mesh.vert` + matching pipelines.
 11. Pipeline-selection logic in `RenderableSystem` (table in §5.4).
-12. `MeshLODComponent` consumer mapping + generalized `LODSelectionSystem`
+12. `MeshLODComponent` consumer mapping + generalized `LodSystem`
     (§10.1–.3 and the shared LOD tracker).
 13. f16 delta variant (§4.6) gated on `VK_KHR_shader_float16_int8`.
 14. VRM LOD sidecar loader (§10.4).
