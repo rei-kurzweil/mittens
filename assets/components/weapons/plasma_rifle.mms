@@ -129,7 +129,7 @@ export fn plasma_rifle(label: str, options: any): any {
     let shot_sound = AudioClip.wav("assets/audio/tool/laser_machine_pistol_A.0.wav") {
         name = label + "_shot_sound" AudioGain.new(SHOT_GAIN)
     }
-    let muzzle = T.position(MUZZLE[0], MUZZLE[1], MUZZLE[2]) { name = label + "_muzzle" flash_root shot_sound }
+    let muzzle = T.position(MUZZLE[0], MUZZLE[1], MUZZLE[2]) { name = label + "_muzzle" flash_root AudioOutput { shot_sound } }
     let vents = plasma_rifle_overheated({ name = label })
     let vents_root = vents.root
     let tool = T {
