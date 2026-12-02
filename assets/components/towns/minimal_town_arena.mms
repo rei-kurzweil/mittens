@@ -16,6 +16,7 @@ import { plasma_rifle_ammo } from "../weapons/plasma_rifle_ammo.mms"
 import { ship_machine_pistol, apply_machine_pistol_impact } from "../weapons/ship_machine_pistol.mms"
 import { sakura_mitten_squad } from "../targets/sakura_mitten_squad.mms"
 import { button } from "../button.mms"
+import { friendly_driver } from "../characters/friendly_driver.mms"
 
 // Minimal Town's fight (examples/minimal-town.mms), placed on its buildings
 // (minimal_town_buildings): shared player health and damage sounds; a pickup
@@ -23,7 +24,9 @@ import { button } from "../button.mms"
 // Mittens' own truck in front of their base; pistol racks with spare
 // magazines, STA launchers and rocket cabinets, and plasma rifles with spare
 // cells on the main roof and at the Mitten base; shield pickups; and the
-// Mitten squad (run by the host) with its add and remove pedestals.
+// Mitten squad (run by the host) with its add and remove pedestals, and a
+// friendly driver (Miku, or Mitten if Miku's model won't load) who takes the
+// home team's truck around the town.
 //
 // options:
 //   socket, grab_rank, is_host  the session's channel socket and roles
@@ -86,13 +89,15 @@ export fn minimal_town_arena(options: any): any {
         return { root = cargo footing = footing connect = turret.connect disconnect = turret.disconnect }
     }
     // The Mittens' truck first (its crew drive it from the ground in front of
-    // their base), then one on each roof facing its way down: yaw -pi/2 faces +X,
-    // 0 faces -Z. The main roof's truck sits on the ramp's line, its front 0.6 m
-    // short of the ramp's top; the Mitten base's faces its ramp along the west
-    // edge; the west row building's faces east toward the base.
+    // their base), then the home team's on the road in front of the main
+    // building (the friendly driver's), then one on each other roof facing its
+    // way down: yaw -pi/2 faces +X, 0 faces -Z. The Mitten base's faces its
+    // ramp along the west edge; the west row building's faces east toward the
+    // base.
+    let home_truck = [roof_x, -0.23, -9.5]
     let truck_slots = [
         { x = pickup_parking[0] y = -0.23 z = pickup_parking[1] yaw = -Math.pi / 2.0 },
-        { x = roof_x + 4.0 y = roof_height z = layout.ramp_entry_z yaw = -Math.pi / 2.0 },
+        { x = home_truck[0] y = home_truck[1] z = home_truck[2] yaw = -Math.pi / 2.0 },
         { x = mitten_base[0] - 5.2 y = storey_height z = mitten_base[2] + 2.8 yaw = 0.0 },
         { x = row[0].x + 1.0 y = storey_height z = row_z - 1.0 yaw = -Math.pi / 2.0 },
     ]
@@ -259,6 +264,40 @@ export fn minimal_town_arena(options: any): any {
     squad.bind_readout(add_mitten.control.query("text"))
     root.attach(mitten_pedestal("sakura_twilight_remove_mitten", "Remove Mitten", roof_x + 3.31, 3.4,
         [0.85, 0.50, 0.55, 1.0], fn() { squad.press(false) }).root)
+
+    // The friendly driver appears on the ground ahead of the home truck,
+    // walks round to the driver's door (north side), gets in and drives a loop:
+    // east along the road, north up the cross road, west past the Mitten base
+    // and back down to the road. Only the host spawns her (she isn't shared
+    // with the peer yet; the truck's motion is).
+    let loop_y = -0.23
+    let cross_x = layout.cross_road.x
+    let driver_loop = [[cross_x, loop_y, -13.0], [cross_x, loop_y, -55.0], [-45.0, loop_y, -55.0], [-45.0, loop_y, -13.0]]
+    let driver_label = { text = null }
+    fn show_driver(text) { if driver_label.text { driver_label.text.set_text(text) } }
+    let friendly = friendly_driver({
+        prefix = "minimal_town_friendly_driver" avatar = "miku" fallback = "mitten"
+        fleet = pickups slot = 1 ground_y = -0.23 loop = driver_loop
+        position = [home_truck[0] + 5.0, -0.23, home_truck[2] - 3.0] yaw = Math.pi / 2.0
+        health_view = local.health_view
+        on_status = show_driver
+    })
+    root.attach(friendly.root)
+    fn toggle_driver() {
+        if !options.is_host { return }
+        if friendly.present() {
+            friendly.remove()
+            show_driver("Spawn driver")
+        } else {
+            friendly.spawn()
+        }
+    }
+    let driver_title = "Spawn driver"
+    if !options.is_host { driver_title = "Driver (host)" }
+    let driver_pedestal = mitten_pedestal("minimal_town_driver_pedestal", driver_title, roof_x + 5.0, 3.4,
+        [0.55, 0.80, 0.95, 1.0], toggle_driver)
+    root.attach(driver_pedestal.root)
+    driver_label.text = driver_pedestal.control.query("text")
 
     // Shared with the peer, and bound to the local pointers by the scene.
     let shared_items = [launcher, street_launcher, rifles[0], rifles[1]]

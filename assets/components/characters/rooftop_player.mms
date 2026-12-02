@@ -42,6 +42,9 @@ let model_uris = {
     miku = "assets/models/local/third_party/TDA_Hatsune_Miku/tda_miku_with_bones.glb"
     succubus = "assets/models/local/succubus.glb"
 }
+// The model file an avatar choice loads, or null for one built in (Mitten),
+// e.g. to check an optional model loads before building a body with it.
+export fn avatar_model_uri(choice) { return model_uris[choice] }
 
 // pose (Mitten only): "relaxed" starts untracked arms in the relaxed rest
 // pose; "seated" starts the whole body in the floor-seated pose, a stand-in

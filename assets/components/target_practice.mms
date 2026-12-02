@@ -782,11 +782,11 @@ export fn practice_target(options) {
             if driver { driver.stop() }
             state.seated = false
             if ride["on_seated"] { ride.on_seated(false) }
-            if driver {
-                bearing.pause()
-                if ride["claim_driver"] { ride.truck.release_script_driver() }
-                else { ride.truck.set_remote_occupied(false) }
-            }
+            if driver { bearing.pause() }
+            // A claimed truck is released whoever drove it (a friendly
+            // driver has no mitten_driver).
+            if ride.truck && ride["claim_driver"] { ride.truck.release_script_driver() }
+            else if driver { ride.truck.set_remote_occupied(false) }
             place_at_door()
             npc.set_legs_enabled(true)
         }
@@ -820,11 +820,15 @@ export fn practice_target(options) {
                 return false
             }
             let occupied = driver && ride.truck.drive_status().mounted
-            if driver && ride["claim_driver"] { occupied = !ride.truck.claim_script_driver() }
+            if ride.truck && ride["claim_driver"] { occupied = !ride.truck.claim_script_driver() }
             if occupied {
-                state.waiting_for_seat = true
-                bearing.play()
-                hooks.refresh_motion()
+                // With a driver, wait and look again on its bearing check;
+                // without one (a friendly driver), keep trying at the door.
+                if bearing {
+                    state.waiting_for_seat = true
+                    bearing.play()
+                    hooks.refresh_motion()
+                }
                 return false
             }
             board()

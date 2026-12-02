@@ -6,14 +6,15 @@ import { pickup_truck } from "./pickup_truck.mms"
 // and connect are optional. options.slots ([{ x, y, z, yaw }], up to four)
 // parks a truck at each instead of the default one or two; yaw turns it
 // about Y (0: facing -Z; the default slots use -pi/2, facing +X). The first
-// is the one the riders (bind_riders) use. A slot's optional color paints
-// its truck (default gold).
+// is the one the riders (bind_riders) use; bind_riders_at(index, hooks) binds
+// riders to another slot's truck. A slot's optional color paints its truck
+// (default gold).
 //
 // options.on_demand: the slots start empty; add() fills the first empty one
 // and remove() empties the last filled one (both synced to the peer), so the
 // fleet holds 0 to len(slots) trucks. respawn() still replaces the ones out.
 export fn sakura_pickup_fleet(socket, rank, mounts, ground_y, single_pickup, parking, options) {
-    let state = { group = null address = null outgoing = null repeats = 0 sync_elapsed = 0.0 rider_hooks = null }
+    let state = { group = null address = null outgoing = null repeats = 0 sync_elapsed = 0.0 }
     // Each slot's respawn generation, in slot order.
     let kind = { g0: f32, g1: f32, g2: f32, g3: f32 }
     let lower = ground_y - 50.0
@@ -25,7 +26,7 @@ export fn sakura_pickup_fleet(socket, rank, mounts, ground_y, single_pickup, par
     fn placed_slot(id, name, position, yaw, color) {
         let frame = T.position(position[0], position[1], position[2]).rotation(0, yaw, 0) { name = name }
         return { id = id color = color frame = frame truck = null motion = null channels = null generation = 0 stage = null cargo = null
-            want = true }
+            want = true rider_hooks = null }
     }
     let on_demand = options && options["on_demand"] == true
     if parking == null { parking = [-5.0, 4.5] }
@@ -44,7 +45,6 @@ export fn sakura_pickup_fleet(socket, rank, mounts, ground_y, single_pickup, par
         slots.push(parking_slot(1, "sakura_twilight_pickup", parking[0], parking[1], paint))
         if !single_pickup { slots.push(parking_slot(2, "sakura_twilight_ground_pickup", 5.0, -6.0, paint)) }
     }
-    let gold = slots[0]
 
     fn connect_truck(slot) {
         if !state.group || slot.stage || !slot.motion { return }
@@ -73,7 +73,7 @@ export fn sakura_pickup_fleet(socket, rank, mounts, ground_y, single_pickup, par
         slot.truck = slot.motion.query("#pickup_truck")
         slot.stage = null
         connect_truck(slot)
-        if slot.id == gold.id && state.rider_hooks { state.rider_hooks.spawn(slot.truck, slot.motion.query("#pickup_chassis_frame")) }
+        if slot.rider_hooks { slot.rider_hooks.spawn(slot.truck, slot.motion.query("#pickup_chassis_frame")) }
     }
     if on_demand {
         for slot in slots { slot.want = false }
@@ -142,7 +142,7 @@ export fn sakura_pickup_fleet(socket, rank, mounts, ground_y, single_pickup, par
             return
         }
         if slot.stage == "retire" {
-            if slot.id == gold.id && state.rider_hooks { state.rider_hooks.retire() }
+            if slot.rider_hooks { slot.rider_hooks.retire() }
             slot.motion.dispose_replication()
             if slot.cargo && slot.cargo["disconnect"] { slot.cargo.disconnect() }
             if slot.channels { slot.channels.remove_subtree() slot.channels = null }
@@ -236,10 +236,14 @@ export fn sakura_pickup_fleet(socket, rank, mounts, ground_y, single_pickup, par
         T.position(44, lower - 100.0, -13) { low_box }
         T.position(44, upper + 100.0, -13) { high_box }
     }
-    fn bind_riders(hooks) {
-        state.rider_hooks = hooks
-        if gold.motion { hooks.spawn(gold.truck, gold.motion.query("#pickup_chassis_frame")) }
+    // hooks: { spawn(truck, chassis) as each truck life starts, retire() as it ends }.
+    fn bind_riders_at(index, hooks) {
+        let slot = slots[index]
+        slot.rider_hooks = hooks
+        if slot.motion && !slot.stage { hooks.spawn(slot.truck, slot.motion.query("#pickup_chassis_frame")) }
     }
+    fn bind_riders(hooks) { bind_riders_at(0, hooks) }
     return { root = fleet tick = tick connect = connect disconnect = disconnect respawn = respawn bind_riders = bind_riders
+        bind_riders_at = bind_riders_at
         add = add remove = remove count = count }
 }
