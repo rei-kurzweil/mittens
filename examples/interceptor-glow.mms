@@ -418,7 +418,7 @@ local.root.update_transform([spawn_x, roof_y, spawn_z])
 local.locomotion
 // Equip one STA rocket on each thigh to unlock flight.
 let flight_gamepad = query("#local_xr_locomotion")
-if flight_gamepad { require_leg_rockets_for_flight(local.root, flight_gamepad) }
+if flight_gamepad { require_leg_rockets_for_flight(local.root, flight_gamepad, local.health) }
 local.watch_pointer(query("#local_left_pointer"), "left")
 local.watch_pointer(query("#local_right_pointer"), "right")
 let range_gear = interceptor_range(local, socket, grab_rank, roof_y, spawn_x, spawn_z, hangar_anime, net.is_host())

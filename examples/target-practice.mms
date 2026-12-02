@@ -199,7 +199,7 @@ if use_desktop && !use_xr {
 } else { local.locomotion }
 if use_xr { XR.on() } else { XR.off() }
 let xr_gamepad = query("#local_xr_locomotion")
-if xr_gamepad { require_leg_rockets_for_flight(local.root, xr_gamepad) }
+if xr_gamepad { require_leg_rockets_for_flight(local.root, xr_gamepad, local.health) }
 let xr_calibration_file = null
 if use_xr {
     xr_calibration_file = XrSettings.floor.default_file()

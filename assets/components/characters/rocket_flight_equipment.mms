@@ -1,7 +1,24 @@
+import { ROCKET_FUEL_EMPTY_SPEED, ROCKET_FUEL_RECOVERED, burn_rocket_fuel, rocket_fuel_bar } from "./rocket_fuel.mms"
+
 // One loose STA rocket must be attached directly to each thigh drop zone.
-export fn require_leg_rockets_for_flight(avatar_root, gamepad) {
-    let state = { enabled = false speed_scale = 1.0 moving = false mode = null left = null right = null departures = null }
+// In flight the rounds burn fuel while moving and refill while hovering
+// (rocket_fuel.mms); out of fuel, flight slows to a near-hover until they
+// recover. With bar_parent (the local health bar) a teal fuel bar shows under
+// it while flying. Nothing ticks on the ground.
+export fn require_leg_rockets_for_flight(avatar_root, gamepad, bar_parent) {
+    let state = { enabled = false speed_scale = 1.0 moving = false mode = null left = null right = null departures = null
+        empty = false fuel = null }
     gamepad.set_flight_enabled(false)
+    let bar = null
+    if bar_parent {
+        // Below the shield bar (2 units under the health bar).
+        bar = rocket_fuel_bar(-4.0)
+        bar_parent.attach(bar)
+    }
+    fn flight_speed() {
+        if state.empty { return ROCKET_FUEL_EMPTY_SPEED }
+        return state.speed_scale
+    }
 
     fn equipped_rocket(selector) {
         for item in avatar_root.query_all(selector) {
@@ -28,6 +45,9 @@ export fn require_leg_rockets_for_flight(avatar_root, gamepad) {
         state.left = left
         state.right = right
         state.mode = mode
+        // Fuel runs only in flight.
+        state.fuel.bypass(mode == null)
+        if mode == null && bar { bar.hide() }
     }
 
     fn refresh(event) {
@@ -45,8 +65,8 @@ export fn require_leg_rockets_for_flight(avatar_root, gamepad) {
             if right.fast { speed_scale = speed_scale + 0.25 }
         }
         if enabled != state.enabled || speed_scale != state.speed_scale {
-            gamepad.set_flight_enabled(enabled, speed_scale)
             state.speed_scale = speed_scale
+            gamepad.set_flight_enabled(enabled, flight_speed())
         }
         if enabled != state.enabled {
             state.enabled = enabled
@@ -55,6 +75,22 @@ export fn require_leg_rockets_for_flight(avatar_root, gamepad) {
         if enabled { update_exhaust(left, right) }
         else { update_exhaust(null, null) }
     }
+
+    state.fuel = on(world, "FrameTick", fn(event) {
+        if !state.left || !state.right { return }
+        // Out of fuel, pushing the stick barely moves, so it refills as a hover.
+        let moving = state.mode == "thrust" && !state.empty
+        let left = burn_rocket_fuel([state.left, state.right], moving, event.dt_sec)
+        if bar { bar.show(left) }
+        let empty = state.empty
+        if left <= 0.0 { empty = true }
+        if state.empty && left >= ROCKET_FUEL_RECOVERED { empty = false }
+        if empty != state.empty {
+            state.empty = empty
+            gamepad.set_flight_enabled(true, flight_speed())
+        }
+    })
+    state.fuel.bypass(true)
 
     // A pickup or deletion can move a rocket out of the avatar's signal scope.
     state.departures = on_global("ParentChanged", refresh)

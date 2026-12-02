@@ -616,7 +616,7 @@ let channel_state = { ticks = 0.0 send_elapsed = 0.0 sent_avatar = null avatar_r
 let connection = { root = null avatar_group = null address = null peer_avatar = null
     avatar_retry = null avatar_retry_elapsed = 0.0 avatar_retries = 0 }
 let xr_gamepad = query("#local_xr_locomotion")
-if xr_gamepad { require_leg_rockets_for_flight(local.root, xr_gamepad) }
+if xr_gamepad { require_leg_rockets_for_flight(local.root, xr_gamepad, local.health) }
 let hand_curls = controller_hand_curls({
     socket = socket xr = use_xr input = xr_gamepad
     left_driver = local.left_driver right_driver = local.right_driver

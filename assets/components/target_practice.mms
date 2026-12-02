@@ -3,6 +3,7 @@ import { energy_shield } from "./energy_sheild.mms"
 import { player_death } from "./player_death.mms"
 import { ship_machine_pistol } from "./weapons/ship_machine_pistol.mms"
 import { plasma_rifle } from "./weapons/plasma_rifle.mms"
+import { burn_rocket_fuel, rocket_fuel_bar } from "./characters/rocket_fuel.mms"
 import { after_seconds, practice_combat } from "./characters/target_combat.mms"
 import { mitten_weapon_slot } from "./characters/mitten_equipment.mms"
 import { mitten_driver } from "./characters/mitten_driver.mms"
@@ -871,11 +872,19 @@ export fn practice_target(options) {
 
     // Leg rockets: a round on each thigh from the supply, then faster running
     // and a short flight when attacked. Rockets burn "thrust" while enabled
-    // and "hover" in the air.
+    // and "hover" in the air. In flight the climb burns the rounds' fuel and
+    // hovering refills it (rocket_fuel.mms, as for players): a climb that runs
+    // dry stops where it is and hovers. A teal bar shows under the health bar
+    // during the flight.
     let rocket_supply = options["rocket_supply"]
     if rocket_supply {
         let legs = mitten_leg_rockets(npc.model)
         let flight = { phase = null altitude = 0.0 hover = 0.0 ready = true }
+        let fuel_bar = null
+        if npc.health {
+            fuel_bar = rocket_fuel_bar(-2.0)
+            npc.health.attach(fuel_bar)
+        }
         let flight_cooldown = after_seconds(events, FLIGHT_COOLDOWN_SECONDS, "FlightReady")
         frame.attach(flight_cooldown)
         fn update_rockets() {
@@ -899,6 +908,7 @@ export fn practice_target(options) {
             set_altitude(0.0)
             if gravity_walker { npc.locomotion.set_enabled(true) }
             set_activity("flying", false)
+            if fuel_bar { fuel_bar.hide() }
             flight.ready = false
             flight_cooldown.play()
         }
@@ -918,6 +928,13 @@ export fn practice_target(options) {
         hooks.fly = fn(dt) {
             // A round taken off a leg mid-flight brings the NPC down.
             if flight.phase != "down" && !legs.enabled() { flight.phase = "down" }
+            // Climbing burns fuel; hovering and the slow descent refill it.
+            let fuel = burn_rocket_fuel(legs.rounds(), flight.phase == "up", dt)
+            if fuel_bar { fuel_bar.show(fuel) }
+            if flight.phase == "up" && fuel <= 0.0 {
+                flight.phase = "hover"
+                flight.hover = FLIGHT_HOVER_SECONDS
+            }
             if flight.phase == "up" {
                 set_altitude(Math.clamp(flight.altitude + FLIGHT_CLIMB_SPEED * dt, 0.0, FLIGHT_HEIGHT))
                 if flight.altitude >= FLIGHT_HEIGHT {

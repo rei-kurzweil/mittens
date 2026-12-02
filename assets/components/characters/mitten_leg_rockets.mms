@@ -117,5 +117,7 @@ export fn mitten_leg_rockets(model) {
         return mounted
     }
     return { count = count enabled = enabled mount = mount set_mode = set_mode
-        missing = fn() { return 2 - count() } }
+        missing = fn() { return 2 - count() }
+        // The worn rounds (null where a slot is empty), for their fuel.
+        rounds = fn() { return [round_on("left"), round_on("right")] } }
 }
