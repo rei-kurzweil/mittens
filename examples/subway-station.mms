@@ -28,7 +28,9 @@ let use_desktop = false
 // The map: assets/components/towns/subway_loop_layout.mms (plan),
 // subway_loop_terrain.mms and subway_loop_stations.mms; the train:
 // assets/components/trains/subway_loop_train.mms and subway_car.mms.
-// Solo only: the train is not networked.
+// Two players: host with the usual session environment; the peer joins and
+// sees the same train and pickups (the host runs them). The control room's
+// state and the loading groups are each player's own.
 //
 // Desktop: WASD + right-drag, V toggles the camera view. XR: sticks move,
 // Y toggles the camera view.
@@ -46,6 +48,9 @@ import { subway_loop_train } from "../assets/components/trains/subway_loop_train
 import { subway_portal_view } from "../assets/components/towns/subway_portal_view.mms"
 import { subway_loop_security } from "../assets/components/towns/subway_loop_security.mms"
 import { ship_input_controller } from "../assets/components/ship_input_controller.mms"
+import { sakura_pickup_fleet } from "../assets/components/vehicles/sakura_pickup_fleet.mms"
+import { peer_players } from "../assets/components/network/peer_players.mms"
+import { player_dock } from "../assets/components/ui/player_dock.mms"
 
 RendererSettings { window_visible(use_desktop) window_size(1280, 800) }
 Clock.bpm(120.0)
@@ -107,7 +112,19 @@ let layout = subway_loop_layout()
 let terrain = subway_loop_terrain(layout)
 terrain.root
 // The train starts at the platform; it shuttles end to end.
-let train = subway_loop_train({ name = "subway_train" layout = layout })
+// Two players: the host runs the train and the pickups; the peer follows.
+// Each machine sends its own player; channels go over one UDP socket.
+let net = MultiplayerSession.from_env() {}
+net
+let grab_rank = 2
+if net.is_host() { grab_rank = 1 }
+let channel_port = 7011
+let remote_port = 7012
+if !net.is_host() { channel_port = 7012 remote_port = 7011 }
+let socket = UdpSocket.bind("0.0.0.0:" + channel_port) {}
+socket
+
+let train = subway_loop_train({ name = "subway_train" layout = layout socket = socket host = net.is_host() })
 train.root
 
 // The outside, seen from the tunnel: soft glow splats filling each portal,
@@ -182,9 +199,16 @@ let local = make_rooftop_player({
     prefix = "local" local_player = true avatar = "mitten" use_xr = use_xr use_desktop = use_desktop
     camera_far = 420.0 voice_level = voice_level mouth_tuning = mouth_tuning opaque_bucket = "near"
 })
-local.label.set_text("You")
-// On the lower platform, west of the stairwell's door.
-local.root.update_transform([-10.0, layout.platform.top, layout.platform.edge_z - 4.0])
+local.label.set_text(net.local_name())
+// On the lower platform, west of the stairwell's door (the peer a little
+// further east).
+let spawn = [-10.0, layout.platform.top, layout.platform.edge_z - 4.0]
+let peer_spawn = [-6.0, layout.platform.top, layout.platform.edge_z - 4.0]
+if !net.is_host() {
+    spawn = peer_spawn
+    peer_spawn = [-10.0, layout.platform.top, layout.platform.edge_z - 4.0]
+}
+local.root.update_transform(spawn)
 if use_desktop && !use_xr {
     I.speed(2.0) {
         name = "local_desktop_locomotion"
@@ -193,9 +217,6 @@ if use_desktop && !use_xr {
     }
 } else { local.locomotion }
 if use_xr { XR.on() } else { XR.off() }
-if use_xr {
-    XrSettings.floor.set_correction_meters(XrSettings.floor.correction_meters({ file = XrSettings.floor.default_file() }))
-}
 if use_desktop {
     on_global("KeyUp", fn(event) { if event.code == "KeyV" { local.toggle_camera_view() } })
 }
@@ -208,8 +229,45 @@ fall_respawn("subway_fall_respawn", { min_x = -200.0 max_x = 340.0 min_z = 10.0 
 // down, the security room (monitors showing captures from ceiling cameras
 // round the stations, and a viewing scope), and a washroom built when you
 // first come near it.
-// Driving the parked pickups outside.
+// Driving the parked pickups outside: two along the long east run, shared
+// with the peer (the host owns them until someone drives), always loaded.
 ship_input_controller(false, [], [], null)
+let pickups = sakura_pickup_fleet(socket, grab_rank, null, layout.terrace.y, true, [175.0, 56.0], {
+    slots = [
+        { x = 175.0 y = layout.terrace.y z = 56.0 yaw = -1.4 color = [1.0, 0.86, 0.34] },
+        { x = 250.0 y = layout.terrace.y z = 58.0 yaw = 1.7 color = [0.62, 0.78, 0.92] },
+    ]
+})
+pickups.root
+
+// The other player, and what travels with them.
+let players = peer_players({
+    net = net socket = socket remote_port = remote_port local = local use_xr = use_xr use_desktop = use_desktop
+    remote_spawn = peer_spawn on_status = fn(text) { print("[subway-station] " + text) }
+    on_connect = fn(group, address) {
+        train.connect(group, address)
+        pickups.connect(group, address)
+    }
+    on_disconnect = fn() {
+        train.disconnect()
+        pickups.disconnect()
+    }
+})
+players.root
+on_global("FrameTick", fn(event) {
+    players.tick(event.dt_sec)
+    train.tick(event.dt_sec)
+    pickups.tick(event.dt_sec)
+})
+
+// The Panels dock by the spawn: avatar, mirror, input, humanoid (height and
+// floor), graphics and network.
+let panels = player_dock({
+    prefix = "subway" at = spawn yaw = 0.0 local = local use_xr = use_xr use_desktop = use_desktop
+    choices = [{ id = "mitten" label = "Mitten" }, { id = "lumae" label = "Lumae" },
+        { id = "miku" label = "Miku" }, { id = "succubus" label = "Succubus" }]
+})
+panels.root
 
 // What's under the mountain past its entrances (the rest of the tunnel and
 // track, both stations, the security wing) and what's outside past them (the

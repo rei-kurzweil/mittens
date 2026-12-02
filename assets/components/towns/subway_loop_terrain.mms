@@ -6,7 +6,6 @@ import { railroad_arc, railroad_track } from "../trains/railroad_track.mms"
 import { subway_line_segments } from "./subway_loop_layout.mms"
 import { pool_tile_material } from "../materials/pool_tiles.mms"
 import { pool_building } from "../buildings/pool_building.mms"
-import { pickup_truck } from "../vehicles/pickup_truck.mms"
 import { sakura_tree } from "../plants/sakura_tree.mms"
 import { fluorescent_light } from "../fluorescent_light.mms"
 
@@ -21,8 +20,8 @@ import { fluorescent_light } from "../fluorescent_light.mms"
 //     and its lamps (the scene adds the stations and the security wing);
 //   build_exterior(): the long runs of track, the blossom trees and three
 //     pool buildings along the east run.
-// Two parked pickups stay in root (building one bakes its ambient
-// occlusion, too slow for the way out of the tunnel).
+// (The parked pickups are the scene's, always loaded: building one bakes
+// its ambient occlusion, too slow for the way out of the tunnel.)
 // The scene builds and removes the two groups as the player goes in and out
 // of the mountain.
 //
@@ -190,12 +189,6 @@ let POOL_BUILDINGS = [
     { name = "subway_pool_building_1" x = 230.0 z = 26.0 floors = 3 color = [0.94, 0.96, 0.97] },
     { name = "subway_pool_building_2" x = 300.0 z = 26.0 floors = 2 color = [0.64, 0.78, 0.86] },
 ]
-// Pickups parked south of the long east run (not networked).
-let TRUCKS = [
-    { x = 175.0 z = 56.0 yaw = -1.4 color = [1.0, 0.86, 0.34] },
-    { x = 250.0 z = 58.0 yaw = 1.7 color = [0.62, 0.78, 0.92] },
-]
-
 export fn subway_loop_terrain(layout) {
     let grass = cartoon_grass("far", GRASS)
     let dirt = ground_surface("dirt", "far")
@@ -428,8 +421,8 @@ export fn subway_loop_terrain(layout) {
         return T { name = "subway_interior_terrain" tunnels rails lamps }
     }
 
-    // Outside, beyond the entrances: the long runs, trees, pool buildings
-    // and parked trucks.
+    // Outside, beyond the entrances: the long runs, trees and pool
+    // buildings (the pickups are the scene's).
     fn build_exterior() {
         let rails = track_group("subway_outer_track", exterior_track)
         let trees = T { name = "subway_trees" }
@@ -492,16 +485,5 @@ export fn subway_loop_terrain(layout) {
         entrance_lamps
         hill([40.0, 170.0], plain_y, 80.0, 18.0)
     }
-    // The pickups stay loaded: building one bakes its ambient occlusion, a
-    // stall to keep off the way out of the tunnel.
-    let trucks = T { name = "subway_trucks" }
-    for i in range(len(TRUCKS)) {
-        let spec = TRUCKS[i]
-        let motion = pickup_truck(spec.color, null, true, { acceleration_drive = true vehicle_id = "subway_truck_" + i })
-        let place = T.position(spec.x, terrace.y, spec.z).rotation(0.0, spec.yaw, 0.0) { motion }
-        trucks.attach(place)
-        motion.query("#pickup_truck").set_control_input({ brake = true })
-    }
-    root.attach(trucks)
     return { root = root dark = dark build_interior = build_interior build_exterior = build_exterior }
 }

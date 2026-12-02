@@ -1,3 +1,4 @@
+import { f32 } from "types"
 import { subway_car } from "./subway_car.mms"
 import { subway_line_length, subway_line_point, subway_line_station } from "../towns/subway_loop_layout.mms"
 
@@ -12,11 +13,19 @@ import { subway_line_length, subway_line_point, subway_line_station } from "../t
 // moves. The speed cruises, brakes evenly to each stop, waits there, then
 // pulls away.
 //
+// Two players: the host runs the train and sends its state (where it is
+// along the line, which way it's going, its speed, and whether it's
+// stopped) ten times a second and whenever it stops or starts; the peer
+// follows, carrying on at the last speed between samples.
+//
 // options:
 //   name, layout, cars (2), speed (cruising m/s, 9), dwell (s at the
-//   station, 12), end_dwell (s at each end, 8)
-// Returns { root }; attach root. It starts standing at the station, about to
-// head east.
+//   station, 12), end_dwell (s at each end, 8), socket and host (for two
+//   players; host true runs it, false follows)
+// Returns { root, connect(group, address), disconnect(), tick(dt) }; attach
+// root, and with a socket call connect when the peer joins, disconnect when
+// they leave and tick every frame. It starts standing at the station, about
+// to head east.
 let ACCELERATION = 1.1
 let BRAKE_DISTANCE = 40.0
 let CRAWL = 0.6
@@ -49,6 +58,15 @@ export fn subway_loop_train(options) {
     // The train's middle stays this far from each end of the track.
     let reach = count * spacing / 2.0
     let state = { s = station direction = 1.0 phase = "dwell" timer = dwell speed = 0.0 target = station }
+    let net = { host = options["host"] != false out = null following = false elapsed = 0.0 urgent = false }
+    let kind = { s: f32, direction: f32, speed: f32, stopped: f32 }
+    fn send() {
+        if !net.out || !net.out.ready() { return }
+        let stopped = 0.0
+        if state.phase == "dwell" { stopped = 1.0 }
+        net.out.write({ s = state.s direction = state.direction speed = state.speed stopped = stopped })
+        net.urgent = false
+    }
     fn next_target() {
         if state.direction > 0.0 {
             if station > state.s + 1.0 { return station }
@@ -67,6 +85,14 @@ export fn subway_loop_train(options) {
     place()
     on(world, "FrameTick", fn(event) {
         let dt = event.dt_sec
+        // Following the host: carry on between its samples.
+        if net.following {
+            if state.phase != "dwell" {
+                state.s = Math.clamp(state.s + state.direction * state.speed * dt, reach, total - reach)
+                place()
+            }
+            return
+        }
         if state.phase == "dwell" {
             state.speed = 0.0
             state.timer = state.timer - dt
@@ -76,6 +102,7 @@ export fn subway_loop_train(options) {
             if state.s <= reach + 1.0 { state.direction = 1.0 }
             state.target = next_target()
             state.phase = "run"
+            net.urgent = true
         }
         let ahead = (state.target - state.s) * state.direction
         let want = cruise
@@ -89,6 +116,7 @@ export fn subway_loop_train(options) {
             state.timer = dwell
             if state.target != station { state.timer = end_dwell }
             state.speed = 0.0
+            net.urgent = true
             place()
             return
         }
@@ -99,5 +127,43 @@ export fn subway_loop_train(options) {
         state.s = state.s + state.direction * state.speed * dt
         place()
     })
-    return { root = root }
+    fn connect(group, address) {
+        if !options["socket"] { return }
+        if net.host {
+            net.out = options.socket.publish(name + ".state").to(address).type(kind)
+            group.attach(net.out)
+            net.urgent = true
+            return
+        }
+        let incoming = options.socket.subscribe(name + ".state").from(address).type(kind)
+        group.attach(incoming)
+        net.following = true
+        on(incoming, "UdpSample", fn(sample) {
+            if !net.following { return }
+            let value = sample.value
+            state.s = value.s
+            state.direction = value.direction
+            state.speed = value.speed
+            state.phase = "run"
+            if value.stopped > 0.5 { state.phase = "dwell" }
+            place()
+        })
+    }
+    fn disconnect() {
+        net.out = null
+        // Alone again: run it from where it is.
+        if net.following {
+            net.following = false
+            state.target = next_target()
+        }
+    }
+    fn tick(dt) {
+        if !net.out { return }
+        net.elapsed = net.elapsed + dt
+        if net.urgent || net.elapsed >= 0.1 {
+            net.elapsed = 0.0
+            send()
+        }
+    }
+    return { root = root connect = connect disconnect = disconnect tick = tick }
 }

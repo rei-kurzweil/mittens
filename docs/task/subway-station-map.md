@@ -72,7 +72,12 @@ what's outside the portals.
   later. MMS has no general render-to-texture: only Mirror captures.
 
 - The upper line dead-ends both ways; connect it (or run a shuttle on it).
-- Trains aren't networked (`train_station.mms` shows the pattern).
+- Two players (done, unbuilt): `network/peer_players.mms` (the players,
+  from Minimal Town's channels), the train (host runs it, peer follows) and
+  the pickups (`sakura_pickup_fleet`). Not yet: the control room's state
+  (monitor cameras, captures, turret arm/scan/aim, who has the scope).
+  Minimal Town could move onto `peer_players` too (it keeps its own copy
+  with health and the arena wired in).
 - Line lights: the fixtures light the stations with point lights because
   the lighting model has no strip/line lights; a line light would match the
   tube's length.
