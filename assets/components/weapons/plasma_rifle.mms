@@ -41,6 +41,7 @@ let COIL_TURNS = 5.0
 // Bolts leave from the end of the barrel.
 let MUZZLE = [PISTOL_MUZZLE[0], PISTOL_MUZZLE[1], PISTOL_MUZZLE[2] - BARREL_LENGTH - 0.01]
 let COIL_COLOR = [0.4, 0.95, 1.0]
+let SIGHT_COLOR = [0.16, 0.17, 0.2]
 
 let shared = { glow = null }
 fn coil_glow_material(): any {
@@ -106,6 +107,26 @@ export fn plasma_rifle(label: str, options: any): any {
         T.position(0.0, 0.13, -0.05).scale(0.05, 0.07, 0.36) {
             name = label + "_top_cover"
             R.cube() { Material(MaterialDefinition.anime()) C.rgba(0.95, 0.95, 0.97, 1.0) }
+        }
+        // Iron sights on the cover's top (y 0.165), dark against the white:
+        // a front post at its front end, and mid-cover a rear sight of a
+        // base block with two ears. The post's top is level with the ears'
+        // tops and sits centred in the gap between them.
+        T.position(0.0, 0.177, -0.215).scale(0.008, 0.024, 0.01) {
+            name = label + "_front_sight"
+            R.cube() { Material(MaterialDefinition.anime()) C.rgba(SIGHT_COLOR[0], SIGHT_COLOR[1], SIGHT_COLOR[2], 1.0) }
+        }
+        T.position(0.0, 0.169, -0.05).scale(0.04, 0.008, 0.015) {
+            name = label + "_rear_sight_base"
+            R.cube() { Material(MaterialDefinition.anime()) C.rgba(SIGHT_COLOR[0], SIGHT_COLOR[1], SIGHT_COLOR[2], 1.0) }
+        }
+        T.position(-0.012, 0.181, -0.05).scale(0.008, 0.016, 0.015) {
+            name = label + "_rear_sight_left"
+            R.cube() { Material(MaterialDefinition.anime()) C.rgba(SIGHT_COLOR[0], SIGHT_COLOR[1], SIGHT_COLOR[2], 1.0) }
+        }
+        T.position(0.012, 0.181, -0.05).scale(0.008, 0.016, 0.015) {
+            name = label + "_rear_sight_right"
+            R.cube() { Material(MaterialDefinition.anime()) C.rgba(SIGHT_COLOR[0], SIGHT_COLOR[1], SIGHT_COLOR[2], 1.0) }
         }
         // From the muzzle forward. Cylinders and helices rise along +Y from
         // their base; turning -90 degrees about X lays them along -Z.
