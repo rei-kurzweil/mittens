@@ -735,6 +735,9 @@ mod ship;
 #[path = "vulkano_noise_profile.rs"]
 mod noise;
 
+#[path = "vulkano_town_profile.rs"]
+mod town;
+
 #[path = "vulkano_ship_profile_motion.rs"]
 mod ship_motion;
 
