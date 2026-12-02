@@ -23,7 +23,7 @@ the rack launcher; a bolt also hurts a Mitten within 0.8 m of its hit.
   cyan `glow_burst`.
 - `weapons/plasma_rifle.mms`: `plasma_rifle(label, options)`, a hand-held
   grip like the STA launcher's. Fully automatic while the trigger (Space on
-  desktop) is held, spinning up from 3.5 to 7 bolts/s over six shots; the
+  desktop) is held, spinning up from 4.9 to 7 bolts/s over six shots; the
   first shot of a burst goes true, later ones scatter in a 1-2.6 degree cone
   that resets on release. 12 shots within 2 s overheat it: it vents for 2 s
   and can't fire. It holds 200 shots (counter on the cover's back, synced

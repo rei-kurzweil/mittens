@@ -34,10 +34,10 @@ import { gaussian_glow_material, glow_line, keep_shared } from "../materials/glo
 
 // Shots a second: from START_RATE on the first shot of a burst up to
 // MAX_RATE by RAMP_SHOTS shots in.
-let START_RATE = 3.5
+let START_RATE = 4.9
 let MAX_RATE = 7.0
 let RAMP_SHOTS = 6.0
-// Holding the trigger from cold overheats it in just under 2 seconds.
+// Holding the trigger from cold overheats it in about 1.8 seconds.
 let OVERHEAT_SHOTS = 12
 let HEAT_WINDOW = 2.0
 let VENT_SECONDS = 2.0
