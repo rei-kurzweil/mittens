@@ -61,7 +61,7 @@ export fn surveillance_camera(options) {
     let grey = [0.62, 0.63, 0.65]
     let light_grey = [0.84, 0.85, 0.87]
     let feed = C3D.capture_target(resolution[0], resolution[1]) { name = name + "_feed" fov(view_angle) near(0.05) far(200.0) }
-    let view = CXR.enabled(false) { name = name + "_view" far(200.0) }
+    let view = CXR.off() { name = name + "_view" far(200.0) }
     let lens_front = -BODY[2] / 2.0 - LENS_LENGTH
     let tilt = T.rotation(pitch, 0.0, 0.0) {
         name = name + "_tilt"

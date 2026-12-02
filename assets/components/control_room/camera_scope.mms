@@ -101,7 +101,7 @@ export fn camera_scope(cameras, options) {
         state.viewing = true
         state.armed = false
         state.entry = options.head.world_trs().translation
-        camera.view.enabled(true)
+        camera.view.set_enabled(true)
         camera.view.make_active_camera()
         if options["rider"] {
             state.locomotion = options.rider.locomotion_enabled()
@@ -113,7 +113,7 @@ export fn camera_scope(cameras, options) {
         state.viewing = false
         cameras[state.selected].fire_end()
         options.player_view.make_active_camera()
-        cameras[state.selected].view.enabled(false)
+        cameras[state.selected].view.set_enabled(false)
         if options["rider"] { options.rider.set_locomotion_enabled(state.locomotion) }
     }
     fn distance(a, b) {

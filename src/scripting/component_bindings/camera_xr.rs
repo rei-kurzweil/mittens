@@ -23,6 +23,45 @@ pub(super) fn configure(component: &mut mms::ComponentBuilder<'_, MittensBinding
             .constructor(method, signature.clone())
             .builder_call(method, signature);
     }
+    // Runtime: switch which XR rig camera the headset sees through.
+    super::runtime_config::host_method(
+        component,
+        "CameraXR",
+        "set_enabled",
+        mms::ValueSignature::new([mms::ValueType::Bool], mms::ValueType::Null),
+    );
+    super::runtime_config::host_method(
+        component,
+        "CameraXR",
+        "make_active_camera",
+        mms::ValueSignature::new([], mms::ValueType::Null),
+    );
+}
+
+/// `set_enabled(on)`: a disabled CameraXR can't be the active one (the
+/// camera system falls back to the first enabled one).
+pub(super) fn set_enabled(world: &mut crate::engine::ecs::World, id: crate::engine::ecs::ComponentId, args: &[Value]) -> Result<Value, String> {
+    let [Value::Bool(enabled)] = args else {
+        return Err("set_enabled(): expected one boolean".into());
+    };
+    let camera = world
+        .get_component_by_id_as_mut::<CameraXRComponent>(id)
+        .ok_or("set_enabled(): not a CameraXR")?;
+    camera.enabled = *enabled;
+    Ok(Value::Null)
+}
+
+/// `make_active_camera()`: the headset sees through this (enabled) camera.
+pub(super) fn make_active_camera(
+    world: &mut crate::engine::ecs::World,
+    id: crate::engine::ecs::ComponentId,
+    mut emit: impl FnMut(crate::engine::ecs::IntentValue),
+) -> Result<Value, String> {
+    if world.get_component_by_id_as::<CameraXRComponent>(id).is_none() {
+        return Err("make_active_camera(): not a CameraXR".into());
+    }
+    emit(crate::engine::ecs::IntentValue::MakeActiveCamera { component_id: id });
+    Ok(Value::Null)
 }
 pub(super) fn construct(method: Option<&str>, args: &[Value]) -> Result<CameraXRComponent, String> {
     let mut camera = CameraXRComponent::on();
