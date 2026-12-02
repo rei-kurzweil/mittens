@@ -8,8 +8,12 @@ the GTX 1080 and record the results here.
 ## What it measures
 
 `profile_minimal_town_plasma` (`src/engine/graphics/vulkano_town_profile.rs`)
-renders `examples/minimal-town.mms` offscreen in stereo at 1920 x 1920 per
-eye with 4x MSAA and a 100 degree field of view, in play:
+renders `examples/minimal-town-headless.mms` offscreen in stereo at 1920 x
+1920 per eye with 4x MSAA and a 100 degree field of view, in play. That scene
+builds the same town as the playable `examples/minimal-town.mms` from the
+two prefabs in `assets/components/towns/` (`minimal_town_buildings`,
+`minimal_town_arena`) and holds the scenario itself; it has no network peer,
+dock or panels, and the harness only sets its warmup and segment lengths:
 
 - the local player is Miku, holding a plasma rifle in the right hand;
 - three NPC Mittens: one on the base roof with a machine pistol, the

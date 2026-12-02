@@ -1,5 +1,7 @@
 //! Minimal Town plasma benchmark: offscreen stereo CPU/GPU timing of
-//! examples/minimal-town.mms in play. Test-only.
+//! examples/minimal-town-headless.mms in play (the playable
+//! examples/minimal-town.mms's buildings and fight; the scenario described
+//! below is written in that file). Test-only.
 //!
 //! The local player is Miku holding a plasma rifle; three NPC Mittens join
 //! (the squad's first three slots: one on the base roof with a machine
@@ -33,50 +35,6 @@ fn env_or<T: std::str::FromStr>(name: &str, default: T) -> T {
         .ok()
         .and_then(|value| value.parse().ok())
         .unwrap_or(default)
-}
-
-/// The scenario, appended to the scene: spawns the squad, puts the rifle in
-/// the player's right hand and drives the segments from the same clock the
-/// harness uses to label frames.
-fn scenario(warmup_sec: f64, segment_sec: f64) -> String {
-    r#"
-// Benchmark scenario (src/engine/graphics/vulkano_town_profile.rs).
-squad.press(true)
-squad.press(true)
-squad.press(true)
-let bench_rifle = rifles[0]
-let bench_rifle_root = bench_rifle.root
-local.right.attach(bench_rifle_root)
-bench_rifle_root.update_transform([0.0, 0.0, 0.0], [0.0, 0.0, 0.0], [1.0, 1.0, 1.0])
-// Facing the Mitten base from the main roof.
-let BENCH_LOOK_YAW = Math.atan2(roof_x - 0.5 - mitten_base[0], 2.6 - mitten_base[2])
-let bench = { t = 0.0 firing = false }
-on_global("FrameTick", fn(event) {
-    bench.t = bench.t + event.dt_sec
-    let s = bench.t - BENCH_WARMUP
-    if s < 0.0 { return }
-    let segment = Math.floor(s / BENCH_SEGMENT) % 4
-    let walking = segment == 1 || segment == 3
-    let shooting = segment == 2 || segment == 3
-    let x = roof_x - 0.5
-    let z = 2.6
-    let yaw = BENCH_LOOK_YAW
-    if walking {
-        let angle = bench.t * 0.9
-        x = x + 1.5 * Math.cos(angle)
-        z = z + 1.5 * Math.sin(angle)
-        yaw = yaw + 0.35 * Math.sin(bench.t * 0.6)
-    }
-    local.root.update_transform([x, roof_height, z], [0.0, yaw, 0.0], [1.0, 1.0, 1.0])
-    let want = shooting && s % 1.8 < 1.2
-    if want != bench.firing {
-        bench.firing = want
-        if want { bench_rifle.use_start(local.root) } else { bench_rifle.use_end() }
-    }
-})
-"#
-    .replace("BENCH_WARMUP", &format!("{warmup_sec:.4}"))
-    .replace("BENCH_SEGMENT", &format!("{segment_sec:.4}"))
 }
 
 fn count_labeled(scene: &Universe, prefix: &str) -> usize {
@@ -223,27 +181,15 @@ fn profile_minimal_town_plasma() -> Result<(), Box<dyn Error>> {
     let clock = Arc::new(ProfileClock(std::sync::atomic::AtomicU64::new(0f64.to_bits())));
     scene.systems.clock.set_driver(clock.clone());
 
-    let source_path = "examples/minimal-town.mms";
+    let source_path = "examples/minimal-town-headless.mms";
     let mut source = std::fs::read_to_string(source_path)?;
     for (from, to) in [
-        // Offscreen: no headset or window; the harness supplies the cameras.
-        ("let use_xr = true", "let use_xr = false"),
-        ("let host_avatar = \"mitten\"", "let host_avatar = \"miku\""),
-        ("let client_avatar = \"mitten\"", "let client_avatar = \"miku\""),
-        (
-            "let microphone = AudioInput {",
-            "let microphone = AudioOscillator.square() { enabled(false) amplitude(0.0)",
-        ),
-        // The player can't go down mid-run: the NPCs' hits land on nothing.
-        (
-            "alive = combat_health.alive hit = combat_health.local_hit }",
-            "alive = combat_health.alive hit = fn(points) {} }",
-        ),
+        ("let BENCH_WARMUP = 8.0", format!("let BENCH_WARMUP = {warmup_sec:.4}")),
+        ("let BENCH_SEGMENT = 6.0", format!("let BENCH_SEGMENT = {segment_sec:.4}")),
     ] {
-        assert!(source.contains(from), "minimal-town.mms no longer contains `{from}`");
-        source = source.replace(from, to);
+        assert!(source.contains(from), "{source_path} no longer contains `{from}`");
+        source = source.replace(from, &to);
     }
-    source.push_str(&scenario(warmup_sec, segment_sec));
     scene.load_mms_source_at_path(&source, source_path)?;
 
     let mut uploader = Uploader {
