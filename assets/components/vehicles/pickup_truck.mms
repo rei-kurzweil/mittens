@@ -226,6 +226,12 @@ fn make_pickup(color, cargo, gravity_enabled, options) {
     body.attach(bed.frames)
     truck.attach(bed.mountable)
     body.attach(bed.context)
+    // Solid parts of the cargo (a turret's disc), in the cargo mount's frame,
+    // so bed riders can stand on them.
+    if options && options["bed_footing"] {
+        let footing=options.bed_footing
+        bed.context.attach(T.position(0,0.64,1.50) {name="pickup_bed_cargo_footing" footing})
+    }
     if options && options["socket"] {
         fn follow_peer(following,occupied) {
             if following { scripted_driver.active = false }
@@ -274,6 +280,8 @@ fn make_pickup(color, cargo, gravity_enabled, options) {
 // Pass { mounts, bed_mount } (shared_mounts() and a numeric id unique in the
 // scene) to sync items dropped in the bed; without them the bed is local.
 // options.damage_threshold overrides the default damage per cell before a cut.
+// cargo rides the bed (its frame: chassis (0, 0.64, 1.50), the floor 0.04
+// below); options.bed_footing, in that frame, joins the bed's collisions.
 export fn pickup_truck(color, cargo, gravity_enabled, options) {
     return make_pickup(color,cargo,gravity_enabled,options)
 }

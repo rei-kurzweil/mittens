@@ -39,6 +39,7 @@ import { sakura_twilight_street } from "../assets/components/buildings/sakura_tw
 import { sakura_twilight_lighting } from "../assets/components/buildings/sakura_twilight_lighting.mms"
 import { sakura_tree } from "../assets/components/plants/sakura_tree.mms"
 import { sakura_pickup_fleet } from "../assets/components/vehicles/sakura_pickup_fleet.mms"
+import { mountable_turret, sta_ammo_pile } from "../assets/components/mountable_turret.mms"
 import { vehicle_respawn_pedestal } from "../assets/components/vehicles/vehicle_respawn_pedestal.mms"
 import { ship_input_controller } from "../assets/components/ship_input_controller.mms"
 import { shared_sta_launcher } from "../assets/components/weapons/shared_sta_launcher.mms"
@@ -242,12 +243,39 @@ let pose_type = { translation: vec3, rotation_quat_xyzw: vec4, scale: vec3 }
 // Use the imported hood's yellow base color for the combined paint.
 // Shared items mounted on these frames (the truck bed) sync by one event each.
 let mounts = shared_mounts()
-let pickups = sakura_pickup_fleet(socket, grab_rank, mounts, -0.23, true, pickup_parking)
+let encounter = { squad = null }
+// Each truck spawns with a rocket turret on the back of its bed, facing out
+// over the tailgate, and spare rounds (6 silver, 3 red) piled at the front
+// right. In the cargo frame the bed floor is 0.04 below the origin.
+let turret_state = { current = null }
+fn truck_cargo(vehicle_id) {
+    let turret = mountable_turret("sakura_truck_turret", {
+        socket = socket channel = vehicle_id + ".turret" separate_footing = true
+        left_pointer = "#local_left_pointer" right_pointer = "#local_right_pointer" user = "#local_avatar"
+        can_fire = combat_health.can_fire
+        on_explosion = fn(point) {
+            arena_sounds.damage(1.0)
+            combat_health.rocket_splash(point)
+            if encounter.squad { encounter.squad.rocket_splash(point) }
+        }
+    })
+    turret_state.current = turret
+    let turret_root = turret.root
+    let turret_footing = turret.footing
+    // Bind with let: a component written inline in a table stays unbuilt.
+    let cargo = T {
+        name = "sakura_truck_cargo"
+        T.position(0.0, -0.04, 0.52).rotation(0.0, Math.pi, 0.0) { turret_root }
+        T.position(0.45, -0.04, -0.5) { sta_ammo_pile("sakura_truck_spare_rounds", 6, 3) }
+    }
+    let footing = T.position(0.0, -0.04, 0.52).rotation(0.0, Math.pi, 0.0) { turret_footing }
+    return { root = cargo footing = footing connect = turret.connect disconnect = turret.disconnect }
+}
+let pickups = sakura_pickup_fleet(socket, grab_rank, mounts, -0.23, true, pickup_parking, { bed_cargo = truck_cargo })
 pickups.root
 T.position(roof_x + 2.55, roof_height, -1.35) {
     vehicle_respawn_pedestal(hardware, pickups.respawn)
 }
-let encounter = { squad = null }
 fn weapon_options(id) {
     return { socket = socket weapon_id = id rank = grab_rank mounts = mounts opaque_bucket = "near"
         left_pointer = "#local_left_pointer" right_pointer = "#local_right_pointer" user = "#local_avatar"
@@ -308,7 +336,9 @@ T.position(row[1].x - 1.4, storey_height, row_z + 1.3) {
     box([0.0, 0.48, 0.0], [0.55, 0.96, 0.55], pink)
     T.position(-1.8, 0.0, -0.4) { sta_ammo_cabinet("sakura_twilight_row_sta_ammo_cabinet") }
 }
-ship_input_controller(false, [launcher.grip, street_launcher.grip], pistols)
+ship_input_controller(false, [launcher.grip, street_launcher.grip], pistols, fn(kind, event) {
+    if turret_state.current { turret_state.current.ship_input(kind, event) }
+})
 
 let local_avatar = client_avatar
 let remote_avatar = host_avatar

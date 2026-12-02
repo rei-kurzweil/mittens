@@ -1,14 +1,17 @@
 import { f32 } from "types"
 import { pickup_truck } from "./pickup_truck.mms"
 
-export fn sakura_pickup_fleet(socket, rank, mounts, ground_y, single_pickup, parking) {
+// options.bed_cargo(vehicle_id) builds each truck's cargo on every spawn and
+// returns { root, footing, connect(group, address), disconnect() }; footing
+// and connect are optional.
+export fn sakura_pickup_fleet(socket, rank, mounts, ground_y, single_pickup, parking, options) {
     let state = { group = null address = null outgoing = null repeats = 0 sync_elapsed = 0.0 rider_hooks = null }
     let kind = { gold: f32, blue: f32 }
     let lower = ground_y - 50.0
     let upper = ground_y + 100.0
     fn parking_slot(id, name, x, z, color) {
         let frame = T.position(x, ground_y, z).rotation(0, -Math.pi / 2.0, 0) { name = name }
-        return { id = id color = color frame = frame truck = null motion = null channels = null generation = 0 stage = null }
+        return { id = id color = color frame = frame truck = null motion = null channels = null generation = 0 stage = null cargo = null }
     }
     if parking == null { parking = [-5.0, 4.5] }
     let gold = parking_slot(1, "sakura_twilight_pickup", parking[0], parking[1], [1.0, 0.86, 0.34])
@@ -25,12 +28,22 @@ export fn sakura_pickup_fleet(socket, rank, mounts, ground_y, single_pickup, par
         state.group.attach(channels)
         slot.channels = channels
         slot.motion.connect(channels, state.address)
+        if slot.cargo && slot.cargo["connect"] { slot.cargo.connect(channels, state.address) }
     }
     fn spawn(slot) {
         let name = "arena.pickup." + slot.id
         if slot.generation > 0 { name = name + ".life." + slot.generation }
-        slot.motion = pickup_truck(slot.color, null, true, {
+        let cargo_root = null
+        let footing = null
+        slot.cargo = null
+        if options && options["bed_cargo"] {
+            slot.cargo = options.bed_cargo(name)
+            cargo_root = slot.cargo.root
+            footing = slot.cargo["footing"]
+        }
+        slot.motion = pickup_truck(slot.color, cargo_root, true, {
             socket = socket vehicle_id = name rank = rank mounts = mounts bed_mount = slot.id acceleration_drive = true
+            bed_footing = footing
         })
         slot.frame.attach(slot.motion)
         slot.truck = slot.motion.query("#pickup_truck")
@@ -73,6 +86,7 @@ export fn sakura_pickup_fleet(socket, rank, mounts, ground_y, single_pickup, par
         if slot.stage == "retire" {
             if slot.id == gold.id && state.rider_hooks { state.rider_hooks.retire() }
             slot.motion.dispose_replication()
+            if slot.cargo && slot.cargo["disconnect"] { slot.cargo.disconnect() }
             if slot.channels { slot.channels.remove_subtree() slot.channels = null }
             slot.truck.set_powered(false)
             slot.motion.reset()
@@ -113,6 +127,7 @@ export fn sakura_pickup_fleet(socket, rank, mounts, ground_y, single_pickup, par
     }
     fn disconnect() {
         for slot in slots {
+            if slot.cargo && slot.cargo["disconnect"] { slot.cargo.disconnect() }
             if slot.channels {
                 slot.motion.disconnect()
                 slot.channels.remove_subtree()

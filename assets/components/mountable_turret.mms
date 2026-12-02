@@ -1,0 +1,245 @@
+// A turret on a standing disc: a post rises 1.25 m from one end of the disc
+// to a mount that turns about two hinges, yaw on the post and pitch in the
+// yoke. The mount carries an STA rocket launcher (a plasma rifle later),
+// two handles and a plate under the gun.
+//
+// One grab drives one hinge (the nearest above the grabbed node), so:
+//   - the handles hang on the yaw hinge: hold them and swing to traverse;
+//   - the plate rides the pitch hinge with the gun: grab it to elevate;
+//   - the launcher's breech opens as usual for reloading with STA rounds.
+// A trigger (or Space on desktop) fires while that hand holds a handle.
+//
+// Frame: the disc's centre on the floor, the post at -Z, the gun firing
+// along -Z over the post, the gunner standing on the +Z half facing -Z.
+//
+// With options.socket and options.channel each hinge's local pose is
+// published while this peer holds its grip and received otherwise, and the
+// launcher's impacts are shared. Chambered ammo is not synced.
+import { sta_rocket_launcher } from "./sta-rocket-launcher.mms"
+import { sta_rocket_ammo } from "./projectiles/sta_rocket_ammo.mms"
+import { f32, str, vec3, vec4 } from "types"
+
+let pose_type = { translation: vec3, rotation_quat_xyzw: vec4, scale: vec3 }
+
+let disc_radius = 0.55
+let disc_thickness = 0.05
+let post_radius = 0.06
+let post_height = 1.25
+// The post's centre, from the disc's centre toward -Z.
+let post_offset = 0.40
+// The pitch axis above the top of the post.
+let pitch_height = 0.18
+
+let steel = [0.30, 0.32, 0.35]
+let dark_steel = [0.17, 0.18, 0.20]
+let grip_black = [0.08, 0.08, 0.09]
+
+fn part(position: vec3, size: vec3, color: vec3): any {
+    return T.position(position[0], position[1], position[2]).scale(size[0], size[1], size[2]) {
+        R.cube() { C.rgba(color[0], color[1], color[2], 1.0) }
+    }
+}
+
+fn cylinder(position: vec3, radius: f32, height: f32, color: vec3): any {
+    return T.position(position[0], position[1], position[2]) {
+        R.cylinder(radius, height, 24) { C.rgba(color[0], color[1], color[2], 1.0) }
+    }
+}
+
+// A grip on the yaw hinge. Its node is the grab target, so it stays unscaled.
+fn handle(side: f32): any {
+    return T.position(side * 0.2, 0.02, 0.32) {
+        Grabbable {}
+        cylinder([0.0, -0.075, 0.0], 0.019, 0.15, grip_black)
+    }
+}
+
+// Solid footing for standing on the disc: two overlapping squares make an
+// octagon. Attach it to the collision context the riders use.
+export fn turret_footing(label: str): any {
+    // The side of a square whose corners reach the rim, cut to an octagon.
+    let side = 2.0 * disc_radius * 0.924
+    return T {
+        name = label + "_footing"
+        for angle in [0.0, Math.pi / 4.0] {
+            T.position(0.0, disc_thickness * 0.5, 0.0).rotation(0.0, angle, 0.0).scale(side, disc_thickness, side) {
+                Zone.cube([0.5, 0.5, 0.5]) { Collidable.static().friction(0.85) {} }
+            }
+        }
+    }
+}
+
+// options: socket, channel (network name prefix), can_fire, on_hit,
+// on_explosion, fast_rocket, left_pointer, right_pointer, user (selectors),
+// separate_footing (true: the caller attaches turret.footing itself).
+// Returns { root, footing, ship_input, connect, disconnect }.
+export fn mountable_turret(label: str, options: any): any {
+    let socket = options["socket"]
+    let channel = label
+    if options["channel"] != null { channel = options.channel }
+    let tool = sta_rocket_launcher({
+        name = label + "_launcher" socket = socket weapon_id = channel + ".launcher"
+        can_fire = options["can_fire"] on_hit = options["on_hit"] on_explosion = options["on_explosion"]
+        fast_rocket = options["fast_rocket"]
+    })
+    let left = handle(-1.0)
+    let right = handle(1.0)
+    let plate = T.position(0.0, -0.075, -0.03) {
+        name = label + "_plate"
+        Grabbable {}
+        T.scale(0.2, 0.014, 0.34) { R.cube() { C.rgba(dark_steel[0], dark_steel[1], dark_steel[2], 1.0) } }
+    }
+    let pitch = TOP.hinge([1.0, 0.0, 0.0]).limits(-0.30, 0.70) {
+        name = label + "_pitch"
+        // Puts the launcher's barrel axis on the pitch axis.
+        T.position(0.0, -0.12039, 0.05) {
+            name = label + "_gun"
+            tool.root
+            tool.model
+        }
+        plate
+    }
+    let yaw = TOP.hinge([0.0, 1.0, 0.0]).limits(-2.0, 2.0) {
+        name = label + "_yaw"
+        part([0.0, 0.03, 0.0], [0.16, 0.06, 0.16], steel)
+        for side in [-1.0, 1.0] {
+            // Yoke arms up to the pitch axis, and rails out to the handles.
+            part([side * 0.12, 0.11, 0.0], [0.025, 0.16, 0.06], steel)
+            part([side * 0.2, 0.02, 0.185], [0.03, 0.03, 0.27], steel)
+        }
+        part([0.0, 0.02, 0.05], [0.43, 0.03, 0.04], steel)
+        left
+        right
+        T.position(0.0, pitch_height, 0.0) { pitch }
+    }
+    let footing = turret_footing(label)
+    let root = T {
+        name = label
+        cylinder([0.0, 0.0, 0.0], disc_radius, disc_thickness, dark_steel)
+        cylinder([0.0, disc_thickness, -post_offset], post_radius, post_height, steel)
+        T.position(0.0, disc_thickness + post_height, -post_offset) {
+            name = label + "_mount"
+            cylinder([0.0, 0.0, 0.0], 0.085, 0.05, dark_steel)
+            T.position(0.0, 0.05, 0.0) { yaw }
+        }
+        if options["separate_footing"] != true { footing }
+    }
+
+    // Each hinge syncs from whichever peer holds one of its grips.
+    let axes = [
+        { key = "yaw" hinge = yaw grips = [left, right] held = 0 outgoing = null incoming = null },
+        { key = "pitch" hinge = pitch grips = [plate] held = 0 outgoing = null incoming = null },
+        { key = "breech" hinge = tool.hinge grips = [] held = 0 outgoing = null incoming = null },
+    ]
+    let breech = axes[2]
+    // Pointers holding each handle, for the trigger.
+    let holders = { left = null right = null }
+
+    fn update_bindings(axis: any) {
+        let local = axis.held > 0
+        if axis.outgoing { axis.outgoing.set_binding_enabled(local) }
+        if axis.incoming { axis.incoming.set_binding_enabled(!local) }
+    }
+    fn watch(axis: any, target: any, on_hold: any) {
+        on(target, "GrabStart", fn(event) {
+            if event.target != target { return }
+            axis.held = axis.held + 1
+            update_bindings(axis)
+            if on_hold { on_hold(event.pointer) }
+        })
+        on(target, "GrabEnd", fn(event) {
+            if event.target != target || axis.held == 0 { return }
+            axis.held = axis.held - 1
+            update_bindings(axis)
+            if on_hold { on_hold(null) }
+        })
+    }
+    watch(axes[0], left, fn(pointer) { holders.left = pointer if !pointer { tool.use_end() } })
+    watch(axes[0], right, fn(pointer) { holders.right = pointer if !pointer { tool.use_end() } })
+    watch(axes[1], plate, null)
+    // The breech's grip is a node of the launcher's GLTF.
+    let mesh = tool.model.query("[name='" + label + "_launcher']")
+    if mesh {
+        on(mesh, "GLTFInitialized", fn(event) {
+            let rear = event.gltf.query("[name='back_half']")
+            if rear { watch(breech, rear, null) }
+        })
+    }
+
+    fn hand_of(pointer: any): str {
+        if options["left_pointer"] != null && pointer == query(options.left_pointer) { return "Left" }
+        if options["right_pointer"] != null && pointer == query(options.right_pointer) { return "Right" }
+        return "Desktop"
+    }
+    fn user_for(pointer: any): any {
+        if options["user"] != null && hand_of(pointer) != "Desktop" { return query(options.user) }
+        return pointer
+    }
+    // Forward weapon input here (ship_input_controller's extra tools).
+    fn ship_input(kind: str, event: any) {
+        for pointer in [holders.left, holders.right] {
+            if pointer {
+                let hand = hand_of(pointer)
+                if kind == "XrButtonDown" || kind == "XrButtonUp" {
+                    if event.hand == hand && (event.control == "LeftTrigger" || event.control == "RightTrigger") {
+                        if kind == "XrButtonDown" { tool.use_start({ user = user_for(pointer) }) } else { tool.use_end() }
+                    }
+                } else if hand == "Desktop" && event.code == "Space" {
+                    if kind == "KeyDown" { tool.use_start({ user = user_for(pointer) }) } else { tool.use_end() }
+                }
+            }
+        }
+    }
+
+    fn connect(group: any, address: str) {
+        if !socket { return }
+        tool.network.connect(group, address)
+        for axis in axes {
+            let name = channel + "." + axis.key
+            axis.outgoing = socket.publish(name).to(address).type(pose_type).bind_transform(axis.hinge)
+            axis.incoming = socket.subscribe(name).from(address).type(pose_type).bind_transform(axis.hinge)
+            update_bindings(axis)
+            group.attach(axis.outgoing)
+            group.attach(axis.incoming)
+        }
+    }
+    fn disconnect() {
+        tool.use_end()
+        if tool.network { tool.network.disconnect() }
+        for axis in axes {
+            axis.outgoing = null
+            axis.incoming = null
+        }
+    }
+    return { root = root footing = footing ship_input = ship_input connect = connect disconnect = disconnect }
+}
+
+// Loose STA rounds lying side by side along Z, stacked in a pyramid (rows of
+// 5, 3 and 1, filled bottom first). fast rounds are silver, the rest red.
+export fn sta_ammo_pile(label: str, fast_count: f32, red_count: f32): any {
+    let rows = [{ count = 5 y = 0.025 }, { count = 3 y = 0.072 }, { count = 1 y = 0.119 }]
+    let spacing = 0.052
+    let total = fast_count + red_count
+    let placed = []
+    let index = 0
+    for row in rows {
+        for slot in range(row.count) {
+            if index < total {
+                // Interleave the colours: red rounds go in every third place.
+                let fast = index % 3 != 1 || red_count <= 0
+                if fast && fast_count <= 0 { fast = false }
+                if fast { fast_count = fast_count - 1 } else { red_count = red_count - 1 }
+                placed.push({ x = (slot - (row.count - 1) * 0.5) * spacing y = row.y fast = fast index = index })
+                index = index + 1
+            }
+        }
+    }
+    return T {
+        name = label
+        for round in placed {
+            T.position(round.x, round.y, 0.0) {
+                sta_rocket_ammo(label + "_round_" + round.index, round.fast)
+            }
+        }
+    }
+}
