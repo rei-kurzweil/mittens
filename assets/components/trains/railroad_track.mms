@@ -1,3 +1,10 @@
+// Sleepers: low, narrow and only a little past the rails, so the track
+// reads as rails over ballast; give them a muted, near-grey colour (as
+// [0.27, 0.25, 0.23]) to keep them understated.
+let SLEEPER_HEIGHT = 0.10
+let SLEEPER_OVERHANG = 0.50
+let SLEEPER_DEPTH = 0.18
+
 // Visual-only straight railroad. The track never contributes collision: the
 // train's future sweeping zone should contact buildings, not its own rails.
 //
@@ -7,9 +14,9 @@
 export fn railroad_track(label, length, gauge, sleeper_spacing, base_height, sleeper_color, rail_color, material) {
     let rail_height = 0.12
     let rail_thickness = 0.14
-    let sleeper_height = 0.14
-    let sleeper_width = gauge + 0.90
-    let sleeper_depth = 0.24
+    let sleeper_height = SLEEPER_HEIGHT
+    let sleeper_width = gauge + SLEEPER_OVERHANG
+    let sleeper_depth = SLEEPER_DEPTH
     let sleeper_count = Math.floor(length / sleeper_spacing) + 1
 
     return T.position(0.0, base_height, 0.0) {
@@ -50,9 +57,9 @@ export fn railroad_track(label, length, gauge, sleeper_spacing, base_height, sle
 export fn railroad_arc(label, radius, start_angle, end_angle, gauge, sleeper_spacing, base_height, sleeper_color, rail_color, material) {
     let rail_height = 0.12
     let rail_thickness = 0.14
-    let sleeper_height = 0.14
-    let sleeper_width = gauge + 0.90
-    let sleeper_depth = 0.24
+    let sleeper_height = SLEEPER_HEIGHT
+    let sleeper_width = gauge + SLEEPER_OVERHANG
+    let sleeper_depth = SLEEPER_DEPTH
     let sweep = end_angle - start_angle
     let sleeper_count = Math.floor(Math.abs(sweep) * radius / sleeper_spacing) + 1
     let chord_count = Math.floor(Math.abs(sweep) * radius / 1.0) + 1

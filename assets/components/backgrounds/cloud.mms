@@ -3,7 +3,9 @@
 // `components` is a caller-owned component subtree, usually a Color with an
 // optional visual modifiers, so individual clouds can choose their own color.
 // Supply a larger world-space voxel size for distant, scaled-up clouds.
-export fn cloud(puff_count, base_width, components, voxel_size) {
+// With `material` (e.g. an anime surface) the cloud is solid and shaded by
+// the scene's lights instead of translucent and unlit.
+export fn cloud(puff_count, base_width, components, voxel_size, material) {
     let radius = base_width * 0.27
     let upper_radius = base_width * 0.23
     if voxel_size == null { voxel_size = 0.14 }
@@ -17,8 +19,11 @@ export fn cloud(puff_count, base_width, components, voxel_size) {
         .iso_level(0.0)
         .smooth_min_radius(base_width * 0.10) {
 
-        Opacity.opacity(0.58)
-        Unlit {}
+        if material == null {
+            Opacity.opacity(0.58)
+            Unlit {}
+        }
+        if material != null { material }
         components
 
         if puff_count <= 3.0 {

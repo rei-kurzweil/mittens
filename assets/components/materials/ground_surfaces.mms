@@ -1,0 +1,72 @@
+import { f32, vec3 } from "types"
+
+// World-placed textured surfaces (assets/shaders/anime-triplanar.frag): the
+// anime surface's lighting with a seamless texture laid by world position,
+// tile metres across, so a box of any size keeps the texture's scale on
+// every face. Textures and their generators: assets/textures/ground/README.md.
+//
+// ground_surface(kind, bucket) returns { material, uri }; kind is "dirt",
+// "gravel" or "concrete". surface_box(position, size, color, surface, collide)
+// is a box wearing it (collide adds a static collider).
+
+let shared = { near = null middle = null far = null }
+fn definition(bucket) {
+    if shared[bucket] == null {
+        shared[bucket] = MaterialDefinition(MaterialBase()).opaque_bucket(bucket)
+            .fragment("assets/shaders/anime-triplanar.frag")
+            .inputs({
+                shade_color: vec3
+                shade_strength: f32
+                shade_threshold: f32
+                lit_threshold: f32
+                rim_color: vec3
+                rim_strength: f32
+                rim_power: f32
+                tile_size: f32
+                texture_strength: f32
+            })
+    }
+    return shared[bucket]
+}
+
+let KINDS = {
+    dirt = { uri = "assets/textures/ground/dirt-layers.png" tile_size = 7.0 texture_strength = 1.0
+        shade_color = [0.42, 0.34, 0.40] }
+    gravel = { uri = "assets/textures/ground/gravel.png" tile_size = 1.1 texture_strength = 0.85
+        shade_color = [0.40, 0.42, 0.50] }
+    concrete = { uri = "assets/textures/ground/concrete.png" tile_size = 3.0 texture_strength = 0.8
+        shade_color = [0.48, 0.50, 0.58] }
+}
+
+export fn ground_surface(kind, bucket) {
+    if bucket == null { bucket = "middle" }
+    let settings = KINDS[kind]
+    let material = Material(definition(bucket)).inputs({
+        shade_color = settings.shade_color
+        shade_strength = 0.55
+        shade_threshold = 0.1
+        lit_threshold = 1.4
+        rim_color = [1.0, 1.0, 1.0]
+        rim_strength = 0.0
+        rim_power = 4.0
+        tile_size = settings.tile_size
+        texture_strength = settings.texture_strength
+    })
+    return { material = material uri = settings.uri }
+}
+
+export fn surface_box(position, size, color, surface, collide) {
+    let box = T.position(position[0], position[1], position[2]).scale(size[0], size[1], size[2]) {
+        R.cube() {
+            surface.material
+            C.rgba(color[0], color[1], color[2], 1.0)
+            Texture.with_uri(surface.uri)
+            TextureFiltering.linear()
+        }
+    }
+    if collide {
+        let zone = Zone.cube([0.5, 0.5, 0.5]) { Collidable.static().friction(0.85) {} }
+        box.attach(zone)
+    }
+    return box
+}

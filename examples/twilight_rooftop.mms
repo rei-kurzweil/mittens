@@ -153,7 +153,7 @@ T.position(arc_center[0], 0.0, arc_center[1]) {
     name = "twilight_rooftop_rails"
     railroad_walkway(arc_radius, track_start, track_end, rail_top, hardware)
     railroad_arc("twilight_rooftop_rail_arc", arc_radius, track_start, track_end, 1.40, 0.85,
-        rail_top, [0.30, 0.20, 0.12], [0.36, 0.38, 0.44], hardware)
+        rail_top, [0.27, 0.25, 0.23], [0.36, 0.38, 0.44], hardware)
 }
 
 // The pivot sits at the arc center and yaws; each car rides the arc at its own

@@ -39,8 +39,10 @@ export fn clouds(color, puff_count, max_puff_size, puff_clustering) {
 }
 
 // Each bank is [x, y, z, uniform scale, yaw, puff count]. Scale the voxel size
-// with the prefab so each cloud bakes at the same resolution.
-export fn sky_cloud_banks(banks, color) {
+// with the prefab so each cloud bakes at the same resolution. With material
+// the clouds are solid and lit by it (see cloud); without, translucent and
+// unlit.
+export fn sky_cloud_banks(banks, color, material) {
     let tints = {}
     let root = T {
         name = "implicit_sky_clouds"
@@ -50,7 +52,7 @@ export fn sky_cloud_banks(banks, color) {
             tints["" + index] = tint
             T.position(bank[0], bank[1], bank[2]).rotation(0.0, bank[4], 0.0)
                 .scale(bank[3], bank[3], bank[3]) {
-                cloud(bank[5], 3.8, tint, bank[3] * 0.18)
+                cloud(bank[5], 3.8, tint, bank[3] * 0.18, material)
             }
         }
     }

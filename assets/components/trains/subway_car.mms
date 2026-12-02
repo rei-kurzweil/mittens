@@ -1,0 +1,263 @@
+import { anime_surface } from "../materials/anime_surface.mms"
+import { emissive_surface } from "../materials/emissive_surface.mms"
+import { subway_train_bench } from "./subway_train_bench.mms"
+import { subway_train_handle } from "./subway_train_handle.mms"
+
+// A plain subway car you can walk around inside while it moves. Local +Z
+// runs along the car; the origin is on the rail tops under its middle.
+//
+// 15 m long and 3 m wide, the floor 0.95 m above the rails and 2.45 m of
+// headroom under the ceiling. On each side two open doorways (1.4 m wide,
+// 2.1 m tall) stand either side of the middle; each doorway has a two-seat
+// bench on either side of it along the wall and two windows on either side
+// above, and an upright pole at each of its inner corners. Straps hang from
+// two ceiling rails, and two lit strips run along the ceiling with one
+// point light in the middle. The ends have a window each.
+//
+// Riding: stepping into the car (feet above its floor) puts you on its
+// carry deck, which moves you with it and holds you inside its walls (a
+// CollisionContext: floor, walls, end walls and benches); walking out of a
+// doorway and away leaves it.
+//
+// options (all optional): name, body, trim, floor ([r, g, b]; the body is
+// beige-white, the trim grey), light (false leaves out the point light).
+// Returns { root, length, width, floor_top }.
+let LENGTH = 15.0
+let WIDTH = 3.0
+let WALL = 0.08
+let FLOOR_TOP = 0.95
+let CEILING = 3.40
+let ROOF_TOP = 3.55
+let SKIRT = 0.35
+let DOOR_Z = 3.75
+let DOOR_WIDTH = 1.4
+let DOOR_TOP = 3.05
+let WINDOW_BOTTOM = 1.75
+let WINDOW_TOP = 2.8
+let WINDOW_WIDTH = 1.0
+// Window centres along one side (the same on both).
+let WINDOWS = [-6.55, -5.25, -1.95, -0.65, 0.65, 1.95, 5.25, 6.55]
+
+fn part(position, size, color, material) {
+    return T.position(position[0], position[1], position[2]).scale(size[0], size[1], size[2]) {
+        R.cube() { material C.rgba(color[0], color[1], color[2], 1.0) }
+    }
+}
+
+fn deck_box(position, size) {
+    return T.position(position[0], position[1], position[2]).scale(size[0], size[1], size[2]) {
+        Zone.cube([0.5, 0.5, 0.5]) { Collidable.static().friction(0.85) {} }
+    }
+}
+
+// The solid stretches of one side wall along Z, between the doorways.
+fn wall_spans() {
+    let half = LENGTH / 2.0
+    let door = DOOR_WIDTH / 2.0
+    return [[-half, -DOOR_Z - door], [-DOOR_Z + door, DOOR_Z - door], [DOOR_Z + door, half]]
+}
+
+// The wall between windows (and between a window and a doorway or end) at
+// window height, as [start, end] along Z.
+fn window_pillars() {
+    let pillars = []
+    for span in wall_spans() {
+        let edge = span[0]
+        for center in WINDOWS {
+            if center > span[0] && center < span[1] {
+                let start = center - WINDOW_WIDTH / 2.0
+                if start > edge + 0.001 { pillars.push([edge, start]) }
+                edge = center + WINDOW_WIDTH / 2.0
+            }
+        }
+        if span[1] > edge + 0.001 { pillars.push([edge, span[1]]) }
+    }
+    return pillars
+}
+
+export fn subway_car(options) {
+    let name = "subway_car"
+    let body = [0.90, 0.88, 0.82]
+    let trim = [0.55, 0.57, 0.60]
+    let floor = [0.50, 0.51, 0.53]
+    let with_light = true
+    if options {
+        if options["name"] != null { name = options.name }
+        if options["body"] != null { body = options.body }
+        if options["trim"] != null { trim = options.trim }
+        if options["floor"] != null { floor = options.floor }
+        if options["light"] == false { with_light = false }
+    }
+    let material = anime_surface()
+    let glow = emissive_surface()
+    let half = LENGTH / 2.0
+    let side_x = WIDTH / 2.0 - WALL / 2.0
+    let end_z = half - WALL / 2.0
+    let spans = wall_spans()
+    let pillars = window_pillars()
+
+    let shell = CombineMesh {
+        name = name + "_shell"
+        material
+        // Running gear, floor and roof.
+        part([0.0, 0.5, 0.0], [WIDTH - 0.5, 0.6, LENGTH - 1.4], [0.22, 0.23, 0.25], material)
+        for z in [-5.3, 5.3] {
+            part([0.0, 0.22, z], [WIDTH - 0.8, 0.44, 2.6], [0.17, 0.18, 0.20], material)
+        }
+        part([0.0, FLOOR_TOP - 0.075, 0.0], [WIDTH, 0.15, LENGTH], floor, material)
+        part([0.0, (CEILING + ROOF_TOP) / 2.0, 0.0], [WIDTH + 0.06, ROOF_TOP - CEILING, LENGTH + 0.04], trim, material)
+        for side in [-1.0, 1.0] {
+            let x = side * side_x
+            for span in spans {
+                let length = span[1] - span[0]
+                let mid = (span[0] + span[1]) / 2.0
+                // Below and above the windows.
+                part([x, (SKIRT + WINDOW_BOTTOM) / 2.0, mid], [WALL, WINDOW_BOTTOM - SKIRT, length], body, material)
+                part([x, (WINDOW_TOP + CEILING) / 2.0, mid], [WALL, CEILING - WINDOW_TOP, length], body, material)
+                // A grey stripe just under the windows, outside.
+                part([side * (WIDTH / 2.0 + 0.004), WINDOW_BOTTOM - 0.12, mid], [0.01, 0.12, length], trim, material)
+            }
+            // Pillars between the windows.
+            for pillar in pillars {
+                part([x, (WINDOW_BOTTOM + WINDOW_TOP) / 2.0, (pillar[0] + pillar[1]) / 2.0],
+                    [WALL, WINDOW_TOP - WINDOW_BOTTOM, pillar[1] - pillar[0]], body, material)
+            }
+            // Each doorway: the skirt under its sill and the lintel over it.
+            for door_z in [-DOOR_Z, DOOR_Z] {
+                part([x, (SKIRT + FLOOR_TOP) / 2.0, door_z], [WALL, FLOOR_TOP - SKIRT, DOOR_WIDTH], trim, material)
+                part([x, (DOOR_TOP + CEILING) / 2.0, door_z], [WALL, CEILING - DOOR_TOP, DOOR_WIDTH], body, material)
+            }
+        }
+        // End walls, each round a central window.
+        for end in [-1.0, 1.0] {
+            let z = end * end_z
+            for s in [-1.0, 1.0] {
+                part([s * (WIDTH / 2.0 + WINDOW_WIDTH / 2.0) / 2.0, (SKIRT + CEILING) / 2.0, z],
+                    [WIDTH / 2.0 - WINDOW_WIDTH / 2.0, CEILING - SKIRT, WALL], body, material)
+            }
+            part([0.0, (SKIRT + WINDOW_BOTTOM) / 2.0, z], [WINDOW_WIDTH, WINDOW_BOTTOM - SKIRT, WALL], body, material)
+            part([0.0, (WINDOW_TOP + CEILING) / 2.0, z], [WINDOW_WIDTH, CEILING - WINDOW_TOP, WALL], body, material)
+        }
+    }
+
+    // Faint glass in every window opening (the default material: the anime
+    // surface draws opaque).
+    let glass = T {
+        name = name + "_glass"
+        Raycastable.disabled()
+        for side in [-1.0, 1.0] {
+            for center in WINDOWS {
+                T.position(side * side_x, (WINDOW_BOTTOM + WINDOW_TOP) / 2.0, center)
+                    .scale(0.01, WINDOW_TOP - WINDOW_BOTTOM, WINDOW_WIDTH) {
+                    R.cube() { C.rgba(0.78, 0.88, 0.95, 1.0) Opacity.opacity(0.16) }
+                }
+            }
+        }
+        for end in [-1.0, 1.0] {
+            T.position(0.0, (WINDOW_BOTTOM + WINDOW_TOP) / 2.0, end * end_z)
+                .scale(WINDOW_WIDTH, WINDOW_TOP - WINDOW_BOTTOM, 0.01) {
+                R.cube() { C.rgba(0.78, 0.88, 0.95, 1.0) Opacity.opacity(0.16) }
+            }
+        }
+    }
+
+    // Benches: one either side of each doorway, along each wall, facing in.
+    let bench_spots = []
+    for door_z in [-DOOR_Z, DOOR_Z] {
+        for away in [-1.0, 1.0] {
+            bench_spots.push(door_z + away * (DOOR_WIDTH / 2.0 + 0.1 + 0.6))
+        }
+    }
+    let fittings = T { name = name + "_fittings" }
+    let deck_parts = []
+    for side in [-1.0, 1.0] {
+        for z in bench_spots {
+            let bench = subway_train_bench(2, { material = material })
+            // The bench's sitters face local +Z: turn that toward the aisle.
+            let place = T.position(side * (WIDTH / 2.0 - WALL - bench.depth / 2.0), FLOOR_TOP, z)
+                .rotation(0.0, -side * Math.pi / 2.0, 0.0) { bench.root }
+            fittings.attach(place)
+            deck_parts.push(deck_box([side * (WIDTH / 2.0 - WALL - bench.depth / 2.0), FLOOR_TOP + bench.seat_height / 2.0, z],
+                [bench.depth, bench.seat_height, bench.length]))
+        }
+        // Upright poles at the doorways' inner corners.
+        for door_z in [-DOOR_Z, DOOR_Z] {
+            for corner in [-1.0, 1.0] {
+                let pole = subway_train_handle("pole", CEILING - FLOOR_TOP, { material = material })
+                let pole_spot = T.position(side * (WIDTH / 2.0 - 0.35), FLOOR_TOP, door_z + corner * (DOOR_WIDTH / 2.0 + 0.05)) { pole }
+                fittings.attach(pole_spot)
+            }
+        }
+        // A ceiling rail along each side of the aisle, straps every 0.5 m.
+        let rail = subway_train_handle("rail", LENGTH - 0.6, { material = material })
+        let rail_spot = T.position(side * 0.62, CEILING - 0.12, 0.0) { rail }
+        fittings.attach(rail_spot)
+        let straps = Math.floor((LENGTH - 1.2) / 0.5)
+        for i in range(straps) {
+            let z = (i + 0.5) * (LENGTH - 1.2) / straps - (LENGTH - 1.2) / 2.0
+            let strap = subway_train_handle("strap", 0.42, { material = material })
+            let strap_spot = T.position(side * 0.62, CEILING - 0.12, z) { strap }
+            fittings.attach(strap_spot)
+        }
+    }
+    // Two lit strips along the ceiling, and the car's light.
+    let lights = T {
+        name = name + "_lights"
+        Raycastable.disabled()
+        for side in [-1.0, 1.0] {
+            T.position(side * 0.25, CEILING - 0.015, 0.0).scale(0.14, 0.03, LENGTH - 1.0) {
+                R.cube() { glow C.rgba(1.0, 0.98, 0.92, 1.0) }
+            }
+        }
+    }
+    if with_light {
+        let lamp = T.position(0.0, CEILING - 0.4, 0.0) {
+            PL.color(1.0, 0.97, 0.90).intensity(1.8).distance(9.0) { name = name + "_light" }
+        }
+        lights.attach(lamp)
+    }
+
+    // The carry deck: feet in the board box (above the floor, inside the
+    // walls) put you aboard; leaving the stay box (the car plus a little
+    // past its doorways) puts you off.
+    let deck = CollisionContext {
+        name = name + "_deck_context"
+        deck_box([0.0, FLOOR_TOP - 0.1, 0.0], [WIDTH, 0.2, LENGTH])
+        for side in [-1.0, 1.0] {
+            for span in spans {
+                deck_box([side * side_x, (FLOOR_TOP + CEILING) / 2.0, (span[0] + span[1]) / 2.0],
+                    [WALL, CEILING - FLOOR_TOP, span[1] - span[0]])
+            }
+        }
+        for end in [-1.0, 1.0] {
+            deck_box([0.0, (FLOOR_TOP + CEILING) / 2.0, end * end_z], [WIDTH, CEILING - FLOOR_TOP, WALL])
+        }
+        for piece in deck_parts { piece }
+    }
+    let board_frame = T.position(0.0, (FLOOR_TOP + CEILING) / 2.0, 0.0) { name = name + "_board_frame" }
+    let board = Zone.cube([WIDTH / 2.0 - WALL, (CEILING - FLOOR_TOP) / 2.0, half - WALL]).at(board_frame) {
+        name = name + "_board_zone"
+    }
+    let stay_frame = T.position(0.0, (FLOOR_TOP + CEILING) / 2.0, 0.0) { name = name + "_stay_frame" }
+    let stay = Zone.cube([WIDTH / 2.0 + 0.45, (CEILING - FLOOR_TOP) / 2.0 + 0.4, half + 0.3]).at(stay_frame) {
+        name = name + "_stay_zone"
+    }
+    let carry = Mountable.carry().entry_zone(stay).auto_mount_zone(board).context(deck) {
+        name = name + "_carry"
+    }
+
+    let root = T {
+        name = name
+        shell
+        glass
+        fittings
+        lights
+        board_frame
+        board
+        stay_frame
+        stay
+        deck
+        carry
+    }
+    return { root = root length = LENGTH width = WIDTH floor_top = FLOOR_TOP }
+}
