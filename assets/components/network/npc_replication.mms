@@ -232,7 +232,8 @@ fn npc_shot_effects(label) {
     for i in range(3) {
         lasers.push(laser({ name = label + "_" + i length = 60.0 beam_radius = 0.012 ray_origin_offset = 0.18 }))
     }
-    let flash = muzzle_flash({ name = label size = 0.22 beats_per_second = 2.0 })
+    // The same glow flash as the laser machine pistol's.
+    let flash = muzzle_flash({ name = label })
     let single_sound = AudioClip.wav("assets/audio/tool/laser_machine_pistol_A.0.wav") { name = label + "_single_sound" AudioGain.new(SHOT_GAIN) }
     let burst_sound = AudioClip.wav("assets/audio/tool/laser_machine_pistol_C.0.wav") { name = label + "_sound" AudioGain.new(SHOT_GAIN) }
     let auto_sound = AudioClip.wav("assets/audio/tool/laser_machine_pistol_B.0.wav") { name = label + "_auto_sound" AudioGain.new(SHOT_GAIN) }

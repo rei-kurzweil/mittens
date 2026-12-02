@@ -32,8 +32,6 @@ exclude = [
     "assets/models/*.preview.png",
     "assets/models/blender/**",
     "assets/images/**",
-    "!assets/images/flash_red_0.png",
-    "!assets/images/flash_red_1.png",
     "!assets/images/expanding-brain.png",
     "assets/videos/**",
     "examples/video/**",

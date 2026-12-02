@@ -79,13 +79,6 @@ let GROUND_PROBE_HEIGHT = 0.6
 let GROUND_PROBE_DEPTH = 1.2
 // With no way round a hole, stand and plan again after this long.
 let REPLAN_RETRY_SECONDS = 1.0
-// Gravity walkers (physics with routes) react to their Velocity's Impact
-// events: a floor hit faster than a fall from FATAL_FALL_HEIGHT kills; a
-// landing lower than PIT_DEPTH below the post (in a pit) jumps at JUMP_SPEED,
-// and each landing jumps again until the NPC is out.
-let FATAL_FALL_HEIGHT = 3.0
-let PIT_DEPTH = 0.3
-let JUMP_SPEED = 6.0
 
 // Rotate v by the unit quaternion q (xyzw).
 fn rotate(q, v) {
@@ -200,8 +193,8 @@ export fn practice_health(bar, center, options) {
 //   physics      walk under gravity with a sliding capsule (default false).
 //                Alone, it wanders in a brown-noise pattern and may wander off
 //                the edge. With an armory, patrol or vehicle it walks its routes
-//                under gravity instead: it falls into holes, dies after falling
-//                more than FATAL_FALL_HEIGHT, and jumps out of pits.
+//                under gravity instead, colliding like the player, so it can
+//                fall into holes (fall damage is not modelled yet).
 //   strafe       without physics: metres either side of position (default 2.5)
 //   speed        without physics: radians per second of the sweep (default 1.2)
 //   player       a transform to aim at: the NPC turns to face it and fires
@@ -1198,30 +1191,6 @@ export fn practice_target(options) {
     }
     // Arrival: wait on the ledge, then fall to the position with a little
     // forward drift, then patrol and fight as usual.
-    // Gravity walkers: the engine reports each contact that stops the body
-    // (Velocity "Impact", only while this handler exists), so nothing runs
-    // per frame to watch for falls.
-    if gravity_walker {
-        on(npc.velocity, "Impact", fn(event) {
-            if event.normal[1] < 0.5 { return }
-            let y = npc.root.world_trs().translation[1]
-            if arrival.phase == "fall" {
-                // The entrance drop ends on the floor below the ledge, unhurt.
-                if y > arrival.from[1] - 1.0 { return }
-                arrival.phase = null
-                set_activity("arriving", false)
-                resume_motion()
-                return
-            }
-            if arrival.phase || !health.alive() || activity.flying { return }
-            let height = event.speed * event.speed / (2.0 * ARRIVAL_GRAVITY)
-            if height > FATAL_FALL_HEIGHT {
-                health.damage(FULL, 1.0)
-                return
-            }
-            if y < options.position[1] - PIT_DEPTH { npc.velocity.translate([0.0, JUMP_SPEED, 0.0]) }
-        })
-    }
     fn advance_arrival(dt) {
         arrival.time = arrival.time + dt
         let to = options.position
@@ -1244,7 +1213,11 @@ export fn practice_target(options) {
             } else {
                 steer(0.0, 0.0)
             }
-            // The Impact handler ends the drop on landing.
+            // The drop ends a moment after a fall from the ledge would have.
+            if arrival.time < arrival.fall_seconds + 1.5 { return }
+            arrival.phase = null
+            set_activity("arriving", false)
+            resume_motion()
             return
         }
         let t = Math.clamp(arrival.time / arrival.fall_seconds, 0.0, 1.0)

@@ -54,7 +54,7 @@ export fn display_car_controls(body, motion, input_mode, input_source, seated) {
     fn wrecked() { return body.core_wrecked != null && body.core_wrecked() }
     let bindings = { active=false handlers=[] }
     let weapon = laser({ name="car_laser" beam_name="laser_beam_glow" length=40.0 beam_radius=0.014 })
-    let flash = muzzle_flash({ name="car_laser" size=0.90 })
+    let flash = muzzle_flash({ name="car_laser" glow={ length=0.90 radius=0.14 color=[1.0, 0.16, 0.1] } })
     let sound = AudioClip.wav("assets/audio/tool/laser_machine_pistol_A.0.wav") {
         name="car_laser_sound" AudioGain.new(LASER_GAIN)
     }

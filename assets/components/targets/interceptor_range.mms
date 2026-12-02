@@ -189,8 +189,8 @@ export fn interceptor_range(local, socket, rank, roof_y, spawn_x, spawn_z, mater
             prefix = "interceptor_mitten_" + index avatar = state.avatar use_xr = true use_desktop = false
             position = placement.position yaw = placement.yaw strafe = 0.0
             arrival = { from = placement.from wait_seconds = ARRIVAL_WAIT_SECONDS }
-            // Walk under gravity: they fall into holes rockets cut (dying past
-            // 3 m, else jumping out). The ground probe (options.ground with
+            // Walk under gravity, colliding like the player: they can fall
+            // into holes rockets cut. The ground probe (options.ground with
             // paths.mark_hole) is off for now.
             physics = true
             combat = mitten_antagonist player_alive = player.alive

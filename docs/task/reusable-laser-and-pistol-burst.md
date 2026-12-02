@@ -11,13 +11,14 @@ and hit report. Impact effects and target responses are callbacks.
 
 `assets/components/muzzle-flash.mms` exports `muzzle_flash(options)`, returning
 `{ root, animation, play, stop }`. Attach `root` beneath the weapon muzzle and
-call `play()` for each shot. `stop()` pauses the clip and hides both sprites.
+call `play()` for each shot. `stop()` pauses the clip and hides the splats.
 The flash stays attached as the weapon moves.
 
-Options: `name`, `size` (default 0.35 m), `textures` (two red flash PNGs by default),
-`intensity` (8), `frame_seconds` (1/75), and `beats_per_second` (2, matching
-Clock.bpm(120)). This asset contains the reusable two-frame animation and has
-no input handling, sound, raycast or projectile.
+`glow` sets the cone length, radius and color. The default is a red cone
+0.45 m long with a 0.07 m base radius. The cone lasts two frames, then three
+or four Gaussian rays stretch outward and fade over 0.12 seconds. Optional
+settings include `name`, `frame_seconds` (1/75) and `beats_per_second` (2,
+matching `Clock.bpm(120)`).
 
 ## Independent laser
 

@@ -1077,7 +1077,6 @@ fn signal_kind(name: &str) -> Option<SignalKind> {
         "ZoneExited" => SignalKind::ZoneExited,
         "ZoneDropped" => SignalKind::ZoneDropped,
         "ZoneContact" => SignalKind::ZoneContact,
-        "Impact" => SignalKind::Impact,
         "PostureChanged" => SignalKind::PostureChanged,
         "MountStarted" => SignalKind::MountStarted,
         "MountEnded" => SignalKind::MountEnded,

@@ -1201,27 +1201,3 @@ fn a_mover_carried_with_its_context_is_not_corrected_by_the_vehicles_motion() {
         "{position:?}"
     );
 }
-
-#[test]
-fn impacts_are_recorded_only_with_listeners_and_above_the_minimum_speed() {
-    use crate::engine::ecs::{RxWorld, SignalKind};
-    let mut world = World::default();
-    let velocity = world.add_component(VelocityComponent::new());
-    let mut system = StaticContactSystem::default();
-    let floor = [0.0, 1.0, 0.0];
-    // No handler: nothing is recorded, however hard the hit.
-    system.record_impact(&world, Some((velocity, 9.0, floor)));
-    assert!(system.take_impacts().is_empty());
-
-    let mut rx = RxWorld::default();
-    rx.add_global_handler_closure(SignalKind::Impact, |_, _, _| {});
-    system.set_impact_listeners(rx.listener_gate(SignalKind::Impact));
-    system.record_impact(&world, Some((velocity, IMPACT_MIN_SPEED * 0.5, floor)));
-    assert!(system.take_impacts().is_empty(), "resting contact is not an impact");
-    // One per Velocity per pass, the fastest kept.
-    system.record_impact(&world, Some((velocity, 4.0, floor)));
-    system.record_impact(&world, Some((velocity, 7.0, [1.0, 0.0, 0.0])));
-    system.record_impact(&world, Some((velocity, 5.0, floor)));
-    assert_eq!(system.take_impacts(), vec![(velocity, 7.0, [1.0, 0.0, 0.0])]);
-    assert!(system.take_impacts().is_empty());
-}

@@ -885,24 +885,6 @@ pub(crate) fn event_arg_value(signal: &crate::engine::ecs::Signal) -> Value {
             payload.insert("fraction".into(), Value::Number(*fraction as f64));
             Value::Map(payload)
         }
-        Some(crate::engine::ecs::EventSignal::Impact {
-            velocity,
-            speed,
-            normal,
-        }) => Value::Map(HashMap::from([
-            (
-                "velocity".into(),
-                Value::ComponentObject {
-                    id: *velocity,
-                    component_type: "Velocity".into(),
-                },
-            ),
-            ("speed".into(), Value::Number(*speed as f64)),
-            (
-                "normal".into(),
-                Value::Array(normal.iter().map(|v| Value::Number(*v as f64)).collect()),
-            ),
-        ])),
         Some(crate::engine::ecs::EventSignal::PostureChanged {
             avatar,
             mode,

@@ -1523,7 +1523,6 @@ pub fn build_mittens_runtime() -> Result<MittensRuntime, mms::RuntimeSpecError> 
         "ZoneExited",
         "ZoneDropped",
         "ZoneContact",
-        "Impact",
         "PostureChanged",
         "MountStarted",
         "MountEnded",
