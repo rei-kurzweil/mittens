@@ -20,8 +20,8 @@ Status: first slice written, not yet built or run. The magazine model
   magazine sits `thigh_offset` beside the rocket).
 - STA rounds are inert until first grabbed, worn in an equipment slot or
   burned as a booster, and live from then on (even when put back down), so
-  stored ammo never goes up. A live round has an `Integrity` of 3.0, so three
-  pistol bullets (1.0 each) set one off: the round is removed and blows up with
+  stored ammo never goes up. A live round has an `Integrity` of 9.0, so three
+  single pistol shots (3.0 each; 2.0 in bursts) set one off: the round is removed and blows up with
   `rocket_blast` at `sta_rocket_damage(fast)` (9.6 for both colours today).
   `on_sta_round_detonated(callback(point, fast))` lets a scene add its splash
   rules; the Sakura scene applies player and squad rocket splash.

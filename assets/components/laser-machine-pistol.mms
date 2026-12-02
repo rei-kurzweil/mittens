@@ -64,7 +64,8 @@ export fn laser_machine_pistol(options) {
             let damage=3.0
             if device_state.burst_mode=="burst" {damage=2.0}
             let pose = aim.world_trs()
-            projectile.launch({ pose = pose source_tool = device_state.tool source_user = device_state.user damage=damage on_hit = on_hit })
+            projectile.launch({ pose = pose source_tool = device_state.tool source_user = device_state.user damage=damage on_hit = on_hit
+                follow = aim })
             if options["on_shot"] { options.on_shot(pose, device_state.burst_mode) }
             if network { network.shot(index, pose, device_state.burst_mode) }
             emit_data(completion, "ShotFired")

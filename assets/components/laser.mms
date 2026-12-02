@@ -1,7 +1,9 @@
 import { emissive_surface } from "./materials/emissive_surface.mms"
 
 // Independent hitscan projectile slot. The caller owns muzzle, sound and cadence.
-// launch({ pose, source_tool, source_user, on_hit }) takes copied world TRS.
+// launch({ pose, source_tool, source_user, on_hit, follow? }) takes copied world TRS.
+// follow (the aim transform the pose came from) carries the visible beam with
+// the gun, so a shooter on the move doesn't leave it behind (see show).
 // Reuse a slot after its short animation finishes; concurrent shots need separate slots.
 // The beam waits for the raycast (about a frame), then runs from the muzzle to
 // the hit, or its full length on a miss, so it never shows through cover.
@@ -53,10 +55,16 @@ export fn laser(options) {
     root
     // waiting: a shot whose raycast hasn't answered yet. pending_hit: that
     // shot is a local one, so a hit reaches on_hit.
-    let flight_state = { pending_hit = false waiting = false context = null }
+    let flight_state = { pending_hit = false waiting = false context = null follow = null }
 
-    // The beam from the muzzle, `distance` long.
+    // The beam from the muzzle, `distance` long. The ray answers about a frame
+    // after the shot; with follow, the beam then rides the aim transform from
+    // where the muzzle is now, instead of staying where it was fired from.
     fn show(distance) {
+        if flight_state.follow {
+            flight_state.follow.attach(root)
+            root.trs({ translation = [0.0, 0.0, 0.0] rotation_quat_xyzw = [0.0, 0.0, 0.0, 1.0] scale = [1.0, 1.0, 1.0] })
+        }
         beam.update_transform([0.0, 0.0, -origin_offset - distance / 2.0], [0.0, 0.0, 0.0],
             [1.0, 1.0, distance / length])
         emission.set_intensity(12.0)
@@ -93,6 +101,7 @@ export fn laser(options) {
         flight_state.context = { source_tool = spec.source_tool source_user = spec.source_user damage=damage on_hit = spec.on_hit }
         flight_state.pending_hit = true
         flight_state.waiting = true
+        flight_state.follow = spec["follow"]
         root.world_trs(spec.pose)
         raycaster.request_raycast()
     }
@@ -102,6 +111,7 @@ export fn laser(options) {
     fn play_visual(pose) {
         flight_state.pending_hit = false
         flight_state.waiting = true
+        flight_state.follow = null
         root.world_trs(pose)
         raycaster.request_raycast()
     }
