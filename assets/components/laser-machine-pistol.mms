@@ -13,8 +13,9 @@ export fn laser_machine_pistol(options) {
     if options["name"] != null { label = options.name }
     let beats_per_second = 2.0
     if options["beats_per_second"] != null { beats_per_second = options.beats_per_second }
-    // Burst shot spacing, 35% slower than the original 5%-faster cadence.
-    let shot_interval = (2.5 / 75.0) / 1.05 * 1.35
+    // Burst shot spacing: 35%, then another 25%, slower than the original
+    // 5%-faster cadence (about 4 frames at 75 fps).
+    let shot_interval = (2.5 / 75.0) / 1.05 * 1.35 * 1.25
     // 5% faster spacing and repeat cadence, then a 10% longer cooldown.
     let burst_interval = 0.45 / 1.05 * 1.1
     let semi_shot_interval = 0.45 / (1.4 * 1.15 * 1.5)
@@ -24,7 +25,8 @@ export fn laser_machine_pistol(options) {
         device_state.ammunition = Math.floor(options.ammunition)
         if device_state.ammunition < 0 { device_state.ammunition = 0 }
     }
-    let flash = muzzle_flash({ name = label beats_per_second = beats_per_second })
+    // A ray set per burst shot: each shot's rays differ and outlive the next shot.
+    let flash = muzzle_flash({ name = label beats_per_second = beats_per_second ray_sets = 6 })
     let single_sound = AudioClip.wav("assets/audio/tool/laser_machine_pistol_A.0.wav") { name = label + "_single_sound" AudioGain.new(SHOT_GAIN) }
     let sound = AudioClip.wav("assets/audio/tool/laser_machine_pistol_C.0.wav") { name = label + "_sound" AudioGain.new(SHOT_GAIN) }
     let completion = T { name = label + "_completion" }
@@ -52,7 +54,7 @@ export fn laser_machine_pistol(options) {
         fn play_remote(index, pose, mode) {
             let slot = slots[index]
             slot.play_visual(pose)
-            flash.play()
+            flash.play_shot(index)
             if index == 0 {
                 if mode == 0.0 { single_sound.play() }
                 if mode == 1.0 { sound.play() }
@@ -75,7 +77,7 @@ export fn laser_machine_pistol(options) {
         if !device_state.cancelled && (device_state.ammunition == null || device_state.ammunition > 0) {
             // Spend synchronously at the actual shot, including each burst keyframe.
             if device_state.ammunition != null { device_state.ammunition = device_state.ammunition - 1 }
-            flash.play()
+            flash.play_shot(index)
             let damage=3.0
             if device_state.burst_mode=="burst" {damage=2.0}
             let pose = aim.world_trs()

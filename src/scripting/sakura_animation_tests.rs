@@ -250,8 +250,8 @@ fn sakura_pistol_grab_gates_burst_and_release_only_stops_weapon_flash() {
     );
     for pair in shot_times.windows(2) {
         assert!(
-            (2.5 / 75.0..=4.0 / 75.0).contains(&(pair[1] - pair[0])),
-            "shots must be separated by about 3 frames at 75 fps: {shot_times:?}"
+            (3.5 / 75.0..=5.0 / 75.0).contains(&(pair[1] - pair[0])),
+            "shots must be separated by about 4 frames at 75 fps: {shot_times:?}"
         );
     }
     assert_eq!(

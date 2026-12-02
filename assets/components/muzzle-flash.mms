@@ -19,7 +19,9 @@ fn cone_material() {
 }
 
 // After the cone, 3 or 4 rays across the barrel (a "ring" glow_burst) fly
-// out, lengthen and fade over RAY_SECONDS. Under it all a large round glow
+// out, lengthen and fade over RAY_SECONDS. A flash may keep several ray sets
+// (ray_sets), each seeded apart: play_shot(index) uses set index, so shots
+// close together each leave their own rays instead of restarting one set. Under it all a large round glow
 // centred on the muzzle swells and fades over HALO_SECONDS.
 let RAY_SECONDS = 0.12
 let RAY_INTENSITY = 4.2
@@ -28,7 +30,7 @@ let HALO_SECONDS = 0.09
 let HALO_RADIUS = 0.24
 let HALO_INTENSITY = 2.4
 
-fn glow_flash(label, glow, beats_per_second, frame_seconds) {
+fn glow_flash(label, glow, beats_per_second, frame_seconds, ray_sets) {
     // Shown by scale: at zero a halo has no area and draws nothing. The root
     // is turned to face back down the muzzle, so turn the cone forward.
     let cone_glow = cone_material()
@@ -44,12 +46,19 @@ fn glow_flash(label, glow, beats_per_second, frame_seconds) {
     let cone_seconds = 2.0 * frame_seconds
     // The rays lie in the plane across the barrel, just ahead of the muzzle
     // (forward is -Z here), starting as the cone goes out.
-    let rays = glow_burst({
-        name = label + "_muzzle_rays" color = glow.color intensity = RAY_INTENSITY shape = "ring"
-        count = 4 min_count = 3 start = 0.05 end = 0.16 length = 0.08 radius = RAY_RADIUS stretch = 2.0
-        seconds = RAY_SECONDS delay = cone_seconds beats_per_second = beats_per_second
-    })
-    let rays_root = rays.root
+    let ray_bursts = []
+    let rays_root = T { name = label + "_muzzle_ray_sets" }
+    for set in range(ray_sets) {
+        let name = label + "_muzzle_rays"
+        if set > 0 { name = name + "_" + set }
+        let rays = glow_burst({
+            name = name color = glow.color intensity = RAY_INTENSITY shape = "ring"
+            count = 4 min_count = 3 start = 0.05 end = 0.16 length = 0.08 radius = RAY_RADIUS stretch = 2.0
+            seconds = RAY_SECONDS delay = cone_seconds beats_per_second = beats_per_second seed = set * 7.31
+        })
+        ray_bursts.push(rays)
+        rays_root.attach(rays.root)
+    }
     // The halo: shown by scale, faded through its colour's alpha.
     let halo_glow = halo_material()
     let halo = T.scale(0.0, 0.0, 0.0) {
@@ -81,20 +90,22 @@ fn glow_flash(label, glow, beats_per_second, frame_seconds) {
         T.position(0.0, 0.0, -0.02) { rays_root }
         animation
     }
-    fn play() {
-        rays.play()
+    fn play_shot(index) {
+        ray_bursts[index % ray_sets].play()
         animation.play()
     }
+    fn play() { play_shot(0) }
     fn stop() {
         animation.pause()
         show_cone(false)
         halo_at(1.0)
-        rays.stop()
+        for rays in ray_bursts { rays.stop() }
     }
-    return { root = root animation = animation play = play stop = stop }
+    return { root = root animation = animation play = play play_shot = play_shot stop = stop }
 }
 
 // Attach root beneath the muzzle to play the cone and Gaussian ray burst.
+// options.ray_sets (default 1): separate ray sets for play_shot(index).
 export fn muzzle_flash(options) {
     let label = "laser"
     if options["name"] != null { label = options.name }
@@ -104,5 +115,7 @@ export fn muzzle_flash(options) {
     if options["frame_seconds"] != null { frame_seconds = options.frame_seconds }
     let glow = options["glow"]
     if glow == null { glow = { length = 0.45 radius = 0.07 color = [1.0, 0.16, 0.1] } }
-    return glow_flash(label, glow, beats_per_second, frame_seconds)
+    let ray_sets = 1
+    if options["ray_sets"] != null { ray_sets = options.ray_sets }
+    return glow_flash(label, glow, beats_per_second, frame_seconds, ray_sets)
 }
