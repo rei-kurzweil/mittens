@@ -46,7 +46,8 @@ export fn muzzle_flash(options) {
     let cone = T.rotation(0.0, Math.pi, 0.0).scale(0.0, 0.0, 0.0) { name = label + "_muzzle_glow" }
     if options["glow"] != null {
         let glow = options.glow
-        cone.attach(T { cone_material glow_cone(glow.length, glow.radius, glow.color) })
+        let halo = T { cone_material glow_cone(glow.length, glow.radius, glow.color) }
+        cone.attach(halo)
     }
     fn show_cone(shown) {
         let s = 0.0
