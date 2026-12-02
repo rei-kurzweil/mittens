@@ -37,13 +37,17 @@ Status: first slice written, not yet built or run. The magazine model
 - Any `Damage` counts toward a live round's integrity, so a blast within
   3 m (including another round's) sets off every live round in reach, such
   as a player's thigh boosters. Untouched stored rounds are unaffected.
-- Arming is local: a round one peer has handled is still inert in the other
-  peer's copy of that cabinet.
-- Rounds and magazines are local to each peer. Pistol hits are shared, but a
-  handled round is live only on the machine where it was handled, and the
-  other player's worn rounds aren't on this machine, so a live round goes up
-  only on its handler's or wearer's machine. Chambered and flying rockets
-  don't take damage.
+- Arming syncs by round name over `share_sta_round_arming(socket)` (a
+  reliable event channel, `network/shared_events.mms`); a peer that connects
+  later receives every name armed so far. Round names must be unique in the
+  scene (the truck's pile is named per truck life). Rounds themselves are
+  still local, so a handled round may sit in different places on the two
+  machines.
+- Rounds and magazines are local to each peer. Pistol hits are shared, so
+  a live round goes up on each machine where a hit reaches its local copy;
+  where the copies sit apart (one was carried off, or worn by the other
+  player), only the machine whose copy was hit sets it off. Chambered and
+  flying rockets don't take damage.
 - Magazines aren't shared items yet: each peer has its own on the racks.
 
 ## Validation

@@ -44,7 +44,7 @@ import { vehicle_respawn_pedestal } from "../assets/components/vehicles/vehicle_
 import { ship_input_controller } from "../assets/components/ship_input_controller.mms"
 import { shared_sta_launcher } from "../assets/components/weapons/shared_sta_launcher.mms"
 import { sta_ammo_cabinet } from "../assets/components/sta_ammo_cabinet.mms"
-import { on_sta_round_detonated } from "../assets/components/projectiles/sta_rocket_ammo.mms"
+import { on_sta_round_detonated, share_sta_round_arming } from "../assets/components/projectiles/sta_rocket_ammo.mms"
 import { bullet_magazine } from "../assets/components/weapons/bullet_magazine.mms"
 import { ship_machine_pistol, apply_machine_pistol_impact } from "../assets/components/weapons/ship_machine_pistol.mms"
 import { sakura_mitten_squad } from "../assets/components/targets/sakura_mitten_squad.mms"
@@ -268,7 +268,8 @@ fn truck_cargo(vehicle_id) {
     let cargo = T {
         name = "sakura_truck_cargo"
         T.position(0.0, -0.04, 0.52).rotation(0.0, Math.pi, 0.0) { turret_root }
-        T.position(0.45, -0.04, -0.5) { sta_ammo_pile("sakura_truck_spare_rounds", 6, 3) }
+        // Named per truck life, so arming syncs to this truck's rounds only.
+        T.position(0.45, -0.04, -0.5) { sta_ammo_pile(vehicle_id + "_spare_rounds", 6, 3) }
     }
     let footing = T.position(0.0, -0.04, 0.52).rotation(0.0, Math.pi, 0.0) { turret_footing }
     return { root = cargo footing = footing connect = turret.connect disconnect = turret.disconnect }
@@ -350,6 +351,8 @@ T.position(row[1].x - 1.4, storey_height, row_z + 1.3) {
     box([0.0, 0.48, 0.0], [0.55, 0.96, 0.55], pink)
     T.position(-1.8, 0.0, -0.4) { ammo_cabinets("sakura_twilight_row_sta_ammo_cabinet") }
 }
+// Rounds go live when first handled; the peer arms its copy by name.
+let round_arming = share_sta_round_arming(socket)
 // A shot round's blast hurts players and the squad like a fired rocket's.
 on_sta_round_detonated(fn(point, fast) {
     arena_sounds.damage(1.0)
@@ -695,6 +698,7 @@ on(net, "MultiplayerPeerJoined", fn(event) {
     channel_state.sent_flight = null
     combat_health.connect(group, address)
     shields.connect(group, address)
+    round_arming.connect(group, address)
     for item in shared_objects { item.connect(group, address) }
     for item in pistols { item.connect(group, address) }
     pistol_impacts.connect(group, address)
@@ -750,6 +754,7 @@ on(net, "MultiplayerPeerJoined", fn(event) {
 on(net, "MultiplayerPeerLeft", fn(event) {
     combat_health.disconnect()
     shields.disconnect()
+    round_arming.disconnect()
     for item in shared_objects { item.disconnect() }
     for item in pistols { item.disconnect() }
     pistol_impacts.disconnect()
