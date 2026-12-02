@@ -1,40 +1,23 @@
-import { glow_cone, glow_cone_material, gaussian_glow_material, glow_line } from "./materials/glow_splat.mms"
+import { glow_cone, glow_cone_material } from "./materials/glow_splat.mms"
+import { glow_burst } from "./materials/glow_burst.mms"
 
-// One cone material and one ray material for every muzzle, mounted in the
-// scene so removing one weapon's flash never removes them from the others.
-let shared = { cone = null rays = null }
+// One cone material for every muzzle, mounted in the scene so removing one
+// weapon's flash never removes it from the others (the rays' material is
+// shared the same way by glow_burst).
+let shared = { cone = null }
 fn cone_material() {
     if !shared.cone {
-        let material = glow_cone_material(1.2, 0.3)
+        let material = glow_cone_material(2.2, 0.3)
         material
         shared.cone = material
     }
     return shared.cone
 }
-fn ray_material() {
-    if !shared.rays {
-        let material = gaussian_glow_material(1.6)
-        material
-        shared.rays = material
-    }
-    return shared.rays
-}
 
-// The glow flash's burst: after the cone, RAY_MAX rays (3 or 4 used per shot)
-// spread outward around the barrel at random angles, each a gaussian
-// segment long along its ray and narrow across it, moving out, lengthening
-// and fading over RAY_SECONDS.
-let RAY_MAX = 4
+// After the cone, 3 or 4 rays across the barrel (a "ring" glow_burst) fly
+// out, lengthen and fade over RAY_SECONDS.
 let RAY_SECONDS = 0.12
-let RAY_LENGTH = 0.07
-let RAY_RADIUS = 0.022
-let RAY_START = 0.05
-let RAY_END = 0.16
-
-fn noise(value) {
-    let raw = Math.sin(value * 12.9898 + 78.233) * 43758.5453
-    return raw - Math.floor(raw)
-}
+let RAY_INTENSITY = 3.0
 
 fn glow_flash(label, glow, beats_per_second, frame_seconds) {
     // Shown by scale: at zero a halo has no area and draws nothing. The root
@@ -49,83 +32,36 @@ fn glow_flash(label, glow, beats_per_second, frame_seconds) {
         if shown { s = 1.0 }
         cone.update_transform([0.0, 0.0, 0.0], [0.0, Math.pi, 0.0], [s, s, s])
     }
-    // Rays lie in the plane across the barrel, just ahead of the muzzle
-    // (forward is -Z here). spin turns a ray to its angle; reach moves it out
-    // and stretches it along the ray.
-    let rays = []
-    let ray_glow = ray_material()
-    let burst = T.position(0.0, 0.0, -0.02) {
-        name = label + "_muzzle_rays"
-        ray_glow
-        for i in range(RAY_MAX) {
-            let reach = T.scale(0.0, 0.0, 0.0) {
-                glow_line(RAY_LENGTH, RAY_RADIUS, glow.color)
-            }
-            let spin = T { name = label + "_muzzle_ray_" + i reach }
-            spin
-            rays.push({ spin = spin reach = reach parts = reach.query_all("renderable") })
-        }
-    }
-    let state = { shots = 0 count = 0 }
-    fn hide_rays() {
-        for ray in rays { ray.reach.update_transform([0.0, 0.0, 0.0], [0.0, 0.0, 0.0], [0.0, 0.0, 0.0]) }
-    }
-    // A new pattern per shot: 3 or 4 rays spaced round the barrel, jittered.
-    fn scatter() {
-        state.shots = state.shots + 1
-        let seed = state.shots * 3.17
-        state.count = 3
-        if noise(seed) > 0.5 { state.count = 4 }
-        let start = noise(seed + 1.0) * 2.0 * Math.pi
-        for i in range(state.count) {
-            let angle = start + i * 2.0 * Math.pi / state.count + (noise(seed + 2.0 + i) - 0.5) * 0.7
-            rays[i].spin.update_transform([0.0, 0.0, 0.0], [0.0, 0.0, angle], [1.0, 1.0, 1.0])
-        }
-    }
-    // progress 0..1 through the burst: out, longer, fainter.
-    fn rays_at(progress) {
-        let distance = RAY_START + (RAY_END - RAY_START) * progress
-        let stretch = 1.0 + progress
-        let alpha = 1.0 - progress
-        for i in range(state.count) {
-            let ray = rays[i]
-            ray.reach.update_transform([distance, 0.0, 0.0], [0.0, 0.0, 0.0], [stretch, 1.0, 1.0])
-            for part in ray.parts { part.set_color([glow.color[0], glow.color[1], glow.color[2], alpha]) }
-        }
-    }
-    fn hide() {
-        show_cone(false)
-        hide_rays()
-    }
-    let rays_begin = 2.0 * frame_seconds
-    let step = RAY_SECONDS / 4.0
-    let animation = Animation.paused().length((rays_begin + RAY_SECONDS) * beats_per_second) {
+    let cone_seconds = 2.0 * frame_seconds
+    // The rays lie in the plane across the barrel, just ahead of the muzzle
+    // (forward is -Z here), starting as the cone goes out.
+    let rays = glow_burst({
+        name = label + "_muzzle_rays" color = glow.color intensity = RAY_INTENSITY shape = "ring"
+        count = 4 min_count = 3 start = 0.05 end = 0.16 length = 0.07 radius = 0.022 stretch = 2.0
+        seconds = RAY_SECONDS delay = cone_seconds beats_per_second = beats_per_second
+    })
+    let rays_root = rays.root
+    let animation = Animation.paused().length(cone_seconds * beats_per_second) {
         name = label + "_muzzle_flash_clip"
-        Keyframe.at(0.0) {
-            hide_rays()
-            show_cone(true)
-        }
-        Keyframe.at(rays_begin * beats_per_second) {
-            show_cone(false)
-            rays_at(0.0)
-        }
-        Keyframe.at((rays_begin + step) * beats_per_second) { rays_at(0.25) }
-        Keyframe.at((rays_begin + 2.0 * step) * beats_per_second) { rays_at(0.5) }
-        Keyframe.at((rays_begin + 3.0 * step) * beats_per_second) { rays_at(0.75) }
-        Keyframe.at((rays_begin + RAY_SECONDS) * beats_per_second) { hide() }
+        Keyframe.at(0.0) { show_cone(true) }
+        Keyframe.at(cone_seconds * beats_per_second) { show_cone(false) }
     }
     let root = T.rotation(0.0, 3.14159265, 0.0) {
         name = label + "_muzzle_flash"
         Raycastable.disabled()
         cone
-        burst
+        T.position(0.0, 0.0, -0.02) { rays_root }
         animation
     }
     fn play() {
-        scatter()
+        rays.play()
         animation.play()
     }
-    fn stop() { animation.pause() hide() }
+    fn stop() {
+        animation.pause()
+        show_cone(false)
+        rays.stop()
+    }
     return { root = root animation = animation play = play stop = stop }
 }
 
