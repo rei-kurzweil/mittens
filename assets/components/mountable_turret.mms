@@ -1,12 +1,14 @@
 // A turret on a standing disc: a post rises 1.25 m from one end of the disc
 // to a mount that turns about two hinges, yaw on the post and pitch in the
-// yoke. The mount carries an STA rocket launcher (a plasma rifle later),
-// two handles and a plate under the gun.
+// yoke. The mount carries a gun (an STA rocket launcher, or with
+// options.gun = "plasma" a plasma rifle at PLASMA_SCALE, with unlimited
+// charge), two handles and a plate under the gun.
 //
 // One grab drives one hinge (the nearest above the grabbed node), so:
 //   - the handles hang on the yaw hinge: hold them and swing to traverse;
 //   - the plate rides the pitch hinge with the gun: grab it to elevate;
-//   - the launcher's breech opens as usual for reloading with STA rounds.
+//   - the launcher's breech opens as usual for reloading with STA rounds
+//     (the plasma rifle needs no reloading but still overheats).
 // A trigger (or Space on desktop) fires while that hand holds a handle.
 //
 // Frame: the disc's centre on the floor, the post at -Z, the gun firing
@@ -16,6 +18,7 @@
 // published while this peer holds its grip and received otherwise, and the
 // launcher's impacts are shared. Chambered ammo is not synced.
 import { sta_rocket_launcher } from "./sta-rocket-launcher.mms"
+import { plasma_rifle } from "./weapons/plasma_rifle.mms"
 import { sta_rocket_ammo } from "./projectiles/sta_rocket_ammo.mms"
 import { f32, str, vec3, vec4 } from "types"
 
@@ -33,6 +36,10 @@ let pitch_height = 0.18
 let steel = [0.30, 0.32, 0.35]
 let dark_steel = [0.17, 0.18, 0.20]
 let grip_black = [0.08, 0.08, 0.09]
+// The mounted plasma rifle, larger than the hand-held one, and the height
+// of its barrel axis in its frame (the coil's centre, as in plasma_rifle).
+let PLASMA_SCALE = 1.6
+let PLASMA_AXIS = 1.048425 * 0.085
 
 fn part(position: vec3, size: vec3, color: vec3): any {
     return T.position(position[0], position[1], position[2]).scale(size[0], size[1], size[2]) {
@@ -70,18 +77,44 @@ export fn turret_footing(label: str): any {
 }
 
 // options: socket, channel (network name prefix), can_fire, on_hit,
-// on_explosion, fast_rocket, left_pointer, right_pointer, user (selectors),
+// on_explosion, fast_rocket, gun ("rocket", the default, or "plasma"),
+// left_pointer, right_pointer, user (selectors),
 // separate_footing (true: the caller attaches turret.footing itself).
 // Returns { root, footing, ship_input, connect, disconnect }.
 export fn mountable_turret(label: str, options: any): any {
     let socket = options["socket"]
     let channel = label
     if options["channel"] != null { channel = options.channel }
-    let tool = sta_rocket_launcher({
-        name = label + "_launcher" socket = socket weapon_id = channel + ".launcher"
-        can_fire = options["can_fire"] on_hit = options["on_hit"] on_explosion = options["on_explosion"]
-        fast_rocket = options["fast_rocket"]
-    })
+    let plasma = options["gun"] == "plasma"
+    let tool = null
+    let gun = null
+    if plasma {
+        // The rifle's use_start takes the user; the launcher's a context.
+        let rifle = plasma_rifle(label + "_plasma", { mounted = true socket = socket weapon_id = channel + ".plasma"
+            can_fire = options["can_fire"] on_hit = options["on_hit"] })
+        tool = { root = rifle.root use_start = fn(context) { rifle.use_start(context.user) } use_end = rifle.use_end
+            network = { connect = rifle.connect disconnect = rifle.disconnect } hinge = null model = null }
+        // Puts the rifle's barrel axis on the pitch axis.
+        let rifle_root = rifle.root
+        gun = T.position(0.0, -PLASMA_AXIS * PLASMA_SCALE, 0.0).scale(PLASMA_SCALE, PLASMA_SCALE, PLASMA_SCALE) {
+            name = label + "_gun"
+            rifle_root
+        }
+    } else {
+        tool = sta_rocket_launcher({
+            name = label + "_launcher" socket = socket weapon_id = channel + ".launcher"
+            can_fire = options["can_fire"] on_hit = options["on_hit"] on_explosion = options["on_explosion"]
+            fast_rocket = options["fast_rocket"]
+        })
+        let launcher_root = tool.root
+        let launcher_model = tool.model
+        // Puts the launcher's barrel axis on the pitch axis.
+        gun = T.position(0.0, -0.12039, 0.05) {
+            name = label + "_gun"
+            launcher_root
+            launcher_model
+        }
+    }
     let left = handle(-1.0)
     let right = handle(1.0)
     let plate = T.position(0.0, -0.075, -0.03) {
@@ -91,12 +124,7 @@ export fn mountable_turret(label: str, options: any): any {
     }
     let pitch = TOP.hinge([1.0, 0.0, 0.0]).limits(-0.30, 0.70) {
         name = label + "_pitch"
-        // Puts the launcher's barrel axis on the pitch axis.
-        T.position(0.0, -0.12039, 0.05) {
-            name = label + "_gun"
-            tool.root
-            tool.model
-        }
+        gun
         plate
     }
     let yaw = TOP.hinge([0.0, 1.0, 0.0]).limits(-2.0, 2.0) {
@@ -129,9 +157,12 @@ export fn mountable_turret(label: str, options: any): any {
     let axes = [
         { key = "yaw" hinge = yaw grips = [left, right] held = 0 outgoing = null incoming = null },
         { key = "pitch" hinge = pitch grips = [plate] held = 0 outgoing = null incoming = null },
-        { key = "breech" hinge = tool.hinge grips = [] held = 0 outgoing = null incoming = null },
     ]
-    let breech = axes[2]
+    let breech = null
+    if !plasma {
+        breech = { key = "breech" hinge = tool.hinge grips = [] held = 0 outgoing = null incoming = null }
+        axes.push(breech)
+    }
     // Pointers holding each handle, for the trigger.
     let holders = { left = null right = null }
 
@@ -158,7 +189,8 @@ export fn mountable_turret(label: str, options: any): any {
     watch(axes[0], right, fn(pointer) { holders.right = pointer if !pointer { tool.use_end() } })
     watch(axes[1], plate, null)
     // The breech's grip is a node of the launcher's GLTF.
-    let mesh = tool.model.query("[name='" + label + "_launcher']")
+    let mesh = null
+    if !plasma { mesh = tool.model.query("[name='" + label + "_launcher']") }
     if mesh {
         on(mesh, "GLTFInitialized", fn(event) {
             let rear = event.gltf.query("[name='back_half']")

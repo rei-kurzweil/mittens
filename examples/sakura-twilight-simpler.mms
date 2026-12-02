@@ -246,20 +246,16 @@ let pose_type = { translation: vec3, rotation_quat_xyzw: vec4, scale: vec3 }
 // Shared items mounted on these frames (the truck bed) sync by one event each.
 let mounts = shared_mounts()
 let encounter = { squad = null }
-// Each truck spawns with a rocket turret on the back of its bed, facing out
+// Each truck spawns with a plasma turret on the back of its bed, facing out
 // over the tailgate, and spare rounds (6 silver, 3 red) piled at the front
 // right. In the cargo frame the bed floor is 0.04 below the origin.
 let turret_state = { current = null }
 fn truck_cargo(vehicle_id) {
     let turret = mountable_turret("sakura_truck_turret", {
-        socket = socket channel = vehicle_id + ".turret" separate_footing = true
+        socket = socket channel = vehicle_id + ".turret" separate_footing = true gun = "plasma"
         left_pointer = "#local_left_pointer" right_pointer = "#local_right_pointer" user = "#local_avatar"
         can_fire = combat_health.can_fire
-        on_explosion = fn(point) {
-            arena_sounds.damage(1.0)
-            combat_health.rocket_splash(point)
-            if encounter.squad { encounter.squad.rocket_splash(point) }
-        }
+        on_hit = fn(hit) { if encounter.squad { encounter.squad.plasma_hit(hit.hit_point) } }
     })
     turret_state.current = turret
     let turret_root = turret.root

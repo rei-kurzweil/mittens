@@ -282,7 +282,8 @@ fn npc_shot_effects(label) {
 // The host calls spawned(), removed(), shot(pose, mode), down(kind) and
 // respawned() from the NPC's hooks, and set_avatar(avatar) before spawning
 // with a new one. A client's set_avatar(avatar) asks the host. The client routes its pistol hits through
-// pistol_hit(hit) and its pedestal presses through request(wanted).
+// pistol_hit(hit) (area_hit(point, radius, points, shield) for blasts such as
+// plasma bolts) and its pedestal presses through request(wanted).
 export fn shared_npc(options) {
     let host = options.host == true
     let root = T { name = options.prefix + "_replication" }
@@ -674,6 +675,26 @@ export fn shared_npc(options) {
         if options["on_damage"] { options.on_damage(cue) }
         send_report()
     }
+    // Client: a hit at `point` (a plasma bolt's) reaching the puppet's body
+    // within `radius`: the charged shield takes shield_amount here at once,
+    // otherwise points go to health; both reach the host as cumulative damage.
+    fn area_hit(point, radius, points, shield_amount) {
+        let puppet = link.puppet
+        if host || !puppet || !puppet.alive || link.report_life == 0.0 { return }
+        let c = puppet.player.root.world_trs().translation
+        let d = [point[0] - c[0], point[1] - c[1] - 0.96, point[2] - c[2]]
+        if d[0] * d[0] + d[1] * d[1] + d[2] * d[2] > radius * radius { return }
+        let cue = 1.0
+        if puppet.shield && puppet.shield.integrity() > 0.0 {
+            puppet.shield.take_damage(shield_amount)
+            link.shield_sent = link.shield_sent + shield_amount
+            cue = 2.0
+        } else {
+            link.points_sent = link.points_sent + points
+        }
+        if options["on_damage"] { options.on_damage(cue) }
+        send_report()
+    }
     // Host: the avatar the next spawn uses, sent with the pose. Client: ask
     // the host for it.
     fn set_avatar(avatar) {
@@ -700,6 +721,6 @@ export fn shared_npc(options) {
     return {
         root = root connect = connect disconnect = disconnect
         spawned = spawned spawned_at = spawned_at removed = removed shot = shot down = down respawned = respawned
-        pistol_hit = pistol_hit request = request set_avatar = set_avatar avatar = avatar pulse = pulse
+        pistol_hit = pistol_hit area_hit = area_hit request = request set_avatar = set_avatar avatar = avatar pulse = pulse
     }
 }

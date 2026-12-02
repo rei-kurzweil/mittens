@@ -1,9 +1,14 @@
 // WIP: a hand-held plasma rifle that fires plasma bolts
-// (projectiles/plasma_bolt.mms): fully automatic, SHOTS_PER_SECOND while the
-// trigger (Space on desktop) is held. The first shot of a burst goes where
-// it's aimed; later ones scatter within a cone that widens to MAX_SPREAD,
-// and releasing the trigger resets it. Unlimited charge for now. Until
-// plasma_rifle.glb lands it is the machine pistol model (placed as
+// (projectiles/plasma_bolt.mms): fully automatic while the trigger (Space on
+// desktop) is held, spinning up from START_RATE to MAX_RATE shots a second.
+// The first shot of a burst goes where it's aimed; later ones scatter within
+// a cone that widens to MAX_SPREAD, and releasing the trigger resets it.
+// OVERHEAT_SHOTS within HEAT_WINDOW seconds overheats it: it vents
+// (plasma_rifle_overheated.mms) and can't fire for VENT_SECONDS.
+// It holds PLASMA_CELL_SHOTS: push a plasma cell (plasma_rifle_ammo.mms)
+// into the handle to refill it. options.mounted builds it without the hand
+// grip for a turret or an NPC (fired by use_start/use_end), and
+// options.unlimited drops the charge count. Until plasma_rifle.glb lands it is the machine pistol model (placed as
 // ship_machine_pistol places it) with a white anime-shaded box over its top,
 // a barrel at its muzzle wound with a glowing translucent coil, and a soft
 // gaussian glow around the coil.
@@ -19,11 +24,21 @@ import { shared_grabbable } from "../network/shared_grabbable.mms"
 import { shared_impact } from "../network/shared_impact.mms"
 import { ship_environment_material } from "../materials/ship_anime_materials.mms"
 import { plasma_muzzle_flash } from "./plasma_muzzle_flash.mms"
+import { plasma_rifle_overheated } from "./plasma_rifle_overheated.mms"
+import { PLASMA_AMMO_KIND, PLASMA_CELL_SHOTS } from "./plasma_rifle_ammo.mms"
+import { claim_magazine } from "./bullet_magazine.mms"
 import { emissive_surface } from "../materials/emissive_surface.mms"
 import { gaussian_glow_material, glow_line, keep_shared } from "../materials/glow_splat.mms"
 
-let SHOTS_PER_SECOND = 7.0
-let FIRE_INTERVAL = 1.0 / SHOTS_PER_SECOND
+// Shots a second: from START_RATE on the first shot of a burst up to
+// MAX_RATE by RAMP_SHOTS shots in.
+let START_RATE = 3.5
+let MAX_RATE = 7.0
+let RAMP_SHOTS = 6.0
+// Holding the trigger from cold overheats it in just under 2 seconds.
+let OVERHEAT_SHOTS = 12
+let HEAT_WINDOW = 2.0
+let VENT_SECONDS = 2.0
 // Half-angle of the scatter cone (radians): from the second shot of a burst,
 // widening over SPREAD_SHOTS shots.
 let MIN_SPREAD = 0.018
@@ -42,6 +57,9 @@ let COIL_TURNS = 5.0
 let MUZZLE = [PISTOL_MUZZLE[0], PISTOL_MUZZLE[1], PISTOL_MUZZLE[2] - BARREL_LENGTH - 0.01]
 let COIL_COLOR = [0.4, 0.95, 1.0]
 let SIGHT_COLOR = [0.16, 0.17, 0.2]
+// Where a cell's top enters the handle (as the machine pistol's magazine
+// well), in the tool frame.
+let CELL_WELL = [0.0, -0.06, 0.03]
 
 let shared = { glow = null }
 fn coil_glow_material(): any {
@@ -52,6 +70,14 @@ fn coil_glow_material(): any {
 fn noise(value: f32): f32 {
     let raw = Math.sin(value * 12.9898 + 78.233) * 43758.5453
     return raw - Math.floor(raw)
+}
+
+// Seconds between shots `shots` into a burst.
+fn fire_interval(shots: f32): f32 {
+    let ramp = shots / RAMP_SHOTS
+    if ramp > 1.0 { ramp = 1.0 }
+    let rate = START_RATE + (MAX_RATE - START_RATE) * ramp
+    return 1.0 / rate
 }
 
 fn quat_mul(a: any, b: any): any {
@@ -77,9 +103,11 @@ fn scatter(pose: any, spread: f32, seed: f32): any {
 
 // options: socket, weapon_id, rank, mounts, can_fire(user), on_hit(hit),
 // left_pointer, right_pointer, user (selectors, as for the launchers),
-// opaque_bucket (as for the pistols).
-// Returns { root, grip } and, with a socket, bind_pointer, connect and
-// disconnect.
+// opaque_bucket (as for the pistols), mounted, unlimited, shots (the charge
+// it starts with; a full cell by default).
+// Hand-held: returns { root, grip, use_start, use_end } and, with a socket,
+// bind_pointer, connect and disconnect. Mounted: { root (the gun frame,
+// forward -Z), use_start, use_end, connect, disconnect }.
 export fn plasma_rifle(label: str, options: any): any {
     let can_fire = options["can_fire"]
     let impacts = null
@@ -89,10 +117,13 @@ export fn plasma_rifle(label: str, options: any): any {
     let flash = plasma_muzzle_flash({ name = label })
     let flash_root = flash.root
     let muzzle = T.position(MUZZLE[0], MUZZLE[1], MUZZLE[2]) { name = label + "_muzzle" flash_root }
+    let vents = plasma_rifle_overheated({ name = label })
+    let vents_root = vents.root
     let tool = T {
         name = label + "_tool"
         Raycastable.disabled()
         muzzle
+        vents_root
     }
     let bucket = options["opaque_bucket"]
     let glow = coil_glow_material()
@@ -149,28 +180,36 @@ export fn plasma_rifle(label: str, options: any): any {
             glow_line(BARREL_LENGTH, COIL_RADIUS * 3.0, [COIL_COLOR[0], COIL_COLOR[1], COIL_COLOR[2], 0.8])
         }
     }
-    let grip = T.rotation_quat(0.5, -0.5, -0.5, 0.5) {
-        name = label + "_grip"
-        Selectable.off()
-        Grabbable.to_hand(true).hand_offset([0.0, 0.0, -0.105]) {}
-        T.scale(0.16, 0.16, 0.3) {
-            Zone.cube([0.5, 0.5, 0.5]) { Raycastable.enabled() }
-        }
-        tool
-        model
+    let mounted = options["mounted"] == true
+    let unlimited = options["unlimited"] == true || mounted
+    let shots = PLASMA_CELL_SHOTS
+    if options["shots"] != null { shots = options.shots }
+
+    // now: the rifle's clock, advanced only while the tick runs (trigger
+    // held, venting, or shots still inside the heat window), so an idle
+    // rifle costs nothing; time it skips is time nothing needed counting.
+    // last: when the last shot left. shots: bolts in the current burst.
+    // recent: times of the shots inside the heat window. ammo: charge left.
+    let state = { trigger_held = false user = null now = 0.0 last = -10.0 shots = 0 fired = 0
+        recent = [] venting = false vent_until = 0.0 clock = null pointer = null hand = "" grab = null
+        ammo = shots }
+
+    let counter = { text = null shown = -1 }
+    fn show_ammo() {
+        if !counter.text || counter.shown == state.ammo { return }
+        counter.text.set_text("" + state.ammo)
+        counter.shown = state.ammo
     }
-    // One weapon fits on each thigh slot (avatar_equipment.mms).
-    grip.equipment_kind = "weapon"
+    fn set_ammo(amount: f32) {
+        state.ammo = Math.clamp(Math.floor(amount), 0, PLASMA_CELL_SHOTS)
+        show_ammo()
+        if state.grab { state.grab.set_ammo(state.ammo) }
+    }
 
-    // since: seconds since the last shot, counted only while the clock runs
-    // (trigger held, or cooling down after release); cooled once it reaches
-    // FIRE_INTERVAL. shots: bolts in the current burst.
-    let state = { trigger_held = false user = null since = 0.0 cooled = true shots = 0 fired = 0
-        clock = null pointer = null hand = "" grab = null }
-
-    fn fire(user: any) {
-        if can_fire && !can_fire(user) { return }
-        if state.grab && state.grab.state.owner != options.rank { return }
+    fn fire(user: any): any {
+        if !unlimited && state.ammo <= 0 { return false }
+        if can_fire && !can_fire(user) { return false }
+        if state.grab && state.grab.state.owner != options.rank { return false }
         let pose = muzzle.world_trs()
         if state.shots > 0 {
             let ramp = state.shots / SPREAD_SHOTS
@@ -180,30 +219,46 @@ export fn plasma_rifle(label: str, options: any): any {
         flash.play()
         state.shots = state.shots + 1
         state.fired = state.fired + 1
+        if !unlimited { set_ammo(state.ammo - 1) }
         let impact = null
         if impacts { impact = fn(point, amount) { impacts.hit(point, amount) } }
         launch_plasma_bolt({ pose = pose impact = impact on_hit = options["on_hit"]
             source_tool = tool source_user = user })
+        return true
+    }
+    fn overheat() {
+        state.venting = true
+        state.vent_until = state.now + VENT_SECONDS
+        state.recent = []
+        state.shots = 0
+        vents.start()
     }
     fn shoot() {
-        state.since = 0.0
-        state.cooled = false
+        // Hold the cadence across frames, but never queue a second shot
+        // after a hitch.
+        let interval = fire_interval(state.shots)
+        if state.now - state.last < 2.0 * interval { state.last = state.last + interval } else { state.last = state.now }
         state.clock.bypass(false)
-        fire(state.user)
+        if !fire(state.user) { return }
+        state.recent.push(state.now)
+        if len(state.recent) >= OVERHEAT_SHOTS { overheat() }
     }
-    // Runs only while held or cooling down, so an idle rifle costs nothing.
     state.clock = on(world, "FrameTick", fn(event) {
-        state.since = state.since + event.dt_sec
-        if state.since < FIRE_INTERVAL { return }
+        state.now = state.now + event.dt_sec
+        if state.venting {
+            if state.now < state.vent_until { return }
+            state.venting = false
+            vents.stop()
+        }
+        // Forget shots that have left the heat window.
+        let kept = []
+        for t in state.recent {
+            if state.now - t < HEAT_WINDOW { kept.push(t) }
+        }
+        state.recent = kept
         if state.trigger_held {
-            // Carry the remainder so the rate holds at 7/s across frames,
-            // but never queue more than one shot after a hitch.
-            let carry = state.since - FIRE_INTERVAL
-            if carry > FIRE_INTERVAL { carry = 0.0 }
-            shoot()
-            state.since = carry
-        } else {
-            state.cooled = true
+            if state.now - state.last >= fire_interval(state.shots) { shoot() }
+        } else if len(state.recent) == 0 {
             state.clock.bypass(true)
         }
     })
@@ -214,13 +269,70 @@ export fn plasma_rifle(label: str, options: any): any {
         state.trigger_held = true
         state.user = user
         state.shots = 0
-        // A tap during the cooldown fires when it ends (the clock is running).
-        if state.cooled { shoot() }
+        state.clock.bypass(false)
+        // Taps can't beat the spin-up's first interval; a tap too soon fires
+        // when it's up (the tick checks while held).
+        if !state.venting && state.now - state.last >= fire_interval(0.0) { shoot() }
     }
     fn use_end() {
         state.trigger_held = false
         state.shots = 0
     }
+
+    if mounted {
+        let root = T {
+            name = label
+            tool
+            model
+        }
+        fn connect_mounted(group: any, address: str) { if impacts { impacts.connect(group, address) } }
+        fn disconnect_mounted() {
+            use_end()
+            if impacts { impacts.disconnect() }
+        }
+        return { root = root use_start = use_start use_end = use_end connect = connect_mounted disconnect = disconnect_mounted }
+    }
+
+    // Pushing a plasma cell into the handle uses it up and refills the rifle.
+    let cell_well = Zone.cube([0.03, 0.045, 0.04]).enable_events() { name = label + "_cell_well" }
+    on(cell_well, "ZoneEntered", fn(event) {
+        if unlimited || (state.grab && state.grab.state.owner != options.rank) { return }
+        let cell = claim_magazine(event, PLASMA_AMMO_KIND)
+        if !cell { return }
+        let rounds = cell.rounds
+        cell.remove_subtree()
+        set_ammo(rounds)
+    })
+    let grip = T.rotation_quat(0.5, -0.5, -0.5, 0.5) {
+        name = label + "_grip"
+        Selectable.off()
+        Grabbable.to_hand(true).hand_offset([0.0, 0.0, -0.105]) {}
+        T.scale(0.16, 0.16, 0.3) {
+            Zone.cube([0.5, 0.5, 0.5]) { Raycastable.enabled() }
+        }
+        tool
+        model
+        T.position(CELL_WELL[0], CELL_WELL[1], CELL_WELL[2]) { cell_well }
+        // The charge left, on the back of the top cover facing the holder.
+        if !unlimited {
+            T.position(-0.018, 0.12, 0.132).scale(0.018, 0.018, 0.018) {
+                Raycastable.disabled()
+                Text {
+                    name = label + "_ammo_count"
+                    "" + state.ammo
+                    C.rgba(0.45, 0.9, 1.0, 1.0)
+                    emissive_surface()
+                    EM.on().intensity(3.0)
+                }
+            }
+        }
+    }
+    if !unlimited {
+        counter.text = grip.query("[name='" + label + "_ammo_count']")
+        counter.shown = state.ammo
+    }
+    // One weapon fits on each thigh slot (avatar_equipment.mms).
+    grip.equipment_kind = "weapon"
 
     on(grip, "GrabStart", fn(event) {
         if event.target != grip { return }
@@ -247,9 +359,18 @@ export fn plasma_rifle(label: str, options: any): any {
         }
     }
 
-    if !options["socket"] { return { root = grip grip = grip } }
+    if !options["socket"] { return { root = grip grip = grip use_start = use_start use_end = use_end } }
+    // The charge rides the grab sync, as the pistols' ammo does.
+    let stock = null
+    if !unlimited {
+        stock = { capacity = shots apply = fn(amount, returned) {
+            if returned { use_end() }
+            state.ammo = Math.clamp(Math.floor(amount), 0, PLASMA_CELL_SHOTS)
+            show_ammo()
+        } }
+    }
     let grab = shared_grabbable({ socket = options.socket name = options.weapon_id + ".grip" target = grip
-        rank = options.rank mounts = options["mounts"] })
+        rank = options.rank mounts = options["mounts"] stock = stock })
     state.grab = grab
     fn connect(group: any, address: str) {
         grab.connect(group, address)
@@ -260,5 +381,6 @@ export fn plasma_rifle(label: str, options: any): any {
         grab.disconnect()
         impacts.disconnect()
     }
-    return { root = grab.root grip = grip bind_pointer = grab.bind_pointer connect = connect disconnect = disconnect }
+    return { root = grab.root grip = grip use_start = use_start use_end = use_end bind_pointer = grab.bind_pointer
+        connect = connect disconnect = disconnect }
 }

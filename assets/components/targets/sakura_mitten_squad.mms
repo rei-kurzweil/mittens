@@ -4,6 +4,10 @@ import { npc_target_switch, shared_npc } from "../network/npc_replication.mms"
 import { practice_target } from "../target_practice.mms"
 
 let MAX_MITTENS = 4
+// Plasma bolt hits (plasma_hit).
+let PLASMA_RADIUS = 0.8
+let PLASMA_POINTS = 1.5
+let PLASMA_SHIELD = 15.0
 
 export fn sakura_mitten_squad(options) {
     let base = options.base
@@ -159,6 +163,21 @@ export fn sakura_mitten_squad(options) {
             for slot in state.slots {
                 if slot.current { slot.current.pistol_hit(hit) }
                 if !host { slot.link.pistol_hit(hit) }
+            }
+        }
+        // A plasma bolt's hit: a Mitten whose body is within PLASMA_RADIUS
+        // takes PLASMA_POINTS (a pistol hit is 1), or PLASMA_SHIELD off a
+        // charged shield. The client reports its hits on puppets to the host.
+        plasma_hit = fn(point) {
+            for slot in state.slots {
+                if slot.current {
+                    let c = slot.current.center()
+                    let d = [point[0] - c[0], point[1] - c[1], point[2] - c[2]]
+                    if d[0] * d[0] + d[1] * d[1] + d[2] * d[2] < PLASMA_RADIUS * PLASMA_RADIUS {
+                        slot.current.take_damage(PLASMA_POINTS, PLASMA_SHIELD)
+                    }
+                }
+                if !host { slot.link.area_hit(point, PLASMA_RADIUS, PLASMA_POINTS, PLASMA_SHIELD) }
             }
         }
         rocket_splash = fn(point) {

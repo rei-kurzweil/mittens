@@ -13,6 +13,7 @@ import { shared_impact } from "../network/shared_impact.mms"
 import { sta_ammo_cabinet } from "../sta_ammo_cabinet.mms"
 import { bullet_magazine } from "../weapons/bullet_magazine.mms"
 import { plasma_rifle } from "../weapons/plasma_rifle.mms"
+import { plasma_rifle_ammo } from "../weapons/plasma_rifle_ammo.mms"
 import { ship_input_controller } from "../ship_input_controller.mms"
 import { shared_npc } from "../network/npc_replication.mms"
 import { mitten_rocket_supply } from "../characters/mitten_leg_rockets.mms"
@@ -417,6 +418,9 @@ export fn interceptor_range(local, socket, rank, roof_y, spawn_x, spawn_z, mater
         T.position(-3.4, 0.0, -7.0) {
             stand(0.0, 0.48, 0.0, 0.60, 0.96, 0.58, material)
             T.position(0.0, 1.04, 0.0) { rifle.root }
+            // Two plasma cells (200 shots each) beside it.
+            T.position(0.2, 0.98, 0.2) { plasma_rifle_ammo("interceptor_plasma_cell_1") }
+            T.position(-0.2, 0.98, 0.2) { plasma_rifle_ammo("interceptor_plasma_cell_2") }
         }
         T.position(1.20, 0.0, 4.9) {
             ammo_cabinet
