@@ -3,7 +3,10 @@ import { emissive_surface } from "./materials/emissive_surface.mms"
 // Independent hitscan projectile slot. The caller owns muzzle, sound and cadence.
 // launch({ pose, source_tool, source_user, on_hit, follow? }) takes copied world TRS.
 // follow (the aim transform the pose came from) carries the visible beam with
-// the gun, so a shooter on the move doesn't leave it behind (see show).
+// the gun, so a shooter on the move doesn't leave it behind (see show). Only
+// the beam moves there: the raycaster stays in this independent root, since a
+// raycaster under a held gun is classified by the player's input rig above it
+// (cursor or pointer rays) instead of casting from the muzzle.
 // Reuse a slot after its short animation finishes; concurrent shots need separate slots.
 // The beam waits for the raycast (about a frame), then runs from the muzzle to
 // the hit, or its full length on a miss, so it never shows through cover.
@@ -59,12 +62,13 @@ export fn laser(options) {
 
     // The beam from the muzzle, `distance` long. The ray answers about a frame
     // after the shot; with follow, the beam then rides the aim transform from
-    // where the muzzle is now, instead of staying where it was fired from.
+    // where the muzzle is now, instead of staying where it was fired from. The
+    // beam's local pose is the same in either holder (the root takes the aim's
+    // pose at the shot).
     fn show(distance) {
-        if flight_state.follow {
-            flight_state.follow.attach(root)
-            root.trs({ translation = [0.0, 0.0, 0.0] rotation_quat_xyzw = [0.0, 0.0, 0.0, 1.0] scale = [1.0, 1.0, 1.0] })
-        }
+        let holder = root
+        if flight_state.follow { holder = flight_state.follow }
+        holder.attach(beam)
         beam.update_transform([0.0, 0.0, -origin_offset - distance / 2.0], [0.0, 0.0, 0.0],
             [1.0, 1.0, distance / length])
         emission.set_intensity(12.0)
