@@ -29,8 +29,8 @@ let use_desktop = false
 // subway_loop_terrain.mms and subway_loop_stations.mms; the train:
 // assets/components/trains/subway_loop_train.mms and subway_car.mms.
 // Two players: host with the usual session environment; the peer joins and
-// sees the same train and pickups (the host runs them). The control room's
-// state and the loading groups are each player's own.
+// sees the same train, pickups and control room (doors, turrets, monitors,
+// captures: the host decides them). What's loaded is each player's own.
 //
 // Desktop: WASD + right-drag, V toggles the camera view. XR: sticks move,
 // Y toggles the camera view.
@@ -51,6 +51,7 @@ import { ship_input_controller } from "../assets/components/ship_input_controlle
 import { sakura_pickup_fleet } from "../assets/components/vehicles/sakura_pickup_fleet.mms"
 import { peer_players } from "../assets/components/network/peer_players.mms"
 import { player_dock } from "../assets/components/ui/player_dock.mms"
+import { subway_control_state } from "../assets/components/towns/subway_control_state.mms"
 
 RendererSettings { window_visible(use_desktop) window_size(1280, 800) }
 Clock.bpm(120.0)
@@ -126,6 +127,14 @@ socket
 
 let train = subway_loop_train({ name = "subway_train" layout = layout socket = socket host = net.is_host() })
 train.root
+// The control room's state (doors, turrets, monitors, captures), kept here
+// since the security wing comes and goes with the inside of the mountain;
+// the host decides it, the other player follows.
+let control = subway_control_state({
+    socket = socket host = net.is_host()
+    doors = [{ timed = true }, { timed = true }, { timed = false }] cameras = 4 monitors = 3
+})
+control.root
 
 // The outside, seen from the tunnel: soft glow splats filling each portal,
 // all one material whose intensity follows how far into the tunnel you are.
@@ -247,10 +256,12 @@ let players = peer_players({
     on_connect = fn(group, address) {
         train.connect(group, address)
         pickups.connect(group, address)
+        control.connect(group, address)
     }
     on_disconnect = fn() {
         train.disconnect()
         pickups.disconnect()
+        control.disconnect()
     }
 })
 players.root
@@ -258,6 +269,7 @@ on_global("FrameTick", fn(event) {
     players.tick(event.dt_sec)
     train.tick(event.dt_sec)
     pickups.tick(event.dt_sec)
+    control.tick(event.dt_sec)
 })
 
 // The Panels dock by the spawn: avatar, mirror, input, humanoid (height and
@@ -286,7 +298,7 @@ world_holder
 let loaded = { interior = null security = null exterior = null deep = true east = false west = false }
 fn load_interior() {
     let stations = subway_loop_stations(layout, terrain.dark)
-    let security = subway_loop_security(layout, terrain.dark, local, {})
+    let security = subway_loop_security(layout, terrain.dark, local, { control = control })
     let inner = terrain.build_interior()
     let stations_root = stations.root
     let security_root = security.root

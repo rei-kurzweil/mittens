@@ -27,7 +27,9 @@ import { camera_scope } from "./camera_scope.mms"
 //   leave out for no scope); on_capture(camera_index) (optional: also told
 //   when a capture is pressed, e.g. to send it to the other player);
 //   left_wall (optional: a component hung centred on the left-hand wall,
-//   facing into the room, e.g. a map)
+//   facing into the room, e.g. a map); control (optional: a shared control
+//   state, as subway_control_state: the keyboards send their presses to it
+//   and the room follows it, so every player's room agrees)
 // Returns { root, monitors, capture(camera_index) (as the key), dispose() }
 // (dispose before removing it).
 let MONITORS = 3
@@ -113,6 +115,7 @@ export fn control_room(options) {
     // (the next one), and the turret's Arm and Scan toggles, which glow
     // green while on and yellow while off.
     let stations = []
+    let control = options["control"]
     fn refresh_keys() {
         for station in stations {
             if len(cameras) > 0 {
@@ -122,30 +125,39 @@ export fn control_room(options) {
             }
         }
     }
-    fn wire(monitor, keyboard) {
+    // Presses go through the shared control state when there is one (it
+    // decides, and every player's room follows it), else act here.
+    fn press_camera(index, monitor) {
+        let next = (monitor.selected() + 1) % len(feeds)
+        if control { control.select(index, next) } else {
+            monitor.show(next)
+            refresh_keys()
+        }
+    }
+    fn press_capture(monitor) {
+        if control { control.capture(monitor.selected()) } else { capture(monitor.selected()) }
+        if options["on_capture"] { options.on_capture(monitor.selected()) }
+    }
+    fn press_arm(monitor) {
+        let c = monitor.selected()
+        if control { control.toggle_armed(c) } else {
+            cameras[c].set_armed(!cameras[c].armed())
+            refresh_keys()
+        }
+    }
+    fn press_scan(monitor) {
+        let c = monitor.selected()
+        if control { control.toggle_scanning(c) } else {
+            cameras[c].set_scanning(!cameras[c].scanning())
+            refresh_keys()
+        }
+    }
+    fn wire(index, monitor, keyboard) {
         stations.push({ monitor = monitor keyboard = keyboard })
-        on(keyboard.keys["Camera"], "Click", fn(event) {
-            if len(feeds) == 0 { return }
-            monitor.show((monitor.selected() + 1) % len(feeds))
-            refresh_keys()
-        })
-        on(keyboard.keys["Capture"], "Click", fn(event) {
-            if len(feeds) == 0 { return }
-            capture(monitor.selected())
-            if options["on_capture"] { options.on_capture(monitor.selected()) }
-        })
-        on(keyboard.keys["Arm"], "Click", fn(event) {
-            if len(cameras) == 0 { return }
-            let camera = cameras[monitor.selected()]
-            camera.set_armed(!camera.armed())
-            refresh_keys()
-        })
-        on(keyboard.keys["Scan"], "Click", fn(event) {
-            if len(cameras) == 0 { return }
-            let camera = cameras[monitor.selected()]
-            camera.set_scanning(!camera.scanning())
-            refresh_keys()
-        })
+        on(keyboard.keys["Camera"], "Click", fn(event) { if len(feeds) > 0 { press_camera(index, monitor) } })
+        on(keyboard.keys["Capture"], "Click", fn(event) { if len(feeds) > 0 { press_capture(monitor) } })
+        on(keyboard.keys["Arm"], "Click", fn(event) { if len(cameras) > 0 { press_arm(monitor) } })
+        on(keyboard.keys["Scan"], "Click", fn(event) { if len(cameras) > 0 { press_scan(monitor) } })
     }
     for i in range(MONITORS) {
         let x = (i - (MONITORS - 1) / 2.0) * spacing
@@ -160,7 +172,43 @@ export fn control_room(options) {
         root.attach(monitor_spot)
         root.attach(keyboard_spot)
         monitors.push(monitor)
-        wire(monitor, keyboard)
+        wire(i, monitor, keyboard)
+    }
+    // Following the control state: now (this room may be built after
+    // changes) and on every change.
+    fn apply_turret(c) {
+        if c >= len(cameras) { return }
+        let turret = control.state.turrets[c]
+        cameras[c].set_armed(turret.armed)
+        cameras[c].set_scanning(turret.scanning)
+    }
+    fn apply_aim(c) {
+        if c >= len(cameras) { return }
+        let turret = control.state.turrets[c]
+        cameras[c].set_manual(turret.manual)
+        if turret.manual { cameras[c].aim(turret.yaw, turret.pitch) }
+    }
+    let watching = { handle = null }
+    if control {
+        for m in range(len(monitors)) {
+            if m < len(control.state.monitors) { monitors[m].show(control.state.monitors[m]) }
+        }
+        for c in range(len(cameras)) {
+            apply_turret(c)
+            apply_aim(c)
+        }
+        watching.handle = control.listen(fn(kind, index) {
+            if kind == "monitor" && index < len(monitors) {
+                monitors[index].show(control.state.monitors[index])
+                refresh_keys()
+            }
+            if kind == "turret" {
+                apply_turret(index)
+                refresh_keys()
+            }
+            if kind == "capture" { capture(index) }
+            if kind == "aim" { apply_aim(index) }
+        })
     }
     refresh_keys()
     // Something to hang on the left-hand wall (facing the monitors): a
@@ -177,6 +225,7 @@ export fn control_room(options) {
     if options["scope"] {
         let scope_options = options.scope
         scope_options.name = name + "_scope"
+        scope_options.control = control
         let scope = camera_scope(cameras, scope_options)
         scope_handle.scope = scope
         // By the right-hand wall, eyepiece toward the room's middle.
@@ -185,6 +234,7 @@ export fn control_room(options) {
     }
     // Before removing the room: release the scope.
     fn dispose() {
+        if watching.handle { watching.handle.remove() }
         if scope_handle.scope { scope_handle.scope.dispose() }
         for camera in cameras { camera.dispose() }
     }

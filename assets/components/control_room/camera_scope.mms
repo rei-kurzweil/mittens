@@ -18,7 +18,8 @@ import { anime_surface } from "../materials/anime_surface.mms"
 //   name; head (the player's head transform); player_view (the player's
 //   CameraXR, made active again on the way out); rider (the player's Rider:
 //   walking is off while looking through); camera_view ({ enabled(), set(on) },
-//   for the third-person toggle; optional)
+//   for the third-person toggle; optional), control (optional: a shared
+//   control state, told which camera you steer and its aim)
 // Returns { root, viewing(), dispose() } (dispose before removing it).
 let EYE_HEIGHT = 1.55
 let ENTER_DISTANCE = 0.16
@@ -103,6 +104,10 @@ export fn camera_scope(cameras, options) {
         state.armed = false
         state.entry = options.head.world_trs().translation
         camera.set_manual(true)
+        if options["control"] {
+            let angles = camera.angles()
+            options.control.steer(state.selected, true, angles.yaw, angles.pitch)
+        }
         camera.view.set_enabled(true)
         camera.view.make_active_camera()
         print("[camera_scope] looking through " + camera.label)
@@ -118,6 +123,10 @@ export fn camera_scope(cameras, options) {
         options.player_view.make_active_camera()
         cameras[state.selected].view.set_enabled(false)
         cameras[state.selected].set_manual(false)
+        if options["control"] {
+            let angles = cameras[state.selected].angles()
+            options.control.steer(state.selected, false, angles.yaw, angles.pitch)
+        }
         print("[camera_scope] back to your own view")
         if options["rider"] { options.rider.set_locomotion_enabled(state.locomotion) }
     }
@@ -152,6 +161,10 @@ export fn camera_scope(cameras, options) {
             let y = state.stick[1]
             if Math.abs(x) > 0.15 || Math.abs(y) > 0.15 {
                 cameras[state.selected].turn(-x * TURN_RATE * dt, y * TURN_RATE * dt)
+                if options["control"] {
+                    let angles = cameras[state.selected].angles()
+                    options.control.steer(state.selected, true, angles.yaw, angles.pitch)
+                }
             }
         }
         state.elapsed = state.elapsed + dt
