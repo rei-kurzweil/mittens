@@ -5,6 +5,7 @@ import { fluorescent_light } from "../fluorescent_light.mms"
 import { pipe_bundle } from "../pipe_bundle.mms"
 import { indoor_pool } from "../rooms/indoor-pool.mms"
 import { subway_wall_map } from "./subway_loop_wall_map.mms"
+import { blast_door } from "../blast_door.mms"
 import { surveillance_camera } from "../control_room/surveillance_camera.mms"
 import { control_room } from "../control_room/control_room.mms"
 import { toilet } from "../toilet.mms"
@@ -26,6 +27,9 @@ import { washroom_sink, hand_dryer, paper_towel_dispenser } from "../washroom_fi
 let TILES = "assets/textures/pool/white-tiles-surface.png"
 let WALL = [0.62, 0.62, 0.61]
 let CEILING = [0.22, 0.23, 0.25]
+// How long a choke-point door stays shut, and how long before it can be shut
+// again (seconds).
+let DOOR_SECONDS = 30.0
 let TILE_COLOR = [0.92, 0.92, 0.90]
 let STEP_COLOR = [0.62, 0.62, 0.62]
 let CAUTION = [1.0, 0.80, 0.08]
@@ -226,11 +230,83 @@ export fn subway_loop_security(layout, dark, player, options) {
     if view {
         scope = { head = player.head player_view = view rider = rider camera_view = player.camera_view }
     }
-    let wall_map = subway_wall_map(layout)
+    // Blast doors at the choke points, shut from the map's buttons: the
+    // lower platform's door into its stairwell and the upper station's door
+    // into this corridor stay shut DOOR_SECONDS, then open and can't be shut
+    // again for DOOR_SECONDS; the security room's door stays shut until
+    // opened. Each slides into the wall beside its opening.
+    let platform = layout.platform
+    let well = layout.stairwell
+    let door_specs = [
+        { label = "Stairwell" timed = true position = [(well.min_x + well.foot_x) / 2.0, platform.top + 1.3, layout.hall.min_z - 0.15]
+            yaw = 0.0 size = [well.foot_x - well.min_x, 2.6, 0.24] slide = [well.foot_x - well.min_x, 0.0, 0.0] },
+        { label = "Corridor" timed = true position = [upper.hall.min_x - 0.15, top + 1.3, (z0 + z1) / 2.0]
+            yaw = Math.pi / 2.0 size = [z1 - z0, 2.6, 0.24] slide = [z1 - z0, 0.0, 0.0] },
+        { label = "Security" timed = false position = [room_door_x + 0.15, 1.2, room_spec.z]
+            yaw = Math.pi / 2.0 size = [1.4, 2.4, 0.24] slide = [1.4, 0.0, 0.0] },
+    ]
+    let doors = []
+    let door_spots = T { name = "subway_blast_doors" }
+    let map_doors = []
+    for i in range(len(door_specs)) {
+        let spec = door_specs[i]
+        let door = blast_door({ name = "subway_blast_door_" + i size = spec.size slide = spec.slide })
+        let spot = T.position(spec.position[0], spec.position[1], spec.position[2]).rotation(0.0, spec.yaw, 0.0) { door.root }
+        door_spots.attach(spot)
+        doors.push(door)
+        map_doors.push({ x = spec.position[0] z = spec.position[2] label = spec.label })
+    }
+    let wall_map = subway_wall_map(layout, map_doors)
+    // Timers as animations (2 beats a second): each timed door's shut time,
+    // then its wait before it can shut again.
+    let door_events = T { name = "subway_door_events" }
+    let door_state = {}
+    fn door_timer(i, phase) {
+        return Animation.paused().length(DOOR_SECONDS * 2.0) {
+            Keyframe.at(0.0) {}
+            Keyframe.at(DOOR_SECONDS * 2.0) { emit_data(door_events, phase + i) }
+        }
+    }
+    for i in range(len(door_specs)) {
+        let shut_timer = door_timer(i, "DoorOpen")
+        let wait_timer = door_timer(i, "DoorReady")
+        door_events.attach(shut_timer)
+        door_events.attach(wait_timer)
+        door_state["" + i] = { shut = false waiting = false shut_timer = shut_timer wait_timer = wait_timer }
+    }
+    on(door_events, "DataEvent", fn(event) {
+        for i in range(len(door_specs)) {
+            let state_of = door_state["" + i]
+            if event == "DoorOpen" + i && state_of.shut {
+                state_of.shut = false
+                state_of.waiting = true
+                doors[i].open()
+                wall_map.set_blocked(i, false)
+                state_of.wait_timer.play()
+            }
+            if event == "DoorReady" + i { state_of.waiting = false }
+        }
+    })
+    fn press_door(i) {
+        let state_of = door_state["" + i]
+        if !door_specs[i].timed {
+            state_of.shut = !state_of.shut
+            if state_of.shut { doors[i].shut() } else { doors[i].open() }
+            wall_map.set_blocked(i, state_of.shut)
+            return
+        }
+        if state_of.shut || state_of.waiting { return }
+        state_of.shut = true
+        doors[i].shut()
+        wall_map.set_blocked(i, true)
+        state_of.shut_timer.play()
+    }
+    fn wire_door(i) { on(wall_map.buttons[i], "Click", fn(event) { press_door(i) }) }
+    for i in range(len(door_specs)) { wire_door(i) }
     let room = control_room({
         name = "subway_security_room" cameras = cameras width = room_spec.width depth = room_spec.depth
         height = room_spec.height material = dark scope = scope on_capture = options["on_capture"]
-        left_wall = wall_map
+        left_wall = wall_map.root
     })
     let room_spot = T.position(room_spec.x, floor_y, room_spec.z).rotation(0.0, Math.pi / 2.0, 0.0) { room.root }
 
@@ -321,6 +397,8 @@ export fn subway_loop_security(layout, dark, player, options) {
         room_spot
         lights
         pipes
+        door_spots
+        door_events
         washroom_holder
         pool_holder
         washroom_zone_spot
@@ -366,6 +444,7 @@ export fn subway_loop_security(layout, dark, player, options) {
     fn dispose() {
         room.dispose()
         unload_pool()
+        for door in doors { door.dispose() }
     }
     return { root = root room = room cameras = cameras dispose = dispose }
 }

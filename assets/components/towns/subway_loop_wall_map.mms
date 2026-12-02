@@ -1,4 +1,5 @@
 import { ui_unlit_material } from "../materials/ui_unlit.mms"
+import { gaussian_glow_material, glow_rect, keep_shared } from "../materials/glow_splat.mms"
 import { subway_line_segments } from "./subway_loop_layout.mms"
 
 // A wall map of the Subway Station map, drawn from its layout: flat coloured
@@ -11,11 +12,24 @@ import { subway_line_segments } from "./subway_loop_layout.mms"
 //     and "You are here" at the security room.
 // The map lies in its local XY plane facing +Z, centred on its origin, about
 // 6.9 m wide and 1.8 m tall (a 7 m wall).
+//
+// doors: [{ x, z, label }] (world spots): each gets a button on the inset
+// at its place, pressed by pointing and clicking, glowing green while that
+// door is open and yellow while it's shut (set_blocked(index, shut)).
+// Returns { root, buttons (their roots, by index: on(button, "Click", ...)),
+// set_blocked(index, shut) }.
 let OVERVIEW = { center = [-1.65, 0.0] width = 3.6 min_x = -240.0 max_x = 380.0 min_z = -100.0 max_z = 80.0 }
 let INSET = { center = [1.8, 0.0] width = 3.0 min_x = -95.0 max_x = 95.0 min_z = -95.0 max_z = 5.0 }
 let LINE = [0.95, 0.80, 0.20]
 let LABEL = [0.10, 0.11, 0.13]
 let LABEL_SIZE = 0.05
+let OPEN_GLOW = [0.25, 1.0, 0.4, 0.9]
+let SHUT_GLOW = [1.0, 0.82, 0.15, 0.95]
+let shared = { glow = null }
+fn glow_material() {
+    if !shared.glow { shared.glow = keep_shared(gaussian_glow_material(1.8)) }
+    return shared.glow
+}
 
 fn panel_scale(panel) { return panel.width / (panel.max_x - panel.min_x) }
 // A world point (x, z) on a panel: north (-Z) up.
@@ -76,7 +90,7 @@ fn line_strips(panel, layout, width, min_width) {
     return strips
 }
 
-export fn subway_wall_map(layout) {
+export fn subway_wall_map(layout, doors) {
     let flat = ui_unlit_material()
     let m = layout.mountain
     let terrace = layout.terrace
@@ -146,7 +160,37 @@ export fn subway_wall_map(layout) {
         label(n, 45.0, -8.0, "East portal", LABEL_SIZE * 0.8),
         label(n, room.x - 2.0, room.z + 6.0, "You are here", LABEL_SIZE * 0.8),
     ]
-    return T {
+    // Door buttons on the inset, each with its glow and label.
+    let buttons = []
+    let glows = []
+    let button_parts = []
+    for i in range(len(doors)) {
+        let door = doors[i]
+        let at = on_panel(n, door.x, door.z)
+        let caption = Text { door.label C.rgba(LABEL[0], LABEL[1], LABEL[2], 1.0) }
+        let button = T.position(at[0], at[1], 0.04) {
+            name = "subway_door_button_" + i
+            T.scale(0.09, 0.09, 0.04) {
+                R.cube() { C.rgba(0.30, 0.32, 0.36, 1.0) Raycastable.click_only() { interaction_priority(180) } }
+            }
+            T.position(0.06, -0.015, 0.0).scale(0.035, 0.035, 0.035) { Raycastable.disabled() caption }
+        }
+        let glow = T.position(at[0], at[1], 0.065) {
+            Raycastable.disabled()
+            glow_material()
+            glow_rect(0.09, 0.09, 0.04, OPEN_GLOW)
+        }
+        buttons.push(button)
+        button_parts.push(button)
+        button_parts.push(glow)
+        glows.push(glow.query_all("renderable"))
+    }
+    fn set_blocked(index, shut) {
+        let tint = OPEN_GLOW
+        if shut { tint = SHUT_GLOW }
+        for part in glows[index] { part.set_color(tint) }
+    }
+    let root = T {
         name = "subway_wall_map"
         Raycastable.disabled()
         // A pale board behind both panels.
@@ -158,5 +202,7 @@ export fn subway_wall_map(layout) {
             for piece in inset_line { piece }
         }
         for caption in labels { caption }
+        for part in button_parts { part }
     }
+    return { root = root buttons = buttons set_blocked = set_blocked }
 }
