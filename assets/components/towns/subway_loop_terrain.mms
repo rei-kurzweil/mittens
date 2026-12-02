@@ -6,6 +6,8 @@ import { railroad_arc, railroad_track } from "../trains/railroad_track.mms"
 import { subway_line_segments } from "./subway_loop_layout.mms"
 import { pool_tile_material } from "../materials/pool_tiles.mms"
 import { pool_building } from "../buildings/pool_building.mms"
+import { small_house } from "../buildings/small_house.mms"
+import { low_rise_building } from "../buildings/low_rise_building.mms"
 import { sakura_tree } from "../plants/sakura_tree.mms"
 import { fluorescent_light } from "../fluorescent_light.mms"
 
@@ -176,11 +178,18 @@ fn plateau(spec, plain_y, grass, dirt) {
     }
 }
 
+// Homes north of the line (their fronts, +Z, facing it): low-rise
+// apartment buildings between the pool buildings, small houses at the west
+// end and either side of the crossing road. [x, z, kind].
+let HOMES = [
+    [195.0, 24.0, "low_rise"], [265.0, 24.0, "low_rise"],
+    [-130.0, 25.0, "house"], [-162.0, 25.0, "house"], [100.0, 22.0, "house"], [140.0, 20.0, "house"],
+]
 // Outside (the exterior group). Trees: [x, z, ""] on the terrace (or the
 // mountain's top where z < 0), or [x, z, "plain"] on the plain below.
 let TREES = [
-    [0.0, 12.0, ""], [15.0, 22.0, ""], [-14.0, 8.0, ""], [0.0, 60.0, ""], [-40.0, 60.0, ""],
-    [75.0, 60.0, ""], [130.0, 62.0, ""], [200.0, 64.0, ""], [-140.0, 62.0, ""], [-190.0, 20.0, ""],
+    [0.0, 12.0, ""], [15.0, 22.0, ""], [-14.0, 8.0, ""], [0.0, 68.5, ""], [-40.0, 68.5, ""],
+    [75.0, 68.5, ""], [150.0, 68.5, ""], [200.0, 68.5, ""], [-140.0, 68.5, ""], [-190.0, 8.0, ""],
     [-20.0, -18.0, ""], [30.0, -64.0, ""], [120.0, 95.0, "plain"], [-90.0, 95.0, "plain"],
 ]
 // Pool buildings along the long east run, north of it, their street sides
@@ -522,7 +531,15 @@ export fn subway_loop_terrain(layout) {
                 tiles, building.color, true, true, null)
             buildings.attach(one)
         }
-        return T { name = "subway_exterior_terrain" rails trees buildings }
+        let homes = T { name = "subway_homes" }
+        for i in range(len(HOMES)) {
+            let home = HOMES[i]
+            let at = [home[0], terrace.y, home[1]]
+            let built = small_house("subway_house_" + i, at, 0.0, null)
+            if home[2] == "low_rise" { built = low_rise_building("subway_low_rise_" + i, at, 0.0, null) }
+            homes.attach(built)
+        }
+        return T { name = "subway_exterior_terrain" rails trees buildings homes }
     }
 
     let root = T {

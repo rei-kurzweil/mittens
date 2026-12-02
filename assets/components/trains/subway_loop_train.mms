@@ -22,7 +22,8 @@ import { subway_line_length, subway_line_point, subway_line_station } from "../t
 //   name, layout, cars (2), speed (cruising m/s, 9), dwell (s at the
 //   station, 12), end_dwell (s at each end, 8), socket and host (for two
 //   players; host true runs it, false follows)
-// Returns { root, connect(group, address), disconnect(), tick(dt) }; attach
+// Returns { root, connect(group, address), disconnect(), tick(dt),
+// position() }; attach
 // root, and with a socket call connect when the peer joins, disconnect when
 // they leave and tick every frame. It starts standing at the station, about
 // to head east.
@@ -165,5 +166,7 @@ export fn subway_loop_train(options) {
             send()
         }
     }
-    return { root = root connect = connect disconnect = disconnect tick = tick }
+    return { root = root connect = connect disconnect = disconnect tick = tick
+        // Where the train's middle is: [x, z, yaw].
+        position = fn() { return subway_line_point(layout, state.s) } }
 }

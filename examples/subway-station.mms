@@ -52,6 +52,7 @@ import { sakura_pickup_fleet } from "../assets/components/vehicles/sakura_pickup
 import { peer_players } from "../assets/components/network/peer_players.mms"
 import { player_dock } from "../assets/components/ui/player_dock.mms"
 import { subway_control_state } from "../assets/components/towns/subway_control_state.mms"
+import { subway_loop_roads } from "../assets/components/towns/subway_loop_roads.mms"
 
 RendererSettings { window_visible(use_desktop) window_size(1280, 800) }
 Clock.bpm(120.0)
@@ -304,6 +305,10 @@ let interior = T { name = "subway_interior" inner stations_root security_root }
 interior
 let exterior = terrain.build_exterior()
 exterior
+// Roads on the terrace and the level crossing (its gates close while the
+// train is near), with the rest of the outside.
+let roads = subway_loop_roads(layout, train.position)
+exterior.attach(roads.root)
 let loaded = { deep = true east = false west = false interior = null exterior = null }
 fn apply_loading() {
     let want_interior = LOAD_EVERYTHING || loaded.deep || loaded.east || loaded.west
