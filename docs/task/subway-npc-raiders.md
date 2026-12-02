@@ -1,0 +1,88 @@
+# Subway Station: NPC Mitten raiders
+
+Date: 2026-12-02
+
+Status: proposed (breakdown). Part of [the Subway Station map](subway-station-map.md)
+and [the control room](subway-control-room.md).
+
+## Outcome
+
+A computer in the security room adds or removes NPC Mittens, up to 4. Each
+spawns at the far east end of the line, by the pool buildings, with leg
+rockets, a plasma rifle and a shield. From there it makes its way to the
+control room: driving a pickup or riding the train into the station, then
+finding its way up through the stations to the security room.
+
+## What exists to build on
+
+- `sakura_mitten_squad.mms`: up to 4 NPC slots with Add/Remove, host-run,
+  replicated to the peer (`shared_npc`), alternating pistol and plasma rifle.
+- `practice_target` (target_practice.mms): walking, aiming and firing
+  (`mitten_antagonist`), armory and ammo pickup, cover, leg-rocket flight,
+  and vehicle seats: walk to a door, board, claim a truck's script driver.
+- `friendly_driver.mms`: an NPC drives a pickup round a loop of points
+  (`truck_loop_driver`).
+- `mitten_leg_rockets.mms`, `plasma_rifle` (`npc = true` assembly), NPC
+  shields (the squad's plasma shield values).
+- `PathGraph` (MMS component): routes on one walking plane with
+  rectangular obstacles (`sakura_rooftop_paths`, `interceptor_paths`).
+- The surveillance turrets take a `targets()` list (NPCs join it here).
+
+## What's missing
+
+1. **Combat on this map.** No player health, damage or shields here yet
+   (Minimal Town's arena has them: `combat_health`). NPCs need something
+   to fight and turrets something to hurt.
+2. **NPCs on the train.** The train is placed by script; an NPC rides it the
+   way it rides a truck seat (its frame on the car), boarding when the train
+   stands at a stop with a doorway beside it and getting off at the station.
+   The train needs to say where it's stopped (`stopped_at()`: "east end",
+   "station", "west end" or null) and where its doorways are.
+3. **Somewhere to board at the ends.** The line's ends have no platforms;
+   add a short one at each end (for players too).
+4. **Paths through the stations.** PathGraph is one walking plane; the way
+   up is several levels (platform, stairwell flights and landing, upper
+   platform, corridor, security stairs, hallway). Plan: one PathGraph per
+   level for open areas, joined by an authored chain of portal points
+   (stair feet and tops, doorways), and the route is a list of those.
+5. **Train sync.** The train runs separately on each peer today; NPCs riding
+   it need the host's train (as `train_station.mms` does for the rooftop).
+6. **A spawner computer.** A keyboard and screen in the security room: Add,
+   Remove, and the count (N/4), host-run like the squad's pedestals.
+
+## Behaviour (proposed)
+
+A mission state per NPC:
+
+1. **Spawn** at the east end, by the buildings.
+2. **Get to the train.** If a pickup is free and the train isn't at the
+   east end, drive it to the east end stop and get out; otherwise walk
+   there. Wait on the end platform.
+3. **Ride** when the train stands at the east end; get off at the station.
+4. **Go up** platform -> stairwell -> upper platform -> corridor -> security
+   stairs -> hallway -> security room door.
+5. **In the control room**: fight whoever is there (see questions).
+
+Throughout: fight players in sight (existing combat), fetch ammo, use leg
+rockets where the existing flight logic does. Turrets shoot NPCs in sight.
+
+## Slices
+
+1. Combat basics on this map: player health and shield, NPC damage, turret
+   hits count (reuse the arena's `combat_health`).
+2. Spawner computer + squad slots at the east end (no mission yet: they
+   fight where they spawn).
+3. End platforms; train `stopped_at()` and doorway points; NPCs board,
+   ride and get off.
+4. Station routes (per-level PathGraphs + portal chain); walk to the
+   security room.
+5. Pickups as an option for getting to the east end stop.
+6. Train and NPC sync for the peer.
+
+## Questions
+
+- What should they do in the control room: attack whoever is there, take
+  over the turrets, or something else?
+- Should the pickups take them anywhere else (they can't fit the tunnels)?
+- Player health: Minimal Town's (health bar, damage, respawn on the spawn
+  spot), or something simpler here?
