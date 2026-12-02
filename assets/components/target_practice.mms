@@ -48,7 +48,8 @@ let WANDER_MAX_SPEED = 1.5
 let BOARD_DISTANCE = 1.4
 // How close an unarmed NPC gets to the player before taking their weapon.
 let TAKE_REACH = 0.9
-let RUN_SPEED = 2.28
+// Metres per second (15% under the original 2.28).
+let RUN_SPEED = 1.94
 // With a rocket on each leg: running speed factor, and the flight taken
 // when attacked (climb, hover, descend; then a cooldown).
 let ROCKET_SPEED_SCALE = 1.6
@@ -59,6 +60,18 @@ let FLIGHT_HOVER_SECONDS = 3.0
 let FLIGHT_COOLDOWN_SECONDS = 6.0
 // Seconds between looks for a cabinet when leg slots are empty.
 let RESUPPLY_RETRY_SECONDS = 2.0
+// Combat aiming (antagonist): an underdamped spring on yaw and pitch, so a
+// quick turn overshoots or stops short before it settles, toward a target
+// offset by a small error re-rolled every AIM_ERROR_SECONDS. Shots fire on
+// their own schedule, so aim still in motion misses.
+let AIM_FREQUENCY = 14.0
+// Below 1 overshoots: about 25% at 0.4, first peak in about a quarter second.
+let AIM_DAMPING = 0.4
+let AIM_ERROR_YAW = 0.05
+let AIM_ERROR_PITCH = 0.03
+let AIM_ERROR_SECONDS = 0.5
+// options.arrival: the NPC drops from a ledge to its position under this.
+let ARRIVAL_GRAVITY = 9.8
 
 // Rotate v by the unit quaternion q (xyzw).
 fn rotate(q, v) {
@@ -215,8 +228,11 @@ export fn practice_target(options) {
     let physics = options["physics"] == true
     let armory = options["armory"]
     let gait = null
+    // A running gait: up to 1.0 m of foot travel per step (stride times
+    // step_scale, the most WalkingIK allows) so the feet keep up at
+    // RUN_SPEED and with leg rockets at 1.6 times that.
     if armory || options["patrol"] || options["vehicle"] {
-        gait = { stride = 0.37 step_scale = 1.60 step_height = 0.075 }
+        gait = { stride = 0.5 step_scale = 2.0 step_height = 0.09 step_duration = 0.2 }
     }
     let npc = make_rooftop_player({
         prefix = options.prefix local_player = false avatar = options.avatar
@@ -234,8 +250,10 @@ export fn practice_target(options) {
     let vehicle = options["vehicle"]
     let driver = null
     if vehicle && vehicle["truck"] && player { driver = mitten_driver(vehicle, player) }
-    let activity = { tick = null moving_to_destination = false attacking_target = false flying = false }
-    fn any_activity() { return activity.moving_to_destination || activity.attacking_target || activity.flying }
+    let activity = { tick = null moving_to_destination = false attacking_target = false flying = false arriving = false }
+    fn any_activity() {
+        return activity.moving_to_destination || activity.attacking_target || activity.flying || activity.arriving
+    }
     fn set_activity(name, active) {
         if activity[name] == active { return }
         let was_active = any_activity()
@@ -267,7 +285,10 @@ export fn practice_target(options) {
     // world heading of the last aim, for the shot check; frame is the NPC's
     // root frame once built, whose parent may turn.
     let state = { shield = null time = 0.0 yaw = options.yaw aim_yaw = options.yaw pitch = 0.0 steps = 0
-        walk_x = 0.0 walk_z = 0.0 frame = null seated = false waiting_for_seat = false speed_scale = 1.0 }
+        walk_x = 0.0 walk_z = 0.0 frame = null seated = false waiting_for_seat = false speed_scale = 1.0
+        yaw_rate = 0.0 pitch_rate = 0.0 error_yaw = 0.0 error_pitch = 0.0 error_time = 0.0 error_rolls = 0 }
+    // Arrival (options.arrival): waiting on the ledge, then falling; null once landed.
+    let arrival = { phase = null time = 0.0 from = null fall_seconds = 0.0 }
     fn drop_shield() {
         if state.shield { state.shield.remove_subtree() }
         state.shield = null
@@ -453,7 +474,7 @@ export fn practice_target(options) {
     if motion_visibility { visibility = secondary_motion_visibility(npc.model, npc.shield_mount, motion_visibility) }
     let sight_tick = on_global("FrameTick", fn(event) { sight.elapsed = sight.elapsed + event.dt_sec })
     fn can_attack() {
-        if !health.alive() || !combat.gun.has_ammo() || rearm.phase { return false }
+        if arrival.phase || !health.alive() || !combat.gun.has_ammo() || rearm.phase { return false }
         if (cover.route || cover.hold) && health.fraction() <= 0.5 { return false }
         if player && sight.elapsed >= 2.0 {
             sight.elapsed = 0.0
@@ -517,9 +538,18 @@ export fn practice_target(options) {
         let q = state.frame.world_trs().rotation_quat_xyzw
         return 2.0 * Math.atan2(q[1], q[3])
     }
+    // A step of the aim spring toward target from current, returning the new
+    // angle; rate is the field of state holding that axis's angular velocity.
+    fn spring_step(current, target, rate, dt) {
+        let w = AIM_FREQUENCY
+        state[rate] = state[rate] + (w * w * (target - current) - 2.0 * AIM_DAMPING * w * state[rate]) * dt
+        return current + state[rate] * dt
+    }
     // The antagonist moves the real muzzle toward the target. The legacy
     // practice profile takes a single aim sample and lets its rig tween to it.
-    fn aim_at_player(max_step) {
+    // With dt the muzzle follows the aim spring (fast and imprecise);
+    // otherwise max_step limits each axis's turn.
+    fn aim_at_player(max_step, dt) {
         let origin = shoulder_world()
         if max_step != null { origin = combat.gun.muzzle_pose().translation }
         let p = player.world_trs().translation
@@ -528,7 +558,21 @@ export fn practice_target(options) {
         state.aim_yaw = Math.atan2(-dx, -dz)
         let yaw = state.aim_yaw - frame_yaw()
         let pitch = Math.atan2(p[1] - origin[1], Math.sqrt(dx * dx + dz * dz))
-        if max_step != null {
+        if dt != null {
+            dt = Math.clamp(dt, 0.0, 0.05)
+            state.error_time = state.error_time - dt
+            if state.error_time <= 0.0 {
+                let seed = state.error_rolls * 7.31 + options.position[0] * 3.7 + options.position[2] * 1.9
+                state.error_yaw = (noise(seed) * 2.0 - 1.0) * AIM_ERROR_YAW
+                state.error_pitch = (noise(seed + 17.0) * 2.0 - 1.0) * AIM_ERROR_PITCH
+                state.error_rolls = state.error_rolls + 1
+                state.error_time = AIM_ERROR_SECONDS
+            }
+            let delta = yaw + state.error_yaw - state.yaw
+            delta = Math.atan2(Math.sin(delta), Math.cos(delta))
+            yaw = spring_step(state.yaw, state.yaw + delta, "yaw_rate", dt)
+            pitch = spring_step(state.pitch, pitch + state.error_pitch, "pitch_rate", dt)
+        } else if max_step != null {
             let delta = yaw - state.yaw
             yaw = state.yaw + Math.clamp(Math.atan2(Math.sin(delta), Math.cos(delta)), -max_step, max_step)
             pitch = state.pitch + Math.clamp(pitch - state.pitch, -max_step, max_step)
@@ -1044,14 +1088,54 @@ export fn practice_target(options) {
             npc.root.update_transform([strafe * Math.sin(state.time * speed), 0.0, 0.0])
         }
     }
+    // Arrival: wait on the ledge, then fall to the position with a little
+    // forward drift, then patrol and fight as usual.
+    fn advance_arrival(dt) {
+        arrival.time = arrival.time + dt
+        let to = options.position
+        if arrival.phase == "wait" {
+            if arrival.time < options.arrival.wait_seconds { return }
+            arrival.phase = "fall"
+            arrival.time = 0.0
+            return
+        }
+        let t = Math.clamp(arrival.time / arrival.fall_seconds, 0.0, 1.0)
+        let from = arrival.from
+        let drop = 0.5 * ARRIVAL_GRAVITY * arrival.time * arrival.time
+        let y = from[1] - drop
+        if y < to[1] { y = to[1] }
+        npc.root.set_translation([from[0] + (to[0] - from[0]) * t, y, from[2] + (to[2] - from[2]) * t], "world")
+        if t < 1.0 { return }
+        arrival.phase = null
+        set_activity("arriving", false)
+        resume_motion()
+    }
     activity.tick = on(world, "FrameTick", fn(event) {
+        if activity.arriving {
+            advance_arrival(event.dt_sec)
+            return
+        }
         if activity.moving_to_destination { advance_movement(event.dt_sec) }
         if activity.attacking_target { combat.controller.advance(event.dt_sec) }
         if activity.flying { hooks.fly(event.dt_sec) }
     })
     activity.tick.bypass(true)
     if combat.controller { combat.controller.start() }
-    resume_motion()
+    // options.arrival = { from, wait_seconds }: start at world point from (a
+    // ledge), wait there, then drop to position. can_attack holds fire until
+    // landing, and no walking happens before it.
+    if options["arrival"] {
+        let from = options.arrival.from
+        arrival.phase = "wait"
+        arrival.from = from
+        let height = from[1] - options.position[1]
+        if height < 0.01 { height = 0.01 }
+        arrival.fall_seconds = Math.sqrt(2.0 * height / ARRIVAL_GRAVITY)
+        npc.root.set_translation(from, "world")
+        set_activity("arriving", true)
+    } else {
+        resume_motion()
+    }
     return {
         remove = fn() {
             if visibility { visibility.remove() }

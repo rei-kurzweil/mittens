@@ -45,6 +45,9 @@ fn mitten_pedestal(name, label, x, z, tint, material, action) {
     }
 }
 
+// Seconds a new Mitten stands on the hangar roof before dropping in.
+let ARRIVAL_WAIT_SECONDS = 3.0
+
 export fn interceptor_range(local, socket, rank, roof_y, spawn_x, spawn_z, material, is_host) {
     let sounds = arena_audio()
     // Energy shields: one beside the spawn, one by the pistol rack (range
@@ -116,7 +119,9 @@ export fn interceptor_range(local, socket, rank, roof_y, spawn_x, spawn_z, mater
     }
     // Rows of four along the far end of the 28 x 34 m deck from the players'
     // spawn, 6 m apart, each row 3 m further in, so NPCs cross the map to
-    // reach the armory and the rocket cabinet beside the spawn.
+    // reach the armory and the rocket cabinet beside the spawn. Each appears
+    // first on the hangar roof (7.82 m up, its far edge at 12.45 m), waits
+    // ARRIVAL_WAIT_SECONDS there, then drops off the edge to that place.
     fn slot_spawn(slot) {
         let seed = npcs.spawn_seconds * 41.0 + slot.spawns * 19.0 + slot.index * 53.0 + spawn_x * 7.0
         let k = slot.index - 1
@@ -130,7 +135,8 @@ export fn interceptor_range(local, socket, rank, roof_y, spawn_x, spawn_z, mater
         }
         let x = -9.0 + 6.0 * column + (hash01(seed) * 2.0 - 1.0) * 1.2
         let z = -15.5 * inward + 3.0 * row * inward
-        return { position = [x, roof_y, z] yaw = yaw }
+        let ledge = Math.clamp(x, -9.8, 9.8)
+        return { position = [x, roof_y, z] yaw = yaw from = [ledge, roof_y + 7.82, -12.0 * inward] }
     }
     fn range_pistol(label) {
         return ship_machine_pistol(label, {
@@ -181,6 +187,7 @@ export fn interceptor_range(local, socket, rank, roof_y, spawn_x, spawn_z, mater
         let target = practice_target({
             prefix = "interceptor_mitten_" + index avatar = state.avatar use_xr = true use_desktop = false
             position = placement.position yaw = placement.yaw strafe = 0.0
+            arrival = { from = placement.from wait_seconds = ARRIVAL_WAIT_SECONDS }
             combat = mitten_antagonist player_alive = player.alive
             health_view = local.health_view player = local.shield_mount on_damage = sounds.damage
             on_player_hit = fn(points) { if !benchmark.enabled { player.hit(points) } }

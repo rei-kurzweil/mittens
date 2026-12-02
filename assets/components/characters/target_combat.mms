@@ -180,7 +180,7 @@ export fn mitten_antagonist(options) {
     }
     fn advance(dt) {
         if allowed() {
-            options.aim(8.0 * dt)
+            options.aim(8.0 * dt, dt)
             if state.phase == "burst" && !state.holding {
                 pull()
                 burst.play()

@@ -178,6 +178,7 @@ export fn make_rooftop_player(options) {
             }
             WalkingIK {
                 if gait { stride(gait.stride) step_scale(gait.step_scale) step_height(gait.step_height) }
+                if gait && gait["step_duration"] != null { step_duration(gait.step_duration) }
                 else { step_scale(1.3) }
             }
             if !local_player && !physical { collision_response("read_only") }

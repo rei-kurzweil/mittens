@@ -221,10 +221,12 @@ order.
 - **Avatar cost.** Four NPCs on the host, or four puppets on the client, at
   current avatar cost (see compact-transform-tree.md). Each spawn is a full
   avatar load.
-- **target_practice.mms is 1056 lines** (AGENTS.md split rule). Proposed
-  split by responsibility:
+- **target_practice.mms is 1167 lines** (AGENTS.md split rule; it grew by
+  the arrival drop and the aim spring on 2026-12-01). Proposed split by
+  responsibility:
   - `practice_health` and the shield rules;
-  - NPC movement (routes, patrol, cover, rearm, chase);
+  - NPC movement (routes, patrol, cover, rearm, chase, the arrival drop);
+  - aiming (the aim spring and its error, `aim_at_player`, `shot_lands`);
   - NPC rockets (legs, flight);
   - vehicle riding;
   - the strategy runner (slice 6).
