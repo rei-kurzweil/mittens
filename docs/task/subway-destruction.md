@@ -64,13 +64,15 @@ Status: proposed. Part of [the Subway Station map](subway-station-map.md).
 
 ## Decided
 
-- **Blast doors take at least 30 s of shooting to breach** (2026-12-02).
-  Sustained plasma fire, overheat vents included, lands about 3.2 bolts a
-  second (12 shots in about 1.8 s, then a 2 s vent) at 4 damage each with a
-  little spread: about 95 hits and 380 damage in 30 s, spread over a few
-  damage cells. So the breach threshold is per cell and set to about 240
-  (about 60 bolts on one cell); every hit before that dents. Machine
-  pistols dent too and take far longer.
+- **Blast doors take at least 30 s of firing to breach, not counting the
+  overheat vents** (2026-12-02), so with venting it takes about a minute of
+  real time. Firing, the rifle averages about 6.5 bolts a second (it spins
+  up from 4.9 to 7), so 30 s of firing is about 195 bolts at 4 damage each;
+  with its spread, the cell at the aim point takes about 60% of them. So the
+  breach threshold is per cell and set to about 480 (about 120 bolts on one
+  cell); every hit before that dents. Overheating (12 shots within 2 s, then
+  a 2 s vent) stretches it: about 1.8 s of firing per 3.8 s, so roughly 63 s
+  of holding the trigger. Machine pistols dent too and take far longer.
 - **A damaged door stays damaged.** Damage maps don't decay and cuts don't
   heal. But the doors and walls under the mountain are part of the inside
   group, rebuilt fresh each time a player comes back in, which would repair
