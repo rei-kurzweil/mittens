@@ -1,7 +1,6 @@
 import { emissive_surface } from "./materials/emissive_surface.mms"
 import { glow_cone, glow_cone_material } from "./materials/glow_splat.mms"
 
-let cone_material = glow_cone_material(1.2, 0.3)
 
 // Reusable weapon-mounted sprite animation. Attach root beneath a muzzle.
 // options.glow = { length radius color } adds a gaussian glow cone along the
@@ -46,7 +45,8 @@ export fn muzzle_flash(options) {
     let cone = T.rotation(0.0, Math.pi, 0.0).scale(0.0, 0.0, 0.0) { name = label + "_muzzle_glow" }
     if options["glow"] != null {
         let glow = options.glow
-        cone.attach(T { cone_material glow_cone(glow.length, glow.radius, glow.color) })
+        // Its own material instance: it goes with this flash when removed.
+        cone.attach(T { glow_cone_material(1.2, 0.3) glow_cone(glow.length, glow.radius, glow.color) })
     }
     fn show_cone(shown) {
         let s = 0.0

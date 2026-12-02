@@ -7,8 +7,9 @@ let flame_length = 0.48
 
 // A gaussian glow cone around every flame (launched rockets and leg rockets).
 // It is a child of the flame, so the leg rockets' hover and thrust scaling
-// resizes it too. All flames share one material, so they are one draw.
-let flame_glow = glow_cone_material(1.0, 0.3)
+// resizes it too. Each flame owns its material instance (the definition is
+// shared): a material placed in a subtree is removed with it, so one shared
+// instance would vanish with the first flame removed.
 let flame_glow_color = [1.0, 0.5, 0.12]
 let flame_glow_length = flame_length * 1.5
 let flame_glow_radius = 0.16
@@ -27,7 +28,7 @@ export fn rocket_flame(name, origin_z, direction) {
         // The nozzle is at local -Z for either direction.
         T.position(0.0, 0.0, -flame_length * 0.5) {
             name = name + "_glow"
-            flame_glow
+            glow_cone_material(1.0, 0.3)
             glow_cone(flame_glow_length, flame_glow_radius, flame_glow_color)
         }
     }

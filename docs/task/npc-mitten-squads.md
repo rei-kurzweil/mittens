@@ -227,7 +227,7 @@ order.
   responsibility:
   - `practice_health` and the shield rules;
   - NPC movement (routes, patrol, cover, rearm, chase, the arrival drop,
-    the ground probe, gravity walking and fall checks);
+    the ground probe and gravity walking);
   - aiming (the aim spring and its error, `aim_at_player`, `shot_lands`);
   - NPC rockets (legs, flight);
   - vehicle riding;
