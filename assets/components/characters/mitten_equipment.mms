@@ -178,6 +178,14 @@ export fn mitten_weapon_slot(mount, armory, can_fire, on_shot, on_disarmed, upri
         equip = equip dispose = dispose discard = discard
         ready = fn() { return state.weapon != null }
         has_ammo = fn() { return state.weapon && state.weapon.rounds() > 0 }
+        // Under half full (weapons that reload: the machine pistol, the plasma rifle).
+        low_on_ammo = fn() {
+            let weapon = state.weapon
+            return weapon && weapon.reload && weapon.rounds() < weapon.capacity() / 2.0
+        }
+        ammo_kind = fn() { if state.weapon { return state.weapon.ammo_kind } return null }
+        reload = fn(rounds) { if state.weapon && state.weapon.reload { state.weapon.reload(rounds) } }
+        refill = fn() { if state.weapon && state.weapon.reload { state.weapon.reload(state.weapon.capacity()) } }
         fire_start = fn() { if state.weapon { return state.weapon.fire_start() } return false }
         fire_end = fn() { if state.weapon { state.weapon.fire_end() } }
         muzzle_pose = fn() { return state.weapon.muzzle_pose() }

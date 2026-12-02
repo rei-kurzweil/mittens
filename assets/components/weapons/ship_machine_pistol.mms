@@ -235,6 +235,11 @@ export fn ship_machine_pistol(label, options) {
     }
     assembly.player_grab = player_grab
     assembly.rounds = fn() { return tool.device_state.ammunition }
+    // An NPC holder reloads from a magazine it collected (rounds) and checks
+    // how full the pistol is against capacity.
+    assembly.capacity = fn() { return capacity }
+    assembly.ammo_kind = "bullet"
+    assembly.reload = reload
     assembly.set_scripted_fire = fn(gate, callback) { script.can_fire = gate script.shot = callback }
     // Scripted trigger for a non-player holder (an NPC). Semi mode fires on
     // a keyframe shortly after the press, so release a moment later.

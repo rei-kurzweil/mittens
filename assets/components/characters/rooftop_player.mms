@@ -242,7 +242,19 @@ export fn make_rooftop_player(options) {
         avatar.attach(model_frame)
         if shield_mount {
             model_frame.attach(shield_mount)
-            avatar.bind_body_mount(shield_mount)
+            // Others' shields follow the solved chest. The local player's own
+            // stands or lies with their posture instead: the tracked chest
+            // can tip it flat while the player stands.
+            if local_player {
+                fn level_shield(mode) {
+                    if mode == "horizontal" { shield_mount.update_transform([0.0, 0.5, 0.0], [Math.pi / 2.0, 0.0, 0.0]) }
+                    else { shield_mount.update_transform([0.0, 0.96, 0.0], [0.0, 0.0, 0.0]) }
+                }
+                level_shield("vertical")
+                on(avatar, "PostureChanged", fn(event) { level_shield(event.mode) })
+            } else {
+                avatar.bind_body_mount(shield_mount)
+            }
         }
         avatar.attach(left_driver)
         avatar.attach(right_driver)
@@ -345,7 +357,7 @@ export fn make_rooftop_player(options) {
         // rockets grant it while a rocket is on each thigh
         // (require_leg_rockets_for_flight).
         gamepad = InputXRGamepad {
-            name = "local_xr_locomotion" locomotion() speed(1.5) enable_flying(options["flying"] == true)
+            name = "local_xr_locomotion" locomotion() speed(1.875) enable_flying(options["flying"] == true)
         }
         driver = InputXR.on() { gamepad }
     }

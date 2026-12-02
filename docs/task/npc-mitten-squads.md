@@ -221,13 +221,15 @@ order.
 - **Avatar cost.** Four NPCs on the host, or four puppets on the client, at
   current avatar cost (see compact-transform-tree.md). Each spawn is a full
   avatar load.
-- **target_practice.mms is 1339 lines** (AGENTS.md split rule; on 2026-12-01
+- **target_practice.mms is 1413 lines** (AGENTS.md split rule; on 2026-12-01
   it grew by the arrival drop, the aim spring, the ground probe and gravity
-  walking with fall checks). Proposed split by
+  walking with fall checks; on 2026-12-02 by the walk to loose ammo
+  (`seek_ammo`, its search in `mitten_ammo_supply.mms`), respawning at the
+  spawn point (`hooks.home`) and aiming while walking). Proposed split by
   responsibility:
   - `practice_health` and the shield rules;
-  - NPC movement (routes, patrol, cover, rearm, chase, the arrival drop,
-    the ground probe and gravity walking);
+  - NPC movement (routes, patrol, cover, rearm, chase, the ammo walk, the
+    arrival drop, the ground probe and gravity walking);
   - aiming (the aim spring and its error, `aim_at_player`, `shot_lands`);
   - NPC rockets (legs, flight);
   - vehicle riding;

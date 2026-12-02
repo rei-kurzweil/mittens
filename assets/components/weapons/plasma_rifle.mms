@@ -408,6 +408,9 @@ export fn plasma_rifle(label: str, options: any): any {
             if unlimited { return PLASMA_CELL_SHOTS }
             return state.ammo
         }
+        assembly.capacity = fn() { return PLASMA_CELL_SHOTS }
+        assembly.ammo_kind = PLASMA_AMMO_KIND
+        assembly.reload = fn(rounds) { set_ammo(rounds) }
         assembly.set_scripted_fire = fn(gate, callback) { script.can_fire = gate script.shot = callback }
         assembly.fire_start = fn() {
             use_start(null)

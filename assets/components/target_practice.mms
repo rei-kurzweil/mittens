@@ -12,6 +12,7 @@ import { seated_lower_body_pose } from "./poses/mitten/floor-seated.pose.mms"
 import { lie_down, get_up } from "./characters/downed.mms"
 import { secondary_motion_visibility } from "./characters/secondary_motion_visibility.mms"
 import { mitten_leg_rockets } from "./characters/mitten_leg_rockets.mms"
+import { ammo_available, ammo_in_reach, nearest_ammo, take_ammo } from "./characters/mitten_ammo_supply.mms"
 
 // Local, single-player versions of the arena's combat rules
 // (shared_player_health.mms): pistol hits take 1 of 10 points. Rocket
@@ -202,9 +203,11 @@ export fn practice_health(bar, center, options) {
 //   player       a transform to aim at: the NPC turns to face it and fires
 //                a machine pistol held in its right hand, alternating 30 s
 //                of single shots every 5 s with 30 s of 1.5 s auto bursts
-//   weapon       "pistol" (the default) or "plasma": a plasma rifle with
-//                unlimited charge instead, firing bolts (it spins up and
-//                overheats as a player's does)
+//   weapon       "pistol" (the default) or "plasma": a plasma rifle instead,
+//                firing bolts (it spins up and overheats as a player's does).
+//                Either runs out: under half full, an NPC on foot walks to
+//                the nearest magazine or plasma cell left in the scene
+//                (mitten_ammo_supply.mms) and reloads; it respawns full.
 //   combat      optional controller factory such as mitten_antagonist
 //   player_alive() optional gate for the antagonist
 //   armory      an optional mitten_armory. Players can take the NPC's weapon,
@@ -219,7 +222,8 @@ export fn practice_health(bar, center, options) {
 //   on_player_hit(points)  called for each shot that lands on the player
 //   on_down()    called each time the NPC goes down
 //   on_lie_down(kind) called once the downed body lies "back" or "side"
-//   on_respawn() called each time the NPC gets back up
+//   on_respawn() called each time the NPC gets back up, back where it
+//                first stood (or at its vehicle's door, to board again)
 //   on_shot(pose, mode) called for each shot the NPC fires (muzzle pose,
 //                "semi"/"burst"/"auto"), e.g. to replay it on a peer
 //   health_view (the bar faces it), on_damage(cue)
@@ -291,6 +295,8 @@ export fn practice_target(options) {
     let patrol_options = options["patrol"]
     let patrol = { route = null waypoint = 0 corner = 0 engaged = false retry = 0.0 }
     let cover = { route = null waypoint = 0 hold = false cooldown = false }
+    // A walk to loose ammo: wanted once the weapon is under half full.
+    let ammo = { wanted = false route = null waypoint = 0 pickup = null retry = 0.0 }
     let events = T {}
     let retry = null
     if armory { retry = after_seconds(events, 0.5, "FindWeapon") }
@@ -322,7 +328,7 @@ export fn practice_target(options) {
         state.shield = shield
     }
     let hooks = { death = null respawn = null set_chassis = null remove_ground = null eject = null approach = null
-        refresh_motion = null resume_motion = null attacked = null evade = null resupply = null fly = null }
+        refresh_motion = null resume_motion = null attacked = null evade = null resupply = null fly = null home = null }
     // Each fall alternates lying on the back and curling on the side. The
     // body lies down a moment after going down, once a vehicle has let go.
     let fall = { count = 0 kind = null }
@@ -343,6 +349,7 @@ export fn practice_target(options) {
         on_respawn = fn() {
             lie_timer.pause()
             get_up(npc)
+            if hooks.home { hooks.home() }
             fall.kind = null
             patrol.route = null
             patrol.engaged = false
@@ -472,6 +479,11 @@ export fn practice_target(options) {
         if options["on_shot"] { options.on_shot(pose, mode) }
         if combat.controller && combat.controller["shot"] { combat.controller.shot(pose, mode) }
         if armory && !combat.gun.has_ammo() { emit_data(events, "GunEmpty") }
+        if !ammo.wanted && !vehicle && combat.gun.low_on_ammo() {
+            ammo.wanted = true
+            ammo.retry = 0.0
+            hooks.refresh_motion()
+        }
     }
     fn disarmed() {
         if driver { driver.stop() }
@@ -519,7 +531,7 @@ export fn practice_target(options) {
         let weapon = null
         if options["weapon"] == "plasma" {
             weapon = plasma_rifle(weapon_name, {
-                npc = true unlimited = true opaque_bucket = "near" world_damage = options["world_damage"]
+                npc = true opaque_bucket = "near" world_damage = options["world_damage"]
                 left_pointer = "#local_left_pointer" right_pointer = "#local_right_pointer" user = "#local_avatar"
             }).assembly
         } else {
@@ -651,7 +663,14 @@ export fn practice_target(options) {
             cover.hold = false
             if cover_hold { cover_hold.pause() }
         }
-        hooks.respawn = fn() { if !rearm.phase { combat.controller.start() } }
+        hooks.respawn = fn() {
+            // Back up with a full weapon (an armory's weapons keep their count).
+            ammo.wanted = false
+            ammo.pickup = null
+            ammo.route = null
+            if !armory { combat.gun.refill() }
+            if !rearm.phase { combat.controller.start() }
+        }
     }
 
     // options.ground = { plan(here, goal), mark_hole(point) }: while walking
@@ -706,7 +725,9 @@ export fn practice_target(options) {
         let step = Math.clamp(RUN_SPEED * state.speed_scale * dt / distance, 0.0, 1.0)
         // Climbs (follow_height) leave the floor on purpose.
         if !follow_height { probe_ahead(here, dx, dz, distance) }
-        face(Math.atan2(-dx, -dz) - frame_yaw())
+        // While aiming at the player it keeps facing them, walking sideways
+        // or backwards.
+        if !activity.attacking_target { face(Math.atan2(-dx, -dz) - frame_yaw()) }
         if gravity_walker && !follow_height {
             let speed = RUN_SPEED * state.speed_scale
             steer(dx / distance * speed, dz / distance * speed)
@@ -747,6 +768,15 @@ export fn practice_target(options) {
             let r = rotate(pose.rotation_quat_xyzw, local)
             return [pose.translation[0] + r[0], pose.translation[1] + r[1], pose.translation[2] + r[2]]
         }
+        // On foot beside the driver's door.
+        fn place_at_door() {
+            let door = chassis_point(ride.door)
+            let ground_y = 0.0
+            if ride["ground_y"] != null { ground_y = ride.ground_y }
+            ground.attach(state.frame)
+            state.frame.update_transform([door[0], ground_y, door[2]], [0.0, 0.0, 0.0], [1.0, 1.0, 1.0])
+            npc.root.update_transform([0.0, 0.0, 0.0])
+        }
         fn eject() {
             if !state.seated { return }
             if driver { driver.stop() }
@@ -757,14 +787,11 @@ export fn practice_target(options) {
                 if ride["claim_driver"] { ride.truck.release_script_driver() }
                 else { ride.truck.set_remote_occupied(false) }
             }
-            let door = chassis_point(ride.door)
-            let ground_y = 0.0
-            if ride["ground_y"] != null { ground_y = ride.ground_y }
-            ground.attach(state.frame)
-            state.frame.update_transform([door[0], ground_y, door[2]], [0.0, 0.0, 0.0], [1.0, 1.0, 1.0])
-            npc.root.update_transform([0.0, 0.0, 0.0])
+            place_at_door()
             npc.set_legs_enabled(true)
         }
+        // It spawned in the vehicle: it gets up at the door and boards.
+        hooks.home = fn() { if !state.seated && ride.chassis { place_at_door() } }
         fn board() {
             state.seated = true
             state.waiting_for_seat = false
@@ -830,6 +857,16 @@ export fn practice_target(options) {
         if probe.root { probe.root }
     }
     state.frame = frame
+    // Respawns stand where the NPC first stood, facing its first heading.
+    let spawn_point = npc.root.trs().translation
+    hooks.home = fn() {
+        npc.root.update_transform(spawn_point)
+        face(options.yaw)
+        if physics {
+            let linear = npc.velocity.linear()
+            npc.velocity.translate([-linear[0], -linear[1], -linear[2]])
+        }
+    }
     if vehicle { ride_vehicle(vehicle) }
     // Plans the route again from here to its end around newly marked holes.
     // The route table is updated in place, since callers hold it in
@@ -861,7 +898,7 @@ export fn practice_target(options) {
     }
 
     fn refresh_motion() {
-        let traveling = cover.route || rearm.pickup || rearm.phase == "return" || rearm.chase || resupply.route
+        let traveling = cover.route || rearm.pickup || rearm.phase == "return" || rearm.chase || resupply.route || ammo.wanted
         traveling = traveling || patrol_options
         traveling = traveling || (vehicle && !state.seated && !state.waiting_for_seat)
         let turning = driver && state.seated && driver.turning()
@@ -1142,6 +1179,59 @@ export fn practice_target(options) {
     }
     hooks.resume_motion = resume_motion
 
+    // Plans a walk to the nearest loose ammo for the weapon, then reloads
+    // from it within reach. Returns true while walking. Looks again every
+    // RESUPPLY_RETRY_SECONDS when nothing is left to collect, and stops
+    // wanting once the weapon is at least half full.
+    let ammo_plan = null
+    if options["ground"] { ammo_plan = options.ground.plan }
+    else if patrol_options { ammo_plan = patrol_options.plan }
+    else if armory { ammo_plan = armory.path }
+    fn drop_ammo_walk() {
+        ammo.pickup = null
+        ammo.route = null
+        ammo.retry = 0.0
+    }
+    fn seek_ammo(dt) {
+        if !ammo.pickup {
+            if ammo.retry > 0.0 {
+                ammo.retry = ammo.retry - dt
+                return false
+            }
+            ammo.retry = RESUPPLY_RETRY_SECONDS
+            if rearm.phase || !combat.gun || !combat.gun.ready() || !combat.gun.low_on_ammo() {
+                ammo.wanted = false
+                refresh_motion()
+                return false
+            }
+            let found = nearest_ammo(npc.root.world_trs().translation, combat.gun.ammo_kind(), ammo_plan)
+            if !found { return false }
+            ammo.pickup = found.pickup
+            ammo.route = found.route
+            ammo.waypoint = 0
+            patrol.route = null
+        }
+        // Someone else took it, or moved it: look again.
+        if !ammo_available(ammo.pickup) {
+            drop_ammo_walk()
+            return false
+        }
+        let pickup = ammo.pickup
+        let here = npc.root.world_trs().translation
+        if ammo_in_reach(here, pickup) {
+            let rounds = take_ammo(pickup)
+            if rounds > 0 { combat.gun.reload(rounds) }
+            drop_ammo_walk()
+            return true
+        }
+        if follow(ammo, ammo.route, dt) {
+            // The route ended out of reach (blocked): skip this one.
+            pickup.npc_unreachable = true
+            drop_ammo_walk()
+        }
+        return true
+    }
+
     fn advance_movement(dt) {
         let alive = health.alive()
         if rearm.phase {
@@ -1157,6 +1247,7 @@ export fn practice_target(options) {
             }
             return
         }
+        if alive && ammo.wanted && !cover.hold && seek_ammo(dt) { return }
         if alive && hooks.resupply && !cover.hold && hooks.resupply(dt) { return }
         if alive && patrol_options && !cover.hold {
             let visible = player_alive() && can_attack()

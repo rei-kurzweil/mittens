@@ -7,6 +7,7 @@
 import { f32, str } from "types"
 
 let magazine_zone_name = "bullet_magazine_zone"
+export let AMMO_PICKUP_MARKER: str = "ammo_pickup"
 let magazine_rounds = 128
 
 // The GLB's placement in the magazine's frame (top of the magazine at +Y).
@@ -58,6 +59,11 @@ export fn ammo_magazine(name: str, kind: str, rounds: f32): any {
         pickup.remove_subtree()
         return true
     }
+    magazine.claimed = fn() { return state.claimed }
+    // NPCs find loose ammo by this marker (mitten_ammo_supply.mms).
+    let marker = T { name = AMMO_PICKUP_MARKER }
+    marker.pickup = magazine
+    magazine.attach(marker)
     return magazine
 }
 

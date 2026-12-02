@@ -18,7 +18,7 @@ let BURST_HOLD_SECONDS = 0.45 / 1.05
 let BURST_WAIT_SECONDS = 6.0
 let BURST_POINTS = 0.5
 // laser_machine_pistol's burst cadence.
-let BURST_SHOT_SECONDS = (2.5 / 75.0) / 1.05
+let BURST_SHOT_SECONDS = (2.5 / 75.0) / 1.05 * 1.35
 // mitten_antagonist's single shots: aim, fire, release, repeating every
 // SINGLE_PERIOD_SECONDS. SINGLE_RATE scales the whole cycle; at 3 a shot
 // leaves every ~0.42 s, above the pistol's semi interval (~0.19 s).
@@ -130,8 +130,11 @@ export fn practice_combat(options) {
     return { root = timer_root start = fn() { enter("wait") } stop = fn() { enter("down") } }
 }
 
-// Keyframes own the cadence. Frame updates are only needed to track the
-// target during the wind-up before a single shot and during burst fire.
+// Keyframes own the cadence. While the player is in sight (can_attack, whose
+// line-of-sight ray is cast at most every 2 s) the NPC keeps turning to them
+// each frame, also while walking somewhere else; each single shot's wind-up
+// looks again. Fire never pauses while in sight: SINGLES_BEFORE_BURST single
+// shots, a burst, then single shots again.
 export fn mitten_antagonist(options) {
     let gun = options.gun
     let state = { phase = "down" aiming = false holding = false singles = 0 last_hit = null }
@@ -143,12 +146,11 @@ export fn mitten_antagonist(options) {
         Keyframe.at((SINGLE_AIM_SECONDS + SINGLE_HOLD_SECONDS) * BEATS_PER_SECOND) { emit_data(events, "SingleDone") }
     }
     let burst = after_seconds(events, BURST_HOLD_SECONDS, "BurstDone")
-    let cooldown = after_seconds(events, 5.0, "BurstReady")
     let retry = after_seconds(events, 0.25, "BurstReady")
     let reaction = after_seconds(events, 0.6, "ReactionReady")
     let timers = T {
         name = options.name + "_combat_timers"
-        events first singles burst cooldown retry reaction
+        events first singles burst retry reaction
     }
 
     fn allowed() {
@@ -168,6 +170,12 @@ export fn mitten_antagonist(options) {
     fn pull() {
         gun.fire_start()
         state.holding = true
+    }
+    fn begin_singles() {
+        state.phase = "single"
+        state.singles = 0
+        gun.set_mode("semi")
+        singles.loop_anim()
     }
     fn begin_burst() {
         if !allowed() {
@@ -198,7 +206,6 @@ export fn mitten_antagonist(options) {
 
     on(events, "DataEvent", fn(event) {
         if event == "ReactionReady" && state.phase == "reaction" {
-            set_aiming(false)
             state.phase = "single"
             singles.loop_anim()
         } else if event == "OpeningReady" && state.phase == "opening" {
@@ -207,9 +214,7 @@ export fn mitten_antagonist(options) {
         } else if event == "SingleAim" && state.phase == "single" {
             set_aiming(allowed())
         } else if event == "SingleFire" && state.phase == "single" {
-            let ready = state.aiming && allowed()
-            set_aiming(false)
-            if ready { pull() }
+            if state.aiming && allowed() { pull() }
         } else if event == "SingleDone" && state.phase == "single" {
             release()
             if state.singles >= SINGLES_BEFORE_BURST {
@@ -219,9 +224,7 @@ export fn mitten_antagonist(options) {
             }
         } else if event == "BurstDone" && state.phase == "burst" {
             release()
-            set_aiming(false)
-            state.phase = "wait"
-            cooldown.play()
+            begin_singles()
         } else if event == "BurstReady" && state.phase == "wait" {
             begin_burst()
         }
@@ -233,7 +236,6 @@ export fn mitten_antagonist(options) {
         first.pause()
         singles.pause()
         burst.pause()
-        cooldown.pause()
         retry.pause()
         reaction.pause()
     }

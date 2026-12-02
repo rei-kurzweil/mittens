@@ -2,7 +2,7 @@ import { ROCKET_FUEL_EMPTY_SPEED, ROCKET_FUEL_RECOVERED, burn_rocket_fuel, rocke
 
 // One loose STA rocket must be attached directly to each thigh drop zone.
 // In flight the rounds burn fuel while moving and refill while hovering
-// (rocket_fuel.mms); out of fuel, flight slows to a near-hover until they
+// (rocket_fuel.mms); out of fuel, flight slows to walking pace until they
 // recover. With bar_parent (the local health bar) a teal fuel bar stacks under
 // it while flying. Nothing ticks on the ground.
 export fn require_leg_rockets_for_flight(avatar_root, gamepad, bar_parent) {
@@ -77,7 +77,8 @@ export fn require_leg_rockets_for_flight(avatar_root, gamepad, bar_parent) {
 
     state.fuel = on(world, "FrameTick", fn(event) {
         if !state.left || !state.right { return }
-        // Out of fuel, pushing the stick barely moves, so it refills as a hover.
+        // Out of fuel the stick moves at walking pace and the tank refills as
+        // it does hovering.
         let moving = state.mode == "thrust" && !state.empty
         let left = burn_rocket_fuel([state.left, state.right], moving, event.dt_sec)
         if bar { bar.show(left) }
