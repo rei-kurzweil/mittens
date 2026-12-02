@@ -5,6 +5,11 @@ import { emissive_surface } from "../materials/emissive_surface.mms"
 import { shared_grabbable } from "../network/shared_grabbable.mms"
 import { shared_impact } from "../network/shared_impact.mms"
 import { weapon_restock } from "./weapon_restock.mms"
+import { claim_bullet_magazine } from "./bullet_magazine.mms"
+
+// Where a magazine's top enters the handle, in the grip's frame (the hand at
+// the origin, +Y up, the barrel along -Z). Tune with the magazine model.
+let magazine_well_position = [0.0, -0.06, 0.03]
 
 fn play_impact(point) {
     let effect = mini_explosion(point, 2.0)
@@ -110,8 +115,11 @@ export fn ship_machine_pistol(label, options) {
         }
     })
     let held = { active = false hand = "" pointer = null }
+    // A magazine refills to 128 even when the pistol started with fewer.
+    let capacity = ammunition
+    if capacity < 128 { capacity = 128 }
     fn apply_ammo(amount, returned) {
-        amount = Math.clamp(Math.floor(amount), 0, ammunition)
+        amount = Math.clamp(Math.floor(amount), 0, capacity)
         if returned {
             held.active = false
             held.pointer = null
@@ -123,6 +131,25 @@ export fn ship_machine_pistol(label, options) {
         tool.device_state.ammunition = amount
         show_ammo(amount)
     }
+    fn reload(rounds) {
+        let amount = Math.clamp(Math.floor(rounds), 0, capacity)
+        tool.device_state.ammunition = amount
+        show_ammo(amount)
+        if restock.timer {
+            restock.timer.cancel()
+            sharing.grab.set_ammo(amount)
+        }
+    }
+    // Pushing a magazine into the handle uses it up and refills the pistol.
+    let magazine_well = Zone.cube([0.03, 0.045, 0.04]).enable_events() { name = label + "_magazine_well" }
+    on(magazine_well, "ZoneEntered", fn(event) {
+        if !locally_owned() { return }
+        let magazine = claim_bullet_magazine(event)
+        if !magazine { return }
+        let rounds = magazine.rounds
+        magazine.remove_subtree()
+        reload(rounds)
+    })
     let grip = T.rotation_quat(0.5, -0.5, -0.5, 0.5) {
         name = label + "_grip"
         Selectable.off()
@@ -133,6 +160,7 @@ export fn ship_machine_pistol(label, options) {
             ammo_count
         }
         ammo_refresh
+        T.position(magazine_well_position[0], magazine_well_position[1], magazine_well_position[2]) { magazine_well }
         T.position(0.028, 0.085, 0.0402).rotation(0.0, Math.pi / 2.0, 0.0) { tool.mode_selector }
         T.position(0.0, 1.048425 * scale, hand_offset - 3.342659 * scale - 0.015) { tool.root }
         T.position(0.0, 0.0, hand_offset).rotation(0.0, Math.pi, 0.0).scale(scale, scale, scale) {
@@ -171,6 +199,8 @@ export fn ship_machine_pistol(label, options) {
             else {tool.use_end()}
         }
     }
+    // One weapon fits on each thigh slot (avatar_equipment.mms).
+    grip.equipment_kind = "weapon"
     let grip_mount = grip
     if sharing.socket {
         let stock = null

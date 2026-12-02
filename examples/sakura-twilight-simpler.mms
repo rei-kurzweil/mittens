@@ -44,6 +44,8 @@ import { vehicle_respawn_pedestal } from "../assets/components/vehicles/vehicle_
 import { ship_input_controller } from "../assets/components/ship_input_controller.mms"
 import { shared_sta_launcher } from "../assets/components/weapons/shared_sta_launcher.mms"
 import { sta_ammo_cabinet } from "../assets/components/sta_ammo_cabinet.mms"
+import { on_sta_round_detonated } from "../assets/components/projectiles/sta_rocket_ammo.mms"
+import { bullet_magazine } from "../assets/components/weapons/bullet_magazine.mms"
 import { ship_machine_pistol, apply_machine_pistol_impact } from "../assets/components/weapons/ship_machine_pistol.mms"
 import { sakura_mitten_squad } from "../assets/components/targets/sakura_mitten_squad.mms"
 import { button } from "../assets/components/button.mms"
@@ -297,12 +299,15 @@ fn make_pistol(index) {
 let pistols = [
     make_pistol(1), make_pistol(2), make_pistol(3), make_pistol(4), make_pistol(5), make_pistol(6),
 ]
+// Each rack also holds a spare magazine in front of each pistol: push one
+// into a pistol's handle to refill it to 128 rounds.
 fn pistol_rack(label, first, x, y, z) {
     return T.position(x, y, z) {
         name = label
         box([0.0, 0.48, 0.0], [2.5, 0.96, 0.75], pink)
         for slot in range(3) {
             T.position((slot - 1.0) * 0.84, 1.04, 0.0) { pistols[first + slot] }
+            T.position((slot - 1.0) * 0.84 + 0.22, 1.02, 0.24) { bullet_magazine(label + "_magazine_" + slot) }
         }
     }
 }
@@ -328,14 +333,29 @@ fn weapon_stand(x, weapon) {
     }
 }
 weapon_stand(roof_x + 1.55, launcher.root)
+// Red and silver rounds each fill their own small two-shelf cabinet; the
+// pair stands side by side.
+fn ammo_cabinets(label) {
+    return T {
+        name = label
+        T.position(-0.49, 0.0, 0.0) { sta_ammo_cabinet(label + "_red", { shelves = 2 fast = false }) }
+        T.position(0.49, 0.0, 0.0) { sta_ammo_cabinet(label + "_silver", { shelves = 2 fast = true }) }
+    }
+}
 T.position(roof_x + 2.65, roof_height, -4.15) {
-    sta_ammo_cabinet("twilight_sta_ammo_cabinet")
+    ammo_cabinets("twilight_sta_ammo_cabinet")
 }
 T.position(row[1].x - 1.4, storey_height, row_z + 1.3) {
     T.position(0.0, 1.04, 0.0) { street_launcher.root }
     box([0.0, 0.48, 0.0], [0.55, 0.96, 0.55], pink)
-    T.position(-1.8, 0.0, -0.4) { sta_ammo_cabinet("sakura_twilight_row_sta_ammo_cabinet") }
+    T.position(-1.8, 0.0, -0.4) { ammo_cabinets("sakura_twilight_row_sta_ammo_cabinet") }
 }
+// A shot round's blast hurts players and the squad like a fired rocket's.
+on_sta_round_detonated(fn(point, fast) {
+    arena_sounds.damage(1.0)
+    combat_health.rocket_splash(point)
+    if encounter.squad { encounter.squad.rocket_splash(point) }
+})
 ship_input_controller(false, [launcher.grip, street_launcher.grip], pistols, fn(kind, event) {
     if turret_state.current { turret_state.current.ship_input(kind, event) }
 })

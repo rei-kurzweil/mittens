@@ -1,17 +1,40 @@
 let slot_names = ["equipment_left_thigh", "equipment_right_thigh", "equipment_back", "equipment_head"]
 let avatar_attachment_index = 0
 
-// Places an item in a slot as a drop would: items marked
-// align_to_equipment_slot take the slot's rest pose, one per slot. Returns
-// false when the slot already holds one.
+fn rotate(q, v) {
+    let ix = q[3] * v[0] + q[1] * v[2] - q[2] * v[1]
+    let iy = q[3] * v[1] + q[2] * v[0] - q[0] * v[2]
+    let iz = q[3] * v[2] + q[0] * v[1] - q[1] * v[0]
+    let iw = -q[0] * v[0] - q[1] * v[1] - q[2] * v[2]
+    return [
+        ix * q[3] - iw * q[0] - iy * q[2] + iz * q[1],
+        iy * q[3] - iw * q[1] - iz * q[0] + ix * q[2],
+        iz * q[3] - iw * q[2] - ix * q[1] + iy * q[0],
+    ]
+}
+
+// Places an item in a slot as a drop would. A slot holds one item of each
+// equipment_kind ("weapon", "rocket", "magazine": a thigh takes one of
+// each); items without a kind aren't limited. Items marked
+// align_to_equipment_slot take the slot's rest pose, moved by their
+// equipment_offset (metres, in the slot's frame) so kinds sit side by side;
+// the rest keep their release pose. Returns false when that kind is taken.
 fn place_in_slot(anchor, zone, target) {
     let pose = target.world_trs()
-    if target.align_to_equipment_slot {
+    let kind = target.equipment_kind
+    if kind {
         for item in zone.query_all("transform") {
-            if item.align_to_equipment_slot { return false }
+            if item.equipment_kind == kind { return false }
         }
+    }
+    if target.align_to_equipment_slot {
         let rest = anchor.world_trs()
-        pose = { translation = rest.translation rotation_quat_xyzw = rest.rotation_quat_xyzw scale = pose.scale }
+        let at = rest.translation
+        if target.equipment_offset {
+            let offset = rotate(rest.rotation_quat_xyzw, target.equipment_offset)
+            at = [at[0] + offset[0], at[1] + offset[1], at[2] + offset[2]]
+        }
+        pose = { translation = at rotation_quat_xyzw = rest.rotation_quat_xyzw scale = pose.scale }
     }
     zone.attach(target)
     target.world_trs(pose)

@@ -71,3 +71,16 @@ export fn rocket_explosion(position, rotation) {
         state.outer.set_color([brightness, brightness, blue, outer_opacity * (1.0 - progress)])
     })
 }
+
+// An STA round's damage: by flight, or when a loose or worn round is shot.
+// Both variants hit alike for now; fast rounds differ only in acceleration.
+export fn sta_rocket_damage(fast) {
+    return 9.6
+}
+
+// The cut reaches 3 m; the blast pushes debris and Blastable bodies out
+// to 12 m (the outer blast ring), at up to 9 m/s and 8 rad/s.
+export fn rocket_blast(point, amount, rotation) {
+    Damage.at(point[0], point[1], point[2], 3.0, amount).blast(12.0, 9.0, 8.0)
+    rocket_explosion(point, rotation)
+}

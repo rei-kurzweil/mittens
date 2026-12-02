@@ -1,4 +1,4 @@
-import { rocket_explosion } from "./rocket_explosion.mms"
+import { rocket_blast, sta_rocket_damage } from "./rocket_explosion.mms"
 import { sta_rocket_body } from "./sta_rocket_ammo.mms"
 import { rocket_flame } from "./rocket_exhaust.mms"
 import { toon_rocket_exhaust } from "../materials/toon_rocket_exhaust.mms"
@@ -31,11 +31,9 @@ fn exhaust_trail(material, width_scale) {
     }
 }
 
-// The cut reaches 3 m; the blast pushes debris and Blastable bodies out
-// to 12 m (the outer blast ring), at up to 9 m/s and 8 rad/s.
+// See rocket_blast for the cut and blast reach.
 export fn apply_rocket_impact(point, amount, rotation) {
-    Damage.at(point[0], point[1], point[2], 3.0, amount).blast(12.0, 9.0, 8.0)
-    rocket_explosion(point, rotation)
+    rocket_blast(point, amount, rotation)
 }
 
 // All flight acceleration and collision checks run in native fixed steps.
@@ -63,7 +61,7 @@ export fn launch_rocket(round, spec) {
     let motion = Velocity {}
     let acceleration = 12.0
     if spec["fast"] { acceleration = 18.0 }
-    let damage = 9.6
+    let damage = sta_rocket_damage(spec["fast"])
     let root = T {
         name = "sta_rocket_flight"
         Raycastable.disabled()

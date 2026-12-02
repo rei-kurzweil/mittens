@@ -35,6 +35,8 @@ export fn shared_sta_launcher(label, options) {
         tool.root
         tool.model
     }
+    // One weapon fits on each thigh slot (avatar_equipment.mms).
+    grip.equipment_kind = "weapon"
     let held = { pointer = null hand = "" }
     let breech = { pointer = null target = null outgoing = null incoming = null }
     fn update_hinge_bindings() {

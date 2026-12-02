@@ -1,6 +1,18 @@
 import { loose_rocket_exhaust } from "./rocket_exhaust.mms"
+import { rocket_blast, sta_rocket_damage } from "./rocket_explosion.mms"
 
 let ammo_zone_name = "sta_rocket_ammo_zone"
+
+// Loose and worn rounds explode when shot: a pistol bullet does 1.0
+// (laser.mms), so three set one off. Any Damage counts, so a blast within
+// reach sets off nearby rounds too (a cabinet or a pile goes up together).
+let round_health = 3.0
+let detonation = { listeners = [] }
+
+// Scenes add their blast rules (player splash, NPCs): callback(point, fast).
+export fn on_sta_round_detonated(callback) {
+    detonation.listeners.push(callback)
+}
 
 fn sta_rocket_model(fast) {
     let mesh = GLTF.new("assets/models/STA_rocket_bullet.glb") {}
@@ -52,7 +64,21 @@ export fn sta_rocket_ammo(name, fast) {
         }
     }
     round.attach(probe)
+    let integrity = Integrity.max(round_health).reach(0.05).threshold("detonate", 0.0) { name = name + "_integrity" }
+    round.attach(integrity)
+    on(integrity, "DataEvent", fn(event) {
+        if event != "detonate" || state.claimed { return }
+        state.claimed = true
+        // Read everything before the round is gone.
+        let pose = round.world_trs()
+        let fast = round.fast
+        round.deactivate()
+        round.remove_subtree()
+        rocket_blast(pose.translation, sta_rocket_damage(fast), pose.rotation_quat_xyzw)
+        for listener in detonation.listeners { listener(pose.translation, fast) }
+    })
     round.align_to_equipment_slot = true
+    round.equipment_kind = "rocket"
     round.activate = fn(mode) {
         if state.claimed { return }
         if !state.exhaust { state.exhaust = loose_rocket_exhaust(round) }
@@ -68,6 +94,7 @@ export fn sta_rocket_ammo(name, fast) {
         pickup.remove_subtree()
         pickup_target.remove_subtree()
         probe.remove_subtree()
+        integrity.remove_subtree()
         return true
     }
     return round
