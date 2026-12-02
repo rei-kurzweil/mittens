@@ -13,7 +13,8 @@ export fn laser_machine_pistol(options) {
     if options["name"] != null { label = options.name }
     let beats_per_second = 2.0
     if options["beats_per_second"] != null { beats_per_second = options.beats_per_second }
-    let shot_interval = (2.5 / 75.0) / 1.05
+    // Burst shot spacing, 35% slower than the original 5%-faster cadence.
+    let shot_interval = (2.5 / 75.0) / 1.05 * 1.35
     // 5% faster spacing and repeat cadence, then a 10% longer cooldown.
     let burst_interval = 0.45 / 1.05 * 1.1
     let semi_shot_interval = 0.45 / (1.4 * 1.15 * 1.5)
