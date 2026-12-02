@@ -38,14 +38,19 @@ fn mms_routes_around_obstacles_and_picks_the_nearest_reachable_goal() {
         // The first goal is inside the hull, so the second wins despite its cost.
         let best = graph.nearest([-5.0, 0.0, 0.0], [[0.0, 0.0, 0.0], { point = [-5.0, 0.0, 2.0] cost = 0.5 }])
         let blocked = graph.route([-5.0, 0.0, 0.0], [0.0, 0.0, 0.0])
+        // A hole between the left waypoints: the route goes around its corners.
+        let added = graph.add_obstacle([-6.4, -5.4, -1.0, 1.0], 0.0, 0.3)
+        let detour = graph.route([-5.9, 0.0, -4.0], [-5.9, 0.0, 4.0])
         Text { name = "around" "" + len(around.points) + ":" + first[0] + ":" + first[2] + ":" + last[0] }
         Text { name = "best" "" + best.index + ":" + best.length + ":" + len(best.points) }
         Text { name = "blocked" "" + blocked }
+        Text { name = "detour" "" + added + ":" + (len(detour.points) > 1) }
     "#;
     scene.load_mms_source_at_path(&source, SOURCE_PATH).unwrap();
     assert_eq!(text(&scene, "around"), "3:-5.9:4.5:5");
     assert_eq!(text(&scene, "best"), "1:2:1");
     assert_eq!(text(&scene, "blocked"), "null");
+    assert_eq!(text(&scene, "detour"), "true:true");
 }
 
 #[test]
@@ -61,6 +66,7 @@ fn mms_rejects_bad_graphs_and_queries_with_the_call_named() {
         ),
         (GRAPH.to_string() + r#"graph.nearest([0.0, 0.0, 0.0], [{ point = [1.0, 0.0, 1.0] cost = -1.0 }])"#, "cost"),
         (GRAPH.to_string() + r#"graph.route([0.0, 0.0], [1.0, 0.0, 1.0])"#, "PathGraph.route"),
+        (GRAPH.to_string() + r#"graph.add_obstacle([0.0, 1.0], 0.0, 0.1)"#, "PathGraph.add_obstacle"),
     ] {
         let mut scene = Universe::new(World::default());
         let error = scene.load_mms_source_at_path(&source, SOURCE_PATH).unwrap_err();

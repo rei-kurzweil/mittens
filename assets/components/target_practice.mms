@@ -72,6 +72,13 @@ let AIM_ERROR_PITCH = 0.03
 let AIM_ERROR_SECONDS = 0.5
 // options.arrival: the NPC drops from a ledge to its position under this.
 let ARRIVAL_GRAVITY = 9.8
+// options.ground: a ray straight down from this far ahead of each step and
+// this high, reaching this deep, must find floor; a miss is a hole.
+let GROUND_PROBE_AHEAD = 0.45
+let GROUND_PROBE_HEIGHT = 0.6
+let GROUND_PROBE_DEPTH = 1.2
+// With no way round a hole, stand and plan again after this long.
+let REPLAN_RETRY_SECONDS = 1.0
 
 // Rotate v by the unit quaternion q (xyzw).
 fn rotate(q, v) {
@@ -625,6 +632,40 @@ export fn practice_target(options) {
         hooks.respawn = fn() { if !rearm.phase { combat.controller.start() } }
     }
 
+    // options.ground = { plan(here, goal), mark_hole(point) }: while walking
+    // a route, one downward ray at a time looks for the floor just ahead
+    // (a raycast against renderables, answered about a frame later). Where
+    // it is missing (a hole cut in the deck) the hole goes to the planner and
+    // the route is planned again around it before the next step.
+    let ground = options["ground"]
+    let probe = { ray = null root = null pending = false point = null replan = false wait = 0.0 }
+    if ground {
+        let ray = Raycast.event_driven().parent_forward(true).nearest_hit_only(true).max_distance(GROUND_PROBE_DEPTH) {
+            name = options.prefix + "_ground_ray"
+        }
+        probe.ray = ray
+        // Turned so the ray's forward (-Z) points down.
+        probe.root = T.rotation(-Math.pi / 2.0, 0.0, 0.0) { name = options.prefix + "_ground_probe" ray }
+        on(ray, "RayIntersected", fn(event) {
+            if event.raycaster == ray { probe.pending = false }
+        })
+        on(ray, "RayMissed", fn(event) {
+            if !probe.pending { return }
+            probe.pending = false
+            ground.mark_hole(probe.point)
+            probe.replan = true
+        })
+    }
+    fn probe_ahead(here, dx, dz, distance) {
+        if !probe.ray || probe.pending || probe.replan { return }
+        let ax = here[0] + dx / distance * GROUND_PROBE_AHEAD
+        let az = here[2] + dz / distance * GROUND_PROBE_AHEAD
+        probe.point = [ax, here[1], az]
+        probe.root.set_translation([ax, here[1] + GROUND_PROBE_HEIGHT, az], "world")
+        probe.pending = true
+        probe.ray.request_raycast()
+    }
+
     fn walk_to(destination, dt, follow_height) {
         let here = npc.root.world_trs().translation
         let dx = destination[0] - here[0]
@@ -635,6 +676,8 @@ export fn practice_target(options) {
             return true
         }
         let step = Math.clamp(RUN_SPEED * state.speed_scale * dt / distance, 0.0, 1.0)
+        // Climbs (follow_height) leave the floor on purpose.
+        if !follow_height { probe_ahead(here, dx, dz, distance) }
         face(Math.atan2(-dx, -dz) - frame_yaw())
         let y = here[1]
         if follow_height { y = y + (destination[1] - y) * step }
@@ -745,10 +788,35 @@ export fn practice_target(options) {
         if cover_hold { cover_hold cover_cooldown }
         if bearing { bearing }
         if combat.controller && combat.controller.root { combat.controller.root }
+        if probe.root { probe.root }
     }
     state.frame = frame
     if vehicle { ride_vehicle(vehicle) }
+    // Plans the route again from here to its end around newly marked holes.
+    // The route table is updated in place, since callers hold it in
+    // different fields. False when no way round exists yet.
+    fn replan(path, route) {
+        let fresh = ground.plan(npc.root.world_trs().translation, route.point(route.count - 1))
+        if !fresh { return false }
+        route.count = fresh.count
+        route.length = fresh.length
+        route.point = fresh.point
+        path.waypoint = 0
+        return true
+    }
     fn follow(path, route, dt) {
+        if probe.wait > 0.0 {
+            probe.wait = probe.wait - dt
+            if probe.wait > 0.0 { return false }
+            probe.replan = true
+        }
+        if probe.replan {
+            probe.replan = false
+            if !replan(path, route) {
+                probe.wait = REPLAN_RETRY_SECONDS
+                return false
+            }
+        }
         if walk_to(route.point(path.waypoint), dt, route["follow_height"]) { path.waypoint = path.waypoint + 1 }
         return path.waypoint == route.count
     }

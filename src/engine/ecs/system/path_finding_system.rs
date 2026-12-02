@@ -40,7 +40,7 @@ pub struct PathGraph {
     nodes: Vec<[f64; 3]>,
     obstacles: Vec<Rect>,
     bounds: Rect,
-    /// Waypoint adjacency, built once.
+    /// Waypoint adjacency, built once and updated by `add_obstacle`.
     edges: Vec<Vec<(u32, f64)>>,
     scratch: Scratch,
 }
@@ -136,6 +136,52 @@ impl PathGraph {
 
     pub fn bounds(&self) -> Rect {
         self.bounds
+    }
+
+    /// Blocks a rectangle found at run time, such as a hole cut in the floor:
+    /// edges crossing it are dropped, and a waypoint `margin` outside each of
+    /// its corners (at height `y`, inside the bounds) joins the graph so routes
+    /// can go around it. Returns `false`, changing nothing, at the obstacle or
+    /// node limit.
+    pub fn add_obstacle(&mut self, rect: Rect, y: f64, margin: f64) -> Result<bool, String> {
+        check_rect(&rect, || "obstacle".into())?;
+        if !y.is_finite() || !margin.is_finite() || margin < 0.0 {
+            return Err("height and margin must be finite, margin nonnegative".into());
+        }
+        if self.obstacles.len() >= MAX_OBSTACLES || self.nodes.len() + 4 > MAX_NODES {
+            return Ok(false);
+        }
+        let nodes = &self.nodes;
+        for (i, edges) in self.edges.iter_mut().enumerate() {
+            edges.retain(|&(j, _)| !segment_touches(nodes[i], nodes[j as usize], &rect));
+        }
+        self.obstacles.push(rect);
+        let [min_x, max_x, min_z, max_z] = rect;
+        for (x, z) in [
+            (min_x - margin, min_z - margin),
+            (max_x + margin, min_z - margin),
+            (min_x - margin, max_z + margin),
+            (max_x + margin, max_z + margin),
+        ] {
+            let corner = [x, y, z];
+            let [bx0, bx1, bz0, bz1] = self.bounds;
+            if x < bx0 || x > bx1 || z < bz0 || z > bz1 {
+                continue;
+            }
+            let index = self.nodes.len();
+            let mut edges = Vec::new();
+            for j in 0..index {
+                let node = self.nodes[j];
+                if self.clear(corner, node) && self.clear(node, corner) {
+                    let weight = distance(corner, node);
+                    edges.push((j as u32, weight));
+                    self.edges[j].push((index as u32, weight));
+                }
+            }
+            self.nodes.push(corner);
+            self.edges.push(edges);
+        }
+        Ok(true)
     }
 
     /// The shortest walk from `here` to `goal`, or `None`.

@@ -180,3 +180,29 @@ fn invalid_input_is_rejected() {
     let many = [PathGoal { point: here, cost: 0.0 }; MAX_GOALS + 1];
     assert!(graph.nearest(here, &many).unwrap_err().contains("goals"));
 }
+
+#[test]
+fn a_hole_added_at_run_time_is_routed_around() {
+    let mut graph = interceptor();
+    let here = at(-5.9, -10.0);
+    let goal = at(-5.9, 0.0);
+    let direct = graph.route(here, goal).unwrap().unwrap();
+    assert_eq!(direct.points.len(), 1);
+    // A hole across the straight walk; its corner waypoints lead around it.
+    let hole = [-6.5, -5.3, -6.0, -4.0];
+    assert!(graph.add_obstacle(hole, Y, 0.3).unwrap());
+    assert_eq!(graph.obstacles().len(), 8);
+    assert_eq!(graph.nodes().len(), 16);
+    let around = graph.route(here, goal).unwrap().unwrap();
+    assert!(around.points.len() > 1);
+    assert!(around.length > 10.0);
+    assert_walkable(&graph, here, &around);
+    // Waypoint edges crossing the hole are gone, not just avoided by queries.
+    for (i, edges) in graph.edges.iter().enumerate() {
+        for &(j, _) in edges {
+            assert!(!segment_touches(graph.nodes[i], graph.nodes[j as usize], &hole));
+        }
+    }
+    assert!(graph.add_obstacle([1.0, 0.0, 0.0, 1.0], Y, 0.3).unwrap_err().contains("obstacle"));
+    assert!(graph.add_obstacle(hole, Y, -1.0).unwrap_err().contains("margin"));
+}

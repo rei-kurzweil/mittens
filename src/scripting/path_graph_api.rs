@@ -59,7 +59,8 @@ pub(super) fn create(
     Ok(world.add_component(PathGraphComponent { graph }))
 }
 
-/// `graph.route(here, goal)` and `graph.nearest(here, goals)`.
+/// `graph.route(here, goal)`, `graph.nearest(here, goals)` and
+/// `graph.add_obstacle([min_x, max_x, min_z, max_z], y, margin)`.
 pub(super) fn invoke(
     world: &mut World,
     id: ComponentId,
@@ -93,6 +94,13 @@ pub(super) fn invoke(
                 .nearest(here, &goals)?
                 .map_or(mms::Value::Null, |route| result(route, true)))
         }
+        ("add_obstacle", [rect, mms::Value::Number(y), mms::Value::Number(margin)]) => {
+            let rect = numbers(rect)
+                .and_then(sized::<4>)
+                .ok_or("obstacle must be [min_x, max_x, min_z, max_z]")?;
+            Ok(mms::Value::Bool(graph.add_obstacle(rect, *y, *margin)?))
+        }
+        ("add_obstacle", _) => Err("expected add_obstacle([min_x, max_x, min_z, max_z], y, margin)".into()),
         ("route", _) => Err("expected route(here, goal)".into()),
         ("nearest", _) => Err("expected nearest(here, goals) with an array of goals".into()),
         _ => Err(format!("unknown method '{method}'")),
@@ -109,6 +117,7 @@ pub(super) fn configure(
     for name in ["route", "nearest"] {
         host_method(component, canonical, name, S::new(vec![T::Any, T::Any], T::Any));
     }
+    host_method(component, canonical, "add_obstacle", S::new(vec![T::Any, T::F32, T::F32], T::Any));
 }
 
 fn result(route: PathRoute, with_index: bool) -> mms::Value {
@@ -148,18 +157,21 @@ fn path_goal(value: &mms::Value) -> Option<PathGoal> {
     })
 }
 
-fn point(value: &mms::Value) -> Option<[f64; 3]> {
+fn numbers(value: &mms::Value) -> Option<Vec<f64>> {
     let mms::Value::Array(items) = value else {
         return None;
     };
-    let numbers = items
+    items
         .iter()
         .map(|item| match item {
             mms::Value::Number(v) => Some(*v),
             _ => None,
         })
-        .collect::<Option<Vec<_>>>()?;
-    sized::<3>(numbers)
+        .collect()
+}
+
+fn point(value: &mms::Value) -> Option<[f64; 3]> {
+    sized::<3>(numbers(value)?)
 }
 
 fn legacy_numbers(value: &Value) -> Option<Vec<f64>> {

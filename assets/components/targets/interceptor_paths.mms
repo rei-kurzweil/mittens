@@ -8,6 +8,8 @@ let obstacles = [
     [-2.9, 2.65, -3.05, 3.2],
 ]
 
+let HOLE_HALF = 0.6
+
 // A PathGraph result as a route target_practice can follow.
 fn as_route(found) {
     if !found { return null }
@@ -33,6 +35,19 @@ export fn interceptor_path_finding(roof_y) {
     // names the chosen one.
     fn nearest(here, goals) { return as_route(graph.nearest(here, goals)) }
 
+    // Holes found at run time (a rocket cuts the deck): each spot an NPC's
+    // ground probe finds without floor blocks a square HOLE_HALF either side,
+    // which also keeps the avatar's width clear, and adds waypoints around
+    // it. Spots inside a hole already marked are skipped.
+    let holes = []
+    fn mark_hole(point) {
+        for hole in holes {
+            if point[0] >= hole[0] && point[0] <= hole[1] && point[2] >= hole[2] && point[2] <= hole[3] { return }
+        }
+        let hole = [point[0] - HOLE_HALF, point[0] + HOLE_HALF, point[2] - HOLE_HALF, point[2] + HOLE_HALF]
+        if graph.add_obstacle(hole, roof_y, 0.3) { holes.push(hole) }
+    }
+
     fn retreat(here, player) {
         let side = 1.0
         if player[0] > 0.0 { side = -1.0 }
@@ -40,5 +55,5 @@ export fn interceptor_path_finding(roof_y) {
         if here[2] > 0.0 { z = 9.4 }
         return plan(here, [side * 11.35, roof_y, z])
     }
-    return { root = graph plan = plan nearest = nearest retreat = retreat }
+    return { root = graph plan = plan nearest = nearest retreat = retreat mark_hole = mark_hole }
 }

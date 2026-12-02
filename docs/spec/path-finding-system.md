@@ -55,6 +55,18 @@ Returns `{ index, points, length }` for the goal with the lowest
 `length + cost`, or `null` if no goal is reachable or `goals` is empty. Equal
 totals pick the lowest index. `index` is that goal's position in `goals`.
 
+### `graph.add_obstacle([min_x, max_x, min_z, max_z], y, margin)`
+
+Blocks a rectangle found at run time, such as a hole a rocket cut in the
+floor. Waypoint edges crossing it are dropped, and a waypoint `margin` outside
+each corner (at height `y`, skipped outside `bounds`) joins the graph, so
+routes can go around it. Later queries see it; routes already returned don't
+change. Returns `true`, or `false` with nothing changed at `MAX_OBSTACLES` or
+when four more nodes would pass `MAX_NODES`. Pad the rectangle for the
+walker's width as with authored obstacles. The interceptor's NPCs find holes
+with a downward ray ahead of each step (`target_practice.mms`,
+`options.ground`) and plan the current route again after marking one.
+
 ### Results
 
 - `points` lists the waypoints after `here`, ending with the goal's own point.
@@ -109,7 +121,7 @@ totals pick the lowest index. `index` is that goal's position in `goals`.
 
 `PathGraph` is an ordinary component. Its entity owns it and it is removed
 with that entity. `to_mms_ast` writes the whole `PathGraph.new({...})` table,
-so a saved scene rebuilds the same graph. `PathFindingSystem` has no per-frame work in this version. It is the
+so a saved scene rebuilds the same graph. Obstacles added with `add_obstacle` are part of that table, so they are saved too. `PathFindingSystem` has no per-frame work in this version. It is the
 query service over `PathGraph` components, and the place later features will
 go.
 
@@ -148,8 +160,9 @@ go.
 ## Not in this version
 
 - Obstacles from collidables, such as a `PathObstacle` marker component.
-- Generating corner nodes automatically.
-- Moving obstacles, re-planning, and updating the graph when a destroyable
-  breaks.
+- Generating corner nodes for authored obstacles (only `add_obstacle` adds
+  them).
+- Moving or removed obstacles, and updating the graph from a destroyable
+  directly when it breaks (walkers report holes they find instead).
 - More than one level (stairs, ramps, links between floors).
 - Steering around other walkers.
