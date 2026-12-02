@@ -1,4 +1,5 @@
 import { anime_surface_definition } from "../materials/anime_surface.mms"
+import { vertex_lambert_rim } from "../materials/pickup_cut_lambert.mms"
 import { cartoon_grass, cartoon_grass_dome } from "../materials/cartoon_grass.mms"
 import { ground_surface } from "../materials/ground_surfaces.mms"
 import { railroad_arc, railroad_track } from "../trains/railroad_track.mms"
@@ -25,8 +26,8 @@ let GRASS_TEXTURE = "assets/textures/grass/cartoon-grass-tufts.png"
 // Ring pieces are chords about this long along the track.
 let CHORD = 2.0
 
-// The tunnels' and stations' surface: dark grey, shading hard to near black
-// away from the lights.
+// The stations' surface: dark grey, shading hard to near black away from
+// the lights.
 export fn subway_dark_surface() {
     return Material(anime_surface_definition("middle")).inputs({
         shade_color = [0.10, 0.10, 0.13]
@@ -36,6 +37,18 @@ export fn subway_dark_surface() {
         rim_color = [0.70, 0.75, 0.85]
         rim_strength = 0.05
         rim_power = 4.0
+    })
+}
+
+// The loop tunnel's walls and ceiling: per-vertex lambert (flat on each
+// face; the tunnel is built of 2 m pieces, so lights still pool), dark away
+// from the lights, with a cool rim light so the curve reads in the dark.
+fn subway_tunnel_surface() {
+    return vertex_lambert_rim("middle", {
+        minimum_light = 0.05
+        rim_strength = 0.22
+        rim_power = 3.0
+        rim_color = [0.55, 0.62, 0.78]
     })
 }
 
@@ -179,9 +192,10 @@ export fn subway_loop_terrain(layout) {
     let inner_chord = chord_length(r - w, step)
     let outer_chord = chord_length(r + w + t, step)
     let quarters = [{ x = half angles = east.angles }, { x = -half angles = west.angles }]
+    let tunnel_surface = subway_tunnel_surface()
     let tunnel_render = CombineMesh {
         name = "subway_tunnel"
-        dark
+        tunnel_surface
         for part in straight_parts { cube(part.position, part.size, wall_color) }
         for quarter in quarters {
             T.position(quarter.x, 0.0, 0.0) {

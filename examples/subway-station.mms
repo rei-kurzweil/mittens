@@ -198,14 +198,63 @@ if use_xr {
 }
 fall_respawn("subway_fall_respawn", { min_x = -60.0 max_x = 60.0 min_z = 0.0 max_z = 60.0 }, layout.plain_y, 6.0)
 
-// Ten times a second: full glow from 7 m inside the cliff, none outside it
-// (or above the lower tunnel), and the splats hidden while it's none.
+// From outside, a dark film just inside each portal keeps the tunnel looking
+// dark: one transparent black sheet per portal, fading out over the last few
+// metres as you walk up to it, and taken out of the scene while you're in
+// the tunnel (built again when you come back out).
+let FILM_ALPHA = 0.8
+let film_holder = T { name = "subway_portal_film_holder" Raycastable.disabled() }
+film_holder
+let films = { root = null sheets = [] alpha = -1.0 }
+fn build_films() {
+    let root = T {
+        name = "subway_portal_films"
+        for side in [-1.0, 1.0] {
+            T.position(side * portal_x, tunnel.height / 2.0, -1.3).scale(2.0 * tunnel.half_width, tunnel.height, 0.02) {
+                R.cube() { C.rgba(0.0, 0.0, 0.0, FILM_ALPHA) }
+            }
+        }
+    }
+    film_holder.attach(root)
+    films.root = root
+    films.sheets = root.query_all("renderable")
+    films.alpha = -1.0
+}
+build_films()
+
+// Ten times a second, from where you are:
+//   the portal glow: full from 7 m inside the cliff, none outside it (or
+//   above the lower tunnel), the splats hidden while it's none;
+//   the films: gone while you're inside, otherwise fading out within a few
+//   metres of the nearer portal.
 let portal_fade = { elapsed = 0.0 level = -1.0 }
 on_global("FrameTick", fn(event) {
     portal_fade.elapsed = portal_fade.elapsed + event.dt_sec
     if portal_fade.elapsed < 0.1 { return }
     portal_fade.elapsed = 0.0
     let p = local.root.world_trs().translation
+
+    let inside = p[2] < -0.5 && p[1] < layout.mountain.top
+    if inside && films.root {
+        films.root.remove_subtree()
+        films.root = null
+    }
+    if !inside {
+        if !films.root { build_films() }
+        let nearest = 1000.0
+        for side in [-1.0, 1.0] {
+            let dx = p[0] - side * portal_x
+            let d = Math.sqrt(dx * dx + p[2] * p[2])
+            if d < nearest { nearest = d }
+        }
+        let alpha = FILM_ALPHA * Math.clamp((nearest - 1.5) / 6.0, 0.0, 1.0)
+        alpha = Math.floor(alpha * 20.0 + 0.5) / 20.0
+        if alpha != films.alpha {
+            films.alpha = alpha
+            for sheet in films.sheets { sheet.set_color([0.0, 0.0, 0.0, alpha]) }
+        }
+    }
+
     let level = Math.clamp((-p[2] - 1.0) / 6.0, 0.0, 1.0)
     if p[1] > tunnel.height { level = 0.0 }
     level = Math.floor(level * 20.0 + 0.5) / 20.0
