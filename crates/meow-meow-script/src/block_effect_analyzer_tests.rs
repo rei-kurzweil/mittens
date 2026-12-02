@@ -34,6 +34,28 @@ fn keyframe_effect_profiles_are_conservative_and_phase_specific() {
 }
 
 #[test]
+fn keyframe_reassignment_and_effectful_bindings_are_never_skipped() {
+    let profile = |src: &str| {
+        let program = parse(src);
+        let Statement::Expression(Expression::Component(component)) = &program[0] else {
+            panic!("expected keyframe component expression");
+        };
+        KeyframeEffectProfile::from(&BlockEffectAnalyzer::analyze_keyframe_block(
+            &component.body,
+        ))
+    };
+    // A cooldown that re-arms through a captured table must run.
+    assert_eq!(
+        profile("Keyframe.at(1) { state.ready = true }"),
+        KeyframeEffectProfile::Unknown
+    );
+    assert_eq!(
+        profile("Keyframe.at(1) { let x = helper() }"),
+        KeyframeEffectProfile::Unknown
+    );
+}
+
+#[test]
 fn analyze_keyframe_block_marks_music_note_audio() {
     let prog = parse("Keyframe.at(0.0) { MusicNote.e(4, 0.25, lead) }");
     let Statement::Expression(Expression::Component(ce)) = &prog[0] else {

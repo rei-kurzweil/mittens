@@ -22,8 +22,9 @@ the rack launcher; a bolt also hurts a Mitten within 0.8 m of its hit.
   `PLASMA_DAMAGE` (4.0; a pistol shot is 3.0) within 0.45 m and plays a pooled
   cyan `glow_burst`.
 - `weapons/plasma_rifle.mms`: `plasma_rifle(label, options)`, a hand-held
-  grip like the STA launcher's, one bolt per trigger pull (Space on desktop),
-  0.22 s cooldown, unlimited charge. With a socket the grip and impacts are
+  grip like the STA launcher's, fully automatic at 7 bolts/s while the trigger (Space on desktop) is held,
+  first shot true then a 1-2.6 degree scatter cone that resets on release,
+  unlimited charge. With a socket the grip and impacts are
   shared; the peer sees hits, not the bolt's flight.
 
 ## To place one

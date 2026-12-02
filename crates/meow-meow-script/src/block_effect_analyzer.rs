@@ -94,9 +94,13 @@ pub(crate) fn classify_statement(stmt: &Statement) -> EffectKind {
         Statement::ForIn { body, .. } | Statement::While { body, .. } => {
             summarize(body.statements.iter().map(classify_statement))
         }
-        Statement::Assignment(_)
-        | Statement::Reassign { .. }
-        | Statement::Return(_)
+        // A local binding is effect-free only when computing its value is.
+        Statement::Assignment(assignment) => classify_expr(&assignment.value),
+        // Reassignment can change state that outlives the block (a captured
+        // variable or a table field another callback reads), so it is never
+        // safe to skip.
+        Statement::Reassign { .. } => EffectKind::Unknown,
+        Statement::Return(_)
         | Statement::Break
         | Statement::Continue
         | Statement::Import { .. } => EffectKind::None,

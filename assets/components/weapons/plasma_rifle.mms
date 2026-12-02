@@ -1,6 +1,8 @@
 // WIP: a hand-held plasma rifle that fires plasma bolts
-// (projectiles/plasma_bolt.mms): one per trigger pull (Space on desktop), at
-// most one per COOLDOWN_SECONDS. Unlimited charge for now. Until
+// (projectiles/plasma_bolt.mms): fully automatic, SHOTS_PER_SECOND while the
+// trigger (Space on desktop) is held. The first shot of a burst goes where
+// it's aimed; later ones scatter within a cone that widens to MAX_SPREAD,
+// and releasing the trigger resets it. Unlimited charge for now. Until
 // plasma_rifle.glb lands it is the machine pistol model (placed as
 // ship_machine_pistol places it) with a white anime-shaded box over its top,
 // a barrel at its muzzle wound with a glowing translucent coil, and a soft
@@ -19,8 +21,13 @@ import { ship_environment_material } from "../materials/ship_anime_materials.mms
 import { emissive_surface } from "../materials/emissive_surface.mms"
 import { gaussian_glow_material, glow_line, keep_shared } from "../materials/glow_splat.mms"
 
-let COOLDOWN_SECONDS = 0.22
-let BEATS_PER_SECOND = 2.0
+let SHOTS_PER_SECOND = 7.0
+let FIRE_INTERVAL = 1.0 / SHOTS_PER_SECOND
+// Half-angle of the scatter cone (radians): from the second shot of a burst,
+// widening over SPREAD_SHOTS shots.
+let MIN_SPREAD = 0.018
+let MAX_SPREAD = 0.045
+let SPREAD_SHOTS = 4.0
 // The tool frame is the grip's (forward -Z, up +Y). The machine pistol
 // model sits as in ship_machine_pistol: its muzzle is at PISTOL_MUZZLE.
 let PISTOL_SCALE = 0.085
@@ -38,6 +45,32 @@ let shared = { glow = null }
 fn coil_glow_material(): any {
     if !shared.glow { shared.glow = keep_shared(gaussian_glow_material(1.4)) }
     return shared.glow
+}
+
+fn noise(value: f32): f32 {
+    let raw = Math.sin(value * 12.9898 + 78.233) * 43758.5453
+    return raw - Math.floor(raw)
+}
+
+fn quat_mul(a: any, b: any): any {
+    return [
+        a[3] * b[0] + a[0] * b[3] + a[1] * b[2] - a[2] * b[1],
+        a[3] * b[1] - a[0] * b[2] + a[1] * b[3] + a[2] * b[0],
+        a[3] * b[2] + a[0] * b[1] - a[1] * b[0] + a[2] * b[3],
+        a[3] * b[3] - a[0] * b[0] - a[1] * b[1] - a[2] * b[2],
+    ]
+}
+
+// The muzzle pose turned by up to `spread` radians off its -Z axis, in a
+// random direction (uniform over the cone's disc).
+fn scatter(pose: any, spread: f32, seed: f32): any {
+    let heading = noise(seed) * 2.0 * Math.pi
+    let angle = Math.sqrt(noise(seed + 7.31)) * spread
+    // Tilt about an axis across the barrel (in the muzzle's XY plane).
+    let half = angle * 0.5
+    let s = Math.sin(half)
+    let tilt = [Math.cos(heading) * s, Math.sin(heading) * s, 0.0, Math.cos(half)]
+    return { translation = pose.translation rotation_quat_xyzw = quat_mul(pose.rotation_quat_xyzw, tilt) }
 }
 
 // options: socket, weapon_id, rank, mounts, can_fire(user), on_hit(hit),
@@ -104,32 +137,64 @@ export fn plasma_rifle(label: str, options: any): any {
     // One weapon fits on each thigh slot (avatar_equipment.mms).
     grip.equipment_kind = "weapon"
 
-    let state = { ready = true trigger_held = false pointer = null hand = "" grab = null }
-    let events = T {}
-    let cooldown = Animation.paused().length(COOLDOWN_SECONDS * BEATS_PER_SECOND) {
-        name = label + "_cooldown"
-        Keyframe.at(0.0) {}
-        Keyframe.at(COOLDOWN_SECONDS * BEATS_PER_SECOND) { state.ready = true }
-    }
-    tool.attach(events)
-    tool.attach(cooldown)
+    // since: seconds since the last shot, counted only while the clock runs
+    // (trigger held, or cooling down after release); cooled once it reaches
+    // FIRE_INTERVAL. shots: bolts in the current burst.
+    let state = { trigger_held = false user = null since = 0.0 cooled = true shots = 0 fired = 0
+        clock = null pointer = null hand = "" grab = null }
 
     fn fire(user: any) {
-        if !state.ready || (can_fire && !can_fire(user)) { return }
+        if can_fire && !can_fire(user) { return }
         if state.grab && state.grab.state.owner != options.rank { return }
-        state.ready = false
-        cooldown.play()
+        let pose = muzzle.world_trs()
+        if state.shots > 0 {
+            let ramp = state.shots / SPREAD_SHOTS
+            if ramp > 1.0 { ramp = 1.0 }
+            pose = scatter(pose, MIN_SPREAD + (MAX_SPREAD - MIN_SPREAD) * ramp, state.fired * 1.618 + 0.5)
+        }
+        state.shots = state.shots + 1
+        state.fired = state.fired + 1
         let impact = null
         if impacts { impact = fn(point, amount) { impacts.hit(point, amount) } }
-        launch_plasma_bolt({ pose = muzzle.world_trs() impact = impact on_hit = options["on_hit"]
+        launch_plasma_bolt({ pose = pose impact = impact on_hit = options["on_hit"]
             source_tool = tool source_user = user })
     }
+    fn shoot() {
+        state.since = 0.0
+        state.cooled = false
+        state.clock.bypass(false)
+        fire(state.user)
+    }
+    // Runs only while held or cooling down, so an idle rifle costs nothing.
+    state.clock = on(world, "FrameTick", fn(event) {
+        state.since = state.since + event.dt_sec
+        if state.since < FIRE_INTERVAL { return }
+        if state.trigger_held {
+            // Carry the remainder so the rate holds at 7/s across frames,
+            // but never queue more than one shot after a hitch.
+            let carry = state.since - FIRE_INTERVAL
+            if carry > FIRE_INTERVAL { carry = 0.0 }
+            shoot()
+            state.since = carry
+        } else {
+            state.cooled = true
+            state.clock.bypass(true)
+        }
+    })
+    state.clock.bypass(true)
+
     fn use_start(user: any) {
         if state.trigger_held { return }
         state.trigger_held = true
-        fire(user)
+        state.user = user
+        state.shots = 0
+        // A tap during the cooldown fires when it ends (the clock is running).
+        if state.cooled { shoot() }
     }
-    fn use_end() { state.trigger_held = false }
+    fn use_end() {
+        state.trigger_held = false
+        state.shots = 0
+    }
 
     on(grip, "GrabStart", fn(event) {
         if event.target != grip { return }
