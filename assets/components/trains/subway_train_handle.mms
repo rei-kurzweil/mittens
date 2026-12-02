@@ -29,7 +29,8 @@ export fn subway_train_handle(kind, length, options) {
     if kind == "pole" {
         return T {
             name = "subway_train_pole"
-            T.position(0.0, length / 2.0, 0.0).scale(BAR, length, BAR) {
+            // R.cylinder runs from its origin up +Y.
+            T.scale(BAR, length, BAR) {
                 R.cylinder() { material C.rgba(metal[0], metal[1], metal[2], 1.0) }
             }
         }
@@ -37,7 +38,7 @@ export fn subway_train_handle(kind, length, options) {
     if kind == "rail" {
         return T {
             name = "subway_train_rail"
-            T.rotation(Math.pi / 2.0, 0.0, 0.0).scale(BAR * 0.8, length, BAR * 0.8) {
+            T.position(0.0, 0.0, -length / 2.0).rotation(Math.pi / 2.0, 0.0, 0.0).scale(BAR * 0.8, length, BAR * 0.8) {
                 R.cylinder() { material C.rgba(metal[0], metal[1], metal[2], 1.0) }
             }
         }

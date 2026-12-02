@@ -73,9 +73,10 @@ export fn fluorescent_light(options) {
             }
             box([0.0, -0.025, 0.0], [width - 0.04, 0.01, housing_length - 0.04], silver, m.housing)
         }
-        // The tubes: cylinders turned onto local Z.
+        // The tubes: cylinders (R.cylinder runs from its origin up +Y)
+        // turned onto local Z, starting at one end.
         for side in [-1.0, 1.0] {
-            T.position(side * TUBE_SPACING / 2.0, tube_y, 0.0).rotation(Math.pi / 2.0, 0.0, 0.0)
+            T.position(side * TUBE_SPACING / 2.0, tube_y, -length / 2.0).rotation(Math.pi / 2.0, 0.0, 0.0)
                 .scale(TUBE_RADIUS * 2.0, length, TUBE_RADIUS * 2.0) {
                 R.cylinder() { m.tube C.rgba(color[0], color[1], color[2], 1.0) }
             }
