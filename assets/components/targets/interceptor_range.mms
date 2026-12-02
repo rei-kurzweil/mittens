@@ -11,6 +11,7 @@ import { shared_sta_launcher } from "../weapons/shared_sta_launcher.mms"
 import { ship_machine_pistol, apply_machine_pistol_impact } from "../weapons/ship_machine_pistol.mms"
 import { shared_impact } from "../network/shared_impact.mms"
 import { sta_ammo_cabinet } from "../sta_ammo_cabinet.mms"
+import { bullet_magazine } from "../weapons/bullet_magazine.mms"
 import { ship_input_controller } from "../ship_input_controller.mms"
 import { shared_npc } from "../network/npc_replication.mms"
 import { mitten_rocket_supply } from "../characters/mitten_leg_rockets.mms"
@@ -394,19 +395,24 @@ export fn interceptor_range(local, socket, rank, roof_y, spawn_x, spawn_z, mater
             ammo_cabinet
             T.position(0.0, 0.98, -0.18) { Zone.cube([0.48, 0.98, 0.025]) { Collidable.static() {} } }
         }
+        // A spare 128-round magazine beside each pistol: push it into the
+        // pistol's handle to refill it.
         T.position(-4.6, 0.0, 5.25) {
             stand(0.0, 0.46, 0.0, 0.68, 0.92, 0.58, material)
             T.position(0.0, 1.0, 0.0) { spawn_left }
+            T.position(0.22, 0.98, 0.2) { bullet_magazine("interceptor_spawn_magazine_left") }
         }
         T.position(4.6, 0.0, 5.25) {
             stand(0.0, 0.46, 0.0, 0.68, 0.92, 0.58, material)
             T.position(0.0, 1.0, 0.0) { spawn_right }
+            T.position(0.22, 0.98, 0.2) { bullet_magazine("interceptor_spawn_magazine_right") }
         }
         T.position(0.0, 0.0, -7.0) {
             name = "interceptor_pistol_rack"
             stand(0.0, 0.48, 0.0, 2.20, 0.96, 0.66, material)
             for index in range(len(pistols)) {
                 T.position((index - 1.0) * 0.7, 1.04, 0.0) { pistols[index] }
+                T.position((index - 1.0) * 0.7 + 0.2, 1.02, 0.22) { bullet_magazine("interceptor_rack_magazine_" + index) }
             }
         }
         mitten_pedestal("interceptor_spawn_mitten", add_label(), spawn_x + 0.48, spawn_z - 1.65,
