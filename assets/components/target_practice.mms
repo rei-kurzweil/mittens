@@ -79,6 +79,16 @@ let GROUND_PROBE_HEIGHT = 0.6
 let GROUND_PROBE_DEPTH = 1.2
 // With no way round a hole, stand and plan again after this long.
 let REPLAN_RETRY_SECONDS = 1.0
+// Gravity walkers (physics with routes): falling starts below this downward
+// speed and ends (landed) above the second; a landing more than
+// FATAL_FALL_HEIGHT below where the fall began kills the NPC. One that lands
+// lower than its post (in a pit) jumps at JUMP_SPEED until it is out.
+let FALL_START_SPEED = 1.0
+let FALL_STOP_SPEED = 0.2
+let FATAL_FALL_HEIGHT = 3.0
+let PIT_DEPTH = 0.3
+let JUMP_SPEED = 6.0
+let JUMP_COOLDOWN_SECONDS = 0.6
 
 // Rotate v by the unit quaternion q (xyzw).
 fn rotate(q, v) {
@@ -190,8 +200,11 @@ export fn practice_health(bar, center, options) {
 // Required: prefix, avatar, use_xr, use_desktop, position, yaw (the head's
 // starting yaw; 0 faces -Z).
 // Optional:
-//   physics      walk under gravity with a sliding capsule, wandering in a
-//                brown-noise pattern; it may wander off the edge (default false)
+//   physics      walk under gravity with a sliding capsule (default false).
+//                Alone, it wanders in a brown-noise pattern and may wander off
+//                the edge. With an armory, patrol or vehicle it walks its routes
+//                under gravity instead: it falls into holes, dies after falling
+//                more than FATAL_FALL_HEIGHT, and jumps out of pits.
 //   strafe       without physics: metres either side of position (default 2.5)
 //   speed        without physics: radians per second of the sweep (default 1.2)
 //   player       a transform to aim at: the NPC turns to face it and fires
@@ -233,6 +246,10 @@ export fn practice_health(bar, center, options) {
 // aims in world space and turns relative to that parent.
 export fn practice_target(options) {
     let physics = options["physics"] == true
+    // physics alone wanders under gravity; with routes (an armory, a patrol or
+    // a vehicle) the NPC walks them under gravity instead: a gravity walker.
+    let wanders = physics && !options["armory"] && !options["patrol"] && !options["vehicle"]
+    let gravity_walker = physics && !wanders
     let armory = options["armory"]
     let gait = null
     // A running gait: up to 1.0 m of foot travel per step (stride times
@@ -257,9 +274,11 @@ export fn practice_target(options) {
     let vehicle = options["vehicle"]
     let driver = null
     if vehicle && vehicle["truck"] && player { driver = mitten_driver(vehicle, player) }
-    let activity = { tick = null moving_to_destination = false attacking_target = false flying = false arriving = false }
+    let activity = { tick = null moving_to_destination = false attacking_target = false flying = false arriving = false
+        grounding = false }
     fn any_activity() {
-        return activity.moving_to_destination || activity.attacking_target || activity.flying || activity.arriving
+        return activity.moving_to_destination || activity.attacking_target || activity.flying || activity.arriving ||
+            activity.grounding
     }
     fn set_activity(name, active) {
         if activity[name] == active { return }
@@ -292,10 +311,13 @@ export fn practice_target(options) {
     // world heading of the last aim, for the shot check; frame is the NPC's
     // root frame once built, whose parent may turn.
     let state = { shield = null time = 0.0 yaw = options.yaw aim_yaw = options.yaw pitch = 0.0 steps = 0
-        walk_x = 0.0 walk_z = 0.0 frame = null seated = false waiting_for_seat = false speed_scale = 1.0
+        walk_x = 0.0 walk_z = 0.0 frame = null seated = false waiting_for_seat = false speed_scale = 1.0 stepped = false
         yaw_rate = 0.0 pitch_rate = 0.0 error_yaw = 0.0 error_pitch = 0.0 error_time = 0.0 error_rolls = 0 }
     // Arrival (options.arrival): waiting on the ledge, then falling; null once landed.
     let arrival = { phase = null time = 0.0 from = null fall_seconds = 0.0 }
+    // Gravity walkers' fall watch (watch_fall): falling, the height last
+    // stood at, and the wait before the next jump out of a pit.
+    let airborne = { falling = false ground = options.position[1] jump_wait = 0.0 }
     fn drop_shield() {
         if state.shield { state.shield.remove_subtree() }
         state.shield = null
@@ -666,6 +688,12 @@ export fn practice_target(options) {
         probe.ray.request_raycast()
     }
 
+    // Gravity walkers: the horizontal walking velocity, leaving Y to gravity.
+    // A frame without a step stops them (see the activity tick).
+    fn steer(vx, vz) {
+        let linear = npc.velocity.linear()
+        npc.velocity.translate([vx - linear[0], 0.0, vz - linear[2]])
+    }
     fn walk_to(destination, dt, follow_height) {
         let here = npc.root.world_trs().translation
         let dx = destination[0] - here[0]
@@ -679,6 +707,17 @@ export fn practice_target(options) {
         // Climbs (follow_height) leave the floor on purpose.
         if !follow_height { probe_ahead(here, dx, dz, distance) }
         face(Math.atan2(-dx, -dz) - frame_yaw())
+        if gravity_walker && !follow_height {
+            let speed = RUN_SPEED * state.speed_scale
+            steer(dx / distance * speed, dz / distance * speed)
+            state.stepped = true
+            return false
+        }
+        if gravity_walker {
+            // A scripted climb: no velocity, so gravity doesn't build up.
+            let linear = npc.velocity.linear()
+            npc.velocity.translate([-linear[0], -linear[1], -linear[2]])
+        }
         let y = here[1]
         if follow_height { y = y + (destination[1] - y) * step }
         npc.root.set_translation([here[0] + dx * step, y, here[2] + dz * step], "world")
@@ -826,7 +865,7 @@ export fn practice_target(options) {
         traveling = traveling || patrol_options
         traveling = traveling || (vehicle && !state.seated && !state.waiting_for_seat)
         let turning = driver && state.seated && driver.turning()
-        let wandering = physics || (!vehicle && strafe != 0.0)
+        let wandering = wanders || (!physics && !vehicle && strafe != 0.0)
         set_activity("moving_to_destination", health.alive() && (traveling || turning || wandering))
     }
     hooks.refresh_motion = refresh_motion
@@ -859,6 +898,11 @@ export fn practice_target(options) {
         fn end_flight() {
             flight.phase = null
             set_altitude(0.0)
+            if gravity_walker {
+                npc.locomotion.set_enabled(true)
+                airborne.falling = false
+                airborne.ground = npc.root.world_trs().translation[1]
+            }
             set_activity("flying", false)
             flight.ready = false
             flight_cooldown.play()
@@ -867,6 +911,12 @@ export fn practice_target(options) {
             if flight.phase || !flight.ready || state.seated || !health.alive() || !legs.enabled() { return }
             flight.phase = "up"
             npc.set_legs_enabled(false)
+            if gravity_walker {
+                // The rockets hold the NPC up: no gravity, no fall speed.
+                npc.locomotion.set_enabled(false)
+                let linear = npc.velocity.linear()
+                npc.velocity.translate([0.0, -linear[1], 0.0])
+            }
             set_activity("flying", true)
             update_rockets()
         }
@@ -1126,7 +1176,7 @@ export fn practice_target(options) {
         }
         if vehicle && !state.seated && alive { hooks.approach(dt) }
         if driver && state.seated && driver.turning() { check_bearing() }
-        if physics {
+        if wanders {
             // Brown-noise wander: random kicks integrate into the walking
             // velocity, which leaks back toward a stop so it stays bounded.
             // Hold still while down.
@@ -1158,13 +1208,59 @@ export fn practice_target(options) {
     }
     // Arrival: wait on the ledge, then fall to the position with a little
     // forward drift, then patrol and fight as usual.
+    // Gravity walkers: falls, measured from the last height stood at. A
+    // fall ending more than FATAL_FALL_HEIGHT lower kills; standing lower
+    // than the post (a pit) makes the NPC jump until it is out.
+    fn watch_fall(dt) {
+        let y = npc.root.world_trs().translation[1]
+        let vy = npc.velocity.linear()[1]
+        if airborne.jump_wait > 0.0 { airborne.jump_wait = airborne.jump_wait - dt }
+        if !airborne.falling {
+            if vy < -FALL_START_SPEED {
+                airborne.falling = true
+                return
+            }
+            if vy < FALL_STOP_SPEED { airborne.ground = y }
+        } else if vy > -FALL_STOP_SPEED {
+            airborne.falling = false
+            let height = airborne.ground - y
+            airborne.ground = y
+            if height > FATAL_FALL_HEIGHT && !arrival.phase && health.alive() { health.damage(FULL, 1.0) }
+        }
+        let standing = !airborne.falling && vy < FALL_STOP_SPEED && vy > -FALL_STOP_SPEED
+        let in_pit = y < options.position[1] - PIT_DEPTH
+        if standing && in_pit && !arrival.phase && health.alive() && airborne.jump_wait <= 0.0 {
+            npc.velocity.translate([0.0, JUMP_SPEED, 0.0])
+            airborne.jump_wait = JUMP_COOLDOWN_SECONDS
+        }
+    }
     fn advance_arrival(dt) {
         arrival.time = arrival.time + dt
         let to = options.position
         if arrival.phase == "wait" {
+            if gravity_walker { steer(0.0, 0.0) }
             if arrival.time < options.arrival.wait_seconds { return }
             arrival.phase = "fall"
             arrival.time = 0.0
+            return
+        }
+        if gravity_walker {
+            // Walk off the ledge toward the position; gravity does the drop.
+            let here = npc.root.world_trs().translation
+            let dx = to[0] - here[0]
+            let dz = to[2] - here[2]
+            let distance = Math.sqrt(dx * dx + dz * dz)
+            if distance > 0.3 {
+                face(Math.atan2(-dx, -dz) - frame_yaw())
+                steer(dx / distance * RUN_SPEED, dz / distance * RUN_SPEED)
+            } else {
+                steer(0.0, 0.0)
+            }
+            watch_fall(dt)
+            if here[1] > arrival.from[1] - 1.0 || airborne.falling || arrival.time < 0.2 { return }
+            arrival.phase = null
+            set_activity("arriving", false)
+            resume_motion()
             return
         }
         let t = Math.clamp(arrival.time / arrival.fall_seconds, 0.0, 1.0)
@@ -1183,11 +1279,19 @@ export fn practice_target(options) {
             advance_arrival(event.dt_sec)
             return
         }
+        state.stepped = false
         if activity.moving_to_destination { advance_movement(event.dt_sec) }
         if activity.attacking_target { combat.controller.advance(event.dt_sec) }
         if activity.flying { hooks.fly(event.dt_sec) }
+        if activity.grounding {
+            if !state.stepped { steer(0.0, 0.0) }
+            if !activity.flying { watch_fall(event.dt_sec) }
+        }
     })
     activity.tick.bypass(true)
+    // Gravity walkers keep the tick running to stop between steps and to
+    // watch for falls.
+    if gravity_walker { set_activity("grounding", true) }
     if combat.controller { combat.controller.start() }
     // options.arrival = { from, wait_seconds }: start at world point from (a
     // ledge), wait there, then drop to position. can_attack holds fire until
