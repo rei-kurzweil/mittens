@@ -1,6 +1,10 @@
-// A hand-held plasma rifle (assets/models/plasma_rifle.glb) that fires
-// plasma bolts (projectiles/plasma_bolt.mms): one per trigger pull (Space on
-// desktop), at most one per COOLDOWN_SECONDS. Unlimited charge for now.
+// WIP: a hand-held plasma rifle that fires plasma bolts
+// (projectiles/plasma_bolt.mms): one per trigger pull (Space on desktop), at
+// most one per COOLDOWN_SECONDS. Unlimited charge for now. Until
+// plasma_rifle.glb lands it is the machine pistol model (placed as
+// ship_machine_pistol places it) with a white anime-shaded box over its top,
+// a barrel at its muzzle wound with a glowing translucent coil, and a soft
+// gaussian glow around the coil.
 //
 // Like the STA launcher's grip: the tool frame faces -Z, the grip turns it
 // into the hand. With options.socket (and weapon_id, rank, mounts?) the grip
@@ -11,18 +15,34 @@ import { f32, str, vec3 } from "types"
 import { launch_plasma_bolt, apply_plasma_impact } from "../projectiles/plasma_bolt.mms"
 import { shared_grabbable } from "../network/shared_grabbable.mms"
 import { shared_impact } from "../network/shared_impact.mms"
+import { ship_environment_material } from "../materials/ship_anime_materials.mms"
+import { emissive_surface } from "../materials/emissive_surface.mms"
+import { gaussian_glow_material, glow_line, keep_shared } from "../materials/glow_splat.mms"
 
 let COOLDOWN_SECONDS = 0.22
 let BEATS_PER_SECOND = 2.0
-// The GLB in the tool frame (forward is -Z), and the muzzle: guesses until
-// the model is in; tune these to the model.
-let MODEL_POSITION = [0.0, 0.0, 0.0]
-let MODEL_ROTATION = [0.0, 0.0, 0.0]
-let MODEL_SCALE = 1.0
-let MUZZLE = [0.0, 0.11, -0.55]
+// The tool frame is the grip's (forward -Z, up +Y). The machine pistol
+// model sits as in ship_machine_pistol: its muzzle is at PISTOL_MUZZLE.
+let PISTOL_SCALE = 0.085
+let PISTOL_MUZZLE = [0.0, 1.048425 * 0.085, 0.05 - 3.342659 * 0.085 - 0.015]
+let BARREL_LENGTH = 0.12
+let BARREL_RADIUS = 0.016
+let COIL_RADIUS = 0.03
+let COIL_TUBE = 0.006
+let COIL_TURNS = 5.0
+// Bolts leave from the end of the barrel.
+let MUZZLE = [PISTOL_MUZZLE[0], PISTOL_MUZZLE[1], PISTOL_MUZZLE[2] - BARREL_LENGTH - 0.01]
+let COIL_COLOR = [0.4, 0.95, 1.0]
+
+let shared = { glow = null }
+fn coil_glow_material(): any {
+    if !shared.glow { shared.glow = keep_shared(gaussian_glow_material(1.4)) }
+    return shared.glow
+}
 
 // options: socket, weapon_id, rank, mounts, can_fire(user), on_hit(hit),
-// left_pointer, right_pointer, user (selectors, as for the launchers).
+// left_pointer, right_pointer, user (selectors, as for the launchers),
+// opaque_bucket (as for the pistols).
 // Returns { root, grip } and, with a socket, bind_pointer, connect and
 // disconnect.
 export fn plasma_rifle(label: str, options: any): any {
@@ -37,10 +57,39 @@ export fn plasma_rifle(label: str, options: any): any {
         Raycastable.disabled()
         muzzle
     }
-    let model = T.position(MODEL_POSITION[0], MODEL_POSITION[1], MODEL_POSITION[2])
-        .rotation(MODEL_ROTATION[0], MODEL_ROTATION[1], MODEL_ROTATION[2])
-        .scale(MODEL_SCALE, MODEL_SCALE, MODEL_SCALE) {
-        GLTF.new("assets/models/plasma_rifle.glb") { name = label + "_model" }
+    let bucket = options["opaque_bucket"]
+    let glow = coil_glow_material()
+    let model = T {
+        name = label + "_model"
+        Raycastable.disabled()
+        T.position(0.0, 0.0, 0.05).rotation(0.0, Math.pi, 0.0).scale(PISTOL_SCALE, PISTOL_SCALE, PISTOL_SCALE) {
+            GLTF.new("assets/models/sakura-machine-pistol.glb") { name = label + "_pistol" ship_environment_material(bucket) }
+        }
+        // White anime-shaded box over the whole top: narrow, tall, long.
+        T.position(0.0, 0.13, -0.10).scale(0.05, 0.07, 0.36) {
+            name = label + "_top_cover"
+            R.cube() { Material(MaterialDefinition.anime()) C.rgba(0.95, 0.95, 0.97, 1.0) }
+        }
+        // From the muzzle forward. Cylinders and helices rise along +Y from
+        // their base; turning -90 degrees about X lays them along -Z.
+        T.position(PISTOL_MUZZLE[0], PISTOL_MUZZLE[1], PISTOL_MUZZLE[2]).rotation(-Math.pi / 2.0, 0.0, 0.0) {
+            name = label + "_barrel"
+            R.cylinder(BARREL_RADIUS, BARREL_LENGTH, 16) { Material(MaterialDefinition.anime()) C.rgba(0.85, 0.87, 0.9, 1.0) }
+            R.helix_tube(COIL_RADIUS, COIL_TUBE, BARREL_LENGTH, 0.0, COIL_TURNS * 2.0 * Math.pi, 120, 8) {
+                name = label + "_coil"
+                emissive_surface()
+                C.rgba(COIL_COLOR[0], COIL_COLOR[1], COIL_COLOR[2], 0.6)
+                EM.on().intensity(2.5)
+            }
+        }
+        // A soft glow round the coil, 2-3 times its size, longer along the
+        // barrel (a gaussian segment turned to face the viewer).
+        T.position(PISTOL_MUZZLE[0], PISTOL_MUZZLE[1], PISTOL_MUZZLE[2] - BARREL_LENGTH * 0.5)
+            .rotation(0.0, Math.pi / 2.0, 0.0) {
+            name = label + "_coil_glow"
+            glow
+            glow_line(BARREL_LENGTH, COIL_RADIUS * 3.0, [COIL_COLOR[0], COIL_COLOR[1], COIL_COLOR[2], 0.8])
+        }
     }
     let grip = T.rotation_quat(0.5, -0.5, -0.5, 0.5) {
         name = label + "_grip"

@@ -12,6 +12,7 @@ import { ship_machine_pistol, apply_machine_pistol_impact } from "../weapons/shi
 import { shared_impact } from "../network/shared_impact.mms"
 import { sta_ammo_cabinet } from "../sta_ammo_cabinet.mms"
 import { bullet_magazine } from "../weapons/bullet_magazine.mms"
+import { plasma_rifle } from "../weapons/plasma_rifle.mms"
 import { ship_input_controller } from "../ship_input_controller.mms"
 import { shared_npc } from "../network/npc_replication.mms"
 import { mitten_rocket_supply } from "../characters/mitten_leg_rockets.mms"
@@ -373,6 +374,24 @@ export fn interceptor_range(local, socket, rank, roof_y, spawn_x, spawn_z, mater
     }
     let launcher = make_launcher("interceptor_sta_launcher", "interceptor.sta")
     let rack_launcher = make_launcher("interceptor_rack_sta_launcher", "interceptor.sta.2")
+    // WIP plasma rifle beside the rack launcher. A bolt hurts a Mitten whose
+    // body is within 0.8 m of the hit (1.5 points; a pistol hit is 1).
+    let rifle = plasma_rifle("interceptor_plasma_rifle", {
+        socket = socket weapon_id = "interceptor.plasma.1" rank = rank opaque_bucket = "near"
+        left_pointer = "#local_left_pointer" right_pointer = "#local_right_pointer" user = "#local_avatar"
+        can_fire = fn(user) { return player.alive() }
+        on_hit = fn(hit) {
+            for slot in npcs.slots {
+                if slot.current {
+                    let c = slot.current.center()
+                    let d = [hit.hit_point[0] - c[0], hit.hit_point[1] - c[1], hit.hit_point[2] - c[2]]
+                    if d[0] * d[0] + d[1] * d[1] + d[2] * d[2] < 0.64 { slot.current.take_damage(1.5, 15.0) }
+                }
+            }
+        }
+    })
+    rifle.bind_pointer(query("#local_left_pointer"))
+    rifle.bind_pointer(query("#local_right_pointer"))
     let root = T.position(0.0, roof_y, 0.0) {
         name = "interceptor_range"
         sounds.root
@@ -394,6 +413,10 @@ export fn interceptor_range(local, socket, rank, roof_y, spawn_x, spawn_z, mater
         T.position(-2.4, 0.0, -7.0) {
             stand(0.0, 0.48, 0.0, 0.60, 0.96, 0.58, material)
             T.position(0.0, 1.04, 0.0) { rack_launcher.root }
+        }
+        T.position(-3.4, 0.0, -7.0) {
+            stand(0.0, 0.48, 0.0, 0.60, 0.96, 0.58, material)
+            T.position(0.0, 1.04, 0.0) { rifle.root }
         }
         T.position(1.20, 0.0, 4.9) {
             ammo_cabinet
@@ -428,9 +451,9 @@ export fn interceptor_range(local, socket, rank, roof_y, spawn_x, spawn_z, mater
                 if !benchmark.enabled { set_secondary_motion(!secondary.enabled) }
             })
         let all_pistols = [pistols[0], pistols[1], pistols[2], spawn_left, spawn_right]
-        ship_input_controller(false, [launcher.grip, rack_launcher.grip], all_pistols, armory.forward)
+        ship_input_controller(false, [launcher.grip, rack_launcher.grip, rifle.grip], all_pistols, armory.forward)
     }
-    return { root = root launcher = launcher launchers = [launcher, rack_launcher] paths = paths armory = armory
+    return { root = root launcher = launcher launchers = [launcher, rack_launcher, rifle] paths = paths armory = armory
         shields = shields connect = connect disconnect = disconnect spawn_npcs = spawn_npcs
         add_npc = add_npc remove_npc = remove_npc npc_count = npc_count
         set_secondary_motion = set_secondary_motion

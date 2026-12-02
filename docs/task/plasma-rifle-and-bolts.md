@@ -2,8 +2,11 @@
 
 Date: 2026-12-02
 
-Status: first slice written, not yet built or run; `assets/models/plasma_rifle.glb`
-is not in the repository yet, and no scene places the rifle.
+Status: work in progress, not yet run. Until `assets/models/plasma_rifle.glb`
+lands the rifle is the machine pistol model plus a white anime-shaded top
+cover, a barrel wound with a glowing translucent coil, and a gaussian glow
+round the coil. Interceptor (and interceptor-glow) has one on a stand beside
+the rack launcher; a bolt also hurts a Mitten within 0.8 m of its hit.
 
 ## What exists
 
