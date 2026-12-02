@@ -1,0 +1,71 @@
+# Subway Station: blasting through walls and doors, dents, falling-apart pickups
+
+Date: 2026-12-02
+
+Status: proposed. Part of [the Subway Station map](subway-station-map.md).
+
+## Outcome
+
+- A plasma rifle (player's or NPC's) blasts holes through the stations' and
+  tunnels' walls, the security wing, doors and the blast doors.
+- Blast doors take many hits: each hit only dents the surface (a shallow
+  cut), and only enough dents breach it.
+- A destroyable primitive that has lost more than a third of its volume is
+  removed outright (render and collision), leaving no slivers to snag on.
+- On the pickups: once the bed is destroyed enough, the two rear wheels
+  come off, fall and despawn.
+
+## What exists
+
+- `Destroyable` (docs/task/sakura-runtime-destruction.md): static boxes
+  opted in per piece or per section, a sparse damage map per surface, CSG
+  cuts (manifold) once a cell's damage passes `threshold`, debris, budgets.
+  Requirements: each cube with its box collider under the same transform;
+  CombineMesh batches with `keep_transforms`.
+- `Damage.at(x, y, z, radius, amount)`: plasma bolts call it (radius 0.45,
+  `apply_plasma_impact`), so walls marked Destroyable already take plasma
+  holes.
+- `Integrity` (`max`, `reach`, named thresholds as DataEvents): the pickup's
+  engine and wheels already use it (`pickup_damage.mms`).
+- Imported rigid meshes: geometry-only worker cuts (slice 4a of
+  geometry-aware-runtime-destruction).
+
+## Plan
+
+1. **Destroyable walls (MMS).** The station, tunnel and security-wing
+   builders draw each wall cube in a CombineMesh and its collider in a
+   separate tree; Destroyable needs them together. Rebuild them as sections
+   (a Destroyable marker per wall run, cube and collider per piece,
+   `CombineMesh.keep_transforms`), and make the tunnels' walls thicker pieces
+   (about 1 m, shorter runs) as asked earlier. Floors stay solid.
+2. **Doors.** Ordinary doors: Destroyable like walls. Blast doors: a high
+   threshold plus dents (3).
+3. **Dents (engine).** A Destroyable option such as
+   `Destroyable.threshold(t).dent(depth)`: below the breach threshold each
+   hit cuts a shallow cap (the damage sphere flattened along the hit
+   surface's normal, at most `depth` deep) instead of the whole sphere; the
+   damage keeps adding up per cell and the full cut happens at `threshold`.
+   Worker change: the cutter shape per hit, not new systems.
+4. **Lose a third, lose the piece (engine).** Track each authored
+   primitive's starting volume (`Solid::volume()`, summed over its chunks,
+   recorded when it's first partitioned) and subtract each committed cut's
+   change. Below a fraction (`Destroyable.remove_below(0.67)`), retire the
+   whole primitive's render and collision and throw its remains as debris.
+   Report it as an event so scripts can react (the truck's wheels).
+5. **Rear wheels (MMS).** Give the pickup's bed an `Integrity` (or listen
+   for (4)'s event on the bed's pieces); at its threshold hide the two rear
+   wheels in the model, mark them inoperable (traction), and drop two loose
+   wheels with the truck's velocity and gravity that despawn after a few
+   seconds. The truck sits on its rear axle (ride height).
+6. **Sync.** Damage is applied on each player's machine from the hits it
+   sees; plasma impacts are already shared (`shared_impact`), so holes
+   match. Blast-door breaches and the wheels coming off travel as events
+   from the host.
+
+## Questions
+
+- Which walls: everything under the mountain, or the stations and security
+  wing first (the tunnels' rebuild into thick pieces is the bigger job)?
+- Blast doors: how many plasma hits to breach (say 25)? Machine pistols too,
+  or plasma only?
+- The third-lost rule: for every Destroyable, or opt-in per part (trucks)?
