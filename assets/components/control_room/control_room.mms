@@ -64,6 +64,8 @@ export fn control_room(options) {
     let furniture = anime_surface()
     let wall = [0.32, 0.33, 0.36]
     let shelf = [0.55, 0.56, 0.58]
+    // The ceiling darker than the walls.
+    let ceiling_color = [0.16, 0.17, 0.19]
     let hw = width / 2.0
     let hd = depth / 2.0
     let side = (width - door[0]) / 2.0
@@ -78,7 +80,7 @@ export fn control_room(options) {
         box([-hw + side / 2.0 - WALL / 2.0, height / 2.0, hd + WALL / 2.0], [side + WALL, height, WALL], wall, material, true)
         box([hw - side / 2.0 + WALL / 2.0, height / 2.0, hd + WALL / 2.0], [side + WALL, height, WALL], wall, material, true)
         box([0.0, (door[1] + height) / 2.0, hd + WALL / 2.0], [door[0], height - door[1], WALL], wall, material, true)
-        box([0.0, height + WALL / 2.0, 0.0], [width + 2.0 * WALL, WALL, depth + 2.0 * WALL], wall, material, false)
+        box([0.0, height + WALL / 2.0, 0.0], [width + 2.0 * WALL, WALL, depth + 2.0 * WALL], ceiling_color, material, false)
         // The desk shelf (on two legs) and the shelf above it.
         box([0.0, DESK_HEIGHT - 0.02, -hd + DESK_DEPTH / 2.0], [width - 0.4, 0.04, DESK_DEPTH], shelf, furniture, true)
         box([-hw + 0.4, DESK_HEIGHT / 2.0, -hd + DESK_DEPTH / 2.0], [0.05, DESK_HEIGHT, DESK_DEPTH - 0.1], shelf, furniture, true)

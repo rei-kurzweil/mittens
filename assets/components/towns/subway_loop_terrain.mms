@@ -202,6 +202,8 @@ export fn subway_loop_terrain(layout) {
     let white = [1.0, 1.0, 1.0]
     let wall_color = [0.30, 0.31, 0.33]
     let floor_color = [0.22, 0.22, 0.24]
+    // Ceilings darker than walls and floors.
+    let ceiling_color = [0.14, 0.15, 0.17]
     let gravel_color = [0.78, 0.77, 0.75]
     let terrace = layout.terrace
     let mountain = layout.mountain
@@ -306,7 +308,7 @@ export fn subway_loop_terrain(layout) {
                 for angle in around.angles {
                     ring_piece(angle, r - w - t / 2.0, t, 0.0, tunnel.height, inner_chord, wall_color)
                     ring_piece(angle, r + w + t / 2.0, t, 0.0, tunnel.height, outer_chord, wall_color)
-                    ring_piece(angle, r, 2.0 * (w + t), tunnel.height, tunnel.slab_top, outer_chord, wall_color)
+                    ring_piece(angle, r, 2.0 * (w + t), tunnel.height, tunnel.slab_top, outer_chord, ceiling_color)
                 }
             }
             pieces.push(drawn)
@@ -319,7 +321,10 @@ export fn subway_loop_terrain(layout) {
             solids.push(walls)
         }
         for part in parts {
-            let drawn_part = cube(part.position, part.size, wall_color)
+            // Pieces above the tunnel's height are its ceiling.
+            let part_color = wall_color
+            if part.position[1] > tunnel.height { part_color = ceiling_color }
+            let drawn_part = cube(part.position, part.size, part_color)
             pieces.push(drawn_part)
             let solid_part = solid(part.position, part.size)
             solids.push(solid_part)

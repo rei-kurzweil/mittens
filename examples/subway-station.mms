@@ -342,7 +342,6 @@ watch_zone(east_zone, "east")
 watch_zone(west_zone, "west")
 // You start on the lower platform, deep inside.
 apply_loading()
-on_global("FrameTick", fn(event) { if loaded.security { loaded.security.tick(event.dt_sec) } })
 
 // From outside, a dark film just inside each portal keeps the tunnel looking
 // dark: one transparent black sheet per portal, easing out over the last

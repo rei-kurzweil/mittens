@@ -66,13 +66,23 @@ export fn subway_loop_layout() {
         // platform a corridor runs west (z between min_z and max_z) to a
         // stairwell that goes back down in two flights with a landing,
         // westward to the floor (y = 0), then on to the security room's door.
-        // A branch off the corridor leads north to the washroom.
+        // A tiled hallway off the corridor leads north past the washroom and
+        // round a bend west to the pool hall. All of it is clear of both
+        // lines' tunnels (the upper line runs at x 9 to 15; the lower line's
+        // tunnels stay south of z = -33).
         security = {
             min_z = -51.5 max_z = -49.0 ceiling = upper_platform_top + 3.0
             stair_top_x = -24.0 steps = 24 step_run = 0.28 landing = 2.0
             room = { x = -45.5 z = -50.25 width = 8.0 depth = 7.0 height = 3.4 }
-            washroom_branch = { min_x = -17.2 max_x = -14.8 min_z = -60.0 }
-            washroom = { min_x = -21.0 max_x = -11.0 min_z = -68.0 max_z = -60.0 }
+            // The tiled hallway: north off the corridor to its bend, then
+            // west (z between pool_hall's min_z and max_z) to the pool hall's
+            // entrance at pool_hall.min_x.
+            washroom_hall = { min_x = -17.2 max_x = -14.8 min_z = -72.4 }
+            pool_hall = { min_x = -30.0 min_z = -72.4 max_z = -70.0 }
+            // The washroom's middle; its door faces east onto the hallway.
+            washroom = { x = -21.5 z = -60.0 width = 10.0 depth = 8.0 }
+            // The pool hall (indoor_pool), its entrance at x, its length west.
+            pool = { x = -30.0 z = -71.2 width = 8.2 length = 14.0 basin_width = 3.5 basin_length = 9.0 }
         }
     }
 }

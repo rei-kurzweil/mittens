@@ -27,7 +27,7 @@ let CAUTION = [1.0, 0.80, 0.08]
 // Concrete (subway_loop_terrain's concrete surface), lighter walls than
 // ceilings so the two read apart; slab edges between.
 let WALL = [0.62, 0.62, 0.61]
-let CEILING = [0.34, 0.35, 0.37]
+let CEILING = [0.22, 0.23, 0.25]
 let FLOOR_SLAB = [0.48, 0.48, 0.49]
 let TILE_COLOR = [0.92, 0.92, 0.90]
 let STEP_COLOR = [0.62, 0.62, 0.62]
