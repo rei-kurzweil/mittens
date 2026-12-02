@@ -7,6 +7,11 @@ use crate::engine::ecs::component::{
 use crate::engine::ecs::{ComponentId, World};
 use std::collections::HashMap;
 
+/// Upward launch speed of a grounded jump (m/s): about a 1.55 m rise under
+/// standard gravity, 1.5 times the earlier 4.5 m/s jump's height, so a
+/// player can hop into a truck bed without rockets.
+pub(super) const JUMP_SPEED_MPS: f32 = 5.51;
+
 #[derive(Debug, Default)]
 struct FlightState {
     down: bool,
@@ -142,7 +147,7 @@ impl XrFlying {
                                 .unwrap_or([0., 0., 0., 1.]);
                             let jump = crate::utils::math::quat_rotate_vec3(
                                 crate::utils::math::quat_conjugate(rotation),
-                                [0., 4.5, 0.],
+                                [0., JUMP_SPEED_MPS, 0.],
                             );
                             let v = world
                                 .get_component_by_id_as_mut::<VelocityComponent>(velocity_id)

@@ -80,3 +80,22 @@ export fn pickup_bed_deck(chassis, truck) {
     let frames=T { name="pickup_bed_seat" board_frame board entry_frame entry }
     return { frames=frames mountable=mountable context=context }
 }
+
+// Grab rails along the tops of the bed's side walls and tailgate (chassis
+// space, beside the deck boxes above). Climbable: grip one in XR and pull
+// down to climb over the wall; once the feet are in the bed the deck carries
+// the rider. The bed's own panels are merged into the truck's static batch,
+// so the rails are separate renderables the grip ray can hit.
+fn bed_rail(position, size) {
+    return T.position(position[0], position[1], position[2]).scale(size[0], size[1], size[2]) {
+        R.cube() { C.rgba(0.16, 0.16, 0.18, 1.0) Raycastable.enabled() }
+    }
+}
+export fn pickup_bed_rails() {
+    return T {
+        name="pickup_bed_rails"
+        Climbable {}
+        for side in [-1,1] { bed_rail([side*0.84,1.385,1.68],[0.08,0.05,1.80]) }
+        bed_rail([0,1.385,2.66],[1.70,0.05,0.08])
+    }
+}

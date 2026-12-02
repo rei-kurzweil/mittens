@@ -1,7 +1,7 @@
 import { pickup_power_panel } from "./pickup_power_panel.mms"
 import { ship_vehicle_motion } from "./ship_vehicle_motion.mms"
 import { pickup_driving } from "./pickup_driving.mms"
-import { pickup_passenger_seat, pickup_bed_deck } from "./pickup_ride_seats.mms"
+import { pickup_passenger_seat, pickup_bed_deck, pickup_bed_rails } from "./pickup_ride_seats.mms"
 import { pickup_damage } from "./pickup_damage.mms"
 import { pickup_model_suspension_bindings, bind_pickup_model_suspension } from "./pickup_model_suspension.mms"
 import { pickup_model_colliders } from "./pickup_model_colliders.mms"
@@ -117,6 +117,7 @@ fn make_pickup(color, cargo, gravity_enabled, options) {
             }
         }
         pickup_headlight_glows()
+        pickup_bed_rails()
         // Rough placement behind the steering wheel on the new dashboard.
         gauges
         T.position(0,0.64,1.50) {

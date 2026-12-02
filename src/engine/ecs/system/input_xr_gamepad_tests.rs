@@ -136,7 +136,7 @@ fn runtime_flight_permission_preserves_jump_and_requires_fresh_taps() {
             .get_component_by_id_as::<VelocityComponent>(f.velocity)
             .unwrap()
             .linear_local_mps[1],
-        4.5
+        crate::engine::ecs::system::input_xr_flying::JUMP_SPEED_MPS
     );
     f.system.set_flight_enabled(&mut f.world, f.input, true);
     f.tick(0.01, true);
@@ -222,7 +222,7 @@ fn single_tap_jumps_and_controller_removal_restores_gravity() {
             .get_component_by_id_as::<VelocityComponent>(f.velocity)
             .unwrap()
             .linear_local_mps,
-        [0., 4.5, 0.]
+        [0., crate::engine::ecs::system::input_xr_flying::JUMP_SPEED_MPS, 0.]
     );
     f.tick(0.05, false);
     f.tick(0.05, true);
