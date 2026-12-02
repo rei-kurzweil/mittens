@@ -14,11 +14,14 @@ runs out of its portal and turns away from the other: west for a while, east
 much further past three pool buildings and parked pickups.
 
 Loading: the inside (past the entrances) and the outside (past the
-entrances) are separate groups the scene builds and removes on zone events
-on the player's movement root (`deep`, `east`, `west` zones). Destroy and
-rebuild, since MMS can't hide a subtree; groups with global handlers
-(the scope) are disposed first. A subtree rendering switch in the engine
-would make this a toggle instead.
+entrances) are built once and drawn or not with `T.set_rendered(bool)` on
+zone events on the player's movement root (`deep`, `east`, `west` zones).
+They keep their state and collision while not drawn (doors, damage, a built
+washroom). `set_rendered` is the engine switch: the World keeps the hidden
+roots; render preparation expands them to every component under them (only
+when the switches or the topology changed) and the draw cache skips those
+components' instances, so renderables added later under a hidden root start
+hidden too.
 
 | Piece | File |
 |---|---|

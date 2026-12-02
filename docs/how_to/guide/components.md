@@ -57,6 +57,10 @@ Stores local translation, rotation, and scale and the derived world transform us
 Transform {}
 ```
 
+`transform.set_rendered(false)` stops everything under the transform from
+drawing (it keeps its state, scripts and collision); `set_rendered(true)`
+draws it again. Renderables added under it while it's off start hidden.
+
 `transform.local_bounds()` returns `{ min = [x, y, z], max = [x, y, z] }`
 for descendant renderable geometry in that transform's local frame. Nested
 transforms are included; the queried root's own position, rotation, and scale

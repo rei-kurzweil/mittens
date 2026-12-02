@@ -283,52 +283,39 @@ panels.root
 
 // What's under the mountain past its entrances (the rest of the tunnel and
 // track, both stations, the security wing) and what's outside past them (the
-// long runs of track, trees, pool buildings, pickups) are built and removed
-// as you go in and out, by zone events on your movement root:
+// long runs of track, trees, pool buildings) are built once and then drawn or
+// not (set_rendered) as you go in and out, by zone events on your movement
+// root; they keep their state (doors, damage, a built washroom) and
+// collision while not drawn:
 //   deep: well inside the mountain, past both entrances;
 //   east, west: round each portal, from inside its curve out onto the
 //     terrace.
-// Inside stays while you're deep or at either entrance; outside stays while
+// Inside draws while you're deep or at either entrance; outside draws while
 // you're not deep. The entrances themselves (the tunnel and track from
-// halfway round each curve to the end of the turn outside) stay throughout.
-// The portal bake keeps both (LOAD_EVERYTHING).
+// halfway round each curve to the end of the turn outside) always draw.
+// The portal bake draws both (LOAD_EVERYTHING).
 let LOAD_EVERYTHING = false
-let world_holder = T { name = "subway_loaded_groups" }
-world_holder
-let loaded = { interior = null security = null exterior = null deep = true east = false west = false }
-fn load_interior() {
-    let stations = subway_loop_stations(layout, terrain.dark)
-    let security = subway_loop_security(layout, terrain.dark, local, { control = control })
-    let inner = terrain.build_interior()
-    let stations_root = stations.root
-    let security_root = security.root
-    let root = T { name = "subway_interior" inner stations_root security_root }
-    world_holder.attach(root)
-    loaded.interior = root
-    loaded.security = security
-}
-fn unload_interior() {
-    loaded.security.dispose()
-    loaded.interior.remove_subtree()
-    loaded.interior = null
-    loaded.security = null
-}
-fn load_exterior() {
-    let root = terrain.build_exterior()
-    world_holder.attach(root)
-    loaded.exterior = root
-}
-fn unload_exterior() {
-    loaded.exterior.remove_subtree()
-    loaded.exterior = null
-}
+let stations = subway_loop_stations(layout, terrain.dark)
+let security = subway_loop_security(layout, terrain.dark, local, { control = control })
+let inner = terrain.build_interior()
+let stations_root = stations.root
+let security_root = security.root
+let interior = T { name = "subway_interior" inner stations_root security_root }
+interior
+let exterior = terrain.build_exterior()
+exterior
+let loaded = { deep = true east = false west = false interior = null exterior = null }
 fn apply_loading() {
     let want_interior = LOAD_EVERYTHING || loaded.deep || loaded.east || loaded.west
     let want_exterior = LOAD_EVERYTHING || !loaded.deep
-    if want_interior && !loaded.interior { load_interior() }
-    if want_exterior && !loaded.exterior { load_exterior() }
-    if !want_interior && loaded.interior { unload_interior() }
-    if !want_exterior && loaded.exterior { unload_exterior() }
+    if want_interior != loaded.interior {
+        loaded.interior = want_interior
+        interior.set_rendered(want_interior)
+    }
+    if want_exterior != loaded.exterior {
+        loaded.exterior = want_exterior
+        exterior.set_rendered(want_exterior)
+    }
 }
 let portal_mid_x = layout.straight_half + layout.curve_radius
 let deep_zone = Zone.cube([88.0, 12.0, 33.0]).enable_events() { name = "subway_deep_zone" }

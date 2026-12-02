@@ -34,6 +34,10 @@ impl VisualWorld {
         // Opaque pass: exclude anything that is transparent.
         for i in 0..self.instances.len() {
             let inst = &self.instances[i];
+            // A switched-off subtree: no stream at all.
+            if self.is_component_hidden(inst.component) {
+                continue;
+            }
             let capabilities = self
                 .materials
                 .resolved_capabilities(inst.material_instance, inst.renderable.material);
@@ -406,6 +410,7 @@ impl VisualWorld {
             if inst.multiple_layers
                 && Self::is_transparent(inst)
                 && !Self::draws_nothing(inst)
+                && !self.is_component_hidden(inst.component)
                 && self
                     .materials
                     .resolved_capabilities(inst.material_instance, inst.renderable.material)

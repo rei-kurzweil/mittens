@@ -60,6 +60,7 @@ pub(crate) fn legacy_supports_component_method(component_type: &str, method: &st
                 | "local_bounds"
                 | "set_particle_emission"
                 | "set_tube_trail"
+                | "set_rendered"
         ))
         || (component_type == "TransformWorld" && method == "trs")
         || (matches!(component_type, "TOP" | "TransformOperator" | "transform_operator")
@@ -172,6 +173,13 @@ pub(crate) fn invoke_component_method(
     mut emit_intent: impl FnMut(IntentValue),
 ) -> Result<Value, String> {
     match (component_type, method) {
+        ("T" | "Transform" | "transform", "set_rendered") => {
+            let [Value::Bool(rendered)] = args else {
+                return Err("set_rendered(): expected one boolean".into());
+            };
+            world.set_subtree_rendered(id, *rendered);
+            Ok(Value::Null)
+        }
         ("T" | "Transform" | "transform", "set_tube_trail") => {
             let config = tube_trail(world, args)?.map(Box::new);
             emit_intent(IntentValue::SetTubeTrail {

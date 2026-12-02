@@ -209,6 +209,14 @@ pub fn build_mittens_runtime() -> Result<MittensRuntime, mms::RuntimeSpecError> 
                         "local_bounds",
                         method(vec![], mms::ValueType::Any),
                     );
+                    // Switch drawing of this subtree off and on; it keeps
+                    // its state, scripts and collision meanwhile.
+                    host_method(
+                        component,
+                        canonical,
+                        "set_rendered",
+                        method(vec![mms::ValueType::Bool], mms::ValueType::Null),
+                    );
                     host_method(
                         component,
                         canonical,

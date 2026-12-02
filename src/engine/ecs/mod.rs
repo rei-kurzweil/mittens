@@ -94,6 +94,11 @@ pub struct World {
     /// scripts), drained once per frame by the destruction and integrity
     /// systems, in submission order.
     queued_damage: Vec<component::DamageComponent>,
+    /// Subtrees whose rendering is switched off (`T.set_rendered(false)`):
+    /// their components stay (state, collision, scripts) but nothing under
+    /// them draws. The revision changes with every switch.
+    render_hidden_roots: std::collections::HashSet<ComponentId>,
+    render_hidden_revision: u64,
     destroyable_ids: std::collections::HashSet<ComponentId>,
     armature_ids: std::collections::HashSet<ComponentId>,
     editor_ui_ids: std::collections::HashSet<ComponentId>,
@@ -280,6 +285,23 @@ impl World {
     }
     pub(crate) fn take_queued_damage(&mut self) -> Vec<component::DamageComponent> {
         std::mem::take(&mut self.queued_damage)
+    }
+    /// Switch rendering of the subtree under `root` off (false) or back on.
+    pub fn set_subtree_rendered(&mut self, root: ComponentId, rendered: bool) {
+        let changed = if rendered {
+            self.render_hidden_roots.remove(&root)
+        } else {
+            self.render_hidden_roots.insert(root)
+        };
+        if changed {
+            self.render_hidden_revision = self.render_hidden_revision.wrapping_add(1);
+        }
+    }
+    pub(crate) fn render_hidden_roots(&self) -> impl Iterator<Item = ComponentId> + '_ {
+        self.render_hidden_roots.iter().copied()
+    }
+    pub(crate) fn render_hidden_revision(&self) -> u64 {
+        self.render_hidden_revision
     }
     pub(crate) fn destroyable_ids(&self) -> impl Iterator<Item = ComponentId> + '_ {
         self.destroyable_ids.iter().copied()

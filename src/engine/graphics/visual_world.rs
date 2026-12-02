@@ -221,6 +221,11 @@ pub struct VisualWorld {
     // for the camera system's CaptureReady events.
     camera_captures: Vec<VisualCameraCapture>,
     completed_camera_captures: Vec<ComponentId>,
+    // Instances owned by these components draw nothing (subtrees switched
+    // off with set_subtree_rendered); kept apart from opacity and style.
+    hidden_components: std::collections::HashSet<ComponentId>,
+    // (World render_hidden_revision, query_revision) the set was built for.
+    hidden_sync_key: Option<(u64, u64)>,
 
     // Frame timing stats captured from the main loop (window) and the XR render path.
     // These are best-effort diagnostics and are not used for simulation.
@@ -521,6 +526,8 @@ impl Default for VisualWorld {
             mirror_quality_override: None,
             camera_captures: Vec::new(),
             completed_camera_captures: Vec::new(),
+            hidden_components: std::collections::HashSet::new(),
+            hidden_sync_key: None,
             window_frame_dt_sec: 0.0,
             xr_frame_dt_sec: None,
 
@@ -2355,6 +2362,29 @@ impl VisualWorld {
 
     pub fn mirror_captures_enabled(&self) -> bool {
         self.mirror_captures_enabled
+    }
+
+    /// Replace the set of components whose instances don't draw; rebuilds the
+    /// draw streams only when it changed.
+    pub fn set_hidden_components(&mut self, hidden: std::collections::HashSet<ComponentId>) {
+        if hidden != self.hidden_components {
+            self.hidden_components = hidden;
+            self.dirty_draw_cache = true;
+        }
+    }
+
+    /// Whether the hidden set is current for these world revisions; records
+    /// them as current.
+    pub(crate) fn hidden_set_current(&mut self, key: (u64, u64)) -> bool {
+        if self.hidden_sync_key == Some(key) {
+            return true;
+        }
+        self.hidden_sync_key = Some(key);
+        false
+    }
+
+    pub(crate) fn is_component_hidden(&self, component: ComponentId) -> bool {
+        !self.hidden_components.is_empty() && self.hidden_components.contains(&component)
     }
 
     /// Queue one render of a capture-target Camera3D into its texture.

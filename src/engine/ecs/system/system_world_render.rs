@@ -4,6 +4,26 @@ use crate::engine::ecs::{EventSignal, World};
 use crate::engine::graphics::{RenderAssets, RenderUploader, VisualWorld};
 
 impl SystemWorld {
+    /// Switched-off subtrees (World::set_subtree_rendered): every component
+    /// under a hidden root, recomputed only when the switches or the world's
+    /// topology changed, so renderables added later under a hidden root (a
+    /// lazy build, a model loading) start hidden too.
+    fn sync_render_visibility(&mut self, world: &World, visuals: &mut VisualWorld) {
+        let key = (world.render_hidden_revision(), world.query_revision());
+        if visuals.hidden_set_current(key) {
+            return;
+        }
+        let mut hidden = std::collections::HashSet::new();
+        let mut stack: Vec<_> = world.render_hidden_roots().collect();
+        while let Some(id) = stack.pop() {
+            if !hidden.insert(id) {
+                continue;
+            }
+            stack.extend(world.children_of(id).iter().copied());
+        }
+        visuals.set_hidden_components(hidden);
+    }
+
     /// Prepare render state before issuing a frame.
     ///
     /// This flushes any pending renderables by uploading meshes and inserting GPU-ready
@@ -17,6 +37,7 @@ impl SystemWorld {
         queue: &mut crate::engine::ecs::CommandQueue,
     ) {
         self.rigging.flush_retired(render_assets, uploader);
+        self.sync_render_visibility(world, visuals);
         let mut destruction = std::mem::take(&mut self.destroyable);
         destruction.prepare(self, world, visuals, render_assets, uploader);
         // The same impacts lower Integrity on any part they reach, cut or not.
