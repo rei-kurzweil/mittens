@@ -1,11 +1,33 @@
+import { glow_material, glow_rect } from "./materials/glow_splat.mms"
+
 // Reusable studio light fixture.
 //
 // `mounted_light` may be any light component (AL, DL, PL, SL) or may be omitted.
-// An empty fixture has no luminous face. `emitter` optionally sets its tint and intensity.
+// An empty fixture has no luminous face. `emitter` optionally sets its tint and intensity;
+// give it the light's colour, since the face and its glow use the tint.
+//
+// A lit face also carries an additive rounded-rectangle glow (MaterialBase.splat),
+// so it reads as a light source without bloom. Every fixture shares one glow
+// material, mounted once so no fixture can remove it; a fixture's intensity sets
+// its glow's alpha (full at FULL_GLOW_INTENSITY).
+let GLOW_RADIUS = 0.3
+let FULL_GLOW_INTENSITY = 2.5
+let shared = { glow = null }
+fn face_glow_material() {
+    if !shared.glow {
+        let material = glow_material(0.9)
+        material
+        shared.glow = material
+    }
+    return shared.glow
+}
+
 export fn tripod_light(light_name, position, look_target, mounted_light, emitter) {
     let tint = [1.0, 1.0, 1.0]
     let gain = 2.5
     if emitter { tint = emitter.tint gain = emitter.intensity }
+    let glow = face_glow_material()
+    let glow_alpha = Math.clamp(gain / FULL_GLOW_INTENSITY, 0.2, 1.0)
     return T.position(position[0], position[1], position[2]) {
         name = light_name
         Grabbable {}
@@ -63,6 +85,13 @@ export fn tripod_light(light_name, position, look_target, mounted_light, emitter
                             C.rgba(tint[0], tint[1], tint[2], 1.0)
                             EM.on() { intensity(gain) }
                         }
+                    }
+                    // Just in front of the face, the face's size plus a soft edge.
+                    T.position(0.0, 0.0, 0.135) {
+                        name = "tripod_light_glow"
+                        Raycastable.disabled()
+                        glow
+                        glow_rect(0.68, 0.42, GLOW_RADIUS, [tint[0], tint[1], tint[2], glow_alpha])
                     }
                     mounted_light
                 }

@@ -87,24 +87,28 @@ tripod_light(
     [-10.5, 0.14, 4.4],
     subject_light_target,
     SL.color(1.0, 0.82, 0.70).intensity(10.0).distance(22.0).angle(0.58).penumbra(0.32),
+    { tint = [1.0, 0.82, 0.70] intensity = 2.5 },
 )
 tripod_light(
     "front_right_studio_light",
     [10.5, 0.14, 4.4],
     subject_light_target,
     SL.color(0.72, 0.84, 1.0).intensity(10.0).distance(22.0).angle(0.58).penumbra(0.32),
+    { tint = [0.72, 0.84, 1.0] intensity = 2.5 },
 )
 tripod_light(
     "rear_left_studio_light",
     [-10.5, 0.14, -5.7],
     subject_light_target,
     SL.color(0.72, 0.84, 1.0).intensity(8.0).distance(20.0).angle(0.62).penumbra(0.38),
+    { tint = [0.72, 0.84, 1.0] intensity = 2.5 },
 )
 tripod_light(
     "rear_right_studio_light",
     [10.5, 0.14, -5.7],
     subject_light_target,
     SL.color(1.0, 0.78, 0.68).intensity(8.0).distance(20.0).angle(0.62).penumbra(0.38),
+    { tint = [1.0, 0.78, 0.68] intensity = 2.5 },
 )
 
 // Keep the camera outside AVC's direct children. It is attached to this slot
