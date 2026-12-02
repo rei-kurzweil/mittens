@@ -39,10 +39,10 @@ Status: first slice written, not yet built or run. The magazine model
   as a player's thigh boosters. Untouched stored rounds are unaffected.
 - Arming is local: a round one peer has handled is still inert in the other
   peer's copy of that cabinet.
-- Rounds and magazines are local to each peer. Pistol hits are shared, so a
-  round at the same place on both machines (cabinets, the truck pile)
-  detonates on both; rounds worn by the other player aren't on this machine,
-  so only the wearer's machine sets theirs off. Chambered and flying rockets
+- Rounds and magazines are local to each peer. Pistol hits are shared, but a
+  handled round is live only on the machine where it was handled, and the
+  other player's worn rounds aren't on this machine, so a live round goes up
+  only on its handler's or wearer's machine. Chambered and flying rockets
   don't take damage.
 - Magazines aren't shared items yet: each peer has its own on the racks.
 
@@ -52,5 +52,5 @@ Status: first slice written, not yet built or run. The magazine model
   shows 128 and the magazine is gone; the peer sees 128 after a shot.
 - Wear a pistol, a rocket and a magazine on each thigh; a second item of a
   kind is refused.
-- Shoot a loose round three times: one explosion with rocket splash; the
-  same round on the peer's machine explodes too.
+- Shoot a cabinet round: nothing. Pick it up, put it down and shoot it three
+  times: one explosion with rocket splash.
