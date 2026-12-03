@@ -412,6 +412,32 @@ impl TransformHingeSettings {
     }
 }
 
+/// Scales its content uniformly so the content's bounds fit a cube of `size`
+/// (`TOP.fit(size)`), centred on the operator's origin, or resting on it
+/// (`.on_top()`: the cube spans 0..size along +Y). `.shrink_only()` leaves
+/// content smaller than the cube at its own size. Content leaving the
+/// operator (a grab, a detach) is at its own size again: nothing on the
+/// content is changed.
+#[derive(Debug, Clone, PartialEq)]
+pub struct TransformFitSettings {
+    pub size: f32,
+    pub shrink_only: bool,
+    pub on_top: bool,
+}
+
+impl TransformFitSettings {
+    fn new(size: f32) -> Result<Self, String> {
+        if !size.is_finite() || size <= 0.0 {
+            return Err("TOP.fit requires a finite, positive size".into());
+        }
+        Ok(Self {
+            size,
+            shrink_only: false,
+            on_top: false,
+        })
+    }
+}
+
 /// Typed configuration for one live transform operator. Referenced sources are
 /// data dependencies; ordinary children inherit the evaluated output basis.
 #[derive(Debug, Clone, PartialEq)]
@@ -421,6 +447,7 @@ pub enum TransformOperatorKind {
     SampleTranslation(TransformSampleTranslationSettings),
     InverseLocal(TransformInverseLocalSettings),
     Hinge(TransformHingeSettings),
+    Fit(TransformFitSettings),
     /// A camera settings marker configures its parent anchor T, and contains a
     /// settings T. This specialized role is separate from ordinary output nesting.
     CameraSpecific(TransformCameraSettings),
@@ -451,6 +478,26 @@ impl TransformOperatorComponent {
         Ok(Self {
             kind: TransformOperatorKind::Hinge(TransformHingeSettings::new(axis)?),
         })
+    }
+
+    pub fn fit(size: f32) -> Result<Self, String> {
+        Ok(Self {
+            kind: TransformOperatorKind::Fit(TransformFitSettings::new(size)?),
+        })
+    }
+
+    pub fn fit_settings(&self) -> Option<&TransformFitSettings> {
+        match &self.kind {
+            TransformOperatorKind::Fit(settings) => Some(settings),
+            _ => None,
+        }
+    }
+
+    pub fn fit_settings_mut(&mut self) -> Option<&mut TransformFitSettings> {
+        match &mut self.kind {
+            TransformOperatorKind::Fit(settings) => Some(settings),
+            _ => None,
+        }
     }
 
     pub fn hinge_settings(&self) -> Option<&TransformHingeSettings> {
@@ -617,6 +664,7 @@ impl Component for TransformOperatorComponent {
                 | TransformOperatorKind::InverseLocal(_)
                 | TransformOperatorKind::SampleTranslation(_)
                 | TransformOperatorKind::Hinge(_)
+                | TransformOperatorKind::Fit(_)
         ) {
             emit.push_intent_now(
                 component,
@@ -673,6 +721,16 @@ impl Component for TransformOperatorComponent {
                 }
                 if settings.steered {
                     out = out.with_call("steered", vec![]);
+                }
+                out
+            }
+            TransformOperatorKind::Fit(settings) => {
+                let mut out = ce_call("TransformOperator", "fit", vec![num(f64::from(settings.size))]);
+                if settings.shrink_only {
+                    out = out.with_call("shrink_only", vec![]);
+                }
+                if settings.on_top {
+                    out = out.with_call("on_top", vec![]);
                 }
                 out
             }

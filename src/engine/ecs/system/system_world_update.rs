@@ -223,6 +223,9 @@ impl SystemWorld {
         #[cfg(test)]
         cpu_profile.mark(Phase::AnimationFlush);
         self.transform_operator.tick(world, visuals, input, dt_sec);
+        // TOP.fit: measure fits whose content changed (render assets needed).
+        self.transform_operator.refresh_fits(world, render_assets, queue);
+        queue.flush(world, self, visuals, render_assets);
 
         #[cfg(test)]
         cpu_profile.mark(Phase::TransformOperators);

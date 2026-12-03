@@ -1,10 +1,8 @@
 let slot_names = ["equipment_left_thigh", "equipment_right_thigh", "equipment_back", "equipment_head",
     "equipment_left_wrist", "equipment_right_wrist"]
 let avatar_attachment_index = 0
-// Wrist slots take only small things: items marked Grabbable.attachment_index
-// of this or lower (a map card, a rocket round). Unmarked items count as 0,
-// so they go to the other slots but not here.
-export let WRIST_ATTACHMENT_INDEX = -1
+// Anything goes on a wrist: it's shrunk to fit (TOP.fit) while it's there.
+export let WRIST_SIZE = 0.06
 
 fn rotate(q, v) {
     let ix = q[3] * v[0] + q[1] * v[2] - q[2] * v[1]
@@ -24,11 +22,16 @@ fn rotate(q, v) {
 // align_to_equipment_slot take the slot's rest pose, moved by their
 // equipment_offset (metres, in the slot's frame) so kinds sit side by side;
 // the rest keep their release pose. Returns false when that kind is taken.
-fn place_in_slot(anchor, zone, target) {
+// The item goes into holder (the zone, or a wrist's fit). Placing sends the
+// DataEvent "EquipmentAdded:<slot>" from the item, and taking it off again
+// (its next grab) "EquipmentRemoved:<slot>".
+// A fitted holder (a wrist) takes the item at its own orientation and size,
+// at the holder's origin: the fit centres and shrinks it.
+fn place_in_slot(anchor, holder, target, slot, fitted) {
     let pose = target.world_trs()
     let kind = target.equipment_kind
     if kind {
-        for item in zone.query_all("transform") {
+        for item in holder.query_all("transform") {
             if item.equipment_kind == kind { return false }
         }
     }
@@ -41,10 +44,21 @@ fn place_in_slot(anchor, zone, target) {
         }
         pose = { translation = at rotation_quat_xyzw = rest.rotation_quat_xyzw scale = pose.scale }
     }
-    zone.attach(target)
-    target.world_trs(pose)
+    holder.attach(target)
+    if fitted {
+        target.trs({ translation = [0.0, 0.0, 0.0] rotation_quat_xyzw = [0.0, 0.0, 0.0, 1.0] scale = [1.0, 1.0, 1.0] })
+    } else {
+        target.world_trs(pose)
+    }
     // Worn ammo is live (sta_rocket_ammo), even when mounted without a grab.
     if target.arm { target.arm() }
+    emit_data(target, "EquipmentAdded:" + slot)
+    let watch = { listener = null }
+    watch.listener = on(target, "GrabStart", fn(event) {
+        if event.target != target { return }
+        emit_data(target, "EquipmentRemoved:" + slot)
+        watch.listener.remove()
+    })
     return true
 }
 
@@ -66,7 +80,7 @@ export fn install_avatar_equipment(model, placements) {
                     zone
                 }
                 bone.attach(anchor)
-                on(zone, "ZoneDropped", fn(drop) { place_in_slot(anchor, zone, drop.target) })
+                on(zone, "ZoneDropped", fn(drop) { place_in_slot(anchor, zone, drop.target, slot_names[i], false) })
             }
         }
     })
@@ -118,8 +132,9 @@ fn basis_quat(x, y, z) {
 // are the hand's children). The slot is placed in the hand's frame from the
 // rest skeleton: its +Y is the palm's normal, so with the palm turned up it
 // faces up, and +Z runs back toward the elbow. It sits 3 cm toward the elbow
-// and 3.5 cm out from the palm side, and takes small items only
-// (WRIST_ATTACHMENT_INDEX).
+// and 3.5 cm out from the palm side. It takes anything that can be held and
+// shrinks it to fit a WRIST_SIZE cube resting on it (TOP.fit: the item
+// itself isn't changed, so it's its own size again once picked up).
 export fn install_wrist_slots(model, hands) {
     on(model, "GLTFInitialized", fn(event) {
         for spec in hands {
@@ -143,15 +158,16 @@ export fn install_wrist_slots(model, hands) {
                     let side = normalize(cross(palm, back))
                     let up = cross(back, side)
                     let name = "equipment_" + spec[0] + "_wrist"
-                    let zone = Zone.sphere(0.06).receive_drops(WRIST_ATTACHMENT_INDEX) { name = name }
-                    let anchor = T { name = name + "_anchor" zone }
+                    let zone = Zone.sphere(0.06).receive_drops(avatar_attachment_index) { name = name }
+                    let items = TOP.fit(WRIST_SIZE).shrink_only().on_top() { name = name + "_items" }
+                    let anchor = T { name = name + "_anchor" zone items }
                     hand.attach(anchor)
                     anchor.trs({
                         translation = [back[0] * 0.03 + up[0] * 0.035, back[1] * 0.03 + up[1] * 0.035, back[2] * 0.03 + up[2] * 0.035]
                         rotation_quat_xyzw = basis_quat(side, up, back)
                         scale = [1.0, 1.0, 1.0]
                     })
-                    on(zone, "ZoneDropped", fn(drop) { place_in_slot(anchor, zone, drop.target) })
+                    on(zone, "ZoneDropped", fn(drop) { place_in_slot(anchor, items, drop.target, name, true) })
                 }
             }
         }
@@ -166,12 +182,17 @@ export fn mount_equipment(root, slot, item) {
     if !anchor { return false }
     let zone = anchor.query("[name='" + slot + "']")
     if !zone { return false }
-    return place_in_slot(anchor, zone, item)
+    // Wrists hold their items in a fit beside the zone.
+    let holder = anchor.query("[name='" + slot + "_items']")
+    if !holder { return place_in_slot(anchor, zone, item, slot, false) }
+    return place_in_slot(anchor, holder, item, slot, true)
 }
 
 export fn detach_avatar_equipment(root) {
     for name in slot_names {
-        for item in root.query_all("[name='" + name + "'] > transform") {
+        let items = root.query_all("[name='" + name + "'] > transform")
+        for item in root.query_all("[name='" + name + "_items'] > transform") { items.push(item) }
+        for item in items {
             let pose = item.world_trs()
             item.detach()
             item.world_trs(pose)

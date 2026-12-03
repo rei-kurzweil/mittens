@@ -1976,13 +1976,14 @@ fn create_component(
             }),
             Some("fork_trs") => add!(TransformOperatorComponent::fork_trs()),
             Some("hinge") => add!(TransformOperatorComponent::hinge(arg_f32_arr::<3>(args, 0)?)?),
+            Some("fit") => add!(TransformOperatorComponent::fit(arg_f32(args, 0)?)?),
             Some("sample_translation") => add!(TransformOperatorComponent { kind: crate::engine::ecs::component::transform_operator::TransformOperatorKind::SampleTranslation(Default::default()) }),
             Some(method @ ("drop" | "smooth" | "sample_ancestor" | "extract_yaw" | "yaw_follow")) => {
                 let id = world.add_component(TransformOperatorComponent::fork_trs());
                 apply_call(world, id, method, args)?;
                 Ok(id)
             }
-            _ => Err("TOP requires an operator constructor (fork_trs, hinge, parent, inverse_local, camera_specific, sample_translation, drop, smooth, sample_ancestor, extract_yaw, or yaw_follow)".into()),
+            _ => Err("TOP requires an operator constructor (fork_trs, hinge, fit, parent, inverse_local, camera_specific, sample_translation, drop, smooth, sample_ancestor, extract_yaw, or yaw_follow)".into()),
         },
         "GLTF" => match ctor {
             Some("new") => add!(GLTFComponent::new(arg_str(args, 0)?)),
@@ -2758,6 +2759,22 @@ fn apply_call(
         };
     }
 
+    if let Some(fit) = world
+        .get_component_by_id_as_mut::<TransformOperatorComponent>(id)
+        .and_then(|operator| operator.fit_settings_mut())
+    {
+        return match (method, args.len()) {
+            ("shrink_only", 0) => {
+                fit.shrink_only = true;
+                Ok(())
+            }
+            ("on_top", 0) => {
+                fit.on_top = true;
+                Ok(())
+            }
+            _ => Err(format!("TOP.fit does not support builder {method:?} with {} arguments", args.len())),
+        };
+    }
     if let Some(hinge) = world
         .get_component_by_id_as_mut::<TransformOperatorComponent>(id)
         .and_then(|operator| operator.hinge_settings_mut())

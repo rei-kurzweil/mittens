@@ -16,6 +16,9 @@ use crate::utils::math;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::OnceLock;
 
+#[path = "transform_operator_fit.rs"]
+mod fit;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TransformOperatorInput {
     ParentWorld,
@@ -110,6 +113,8 @@ pub struct TransformOperatorSystem {
     /// source instead of scanning the world.
     inverse_local_source_by_operator: HashMap<ComponentId, ComponentId>,
     inverse_local_dependents_by_source: HashMap<ComponentId, HashSet<ComponentId>>,
+    /// Retained `TOP.fit` results, measured by `refresh_fits`.
+    fit_state: HashMap<ComponentId, fit::FitState>,
 }
 
 impl TransformOperatorSystem {
@@ -181,6 +186,13 @@ impl TransformOperatorSystem {
     ) -> Option<(TransformMatrix, Vec<ComponentId>)> {
         let rebased_world = self.apply_transform_parent_basis(world, root, input_world);
         let operator = world.get_component_by_id_as::<TransformOperatorComponent>(root);
+        if operator
+            .and_then(TransformOperatorComponent::fit_settings)
+            .is_some()
+        {
+            let local = self.fit_matrix(root);
+            return Some((math::mat4_mul(rebased_world, local), world.children_of(root).to_vec()));
+        }
         if let Some(hinge) = operator.and_then(TransformOperatorComponent::hinge_settings) {
             let local = Self::recompose_matrix(hinge.local_trs());
             return Some((math::mat4_mul(rebased_world, local), world.children_of(root).to_vec()));
@@ -474,6 +486,7 @@ impl TransformOperatorSystem {
         // Source loss is observed through the world revision/live handle checks;
         // ancestor sampling does not need a reverse dependency index.
         self.translation_samples.remove(&id);
+        self.fit_state.remove(&id);
     }
 
     pub fn inverse_local_cached_input(&self, component: ComponentId) -> Option<TransformMatrix> {

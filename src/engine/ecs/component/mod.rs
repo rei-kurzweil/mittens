@@ -380,7 +380,8 @@ pub use toon_outline::{ToonOutlineComponent, ToonOutlineMatchRule, ToonOutlineOv
 pub use transform::TransformComponent;
 pub use transform_operator::{
     TransformCameraSpecificMode, TransformChannel, TransformForkTrsSettings,
-    TransformOperatorComponent, TransformOperatorKind, TransformQuatOp, TransformVec3Op,
+    TransformFitSettings, TransformOperatorComponent, TransformOperatorKind, TransformQuatOp,
+    TransformVec3Op,
 };
 pub use transition::{TransitionComponent, TransitionEasing, TransitionReplacePolicy};
 pub use transmission::{
