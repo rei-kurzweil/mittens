@@ -705,6 +705,17 @@ impl<'a, H: Host> Evaluator<'a, H> {
     fn eval_index(&mut self, base: &Expression, index: &Expression) -> Result<Value, EvalError> {
         let base = self.eval_expr(base)?;
         let index = self.eval_expr(index)?;
+        self.index_value(base, index)
+    }
+
+    /// `base[index]`; on a component, a string key reads one of its script
+    /// fields (`component["key"]`, null when unset), as the VM does.
+    fn index_value(&self, base: Value, index: Value) -> Result<Value, EvalError> {
+        if let (Value::ComponentObject { id, .. }, Value::String(key) | Value::Identifier(key)) =
+            (&base, &index)
+        {
+            return Ok(self.component_field(*id, key).unwrap_or(Value::Null));
+        }
         index_value(base, index)
     }
 
@@ -762,7 +773,7 @@ impl<'a, H: Host> Evaluator<'a, H> {
                         return Ok(Pushed::Length(length));
                     }
                 }
-                index_value(base, index).map(Pushed::Receiver)
+                self.index_value(base, index).map(Pushed::Receiver)
             }
             _ => self.eval_expr(receiver).map(Pushed::Receiver),
         }
@@ -2353,7 +2364,11 @@ fn index_value(base: Value, index: Value) -> Result<Value, EvalError> {
         | (Value::Object(id), Value::Identifier(key)) => id
             .with_map(|values| values.get(&key).cloned().unwrap_or(Value::Null))
             .ok_or_else(|| EvalError::Runtime("indexing an array needs a number".into())),
-        _ => Err(EvalError::Runtime("invalid index operation".into())),
+        (base, index) => Err(EvalError::Runtime(format!(
+            "invalid index operation: can't index {} with {}",
+            value_kind(&base),
+            value_kind(&index)
+        ))),
     }
 }
 

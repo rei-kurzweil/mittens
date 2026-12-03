@@ -1681,6 +1681,14 @@ mod tests {
     };
 
     #[test]
+    fn components_are_indexed_by_script_field_name() {
+        let mut session = Runtime::standard().session(crate::StandardHost::default());
+        session.eval("let zone = T {}; zone.box = [1, 2]").unwrap();
+        assert_eq!(session.eval("zone[\"box\"][1]").unwrap().value, Some(Value::Number(2.0)));
+        assert_eq!(session.eval("zone[\"missing\"]").unwrap().value, Some(Value::Null));
+    }
+
+    #[test]
     fn component_fields_are_retired_when_the_host_removes_their_owner() {
         #[derive(Default)]
         struct LiveHost {
