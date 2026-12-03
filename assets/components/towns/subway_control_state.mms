@@ -6,7 +6,9 @@ import { f32 } from "types"
 //   doors: shut, and (timed doors) waiting before they can shut again;
 //   turrets: armed, scanning, and steered (manual) with their aim;
 //   monitors: which camera each shows;
-//   captures: a count per camera (each new one renders a capture locally).
+//   captures: a count per camera (each new one renders a capture locally);
+//   mittens: how many NPC Mittens should be out (alive or waiting to
+//     respawn), up to max_mittens.
 //
 // The host decides: it runs the door timers and applies every change; the
 // other player sends its presses to the host (repeated until acknowledged)
@@ -15,12 +17,13 @@ import { f32 } from "types"
 // Alone, a player is its own host.
 //
 // options: socket, host, doors ([{ timed }]), cameras (count), monitors
-// (count), door_seconds (30).
+// (count), door_seconds (30), max_mittens (4).
 // Returns { root (attach it), state, press_door(i), toggle_armed(c),
-// toggle_scanning(c), select(m, c), capture(c), steer(c, on, yaw, pitch),
+// toggle_scanning(c), select(m, c), capture(c), add_mitten(),
+// remove_mitten(), steer(c, on, yaw, pitch),
 // listen(fn(kind, index)) -> handle with remove(), connect(group, address),
 // disconnect(), tick(dt) }. Listeners hear "door", "turret", "monitor",
-// "capture" and "aim" with the index that changed.
+// "capture", "aim" and "mittens" with the index that changed.
 let MAX_CAMERAS = 4
 let MAX_MONITORS = 3
 
@@ -31,7 +34,9 @@ export fn subway_control_state(options) {
     let door_seconds = 30.0
     if options["door_seconds"] != null { door_seconds = options.door_seconds }
     let door_specs = options.doors
-    let state = { doors = [] turrets = [] monitors = [] captures = [] }
+    let max_mittens = 4
+    if options["max_mittens"] != null { max_mittens = options.max_mittens }
+    let state = { doors = [] turrets = [] monitors = [] captures = [] mittens = 0 max_mittens = max_mittens }
     for spec in door_specs { state.doors.push({ shut = false waiting = false timed = spec.timed }) }
     for c in range(options.cameras) {
         state.turrets.push({ armed = false scanning = false manual = false yaw = 0.0 pitch = 0.0 })
@@ -57,7 +62,7 @@ export fn subway_control_state(options) {
     }
     let snapshot_kind = {
         seq: f32, ack: f32, doors_shut: f32, doors_waiting: f32, armed: f32, scanning: f32,
-        m0: f32, m1: f32, m2: f32, c0: f32, c1: f32, c2: f32, c3: f32
+        m0: f32, m1: f32, m2: f32, c0: f32, c1: f32, c2: f32, c3: f32, mittens: f32
     }
     let request_kind = { seq: f32, kind: f32, a: f32, b: f32 }
     let aim_kind = { camera: f32, manual: f32, yaw: f32, pitch: f32 }
@@ -126,6 +131,14 @@ export fn subway_control_state(options) {
             state.captures[a] = state.captures[a] + 1
             notify("capture", a)
         }
+        if kind == 6 && state.mittens < state.max_mittens {
+            state.mittens = state.mittens + 1
+            notify("mittens", 0)
+        }
+        if kind == 7 && state.mittens > 0 {
+            state.mittens = state.mittens - 1
+            notify("mittens", 0)
+        }
         net.urgent = true
     }
     fn press(kind, a, b) {
@@ -154,7 +167,7 @@ export fn subway_control_state(options) {
             seq = net.sent_seq ack = net.last_request
             doors_shut = mask(state.doors, "shut") doors_waiting = mask(state.doors, "waiting")
             armed = mask(state.turrets, "armed") scanning = mask(state.turrets, "scanning")
-            m0 = m[0] m1 = m[1] m2 = m[2] c0 = c[0] c1 = c[1] c2 = c[2] c3 = c[3]
+            m0 = m[0] m1 = m[1] m2 = m[2] c0 = c[0] c1 = c[1] c2 = c[2] c3 = c[3] mittens = state.mittens
         })
     }
     fn apply_snapshot(value) {
@@ -191,6 +204,10 @@ export fn subway_control_state(options) {
                 state.captures[i] = c[i]
                 notify("capture", i)
             }
+        }
+        if value.mittens != state.mittens {
+            state.mittens = value.mittens
+            notify("mittens", 0)
         }
         // Drop the presses the host has.
         let still = []
@@ -288,6 +305,8 @@ export fn subway_control_state(options) {
         toggle_scanning = fn(c) { press(3, c, 0) }
         select = fn(m, c) { press(4, m, c) }
         capture = fn(c) { press(5, c, 0) }
+        add_mitten = fn() { press(6, 0, 0) }
+        remove_mitten = fn() { press(7, 0, 0) }
         steer = steer
     }
 }

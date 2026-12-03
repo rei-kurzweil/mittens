@@ -2,7 +2,13 @@
 
 Date: 2026-12-02
 
-Status: proposed (breakdown). Part of [the Subway Station map](subway-station-map.md)
+Status: started 2026-12-02. Done (unbuilt): the security room's paw-print
+spawner (Add, Remove, the count; host-decided in subway_control_state) and
+`subway_mitten_raiders.mms`, which spawns that many plasma-rifle Mittens on
+the end towns' platforms (east and west in turn), respawning there and
+fighting whoever they see. Not yet: the trip (a pickup or the train to the
+central station, then the way up), their leg rockets and shields, showing
+them to the other player, combat on this map. Part of [the Subway Station map](subway-station-map.md)
 and [the control room](subway-control-room.md).
 
 ## Outcome
@@ -54,7 +60,7 @@ finding its way up through the stations to the security room.
 
 A mission state per NPC:
 
-1. **Spawn** at the east end, by the buildings.
+1. **Spawn** (and respawn) at one of the towns at the line's ends.
 2. **Get to the train.** If a pickup is free and the train isn't at the
    east end, drive it to the east end stop and get out; otherwise walk
    there. Wait on the end platform.

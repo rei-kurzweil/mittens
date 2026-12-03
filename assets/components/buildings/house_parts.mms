@@ -47,7 +47,9 @@ export fn wall_pieces(axis, at, from, to, y0, y1, thickness, openings) {
 // its ridge along X: two sloped slabs rising `rise` to the ridge, reaching
 // `overhang` past the walls, and a triangle closing each end. Origin at the
 // box's middle on the ground (as the building's).
-export fn gable_roof(name, width, depth, base_y, rise, overhang, color, material) {
+// texture: optional uri drawn on the roof (with a world-placed material such
+// as ground_surface("shingles")).
+export fn gable_roof(name, width, depth, base_y, rise, overhang, color, material, texture) {
     let slope = Math.atan2(rise, depth / 2.0)
     let thickness = 0.16
     // Each slab runs from the ridge (z = 0, base_y + rise) down to its eave,
@@ -63,6 +65,10 @@ export fn gable_roof(name, width, depth, base_y, rise, overhang, color, material
         name = name
         CombineMesh {
             material
+            if texture != null {
+                Texture.with_uri(texture)
+                TextureFiltering.linear()
+            }
             // Turned about X so the slab's +Z runs down its slope.
             for side in [-1.0, 1.0] {
                 T.position(0.0, (base_y + rise + eave_y) / 2.0 + thickness / 2.0, side * eave_z / 2.0)

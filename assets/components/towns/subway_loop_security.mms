@@ -277,6 +277,7 @@ export fn subway_loop_security(layout, dark, player, options) {
     let room = control_room({
         name = "subway_security_room" cameras = cameras width = room_spec.width depth = room_spec.depth
         height = room_spec.height material = dark scope = scope on_capture = options["on_capture"]
+        mitten_spawner = true
         left_wall = wall_map.root control = control
     })
     let room_spot = T.position(room_spec.x, floor_y, room_spec.z).rotation(0.0, Math.pi / 2.0, 0.0) { room.root }
@@ -304,23 +305,35 @@ export fn subway_loop_security(layout, dark, player, options) {
 
     let washroom_holder = T { name = "subway_washroom_holder" }
     let pool_holder = T { name = "subway_pool_holder" }
-    // Zones for the lazy builds (events on the player's movement root): the
-    // whole tiled hallway's north leg; its west leg past the bend; and a box
-    // round that leg and the pool hall.
+    // Zones (events on the player's movement root). The tiled hallway: its
+    // north leg, its west leg past the bend, the washroom and the pool hall;
+    // both rooms are built on first entering any of them, drawn while you're
+    // in any, and not drawn once you've left them all. The security room:
+    // one box from the top of the stairs down, the hallway and the room
+    // itself; drawn only while you're in it.
     let leg_height = (ceiling - top) / 2.0
-    let washroom_zone = Zone.cube([(branch.max_x - branch.min_x) / 2.0, leg_height, (z0 - branch.min_z) / 2.0]).enable_events() {
-        name = "subway_washroom_hall_zone"
-    }
-    let washroom_zone_spot = T.position((branch.min_x + branch.max_x) / 2.0, top + leg_height, (z0 + branch.min_z) / 2.0) { washroom_zone }
-    let pool_load_zone = Zone.cube([(branch.min_x - bend.min_x) / 2.0 - 1.0, leg_height, (bend.max_z - bend.min_z) / 2.0]).enable_events() {
-        name = "subway_pool_load_zone"
-    }
-    let pool_load_spot = T.position((bend.min_x + branch.min_x) / 2.0 - 1.0, top + leg_height, (bend.min_z + bend.max_z) / 2.0) { pool_load_zone }
     let pool_spec = wing.pool
-    let pool_keep_zone = Zone.cube([(branch.min_x - (pool_spec.x - pool_spec.length)) / 2.0 + 1.0, 6.0, pool_spec.width / 2.0 + 2.0]).enable_events() {
-        name = "subway_pool_keep_zone"
+    let washroom_spec = wing.washroom
+    fn zone(name, center, half) {
+        let one = Zone.cube(half).enable_events() { name = name }
+        let spot = T.position(center[0], center[1], center[2]) { one }
+        return { zone = one spot = spot }
     }
-    let pool_keep_spot = T.position((branch.min_x + pool_spec.x - pool_spec.length) / 2.0, top + 4.0, pool_spec.z) { pool_keep_zone }
+    let tiled_zones = [
+        zone("subway_tiled_hall_north_zone", [(branch.min_x + branch.max_x) / 2.0, top + leg_height, (z0 + branch.min_z) / 2.0],
+            [(branch.max_x - branch.min_x) / 2.0, leg_height, (z0 - branch.min_z) / 2.0]),
+        zone("subway_tiled_hall_west_zone", [(bend.min_x + branch.min_x) / 2.0, top + leg_height, (bend.min_z + bend.max_z) / 2.0],
+            [(branch.min_x - bend.min_x) / 2.0, leg_height, (bend.max_z - bend.min_z) / 2.0]),
+        zone("subway_washroom_zone", [washroom_spec.x, top + leg_height, washroom_spec.z],
+            [washroom_spec.depth / 2.0, leg_height, washroom_spec.width / 2.0]),
+        zone("subway_pool_zone", [pool_spec.x - pool_spec.length / 2.0, top + 4.0, pool_spec.z],
+            [pool_spec.length / 2.0, 6.0, pool_spec.width / 2.0 + 0.5]),
+    ]
+    let security_zone = zone("subway_security_room_zone",
+        [(room_spec.x - room_spec.depth / 2.0 - 0.5 + wing.stair_top_x) / 2.0, ceiling / 2.0, room_spec.z],
+        [(wing.stair_top_x - (room_spec.x - room_spec.depth / 2.0 - 0.5)) / 2.0, ceiling / 2.0 + 0.5, room_spec.width / 2.0 + 0.5])
+    let zone_spots = T { name = "subway_security_zones" security_zone.spot }
+    for one in tiled_zones { zone_spots.attach(one.spot) }
 
     // Four white pipes along the ceilings from the upper station, through
     // the corridor and down its stairwell, into the security room.
@@ -371,45 +384,50 @@ export fn subway_loop_security(layout, dark, player, options) {
         door_spots
         washroom_holder
         pool_holder
-        washroom_zone_spot
-        pool_load_spot
-        pool_keep_spot
+        zone_spots
     }
 
-    // The washroom is built the first time you walk into the tiled hallway.
-    // The pool hall is built when you're round the bend (in the hallway's
-    // west leg), and removed when you leave that end of the hallway and the
-    // hall.
-    let state = { washroom = false pool = null stop_water = null }
     fn yours(event) { return event.movement_target == player.root }
-    on(washroom_zone, "ZoneEntered", fn(event) {
-        if !yours(event) || state.washroom { return }
-        state.washroom = true
-        let built = washroom(wing.washroom, top, ceiling, dark, tiles)
-        washroom_holder.attach(built)
-        print("[subway-station] washroom built")
-    })
-    fn unload_pool() {
-        if !state.pool { return }
-        if state.stop_water { state.stop_water() }
-        state.pool.remove_subtree()
-        state.pool = null
-        state.stop_water = null
+    let state = { built = false stop_water = null inside = {} in_room = false }
+    fn in_tiled() {
+        for i in range(len(tiled_zones)) { if state.inside["" + i] { return true } }
+        return false
     }
-    on(pool_load_zone, "ZoneEntered", fn(event) {
-        if !yours(event) || state.pool { return }
-        let spec = wing.pool
-        let pool = indoor_pool([0.0, 0.0, 0.0], spec.width, spec.length, spec.basin_width, spec.basin_length, true, false)
+    fn build_rooms() {
+        if state.built { return }
+        state.built = true
+        let washroom_built = washroom(washroom_spec, top, ceiling, dark, tiles)
+        washroom_holder.attach(washroom_built)
+        let pool = indoor_pool([0.0, 0.0, 0.0], pool_spec.width, pool_spec.length, pool_spec.basin_width, pool_spec.basin_length, true, false)
         state.stop_water = pool.stop_water
         // Its entrance at the hallway's end, its length running west.
-        let placed = T.position(spec.x, top, spec.z).rotation(0.0, -Math.pi / 2.0, 0.0) { pool }
+        let placed = T.position(pool_spec.x, top, pool_spec.z).rotation(0.0, -Math.pi / 2.0, 0.0) { pool }
         pool_holder.attach(placed)
-        state.pool = placed
-        print("[subway-station] pool hall built")
-    })
-    on(pool_keep_zone, "ZoneExited", fn(event) {
-        if yours(event) { unload_pool() }
-    })
+        print("[subway-station] washroom and pool hall built")
+    }
+    fn show_rooms(on) {
+        washroom_holder.set_rendered(on)
+        pool_holder.set_rendered(on)
+    }
+    fn watch_tiled(i) {
+        on(tiled_zones[i].zone, "ZoneEntered", fn(event) {
+            if !yours(event) { return }
+            state.inside["" + i] = true
+            build_rooms()
+            show_rooms(true)
+        })
+        on(tiled_zones[i].zone, "ZoneExited", fn(event) {
+            if !yours(event) { return }
+            state.inside["" + i] = false
+            if !in_tiled() { show_rooms(false) }
+        })
+    }
+    for i in range(len(tiled_zones)) { watch_tiled(i) }
+    // The security room: drawn only once you're on its stairs.
+    room_spot.set_rendered(false)
+    on(security_zone.zone, "ZoneEntered", fn(event) { if yours(event) { room_spot.set_rendered(true) } })
+    on(security_zone.zone, "ZoneExited", fn(event) { if yours(event) { room_spot.set_rendered(false) } })
+    fn unload_pool() { if state.stop_water { state.stop_water() } }
     // Before removing the wing: stop the scope and the guns.
     fn dispose() {
         door_watch.remove()

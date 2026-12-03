@@ -1,4 +1,5 @@
 import { anime_surface } from "../materials/anime_surface.mms"
+import { ground_surface } from "../materials/ground_surfaces.mms"
 import { span, draw, solid, wall_pieces, gable_roof } from "./house_parts.mms"
 
 // A low-rise apartment building: a few storeys, clusters of windows on
@@ -32,6 +33,9 @@ export fn low_rise_building(name, origin, yaw, options) {
         if options["material"] != null { material = options.material }
     }
     if !material { material = anime_surface() }
+    // Textured by world position: the walls, and shingles on the roof.
+    let walls_surface = ground_surface("concrete", "far")
+    let roof_surface = ground_surface("shingles", "far")
     let t = 0.24
     let slab = 0.2
     let hw = width / 2.0
@@ -96,12 +100,17 @@ export fn low_rise_building(name, origin, yaw, options) {
         }
     }
     let ceiling = span(-hw, hw, top, top + slab, -hd, hd)
-    let roof_part = gable_roof(name + "_roof", width, depth, top + slab, rise, 0.5, roof, material)
+    let roof_part = gable_roof(name + "_roof", width, depth, top + slab, rise, 0.5, roof, roof_surface.material, roof_surface.uri)
     return T.position(origin[0], origin[1], origin[2]).rotation(0.0, yaw, 0.0) {
         name = name
         CombineMesh {
-            material
+            walls_surface.material
+            Texture.with_uri(walls_surface.uri)
+            TextureFiltering.linear()
             for part in walls { draw(part, color) }
+        }
+        CombineMesh {
+            material
             for part in slabs { draw(part, trim) }
             for part in steps_drawn { draw(part, trim) }
             for part in balconies { draw(part, trim) }

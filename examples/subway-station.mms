@@ -53,6 +53,9 @@ import { peer_players } from "../assets/components/network/peer_players.mms"
 import { player_dock } from "../assets/components/ui/player_dock.mms"
 import { subway_control_state } from "../assets/components/towns/subway_control_state.mms"
 import { subway_loop_roads } from "../assets/components/towns/subway_loop_roads.mms"
+import { subway_spawn_armory } from "../assets/components/towns/subway_spawn_armory.mms"
+import { subway_mitten_raiders } from "../assets/components/towns/subway_mitten_raiders.mms"
+import { require_leg_rockets_for_flight } from "../assets/components/characters/rocket_flight_equipment.mms"
 
 RendererSettings { window_visible(use_desktop) window_size(1280, 800) }
 Clock.bpm(120.0)
@@ -241,7 +244,30 @@ fall_respawn("subway_fall_respawn", { min_x = -200.0 max_x = 340.0 min_z = 10.0 
 // first come near it.
 // Driving the parked pickups outside: two along the long east run, shared
 // with the peer (the host owns them until someone drives), always loaded.
-ship_input_controller(false, [], [], null)
+// By the spawn, against the platform's back wall under its baggage sign:
+// pistols, plasma rifles and STA rounds (rounds on both thighs let you fly),
+// shared with the other player.
+let armory = subway_spawn_armory({
+    socket = socket rank = grab_rank
+    at = [-18.3, layout.platform.top, layout.platform.min_z + 0.6] yaw = 0.0
+})
+armory.root
+fn bind_local_item(item) {
+    if use_desktop { item.bind_pointer(query("[name='local_desktop_pointer']")) }
+    if use_xr {
+        item.bind_pointer(query("[name='local_left_pointer']"))
+        item.bind_pointer(query("[name='local_right_pointer']"))
+    }
+}
+for item in armory.shared { bind_local_item(item) }
+let xr_gamepad = query("#local_xr_locomotion")
+if xr_gamepad { require_leg_rockets_for_flight(local.root, xr_gamepad, local.health) }
+ship_input_controller(false, armory.grips, armory.pistols, null)
+
+// NPC Mitten raiders, as many as the security room's paw buttons ask for
+// (the host spawns them at the line's end towns).
+let raiders = subway_mitten_raiders({ layout = layout control = control player = local host = net.is_host() })
+raiders.root
 let pickups = sakura_pickup_fleet(socket, grab_rank, null, layout.terrace.y, true, [175.0, 56.0], {
     slots = [
         { x = 175.0 y = layout.terrace.y z = 56.0 yaw = -1.4 color = [1.0, 0.86, 0.34] },
@@ -258,11 +284,13 @@ let players = peer_players({
         train.connect(group, address)
         pickups.connect(group, address)
         control.connect(group, address)
+        armory.connect(group, address)
     }
     on_disconnect = fn() {
         train.disconnect()
         pickups.disconnect()
         control.disconnect()
+        armory.disconnect()
     }
 })
 players.root

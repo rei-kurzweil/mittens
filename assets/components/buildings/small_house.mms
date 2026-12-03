@@ -1,4 +1,5 @@
 import { anime_surface } from "../materials/anime_surface.mms"
+import { ground_surface } from "../materials/ground_surfaces.mms"
 import { span, draw, solid, wall_pieces, gable_roof } from "./house_parts.mms"
 
 // A one-storey house: walls with a doorway in the front (+Z) and pairs of
@@ -30,6 +31,9 @@ export fn small_house(name, origin, yaw, options) {
         if options["material"] != null { material = options.material }
     }
     if !material { material = anime_surface() }
+    // Textured by world position: the walls, and shingles on the roof.
+    let walls_surface = ground_surface("siding", "far")
+    let roof_surface = ground_surface("shingles", "far")
     let t = 0.22
     let floor_y = 0.15
     let top = floor_y + height
@@ -50,12 +54,17 @@ export fn small_house(name, origin, yaw, options) {
     let floor = span(-hw, hw, 0.0, floor_y, -hd, hd)
     let ceiling = span(-hw, hw, top, top + 0.12, -hd, hd)
     let step = span(-0.7, 0.7, 0.0, floor_y / 2.0, hd, hd + 0.5)
-    let roof_part = gable_roof(name + "_roof", width, depth, top + 0.12, rise, 0.4, roof, material)
+    let roof_part = gable_roof(name + "_roof", width, depth, top + 0.12, rise, 0.4, roof, roof_surface.material, roof_surface.uri)
     return T.position(origin[0], origin[1], origin[2]).rotation(0.0, yaw, 0.0) {
         name = name
         CombineMesh {
-            material
+            walls_surface.material
+            Texture.with_uri(walls_surface.uri)
+            TextureFiltering.linear()
             for part in walls { draw(part, color) }
+        }
+        CombineMesh {
+            material
             draw(floor, trim)
             draw(ceiling, color)
             draw(step, trim)

@@ -39,24 +39,30 @@ fn heel_outline(center_radius, side_radius, overlap_fraction, lift, segments) {
 }
 
 export fn paw_print(color) {
+    // The heel pad: a centre disc with a side lobe either side, set low and
+    // overlapping it well, so the three read as one broad pad with a
+    // scalloped bottom.
     let center_radius = 0.10
-    let side_radius = 0.066
-    let overlap_fraction = 0.60
-    let lift = 0.12
+    let side_radius = 0.074
+    let overlap_fraction = 0.80
+    let lift = -0.28
     let segments = 32
     let outline = heel_outline(center_radius, side_radius, overlap_fraction, lift, segments)
-    let mesh_key = "paw/heel/v1/" + center_radius + "/" + side_radius + "/"
+    let mesh_key = "paw/heel/v2/" + center_radius + "/" + side_radius + "/"
         + overlap_fraction + "/" + lift + "/" + segments
 
-    // Radius is in toe-local units. circle_2d has a unit diameter.
+    // Toe beans: four ovals a little taller than wide, in an arc over the
+    // heel with clear gaps, the middle two higher and larger, the outer two
+    // lower and tilted out. Radius is in toe-local units; circle_2d has a
+    // unit diameter.
     let toe_unit = 0.10
-    let toe_vertical_scale = 0.44
+    let toe_vertical_scale = 1.22
     // x, y, radius, rotation about Z
     let toes = [
-        [-0.158, 0.084, 0.42, 0.22],
-        [-0.062, 0.113, 0.50, 0.12],
-        [0.062, 0.113, 0.50, -0.12],
-        [0.158, 0.084, 0.42, -0.22],
+        [-0.150, 0.118, 0.44, 0.38],
+        [-0.054, 0.170, 0.50, 0.12],
+        [0.054, 0.170, 0.50, -0.12],
+        [0.150, 0.118, 0.44, -0.38],
     ]
 
     return T {

@@ -4,6 +4,7 @@ import { lcd_computer_monitor } from "./lcd_computer_monitor.mms"
 import { computer_keyboard } from "./computer_keyboard.mms"
 import { rolling_stool } from "./rolling_stool.mms"
 import { camera_scope } from "./camera_scope.mms"
+import { paw_print } from "../internal/paw.mms"
 
 // A security control room: a box a little wider than deep with its doorway
 // in the middle of the +Z wall. Along the back (-Z) wall a desk shelf holds
@@ -29,7 +30,9 @@ import { camera_scope } from "./camera_scope.mms"
 //   left_wall (optional: a component hung centred on the left-hand wall,
 //   facing into the room, e.g. a map); control (optional: a shared control
 //   state, as subway_control_state: the keyboards send their presses to it
-//   and the room follows it, so every player's room agrees)
+//   and the room follows it, so every player's room agrees); mitten_spawner
+//   (true, with control: paw-print Add and Remove buttons and the count of
+//   NPC Mittens out, at the desk's right end)
 // Returns { root, monitors, capture(camera_index) (as the key), dispose() }
 // (dispose before removing it).
 let MONITORS = 3
@@ -189,6 +192,7 @@ export fn control_room(options) {
         if turret.manual { cameras[c].aim(turret.yaw, turret.pitch) }
     }
     let watching = { handle = null }
+    let extra_listeners = []
     if control {
         for m in range(len(monitors)) {
             if m < len(control.state.monitors) { monitors[m].show(control.state.monitors[m]) }
@@ -218,6 +222,46 @@ export fn control_room(options) {
         let wall_spot = T.position(-hw + 0.03, height / 2.0, 0.0).rotation(0.0, Math.pi / 2.0, 0.0) { hanging }
         root.attach(wall_spot)
     }
+    // The Mitten spawner at the desk's right end: Remove and Add, each a paw
+    // print to press, the count (out of the most) between them. It works
+    // the control state's count.
+    if control && options["mitten_spawner"] {
+        let count_text = Text { "" C.rgba(0.95, 0.85, 0.55, 1.0) }
+        fn show_count() { count_text.set_text("" + control.state.mittens + "/" + control.state.max_mittens) }
+        fn paw_button(label, x, tint) {
+            let caption = Text { label C.rgba(0.9, 0.9, 0.92, 1.0) }
+            let paw = paw_print(tint)
+            let button = T.position(x, DESK_HEIGHT, -hd + 0.55) {
+                name = name + "_mitten_" + label
+                T.position(0.0, 0.03, 0.0).scale(0.3, 0.06, 0.3) {
+                    R.cube() { furniture C.rgba(0.18, 0.19, 0.22, 1.0) Raycastable.click_only() { interaction_priority(180) } }
+                }
+                // The paw lies on the button's top (it's drawn in its XY plane).
+                T.position(0.0, 0.062, 0.01).rotation(-Math.pi / 2.0, 0.0, 0.0).scale(0.55, 0.55, 0.55) {
+                    Raycastable.disabled()
+                    paw
+                }
+                T.position(-0.06, 0.062, 0.17).rotation(-Math.pi / 2.0, 0.0, 0.0).scale(0.03, 0.03, 0.03) {
+                    Raycastable.disabled()
+                    caption
+                }
+            }
+            root.attach(button)
+            return button
+        }
+        let remove_button = paw_button("Remove", hw - 1.25, [0.95, 0.55, 0.60, 1.0])
+        let add_button = paw_button("Add", hw - 0.55, [0.60, 0.95, 0.65, 1.0])
+        let count_spot = T.position(hw - 1.0, DESK_HEIGHT + 0.01, -hd + 0.15).rotation(-0.6, 0.0, 0.0).scale(0.06, 0.06, 0.06) {
+            Raycastable.disabled()
+            count_text
+        }
+        root.attach(count_spot)
+        on(remove_button, "Click", fn(event) { control.remove_mitten() })
+        on(add_button, "Click", fn(event) { control.add_mitten() })
+        show_count()
+        let spawner_watch = control.listen(fn(kind, index) { if kind == "mittens" { show_count() } })
+        extra_listeners.push(spawner_watch)
+    }
     let stool = rolling_stool({ name = name + "_stool" })
     let stool_spot = T.position(0.0, 0.0, -hd + DESK_DEPTH + 0.5) { stool }
     root.attach(stool_spot)
@@ -235,6 +279,7 @@ export fn control_room(options) {
     // Before removing the room: release the scope.
     fn dispose() {
         if watching.handle { watching.handle.remove() }
+        for listener in extra_listeners { listener.remove() }
         if scope_handle.scope { scope_handle.scope.dispose() }
         for camera in cameras { camera.dispose() }
     }

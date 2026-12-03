@@ -1,0 +1,109 @@
+import { anime_surface } from "../materials/anime_surface.mms"
+import { shared_mounts } from "../network/shared_mounts.mms"
+import { shared_impact } from "../network/shared_impact.mms"
+import { sta_ammo_cabinet } from "../sta_ammo_cabinet.mms"
+import { share_sta_round_arming } from "../projectiles/sta_rocket_ammo.mms"
+import { bullet_magazine } from "../weapons/bullet_magazine.mms"
+import { plasma_rifle } from "../weapons/plasma_rifle.mms"
+import { plasma_rifle_ammo } from "../weapons/plasma_rifle_ammo.mms"
+import { ship_machine_pistol, apply_machine_pistol_impact } from "../weapons/ship_machine_pistol.mms"
+
+// What a player finds by the Subway Station's spawn, against the platform's
+// back wall: a rack of three machine pistols with a spare magazine each, a
+// stand with two plasma rifles and four spare cells, and a pair of STA
+// round cabinets (red, and the fast silver ones: rounds on both thighs let
+// you fly), under a sign. The weapons are shared with the other player (as
+// Minimal Town's are).
+//
+// options: socket, rank (the session's grab rank), at ([x, y, z], the
+// middle of the row on the floor), yaw (the row faces +Z turned by it).
+// Returns { root, pistols, rifles, grips (for ship_input_controller),
+// shared (items to bind to the local pointers), connect(group, address),
+// disconnect() }.
+export fn subway_spawn_armory(options) {
+    let socket = options.socket
+    let rank = options.rank
+    let at = options.at
+    let yaw = 0.0
+    if options["yaw"] != null { yaw = options.yaw }
+    let material = anime_surface()
+    let mounts = shared_mounts()
+    let stand_color = [0.46, 0.48, 0.52]
+    fn box(position, size) {
+        return T.position(position[0], position[1], position[2]).scale(size[0], size[1], size[2]) {
+            R.cube() { material C.rgba(stand_color[0], stand_color[1], stand_color[2], 1.0) }
+            Zone.cube([0.5, 0.5, 0.5]) { Collidable.static().friction(0.85) {} }
+        }
+    }
+    fn weapon_options(id) {
+        return { socket = socket weapon_id = id rank = rank mounts = mounts opaque_bucket = "near"
+            left_pointer = "#local_left_pointer" right_pointer = "#local_right_pointer" user = "#local_avatar"
+            restock_beats_per_second = 2.0 }
+    }
+    let pistol_impacts = shared_impact({ socket = socket name = "subway.pistols" apply = apply_machine_pistol_impact })
+    let pistols = []
+    for i in range(3) {
+        let pistol_options = weapon_options("subway.pistol." + i)
+        pistol_options.ammunition = 96
+        pistol_options.shared_impacts = pistol_impacts
+        pistols.push(ship_machine_pistol("subway_machine_pistol_" + i, pistol_options))
+    }
+    let rifles = []
+    for i in range(2) { rifles.push(plasma_rifle("subway_plasma_rifle_" + i, weapon_options("subway.plasma." + i))) }
+    let round_arming = share_sta_round_arming(socket)
+
+    let rack = T.position(-2.2, 0.0, 0.0) {
+        name = "subway_pistol_rack"
+        box([0.0, 0.48, 0.0], [2.5, 0.96, 0.75])
+        for slot in range(3) {
+            T.position((slot - 1.0) * 0.84, 1.04, 0.0) { pistols[slot] }
+            T.position((slot - 1.0) * 0.84 + 0.22, 1.02, 0.24) { bullet_magazine("subway_magazine_" + slot) }
+        }
+    }
+    let rifle_roots = []
+    for rifle in rifles { rifle_roots.push(rifle.root) }
+    let rifle_stand = T.position(0.0, 0.0, 0.0) {
+        name = "subway_rifle_stand"
+        box([0.0, 0.48, 0.0], [1.4, 0.96, 0.55])
+        T.position(-0.4, 1.04, 0.0) { rifle_roots[0] }
+        T.position(0.25, 1.04, 0.0) { rifle_roots[1] }
+        for i in range(4) {
+            T.position(-0.5 + i * 0.32, 0.98, 0.2) { plasma_rifle_ammo("subway_plasma_cell_" + i) }
+        }
+    }
+    let cabinets = T.position(1.9, 0.0, 0.0) {
+        name = "subway_sta_cabinets"
+        T.position(-0.49, 0.0, 0.0) { sta_ammo_cabinet("subway_sta_red", { shelves = 2 fast = false }) }
+        T.position(0.49, 0.0, 0.0) { sta_ammo_cabinet("subway_sta_silver", { shelves = 2 fast = true }) }
+    }
+    let sign_text = Text { "Do not leave baggage unattended" C.rgba(0.98, 0.86, 0.25, 1.0) }
+    let sign = T.position(0.0, 2.9, -0.35) {
+        name = "subway_baggage_sign"
+        Raycastable.disabled()
+        T.scale(4.4, 0.42, 0.04) { R.cube() { material C.rgba(0.12, 0.13, 0.16, 1.0) } }
+        T.position(-2.0, -0.07, 0.03).scale(0.17, 0.17, 0.17) { sign_text }
+    }
+    let root = T.position(at[0], at[1], at[2]).rotation(0.0, yaw, 0.0) {
+        name = "subway_spawn_armory"
+        rack
+        rifle_stand
+        cabinets
+        sign
+    }
+    let shared = []
+    for pistol in pistols { shared.push(pistol) }
+    for rifle in rifles { shared.push(rifle) }
+    let grips = []
+    for rifle in rifles { grips.push(rifle.grip) }
+    fn connect(group, address) {
+        for item in shared { item.connect(group, address) }
+        pistol_impacts.connect(group, address)
+        round_arming.connect(group, address)
+    }
+    fn disconnect() {
+        for item in shared { item.disconnect() }
+        pistol_impacts.disconnect()
+        round_arming.disconnect()
+    }
+    return { root = root pistols = pistols rifles = rifles grips = grips shared = shared connect = connect disconnect = disconnect }
+}
