@@ -20,7 +20,8 @@ import { controller_hand_curls } from "./controller_hand_curls.mms"
 //   head, turned to the local player's view; on_connect(group, address) and on_disconnect()
 //   (optional), on_status(text) (optional), on_remote(remote) and
 //   on_remote_removed() (optional: the peer's player was built, or is about
-//   to be removed).
+//   to be removed), remote_shield_mount (optional: build the peer's player
+//   with a shield mount, for worn shields).
 // Returns { root (attach it), tick(dt) (call every frame), remote() (the
 // peer's player or null), connected() }.
 let SEND_SECONDS = 0.05
@@ -91,6 +92,7 @@ export fn peer_players(options) {
         let remote = make_rooftop_player({
             prefix = "remote" local_player = false avatar = remote_avatar use_xr = use_xr use_desktop = use_desktop
             opaque_bucket = "near" show_health = true health_view = options.local.health_view
+            shield_mount = options["remote_shield_mount"] == true
         })
         if options["remote_spawn"] != null { remote.root.update_transform(options.remote_spawn) }
         remote.on_avatar_changed(bind_peer_avatar)

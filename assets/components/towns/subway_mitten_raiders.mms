@@ -20,8 +20,10 @@ import { mitten_route } from "../characters/mitten_equipment.mms"
 // end towns (east and west in turn) and respawn there.
 //
 // Targets: each raider aims at a marker of its own, moved four times a
-// second to the nearest hostile within range. Its shots count against the
-// local player (on_player_hit) only while that's who it's aiming at.
+// second to the nearest hostile within range. Its landing shots count
+// against the local player (on_player_hit) while that's who it's aiming at,
+// and against a turret (on_turret_hit) while aiming at that: shooting the
+// security cameras out is what they're after.
 //
 // Not yet: shooting a shut blast door open (they wait at it), damaging the
 // other player or turrets, leg rockets and launchers, trucks (only once a
@@ -32,9 +34,10 @@ import { mitten_route } from "../characters/mitten_equipment.mms"
 //
 // options: layout, control (subway_control_state), player (the local
 // player), host, train (optional: subway_loop_train), hostiles (optional:
-// fn() returning [{ point, kind }], kind "local" for the local player's
-// head, else "remote" or "turret"; without it, the local player's head),
-// on_player_hit(points) and player_alive() (optional: combat health).
+// fn() returning [{ point, kind, index }], kind "local" for the local
+// player's head, else "remote" or "turret" (index: which camera); without
+// it, the local player's head), on_player_hit(points) and player_alive()
+// (optional: combat health), on_turret_hit(index, points) (optional).
 // Returns { root, positions() ([[x, y, z]] of those out) }.
 let MAX = 4
 
@@ -61,7 +64,8 @@ export fn subway_mitten_raiders(options) {
         // A marker the raider aims at, moved to its target (or out of sight).
         let marker = T.position(0.0, -100.0, 0.0) { name = "subway_mitten_" + i + "_target" }
         root.attach(marker)
-        slots.push({ current = null spawns = 0 aboard = false replace = false marker = marker kind = null walk_from = null })
+        slots.push({ current = null spawns = 0 aboard = false replace = false marker = marker kind = null
+            target = null walk_from = null })
     }
     // On the train: two to a car, either side of the aisle, a few metres apart.
     fn train_spot(i) {
@@ -93,9 +97,11 @@ export fn subway_mitten_raiders(options) {
             on_respawn = fn() { if !slot.aboard && train { slot.replace = true } }
             combat = mitten_antagonist player = slot.marker
             weapon = "plasma" weapon_name = name + "_plasma_" + slot.spawns
-            // Only shots at the local player hurt the local player.
+            // A landing shot hurts whoever it was aimed at: the local player
+            // or a turret (a remote player's hits aren't counted yet).
             on_player_hit = fn(points) {
                 if slot.kind == "local" && options["on_player_hit"] { options.on_player_hit(points) }
+                if slot.kind == "turret" && options["on_turret_hit"] { options.on_turret_hit(slot.target.index, points) }
             }
             player_alive = fn() {
                 if slot.kind == null { return false }
@@ -123,6 +129,8 @@ export fn subway_mitten_raiders(options) {
         slot.current.remove()
         slot.current = null
     }
+    // The raiders' frame listener (below), off while none are out.
+    let ticking = { handle = null }
     // Match the count: the first `count` slots out, the rest removed.
     fn reconcile() {
         if !options.host { return }
@@ -132,6 +140,7 @@ export fn subway_mitten_raiders(options) {
                 slots[i].walk_from = null
             }
         }
+        if ticking.handle { ticking.handle.bypass(control.state.mittens == 0) }
     }
     control.listen(fn(kind, index) { if kind == "mittens" { reconcile() } })
     // At the central station the riders become walkers on the platform,
@@ -167,16 +176,20 @@ export fn subway_mitten_raiders(options) {
                 if best {
                     slot.marker.update_transform(best.point, [0.0, 0.0, 0.0], [1.0, 1.0, 1.0])
                     slot.kind = best.kind
+                    slot.target = best
                 } else if slot.kind != null {
                     // Nobody in range: the marker goes far underground, out of sight.
                     slot.marker.update_transform([here[0], -100.0, here[2]], [0.0, 0.0, 0.0], [1.0, 1.0, 1.0])
                     slot.kind = null
+                    slot.target = null
                 }
             }
         }
     }
+    // One listener for every raider: respawn swaps each frame, targets four
+    // times a second; off (bypassed) while none are out.
     let clock = { wait = 0.0 }
-    on(world, "FrameTick", fn(event) {
+    ticking.handle = on(world, "FrameTick", fn(event) {
         if !options.host { return }
         // A raider back up off the train is swapped for a fresh one aboard.
         for i in range(MAX) {
@@ -192,6 +205,7 @@ export fn subway_mitten_raiders(options) {
         clock.wait = 0.25
         retarget()
     })
+    ticking.handle.bypass(true)
     if train {
         on(train.root, "DataEvent", fn(event) {
             if event != "TrainArrived_Central_Station" || !options.host { return }

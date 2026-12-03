@@ -64,6 +64,8 @@ import { player_down_hooks } from "../assets/components/characters/downed.mms"
 import { shared_impact } from "../assets/components/network/shared_impact.mms"
 import { rocket_explosion } from "../assets/components/projectiles/rocket_explosion.mms"
 import { on_sta_round_detonated } from "../assets/components/projectiles/sta_rocket_ammo.mms"
+import { shared_mounts } from "../assets/components/network/shared_mounts.mms"
+import { arena_shields } from "../assets/components/network/arena_shields.mms"
 import { xr_fps_readout } from "../assets/components/xr_fps_readout.mms"
 import { require_leg_rockets_for_flight } from "../assets/components/characters/rocket_flight_equipment.mms"
 
@@ -222,7 +224,7 @@ let local = make_rooftop_player({
     prefix = "local" local_player = true avatar = "mitten" use_xr = use_xr use_desktop = use_desktop
     camera_far = 420.0 voice_level = voice_level mouth_tuning = mouth_tuning opaque_bucket = "near"
     // The HUD: the health bar, and the XR FPS beside it.
-    show_health = true hud_extra = xr_fps_readout([0.24, 0.0215, 0.0])
+    show_health = true hud_extra = xr_fps_readout([0.24, 0.0215, 0.0]) shield_mount = true
 })
 local.label.set_text(net.local_name())
 // On the lower platform, west of the stairwell's door (the peer a little
@@ -344,14 +346,18 @@ fn raider_hostiles() {
     let out = [{ point = local.head.world_trs().translation kind = "local" }]
     if remote_center.player { out.push({ point = remote_center.player.head.world_trs().translation kind = "remote" }) }
     if threat_sources.security {
-        for camera in threat_sources.security.cameras {
-            if camera.armed() { out.push({ point = camera.root.world_trs().translation kind = "turret" }) }
+        let cameras = threat_sources.security.cameras
+        for c in range(len(cameras)) {
+            let camera = cameras[c]
+            if camera.armed() { out.push({ point = camera.root.world_trs().translation kind = "turret" index = c }) }
         }
     }
     return out
 }
 let raiders = subway_mitten_raiders({ layout = layout control = control player = local host = net.is_host() train = train
     hostiles = raider_hostiles
+    // Ten landing shots are a rocket's worth of damage to a camera.
+    on_turret_hit = fn(c, points) { control.damage_camera(c, points / 10.0) }
     on_player_hit = combat_health.local_hit player_alive = combat_health.alive })
 raiders.root
 let pickups = sakura_pickup_fleet(socket, grab_rank, null, layout.terrace.y, true, [175.0, 56.0], {
@@ -400,14 +406,36 @@ fn tick_train_hits(dt) {
 // Built further down (the security wing's stall doors), joined to the
 // connection here.
 let late_links = { list = [] }
+// Energy shields to pick up (as Minimal Town's): two beside the spawn armory
+// and one by the upper station's launcher. Grip one and let go to wear it;
+// shots drain it before your health; the other player sees who wears which.
+// Their player's shield mount carries remote_anchor while they're here.
+let shield_mounts = shared_mounts()
+let remote_anchor = T { name = "subway_remote_shield_anchor" }
+let remote_parking = T { name = "subway_remote_shield_parking" remote_anchor }
+remote_parking
+let shields = arena_shields(socket, grab_rank, shield_mounts, local, { root = remote_anchor shield_mount = remote_anchor },
+    [[-14.9, layout.platform.top + 0.24, layout.platform.min_z + 0.8],
+        [-13.7, layout.platform.top + 0.24, layout.platform.min_z + 0.8],
+        [5.6, layout.upper.platform_top + 0.24, layout.upper.hall.min_z + 1.2]],
+    combat_health.can_fire)
+shields.root
+combat_health.bind_shields(shields)
+bind_local_item(shields)
+late_links.list.push(shields)
 let players = peer_players({
     net = net socket = socket remote_port = remote_port local = local use_xr = use_xr use_desktop = use_desktop
     remote_spawn = peer_spawn on_status = fn(text) { print("[subway-station] " + text) }
+    remote_shield_mount = true
     on_remote = fn(remote) {
         remote_center.player = remote
         combat_health.bind(local.health, remote.health, remote.hit_zone)
+        remote.shield_mount.attach(remote_anchor)
+        remote_anchor.trs({ translation = [0.0, 0.0, 0.0] rotation_quat_xyzw = [0.0, 0.0, 0.0, 1.0] scale = [1.0, 1.0, 1.0] })
     }
     on_remote_removed = fn() {
+        // Keep the anchor: worn shields hold it.
+        remote_parking.attach(remote_anchor)
         remote_center.player = null
         combat_health.bind(local.health, no_health_bar, null)
     }
