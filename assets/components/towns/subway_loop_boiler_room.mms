@@ -263,8 +263,11 @@ export fn subway_loop_boiler_room(layout) {
         return one.zone
     }
     let rooms = [
+        // The hall's zone starts 0.6 m in from the corridor, so walking past
+        // its opening (a capsule brushing the corridor's side) doesn't make
+        // it your room and load the boiler room beyond it.
         { id = "boiler_hall" views = [hall_view] zones = [
-            box("subway_boiler_hall_south_zone", hall.min_x, hall.max_x, top - 1.5, ceiling, corridor_z, hall.max_z),
+            box("subway_boiler_hall_south_zone", hall.min_x, hall.max_x, top - 1.5, ceiling, corridor_z + 0.6, hall.max_z),
             box("subway_boiler_hall_west_zone", room.max_x + t, hall.min_x, top - 1.5, ceiling, hall.min_z, hall.max_z),
         ] },
         { id = "boiler" views = [room_view] zones = [
