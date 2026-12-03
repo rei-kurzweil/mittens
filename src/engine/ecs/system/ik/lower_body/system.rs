@@ -525,13 +525,23 @@ fn solve_frame(
         }
         return feet;
     }
+    // Walking finds rest footholds a little further below the body than the
+    // crouch margin: on stairs a round capsule rides above the steps.
+    let rest_gap = super::walking::SLOPE_GAP * body.scale[0];
     let rest = std::array::from_fn::<_, 2, _>(|i| {
+        let support = if flying {
+            None
+        } else if walking_config.enabled {
+            ground.at_within(soles[i], rest_gap)
+        } else {
+            ground.at(soles[i])
+        };
         crouch::evaluate(
             FootGoal {
                 sole: soles[i],
                 rotation: rotations[i],
             },
-            if flying { None } else { ground.at(soles[i]) },
+            support,
             avatar.crouch_enabled,
         )
     });

@@ -12,6 +12,14 @@ use crate::utils::math::{quat_nlerp, vec3_add, vec3_dot, vec3_len, vec3_scale, v
 /// the avatar): a stair's rise, with room to spare (stations use 0.175 m).
 pub(super) const STAIR_RISE: f32 = 0.24;
 
+/// How far the body's floor (its capsule's bottom) may ride above the
+/// support under a standing foot (scaled): on stairs whose fine collision
+/// rises form a ramp, a round capsule sits above the slope (0.05 m for a
+/// 0.28 m radius on 32 degrees) and the rise under it can be one fine step
+/// lower again (0.035 m). Rest footholds are found within this and the gait
+/// lets go of the ground only above it, so a jump still releases at once.
+pub(super) const SLOPE_GAP: f32 = 0.12;
+
 #[derive(Debug, Clone, Copy)]
 struct Contact {
     foot: FootGoal,
@@ -159,7 +167,7 @@ impl WalkingState {
         });
         let raised_body = rest.iter().any(|r| {
             r.support
-                .is_some_and(|s| r.foot.sole[1] - s.height > 0.08 * scale)
+                .is_some_and(|s| r.foot.sole[1] - s.height > SLOPE_GAP * scale)
         });
         if lost_contact || lost_landing || body_too_far || raised_body {
             if let Some(trace) = &mut trace {
