@@ -23,8 +23,18 @@ import { plasma_rifle } from "../weapons/plasma_rifle.mms"
 // options (all optional): name, label, yaw, pitch (radians; pitch negative
 // looks down), fov (degrees, 70), resolution ([512, 288]), gun ("pistol",
 // the default; "plasma" for a plasma rifle; false for none).
-// options.targets(): optional, the world points the turret may shoot at
-// (players' and NPCs' heads), asked a few times a second while armed.
+// options.targets(): optional, what the turret may shoot at (players' and
+// NPCs' heads), asked a few times a second while armed: { point, kind }
+// entries (kind is the scene's, handed back to on_shot).
+// options.in_area(point): optional, whether a point is in the area the
+// turret guards (its rooms). With it, the turret knows about everyone in
+// its area, seen or not: it turns toward the nearest and fires once it has
+// them in sight and on target. Without it, it notices only targets in
+// range, in sight and not too far round from its aim.
+// options.on_shot(target): optional, each shot that lands while firing on a
+// target in sight (every SHOT_SECONDS), with its entry: the scene decides
+// what that does (a player's health, say; a turret's ray can't hit the
+// local player, who has no hit zone).
 // Returns { root, feed, view, label, aim(yaw, pitch), turn(dyaw, dpitch),
 // angles(), fire_start(), fire_end(), armed(), set_armed(on), scanning(),
 // set_scanning(on), set_manual(on), dispose() } (the fire calls do nothing
@@ -42,6 +52,7 @@ let SCAN_RATE = 0.35
 let ON_TARGET = 0.06
 let SCAN_HALF_ANGLE = 0.8
 let SIGHT_MARGIN = 1.0
+let SHOT_SECONDS = 0.35
 let ROD = 0.22
 let BODY = [0.07, 0.05, 0.12]
 let LENS_RADIUS = 0.018
@@ -170,6 +181,7 @@ export fn surveillance_camera(options) {
     let turret = {
         armed = false scanning = false manual = false firing = false
         home_yaw = yaw home_pitch = pitch sweep = 1.0 look = 0.0 target = null
+        in_sight = false shot = 0.0
     }
     fn wrap(angle) {
         let turn = 2.0 * Math.pi
@@ -188,26 +200,45 @@ export fn surveillance_camera(options) {
         if on && gun.fire_start { gun.fire_start() }
         if !on && gun.fire_end { gun.fire_end() }
     }
-    // The nearest target in range and in sight, and not too far round from
-    // where the camera points.
+    fn sees(lens, point, distance) {
+        let d = [point[0] - lens[0], point[1] - lens[1], point[2] - lens[2]]
+        let hit = Physics.raycast(lens, d, distance)
+        return hit == null || hit.distance > distance - SIGHT_MARGIN
+    }
+    // The target to turn toward, and whether it's in sight. With an area:
+    // the nearest target in it, seen or not. Otherwise the nearest in
+    // range, in sight, and not too far round from where the camera points.
     fn find_target() {
+        turret.in_sight = false
         if !options || !options["targets"] { return null }
         let lens = tilt.world_trs().translation
+        let area = options["in_area"]
         let best = null
         let best_d = TARGET_RANGE
-        for point in options.targets() {
+        if area { best_d = 1000000.0 }
+        for entry in options.targets() {
+            let point = entry.point
             let d = [point[0] - lens[0], point[1] - lens[1], point[2] - lens[2]]
             let distance = Math.sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2])
             if distance < best_d && distance > 0.5 {
-                let off = Math.abs(wrap(Math.atan2(-d[0], -d[2]) - angles.yaw))
-                if off < TARGET_CONE {
-                    let hit = Physics.raycast(lens, d, distance)
-                    if hit == null || hit.distance > distance - SIGHT_MARGIN {
-                        best = point
+                if area {
+                    if area(point) {
+                        best = entry
+                        best_d = distance
+                    }
+                } else {
+                    let off = Math.abs(wrap(Math.atan2(-d[0], -d[2]) - angles.yaw))
+                    if off < TARGET_CONE && sees(lens, point, distance) {
+                        best = entry
                         best_d = distance
                     }
                 }
             }
+        }
+        if best {
+            if area {
+                turret.in_sight = sees(lens, best.point, best_d)
+            } else { turret.in_sight = true }
         }
         return best
     }
@@ -225,12 +256,22 @@ export fn surveillance_camera(options) {
             }
         } else { turret.target = null }
         if turret.target {
+            let point = turret.target.point
             let lens = tilt.world_trs().translation
-            let d = [turret.target[0] - lens[0], turret.target[1] - lens[1], turret.target[2] - lens[2]]
+            let d = [point[0] - lens[0], point[1] - lens[1], point[2] - lens[2]]
             let wanted_yaw = Math.atan2(-d[0], -d[2])
             let wanted_pitch = Math.atan2(d[1], Math.sqrt(d[0] * d[0] + d[2] * d[2]))
             aim(step_toward(angles.yaw, wanted_yaw, TRACK_RATE * dt), step_toward(angles.pitch, wanted_pitch, TRACK_RATE * dt))
-            hold_fire(Math.abs(wrap(wanted_yaw - angles.yaw)) < ON_TARGET && Math.abs(wanted_pitch - angles.pitch) < ON_TARGET)
+            // Aware of it anywhere in its area; firing only once it's in sight.
+            let firing = turret.in_sight && Math.abs(wrap(wanted_yaw - angles.yaw)) < ON_TARGET && Math.abs(wanted_pitch - angles.pitch) < ON_TARGET
+            hold_fire(firing)
+            if firing && options["on_shot"] {
+                turret.shot = turret.shot + dt
+                if turret.shot >= SHOT_SECONDS {
+                    turret.shot = 0.0
+                    options.on_shot(turret.target)
+                }
+            } else { turret.shot = 0.0 }
             return
         }
         hold_fire(false)

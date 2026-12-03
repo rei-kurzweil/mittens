@@ -534,8 +534,16 @@ fn scope_view(index) {
         }
     }
 }
+// Armed turrets guard their cameras' rooms (CAMERA_ROOMS): anyone in one
+// draws its aim, and each shot that lands on you costs TURRET_SHOT health.
+let TURRET_SHOT = 0.4
 let security = subway_loop_security(layout, terrain.dark, local, { control = control socket = socket on_scope_view = scope_view
-    extra_targets = raiders.positions })
+    extra_targets = raiders.positions camera_rooms = CAMERA_ROOMS
+    locate = fn(point) {
+        if !rooms_ref.graph { return null }
+        return rooms_ref.graph.locate(point)
+    }
+    on_local_shot = fn() { combat_health.local_hit(TURRET_SHOT) } })
 threat_sources.security = security
 late_links.list.push(security)
 // The pool hall's roof above the mountain's top, seen from outside.

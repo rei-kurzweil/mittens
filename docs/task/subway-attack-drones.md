@@ -59,6 +59,30 @@ shoot drones too.
 5. **Sync:** drones' poses and shots to the peer (the turrets' existing
    shot replay; the pickup's network pose).
 
+6. **Remote control from the security room.** A Drive key on a monitor
+   (or the drone's card on the room map) takes over one drone: the headset
+   view moves to a camera on the drone (a `CXR` on its gun mount, made
+   active like the scope's), the player's own avatar stays seated in the
+   room, and the controllers (not hands: there's no avatar at the drone)
+   show as controller models (`xr_controller_model`) in front of the view.
+   Left stick drives (the drone's `set_control_input`), right stick or head
+   aims the gun, trigger fires; a Return button on a small panel by the
+   controllers (and the B button) hands the view back, as the scope's leave
+   does. While driven, the drone's own patrol and targeting pause
+   (`set_manual`). Taking damage or the drone being destroyed returns the
+   view. The peer sees the drone move and fire as usual (its pose and shots
+   are already synced).
+
+## Turret area awareness (2026-12-03, unbuilt)
+
+The station's turrets now guard their cameras' rooms (`CAMERA_ROOMS`, by the
+room graph's `locate`): anyone in a turret's room draws its aim whether it
+sees them or not, and it fires once they're in sight. Shots that land on the
+local player cost `TURRET_SHOT` (0.4 of 10) health every 0.35 s; the local
+player has no hit zone, so the turret decides its landed shots itself
+(`on_shot`), as the raiders do. Drones will be a separate target kind the
+turrets leave out.
+
 ## Questions
 
 - Where are each area's spawn points and patrol loops (one per camera)?

@@ -268,10 +268,26 @@ export fn subway_loop_security(layout, dark, player, options) {
     ]
     // What armed turrets shoot at: the local player's head and whatever
     // options.extra_targets() adds (the raiders).
+    // Who the turrets may shoot: you, and the raiders. Each turret guards
+    // its rooms (options.camera_rooms, by camera; options.locate finds a
+    // point's room) and knows about anyone in them, seen or not; a turret
+    // without a room only notices what it sees. Shots that land on you
+    // (on_shot) cost options.on_local_shot.
     fn turret_targets() {
-        let points = [player.head.world_trs().translation]
-        if options["extra_targets"] { for point in options.extra_targets() { points.push(point) } }
-        return points
+        let entries = [{ point = player.head.world_trs().translation kind = "local" }]
+        if options["extra_targets"] {
+            for point in options.extra_targets() { entries.push({ point = point kind = "npc" }) }
+        }
+        return entries
+    }
+    fn turret_area(index) {
+        let rooms = options["camera_rooms"]
+        if !rooms || !options["locate"] || index >= len(rooms) || rooms[index] == null { return null }
+        let room = rooms[index]
+        return fn(point) { return options.locate(point) == room }
+    }
+    fn turret_shot(entry) {
+        if entry.kind == "local" && options["on_local_shot"] { options.on_local_shot() }
     }
     let cameras = []
     let mounts = T { name = "subway_surveillance_cameras" }
@@ -279,7 +295,7 @@ export fn subway_loop_security(layout, dark, player, options) {
         let spec = camera_specs[i]
         let camera = surveillance_camera({
             name = "subway_camera_" + i label = spec.label yaw = spec.yaw pitch = spec.pitch gun = spec["gun"]
-            targets = turret_targets
+            targets = turret_targets in_area = turret_area(i) on_shot = turret_shot
         })
         let spot = T.position(spec.position[0], spec.position[1], spec.position[2]) { camera.root }
         mounts.attach(spot)
