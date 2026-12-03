@@ -9,7 +9,9 @@ import { blast_door } from "../blast_door.mms"
 import { surveillance_camera } from "../control_room/surveillance_camera.mms"
 import { control_room } from "../control_room/control_room.mms"
 import { toilet } from "../toilet.mms"
-import { washroom_sink, hand_dryer, paper_towel_dispenser } from "../washroom_fixtures.mms"
+import { hand_dryer } from "../washroom_fixtures.mms"
+import { sink_counter } from "../sink_counter.mms"
+import { paper_towel_machine } from "../paper_towel_machine.mms"
 import { stall_door } from "../stall_door.mms"
 import { room_box } from "../room_graph.mms"
 import { subway_pool_footprint } from "./subway_loop_layout.mms"
@@ -98,15 +100,16 @@ fn washroom(spec, floor_y, ceiling, dark, tiles) {
     }
     stall_parts.push(box_span(room.min_x + 0.4 + 3.0 * 1.3, room.min_x + 0.44 + 3.0 * 1.3, floor_y + 0.15, floor_y + 2.0,
         room.min_z, room.min_z + 1.6))
-    // Sinks along the east wall, facing west.
-    stall_parts.push(box_span(room.max_x - 0.6, room.max_x, floor_y, floor_y + 0.85, room.min_z + 2.0, room.min_z + 5.0))
-    for z in [room.min_z + 2.6, room.min_z + 4.4] {
-        let sink = T.position(room.max_x - 0.3, floor_y + 0.86, z).rotation(0.0, -Math.pi / 2.0, 0.0) { washroom_sink() }
-        fixtures.attach(sink)
+    // Two basins set into a counter along the east wall, facing west (its
+    // back to the wall); one box stands for it in collision.
+    let counter = box_span(room.max_x - 0.6, room.max_x, floor_y, floor_y + 0.85, room.min_z + 2.0, room.min_z + 5.0)
+    let sinks = T.position(room.max_x - 0.3, floor_y, room.min_z + 3.5).rotation(0.0, -Math.pi / 2.0, 0.0) {
+        sink_counter({ name = "subway_washroom_sinks" length = 3.0 depth = 0.6 height = 0.85 basins = 2 color = [0.62, 0.64, 0.66] })
     }
+    fixtures.attach(sinks)
     let dryer = T.position(room.max_x - 0.05, floor_y + 1.2, room.max_z - 1.0).rotation(0.0, -Math.pi / 2.0, 0.0) { hand_dryer() }
     fixtures.attach(dryer)
-    let towels = T.position(room.max_x - 0.05, floor_y + 1.3, room.min_z + 5.6).rotation(0.0, -Math.pi / 2.0, 0.0) { paper_towel_dispenser() }
+    let towels = T.position(room.max_x - 0.05, floor_y + 1.3, room.min_z + 5.6).rotation(0.0, -Math.pi / 2.0, 0.0) { paper_towel_machine({ name = "subway_paper_towels" }) }
     fixtures.attach(towels)
     // A mirror over the sinks (switched on while someone's in the room).
     let mirror = Mirror.quality(512).enabled(false) { name = "subway_washroom_mirror" }
@@ -143,6 +146,7 @@ fn washroom(spec, floor_y, ceiling, dark, tiles) {
         }
         for part in walls { solid(part) }
         for part in stall_parts { solid(part) }
+        solid(counter)
         solid(floor)
         fixtures
         lamp_spot

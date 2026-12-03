@@ -48,6 +48,9 @@ pub struct RenderAssets {
     wireframe_sphere_meshes: HashMap<(u32, u32, u32), CpuMeshHandle>,
     wireframe_icosahedron_meshes: HashMap<(u32, u32, u32), CpuMeshHandle>,
     capsule_y_meshes: HashMap<(u32, u32), CpuMeshHandle>,
+    /// Lathe meshes by profile and segment count (as bits), so repeated
+    /// fixtures share one mesh.
+    lathe_meshes: HashMap<(Vec<u32>, u32), CpuMeshHandle>,
 
     /// Authored polygons have globally unique keys within this asset registry.
     /// Keep keys namespaced and versioned (for example `ui/accordion/chevron/v1`).
@@ -281,6 +284,25 @@ impl RenderAssets {
         let handle = self.register_mesh(MeshFactory::capsule_y(radius, half_segment, 32, 12));
         self.capsule_y_meshes.insert(key, handle);
         handle
+    }
+
+    /// A shared lathe mesh (`MeshFactory::lathe`) for this profile and
+    /// segment count.
+    pub fn lathe_mesh(
+        &mut self,
+        profile: &[[f32; 2]],
+        segments: u32,
+    ) -> Result<CpuMeshHandle, String> {
+        let key = (
+            profile.iter().flat_map(|p| [p[0].to_bits(), p[1].to_bits()]).collect(),
+            segments,
+        );
+        if let Some(handle) = self.lathe_meshes.get(&key).copied() {
+            return Ok(handle);
+        }
+        let handle = self.register_mesh(MeshFactory::lathe(profile, segments)?);
+        self.lathe_meshes.insert(key, handle);
+        Ok(handle)
     }
 
     /// Register an imported mesh and index it by `key` for later lookup.

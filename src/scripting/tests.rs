@@ -7195,7 +7195,7 @@ fn roundtrip_component<C: ComponentTrait + 'static>(original: C) -> (World, Comp
 }
 
 #[test]
-fn roundtrip_helix_torus_and_cylinder_preserves_authored_parameters() {
+fn roundtrip_helix_torus_cylinder_and_lathe_preserve_authored_parameters() {
     use crate::engine::ecs::component::RenderableComponent;
     use crate::engine::graphics::RenderAssets;
     let mut assets = RenderAssets::new();
@@ -7205,7 +7205,12 @@ fn roundtrip_helix_torus_and_cylinder_preserves_authored_parameters() {
         RenderableComponent::helix_tube(&mut assets, 0.9, 0.025, 2.6, 0.25, 15.0, 160, 16).unwrap();
     let cylinder = RenderableComponent::cylinder(&mut assets, 0.025, 1.75, 16).unwrap();
     let torus = RenderableComponent::torus(&mut assets, 0.34, 0.055, 64, 4).unwrap();
-    for original in [ribbon, tube, cylinder, torus] {
+    let bowl = [[0.2, 0.0], [0.24, 0.3], [0.24, 0.3], [0.2, 0.3], [0.0, 0.05]];
+    let lathe = RenderableComponent::lathe(&mut assets, bowl.to_vec(), 24).unwrap();
+    // The same profile shares one mesh.
+    let again = RenderableComponent::lathe(&mut assets, bowl.to_vec(), 24).unwrap();
+    assert_eq!(lathe.renderable.mesh, again.renderable.mesh);
+    for original in [ribbon, tube, cylinder, torus, lathe] {
         let expected = original.authored_shape.clone();
         let (world, id) =
             crate::scripting::component_registry::with_live_render_assets(&mut assets, || {

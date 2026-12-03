@@ -82,6 +82,10 @@ pub(super) fn configure(component: &mut mms::ComponentBuilder<'_, MittensBinding
             ),
         )
         .constructor(
+            "lathe",
+            optional_component_signature([mms::ValueType::Any, mms::ValueType::U32], 1),
+        )
+        .constructor(
             "helix",
             optional_component_signature(
                 [

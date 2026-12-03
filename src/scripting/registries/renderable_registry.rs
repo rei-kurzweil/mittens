@@ -94,6 +94,11 @@ pub(super) fn create(
                 RenderableComponent::capsule_y(assets, arg_f32(args, 0)?, arg_f32(args, 1)?)?;
             Ok(world.add_component(component))
         }),
+        Some("lathe") => with_render_assets_mut(|assets| {
+            let profile = lathe_profile(args)?;
+            let segments = arg_u32(args, 1).unwrap_or(32);
+            Ok(world.add_component(RenderableComponent::lathe(assets, profile, segments)?))
+        }),
         Some("helix") => with_render_assets_mut(|assets| {
             let inner = arg_f32(args, 0).unwrap_or(0.5);
             let outer = arg_f32(args, 1).unwrap_or(1.0);
@@ -185,4 +190,26 @@ fn create_torus(world: &mut World, method: &str, args: &[Value]) -> Result<Compo
         };
         Ok(world.add_component(component))
     })
+}
+
+// Renderable.lathe's profile: an array of [radius, height] arrays.
+fn lathe_profile(args: &[Value]) -> Result<Vec<[f32; 2]>, String> {
+    let Some(Value::Array(values)) = args.first() else {
+        return Err("Renderable.lathe expects (profile: [[radius, height]], segments?)".into());
+    };
+    values
+        .iter()
+        .enumerate()
+        .map(|(index, value)| match value {
+            Value::Array(point) if point.len() == 2 => Ok([
+                val_as_f32(&point[0])
+                    .map_err(|error| format!("Renderable.lathe point {index} radius: {error}"))?,
+                val_as_f32(&point[1])
+                    .map_err(|error| format!("Renderable.lathe point {index} height: {error}"))?,
+            ]),
+            _ => Err(format!(
+                "Renderable.lathe point {index} must be a [radius, height] array; got {value:?}"
+            )),
+        })
+        .collect()
 }

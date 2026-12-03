@@ -51,6 +51,10 @@ pub enum AuthoredRenderableShape {
         radius: f32,
         half_segment: f32,
     },
+    Lathe {
+        profile: Vec<[f32; 2]>,
+        segments: u32,
+    },
     Helix {
         inner: f32,
         outer: f32,
@@ -429,6 +433,21 @@ impl RenderableComponent {
         Ok(component)
     }
 
+    /// A surface of revolution about +Y (`MeshFactory::lathe`), shared
+    /// between components with the same profile.
+    pub fn lathe(
+        assets: &mut RenderAssets,
+        profile: Vec<[f32; 2]>,
+        segments: u32,
+    ) -> Result<Self, String> {
+        let mut component = Self::from_cpu_mesh_handle(
+            assets.lathe_mesh(&profile, segments)?,
+            MaterialHandle::TOON_MESH,
+        );
+        component.authored_shape = Some(AuthoredRenderableShape::Lathe { profile, segments });
+        Ok(component)
+    }
+
     pub fn helix(
         assets: &mut RenderAssets,
         inner: f32,
@@ -710,6 +729,19 @@ impl Component for RenderableComponent {
                 "Renderable",
                 "cylinder",
                 vec![num(*radius as f64), num(*height as f64), num(*sides as f64)],
+            ),
+            Some(AuthoredRenderableShape::Lathe { profile, segments }) => ce_call(
+                "Renderable",
+                "lathe",
+                vec![
+                    array(
+                        profile
+                            .iter()
+                            .map(|point| array(vec![num(point[0] as f64), num(point[1] as f64)]))
+                            .collect(),
+                    ),
+                    num(*segments as f64),
+                ],
             ),
             Some(AuthoredRenderableShape::Helix {
                 inner,

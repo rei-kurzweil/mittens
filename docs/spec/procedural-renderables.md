@@ -31,6 +31,7 @@ Currently implemented:
 - `star`
 - `heart`
 - `polygon`
+- `lathe`
 
 ## Rust component constructors
 
@@ -165,6 +166,29 @@ self-intersecting boundaries. `mesh_key` is a global identity within one
 later uses immediately share its CPU handle without rechecking points. Different
 geometry therefore requires a new namespaced, versioned key.
 
+### `RenderableComponent::lathe(...)`
+
+```rust
+RenderableComponent::lathe(render_assets, profile, segments)
+```
+
+```mms
+R.lathe(profile: [[f32; 2]], segments: u32 = 32): Renderable
+```
+
+A surface of revolution: `profile` is a polyline of `[radius, height]`
+points (radius >= 0) spun a full turn about +Y in `segments` steps
+([MeshFactory::lathe](../../src/engine/graphics/mesh_lathe.rs)). The surface
+faces the profile's right as it is walked, so a profile that climbs an outer
+wall faces out and one that descends the inside of a bowl faces in; one
+profile can run up the outside, over a rim and down into a bowl as a single
+surface with nothing hidden inside it. Normals are smooth along the profile;
+a repeated point makes a crease. A point at radius 0 closes the surface.
+U runs once round, V along the profile's length. Meshes are shared per
+profile and segment count in `RenderAssets`. Used by the toilet, the vessel
+sink and `sink_counter` (whose countertop holes are `polygon` quarters on the
+same ring vertices as the basin's rim).
+
 ## MMS-facing constructor names
 
 These Rust constructors are exposed to MMS as:
@@ -174,6 +198,7 @@ These Rust constructors are exposed to MMS as:
 - `R.star(...)`
 - `R.heart(...)`
 - `R.polygon(mesh_key, points)`
+- `R.lathe(profile, segments)`
 
 The MMS materialization path lives in:
 
