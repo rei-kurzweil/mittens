@@ -61,6 +61,8 @@ export fn bind_pickup_model_suspension(model, bindings, acceleration) {
         let wheel=model.query("[name='"+binding.wheel+"']")
         if spring && wheel {
             binding.actuator=bind_wheel(chassis,spring,wheel,binding.corner,acceleration)
+            // The tire and rim, for taking a destroyed wheel away.
+            binding.wheel_node=wheel
             if binding.raw==false {binding.actuator.set_ride_compression(binding.ratio)}
             else {binding.actuator.set_compression(binding.ratio)}
         } else { print("Pickup GLB: missing suspension nodes for "+binding.corner) }

@@ -3,6 +3,7 @@ import { ship_vehicle_motion } from "./ship_vehicle_motion.mms"
 import { pickup_driving } from "./pickup_driving.mms"
 import { pickup_passenger_seat, pickup_bed_deck, pickup_bed_rails } from "./pickup_ride_seats.mms"
 import { pickup_damage } from "./pickup_damage.mms"
+import { truck_damage_readout } from "./truck_damage_readout.mms"
 import { pickup_model_suspension_bindings, bind_pickup_model_suspension } from "./pickup_model_suspension.mms"
 import { pickup_model_colliders } from "./pickup_model_colliders.mms"
 import { pickup_anime_material } from "../materials/pickup_anime.mms"
@@ -197,8 +198,14 @@ fn make_pickup(color, cargo, gravity_enabled, options) {
     motion.set_control_input=set_control_input
     truck.attach(pickup_sliding_colliders(truck))
     let power=pickup_power_panel(fn() {if can_control() {truck.set_powered(!truck.powered())}})
+    // Its damage readout, beside the gauges and tilted up to the driver's
+    // eyes, runs only while someone drives.
+    let damage_readout=truck_damage_readout(damage,{height=0.14})
+    let readout_spot=T.position(-0.18,1.50,-0.52).rotation(-0.33,0,0) {name="pickup_damage_readout_spot" damage_readout.root}
+    body.attach(readout_spot)
     fn mount_changed(occupied) {
         if network.link {network.link.mount_changed(occupied)}
+        damage_readout.set_active(occupied)
     }
     body.attach(pickup_driving(truck,motion,[-0.33,1.78,0.30],fn(value) {power.show_power(value)},mount_changed,drive))
     let scripted_driver = { active = false }
@@ -223,6 +230,11 @@ fn make_pickup(color, cargo, gravity_enabled, options) {
     // Engine and wheel integrity (see pickup_damage) ride the chassis.
     body.attach(damage.parts)
     truck.damage=damage
+    // A destroyed wheel comes off (its tire and rim), and back on repair.
+    damage.set_on_wheel(fn(index,dead) {
+        let node=bindings[index]["wheel_node"]
+        if node {node.set_rendered(!dead)}
+    })
     truck.repair_damage=damage.repair
     truck.set_on_wrecked=damage.set_on_wrecked
     let passenger=pickup_passenger_seat()

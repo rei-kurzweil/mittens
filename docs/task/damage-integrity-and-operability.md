@@ -71,6 +71,16 @@ option for parts that need "how much is physically left".
   (`drivable()`); a dead rear wheel still costs a quarter of traction.
   `operable_wheels()`, and `set_on_drivable_changed(fn(drivable))` for an AI
   driver or scene. Per-wheel native drive flags (below) are still to do.
+- Readout and balance (2026-12-03, unbuilt): `truck_damage_readout.mms`, a
+  top-down outline per part (engine, roof, doors, bed, wheels over the body)
+  with a gaussian glow (one instanced splat draw, colour per instance): blue
+  intact, green, yellow, red, flashing red/black within 15% of failing,
+  black when dead; glow brighter with damage. Beside the pickup's gauges,
+  polled at 4 Hz only while someone drives. Panels (doors, roof, bed) got
+  readout-only Integrity of PANEL_HP 16 (one cut's worth); the engine is
+  4.5 times that (72) and reaches over the whole hood and grille (before,
+  60 with a 0.7 m reach round one point, so most front hits missed it). A
+  dead wheel's tire and rim are hidden (`set_on_wheel`), back on repair.
 - Damage has no kind yet; shields and health stay MMS rules. An optional
   kind tag on `Damage.at` (energy, explosive) could let parts weigh hits.
 
