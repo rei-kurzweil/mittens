@@ -34,7 +34,8 @@ let VESSEL = [
     [0.190, 0.105], [0.165, 0.065], [0.120, 0.035], [0.065, 0.020], [0.0, 0.017],
 ]
 export fn washroom_sink() {
-    return T {
+    let tap = faucet({ name = "washroom_sink_faucet" reach = 0.28 height = 0.22 water_to = 0.02 })
+    let root = T {
         name = "washroom_sink"
         CombineMesh {
             Material(MaterialDefinition.anime())
@@ -45,6 +46,8 @@ export fn washroom_sink() {
                 }
             }
         }
-        T.position(0.0, 0.0, -0.33) { faucet({ name = "washroom_sink_faucet" reach = 0.28 height = 0.22 }) }
+        T.position(0.0, 0.0, -0.33) { tap }
     }
+    root.faucet = tap
+    return root
 }

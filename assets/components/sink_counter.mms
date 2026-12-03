@@ -14,6 +14,8 @@ import { faucet } from "./faucet.mms"
 // radius ([0.24, 0.18], the hole's half widths in X and Z), basin_depth
 // (0.15), color (the top's [r, g, b]), name.
 // Collision is the caller's (a box over the whole counter does).
+// Returns its root T with faucets (faucet.mms roots, one per basin) on it:
+// connect, disconnect and set_active each for networking and polling.
 let SEGMENTS = 32
 let PORCELAIN = [0.88, 0.90, 0.83]
 let CABINET = [0.30, 0.33, 0.36]
@@ -81,6 +83,7 @@ export fn sink_counter(options) {
     let cell = length / count
     let top = T { name = name + "_top" }
     let faucets = T { name = name + "_faucets" }
+    let taps = []
     for i in range(count) {
         let x = -length / 2.0 + cell * (i + 0.5)
         // Each cell's edges from its hole's middle, by quadrant.
@@ -104,10 +107,11 @@ export fn sink_counter(options) {
             }
         }
         top.attach(spot)
-        let tap = T.position(x, height, faucet_z) { faucet({ name = name + "_faucet_" + i reach = basin_z - faucet_z - 0.02 }) }
-        faucets.attach(tap)
+        let tap = faucet({ name = name + "_faucet_" + i reach = basin_z - faucet_z - 0.02 water_to = -basin_depth + 0.004 })
+        taps.push(tap)
+        faucets.attach(T.position(x, height, faucet_z) { tap })
     }
-    return T {
+    let root = T {
         name = name
         CombineMesh {
             name = name + "_surfaces"
@@ -125,4 +129,6 @@ export fn sink_counter(options) {
         }
         faucets
     }
+    root.faucets = taps
+    return root
 }

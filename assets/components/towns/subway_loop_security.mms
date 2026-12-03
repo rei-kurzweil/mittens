@@ -30,7 +30,7 @@ import { subway_pool_footprint } from "./subway_loop_layout.mms"
 // doors (two timed, then one held), four cameras and three monitors; kept by
 // the scene, since this wing comes and goes), on_capture(camera_index)
 // (optional, passed to the control room), on_scope_view(camera_index or -1)
-// (optional, from the scope), socket (optional: the stall doors sync
+// (optional, from the scope), socket (optional: the stall doors and faucet valves sync
 // between players through connect and disconnect).
 // Returns { root, rooms and links (for the scene's room_graph: corridor,
 // security_room, tiled_hall, washroom, pool; the cameras and doors round the
@@ -103,9 +103,11 @@ fn washroom(spec, floor_y, ceiling, dark, tiles) {
     // Two basins set into a counter along the east wall, facing west (its
     // back to the wall); one box stands for it in collision.
     let counter = box_span(room.max_x - 0.6, room.max_x, floor_y, floor_y + 0.85, room.min_z + 2.0, room.min_z + 5.0)
-    let sinks = T.position(room.max_x - 0.3, floor_y, room.min_z + 3.5).rotation(0.0, -Math.pi / 2.0, 0.0) {
-        sink_counter({ name = "subway_washroom_sinks" length = 3.0 depth = 0.6 height = 0.85 basins = 2 color = [0.62, 0.64, 0.66] })
-    }
+    // Their faucets' valves sync like the stall doors and are read only
+    // while the washroom is your room.
+    let basins = sink_counter({ name = "subway_washroom_sinks" length = 3.0 depth = 0.6 height = 0.85 basins = 2 color = [0.62, 0.64, 0.66] })
+    for tap in basins.faucets { tap.set_active(false) }
+    let sinks = T.position(room.max_x - 0.3, floor_y, room.min_z + 3.5).rotation(0.0, -Math.pi / 2.0, 0.0) { basins }
     fixtures.attach(sinks)
     let dryer = T.position(room.max_x - 0.05, floor_y + 1.2, room.max_z - 1.0).rotation(0.0, -Math.pi / 2.0, 0.0) { hand_dryer() }
     fixtures.attach(dryer)
@@ -152,7 +154,11 @@ fn washroom(spec, floor_y, ceiling, dark, tiles) {
         lamp_spot
         sign_spot
     }
-    return { root = root mirror = mirror doors = doors }
+    // Everything synced between players: the stall doors and the faucets.
+    let synced = []
+    for door in doors { synced.push(door) }
+    for tap in basins.faucets { synced.push(tap) }
+    return { root = root mirror = mirror doors = doors faucets = basins.faucets synced = synced }
 }
 
 export fn subway_loop_security(layout, dark, player, options) {
@@ -456,7 +462,7 @@ export fn subway_loop_security(layout, dark, player, options) {
         washroom_holder.attach(washroom_root)
         state.washroom = washroom_built
         if state.group && options["socket"] {
-            for door in washroom_built.doors { door.connect(options.socket, state.group, state.address) }
+            for part in washroom_built.synced { part.connect(options.socket, state.group, state.address) }
         }
         print("[subway-station] washroom built")
     }
@@ -473,9 +479,12 @@ export fn subway_loop_security(layout, dark, player, options) {
         pool_holder.attach(placed)
         print("[subway-station] pool hall built")
     }
-    // The mirror runs only while the washroom is your room.
+    // The mirror runs, and the faucets read their valves, only while the
+    // washroom is your room.
     fn set_mirror(on) {
-        if state.washroom { state.washroom.mirror.set_enabled(on) }
+        if !state.washroom { return }
+        state.washroom.mirror.set_enabled(on)
+        for tap in state.washroom.faucets { tap.set_active(on) }
     }
 
     // Rooms for the scene's room graph (room_graph.mms): each with the
@@ -528,18 +537,19 @@ export fn subway_loop_security(layout, dark, player, options) {
         unload_pool()
         for door in doors { door.dispose() }
     }
-    // Two players: the stall doors' hinges (once the washroom is built).
+    // Two players: the stall doors' hinges and the faucets' valves (once the
+    // washroom is built).
     fn connect(group, address) {
         state.group = group
         state.address = address
         if state.washroom && options["socket"] {
-            for door in state.washroom.doors { door.connect(options.socket, group, address) }
+            for part in state.washroom.synced { part.connect(options.socket, group, address) }
         }
     }
     fn disconnect() {
         state.group = null
         state.address = null
-        if state.washroom { for door in state.washroom.doors { door.disconnect() } }
+        if state.washroom { for part in state.washroom.synced { part.disconnect() } }
     }
     return { root = root rooms = rooms links = links room = room cameras = cameras dispose = dispose
         connect = connect disconnect = disconnect pool_cap = pool_cap }
