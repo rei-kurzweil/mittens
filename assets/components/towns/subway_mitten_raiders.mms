@@ -109,8 +109,8 @@ export fn subway_mitten_raiders(options) {
         slot.aboard = false
     }
     if train {
-        train.on_stop(fn(where) {
-            if where != "station" || !options.host { return }
+        on(train.root, "DataEvent", fn(event) {
+            if event != "TrainStopped:station" || !options.host { return }
             for slot in slots { if slot.current && slot.aboard { disembark(slot) } }
         })
         // A raider back up off the train is swapped for a fresh one aboard

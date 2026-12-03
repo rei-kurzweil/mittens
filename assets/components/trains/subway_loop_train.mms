@@ -26,7 +26,12 @@ import { subway_line_length, subway_line_point, subway_line_station } from "../t
 // position(), on_strike(listener), speed(), cars() ([{ root, length, width,
 // floor_top }], east car first: ride by attaching to a car's root),
 // on_stop(listener(where)) (where "station" or "end" as it stops, null as
-// it pulls away; on the machine running the train) }; attach
+// it pulls away; on both machines, as the events) }; attach
+//
+// Events: its root sends the DataEvents "TrainStopped:station" or
+// "TrainStopped:end" as it comes to a stop and "TrainDeparted" as it pulls
+// away, on both machines (the following one when the host's samples say
+// so): on(train.root, "DataEvent", fn(event) { ... }).
 // root, and with a socket call connect when the peer joins, disconnect when
 // they leave and tick every frame. It starts standing at the station, about
 // to head east.
@@ -59,7 +64,12 @@ export fn subway_loop_train(options) {
     let strikes = { listeners = [] }
     let stops = { listeners = [] }
     let car_info = []
-    fn announce(where) { for listener in stops.listeners { listener(where) } }
+    let announced = { stopped = true }
+    fn announce(where) {
+        announced.stopped = where != null
+        if where != null { emit_data(root, "TrainStopped:" + where) } else { emit_data(root, "TrainDeparted") }
+        for listener in stops.listeners { listener(where) }
+    }
     let net = { host = options["host"] != false out = null following = false elapsed = 0.0 urgent = false }
     fn watch_strikes(sensor, index) {
         on(sensor, "ZoneEntered", fn(event) {
@@ -171,6 +181,13 @@ export fn subway_loop_train(options) {
             state.phase = "run"
             if value.stopped > 0.5 { state.phase = "dwell" }
             place()
+            // The host's stops and departures, as events here too.
+            let stopped = state.phase == "dwell"
+            if stopped != announced.stopped {
+                if !stopped { announce(null) }
+                else if Math.abs(state.s - station) < 1.0 { announce("station") }
+                else { announce("end") }
+            }
         })
     }
     fn disconnect() {
