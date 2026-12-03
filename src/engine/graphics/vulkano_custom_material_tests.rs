@@ -1150,6 +1150,7 @@ fn youtuber_room_shared_anime_shading_and_seated_mitten() -> Result<(), Box<dyn 
     let mut tile_values = vec![0.0; schema.scalar_count];
     tile_values[schema.field("tile_size").unwrap().slot] = 0.25;
     tile_values[schema.field("shininess").unwrap().slot] = 80.0;
+    tile_values[schema.field("shade_floor").unwrap().slot] = 0.48;
     // Match the built-in receiver's ramp for the controlled comparison; the
     // authored pool uses its own wider transition.
     tile_values[schema.field("shade_threshold").unwrap().slot] = 0.35;

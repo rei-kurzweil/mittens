@@ -46,6 +46,8 @@ layout(set=1,binding=0,std140) uniform TileInputs {
     float shade_threshold;
     float lit_threshold;
     float ambient_strength;
+    // Unlit tiles are this fraction of their albedo, ramping to 1 where lit.
+    float shade_floor;
 } tile;
 
 // MeshSurfaceV1 world-space lighting. Return a surface-to-light direction and
@@ -110,7 +112,7 @@ void main() {
     vec3 albedo=v_color.rgb*surface.a;
     float ramp=smoothstep(tile.shade_threshold,
         max(tile.lit_threshold,tile.shade_threshold+0.00001),light_amount);
-    vec3 color=albedo*mix(0.48,1.0,ramp);
+    vec3 color=albedo*mix(tile.shade_floor,1.0,ramp);
     float rim=pow(1.0-max(dot(N,eye),0.0),4.0)*tile.rim_strength;
     color=min(albedo,color+vec3(rim));
     vec3 illumination=clamp(ubo.ambient_light+vec3(light_amount),vec3(0.0),vec3(1.0));

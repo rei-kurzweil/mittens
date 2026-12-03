@@ -15,7 +15,8 @@ import { subway_line_segments } from "./subway_loop_layout.mms"
 // player.
 //
 // options: layout, control (subway_control_state), player (the local
-// player: they aim at its head), host.
+// player: they aim at its head), host, on_player_hit(points) and
+// player_alive() (optional: combat health).
 // Returns { root }.
 let MAX = 4
 
@@ -46,6 +47,7 @@ export fn subway_mitten_raiders(options) {
             position = spots[i] yaw = Math.pi strafe = 0.0
             combat = mitten_antagonist player = options.player.head
             weapon = "plasma" weapon_name = name + "_plasma_" + slot.spawns
+            on_player_hit = options["on_player_hit"] player_alive = options["player_alive"]
         })
         root.attach(target.root)
         slot.current = target

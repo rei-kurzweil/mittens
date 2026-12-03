@@ -18,7 +18,9 @@ import { controller_hand_curls } from "./controller_hand_curls.mms"
 //   use_xr, use_desktop, remote_avatar (the peer's first avatar, "mitten"),
 //   remote_spawn ([x, y, z]); the peer's player shows a health bar over its
 //   head, turned to the local player's view; on_connect(group, address) and on_disconnect()
-//   (optional), on_status(text) (optional).
+//   (optional), on_status(text) (optional), on_remote(remote) and
+//   on_remote_removed() (optional: the peer's player was built, or is about
+//   to be removed).
 // Returns { root (attach it), tick(dt) (call every frame), remote() (the
 // peer's player or null), connected() }.
 let SEND_SECONDS = 0.05
@@ -94,12 +96,14 @@ export fn peer_players(options) {
         remote.on_avatar_changed(bind_peer_avatar)
         remote_scene.attach(remote.root)
         peer.player = remote
+        if options["on_remote"] { options.on_remote(remote) }
         return remote
     }
     fn remove_remote() {
         let remote = peer.player
         if !remote { return }
         peer.player = null
+        if options["on_remote_removed"] { options.on_remote_removed() }
         remote.dispose()
         remote.root.remove_subtree()
     }

@@ -2,9 +2,12 @@
 // RGB tangent normals + alpha albedo: assets/textures/pool/white-tiles-surface.png
 import { f32 } from "types"
 
-export fn pool_tile_material(bucket, ambient_strength) {
+// shade_floor (optional, 0.48): how dark unlit tiles go, as a fraction of
+// their colour; they ramp to full where the lights reach.
+export fn pool_tile_material(bucket, ambient_strength, shade_floor) {
     if bucket == null { bucket = "middle" }
     if ambient_strength == null { ambient_strength = 0.0 }
+    if shade_floor == null { shade_floor = 0.48 }
     let definition = MaterialDefinition(MaterialBase()).opaque_bucket(bucket)
         .fragment("assets/shaders/pool-tiles.frag")
         .inputs({
@@ -16,6 +19,7 @@ export fn pool_tile_material(bucket, ambient_strength) {
             shade_threshold: f32
             lit_threshold: f32
             ambient_strength: f32
+            shade_floor: f32
         })
     return Material(definition).inputs({
         tile_size = 0.25
@@ -26,5 +30,6 @@ export fn pool_tile_material(bucket, ambient_strength) {
         shade_threshold = 0.05
         lit_threshold = 2.0
         ambient_strength = ambient_strength
+        shade_floor = shade_floor
     })
 }

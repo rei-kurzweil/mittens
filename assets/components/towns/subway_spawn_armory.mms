@@ -16,7 +16,8 @@ import { ship_machine_pistol, apply_machine_pistol_impact } from "../weapons/shi
 // Minimal Town's are).
 //
 // options: socket, rank (the session's grab rank), at ([x, y, z], the
-// middle of the row on the floor), yaw (the row faces +Z turned by it).
+// middle of the row on the floor), yaw (the row faces +Z turned by it),
+// can_fire(user) and on_pistol_hit(hit) (optional: combat health).
 // Returns { root, pistols, rifles, grips (for ship_input_controller),
 // shared (items to bind to the local pointers), connect(group, address),
 // disconnect() }.
@@ -38,7 +39,7 @@ export fn subway_spawn_armory(options) {
     fn weapon_options(id) {
         return { socket = socket weapon_id = id rank = rank mounts = mounts opaque_bucket = "near"
             left_pointer = "#local_left_pointer" right_pointer = "#local_right_pointer" user = "#local_avatar"
-            restock_beats_per_second = 2.0 }
+            restock_beats_per_second = 2.0 can_fire = options["can_fire"] }
     }
     let pistol_impacts = shared_impact({ socket = socket name = "subway.pistols" apply = apply_machine_pistol_impact })
     let pistols = []
@@ -46,6 +47,7 @@ export fn subway_spawn_armory(options) {
         let pistol_options = weapon_options("subway.pistol." + i)
         pistol_options.ammunition = 96
         pistol_options.shared_impacts = pistol_impacts
+        if options["on_pistol_hit"] { pistol_options.on_hit = options.on_pistol_hit }
         pistols.push(ship_machine_pistol("subway_machine_pistol_" + i, pistol_options))
     }
     let rifles = []

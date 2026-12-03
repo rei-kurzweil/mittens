@@ -548,6 +548,7 @@ mod tests {
                     "shade_threshold",
                     "lit_threshold",
                     "ambient_strength",
+                    "shade_floor",
                 ],
             ),
             (
@@ -625,6 +626,7 @@ mod tests {
                     "shade_threshold".into(),
                     "lit_threshold".into(),
                     "ambient_strength".into(),
+                    "shade_floor".into(),
                 ]
             )
             .is_err()
@@ -645,6 +647,7 @@ mod tests {
                     "shade_threshold".into(),
                     "lit_threshold".into(),
                     "ambient_strength".into(),
+                    "shade_floor".into(),
                 ]
             )
             .is_err()

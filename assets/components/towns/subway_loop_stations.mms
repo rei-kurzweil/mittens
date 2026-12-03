@@ -56,7 +56,9 @@ fn holed_slab(x0, x1, z0, z1, y0, y1, hole) {
 }
 
 export fn subway_loop_stations(layout, dark) {
-    let tiles = pool_tile_material("middle", 0.0)
+    // Unlit tiles 30% darker than the default, so the floor is bright only
+    // under the fixtures and falls away toward the track and the tunnels.
+    let tiles = pool_tile_material("middle", 0.0, 0.34)
     let concrete = ground_surface("concrete", "middle")
     let gravel = ground_surface("gravel", "middle")
     let paint = Material(anime_surface_definition("middle")).inputs({

@@ -55,6 +55,9 @@ import { subway_control_state } from "../assets/components/towns/subway_control_
 import { subway_loop_roads } from "../assets/components/towns/subway_loop_roads.mms"
 import { subway_spawn_armory } from "../assets/components/towns/subway_spawn_armory.mms"
 import { subway_mitten_raiders } from "../assets/components/towns/subway_mitten_raiders.mms"
+import { shared_player_health } from "../assets/components/network/shared_player_health.mms"
+import { player_death } from "../assets/components/player_death.mms"
+import { player_down_hooks } from "../assets/components/characters/downed.mms"
 import { xr_fps_readout } from "../assets/components/xr_fps_readout.mms"
 import { require_leg_rockets_for_flight } from "../assets/components/characters/rocket_flight_equipment.mms"
 
@@ -250,8 +253,43 @@ fall_respawn("subway_fall_respawn", { min_x = -200.0 max_x = 340.0 min_z = 10.0 
 // By the spawn, against the platform's back wall under its baggage sign:
 // pistols, plasma rifles and STA rounds (rounds on both thighs let you fly),
 // shared with the other player.
+// Combat health, as Minimal Town's: each player owns their own health and
+// reports damage done to the other. Dying leaves you down for 30 s, then you
+// get up at the spawn with full health.
+let combat_health = shared_player_health(socket)
+combat_health.root
+let no_health_bar = { set_health = fn(value) {} }
+combat_health.bind(local.health, no_health_bar, null)
+let RESPAWN_BEATS = 30.0 * 2.0
+let respawn_events = T { name = "subway_respawn_events" }
+respawn_events
+let respawn_delay = Animation.paused().length(RESPAWN_BEATS) {
+    Keyframe.at(0.0) {}
+    Keyframe.at(RESPAWN_BEATS) { emit_data(respawn_events, "ReturnToSpawn") }
+}
+respawn_events.attach(respawn_delay)
+let player_down = player_down_hooks(local, fn() { return { desktop = query("#local_desktop_locomotion") } })
+on(respawn_events, "DataEvent", fn(event) {
+    if event != "ReturnToSpawn" { return }
+    player_down.up()
+    if local.velocity { local.velocity.reset() }
+    local.root.update_transform(spawn)
+    combat_health.reset()
+})
+let remote_center = { player = null }
+combat_health.bind_death(fn(is_local) {
+    let center = local.head
+    if !is_local && remote_center.player { center = remote_center.player.head }
+    if center { player_death(center.world_trs().translation, 2.0) }
+    if is_local {
+        player_down.down()
+        respawn_delay.play()
+    }
+})
+
 let armory = subway_spawn_armory({
     socket = socket rank = grab_rank
+    can_fire = combat_health.can_fire on_pistol_hit = fn(hit) { combat_health.pistol_hit(hit) }
     at = [-18.3, layout.platform.top, layout.platform.min_z + 0.6] yaw = 0.0
 })
 armory.root
@@ -269,7 +307,8 @@ ship_input_controller(false, armory.grips, armory.pistols, null)
 
 // NPC Mitten raiders, as many as the security room's paw buttons ask for
 // (the host spawns them at the line's end towns).
-let raiders = subway_mitten_raiders({ layout = layout control = control player = local host = net.is_host() })
+let raiders = subway_mitten_raiders({ layout = layout control = control player = local host = net.is_host()
+    on_player_hit = combat_health.local_hit player_alive = combat_health.alive })
 raiders.root
 let pickups = sakura_pickup_fleet(socket, grab_rank, null, layout.terrace.y, true, [175.0, 56.0], {
     slots = [
@@ -283,13 +322,23 @@ pickups.root
 let players = peer_players({
     net = net socket = socket remote_port = remote_port local = local use_xr = use_xr use_desktop = use_desktop
     remote_spawn = peer_spawn on_status = fn(text) { print("[subway-station] " + text) }
+    on_remote = fn(remote) {
+        remote_center.player = remote
+        combat_health.bind(local.health, remote.health, remote.hit_zone)
+    }
+    on_remote_removed = fn() {
+        remote_center.player = null
+        combat_health.bind(local.health, no_health_bar, null)
+    }
     on_connect = fn(group, address) {
+        combat_health.connect(group, address)
         train.connect(group, address)
         pickups.connect(group, address)
         control.connect(group, address)
         armory.connect(group, address)
     }
     on_disconnect = fn() {
+        combat_health.disconnect()
         train.disconnect()
         pickups.disconnect()
         control.disconnect()
