@@ -58,6 +58,9 @@ pub(crate) struct PreparedScene {
 /// A scene whose XR input comes from the host; the scene creates no XR session.
 fn new_universe(source: &str, path: &Path) -> Result<Universe> {
     let mut universe = Universe::new(World::default());
+    // Input settings carry over between scenes (the launcher sets the config
+    // directory before any scene loads).
+    universe.use_user_preferences();
     universe
         .systems
         .xr

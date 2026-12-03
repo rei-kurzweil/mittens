@@ -285,6 +285,8 @@ fn main() {
 
     let world = engine::ecs::World::default();
     let mut universe = engine::Universe::new(world);
+    // Input settings and the like carry over between scenes on this machine.
+    universe.use_user_preferences();
 
     if let Some(mode) = cli.msaa_mode {
         if let Err(e) = universe.set_msaa_mode(mode) {

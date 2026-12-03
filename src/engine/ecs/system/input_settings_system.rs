@@ -1,14 +1,86 @@
 use crate::engine::ecs::component::XrStickMode;
 use crate::engine::ecs::{ComponentId, EventSignal, SignalEmitter};
+use crate::utils::user_config;
+use std::{fs, io::ErrorKind, path::Path, path::PathBuf};
+
+const FILENAME: &str = "input-settings.json";
 
 /// Local input preferences for the current scene session. Components can
 /// inherit these preferences. Changes notify scripts and settings panels.
+/// From [`Self::from_user_config`] they are the user's, shared by every
+/// scene on this machine, and changes are saved; the default is in memory.
 #[derive(Debug, Clone, Default)]
 pub struct InputSettingsSystem {
     xr_stick_mode: XrStickMode,
+    save_to: Option<PathBuf>,
+}
+
+#[derive(serde::Deserialize, serde::Serialize, Default)]
+#[serde(default)]
+struct SavedInputSettings {
+    xr_stick_mode: Option<String>,
+    #[serde(flatten)]
+    other: serde_json::Map<String, serde_json::Value>,
+}
+
+impl SavedInputSettings {
+    fn load(path: &Path) -> Result<Self, String> {
+        match fs::read(path) {
+            Ok(data) => serde_json::from_slice(&data)
+                .map_err(|error| format!("invalid input settings {}: {error}", path.display())),
+            Err(error) if error.kind() == ErrorKind::NotFound => Ok(Self::default()),
+            Err(error) => Err(format!("cannot read {}: {error}", path.display())),
+        }
+    }
 }
 
 impl InputSettingsSystem {
+    /// The user's saved preferences (the user config directory's
+    /// input-settings.json; defaults when it's missing), saved again on change.
+    pub fn from_user_config() -> Self {
+        match user_config::directory() {
+            Ok(directory) => Self::from_file(directory.join(FILENAME)),
+            Err(error) => {
+                eprintln!("[InputSettings] {error}");
+                Self::default()
+            }
+        }
+    }
+
+    fn from_file(path: PathBuf) -> Self {
+        let mut settings = Self::default();
+        match SavedInputSettings::load(&path) {
+            Ok(saved) => {
+                if let Some(mode) = saved.xr_stick_mode.as_deref().and_then(XrStickMode::parse)
+                    && mode != XrStickMode::Inherit
+                {
+                    settings.xr_stick_mode = mode;
+                }
+            }
+            Err(error) => eprintln!("[InputSettings] {error}"),
+        }
+        settings.save_to = Some(path);
+        settings
+    }
+
+    fn save(&self) {
+        let Some(path) = &self.save_to else {
+            return;
+        };
+        // Keep fields this build doesn't know about.
+        let mut saved = SavedInputSettings::load(path).unwrap_or_default();
+        saved.xr_stick_mode = Some(self.xr_stick_mode.as_str().to_string());
+        let result = serde_json::to_vec_pretty(&saved)
+            .map_err(|error| error.to_string())
+            .and_then(|mut data| {
+                data.push(b'\n');
+                user_config::write_atomic(path, &data)
+            });
+        if let Err(error) = result {
+            eprintln!("[InputSettings] {error}");
+        }
+    }
+
     pub fn xr_stick_mode(&self) -> XrStickMode {
         self.xr_stick_mode
     }
@@ -21,6 +93,7 @@ impl InputSettingsSystem {
         };
         if self.xr_stick_mode != mode {
             self.xr_stick_mode = mode;
+            self.save();
             emit.push_event(
                 ComponentId::default(),
                 EventSignal::DataEvent {
@@ -29,5 +102,36 @@ impl InputSettingsSystem {
                 },
             );
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::engine::ecs::CommandQueue;
+
+    #[test]
+    fn a_saved_stick_mode_comes_back_and_unknown_fields_survive() {
+        let directory = std::env::temp_dir().join(format!("mittens-input-{}", uuid::Uuid::new_v4()));
+        let path = directory.join(FILENAME);
+        fs::create_dir_all(&directory).unwrap();
+        fs::write(&path, br#"{ "future_setting": 3 }"#).unwrap();
+
+        let mut settings = InputSettingsSystem::from_file(path.clone());
+        assert_eq!(settings.xr_stick_mode(), XrStickMode::default());
+        settings.set_xr_stick_mode(XrStickMode::Turn, &mut CommandQueue::new());
+
+        let again = InputSettingsSystem::from_file(path.clone());
+        assert_eq!(again.xr_stick_mode(), XrStickMode::Turn);
+        let saved: serde_json::Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+        assert_eq!(saved["future_setting"], 3);
+        fs::remove_dir_all(&directory).unwrap();
+    }
+
+    #[test]
+    fn in_memory_settings_never_touch_the_disk() {
+        let mut settings = InputSettingsSystem::default();
+        settings.set_xr_stick_mode(XrStickMode::Strafe, &mut CommandQueue::new());
+        assert!(settings.save_to.is_none());
     }
 }

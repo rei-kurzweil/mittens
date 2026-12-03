@@ -22,6 +22,9 @@ pub struct Universe {
     repl: Option<crate::engine::repl::Repl>,
     repl_backend: Option<crate::engine::repl::ReplBackend>,
     runtime_spec_session: Option<crate::scripting::runner::RuntimeSpecSession>,
+    /// Scenes start from the user's saved preferences (input settings) and
+    /// save changes; off for tests and tools (see `use_user_preferences`).
+    user_preferences: bool,
 
     renderer: graphics::VulkanoRenderer,
 }
@@ -41,6 +44,22 @@ impl Universe {
             repl: None,
             repl_backend: None,
             runtime_spec_session: None,
+            user_preferences: false,
+        }
+    }
+
+    /// Start every scene from the user's saved preferences and save their
+    /// changes (the interactive app; tests and tools stay in memory).
+    pub fn use_user_preferences(&mut self) {
+        self.user_preferences = true;
+        self.systems.input_settings = self.fresh_input_settings();
+    }
+
+    fn fresh_input_settings(&self) -> crate::engine::ecs::system::InputSettingsSystem {
+        if self.user_preferences {
+            crate::engine::ecs::system::InputSettingsSystem::from_user_config()
+        } else {
+            Default::default()
         }
     }
 
@@ -105,7 +124,8 @@ impl Universe {
         let previous_settings = self.systems.graphics_settings.clone();
         let previous_xr_settings = self.systems.xr_settings.clone();
         let previous_avatar_settings = std::mem::take(&mut self.systems.avatar_settings);
-        let previous_input_settings = std::mem::take(&mut self.systems.input_settings);
+        let previous_input_settings =
+            std::mem::replace(&mut self.systems.input_settings, self.fresh_input_settings());
         self.systems.graphics_settings.reset();
         self.systems.xr_settings.reset();
         let mut intents = Vec::new();
@@ -152,7 +172,7 @@ impl Universe {
         self.systems.graphics_settings.reset();
         self.systems.xr_settings.reset();
         self.systems.avatar_settings = Default::default();
-        self.systems.input_settings = Default::default();
+        self.systems.input_settings = self.fresh_input_settings();
         self.drain_pending_signals();
     }
 

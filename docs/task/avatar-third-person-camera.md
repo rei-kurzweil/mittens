@@ -86,3 +86,42 @@ Keep per-frame work limited to the active view. Avoid scanning the component
 tree, adding collision queries, changing render passes, or introducing new
 per-eye allocations. Validate desktop toggling while stationary, world-space
 follow, XR stereo and headset motion, and existing tracking and lower-body tests.
+
+## Proposed: a head-carried XR third person (2026-12-03, not started)
+
+Reported on device: in XR the view doesn't follow you. Today the camera sits
+behind the movement root's yaw (which only stick turning changes) and
+applies headset motion relative to the head pose at entry
+(`xr_camera_projection.rs`), so turning your head spins the view in place
+instead of carrying the camera round with you; the avatar's head didn't
+seem to turn with it either. It was also reported as unreachable until the
+Input settings stick mode was changed, rather than from the button (scenes
+bind left Y; `InputXRGamepad.hand` filters button events by hand, a likely
+suspect to check first).
+
+Wanted: behind and above you by default, carried by the headset: turn in
+XR and the camera turns with you, offset a little from the headset in
+translation and rotation.
+
+Proposal: with H the tracked head's world frame and its yaw psi,
+
+    world_from_camera = T(head) * R_orbit * T(o) * T(-head) * H
+    o = R_y(psi) * [shoulder, 0, distance]
+    R_orbit = R_y(orbit_yaw) * R_right(orbit_pitch)
+
+applied to the whole stage (`world_from_stage`), so both eyes keep their
+OpenXR offsets and head rotation stays one-to-one (no added rotation lag).
+The camera swings round the head as you yaw; orbit_pitch defaults to about
+0.3 rad (raised, looking down at you), distance about 2.2 player heights,
+shortened by the existing sphere sweep (`unblocked_distance`). Orbit yaw
+and pitch become offsets from the head rather than world angles.
+
+Controls (to decide): orbit yaw and pitch on the right stick (as now);
+shoulder left/right and zoom need a modifier (e.g. hold right grip: stick
+X shifts the shoulder, Y zooms) or desktop keys. Persist the offsets with
+the input settings (input-settings.json, saved since 2026-12-03).
+
+Validate: turning in place keeps the avatar framed; stereo and headset
+translation stay correct; walls pull the camera in; the desktop
+third-person view is unchanged; toggling on the button works without
+touching Input settings.
