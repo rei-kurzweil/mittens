@@ -124,8 +124,9 @@ impl Universe {
         let previous_settings = self.systems.graphics_settings.clone();
         let previous_xr_settings = self.systems.xr_settings.clone();
         let previous_avatar_settings = std::mem::take(&mut self.systems.avatar_settings);
+        let fresh_input_settings = self.fresh_input_settings();
         let previous_input_settings =
-            std::mem::replace(&mut self.systems.input_settings, self.fresh_input_settings());
+            std::mem::replace(&mut self.systems.input_settings, fresh_input_settings);
         self.systems.graphics_settings.reset();
         self.systems.xr_settings.reset();
         let mut intents = Vec::new();
