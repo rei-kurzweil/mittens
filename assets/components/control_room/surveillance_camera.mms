@@ -38,7 +38,7 @@ import { gaussian_glow_material, glow_point, keep_shared } from "../materials/gl
 // target in sight (every SHOT_SECONDS), with its entry: the scene decides
 // what that does (a player's health, say; a turret's ray can't hit the
 // local player, who has no hit zone).
-// Returns { root, feed, view, label, aim(yaw, pitch), turn(dyaw, dpitch),
+// Returns { root, feed, view, eye (the view's frame), label, aim(yaw, pitch), turn(dyaw, dpitch),
 // angles(), fire_start(), fire_end(), armed(), set_armed(on), scanning(),
 // set_scanning(on), set_manual(on), dispose() } (the fire calls do nothing
 // without a gun; dispose before removing it).
@@ -111,6 +111,9 @@ export fn surveillance_camera(options) {
     let feed = C3D.capture_target(resolution[0], resolution[1]) { name = name + "_feed" fov(view_angle) near(0.05) far(200.0) }
     let view = CXR.off() { name = name + "_view" far(200.0) }
     let lens_front = -BODY[2] / 2.0 - LENS_LENGTH
+    // Where the feed and the view look from: things shown in the view (a
+    // remote headset's controllers) hang here.
+    let eye = T.position(0.0, 0.0, -BODY[2] / 2.0 - LENS_LENGTH - 0.01) { name = name + "_eye" feed view }
     // The status light: a bulb on the body's back, its glow round it (one
     // glow material for every turret's light: one instanced draw).
     if light_material.glow == null { light_material.glow = keep_shared(gaussian_glow_material(1.6)) }
@@ -139,7 +142,7 @@ export fn surveillance_camera(options) {
                 R.cylinder() { C.rgba(0.95, 0.08, 0.06, 1.0) }
             }
         }
-        T.position(0.0, 0.0, lens_front - 0.01) { feed view }
+        eye
     }
     let pan = T.position(0.0, -ROD - 0.06, 0.0).rotation(0.0, yaw, 0.0) {
         name = name + "_pan"
@@ -363,7 +366,7 @@ export fn surveillance_camera(options) {
         }
     })
     return {
-        root = root feed = feed view = view label = label aim = aim
+        root = root feed = feed view = view eye = eye label = label aim = aim
         turn = fn(dyaw, dpitch) { aim(angles.yaw + dyaw, angles.pitch + dpitch) }
         angles = fn() { return { yaw = angles.yaw pitch = angles.pitch } }
         fire_start = fn() { if gun.fire_start { gun.fire_start() } }

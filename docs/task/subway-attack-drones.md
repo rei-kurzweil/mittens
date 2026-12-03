@@ -59,7 +59,15 @@ shoot drones too.
 5. **Sync:** drones' poses and shots to the peer (the turrets' existing
    shot replay; the pickup's network pose).
 
-6. **Remote control from the security room.** A Drive key on a monitor
+6. **Remote control from the security room.** Done as an in-game VR
+   headset (2026-12-03, unbuilt; `control_room/remote_headset.mms`, which
+   replaces the viewing scope): put it on your head slot to be in the unit
+   picked on its stand (cameras, and drones added with `add_unit`), take
+   it off or press B to come back, A to go back in while worn. Right stick
+   aims, left stick drives a drone, triggers fire (logged), controllers
+   show in the view at your hands' pose relative to your head. The Subway
+   Station parks one armed drone on the lower platform (slice 1:
+   `vehicles/small_truck.mms`). Original plan: A Drive key on a monitor
    (or the drone's card on the room map) takes over one drone: the headset
    view moves to a camera on the drone (a `CXR` on its gun mount, made
    active like the scope's), the player's own avatar stays seated in the

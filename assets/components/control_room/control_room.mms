@@ -3,7 +3,7 @@ import { fluorescent_light } from "../fluorescent_light.mms"
 import { lcd_computer_monitor } from "./lcd_computer_monitor.mms"
 import { computer_keyboard } from "./computer_keyboard.mms"
 import { rolling_stool } from "./rolling_stool.mms"
-import { camera_scope } from "./camera_scope.mms"
+import { remote_headset } from "./remote_headset.mms"
 import { paw_print } from "../internal/paw.mms"
 
 // A security control room: a box a little wider than deep with its doorway
@@ -24,8 +24,8 @@ import { paw_print } from "../internal/paw.mms"
 // options:
 //   name; cameras (surveillance_camera results); width (8), depth (7),
 //   height (3.4); door ([width, height], [1.4, 2.4]); material (walls);
-//   scope (camera_scope's options: head, player_view, rider, camera_view;
-//   leave out for no scope); on_capture(camera_index) (optional: also told
+//   scope (remote_headset's options: head, left, right, player_view, rider;
+//   leave out for no headset; returned as headset); on_capture(camera_index) (optional: also told
 //   when a capture is pressed, e.g. to send it to the other player);
 //   left_wall (optional: a component hung centred on the left-hand wall,
 //   facing into the room, e.g. a map); right_wall (optional: the same on
@@ -289,14 +289,18 @@ export fn control_room(options) {
     let stool = rolling_stool({ name = name + "_stool" })
     let stool_spot = T.position(0.0, 0.0, -hd + DESK_DEPTH + 0.5) { stool }
     root.attach(stool_spot)
+    // The remote headset (options.scope, as the viewing scope took): put it
+    // on to be in a camera, or a drone added to it (headset.add_unit).
     let scope_handle = { scope = null }
     if options["scope"] {
         let scope_options = options.scope
-        scope_options.name = name + "_scope"
+        scope_options.name = name + "_headset"
         scope_options.control = control
-        let scope = camera_scope(cameras, scope_options)
+        let units = []
+        for i in range(len(cameras)) { units.push({ label = cameras[i].label camera = cameras[i] index = i }) }
+        let scope = remote_headset(units, scope_options)
         scope_handle.scope = scope
-        // By the right-hand wall, eyepiece toward the room's middle.
+        // By the right-hand wall, keys toward the room's middle.
         let scope_spot = T.position(hw - 0.7, 0.0, 0.6).rotation(0.0, -Math.pi / 2.0, 0.0) { scope.root }
         root.attach(scope_spot)
     }
@@ -307,5 +311,5 @@ export fn control_room(options) {
         if scope_handle.scope { scope_handle.scope.dispose() }
         for camera in cameras { camera.dispose() }
     }
-    return { root = root monitors = monitors capture = capture dispose = dispose }
+    return { root = root monitors = monitors capture = capture dispose = dispose headset = scope_handle.scope }
 }

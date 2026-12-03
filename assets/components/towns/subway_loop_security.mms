@@ -335,8 +335,8 @@ export fn subway_loop_security(layout, dark, player, options) {
     let view = player.xr_camera()
     let rider = query("#local_xr_rider")
     if view {
-        scope = { head = player.head player_view = view rider = rider camera_view = player.camera_view
-            on_view = options["on_scope_view"] }
+        scope = { head = player.head left = player.left right = player.right player_view = view rider = rider
+            camera_view = player.camera_view on_view = options["on_scope_view"] }
     }
     // Blast doors at the choke points, shut from the map's buttons: the
     // lower platform's door into its stairwell and the upper station's door

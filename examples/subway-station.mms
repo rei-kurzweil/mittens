@@ -69,6 +69,7 @@ import { shared_mounts } from "../assets/components/network/shared_mounts.mms"
 import { arena_shields } from "../assets/components/network/arena_shields.mms"
 import { xr_fps_readout } from "../assets/components/xr_fps_readout.mms"
 import { require_leg_rockets_for_flight } from "../assets/components/characters/rocket_flight_equipment.mms"
+import { small_truck } from "../assets/components/vehicles/small_truck.mms"
 
 RendererSettings { window_visible(use_desktop) window_size(1280, 800) }
 Clock.bpm(120.0)
@@ -562,6 +563,28 @@ let CAMERA_VIEWS = { lower = stations.lower upper = stations.upper }
 for i in range(len(CAMERA_ROOMS)) {
     let id = CAMERA_ROOMS[i]
     if id != null && CAMERA_VIEWS[id] && i < len(security.camera_spots) { CAMERA_VIEWS[id].attach(security.camera_spots[i]) }
+}
+
+// An attack drone (small_truck) parked on the lower platform facing the
+// tracks: armed, it guards the lower station against raiders (never
+// players), and the security room's headset can put you in it to drive
+// and shoot. docs/task/subway-attack-drones.md.
+let drone = small_truck({
+    name = "subway_drone_0" position = [-6.0, layout.platform.top, -36.5] yaw = Math.pi
+    targets = fn() {
+        let out = []
+        for point in raiders.positions() { out.push({ point = point kind = "npc" }) }
+        return out
+    }
+    in_area = fn(point) {
+        if !rooms_ref.graph { return false }
+        return rooms_ref.graph.locate(point) == "lower"
+    }
+})
+drone.root
+drone.set_armed(true)
+if security.room.headset {
+    security.room.headset.add_unit({ label = "Drone 1" camera = drone.turret drive = drone.set_control_input })
 }
 // The pool hall's roof above the mountain's top, seen from outside.
 let pool_cap = security.pool_cap
