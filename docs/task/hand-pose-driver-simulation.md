@@ -36,7 +36,7 @@ by snapping.
 
 ## Slices
 
-0. **Controller proxies, only where the hand isn't.** While the avatar's
+0. **Controller proxies in XR third person, only where the hand isn't.** While the avatar's
    hand is at the controller, the hand is the proxy and nothing else
    shows. When they part (the controller past the arm's reach, an arm with
    no IK, a hand busy holding something while the controller moves on),
@@ -44,7 +44,8 @@ by snapping.
    fading in with the gap (from about 5 cm) and out as the hand catches
    up. Mostly MMS: the solved hand's grip (`Grabbable.to_hand`'s frame)
    and the controller pose are both readable; comparing them at a low
-   rate is enough. Shows the same in first and third person.
+   rate is enough. XR in third person only: in first person your real
+   hands are where you see them, and desktop has no controllers.
 
 1. **The driver and its rest pose.** `HandPoseSim` (left/right) as a hand
    driver AVC accepts; the native `HandPoseDriverSimulationSystem` writes
