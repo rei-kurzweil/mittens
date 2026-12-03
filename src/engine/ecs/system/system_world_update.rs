@@ -497,7 +497,7 @@ impl SystemWorld {
         let (tracked, gap) = self.lower_body_ik.xr_contact_gap();
         self.locomotion_contact.update(tracked, gap, dt_sec);
         if self.locomotion_contact.debug_due(dt_sec) {
-            super::locomotion_contact::print_debug(
+            crate::engine::ecs::system::locomotion_contact::print_debug(
                 world,
                 &self.lower_body_ik,
                 self.xr_settings.floor_correction_meters(),
