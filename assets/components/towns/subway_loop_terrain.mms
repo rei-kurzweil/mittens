@@ -3,7 +3,7 @@ import { vertex_lambert_rim } from "../materials/pickup_cut_lambert.mms"
 import { cartoon_grass, cartoon_grass_dome } from "../materials/cartoon_grass.mms"
 import { ground_surface } from "../materials/ground_surfaces.mms"
 import { railroad_arc, railroad_track } from "../trains/railroad_track.mms"
-import { subway_line_segments } from "./subway_loop_layout.mms"
+import { subway_line_segments, subway_pool_footprint } from "./subway_loop_layout.mms"
 import { pool_tile_material } from "../materials/pool_tiles.mms"
 import { pool_building } from "../buildings/pool_building.mms"
 import { small_house } from "../buildings/small_house.mms"
@@ -265,8 +265,22 @@ export fn subway_loop_terrain(layout) {
         let piece = cube(part.position, part.size, white)
         slanted_dirt_cubes.push(piece)
     }
-    let slanted_grass = span(mountain.min_x, mountain.max_x, top - 0.05, top, mountain.min_z, 0.0)
-    let slanted_grass_cube = cube(slanted_grass.position, slanted_grass.size, white)
+    // The grass is cut round the pool hall, whose top pokes out (its
+    // footprint in the slanted frame: z on the slope is z / cos(slant)).
+    let pool_out = subway_pool_footprint(layout)
+    let slope = Math.cos(mountain.slant)
+    let hole = { x0 = pool_out.x0 x1 = pool_out.x1 z0 = pool_out.z0 / slope z1 = pool_out.z1 / slope }
+    let slanted_grass = [
+        span(mountain.min_x, mountain.max_x, top - 0.05, top, mountain.min_z, hole.z0),
+        span(mountain.min_x, mountain.max_x, top - 0.05, top, hole.z1, 0.0),
+        span(mountain.min_x, hole.x0, top - 0.05, top, hole.z0, hole.z1),
+        span(hole.x1, mountain.max_x, top - 0.05, top, hole.z0, hole.z1),
+    ]
+    let slanted_grass_cubes = []
+    for part in slanted_grass {
+        let piece = cube(part.position, part.size, white)
+        slanted_grass_cubes.push(piece)
+    }
 
     // The line's pieces, by group. Under the mountain each quarter circle is
     // split at its middle: the half by the portal stays with the entrance;
@@ -565,7 +579,7 @@ export fn subway_loop_terrain(layout) {
             grass
             Texture.with_uri(GRASS_TEXTURE)
             TextureFiltering.linear()
-            slanted(top, 0.0, mountain.slant, [slanted_grass_cube])
+            slanted(top, 0.0, mountain.slant, slanted_grass_cubes)
         }
         for part in cliff_solids { solid(part.position, part.size) }
         for plateau_spec in PLATEAUS { plateau(plateau_spec, plain_y, grass, dirt) }

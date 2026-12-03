@@ -320,6 +320,9 @@ let pickups = sakura_pickup_fleet(socket, grab_rank, null, layout.terrace.y, tru
 pickups.root
 
 // The other player, and what travels with them.
+// Built further down (the security wing's stall doors), joined to the
+// connection here.
+let late_links = { list = [] }
 let players = peer_players({
     net = net socket = socket remote_port = remote_port local = local use_xr = use_xr use_desktop = use_desktop
     remote_spawn = peer_spawn on_status = fn(text) { print("[subway-station] " + text) }
@@ -337,6 +340,7 @@ let players = peer_players({
         pickups.connect(group, address)
         control.connect(group, address)
         armory.connect(group, address)
+        for link in late_links.list { link.connect(group, address) }
     }
     on_disconnect = fn() {
         combat_health.disconnect()
@@ -344,6 +348,7 @@ let players = peer_players({
         pickups.disconnect()
         control.disconnect()
         armory.disconnect()
+        for link in late_links.list { link.disconnect() }
     }
 })
 players.root
@@ -381,7 +386,11 @@ panels.root
 // The portal bake draws both (LOAD_EVERYTHING).
 let LOAD_EVERYTHING = false
 let stations = subway_loop_stations(layout, terrain.dark)
-let security = subway_loop_security(layout, terrain.dark, local, { control = control })
+let security = subway_loop_security(layout, terrain.dark, local, { control = control socket = socket })
+late_links.list.push(security)
+// The pool hall's roof above the mountain's top, seen from outside.
+let pool_cap = security.pool_cap
+pool_cap
 let inner = terrain.build_interior()
 let stations_root = stations.root
 let security_root = security.root

@@ -10,6 +10,8 @@ import { surveillance_camera } from "../control_room/surveillance_camera.mms"
 import { control_room } from "../control_room/control_room.mms"
 import { toilet } from "../toilet.mms"
 import { washroom_sink, hand_dryer, paper_towel_dispenser } from "../washroom_fixtures.mms"
+import { stall_door } from "../stall_door.mms"
+import { subway_pool_footprint } from "./subway_loop_layout.mms"
 
 // The Subway Station map's security wing (subway_loop_layout's security):
 // from the upper platform a corridor runs west to a stairwell that goes back
@@ -24,10 +26,13 @@ import { washroom_sink, hand_dryer, paper_towel_dispenser } from "../washroom_fi
 // scope). options: control (subway_control_state with this wing's three
 // doors (two timed, then one held), four cameras and three monitors; kept by
 // the scene, since this wing comes and goes), on_capture(camera_index)
-// (optional, passed to the control room).
+// (optional, passed to the control room), socket (optional: the stall
+// doors sync between players through connect and disconnect).
 // Returns { root, view (the wing's own drawing, to switch with
 // set_rendered; the cameras and doors round the stations stay out of it),
-// room, cameras, dispose() } (dispose before removing root).
+// room, cameras, pool_cap (attach it outside the interior, so it draws from
+// outside), connect(group, address), disconnect(), dispose() }
+// (dispose before removing root).
 let TILES = "assets/textures/pool/white-tiles-surface.png"
 let WALL = [0.62, 0.62, 0.61]
 let CEILING = [0.22, 0.23, 0.25]
@@ -51,9 +56,11 @@ fn solid(part) {
 }
 
 // The washroom: walls with a doorway in its +Z side, a row of stalls with
-// toilets along the back, sinks and a dryer by the door. Built in its own
+// toilets along the back (each with a hinged door, synced between players),
+// sinks with a mirror over them and a dryer by the door. Built in its own
 // frame (spec: its middle x, z, width and depth) turned so the doorway faces
-// east, onto the hallway.
+// east, onto the hallway. Returns { root, mirror (its Mirror, off until
+// enabled), doors (stall_door results) }.
 fn washroom(spec, floor_y, ceiling, dark, tiles) {
     let room = { min_x = -spec.width / 2.0 max_x = spec.width / 2.0 min_z = -spec.depth / 2.0 max_z = spec.depth / 2.0 }
     let t = 0.3
@@ -71,9 +78,19 @@ fn washroom(spec, floor_y, ceiling, dark, tiles) {
     // Three stalls along the back wall, 1.2 m wide, partitions between.
     let stall_parts = []
     let fixtures = T { name = "subway_washroom_fixtures" }
+    let doors = []
     for i in range(3) {
         let x0 = room.min_x + 0.4 + i * 1.3
         stall_parts.push(box_span(x0, x0 + 0.04, floor_y + 0.15, floor_y + 2.0, room.min_z, room.min_z + 1.6))
+        // The front: a narrow panel either side of a 0.7 m door hung from
+        // the left one.
+        let front_z = room.min_z + 1.6
+        stall_parts.push(box_span(x0 + 0.04, x0 + 0.32, floor_y + 0.15, floor_y + 2.0, front_z - 0.03, front_z))
+        stall_parts.push(box_span(x0 + 1.02, x0 + 1.3, floor_y + 0.15, floor_y + 2.0, front_z - 0.03, front_z))
+        let door = stall_door({ name = "subway_stall_door_" + i width = 0.7 material = dark })
+        let door_spot = T.position(x0 + 0.32, floor_y, front_z - 0.015) { door.root }
+        fixtures.attach(door_spot)
+        doors.push(door)
         let seat = T.position(x0 + 0.65, floor_y, room.min_z + 0.45).rotation(0.0, Math.pi, 0.0) { toilet() }
         fixtures.attach(seat)
     }
@@ -89,11 +106,18 @@ fn washroom(spec, floor_y, ceiling, dark, tiles) {
     fixtures.attach(dryer)
     let towels = T.position(room.max_x - 0.05, floor_y + 1.3, room.min_z + 5.6).rotation(0.0, -Math.pi / 2.0, 0.0) { paper_towel_dispenser() }
     fixtures.attach(towels)
-    let lamp = fluorescent_light({ name = "subway_washroom_light" intensity = 2.0 distance = 9.0 })
+    // A mirror over the sinks (switched on while someone's in the room).
+    let mirror = Mirror.quality(512).enabled(false) { name = "subway_washroom_mirror" }
+    let mirror_spot = T.position(room.max_x - 0.02, floor_y + 1.75, room.min_z + 3.5).rotation(0.0, -Math.pi / 2.0, 0.0) {
+        T.scale(2.6, 0.9, 1.0) { R.plane() { mirror Raycastable.enabled() } }
+    }
+    fixtures.attach(mirror_spot)
+    // Dimmer than the halls: a small tiled room is easily over-lit.
+    let lamp = fluorescent_light({ name = "subway_washroom_light" intensity = 1.0 distance = 7.0 haze = 0.12 })
     let lamp_spot = T.position((room.min_x + room.max_x) / 2.0, ceiling, (room.min_z + room.max_z) / 2.0) { lamp }
     let sign = Text { "Women" C.rgba(0.95, 0.75, 0.85, 1.0) }
     let sign_spot = T.position(door[0], floor_y + 2.5, room.max_z + t + 0.01).scale(0.12, 0.12, 0.12) { Raycastable.disabled() sign }
-    return T.position(spec.x, 0.0, spec.z).rotation(0.0, Math.pi / 2.0, 0.0) {
+    let root = T.position(spec.x, 0.0, spec.z).rotation(0.0, Math.pi / 2.0, 0.0) {
         name = "subway_washroom"
         CombineMesh {
             name = "subway_washroom_walls"
@@ -122,12 +146,14 @@ fn washroom(spec, floor_y, ceiling, dark, tiles) {
         lamp_spot
         sign_spot
     }
+    return { root = root mirror = mirror doors = doors }
 }
 
 export fn subway_loop_security(layout, dark, player, options) {
     let wing = layout.security
     let upper = layout.upper
-    let tiles = pool_tile_material("middle", 0.0)
+    // As the stations' tiles: unlit ones 30% darker than the default.
+    let tiles = pool_tile_material("middle", 0.0, 0.34)
     let concrete = ground_surface("concrete", "middle")
     let paint = anime_surface()
     let t = 0.3
@@ -396,7 +422,22 @@ export fn subway_loop_security(layout, dark, player, options) {
     }
 
     fn yours(event) { return event.movement_target == player.root }
-    let state = { built = false stop_water = null inside = {} in_room = false }
+    let state = { built = false stop_water = null inside = {} in_room = false washroom = null
+        group = null address = null }
+    // The pool hall's top above the mountain, drawn while the hall isn't:
+    // the mountain's top is cut round it. The scene attaches it where it
+    // draws from outside too (pool_cap).
+    let pool_out = subway_pool_footprint(layout)
+    let pool_cap = T {
+        name = "subway_pool_roof_cap"
+        CombineMesh {
+            tiles
+            Texture.with_uri(TILES)
+            TextureFiltering.linear()
+            cube(box_span(pool_out.x0 - 0.02, pool_out.x1 + 0.02, layout.mountain.top + 6.0, pool_out.top + 0.02,
+                pool_out.z0 - 0.02, pool_out.z1 + 0.02), [0.86, 0.88, 0.90])
+        }
+    }
     fn in_tiled() {
         for i in range(len(tiled_zones)) { if state.inside["" + i] { return true } }
         return false
@@ -405,8 +446,16 @@ export fn subway_loop_security(layout, dark, player, options) {
         if state.built { return }
         state.built = true
         let washroom_built = washroom(washroom_spec, top, ceiling, dark, tiles)
-        washroom_holder.attach(washroom_built)
-        let pool = indoor_pool([0.0, 0.0, 0.0], pool_spec.width, pool_spec.length, pool_spec.basin_width, pool_spec.basin_length, true, false)
+        let washroom_root = washroom_built.root
+        washroom_holder.attach(washroom_root)
+        state.washroom = washroom_built
+        if state.group && options["socket"] {
+            for door in washroom_built.doors { door.connect(options.socket, state.group, state.address) }
+        }
+        // Tall, its open top windows (glow splats in them) above the
+        // mountain's top, showing the sky.
+        let pool = indoor_pool([0.0, 0.0, 0.0], pool_spec.width, pool_spec.length, pool_spec.basin_width, pool_spec.basin_length,
+            true, false, { hall_height = pool_spec.hall_height sky_windows = true })
         state.stop_water = pool.stop_water
         // Its entrance at the hallway's end, its length running west.
         let placed = T.position(pool_spec.x, top, pool_spec.z).rotation(0.0, -Math.pi / 2.0, 0.0) { pool }
@@ -416,6 +465,11 @@ export fn subway_loop_security(layout, dark, player, options) {
     fn show_rooms(on) {
         washroom_holder.set_rendered(on)
         pool_holder.set_rendered(on)
+        pool_cap.set_rendered(!on)
+    }
+    // The mirror runs only while you're in the washroom (tiled_zones[2]).
+    fn set_mirror(on) {
+        if state.washroom { state.washroom.mirror.set_enabled(on) }
     }
     fn watch_tiled(i) {
         on(tiled_zones[i].zone, "ZoneEntered", fn(event) {
@@ -423,10 +477,12 @@ export fn subway_loop_security(layout, dark, player, options) {
             state.inside["" + i] = true
             build_rooms()
             show_rooms(true)
+            if i == 2 { set_mirror(true) }
         })
         on(tiled_zones[i].zone, "ZoneExited", fn(event) {
             if !yours(event) { return }
             state.inside["" + i] = false
+            if i == 2 { set_mirror(false) }
             if !in_tiled() { show_rooms(false) }
         })
     }
@@ -443,5 +499,19 @@ export fn subway_loop_security(layout, dark, player, options) {
         unload_pool()
         for door in doors { door.dispose() }
     }
-    return { root = root view = wing_view room = room cameras = cameras dispose = dispose }
+    // Two players: the stall doors' hinges (once the washroom is built).
+    fn connect(group, address) {
+        state.group = group
+        state.address = address
+        if state.washroom && options["socket"] {
+            for door in state.washroom.doors { door.connect(options.socket, group, address) }
+        }
+    }
+    fn disconnect() {
+        state.group = null
+        state.address = null
+        if state.washroom { for door in state.washroom.doors { door.disconnect() } }
+    }
+    return { root = root view = wing_view room = room cameras = cameras dispose = dispose
+        connect = connect disconnect = disconnect pool_cap = pool_cap }
 }

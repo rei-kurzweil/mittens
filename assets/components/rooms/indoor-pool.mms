@@ -3,6 +3,9 @@
 import { f32 } from "types"
 import { pool_tile_material } from "../materials/pool_tiles.mms"
 import { matcap_metal } from "../materials/matcap_metal.mms"
+import { gaussian_glow_material, glow_rect, keep_shared } from "../materials/glow_splat.mms"
+
+let shared = { window_glow = null }
 
 fn tile_box(position, size, material, destructible) {
     return T.position(position[0], position[1], position[2]).scale(size[0], size[1], size[2]) {
@@ -33,7 +36,13 @@ fn metal_cylinder(position, radius, height, material) {
 
 // Left/right are viewed from the entrance looking down the pool toward local +Z.
 // These colors affect the spotlights only; the luminous window panels stay white.
-export fn indoor_pool_with_window_lights(origin, width, length, basin_width, basin_length, water_enabled, left_light_color, right_light_color, destructible) {
+// options (optional): hall_height (8.91; the clerestory windows stay just
+// under the ceiling), sky_windows (true: the windows are open, showing
+// what's outside, with a soft gaussian glow in each instead of a luminous
+// panel).
+export fn indoor_pool_with_window_lights(origin, width, length, basin_width, basin_length, water_enabled, left_light_color, right_light_color, destructible, options) {
+    let sky_windows = options && options["sky_windows"] == true
+    if sky_windows && !shared.window_glow { shared.window_glow = keep_shared(gaussian_glow_material(1.6)) }
     let tiles = pool_tile_material()
     let chrome = matcap_metal()
     let water_definition = MaterialDefinition(MaterialBase.planar_reflective()).fragment("assets/shaders/pool-water.frag").inputs({
@@ -73,6 +82,7 @@ export fn indoor_pool_with_window_lights(origin, width, length, basin_width, bas
     let center_x = 0.5
     let half_width = width / 2.0
     let hall_height = 8.91
+    if options && options["hall_height"] != null { hall_height = options.hall_height }
     let cut_bottom = hall_height - 1.575
     let cut_top = hall_height - 0.525
     let cut_height = cut_top - cut_bottom
@@ -144,17 +154,27 @@ export fn indoor_pool_with_window_lights(origin, width, length, basin_width, bas
                 let z = length * (slot + 1) / 4.0
                 // Recess the luminous panel beyond the wall thickness; the
                 // aperture's jambs remain physical tile surfaces around it.
+                if sky_windows {
+                    T.position(center_x + side * (half_width - 0.05), (cut_bottom + cut_top) / 2.0, z)
+                        .rotation(0.0, Math.pi / 2.0, 0.0) {
+                        name = "pool_window_glow"
+                        shared.window_glow
+                        glow_rect(cut_width - 0.10, cut_height - 0.10, 0.45, [1.0, 0.97, 0.92, 0.55])
+                    }
+                }
                 T.position(center_x + side * (half_width + 0.22), (cut_bottom + cut_top) / 2.0, z) {
                     name = "pool_window_fixture"
-                    if destructible {
+                    if destructible && !sky_windows {
                         Destroyable.breakaway().threshold(3.0)
                         Zone.cube([0.0125, (cut_height - 0.10) / 2.0, (cut_width - 0.10) / 2.0]) {}
                     }
-                    T.scale(0.025, cut_height - 0.10, cut_width - 0.10) {
-                        R.cube() {
-                            C.rgba(1.0, 1.0, 1.0, 1.0)
-                            Material(MaterialDefinition.toon())
-                            EM.on().intensity(1.8)
+                    if !sky_windows {
+                        T.scale(0.025, cut_height - 0.10, cut_width - 0.10) {
+                            R.cube() {
+                                C.rgba(1.0, 1.0, 1.0, 1.0)
+                                Material(MaterialDefinition.toon())
+                                EM.on().intensity(1.8)
+                            }
                         }
                     }
                     // The light shares the panel's lifetime and points across the room.
@@ -388,7 +408,7 @@ export fn indoor_pool_with_window_lights(origin, width, length, basin_width, bas
     return root
 }
 
-export fn indoor_pool(origin, width, length, basin_width, basin_length, water_enabled, destructible) {
+export fn indoor_pool(origin, width, length, basin_width, basin_length, water_enabled, destructible, options) {
     return indoor_pool_with_window_lights(origin, width, length, basin_width, basin_length,
-        water_enabled, [1.0, 1.0, 1.0], [1.0, 1.0, 1.0], destructible)
+        water_enabled, [1.0, 1.0, 1.0], [1.0, 1.0, 1.0], destructible, options)
 }

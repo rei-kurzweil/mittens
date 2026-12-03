@@ -82,8 +82,12 @@ export fn subway_loop_layout() {
             pool_hall = { min_x = -30.0 min_z = -72.4 max_z = -70.0 }
             // The washroom's middle; its door faces east onto the hallway.
             washroom = { x = -21.5 z = -60.0 width = 10.0 depth = 8.0 }
-            // The pool hall (indoor_pool), its entrance at x, its length west.
-            pool = { x = -30.0 z = -71.2 width = 8.2 length = 14.0 basin_width = 3.5 basin_length = 9.0 }
+            // The pool hall (indoor_pool), its entrance at x, its length west
+            // (3 m behind the basin for the slide's ladder). Tall enough
+            // (hall_height) that its top windows clear the mountain's top
+            // and show the sky (subway_pool_footprint).
+            pool = { x = -30.0 z = -71.2 width = 8.2 length = 17.0 basin_width = 3.5 basin_length = 9.0
+                hall_height = 19.5 }
         }
         // The food court wing (subway_loop_food_court): a hallway west from
         // the upper station (z between min_z and max_z, beside the security
@@ -186,4 +190,20 @@ export fn subway_line_point(layout, s) {
         d = d - length
     }
     return [0.0, 0.0, 0.0]
+}
+
+// The pool hall's outside, in the world: x0..x1, z0..z1 (indoor_pool's
+// walls: its room is centred half a metre to local +X, which is world +Z
+// as the hall is turned) and its roof's top, from floor (the corridor's
+// height) up. The mountain's top is cut round it; its upper part shows
+// above the grass.
+export fn subway_pool_footprint(layout) {
+    let pool = layout.security.pool
+    let floor = layout.upper.platform_top
+    let half = pool.width / 2.0 + 0.16
+    return {
+        x0 = pool.x - pool.length - 0.16 x1 = pool.x + 0.16
+        z0 = pool.z + 0.5 - half z1 = pool.z + 0.5 + half
+        floor = floor top = floor + pool.hall_height + 0.16
+    }
 }
