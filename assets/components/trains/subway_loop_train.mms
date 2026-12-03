@@ -23,7 +23,7 @@ import { subway_line_length, subway_line_point, subway_line_station } from "../t
 //   station, 12), end_dwell (s at each end, 8), socket and host (for two
 //   players; host true runs it, false follows)
 // Returns { root, connect(group, address), disconnect(), tick(dt),
-// position() }; attach
+// position(), on_strike(listener), speed() }; attach
 // root, and with a socket call connect when the peer joins, disconnect when
 // they leave and tick every frame. It starts standing at the station, about
 // to head east.
@@ -50,16 +50,30 @@ export fn subway_loop_train(options) {
     let root = T { name = name }
     let cars = []
     let spacing = 15.0 + GAP
+    // Each car carries a sensor round its body: what drives or slides into
+    // it (a pickup, say) is reported to on_strike listeners, on the machine
+    // running the train (not while following the host).
+    let strikes = { listeners = [] }
+    let net = { host = options["host"] != false out = null following = false elapsed = 0.0 urgent = false }
+    fn watch_strikes(sensor, index) {
+        on(sensor, "ZoneEntered", fn(event) {
+            if net.following { return }
+            for listener in strikes.listeners { listener(event, index) }
+        })
+    }
     for i in range(count) {
         let car = subway_car({ name = name + "_car_" + i })
         spacing = car.length + GAP
+        let sensor = Zone.cube([car.width / 2.0 + 0.1, 1.9, car.length / 2.0 + 0.2]).enable_events() { name = name + "_car_" + i + "_strike_zone" }
+        let sensor_spot = T.position(0.0, 1.9, 0.0) { sensor }
+        car.root.attach(sensor_spot)
+        watch_strikes(sensor, i)
         root.attach(car.root)
         cars.push(car.root)
     }
     // The train's middle stays this far from each end of the track.
     let reach = count * spacing / 2.0
     let state = { s = station direction = 1.0 phase = "dwell" timer = dwell speed = 0.0 target = station }
-    let net = { host = options["host"] != false out = null following = false elapsed = 0.0 urgent = false }
     let kind = { s: f32, direction: f32, speed: f32, stopped: f32 }
     fn send() {
         if !net.out || !net.out.ready() { return }
@@ -167,6 +181,11 @@ export fn subway_loop_train(options) {
         }
     }
     return { root = root connect = connect disconnect = disconnect tick = tick
+        // Something entered a car: listener(event, car_index) (ZoneEntered's
+        // event), on the machine running the train.
+        on_strike = fn(listener) { strikes.listeners.push(listener) }
+        // Its speed along the line, m/s.
+        speed = fn() { return state.speed }
         // Where the train's middle is: [x, z, yaw].
         position = fn() { return subway_line_point(layout, state.s) } }
 }

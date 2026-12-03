@@ -95,6 +95,14 @@ export fn sakura_pickup_fleet(socket, rank, mounts, ground_y, single_pickup, par
         }
         state.repeats = 4
     }
+    // Replace one truck (a wreck): the next generation, shared with the peer
+    // like respawn().
+    fn respawn_one(index) {
+        let slot = slots[index]
+        if slot.stage || !slot.want { return }
+        queue_respawn(slot, slot.generation + 1, true)
+        state.repeats = 4
+    }
     fn count(): any {
         let n = 0
         for slot in slots { if slot.want { n = n + 1 } }
@@ -243,7 +251,13 @@ export fn sakura_pickup_fleet(socket, rank, mounts, ground_y, single_pickup, par
         if slot.motion && !slot.stage { hooks.spawn(slot.truck, slot.motion.query("#pickup_chassis_frame")) }
     }
     fn bind_riders(hooks) { bind_riders_at(0, hooks) }
+    // Which slot's truck a node is (a zone event's movement_target), or -1.
+    fn truck_index(node) {
+        for i in range(len(slots)) { if slots[i].truck && slots[i].truck == node { return i } }
+        return -1
+    }
     return { root = fleet tick = tick connect = connect disconnect = disconnect respawn = respawn bind_riders = bind_riders
+        truck_index = truck_index respawn_one = respawn_one
         bind_riders_at = bind_riders_at
         add = add remove = remove count = count }
 }
