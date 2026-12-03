@@ -6,7 +6,8 @@ import { f32, vec3 } from "types"
 // every face. Textures and their generators: assets/textures/ground/README.md.
 //
 // ground_surface(kind, bucket) returns { material, uri }; kind is "dirt",
-// "gravel", "concrete", "siding" (clapboards) or "shingles" (roof tabs). surface_box(position, size, color, surface, collide)
+// "gravel", "concrete", "siding" (clapboards), "shingles" (roof tabs) or
+// "rock" (cracked cliff slabs). surface_box(position, size, color, surface, collide)
 // is a box wearing it (collide adds a static collider).
 
 let shared = { near = null middle = null far = null }
@@ -40,6 +41,8 @@ let KINDS = {
         shade_color = [0.50, 0.50, 0.58] }
     shingles = { uri = "assets/textures/ground/shingles.png" tile_size = 2.0 texture_strength = 0.9
         shade_color = [0.42, 0.40, 0.48] }
+    rock = { uri = "assets/textures/ground/rock.png" tile_size = 6.0 texture_strength = 0.85
+        shade_color = [0.40, 0.38, 0.46] }
 }
 
 export fn ground_surface(kind, bucket) {

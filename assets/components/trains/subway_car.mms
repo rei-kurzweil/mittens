@@ -1,3 +1,4 @@
+import { cartoon_glass, CARTOON_GLASS_MATCAP } from "../materials/cartoon_glass.mms"
 import { anime_surface } from "../materials/anime_surface.mms"
 import { emissive_surface } from "../materials/emissive_surface.mms"
 import { subway_train_bench } from "./subway_train_bench.mms"
@@ -142,8 +143,9 @@ export fn subway_car(options) {
         }
     }
 
-    // Faint glass in every window opening (the default material: the anime
-    // surface draws opaque).
+    // Glass in every window opening: cartoon glass (fake streaked
+    // reflections that slide as you move), mostly see-through.
+    let glass_material = cartoon_glass(1.0, 1.05)
     let glass = T {
         name = name + "_glass"
         Raycastable.disabled()
@@ -151,14 +153,14 @@ export fn subway_car(options) {
             for center in WINDOWS {
                 T.position(side * side_x, (WINDOW_BOTTOM + WINDOW_TOP) / 2.0, center)
                     .scale(0.01, WINDOW_TOP - WINDOW_BOTTOM, WINDOW_WIDTH) {
-                    R.cube() { C.rgba(0.78, 0.88, 0.95, 1.0) Opacity.opacity(0.16) }
+                    R.cube() { glass_material Texture.with_uri(CARTOON_GLASS_MATCAP) C.rgba(0.92, 0.96, 1.0, 1.0) Opacity.opacity(0.42) }
                 }
             }
         }
         for end in [-1.0, 1.0] {
             T.position(0.0, (WINDOW_BOTTOM + WINDOW_TOP) / 2.0, end * end_z)
                 .scale(WINDOW_WIDTH, WINDOW_TOP - WINDOW_BOTTOM, 0.01) {
-                R.cube() { C.rgba(0.78, 0.88, 0.95, 1.0) Opacity.opacity(0.16) }
+                R.cube() { glass_material Texture.with_uri(CARTOON_GLASS_MATCAP) C.rgba(0.92, 0.96, 1.0, 1.0) Opacity.opacity(0.42) }
             }
         }
     }
