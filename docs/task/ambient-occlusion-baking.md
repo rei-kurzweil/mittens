@@ -7,8 +7,12 @@ worker threads (`combine_mesh_occlusion.rs`): the batch draws without AO until
 its bake finishes, then its atlas-UV mesh and texture are swapped in; batches
 with the same mesh wait on one job. Before that a pickup body (2167 triangles,
 512 x 512) blocked the main thread for about 8 s per bake, stalling XR
-sessions (SteamVR dropped the app). The bake itself is still that slow: a
-BVH for its rays, or the disk cache, would make it seconds less.
+sessions (SteamVR dropped the app). That time went on the proximity grid:
+its cells are the proximity radius (1.2 m on the pickup), so nearly every
+cell held nearly every triangle and each texel tested ~2000 of them. Since
+2026-12-03 proximity uses a triangle BVH (`triangle_bvh.rs`) searched
+nearest-first, skipping nodes too far to beat the best occluder found on
+either side (same result), with the texels split across cores.
 
 ## Implementation (2026-11-21)
 

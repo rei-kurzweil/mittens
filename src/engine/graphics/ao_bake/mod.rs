@@ -14,6 +14,7 @@ mod atlas;
 mod occlusion;
 mod surface;
 mod texels;
+mod triangle_bvh;
 #[cfg(test)]
 mod tests;
 

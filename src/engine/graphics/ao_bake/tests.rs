@@ -262,3 +262,19 @@ fn pickup_body_bakes_a_valid_atlas_with_visible_occlusion() {
     assert!((0.75..0.98).contains(&mean), "mean AO {mean}");
     assert!((0.02..0.3).contains(&dark), "dark fraction {dark}");
 }
+
+#[test]
+fn triangle_bvh_visits_each_triangle_once_and_prunes_far_nodes() {
+    let mesh = MeshFactory::grid(12, 9).unwrap();
+    let surface = super::surface::Surface::new(&mesh);
+    let bvh = super::triangle_bvh::TriangleBvh::new(&surface);
+    let mut stack = Vec::new();
+    let mut seen = vec![0u32; surface.triangles.len()];
+    let p = [0.4, 0.0, -0.45];
+    bvh.search(p, &mut stack, |_| true, |t| seen[t as usize] += 1);
+    assert!(seen.iter().all(|&count| count == 1), "{seen:?}");
+    // Pruned at 0.1 from a corner: only the leaves round it.
+    let mut near = 0;
+    bvh.search(p, &mut stack, |distance_sq| distance_sq < 0.01, |_| near += 1);
+    assert!(near > 0 && near < surface.triangles.len() / 4, "{near}");
+}
