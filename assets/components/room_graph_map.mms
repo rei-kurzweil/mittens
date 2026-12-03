@@ -14,9 +14,9 @@ import { ui_unlit_material } from "./materials/ui_unlit.mms"
 // options: width (1.0), height (0.6), root (the room on the left; the
 // first room otherwise), title (optional, across the top), labels
 // (optional: { id: text }; else the room's label, else its id), grabbable
-// (false: true makes it a small held card, attachment_index -1, that fits a
-// wrist slot and lies face up on it), face_up (false: the board in the XZ
-// plane facing +Y instead of facing +Z; on with grabbable), highlight_current (false: frame your room, following
+// (false: true makes it a small held card, attachment_index -1; on a wrist
+// slot it lies face up, as panels do), face_up (false: the board in the XZ
+// plane facing +Y instead of facing +Z), highlight_current (false: frame your room, following
 // graph.on_change), tracked (optional: fn() returning [{ point, kind }],
 // kind "player", "remote" or "npc": markers in the rooms they're in,
 // placed by graph.locate ten times a second while the map is active),
@@ -154,7 +154,7 @@ export fn room_graph_map(graph, options) {
     // Everything drawn hangs from the face: turned to face +Y for a card.
     let card = options["grabbable"] == true
     let face = T { shapes labels }
-    if card || options["face_up"] == true { face = T.rotation(-Math.pi / 2.0, 0.0, 0.0) { shapes labels } }
+    if options["face_up"] == true { face = T.rotation(-Math.pi / 2.0, 0.0, 0.0) { shapes labels } }
     let root = T {
         name = name
         if card { Grabbable.attachment_index(-1) {} }

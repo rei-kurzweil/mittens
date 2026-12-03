@@ -25,8 +25,9 @@ fn rotate(q, v) {
 // The item goes into holder (the zone, or a wrist's fit). Placing sends the
 // DataEvent "EquipmentAdded:<slot>" from the item, and taking it off again
 // (its next grab) "EquipmentRemoved:<slot>".
-// A fitted holder (a wrist) takes the item at its own orientation and size,
-// at the holder's origin: the fit centres and shrinks it.
+// A fitted holder (a wrist) takes the item at its own size at the holder's
+// origin, turned so its front (+Z, a panel's face) faces the slot's +Y: it
+// lies face up, its top toward the fingers. The fit centres and shrinks it.
 fn place_in_slot(anchor, holder, target, slot, fitted) {
     let pose = target.world_trs()
     let kind = target.equipment_kind
@@ -46,7 +47,7 @@ fn place_in_slot(anchor, holder, target, slot, fitted) {
     }
     holder.attach(target)
     if fitted {
-        target.trs({ translation = [0.0, 0.0, 0.0] rotation_quat_xyzw = [0.0, 0.0, 0.0, 1.0] scale = [1.0, 1.0, 1.0] })
+        target.trs({ translation = [0.0, 0.0, 0.0] rotation_quat_xyzw = [-0.70710678, 0.0, 0.0, 0.70710678] scale = [1.0, 1.0, 1.0] })
     } else {
         target.world_trs(pose)
     }
