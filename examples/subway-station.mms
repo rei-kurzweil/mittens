@@ -161,6 +161,8 @@ control.root
 // are scattered sky, grass, blossom and sunlit colours.
 let PORTAL_SPLATS = 110
 let PORTAL_GLOW = 1.2
+// The portals' dark films (below); the bake turns them off.
+let PORTAL_FILMS = true
 let PORTAL_ALPHA = 0.35
 fn hash01(seed) {
     let x = Math.sin(seed * 12.9898 + 78.233) * 43758.5453
@@ -215,6 +217,26 @@ let portal_splats = T {
     for child in portal_children { child }
 }
 portal_splats
+// The upper line's back portal (out of the mountain onto the coast): its
+// own splats and glow, faded by how far inside its tunnel you are. Only once
+// baked (older bakes have no back view).
+let back_glow = gaussian_glow_material(PORTAL_GLOW)
+let back_children = []
+if portal_view.baked && portal_view["back"] {
+    for splat in portal_view.back {
+        let one = T.position(splat[0], splat[1], splat[2]) {
+            glow_point(splat[3], [splat[4], splat[5], splat[6], PORTAL_ALPHA])
+        }
+        back_children.push(one)
+    }
+}
+let back_splats = T {
+    name = "subway_back_portal_splats"
+    Raycastable.disabled()
+    back_glow
+    for child in back_children { child }
+}
+back_splats
 
 // The player: XR or desktop by the flags above, with voice driving the
 // avatar's mouth, eye tracking when available, and the avatar's spring bones.
@@ -685,7 +707,7 @@ build_films()
 //   above the lower tunnel), the splats hidden while it's none;
 //   the films: gone while you're inside, otherwise easing out within
 //   FILM_FADE metres of the nearer portal.
-let portal_fade = { elapsed = 0.0 level = -1.0 }
+let portal_fade = { elapsed = 0.0 level = -1.0 back_level = -1.0 }
 let back_film = { alpha = -1.0 }
 on_global("FrameTick", fn(event) {
     portal_fade.elapsed = portal_fade.elapsed + event.dt_sec
@@ -724,9 +746,26 @@ on_global("FrameTick", fn(event) {
     let back_d = Math.sqrt((p[0] - bp[0]) * (p[0] - bp[0]) + (p[2] - bp[2]) * (p[2] - bp[2]))
     let bt = Math.clamp((back_d - 2.0) / (FILM_FADE - 2.0), 0.0, 1.0)
     let back_alpha = Math.floor(FILM_ALPHA * bt * bt * (3.0 - 2.0 * bt) * 20.0 + 0.5) / 20.0
+    if !PORTAL_FILMS { back_alpha = 0.0 }
     if back_alpha != back_film.alpha {
         back_film.alpha = back_alpha
         back_line.film.set_color([0.0, 0.0, 0.0, back_alpha])
+    }
+
+    // The back glow: full from 7 m inside the upper tunnel's end, none past
+    // it or off the upper line.
+    let back_level = Math.clamp((p[2] - upper.min_z - 1.0) / 6.0, 0.0, 1.0)
+    if p[1] < upper.floor - 1.0 || p[0] < upper.hall.min_x - 1.0 || p[0] > upper.tunnel_max_x + 1.0 { back_level = 0.0 }
+    back_level = Math.floor(back_level * 20.0 + 0.5) / 20.0
+    if back_level != portal_fade.back_level {
+        let was_shown = portal_fade.back_level > 0.0
+        if (back_level > 0.0) != was_shown || portal_fade.back_level < 0.0 {
+            let s = 0.0
+            if back_level > 0.0 { s = 1.0 }
+            back_splats.update_transform([0.0, 0.0, 0.0], [0.0, 0.0, 0.0], [s, s, s])
+        }
+        portal_fade.back_level = back_level
+        back_glow.set_input("intensity", PORTAL_GLOW * back_level)
     }
 
     let level = Math.clamp((-p[2] - 1.0) / 6.0, 0.0, 1.0)

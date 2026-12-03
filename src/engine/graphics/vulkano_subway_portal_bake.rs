@@ -1,10 +1,12 @@
 //! Subway Station portal bake: renders, offscreen, the view out of each of
-//! the loop's two tunnel portals from inside its tunnel, and writes it as
+//! the line's two tunnel portals and the upper line's back portal (out of
+//! the mountain onto the coast) from inside its tunnel, and writes it as
 //! glow splats (positions, sizes and colours) for the scene's portal glow:
 //! assets/components/towns/subway_portal_view.mms. Test-only.
 //!
 //! The scene (examples/subway-station.mms) loads with XR off, its portal
-//! glow at zero intensity (so the capture sees only the outside) and both its
+//! glow at zero intensity (so the capture sees only the outside), its
+//! portals' dark films off (PORTAL_FILMS) and both its
 //! inside and outside loaded (LOAD_EVERYTHING). Each camera
 //! stands on the track SUBWAY_BAKE_DISTANCE metres before its portal at about
 //! eye height in a car, looking along the track toward the opening. The
@@ -15,7 +17,9 @@
 //! overlap its neighbours. If the image came out upside down (the sky's blue
 //! found at the bottom), rows are read bottom-up; if mirrored (the cells
 //! whose rays go through the opening come out darker than their mirror
-//! images), columns are read right to left.
+//! images), columns are read right to left. Both are decided on the east
+//! capture (sky above grass) and kept for the others: the back view has the
+//! sea, bluer than its sky, filling its lower half.
 //!
 //! Also saves each capture as PNG (SUBWAY_BAKE_PNG_DIR, default
 //! target/subway-portal-bake) to check what was baked.
@@ -38,8 +42,33 @@ const TUNNEL_HALF_WIDTH: f32 = 3.0;
 const TUNNEL_HEIGHT: f32 = 6.0;
 // The splats' plane, just inside the cliff face (z from -1 to 0).
 const SPLAT_PLANE_Z: f32 = -2.0;
-// Eye height in a car: rail top 0.56 + floor 0.95 + 1.5.
+// Eye height in a car above the tunnel floor: rail top 0.56 + floor 0.95 + 1.5.
 const EYE_Y: f32 = 3.0;
+// From subway_loop_layout's upper line: its tunnel (x 9 to 15, floor at the
+// slab top 7, as tall as the lower one) ends at upper.min_z and runs on out
+// of the back portal (subway_back_line: its dark film 1 m further out). The
+// back splats' plane is just inside the film.
+const UPPER_X: f32 = 12.0;
+const UPPER_FLOOR: f32 = 7.0;
+const UPPER_MIN_Z: f32 = -86.0;
+const BACK_SPLAT_PLANE_Z: f32 = UPPER_MIN_Z - 0.3;
+
+/// A portal opening: a rectangle in a plane of constant z, centred on x,
+/// from floor up TUNNEL_HEIGHT.
+#[derive(Clone, Copy)]
+struct Opening {
+    plane_z: f32,
+    x: f32,
+    floor: f32,
+}
+
+/// How the capture's pixels map to the view: read rows bottom-up, columns
+/// right to left.
+#[derive(Clone, Copy)]
+struct Orientation {
+    flipped: bool,
+    mirrored: bool,
+}
 
 fn env_or<T: std::str::FromStr>(name: &str, default: T) -> T {
     std::env::var(name)
@@ -91,7 +120,9 @@ struct Splat {
 }
 
 /// Average the capture into grid cells and keep those whose ray passes
-/// through the portal opening, as splats on the plane inside it.
+/// through the portal opening, as splats on the plane inside it. The
+/// orientation is found from this capture unless one is given, and returned.
+#[allow(clippy::too_many_arguments)]
 fn splats_from_capture(
     rgba: &[u8],
     size: u32,
@@ -99,8 +130,9 @@ fn splats_from_capture(
     fov: f32,
     position: [f32; 3],
     forward: [f32; 3],
-    portal_x: f32,
-) -> Vec<Splat> {
+    opening: Opening,
+    known: Option<Orientation>,
+) -> (Vec<Splat>, Orientation) {
     let cell = size / grid;
     let mut averages = vec![[0f32; 3]; (grid * grid) as usize];
     for gy in 0..grid {
@@ -128,8 +160,11 @@ fn splats_from_capture(
             })
             .sum()
     };
-    let flipped = blueness(grid / 2..grid) > blueness(0..grid / 2);
-    if flipped {
+    let flipped = match known {
+        Some(known) => known.flipped,
+        None => blueness(grid / 2..grid) > blueness(0..grid / 2),
+    };
+    if flipped && known.is_none() {
         eprintln!("subway portal bake: image is upside down; reading rows bottom-up");
     }
 
@@ -145,21 +180,24 @@ fn splats_from_capture(
         for gy in 0..grid {
             for gx in 0..grid {
                 let column = if mirrored { grid - 1 - gx } else { gx };
-                if cell_hit(gx, gy, grid, half, flipped, right, up, forward, position, portal_x).is_some() {
+                if cell_hit(gx, gy, grid, half, flipped, right, up, forward, position, opening).is_some() {
                     total += luminance(averages[(gy * grid + column) as usize]);
                 }
             }
         }
         total
     };
-    let mirrored = opening_brightness(true) > opening_brightness(false);
-    if mirrored {
+    let mirrored = match known {
+        Some(known) => known.mirrored,
+        None => opening_brightness(true) > opening_brightness(false),
+    };
+    if mirrored && known.is_none() {
         eprintln!("subway portal bake: image is mirrored; reading columns right to left");
     }
     let mut splats = Vec::new();
     for gy in 0..grid {
         for gx in 0..grid {
-            let Some((hit, distance)) = cell_hit(gx, gy, grid, half, flipped, right, up, forward, position, portal_x) else {
+            let Some((hit, distance)) = cell_hit(gx, gy, grid, half, flipped, right, up, forward, position, opening) else {
                 continue;
             };
             let column = if mirrored { grid - 1 - gx } else { gx };
@@ -171,7 +209,7 @@ fn splats_from_capture(
             });
         }
     }
-    splats
+    (splats, Orientation { flipped, mirrored })
 }
 
 /// Where cell (gx, gy)'s ray crosses the splat plane, and how far away, if
@@ -187,7 +225,7 @@ fn cell_hit(
     up: [f32; 3],
     forward: [f32; 3],
     position: [f32; 3],
-    portal_x: f32,
+    opening: Opening,
 ) -> Option<([f32; 3], f32)> {
     let u = (gx as f32 + 0.5) / grid as f32 * 2.0 - 1.0;
     let mut v = 1.0 - (gy as f32 + 0.5) / grid as f32 * 2.0;
@@ -198,14 +236,14 @@ fn cell_hit(
     if ray[2].abs() < 1e-4 {
         return None;
     }
-    let t = (SPLAT_PLANE_Z - position[2]) / ray[2];
+    let t = (opening.plane_z - position[2]) / ray[2];
     if t <= 0.0 {
         return None;
     }
     let hit: [f32; 3] = std::array::from_fn(|i| position[i] + t * ray[i]);
-    let inside = (hit[0] - portal_x).abs() < TUNNEL_HALF_WIDTH - 0.3
-        && hit[1] > 0.3
-        && hit[1] < TUNNEL_HEIGHT - 0.3;
+    let inside = (hit[0] - opening.x).abs() < TUNNEL_HALF_WIDTH - 0.3
+        && hit[1] > opening.floor + 0.3
+        && hit[1] < opening.floor + TUNNEL_HEIGHT - 0.3;
     if !inside {
         return None;
     }
@@ -252,6 +290,7 @@ fn bake_subway_portal_views() -> Result<(), Box<dyn Error>> {
     for (from, to) in [
         ("let use_xr = true", "let use_xr = false"),
         ("let PORTAL_GLOW = 1.2", "let PORTAL_GLOW = 0.0"),
+        ("let PORTAL_FILMS = true", "let PORTAL_FILMS = false"),
         // Keep what's outside loaded though the player starts inside.
         ("let LOAD_EVERYTHING = false", "let LOAD_EVERYTHING = true"),
     ] {
@@ -341,10 +380,25 @@ fn bake_subway_portal_views() -> Result<(), Box<dyn Error>> {
     projection[0][0] = focal;
 
     let mut baked = Vec::new();
-    for (name, mirror) in [("east", 1.0f32), ("west", -1.0f32)] {
-        let (east_position, east_forward) = east_camera(distance);
-        let position = [mirror * east_position[0], east_position[1], east_position[2]];
-        let forward = [mirror * east_forward[0], east_forward[1], east_forward[2]];
+    let (east_position, east_forward) = east_camera(distance);
+    let views = [
+        ("east", east_position, east_forward, Opening { plane_z: SPLAT_PLANE_Z, x: STRAIGHT_HALF + CURVE_RADIUS, floor: 0.0 }),
+        (
+            "west",
+            [-east_position[0], east_position[1], east_position[2]],
+            [-east_forward[0], east_forward[1], east_forward[2]],
+            Opening { plane_z: SPLAT_PLANE_Z, x: -(STRAIGHT_HALF + CURVE_RADIUS), floor: 0.0 },
+        ),
+        // The upper line's straight track, looking north out of the back.
+        (
+            "back",
+            [UPPER_X, UPPER_FLOOR + EYE_Y, BACK_SPLAT_PLANE_Z + distance],
+            [0.0, 0.0, -1.0],
+            Opening { plane_z: BACK_SPLAT_PLANE_Z, x: UPPER_X, floor: UPPER_FLOOR },
+        ),
+    ];
+    let mut orientation = None;
+    for (name, position, forward, opening) in views {
         step(&mut scene, &mut uploader);
         scene.visuals.set_xr_camera(cameras(position, forward, projection));
         uploader
@@ -389,8 +443,9 @@ fn bake_subway_portal_views() -> Result<(), Box<dyn Error>> {
             .collect();
         let png = png_dir.join(format!("subway-portal-{name}.png"));
         image::save_buffer(&png, &rgba, size, size, image::ColorType::Rgba8)?;
-        let portal_x = mirror * (STRAIGHT_HALF + CURVE_RADIUS);
-        let splats = splats_from_capture(&rgba, size, grid, fov, position, forward, portal_x);
+        let (splats, found) =
+            splats_from_capture(&rgba, size, grid, fov, position, forward, opening, orientation);
+        orientation = Some(found);
         println!("subway portal bake: {name}: {} splats; capture {}", splats.len(), png.display());
         baked.push((name, splats));
     }
@@ -399,7 +454,8 @@ fn bake_subway_portal_views() -> Result<(), Box<dyn Error>> {
     let _ = writeln!(out, "// Generated by bake_subway_portal_views");
     let _ = writeln!(out, "// (src/engine/graphics/vulkano_subway_portal_bake.rs); don't edit by hand:");
     let _ = writeln!(out, "//   cargo test --release --lib bake_subway_portal_views -- --ignored --nocapture");
-    let _ = writeln!(out, "// The view out of each Subway Station portal from inside its tunnel, as glow");
+    let _ = writeln!(out, "// The view out of each Subway Station portal (east, west, and the upper line's");
+    let _ = writeln!(out, "// back portal) from inside its tunnel, as glow");
     let _ = writeln!(out, "// splats: [x, y, z, radius, r, g, b] (world metres, linear colour). Settings:");
     let _ = writeln!(out, "// {size} px, {grid} x {grid} cells, {fov} degrees, {distance} m from the portal.");
     let _ = writeln!(out, "export fn subway_portal_view() {{");
