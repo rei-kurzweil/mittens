@@ -23,22 +23,31 @@ when the switches or the topology changed) and the draw cache skips those
 components' instances, so renderables added later under a hidden root start
 hidden too.
 
-Inside, one floor at a time: the upper station and its wings draw only
-while you're above the lower station's ceiling (or in the security wing's
-stairs and room, or the stairwell between the stations), the lower station
-otherwise (and from the stairwell and the security room, whose monitors
-capture it). Zones for now; the plan is a RoomGraph
-([room system](room-system-distance-streaming.md)), with an MMS query for
-the security room's wall map.
+Inside, a room graph (`assets/components/room_graph.mms`, an MMS mock of
+the planned native [RoomGraph](room-system-distance-streaming.md)) draws
+only your room and the rooms one link away: lower station, stairwell, upper
+station (with its line), security corridor (with its stairs down),
+security room, tiled hallway, washroom, pool hall, boiler hall, boiler
+room. Your room is the one whose zone you entered last and are still in;
+between zones you stay where you were. A surveillance camera's station is
+held drawn while the scope looks through it and for 5 s after each capture
+from it (`graph.hold` / `graph.release`). The outside isn't drawn while
+you're deep inside, cameras or not. `graph.rooms()` / `graph.links()` are
+there for the security room's wall map (still hand-drawn), and
+`graph.distance(id)` for level of detail.
 
-The food court wing (`subway_loop_food_court.mms`): a hallway west from the
-upper station beside the security corridor, round a corner into a
-stairwell like the lower one (two flights, a landing) that turns back onto a
-top landing over the hallway; a walkway runs north from there over the
-upper station to the ship's cafeteria (hot dog stand, restaurants, coffee
-shop). The food court is built on first reaching the top landing and drawn
-only from there on. The mountain's top slants up 0.12 rad now (was 0.1) to
-clear its roof; re-bake the portal views.
+The tiled hallway now leaves the upper station's west wall (beside the
+security corridor) and runs straight into the washroom across its
+north-south leg, which goes on round the bend to the pool hall. The pool
+hall is 19.5 m tall, its open top windows above the mountain's top (cut
+round it; a roof cap draws above the grass while the hall isn't drawn).
+
+The boiler room (`subway_loop_boiler_room.mms`): a short hall off the
+security corridor's south side turns west to a doorway high in the room's
+east wall, onto a railed platform with a ladder down to the floor (the
+lower station's level). Dark, 15 m tall, a tank in each corner; four pipes
+come in together through a gap high in the north wall, cross under the
+ceiling and split to the tanks' tops.
 
 | Piece | File |
 |---|---|

@@ -1,7 +1,17 @@
 # RoomSystem: load contents by distance in the active room graph
 
-Status: proposal only. Do not implement new components/host calls or migrate the
-ship until the graph, syntax and lifetime rules have been reviewed.
+Status: proposal only for the native system. Do not implement new
+components/host calls or migrate the ship until the graph, syntax and
+lifetime rules have been reviewed.
+
+An MMS mock exists (2026-12-02): `assets/components/room_graph.mms`, used by
+the Subway Station. Whole-area occupancy zones only (no doorway arrival
+mode); a room left with no replacement stays current (not the "leave the
+graph" rule below), so zone gaps never unload anything; loading switches
+drawing (`T.set_rendered`), not existence; holds keep a room loaded for a
+time (camera captures). Its API (room specs with views, zones, with,
+on_load/on_unload, on_enter/on_exit; link, start, hold, release,
+distance, rooms, links) is a candidate shape for the native one.
 
 ## Intended behavior
 

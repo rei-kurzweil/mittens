@@ -99,6 +99,7 @@ export fn subway_wall_map(layout, doors) {
     let well = layout.stairwell
     let upper = layout.upper
     let wing = layout.security
+    let boiler = layout.boiler
     let tunnel = layout.tunnel
     let room = wing.room
     let o = OVERVIEW
@@ -131,7 +132,11 @@ export fn subway_wall_map(layout, doors) {
         area(n, upper.tunnel_min_x, upper.tunnel_max_x, upper.min_z, upper.max_z, [0.40, 0.40, 0.46], 2),
         strip(n, [upper.x, upper.min_z], [upper.x, upper.max_z], 1.0, 0.01, LINE, 4),
         area(n, wing.stair_top_x - 17.5, upper.hall.min_x, wing.min_z, wing.max_z, [0.70, 0.70, 0.74], 3),
-        area(n, wing.washroom_hall.min_x, wing.washroom_hall.max_x, wing.washroom_hall.min_z, wing.min_z, [0.80, 0.92, 0.95], 3),
+        area(n, wing.washroom_hall.min_x, wing.washroom_hall.max_x, wing.washroom_hall.min_z, wing.washroom_hall.max_z, [0.80, 0.92, 0.95], 3),
+        area(n, wing.washroom_hall.max_x, upper.hall.min_x, wing.link.min_z, wing.link.max_z, [0.80, 0.92, 0.95], 3),
+        area(n, boiler.hall.min_x, boiler.hall.max_x, wing.max_z, boiler.hall.max_z, [0.70, 0.70, 0.74], 3),
+        area(n, boiler.room.max_x, boiler.hall.min_x, boiler.hall.min_z, boiler.hall.max_z, [0.70, 0.70, 0.74], 3),
+        area(n, boiler.room.min_x, boiler.room.max_x, boiler.room.min_z, boiler.room.max_z, [0.36, 0.34, 0.34], 4),
         area(n, wing.pool_hall.min_x, wing.washroom_hall.min_x, wing.pool_hall.min_z, wing.pool_hall.max_z, [0.80, 0.92, 0.95], 3),
         area(n, wing.washroom.x - wing.washroom.depth / 2.0, wing.washroom.x + wing.washroom.depth / 2.0,
             wing.washroom.z - wing.washroom.width / 2.0, wing.washroom.z + wing.washroom.width / 2.0, [0.95, 0.75, 0.85], 4),
@@ -156,6 +161,7 @@ export fn subway_wall_map(layout, doors) {
         label(n, room.x - room.depth / 2.0, room.z - room.width / 2.0 - 2.0, "Security", LABEL_SIZE * 0.9),
         label(n, wing.washroom.x - 4.0, wing.washroom.z + 1.0, "Washroom", LABEL_SIZE * 0.8),
         label(n, wing.pool.x - wing.pool.length, wing.pool.z - 7.0, "Pool", LABEL_SIZE * 0.9),
+        label(n, boiler.room.min_x + 1.0, boiler.room.max_z - 2.0, "Boiler room", LABEL_SIZE * 0.8),
         label(n, -60.0, -8.0, "West portal", LABEL_SIZE * 0.8),
         label(n, 45.0, -8.0, "East portal", LABEL_SIZE * 0.8),
         label(n, room.x - 2.0, room.z + 6.0, "You are here", LABEL_SIZE * 0.8),

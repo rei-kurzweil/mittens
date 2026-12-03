@@ -11,6 +11,7 @@ import { control_room } from "../control_room/control_room.mms"
 import { toilet } from "../toilet.mms"
 import { washroom_sink, hand_dryer, paper_towel_dispenser } from "../washroom_fixtures.mms"
 import { stall_door } from "../stall_door.mms"
+import { room_box } from "../room_graph.mms"
 import { subway_pool_footprint } from "./subway_loop_layout.mms"
 
 // The Subway Station map's security wing (subway_loop_layout's security):
@@ -26,11 +27,12 @@ import { subway_pool_footprint } from "./subway_loop_layout.mms"
 // scope). options: control (subway_control_state with this wing's three
 // doors (two timed, then one held), four cameras and three monitors; kept by
 // the scene, since this wing comes and goes), on_capture(camera_index)
-// (optional, passed to the control room), socket (optional: the stall
-// doors sync between players through connect and disconnect).
-// Returns { root, view (the wing's own drawing, to switch with
-// set_rendered; the cameras and doors round the stations stay out of it),
-// room, cameras, pool_cap (attach it outside the interior, so it draws from
+// (optional, passed to the control room), on_scope_view(camera_index or -1)
+// (optional, from the scope), socket (optional: the stall doors sync
+// between players through connect and disconnect).
+// Returns { root, rooms and links (for the scene's room_graph: corridor,
+// security_room, tiled_hall, washroom, pool; the cameras and doors round the
+// stations stay out of them), room (the control room), cameras, pool_cap (attach it outside the interior, so it draws from
 // outside), connect(group, address), disconnect(), dispose() }
 // (dispose before removing root).
 let TILES = "assets/textures/pool/white-tiles-surface.png"
@@ -194,14 +196,17 @@ export fn subway_loop_security(layout, dark, player, options) {
     let room_door_x = room_spec.x + room_spec.depth / 2.0
     let branch = wing.washroom_hall
     let bend = wing.pool_hall
+    let link = wing.link
+    let boiler_hall = layout.boiler.hall
     let parts = [
         // The corridor's floor at the platform's height, its walls (the
-        // north one open onto the washroom branch) and the ceiling over the
-        // corridor, stairwell and lower hallway.
+        // south one open onto the boiler room's hall) and the ceiling over
+        // the corridor, stairwell and lower hallway.
         box_span(corridor_x[0], corridor_x[1], upper.floor - 1.0, top, z0, z1),
-        box_span(corridor_x[0], corridor_x[1], upper.floor - 1.0, ceiling, z1, z1 + t),
-        box_span(corridor_x[0], branch.min_x, upper.floor - 1.0, ceiling, z0 - t, z0),
-        box_span(branch.max_x, corridor_x[1], upper.floor - 1.0, ceiling, z0 - t, z0),
+        box_span(corridor_x[0], boiler_hall.min_x, upper.floor - 1.0, ceiling, z1, z1 + t),
+        box_span(boiler_hall.max_x, corridor_x[1], upper.floor - 1.0, ceiling, z1, z1 + t),
+        box_span(boiler_hall.min_x, boiler_hall.max_x, top + 2.4, ceiling, z1, z1 + t),
+        box_span(corridor_x[0], corridor_x[1], upper.floor - 1.0, ceiling, z0 - t, z0),
         box_span(room_door_x, corridor_x[0], floor_y, ceiling, z1, z1 + t),
         box_span(room_door_x, corridor_x[0], floor_y, ceiling, z0 - t, z0),
         // The end wall over the room's doorway.
@@ -210,21 +215,33 @@ export fn subway_loop_security(layout, dark, player, options) {
     // Ceilings: darker than walls and floors.
     let ceilings = [
         box_span(room_door_x, corridor_x[1], ceiling, ceiling + t, z0 - t, z1 + t),
-        box_span(branch.min_x - t, branch.max_x + t, ceiling, ceiling + t, branch.min_z - t, z0),
+    ]
+    let tiled_ceilings = [
+        box_span(branch.min_x - t, branch.max_x + t, ceiling, ceiling + t, branch.min_z - t, branch.max_z + t),
+        box_span(branch.max_x + t, corridor_x[1], ceiling, ceiling + t, link.min_z - t, link.max_z + t),
         box_span(bend.min_x, branch.min_x, ceiling, ceiling + t, bend.min_z - t, bend.max_z + t),
     ]
-    // The tiled hallway: north off the corridor past the washroom's door (on
-    // its west side), round the bend west to the pool hall's entrance.
+    // The tiled hallway: west from the upper station (the link) across its
+    // north-south leg to the washroom's door (on the leg's west side); the
+    // leg runs north to the bend, then west to the pool hall's entrance.
     let washroom_door = [wing.washroom.z - 0.7, wing.washroom.z + 0.7]
+    let base = upper.floor - 1.0
+    let east_x = corridor_x[1]
     let tiled = [
-        box_span(branch.min_x, branch.max_x, upper.floor - 1.0, top, branch.min_z, z0),
-        box_span(bend.min_x, branch.min_x, upper.floor - 1.0, top, bend.min_z, bend.max_z),
-        box_span(branch.max_x, branch.max_x + t, upper.floor - 1.0, ceiling, branch.min_z - t, z0),
-        box_span(bend.min_x, branch.max_x + t, upper.floor - 1.0, ceiling, branch.min_z - t, branch.min_z),
-        box_span(branch.min_x - t, branch.min_x, upper.floor - 1.0, ceiling, bend.max_z, washroom_door[0]),
-        box_span(branch.min_x - t, branch.min_x, upper.floor - 1.0, ceiling, washroom_door[1], z0),
+        box_span(branch.min_x, branch.max_x, base, top, branch.min_z, branch.max_z),
+        box_span(bend.min_x, branch.min_x, base, top, bend.min_z, bend.max_z),
+        box_span(branch.max_x, east_x, base, top, link.min_z, link.max_z),
+        // The leg's east wall (open onto the link), its north end, the
+        // link's north wall and one south wall along both.
+        box_span(branch.max_x, branch.max_x + t, base, ceiling, branch.min_z - t, link.min_z),
+        box_span(bend.min_x, branch.max_x + t, base, ceiling, branch.min_z - t, branch.min_z),
+        box_span(branch.max_x + t, east_x, base, ceiling, link.min_z - t, link.min_z),
+        box_span(branch.min_x - t, east_x, base, ceiling, link.max_z, link.max_z + t),
+        // The leg's west wall round the washroom's door.
+        box_span(branch.min_x - t, branch.min_x, base, ceiling, bend.max_z, washroom_door[0]),
+        box_span(branch.min_x - t, branch.min_x, base, ceiling, washroom_door[1], link.max_z),
         box_span(branch.min_x - t, branch.min_x, top + 2.4, ceiling, washroom_door[0], washroom_door[1]),
-        box_span(bend.min_x, branch.min_x - t, upper.floor - 1.0, ceiling, bend.max_z, bend.max_z + t),
+        box_span(bend.min_x, branch.min_x - t, base, ceiling, bend.max_z, bend.max_z + t),
     ]
 
     // Surveillance cameras round the stations, on their ceilings, each with a
@@ -256,7 +273,8 @@ export fn subway_loop_security(layout, dark, player, options) {
     let view = player.xr_camera()
     let rider = query("#local_xr_rider")
     if view {
-        scope = { head = player.head player_view = view rider = rider camera_view = player.camera_view }
+        scope = { head = player.head player_view = view rider = rider camera_view = player.camera_view
+            on_view = options["on_scope_view"] }
     }
     // Blast doors at the choke points, shut from the map's buttons: the
     // lower platform's door into its stairwell and the upper station's door
@@ -311,20 +329,24 @@ export fn subway_loop_security(layout, dark, player, options) {
     let room_spot = T.position(room_spec.x, floor_y, room_spec.z).rotation(0.0, Math.pi / 2.0, 0.0) { room.root }
 
     let lights = T { name = "subway_security_lights" }
-    // The washroom branch: a light along it and a sign on the corridor wall
-    // across from it.
-    let branch_light = fluorescent_light({ name = "subway_washroom_branch_light" intensity = 1.6 distance = 8.0 })
-    let branch_light_spot = T.position((branch.min_x + branch.max_x) / 2.0, ceiling, (branch.min_z + z0) / 2.0) { branch_light }
-    let bend_light = fluorescent_light({ name = "subway_pool_hall_light" intensity = 1.6 distance = 8.0 })
+    let tiled_lights = T { name = "subway_tiled_hall_lights" }
+    // The tiled hallway: a light along each part, and a sign over its
+    // doorway in the upper station.
+    let branch_light = fluorescent_light({ name = "subway_washroom_branch_light" intensity = 1.4 distance = 8.0 })
+    let branch_light_spot = T.position((branch.min_x + branch.max_x) / 2.0, ceiling, (branch.min_z + branch.max_z) / 2.0) { branch_light }
+    let link_light = fluorescent_light({ name = "subway_tiled_link_light" light = false })
+    let link_light_spot = T.position((branch.max_x + east_x) / 2.0, ceiling, (link.min_z + link.max_z) / 2.0).rotation(0.0, Math.pi / 2.0, 0.0) { link_light }
+    let bend_light = fluorescent_light({ name = "subway_pool_hall_light" intensity = 1.4 distance = 8.0 })
     let bend_light_spot = T.position((bend.min_x + branch.min_x) / 2.0, ceiling, (bend.min_z + bend.max_z) / 2.0).rotation(0.0, Math.pi / 2.0, 0.0) { bend_light }
-    lights.attach(bend_light_spot)
-    lights.attach(branch_light_spot)
+    tiled_lights.attach(bend_light_spot)
+    tiled_lights.attach(branch_light_spot)
+    tiled_lights.attach(link_light_spot)
     let branch_sign = Text { "Washroom, pool" C.rgba(0.95, 0.9, 0.7, 1.0) }
-    let branch_sign_spot = T.position(branch.min_x + 0.3, top + 2.1, z1 - 0.02).rotation(0.0, Math.pi, 0.0).scale(0.14, 0.14, 0.14) {
+    let branch_sign_spot = T.position(upper.hall.min_x + 0.02, top + 2.6, link.max_z - 0.2).rotation(0.0, Math.pi / 2.0, 0.0).scale(0.14, 0.14, 0.14) {
         Raycastable.disabled()
         branch_sign
     }
-    lights.attach(branch_sign_spot)
+    tiled_lights.attach(branch_sign_spot)
     for spot_of in [[(corridor_x[0] + corridor_x[1]) / 2.0, top], [wing.stair_top_x - flight / 2.0, top - 1.0], [bottom_x + 1.0, landing_y]] {
         let fixture = fluorescent_light({ name = "subway_corridor_light_" + spot_of[0] intensity = 1.8 distance = 10.0 })
         let lamp_spot = T.position(spot_of[0], ceiling, (z0 + z1) / 2.0).rotation(0.0, Math.pi / 2.0, 0.0) { fixture }
@@ -333,35 +355,8 @@ export fn subway_loop_security(layout, dark, player, options) {
 
     let washroom_holder = T { name = "subway_washroom_holder" }
     let pool_holder = T { name = "subway_pool_holder" }
-    // Zones (events on the player's movement root). The tiled hallway: its
-    // north leg, its west leg past the bend, the washroom and the pool hall;
-    // both rooms are built on first entering any of them, drawn while you're
-    // in any, and not drawn once you've left them all. The security room:
-    // one box from the top of the stairs down, the hallway and the room
-    // itself; drawn only while you're in it.
-    let leg_height = (ceiling - top) / 2.0
     let pool_spec = wing.pool
     let washroom_spec = wing.washroom
-    fn zone(name, center, half) {
-        let one = Zone.cube(half).enable_events() { name = name }
-        let spot = T.position(center[0], center[1], center[2]) { one }
-        return { zone = one spot = spot }
-    }
-    let tiled_zones = [
-        zone("subway_tiled_hall_north_zone", [(branch.min_x + branch.max_x) / 2.0, top + leg_height, (z0 + branch.min_z) / 2.0],
-            [(branch.max_x - branch.min_x) / 2.0, leg_height, (z0 - branch.min_z) / 2.0]),
-        zone("subway_tiled_hall_west_zone", [(bend.min_x + branch.min_x) / 2.0, top + leg_height, (bend.min_z + bend.max_z) / 2.0],
-            [(branch.min_x - bend.min_x) / 2.0, leg_height, (bend.max_z - bend.min_z) / 2.0]),
-        zone("subway_washroom_zone", [washroom_spec.x, top + leg_height, washroom_spec.z],
-            [washroom_spec.depth / 2.0, leg_height, washroom_spec.width / 2.0]),
-        zone("subway_pool_zone", [pool_spec.x - pool_spec.length / 2.0, top + 4.0, pool_spec.z],
-            [pool_spec.length / 2.0, 6.0, pool_spec.width / 2.0 + 0.5]),
-    ]
-    let security_zone = zone("subway_security_room_zone",
-        [(room_spec.x - room_spec.depth / 2.0 - 0.5 + wing.stair_top_x) / 2.0, ceiling / 2.0, room_spec.z],
-        [(wing.stair_top_x - (room_spec.x - room_spec.depth / 2.0 - 0.5)) / 2.0, ceiling / 2.0 + 0.5, room_spec.width / 2.0 + 0.5])
-    let zone_spots = T { name = "subway_security_zones" security_zone.spot }
-    for one in tiled_zones { zone_spots.attach(one.spot) }
 
     // Four white pipes along the ceilings from the upper station, through
     // the corridor and down its stairwell, into the security room.
@@ -378,10 +373,12 @@ export fn subway_loop_security(layout, dark, player, options) {
         [room_door_x + 0.7, room_spec.height - 0.4, pipe_z],
         [room_spec.x - 1.5, room_spec.height - 0.4, pipe_z],
     ], { name = "subway_security_pipes" })
-    // The wing's own drawing (not its collision, nor the cameras and doors,
-    // which stand round the stations too), to switch with set_rendered.
-    let wing_view = T {
-        name = "subway_security_wing_view"
+    // The wing's drawing by room (not its collision, nor the cameras and
+    // doors, which stand round the stations too), to switch with
+    // set_rendered: the corridor and its stairs down (with the pipes), the
+    // security room, the tiled hallway, the washroom and the pool hall.
+    let corridor_view = T {
+        name = "subway_security_corridor_view"
         CombineMesh {
             name = "subway_security_walls"
             concrete.material
@@ -391,6 +388,17 @@ export fn subway_loop_security(layout, dark, player, options) {
             for part in ceilings { cube(part, CEILING) }
         }
         CombineMesh {
+            name = "subway_security_stairs"
+            paint
+            for part in steps { cube(part, STEP_COLOR) }
+            cube(landing, STEP_COLOR)
+        }
+        lights
+        pipes
+    }
+    let tiled_view = T {
+        name = "subway_tiled_hall_view"
+        CombineMesh {
             name = "subway_tiled_hallway"
             tiles
             Texture.with_uri(TILES)
@@ -398,32 +406,31 @@ export fn subway_loop_security(layout, dark, player, options) {
             for part in tiled { cube(part, TILE_COLOR) }
         }
         CombineMesh {
-            name = "subway_security_stairs"
-            paint
-            for part in steps { cube(part, STEP_COLOR) }
-            cube(landing, STEP_COLOR)
+            name = "subway_tiled_hall_ceilings"
+            concrete.material
+            Texture.with_uri(concrete.uri)
+            TextureFiltering.linear()
+            for part in tiled_ceilings { cube(part, CEILING) }
         }
-        room_spot
-        lights
-        pipes
-        washroom_holder
-        pool_holder
+        tiled_lights
     }
     let root = T {
         name = "subway_loop_security"
-        wing_view
+        corridor_view
+        tiled_view
+        room_spot
+        washroom_holder
+        pool_holder
+        for part in tiled_ceilings { solid(part) }
         for part in parts { solid(part) }
         for part in tiled { solid(part) }
         for part in fine_steps { solid(part) }
         solid(landing)
         mounts
         door_spots
-        zone_spots
     }
 
-    fn yours(event) { return event.movement_target == player.root }
-    let state = { built = false stop_water = null inside = {} in_room = false washroom = null
-        group = null address = null }
+    let state = { built = false stop_water = null washroom = null group = null address = null }
     // The pool hall's top above the mountain, drawn while the hall isn't:
     // the mountain's top is cut round it. The scene attaches it where it
     // draws from outside too (pool_cap).
@@ -438,13 +445,8 @@ export fn subway_loop_security(layout, dark, player, options) {
                 pool_out.z0 - 0.02, pool_out.z1 + 0.02), [0.86, 0.88, 0.90])
         }
     }
-    fn in_tiled() {
-        for i in range(len(tiled_zones)) { if state.inside["" + i] { return true } }
-        return false
-    }
-    fn build_rooms() {
-        if state.built { return }
-        state.built = true
+    fn build_washroom() {
+        if state.washroom { return }
         let washroom_built = washroom(washroom_spec, top, ceiling, dark, tiles)
         let washroom_root = washroom_built.root
         washroom_holder.attach(washroom_root)
@@ -452,6 +454,11 @@ export fn subway_loop_security(layout, dark, player, options) {
         if state.group && options["socket"] {
             for door in washroom_built.doors { door.connect(options.socket, state.group, state.address) }
         }
+        print("[subway-station] washroom built")
+    }
+    fn build_pool() {
+        if state.built { return }
+        state.built = true
         // Tall, its open top windows (glow splats in them) above the
         // mountain's top, showing the sky.
         let pool = indoor_pool([0.0, 0.0, 0.0], pool_spec.width, pool_spec.length, pool_spec.basin_width, pool_spec.basin_length,
@@ -460,37 +467,55 @@ export fn subway_loop_security(layout, dark, player, options) {
         // Its entrance at the hallway's end, its length running west.
         let placed = T.position(pool_spec.x, top, pool_spec.z).rotation(0.0, -Math.pi / 2.0, 0.0) { pool }
         pool_holder.attach(placed)
-        print("[subway-station] washroom and pool hall built")
+        print("[subway-station] pool hall built")
     }
-    fn show_rooms(on) {
-        washroom_holder.set_rendered(on)
-        pool_holder.set_rendered(on)
-        pool_cap.set_rendered(!on)
-    }
-    // The mirror runs only while you're in the washroom (tiled_zones[2]).
+    // The mirror runs only while the washroom is your room.
     fn set_mirror(on) {
         if state.washroom { state.washroom.mirror.set_enabled(on) }
     }
-    fn watch_tiled(i) {
-        on(tiled_zones[i].zone, "ZoneEntered", fn(event) {
-            if !yours(event) { return }
-            state.inside["" + i] = true
-            build_rooms()
-            show_rooms(true)
-            if i == 2 { set_mirror(true) }
-        })
-        on(tiled_zones[i].zone, "ZoneExited", fn(event) {
-            if !yours(event) { return }
-            state.inside["" + i] = false
-            if i == 2 { set_mirror(false) }
-            if !in_tiled() { show_rooms(false) }
-        })
+
+    // Rooms for the scene's room graph (room_graph.mms): each with the
+    // zones that cover it (the player's feet from a little under its floor
+    // to its ceiling). The washroom and pool hall are built the first time
+    // they load. Links to the stations are the scene's (which also holds a
+    // camera's station loaded while it's captured or looked through).
+    let corridor_y = [top - 1.5, ceiling]
+    let room_x = [room_spec.x - room_spec.depth / 2.0, room_door_x]
+    let zones = T { name = "subway_security_room_zones" }
+    fn box(name, x0, x1, y0, y1, z0_, z1_) {
+        let one = room_box(name, x0, x1, y0, y1, z0_, z1_)
+        zones.attach(one.spot)
+        return one.zone
     }
-    for i in range(len(tiled_zones)) { watch_tiled(i) }
-    // The security room: drawn only once you're on its stairs.
-    room_spot.set_rendered(false)
-    on(security_zone.zone, "ZoneEntered", fn(event) { if yours(event) { room_spot.set_rendered(true) } })
-    on(security_zone.zone, "ZoneExited", fn(event) { if yours(event) { room_spot.set_rendered(false) } })
+    let pool_box = box("subway_pool_room_zone", pool_out.x0, pool_out.x1, corridor_y[0], top + 8.0, pool_out.z0, pool_out.z1)
+    let rooms = [
+        { id = "corridor" views = [corridor_view] zones = [
+            box("subway_corridor_room_zone", corridor_x[0], corridor_x[1], corridor_y[0], corridor_y[1], z0, z1),
+            box("subway_security_stairs_room_zone", room_x[1], corridor_x[0], -1.0, corridor_y[1], z0, z1),
+        ] },
+        { id = "security_room" views = [room_spot] zones = [
+            box("subway_security_room_zone", room_x[0], room_x[1], -1.0, room_spec.height,
+                room_spec.z - room_spec.width / 2.0, room_spec.z + room_spec.width / 2.0),
+        ] },
+        { id = "tiled_hall" views = [tiled_view] zones = [
+            box("subway_tiled_link_room_zone", branch.max_x, east_x, corridor_y[0], corridor_y[1], link.min_z, link.max_z),
+            box("subway_tiled_leg_room_zone", branch.min_x, branch.max_x, corridor_y[0], corridor_y[1], branch.min_z, branch.max_z),
+            box("subway_tiled_bend_room_zone", bend.min_x, branch.min_x, corridor_y[0], corridor_y[1], bend.min_z, bend.max_z),
+        ] },
+        { id = "washroom" views = [washroom_holder] on_load = build_washroom
+            on_enter = fn() { set_mirror(true) } on_exit = fn() { set_mirror(false) } zones = [
+            box("subway_washroom_room_zone", washroom_spec.x - washroom_spec.depth / 2.0, washroom_spec.x + washroom_spec.depth / 2.0,
+                corridor_y[0], corridor_y[1], washroom_spec.z - washroom_spec.width / 2.0, washroom_spec.z + washroom_spec.width / 2.0),
+        ] },
+        { id = "pool" views = [pool_holder] zones = [pool_box]
+            on_load = fn() {
+                build_pool()
+                pool_cap.set_rendered(false)
+            }
+            on_unload = fn() { pool_cap.set_rendered(true) } },
+    ]
+    let links = [["corridor", "security_room"], ["tiled_hall", "washroom"], ["tiled_hall", "pool"]]
+    root.attach(zones)
     fn unload_pool() { if state.stop_water { state.stop_water() } }
     // Before removing the wing: stop the scope and the guns.
     fn dispose() {
@@ -512,6 +537,6 @@ export fn subway_loop_security(layout, dark, player, options) {
         state.address = null
         if state.washroom { for door in state.washroom.doors { door.disconnect() } }
     }
-    return { root = root view = wing_view room = room cameras = cameras dispose = dispose
+    return { root = root rooms = rooms links = links room = room cameras = cameras dispose = dispose
         connect = connect disconnect = disconnect pool_cap = pool_cap }
 }

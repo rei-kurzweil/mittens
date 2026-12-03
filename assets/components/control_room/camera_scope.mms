@@ -19,7 +19,8 @@ import { anime_surface } from "../materials/anime_surface.mms"
 //   CameraXR, made active again on the way out); rider (the player's Rider:
 //   walking is off while looking through); camera_view ({ enabled(), set(on) },
 //   for the third-person toggle; optional), control (optional: a shared
-//   control state, told which camera you steer and its aim)
+//   control state, told which camera you steer and its aim), on_view(index)
+//   (optional: the camera you start looking through, then -1 when you stop)
 // Returns { root, viewing(), dispose() } (dispose before removing it).
 let EYE_HEIGHT = 1.55
 let ENTER_DISTANCE = 0.16
@@ -110,6 +111,7 @@ export fn camera_scope(cameras, options) {
         }
         camera.view.set_enabled(true)
         camera.view.make_active_camera()
+        if options["on_view"] { options.on_view(state.selected) }
         print("[camera_scope] looking through " + camera.label)
         if options["rider"] {
             state.locomotion = options.rider.locomotion_enabled()
@@ -127,6 +129,7 @@ export fn camera_scope(cameras, options) {
             let angles = cameras[state.selected].angles()
             options.control.steer(state.selected, false, angles.yaw, angles.pitch)
         }
+        if options["on_view"] { options.on_view(-1) }
         print("[camera_scope] back to your own view")
         if options["rider"] { options.rider.set_locomotion_enabled(state.locomotion) }
     }

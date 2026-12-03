@@ -158,13 +158,13 @@ export fn subway_loop_stations(layout, dark) {
     // ---- Upper hall.
     // The west wall is open onto the security wing's corridor.
     let wing = layout.security
-    // ... and onto the food court wing's hallway.
-    let food = layout.food_court
+    // ... and onto the tiled hallway to the washroom and pool.
+    let link = wing.link
     let upper_walls = [
-        box_span(upper_hall.min_x - t, upper_hall.min_x, upper.floor, upper.ceiling, upper_hall.min_z - t, food.min_z),
-        box_span(upper_hall.min_x - t, upper_hall.min_x, upper.floor, upper.ceiling, food.max_z, wing.min_z),
-        box_span(upper_hall.min_x - t, upper_hall.min_x, food.ceiling, upper.ceiling, food.min_z, food.max_z),
-        box_span(upper_hall.min_x - t, upper_hall.min_x, upper.floor, upper.platform_top, food.min_z, food.max_z),
+        box_span(upper_hall.min_x - t, upper_hall.min_x, upper.floor, upper.ceiling, upper_hall.min_z - t, link.min_z),
+        box_span(upper_hall.min_x - t, upper_hall.min_x, upper.floor, upper.ceiling, link.max_z, wing.min_z),
+        box_span(upper_hall.min_x - t, upper_hall.min_x, wing.ceiling, upper.ceiling, link.min_z, link.max_z),
+        box_span(upper_hall.min_x - t, upper_hall.min_x, upper.floor, upper.platform_top, link.min_z, link.max_z),
         box_span(upper_hall.min_x - t, upper_hall.min_x, upper.floor, upper.ceiling, wing.max_z, upper_hall.max_z + t),
         box_span(upper_hall.min_x - t, upper_hall.min_x, wing.ceiling, upper.ceiling, wing.min_z, wing.max_z),
         box_span(upper_hall.min_x - t, upper_hall.min_x, upper.floor, upper.platform_top, wing.min_z, wing.max_z),

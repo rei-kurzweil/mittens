@@ -1,0 +1,222 @@
+// A room graph in MMS: a mock of the planned native RoomGraph
+// (docs/task/room-system-distance-streaming.md), so a map can be split into
+// rooms now and moved onto the native one later.
+//
+// A room is a graph vertex with an id, the parts it draws (views), the
+// zones that cover it (whole-area occupancy: entering one makes it your
+// room; leaving the last one switches you to another room you're still in,
+// or leaves you where you were, so gaps between zones don't unload
+// anything) and callbacks. Links are architectural connections, undirected.
+// The rooms within load_distance links of yours are loaded: their views
+// drawn (T.set_rendered), the rest not drawn. Rooms keep their state and
+// collision either way: this switches drawing, not existence.
+//
+// room_graph(options): options.player (the movement root whose zone events
+// count), load_distance (1).
+// graph.room({ id, views ([T]), zones ([Zone]), with ([ids] also loaded
+//   while this is your room), on_load(), on_unload() (each time it becomes
+//   loaded or not; build lazily in on_load), on_enter(), on_exit() (each
+//   time it becomes or stops being your room) })
+// graph.link(a, b)
+// graph.start(id): your room to begin with; applies the loading.
+// graph.hold(id, seconds): keep a room loaded for at least that long
+//   wherever you are (a camera capturing it, say); hold again to extend.
+// graph.release(id, after): end a hold that many seconds from now.
+// graph.current(), graph.loaded(id), graph.distance(id) (links from your
+// room, or -1 if further than any room: a level-of-detail signal),
+// graph.rooms() ([{ id, links, loaded }], for maps), graph.links()
+// ([[a, b]]), graph.on_change(fn(current)).
+//
+// room_box(name, x0, x1, y0, y1, z0, z1): a zone over a world box with
+// events on: { zone, spot } (attach spot).
+export fn room_box(name, x0, x1, y0, y1, z0, z1) {
+    let zone = Zone.cube([(x1 - x0) / 2.0, (y1 - y0) / 2.0, (z1 - z0) / 2.0]).enable_events() { name = name }
+    let spot = T.position((x0 + x1) / 2.0, (y0 + y1) / 2.0, (z0 + z1) / 2.0) { zone }
+    return { zone = zone spot = spot }
+}
+
+export fn room_graph(options) {
+    let player = options.player
+    let load_distance = 1
+    if options["load_distance"] != null { load_distance = options.load_distance }
+    // rooms[i]: { id, spec, links ([indices]), loaded, occupied (zones you're
+    // in), entered (when you last entered it) }.
+    let rooms = []
+    let index = {}
+    let edges = []
+    let state = { current = -1 clock = 0 listeners = [] distances = [] now = 0.0 tick = null }
+
+    fn find(id) {
+        let i = index[id]
+        if i == null { print("[room_graph] unknown room " + id) }
+        return i
+    }
+    // Hops from your room to every room (-1: unreached) by breadth-first
+    // search, as far as there are rooms.
+    fn measure() {
+        let distances = []
+        for room in rooms { distances.push(-1) }
+        if state.current < 0 { return distances }
+        distances[state.current] = 0
+        let frontier = [state.current]
+        for step in range(len(rooms)) {
+            let ahead = []
+            for i in frontier {
+                for j in rooms[i].links {
+                    if distances[j] < 0 {
+                        distances[j] = step + 1
+                        ahead.push(j)
+                    }
+                }
+            }
+            frontier = ahead
+        }
+        return distances
+    }
+    fn set_loaded(i, on) {
+        let room = rooms[i]
+        if room.loaded == on { return }
+        room.loaded = on
+        if on && room.spec["on_load"] { room.spec.on_load() }
+        let views = room.spec["views"]
+        if views { for view in views { view.set_rendered(on) } }
+        if !on && room.spec["on_unload"] { room.spec.on_unload() }
+    }
+    fn apply() {
+        state.distances = measure()
+        let wanted = []
+        for i in range(len(rooms)) {
+            let d = state.distances[i]
+            wanted.push((d >= 0 && d <= load_distance) || rooms[i].held_until > state.now)
+        }
+        if state.current >= 0 {
+            let extra = rooms[state.current].spec["with"]
+            if extra {
+                for id in extra {
+                    let j = find(id)
+                    if j != null { wanted[j] = true }
+                }
+            }
+        }
+        // Load before unloading, so nothing shared goes missing between.
+        for i in range(len(rooms)) { if wanted[i] { set_loaded(i, true) } }
+        for i in range(len(rooms)) { if !wanted[i] { set_loaded(i, false) } }
+    }
+    fn switch_to(i) {
+        if i == state.current { return }
+        let before = state.current
+        state.current = i
+        if before >= 0 && rooms[before].spec["on_exit"] { rooms[before].spec.on_exit() }
+        apply()
+        if rooms[i].spec["on_enter"] { rooms[i].spec.on_enter() }
+        for listener in state.listeners { listener(rooms[i].id) }
+    }
+    fn entered(i) {
+        state.clock = state.clock + 1
+        rooms[i].occupied = rooms[i].occupied + 1
+        rooms[i].entered = state.clock
+        switch_to(i)
+    }
+    fn exited(i) {
+        let room = rooms[i]
+        if room.occupied > 0 { room.occupied = room.occupied - 1 }
+        if i != state.current || room.occupied > 0 { return }
+        // Still in another room's zones: the one entered last.
+        let best = -1
+        for j in range(len(rooms)) {
+            if rooms[j].occupied > 0 && (best < 0 || rooms[j].entered > rooms[best].entered) { best = j }
+        }
+        if best >= 0 { switch_to(best) }
+    }
+    // Holds keep a room loaded wherever you are, until a time on the
+    // graph's own clock, which runs (on FrameTick) only while a hold does.
+    fn expire(event) {
+        state.now = state.now + event.dt_sec
+        let changed = false
+        let holding = false
+        for room in rooms {
+            if room.held_until > 0.0 {
+                if room.held_until <= state.now {
+                    room.held_until = 0.0
+                    changed = true
+                } else { holding = true }
+            }
+        }
+        if !holding && state.tick {
+            state.tick.remove()
+            state.tick = null
+        }
+        if changed { apply() }
+    }
+    fn hold_until(i, until) {
+        rooms[i].held_until = until
+        if !state.tick { state.tick = on(world, "FrameTick", expire) }
+        apply()
+    }
+    fn hold(id, seconds) {
+        let i = find(id)
+        if i == null { return }
+        let until = state.now + seconds
+        if until > rooms[i].held_until { hold_until(i, until) }
+    }
+    fn release(id, after) {
+        let i = find(id)
+        if i == null || rooms[i].held_until == 0.0 { return }
+        hold_until(i, state.now + after)
+    }
+    fn watch(i, zone) {
+        on(zone, "ZoneEntered", fn(event) { if event.movement_target == player { entered(i) } })
+        on(zone, "ZoneExited", fn(event) { if event.movement_target == player { exited(i) } })
+    }
+    fn room(spec) {
+        let i = len(rooms)
+        // Neither loaded nor not until the first apply, which sets every
+        // room's drawing and calls on_load or on_unload once for each.
+        rooms.push({ id = spec.id spec = spec links = [] loaded = null occupied = 0 entered = 0 held_until = 0.0 })
+        index[spec.id] = i
+        let zones = spec["zones"]
+        if zones { for zone in zones { watch(i, zone) } }
+    }
+    fn link(a, b) {
+        let i = find(a)
+        let j = find(b)
+        if i == null || j == null { return }
+        rooms[i].links.push(j)
+        rooms[j].links.push(i)
+        edges.push([a, b])
+    }
+    fn start(id) {
+        let i = find(id)
+        if i == null { return }
+        state.current = i
+        apply()
+        if rooms[i].spec["on_enter"] { rooms[i].spec.on_enter() }
+    }
+    return {
+        room = room link = link start = start hold = hold release = release
+        current = fn() {
+            if state.current < 0 { return null }
+            return rooms[state.current].id
+        }
+        loaded = fn(id) {
+            let i = find(id)
+            return i != null && rooms[i].loaded == true
+        }
+        distance = fn(id) {
+            let i = find(id)
+            if i == null || i >= len(state.distances) { return -1 }
+            return state.distances[i]
+        }
+        rooms = fn() {
+            let out = []
+            for room in rooms {
+                let names = []
+                for j in room.links { names.push(rooms[j].id) }
+                out.push({ id = room.id links = names loaded = room.loaded })
+            }
+            return out
+        }
+        links = fn() { return edges }
+        on_change = fn(callback) { state.listeners.push(callback) }
+    }
+}
