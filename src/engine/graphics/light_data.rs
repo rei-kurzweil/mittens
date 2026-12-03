@@ -32,12 +32,12 @@ impl Default for LightsSSBO {
 impl LightsSSBO {
     /// Preserve the established shader contract: directional positions are
     /// surface-to-light vectors; spot cones store cosine bounds in the ABI.
-    pub fn from_lights(lights: &[VisualLight]) -> Self {
-        let mut data = Self {
-            count: lights.len().min(MAX_LIGHTS) as u32,
-            ..Self::default()
-        };
+    /// The first MAX_LIGHTS of `lights`.
+    pub fn from_lights<'a>(lights: impl IntoIterator<Item = &'a VisualLight>) -> Self {
+        let mut data = Self::default();
+        let mut count = 0;
         for (output, light) in data.lights.iter_mut().zip(lights) {
+            count += 1;
             *output = GpuLight {
                 pos_intensity: [
                     light.position_ws[0],
@@ -71,6 +71,7 @@ impl LightsSSBO {
                 ],
             };
         }
+        data.count = count;
         data
     }
 }

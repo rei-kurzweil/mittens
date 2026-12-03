@@ -550,7 +550,8 @@ impl VulkanoState {
         )?;
 
         // Lights storage buffer (set=0, binding=1).
-        let lights_ssbo = LightsSSBO::from_lights(visual_world.lights());
+        // Lights under switched-off subtrees don't light the scene.
+        let lights_ssbo = LightsSSBO::from_lights(visual_world.drawn_lights());
 
         let lights_buffer: Subbuffer<LightsSSBO> = self
             .retained_uploads

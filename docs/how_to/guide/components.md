@@ -60,6 +60,8 @@ Transform {}
 `transform.set_rendered(false)` stops everything under the transform from
 drawing (it keeps its state, scripts and collision); `set_rendered(true)`
 draws it again. Renderables added under it while it's off start hidden.
+Lights under it stop lighting the scene too (they leave the light buffer
+and its 64-light limit) and come back with it.
 
 `transform.local_bounds()` returns `{ min = [x, y, z], max = [x, y, z] }`
 for descendant renderable geometry in that transform's local frame. Nested

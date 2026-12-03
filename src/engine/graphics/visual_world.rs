@@ -250,6 +250,8 @@ pub struct VisualWorld {
     ambient_light: [f32; 3],
 
     lights: Vec<VisualLight>,
+    /// The component of each entry in `lights`, in the same order.
+    light_components: Vec<ComponentId>,
     light_index_by_component: std::collections::HashMap<ComponentId, usize>,
     dirty_lights: bool,
 
@@ -545,6 +547,7 @@ impl Default for VisualWorld {
             ambient_light: [0.0, 0.0, 0.0],
 
             lights: Vec::new(),
+            light_components: Vec::new(),
             light_index_by_component: std::collections::HashMap::new(),
             dirty_lights: true,
 
@@ -2117,6 +2120,7 @@ impl VisualWorld {
         self.next_handle = 0;
 
         self.lights.clear();
+        self.light_components.clear();
         self.light_index_by_component.clear();
         self.dirty_lights = true;
 
@@ -2174,12 +2178,24 @@ impl VisualWorld {
         &self.lights
     }
 
+    /// The lights that light the scene: all but those under a switched-off
+    /// subtree (World::set_subtree_rendered), which leave the light buffer
+    /// (and its 64-light limit) along with their subtree's drawing.
+    pub fn drawn_lights(&self) -> impl Iterator<Item = &VisualLight> + '_ {
+        self.lights
+            .iter()
+            .zip(&self.light_components)
+            .filter(|(_, component)| !self.is_component_hidden(**component))
+            .map(|(light, _)| light)
+    }
+
     pub fn upsert_light(&mut self, cid: ComponentId, light: VisualLight) {
         if let Some(&idx) = self.light_index_by_component.get(&cid) {
             self.lights[idx] = light;
         } else {
             let idx = self.lights.len();
             self.lights.push(light);
+            self.light_components.push(cid);
             self.light_index_by_component.insert(cid, idx);
         }
         self.dirty_lights = true;
@@ -2190,6 +2206,7 @@ impl VisualWorld {
             return false;
         };
         self.lights.remove(index);
+        self.light_components.remove(index);
         for active_index in self.light_index_by_component.values_mut() {
             if *active_index > index {
                 *active_index -= 1;
@@ -2370,6 +2387,7 @@ impl VisualWorld {
         if hidden != self.hidden_components {
             self.hidden_components = hidden;
             self.dirty_draw_cache = true;
+            self.dirty_lights = true;
         }
     }
 

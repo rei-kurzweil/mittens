@@ -263,4 +263,27 @@ mod tests {
         lights.transform_changed(&mut world, &mut visuals, other);
         assert_eq!(position(&visuals), [4.0, 5.0, 6.0]);
     }
+
+    #[test]
+    fn lights_under_a_hidden_subtree_leave_the_drawn_lights() {
+        let mut world = World::default();
+        let mut visuals = VisualWorld::default();
+        let room = world.add_component(TransformComponent::new());
+        let lamp = world.add_component(PointLightComponent::new());
+        let hall_lamp = world.add_component(PointLightComponent::new());
+        world.add_child(room, lamp).unwrap();
+        let mut lights = LightSystem::new();
+        lights.register_light(&mut world, &mut visuals, lamp);
+        lights.register_light(&mut world, &mut visuals, hall_lamp);
+        assert_eq!(visuals.drawn_lights().count(), 2);
+
+        visuals.take_lights_dirty();
+        visuals.set_hidden_components([room, lamp].into_iter().collect());
+        assert!(visuals.lights_dirty());
+        assert_eq!(visuals.lights().len(), 2);
+        assert_eq!(visuals.drawn_lights().count(), 1);
+
+        visuals.set_hidden_components(std::collections::HashSet::new());
+        assert_eq!(visuals.drawn_lights().count(), 2);
+    }
 }

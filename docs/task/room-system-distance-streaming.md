@@ -11,7 +11,9 @@ graph" rule below), so zone gaps never unload anything; loading switches
 drawing (`T.set_rendered`), not existence; holds keep a room loaded for a
 time (camera captures). Its API (room specs with views, zones, with,
 on_load/on_unload, on_enter/on_exit; link, start, hold, release,
-distance, rooms, links) is a candidate shape for the native one.
+distance, rooms, links) is a candidate shape for the native one. Hidden
+rooms' lights drop out of the light buffer with their drawing, so a room
+transition is where lights come and go (nothing per frame).
 
 ## Intended behavior
 
