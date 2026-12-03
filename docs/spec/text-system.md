@@ -155,10 +155,16 @@ If you want live updates today, you generally need to either:
 
 ### Signed distance field font
 
-Opt in with `Text.sdf(true) { "Hello" }` in MMS or
-`TextComponent::new("Hello").with_sdf(true)` in Rust. Text uses its existing
-glyph quads and shares one Material V3 instance across the generated glyphs
-and their shadows.
+Text uses the SDF font by default when its font has an SDF atlas: the
+built-in font always does, and a `Texture` atlas stem does when
+`<stem>.sdf.dds` or `<stem>.sdf.png` exists beside it (a full filename never
+does). `Text.sdf(true)` / `Text.sdf(false)` in MMS, or
+`TextComponent::new("Hello").with_sdf(..)` in Rust, chooses explicitly;
+`.sdf(false)` keeps the bitmap atlas. Text uses its existing glyph quads and
+shares one Material V3 instance across the generated glyphs and their
+shadows. The SDF material is unlit: it draws the text's color as is, without
+scene lighting or `Emissive`, so text that should darken with its
+surroundings opts out with `.sdf(false)`.
 
 A `Texture` child may specify an atlas stem such as
 `assets/textures/font_system`. The SDF mode appends `.sdf` before the image

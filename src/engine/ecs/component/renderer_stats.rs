@@ -29,8 +29,9 @@ pub struct RendererStatsComponent {
     /// Whether spawned glyphs should be emissive (unlit).
     pub emissive: bool,
 
-    /// Whether the FPS number uses the signed distance field font.
-    pub sdf: bool,
+    /// Whether the FPS number uses the signed distance field font (`None`:
+    /// the text's default, SDF when the font has an SDF atlas).
+    pub sdf: Option<bool>,
 
     // --- runtime-only state (not serialized) ---
     component_id: Option<ComponentId>,
@@ -52,7 +53,7 @@ impl RendererStatsComponent {
             smoothing: 0.9,
             color: [1.0, 1.0, 1.0, 1.0],
             emissive: true,
-            sdf: false,
+            sdf: None,
 
             component_id: None,
             time_since_update_sec: 0.0,
@@ -149,7 +150,7 @@ impl Component for RendererStatsComponent {
             CameraTarget::Window => "Window",
             CameraTarget::Xr => "Xr",
         };
-        ce("RendererStats")
+        let node = ce("RendererStats")
             .with_call("enabled", vec![b(self.enabled)])
             .with_call("camera_target", vec![s(target_str)])
             .with_call(
@@ -161,7 +162,10 @@ impl Component for RendererStatsComponent {
                 "color",
                 vec![array(nums(self.color.iter().map(|&v| v as f64)))],
             )
-            .with_call("emissive", vec![b(self.emissive)])
-            .with_call("sdf", vec![b(self.sdf)])
+            .with_call("emissive", vec![b(self.emissive)]);
+        match self.sdf {
+            Some(sdf) => node.with_call("sdf", vec![b(sdf)]),
+            None => node,
+        }
     }
 }

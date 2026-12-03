@@ -266,6 +266,7 @@ fn xr_fps_readout_reflows_its_sdf_label_as_the_number_grows() {
                 .get_component_by_id_as::<TextComponent>(node)
                 .unwrap()
                 .sdf
+                == Some(true)
         );
     }
 

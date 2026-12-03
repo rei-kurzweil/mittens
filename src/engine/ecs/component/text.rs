@@ -8,8 +8,10 @@ use crate::engine::ecs::component::Component;
 pub struct TextComponent {
     pub text: String,
 
-    /// Use the signed distance field font atlas and material.
-    pub sdf: bool,
+    /// Use the signed distance field font atlas and material: `Some` as
+    /// authored; `None` (the default) uses it when the font has an SDF atlas
+    /// (`<font>.sdf.dds` or `.png`, as the built-in font does).
+    pub sdf: Option<bool>,
 
     /// Effective visual scale applied to spawned glyph quads.
     ///
@@ -78,7 +80,7 @@ impl TextComponent {
     pub fn new(text: impl Into<String>) -> Self {
         Self {
             text: text.into(),
-            sdf: false,
+            sdf: None,
             font_size: Self::DEFAULT_FONT_SIZE,
             authored_font_size: Self::DEFAULT_FONT_SIZE,
             wrap_at: Self::DEFAULT_WRAP_AT,
@@ -105,7 +107,7 @@ impl TextComponent {
     pub fn with_wrap(text: impl Into<String>, wrap_at: usize) -> Self {
         Self {
             text: text.into(),
-            sdf: false,
+            sdf: None,
             font_size: Self::DEFAULT_FONT_SIZE,
             authored_font_size: Self::DEFAULT_FONT_SIZE,
             wrap_at,
@@ -132,7 +134,7 @@ impl TextComponent {
     pub fn with_word_wrap(text: impl Into<String>, wrap_at: usize) -> Self {
         Self {
             text: text.into(),
-            sdf: false,
+            sdf: None,
             font_size: Self::DEFAULT_FONT_SIZE,
             authored_font_size: Self::DEFAULT_FONT_SIZE,
             wrap_at,
@@ -173,7 +175,7 @@ impl TextComponent {
 
         Self {
             text: text.into(),
-            sdf: false,
+            sdf: None,
             font_size: Self::DEFAULT_FONT_SIZE,
             authored_font_size: Self::DEFAULT_FONT_SIZE,
             wrap_at,
@@ -200,7 +202,7 @@ impl TextComponent {
     }
 
     pub fn with_sdf(mut self, enabled: bool) -> Self {
-        self.sdf = enabled;
+        self.sdf = Some(enabled);
         self
     }
 
@@ -264,8 +266,8 @@ impl Component for TextComponent {
         if (self.authored_font_size - Self::DEFAULT_FONT_SIZE).abs() > f32::EPSILON {
             node = node.with_call("font_size", nums([self.authored_font_size as f64]));
         }
-        if self.sdf {
-            node = node.with_call("sdf", vec![Expression::Bool(true)]);
+        if let Some(sdf) = self.sdf {
+            node = node.with_call("sdf", vec![Expression::Bool(sdf)]);
         }
         node
     }

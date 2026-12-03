@@ -104,7 +104,7 @@ struct StatsConfig {
     target: CameraTarget,
     color: [f32; 4],
     emissive: bool,
-    sdf: bool,
+    sdf: Option<bool>,
 }
 
 impl StatsConfig {
@@ -166,7 +166,9 @@ fn ensure_stats_text_subtree(
     let text_id = match ids.text {
         Some(cid) if world.get_component_by_id_as::<TextComponent>(cid).is_some() => cid,
         _ => {
-            let cid = world.add_component(TextComponent::new("").with_sdf(config.sdf));
+            let mut text = TextComponent::new("");
+            text.sdf = config.sdf;
+            let cid = world.add_component(text);
             let _ = world.add_child(stats_id, cid);
             ids.text = Some(cid);
             cid

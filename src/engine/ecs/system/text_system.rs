@@ -365,6 +365,7 @@ impl TextSystem {
                 .get_component_by_id_as::<TextureComponent>(child)
                 .and_then(TextureComponent::uri)
         });
+        let sdf = sdf.unwrap_or_else(|| has_sdf_atlas(font_override));
         let inherited_font_texture_uri = font_texture_uri(font_override, sdf);
         // If the TextComponent has an immediate TextureFilteringComponent child,
         // propagate it to all glyph renderables we spawn.
@@ -660,6 +661,27 @@ impl crate::engine::ecs::system::System for TextSystem {
         // Text expansion currently happens via registration.
     }
 }
+/// Whether a font (an atlas stem, or the built-in font for `None`) has a
+/// signed distance field atlas beside it: `<stem>.sdf.dds` or `.png`. A
+/// texture given as a whole file (with an extension) names one atlas, so no.
+fn has_sdf_atlas(font_override: Option<&str>) -> bool {
+    use crate::engine::runtime_assets;
+    use std::path::Path;
+
+    // The built-in font ships both atlases (packaged and Android builds too).
+    let Some(stem) = font_override else {
+        return true;
+    };
+    let path = stem.strip_prefix("file://").unwrap_or(stem);
+    if Path::new(path).extension().is_some() || (path == stem && stem.contains(':')) {
+        return false;
+    }
+    ["dds", "png"].iter().any(|ext| {
+        let atlas = format!("{path}.sdf.{ext}");
+        Path::new(&atlas).is_file() || runtime_assets::path(&atlas).is_file()
+    })
+}
+
 fn font_texture_uri(font_override: Option<&str>, sdf: bool) -> String {
     use crate::engine::runtime_assets;
     use std::path::Path;
@@ -819,13 +841,35 @@ mod tests {
             .unwrap();
         assert_eq!(uv.uvs[3], [36.0 / 512.0, 132.0 / 256.0]);
 
-        let bitmap = world.add_component(TextComponent::new("A"));
+        let bitmap = world.add_component(TextComponent::new("A").with_sdf(false));
         let glyph = TextSystem::default().register_text(&mut world, &mut visuals, bitmap)[0];
         assert!(MaterialSystem::resolve_source(&world, glyph.renderable).is_none());
         let atlas = world
             .get_component_by_id_as::<TextureComponent>(glyph.texture)
             .unwrap();
         assert_eq!(atlas.uri(), Some("assets/textures/font_system.dds"));
+    }
+
+    #[test]
+    fn text_defaults_to_sdf_only_for_fonts_with_an_sdf_atlas() {
+        use super::super::material_system::MaterialSystem;
+
+        let mut world = World::default();
+        let mut visuals = VisualWorld::new();
+        let built_in = world.add_component(TextComponent::new("A"));
+        let glyph = TextSystem::default().register_text(&mut world, &mut visuals, built_in)[0];
+        assert!(MaterialSystem::resolve_source(&world, glyph.renderable).is_some());
+
+        // assets/textures/font has no font.sdf atlas beside it.
+        let plain = world.add_component(TextComponent::new("A"));
+        let texture = world.add_component(TextureComponent::new("assets/textures/font"));
+        world.add_child(plain, texture).unwrap();
+        let glyph = TextSystem::default().register_text(&mut world, &mut visuals, plain)[0];
+        assert!(MaterialSystem::resolve_source(&world, glyph.renderable).is_none());
+        let atlas = world
+            .get_component_by_id_as::<TextureComponent>(glyph.texture)
+            .unwrap();
+        assert_eq!(atlas.uri(), Some("assets/textures/font.dds"));
     }
 
     #[test]
