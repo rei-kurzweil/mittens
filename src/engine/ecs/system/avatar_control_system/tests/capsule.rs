@@ -276,7 +276,7 @@ fn xr_capsule_uses_uniform_world_scale_once_and_disables_unsupported_scale() {
             .get_component_by_id_as::<ZoneComponent>(zone)
             .unwrap()
             .shape,
-        CollisionShape::capsule_y(0.28, 1.72)
+        CollisionShape::capsule_y(0.21, 1.79)
     );
     let root = f
         .world
@@ -810,7 +810,7 @@ fn generated_capsule_uses_height_once_and_routes_desktop_movement() {
             .get_component_by_id_as::<ZoneComponent>(zone)
             .unwrap()
             .shape,
-        CollisionShape::capsule_y(0.28, 1.22)
+        CollisionShape::capsule_y(0.21, 1.29)
     );
     let collidable = world
         .get_component_by_id_as::<CollidableComponent>(collidable_id)
@@ -880,8 +880,8 @@ fn generated_desktop_capsule_follows_a_scaled_rig() {
     else {
         panic!("expected an upright capsule")
     };
-    assert!((radius - 0.28).abs() < 1e-5, "{radius}");
-    assert!((half_segment - 0.47).abs() < 1e-5, "{half_segment}");
+    assert!((radius - 0.21).abs() < 1e-5, "{radius}");
+    assert!((half_segment - 0.54).abs() < 1e-5, "{half_segment}");
     let center = world
         .get_component_by_id_as::<TransformComponent>(capsule_t)
         .unwrap()
@@ -972,7 +972,7 @@ fn generated_capsule_uses_imported_mesh_bounds() {
             .get_component_by_id_as::<ZoneComponent>(zone)
             .unwrap()
             .shape,
-        CollisionShape::capsule_y(0.28, 0.72)
+        CollisionShape::capsule_y(0.21, 0.79)
     );
 }
 

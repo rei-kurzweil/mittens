@@ -14,7 +14,7 @@ response remains on the locomotion/physics frame.
 
 Every `AvatarControl` creates one runtime-only upright capsule by default.
 `collision_disabled()` opts out, while `capsule_radius(radius)` overrides the
-default 0.28 m controller radius. The radius is capped at half the measured
+default 0.21 m controller radius (0.28 m until 2026-12-03). The radius is capped at half the measured
 height for small avatars.
 
 AVC samples the spawned renderable subtree once in `model_root` coordinates:

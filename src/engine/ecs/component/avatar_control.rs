@@ -732,7 +732,8 @@ impl Default for AvatarControlComponent {
             collision_response: CollisionResponse::Slide,
             movement_target: None,
             hand_targets: [None, None],
-            capsule_radius: 0.28,
+            // 0.28 until 2026-12-03: too wide to reach over a counter to a sink.
+            capsule_radius: 0.21,
             left_two_bone_ik: None,
             right_two_bone_ik: None,
             body_yaw_threshold: std::f32::consts::FRAC_PI_4,
@@ -877,7 +878,7 @@ impl Component for AvatarControlComponent {
         if self.head_motion_gaze_policy == HeadMotionGazePolicy::Freeze {
             c = c.with_call("head_motion_gaze_policy", vec![s("freeze")]);
         }
-        if (self.capsule_radius - 0.28).abs() > f32::EPSILON {
+        if (self.capsule_radius - 0.21).abs() > f32::EPSILON {
             c = c.with_call("capsule_radius", vec![num(self.capsule_radius as f64)]);
         }
         let ik_table = |config: &ArmTwoBoneIkConfig| {

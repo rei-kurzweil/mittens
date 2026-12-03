@@ -15,7 +15,8 @@ pub(super) const STAIR_RISE: f32 = 0.24;
 /// How far the body's floor (its capsule's bottom) may ride above the
 /// support under a standing foot (scaled): on stairs whose fine collision
 /// rises form a ramp, a round capsule sits above the slope (0.05 m for a
-/// 0.28 m radius on 32 degrees) and the rise under it can be one fine step
+/// 0.28 m radius on 32 degrees, 0.04 m for the default 0.21 m) and the rise
+/// under it can be one fine step
 /// lower again (0.035 m). Rest footholds are found within this and the gait
 /// lets go of the ground only above it, so a jump still releases at once.
 pub(super) const SLOPE_GAP: f32 = 0.12;
