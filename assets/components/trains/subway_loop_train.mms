@@ -23,7 +23,10 @@ import { subway_line_length, subway_line_point, subway_line_station } from "../t
 //   station, 12), end_dwell (s at each end, 8), socket and host (for two
 //   players; host true runs it, false follows)
 // Returns { root, connect(group, address), disconnect(), tick(dt),
-// position(), on_strike(listener), speed() }; attach
+// position(), on_strike(listener), speed(), cars() ([{ root, length, width,
+// floor_top }], east car first: ride by attaching to a car's root),
+// on_stop(listener(where)) (where "station" or "end" as it stops, null as
+// it pulls away; on the machine running the train) }; attach
 // root, and with a socket call connect when the peer joins, disconnect when
 // they leave and tick every frame. It starts standing at the station, about
 // to head east.
@@ -54,6 +57,9 @@ export fn subway_loop_train(options) {
     // it (a pickup, say) is reported to on_strike listeners, on the machine
     // running the train (not while following the host).
     let strikes = { listeners = [] }
+    let stops = { listeners = [] }
+    let car_info = []
+    fn announce(where) { for listener in stops.listeners { listener(where) } }
     let net = { host = options["host"] != false out = null following = false elapsed = 0.0 urgent = false }
     fn watch_strikes(sensor, index) {
         on(sensor, "ZoneEntered", fn(event) {
@@ -70,6 +76,7 @@ export fn subway_loop_train(options) {
         watch_strikes(sensor, i)
         root.attach(car.root)
         cars.push(car.root)
+        car_info.push(car)
     }
     // The train's middle stays this far from each end of the track.
     let reach = count * spacing / 2.0
@@ -118,6 +125,7 @@ export fn subway_loop_train(options) {
             state.target = next_target()
             state.phase = "run"
             net.urgent = true
+            announce(null)
         }
         let ahead = (state.target - state.s) * state.direction
         let want = cruise
@@ -133,6 +141,7 @@ export fn subway_loop_train(options) {
             state.speed = 0.0
             net.urgent = true
             place()
+            if state.target == station { announce("station") } else { announce("end") }
             return
         }
         if want > state.speed {
@@ -186,6 +195,8 @@ export fn subway_loop_train(options) {
         on_strike = fn(listener) { strikes.listeners.push(listener) }
         // Its speed along the line, m/s.
         speed = fn() { return state.speed }
+        cars = fn() { return car_info }
+        on_stop = fn(listener) { stops.listeners.push(listener) }
         // Where the train's middle is: [x, z, yaw].
         position = fn() { return subway_line_point(layout, state.s) } }
 }

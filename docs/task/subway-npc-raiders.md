@@ -4,11 +4,15 @@ Date: 2026-12-02
 
 Status: started 2026-12-02. Done (unbuilt): the security room's paw-print
 spawner (Add, Remove, the count; host-decided in subway_control_state) and
-`subway_mitten_raiders.mms`, which spawns that many plasma-rifle Mittens on
-the end towns' platforms (east and west in turn), respawning there and
-fighting whoever they see. Not yet: the trip (a pickup or the train to the
-central station, then the way up), their leg rockets and shields, showing
-them to the other player, combat on this map. Part of [the Subway Station map](subway-station-map.md)
+`subway_mitten_raiders.mms`. Since 2026-12-03 raiders start on the train
+(attached to its cars, two to a car), fight through the windows, and step
+off onto the platform when it stops at the central station (the train's
+`cars()` and `on_stop(where)`); one that goes down after getting off is
+replaced by a fresh one aboard. They didn't board before because boarding
+was never built. Not yet: the way up from the platform, their leg rockets
+and shields, showing them to the other player. Trucks are out until a road
+reaches the mountain's inside another way, or for when a player is seen
+outside. Part of [the Subway Station map](subway-station-map.md)
 and [the control room](subway-control-room.md).
 
 ## Outcome
@@ -82,7 +86,8 @@ rockets where the existing flight logic does. Turrets shoot NPCs in sight.
    ride and get off.
 4. Station routes (per-level PathGraphs + portal chain); walk to the
    security room.
-5. Pickups as an option for getting to the east end stop.
+5. Pickups only when a player is seen outside (or once a road reaches the
+   mountain's inside another way): drive toward them.
 6. Train and NPC sync for the peer.
 
 ## Questions

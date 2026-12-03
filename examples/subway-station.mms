@@ -312,7 +312,7 @@ ship_input_controller(false, armory.grips, armory.pistols, null)
 
 // NPC Mitten raiders, as many as the security room's paw buttons ask for
 // (the host spawns them at the line's end towns).
-let raiders = subway_mitten_raiders({ layout = layout control = control player = local host = net.is_host()
+let raiders = subway_mitten_raiders({ layout = layout control = control player = local host = net.is_host() train = train
     on_player_hit = combat_health.local_hit player_alive = combat_health.alive })
 raiders.root
 let pickups = sakura_pickup_fleet(socket, grab_rank, null, layout.terrace.y, true, [175.0, 56.0], {
