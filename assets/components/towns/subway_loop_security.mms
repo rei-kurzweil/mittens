@@ -25,7 +25,9 @@ import { washroom_sink, hand_dryer, paper_towel_dispenser } from "../washroom_fi
 // doors (two timed, then one held), four cameras and three monitors; kept by
 // the scene, since this wing comes and goes), on_capture(camera_index)
 // (optional, passed to the control room).
-// Returns { root, room, cameras, dispose() } (dispose before removing root).
+// Returns { root, view (the wing's own drawing, to switch with
+// set_rendered; the cameras and doors round the stations stay out of it),
+// room, cameras, dispose() } (dispose before removing root).
 let TILES = "assets/textures/pool/white-tiles-surface.png"
 let WALL = [0.62, 0.62, 0.61]
 let CEILING = [0.22, 0.23, 0.25]
@@ -350,8 +352,10 @@ export fn subway_loop_security(layout, dark, player, options) {
         [room_door_x + 0.7, room_spec.height - 0.4, pipe_z],
         [room_spec.x - 1.5, room_spec.height - 0.4, pipe_z],
     ], { name = "subway_security_pipes" })
-    let root = T {
-        name = "subway_loop_security"
+    // The wing's own drawing (not its collision, nor the cameras and doors,
+    // which stand round the stations too), to switch with set_rendered.
+    let wing_view = T {
+        name = "subway_security_wing_view"
         CombineMesh {
             name = "subway_security_walls"
             concrete.material
@@ -373,17 +377,21 @@ export fn subway_loop_security(layout, dark, player, options) {
             for part in steps { cube(part, STEP_COLOR) }
             cube(landing, STEP_COLOR)
         }
+        room_spot
+        lights
+        pipes
+        washroom_holder
+        pool_holder
+    }
+    let root = T {
+        name = "subway_loop_security"
+        wing_view
         for part in parts { solid(part) }
         for part in tiled { solid(part) }
         for part in fine_steps { solid(part) }
         solid(landing)
         mounts
-        room_spot
-        lights
-        pipes
         door_spots
-        washroom_holder
-        pool_holder
         zone_spots
     }
 
@@ -435,5 +443,5 @@ export fn subway_loop_security(layout, dark, player, options) {
         unload_pool()
         for door in doors { door.dispose() }
     }
-    return { root = root room = room cameras = cameras dispose = dispose }
+    return { root = root view = wing_view room = room cameras = cameras dispose = dispose }
 }

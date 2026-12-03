@@ -39,7 +39,8 @@ export fn subway_loop_layout() {
         car_floor = car_floor
         terrace = { min_x = -232.0 max_x = 372.0 max_z = 70.0 y = 0.0 }
         plain_y = -3.0
-        mountain = { min_x = -90.0 max_x = 90.0 min_z = -90.0 top = 15.0 face = 1.0 slant = 0.1 }
+        // slant 0.12: the top clears the food court's roof (y 22.7 at z -76).
+        mountain = { min_x = -90.0 max_x = 90.0 min_z = -90.0 top = 15.0 face = 1.0 slant = 0.12 }
         // Single-track tunnels: walls half_width either side of the track.
         tunnel = { half_width = 3.0 height = 6.0 slab_top = slab_top }
         hall = { min_x = -25.0 max_x = 25.0 min_z = -42.3 max_z = -26.4 }
@@ -83,6 +84,22 @@ export fn subway_loop_layout() {
             washroom = { x = -21.5 z = -60.0 width = 10.0 depth = 8.0 }
             // The pool hall (indoor_pool), its entrance at x, its length west.
             pool = { x = -30.0 z = -71.2 width = 8.2 length = 14.0 basin_width = 3.5 basin_length = 9.0 }
+        }
+        // The food court wing (subway_loop_food_court): a hallway west from
+        // the upper station (z between min_z and max_z, beside the security
+        // corridor) round a corner north into a stairwell built like the
+        // lower one: flight 1 climbs north in lanes[0] from start_z, a
+        // landing across both lanes, flight 2 climbs back south in lanes[1]
+        // to the top floor (y = top) over the hallway. From that top landing
+        // a walkway (x between walk[0] and walk[1]) runs north over the
+        // upper station to the food court (the ship's cafeteria), its door
+        // at (cafeteria.x, cafeteria.z), the room running north.
+        food_court = {
+            min_z = -58.6 max_z = -56.0 west_x = -14.2 ceiling = upper_platform_top + 3.0
+            lanes = [[-14.2, -11.8], [-11.6, -9.2]] start_z = -58.6
+            steps = 16 step_run = 0.28 landing = 2.4 top = 14.2 top_ceiling = 17.2
+            walk = [-9.0, -6.6]
+            cafeteria = { x = -7.8 z = -76.0 width = 22.0 depth = 12.0 height = 8.5 }
         }
     }
 }

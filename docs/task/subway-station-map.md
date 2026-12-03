@@ -23,6 +23,23 @@ when the switches or the topology changed) and the draw cache skips those
 components' instances, so renderables added later under a hidden root start
 hidden too.
 
+Inside, one floor at a time: the upper station and its wings draw only
+while you're above the lower station's ceiling (or in the security wing's
+stairs and room, or the stairwell between the stations), the lower station
+otherwise (and from the stairwell and the security room, whose monitors
+capture it). Zones for now; the plan is a RoomGraph
+([room system](room-system-distance-streaming.md)), with an MMS query for
+the security room's wall map.
+
+The food court wing (`subway_loop_food_court.mms`): a hallway west from the
+upper station beside the security corridor, round a corner into a
+stairwell like the lower one (two flights, a landing) that turns back onto a
+top landing over the hallway; a walkway runs north from there over the
+upper station to the ship's cafeteria (hot dog stand, restaurants, coffee
+shop). The food court is built on first reaching the top landing and drawn
+only from there on. The mountain's top slants up 0.12 rad now (was 0.1) to
+clear its roof; re-bake the portal views.
+
 | Piece | File |
 |---|---|
 | Plan and measurements | `assets/components/towns/subway_loop_layout.mms` |

@@ -20,7 +20,8 @@ import { fluorescent_light } from "../fluorescent_light.mms"
 // (dead ends for now). A subway car stands at the platform.
 //
 // dark: the walls' material (subway_loop_terrain's subway_dark_surface()).
-// Returns { root }.
+// Returns { root, lower, upper }: attach root; lower and upper are the two
+// halls' drawing (not their collision), to switch with set_rendered.
 
 let TILES = "assets/textures/pool/white-tiles-surface.png"
 let CAUTION = [1.0, 0.80, 0.08]
@@ -157,8 +158,13 @@ export fn subway_loop_stations(layout, dark) {
     // ---- Upper hall.
     // The west wall is open onto the security wing's corridor.
     let wing = layout.security
+    // ... and onto the food court wing's hallway.
+    let food = layout.food_court
     let upper_walls = [
-        box_span(upper_hall.min_x - t, upper_hall.min_x, upper.floor, upper.ceiling, upper_hall.min_z - t, wing.min_z),
+        box_span(upper_hall.min_x - t, upper_hall.min_x, upper.floor, upper.ceiling, upper_hall.min_z - t, food.min_z),
+        box_span(upper_hall.min_x - t, upper_hall.min_x, upper.floor, upper.ceiling, food.max_z, wing.min_z),
+        box_span(upper_hall.min_x - t, upper_hall.min_x, food.ceiling, upper.ceiling, food.min_z, food.max_z),
+        box_span(upper_hall.min_x - t, upper_hall.min_x, upper.floor, upper.platform_top, food.min_z, food.max_z),
         box_span(upper_hall.min_x - t, upper_hall.min_x, upper.floor, upper.ceiling, wing.max_z, upper_hall.max_z + t),
         box_span(upper_hall.min_x - t, upper_hall.min_x, wing.ceiling, upper.ceiling, wing.min_z, wing.max_z),
         box_span(upper_hall.min_x - t, upper_hall.min_x, upper.floor, upper.platform_top, wing.min_z, wing.max_z),
@@ -203,7 +209,8 @@ export fn subway_loop_stations(layout, dark) {
 
     // ---- Lights: fluorescents (turned to run along X in the lower hall),
     // a lamp in every other one.
-    let lights = T { name = "subway_station_lights" }
+    let lights = T { name = "subway_lower_lights" }
+    let upper_lights = T { name = "subway_upper_lights" }
     let fixture_index = 0
     for z in [track_z - 1.5, pillar_z - 2.5, pillar_z + 2.5] {
         for i in range(5) {
@@ -217,17 +224,17 @@ export fn subway_loop_stations(layout, dark) {
     }
     let well_light = fluorescent_light({ name = "subway_stairwell_light" intensity = 2.0 distance = 9.0 })
     let well_light_spot = T.position((well.min_x + well.foot_x) / 2.0, upper.floor, (well.min_z + well.max_z) / 2.0) { well_light }
-    lights.attach(well_light_spot)
+
     for i in range(5) {
         let lit = i % 2 == 0
         let fixture = fluorescent_light({ name = "subway_upper_light_" + i light = lit intensity = 2.4 distance = 11.0 })
         let spot = T.position(upper.platform_edge - 3.0, upper.ceiling, upper_hall.min_z + 2.5 + i * 4.5) { fixture }
-        lights.attach(spot)
+        upper_lights.attach(spot)
     }
     for z in [upper.min_z + 8.0, upper.max_z - 8.0] {
         let fixture = fluorescent_light({ name = "subway_upper_tunnel_light_" + z intensity = 1.2 distance = 14.0 })
         let spot = T.position(upper.x, upper.ceiling, z) { fixture }
-        lights.attach(spot)
+        upper_lights.attach(spot)
     }
 
     let parked = subway_car({ name = "subway_upper_parked_car" })
@@ -237,47 +244,61 @@ export fn subway_loop_stations(layout, dark) {
             [0.27, 0.25, 0.23], [0.55, 0.57, 0.60], dark)
     }
 
-    let root = T {
-        name = "subway_loop_stations"
+    // Drawn in three parts so each floor can be drawn or not
+    // (T.set_rendered): the lower hall, the upper hall with its line, and
+    // the stairwell between them. Collision stays with the root.
+    let lower = T {
+        name = "subway_lower_station"
         CombineMesh {
-            name = "subway_station_walls"
+            name = "subway_lower_walls"
             concrete.material
             Texture.with_uri(concrete.uri)
             TextureFiltering.linear()
             for part in lower_walls { cube(part, WALL) }
             cube(lower_ceiling, CEILING)
-            for part in well_walls { cube(part, WALL) }
-            for part in upper_walls { cube(part, WALL) }
-            cube(upper_ceiling, CEILING)
-            for part in upper_slab { cube(part, FLOOR_SLAB) }
-            for part in tunnel_parts { cube(part, WALL) }
             for part in pillars { cube(part, [0.42, 0.43, 0.45]) }
-            for part in railings { cube(part, [0.50, 0.51, 0.53]) }
-            for part in step_walls { cube(part, WALL) }
         }
         CombineMesh {
-            name = "subway_platform_tiles"
+            name = "subway_lower_platform_tiles"
             tiles
             Texture.with_uri(TILES)
             TextureFiltering.linear()
             cube(platform_box, TILE_COLOR)
-            cube(well_floor, TILE_COLOR)
-            for part in upper_platform { cube(part, TILE_COLOR) }
         }
         CombineMesh {
-            name = "subway_caution_lines"
+            name = "subway_lower_caution_line"
             paint
             cube(box_span(platform.min_x, platform.max_x, platform.top, platform.top + 0.006,
                 platform.edge_z - 0.4, platform.edge_z - 0.1), CAUTION)
+        }
+        lights
+    }
+    let upper_part = T {
+        name = "subway_upper_station"
+        CombineMesh {
+            name = "subway_upper_walls"
+            concrete.material
+            Texture.with_uri(concrete.uri)
+            TextureFiltering.linear()
+            for part in upper_walls { cube(part, WALL) }
+            cube(upper_ceiling, CEILING)
+            for part in upper_slab { cube(part, FLOOR_SLAB) }
+            for part in tunnel_parts { cube(part, WALL) }
+            for part in railings { cube(part, [0.50, 0.51, 0.53]) }
+        }
+        CombineMesh {
+            name = "subway_upper_platform_tiles"
+            tiles
+            Texture.with_uri(TILES)
+            TextureFiltering.linear()
+            for part in upper_platform { cube(part, TILE_COLOR) }
+        }
+        CombineMesh {
+            name = "subway_upper_caution_lines"
+            paint
             cube(box_span(upper.platform_edge - 0.4, upper.platform_edge - 0.1, upper.platform_top, upper.platform_top + 0.006,
                 upper_hall.min_z, upper_hall.max_z), CAUTION)
             for part in bumpers { cube(part, CAUTION) }
-        }
-        CombineMesh {
-            name = "subway_stairs"
-            paint
-            for part in steps { cube(part, STEP_COLOR) }
-            cube(landing, STEP_COLOR)
         }
         CombineMesh {
             name = "subway_upper_ballast"
@@ -289,7 +310,34 @@ export fn subway_loop_stations(layout, dark) {
         }
         upper_track
         parked_spot
-        lights
+        upper_lights
+    }
+    let root = T {
+        name = "subway_loop_stations"
+        lower
+        upper_part
+        CombineMesh {
+            name = "subway_stairwell_walls"
+            concrete.material
+            Texture.with_uri(concrete.uri)
+            TextureFiltering.linear()
+            for part in well_walls { cube(part, WALL) }
+            for part in step_walls { cube(part, WALL) }
+        }
+        CombineMesh {
+            name = "subway_stairwell_floor"
+            tiles
+            Texture.with_uri(TILES)
+            TextureFiltering.linear()
+            cube(well_floor, TILE_COLOR)
+        }
+        CombineMesh {
+            name = "subway_stairs"
+            paint
+            for part in steps { cube(part, STEP_COLOR) }
+            cube(landing, STEP_COLOR)
+        }
+        well_light_spot
         // Collision.
         for part in lower_walls { solid(part) }
         solid(lower_ceiling)
@@ -306,5 +354,5 @@ export fn subway_loop_stations(layout, dark) {
         for part in fine_steps { solid(part) }
         for part in step_walls { solid(part) }
     }
-    return { root = root }
+    return { root = root lower = lower upper = upper_part }
 }

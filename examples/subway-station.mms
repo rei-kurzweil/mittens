@@ -47,6 +47,7 @@ import { subway_loop_stations } from "../assets/components/towns/subway_loop_sta
 import { subway_loop_train } from "../assets/components/trains/subway_loop_train.mms"
 import { subway_portal_view } from "../assets/components/towns/subway_portal_view.mms"
 import { subway_loop_security } from "../assets/components/towns/subway_loop_security.mms"
+import { subway_loop_food_court } from "../assets/components/towns/subway_loop_food_court.mms"
 import { ship_input_controller } from "../assets/components/ship_input_controller.mms"
 import { sakura_pickup_fleet } from "../assets/components/vehicles/sakura_pickup_fleet.mms"
 import { peer_players } from "../assets/components/network/peer_players.mms"
@@ -370,7 +371,10 @@ panels.root
 // collision while not drawn:
 //   deep: well inside the mountain, past both entrances;
 //   east, west: round each portal, from inside its curve out onto the
-//     terrace.
+//     terrace;
+//   high: the food court wing's top floor and the food court (above deep).
+// Inside, the lower and upper stations draw one at a time by more zones
+// (see apply_loading).
 // Inside draws while you're deep or at either entrance; outside draws while
 // you're not deep. The entrances themselves (the tunnel and track from
 // halfway round each curve to the end of the turn outside) always draw.
@@ -381,7 +385,9 @@ let security = subway_loop_security(layout, terrain.dark, local, { control = con
 let inner = terrain.build_interior()
 let stations_root = stations.root
 let security_root = security.root
-let interior = T { name = "subway_interior" inner stations_root security_root }
+let food_court = subway_loop_food_court(layout, local)
+let food_root = food_court.root
+let interior = T { name = "subway_interior" inner stations_root security_root food_root }
 interior
 let exterior = terrain.build_exterior()
 exterior
@@ -389,10 +395,30 @@ exterior
 // train is near), with the rest of the outside.
 let roads = subway_loop_roads(layout, train.position)
 exterior.attach(roads.root)
-let loaded = { deep = true east = false west = false interior = null exterior = null }
+let loaded = { deep = true high = false east = false west = false interior = null exterior = null
+    upper_level = false security_stairs = false stairwell = false lower = null upper = null }
 fn apply_loading() {
-    let want_interior = LOAD_EVERYTHING || loaded.deep || loaded.east || loaded.west
-    let want_exterior = LOAD_EVERYTHING || !loaded.deep
+    let inside = loaded.deep || loaded.high
+    let want_interior = LOAD_EVERYTHING || inside || loaded.east || loaded.west
+    let want_exterior = LOAD_EVERYTHING || !inside
+    // Inside, one floor at a time: the upper station and everything off it
+    // (the security and food court wings) while you're up there, the lower
+    // station otherwise; both from the stairwell between them, and both
+    // from the security room's side of the wing (its monitors capture
+    // both stations).
+    let up = loaded.upper_level || loaded.security_stairs
+    let want_upper = LOAD_EVERYTHING || up || loaded.stairwell
+    let want_lower = LOAD_EVERYTHING || !loaded.upper_level || loaded.stairwell || loaded.security_stairs
+    if want_upper != loaded.upper {
+        loaded.upper = want_upper
+        stations.upper.set_rendered(want_upper)
+        security.view.set_rendered(want_upper)
+        food_root.set_rendered(want_upper)
+    }
+    if want_lower != loaded.lower {
+        loaded.lower = want_lower
+        stations.lower.set_rendered(want_lower)
+    }
     if want_interior != loaded.interior {
         loaded.interior = want_interior
         interior.set_rendered(want_interior)
@@ -409,6 +435,22 @@ let west_zone = Zone.cube([25.0, 15.0, 32.0]).enable_events() { name = "subway_w
 T.position(0.0, 2.0, -55.0) { deep_zone }
 T.position(portal_mid_x, 5.0, 8.0) { east_zone }
 T.position(-portal_mid_x, 5.0, 8.0) { west_zone }
+// The food court wing's top floor and the food court, above the deep zone
+// (under the mountain's slanted top there).
+let high_zone = Zone.cube([12.0, 3.6, 16.5]).enable_events() { name = "subway_high_zone" }
+T.position(-7.5, 16.6, -71.5) { high_zone }
+// The floors: everything above the lower station's ceiling under the
+// mountain (the upper station and its line, the security and food court
+// wings); the security wing's stairs down and its room; the stairwell
+// between the stations.
+let upper_level_zone = Zone.cube([35.0, 6.4, 43.0]).enable_events() { name = "subway_upper_level_zone" }
+T.position(-15.0, 13.7, -47.0) { upper_level_zone }
+let security_stairs_zone = Zone.cube([13.0, 4.2, 6.0]).enable_events() { name = "subway_security_stairs_zone" }
+T.position(-37.0, 3.1, -50.0) { security_stairs_zone }
+let stairwell = layout.stairwell
+let stairwell_zone = Zone.cube([(stairwell.max_x - stairwell.min_x) / 2.0, 5.0, (stairwell.max_z - stairwell.min_z) / 2.0])
+    .enable_events() { name = "subway_stairwell_zone" }
+T.position((stairwell.min_x + stairwell.max_x) / 2.0, 4.0, (stairwell.min_z + stairwell.max_z) / 2.0) { stairwell_zone }
 fn watch_zone(zone, field) {
     on(zone, "ZoneEntered", fn(event) {
         if event.movement_target != local.root { return }
@@ -424,6 +466,10 @@ fn watch_zone(zone, field) {
 watch_zone(deep_zone, "deep")
 watch_zone(east_zone, "east")
 watch_zone(west_zone, "west")
+watch_zone(high_zone, "high")
+watch_zone(upper_level_zone, "upper_level")
+watch_zone(security_stairs_zone, "security_stairs")
+watch_zone(stairwell_zone, "stairwell")
 // You start on the lower platform, deep inside.
 apply_loading()
 
