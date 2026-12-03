@@ -202,12 +202,12 @@ export fn subway_loop_stations(layout, dark) {
         tunnel_parts.push(box_span(upper.tunnel_min_x - t, upper.tunnel_max_x + t, upper.ceiling, upper.ceiling + 1.0, z0, z1))
         tunnel_parts.push(box_span(upper.tunnel_min_x - t, upper.tunnel_max_x + t, tunnel.height, upper.floor, z0, z1))
     }
-    tunnel_parts.push(box_span(upper.tunnel_min_x - t, upper.tunnel_max_x + t, upper.floor, upper.ceiling, upper.min_z - t, upper.min_z))
+    // The north end is open: the line runs on out of the mountain's back
+    // (subway_back_line builds the rest of the tunnel and the portal).
     tunnel_parts.push(box_span(upper.tunnel_min_x - t, upper.tunnel_max_x + t, upper.floor, upper.ceiling, upper.max_z, upper.max_z + t))
     let line_length = upper.max_z - upper.min_z
     let line_mid = (upper.max_z + upper.min_z) / 2.0
     let bumpers = [
-        box_span(upper.x - 1.0, upper.x + 1.0, upper.floor + 0.3, upper.floor + 1.3, upper.min_z, upper.min_z + 0.6),
         box_span(upper.x - 1.0, upper.x + 1.0, upper.floor + 0.3, upper.floor + 1.3, upper.max_z - 0.6, upper.max_z),
     ]
 
@@ -235,7 +235,9 @@ export fn subway_loop_stations(layout, dark) {
         let spot = T.position(upper.platform_edge - 3.0, upper.ceiling, upper_hall.min_z + 2.5 + i * 4.5) { fixture }
         upper_lights.attach(spot)
     }
-    for z in [upper.min_z + 8.0, upper.max_z - 8.0] {
+    // A light near the south end only: toward the back the tunnel is dark
+    // until the portal's daylight.
+    for z in [upper.max_z - 8.0] {
         let fixture = fluorescent_light({ name = "subway_upper_tunnel_light_" + z intensity = 1.2 distance = 14.0 })
         let spot = T.position(upper.x, upper.ceiling, z) { fixture }
         upper_lights.attach(spot)

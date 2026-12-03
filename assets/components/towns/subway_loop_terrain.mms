@@ -229,8 +229,10 @@ export fn subway_loop_terrain(layout) {
 
     // Grass: the plain and the terrace's top (the mountain's top is slanted,
     // below).
+    // The plain stops at the mountain's back: the sea lies beyond
+    // (subway_back_line).
     let grass_parts = [
-        span(-500.0, 500.0, plain_y - 1.0, plain_y, -500.0, 500.0),
+        span(-500.0, 500.0, plain_y - 1.0, plain_y, mountain.min_z, 500.0),
         span(terrace.min_x, terrace.max_x, terrace.y - 0.05, terrace.y, 0.0, terrace.max_z),
     ]
     // Dirt: the terrace's banks and the mountain's south cliff, open below
@@ -256,10 +258,24 @@ export fn subway_loop_terrain(layout) {
     // (mountain.slant radians), its side and back faces tilting with it and
     // reaching down past the plain.
     let deep = plain_y - 14.0
+    // The back wall has a hole where the upper line goes through it (out to
+    // subway_back_line's portal): a metre round its tunnel, from 1 m under
+    // its floor to 1 m over its ceiling. The wall is turned with the top, so
+    // the hole's heights are found in the wall's own (unturned) frame.
+    let upper = layout.upper
+    let wall_z = mountain.min_z + face / 2.0
+    fn unturned_y(world_y) {
+        return top + ((world_y - top) + wall_z * Math.sin(mountain.slant)) / Math.cos(mountain.slant)
+    }
+    let gap = { x0 = upper.tunnel_min_x - 0.6 x1 = upper.tunnel_max_x + 0.6
+        y0 = unturned_y(upper.floor - 1.0) y1 = unturned_y(upper.ceiling + 1.0) }
     let slanted_dirt = [
         span(mountain.min_x, mountain.min_x + face, deep, top - 0.05, mountain.min_z, 0.0),
         span(mountain.max_x - face, mountain.max_x, deep, top - 0.05, mountain.min_z, 0.0),
-        span(mountain.min_x, mountain.max_x, deep, top - 0.05, mountain.min_z, mountain.min_z + face),
+        span(mountain.min_x, gap.x0, deep, top - 0.05, mountain.min_z, mountain.min_z + face),
+        span(gap.x1, mountain.max_x, deep, top - 0.05, mountain.min_z, mountain.min_z + face),
+        span(gap.x0, gap.x1, deep, gap.y0, mountain.min_z, mountain.min_z + face),
+        span(gap.x0, gap.x1, gap.y1, top - 0.05, mountain.min_z, mountain.min_z + face),
     ]
     let slanted_dirt_cubes = []
     for part in slanted_dirt {

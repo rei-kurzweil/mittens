@@ -62,6 +62,21 @@ export fn subway_loop_layout() {
             min_z = -86.0 max_z = -4.0
             hall = { min_x = -8.0 max_x = 16.0 min_z = -62.0 max_z = -40.0 }
         }
+        // Out the back (subway_back_line): the upper line runs on north from
+        // its tunnel's end (upper.min_z) through the mountain's back wall
+        // (a portal, its outer face at mouth_z) onto a steel trestle across a
+        // cove between two rock headlands (west_cliff, east_cliff: tops below
+        // the line), the sea (sea_y) under it and beyond, to a town on a
+        // headland at the line's height (town) with its platform east of the
+        // track and the track's end at end_z. Behind the mountain (z below
+        // mountain.min_z) the plain gives way to the sea.
+        back_line = {
+            sea_y = -14.0 mouth_z = -92.5 end_z = -205.0
+            west_cliff = { min_x = -90.0 max_x = 4.0 min_z = -150.0 top = 3.0 }
+            east_cliff = { min_x = 20.0 max_x = 90.0 min_z = -140.0 top = 5.0 }
+            town = { min_x = -30.0 max_x = 70.0 min_z = -235.0 max_z = -150.0 }
+            platform = { min_x = 15.0 max_x = 20.0 min_z = -195.0 max_z = -165.0 }
+        }
         // The security wing (subway_loop_security): from the upper
         // platform a corridor runs west (z between min_z and max_z) to a
         // stairwell that goes back down in two flights with a landing,

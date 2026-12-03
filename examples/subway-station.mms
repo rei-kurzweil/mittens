@@ -56,6 +56,7 @@ import { peer_players } from "../assets/components/network/peer_players.mms"
 import { player_dock } from "../assets/components/ui/player_dock.mms"
 import { subway_control_state } from "../assets/components/towns/subway_control_state.mms"
 import { subway_loop_roads } from "../assets/components/towns/subway_loop_roads.mms"
+import { subway_back_line } from "../assets/components/towns/subway_back_line.mms"
 import { subway_spawn_armory } from "../assets/components/towns/subway_spawn_armory.mms"
 import { subway_mitten_raiders } from "../assets/components/towns/subway_mitten_raiders.mms"
 import { shared_player_health } from "../assets/components/network/shared_player_health.mms"
@@ -531,6 +532,10 @@ exterior
 // train is near), with the rest of the outside.
 let roads = subway_loop_roads(layout, train.position)
 exterior.attach(roads.root)
+// The upper line out the back: its portal, the trestle over the cove, the
+// coast and the sea, and the town's headland (outside, like the rest).
+let back_line = subway_back_line(layout, terrain.dark)
+exterior.attach(back_line.root)
 let loaded = { deep = true east = false west = false interior = null exterior = null }
 fn apply_loading() {
     let want_interior = LOAD_EVERYTHING || loaded.deep || loaded.east || loaded.west
@@ -677,13 +682,16 @@ build_films()
 //   the films: gone while you're inside, otherwise easing out within
 //   FILM_FADE metres of the nearer portal.
 let portal_fade = { elapsed = 0.0 level = -1.0 }
+let back_film = { alpha = -1.0 }
 on_global("FrameTick", fn(event) {
     portal_fade.elapsed = portal_fade.elapsed + event.dt_sec
     if portal_fade.elapsed < 0.1 { return }
     portal_fade.elapsed = 0.0
     let p = local.root.world_trs().translation
 
-    let inside = p[2] < -0.5 && p[1] < layout.mountain.top
+    // Under the mountain (not out on the coast behind it).
+    let behind = p[2] < layout.mountain.min_z + 2.0
+    let inside = p[2] < -0.5 && !behind && p[1] < layout.mountain.top
     if inside && films.root {
         films.root.remove_subtree()
         films.root = null
@@ -706,8 +714,19 @@ on_global("FrameTick", fn(event) {
         }
     }
 
+    // The back portal's film, easing out as you come up to it (as the
+    // front ones do).
+    let bp = back_line.portal
+    let back_d = Math.sqrt((p[0] - bp[0]) * (p[0] - bp[0]) + (p[2] - bp[2]) * (p[2] - bp[2]))
+    let bt = Math.clamp((back_d - 2.0) / (FILM_FADE - 2.0), 0.0, 1.0)
+    let back_alpha = Math.floor(FILM_ALPHA * bt * bt * (3.0 - 2.0 * bt) * 20.0 + 0.5) / 20.0
+    if back_alpha != back_film.alpha {
+        back_film.alpha = back_alpha
+        back_line.film.set_color([0.0, 0.0, 0.0, back_alpha])
+    }
+
     let level = Math.clamp((-p[2] - 1.0) / 6.0, 0.0, 1.0)
-    if p[1] > tunnel.height { level = 0.0 }
+    if p[1] > tunnel.height || behind { level = 0.0 }
     level = Math.floor(level * 20.0 + 0.5) / 20.0
     if level == portal_fade.level { return }
     let shown = level > 0.0
