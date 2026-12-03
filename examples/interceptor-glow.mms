@@ -415,7 +415,7 @@ let local = make_rooftop_player({
     voice_level = voice_level mouth_tuning = { center_rms = 0.0475 range_rms = 0.085 amount = 1.0 }
     show_health = true shield_mount = true
     // XR FPS beside the health bar. Comment out to hide it.
-    hud_extra = xr_fps_readout([0.24, 0.0, 0.0])
+    hud_extra = xr_fps_readout([0.24, 0.0215, 0.0])
 })
 local.label.set_text(net.local_name())
 local.root.update_transform([spawn_x, roof_y, spawn_z])

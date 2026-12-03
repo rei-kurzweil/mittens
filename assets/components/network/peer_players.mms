@@ -16,7 +16,8 @@ import { controller_hand_curls } from "./controller_hand_curls.mms"
 //   net (MultiplayerSession), socket (the session's UdpSocket), remote_port
 //   (the peer's channel port), local (make_rooftop_player's local player),
 //   use_xr, use_desktop, remote_avatar (the peer's first avatar, "mitten"),
-//   remote_spawn ([x, y, z]), on_connect(group, address) and on_disconnect()
+//   remote_spawn ([x, y, z]); the peer's player shows a health bar over its
+//   head, turned to the local player's view; on_connect(group, address) and on_disconnect()
 //   (optional), on_status(text) (optional).
 // Returns { root (attach it), tick(dt) (call every frame), remote() (the
 // peer's player or null), connected() }.
@@ -87,7 +88,7 @@ export fn peer_players(options) {
         if peer.player { return peer.player }
         let remote = make_rooftop_player({
             prefix = "remote" local_player = false avatar = remote_avatar use_xr = use_xr use_desktop = use_desktop
-            opaque_bucket = "near"
+            opaque_bucket = "near" show_health = true health_view = options.local.health_view
         })
         if options["remote_spawn"] != null { remote.root.update_transform(options.remote_spawn) }
         remote.on_avatar_changed(bind_peer_avatar)

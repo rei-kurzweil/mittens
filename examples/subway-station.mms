@@ -55,6 +55,7 @@ import { subway_control_state } from "../assets/components/towns/subway_control_
 import { subway_loop_roads } from "../assets/components/towns/subway_loop_roads.mms"
 import { subway_spawn_armory } from "../assets/components/towns/subway_spawn_armory.mms"
 import { subway_mitten_raiders } from "../assets/components/towns/subway_mitten_raiders.mms"
+import { xr_fps_readout } from "../assets/components/xr_fps_readout.mms"
 import { require_leg_rockets_for_flight } from "../assets/components/characters/rocket_flight_equipment.mms"
 
 RendererSettings { window_visible(use_desktop) window_size(1280, 800) }
@@ -211,6 +212,8 @@ let mouth_tuning = { center_rms = 0.0475 range_rms = 0.085 amount = 1.0 }
 let local = make_rooftop_player({
     prefix = "local" local_player = true avatar = "mitten" use_xr = use_xr use_desktop = use_desktop
     camera_far = 420.0 voice_level = voice_level mouth_tuning = mouth_tuning opaque_bucket = "near"
+    // The HUD: the health bar, and the XR FPS beside it.
+    show_health = true hud_extra = xr_fps_readout([0.24, 0.0215, 0.0])
 })
 local.label.set_text(net.local_name())
 // On the lower platform, west of the stairwell's door (the peer a little
