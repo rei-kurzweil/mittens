@@ -7,9 +7,6 @@ use crate::engine::ecs::{ComponentId, EventSignal, SignalEmitter};
 #[derive(Debug, Clone, Default)]
 pub struct XrSettingsSystem {
     floor_correction_meters: f32,
-    /// Lowers the view further until the tracked avatar stands on the
-    /// surface under it (see `xr_floor_settle`).
-    pub floor_settle: super::xr_floor_settle::XrFloorSettle,
 }
 
 impl XrSettingsSystem {
@@ -17,11 +14,6 @@ impl XrSettingsSystem {
         self.floor_correction_meters
     }
 
-    /// The manual correction plus the settled one: what the tracked head and
-    /// hands are lowered by.
-    pub fn applied_floor_correction_meters(&self) -> f32 {
-        self.floor_correction_meters + self.floor_settle.offset()
-    }
 
     /// Positive values lower tracked head/hands relative to the simulated floor.
     pub fn set_floor_correction_meters(

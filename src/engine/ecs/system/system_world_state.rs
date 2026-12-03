@@ -109,6 +109,8 @@ pub struct SystemWorld {
     pub mirror: MirrorSystem,
     pub graphics_settings: crate::engine::ecs::system::GraphicsSettingsSystem,
     pub xr_settings: crate::engine::ecs::system::XrSettingsSystem,
+    /// Shifts the tracked world until the avatar's contacts rest on support.
+    pub locomotion_contact: crate::engine::ecs::system::locomotion_contact::LocomotionContactSystem,
     pub avatar_settings: crate::engine::ecs::system::AvatarSettingsSystem,
     pub input_settings: crate::engine::ecs::system::InputSettingsSystem,
 

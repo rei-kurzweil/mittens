@@ -9,6 +9,7 @@ use crate::engine::ecs::component::{
     AvatarControlComponent, InputComponent, InputXRComponent, WalkingIkComponent,
 };
 use crate::engine::ecs::system::collidable_bvh::{CollidableBvh, SupportSurface};
+use crate::engine::ecs::system::ik::body::KNEE_RADIUS;
 use crate::engine::ecs::system::static_contact_system::StaticContactSystem;
 use crate::engine::ecs::system::{AttachmentSystem, HumanoidBoneMapSystem};
 use crate::engine::ecs::{ComponentId, SignalEmitter, World};
@@ -27,7 +28,7 @@ pub struct LowerBodyIkSystem {
     walking_target: Option<ComponentId>,
     walking_frame: Option<WalkingFrame>,
     walking_overlay: WalkingOverlay,
-    /// The XR-tracked avatar's rest-sole gap this frame (see `xr_sole_gap`).
+    /// The XR-tracked avatar's contact gap this frame (see `xr_contact_gap`).
     xr_gap: (Option<ComponentId>, Option<f32>),
 }
 #[derive(Debug, Default)]
@@ -187,12 +188,14 @@ impl LowerBodyIkSystem {
             }
         }
     }
-    /// The avatar driven by valid XR tracking, and how far its rest-pose
-    /// soles float above the surface it stands on this frame (the nearer
-    /// foot; negative when they'd sink, as crouching does). No gap while it
-    /// isn't standing on anything near its capsule (jumping, falling,
-    /// flying), kneels or rides a mount, or has no collision.
-    pub fn xr_sole_gap(&self) -> (Option<ComponentId>, Option<f32>) {
+    /// The avatar driven by valid XR tracking, and how far its posture's
+    /// contacts are from the support under them after the legs have
+    /// reached for it this frame: the lower standing sole when upright, the
+    /// lower knee when kneeling or crawling. Positive floats, negative sinks
+    /// (the legs can't bend further). No gap while it isn't standing on
+    /// anything near its capsule (jumping, falling, flying), rides a mount,
+    /// or has no collision. For `locomotion_contact`.
+    pub fn xr_contact_gap(&self) -> (Option<ComponentId>, Option<f32>) {
         self.xr_gap
     }
 
@@ -283,7 +286,7 @@ impl LowerBodyIkSystem {
             };
             // Only the XR-tracked avatar with collision measures its gap.
             let want_gap = xr_tracked && avatar.collision_enabled && self.xr_gap.0.is_none();
-            let mut sole_gap = None;
+            let mut contact_gap = None;
             let result = match (&mut instance.rig, gate, walking_config) {
                 (_, _, Err(status)) => Err(status),
                 (_, Some(status), _) => Err(status),
@@ -305,7 +308,7 @@ impl LowerBodyIkSystem {
                     &mut self.candidates,
                     (self.support_target == Some(id)).then_some(&self.support_hits),
                     (self.walking_target == Some(id)).then_some(&mut self.walking_frame),
-                    want_gap.then_some(&mut sole_gap),
+                    want_gap.then_some(&mut contact_gap),
                     emit,
                     dt_sec,
                 ),
@@ -316,7 +319,7 @@ impl LowerBodyIkSystem {
             };
             // Named even without a gap (no collision, say), for diagnostics.
             if xr_tracked && self.xr_gap.0.is_none() {
-                self.xr_gap = (Some(id), sole_gap);
+                self.xr_gap = (Some(id), contact_gap);
             }
             instance.status = match result {
                 Ok(feet) => {
@@ -428,7 +431,7 @@ fn solve_frame(
     candidates: &mut Vec<usize>,
     support_trace: Option<&RefCell<Vec<SupportSurface>>>,
     walking_frame: Option<&mut Option<WalkingFrame>>,
-    sole_gap: Option<&mut Option<f32>>,
+    contact_gap: Option<&mut Option<f32>>,
     emit: &mut dyn SignalEmitter,
     dt_sec: f32,
 ) -> Result<[FootState; 2], LowerBodyStatus> {
@@ -546,18 +549,18 @@ fn solve_frame(
         {
             *posture_floor = ground.at(ground.center());
         }
+        // Kneeling contacts are the knees: how far the lower one's surface
+        // is above the floor under it (negative: below it).
+        if let (Some(gap), Ok(feet)) = (contact_gap, &feet) {
+            *gap = feet
+                .iter()
+                .filter_map(|foot| {
+                    let floor = foot.support_height?;
+                    Some(foot.knee[1] - KNEE_RADIUS * body.scale[0] - floor)
+                })
+                .min_by(f32::total_cmp);
+        }
         return feet;
-    }
-    // The rest soles' float above the floor under them, found at the crouch
-    // margin round the capsule's bottom (so only while it stands on
-    // something, and not a step below while walking down stairs).
-    if let Some(gap) = sole_gap
-        && !flying
-    {
-        *gap = soles
-            .iter()
-            .filter_map(|sole| ground.at(*sole).map(|support| sole[1] - support.height))
-            .min_by(f32::total_cmp);
     }
     // Walking finds rest footholds a little further below the body than the
     // crouch margin: on stairs a round capsule rides above the steps.
@@ -686,5 +689,18 @@ fn solve_frame(
                 .unwrap_or(0.0),
         }
     });
+    // Upright contacts are the standing feet: after the legs have reached
+    // for the support under them (found round the capsule's bottom), how
+    // far the lower sole still floats above it, or sinks below it where the
+    // knees can't bend any further. Swinging and airborne feet don't count.
+    if let Some(gap) = contact_gap
+        && !flying
+    {
+        *gap = states
+            .iter()
+            .filter(|foot: &&FootState| matches!(foot.phase, FootPhase::Rest | FootPhase::Planted))
+            .filter_map(|foot| Some(foot.solved_sole[1] - foot.support_height?))
+            .min_by(f32::total_cmp);
+    }
     Ok(states)
 }

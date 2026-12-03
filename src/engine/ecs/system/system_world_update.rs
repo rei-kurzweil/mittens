@@ -317,7 +317,11 @@ impl SystemWorld {
         // Locate one presentation sample before head/hand poses and avatar solving.
         // Rendering consumes the prepared frame rather than locating a second sample.
         self.xr
-            .prepare_frame(world, visuals, self.xr_settings.applied_floor_correction_meters());
+            .prepare_frame(
+                world,
+                visuals,
+                self.xr_settings.floor_correction_meters() + self.locomotion_contact.offset(),
+            );
         let phase_started = profile_systems.then(Instant::now);
         self.xr
             .tick_with_queue(world, visuals, input, queue, dt_sec);
@@ -487,15 +491,17 @@ impl SystemWorld {
             &self.humanoid_bone_map,
             dt_sec,
         );
-        // Gravity for the tracked view, from this frame's sole gap (applied
-        // at the next frame's XR prepare).
-        let (tracked, gap) = self.lower_body_ik.xr_sole_gap();
-        self.xr_settings.floor_settle.update(tracked, gap, dt_sec);
-        if self.xr_settings.floor_settle.debug_due(dt_sec) {
-            super::xr_floor_settle::print_debug(
+        // Locomotion contact: what gap the legs left between the posture's
+        // contacts and their support shifts the tracked world (applied at
+        // the next frame's XR prepare).
+        let (tracked, gap) = self.lower_body_ik.xr_contact_gap();
+        self.locomotion_contact.update(tracked, gap, dt_sec);
+        if self.locomotion_contact.debug_due(dt_sec) {
+            super::locomotion_contact::print_debug(
                 world,
                 &self.lower_body_ik,
-                &self.xr_settings,
+                self.xr_settings.floor_correction_meters(),
+                &self.locomotion_contact,
                 tracked,
                 gap,
             );

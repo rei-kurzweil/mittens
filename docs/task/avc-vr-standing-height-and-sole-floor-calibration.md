@@ -5,20 +5,31 @@ Date: 2026-10-13.
 Status: investigation complete for current code; implementation and headset
 measurements pending. This task records a read-only source/asset investigation.
 
-## Floor settle (2026-12-03, unbuilt)
+## Locomotion contact (2026-12-03, unbuilt)
 
-A simpler fix than the slices below, for the floating stand: gravity for
-the tracked view (`xr_floor_settle.rs`). While the XR-tracked avatar with
-collision stands on something (support within the crouch margin of its
-capsule's bottom, not flying, kneeling or mounted), the lower-body IK
-reports its rest-pose soles' float above that surface (the nearer foot).
-A float over 1 cm that lasts 0.25 s lowers the tracked head and hands, at
-up to 0.6 m/s, until the feet touch: an offset on top of the manual floor
-correction. Only ever down: crouching sinks the rest soles instead and the
-crouch IK bends the legs, so it never fights a crouch. Resets for another
-avatar. Doesn't raise a user shorter than the avatar (they stand slightly
-crouched; the manual correction covers that). Logs
-`[XrFloorSettle] view lowered N cm`.
+The vertical physics layer of tracked locomotion
+(`src/engine/ecs/system/locomotion_contact.rs`), between gravity/static
+contact and the leg IK. Gravity and static contact put the locomotion
+root's capsule on the floor; the body hangs from the tracked head, so its
+feet land wherever the headset height puts them. After the leg IK has
+reached for the support under the posture's contact points (found round
+the capsule's bottom), the remaining gap shifts the tracked world (head and
+hands, on top of the manual floor correction) until those points rest on
+it:
+
+- upright: the lower standing sole (Rest or Planted; swinging feet don't
+  count); floating where a leg can't reach down lowers, sinking where the
+  knees can't bend further raises;
+- kneeling or crawling: the lower knee's surface (`KNEE_RADIUS`).
+
+A gap over 1 cm that lasts 0.15 s moves the world at up to 0.8 m/s, by at
+most 1 m either way. No gap (so no movement) while jumping, falling, flying,
+mounted or without collision. Resets for another avatar. The camera stays on
+the head; the world may step as the posture changes. Replaces the first
+"floor settle" (rest soles, only down) tried the same day.
+`MITTENS_FLOOR_DEBUG=1` prints `[LocomotionContact]` once a second: status,
+collision, gap, manual and contact offsets, and per foot its phase, rest
+sole, floor, placed sole and knee.
 
 ## Report and outcome
 
