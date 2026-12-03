@@ -83,6 +83,13 @@ player has no hit zone, so the turret decides its landed shots itself
 (`on_shot`), as the raiders do. Drones will be a separate target kind the
 turrets leave out.
 
+Every camera now watches whether armed or not (only armed ones track and
+fire): with someone in sight it captures to the monitors at once and every
+2 s while they stay in sight, but only while the security room is drawn,
+holding the camera's station drawn for the capture. Station cameras are
+drawn with their station's view, so the room graph hides them with it.
+Raiders march at 1.2 m/s (target_practice's travel_speed; it was 1.94).
+
 ## Questions
 
 - Where are each area's spawn points and patrol loops (one per camera)?

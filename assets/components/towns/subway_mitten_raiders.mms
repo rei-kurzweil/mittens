@@ -41,6 +41,9 @@ import { mitten_route } from "../characters/mitten_equipment.mms"
 // Returns { root, positions() ([[x, y, z]] of those out) }.
 let MAX = 4
 
+// Raiders' marching speed (m/s); target_practice runs routes at 1.94.
+let RAIDER_SPEED = 1.2
+
 export fn subway_mitten_raiders(options) {
     let layout = options.layout
     let control = options.control
@@ -112,6 +115,8 @@ export fn subway_mitten_raiders(options) {
         if walking {
             settings.physics = true
             settings.patrol = { plan = march.plan points = [march.door] }
+            // A brisk walk, not a run (rockets still make it 1.6 times that).
+            settings.travel_speed = RAIDER_SPEED
         }
         let target = practice_target(settings)
         if ride {

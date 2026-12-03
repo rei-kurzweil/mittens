@@ -298,19 +298,36 @@ export fn subway_loop_security(layout, dark, player, options) {
         let room = rooms[index]
         return fn(point) { return options.locate(point) == room }
     }
+    // A camera with someone in sight captures to the monitors now and every
+    // 2 s after, when the scene says so (on_camera_sighting(index) returns
+    // whether to: the scene captures only while someone could see the
+    // monitors, and keeps the camera's room drawn for it first).
+    let capture_ref = { room = null }
+    fn turret_sighting(index) {
+        return fn() {
+            let wanted = true
+            if options["on_camera_sighting"] { wanted = options.on_camera_sighting(index) }
+            if wanted && capture_ref.room { capture_ref.room.capture(index) }
+        }
+    }
     fn turret_shot(entry) {
         if entry.kind == "local" && options["on_local_shot"] { options.on_local_shot() }
     }
     let cameras = []
+    // Each camera's spot (world placed): the scene can move it under the
+    // view of the room it watches, so it's drawn only with that room.
+    let camera_spots = []
     let mounts = T { name = "subway_surveillance_cameras" }
     for i in range(len(camera_specs)) {
         let spec = camera_specs[i]
         let camera = surveillance_camera({
             name = "subway_camera_" + i label = spec.label yaw = spec.yaw pitch = spec.pitch gun = spec["gun"]
             targets = turret_targets in_area = turret_area(i) on_shot = turret_shot
+            on_sighting = turret_sighting(i)
         })
         let spot = T.position(spec.position[0], spec.position[1], spec.position[2]) { camera.root }
         mounts.attach(spot)
+        camera_spots.push(spot)
         cameras.push(camera)
     }
 
@@ -374,6 +391,7 @@ export fn subway_loop_security(layout, dark, player, options) {
         mitten_spawner = true
         left_wall = wall_map.root right_wall = map_slot control = control
     })
+    capture_ref.room = room
     let room_spot = T.position(room_spec.x, floor_y, room_spec.z).rotation(0.0, Math.pi / 2.0, 0.0) { room.root }
 
     let lights = T { name = "subway_security_lights" }
@@ -591,5 +609,5 @@ export fn subway_loop_security(layout, dark, player, options) {
         if state.washroom { for part in state.washroom.synced { part.disconnect() } }
     }
     return { root = root rooms = rooms links = links room = room cameras = cameras dispose = dispose
-        connect = connect disconnect = disconnect pool_cap = pool_cap map_slot = map_slot }
+        connect = connect disconnect = disconnect pool_cap = pool_cap map_slot = map_slot camera_spots = camera_spots }
 }

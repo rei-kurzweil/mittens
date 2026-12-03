@@ -268,6 +268,9 @@ export fn practice_target(options) {
     if options["strafe"] != null { strafe = options.strafe }
     let speed = 1.2
     if options["speed"] != null { speed = options.speed }
+    // How fast it walks a route (patrol, armory, climbs), before rockets.
+    let travel_speed = RUN_SPEED
+    if options["travel_speed"] != null { travel_speed = options.travel_speed }
     let on_damage = options["on_damage"]
     let player = options["player"]
     let vehicle = options["vehicle"]
@@ -722,14 +725,14 @@ export fn practice_target(options) {
             if follow_height { npc.root.set_translation(destination, "world") }
             return true
         }
-        let step = Math.clamp(RUN_SPEED * state.speed_scale * dt / distance, 0.0, 1.0)
+        let step = Math.clamp(travel_speed * state.speed_scale * dt / distance, 0.0, 1.0)
         // Climbs (follow_height) leave the floor on purpose.
         if !follow_height { probe_ahead(here, dx, dz, distance) }
         // While aiming at the player it keeps facing them, walking sideways
         // or backwards.
         if !activity.attacking_target { face(Math.atan2(-dx, -dz) - frame_yaw()) }
         if gravity_walker && !follow_height {
-            let speed = RUN_SPEED * state.speed_scale
+            let speed = travel_speed * state.speed_scale
             steer(dx / distance * speed, dz / distance * speed)
             state.stepped = true
             return false
@@ -1333,7 +1336,7 @@ export fn practice_target(options) {
             let distance = Math.sqrt(dx * dx + dz * dz)
             if distance > 0.3 {
                 face(Math.atan2(-dx, -dz) - frame_yaw())
-                steer(dx / distance * RUN_SPEED, dz / distance * RUN_SPEED)
+                steer(dx / distance * travel_speed, dz / distance * travel_speed)
             } else {
                 steer(0.0, 0.0)
             }

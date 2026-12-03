@@ -543,9 +543,26 @@ let security = subway_loop_security(layout, terrain.dark, local, { control = con
         if !rooms_ref.graph { return null }
         return rooms_ref.graph.locate(point)
     }
-    on_local_shot = fn() { combat_health.local_hit(TURRET_SHOT) } })
+    on_local_shot = fn() { combat_health.local_hit(TURRET_SHOT) }
+    // A camera that sees someone captures every 2 s, but only while the
+    // security room is drawn (no one else sees the monitors); its station
+    // stays drawn a moment for the capture.
+    on_camera_sighting = fn(index) {
+        let graph = rooms_ref.graph
+        if !graph || !graph.loaded("security_room") { return false }
+        if index < len(CAMERA_ROOMS) && CAMERA_ROOMS[index] != null { graph.hold(CAMERA_ROOMS[index], CAPTURE_HOLD) }
+        return true
+    } })
 threat_sources.security = security
 late_links.list.push(security)
+// Each station camera draws with its station (the room graph hides it with
+// the room); it keeps watching either way. Positions are world, as are the
+// station views'.
+let CAMERA_VIEWS = { lower = stations.lower upper = stations.upper }
+for i in range(len(CAMERA_ROOMS)) {
+    let id = CAMERA_ROOMS[i]
+    if id != null && CAMERA_VIEWS[id] && i < len(security.camera_spots) { CAMERA_VIEWS[id].attach(security.camera_spots[i]) }
+}
 // The pool hall's roof above the mountain's top, seen from outside.
 let pool_cap = security.pool_cap
 pool_cap

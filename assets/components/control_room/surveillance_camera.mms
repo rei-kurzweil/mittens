@@ -32,6 +32,8 @@ import { gaussian_glow_material, glow_point, keep_shared } from "../materials/gl
 // its area, seen or not: it turns toward the nearest and fires once it has
 // them in sight and on target. Without it, it notices only targets in
 // range, in sight and not too far round from its aim.
+// options.on_sighting(): optional, as soon as an armed turret has someone in
+// sight and every SIGHTING_SECONDS while it keeps them (a capture, say).
 // options.on_shot(target): optional, each shot that lands while firing on a
 // target in sight (every SHOT_SECONDS), with its entry: the scene decides
 // what that does (a player's health, say; a turret's ray can't hit the
@@ -54,6 +56,7 @@ let ON_TARGET = 0.06
 let SCAN_HALF_ANGLE = 0.8
 let SIGHT_MARGIN = 1.0
 let SHOT_SECONDS = 0.35
+let SIGHTING_SECONDS = 2.0
 // The status light on the camera's back: green on watch, yellow with
 // someone in its area, red with them in sight. Each pulses the same way
 // (bright, fading, blinking back on, holding, fading), faster as it
@@ -214,7 +217,7 @@ export fn surveillance_camera(options) {
     let turret = {
         armed = false scanning = false manual = false firing = false
         home_yaw = yaw home_pitch = pitch sweep = 1.0 look = 0.0 target = null
-        in_sight = false shot = 0.0
+        in_sight = false shot = 0.0 sighting = -1.0
     }
     fn wrap(angle) {
         let turn = 2.0 * Math.pi
@@ -294,23 +297,32 @@ export fn surveillance_camera(options) {
         if light.bulb { light.bulb.set_color([c[0] * (0.3 + 0.7 * level), c[1] * (0.3 + 0.7 * level), c[2] * (0.3 + 0.7 * level), 1.0]) }
         if light.halo { light.halo.set_color([c[0], c[1], c[2], level]) }
     }
+    // Every camera watches (it notices who's in its area and whether it sees
+    // them, and reports sightings); only an armed one turns to track and
+    // fires. Someone steering it (manual) pauses all of that.
     let tick = on(world, "FrameTick", fn(event) {
         let dt = event.dt_sec
         update_light(dt)
-        if turret.manual || (!turret.armed && !turret.scanning) {
+        if turret.manual {
             hold_fire(false)
             turret.target = null
             turret.in_sight = false
             return
         }
-        if turret.armed {
-            turret.look = turret.look - dt
-            if turret.look <= 0.0 {
-                turret.look = LOOK_SECONDS
-                turret.target = find_target()
+        turret.look = turret.look - dt
+        if turret.look <= 0.0 {
+            turret.look = LOOK_SECONDS
+            turret.target = find_target()
+        }
+        // In sight: tell the scene now, then every SIGHTING_SECONDS.
+        if turret.target && turret.in_sight && options["on_sighting"] {
+            turret.sighting = turret.sighting - dt
+            if turret.sighting <= 0.0 {
+                turret.sighting = SIGHTING_SECONDS
+                options.on_sighting()
             }
-        } else { turret.target = null }
-        if turret.target {
+        } else { turret.sighting = -1.0 }
+        if turret.target && turret.armed {
             let point = turret.target.point
             let lens = tilt.world_trs().translation
             let d = [point[0] - lens[0], point[1] - lens[1], point[2] - lens[2]]
@@ -330,6 +342,7 @@ export fn surveillance_camera(options) {
             return
         }
         hold_fire(false)
+        turret.shot = 0.0
         if turret.scanning {
             let next = angles.yaw + turret.sweep * SCAN_RATE * dt
             if wrap(next - turret.home_yaw) > SCAN_HALF_ANGLE { turret.sweep = -1.0 }
