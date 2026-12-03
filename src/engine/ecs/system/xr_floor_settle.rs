@@ -24,6 +24,15 @@ pub struct XrFloorSettle {
     /// The avatar it was settled for: another avatar starts again.
     avatar: Option<crate::engine::ecs::ComponentId>,
     disabled: bool,
+    /// Seconds since the last diagnostic line (MITTENS_FLOOR_DEBUG=1).
+    debug_elapsed: f32,
+}
+
+/// MITTENS_FLOOR_DEBUG=1 prints the tracked avatar's floor contact once a
+/// second (read once).
+pub fn debug_enabled() -> bool {
+    static ENABLED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ENABLED.get_or_init(|| std::env::var("MITTENS_FLOOR_DEBUG").is_ok_and(|v| v == "1"))
 }
 
 impl XrFloorSettle {
@@ -36,6 +45,19 @@ impl XrFloorSettle {
         if !enabled {
             self.reset();
         }
+    }
+
+    /// True about once a second while diagnostics are on.
+    pub fn debug_due(&mut self, dt: f32) -> bool {
+        if !debug_enabled() {
+            return false;
+        }
+        self.debug_elapsed += dt;
+        if self.debug_elapsed < 1.0 {
+            return false;
+        }
+        self.debug_elapsed = 0.0;
+        true
     }
 
     pub fn reset(&mut self) {
@@ -75,6 +97,53 @@ impl XrFloorSettle {
             );
         }
     }
+}
+
+/// One diagnostic line: the tracked avatar's lower-body status, each
+/// foot's rest sole, the support under it and where the leg put it, the
+/// gap, and the manual and settled corrections (metres, world Y).
+pub fn print_debug(
+    world: &crate::engine::ecs::World,
+    lower_body: &super::ik::lower_body::LowerBodyIkSystem,
+    settings: &super::XrSettingsSystem,
+    tracked: Option<crate::engine::ecs::ComponentId>,
+    gap: Option<f32>,
+) {
+    let fmt = |value: Option<f32>| value.map_or("-".to_string(), |v| format!("{v:.3}"));
+    let Some(id) = tracked else {
+        eprintln!(
+            "[XrFloorDebug] no XR-tracked avatar in the lower-body IK; manual {:.3} settled {:.3}",
+            settings.floor_correction_meters(),
+            settings.floor_settle.offset()
+        );
+        return;
+    };
+    let avatar = world.get_component_by_id_as::<crate::engine::ecs::component::AvatarControlComponent>(id);
+    let collision = avatar.map(|a| a.collision_enabled);
+    let capsule_ready = avatar.map(|a| a.capsule_ready);
+    let feet = lower_body.feet(id).map(|feet| {
+        feet.iter()
+            .map(|foot| {
+                format!(
+                    "rest {:.3} floor {} placed {:.3}",
+                    foot.base_sole[1],
+                    fmt(foot.support_height),
+                    foot.solved_sole[1]
+                )
+            })
+            .collect::<Vec<_>>()
+            .join(" | ")
+    });
+    eprintln!(
+        "[XrFloorDebug] status {:?} collision {:?} capsule_ready {:?} gap {} manual {:.3} settled {:.3} feet [{}]",
+        lower_body.status(id),
+        collision,
+        capsule_ready,
+        fmt(gap),
+        settings.floor_correction_meters(),
+        settings.floor_settle.offset(),
+        feet.unwrap_or_else(|| "none".into())
+    );
 }
 
 #[cfg(test)]

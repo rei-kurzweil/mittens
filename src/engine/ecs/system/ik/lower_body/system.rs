@@ -314,7 +314,8 @@ impl LowerBodyIkSystem {
                     .map(LowerBodyStatus::UnsupportedRig)
                     .unwrap_or_default()),
             };
-            if want_gap {
+            // Named even without a gap (no collision, say), for diagnostics.
+            if xr_tracked && self.xr_gap.0.is_none() {
                 self.xr_gap = (Some(id), sole_gap);
             }
             instance.status = match result {

@@ -491,6 +491,15 @@ impl SystemWorld {
         // at the next frame's XR prepare).
         let (tracked, gap) = self.lower_body_ik.xr_sole_gap();
         self.xr_settings.floor_settle.update(tracked, gap, dt_sec);
+        if self.xr_settings.floor_settle.debug_due(dt_sec) {
+            super::xr_floor_settle::print_debug(
+                world,
+                &self.lower_body_ik,
+                &self.xr_settings,
+                tracked,
+                gap,
+            );
+        }
         self.lower_body_ik.draw_walking_debug(world, visuals, queue, dt_sec);
         // Untracked hands' targets (shoulders are placed by now), then arm IK.
         self.hand_pose_simulation.tick(
