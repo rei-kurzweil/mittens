@@ -105,10 +105,12 @@ export fn subway_loop_stations(layout, dark) {
     // either side a metre over its steps.
     let flight_rise = (upper.platform_top - platform.top) / 2.0
     let landing_top = platform.top + flight_rise
+    // They stop under the upper hall's slab (which covers them), so none
+    // shares a face with the edge of the slab's hole.
     let well_walls = [
-        box_span(well.min_x - t, well.min_x, 0.0, upper.floor, well.min_z - t, well.max_z),
-        box_span(well.max_x, well.max_x + t, 0.0, upper.floor, well.min_z - t, well.max_z),
-        box_span(well.min_x - t, well.max_x + t, 0.0, upper.floor, well.min_z - t, well.min_z),
+        box_span(well.min_x - t, well.min_x, 0.0, tunnel.height, well.min_z - t, well.max_z),
+        box_span(well.max_x, well.max_x + t, 0.0, tunnel.height, well.min_z - t, well.max_z),
+        box_span(well.min_x - t, well.max_x + t, 0.0, tunnel.height, well.min_z - t, well.min_z),
     ]
     let well_floor = box_span(well.min_x, well.max_x, 0.0, platform.top, well.min_z, well.max_z)
     let landing = box_span(well.landing_x, well.max_x, platform.top, landing_top, well.min_z, well.max_z)
@@ -152,8 +154,10 @@ export fn subway_loop_stations(layout, dark) {
             }
         }
     }
-    // The hole over the flights and landing, in the upper floor.
-    let hole = { x0 = well.foot_x x1 = well.max_x z0 = well.min_z + 0.3 z1 = well.max_z }
+    // The hole over the flights and landing, in the upper floor. Its south
+    // edge is the back of the second flight's outer wall, which rises
+    // through it, so the two never share a face.
+    let hole = { x0 = well.foot_x x1 = well.max_x z0 = well.far_z[0] - 0.1 z1 = well.max_z }
 
     // ---- Upper hall.
     // The west wall is open onto the security wing's corridor.
