@@ -534,7 +534,9 @@ let roads = subway_loop_roads(layout, train.position)
 exterior.attach(roads.root)
 // The upper line out the back: its portal, the trestle over the cove, the
 // coast and the sea, and the town's headland (outside, like the rest).
-let back_line = subway_back_line(layout, terrain.dark)
+let back_line = subway_back_line(layout, terrain.dark, {
+    sun_direction = SUN sun_color = [1.0, 0.985, 0.95] horizon_color = [0.70, 0.82, 0.96] zenith_color = [0.24, 0.42, 0.80]
+})
 exterior.attach(back_line.root)
 let loaded = { deep = true east = false west = false interior = null exterior = null }
 fn apply_loading() {
@@ -547,6 +549,8 @@ fn apply_loading() {
     if want_exterior != loaded.exterior {
         loaded.exterior = want_exterior
         exterior.set_rendered(want_exterior)
+        // The sea's waves move only while the outside is drawn.
+        if back_line { back_line.sea.set_active(want_exterior) }
     }
 }
 let portal_mid_x = layout.straight_half + layout.curve_radius

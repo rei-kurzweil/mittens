@@ -445,6 +445,25 @@ mod tests {
     use super::*;
 
     #[test]
+    fn ocean_shader_compiles_with_its_typed_inputs() {
+        use super::super::materials::{MaterialFieldType as T, MaterialInputField};
+        let mut fields: Vec<MaterialInputField> = [
+            "time_seconds", "big_height", "big_length", "small_height", "small_length",
+            "small_fade", "glint_sharpness", "glint_strength", "glow_strength", "fog_distance",
+        ]
+        .into_iter()
+        .map(|name| MaterialInputField { name: name.into(), ty: T::F32 })
+        .collect();
+        for name in ["sun_direction", "sun_color", "horizon_color", "zenith_color", "water_color"] {
+            fields.push(MaterialInputField { name: name.into(), ty: T::Vec3 });
+        }
+        let compiled = compile("assets/shaders/ocean.frag", &fields).unwrap();
+        // Ten floats and five vec3s.
+        assert_eq!(compiled.offsets.len(), 10 + 5 * 3);
+        assert!(compiled.pack(&vec![0.5; 25]).is_ok());
+    }
+
+    #[test]
     fn typed_vectors_pack_reflected_padding_and_reject_schema_mismatches() {
         use super::super::materials::{MaterialFieldType as T, MaterialInputField};
         let source = "#version 450\nlayout(location=0) out vec4 color; layout(set=1,binding=0,std140) uniform Params {float gain; vec3 tint; float tail; vec2 uv; vec4 rgba;} p; void main(){color=p.rgba*vec4(p.tint*p.gain,p.tail)+vec4(p.uv,0,0);}";
@@ -563,6 +582,7 @@ mod tests {
                 ],
             ),
             ("assets/shaders/pool-metal-matcap.frag", vec!["brightness"]),
+            ("assets/shaders/glass-matcap.frag", vec!["brightness", "opacity"]),
             (
                 "assets/shaders/pool-water.frag",
                 vec![

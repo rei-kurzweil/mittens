@@ -6,8 +6,10 @@ Status: slices 1 to 3 landed 2026-12-03, unbuilt: cartoon glass and rock;
 the back portal (hole in the slanted back wall, the tunnel's dark end, the
 mouth, frame and a fading film); the coast (sea placeholder, rock cliffs,
 headlands), the trestle and track to the town's headland, its platform and
-buffer stop (subway_back_line.mms). Next: vines, the dawn sky, the town's
-buildings, the ocean shader, the third portal bake.
+buffer stop (subway_back_line.mms); the ocean shader (ocean.frag,
+ocean_material: swells and ripples bending an analytic sky, sun glow and
+glint). Next: vines, the dawn sky, the town's buildings, the third portal
+bake.
 
 ## Outcome
 

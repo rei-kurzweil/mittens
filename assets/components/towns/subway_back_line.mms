@@ -2,6 +2,7 @@ import { ground_surface, surface_box } from "../materials/ground_surfaces.mms"
 import { anime_surface } from "../materials/anime_surface.mms"
 import { cartoon_grass } from "../materials/cartoon_grass.mms"
 import { railroad_track } from "../trains/railroad_track.mms"
+import { ocean_material } from "../materials/ocean.mms"
 
 // The Subway Station's upper line out the back (layout.back_line;
 // docs/task/subway-back-line-solarpunk-town.md): the end of its tunnel
@@ -15,13 +16,15 @@ import { railroad_track } from "../trains/railroad_track.mms"
 // The tunnel's dark from inside: a dark film just inside the portal (film,
 // faded by the scene as you come near) hides the unlit tunnel from outside.
 //
+// sky (optional): { sun_direction, sun_color, horizon_color, zenith_color }
+// for the ocean's reflection (match the scene's sky).
 // Returns { root, film (its sheet: set_color to fade), portal ([x, y, z],
-// the opening's middle) }.
+// the opening's middle), sea (ocean_material's: set_active(on) while the
+// outside is drawn, set_sun) }.
 let STEEL = [0.36, 0.62, 0.60]
 let STEEL_DARK = [0.24, 0.42, 0.42]
 let PORTAL = [0.62, 0.62, 0.60]
 let ROCK = [0.62, 0.56, 0.50]
-let SEA = [0.26, 0.52, 0.62]
 // Trestle bays: one every BAY metres.
 let BAY = 6.0
 
@@ -29,7 +32,7 @@ fn span(x0, x1, y0, y1, z0, z1) {
     return { position = [(x0 + x1) / 2.0, (y0 + y1) / 2.0, (z0 + z1) / 2.0] size = [x1 - x0, y1 - y0, z1 - z0] }
 }
 
-export fn subway_back_line(layout, dark) {
+export fn subway_back_line(layout, dark, sky) {
     let upper = layout.upper
     let back = layout.back_line
     let mountain = layout.mountain
@@ -177,11 +180,13 @@ export fn subway_back_line(layout, dark) {
     let platform = span(pf.min_x, pf.max_x, floor, upper.platform_top, pf.min_z, pf.max_z)
     let bumper = span(x - 1.0, x + 1.0, floor + 0.3, floor + 1.3, back.end_z - 0.6, back.end_z)
 
-    // ---- The sea: a flat plane to the horizon (the water shader comes later).
+    // ---- The sea: a flat plane to the horizon, its waves and the sun's
+    // glint in the ocean shader.
+    let ocean = ocean_material(sky)
     let sea = T.position(0.0, sea_y - 0.05, mountain.min_z - 700.0).scale(2400.0, 0.1, 1400.0) {
         name = "subway_sea"
         Raycastable.disabled()
-        R.cube() { C.rgba(SEA[0], SEA[1], SEA[2], 1.0) }
+        R.cube() { ocean.material C.rgba(1.0, 1.0, 1.0, 1.0) }
     }
 
     let root = T {
@@ -207,5 +212,5 @@ export fn subway_back_line(layout, dark) {
         concrete_part(bumper, true)
         sea
     }
-    return { root = root film = film portal = [x, (floor + upper.ceiling) / 2.0, z0] }
+    return { root = root film = film portal = [x, (floor + upper.ceiling) / 2.0, z0] sea = ocean }
 }
