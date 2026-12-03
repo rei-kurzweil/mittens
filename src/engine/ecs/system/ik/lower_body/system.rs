@@ -468,6 +468,12 @@ fn solve_frame(
     } else {
         0.0
     };
+    // Walking looks for footholds a stair's rise above and below.
+    let vertical_padding = if walking_config.enabled {
+        super::walking::STAIR_RISE * body.scale[0]
+    } else {
+        0.0
+    };
     let flying = crate::engine::ecs::system::input_xr_flying::is_flying(world, id);
     let kneeling = kneeling.filter(|_| !flying);
     let visual_floor_origin = if kneeling.is_some() && !avatar.collision_enabled {
@@ -486,6 +492,7 @@ fn solve_frame(
         visual_floor_origin,
         body.scale[0],
         padding,
+        vertical_padding,
         stack,
         candidates,
         support_trace,

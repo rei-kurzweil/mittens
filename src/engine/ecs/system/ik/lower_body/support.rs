@@ -80,6 +80,7 @@ impl<'a> SupportQuery<'a> {
         visual_floor_origin: Option<[f32; 3]>,
         scale: f32,
         horizontal_padding: f32,
+        vertical_padding: f32,
         stack: &mut Vec<usize>,
         candidates: &'a mut Vec<usize>,
         trace: Option<&'a RefCell<Vec<SupportSurface>>>,
@@ -152,7 +153,12 @@ impl<'a> SupportQuery<'a> {
             }
         }
         for axis in 0..3 {
-            let padding = margin + if axis == 1 { 0.0 } else { horizontal_padding };
+            let padding = margin
+                + if axis == 1 {
+                    vertical_padding
+                } else {
+                    horizontal_padding
+                };
             min[axis] -= padding;
             max[axis] += padding;
         }
@@ -170,19 +176,30 @@ impl<'a> SupportQuery<'a> {
     }
 
     pub fn at(&self, sole: [f32; 3]) -> Option<Support> {
-        self.find(sole, None)
+        self.find(sole, None, self.margin)
     }
 
     pub fn retains(&self, sole: [f32; 3], support: Support) -> bool {
-        self.find(sole, Some(support.zone))
+        self.retains_within(sole, support, self.margin)
+    }
+
+    /// Support up to `reach` above or below the body's floor (a stair's
+    /// rise, for stepping), rather than the crouch margin. The query was
+    /// padded vertically for it (`vertical_padding`).
+    pub fn at_within(&self, sole: [f32; 3], reach: f32) -> Option<Support> {
+        self.find(sole, None, reach.max(self.margin))
+    }
+
+    pub fn retains_within(&self, sole: [f32; 3], support: Support, reach: f32) -> bool {
+        self.find(sole, Some(support.zone), reach.max(self.margin))
             .is_some_and(|current| (current.height - support.height).abs() < 0.001)
     }
 
-    fn find(&self, sole: [f32; 3], zone: Option<ComponentId>) -> Option<Support> {
+    fn find(&self, sole: [f32; 3], zone: Option<ComponentId>, margin: f32) -> Option<Support> {
         if self.trace.is_some() {
-            self.find_support::<true>(sole, zone)
+            self.find_support::<true>(sole, zone, margin)
         } else {
-            self.find_support::<false>(sole, zone)
+            self.find_support::<false>(sole, zone, margin)
         }
     }
 
@@ -190,6 +207,7 @@ impl<'a> SupportQuery<'a> {
         &self,
         sole: [f32; 3],
         zone: Option<ComponentId>,
+        margin: f32,
     ) -> Option<Support> {
         let mut support: Option<Support> = None;
         let mut winning = None;
@@ -202,10 +220,10 @@ impl<'a> SupportQuery<'a> {
                 continue;
             }
             let hit = if FACE {
-                surface.flat_support_hit::<true>(sole, self.center, self.bottom, self.margin)
+                surface.flat_support_hit::<true>(sole, self.center, self.bottom, margin)
             } else {
                 surface
-                    .flat_support(sole, self.center, self.bottom, self.margin)
+                    .flat_support(sole, self.center, self.bottom, margin)
                     .map(|height| (height, 0))
             };
             let Some((height, triangle)) = hit else {

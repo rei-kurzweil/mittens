@@ -8,6 +8,10 @@ use super::{
 use crate::engine::ecs::component::WalkingIkComponent;
 use crate::utils::math::{quat_nlerp, vec3_add, vec3_dot, vec3_len, vec3_scale, vec3_sub};
 
+/// The highest a step may climb or drop from the body's floor (scaled by
+/// the avatar): a stair's rise, with room to spare (stations use 0.175 m).
+pub(super) const STAIR_RISE: f32 = 0.24;
+
 #[derive(Debug, Clone, Copy)]
 struct Contact {
     foot: FootGoal,
@@ -105,6 +109,10 @@ impl WalkingState {
             self.reset();
             return None;
         }
+        // Footholds and planted feet count up to a stair's rise above or
+        // below the body's floor, so the gait keeps stepping up and down
+        // stairs instead of releasing (and the feet gliding) at each riser.
+        let reach = STAIR_RISE * scale;
         let base_stride = config.stride * scale;
         let stride = base_stride * config.step_scale;
         let displacement = self
@@ -134,13 +142,13 @@ impl WalkingState {
         let lost_contact = self.contacts.is_some_and(|contacts| {
             (0..2).any(|i| {
                 self.swing.as_ref().is_none_or(|s| s.side != i)
-                    && !ground.retains(contacts[i].foot.sole, contacts[i].support)
+                    && !ground.retains_within(contacts[i].foot.sole, contacts[i].support, reach)
             })
         });
         let lost_landing = self
             .swing
             .as_ref()
-            .is_some_and(|s| !ground.retains(s.to.foot.sole, s.to.support));
+            .is_some_and(|s| !ground.retains_within(s.to.foot.sole, s.to.support, reach));
         let body_too_far = self.contacts.is_some_and(|contacts| {
             (0..2).any(|i| {
                 vec3_len(horizontal(vec3_sub(
@@ -360,7 +368,7 @@ impl WalkingState {
                     reason: trace.reason,
                 });
             }
-            let Some(support) = ground.at(destination) else {
+            let Some(support) = ground.at_within(destination, reach) else {
                 if let Some(trace) = &mut trace {
                     trace.reason = "landing has no support";
                 }
@@ -379,7 +387,9 @@ impl WalkingState {
                 },
                 elapsed: 0.0,
                 duration,
-                height: config.step_height * config.step_scale * scale,
+                // Stepping up adds the rise, so the toe clears the riser.
+                height: config.step_height * config.step_scale * scale
+                    + (support.height - contacts[side].foot.sole[1]).max(0.0),
                 forward_bias: (speed * duration / stride).clamp(0.0, 1.0),
                 debug_start: trace.as_ref().and_then(|trace| trace.proposal),
             });
