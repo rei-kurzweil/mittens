@@ -18,6 +18,10 @@ use crate::utils::math::{mat4_mul, quat_rotate_vec3, vec3_len, vec3_sub};
 use std::cell::RefCell;
 use std::collections::HashMap;
 
+/// Rest soles moving across the ground slower than this (m/s) count as
+/// standing still, for the contact gap.
+const STANDING_SPEED: f32 = 0.15;
+
 #[derive(Debug, Default)]
 pub struct LowerBodyIkSystem {
     pub(super) avatars: HashMap<ComponentId, LowerBodyInstance>,
@@ -49,6 +53,9 @@ pub(super) struct LowerBodyInstance {
     kneeling: bool,
     kneel_floor: Option<f32>,
     kneel_gait: super::kneel::KneelGait,
+    /// Where the rest soles were last frame (their mean X/Z), to tell
+    /// standing still from moving for the contact gap.
+    last_stance: Option<[f32; 2]>,
 }
 impl LowerBodyIkSystem {
     pub fn register(&mut self, id: ComponentId) {
@@ -317,6 +324,33 @@ impl LowerBodyIkSystem {
                     .map(LowerBodyStatus::UnsupportedRig)
                     .unwrap_or_default()),
             };
+            // Contact is only measured standing still: mid-stride (a foot
+            // swinging, or the body moving across the ground) the planted
+            // foot is meant to trail a step behind, a stair down going up.
+            if want_gap {
+                let moving = match &result {
+                    Ok(feet) => {
+                        let stance = [
+                            (feet[0].base_sole[0] + feet[1].base_sole[0]) * 0.5,
+                            (feet[0].base_sole[2] + feet[1].base_sole[2]) * 0.5,
+                        ];
+                        let speed = instance.last_stance.map_or(0.0, |last| {
+                            let (dx, dz) = (stance[0] - last[0], stance[1] - last[1]);
+                            (dx * dx + dz * dz).sqrt() / dt_sec.max(1e-4)
+                        });
+                        instance.last_stance = Some(stance);
+                        speed > STANDING_SPEED
+                            || feet.iter().any(|foot| foot.phase == FootPhase::Swing)
+                    }
+                    Err(_) => {
+                        instance.last_stance = None;
+                        true
+                    }
+                };
+                if moving {
+                    contact_gap = None;
+                }
+            }
             // Named even without a gap (no collision, say), for diagnostics.
             if xr_tracked && self.xr_gap.0.is_none() {
                 self.xr_gap = (Some(id), contact_gap);

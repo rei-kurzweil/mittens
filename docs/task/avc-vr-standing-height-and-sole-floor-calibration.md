@@ -22,6 +22,10 @@ it:
   knees can't bend further raises;
 - kneeling or crawling: the lower knee's surface (`KNEE_RADIUS`).
 
+Measured only standing still (no foot swinging and the rest soles moving
+under 0.15 m/s across the ground): mid-stride the planted foot is meant to
+trail a step behind, a stair down when climbing, and counting it lowered
+the world step by step up a flight (first headset test, same day).
 A gap over 1 cm that lasts 0.15 s moves the world at up to 0.8 m/s, by at
 most 1 m either way. No gap (so no movement) while jumping, falling, flying,
 mounted or without collision. Resets for another avatar. The camera stays on
