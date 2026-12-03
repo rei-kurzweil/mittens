@@ -836,12 +836,15 @@ HumanoidBoneMap.new()
 Names what drives an avatar hand target. Put it under the Transform an AVC names with
 `left_hand_target(...)` / `right_hand_target(...)`; its source is that hand's `XRHand`, which
 supplies pose validity, the hand basis correction, the laser and the grip attachment. Mode today:
-pass-through (AVC places the target on the source's tracked transform when it binds the arm, so
-the arm follows tracking as before); reach, point and hold modes are planned
-([hand pose driver simulation](../../task/hand-pose-driver-simulation.md)).
+tracked, the target stays on the source's tracked transform (AVC places it there when it binds the
+arm) and the arm follows tracking. Untracked (desktop, NPCs), `HandPoseDriverSimulationSystem`
+moves it: the arm keeps its animated pose at rest and reaches toward what `.pointer(ref)` holds or
+points at nearby, easing in and out. While tracked but out of the arm's reach it reports
+`HandProxySeparated:<target name>` and `HandProxyJoined:<target name>` DataEvents (for controller
+ghosts). See [hand pose driver simulation](../../task/hand-pose-driver-simulation.md).
 **Directly constructible** as `HandProxy`. Sources: [Rust implementation](../../../src/engine/ecs/component/hand_proxy.rs) and [MMS registry](../../../src/scripting/component_registry.rs).
 ```mms parse-only
-T { name = "left_hand_target" HandProxy.left("[name='left_xr_hand']") }
+T { name = "right_hand_target" HandProxy.right("[name='right_xr_hand']").pointer("[name='desktop_pointer']") }
 ```
 
 ### `RestAttachmentComponent`

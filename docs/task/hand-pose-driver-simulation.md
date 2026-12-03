@@ -2,10 +2,15 @@
 
 Date: 2026-12-03
 
-Status: slice 1's plumbing landed 2026-12-03, unbuilt: `AVC.left_hand_target` /
-`right_hand_target` and `HandProxy.left/right(source)` in pass-through; the
-rooftop player uses them. Next: the proxy's own modes (a native system
-writing targets), then the ghost controllers.
+Status: slices 0 to 2 landed 2026-12-03, unbuilt and untested:
+`AVC.left_hand_target` / `right_hand_target` with `HandProxy.left/right(source)`
+(pass-through while tracked); `HandPoseDriverSimulationSystem` (untracked
+hands reach for what `.pointer(ref)` holds or points at among grabbable
+things; tracked hands report `HandProxySeparated:` / `HandProxyJoined:`);
+the rooftop player binds both arms through proxies, gives the desktop right
+hand the mouse pointer and shows ghost controllers (xr_controller_model) in
+XR third person while a hand is separated. Next: 3 (reach-to-grip and
+to_hand for desktop grabs), 4 (aiming held props), 5, 6.
 
 ## Why
 

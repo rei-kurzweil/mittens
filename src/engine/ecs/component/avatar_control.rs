@@ -274,6 +274,8 @@ pub struct AvatarControlComponent {
     /// The hand drivers bound to the arms (discovered children or the hand
     /// targets' proxy sources), [left, right].
     pub(crate) hand_controller_ids: [Option<ComponentId>; 2],
+    /// The HandProxies of explicit hand targets, [left, right].
+    pub(crate) hand_proxy_ids: [Option<ComponentId>; 2],
     /// Immutable rest-pose correction that maps controller aim onto the finger mount.
     pub(crate) left_hand_aim_correction: Option<[f32; 4]>,
     pub(crate) right_hand_aim_correction: Option<[f32; 4]>,
@@ -752,6 +754,7 @@ impl Default for AvatarControlComponent {
             left_hand_visual_target_id: None,
             right_hand_visual_target_id: None,
             hand_controller_ids: [None, None],
+            hand_proxy_ids: [None, None],
             left_hand_aim_correction: None,
             right_hand_aim_correction: None,
             body_operator_id: None,

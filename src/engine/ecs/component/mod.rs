@@ -297,6 +297,7 @@ pub use gravity::{GravityComponent, GravityMode};
 pub use grid::{GridComponent, GridVisualSpace};
 pub use grid_binding::GridBindingComponent;
 pub use hand_proxy::HandProxyComponent;
+pub(crate) use hand_proxy::ProxyArm;
 pub use hand_tracking::HandTrackingComponent;
 pub use blastable::BlastableComponent;
 pub use html_element::{ElementType, HtmlElementComponent};

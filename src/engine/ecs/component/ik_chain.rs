@@ -129,6 +129,11 @@ pub struct IKChainComponent {
     /// Cached InputXR/XRHand component governing this runtime AVC target.
     pub(crate) xr_pose_driver: Option<ComponentId>,
 
+    /// The HandProxy behind this arm's target, if any: while it simulates
+    /// (its source untracked), its weight scales the solve in place of the
+    /// pose driver's validity.
+    pub(crate) hand_proxy: Option<ComponentId>,
+
     /// Lazily created runtime-only debug visual ids for TwoBoneIK inspection.
     pub(crate) two_bone_debug_visuals: Option<TwoBoneIkDebugVisuals>,
 
@@ -152,6 +157,7 @@ impl IKChainComponent {
             end_effector_source: None,
             avc_id: None,
             xr_pose_driver: None,
+            hand_proxy: None,
             two_bone_debug_visuals: None,
             last_solved_plane_normal_world: None,
             last_bend_plane_clipped: false,

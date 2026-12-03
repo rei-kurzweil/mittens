@@ -64,6 +64,11 @@ impl AvatarControlSystem {
         Self::default()
     }
 
+    /// The avatars this system runs.
+    pub(crate) fn avatars(&self) -> impl Iterator<Item = ComponentId> + '_ {
+        self.avatars.iter().copied()
+    }
+
     pub fn tick(
         &mut self,
         world: &mut World,

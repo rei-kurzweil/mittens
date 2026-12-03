@@ -118,6 +118,7 @@ fn pass_through_puts_the_target_on_the_tracked_transform_and_uses_it_for_ik() {
     let mut queue = CommandQueue::new();
     let bound = bind_hand_target(
         &mut rig.world,
+        rig.avatar,
         ArmIkEligibility::Eligible(binding),
         Some(rig.targets[0]),
         &mut queue,
@@ -139,6 +140,7 @@ fn pass_through_puts_the_target_on_the_tracked_transform_and_uses_it_for_ik() {
     assert_eq!(
         bind_hand_target(
             &mut rig.world,
+            rig.avatar,
             ArmIkEligibility::Eligible(binding),
             None,
             &mut queue
@@ -148,6 +150,7 @@ fn pass_through_puts_the_target_on_the_tracked_transform_and_uses_it_for_ik() {
     assert_eq!(
         bind_hand_target(
             &mut rig.world,
+            rig.avatar,
             ArmIkEligibility::NoHandDriver,
             Some(rig.targets[1]),
             &mut queue

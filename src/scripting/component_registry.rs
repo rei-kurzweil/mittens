@@ -4035,6 +4035,18 @@ fn apply_call(
         *avc = avc.clone().with_mouth_open_from_amplitude(source);
         return Ok(());
     }
+    if method == "pointer"
+        && world
+            .get_component_by_id_as::<crate::engine::ecs::component::HandProxyComponent>(id)
+            .is_some()
+    {
+        let pointer = arg_component_ref(world, args, 0)?;
+        let proxy = world
+            .get_component_by_id_as_mut::<crate::engine::ecs::component::HandProxyComponent>(id)
+            .unwrap();
+        *proxy = proxy.clone().with_pointer(pointer);
+        return Ok(());
+    }
     if (method == "left_hand_target" || method == "right_hand_target")
         && world
             .get_component_by_id_as::<AvatarControlComponent>(id)

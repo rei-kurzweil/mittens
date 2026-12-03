@@ -16,6 +16,7 @@ import { health_bar } from "../health_bar.mms"
 import { shield_hud } from "../shield_hud.mms"
 import { hud } from "../hud.mms"
 import { player_hitbox } from "./player_hitbox.mms"
+import { xr_controller_model } from "../xr_controller_model.mms"
 
 // The TDA export is in MMD units (~8 cm), about 20 m tall as meters. Its
 // GLTF bakes a uniform scale to this height on import, so the rig is meter
@@ -142,7 +143,46 @@ export fn make_rooftop_player(options) {
         if track_hands {
             Pointer { name = "local_right_pointer" click_max_ray_angle_deg(12.0) click_max_origin_distance(0.16) }
         }
-        T { name = prefix + "_right_hand_ik" HandProxy.right("[name='" + prefix + "_right_xr_hand']") }
+        // Untracked (desktop), the right hand reaches for what the mouse
+        // pointer holds or points at among grabbable things.
+        T {
+            name = prefix + "_right_hand_ik"
+            if local_player && use_desktop && !use_xr {
+                HandProxy.right("[name='" + prefix + "_right_xr_hand']").pointer("[name='local_desktop_pointer']")
+            } else {
+                HandProxy.right("[name='" + prefix + "_right_xr_hand']")
+            }
+        }
+    }
+    // In XR third person, a faint controller where each real controller is
+    // while the avatar's hand can't be there (out of the arm's reach); the
+    // HandProxy reports separating and rejoining.
+    let ghosts = { left = null right = null separated = { left = false right = false } }
+    fn show_ghosts() {
+        for side in ["left", "right"] {
+            let ghost = ghosts[side]
+            if ghost { ghost.set_rendered(view.third_person && ghosts.separated[side]) }
+        }
+    }
+    if track_hands {
+        ghosts.left = T { Raycastable.disabled() xr_controller_model({ hand = "left" opacity = 0.35 name = prefix + "_left_controller_ghost" }) }
+        ghosts.right = T { Raycastable.disabled() xr_controller_model({ hand = "right" opacity = 0.35 name = prefix + "_right_controller_ghost" }) }
+        left.attach(ghosts.left)
+        right.attach(ghosts.right)
+        show_ghosts()
+        on_global("DataEvent", fn(event) {
+            for side in ["left", "right"] {
+                let target = prefix + "_" + side + "_hand_ik"
+                if event == "HandProxySeparated:" + target {
+                    ghosts.separated[side] = true
+                    show_ghosts()
+                }
+                if event == "HandProxyJoined:" + target {
+                    ghosts.separated[side] = false
+                    show_ghosts()
+                }
+            }
+        })
     }
     let external_hands = !local_player || !use_xr
     let gait = options["walking_ik"]
@@ -563,6 +603,7 @@ export fn make_rooftop_player(options) {
         if view.third_person == enabled { return }
         view.third_person = enabled
         state.avatar.set_third_person(enabled)
+        show_ghosts()
         emit_data(root, "AvatarCameraViewChanged")
     }
     fn toggle_camera_view() { set_third_person(!view.third_person) }

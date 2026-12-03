@@ -137,6 +137,11 @@ impl GrabbableSystem {
         ensure_generated_raycastable(world, owner, "grabbable_generated_raycastable", emit);
     }
 
+    /// What `pointer` is holding, if anything.
+    pub(crate) fn held_by(&self, pointer: ComponentId) -> Option<ComponentId> {
+        self.active.get(&pointer).map(|grab| grab.target)
+    }
+
     pub(crate) fn climbing_moved(&self) -> bool {
         self.climbing.moved
     }

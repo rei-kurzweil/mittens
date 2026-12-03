@@ -232,12 +232,21 @@ pub(super) fn update_hand_pose_corrections(
         let source = controller
             .map(|controller| controller.active_pose_source)
             .unwrap_or(ControllerPoseSource::None);
-        let uses_canonical_hand_basis = matches!(
-            source,
-            ControllerPoseSource::ControllerAim
-                | ControllerPoseSource::ControllerGripAim
-                | ControllerPoseSource::WristPalm
-        );
+        // A simulated hand's target is in the canonical hand basis too.
+        let simulated = world
+            .get_component_by_id_as::<AvatarControlComponent>(avc_id)
+            .and_then(|avatar| avatar.hand_proxy_ids[index])
+            .and_then(|id| {
+                world.get_component_by_id_as::<crate::engine::ecs::component::HandProxyComponent>(id)
+            })
+            .is_some_and(|proxy| proxy.simulating);
+        let uses_canonical_hand_basis = simulated
+            || matches!(
+                source,
+                ControllerPoseSource::ControllerAim
+                    | ControllerPoseSource::ControllerGripAim
+                    | ControllerPoseSource::WristPalm
+            );
         let applied = if uses_canonical_hand_basis {
             correction.unwrap_or([0.0, 0.0, 0.0, 1.0])
         } else {
@@ -420,18 +429,56 @@ pub(super) fn resolve_hand_drivers(
 
 /// Pass-through: an explicit hand target rides its source's tracked
 /// transform at identity, so the arm follows tracking as it would the
-/// tracked transform itself; the target stands in for it from here on.
+/// tracked transform itself; the target stands in for it from here on. The
+/// target's HandProxy learns the arm (for simulating it when untracked) and
+/// AVC records the proxy, side by side ([left, right]).
 pub(super) fn bind_hand_target(
     world: &mut World,
+    avatar: ComponentId,
     eligibility: ArmIkEligibility,
     target: Option<ComponentId>,
     emit: &mut dyn SignalEmitter,
 ) -> ArmIkEligibility {
+    use crate::engine::ecs::component::{HandProxyComponent, ProxyArm};
     let (ArmIkEligibility::Eligible(binding), Some(target)) = (eligibility, target) else {
         return eligibility;
     };
     if world.parent_of(target) != Some(binding.raw_target) {
         let _ = world.set_parent(target, Some(binding.raw_target));
+    }
+    let position = |id| TransformSystem::world_position(world, id);
+    let distance = |a: Option<[f32; 3]>, b: Option<[f32; 3]>| match (a, b) {
+        (Some(a), Some(b)) => crate::utils::math::vec3_len(crate::utils::math::vec3_sub(a, b)),
+        _ => 0.0,
+    };
+    let (upper, lower, hand) = (
+        position(binding.upper_arm),
+        position(binding.lower_arm),
+        position(binding.hand),
+    );
+    let reach = distance(upper, lower) + distance(lower, hand);
+    let proxy = world.children_of(target).iter().copied().find(|&child| {
+        world
+            .get_component_by_id_as::<HandProxyComponent>(child)
+            .is_some()
+    });
+    if let Some(proxy) = proxy {
+        let side = world
+            .get_component_by_id_as::<HandProxyComponent>(proxy)
+            .map(|proxy| usize::from(proxy.hand == ControllerHand::Right))
+            .unwrap_or(0);
+        if let Some(component) = world.get_component_by_id_as_mut::<HandProxyComponent>(proxy) {
+            component.arm = Some(ProxyArm {
+                avatar,
+                controller: binding.controller,
+                upper_arm: binding.upper_arm,
+                hand: binding.hand,
+                reach,
+            });
+        }
+        if let Some(component) = world.get_component_by_id_as_mut::<AvatarControlComponent>(avatar) {
+            component.hand_proxy_ids[side] = Some(proxy);
+        }
     }
     emit.push_intent_now(
         target,

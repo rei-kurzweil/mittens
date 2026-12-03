@@ -156,6 +156,9 @@ pub(super) fn create_arm_chains(
         chain.weight = ik_config.weight;
         chain.forbidden_bend_normal_z_degrees = ik_config.forbidden_bend_normal_z_degrees;
         chain.xr_pose_driver = find_xr_pose_driver(world, hand_driver);
+        chain.hand_proxy = world
+            .get_component_by_id_as::<AvatarControlComponent>(id)
+            .and_then(|avatar| avatar.hand_proxy_ids[usize::from(side_label == "right")]);
         let chain_id = world.add_component(chain);
         let chain_serialize_id = world.add_component(SerializeComponent::off());
         let _ = world.set_parent(chain_serialize_id, Some(chain_id));

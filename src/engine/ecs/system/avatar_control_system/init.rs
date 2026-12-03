@@ -101,8 +101,8 @@ pub(super) fn try_init_pose_drivers(
 
     let left_eligibility = classify_arm_ik_eligibility(world, humanoid_map, left_ctrl, true);
     let right_eligibility = classify_arm_ik_eligibility(world, humanoid_map, right_ctrl, false);
-    let left_eligibility = bind_hand_target(world, left_eligibility, left_target, emit);
-    let right_eligibility = bind_hand_target(world, right_eligibility, right_target, emit);
+    let left_eligibility = bind_hand_target(world, id, left_eligibility, left_target, emit);
+    let right_eligibility = bind_hand_target(world, id, right_eligibility, right_target, emit);
     let Some(left) = prepare_hand(
         world,
         retargeting,

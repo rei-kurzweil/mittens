@@ -50,6 +50,7 @@ impl SystemWorld {
         self.slider.install_handlers(&mut self.rx);
         self.grabbable.install_handlers(&mut self.rx);
         self.draggable.install_handlers(&mut self.rx);
+        self.hand_pose_simulation.install_handlers(&mut self.rx);
 
         // Gameplay keyboard callbacks are delivered in platform order before held-state
         // movement and FrameTick. Text input owns the keyboard while it has focus.
@@ -484,6 +485,15 @@ impl SystemWorld {
             dt_sec,
         );
         self.lower_body_ik.draw_walking_debug(world, visuals, queue, dt_sec);
+        // Untracked hands' targets (shoulders are placed by now), then arm IK.
+        self.hand_pose_simulation.tick(
+            world,
+            queue,
+            &self.avatar_control,
+            &self.pointer,
+            &self.grabbable,
+            dt_sec,
+        );
         queue.flush(world, self, visuals, render_assets);
         self.ik.tick(world, queue, dt_sec);
         if let Some(started) = phase_started {

@@ -130,7 +130,7 @@ fn find_avc_ancestor(world: &World, id: ComponentId) -> Option<ComponentId> {
 }
 
 fn tick_chain(id: ComponentId, world: &mut World, emit: &mut dyn SignalEmitter) {
-    let (solver, target_id, end_effector_id, weight, avc_id, xr_pose_driver) = {
+    let (solver, target_id, end_effector_id, mut weight, avc_id, xr_pose_driver, hand_proxy) = {
         let Some(c) = world.get_component_by_id_as::<IKChainComponent>(id) else {
             return;
         };
@@ -141,8 +141,19 @@ fn tick_chain(id: ComponentId, world: &mut World, emit: &mut dyn SignalEmitter) 
             c.weight,
             c.avc_id,
             c.xr_pose_driver,
+            c.hand_proxy,
         )
     };
+    // A simulated hand (its source untracked) solves at the proxy's weight.
+    let simulated = hand_proxy
+        .and_then(|proxy| {
+            world.get_component_by_id_as::<crate::engine::ecs::component::HandProxyComponent>(proxy)
+        })
+        .filter(|proxy| proxy.simulating)
+        .map(|proxy| proxy.weight);
+    if let Some(proxy_weight) = simulated {
+        weight *= proxy_weight;
+    }
     if let Some(chain) = world.get_component_by_id_as_mut::<IKChainComponent>(id) {
         chain.last_bend_plane_clipped = false;
     }
@@ -155,7 +166,7 @@ fn tick_chain(id: ComponentId, world: &mut World, emit: &mut dyn SignalEmitter) 
     {
         return;
     }
-    if let Some(driver) = xr_pose_driver {
+    if let Some(driver) = xr_pose_driver.filter(|_| simulated.is_none()) {
         let valid = world
             .get_component_by_id_as::<crate::engine::ecs::component::InputXRComponent>(driver)
             .map(|component| component.pose_valid)

@@ -802,6 +802,7 @@ pub fn build_mittens_runtime() -> Result<MittensRuntime, mms::RuntimeSpecError> 
                 }
                 "HandProxy" => {
                     component.constructor("left", any(1)).constructor("right", any(1));
+                    component.builder_call("pointer", any(1));
                 }
                 "HandTracking" => {
                     component.constructor("new", no_args());
