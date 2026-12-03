@@ -8,7 +8,12 @@ import { f32 } from "types"
 //   monitors: which camera each shows;
 //   captures: a count per camera (each new one renders a capture locally);
 //   mittens: how many NPC Mittens should be out (alive or waiting to
-//     respawn), up to max_mittens.
+//     respawn), up to max_mittens;
+//   turrets' damage: rockets that hit a camera (damage_camera, counted by
+//     the host). Two put it out of order for repair_seconds (disarmed,
+//     drooping), after which it's repaired and its damage forgotten; if it
+//     takes eight more meanwhile (ten in all) it's broken for good. Both
+//     reach the other player in the snapshot.
 //
 // The host decides: it runs the door timers and applies every change; the
 // other player sends its presses to the host (repeated until acknowledged)
@@ -17,15 +22,21 @@ import { f32 } from "types"
 // Alone, a player is its own host.
 //
 // options: socket, host, doors ([{ timed }]), cameras (count), monitors
-// (count), door_seconds (30), max_mittens (4).
+// (count), door_seconds (30), max_mittens (4), repair_seconds (30).
 // Returns { root (attach it), state, press_door(i), toggle_armed(c),
 // toggle_scanning(c), select(m, c), capture(c), add_mitten(),
-// remove_mitten(), steer(c, on, yaw, pitch),
+// remove_mitten(), steer(c, on, yaw, pitch), damage_camera(c, rockets)
+// (the host counts it; elsewhere it does nothing, as the host sees the same
+// explosions),
 // listen(fn(kind, index)) -> handle with remove(), connect(group, address),
 // disconnect(), tick(dt) }. Listeners hear "door", "turret", "monitor",
-// "capture", "aim" and "mittens" with the index that changed.
+// "capture", "aim", "mittens" and "camera_status" (out of order or broken
+// changed) with the index that changed.
 let MAX_CAMERAS = 4
 let MAX_MONITORS = 3
+// Rockets that put a camera out of order, and in all that break it.
+let OUT_OF_ORDER_ROCKETS = 2.0
+let BROKEN_ROCKETS = 10.0
 
 let POWERS = [1.0, 2.0, 4.0, 8.0, 16.0, 32.0, 64.0, 128.0]
 fn bit(mask, i) { return Math.floor(mask / POWERS[i]) % 2 == 1 }
@@ -36,10 +47,13 @@ export fn subway_control_state(options) {
     let door_specs = options.doors
     let max_mittens = 4
     if options["max_mittens"] != null { max_mittens = options.max_mittens }
+    let repair_seconds = 30.0
+    if options["repair_seconds"] != null { repair_seconds = options.repair_seconds }
     let state = { doors = [] turrets = [] monitors = [] captures = [] mittens = 0 max_mittens = max_mittens }
     for spec in door_specs { state.doors.push({ shut = false waiting = false timed = spec.timed }) }
     for c in range(options.cameras) {
-        state.turrets.push({ armed = false scanning = false manual = false yaw = 0.0 pitch = 0.0 })
+        state.turrets.push({ armed = false scanning = false manual = false yaw = 0.0 pitch = 0.0
+            damage = 0.0 offline = false broken = false })
         state.captures.push(0)
     }
     for m in range(options.monitors) { state.monitors.push(m % options.cameras) }
@@ -62,7 +76,8 @@ export fn subway_control_state(options) {
     }
     let snapshot_kind = {
         seq: f32, ack: f32, doors_shut: f32, doors_waiting: f32, armed: f32, scanning: f32,
-        m0: f32, m1: f32, m2: f32, c0: f32, c1: f32, c2: f32, c3: f32, mittens: f32
+        m0: f32, m1: f32, m2: f32, c0: f32, c1: f32, c2: f32, c3: f32, mittens: f32,
+        offline: f32, broken: f32
     }
     let request_kind = { seq: f32, kind: f32, a: f32, b: f32 }
     let aim_kind = { camera: f32, manual: f32, yaw: f32, pitch: f32 }
@@ -84,7 +99,26 @@ export fn subway_control_state(options) {
         events.attach(wait_timer)
         timers.push({ shut = shut_timer wait = wait_timer })
     }
+    // Camera repairs (the deciding side): out of order for repair_seconds.
+    let repairs = []
+    for c in range(options.cameras) {
+        let repair = Animation.paused().length(repair_seconds * 2.0) {
+            Keyframe.at(0.0) {}
+            Keyframe.at(repair_seconds * 2.0) { emit_data(events, "CameraRepaired" + c) }
+        }
+        events.attach(repair)
+        repairs.push(repair)
+    }
     on(events, "DataEvent", fn(event) {
+        for c in range(len(state.turrets)) {
+            let turret = state.turrets[c]
+            if event == "CameraRepaired" + c && turret.offline && !turret.broken {
+                turret.offline = false
+                turret.damage = 0.0
+                net.urgent = true
+                notify("camera_status", c)
+            }
+        }
         for i in range(len(state.doors)) {
             let door = state.doors[i]
             if event == "DoorOpen" + i && door.shut {
@@ -141,6 +175,25 @@ export fn subway_control_state(options) {
         }
         net.urgent = true
     }
+    // A rocket's worth of damage (or a fraction) to camera c; the host counts.
+    fn damage_camera(c, rockets) {
+        if !deciding() || c >= len(state.turrets) { return }
+        let turret = state.turrets[c]
+        if turret.broken { return }
+        turret.damage = turret.damage + rockets
+        if turret.damage >= BROKEN_ROCKETS {
+            turret.broken = true
+            turret.offline = true
+            repairs[c].pause()
+            net.urgent = true
+            notify("camera_status", c)
+        } else if !turret.offline && turret.damage >= OUT_OF_ORDER_ROCKETS {
+            turret.offline = true
+            repairs[c].play()
+            net.urgent = true
+            notify("camera_status", c)
+        }
+    }
     fn press(kind, a, b) {
         if deciding() {
             apply_press(kind, a, b)
@@ -168,6 +221,7 @@ export fn subway_control_state(options) {
             doors_shut = mask(state.doors, "shut") doors_waiting = mask(state.doors, "waiting")
             armed = mask(state.turrets, "armed") scanning = mask(state.turrets, "scanning")
             m0 = m[0] m1 = m[1] m2 = m[2] c0 = c[0] c1 = c[1] c2 = c[2] c3 = c[3] mittens = state.mittens
+            offline = mask(state.turrets, "offline") broken = mask(state.turrets, "broken")
         })
     }
     fn apply_snapshot(value) {
@@ -189,6 +243,13 @@ export fn subway_control_state(options) {
                 turret.armed = armed
                 turret.scanning = scanning
                 notify("turret", i)
+            }
+            let offline = bit(value.offline, i)
+            let broken = bit(value.broken, i)
+            if offline != turret.offline || broken != turret.broken {
+                turret.offline = offline
+                turret.broken = broken
+                notify("camera_status", i)
             }
         }
         let m = [value.m0, value.m1, value.m2]
@@ -308,5 +369,6 @@ export fn subway_control_state(options) {
         add_mitten = fn() { press(6, 0, 0) }
         remove_mitten = fn() { press(7, 0, 0) }
         steer = steer
+        damage_camera = damage_camera
     }
 }

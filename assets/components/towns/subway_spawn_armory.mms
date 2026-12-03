@@ -21,7 +21,8 @@ import { shared_sta_launcher } from "../weapons/shared_sta_launcher.mms"
 // can_fire(user) and on_pistol_hit(hit) (optional: combat health),
 // launchers (optional: [{ at, yaw, cabinet }], world spots for an STA rocket
 // launcher on a stand each, shared and restocking like the rest, with a
-// small rocket cabinet beside it when cabinet is true).
+// small rocket cabinet beside it when cabinet is true), on_rocket_explosion
+// (optional: fn(point) for each launcher rocket's explosion, on both machines).
 // Returns { root, launcher_stands (their stands, in world space, by spot:
 // attach each where it should draw), launchers, pistols, rifles, grips (for
 // ship_input_controller),
@@ -45,7 +46,7 @@ export fn subway_spawn_armory(options) {
     fn weapon_options(id) {
         return { socket = socket weapon_id = id rank = rank mounts = mounts opaque_bucket = "near"
             left_pointer = "#local_left_pointer" right_pointer = "#local_right_pointer" user = "#local_avatar"
-            restock_beats_per_second = 2.0 can_fire = options["can_fire"] }
+            restock_beats_per_second = 2.0 can_fire = options["can_fire"] on_explosion = options["on_rocket_explosion"] }
     }
     let pistol_impacts = shared_impact({ socket = socket name = "subway.pistols" apply = apply_machine_pistol_impact })
     let pistols = []

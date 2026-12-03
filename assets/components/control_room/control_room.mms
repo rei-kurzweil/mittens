@@ -181,15 +181,27 @@ export fn control_room(options) {
     }
     // Following the control state: now (this room may be built after
     // changes) and on every change.
+    // Out of order or broken (the control state's camera damage): disarmed,
+    // held still and drooping, until repaired.
+    fn out_of_order(c) {
+        let turret = control.state.turrets[c]
+        return turret["offline"] == true || turret["broken"] == true
+    }
     fn apply_turret(c) {
         if c >= len(cameras) { return }
         let turret = control.state.turrets[c]
-        cameras[c].set_armed(turret.armed)
-        cameras[c].set_scanning(turret.scanning)
+        let working = !out_of_order(c)
+        cameras[c].set_armed(turret.armed && working)
+        cameras[c].set_scanning(turret.scanning && working)
     }
     fn apply_aim(c) {
         if c >= len(cameras) { return }
         let turret = control.state.turrets[c]
+        if out_of_order(c) {
+            cameras[c].set_manual(true)
+            cameras[c].aim(cameras[c].angles().yaw, -1.1)
+            return
+        }
         cameras[c].set_manual(turret.manual)
         if turret.manual { cameras[c].aim(turret.yaw, turret.pitch) }
     }
@@ -214,6 +226,11 @@ export fn control_room(options) {
             }
             if kind == "capture" { capture(index) }
             if kind == "aim" { apply_aim(index) }
+            if kind == "camera_status" {
+                apply_turret(index)
+                apply_aim(index)
+                refresh_keys()
+            }
         })
     }
     refresh_keys()

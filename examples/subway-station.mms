@@ -63,6 +63,7 @@ import { player_death } from "../assets/components/player_death.mms"
 import { player_down_hooks } from "../assets/components/characters/downed.mms"
 import { shared_impact } from "../assets/components/network/shared_impact.mms"
 import { rocket_explosion } from "../assets/components/projectiles/rocket_explosion.mms"
+import { on_sta_round_detonated } from "../assets/components/projectiles/sta_rocket_ammo.mms"
 import { xr_fps_readout } from "../assets/components/xr_fps_readout.mms"
 import { require_leg_rockets_for_flight } from "../assets/components/characters/rocket_flight_equipment.mms"
 
@@ -292,8 +293,27 @@ combat_health.bind_death(fn(is_local) {
     }
 })
 
+// The security wing, once built below (for camera damage and raiders' targets).
+let threat_sources = { security = null }
+// Rockets that burst near a security camera damage it: a whole rocket's
+// worth within 1.5 m, less out to 3 m. The host counts (control state),
+// every explosion reaching it from either player's launcher.
+fn rocket_exploded(point) {
+    if !threat_sources.security { return }
+    let cameras = threat_sources.security.cameras
+    for c in range(len(cameras)) {
+        let at = cameras[c].root.world_trs().translation
+        let d = [at[0] - point[0], at[1] - point[1], at[2] - point[2]]
+        let distance = Math.sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2])
+        if distance < 3.0 {
+            control.damage_camera(c, Math.clamp((3.0 - distance) / 1.5, 0.0, 1.0))
+        }
+    }
+}
+// Worn or loose rounds that go up count too.
+on_sta_round_detonated(fn(point, fast) { rocket_exploded(point) })
 let armory = subway_spawn_armory({
-    socket = socket rank = grab_rank
+    socket = socket rank = grab_rank on_rocket_explosion = rocket_exploded
     can_fire = combat_health.can_fire on_pistol_hit = fn(hit) { combat_health.pistol_hit(hit) }
     at = [-18.3, layout.platform.top, layout.platform.min_z + 0.6] yaw = 0.0
     // A rocket launcher on each station floor: the lower platform's east end,
@@ -320,7 +340,6 @@ ship_input_controller(false, armory.grips, armory.pistols, null)
 // (the host spawns them at the line's end towns).
 // Raiders fight the nearest hostile: either player, or an armed security
 // turret (the security wing is built below; threat_sources finds it).
-let threat_sources = { security = null }
 fn raider_hostiles() {
     let out = [{ point = local.head.world_trs().translation kind = "local" }]
     if remote_center.player { out.push({ point = remote_center.player.head.world_trs().translation kind = "remote" }) }
