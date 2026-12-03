@@ -236,6 +236,17 @@ export fn surveillance_camera(options) {
         if on && gun.fire_start { gun.fire_start() }
         if !on && gun.fire_end { gun.fire_end() }
     }
+    // A world direction in the mount's frame (the turret's yaw and pitch are
+    // local to it): a ceiling mount is unrotated, a truck's turns with it.
+    fn to_mount(d) {
+        let q = root.world_trs().rotation_quat_xyzw
+        let x = -q[0] let y = -q[1] let z = -q[2] let w = q[3]
+        let ix = w * d[0] + y * d[2] - z * d[1]
+        let iy = w * d[1] + z * d[0] - x * d[2]
+        let iz = w * d[2] + x * d[1] - y * d[0]
+        let iw = -x * d[0] - y * d[1] - z * d[2]
+        return [ix * w - iw * x - iy * z + iz * y, iy * w - iw * y - iz * x + ix * z, iz * w - iw * z - ix * y + iy * x]
+    }
     fn sees(lens, point, distance) {
         let d = [point[0] - lens[0], point[1] - lens[1], point[2] - lens[2]]
         let hit = Physics.raycast(lens, d, distance)
@@ -263,7 +274,8 @@ export fn surveillance_camera(options) {
                         best_d = distance
                     }
                 } else {
-                    let off = Math.abs(wrap(Math.atan2(-d[0], -d[2]) - angles.yaw))
+                    let m = to_mount(d)
+                    let off = Math.abs(wrap(Math.atan2(-m[0], -m[2]) - angles.yaw))
                     if off < TARGET_CONE && sees(lens, point, distance) {
                         best = entry
                         best_d = distance
@@ -325,7 +337,7 @@ export fn surveillance_camera(options) {
         if turret.target && turret.armed {
             let point = turret.target.point
             let lens = tilt.world_trs().translation
-            let d = [point[0] - lens[0], point[1] - lens[1], point[2] - lens[2]]
+            let d = to_mount([point[0] - lens[0], point[1] - lens[1], point[2] - lens[2]])
             let wanted_yaw = Math.atan2(-d[0], -d[2])
             let wanted_pitch = Math.atan2(d[1], Math.sqrt(d[0] * d[0] + d[2] * d[2]))
             aim(step_toward(angles.yaw, wanted_yaw, TRACK_RATE * dt), step_toward(angles.pitch, wanted_pitch, TRACK_RATE * dt))
