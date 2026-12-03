@@ -18,7 +18,9 @@ backend implemented; live resize verification, correctness, and optimization rem
   implemented. The old checklist treating these as missing is superseded.
 - Capture draws use the normal scene streams with source-surface exclusion;
   there is no mirror-specific CPU bounds/frustum culling.
-- Mirror-plane clipping helpers exist, but
+- Every capture's near plane sits at the mirror plane (2026-12-03,
+  `capture_near`; the capture basis faces along the plane normal, so this
+  clips the far side exactly). The oblique clip helpers remain, and
   `MIRROR_ENABLE_OBLIQUE_CLIP_PLANE` is false. The disabled flag was introduced
   in debugging commit `4d926c8d` on 2026-06-21. Later projection-debug notes
   explicitly defer clipping until projection alignment is understood. The

@@ -2,7 +2,12 @@
 
 ## Status
 
-Open bug / rendering correctness issue.
+Fix applied 2026-12-03, unverified on device. Every planar capture now puts
+its near plane at the mirror plane (`MirrorSystem::capture_near`), which
+reflective water already did: the capture basis faces straight along the
+mirror's normal, so that near plane is the mirror plane itself, no oblique
+projection needed. Seen in the Subway Station washroom, whose mirror hangs
+2 cm off a tiled wall. Verify with the repro below and that washroom.
 
 ## Symptom
 

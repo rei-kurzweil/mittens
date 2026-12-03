@@ -50,6 +50,23 @@ impl MirrorSystem {
             })
     }
 
+    /// The capture's near distance. The capture basis faces straight
+    /// through the plane, so a near plane at the plane's distance clips
+    /// everything on its hidden side: a wall right behind a mirror, or the
+    /// basin floor under reflective water, would otherwise sit between the
+    /// reflected camera and the plane and cover the reflection.
+    fn capture_near(
+        source_near: f32,
+        plane_pos: [f32; 3],
+        ref_pos: [f32; 3],
+        plane_normal: [f32; 3],
+    ) -> f32 {
+        source_near.max(
+            math::vec3_dot(math::vec3_sub(plane_pos, ref_pos), plane_normal)
+                + MIRROR_CLIP_BIAS_WORLD_UNITS,
+        )
+    }
+
     fn normalize(v: [f32; 3]) -> Option<[f32; 3]> {
         let len2 = math::vec3_dot(v, v);
         if len2 <= 1e-12 {
@@ -497,18 +514,7 @@ impl MirrorSystem {
                     reflected_transform.translation = ref_pos;
 
                     let source_near = eye_data.proj[3][2] / eye_data.proj[2][2];
-                    // The capture basis faces straight through the plane, so
-                    // a conventional near plane can clip everything on its
-                    // hidden side. Otherwise an underwater camera sees the
-                    // basin floor instead of the room's reflection.
-                    let z_near = if material_capture {
-                        source_near.max(
-                            math::vec3_dot(math::vec3_sub(plane_pos, ref_pos), plane_normal)
-                                + MIRROR_CLIP_BIAS_WORLD_UNITS,
-                        )
-                    } else {
-                        source_near
-                    };
+                    let z_near = Self::capture_near(source_near, plane_pos, ref_pos, plane_normal);
                     let z_far = eye_data.proj[3][2] / (1.0 + eye_data.proj[2][2]);
                     let half_w = mirror_world_w * 0.5;
                     let half_h = mirror_world_h * 0.5;
@@ -714,6 +720,25 @@ mod tests {
 
     fn clip_z(proj: [[f32; 4]; 4], v: [f32; 4]) -> f32 {
         MirrorSystem::mat4_mul_vec4(proj, v)[2]
+    }
+
+    #[test]
+    fn capture_near_reaches_the_mirror_plane() {
+        // A viewer 2 m in front of a mirror facing +Z: the reflected camera
+        // stands 2 m behind it, so anything nearer (a wall right behind the
+        // mirror) is clipped.
+        let plane = [0.0, 1.5, 0.0];
+        let normal = [0.0, 0.0, 1.0];
+        let reflected = [0.3, 1.6, -2.0];
+        approx_eq(
+            MirrorSystem::capture_near(0.05, plane, reflected, normal),
+            2.0 + super::MIRROR_CLIP_BIAS_WORLD_UNITS,
+        );
+        // Right up against the glass, the viewer's own near plane wins.
+        approx_eq(
+            MirrorSystem::capture_near(0.05, plane, [0.0, 1.6, -0.01], normal),
+            0.05,
+        );
     }
 
     #[test]
