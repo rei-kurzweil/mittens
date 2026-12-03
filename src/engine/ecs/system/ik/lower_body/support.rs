@@ -162,7 +162,8 @@ impl<'a> SupportQuery<'a> {
             min[axis] -= padding;
             max[axis] += padding;
         }
-        index.query(min, max, stack, candidates);
+        // Feet stand on drawn steps, not the capsule's fine rises.
+        index.query_support(min, max, stack, candidates);
         Ok(Self {
             world,
             index,

@@ -1175,6 +1175,8 @@ pub fn build_mittens_runtime() -> Result<MittensRuntime, mms::RuntimeSpecError> 
                     component.builder_call("response", strings(1));
                     component
                         .builder_call("friction", floats(1))
+                        .builder_call("movement_only", no_args())
+                        .builder_call("support_only", no_args())
                         .builder_call("movement_target", any(1))
                         .builder_call("velocity", any(1))
                         .builder_call("enabled", booleans(1));

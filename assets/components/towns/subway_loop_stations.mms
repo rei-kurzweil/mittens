@@ -46,6 +46,18 @@ fn solid(part) {
         Zone.cube([0.5, 0.5, 0.5]) { Collidable.static().friction(0.85) {} }
     }
 }
+// A stair's two collisions: fine rises the capsule glides up, which feet
+// ignore, and the drawn steps, which only feet stand on.
+fn glide_solid(part) {
+    return T.position(part.position[0], part.position[1], part.position[2]).scale(part.size[0], part.size[1], part.size[2]) {
+        Zone.cube([0.5, 0.5, 0.5]) { Collidable.static().friction(0.85).movement_only() {} }
+    }
+}
+fn tread_solid(part) {
+    return T.position(part.position[0], part.position[1], part.position[2]).scale(part.size[0], part.size[1], part.size[2]) {
+        Zone.cube([0.5, 0.5, 0.5]) { Collidable.static().support_only() {} }
+    }
+}
 // A slab [x0, x1] x [z0, z1] from y0 to y1 with a rectangular hole: four boxes.
 fn holed_slab(x0, x1, z0, z1, y0, y1, hole) {
     return [
@@ -357,7 +369,8 @@ export fn subway_loop_stations(layout, dark) {
         for part in railings { solid(part) }
         solid(platform_box)
         for part in pillars { solid(part) }
-        for part in fine_steps { solid(part) }
+        for part in fine_steps { glide_solid(part) }
+        for part in steps { tread_solid(part) }
         for part in step_walls { solid(part) }
     }
     return { root = root lower = lower upper = upper_part }

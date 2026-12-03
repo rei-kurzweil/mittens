@@ -11,6 +11,20 @@ pub enum CollidableMode {
     Obstacle,
 }
 
+/// What a static surface is for. Stairs can collide two ways: fine rises
+/// the capsule glides up (`MovementOnly`), and the drawn steps the feet
+/// stand on (`SupportOnly`), so neither has to compromise for the other.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum CollidableRole {
+    /// Moves bodies, stops projectiles, and feet stand on it.
+    #[default]
+    Both,
+    /// Everything but foot support: the leg IK never plants a foot on it.
+    MovementOnly,
+    /// Only foot support: invisible to movers, sweeps and projectiles.
+    SupportOnly,
+}
+
 /// Collision participation is independent of permission to correct movement.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum CollisionResponse {
@@ -60,6 +74,8 @@ pub struct CollidableComponent {
     /// An avatar with limb obstacles sets it on its capsule, so others can
     /// pass between its legs while the capsule still moves the avatar.
     pub mover_only: bool,
+    /// Movement, foot support or both (`.movement_only()`, `.support_only()`).
+    pub role: CollidableRole,
 }
 
 impl CollidableComponent {
@@ -96,6 +112,7 @@ impl CollidableComponent {
             movement_target_required: false,
             velocity_source: None,
             mover_only: false,
+            role: CollidableRole::Both,
         }
     }
 
@@ -175,6 +192,11 @@ impl Component for CollidableComponent {
         }
         if self.friction != 0.0 {
             ce = ce.with_call("friction", vec![num(self.friction as f64)]);
+        }
+        match self.role {
+            CollidableRole::Both => {}
+            CollidableRole::MovementOnly => ce = ce.with_call("movement_only", vec![]),
+            CollidableRole::SupportOnly => ce = ce.with_call("support_only", vec![]),
         }
         if !self.enabled {
             ce = ce.with_call("enabled", vec![b(false)]);

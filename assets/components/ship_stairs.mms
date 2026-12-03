@@ -17,13 +17,21 @@ export fn ship_stairs(width, rise, run, count) {
                     [width, 0.006, 0.035], [0.85, 0.72, 0.26])
             }
         }
-        // Five 3 cm collision rises per visible 15 cm tread. All geometry and
-        // zones are built once; collision queries use the static broad phase.
+        // Five 3 cm collision rises per visible 15 cm tread, for the capsule
+        // only (movement_only); the drawn treads are what feet stand on
+        // (support_only). All geometry and zones are built once; collision
+        // queries use the static broad phase.
         for step in range(count * 5) {
             let height = (step + 1) * rise / (count * 5)
             T.position(0.0, height / 2.0, (step + 0.5) * run / (count * 5))
                 .scale(width, height, run / (count * 5)) {
-                Zone.cube([0.5, 0.5, 0.5]) { Collidable.static().friction(0.8) {} }
+                Zone.cube([0.5, 0.5, 0.5]) { Collidable.static().friction(0.8).movement_only() {} }
+            }
+        }
+        for step in range(count) {
+            let height = (step + 0.5) * rise / count
+            T.position(0.0, height / 2.0, (step + 0.5) * run / count).scale(width, height, run / count) {
+                Zone.cube([0.5, 0.5, 0.5]) { Collidable.static().support_only() {} }
             }
         }
         for step in range(count) {

@@ -61,6 +61,18 @@ fn solid(part) {
         Zone.cube([0.5, 0.5, 0.5]) { Collidable.static().friction(0.85) {} }
     }
 }
+// A stair's two collisions: fine rises the capsule glides up, which feet
+// ignore, and the drawn steps, which only feet stand on.
+fn glide_solid(part) {
+    return T.position(part.position[0], part.position[1], part.position[2]).scale(part.size[0], part.size[1], part.size[2]) {
+        Zone.cube([0.5, 0.5, 0.5]) { Collidable.static().friction(0.85).movement_only() {} }
+    }
+}
+fn tread_solid(part) {
+    return T.position(part.position[0], part.position[1], part.position[2]).scale(part.size[0], part.size[1], part.size[2]) {
+        Zone.cube([0.5, 0.5, 0.5]) { Collidable.static().support_only() {} }
+    }
+}
 
 // The washroom: walls with a doorway in its +Z side, a row of stalls with
 // toilets along the back (each with a hinged door, synced between players),
@@ -460,7 +472,8 @@ export fn subway_loop_security(layout, dark, player, options) {
         for part in tiled_ceilings { solid(part) }
         for part in parts { solid(part) }
         for part in tiled { solid(part) }
-        for part in fine_steps { solid(part) }
+        for part in fine_steps { glide_solid(part) }
+        for part in steps { tread_solid(part) }
         solid(landing)
         mounts
         door_spots

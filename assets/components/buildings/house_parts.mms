@@ -17,6 +17,18 @@ export fn solid(part) {
         Zone.cube([0.5, 0.5, 0.5]) { Collidable.static().friction(0.85) {} }
     }
 }
+// A stair's two collisions: fine rises the capsule glides up, which feet
+// ignore, and the drawn steps, which only feet stand on.
+export fn glide_solid(part) {
+    return T.position(part.position[0], part.position[1], part.position[2]).scale(part.size[0], part.size[1], part.size[2]) {
+        Zone.cube([0.5, 0.5, 0.5]) { Collidable.static().movement_only().friction(0.85) {} }
+    }
+}
+export fn tread_solid(part) {
+    return T.position(part.position[0], part.position[1], part.position[2]).scale(part.size[0], part.size[1], part.size[2]) {
+        Zone.cube([0.5, 0.5, 0.5]) { Collidable.static().support_only() {} }
+    }
+}
 
 // A wall's pieces round its openings. The wall runs along X at z = at
 // (axis "x") or along Z at x = at (axis "z"), from `from` to `to`, from y0

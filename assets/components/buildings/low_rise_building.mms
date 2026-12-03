@@ -1,6 +1,6 @@
 import { anime_surface } from "../materials/anime_surface.mms"
 import { ground_surface } from "../materials/ground_surfaces.mms"
-import { span, draw, solid, wall_pieces, gable_roof } from "./house_parts.mms"
+import { span, draw, solid, glide_solid, tread_solid, wall_pieces, gable_roof } from "./house_parts.mms"
 
 // A low-rise apartment building: a few storeys, clusters of windows on
 // every floor, front (+Z) balconies on the upper floors reached through a
@@ -119,7 +119,8 @@ export fn low_rise_building(name, origin, yaw, options) {
         roof_part
         for part in walls { solid(part) }
         for part in slabs { solid(part) }
-        for part in fine { solid(part) }
+        for part in fine { glide_solid(part) }
+        for part in steps_drawn { tread_solid(part) }
         for part in balconies { solid(part) }
         solid(ceiling)
     }

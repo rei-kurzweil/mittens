@@ -4,6 +4,19 @@ Date: 2026-12-02
 
 Status: proposed (not started). For review.
 
+## First slice: collider roles (2026-12-03, unbuilt)
+
+Not layers yet, but the "step on versus stopped by" split for stairs:
+`Collidable.movement_only()` and `.support_only()` (`CollidableRole`, default
+both). `CollidableBvh::query` (movement, zone sweeps, projectiles, collision
+contexts) leaves out support-only surfaces; `query_support` (the leg IK's
+foot support) leaves out movement-only ones. A stair's five fine rises per
+step, there so the round capsule glides up, are movement-only; its drawn
+treads are support-only boxes, so feet land on the steps you see instead of
+up to four fifths of a rise below them. Applied to `ship_stairs`, the Subway
+stairwell and security stairs, and `low_rise_building`. Tested in
+`collidable_bvh` (movement_queries_skip_support_only...).
+
 ## Why
 
 Collision contexts say *where* colliders live and who queries them (a

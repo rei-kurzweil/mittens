@@ -1,7 +1,7 @@
 //! Retained static and read-only moving-zone broad phase, synchronized before queries.
 use super::{TransformSystem, collision_geometry, spatial_bvh, zone_query};
 use crate::engine::ecs::component::{
-    CollidableComponent, CollidableMode, CollisionContextComponent, CollisionResponse,
+    CollidableComponent, CollidableMode, CollidableRole, CollisionContextComponent, CollisionResponse,
     CollisionShape, ZoneComponent,
 };
 use crate::engine::ecs::{ComponentId, World};
@@ -59,6 +59,9 @@ pub(crate) struct Surface {
     pub friction: f32,
     motion: CollidableMode,
     response: CollisionResponse,
+    /// Movement, foot support or both: `query` leaves out support-only
+    /// surfaces, `query_support` movement-only ones.
+    role: CollidableRole,
     mesh: Option<std::sync::Arc<super::triangle_collision::TriangleMesh>>,
     local_mesh: Option<std::sync::Arc<super::triangle_collision::TriangleMesh>>,
     shape: CollisionShape,
@@ -329,6 +332,13 @@ pub(crate) fn home_context(world: &World, zone: ComponentId) -> Option<(Componen
     None
 }
 
+fn role_of(world: &World, id: ComponentId) -> CollidableRole {
+    world
+        .get_component_by_id_as::<CollidableComponent>(id)
+        .map(|collidable| collidable.role)
+        .unwrap_or_default()
+}
+
 /// A context with at most this many surfaces is scanned instead of indexed.
 const SCANNED_CONTEXT_SURFACES: usize = 32;
 
@@ -349,6 +359,7 @@ fn build_surface(
     friction: f32,
     motion: CollidableMode,
     response: CollisionResponse,
+    role: CollidableRole,
     local_mesh: Option<std::sync::Arc<super::triangle_collision::TriangleMesh>>,
     node: usize,
 ) -> Option<Surface> {
@@ -384,6 +395,7 @@ fn build_surface(
         friction,
         motion,
         response,
+        role,
         mesh: world_mesh,
         local_mesh,
         axis_shape,
@@ -571,6 +583,7 @@ impl CollidableBvh {
                 continue;
             };
             let local_mesh = super::triangle_collision::on(world, zone);
+            let role = role_of(world, id);
             let existing = self.indices.get(&id).copied();
             if existing.is_some_and(|i| {
                 let s = &self.surfaces[i];
@@ -581,6 +594,7 @@ impl CollidableBvh {
                     && s.friction == friction
                     && s.motion == motion
                     && s.response == response
+                    && s.role == role
                     && match (&s.local_mesh, &local_mesh) {
                         (Some(a), Some(b)) => std::sync::Arc::ptr_eq(a, b),
                         (None, None) => true,
@@ -598,6 +612,7 @@ impl CollidableBvh {
                 friction,
                 motion,
                 response,
+                role,
                 local_mesh,
                 existing.map(|i| self.surfaces[i].node).unwrap_or(0),
             ) else {
@@ -672,6 +687,7 @@ impl CollidableBvh {
             return;
         };
         let local_mesh = super::triangle_collision::on(world, zone);
+        let role = role_of(world, id);
         let existing = tree.indices.get(&id).copied();
         // World poses are recomputed as the vehicle moves; equal local poses
         // within float noise leave the tree untouched.
@@ -684,6 +700,7 @@ impl CollidableBvh {
                 && s.friction == friction
                 && s.motion == motion
                 && s.response == response
+                && s.role == role
                 && match (&s.local_mesh, &local_mesh) {
                     (Some(a), Some(b)) => std::sync::Arc::ptr_eq(a, b),
                     (None, None) => true,
@@ -702,6 +719,7 @@ impl CollidableBvh {
             friction,
             motion,
             response,
+            role,
             local_mesh,
             0,
         ) else {
@@ -769,18 +787,24 @@ impl CollidableBvh {
                 tree.surfaces
                     .iter()
                     .enumerate()
-                    .filter(|(_, surface)| spatial_bvh::overlaps(&surface.bounds, &query))
+                    .filter(|(_, surface)| {
+                        surface.role != CollidableRole::SupportOnly
+                            && spatial_bvh::overlaps(&surface.bounds, &query)
+                    })
                     .map(|(index, _)| index),
             );
             out.sort_unstable_by_key(|&i| tree.surfaces[i].collidable);
             return tree.surfaces.len() as u64;
         };
         let visits = spatial_bvh::query(bvh, &tree.surfaces, &query, stack, out);
+        out.retain(|&i| tree.surfaces[i].role != CollidableRole::SupportOnly);
         out.sort_unstable_by_key(|&i| tree.surfaces[i].collidable);
         visits
     }
 
     /// Neighborhood query only: exact support/contact remains consumer-owned.
+    /// Surfaces overlapping the box, for movement, sweeps and projectiles:
+    /// support-only surfaces (steps drawn for feet) are left out.
     pub fn query(
         &self,
         min: [f32; 3],
@@ -788,11 +812,35 @@ impl CollidableBvh {
         stack: &mut Vec<usize>,
         out: &mut Vec<usize>,
     ) -> u64 {
+        self.query_roles(min, max, stack, out, CollidableRole::SupportOnly)
+    }
+
+    /// Surfaces overlapping the box that feet may stand on: movement-only
+    /// surfaces (a stair's fine rises for the capsule) are left out.
+    pub fn query_support(
+        &self,
+        min: [f32; 3],
+        max: [f32; 3],
+        stack: &mut Vec<usize>,
+        out: &mut Vec<usize>,
+    ) -> u64 {
+        self.query_roles(min, max, stack, out, CollidableRole::MovementOnly)
+    }
+
+    fn query_roles(
+        &self,
+        min: [f32; 3],
+        max: [f32; 3],
+        stack: &mut Vec<usize>,
+        out: &mut Vec<usize>,
+        excluded: CollidableRole,
+    ) -> u64 {
         out.clear();
         let Some(bvh) = &self.bvh else {
             return 0;
         };
         let visits = spatial_bvh::query(bvh, &self.surfaces, &bounds(min, max), stack, out);
+        out.retain(|&i| self.surfaces[i].role != excluded);
         out.sort_unstable_by_key(|&i| self.surfaces[i].collidable);
         visits
     }
@@ -845,6 +893,41 @@ mod tests {
         );
         result.into_iter().map(|i| index.surface(i).zone).collect()
     }
+    #[test]
+    fn movement_queries_skip_support_only_and_support_queries_skip_movement_only() {
+        let mut world = World::default();
+        let (_, both, _) = surface(&mut world, 0.0);
+        let (_, glide, glide_collider) = surface(&mut world, 0.2);
+        let (_, tread, tread_collider) = surface(&mut world, 0.4);
+        world
+            .get_component_by_id_as_mut::<CollidableComponent>(glide_collider)
+            .unwrap()
+            .role = CollidableRole::MovementOnly;
+        world
+            .get_component_by_id_as_mut::<CollidableComponent>(tread_collider)
+            .unwrap()
+            .role = CollidableRole::SupportOnly;
+        let mut index = CollidableBvh::default();
+        index.sync(&world);
+        let zones = |support: bool| {
+            let (mut stack, mut out) = (Vec::new(), Vec::new());
+            if support {
+                index.query_support([-1.0; 3], [1.0; 3], &mut stack, &mut out);
+            } else {
+                index.query([-1.0; 3], [1.0; 3], &mut stack, &mut out);
+            }
+            let mut zones: Vec<_> = out.iter().map(|&i| index.surface(i).zone).collect();
+            zones.sort();
+            zones
+        };
+        let mut movement = vec![both, glide];
+        movement.sort();
+        let mut support = vec![both, tread];
+        support.sort();
+        assert_eq!(zones(false), movement);
+        assert_eq!(zones(true), support);
+    }
+
     #[test]
     fn lifecycle_updates_registry_bounds_and_reuses_unchanged_tree() {
         let mut world = World::default();
