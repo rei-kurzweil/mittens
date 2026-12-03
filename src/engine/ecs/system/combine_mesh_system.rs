@@ -20,7 +20,7 @@ use crate::utils::math::{mat4_inverse, mat4_mul, mat4_mul_vec4, vec3_normalize};
 
 #[path = "combine_mesh_occlusion.rs"]
 mod occlusion;
-use occlusion::CombinedOcclusion;
+use occlusion::{CombinedOcclusion, Occlusion};
 
 #[derive(Debug, Default)]
 pub struct CombineMeshSystem {
@@ -38,6 +38,8 @@ struct CombinedOutput {
     collapsed: bool,
     fallback_material: MaterialHandle,
     occlusion: Option<u64>,
+    /// Its AO bake, while it runs on a worker (drawn without AO meanwhile).
+    baking: Option<u64>,
 }
 
 impl CombineMeshSystem {
@@ -100,6 +102,7 @@ impl CombineMeshSystem {
             }
             mesh_bounds.remove(root);
         }
+        self.swap_in_finished_occlusion(visuals, assets, uploader);
 
         for root in roots {
             if self.unpacked.contains(&root) {
@@ -193,7 +196,12 @@ impl CombineMeshSystem {
             let Some((mesh, material)) = bake(world, assets, root_inverse, &sources) else {
                 continue;
             };
-            let (mesh, occlusion) = self.occlusion.apply(world, root, mesh);
+            let (mesh, ao) = self.occlusion.apply(world, root, mesh);
+            let (occlusion, baking) = match ao {
+                Occlusion::None => (None, None),
+                Occlusion::Ready(key) => (Some(key), None),
+                Occlusion::Baking(key) => (None, Some(key)),
+            };
             let Some(local_bounds) = local_bounds(&mesh) else {
                 continue;
             };
@@ -238,6 +246,7 @@ impl CombineMeshSystem {
                 collapsed: !keep_transforms,
                 fallback_material: material,
                 occlusion,
+                baking,
             };
             Self::bind_material(visuals, &output, material_source);
             if let Some(key) = occlusion {
@@ -259,6 +268,44 @@ impl CombineMeshSystem {
             }
         }
         collapse_roots
+    }
+
+    /// Batches whose AO bake finished on its worker: publish the baked
+    /// (atlas-UV) mesh in place of the plain one and bind its texture once
+    /// uploaded (`flush_occlusion_textures`).
+    fn swap_in_finished_occlusion(
+        &mut self,
+        visuals: &mut VisualWorld,
+        assets: &mut RenderAssets,
+        uploader: &mut dyn MeshUploader,
+    ) {
+        let finished = self.occlusion.take_finished();
+        if finished.is_empty() {
+            return;
+        }
+        let Self { outputs, occlusion, .. } = self;
+        for output in outputs.values_mut() {
+            let Some(key) = output.baking.filter(|key| finished.contains(key)) else {
+                continue;
+            };
+            output.baking = None;
+            let Some(mesh) = occlusion.baked_mesh(key) else {
+                continue;
+            };
+            let cpu_mesh = assets.register_combined_mesh(mesh.clone());
+            let Ok(gpu_mesh) = assets.gpu_mesh_handle(uploader, cpu_mesh) else {
+                continue;
+            };
+            let Some(instance) = visuals.instance(output.handle) else {
+                continue;
+            };
+            let mut renderable = instance.renderable;
+            let transform = instance.transform;
+            renderable.mesh = gpu_mesh;
+            visuals.update(output.handle, renderable, transform);
+            output.occlusion = Some(key);
+            occlusion.bind_when_uploaded(output.handle, key);
+        }
     }
 
     /// Uploads finished AO bakes and binds them to their combined instances.
@@ -796,18 +843,35 @@ mod tests {
         let mut combine = CombineMeshSystem::default();
         let mut systems = crate::engine::ecs::SystemWorld::default();
         systems.transform_changed(&mut world, &mut visuals, scene);
-        combine.reconcile_and_build(
-            &mut world,
-            &mut visuals,
-            &mut assets,
-            &mut uploader,
-            &mut renderables,
-            &mut bounds,
-        );
-        combine.flush_occlusion_textures(&mut visuals, &mut textures);
+        let mut build = |combine: &mut CombineMeshSystem, visuals: &mut VisualWorld| {
+            combine.reconcile_and_build(
+                &mut world,
+                visuals,
+                &mut assets,
+                &mut uploader,
+                &mut renderables,
+                &mut bounds,
+            );
+            combine.flush_occlusion_textures(visuals, &mut textures);
+        };
+        // The bake runs on a worker: drawn without AO until it finishes.
+        build(&mut combine, &mut visuals);
+        for &root in &roots {
+            let output = &combine.outputs[&root];
+            assert!(output.baking.is_some());
+            assert_eq!(visuals.instance(output.handle).unwrap().texture, None);
+        }
+        let started = std::time::Instant::now();
+        while combine.outputs.values().any(|output| output.baking.is_some()) {
+            assert!(started.elapsed() < std::time::Duration::from_secs(30), "bake never finished");
+            std::thread::sleep(std::time::Duration::from_millis(5));
+            build(&mut combine, &mut visuals);
+        }
+        drop(build);
 
         assert_eq!(textures.uploads, vec![(64, 64)], "identical batches share one bake");
-        assert_eq!(uploader.0.len(), 1, "identical baked meshes share one upload");
+        // The plain mesh first, then the baked one, each shared by both.
+        assert_eq!(uploader.0.len(), 2, "identical meshes share one upload");
         let cube_vertices = assets.cpu_mesh(CpuMeshHandle::CUBE).unwrap().vertices.len();
         for root in roots {
             let instance = visuals.instance(combine.outputs[&root].handle).unwrap();

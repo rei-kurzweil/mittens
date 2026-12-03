@@ -2,7 +2,13 @@
 
 Status: slices 2–4 implemented for case B (untextured `Texcoord0`) with the
 built-in UV generator, unbuilt and unvalidated in the engine. The pickup truck
-body enables it. Nothing is cached on disk yet, and bakes run synchronously.
+body enables it. Nothing is cached on disk yet. Since 2026-12-03 bakes run on
+worker threads (`combine_mesh_occlusion.rs`): the batch draws without AO until
+its bake finishes, then its atlas-UV mesh and texture are swapped in; batches
+with the same mesh wait on one job. Before that a pickup body (2167 triangles,
+512 x 512) blocked the main thread for about 8 s per bake, stalling XR
+sessions (SteamVR dropped the app). The bake itself is still that slow: a
+BVH for its rays, or the disk cache, would make it seconds less.
 
 ## Implementation (2026-11-21)
 
