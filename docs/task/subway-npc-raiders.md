@@ -90,6 +90,23 @@ rockets where the existing flight logic does. Turrets shoot NPCs in sight.
    mountain's inside another way): drive toward them.
 6. Train and NPC sync for the peer.
 
+## Launchers and leg rockets (2026-12-03)
+
+The station has an STA launcher on each floor (the lower platform's east
+end; the upper hall's north wall, with a rocket cabinet) besides the spawn
+armory's cabinets. Raiders should take them:
+
+- **Leg rockets:** `mitten_rocket_supply` already sends an NPC to the
+  nearest cabinet to fill both thighs (faster running, flight when
+  attacked), but only for NPCs that walk (`physics = true` with a path
+  planner and a route), as the interceptor range's do. Comes with the walk
+  from the platform (slice 4): give raiders the station's cabinets as a
+  rocket supply.
+- **Launchers:** NPCs fire pistols and plasma rifles only. A launcher is a
+  new NPC weapon kind (`weapon = "launcher"`: aim, fire a round, reload from
+  a round carried or a cabinet), and `mitten_armory` stations for the two
+  launchers so raiders go and take them.
+
 ## Questions
 
 - What should they do in the control room: attack whoever is there, take

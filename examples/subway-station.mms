@@ -296,6 +296,12 @@ let armory = subway_spawn_armory({
     socket = socket rank = grab_rank
     can_fire = combat_health.can_fire on_pistol_hit = fn(hit) { combat_health.pistol_hit(hit) }
     at = [-18.3, layout.platform.top, layout.platform.min_z + 0.6] yaw = 0.0
+    // A rocket launcher on each station floor: the lower platform's east end,
+    // and the upper hall's north wall with a rocket cabinet beside it.
+    launchers = [
+        { at = [14.0, layout.platform.top, layout.platform.min_z + 0.6] yaw = 0.0 },
+        { at = [4.0, layout.upper.platform_top, layout.upper.hall.min_z + 1.2] yaw = 0.0 cabinet = true },
+    ]
 })
 armory.root
 fn bind_local_item(item) {
@@ -426,6 +432,9 @@ panels.root
 // The portal bake draws both (LOAD_EVERYTHING).
 let LOAD_EVERYTHING = false
 let stations = subway_loop_stations(layout, terrain.dark)
+// The launchers draw with their floors.
+stations.lower.attach(armory.launcher_stands[0])
+stations.upper.attach(armory.launcher_stands[1])
 // A camera's station stays drawn while the scope looks through it, and for
 // 5 s after each capture from it (the room graph, below).
 let CAMERA_ROOMS = ["lower", "lower", "upper", null]
