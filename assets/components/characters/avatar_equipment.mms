@@ -1,5 +1,10 @@
-let slot_names = ["equipment_left_thigh", "equipment_right_thigh", "equipment_back", "equipment_head"]
+let slot_names = ["equipment_left_thigh", "equipment_right_thigh", "equipment_back", "equipment_head",
+    "equipment_left_wrist", "equipment_right_wrist"]
 let avatar_attachment_index = 0
+// Wrist slots take only small things: items marked Grabbable.attachment_index
+// of this or lower (a map card, a rocket round). Unmarked items count as 0,
+// so they go to the other slots but not here.
+export let WRIST_ATTACHMENT_INDEX = -1
 
 fn rotate(q, v) {
     let ix = q[3] * v[0] + q[1] * v[2] - q[2] * v[1]
@@ -74,6 +79,83 @@ export fn install_vroid_equipment(model) {
         ["J_Bip_C_UpperChest", [0.0, 0.05, -0.30], 0.23, -1.29],
         ["J_Bip_C_Head", [0.0, 0.24, 0.0], 0.19, -Math.pi / 2.0]
     ])
+    install_wrist_slots(model, [
+        ["left", "J_Bip_L_Hand", "J_Bip_L_Middle1", "J_Bip_L_Index1", "J_Bip_L_Little1"],
+        ["right", "J_Bip_R_Hand", "J_Bip_R_Middle1", "J_Bip_R_Index1", "J_Bip_R_Little1"],
+    ])
+}
+
+fn normalize(v) {
+    let length = Math.sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2])
+    if length < 0.000001 { return null }
+    return [v[0] / length, v[1] / length, v[2] / length]
+}
+fn cross(a, b) {
+    return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
+}
+// A rotation (xyzw) whose axes are x, y and z (orthonormal, right-handed).
+fn basis_quat(x, y, z) {
+    let trace = x[0] + y[1] + z[2]
+    if trace > 0.0 {
+        let s = Math.sqrt(trace + 1.0) * 2.0
+        return [(y[2] - z[1]) / s, (z[0] - x[2]) / s, (x[1] - y[0]) / s, 0.25 * s]
+    }
+    if x[0] > y[1] && x[0] > z[2] {
+        let s = Math.sqrt(1.0 + x[0] - y[1] - z[2]) * 2.0
+        return [0.25 * s, (y[0] + x[1]) / s, (z[0] + x[2]) / s, (y[2] - z[1]) / s]
+    }
+    if y[1] > z[2] {
+        let s = Math.sqrt(1.0 + y[1] - x[0] - z[2]) * 2.0
+        return [(y[0] + x[1]) / s, 0.25 * s, (z[1] + y[2]) / s, (z[0] - x[2]) / s]
+    }
+    let s = Math.sqrt(1.0 + z[2] - x[0] - y[1]) * 2.0
+    return [(z[0] + x[2]) / s, (z[1] + y[2]) / s, 0.25 * s, (x[1] - y[0]) / s]
+}
+
+// Wrist slots under each wrist, on the palm side: hands is
+// [[side, hand, middle, index, little], ...] with side "left" or "right" and
+// bone names (the hand and its middle, index and little finger roots, which
+// are the hand's children). The slot is placed in the hand's frame from the
+// rest skeleton: its +Y is the palm's normal, so with the palm turned up it
+// faces up, and +Z runs back toward the elbow. It sits 3 cm toward the elbow
+// and 3.5 cm out from the palm side, and takes small items only
+// (WRIST_ATTACHMENT_INDEX).
+export fn install_wrist_slots(model, hands) {
+    on(model, "GLTFInitialized", fn(event) {
+        for spec in hands {
+            let left = spec[0] == "left"
+            let hand = event.gltf.query("[name='" + spec[1] + "']")
+            let middle = event.gltf.query("[name='" + spec[2] + "']")
+            let index = event.gltf.query("[name='" + spec[3] + "']")
+            let little = event.gltf.query("[name='" + spec[4] + "']")
+            if hand && middle && index && little {
+                let m = middle.trs().translation
+                let i = index.trs().translation
+                let l = little.trs().translation
+                let forward = normalize(m)
+                let across = normalize([i[0] - l[0], i[1] - l[1], i[2] - l[2]])
+                if forward && across {
+                    // Fingers x (little -> index) is the palm's normal on a left
+                    // hand and its back on a right one.
+                    let palm = normalize(cross(forward, across))
+                    if !left { palm = [-palm[0], -palm[1], -palm[2]] }
+                    let back = [-forward[0], -forward[1], -forward[2]]
+                    let side = normalize(cross(palm, back))
+                    let up = cross(back, side)
+                    let name = "equipment_" + spec[0] + "_wrist"
+                    let zone = Zone.sphere(0.06).receive_drops(WRIST_ATTACHMENT_INDEX) { name = name }
+                    let anchor = T { name = name + "_anchor" zone }
+                    hand.attach(anchor)
+                    anchor.trs({
+                        translation = [back[0] * 0.03 + up[0] * 0.035, back[1] * 0.03 + up[1] * 0.035, back[2] * 0.03 + up[2] * 0.035]
+                        rotation_quat_xyzw = basis_quat(side, up, back)
+                        scale = [1.0, 1.0, 1.0]
+                    })
+                    on(zone, "ZoneDropped", fn(drop) { place_in_slot(anchor, zone, drop.target) })
+                }
+            }
+        }
+    })
 }
 
 // Puts item in a named slot (for example "equipment_left_thigh") without a

@@ -69,7 +69,8 @@ export fn sta_rocket_body(name, fast) {
 
 export fn sta_rocket_ammo(name, fast) {
     let state = { claimed = false exhaust = null integrity = null }
-    let pickup = Grabbable {}
+    // Small: a round also fits a wrist slot (avatar_equipment.mms).
+    let pickup = Grabbable.attachment_index(-1) {}
     let pickup_target = Raycastable.enabled()
     let round = T {
         name = name

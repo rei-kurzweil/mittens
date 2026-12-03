@@ -14,7 +14,9 @@ import { ui_unlit_material } from "./materials/ui_unlit.mms"
 // options: width (1.0), height (0.6), root (the room on the left; the
 // first room otherwise), title (optional, across the top), labels
 // (optional: { id: text }; else the room's label, else its id), grabbable
-// (false), highlight_current (false: frame your room, following
+// (false: true makes it a small held card, attachment_index -1, that fits a
+// wrist slot and lies face up on it), face_up (false: the board in the XZ
+// plane facing +Y instead of facing +Z; on with grabbable), highlight_current (false: frame your room, following
 // graph.on_change), tracked (optional: fn() returning [{ point, kind }],
 // kind "player", "remote" or "npc": markers in the rooms they're in,
 // placed by graph.locate ten times a second while the map is active),
@@ -149,19 +151,23 @@ export fn room_graph_map(graph, options) {
         ui_unlit_material()
         for part in parts { part }
     }
+    // Everything drawn hangs from the face: turned to face +Y for a card.
+    let card = options["grabbable"] == true
+    let face = T { shapes labels }
+    if card || options["face_up"] == true { face = T.rotation(-Math.pi / 2.0, 0.0, 0.0) { shapes labels } }
     let root = T {
         name = name
-        if options["grabbable"] == true { Grabbable {} }
-        shapes
-        labels
+        if card { Grabbable.attachment_index(-1) {} }
+        face
     }
+    if card { root.align_to_equipment_slot = true }
 
     // Your room framed, moved when it changes.
     if options["highlight_current"] == true {
         let frame = T.position(0.0, 0.0, 0.004).scale(box_w + line * 3.0, box_h + line * 3.0, 0.002) {
             R.cube() { ui_unlit_material() C.rgba(FRAME[0], FRAME[1], FRAME[2], 1.0) }
         }
-        root.attach(frame)
+        face.attach(frame)
         fn show_current(id) {
             let p = null
             if id != null { p = at[id] }
@@ -184,7 +190,7 @@ export fn room_graph_map(graph, options) {
             let tint = R.cube() { ui_unlit_material() C.rgba(0.0, 0.0, 0.0, 1.0) }
             let marker = T.position(0.0, 0.0, 0.012).scale(dot, dot, 0.002) { tint }
             marker.set_rendered(false)
-            root.attach(marker)
+            face.attach(marker)
             markers.push({ node = marker tint = tint room = null kind = null slot = -1 })
         }
         fn place() {

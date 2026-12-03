@@ -18,9 +18,11 @@ pub(super) fn drop_event(
         .filter_map(|zone| {
             let receiver = world.get_component_by_id_as::<ZoneComponent>(zone)?;
             let limit = receiver.drop_index?;
+            // An item without an index counts as 0: receivers below 0 take
+            // only items marked that small (wrist slots).
             if !receiver.enabled
                 || !world.is_initialized(zone)
-                || attachment_index.is_some_and(|index| index > limit)
+                || attachment_index.unwrap_or(0) > limit
             {
                 return None;
             }

@@ -1,4 +1,4 @@
-import { install_avatar_equipment } from "./avatar_equipment.mms"
+import { install_avatar_equipment, install_wrist_slots } from "./avatar_equipment.mms"
 
 // Runtime adaptation for the optional TDA export. Joint names are the names
 // retained by its importer; the numeric suffixes distinguish the two sides.
@@ -28,6 +28,10 @@ export fn install_miku_equipment(model) {
         ["���D.R_0172", [-1.55, -2.0, 0.0], 2.05, down],
         ["���������2_010", [0.0, 0.2, -3.35], 2.6, down],
         ["���_012", [0.0, 2.65, 0.0], 2.15, down]
+    ])
+    install_wrist_slots(model, [
+        ["left", "������.L_0104", "���������.L_0115", "���������.L_0118", "���������.L_0109"],
+        ["right", "������.R_059", "���������.R_070", "���������.R_073", "���������.R_064"],
     ])
 }
 

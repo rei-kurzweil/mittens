@@ -548,12 +548,13 @@ if !LOAD_EVERYTHING { graph.start("lower") }
 // The security room's map of the room graph, on its right-hand wall: the
 // rooms and links, and who is in which room (you, the other player, the
 // raiders), updated only while the security room is loaded.
+let ROOM_LABELS = {
+    lower = "Lower" stairwell = "Stairs" upper = "Upper" corridor = "Corridor" security_room = "Security"
+    tiled_hall = "Tiled hall" washroom = "Washroom" pool = "Pool" boiler_hall = "Boiler hall" boiler = "Boiler"
+}
 let room_map = room_graph_map(graph, {
     name = "subway_room_graph_map" width = 3.8 height = 1.8 root = "lower" title = "Subway Station rooms"
-    labels = {
-        lower = "Lower" stairwell = "Stairs" upper = "Upper" corridor = "Corridor" security_room = "Security"
-        tiled_hall = "Tiled hall" washroom = "Washroom" pool = "Pool" boiler_hall = "Boiler hall" boiler = "Boiler"
-    }
+    labels = ROOM_LABELS
     tracked = fn() {
         let out = [{ point = local.head.world_trs().translation kind = "player" }]
         if remote_center.player { out.push({ point = remote_center.player.head.world_trs().translation kind = "remote" }) }
@@ -562,6 +563,13 @@ let room_map = room_graph_map(graph, {
     }
 })
 security.map_slot.attach(room_map)
+// A pocket copy by the armory: a card to hold or wear on a wrist slot (palm
+// up to read it), framing the room you're in.
+let pocket_map = room_graph_map(graph, {
+    name = "subway_pocket_room_map" width = 0.34 height = 0.2 root = "lower" labels = ROOM_LABELS
+    grabbable = true highlight_current = true
+})
+T.position(-15.6, layout.platform.top + 1.1, layout.platform.min_z + 0.5) { pocket_map }
 fn follow_security_room(id) { room_map.set_active(graph.loaded("security_room")) }
 graph.on_change(follow_security_room)
 follow_security_room(graph.current())

@@ -1378,7 +1378,10 @@ for filtering, crossing and lifecycle rules.
 
 `Zone.receive_drops(index)` checks for overlap once when a pointer releases a
 held item. A `Grabbable.attachment_index(index)` can enter receivers at its
-index or higher. Items with no authored index are eligible at any receiver.
+index or higher; read the index as a size, smaller fitting more places.
+Items with no authored index count as 0, so receivers below 0 take only items
+marked that small: the avatar wrist slots (`receive_drops(-1)`) take items
+marked `attachment_index(-1)`, which fit the 0 slots too.
 The matching zone gets a `ZoneDropped` event and its handler can attach the
 released transform.
 
