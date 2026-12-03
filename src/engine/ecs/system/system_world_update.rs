@@ -317,7 +317,7 @@ impl SystemWorld {
         // Locate one presentation sample before head/hand poses and avatar solving.
         // Rendering consumes the prepared frame rather than locating a second sample.
         self.xr
-            .prepare_frame(world, visuals, self.xr_settings.floor_correction_meters());
+            .prepare_frame(world, visuals, self.xr_settings.applied_floor_correction_meters());
         let phase_started = profile_systems.then(Instant::now);
         self.xr
             .tick_with_queue(world, visuals, input, queue, dt_sec);
@@ -487,6 +487,10 @@ impl SystemWorld {
             &self.humanoid_bone_map,
             dt_sec,
         );
+        // Gravity for the tracked view, from this frame's sole gap (applied
+        // at the next frame's XR prepare).
+        let (tracked, gap) = self.lower_body_ik.xr_sole_gap();
+        self.xr_settings.floor_settle.update(tracked, gap, dt_sec);
         self.lower_body_ik.draw_walking_debug(world, visuals, queue, dt_sec);
         // Untracked hands' targets (shoulders are placed by now), then arm IK.
         self.hand_pose_simulation.tick(

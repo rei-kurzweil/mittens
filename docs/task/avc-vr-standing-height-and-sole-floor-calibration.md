@@ -5,6 +5,21 @@ Date: 2026-10-13.
 Status: investigation complete for current code; implementation and headset
 measurements pending. This task records a read-only source/asset investigation.
 
+## Floor settle (2026-12-03, unbuilt)
+
+A simpler fix than the slices below, for the floating stand: gravity for
+the tracked view (`xr_floor_settle.rs`). While the XR-tracked avatar with
+collision stands on something (support within the crouch margin of its
+capsule's bottom, not flying, kneeling or mounted), the lower-body IK
+reports its rest-pose soles' float above that surface (the nearer foot).
+A float over 1 cm that lasts 0.25 s lowers the tracked head and hands, at
+up to 0.6 m/s, until the feet touch: an offset on top of the manual floor
+correction. Only ever down: crouching sinks the rest soles instead and the
+crouch IK bends the legs, so it never fights a crouch. Resets for another
+avatar. Doesn't raise a user shorter than the avatar (they stand slightly
+crouched; the manual correction covers that). Logs
+`[XrFloorSettle] view lowered N cm`.
+
 ## Report and outcome
 
 In VR, the avatar appears roughly 10–20 cm above the floor even though its
