@@ -259,6 +259,15 @@ mod vulkano_backend {
         }
     }
 
+    // MaterialBase.wave_grid(): toon-mesh.vert's interface, vertices heaved
+    // by swells read from the material's uniform block.
+    mod wave_grid_mesh_vs {
+        vulkano_shaders::shader! {
+            ty: "vertex",
+            path: "assets/shaders/wave-grid-mesh.vert",
+        }
+    }
+
     mod mirror_mesh_vs {
         vulkano_shaders::shader! {
             ty: "vertex",

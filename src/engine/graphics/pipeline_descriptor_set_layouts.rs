@@ -92,7 +92,8 @@ impl PipelineDescriptorSetLayouts {
         let mut material_params =
             DescriptorSetLayoutBinding::descriptor_type(DescriptorType::UniformBuffer);
         material_params.descriptor_count = 1;
-        material_params.stages = ShaderStages::FRAGMENT;
+        // The vertex stage reads it too for MaterialBase.wave_grid().
+        material_params.stages = ShaderStages::VERTEX | ShaderStages::FRAGMENT;
         material_bindings.insert(0, material_params);
 
         let mut base_color_tex =

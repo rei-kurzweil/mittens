@@ -180,13 +180,20 @@ export fn subway_back_line(layout, dark, sky) {
     let platform = span(pf.min_x, pf.max_x, floor, upper.platform_top, pf.min_z, pf.max_z)
     let bumper = span(x - 1.0, x + 1.0, floor + 0.3, floor + 1.3, back.end_z - 0.6, back.end_z)
 
-    // ---- The sea: a flat plane to the horizon, its waves and the sun's
-    // glint in the ocean shader.
+    // ---- The sea: a tessellated grid round the coast where the swells
+    // heave it (2.5 m cells over 400 m), and a coarse one out to the horizon
+    // just under it (deeper than the swells' troughs, so they never cross);
+    // both shaded by the ocean (waves, glint, horizon).
     let ocean = ocean_material(sky)
-    let sea = T.position(0.0, sea_y - 0.05, mountain.min_z - 700.0).scale(2400.0, 0.1, 1400.0) {
+    let sea = T {
         name = "subway_sea"
         Raycastable.disabled()
-        R.cube() { ocean.material C.rgba(1.0, 1.0, 1.0, 1.0) }
+        T.position(x + 8.0, sea_y, mountain.min_z - 200.0).scale(400.0, 1.0, 400.0) {
+            R.grid(160, 160) { ocean.material C.rgba(1.0, 1.0, 1.0, 1.0) }
+        }
+        T.position(0.0, sea_y - 0.6, mountain.min_z - 700.0).scale(2400.0, 1.0, 1400.0) {
+            R.grid(8, 8) { ocean.material C.rgba(1.0, 1.0, 1.0, 1.0) }
+        }
     }
 
     let root = T {

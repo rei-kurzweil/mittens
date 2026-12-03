@@ -28,6 +28,10 @@ pub enum MaterialBaseKind {
     /// Additive glow halos around a local-XY quad, expanded by a glow radius
     /// (glowing points, lines and rectangles). Unsorted, no depth write.
     Splat,
+    /// A tessellated surface (R.grid) whose vertices heave with swells read
+    /// from the material's own uniform block (wave-grid-mesh.vert: the block
+    /// begins with time_seconds, big_height, big_length). Static meshes.
+    WaveGrid,
 }
 
 impl MaterialBaseKind {
@@ -38,11 +42,11 @@ impl MaterialBaseKind {
 
     /// Bases whose engine-owned vertex stage has no cached-deformation variant.
     pub fn never_deforms(self) -> bool {
-        self.is_billboard() || matches!(self, Self::VertexLambert | Self::Splat)
+        self.is_billboard() || matches!(self, Self::VertexLambert | Self::Splat | Self::WaveGrid)
     }
 
     pub fn supports_opaque_bucket(self) -> bool {
-        matches!(self, Self::Surface | Self::VertexLambert)
+        matches!(self, Self::Surface | Self::VertexLambert | Self::WaveGrid)
     }
 }
 
@@ -323,6 +327,7 @@ pub struct MaterialRegistry {
     pub axial_billboard_base: MaterialBaseId,
     vertex_lambert_base: MaterialBaseId,
     splat_base: MaterialBaseId,
+    wave_grid_base: MaterialBaseId,
     pub anime_definition: MaterialDefinitionId,
     pub toon_definition: MaterialDefinitionId,
 }
@@ -366,6 +371,10 @@ impl Default for MaterialRegistry {
         });
         let splat_base = bases.insert(MaterialBase {
             name: "SplatQuadV1",
+            ..bases[surface_base].clone()
+        });
+        let wave_grid_base = bases.insert(MaterialBase {
+            name: "WaveGridV1",
             ..bases[surface_base].clone()
         });
         let mut definitions = SlotMap::with_key();
@@ -418,6 +427,7 @@ impl Default for MaterialRegistry {
             axial_billboard_base,
             vertex_lambert_base,
             splat_base,
+            wave_grid_base,
             anime_definition,
             toon_definition,
         }
@@ -643,6 +653,7 @@ impl MaterialRegistry {
                 MaterialBaseKind::AxialBillboard => self.axial_billboard_base,
                 MaterialBaseKind::VertexLambert => self.vertex_lambert_base,
                 MaterialBaseKind::Splat => self.splat_base,
+                MaterialBaseKind::WaveGrid => self.wave_grid_base,
             },
             deformed_program: (!custom.base.never_deforms()).then_some(deformed_program),
             custom: Some(custom),

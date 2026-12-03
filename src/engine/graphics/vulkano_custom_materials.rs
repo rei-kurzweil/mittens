@@ -73,6 +73,9 @@ impl VulkanoState {
                         MaterialBaseKind::Splat => {
                             Some(splat_mesh_vs::load(self.context.device().clone()))
                         }
+                        MaterialBaseKind::WaveGrid => {
+                            Some(wave_grid_mesh_vs::load(self.context.device().clone()))
+                        }
                         _ => None,
                     };
                     if let Some(vertex) = vertex {

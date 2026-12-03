@@ -146,6 +146,7 @@ impl Component for MaterialBaseComponent {
             }
             MaterialBaseKind::VertexLambert => ce("MaterialBase").with_call("vertex_lambert", vec![]),
             MaterialBaseKind::Splat => ce("MaterialBase").with_call("splat", vec![]),
+            MaterialBaseKind::WaveGrid => ce("MaterialBase").with_call("wave_grid", vec![]),
         }
     }
 }

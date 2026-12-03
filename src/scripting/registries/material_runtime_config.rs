@@ -17,6 +17,7 @@ pub(super) fn register(
             host_constructor(component, canonical, "axial_billboard", no_args());
             host_constructor(component, canonical, "vertex_lambert", no_args());
             host_constructor(component, canonical, "splat", no_args());
+            host_constructor(component, canonical, "wave_grid", no_args());
         }
         "MaterialDefinition" => {
             host_constructor(component, canonical, "anime", no_args());

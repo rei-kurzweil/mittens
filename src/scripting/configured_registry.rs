@@ -292,6 +292,7 @@ fn create_component(
                 crate::engine::graphics::materials::MaterialBaseKind::VertexLambert
             }
             Some("splat") => crate::engine::graphics::materials::MaterialBaseKind::Splat,
+            Some("wave_grid") => crate::engine::graphics::materials::MaterialBaseKind::WaveGrid,
             _ => crate::engine::graphics::materials::MaterialBaseKind::Surface,
         })),
         "MaterialDefinition" => {
@@ -423,7 +424,7 @@ fn create_component(
                 | (
                     "MaterialBase",
                     "extracted_emissive" | "planar_reflective" | "billboard" | "axial_billboard" | "vertex_lambert"
-                        | "splat"
+                        | "splat" | "wave_grid"
                 )
                 | ("MaterialDefinition", "anime" | "toon")
                 | (

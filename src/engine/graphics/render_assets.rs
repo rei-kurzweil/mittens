@@ -51,6 +51,8 @@ pub struct RenderAssets {
     /// Lathe meshes by profile and segment count (as bits), so repeated
     /// fixtures share one mesh.
     lathe_meshes: HashMap<(Vec<u32>, u32), CpuMeshHandle>,
+    /// Grid meshes by cell counts.
+    grid_meshes: HashMap<(u32, u32), CpuMeshHandle>,
 
     /// Authored polygons have globally unique keys within this asset registry.
     /// Keep keys namespaced and versioned (for example `ui/accordion/chevron/v1`).
@@ -302,6 +304,16 @@ impl RenderAssets {
         }
         let handle = self.register_mesh(MeshFactory::lathe(profile, segments)?);
         self.lathe_meshes.insert(key, handle);
+        Ok(handle)
+    }
+
+    /// A shared grid mesh (`MeshFactory::grid`) of these cell counts.
+    pub fn grid_mesh(&mut self, cells_x: u32, cells_z: u32) -> Result<CpuMeshHandle, String> {
+        if let Some(handle) = self.grid_meshes.get(&(cells_x, cells_z)).copied() {
+            return Ok(handle);
+        }
+        let handle = self.register_mesh(MeshFactory::grid(cells_x, cells_z)?);
+        self.grid_meshes.insert((cells_x, cells_z), handle);
         Ok(handle)
     }
 

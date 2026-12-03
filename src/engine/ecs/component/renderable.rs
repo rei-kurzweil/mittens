@@ -55,6 +55,10 @@ pub enum AuthoredRenderableShape {
         profile: Vec<[f32; 2]>,
         segments: u32,
     },
+    Grid {
+        cells_x: u32,
+        cells_z: u32,
+    },
     Helix {
         inner: f32,
         outer: f32,
@@ -433,6 +437,17 @@ impl RenderableComponent {
         Ok(component)
     }
 
+    /// A tessellated unit plane in XZ facing +Y (`MeshFactory::grid`),
+    /// shared between components with the same cell counts.
+    pub fn grid(assets: &mut RenderAssets, cells_x: u32, cells_z: u32) -> Result<Self, String> {
+        let mut component = Self::from_cpu_mesh_handle(
+            assets.grid_mesh(cells_x, cells_z)?,
+            MaterialHandle::TOON_MESH,
+        );
+        component.authored_shape = Some(AuthoredRenderableShape::Grid { cells_x, cells_z });
+        Ok(component)
+    }
+
     /// A surface of revolution about +Y (`MeshFactory::lathe`), shared
     /// between components with the same profile.
     pub fn lathe(
@@ -729,6 +744,11 @@ impl Component for RenderableComponent {
                 "Renderable",
                 "cylinder",
                 vec![num(*radius as f64), num(*height as f64), num(*sides as f64)],
+            ),
+            Some(AuthoredRenderableShape::Grid { cells_x, cells_z }) => ce_call(
+                "Renderable",
+                "grid",
+                vec![num(*cells_x as f64), num(*cells_z as f64)],
             ),
             Some(AuthoredRenderableShape::Lathe { profile, segments }) => ce_call(
                 "Renderable",

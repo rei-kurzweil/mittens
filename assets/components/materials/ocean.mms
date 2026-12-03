@@ -1,7 +1,9 @@
 import { f32, vec3 } from "types"
 
-// Open ocean (assets/shaders/ocean.frag): big swells and small ripples from
-// an analytic sum of waves, no reflection capture; the reflected view ray
+// Open ocean (assets/shaders/ocean.frag on MaterialBase.wave_grid()): big
+// swells that really heave the surface (put it on a tessellated R.grid: the
+// base's vertex stage moves its vertices by the same swells) and small
+// ripples in the shading only; no reflection capture. The reflected view ray
 // sees an analytic sky, a glow round the sun and a sharp glint, which the
 // waves break into a sparkling path and a rippled horizon. Fades into the
 // horizon colour with distance.
@@ -19,7 +21,9 @@ export fn ocean_material(options) {
         if options && options[name] != null { return options[name] }
         return fallback
     }
-    let definition = MaterialDefinition(MaterialBase()).fragment("assets/shaders/ocean.frag").inputs({
+    // wave_grid's vertex stage reads the block's first three fields: keep
+    // time_seconds, big_height, big_length first.
+    let definition = MaterialDefinition(MaterialBase.wave_grid()).fragment("assets/shaders/ocean.frag").inputs({
         time_seconds: f32, big_height: f32, big_length: f32, small_height: f32, small_length: f32,
         small_fade: f32, glint_sharpness: f32, glint_strength: f32, glow_strength: f32, fog_distance: f32,
         sun_direction: vec3, sun_color: vec3, horizon_color: vec3, zenith_color: vec3, water_color: vec3

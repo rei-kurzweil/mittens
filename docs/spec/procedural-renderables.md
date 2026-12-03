@@ -32,6 +32,7 @@ Currently implemented:
 - `heart`
 - `polygon`
 - `lathe`
+- `grid`
 
 ## Rust component constructors
 
@@ -199,6 +200,7 @@ These Rust constructors are exposed to MMS as:
 - `R.heart(...)`
 - `R.polygon(mesh_key, points)`
 - `R.lathe(profile, segments)`
+- `R.grid(cells_x, cells_z)` (a unit plane in XZ facing +Y, cells_x by cells_z quads, for surfaces a vertex stage moves: `MaterialBase.wave_grid()`)
 
 The MMS materialization path lives in:
 

@@ -7210,7 +7210,8 @@ fn roundtrip_helix_torus_cylinder_and_lathe_preserve_authored_parameters() {
     // The same profile shares one mesh.
     let again = RenderableComponent::lathe(&mut assets, bowl.to_vec(), 24).unwrap();
     assert_eq!(lathe.renderable.mesh, again.renderable.mesh);
-    for original in [ribbon, tube, cylinder, torus, lathe] {
+    let grid = RenderableComponent::grid(&mut assets, 40, 20).unwrap();
+    for original in [ribbon, tube, cylinder, torus, lathe, grid] {
         let expected = original.authored_shape.clone();
         let (world, id) =
             crate::scripting::component_registry::with_live_render_assets(&mut assets, || {

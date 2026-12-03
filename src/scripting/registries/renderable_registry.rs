@@ -94,6 +94,11 @@ pub(super) fn create(
                 RenderableComponent::capsule_y(assets, arg_f32(args, 0)?, arg_f32(args, 1)?)?;
             Ok(world.add_component(component))
         }),
+        Some("grid") => with_render_assets_mut(|assets| {
+            let cells_x = arg_u32(args, 0).unwrap_or(64);
+            let cells_z = arg_u32(args, 1).unwrap_or(cells_x);
+            Ok(world.add_component(RenderableComponent::grid(assets, cells_x, cells_z)?))
+        }),
         Some("lathe") => with_render_assets_mut(|assets| {
             let profile = lathe_profile(args)?;
             let segments = arg_u32(args, 1).unwrap_or(32);

@@ -5,6 +5,8 @@
 //! and returns a `MeshHandle` that can be referenced by ECS renderables.
 
 mod cube;
+#[path = "mesh_grid.rs"]
+mod grid;
 #[path = "mesh_lathe.rs"]
 mod lathe;
 #[path = "mesh_torus.rs"]
