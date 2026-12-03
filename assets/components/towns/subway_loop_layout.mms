@@ -103,6 +103,78 @@ export fn subway_loop_layout() {
             pool = { x = -30.0 z = -71.2 width = 8.2 length = 17.0 basin_width = 3.5 basin_length = 9.0
                 hall_height = 19.5 }
         }
+    }
+}
+
+// The line, west end to east end, as segments: straight { from, to } ([x, z])
+// or arc { center, radius, from, to } (yaw angles: angle a is the point
+// center + radius (cos a, -sin a)). From the west end it runs east, turns
+// north into the west portal, curves round under the mountain onto the
+// station straight, curves out of the east portal heading south, turns east
+// and runs on a long way. Each end beyond the portals: a short straight out
+// of the portal ("forward a bit"), a turn away from the other end, then a
+// long straight (the east one much longer).
+export fn subway_line_segments(layout) {
+    let half = layout.straight_half
+    let r = layout.curve_radius
+    let out = layout.line.portal_run
+    let turn = layout.line.turn_radius
+    let px = half + r
+    let pi = Math.pi
+    return [
+        { kind = "straight" from = [-px - turn - layout.line.west_run, out + turn] to = [-px - turn, out + turn] },
+        { kind = "arc" center = [-px - turn, out] radius = turn from = -pi / 2.0 to = 0.0 },
+        { kind = "straight" from = [-px, out] to = [-px, 0.0] },
+        { kind = "arc" center = [-half, 0.0] radius = r from = pi to = pi / 2.0 },
+        { kind = "straight" from = [-half, -r] to = [half, -r] },
+        { kind = "arc" center = [half, 0.0] radius = r from = pi / 2.0 to = 0.0 },
+        { kind = "straight" from = [px, 0.0] to = [px, out] },
+        { kind = "arc" center = [px + turn, out] radius = turn from = pi to = 1.5 * pi },
+        { kind = "straight" from = [px + turn, out + turn] to = [px + turn + layout.line.east_run, out + turn] },
+    ]
+}
+
+fn segment_length(segment) {
+    if segment.kind == "straight" {
+        let dx = segment.to[0] - segment.from[0]
+        let dz = segment.to[1] - segment.from[1]
+        return Math.sqrt(dx * dx + dz * dz)
+    }
+    return Math.abs(segment.to - segment.from) * segment.radius
+}
+
+// The line's length.
+export fn subway_line_length(layout) {
+    let total = 0.0
+    for segment in subway_line_segments(layout) { total = total + segment_length(segment) }
+    return total
+}
+
+// How far along the line (from its west end) the station's middle is.
+export fn subway_line_station(layout) {
+    let segments = subway_line_segments(layout)
+    let s = 0.0
+    for i in range(4) { s = s + segment_length(segments[i]) }
+    return s + layout.straight_half
+}
+
+// Where the line is s metres from its west end (clamped to its ends):
+// [x, z, yaw], yaw turning local +Z onto the direction toward the east end.
+export fn subway_line_point(layout, s) {
+    let segments = subway_line_segments(layout)
+    let d = s
+    if d < 0.0 { d = 0.0 }
+    let last = len(segments) - 1
+    for i in range(len(segments)) {
+        let segment = segments[i]
+        let length = segment_length(segment)
+        if d <= length || i == last {
+            if d > length { d = length }
+            if segment.kind == "straight" {
+                let dx = (segment.to[0] - segment.from[0]) / length
+                let dz = (segment.to[1] - segment.from[1]) / length
+                return [segment.from[0] + dx * d, segment.from[1] + dz * d, Math.atan2(dx, dz)]
+            }
             let sweep = 1.0
             if segment.to < segment.from { sweep = -1.0 }
             let a = segment.from + sweep * d / segment.radius
