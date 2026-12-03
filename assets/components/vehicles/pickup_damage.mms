@@ -14,12 +14,19 @@ import { core_damage } from "./core_damage.mms"
 //   panels:       roof PANEL_HP (about one cut's worth: the cut threshold
 //                 is 16), doors DOOR_HP and the bed BED_HP; the cuts
 //                 themselves are their Destroyables'
-//   bed:          inoperable at 20%: it takes both rear wheels with it, so
-//                 the back drops onto the ground and drags
+//   bed:          inoperable at 20%: it takes both rear wheels with it,
+//                 the back drops onto the ground and the truck can't drive
+//                 itself any more (immobile, not wrecked: the engine is
+//                 intact, nothing blows up, riders can stay in the cab)
+//   rear wheels:  lost on their own (bed intact), the back drops and drags:
+//                 the truck crawls
 //   dead wheels:  each one's corner rests on the ground (the truck tilts
 //                 onto it) and adds a quarter of drag(); with both front
-//                 wheels gone the truck can't drive itself, but isn't
-//                 wrecked: it stays, and can still be pushed
+//                 wheels gone, or the bed, the truck can't drive itself, but
+//                 isn't wrecked: it stays, and can still be pushed
+// Two measures: Destroyable.threshold (the truck's, per ~12 cm cell) is how
+// much damage one spot takes before a chunk is cut out of it; these HP are
+// how much a part takes in all, holed or not, before it stops working.
 // Chassis space (forward is -Z: wheels 0 and 1 are the front pair). Attach
 // `parts` to the chassis frame; the truck's set_control_input scales
 // throttle by traction(), and only brakes when it isn't drivable() or is
@@ -32,7 +39,7 @@ import { core_damage } from "./core_damage.mms"
 // max_z], top-down chassis space) }] for truck_damage_readout.
 let PANEL_HP = 16.0
 let DOOR_HP = PANEL_HP * 1.5
-let BED_HP = PANEL_HP * 2.0
+let BED_HP = 40.0
 let ENGINE_HP = DOOR_HP * 4.5
 let WHEEL_HP = 30.0
 let WHEELS = [[-0.80, 0.38, -1.25], [0.80, 0.38, -1.25], [-0.80, 0.38, 1.15], [0.80, 0.38, 1.15]]
@@ -72,7 +79,9 @@ fn panel_part(spec) {
 
 export fn pickup_damage(options) {
     let state = { dead_wheels = 0 dead = [false, false, false, false] on_drivable = null on_wheel = null }
+    state.bed_dead = false
     state.drivable = fn() {
+        if state.bed_dead { return false }
         for i in FRONT { if state.dead[i] { return false } }
         return true
     }
@@ -88,7 +97,6 @@ export fn pickup_damage(options) {
         if state.on_wheel { state.on_wheel(index, true) }
         state.notify(was)
     }
-    state.bed_dead = false
     let integrities = {}
     let engine = core_damage({ prefix = "pickup_engine" position = [0.0, 0.95, -1.55] max = ENGINE_HP reach = 0.95 })
     let wheels = [wheel_part(0, state, integrities), wheel_part(1, state, integrities),
@@ -98,8 +106,10 @@ export fn pickup_damage(options) {
     let bed = panels[len(panels) - 1].integrity
     on(bed, "DataEvent", fn(event) {
         if event == "inoperable" && !state.bed_dead {
-            state.bed_dead = true
+            let was = state.drivable()
             for i in REAR { state.kill_wheel(i) }
+            state.bed_dead = true
+            state.notify(was)
         }
     })
     let parts = T {
@@ -132,8 +142,8 @@ export fn pickup_damage(options) {
         engine.repair()
         for index in range(4) { integrities["" + index].repair() }
         for panel in panels { panel.integrity.repair() }
-        state.bed_dead = false
         let was = state.drivable()
+        state.bed_dead = false
         let came_back = state.dead
         state.dead = [false, false, false, false]
         state.dead_wheels = 0

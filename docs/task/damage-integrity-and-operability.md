@@ -91,6 +91,15 @@ option for parts that need "how much is physically left".
   acceleration and top speed. Without both front wheels the truck can't
   drive or steer itself but isn't wrecked or respawned and isn't held by
   the brake (it can be pushed); only a wrecked engine holds the brake.
+  Revised: bed 40 HP; a destroyed bed also makes the truck immobile (not
+  wrecked, riders stay); rear wheels lost with the bed intact still tilt
+  and drag (it crawls). Scraping physics proper (a tilted contact shape
+  dragging on the ground) isn't feasible with today's upright collision
+  approximation; drag plus the tilted visual pose stand in for it.
+- Two measures, kept apart: `Destroyable.threshold` (16 on the pickup) is
+  per ~12 cm cell, how much one spot takes before a chunk is cut (4 plasma
+  bolts, 2 rockets); Integrity HP is a part's total, holed or not, before it
+  stops working.
 - Damage has no kind yet; shields and health stay MMS rules. An optional
   kind tag on `Damage.at` (energy, explosive) could let parts weigh hits.
 
