@@ -1,6 +1,7 @@
 import { practice_target } from "../target_practice.mms"
 import { mitten_antagonist } from "../characters/target_combat.mms"
 import { subway_line_segments } from "./subway_loop_layout.mms"
+import { mitten_route } from "../characters/mitten_equipment.mms"
 
 // NPC Mitten raiders for the Subway Station (docs/task/subway-npc-raiders.md):
 // as many as the control state's count (the security room's paw buttons),
@@ -8,20 +9,31 @@ import { subway_line_segments } from "./subway_loop_layout.mms"
 //
 // With a train they ride it: each starts standing in a car (riding it by
 // being attached to the car), fighting whoever they see through the
-// windows, and gets off onto the platform when the train stops at the
-// central station. One that goes down after getting off comes back on the
+// windows. When it arrives at the central station (TrainArrived_Central_
+// Station) each steps off onto the platform as a walker and marches to the
+// security room's door: platform, stairwell door, both flights, the upper
+// hall, the corridor and down its stairs, a route of points (march_route).
+// Fighting comes first: whenever a hostile is in sight (players, armed
+// turrets; options.hostiles) it stops to fight, then marches on. At the
+// door it holds. One that goes down after getting off comes back on the
 // train. Without a train they start on the platform of one of the line's
 // end towns (east and west in turn) and respawn there.
 //
-// Not yet: walking from the platform up to the security room; trucks (only
-// once a road reaches the mountain's inside, or when a player is seen
-// outside).
+// Targets: each raider aims at a marker of its own, moved four times a
+// second to the nearest hostile within range. Its shots count against the
+// local player (on_player_hit) only while that's who it's aiming at.
+//
+// Not yet: shooting a shut blast door open (they wait at it), damaging the
+// other player or turrets, leg rockets and launchers, trucks (only once a
+// road reaches the mountain's inside, or when a player is seen outside).
 //
 // Run by the host (it spawns and removes them); not yet shown to the other
 // player.
 //
 // options: layout, control (subway_control_state), player (the local
-// player: they aim at its head), host, train (optional: subway_loop_train),
+// player), host, train (optional: subway_loop_train), hostiles (optional:
+// fn() returning [{ point, kind }], kind "local" for the local player's
+// head, else "remote" or "turret"; without it, the local player's head),
 // on_player_hit(points) and player_alive() (optional: combat health).
 // Returns { root, positions() ([[x, y, z]] of those out) }.
 let MAX = 4
@@ -42,9 +54,15 @@ export fn subway_mitten_raiders(options) {
     ]
     let train = options["train"]
     let platform = layout.platform
+    let march = march_route(layout)
     let root = T { name = "subway_mitten_raiders" }
     let slots = []
-    for i in range(MAX) { slots.push({ current = null spawns = 0 aboard = false replace = false }) }
+    for i in range(MAX) {
+        // A marker the raider aims at, moved to its target (or out of sight).
+        let marker = T.position(0.0, -100.0, 0.0) { name = "subway_mitten_" + i + "_target" }
+        root.attach(marker)
+        slots.push({ current = null spawns = 0 aboard = false replace = false marker = marker kind = null walk_from = null })
+    }
     // On the train: two to a car, either side of the aisle, a few metres apart.
     fn train_spot(i) {
         let cars = train.cars()
@@ -61,24 +79,41 @@ export fn subway_mitten_raiders(options) {
         let name = "subway_mitten_" + i
         let position = spots[i]
         let ride = null
-        if train {
+        // A walker steps off where the rider stood; otherwise ride the train.
+        let walking = slot.walk_from != null
+        if walking { position = slot.walk_from }
+        else if train {
             ride = train_spot(i)
             position = ride.position
         }
-        let target = practice_target({
+        let settings = {
             prefix = name avatar = "mitten" use_xr = true use_desktop = false
             position = position yaw = Math.pi strafe = 0.0
             // Back up after getting off the train: a fresh one boards instead.
             on_respawn = fn() { if !slot.aboard && train { slot.replace = true } }
-            combat = mitten_antagonist player = options.player.head
+            combat = mitten_antagonist player = slot.marker
             weapon = "plasma" weapon_name = name + "_plasma_" + slot.spawns
-            on_player_hit = options["on_player_hit"] player_alive = options["player_alive"]
-        })
+            // Only shots at the local player hurt the local player.
+            on_player_hit = fn(points) {
+                if slot.kind == "local" && options["on_player_hit"] { options.on_player_hit(points) }
+            }
+            player_alive = fn() {
+                if slot.kind == null { return false }
+                if slot.kind == "local" && options["player_alive"] { return options.player_alive() }
+                return true
+            }
+        }
+        if walking {
+            settings.physics = true
+            settings.patrol = { plan = march.plan points = [march.door] }
+        }
+        let target = practice_target(settings)
         if ride {
             ride.car.root.attach(target.root)
             slot.aboard = true
         } else {
             root.attach(target.root)
+            slot.aboard = false
         }
         slot.current = target
     }
@@ -92,38 +127,75 @@ export fn subway_mitten_raiders(options) {
     fn reconcile() {
         if !options.host { return }
         for i in range(MAX) {
-            if i < control.state.mittens { spawn(i) } else { remove(i) }
+            if i < control.state.mittens { spawn(i) } else {
+                remove(i)
+                slots[i].walk_from = null
+            }
         }
     }
     control.listen(fn(kind, index) { if kind == "mittens" { reconcile() } })
-    // At the central station everyone aboard steps off onto the platform,
-    // beside where they stood in the car.
-    fn disembark(slot) {
-        let body = slot.current.root
-        let pose = body.world_trs()
-        body.detach()
-        root.attach(body)
-        let at = pose.translation
-        body.world_trs({ translation = [at[0], platform.top, platform.edge_z - 1.2]
-            rotation_quat_xyzw = pose.rotation_quat_xyzw scale = pose.scale })
-        slot.aboard = false
+    // At the central station the riders become walkers on the platform,
+    // beside where they stood in the car, and set off for the door.
+    fn disembark(i) {
+        let at = slots[i].current.root.world_trs().translation
+        remove(i)
+        slots[i].walk_from = [at[0], platform.top, platform.edge_z - 1.2]
+        spawn(i)
     }
+
+    // Who to fight: the nearest hostile within range, four times a second.
+    let RANGE = 40.0
+    fn hostiles() {
+        if options["hostiles"] { return options.hostiles() }
+        return [{ point = options.player.head.world_trs().translation kind = "local" }]
+    }
+    fn retarget() {
+        let list = hostiles()
+        for slot in slots {
+            if slot.current {
+                let here = slot.current.center()
+                let best = null
+                let best_distance = RANGE
+                for hostile in list {
+                    let d = [hostile.point[0] - here[0], hostile.point[1] - here[1], hostile.point[2] - here[2]]
+                    let distance = Math.sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2])
+                    if distance < best_distance {
+                        best = hostile
+                        best_distance = distance
+                    }
+                }
+                if best {
+                    slot.marker.update_transform(best.point, [0.0, 0.0, 0.0], [1.0, 1.0, 1.0])
+                    slot.kind = best.kind
+                } else if slot.kind != null {
+                    // Nobody in range: the marker goes far underground, out of sight.
+                    slot.marker.update_transform([here[0], -100.0, here[2]], [0.0, 0.0, 0.0], [1.0, 1.0, 1.0])
+                    slot.kind = null
+                }
+            }
+        }
+    }
+    let clock = { wait = 0.0 }
+    on(world, "FrameTick", fn(event) {
+        if !options.host { return }
+        // A raider back up off the train is swapped for a fresh one aboard.
+        for i in range(MAX) {
+            if slots[i].replace {
+                slots[i].replace = false
+                remove(i)
+                slots[i].walk_from = null
+                if i < control.state.mittens { spawn(i) }
+            }
+        }
+        clock.wait = clock.wait - event.dt_sec
+        if clock.wait > 0.0 { return }
+        clock.wait = 0.25
+        retarget()
+    })
     if train {
         on(train.root, "DataEvent", fn(event) {
             if event != "TrainArrived_Central_Station" || !options.host { return }
-            for slot in slots { if slot.current && slot.aboard { disembark(slot) } }
-        })
-        // A raider back up off the train is swapped for a fresh one aboard
-        // (its own respawn would stand it where it first stood in the car's
-        // frame, now the scene's).
-        on(world, "FrameTick", fn(event) {
-            for i in range(MAX) {
-                if slots[i].replace {
-                    slots[i].replace = false
-                    remove(i)
-                    if i < control.state.mittens { spawn(i) }
-                }
-            }
+            for i in range(MAX) { if slots[i].current && slots[i].aboard { disembark(i) } }
         })
     }
     reconcile()
@@ -134,4 +206,65 @@ export fn subway_mitten_raiders(options) {
         return out
     }
     return { root = root positions = positions }
+}
+
+// The way from the central platform to the security room's door, as points
+// on the floors (x, y, z): out of the platform's middle (clear of the
+// pillars), through the stairwell door, up the first flight east, across the
+// landing, up the second flight west onto the upper platform, round the
+// stairwell's hole to the corridor, along it and down its stairs to the door.
+// plan(here, goal) is the route from the point nearest ahead of here to the
+// end (null once at the door: hold there); door is the end.
+fn march_route(layout) {
+    let platform = layout.platform
+    let well = layout.stairwell
+    let upper = layout.upper
+    let wing = layout.security
+    let near_lane = (well.near_z[0] + well.near_z[1]) / 2.0
+    let far_lane = (well.far_z[0] + well.far_z[1]) / 2.0
+    let landing_y = (platform.top + upper.platform_top) / 2.0
+    let corridor_z = (wing.min_z + wing.max_z) / 2.0
+    let door_x = wing.room.x + wing.room.depth / 2.0
+    let points = [
+        [(well.min_x + well.foot_x) / 2.0, platform.top, platform.edge_z - 3.0],
+        [(well.min_x + well.foot_x) / 2.0, platform.top, layout.hall.min_z + 1.0],
+        [(well.min_x + well.foot_x) / 2.0, platform.top, near_lane],
+        [well.foot_x - 0.3, platform.top, near_lane],
+        [well.landing_x + 0.6, landing_y, near_lane],
+        [well.landing_x + 0.9, landing_y, far_lane],
+        [well.foot_x - 0.6, upper.platform_top, far_lane],
+        [well.foot_x - 2.0, upper.platform_top, (far_lane + corridor_z) / 2.0 - 0.4],
+        [upper.hall.min_x - 1.0, upper.platform_top, corridor_z],
+        [wing.stair_top_x + 0.4, upper.platform_top, corridor_z],
+        [door_x + 1.2, 0.0, corridor_z],
+    ]
+    let door = points[len(points) - 1]
+    fn flat(a, b) {
+        let dx = a[0] - b[0]
+        let dz = a[2] - b[2]
+        return Math.sqrt(dx * dx + dz * dz)
+    }
+    fn plan(here, goal) {
+        if flat(here, door) < 1.5 { return null }
+        // Start from the nearest point (by floor and distance): the vertical
+        // gap counts heavily so a raider below a point isn't sent to it.
+        let start = 0
+        let best = -1.0
+        for i in range(len(points)) {
+            let p = points[i]
+            let score = flat(here, p) + Math.abs(here[1] - p[1]) * 4.0
+            if best < 0.0 || score < best {
+                best = score
+                start = i
+            }
+        }
+        // Already past it toward the next? Go on to the next.
+        if start + 1 < len(points) && flat(here, points[start + 1]) < flat(points[start], points[start + 1]) {
+            start = start + 1
+        }
+        let route = []
+        for i in range(len(points) - start) { route.push(points[start + i]) }
+        return mitten_route(here, route)
+    }
+    return { plan = plan door = door points = points }
 }

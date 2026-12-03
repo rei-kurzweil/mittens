@@ -318,7 +318,21 @@ ship_input_controller(false, armory.grips, armory.pistols, null)
 
 // NPC Mitten raiders, as many as the security room's paw buttons ask for
 // (the host spawns them at the line's end towns).
+// Raiders fight the nearest hostile: either player, or an armed security
+// turret (the security wing is built below; threat_sources finds it).
+let threat_sources = { security = null }
+fn raider_hostiles() {
+    let out = [{ point = local.head.world_trs().translation kind = "local" }]
+    if remote_center.player { out.push({ point = remote_center.player.head.world_trs().translation kind = "remote" }) }
+    if threat_sources.security {
+        for camera in threat_sources.security.cameras {
+            if camera.armed() { out.push({ point = camera.root.world_trs().translation kind = "turret" }) }
+        }
+    }
+    return out
+}
 let raiders = subway_mitten_raiders({ layout = layout control = control player = local host = net.is_host() train = train
+    hostiles = raider_hostiles
     on_player_hit = combat_health.local_hit player_alive = combat_health.alive })
 raiders.root
 let pickups = sakura_pickup_fleet(socket, grab_rank, null, layout.terrace.y, true, [175.0, 56.0], {
@@ -450,7 +464,9 @@ fn scope_view(index) {
         }
     }
 }
-let security = subway_loop_security(layout, terrain.dark, local, { control = control socket = socket on_scope_view = scope_view })
+let security = subway_loop_security(layout, terrain.dark, local, { control = control socket = socket on_scope_view = scope_view
+    extra_targets = raiders.positions })
+threat_sources.security = security
 late_links.list.push(security)
 // The pool hall's roof above the mountain's top, seen from outside.
 let pool_cap = security.pool_cap

@@ -30,7 +30,9 @@ import { subway_pool_footprint } from "./subway_loop_layout.mms"
 // doors (two timed, then one held), four cameras and three monitors; kept by
 // the scene, since this wing comes and goes), on_capture(camera_index)
 // (optional, passed to the control room), on_scope_view(camera_index or -1)
-// (optional, from the scope), socket (optional: the stall doors and faucet valves sync
+// (optional, from the scope), extra_targets (optional: fn() returning more
+// points the armed turrets may shoot, e.g. the raiders), socket (optional:
+// the stall doors and faucet valves sync
 // between players through connect and disconnect).
 // Returns { root, map_slot (a spot on the security room's right-hand wall
 // for a map), rooms and links (for the scene's room_graph: corridor,
@@ -264,9 +266,13 @@ export fn subway_loop_security(layout, dark, player, options) {
         { label = "Upper platform" position = [upper.hall.min_x + 2.0, upper.ceiling, upper.hall.min_z + 2.0] yaw = -2.68 pitch = -0.4 },
         { label = "East portal" position = [58.9, layout.tunnel.height, -7.9] yaw = Math.pi pitch = -0.15 },
     ]
-    // What armed turrets shoot at: the local player's head (players over the
-    // network and NPCs join this list later).
-    fn turret_targets() { return [player.head.world_trs().translation] }
+    // What armed turrets shoot at: the local player's head and whatever
+    // options.extra_targets() adds (the raiders).
+    fn turret_targets() {
+        let points = [player.head.world_trs().translation]
+        if options["extra_targets"] { for point in options.extra_targets() { points.push(point) } }
+        return points
+    }
     let cameras = []
     let mounts = T { name = "subway_surveillance_cameras" }
     for i in range(len(camera_specs)) {
