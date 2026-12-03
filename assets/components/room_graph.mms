@@ -24,13 +24,18 @@
 // graph.release(id, after): end a hold that many seconds from now.
 // graph.current(), graph.loaded(id), graph.distance(id) (links from your
 // room, or -1 if further than any room: a level-of-detail signal),
-// graph.rooms() ([{ id, links, loaded }], for maps), graph.links()
-// ([[a, b]]), graph.on_change(fn(current)).
+// graph.rooms() ([{ id, label, links, loaded }], for maps; label is the
+// spec's, or null), graph.links() ([[a, b]]), graph.on_change(fn(current)),
+// graph.locate([x, y, z]) (the id of a room whose room_box zones hold the
+// point, or null: where someone is, for maps; asked, never per frame).
+// A room spec may also give a label (its name on maps).
 //
 // room_box(name, x0, x1, y0, y1, z0, z1): a zone over a world box with
-// events on: { zone, spot } (attach spot).
+// events on: { zone, spot } (attach spot). The zone keeps its box, so
+// graph.locate knows the room's extent.
 export fn room_box(name, x0, x1, y0, y1, z0, z1) {
     let zone = Zone.cube([(x1 - x0) / 2.0, (y1 - y0) / 2.0, (z1 - z0) / 2.0]).enable_events() { name = name }
+    zone.box = [x0, x1, y0, y1, z0, z1]
     let spot = T.position((x0 + x1) / 2.0, (y0 + y1) / 2.0, (z0 + z1) / 2.0) { zone }
     return { zone = zone spot = spot }
 }
@@ -172,10 +177,16 @@ export fn room_graph(options) {
         let i = len(rooms)
         // Neither loaded nor not until the first apply, which sets every
         // room's drawing and calls on_load or on_unload once for each.
-        rooms.push({ id = spec.id spec = spec links = [] loaded = null occupied = 0 entered = 0 held_until = 0.0 })
+        let boxes = []
+        rooms.push({ id = spec.id spec = spec links = [] loaded = null occupied = 0 entered = 0 held_until = 0.0 boxes = boxes })
         index[spec.id] = i
         let zones = spec["zones"]
-        if zones { for zone in zones { watch(i, zone) } }
+        if zones {
+            for zone in zones {
+                watch(i, zone)
+                if zone["box"] { boxes.push(zone.box) }
+            }
+        }
     }
     fn link(a, b) {
         let i = find(a)
@@ -212,11 +223,20 @@ export fn room_graph(options) {
             for room in rooms {
                 let names = []
                 for j in room.links { names.push(rooms[j].id) }
-                out.push({ id = room.id links = names loaded = room.loaded })
+                out.push({ id = room.id label = room.spec["label"] links = names loaded = room.loaded })
             }
             return out
         }
         links = fn() { return edges }
+        locate = fn(point) {
+            for room in rooms {
+                for b in room.boxes {
+                    if point[0] >= b[0] && point[0] <= b[1] && point[1] >= b[2] && point[1] <= b[3]
+                        && point[2] >= b[4] && point[2] <= b[5] { return room.id }
+                }
+            }
+            return null
+        }
         on_change = fn(callback) { state.listeners.push(callback) }
     }
 }

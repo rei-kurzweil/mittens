@@ -32,7 +32,8 @@ import { subway_pool_footprint } from "./subway_loop_layout.mms"
 // (optional, passed to the control room), on_scope_view(camera_index or -1)
 // (optional, from the scope), socket (optional: the stall doors and faucet valves sync
 // between players through connect and disconnect).
-// Returns { root, rooms and links (for the scene's room_graph: corridor,
+// Returns { root, map_slot (a spot on the security room's right-hand wall
+// for a map), rooms and links (for the scene's room_graph: corridor,
 // security_room, tiled_hall, washroom, pool; the cameras and doors round the
 // stations stay out of them), room (the control room), cameras, pool_cap (attach it outside the interior, so it draws from
 // outside), connect(group, address), disconnect(), dispose() }
@@ -330,11 +331,14 @@ export fn subway_loop_security(layout, dark, player, options) {
     fn press_door(i) { control.press_door(i) }
     fn wire_door(i) { on(wall_map.buttons[i], "Click", fn(event) { press_door(i) }) }
     for i in range(len(door_specs)) { wire_door(i) }
+    // The right-hand wall holds the room graph's map, which the scene hangs
+    // here once its graph has all its rooms (map_slot).
+    let map_slot = T { name = "subway_room_graph_map_slot" }
     let room = control_room({
         name = "subway_security_room" cameras = cameras width = room_spec.width depth = room_spec.depth
         height = room_spec.height material = dark scope = scope on_capture = options["on_capture"]
         mitten_spawner = true
-        left_wall = wall_map.root control = control
+        left_wall = wall_map.root right_wall = map_slot control = control
     })
     let room_spot = T.position(room_spec.x, floor_y, room_spec.z).rotation(0.0, Math.pi / 2.0, 0.0) { room.root }
 
@@ -552,5 +556,5 @@ export fn subway_loop_security(layout, dark, player, options) {
         if state.washroom { for part in state.washroom.synced { part.disconnect() } }
     }
     return { root = root rooms = rooms links = links room = room cameras = cameras dispose = dispose
-        connect = connect disconnect = disconnect pool_cap = pool_cap }
+        connect = connect disconnect = disconnect pool_cap = pool_cap map_slot = map_slot }
 }

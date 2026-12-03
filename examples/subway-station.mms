@@ -49,6 +49,7 @@ import { subway_portal_view } from "../assets/components/towns/subway_portal_vie
 import { subway_loop_security } from "../assets/components/towns/subway_loop_security.mms"
 import { subway_loop_boiler_room } from "../assets/components/towns/subway_loop_boiler_room.mms"
 import { room_graph, room_box } from "../assets/components/room_graph.mms"
+import { room_graph_map } from "../assets/components/room_graph_map.mms"
 import { ship_input_controller } from "../assets/components/ship_input_controller.mms"
 import { sakura_pickup_fleet } from "../assets/components/vehicles/sakura_pickup_fleet.mms"
 import { peer_players } from "../assets/components/network/peer_players.mms"
@@ -502,7 +503,7 @@ apply_loading()
 // between the stations draws always (its walls and stairs belong to
 // neither), and collision stays everywhere. The cameras and blast doors
 // round the stations always draw too. graph.rooms() and graph.links() are
-// the map's topology (for the security room's wall map, later), and
+// the map's topology (the security room's room map, below), and
 // graph.distance(id) a level-of-detail signal.
 let graph = room_graph({ player = local.root load_distance = 1 })
 rooms_ref.graph = graph
@@ -543,6 +544,27 @@ control.listen(fn(kind, index) {
     if id != null { graph.hold(id, CAPTURE_HOLD) }
 })
 if !LOAD_EVERYTHING { graph.start("lower") }
+
+// The security room's map of the room graph, on its right-hand wall: the
+// rooms and links, and who is in which room (you, the other player, the
+// raiders), updated only while the security room is loaded.
+let room_map = room_graph_map(graph, {
+    name = "subway_room_graph_map" width = 3.8 height = 1.8 root = "lower" title = "Subway Station rooms"
+    labels = {
+        lower = "Lower" stairwell = "Stairs" upper = "Upper" corridor = "Corridor" security_room = "Security"
+        tiled_hall = "Tiled hall" washroom = "Washroom" pool = "Pool" boiler_hall = "Boiler hall" boiler = "Boiler"
+    }
+    tracked = fn() {
+        let out = [{ point = local.head.world_trs().translation kind = "player" }]
+        if remote_center.player { out.push({ point = remote_center.player.head.world_trs().translation kind = "remote" }) }
+        for point in raiders.positions() { out.push({ point = point kind = "npc" }) }
+        return out
+    }
+})
+security.map_slot.attach(room_map)
+fn follow_security_room(id) { room_map.set_active(graph.loaded("security_room")) }
+graph.on_change(follow_security_room)
+follow_security_room(graph.current())
 
 // From outside, a dark film just inside each portal keeps the tunnel looking
 // dark: one transparent black sheet per portal, easing out over the last

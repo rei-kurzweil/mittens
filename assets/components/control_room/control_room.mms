@@ -28,7 +28,9 @@ import { paw_print } from "../internal/paw.mms"
 //   leave out for no scope); on_capture(camera_index) (optional: also told
 //   when a capture is pressed, e.g. to send it to the other player);
 //   left_wall (optional: a component hung centred on the left-hand wall,
-//   facing into the room, e.g. a map); control (optional: a shared control
+//   facing into the room, e.g. a map); right_wall (optional: the same on
+//   the right-hand wall, a metre toward the desk from its middle, clear of
+//   the scope); control (optional: a shared control
 //   state, as subway_control_state: the keyboards send their presses to it
 //   and the room follows it, so every player's room agrees); mitten_spawner
 //   (true, with control: paw-print Add and Remove buttons and the count of
@@ -220,6 +222,11 @@ export fn control_room(options) {
     if options["left_wall"] {
         let hanging = options.left_wall
         let wall_spot = T.position(-hw + 0.03, height / 2.0, 0.0).rotation(0.0, Math.pi / 2.0, 0.0) { hanging }
+        root.attach(wall_spot)
+    }
+    if options["right_wall"] {
+        let hanging = options.right_wall
+        let wall_spot = T.position(hw - 0.03, height / 2.0, -1.0).rotation(0.0, -Math.pi / 2.0, 0.0) { hanging }
         root.attach(wall_spot)
     }
     // The Mitten spawner at the desk's right end: Remove and Add, each a paw

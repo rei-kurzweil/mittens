@@ -17,7 +17,7 @@ import { subway_line_segments } from "./subway_loop_layout.mms"
 // options: layout, control (subway_control_state), player (the local
 // player: they aim at its head), host, on_player_hit(points) and
 // player_alive() (optional: combat health).
-// Returns { root }.
+// Returns { root, positions() ([[x, y, z]] of those out) }.
 let MAX = 4
 
 export fn subway_mitten_raiders(options) {
@@ -67,5 +67,11 @@ export fn subway_mitten_raiders(options) {
     }
     control.listen(fn(kind, index) { if kind == "mittens" { reconcile() } })
     reconcile()
-    return { root = root }
+    // Where the raiders out now are (their centres), for maps.
+    fn positions() {
+        let out = []
+        for slot in slots { if slot.current { out.push(slot.current.center()) } }
+        return out
+    }
+    return { root = root positions = positions }
 }
