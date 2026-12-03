@@ -112,6 +112,8 @@ export fn truck_damage_readout(damage, options) {
         for view in views {
             let fraction = view.part.integrity.fraction()
             let value = band(fraction, view.part.dead)
+            // Stopped working for another reason (rear wheels taken by the bed).
+            if view.part["is_dead"] && view.part.is_dead() { value = 5 }
             // Brighter the more it's taken; none once it's dead.
             let glow = 0.0
             if value < 5 { glow = 0.30 + 0.70 * Math.clamp(1.0 - fraction, 0.0, 1.0) }

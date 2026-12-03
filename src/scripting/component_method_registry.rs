@@ -329,6 +329,12 @@ pub(crate) fn invoke_component_method(
             acceleration.set_drive(arg_f32(args, 0)?, arg_f32(args, 1)?, *braking)?;
             Ok(Value::Null)
         }
+        ("Acceleration" | "acceleration", "set_drag") => {
+            let acceleration = world.get_component_by_id_as_mut::<crate::engine::ecs::component::AccelerationComponent>(id)
+                .ok_or("set_drag requires Acceleration")?;
+            acceleration.set_drive_drag(arg_f32(args, 0)?)?;
+            Ok(Value::Null)
+        }
         ("Acceleration" | "acceleration", "bind_wheel") => {
             let [Value::ComponentObject { id: steering, .. }, Value::ComponentObject { id: spin, .. }, _, Value::Bool(front)] = args else {
                 return Err("Acceleration.bind_wheel expects steering and spin transforms, radius, and front flag".into());

@@ -17,9 +17,15 @@ fn matches(selection,corner) {
         || (selection=="right" && (corner=="fr" || corner=="rr"))
 }
 
+// A corner with no wheel (set_dropped) sits on its spring's shortest
+// length whatever the hydraulics ask, so the body pitches or rolls down onto
+// it; resets and remote ratios leave it there until it's set back.
+let DROPPED=0.35
+
 export fn pickup_ride_height(bindings, pose, apply_compression) {
     let pivot=[-0.047,0.0,0.568]
-    let state={lift=0.0 pitch=0.0 roll=0.0}
+    let state={lift=0.0 pitch=0.0 roll=0.0 dropped={}}
+    fn dropped(corner) { return state.dropped[corner]==true }
     fn clear_pose() {
         state.lift=0 state.pitch=0 state.roll=0
         pose.update_transform(pivot,[0,0,0],[1,1,1])
@@ -41,7 +47,7 @@ export fn pickup_ride_height(bindings, pose, apply_compression) {
     }
     fn adjust(corner,step) {
         for binding in bindings {
-            if matches(corner,binding.corner) {
+            if matches(corner,binding.corner) && !dropped(binding.corner) {
                 apply_compression(binding.corner,Math.clamp(binding.ratio+step,0.65,1.35))
             }
         }
@@ -50,6 +56,17 @@ export fn pickup_ride_height(bindings, pose, apply_compression) {
     fn reset() {
         apply_compression(null,1.0)
         clear_pose()
+        let any=false
+        for corner in ["fl","fr","rl","rr"] {
+            if dropped(corner) { apply_compression(corner,DROPPED) any=true }
+        }
+        if any {update_pose()}
+    }
+    fn set_dropped(corner,on_ground) {
+        if dropped(corner)==on_ground {return}
+        state.dropped[corner]=on_ground
+        if on_ground {apply_compression(corner,DROPPED)} else {apply_compression(corner,1.0)}
+        update_pose()
     }
     fn status(corner) {
         let total=0 let count=0
@@ -66,6 +83,7 @@ export fn pickup_ride_height(bindings, pose, apply_compression) {
         let changed=false
         for corner in ["fl","fr","rl","rr"] {
             let ratio=Math.clamp(values[index],0.65,1.35)
+            if dropped(corner) {ratio=DROPPED}
             if Math.abs(status(corner).ratio-ratio)>0.0001 {
                 apply_compression(corner,ratio)
                 changed=true
@@ -75,5 +93,6 @@ export fn pickup_ride_height(bindings, pose, apply_compression) {
         if changed {update_pose()}
         return changed
     }
-    return {adjust=adjust reset=reset clear_pose=clear_pose status=status ratios=ratios apply_ratios=apply_ratios}
+    return {adjust=adjust reset=reset clear_pose=clear_pose status=status ratios=ratios apply_ratios=apply_ratios
+        set_dropped=set_dropped}
 }

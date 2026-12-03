@@ -176,11 +176,13 @@ fn make_pickup(color, cargo, gravity_enabled, options) {
         if input["throttle"]!=null {throttle=input.throttle}
         if input["steering"]!=null {steering=input.steering}
         if input["brake"]!=null {brake=input.brake==true}
-        // The truck's damage owns operability: dead wheels cost traction;
-        // without both front wheels, or with a wrecked engine, it neither
-        // drives nor steers, and only brakes.
+        // The truck's damage owns operability: dead wheels cost traction (and
+        // drag, set as they die); without both front wheels it can't drive or
+        // steer itself, but it isn't held: blasts and other trucks still push
+        // it. Only a wrecked engine holds the brake on.
         throttle=throttle*damage.traction()
-        if !damage.drivable() {throttle=0.0 steering=0.0 brake=true}
+        if !damage.drivable() {throttle=0.0 steering=0.0}
+        if damage.wrecked() {brake=true}
         if drive {
             drive.set_drive(throttle,steering,brake)
             return
@@ -230,10 +232,13 @@ fn make_pickup(color, cargo, gravity_enabled, options) {
     // Engine and wheel integrity (see pickup_damage) ride the chassis.
     body.attach(damage.parts)
     truck.damage=damage
-    // A destroyed wheel comes off (its tire and rim), and back on repair.
+    // A destroyed wheel comes off (its tire and rim), its corner drops onto
+    // the ground and drags; all back on repair.
     damage.set_on_wheel(fn(index,dead) {
         let node=bindings[index]["wheel_node"]
         if node {node.set_rendered(!dead)}
+        ride.set_dropped(["fl","fr","rl","rr"][index],dead)
+        if drive {drive.set_drag(damage.drag())}
     })
     truck.repair_damage=damage.repair
     truck.set_on_wrecked=damage.set_on_wrecked

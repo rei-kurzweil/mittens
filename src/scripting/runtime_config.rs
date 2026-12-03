@@ -1200,6 +1200,8 @@ pub fn build_mittens_runtime() -> Result<MittensRuntime, mms::RuntimeSpecError> 
                     constructor_and_builder(component, "max_speed", any(1));
                     host_method(component, canonical, "set_drive", mms::ValueSignature::new(
                         vec![mms::ValueType::F32, mms::ValueType::F32, mms::ValueType::Bool], mms::ValueType::Null));
+                    host_method(component, canonical, "set_drag", mms::ValueSignature::new(
+                        vec![mms::ValueType::F32], mms::ValueType::Null));
                     host_method(component, canonical, "bind_wheel", mms::ValueSignature::new(
                         vec![mms::ValueType::Component, mms::ValueType::Component, mms::ValueType::F32, mms::ValueType::Bool], mms::ValueType::Null));
                 }

@@ -17,6 +17,10 @@ pub(crate) struct DriveAcceleration {
     pub throttle: f32,
     pub steering: f32,
     pub braking: bool,
+    /// 0 to 1: how much of the chassis drags on the ground (a lost wheel's
+    /// corner). Slows it along the ground and weakens its acceleration and
+    /// top speed; it can still be pushed.
+    pub drag: f32,
     pub wheels: [Option<DriveWheel>; 4],
 }
 
@@ -57,6 +61,18 @@ impl AccelerationComponent {
         drive.throttle = throttle;
         drive.steering = steering;
         drive.braking = braking;
+        Ok(())
+    }
+
+    pub(crate) fn set_drive_drag(&mut self, drag: f32) -> Result<(), String> {
+        if !drag.is_finite() {
+            return Err("Acceleration.set_drag expects a number from 0 to 1".into());
+        }
+        let drive = self
+            .drive
+            .as_mut()
+            .ok_or("set_drag requires Acceleration.drive()")?;
+        drive.drag = drag.clamp(0.0, 1.0);
         Ok(())
     }
 

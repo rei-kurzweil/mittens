@@ -81,6 +81,16 @@ option for parts that need "how much is physically left".
   4.5 times that (72) and reaches over the whole hood and grille (before,
   60 with a 0.7 m reach round one point, so most front hits missed it). A
   dead wheel's tire and rim are hidden (`set_on_wheel`), back on repair.
+- Wrecked versus immobile (2026-12-03, unbuilt): doors 24 HP, bed 32, engine
+  4.5 times a door (108). The bed fails at 20% and takes both rear wheels.
+  Each dead wheel's corner drops to the spring's shortest length in the
+  hydraulics pose (`pickup_ride_height.set_dropped`, kept through
+  adjustments, resets and remote ratios), so the body tilts onto it, and
+  adds a quarter of drag: the native drive's `Acceleration.set_drag(0..1)`
+  slows the chassis along the ground (6 m/s^2 at full drag) and weakens its
+  acceleration and top speed. Without both front wheels the truck can't
+  drive or steer itself but isn't wrecked or respawned and isn't held by
+  the brake (it can be pushed); only a wrecked engine holds the brake.
 - Damage has no kind yet; shields and health stay MMS rules. An optional
   kind tag on `Damage.at` (energy, explosive) could let parts weigh hits.
 
