@@ -1,4 +1,7 @@
 //! Hand drivers: grab attachment, targets, aim correction, hand basis, pose corrections.
+#[cfg(test)]
+#[path = "hand_targets_tests.rs"]
+mod hand_targets_tests;
 use crate::engine::ecs::system::TransformSystem;
 use super::*;
 
@@ -221,11 +224,11 @@ pub(super) fn update_hand_pose_corrections(
             right_correction,
         ),
     ] {
-        let controller = world.children_of(avc_id).iter().find_map(|id| {
-            world
-                .get_component_by_id_as::<ControllerXRComponent>(*id)
-                .filter(|controller| controller.hand == side)
-        });
+        let index = usize::from(side == ControllerHand::Right);
+        let controller = world
+            .get_component_by_id_as::<AvatarControlComponent>(avc_id)
+            .and_then(|avatar| avatar.hand_controller_ids[index])
+            .and_then(|id| world.get_component_by_id_as::<ControllerXRComponent>(id));
         let source = controller
             .map(|controller| controller.active_pose_source)
             .unwrap_or(ControllerPoseSource::None);
@@ -357,6 +360,92 @@ pub(super) fn discover_hand_controllers(
             .unwrap_or(false)
     });
     (left_ctrl, right_ctrl)
+}
+
+/// Each side's hand driver, [left, right]: (driver, explicit target). An
+/// explicit hand target (`AVC.left_hand_target`) brings its `HandProxy`'s
+/// source; otherwise the driver is a discovered `XRHand` child. A target
+/// that doesn't resolve, or whose proxy names no `XRHand`, leaves that arm
+/// without a driver (never a made-up one).
+pub(super) fn resolve_hand_drivers(
+    world: &World,
+    id: ComponentId,
+) -> [(Option<ComponentId>, Option<ComponentId>); 2] {
+    use crate::engine::ecs::component::HandProxyComponent;
+    let (left, right) = discover_hand_controllers(world, id);
+    let targets = world
+        .get_component_by_id_as::<AvatarControlComponent>(id)
+        .map(|avatar| avatar.hand_targets.clone())
+        .unwrap_or_default();
+    let mut drivers = [(left, None), (right, None)];
+    for (side, reference) in targets.iter().enumerate() {
+        let Some(reference) = reference else {
+            continue;
+        };
+        let name = ["left", "right"][side];
+        let Some(target) =
+            resolve_component_ref(world, reference, Some(id), QueryRootMode::WorldRoot).filter(
+                |&target| {
+                    world
+                        .get_component_by_id_as::<TransformComponent>(target)
+                        .is_some()
+                },
+            )
+        else {
+            eprintln!("[AVC] {name} hand target {reference:?} is not a Transform; that arm has no IK");
+            drivers[side] = (None, None);
+            continue;
+        };
+        let source = world.children_of(target).iter().find_map(|&child| {
+            world
+                .get_component_by_id_as::<HandProxyComponent>(child)
+                .map(|proxy| proxy.source.clone())
+        });
+        let driver = source
+            .and_then(|source| {
+                resolve_component_ref(world, &source, Some(target), QueryRootMode::WorldRoot)
+            })
+            .filter(|&driver| {
+                world
+                    .get_component_by_id_as::<ControllerXRComponent>(driver)
+                    .is_some()
+            });
+        if driver.is_none() {
+            eprintln!("[AVC] {name} hand target needs a HandProxy naming an XRHand; that arm has no IK");
+        }
+        drivers[side] = (driver, Some(target));
+    }
+    drivers
+}
+
+/// Pass-through: an explicit hand target rides its source's tracked
+/// transform at identity, so the arm follows tracking as it would the
+/// tracked transform itself; the target stands in for it from here on.
+pub(super) fn bind_hand_target(
+    world: &mut World,
+    eligibility: ArmIkEligibility,
+    target: Option<ComponentId>,
+    emit: &mut dyn SignalEmitter,
+) -> ArmIkEligibility {
+    let (ArmIkEligibility::Eligible(binding), Some(target)) = (eligibility, target) else {
+        return eligibility;
+    };
+    if world.parent_of(target) != Some(binding.raw_target) {
+        let _ = world.set_parent(target, Some(binding.raw_target));
+    }
+    emit.push_intent_now(
+        target,
+        IntentValue::UpdateTransform {
+            component_id: target,
+            translation: [0.0; 3],
+            rotation_quat_xyzw: [0.0, 0.0, 0.0, 1.0],
+            scale: [1.0; 3],
+        },
+    );
+    ArmIkEligibility::Eligible(ArmIkBinding {
+        raw_target: target,
+        ..binding
+    })
 }
 
 /// A mapped arm is only a model capability. Build a target only when this AVC

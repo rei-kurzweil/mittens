@@ -800,6 +800,9 @@ pub fn build_mittens_runtime() -> Result<MittensRuntime, mms::RuntimeSpecError> 
                         .builder_call("absent", strings(1))
                         .builder_call("automap_disable", no_args());
                 }
+                "HandProxy" => {
+                    component.constructor("left", any(1)).constructor("right", any(1));
+                }
                 "HandTracking" => {
                     component.constructor("new", no_args());
                     component.builder_call("source", strings(1));
@@ -1430,6 +1433,9 @@ pub fn build_mittens_runtime() -> Result<MittensRuntime, mms::RuntimeSpecError> 
                         method(vec![mms::ValueType::Bool], mms::ValueType::Null),
                     );
                     constructor_and_builder(component, "movement_target", any(1));
+                    for method in ["left_hand_target", "right_hand_target"] {
+                        constructor_and_builder(component, method, any(1));
+                    }
                     for method in ["arm_ik", "left_two_bone_ik", "right_two_bone_ik"] {
                         constructor_and_builder(component, method, any(1));
                     }

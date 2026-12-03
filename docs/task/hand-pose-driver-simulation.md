@@ -2,7 +2,10 @@
 
 Date: 2026-12-03
 
-Status: proposed, sliced; no slice started.
+Status: slice 1's plumbing landed 2026-12-03, unbuilt: `AVC.left_hand_target` /
+`right_hand_target` and `HandProxy.left/right(source)` in pass-through; the
+rooftop player uses them. Next: the proxy's own modes (a native system
+writing targets), then the ghost controllers.
 
 ## Why
 

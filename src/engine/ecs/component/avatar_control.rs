@@ -175,6 +175,11 @@ pub struct AvatarControlComponent {
     /// Explicit transform corrected by the generated capsule (e.g. a falling root).
     pub movement_target: Option<ComponentRef>,
 
+    /// Explicit hand targets, [left, right]: Transforms holding a `HandProxy`
+    /// that names the hand's source. An arm with one chases it instead of a
+    /// discovered `XRHand` child (docs/task/hand-pose-driver-simulation.md).
+    pub hand_targets: [Option<ComponentRef>; 2],
+
     /// Authored character-controller radius, capped to half the measured height.
     pub capsule_radius: f32,
 
@@ -266,6 +271,9 @@ pub struct AvatarControlComponent {
     pub(crate) left_hand_visual_target_id: Option<ComponentId>,
     /// Final right visual hand target transform used by IK.
     pub(crate) right_hand_visual_target_id: Option<ComponentId>,
+    /// The hand drivers bound to the arms (discovered children or the hand
+    /// targets' proxy sources), [left, right].
+    pub(crate) hand_controller_ids: [Option<ComponentId>; 2],
     /// Immutable rest-pose correction that maps controller aim onto the finger mount.
     pub(crate) left_hand_aim_correction: Option<[f32; 4]>,
     pub(crate) right_hand_aim_correction: Option<[f32; 4]>,
@@ -721,6 +729,7 @@ impl Default for AvatarControlComponent {
             collision_enabled: true,
             collision_response: CollisionResponse::Slide,
             movement_target: None,
+            hand_targets: [None, None],
             capsule_radius: 0.28,
             left_two_bone_ik: None,
             right_two_bone_ik: None,
@@ -742,6 +751,7 @@ impl Default for AvatarControlComponent {
             right_hand_raw_target_id: None,
             left_hand_visual_target_id: None,
             right_hand_visual_target_id: None,
+            hand_controller_ids: [None, None],
             left_hand_aim_correction: None,
             right_hand_aim_correction: None,
             body_operator_id: None,
@@ -1021,6 +1031,18 @@ impl Component for AvatarControlComponent {
                 ComponentRef::Query(query) => s(query),
             };
             c = c.with_call("movement_target", vec![source]);
+        }
+        for (method, target) in ["left_hand_target", "right_hand_target"]
+            .into_iter()
+            .zip(&self.hand_targets)
+        {
+            if let Some(target) = target {
+                let target = match target {
+                    ComponentRef::Guid(guid) => s(&format!("@uuid:{guid}")),
+                    ComponentRef::Query(query) => s(query),
+                };
+                c = c.with_call(method, vec![target]);
+            }
         }
         if let Some(source) = &self.mouth_open_amplitude {
             let source = match source {

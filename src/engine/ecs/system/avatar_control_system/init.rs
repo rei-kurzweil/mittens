@@ -5,9 +5,11 @@ use super::*;
 /// Pose-driven embodiment: create body/head targets and optional hand IK.
 /// Both Input and InputXR supply the authoritative spliced head target.
 ///
-/// Controllers are discovered by topology: any `ControllerXRComponent` that is a
-/// **direct child** of this `AvatarControlComponent` is treated as a hand driver.
-/// Its `hand` field (`Left` / `Right`) determines which hand bone it drives.
+/// Hand drivers: an explicit hand target (`AVC.left_hand_target(...)`) names
+/// its driver through a `HandProxy` and the arm chases the target. Otherwise
+/// controllers are discovered by topology: any `ControllerXRComponent` that is
+/// a **direct child** of this `AvatarControlComponent` is treated as a hand
+/// driver, its `hand` field (`Left` / `Right`) choosing the hand bone.
 ///
 /// Body operator created here reads `driven_t`'s world matrix, strips pitch/roll via `YawFollow`,
 /// and writes the result to `model_root` (which is re-parented under the operator output).
@@ -62,7 +64,7 @@ pub(super) fn try_init_pose_drivers(
     };
     bind_shared_rig(world, id, model_root_id, humanoid_map);
 
-    let (left_ctrl, right_ctrl) = discover_hand_controllers(world, id);
+    let [(left_ctrl, left_target), (right_ctrl, right_target)] = resolve_hand_drivers(world, id);
 
     // driven_t is the parent of AVC and owns the generated visible-head mount.
     let Some(driven_t_id) = world.parent_of(id) else {
@@ -99,6 +101,8 @@ pub(super) fn try_init_pose_drivers(
 
     let left_eligibility = classify_arm_ik_eligibility(world, humanoid_map, left_ctrl, true);
     let right_eligibility = classify_arm_ik_eligibility(world, humanoid_map, right_ctrl, false);
+    let left_eligibility = bind_hand_target(world, left_eligibility, left_target, emit);
+    let right_eligibility = bind_hand_target(world, right_eligibility, right_target, emit);
     let Some(left) = prepare_hand(
         world,
         retargeting,
@@ -183,6 +187,7 @@ pub(super) fn try_init_pose_drivers(
         c.model_root_local_y = model_root_local_y;
         c.neck_bone_id = neck_bone_id;
         c.neck_rest_translation = neck_rest_t;
+        c.hand_controller_ids = [left, right].map(|hand| hand.map(|((binding, _, _), _)| binding.controller));
         if let Some(((binding, _, _), _)) = left {
             c.left_hand_bone_id = Some(binding.hand);
         }

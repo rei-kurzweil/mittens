@@ -831,6 +831,19 @@ HumanoidBoneMap.new()
   .automap_disable()
 ```
 
+### `HandProxyComponent`
+<!-- catalog:component source="HandProxyComponent" mms="direct" names="HandProxy" -->
+Names what drives an avatar hand target. Put it under the Transform an AVC names with
+`left_hand_target(...)` / `right_hand_target(...)`; its source is that hand's `XRHand`, which
+supplies pose validity, the hand basis correction, the laser and the grip attachment. Mode today:
+pass-through (AVC places the target on the source's tracked transform when it binds the arm, so
+the arm follows tracking as before); reach, point and hold modes are planned
+([hand pose driver simulation](../../task/hand-pose-driver-simulation.md)).
+**Directly constructible** as `HandProxy`. Sources: [Rust implementation](../../../src/engine/ecs/component/hand_proxy.rs) and [MMS registry](../../../src/scripting/component_registry.rs).
+```mms parse-only
+T { name = "left_hand_target" HandProxy.left("[name='left_xr_hand']") }
+```
+
 ### `RestAttachmentComponent`
 <!-- catalog:component source="RestAttachmentComponent" mms="direct" names="RestAttachment" -->
 Declares an imported target's immutable rest transform relative to an imported anchor. Resolution

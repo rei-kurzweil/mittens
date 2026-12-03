@@ -127,25 +127,32 @@ export fn make_rooftop_player(options) {
     // Optional opaque depth bucket for every body this player wears.
     let bucket = options["opaque_bucket"]
     let initial = initial_factory(prefix + "_model", track_hands, bucket, null, relaxed_pose)
+    // The arms chase these hand targets (AVC.left_hand_target), each riding
+    // its hand's tracked transform: HandProxy's pass-through, which later
+    // modes (reach, point, hold) take over (hand-pose-driver-simulation.md).
     let left = T.position(-0.35, -0.35, -0.25) {
         name = prefix + "_left_target"
         if track_hands {
             Pointer { name = "local_left_pointer" click_max_ray_angle_deg(12.0) click_max_origin_distance(0.16) }
         }
+        T { name = prefix + "_left_hand_ik" HandProxy.left("[name='" + prefix + "_left_xr_hand']") }
     }
     let right = T.position(0.35, -0.35, -0.25) {
         name = prefix + "_right_target"
         if track_hands {
             Pointer { name = "local_right_pointer" click_max_ray_angle_deg(12.0) click_max_origin_distance(0.16) }
         }
+        T { name = prefix + "_right_hand_ik" HandProxy.right("[name='" + prefix + "_right_xr_hand']") }
     }
     let external_hands = !local_player || !use_xr
     let gait = options["walking_ik"]
     let left_driver = XRHand(true, "Left", "GripAim").external(external_hands) {
+        name = prefix + "_left_xr_hand"
         if track_hands { laser() }
         left
     }
     let right_driver = XRHand(true, "Right", "GripAim").external(external_hands) {
+        name = prefix + "_right_xr_hand"
         if track_hands { laser() }
         right
     }
@@ -153,6 +160,8 @@ export fn make_rooftop_player(options) {
     fn build_body(spec, choice) {
         let avatar = AVC.movement_target("[name='" + root_name + "']") {
             name = prefix + "_avatar"
+            left_hand_target("[name='" + prefix + "_left_hand_ik']")
+            right_hand_target("[name='" + prefix + "_right_hand_ik']")
             // Desktop owns an authored clip; XR closure comes only from tracking.
             idle_blink(false)
             // Per-model sole landmarks with paper-craft's local gait.

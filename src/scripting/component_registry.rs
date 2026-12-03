@@ -176,6 +176,7 @@ pub const SUPPORTED_COMPONENT_NAMES: &[&str] = &[
     "HTCEyeTracking",
     "MediaPipeEyeTracking",
     "HumanoidBoneMap",
+    "HandProxy",
     "HandTracking",
     "MorphTargetMap",
     "IKChain",
@@ -1996,6 +1997,17 @@ fn create_component(
                 arg_component_ref(world, args, 4)?,
             )),
             _ => Err("JointRetargetBasis requires .new(target, forward_start, forward_end, up_start, up_end)".into()),
+        },
+        "HandProxy" => match ctor {
+            Some("left") if args.len() == 1 => add!(crate::engine::ecs::component::HandProxyComponent::new(
+                ControllerHand::Left,
+                arg_component_ref(world, args, 0)?,
+            )),
+            Some("right") if args.len() == 1 => add!(crate::engine::ecs::component::HandProxyComponent::new(
+                ControllerHand::Right,
+                arg_component_ref(world, args, 0)?,
+            )),
+            _ => Err("HandProxy requires .left(source) or .right(source)".into()),
         },
         "HandTracking" => {
             let id = world.add_component(HandTrackingComponent::new());
@@ -4021,6 +4033,19 @@ fn apply_call(
             .get_component_by_id_as_mut::<AvatarControlComponent>(id)
             .unwrap();
         *avc = avc.clone().with_mouth_open_from_amplitude(source);
+        return Ok(());
+    }
+    if (method == "left_hand_target" || method == "right_hand_target")
+        && world
+            .get_component_by_id_as::<AvatarControlComponent>(id)
+            .is_some()
+    {
+        let target = arg_component_ref(world, args, 0)?;
+        let side = usize::from(method == "right_hand_target");
+        world
+            .get_component_by_id_as_mut::<AvatarControlComponent>(id)
+            .unwrap()
+            .hand_targets[side] = Some(target);
         return Ok(());
     }
     if method == "movement_target"
