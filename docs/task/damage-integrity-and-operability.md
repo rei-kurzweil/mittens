@@ -65,6 +65,12 @@ option for parts that need "how much is physically left".
   every enabled Integrity whose parent transform is within `reach` (plus the
   impact radius), and emits one `DataEvent` named after each threshold it
   crosses, on the Integrity component. MMS: `fraction()`, `repair()`.
+- Pickup front wheels (2026-12-03, unbuilt): `pickup_damage.mms` keeps
+  each wheel's state, not just a count. Without both front wheels (0 and 1;
+  forward is -Z) the truck neither drives nor steers and only brakes
+  (`drivable()`); a dead rear wheel still costs a quarter of traction.
+  `operable_wheels()`, and `set_on_drivable_changed(fn(drivable))` for an AI
+  driver or scene. Per-wheel native drive flags (below) are still to do.
 - Damage has no kind yet; shields and health stay MMS rules. An optional
   kind tag on `Damage.at` (energy, explosive) could let parts weigh hits.
 

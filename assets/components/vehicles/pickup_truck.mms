@@ -175,10 +175,11 @@ fn make_pickup(color, cargo, gravity_enabled, options) {
         if input["throttle"]!=null {throttle=input.throttle}
         if input["steering"]!=null {steering=input.steering}
         if input["brake"]!=null {brake=input.brake==true}
-        // The truck's damage owns operability: dead wheels cost traction, and
-        // a wrecked engine leaves only the brake.
+        // The truck's damage owns operability: dead wheels cost traction;
+        // without both front wheels, or with a wrecked engine, it neither
+        // drives nor steers, and only brakes.
         throttle=throttle*damage.traction()
-        if damage.wrecked() {throttle=0.0 brake=true}
+        if !damage.drivable() {throttle=0.0 steering=0.0 brake=true}
         if drive {
             drive.set_drive(throttle,steering,brake)
             return
