@@ -45,8 +45,7 @@ and what each part draws now.
    content hash (so two trucks shot identically share one bake). Move the
    job/queue half of `combine_mesh_occlusion.rs` into a shared
    `ao_bake::jobs` used by both. A newer change on the batch supersedes an
-   in-flight bake: its result is dropped when it lands (the key no longer
-   matches the batch's latest).
+   in-flight bake: its result is dropped when it lands (see below).
 5. **Split and apply.** The bake keeps triangle order (`UvAtlas::indices`
    emits input triangle t as output triangle t; pieces share no vertices),
    so cut the atlas mesh back into one mesh per piece by its triangle
@@ -57,6 +56,28 @@ and what each part draws now.
 6. **Retire.** A damaged batch's texture is unique to it: free the previous
    one when a newer bake applies, and when the truck is removed or
    respawned (respawned trucks are intact and use the shared bake again).
+
+## Never the same work twice
+
+Each damaged batch keeps three numbers: its damage `revision` (bumped by
+every committed cut on any of its parts; the destruction `Surface` already
+counts per part), the revision its applied AO was baked from (`baked`) and
+the one in flight (`baking`).
+
+- **Debounce:** a re-bake is only considered once the batch has been quiet
+  for `SETTLE`; every new cut restarts that wait. A burst of hits is one
+  bake.
+- **No repeat by revision:** when it settles, if `revision` equals `baked`
+  or `baking`, nothing happens. Any number of re-bake triggers for the same
+  damage state collapse into one bake.
+- **No repeat by content:** the gathered mesh is hashed (the same key the
+  bake cache uses). If it matches the applied or in-flight bake's key
+  (damage that changed nothing visible), the revision is just marked baked.
+  If another batch already baked or is baking that key, it shares that job
+  and its texture instead of baking again.
+- **Superseded:** a bake finishing for an older revision than the batch's
+  current one is not applied (the next settle bakes the newer state); its
+  texture is freed unless another batch shares it.
 
 ## Where the code goes
 
@@ -88,8 +109,9 @@ per-frame work when nothing is dirty: one empty-map check.
 ## Validation
 
 - Unit: split of a combined atlas mesh back into pieces (vertex and
-  triangle counts, UVs in range); a superseded bake is dropped; settle
-  timer coalesces bursts.
+  triangle counts, UVs in range); a superseded bake is dropped; a burst of
+  cuts makes one bake; settling twice at one revision starts no second
+  bake; two batches with identical damage share one job.
 - Device: shoot a truck: AO drops on hit parts only, comes back about a
   second after the last hit with the hole's edges shaded; no frame hitches
   (the log's bake time line says "(worker)").
