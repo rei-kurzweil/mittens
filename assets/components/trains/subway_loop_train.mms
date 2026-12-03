@@ -25,13 +25,17 @@ import { subway_line_length, subway_line_point, subway_line_station } from "../t
 // Returns { root, connect(group, address), disconnect(), tick(dt),
 // position(), on_strike(listener), speed(), cars() ([{ root, length, width,
 // floor_top }], east car first: ride by attaching to a car's root),
-// on_stop(listener(where)) (where "station" or "end" as it stops, null as
-// it pulls away; on both machines, as the events) }; attach
+// stopped_at() ("East", "Central", "West" or null while moving: where it
+// stands now, as at the start, at Central), on_stop(listener(where)) (where
+// one of those as it stops, null as it pulls away; on both machines, as the
+// events) }; attach
 //
-// Events: its root sends the DataEvents "TrainStopped:station" or
-// "TrainStopped:end" as it comes to a stop and "TrainDeparted" as it pulls
-// away, on both machines (the following one when the host's samples say
-// so): on(train.root, "DataEvent", fn(event) { ... }).
+// Events: its root sends the DataEvents "TrainArrived_East_Station",
+// "TrainArrived_Central_Station" or "TrainArrived_West_Station" as it comes
+// to a stop there, and "TrainDeparted_<East|Central|West>_Station" as it
+// pulls away, on both machines (the following one when the host's samples
+// say so): on(train.root, "DataEvent", fn(event) { ... }). It starts
+// standing at Central without an arrival: ask stopped_at().
 // root, and with a socket call connect when the peer joins, disconnect when
 // they leave and tick every frame. It starts standing at the station, about
 // to head east.
@@ -64,10 +68,12 @@ export fn subway_loop_train(options) {
     let strikes = { listeners = [] }
     let stops = { listeners = [] }
     let car_info = []
-    let announced = { stopped = true }
+    // Where it stands (null while moving): "East", "Central" or "West".
+    let announced = { at = "Central" }
     fn announce(where) {
-        announced.stopped = where != null
-        if where != null { emit_data(root, "TrainStopped:" + where) } else { emit_data(root, "TrainDeparted") }
+        if where != null { emit_data(root, "TrainArrived_" + where + "_Station") }
+        else if announced.at != null { emit_data(root, "TrainDeparted_" + announced.at + "_Station") }
+        announced.at = where
         for listener in stops.listeners { listener(where) }
     }
     let net = { host = options["host"] != false out = null following = false elapsed = 0.0 urgent = false }
@@ -98,6 +104,13 @@ export fn subway_loop_train(options) {
         if state.phase == "dwell" { stopped = 1.0 }
         net.out.write({ s = state.s direction = state.direction speed = state.speed stopped = stopped })
         net.urgent = false
+    }
+    // The stop it's at: the central station, or the east end (further along
+    // the line, where it heads first) or the west end.
+    fn stop_name() {
+        if Math.abs(state.s - station) < 1.0 { return "Central" }
+        if state.s > station { return "East" }
+        return "West"
     }
     fn next_target() {
         if state.direction > 0.0 {
@@ -151,7 +164,7 @@ export fn subway_loop_train(options) {
             state.speed = 0.0
             net.urgent = true
             place()
-            if state.target == station { announce("station") } else { announce("end") }
+            announce(stop_name())
             return
         }
         if want > state.speed {
@@ -183,10 +196,8 @@ export fn subway_loop_train(options) {
             place()
             // The host's stops and departures, as events here too.
             let stopped = state.phase == "dwell"
-            if stopped != announced.stopped {
-                if !stopped { announce(null) }
-                else if Math.abs(state.s - station) < 1.0 { announce("station") }
-                else { announce("end") }
+            if stopped != (announced.at != null) {
+                if stopped { announce(stop_name()) } else { announce(null) }
             }
         })
     }
@@ -213,6 +224,7 @@ export fn subway_loop_train(options) {
         // Its speed along the line, m/s.
         speed = fn() { return state.speed }
         cars = fn() { return car_info }
+        stopped_at = fn() { return announced.at }
         on_stop = fn(listener) { stops.listeners.push(listener) }
         // Where the train's middle is: [x, z, yaw].
         position = fn() { return subway_line_point(layout, state.s) } }
