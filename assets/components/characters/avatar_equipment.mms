@@ -3,6 +3,34 @@ let slot_names = ["equipment_left_thigh", "equipment_right_thigh", "equipment_ba
 let avatar_attachment_index = 0
 // Anything goes on a wrist: it's shrunk to fit (TOP.fit) while it's there.
 export let WRIST_SIZE = 0.06
+// Several items on one wrist sit in a row across it, this far apart
+// (centre, then right, then left, ...), each in its own fit.
+let WRIST_SPACING = WRIST_SIZE + 0.012
+let WRIST_ROW = [0.0, 1.0, -1.0, 2.0, -2.0]
+// Each wrist row's cells: [{ cell, item }] by row key (unique per avatar's
+// row: slot names repeat across avatars); an item taken off
+// frees its cell (the cell stays, empty, to be reused: the grab may still
+// be moving the item out of it when it's freed).
+let wrist_cells = {}
+let wrist_rows = { count = 0 }
+
+// The free cell in a wrist row (made the first time it's needed), or null
+// when the row is full.
+fn wrist_cell(row) {
+    let key = row.row_key
+    if wrist_cells[key] == null { wrist_cells[key] = [] }
+    let cells = wrist_cells[key]
+    for entry in cells {
+        if entry.item == null { return entry }
+    }
+    if len(cells) >= len(WRIST_ROW) { return null }
+    let cell = TOP.fit(WRIST_SIZE).shrink_only().on_top() { name = key + "_cell_" + len(cells) }
+    let spot = T.position(WRIST_ROW[len(cells)] * WRIST_SPACING, 0.0, 0.0) { cell }
+    row.attach(spot)
+    let entry = { cell = cell item = null }
+    cells.push(entry)
+    return entry
+}
 
 fn rotate(q, v) {
     let ix = q[3] * v[0] + q[1] * v[2] - q[2] * v[1]
@@ -25,15 +53,17 @@ fn rotate(q, v) {
 // The item goes into holder (the zone, or a wrist's fit). Placing sends the
 // DataEvent "EquipmentAdded:<slot>" from the item, and taking it off again
 // (its next grab) "EquipmentRemoved:<slot>".
-// A fitted holder (a wrist) takes the item at its own size at the holder's
-// origin, turned so its front (+Z, a panel's face) faces the slot's +Y: it
-// lies face up, its top toward the fingers. The fit centres and shrinks it.
+// A fitted holder (a wrist's row) takes the item into a free cell of its
+// own (up to five, side by side), at its own size at the cell's origin,
+// turned so its front (+Z, a panel's face) faces the slot's +Y: it lies
+// face up, its top toward the fingers. The cell's fit centres and shrinks
+// it; taking it off gives back its world size from before it went on.
 fn place_in_slot(anchor, holder, target, slot, fitted) {
     let pose = target.world_trs()
     let kind = target.equipment_kind
     if kind {
         for item in holder.query_all("transform") {
-            if item.equipment_kind == kind { return false }
+            if item != target && item.equipment_kind == kind { return false }
         }
     }
     if target.align_to_equipment_slot {
@@ -45,10 +75,21 @@ fn place_in_slot(anchor, holder, target, slot, fitted) {
         }
         pose = { translation = at rotation_quat_xyzw = rest.rotation_quat_xyzw scale = pose.scale }
     }
-    holder.attach(target)
+    let entry = null
     if fitted {
+        // Its own cell in the wrist's row, so it's shrunk on its own and
+        // sits beside the others rather than on top of them.
+        entry = wrist_cell(holder)
+        if !entry { return false }
+        // Its real size, to give back when it's taken off (the fit only
+        // shrinks it in the transform stream, but the grab that takes it
+        // off keeps the shrunk world scale).
+        target.own_world_scale = pose.scale
+        entry.item = target
+        entry.cell.attach(target)
         target.trs({ translation = [0.0, 0.0, 0.0] rotation_quat_xyzw = [-0.70710678, 0.0, 0.0, 0.70710678] scale = [1.0, 1.0, 1.0] })
     } else {
+        holder.attach(target)
         target.world_trs(pose)
     }
     // Worn ammo is live (sta_rocket_ammo), even when mounted without a grab.
@@ -57,6 +98,12 @@ fn place_in_slot(anchor, holder, target, slot, fitted) {
     let watch = { listener = null }
     watch.listener = on(target, "GrabStart", fn(event) {
         if event.target != target { return }
+        if entry {
+            entry.item = null
+            let now = target.world_trs()
+            target.world_trs({ translation = now.translation rotation_quat_xyzw = now.rotation_quat_xyzw
+                scale = target.own_world_scale })
+        }
         emit_data(target, "EquipmentRemoved:" + slot)
         watch.listener.remove()
     })
@@ -160,7 +207,10 @@ export fn install_wrist_slots(model, hands) {
                     let up = cross(back, side)
                     let name = "equipment_" + spec[0] + "_wrist"
                     let zone = Zone.sphere(0.06).receive_drops(avatar_attachment_index) { name = name }
-                    let items = TOP.fit(WRIST_SIZE).shrink_only().on_top() { name = name + "_items" }
+                    // The row of fitted cells (wrist_cell) the items go in.
+                    let items = T { name = name + "_items" }
+                    wrist_rows.count = wrist_rows.count + 1
+                    items.row_key = name + "_items_" + wrist_rows.count
                     let anchor = T { name = name + "_anchor" zone items }
                     hand.attach(anchor)
                     anchor.trs({
@@ -192,11 +242,26 @@ export fn mount_equipment(root, slot, item) {
 export fn detach_avatar_equipment(root) {
     for name in slot_names {
         let items = root.query_all("[name='" + name + "'] > transform")
-        for item in root.query_all("[name='" + name + "_items'] > transform") { items.push(item) }
         for item in items {
             let pose = item.world_trs()
             item.detach()
             item.world_trs(pose)
+        }
+        // Wrist items get their own size back as they come off.
+        let holder = root.query("[name='" + name + "_items']")
+        let row = null
+        if holder && holder.row_key { row = wrist_cells[holder.row_key] }
+        if row {
+            for entry in row {
+                let item = entry.item
+                if item {
+                    entry.item = null
+                    let pose = item.world_trs()
+                    item.detach()
+                    item.world_trs({ translation = pose.translation rotation_quat_xyzw = pose.rotation_quat_xyzw
+                        scale = item.own_world_scale })
+                }
+            }
         }
     }
 }
