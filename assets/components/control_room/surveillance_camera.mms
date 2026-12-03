@@ -3,6 +3,7 @@ import { ship_environment_material } from "../materials/ship_anime_materials.mms
 import { laser_machine_pistol } from "../laser-machine-pistol.mms"
 import { apply_machine_pistol_impact } from "../weapons/ship_machine_pistol.mms"
 import { plasma_rifle } from "../weapons/plasma_rifle.mms"
+import { gaussian_glow_material, glow_point, keep_shared } from "../materials/glow_splat.mms"
 
 // A ceiling surveillance camera with a machine pistol beside it. A short
 // light grey rod hangs from the ceiling (the origin) to a small junction box;
@@ -53,6 +54,24 @@ let ON_TARGET = 0.06
 let SCAN_HALF_ANGLE = 0.8
 let SIGHT_MARGIN = 1.0
 let SHOT_SECONDS = 0.35
+// The status light on the camera's back: green on watch, yellow with
+// someone in its area, red with them in sight. Each pulses the same way
+// (bright, fading, blinking back on, holding, fading), faster as it
+// escalates: one cycle in this many seconds.
+let LIGHT_COLORS = [[0.25, 1.0, 0.35], [1.0, 0.82, 0.15], [1.0, 0.15, 0.10]]
+let LIGHT_PERIODS = [2.4, 1.2, 0.6]
+let LIGHT_GLOW = 0.07
+let light_material = { glow = null }
+
+// Brightness through one cycle (phase 0 to 1): starts bright and fades,
+// stays low, blinks back on, holds, fades.
+fn light_pulse(phase) {
+    if phase < 0.35 { return 1.0 - 0.85 * phase / 0.35 }
+    if phase < 0.45 { return 0.15 }
+    if phase < 0.5 { return 0.15 + 0.85 * (phase - 0.45) / 0.05 }
+    if phase < 0.8 { return 1.0 }
+    return 1.0 - 0.85 * (phase - 0.8) / 0.2
+}
 let ROD = 0.22
 let BODY = [0.07, 0.05, 0.12]
 let LENS_RADIUS = 0.018
@@ -89,9 +108,23 @@ export fn surveillance_camera(options) {
     let feed = C3D.capture_target(resolution[0], resolution[1]) { name = name + "_feed" fov(view_angle) near(0.05) far(200.0) }
     let view = CXR.off() { name = name + "_view" far(200.0) }
     let lens_front = -BODY[2] / 2.0 - LENS_LENGTH
+    // The status light: a bulb on the body's back, its glow round it (one
+    // glow material for every turret's light: one instanced draw).
+    if light_material.glow == null { light_material.glow = keep_shared(gaussian_glow_material(1.6)) }
+    let green = LIGHT_COLORS[0]
+    let bulb = T.position(0.0, BODY[1] / 2.0 + 0.004, BODY[2] / 2.0 - 0.02).scale(0.012, 0.012, 0.012) {
+        R.sphere() { Material(MaterialDefinition.toon()) EM.on().intensity(2.0) C.rgba(green[0], green[1], green[2], 1.0) }
+    }
+    let halo = T.position(0.0, BODY[1] / 2.0 + 0.004, BODY[2] / 2.0 - 0.02) {
+        light_material.glow
+        glow_point(LIGHT_GLOW, [green[0], green[1], green[2], 1.0])
+    }
+    let light = { bulb = bulb.query("renderable") halo = halo.query("renderable") time = 0.0 mode = -1 level = -1.0 }
     let tilt = T.rotation(pitch, 0.0, 0.0) {
         name = name + "_tilt"
         Raycastable.disabled()
+        bulb
+        halo
         CombineMesh {
             material
             T.scale(BODY[0], BODY[1], BODY[2]) { R.cube() { C.rgba(grey[0], grey[1], grey[2], 1.0) } }
@@ -242,10 +275,32 @@ export fn surveillance_camera(options) {
         }
         return best
     }
+    // Green on watch, yellow with someone in its area (or noticed), red with
+    // them in sight; colours touched only when they change.
+    fn update_light(dt) {
+        let mode = 0
+        if turret.target {
+            mode = 1
+            if turret.in_sight { mode = 2 }
+        }
+        light.time = light.time + dt
+        let period = LIGHT_PERIODS[mode]
+        let phase = (light.time % period) / period
+        let level = Math.floor(light_pulse(phase) * 12.0 + 0.5) / 12.0
+        if mode == light.mode && level == light.level { return }
+        light.mode = mode
+        light.level = level
+        let c = LIGHT_COLORS[mode]
+        if light.bulb { light.bulb.set_color([c[0] * (0.3 + 0.7 * level), c[1] * (0.3 + 0.7 * level), c[2] * (0.3 + 0.7 * level), 1.0]) }
+        if light.halo { light.halo.set_color([c[0], c[1], c[2], level]) }
+    }
     let tick = on(world, "FrameTick", fn(event) {
         let dt = event.dt_sec
+        update_light(dt)
         if turret.manual || (!turret.armed && !turret.scanning) {
             hold_fire(false)
+            turret.target = null
+            turret.in_sight = false
             return
         }
         if turret.armed {
