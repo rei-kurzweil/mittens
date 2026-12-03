@@ -113,7 +113,8 @@ export fn subway_spawn_armory(options) {
                 T.position(0.0, 1.04, 0.0) { launcher.root }
             }
             if spot["cabinet"] == true {
-                stand.attach(T.position(0.9, 0.0, 0.0) { sta_ammo_cabinet("subway_sta_launcher_rounds_" + i, { shelves = 2 fast = false }) })
+                let rounds = T.position(0.9, 0.0, 0.0) { sta_ammo_cabinet("subway_sta_launcher_rounds_" + i, { shelves = 2 fast = false }) }
+                stand.attach(rounds)
             }
             launcher_stands.push(stand)
         }

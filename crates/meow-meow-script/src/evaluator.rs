@@ -2135,9 +2135,10 @@ pub(crate) fn validate_args(
     for (index, ty) in signature.arguments.iter().take(args.len()).enumerate() {
         if !ty.accepts(&args[index]) {
             return Err(EvalError::Runtime(format!(
-                "argument {} to '{name}' has the wrong type: expected {}",
+                "argument {} to '{name}' has the wrong type: expected {}, got {}",
                 index + 1,
-                ty.name()
+                ty.name(),
+                value_kind(&args[index])
             )));
         }
     }
@@ -2542,6 +2543,22 @@ mod component_identity_tests {
                 Value::Bool(!equal)
             );
         }
+    }
+}
+
+/// A short name for what `value` is, for type errors.
+fn value_kind(value: &Value) -> &'static str {
+    match value {
+        Value::Null => "null",
+        Value::Bool(_) => "a bool",
+        Value::Number(_) => "a number",
+        Value::String(_) | Value::Identifier(_) => "a string",
+        Value::Array(_) => "an array",
+        Value::Object(id) if id.is_array() => "an array",
+        Value::Map(_) | Value::Object(_) => "a table",
+        Value::ComponentObject { .. } => "a component",
+        Value::Function { .. } => "a function",
+        _ => "another kind of value",
     }
 }
 

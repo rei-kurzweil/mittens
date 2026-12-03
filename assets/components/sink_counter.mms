@@ -109,7 +109,8 @@ export fn sink_counter(options) {
         top.attach(spot)
         let tap = faucet({ name = name + "_faucet_" + i reach = basin_z - faucet_z - 0.02 water_to = -basin_depth + 0.004 })
         taps.push(tap)
-        faucets.attach(T.position(x, height, faucet_z) { tap })
+        let tap_spot = T.position(x, height, faucet_z) { tap }
+        faucets.attach(tap_spot)
     }
     let root = T {
         name = name
