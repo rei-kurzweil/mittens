@@ -32,8 +32,9 @@ import { subway_line_length, subway_line_point, subway_line_station } from "../t
 //
 // Events: its root sends the DataEvents "TrainArrived_East_Station",
 // "TrainArrived_Central_Station" or "TrainArrived_West_Station" as it comes
-// to a stop there, and "TrainDeparted_<East|Central|West>_Station" as it
-// pulls away, on both machines (the following one when the host's samples
+// to a stop there, and "TrainDeparted_Eastbound" or "TrainDeparted_Westbound"
+// as it pulls away (heading toward the East or the West end), on both
+// machines (the following one when the host's samples
 // say so): on(train.root, "DataEvent", fn(event) { ... }). It starts
 // standing at Central without an arrival: ask stopped_at().
 // root, and with a socket call connect when the peer joins, disconnect when
@@ -68,14 +69,6 @@ export fn subway_loop_train(options) {
     let strikes = { listeners = [] }
     let stops = { listeners = [] }
     let car_info = []
-    // Where it stands (null while moving): "East", "Central" or "West".
-    let announced = { at = "Central" }
-    fn announce(where) {
-        if where != null { emit_data(root, "TrainArrived_" + where + "_Station") }
-        else if announced.at != null { emit_data(root, "TrainDeparted_" + announced.at + "_Station") }
-        announced.at = where
-        for listener in stops.listeners { listener(where) }
-    }
     let net = { host = options["host"] != false out = null following = false elapsed = 0.0 urgent = false }
     fn watch_strikes(sensor, index) {
         on(sensor, "ZoneEntered", fn(event) {
@@ -111,6 +104,16 @@ export fn subway_loop_train(options) {
         if Math.abs(state.s - station) < 1.0 { return "Central" }
         if state.s > station { return "East" }
         return "West"
+    }
+    // Where it stands (null while moving): "East", "Central" or "West".
+    let announced = { at = "Central" }
+    fn announce(where) {
+        if where != null { emit_data(root, "TrainArrived_" + where + "_Station") }
+        else if announced.at != null {
+            if state.direction > 0.0 { emit_data(root, "TrainDeparted_Eastbound") } else { emit_data(root, "TrainDeparted_Westbound") }
+        }
+        announced.at = where
+        for listener in stops.listeners { listener(where) }
     }
     fn next_target() {
         if state.direction > 0.0 {
