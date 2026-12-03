@@ -1,0 +1,95 @@
+# HandPoseDriverSimulationSystem: simulated hand drivers for pointing, reaching and holding
+
+Date: 2026-12-03
+
+Status: proposed, sliced; no slice started.
+
+## Why
+
+Without tracked hands (desktop players, NPCs, and XR players seen in third
+person reaching past their own arms) the avatar's arms hang at rest while
+pointers aim, grab and hold: props float in front of the camera, nothing
+points, and in third person the avatar doesn't seem to do what the player
+does. A simulated hand driver gives an arm a target the way a tracked hand
+does, from the pointer's aim, the object being reached for, or a held prop's
+grip, and the existing two-bone arm IK does the rest.
+
+Builds on [untracked pointer holding](untracked-pointer-holding-pose-driver.md)
+(the holding design and its ownership rules), [arm IK requires a hand pose
+driver](avc-arm-ik-requires-hand-pose-driver.md) (why AVC must not invent
+targets), and [Grabbable.to_hand](grabbable-to-hand.md) (the solved-hand
+grip frame).
+
+## Where it plugs in
+
+AVC creates an arm's TwoBoneIK chain only when the arm has an enabled
+`ControllerXR` hand driver with a raw target Transform under it
+(`arm_ik.rs`, `classify_arm_ik_eligibility`). A simulated driver is a
+second kind of hand driver: a component AVC accepts in the same place,
+whose raw target Transform a native system writes each frame instead of
+OpenXR. Everything after the target (bend planes, limits, grip attachment,
+debug draw) is shared.
+
+A tracked hand stays authoritative. The simulated driver owns an arm only
+when no valid tracked hand does, and hands ownership back by blending, never
+by snapping.
+
+## Slices
+
+0. **Controller proxies, only where the hand isn't.** While the avatar's
+   hand is at the controller, the hand is the proxy and nothing else
+   shows. When they part (the controller past the arm's reach, an arm with
+   no IK, a hand busy holding something while the controller moves on),
+   a faint ghost controller appears at the tracked grip pose with its ray,
+   fading in with the gap (from about 5 cm) and out as the hand catches
+   up. Mostly MMS: the solved hand's grip (`Grabbable.to_hand`'s frame)
+   and the controller pose are both readable; comparing them at a low
+   rate is enough. Shows the same in first and third person.
+
+1. **The driver and its rest pose.** `HandPoseSim` (left/right) as a hand
+   driver AVC accepts; the native `HandPoseDriverSimulationSystem` writes
+   its target. With nothing to do the target is the arm's rest hand pose,
+   so the IK changes nothing (guarding against the old reach-to-origin bug).
+   Retained bindings per arm; no per-frame queries, no MMS FrameTick.
+   Validate: desktop avatars look exactly as before at rest.
+
+2. **Point.** While a pointer is aimed (hovering something interactive, or
+   a button held), the arm on its side points along the ray: the hand on
+   the shoulder-to-hit line at most about 85% of the arm's reach, index
+   aimed along the ray, eased in and out. Desktop mouse pointers first;
+   XR pointers in third person when the hand isn't tracked.
+
+3. **Reach and grab.** On GrabStart within reach (from the shoulder), the
+   hand goes to the object's grip, then `Grabbable.to_hand` attaches it to
+   the solved hand. Out of reach: point, and the object comes to the hand
+   as it levitates now. Release blends the arm back to rest.
+
+4. **Hold and use.** Held props sit at their authored grip; the holding
+   arm aims the prop along the pointer (a pistol at what you point at, a
+   gohei held upright). Frame order: target from aim (not from the prop),
+   solve, attach, then muzzle poses for firing. The untracked holding
+   ticket's acceptance list applies: pistol pick up and fire with keyboard
+   and mouse, gohei, regrab, left/right choice, missing-bone fallback.
+
+5. **Ownership and tracking.** Tracked-hand takeover and tracking loss
+   (a policy, not a flip per missing sample); two avatars independently;
+   the driver off for a hand that's tracked.
+
+6. **Scripts and NPCs.** MMS access: `sim.point_at(point)`,
+   `sim.reach(target)`, `sim.hold(prop)`, `sim.release()`, so NPCs (the
+   Mitten raiders' rifles) and scripted scenes use the same arms.
+   Remote desktop players: their simulated targets travel as hand poses
+   on the existing channels, so peers see them point and hold.
+
+## Order
+
+0 first: it's small and mostly MMS, and shows where your hands really are
+whenever the avatar's can't follow, which is much of what feels wrong in
+third person. Then 1 and 2 together (the driver and pointing), so there is
+something to see; then 3 and 4; 5 and 6 as needed.
+
+## Constraints
+
+Native per-frame work only for arms the driver owns, and only vector math
+on retained bindings. No synthetic XR input, no selector discovery per
+frame. AVC's existing arm IK and grip paths stay the single solver.
