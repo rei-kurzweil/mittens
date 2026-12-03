@@ -2,7 +2,8 @@
 // controller (rocket_flight_equipment.mms) and NPC Mittens' flights
 // (target_practice.mms). Each worn round carries its own fuel (round.fuel,
 // 0..1, full when first worn), so a fresh round brings a full tank. Moving
-// in flight burns both rounds; hovering burns none and slowly refills them.
+// in flight burns both rounds; hovering (or, for players, drifting at under
+// half stick) burns none and refills them.
 // On the ground nothing changes, and nothing runs: callers tick only while
 // flying.
 //
@@ -11,9 +12,10 @@
 import { f32 } from "types"
 import { ui_unlit_material } from "../materials/ui_unlit.mms"
 
-// A full tank lasts this long moving, and refills this fast hovering.
+// A full tank lasts this long moving, and refills this fast hovering
+// (20.8 s until 2026-12-03, now half as fast again).
 export let ROCKET_FUEL_MOVING_SECONDS: f32 = 11.44
-export let ROCKET_FUEL_REFILL_SECONDS: f32 = 20.8
+export let ROCKET_FUEL_REFILL_SECONDS: f32 = 13.87
 // Out of fuel, flight slows to 1.25x walking pace (as a flight speed scale:
 // flight moves at twice the walking speed times the scale) until the tank is
 // back above RECOVERED.

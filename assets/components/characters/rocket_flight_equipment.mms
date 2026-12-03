@@ -1,13 +1,14 @@
 import { ROCKET_FUEL_EMPTY_SPEED, ROCKET_FUEL_RECOVERED, burn_rocket_fuel, rocket_fuel_bar } from "./rocket_fuel.mms"
 
 // One loose STA rocket must be attached directly to each thigh drop zone.
-// In flight the rounds burn fuel while moving and refill while hovering
+// In flight the rounds burn fuel while moving at half stick or more and
+// refill while hovering or drifting slower
 // (rocket_fuel.mms); out of fuel, flight slows to a little over walking pace until they
 // recover. With bar_parent (the local health bar) a teal fuel bar stacks under
 // it while flying. Nothing ticks on the ground.
 export fn require_leg_rockets_for_flight(avatar_root, gamepad, bar_parent) {
     let state = { enabled = false speed_scale = 1.0 moving = false mode = null left = null right = null departures = null
-        empty = false fuel = null }
+        empty = false fuel = null stick = 0.0 }
     gamepad.set_flight_enabled(false)
     let bar = null
     if bar_parent {
@@ -79,7 +80,8 @@ export fn require_leg_rockets_for_flight(avatar_root, gamepad, bar_parent) {
         if !state.left || !state.right { return }
         // Out of fuel the stick moves a little over walking pace and the tank refills as
         // it does hovering.
-        let moving = state.mode == "thrust" && !state.empty
+        // Under half stick counts as hovering: the tanks refill.
+        let moving = state.mode == "thrust" && !state.empty && state.stick >= 0.5
         let left = burn_rocket_fuel([state.left, state.right], moving, event.dt_sec)
         if bar { bar.show(left) }
         let empty = state.empty
@@ -99,6 +101,12 @@ export fn require_leg_rockets_for_flight(avatar_root, gamepad, bar_parent) {
     on(gamepad, "XrGamepadLocomotion", fn(event) {
         state.moving = event.active
         update_exhaust(state.left, state.right)
+    })
+    // How far the movement stick is pushed (events only, no polling).
+    on(gamepad, "XrAxisChanged", fn(event) {
+        if event.control != "LeftStick" { return }
+        let v = event.value
+        state.stick = Math.sqrt(v[0] * v[0] + v[1] * v[1])
     })
     on(gamepad, "XrGamepadFlightChanged", fn(event) {
         update_exhaust(state.left, state.right)
