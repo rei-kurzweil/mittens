@@ -31,9 +31,10 @@ import { fluorescent_light } from "../fluorescent_light.mms"
 // Returns { root, dark (the stations' dark surface), build_interior(),
 // build_exterior() } (each build returns a new root to attach).
 
-// A light pastel green that stays green under the sun and in shade.
+// A light, soft pastel green (bright, not too saturated) that stays green
+// under the sun and in shade.
 let GRASS = {
-    albedo = [0.56, 0.93, 0.46] shade_color = [0.44, 0.55, 0.52] lit_threshold = 1.2
+    albedo = [0.66, 0.88, 0.60] shade_color = [0.50, 0.58, 0.56] lit_threshold = 1.2
     fade_near = 10.0 fade_far = 18.0
 }
 let GRASS_TEXTURE = "assets/textures/grass/cartoon-grass-tufts.png"

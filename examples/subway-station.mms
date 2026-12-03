@@ -20,7 +20,7 @@ let use_desktop = false
 // soft glow splats stand for the bright outside seen from the tunnel, fading
 // as you come out. Going in, what's outside is removed; coming out, what's
 // inside is (see LOAD_EVERYTHING).
-// Outside: a blue sky with a pastel gold sun (in the sky shader), lit clouds, a
+// Outside: a pastel blue sky with a pale, nearly white sun (in the sky shader), lit clouds, a
 // hill to the west on the plain below the terrace, and blossom trees.
 //
 //   cargo run --release -- load examples/subway-station.mms
@@ -76,8 +76,8 @@ BGC.rgba(0.36, 0.58, 0.88, 1.0)
 // The sun, about 35 degrees up in the south-east, ahead of the portals.
 let SUN = [0.36, 0.57, 0.74]
 
-// Sky (Bliss's shader): blue, deepest overhead, with a pale, pastel gold
-// sun and its glow. All colours are linear.
+// Sky (Bliss's shader): a pastel blue, deepest overhead, with a pale,
+// nearly white sun and its glow. All colours are linear.
 let sky_definition = MaterialDefinition(MaterialBase()).fragment("assets/shaders/bliss-sky.frag")
     .inputs({
         zenith_color: vec3, zenith_power: f32, horizon_color: vec3, haze_width: f32,
@@ -85,12 +85,12 @@ let sky_definition = MaterialDefinition(MaterialBase()).fragment("assets/shaders
         glow_color: vec3, glow_strength: f32, sun_color: vec3, glow_width: f32
     })
 let sky = Material(sky_definition).inputs({
-    zenith_color = [0.05, 0.22, 0.66], zenith_power = 1.5,
-    horizon_color = [0.55, 0.74, 0.94], haze_width = 0.08,
-    ground_color = [0.30, 0.46, 0.30], sun_radius = 0.03,
+    zenith_color = [0.24, 0.42, 0.80], zenith_power = 1.5,
+    horizon_color = [0.70, 0.82, 0.96], haze_width = 0.08,
+    ground_color = [0.42, 0.55, 0.44], sun_radius = 0.03,
     sun_direction = SUN, sun_strength = 1.15,
-    glow_color = [1.0, 0.93, 0.84], glow_strength = 0.5,
-    sun_color = [1.0, 0.97, 0.88], glow_width = 1.0
+    glow_color = [1.0, 0.96, 0.92], glow_strength = 0.5,
+    sun_color = [1.0, 0.985, 0.95], glow_width = 1.0
 })
 // Clouds: solid, white with a slightly blue shade on the side away from the sun.
 let cloud_material = Material(anime_surface_definition("far")).inputs({
@@ -122,7 +122,7 @@ Raycastable.disabled() {
 
 // Low ambient keeps the tunnels dark away from their lights.
 AL.rgb(0.30, 0.34, 0.42)
-T.position(SUN[0], SUN[1], SUN[2]) { DL.color(1.0, 0.96, 0.90).intensity(1.6) }
+T.position(SUN[0], SUN[1], SUN[2]) { DL.color(1.0, 0.98, 0.95).intensity(1.6) }
 T.position(-0.5, 0.4, -0.6) { DL.color(0.62, 0.74, 1.0).intensity(0.35) }
 
 let layout = subway_loop_layout()
