@@ -206,6 +206,11 @@ impl LowerBodyIkSystem {
         self.xr_gap
     }
 
+    /// Each avatar this system drives and its status, for diagnostics.
+    pub fn avatar_statuses(&self) -> Vec<(ComponentId, LowerBodyStatus)> {
+        self.avatars.iter().map(|(&id, instance)| (id, instance.status)).collect()
+    }
+
     pub fn tick(
         &mut self,
         world: &World,

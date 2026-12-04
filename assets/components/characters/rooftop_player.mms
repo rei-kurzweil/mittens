@@ -431,6 +431,8 @@ export fn make_rooftop_player(options) {
         if body.capsule_ready() { gravity.set_enabled(true) }
     }
     enable_gravity_when_ready(avatar)
+    // The table returned at the end, for the swap to update (see rig).
+    let exported = { rig = null }
     let state = { head = head avatar = avatar model = initial.model choice = options.avatar height = null pending = null avatar_timeout = null changed = null capsule = null remote_height = null }
     let held = { left = false right = false desktop = false mounted = false }
     fn holding_item() { return held.left || held.right || held.desktop }
@@ -552,6 +554,10 @@ export fn make_rooftop_player(options) {
             detach_avatar_equipment(state.head)
             state.head.remove_subtree()
             state.head = next_head
+            if exported.rig {
+                exported.rig.head = next_head
+                exported.rig.model = spec.model
+            }
             state.avatar = body
             state.model = spec.model
             state.choice = choice
@@ -615,7 +621,10 @@ export fn make_rooftop_player(options) {
     fn set_remote_flying(enabled) { if !local_player { driver.set_flying(enabled) } }
     fn on_avatar_changed(callback) { state.changed = callback }
     fn bind_avatar() { if state.changed { state.changed(state.head, state.model, state.choice) } }
-    return {
+    // The rig's head and model fields follow each avatar swap (the old head
+    // target is removed with its body), so callers reading rig.head each
+    // time get the current one.
+    let rig = {
         dispose = fn() { cancel_avatar_load() state.avatar_timeout.remove() }
         root = root locomotion = locomotion velocity = velocity head = head left = left right = right model = initial.model
         left_driver = left_driver right_driver = right_driver label = label health = health health_view = health_view hit_zone = hit_zone
@@ -641,4 +650,6 @@ export fn make_rooftop_player(options) {
         camera_view = { enabled = third_person_enabled set = set_third_person }
         avatar_id = avatar_id on_avatar_changed = on_avatar_changed bind_avatar = bind_avatar cancel_avatar_load = cancel_avatar_load
     }
+    exported.rig = rig
+    return rig
 }

@@ -119,8 +119,29 @@ pub fn print_debug(
 ) {
     let fmt = |value: Option<f32>| value.map_or("-".to_string(), |v| format!("{v:.3}"));
     let Some(id) = tracked else {
+        // Which avatars the leg IK has, and why none counts as XR-tracked
+        // (an InputXR ancestor with a valid pose this frame).
+        let avatars = lower_body
+            .avatar_statuses()
+            .into_iter()
+            .map(|(id, status)| {
+                let mut node = Some(id);
+                let mut input = None;
+                while let Some(current) = node {
+                    if let Some(xr) = world
+                        .get_component_by_id_as::<crate::engine::ecs::component::InputXRComponent>(current)
+                    {
+                        input = Some(format!("InputXR enabled {} pose_valid {}", xr.enabled, xr.pose_valid));
+                        break;
+                    }
+                    node = world.parent_of(current);
+                }
+                format!("{id:?} {status:?} {}", input.unwrap_or_else(|| "no InputXR above".into()))
+            })
+            .collect::<Vec<_>>()
+            .join("; ");
         eprintln!(
-            "[LocomotionContact] no XR-tracked avatar in the leg IK; manual {:.3} contact {:.3}",
+            "[LocomotionContact] no XR-tracked avatar in the leg IK ({avatars}); manual {:.3} contact {:.3}",
             manual,
             contact.offset()
         );

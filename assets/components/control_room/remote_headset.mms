@@ -20,7 +20,8 @@ import { xr_controller_model } from "../xr_controller_model.mms"
 // index in the shared control state, which is told while you steer it),
 // drive(input) (optional: a drone's set_control_input), alive() (optional)
 // }]; more with add_unit.
-// options: name; head (the player's head transform); left, right (the
+// options: name; head (the player's head transform), or head_target() (a
+// function returning it: a rig's head changes when its avatar does); left, right (the
 // player's controller transforms, for the controllers shown in the view);
 // player_view (the player's CameraXR, made active again on the way out);
 // rider (the player's Rider: walking is off inside a unit); control
@@ -177,9 +178,13 @@ export fn remote_headset(units, options) {
     }
 
     // Worn on your own head (not someone else's): in; taken off: out.
+    fn head() {
+        if options["head_target"] { return options.head_target() }
+        return options.head
+    }
     fn own_head() {
         let a = headset.world_trs().translation
-        let b = options.head.world_trs().translation
+        let b = head().world_trs().translation
         let dx = a[0] - b[0] let dy = a[1] - b[1] let dz = a[2] - b[2]
         return Math.sqrt(dx * dx + dy * dy + dz * dz) < 0.6
     }
@@ -236,9 +241,9 @@ export fn remote_headset(units, options) {
             current.camera.turn(-aim[0] * TURN_RATE * dt, aim[1] * TURN_RATE * dt)
             steer_report()
         }
-        let head = options.head.world_trs()
-        place_controller(shown.left, options["left"], head)
-        place_controller(shown.right, options["right"], head)
+        let pose = head().world_trs()
+        place_controller(shown.left, options["left"], pose)
+        place_controller(shown.right, options["right"], pose)
     })
     bindings.push(tick)
 
