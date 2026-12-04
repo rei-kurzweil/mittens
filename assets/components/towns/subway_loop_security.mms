@@ -13,6 +13,7 @@ import { sink_counter } from "../sink_counter.mms"
 import { paper_towel_machine } from "../paper_towel_machine.mms"
 import { stall_door } from "../stall_door.mms"
 import { room_box } from "../room_graph.mms"
+import { destroyable_boxes } from "../destroyable_boxes.mms"
 import { subway_pool_footprint } from "./subway_loop_layout.mms"
 
 // The Subway Station map's security wing (subway_loop_layout's security):
@@ -153,17 +154,10 @@ fn washroom(spec, floor_y, ceiling, dark, tiles) {
             for part in stall_parts { cube(part, [0.70, 0.72, 0.76]) }
             cube(ceiling_part, CEILING)
         }
-        CombineMesh {
-            name = "subway_washroom_floor"
-            tiles
-            Texture.with_uri(TILES)
-            TextureFiltering.linear()
-            cube(floor, TILE_COLOR)
-        }
+        destroyable_boxes("subway_washroom_floor", [floor], TILE_COLOR, tiles, TILES, 1.0)
         for part in walls { solid(part) }
         for part in stall_parts { solid(part) }
         solid(counter)
-        solid(floor)
         fixtures
         lamp_spot
         sign_spot
@@ -222,11 +216,11 @@ export fn subway_loop_security(layout, dark, player, options) {
     let bend = wing.pool_hall
     let link = wing.link
     let boiler_hall = layout.boiler.hall
+    // The corridor's floor at the platform's height (destroyable), its
+    // walls (the south one open onto the boiler room's hall) and the
+    // ceiling over the corridor, stairwell and lower hallway.
+    let corridor_floor = box_span(corridor_x[0], corridor_x[1], upper.floor - 1.0, top, z0, z1)
     let parts = [
-        // The corridor's floor at the platform's height, its walls (the
-        // south one open onto the boiler room's hall) and the ceiling over
-        // the corridor, stairwell and lower hallway.
-        box_span(corridor_x[0], corridor_x[1], upper.floor - 1.0, top, z0, z1),
         box_span(corridor_x[0], boiler_hall.min_x, upper.floor - 1.0, ceiling, z1, z1 + t),
         box_span(boiler_hall.max_x, corridor_x[1], upper.floor - 1.0, ceiling, z1, z1 + t),
         box_span(boiler_hall.min_x, boiler_hall.max_x, top + 2.4, ceiling, z1, z1 + t),
@@ -251,10 +245,13 @@ export fn subway_loop_security(layout, dark, player, options) {
     let washroom_door = [wing.washroom.z - 0.7, wing.washroom.z + 0.7]
     let base = upper.floor - 1.0
     let east_x = corridor_x[1]
-    let tiled = [
+    // Its floors (destroyable), then its walls.
+    let tiled_floors = [
         box_span(branch.min_x, branch.max_x, base, top, branch.min_z, branch.max_z),
         box_span(bend.min_x, branch.min_x, base, top, bend.min_z, bend.max_z),
         box_span(branch.max_x, east_x, base, top, link.min_z, link.max_z),
+    ]
+    let tiled = [
         // The leg's east wall (open onto the link), its north end, the
         // link's north wall and one south wall along both.
         box_span(branch.max_x, branch.max_x + t, base, ceiling, branch.min_z - t, link.min_z),
@@ -481,11 +478,12 @@ export fn subway_loop_security(layout, dark, player, options) {
             for part in parts { cube(part, WALL) }
             for part in ceilings { cube(part, CEILING) }
         }
+        destroyable_boxes("subway_security_corridor_floor", [corridor_floor], WALL, concrete.material, concrete.uri, 2.0)
+        destroyable_boxes("subway_security_stair_landing", [landing], STEP_COLOR, paint, null, 1.0)
         CombineMesh {
             name = "subway_security_stairs"
             paint
             for part in steps { cube(part, STEP_COLOR) }
-            cube(landing, STEP_COLOR)
         }
         lights
         pipes
@@ -499,6 +497,7 @@ export fn subway_loop_security(layout, dark, player, options) {
             TextureFiltering.linear()
             for part in tiled { cube(part, TILE_COLOR) }
         }
+        destroyable_boxes("subway_tiled_hall_floors", tiled_floors, TILE_COLOR, tiles, TILES, 2.0)
         CombineMesh {
             name = "subway_tiled_hall_ceilings"
             concrete.material
@@ -520,7 +519,6 @@ export fn subway_loop_security(layout, dark, player, options) {
         for part in tiled { solid(part) }
         for part in fine_steps { glide_solid(part) }
         for part in steps { tread_solid(part) }
-        solid(landing)
         mounts
         door_spots
     }
@@ -557,7 +555,7 @@ export fn subway_loop_security(layout, dark, player, options) {
         // Tall, its open top windows (glow splats in them) above the
         // mountain's top, showing the sky.
         let pool = indoor_pool([0.0, 0.0, 0.0], pool_spec.width, pool_spec.length, pool_spec.basin_width, pool_spec.basin_length,
-            true, false, { hall_height = pool_spec.hall_height sky_windows = true })
+            true, true, { hall_height = pool_spec.hall_height sky_windows = true destructible_floors = true })
         state.stop_water = pool.stop_water
         // Its entrance at the hallway's end, its length running west.
         let placed = T.position(pool_spec.x, top, pool_spec.z).rotation(0.0, -Math.pi / 2.0, 0.0) { pool }

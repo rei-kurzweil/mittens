@@ -10,6 +10,7 @@ import { small_house } from "../buildings/small_house.mms"
 import { low_rise_building } from "../buildings/low_rise_building.mms"
 import { sakura_tree } from "../plants/sakura_tree.mms"
 import { fluorescent_light } from "../fluorescent_light.mms"
+import { destroyable_boxes } from "../destroyable_boxes.mms"
 
 // The Subway Station map's ground, mountain, tunnel and track
 // (subway_loop_layout has the plan), in three groups:
@@ -505,19 +506,13 @@ export fn subway_loop_terrain(layout) {
         let bumper = span(-1.0, 1.0, layout.ballast_top, layout.ballast_top + 1.0, end_length / 2.0, end_length / 2.0 + 0.6)
         return T.position(center[0], terrace.y, center[1]).rotation(0.0, yaw, 0.0) {
             name = name
-            CombineMesh {
-                tiles
-                Texture.with_uri("assets/textures/pool/white-tiles-surface.png")
-                TextureFiltering.linear()
-                cube(deck.position, deck.size, [0.92, 0.92, 0.90])
-            }
+            destroyable_boxes(name + "_deck", [deck], [0.92, 0.92, 0.90], tiles, "assets/textures/pool/white-tiles-surface.png", 2.0)
             CombineMesh {
                 metal
                 cube(line.position, line.size, [1.0, 0.80, 0.08])
                 cube(bumper.position, bumper.size, [1.0, 0.80, 0.08])
                 for part in steps { cube(part.position, part.size, [0.62, 0.62, 0.62]) }
             }
-            solid(deck.position, deck.size)
             for part in fine { solid(part.position, part.size) }
         }
     }

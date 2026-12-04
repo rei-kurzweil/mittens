@@ -20,6 +20,11 @@ import { subway_train_handle } from "./subway_train_handle.mms"
 // CollisionContext: floor, walls, end walls and benches); walking out of a
 // doorway and away leaves it.
 //
+// Everything but the running gear and the floor can be shot apart:
+// walls, window pillars, lintels, end walls and roof (each its own
+// Destroyable, drawn as one batch until the first cut). Holes are only
+// visual so far: the deck's collision still has the walls whole.
+//
 // options (all optional): name, body, trim, floor ([r, g, b]; the body is
 // beige-white, the trim grey), light (false leaves out the point light).
 // Returns { root, length, width, floor_top }.
@@ -44,6 +49,18 @@ let WINDOWS = [-6.55, -5.25, -1.95, -0.65, 0.65, 1.95, 5.25, 6.55]
 fn part(position, size, color, material) {
     return T.position(position[0], position[1], position[2]).scale(size[0], size[1], size[2]) {
         R.cube() { material C.rgba(color[0], color[1], color[2], 1.0) }
+    }
+}
+// A part damage can cut: its own Destroyable on the drawn box (as the
+// pickup's panels), so it needs no collision of its own (riders collide
+// with the deck below).
+fn breakable(position, size, color, material) {
+    return T.position(position[0], position[1], position[2]).scale(size[0], size[1], size[2]) {
+        R.cube() {
+            material
+            C.rgba(color[0], color[1], color[2], 1.0)
+            Destroyable.threshold(3.0)
+        }
     }
 }
 
@@ -99,7 +116,7 @@ export fn subway_car(options) {
     let spans = wall_spans()
     let pillars = window_pillars()
 
-    let shell = CombineMesh {
+    let shell = CombineMesh.keep_transforms() {
         name = name + "_shell"
         material
         // Running gear, floor and roof.
@@ -108,38 +125,38 @@ export fn subway_car(options) {
             part([0.0, 0.22, z], [WIDTH - 0.8, 0.44, 2.6], [0.17, 0.18, 0.20], material)
         }
         part([0.0, FLOOR_TOP - 0.075, 0.0], [WIDTH, 0.15, LENGTH], floor, material)
-        part([0.0, (CEILING + ROOF_TOP) / 2.0, 0.0], [WIDTH + 0.06, ROOF_TOP - CEILING, LENGTH + 0.04], trim, material)
+        breakable([0.0, (CEILING + ROOF_TOP) / 2.0, 0.0], [WIDTH + 0.06, ROOF_TOP - CEILING, LENGTH + 0.04], trim, material)
         for side in [-1.0, 1.0] {
             let x = side * side_x
             for span in spans {
                 let length = span[1] - span[0]
                 let mid = (span[0] + span[1]) / 2.0
                 // Below and above the windows.
-                part([x, (SKIRT + WINDOW_BOTTOM) / 2.0, mid], [WALL, WINDOW_BOTTOM - SKIRT, length], body, material)
-                part([x, (WINDOW_TOP + CEILING) / 2.0, mid], [WALL, CEILING - WINDOW_TOP, length], body, material)
+                breakable([x, (SKIRT + WINDOW_BOTTOM) / 2.0, mid], [WALL, WINDOW_BOTTOM - SKIRT, length], body, material)
+                breakable([x, (WINDOW_TOP + CEILING) / 2.0, mid], [WALL, CEILING - WINDOW_TOP, length], body, material)
                 // A grey stripe just under the windows, outside.
                 part([side * (WIDTH / 2.0 + 0.004), WINDOW_BOTTOM - 0.12, mid], [0.01, 0.12, length], trim, material)
             }
             // Pillars between the windows.
             for pillar in pillars {
-                part([x, (WINDOW_BOTTOM + WINDOW_TOP) / 2.0, (pillar[0] + pillar[1]) / 2.0],
+                breakable([x, (WINDOW_BOTTOM + WINDOW_TOP) / 2.0, (pillar[0] + pillar[1]) / 2.0],
                     [WALL, WINDOW_TOP - WINDOW_BOTTOM, pillar[1] - pillar[0]], body, material)
             }
             // Each doorway: the skirt under its sill and the lintel over it.
             for door_z in [-DOOR_Z, DOOR_Z] {
-                part([x, (SKIRT + FLOOR_TOP) / 2.0, door_z], [WALL, FLOOR_TOP - SKIRT, DOOR_WIDTH], trim, material)
-                part([x, (DOOR_TOP + CEILING) / 2.0, door_z], [WALL, CEILING - DOOR_TOP, DOOR_WIDTH], body, material)
+                breakable([x, (SKIRT + FLOOR_TOP) / 2.0, door_z], [WALL, FLOOR_TOP - SKIRT, DOOR_WIDTH], trim, material)
+                breakable([x, (DOOR_TOP + CEILING) / 2.0, door_z], [WALL, CEILING - DOOR_TOP, DOOR_WIDTH], body, material)
             }
         }
         // End walls, each round a central window.
         for end in [-1.0, 1.0] {
             let z = end * end_z
             for s in [-1.0, 1.0] {
-                part([s * (WIDTH / 2.0 + WINDOW_WIDTH / 2.0) / 2.0, (SKIRT + CEILING) / 2.0, z],
+                breakable([s * (WIDTH / 2.0 + WINDOW_WIDTH / 2.0) / 2.0, (SKIRT + CEILING) / 2.0, z],
                     [WIDTH / 2.0 - WINDOW_WIDTH / 2.0, CEILING - SKIRT, WALL], body, material)
             }
-            part([0.0, (SKIRT + WINDOW_BOTTOM) / 2.0, z], [WINDOW_WIDTH, WINDOW_BOTTOM - SKIRT, WALL], body, material)
-            part([0.0, (WINDOW_TOP + CEILING) / 2.0, z], [WINDOW_WIDTH, CEILING - WINDOW_TOP, WALL], body, material)
+            breakable([0.0, (SKIRT + WINDOW_BOTTOM) / 2.0, z], [WINDOW_WIDTH, WINDOW_BOTTOM - SKIRT, WALL], body, material)
+            breakable([0.0, (WINDOW_TOP + CEILING) / 2.0, z], [WINDOW_WIDTH, CEILING - WINDOW_TOP, WALL], body, material)
         }
     }
 

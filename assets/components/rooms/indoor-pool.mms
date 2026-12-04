@@ -39,9 +39,13 @@ fn metal_cylinder(position, radius, height, material) {
 // options (optional): hall_height (8.91; the clerestory windows stay just
 // under the ceiling), sky_windows (true: the windows are open, showing
 // what's outside, with a soft gaussian glow in each instead of a luminous
-// panel).
+// panel), destructible_floors (true, with destructible: the deck and the
+// basin's floor can be cut too).
 export fn indoor_pool_with_window_lights(origin, width, length, basin_width, basin_length, water_enabled, left_light_color, right_light_color, destructible, options) {
     let sky_windows = options && options["sky_windows"] == true
+    // options.destructible_floors: the deck and the basin's floor too
+    // (with destructible).
+    let floors_destructible = destructible && options && options["destructible_floors"] == true
     if sky_windows && !shared.window_glow { shared.window_glow = keep_shared(gaussian_glow_material(1.6)) }
     let tiles = pool_tile_material()
     let chrome = matcap_metal()
@@ -105,16 +109,16 @@ export fn indoor_pool_with_window_lights(origin, width, length, basin_width, bas
             name = "pool_deck"
             for side in [-1.0, 1.0] {
                 tile_box([center_x + side * (width + basin_width) / 4.0, -0.06, length / 2.0],
-                    [(width - basin_width) / 2.0, 0.12, length], tiles)
+                    [(width - basin_width) / 2.0, 0.12, length], tiles, floors_destructible)
             }
-            tile_box([center_x, -0.06, end_deck / 2.0], [basin_width, 0.12, end_deck], tiles)
-            tile_box([center_x, -0.06, length - back_deck / 2.0], [basin_width, 0.12, back_deck], tiles)
+            tile_box([center_x, -0.06, end_deck / 2.0], [basin_width, 0.12, end_deck], tiles, floors_destructible)
+            tile_box([center_x, -0.06, length - back_deck / 2.0], [basin_width, 0.12, back_deck], tiles, floors_destructible)
         }
 
         // Tiled basin: 1.4 m deep, with independent, correctly lit vertical sides.
         T {
             name = "pool_basin_floor"
-            tile_box([center_x, -1.46, basin_center_z], [basin_width, 0.12, basin_length], tiles)
+            tile_box([center_x, -1.46, basin_center_z], [basin_width, 0.12, basin_length], tiles, floors_destructible)
         }
         for side in [-1.0, 1.0] {
             tile_box([center_x + side * (basin_width / 2.0 + 0.06), -0.70, basin_center_z],

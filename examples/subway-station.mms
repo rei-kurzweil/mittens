@@ -20,7 +20,8 @@ let use_desktop = false
 // soft glow splats stand for the bright outside seen from the tunnel, fading
 // as you come out. Going in, what's outside is removed; coming out, what's
 // inside is (see LOAD_EVERYTHING).
-// Outside: a pastel blue sky with a pale, nearly white sun (in the sky shader), lit clouds, a
+// Outside: a pastel blue sky, faintly iridescent round its pale, nearly
+// white sun (pastel-sky.frag), lit clouds, a
 // hill to the west on the plain below the terrace, and blossom trees.
 //
 //   cargo run --release -- load examples/subway-station.mms
@@ -73,26 +74,42 @@ import { small_truck } from "../assets/components/vehicles/small_truck.mms"
 
 RendererSettings { window_visible(use_desktop) window_size(1280, 800) }
 Clock.bpm(120.0)
-BGC.rgba(0.36, 0.58, 0.88, 1.0)
+BGC.rgba(0.50, 0.66, 0.91, 1.0)
 
 // The sun, about 35 degrees up in the south-east, ahead of the portals.
 let SUN = [0.36, 0.57, 0.74]
 
-// Sky (Bliss's shader): a pastel blue, deepest overhead, with a pale,
-// nearly white sun and its glow. All colours are linear.
-let sky_definition = MaterialDefinition(MaterialBase()).fragment("assets/shaders/bliss-sky.frag")
+// Sky (pastel-sky.frag, Bliss's gradient and sun): a soft pastel blue,
+// deepest overhead, a pale sun with a neutral glow, and faint neon
+// discolourations drifting round it (tint) over a thin iridescent sheen.
+// All colours are linear; the ocean's reflection uses the same ones.
+let SKY_ZENITH = [0.38, 0.56, 0.88]
+let SKY_HORIZON = [0.80, 0.87, 0.97]
+let SUN_COLOR = [1.0, 0.99, 0.975]
+let sky_definition = MaterialDefinition(MaterialBase()).fragment("assets/shaders/pastel-sky.frag")
     .inputs({
         zenith_color: vec3, zenith_power: f32, horizon_color: vec3, haze_width: f32,
         ground_color: vec3, sun_radius: f32, sun_direction: vec3, sun_strength: f32,
-        glow_color: vec3, glow_strength: f32, sun_color: vec3, glow_width: f32
+        glow_color: vec3, glow_strength: f32, sun_color: vec3, glow_width: f32,
+        time_seconds: f32, tint_strength: f32, sheen_strength: f32, tint_reach: f32
     })
 let sky = Material(sky_definition).inputs({
-    zenith_color = [0.24, 0.42, 0.80], zenith_power = 1.5,
-    horizon_color = [0.70, 0.82, 0.96], haze_width = 0.08,
+    zenith_color = SKY_ZENITH, zenith_power = 1.3,
+    horizon_color = SKY_HORIZON, haze_width = 0.08,
     ground_color = [0.42, 0.55, 0.44], sun_radius = 0.03,
-    sun_direction = SUN, sun_strength = 1.15,
-    glow_color = [1.0, 0.96, 0.92], glow_strength = 0.5,
-    sun_color = [1.0, 0.985, 0.95], glow_width = 1.0
+    sun_direction = SUN, sun_strength = 1.1,
+    glow_color = [0.97, 0.97, 0.98], glow_strength = 0.45,
+    sun_color = SUN_COLOR, glow_width = 1.0,
+    time_seconds = 0.0, tint_strength = 0.07, sheen_strength = 0.08, tint_reach = 0.6
+})
+// The tints drift slowly: a tenth of a second per step is smooth enough.
+let sky_clock = { time = 0.0 step = 0.0 }
+on_global("FrameTick", fn(event) {
+    sky_clock.time = sky_clock.time + event.dt_sec
+    sky_clock.step = sky_clock.step + event.dt_sec
+    if sky_clock.step < 0.1 { return }
+    sky_clock.step = 0.0
+    sky.set_input("time_seconds", sky_clock.time)
 })
 // Clouds: solid, white with a slightly blue shade on the side away from the sun.
 let cloud_material = Material(anime_surface_definition("far")).inputs({
@@ -628,7 +645,7 @@ exterior.attach(roads.root)
 // The upper line out the back: its portal, the trestle over the cove, the
 // coast and the sea, and the town's headland (outside, like the rest).
 let back_line = subway_back_line(layout, terrain.dark, {
-    sun_direction = SUN sun_color = [1.0, 0.985, 0.95] horizon_color = [0.70, 0.82, 0.96] zenith_color = [0.24, 0.42, 0.80]
+    sun_direction = SUN sun_color = SUN_COLOR horizon_color = SKY_HORIZON zenith_color = SKY_ZENITH
 })
 exterior.attach(back_line.root)
 let loaded = { deep = true east = false west = false interior = null exterior = null }

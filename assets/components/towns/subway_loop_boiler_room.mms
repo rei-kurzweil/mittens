@@ -4,6 +4,7 @@ import { matcap_metal } from "../materials/matcap_metal.mms"
 import { fluorescent_light } from "../fluorescent_light.mms"
 import { pipe_bundle } from "../pipe_bundle.mms"
 import { room_box } from "../room_graph.mms"
+import { destroyable_boxes } from "../destroyable_boxes.mms"
 
 // The Subway Station's boiler room (subway_loop_layout's boiler): off the
 // security corridor's south side halfway along, a short hall turns west to
@@ -228,9 +229,10 @@ export fn subway_loop_boiler_room(layout) {
             Texture.with_uri(concrete.uri)
             TextureFiltering.linear()
             for part in hall_walls { cube(part, WALL) }
-            for part in hall_floors { cube(part, [0.48, 0.48, 0.49]) }
             for part in hall_ceilings { cube(part, CEILING) }
         }
+        // Destroyable, with their own collision.
+        destroyable_boxes("subway_boiler_hall_floors", hall_floors, [0.48, 0.48, 0.49], concrete.material, concrete.uri, 1.0)
         hall_lights
     }
     let room_view = T {
@@ -248,9 +250,9 @@ export fn subway_loop_boiler_room(layout) {
             name = "subway_boiler_fittings"
             metal
             for part in pocket { cube(part, [0.03, 0.03, 0.035]) }
-            cube(platform, RAIL)
             for part in railings { cube(part, RAIL) }
         }
+        destroyable_boxes("subway_boiler_platform", [platform], RAIL, metal, null, 1.0)
         tank_parts
         pipes
         ladder
@@ -279,12 +281,10 @@ export fn subway_loop_boiler_room(layout) {
         hall_view
         room_view
         zones
-        for part in hall_floors { solid(part) }
         for part in hall_walls { solid(part) }
         for part in hall_ceilings { solid(part) }
         for part in walls { solid(part) }
         solid(room_ceiling)
-        solid(platform)
         for part in railings { solid(part) }
     }
     return { root = root rooms = rooms links = [["boiler_hall", "boiler"]] }

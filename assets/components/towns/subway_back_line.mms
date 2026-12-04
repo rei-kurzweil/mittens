@@ -3,6 +3,7 @@ import { anime_surface } from "../materials/anime_surface.mms"
 import { cartoon_grass } from "../materials/cartoon_grass.mms"
 import { railroad_track } from "../trains/railroad_track.mms"
 import { ocean_material } from "../materials/ocean.mms"
+import { destroyable_boxes } from "../destroyable_boxes.mms"
 
 // The Subway Station's upper line out the back (layout.back_line;
 // docs/task/subway-back-line-solarpunk-town.md): the end of its tunnel
@@ -129,10 +130,12 @@ export fn subway_back_line(layout, dark, sky) {
     let deck_y = floor
     let legs = [x - 2.2, x + 2.2]
     let trestle_parts = []
+    // The legs stand upright: destroyable boxes with their own collision.
+    let leg_parts = []
     for i in range(bays + 1) {
         let z = trestle_start - i * BAY
         for leg_x in legs {
-            trestle_parts.push(member([leg_x, below, z], [leg_x, deck_y, z], 0.32))
+            leg_parts.push(span(leg_x - 0.16, leg_x + 0.16, below, deck_y, z - 0.16, z + 0.16))
         }
         // Braces across the bent, two tiers.
         let mid = (below + deck_y) / 2.0
@@ -208,14 +211,15 @@ export fn subway_back_line(layout, dark, sky) {
             steel
             for part in trestle_parts { part }
         }
-        for part in deck { concrete_part(part, true) }
+        destroyable_boxes("subway_back_trestle_legs", leg_parts, STEEL, steel, null, 1.0)
+        destroyable_boxes("subway_back_trestle_deck", deck, PORTAL, concrete.material, concrete.uri, 2.0)
         for part in railings {
             T.position(part.position[0], part.position[1], part.position[2]).scale(part.size[0], part.size[1], part.size[2]) {
                 Zone.cube([0.5, 0.5, 0.5]) { Collidable.static().friction(0.6) {} }
             }
         }
         track
-        concrete_part(platform, true)
+        destroyable_boxes("subway_back_platform", [platform], PORTAL, concrete.material, concrete.uri, 2.0)
         concrete_part(bumper, true)
         sea
     }

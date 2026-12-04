@@ -4,6 +4,7 @@ import { ground_surface } from "../materials/ground_surfaces.mms"
 import { railroad_track } from "../trains/railroad_track.mms"
 import { subway_car } from "../trains/subway_car.mms"
 import { fluorescent_light } from "../fluorescent_light.mms"
+import { destroyable_boxes } from "../destroyable_boxes.mms"
 
 // The Subway Station map's two stations (subway_loop_layout has the plan).
 //
@@ -20,8 +21,12 @@ import { fluorescent_light } from "../fluorescent_light.mms"
 // (dead ends for now). A subway car stands at the platform.
 //
 // dark: the walls' material (subway_loop_terrain's subway_dark_surface()).
+// Floors, slabs and pillars are destroyable (destroyable_boxes): each set
+// carries its own collision, so a cut opens a hole you can fall through.
+//
 // Returns { root, lower, upper }: attach root; lower and upper are the two
-// halls' drawing (not their collision), to switch with set_rendered.
+// halls' drawing (and their destroyable floors' collision, which stays when
+// a hall isn't drawn), to switch with set_rendered.
 
 let TILES = "assets/textures/pool/white-tiles-surface.png"
 let CAUTION = [1.0, 0.80, 0.08]
@@ -273,16 +278,10 @@ export fn subway_loop_stations(layout, dark) {
             Texture.with_uri(concrete.uri)
             TextureFiltering.linear()
             for part in lower_walls { cube(part, WALL) }
-            cube(lower_ceiling, CEILING)
-            for part in pillars { cube(part, [0.42, 0.43, 0.45]) }
         }
-        CombineMesh {
-            name = "subway_lower_platform_tiles"
-            tiles
-            Texture.with_uri(TILES)
-            TextureFiltering.linear()
-            cube(platform_box, TILE_COLOR)
-        }
+        destroyable_boxes("subway_lower_ceiling_slab", [lower_ceiling], CEILING, concrete.material, concrete.uri, 2.0)
+        destroyable_boxes("subway_lower_pillars", pillars, [0.42, 0.43, 0.45], concrete.material, concrete.uri, 1.0)
+        destroyable_boxes("subway_lower_platform", [platform_box], TILE_COLOR, tiles, TILES, 2.0)
         CombineMesh {
             name = "subway_lower_caution_line"
             paint
@@ -300,17 +299,11 @@ export fn subway_loop_stations(layout, dark) {
             TextureFiltering.linear()
             for part in upper_walls { cube(part, WALL) }
             cube(upper_ceiling, CEILING)
-            for part in upper_slab { cube(part, FLOOR_SLAB) }
             for part in tunnel_parts { cube(part, WALL) }
             for part in railings { cube(part, [0.50, 0.51, 0.53]) }
         }
-        CombineMesh {
-            name = "subway_upper_platform_tiles"
-            tiles
-            Texture.with_uri(TILES)
-            TextureFiltering.linear()
-            for part in upper_platform { cube(part, TILE_COLOR) }
-        }
+        destroyable_boxes("subway_upper_slab", upper_slab, FLOOR_SLAB, concrete.material, concrete.uri, 2.0)
+        destroyable_boxes("subway_upper_platform", upper_platform, TILE_COLOR, tiles, TILES, 2.0)
         CombineMesh {
             name = "subway_upper_caution_lines"
             paint
@@ -342,33 +335,20 @@ export fn subway_loop_stations(layout, dark) {
             for part in well_walls { cube(part, WALL) }
             for part in step_walls { cube(part, WALL) }
         }
-        CombineMesh {
-            name = "subway_stairwell_floor"
-            tiles
-            Texture.with_uri(TILES)
-            TextureFiltering.linear()
-            cube(well_floor, TILE_COLOR)
-        }
+        destroyable_boxes("subway_stairwell_floor", [well_floor], TILE_COLOR, tiles, TILES, 2.0)
+        destroyable_boxes("subway_stairwell_landing", [landing], STEP_COLOR, paint, null, 2.0)
         CombineMesh {
             name = "subway_stairs"
             paint
             for part in steps { cube(part, STEP_COLOR) }
-            cube(landing, STEP_COLOR)
         }
         well_light_spot
         // Collision.
         for part in lower_walls { solid(part) }
-        solid(lower_ceiling)
         for part in well_walls { solid(part) }
-        solid(well_floor)
-        solid(landing)
         for part in upper_walls { solid(part) }
-        for part in upper_slab { solid(part) }
         for part in tunnel_parts { solid(part) }
-        for part in upper_platform { solid(part) }
         for part in railings { solid(part) }
-        solid(platform_box)
-        for part in pillars { solid(part) }
         for part in fine_steps { glide_solid(part) }
         for part in steps { tread_solid(part) }
         for part in step_walls { solid(part) }
