@@ -101,6 +101,7 @@ pub struct World {
     render_hidden_revision: u64,
     destroyable_ids: std::collections::HashSet<ComponentId>,
     lod_ids: std::collections::HashSet<ComponentId>,
+    view_follow_ids: std::collections::HashSet<ComponentId>,
     armature_ids: std::collections::HashSet<ComponentId>,
     editor_ui_ids: std::collections::HashSet<ComponentId>,
     /// Consumed by the simulation's StaticContactSystem after pose propagation.
@@ -311,6 +312,10 @@ impl World {
     pub(crate) fn lod_ids(&self) -> impl Iterator<Item = ComponentId> + '_ {
         self.lod_ids.iter().copied()
     }
+    /// Every ViewFollowComponent.
+    pub(crate) fn view_follow_ids(&self) -> impl Iterator<Item = ComponentId> + '_ {
+        self.view_follow_ids.iter().copied()
+    }
     /// Whether `id` or any ancestor has its drawing switched off.
     pub(crate) fn render_hidden_under(&self, id: ComponentId) -> bool {
         let mut node = Some(id);
@@ -359,6 +364,12 @@ impl World {
             .is_some()
         {
             self.lod_ids.insert(id);
+        }
+        if self
+            .get_component_by_id_as::<component::ViewFollowComponent>(id)
+            .is_some()
+        {
+            self.view_follow_ids.insert(id);
         }
         if self
             .get_component_by_id_as::<component::CollidableComponent>(id)
@@ -959,6 +970,7 @@ impl World {
         self.damage_ids.remove(&c);
         self.destroyable_ids.remove(&c);
         self.lod_ids.remove(&c);
+        self.view_follow_ids.remove(&c);
         self.render_hidden_roots.remove(&c);
         self.armature_ids.remove(&c);
         self.editor_ui_ids.remove(&c);

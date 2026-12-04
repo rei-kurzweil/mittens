@@ -2050,6 +2050,12 @@ impl OpenXRSystem {
     }
 
     /// CXR selects its InputXR's driven head, never an avatar camera wrapper.
+    /// The last rendered frame's third-person view relative to the tracked
+    /// frame (world as seen from world as tracked); None in first person.
+    pub fn third_person_view_offset(&self) -> Option<[[f32; 4]; 4]> {
+        self.eye_view.view_offset()
+    }
+
     fn tracking_world_frame(
         world: &World,
         visuals: &VisualWorld,

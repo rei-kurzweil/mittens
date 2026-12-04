@@ -154,35 +154,32 @@ export fn make_rooftop_player(options) {
             }
         }
     }
-    // In XR third person, a faint controller where each real controller is
-    // while the avatar's hand can't be there (out of the arm's reach); the
-    // HandProxy reports separating and rejoining.
-    let ghosts = { left = null right = null separated = { left = false right = false } }
+    // In XR third person, a faint controller where each of your hands is as
+    // seen from the view (ViewFollow: your hand relative to your head,
+    // carried to the view behind the avatar), so you can see what you're
+    // holding and pointing with; hidden in first person.
+    let ghosts = { left = null right = null }
     fn show_ghosts() {
         for side in ["left", "right"] {
             let ghost = ghosts[side]
-            if ghost { ghost.set_rendered(view.third_person && ghosts.separated[side]) }
+            if ghost { ghost.set_rendered(view.third_person) }
         }
     }
-    if track_hands {
-        ghosts.left = T { Raycastable.disabled() xr_controller_model({ hand = "left" opacity = 0.35 name = prefix + "_left_controller_ghost" }) }
-        ghosts.right = T { Raycastable.disabled() xr_controller_model({ hand = "right" opacity = 0.35 name = prefix + "_right_controller_ghost" }) }
-        left.attach(ghosts.left)
-        right.attach(ghosts.right)
+    if track_hands && local_player && use_xr {
+        ghosts.left = T {
+            name = prefix + "_left_controller_ghost_view"
+            Raycastable.disabled()
+            ViewFollow.source("[name='" + prefix + "_left_target']")
+            xr_controller_model({ hand = "left" opacity = 0.35 name = prefix + "_left_controller_ghost" })
+        }
+        ghosts.right = T {
+            name = prefix + "_right_controller_ghost_view"
+            Raycastable.disabled()
+            ViewFollow.source("[name='" + prefix + "_right_target']")
+            xr_controller_model({ hand = "right" opacity = 0.35 name = prefix + "_right_controller_ghost" })
+        }
+        // Attached to the rig's root once it exists (below).
         show_ghosts()
-        on_global("DataEvent", fn(event) {
-            for side in ["left", "right"] {
-                let target = prefix + "_" + side + "_hand_ik"
-                if event == "HandProxySeparated:" + target {
-                    ghosts.separated[side] = true
-                    show_ghosts()
-                }
-                if event == "HandProxyJoined:" + target {
-                    ghosts.separated[side] = false
-                    show_ghosts()
-                }
-            }
-        })
     }
     let external_hands = !local_player || !use_xr
     let gait = options["walking_ik"]
@@ -418,6 +415,10 @@ export fn make_rooftop_player(options) {
     }
     driver.attach(head)
     root.attach(driver)
+    if ghosts.left {
+        root.attach(ghosts.left)
+        root.attach(ghosts.right)
+    }
     let locomotion = root
     let gravity = null
     let velocity = null

@@ -113,6 +113,8 @@ pub struct SystemWorld {
     pub locomotion_contact: crate::engine::ecs::system::locomotion_contact::LocomotionContactSystem,
     /// Draws each LOD's level for the viewer's distance.
     pub lod: crate::engine::ecs::system::lod_system::LodSystem,
+    /// Places ViewFollow transforms where their sources are as seen.
+    pub view_follow: crate::engine::ecs::system::view_follow_system::ViewFollowSystem,
     pub avatar_settings: crate::engine::ecs::system::AvatarSettingsSystem,
     pub input_settings: crate::engine::ecs::system::InputSettingsSystem,
 

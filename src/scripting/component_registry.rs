@@ -144,6 +144,7 @@ pub const SUPPORTED_COMPONENT_NAMES: &[&str] = &[
     "DirectionalLight",
     "Climbable",
     "LOD",
+    "ViewFollow",
     "Draggable",
     "Editor",
     "EditorUI",
@@ -1699,6 +1700,12 @@ fn create_component(
                 arg_f32(args, 3)?
             )),
             _ => add!(ColorComponent::new()),
+        },
+        "ViewFollow" => match ctor {
+            Some("source") if args.len() == 1 => add!(crate::engine::ecs::component::ViewFollowComponent::new(
+                arg_component_ref(world, args, 0)?,
+            )),
+            _ => Err("ViewFollow requires .source(ref)".into()),
         },
         "LOD" => {
             let id = world.add_component(crate::engine::ecs::component::LodComponent::new());

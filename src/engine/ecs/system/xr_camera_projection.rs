@@ -15,9 +15,16 @@ pub(super) struct EyeView {
     /// The third-person view's centre: the headset's pose when it began,
     /// its position dragged along once the headset moves past the slack.
     third_person_center: Option<(ComponentId, openxr::Posef)>,
+    /// The last frame's third-person view relative to the tracked frame:
+    /// world (as seen) from world (as tracked); None in first person.
+    view_offset: Option<[[f32; 4]; 4]>,
 }
 
 impl EyeView {
+    pub(super) fn view_offset(&self) -> Option<[[f32; 4]; 4]> {
+        self.view_offset
+    }
+
     pub(super) fn cameras(
         &mut self,
         world: &World,
@@ -25,6 +32,7 @@ impl EyeView {
         raw_head: openxr::Posef,
         views: &[openxr::View],
     ) -> Option<Vec<CameraData>> {
+        self.view_offset = None;
         let tracked_frame = OpenXRSystem::tracking_world_frame(world, visuals, raw_head)?;
         let camera_id = visuals
             .active_xr_camera()
@@ -43,7 +51,12 @@ impl EyeView {
                 self.third_person_center = Some((camera_id, center));
                 let view_from_stage =
                     OpenXRSystem::invert_affine_transform(&OpenXRSystem::mat4_from_pose(center));
-                OpenXRSystem::mul_mat4(&model, &view_from_stage)
+                let world_from_stage = OpenXRSystem::mul_mat4(&model, &view_from_stage);
+                self.view_offset = Some(OpenXRSystem::mul_mat4(
+                    &world_from_stage,
+                    &OpenXRSystem::invert_affine_transform(&tracked_frame),
+                ));
+                world_from_stage
             } else {
                 self.third_person_center = None;
                 tracked_frame

@@ -784,6 +784,14 @@ XRHand(true, "Left", "Aim").laser()
 Avatar alignment is intentionally separate: author `JointRetargetBasis` beneath the avatar GLTF
 and a `RestAttachment` around the pointer content.
 
+### `ViewFollowComponent`
+<!-- catalog:component source="ViewFollowComponent" mms="direct" names="ViewFollow" -->
+`ViewFollow.source(ref)` places its transform where `ref` is as seen from your eyes. In XR third person the view stands behind your avatar, so a controller model on your tracked hand would show at the avatar; under a ViewFollow it shows where your hand is relative to your head, carried by the same offset as the view. Without a third-person view it sits on the source. Written every frame from the last rendered frame's view.
+**Directly constructible** as `ViewFollow`. Sources: [Rust implementation](../../../src/engine/ecs/component/view_follow.rs), [system](../../../src/engine/ecs/system/view_follow_system.rs) and [MMS registry](../../../src/scripting/component_registry.rs).
+```mms parse-only
+T { ViewFollow.source("[name='player_left_target']") }
+```
+
 ### `XrComponent`
 <!-- catalog:component source="XrComponent" mms="direct" names="XR" -->
 Carries xr state used when that engine feature is present in a component tree. Use it when a tree needs this state or behavior. Camera/XR systems; registration intents and XR button/axis events are relevant.

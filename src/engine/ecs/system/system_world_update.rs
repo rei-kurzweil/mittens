@@ -603,6 +603,11 @@ impl SystemWorld {
         // Flex-column position pass: emit UpdateTransform for dirty LayoutComponent subtrees.
         // Runs after transforms are propagated so initial world matrices are valid.
         self.layout.tick(world, queue);
+        // Things shown where their source is as seen (XR third person's
+        // controllers), from the last rendered frame's view offset; the
+        // flush below applies them.
+        let view_offset = self.xr.third_person_view_offset();
+        self.view_follow.tick(world, queue, view_offset);
         let vr_stage_started = self.vr_perf_enabled.then(Instant::now);
         queue.flush(world, self, visuals, render_assets);
         if crate::engine::ecs::system::selection_system::refresh_all_existing_selection_overlays(
