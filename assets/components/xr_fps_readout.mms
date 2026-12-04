@@ -292,7 +292,8 @@ export fn xr_fps_readout(position) {
         }
         title_text
     }
-    body.attach(T.position(0.0, COLUMN_TOP, 0.0) {
+    // Bound with let so it is built before attaching.
+    let column = T.position(0.0, COLUMN_TOP, 0.0) {
         name = "xr_fps_readout_column"
         LayoutRoot {
             available_width(COLUMN_WIDTH)
@@ -306,7 +307,8 @@ export fn xr_fps_readout(position) {
             row(script_line)
             row(render_line)
         }
-    })
+    }
+    body.attach(column)
     record_glow.set_rendered(false)
     // Looping: play() would run it once.
     clock.loop_anim()

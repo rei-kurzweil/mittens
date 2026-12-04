@@ -119,8 +119,10 @@ export fn fluorescent_light(options) {
 // One point light for a cluster of fixtures (built with light = false),
 // at its middle: position is the ceiling point, as for a fixture.
 export fn cluster_light(name, position, intensity, distance) {
-    return T.position(position[0], position[1] + LIGHT_DROP, position[2]) {
+    // Bound with let so it is built (callers attach it).
+    let light = T.position(position[0], position[1] + LIGHT_DROP, position[2]) {
         Raycastable.disabled()
         PL.color(TUBE_COLOR[0], TUBE_COLOR[1], TUBE_COLOR[2]).intensity(intensity).distance(distance) { name = name }
     }
+    return light
 }
