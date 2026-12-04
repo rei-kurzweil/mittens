@@ -12,20 +12,33 @@ stretch), then trees, buildings and the back line's trestle.
 
 Each level is its own component tree: a far level is usually built
 differently (fewer, merged or longer pieces), not the same tree with some
-parts hidden. The levels are written as the LOD's children, nearest first,
-each with the distance it's drawn to:
+parts hidden. The LOD's own body is the full detail (level 0); the
+simpler levels are `LOD.level` children inside it, each with the distance
+it's drawn from:
 
 ```mms
 LOD {
-    LOD.level(40.0) { railroad_track(...) }          // full: to 40 m
-    LOD.level(150.0) { railroad_rails_only(...) }    // to 150 m
-    // Past the last level nothing is drawn.
+    railroad_track(...)                          // full detail, to 40 m
+    LOD.level(40.0) { railroad_rails_only(...) }  // from 40 m
+    LOD.level(150.0) {}                           // nothing from 150 m
 }
 ```
 
-`LOD.level(d) {}` with an empty body hides it from that distance on.
+Level 0 is everything in the body except the `LOD.level` children.
 `LOD.hysteresis(m)` (default about 5% of each distance) stops a level
 flickering when the viewer stands on a boundary.
+
+### Nesting
+
+An LOD inside another LOD's level is that level's detail (hierarchical
+LOD): a building whose full version holds LODs for its windows and
+fittings. The inner LOD only counts while the outer one shows the level
+it's in. Further out, the outer LOD's simpler level replaces the whole
+subtree, inner LODs included. That falls out of the render switch, which
+hides whole subtrees. The system also skips measuring LODs under a hidden
+level or room, so nested ones cost nothing while the outer is simplified.
+An inner level farther than the outer level 0's own distance could never
+show; the system warns once and treats it as that distance.
 
 ### Why children rather than an argument
 
@@ -52,8 +65,9 @@ move one component instead of building two.
 
 ## Engine
 
-- `LodComponent { levels: [distance], hysteresis }` on the LOD node. Each
-  level child is a `LodLevelComponent` holding its distance.
+- `LodComponent { hysteresis }` on the LOD node. Each `LOD.level` child
+  is a `LodLevelComponent` holding its distance. Level 0 is the LOD's
+  other children, switched together.
 - `LodSystem`, after transforms:
   - measures the distance from the viewer (the HMD in XR, the camera on
     desktop) to the LOD's world bounds, or to its origin when it has no
@@ -97,6 +111,8 @@ move one component instead of building two.
 
 - A scene test:
   - an LOD with two levels and a moved viewer;
+  - an LOD nested in another's level 0, hidden when the outer one
+    simplifies, whatever its own distance says;
   - check which subtree is hidden at each distance;
   - check hysteresis at a boundary;
   - check that collision under a hidden level still collides.
