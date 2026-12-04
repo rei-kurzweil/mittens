@@ -47,6 +47,8 @@ let HAND_YAW = Math.pi / 2.0
 let WANDER_KICK = 1.0
 let WANDER_LEAK = 0.8
 let WANDER_MAX_SPEED = 1.5
+// How long a patrolling NPC hunts where it last saw its target.
+let HUNT_SECONDS = 12.0
 // A plasma bolt: 1 health (of 10), or 2 shield points (20 of a shield's
 // 100 integrity, at 10 per point) while a shield is up.
 let PLASMA_HEALTH = 1.0
@@ -300,7 +302,8 @@ export fn practice_target(options) {
     let resupply = { route = null waypoint = 0 cabinet = null retry = 0.0 }
     let retreat = options["retreat"]
     let patrol_options = options["patrol"]
-    let patrol = { route = null waypoint = 0 corner = 0 engaged = false retry = 0.0 }
+    let patrol = { route = null waypoint = 0 corner = 0 engaged = false retry = 0.0
+        last_seen = null hunting = false hunt_left = 0.0 }
     let cover = { route = null waypoint = 0 hold = false cooldown = false }
     // A walk to loose ammo: wanted once the weapon is under half full.
     let ammo = { wanted = false route = null waypoint = 0 pickup = null retry = 0.0 }
@@ -1280,11 +1283,31 @@ export fn practice_target(options) {
             let visible = player_alive() && can_attack()
             if visible {
                 patrol.route = null
+                patrol.hunting = false
+                // Where they are, to hunt for if they slip out of sight.
+                if player {
+                    patrol.last_seen = player.world_trs().translation
+                    patrol.hunt_left = HUNT_SECONDS
+                }
                 if !patrol.engaged && hooks.attacked { hooks.attacked() }
                 patrol.engaged = true
                 return
             }
             patrol.engaged = false
+            // Lost sight: go to where they were last seen (patrol.hunt plans
+            // the way) for up to HUNT_SECONDS, then carry on.
+            if patrol.last_seen && patrol_options["hunt"] {
+                if !patrol.hunting {
+                    patrol.hunting = true
+                    patrol.route = patrol_options.hunt(npc.root.world_trs().translation, patrol.last_seen)
+                    patrol.waypoint = 0
+                }
+                patrol.hunt_left = patrol.hunt_left - dt
+                if patrol.route && patrol.hunt_left > 0.0 && !follow(patrol, patrol.route, dt) { return }
+                patrol.route = null
+                patrol.last_seen = null
+                patrol.hunting = false
+            }
             if !patrol.route {
                 if patrol.retry > 0.0 {
                     patrol.retry = patrol.retry - dt

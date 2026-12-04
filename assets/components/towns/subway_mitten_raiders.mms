@@ -114,7 +114,9 @@ export fn subway_mitten_raiders(options) {
         }
         if walking {
             settings.physics = true
-            settings.patrol = { plan = march.plan points = [march.door] }
+            // March for the door; fight anyone seen; hunt where they were
+            // last seen for a while if they slip away.
+            settings.patrol = { plan = march.plan hunt = march.hunt points = [march.door] }
             // A brisk walk, not a run (rockets still make it 1.6 times that).
             settings.travel_speed = RAIDER_SPEED
         }
@@ -296,5 +298,35 @@ fn march_route(layout) {
         for i in range(len(points) - start) { route.push(points[start + i]) }
         return mitten_route(here, route)
     }
-    return { plan = plan door = door points = points }
+    // The nearest route point to p (by floor and distance).
+    fn nearest(p) {
+        let found = 0
+        let best = -1.0
+        for i in range(len(points)) {
+            let score = flat(p, points[i]) + Math.abs(p[1] - points[i][1]) * 4.0
+            if best < 0.0 || score < best {
+                best = score
+                found = i
+            }
+        }
+        return found
+    }
+    // To a spot near the route (where a hostile was last seen), either way
+    // along it: from the point nearest here to the one nearest the spot,
+    // then to the spot.
+    fn hunt(here, goal) {
+        let from = nearest(here)
+        let to = nearest(goal)
+        let route = []
+        let step = 1
+        if to < from { step = -1 }
+        let i = from
+        for k in range(Math.abs(to - from) + 1) {
+            route.push(points[i])
+            i = i + step
+        }
+        route.push(goal)
+        return mitten_route(here, route)
+    }
+    return { plan = plan hunt = hunt door = door points = points }
 }
