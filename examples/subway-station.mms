@@ -743,38 +743,46 @@ let ROOM_LABELS = {
     lower = "Lower" stairwell = "Stairs" upper = "Upper" corridor = "Corridor" security_room = "Security"
     tiled_hall = "Tiled hall" washroom = "Washroom" pool = "Pool" boiler_hall = "Boiler hall" boiler = "Boiler"
 }
-// The station's map: one schematic of the whole line and the mountain's
-// rooms, metro style (not to scale). The lower line runs west to east
-// through the mountain and its station; the upper line from the upper
-// station out of the back of the mountain to the coast town. Rooms are the
-// room graph's, linked as it links them; the blast doors' buttons sit on
-// the links they close; markers show who is in which room.
+// The station's map. On the left, a floor plan of the mountain's rooms to
+// scale, from the room graph's zones (north up, higher floors drawn over
+// lower): each room lit while loaded and dark while not, with the count;
+// the blast doors' buttons where the doors are; markers show who is in
+// which room. On the right, the whole line as a schematic, metro style
+// (not to scale): the lower line west to east through the mountain, the
+// upper line out of its back to the coast town.
 let MOUNTAIN_COLOR = [0.86, 0.80, 0.72]
 let LOWER_LINE = [0.85, 0.62, 0.10]
 let UPPER_LINE = [0.20, 0.50, 0.80]
 let STATION_MAP = {
-    labels = ROOM_LABELS box = [0.085, 0.11]
-    positions = {
-        security_room = [0.22, 0.40] corridor = [0.36, 0.40] upper = [0.50, 0.40]
-        boiler = [0.22, 0.22] boiler_hall = [0.36, 0.22]
-        pool = [0.18, 0.62] washroom = [0.29, 0.62] tiled_hall = [0.40, 0.62]
-        stairwell = [0.50, 0.62] lower = [0.50, 0.80]
+    labels = ROOM_LABELS
+    // The lower station beige, the upper (above and behind it) yellow, the
+    // security corridor purple, the security room a dusty blue, the boiler
+    // rooms pale maroon, the washroom pink, the pool cyan.
+    colors = {
+        lower = [0.93, 0.86, 0.74] upper = [0.99, 0.92, 0.55] corridor = [0.78, 0.66, 0.92]
+        security_room = [0.52, 0.62, 0.76] boiler_hall = [0.86, 0.62, 0.64] boiler = [0.80, 0.55, 0.58]
+        washroom = [0.98, 0.76, 0.86] pool = [0.62, 0.92, 0.94]
     }
-    areas = [{ rect = [0.13, 0.10, 0.66, 0.94] color = MOUNTAIN_COLOR label = "Mountain" }]
+    plan = { rect = [0.01, 0.19, 0.47, 0.99] margin = 2.0 }
+    plan_lines = [
+        { points = [[hall.min_x - 40.0, layout.straight_z], [hall.max_x + 40.0, layout.straight_z]] color = LOWER_LINE },
+    ]
+    areas = [{ rect = [0.58, 0.16, 0.78, 0.94] color = MOUNTAIN_COLOR label = "Mountain" }]
     lines = [
-        { points = [[0.02, 0.90], [0.98, 0.90]] color = LOWER_LINE stops = [
-            { at = [0.04, 0.90] label = "West end" }, { at = [0.13, 0.90] label = "West portal" },
-            { at = [0.50, 0.90] label = "Lower station" }, { at = [0.66, 0.90] label = "East portal" },
-            { at = [0.80, 0.90] label = "Pools" }, { at = [0.96, 0.90] label = "East end" },
+        { points = [[0.50, 0.82], [0.99, 0.82]] color = LOWER_LINE stops = [
+            { at = [0.52, 0.82] label = "West end" }, { at = [0.58, 0.82] label = "West portal" },
+            { at = [0.68, 0.82] label = "Lower station" }, { at = [0.78, 0.82] label = "East portal" },
+            { at = [0.87, 0.82] label = "Pools" }, { at = [0.97, 0.82] label = "East end" },
         ] },
-        { points = [[0.50, 0.40], [0.60, 0.40], [0.60, 0.16], [0.88, 0.16]] color = UPPER_LINE stops = [
-            { at = [0.66, 0.16] label = "Back portal" }, { at = [0.86, 0.16] label = "Coast town" },
+        { points = [[0.68, 0.50], [0.68, 0.26], [0.97, 0.26]] color = UPPER_LINE stops = [
+            { at = [0.68, 0.50] label = "Upper station" }, { at = [0.78, 0.26] label = "Back portal" },
+            { at = [0.95, 0.26] label = "Coast town" },
         ] },
     ]
 }
 fn station_map(extra) {
     let options = {}
-    for key in ["labels", "box", "positions", "areas", "lines"] { options[key] = STATION_MAP[key] }
+    for key in ["labels", "colors", "plan", "plan_lines", "areas", "lines"] { options[key] = STATION_MAP[key] }
     for key in ["name", "width", "height", "title", "tracked", "doors", "grabbable", "highlight_current"] {
         if extra[key] != null { options[key] = extra[key] }
     }

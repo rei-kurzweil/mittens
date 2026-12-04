@@ -377,7 +377,7 @@ export fn subway_loop_security(layout, dark, player, options) {
         let spot = T.position(spec.position[0], spec.position[1], spec.position[2]).rotation(0.0, spec.yaw, 0.0) { door.root }
         door_spots.attach(spot)
         doors.push(door)
-        map_doors.push({ between = spec.rooms label = spec.label })
+        map_doors.push({ between = spec.rooms label = spec.label at = [spec.position[0], spec.position[2]] })
     }
     // Maps showing the doors (the scene's station map, attach_door_map):
     // their buttons press a door, their lights follow it.

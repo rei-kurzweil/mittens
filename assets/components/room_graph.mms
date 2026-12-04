@@ -24,8 +24,10 @@
 // graph.release(id, after): end a hold that many seconds from now.
 // graph.current(), graph.loaded(id), graph.distance(id) (links from your
 // room, or -1 if further than any room: a level-of-detail signal),
-// graph.rooms() ([{ id, label, links, loaded }], for maps; label is the
-// spec's, or null), graph.links() ([[a, b]]), graph.on_change(fn(current)),
+// graph.rooms() ([{ id, label, links, loaded, boxes }], for maps; label is
+// the spec's, or null; boxes its room_box zones' [x0, x1, y0, y1, z0, z1]),
+// graph.links() ([[a, b]]), graph.on_change(fn(current)),
+// graph.on_loaded(fn(id, loaded)) (each time a room becomes loaded or not),
 // graph.locate([x, y, z]) (the id of a room whose room_box zones hold the
 // point, or null: where someone is, for maps; asked, never per frame).
 // A room spec may also give a label (its name on maps).
@@ -49,7 +51,7 @@ export fn room_graph(options) {
     let rooms = []
     let index = {}
     let edges = []
-    let state = { current = -1 clock = 0 listeners = [] distances = [] now = 0.0 tick = null }
+    let state = { current = -1 clock = 0 listeners = [] load_listeners = [] distances = [] now = 0.0 tick = null }
 
     fn find(id) {
         let i = index[id]
@@ -86,6 +88,7 @@ export fn room_graph(options) {
         let views = room.spec["views"]
         if views { for view in views { view.set_rendered(on) } }
         if !on && room.spec["on_unload"] { room.spec.on_unload() }
+        for listener in state.load_listeners { listener(room.id, on) }
     }
     fn apply() {
         state.distances = measure()
@@ -223,7 +226,7 @@ export fn room_graph(options) {
             for room in rooms {
                 let names = []
                 for j in room.links { names.push(rooms[j].id) }
-                out.push({ id = room.id label = room.spec["label"] links = names loaded = room.loaded })
+                out.push({ id = room.id label = room.spec["label"] links = names loaded = room.loaded boxes = room.boxes })
             }
             return out
         }
@@ -238,5 +241,6 @@ export fn room_graph(options) {
             return null
         }
         on_change = fn(callback) { state.listeners.push(callback) }
+        on_loaded = fn(callback) { state.load_listeners.push(callback) }
     }
 }

@@ -12,8 +12,10 @@ import { xr_controller_model } from "../xr_controller_model.mms"
 // (there is no avatar there to have hands), and walking is off.
 //
 // The headset rests on a stand with a row of keys to pick the unit (before
-// putting it on). The origin is on the floor under the stand; the keys face
-// +Z.
+// putting it on), and a View key beside them that puts you in the selected
+// unit without wearing it (press it again, or B, to come back). The keys'
+// labels glow so they read in a dark room. The origin is on the floor under
+// the stand; the keys face +Z.
 //
 // units: [{ label, camera (a surveillance_camera result: view, eye, turn,
 // angles, fire_start, fire_end, set_manual), index (optional: the camera's
@@ -32,6 +34,10 @@ let STAND_HEIGHT = 1.0
 // Radians per second at full stick.
 let TURN_RATE = 1.2
 let DEAD_ZONE = 0.15
+// The keys: dark, with glowing labels, one every KEY_STEP down the stand.
+let KEY = [0.16, 0.17, 0.20]
+let KEY_TEXT = [0.95, 0.93, 0.85]
+let KEY_STEP = 0.12
 
 export fn remote_headset(units, options) {
     let name = "remote_headset"
@@ -43,15 +49,13 @@ export fn remote_headset(units, options) {
     }
 
     // The headset: a visor with a strap, grabbable, worn on the head slot
-    // (sitting on top of the head).
+    // (sitting on top of the head). Separate boxes, each raycastable, so a
+    // pointer can grab it (three draws).
     let headset = T.position(0.0, STAND_HEIGHT + 0.06, 0.0) {
         name = name + "_headset"
-        CombineMesh {
-            material
-            T.scale(0.19, 0.09, 0.10) { R.cube() { C.rgba(0.12, 0.13, 0.15, 1.0) } }
-            T.position(0.0, 0.0, -0.052).scale(0.17, 0.06, 0.006) { R.cube() { C.rgba(0.20, 0.55, 0.85, 1.0) } }
-            T.position(0.0, 0.03, 0.08).scale(0.17, 0.02, 0.10) { R.cube() { C.rgba(0.25, 0.26, 0.28, 1.0) } }
-        }
+        T.scale(0.19, 0.09, 0.10) { R.cube() { material C.rgba(0.12, 0.13, 0.15, 1.0) Raycastable.enabled() } }
+        T.position(0.0, 0.0, -0.052).scale(0.17, 0.06, 0.006) { R.cube() { material C.rgba(0.20, 0.55, 0.85, 1.0) EM.on().intensity(0.6) Raycastable.enabled() } }
+        T.position(0.0, 0.03, 0.08).scale(0.17, 0.02, 0.10) { R.cube() { material C.rgba(0.25, 0.26, 0.28, 1.0) Raycastable.enabled() } }
         Grabbable {}
     }
     headset.equipment_kind = "headset"
@@ -80,13 +84,13 @@ export fn remote_headset(units, options) {
     }
     fn add_key(i) {
         let label = units[i].label
-        let caption = Text { label C.rgba(0.12, 0.13, 0.16, 1.0) }
-        let key = T.position(0.0, STAND_HEIGHT - 0.12 - i * 0.09, 0.06) {
+        let caption = Text { label C.rgba(KEY_TEXT[0], KEY_TEXT[1], KEY_TEXT[2], 1.0) EM.on() }
+        let key = T.position(0.0, STAND_HEIGHT - 0.12 - i * KEY_STEP, 0.06) {
             name = name + "_key_" + i
-            T.scale(0.24, 0.07, 0.03) {
-                R.cube() { material C.rgba(0.86, 0.87, 0.89, 1.0) Raycastable.click_only() { interaction_priority(180) } }
+            T.scale(0.36, 0.10, 0.03) {
+                R.cube() { material C.rgba(KEY[0], KEY[1], KEY[2], 1.0) Raycastable.click_only() { interaction_priority(180) } }
             }
-            T.position(-0.11, -0.01, 0.017).scale(0.016, 0.016, 0.016) { Raycastable.disabled() caption }
+            T.position(-0.165, -0.014, 0.017).scale(0.028, 0.028, 0.028) { Raycastable.disabled() caption }
         }
         root.attach(key)
         keys.push(key)
@@ -188,7 +192,23 @@ export fn remote_headset(units, options) {
         let dx = a[0] - b[0] let dy = a[1] - b[1] let dz = a[2] - b[2]
         return Math.sqrt(dx * dx + dy * dy + dz * dz) < 0.6
     }
+    // The View key: in without wearing the headset, out again.
+    let view_caption = Text { "View" C.rgba(0.55, 1.0, 0.65, 1.0) EM.on() }
+    let view_key = T.position(0.30, STAND_HEIGHT - 0.12, 0.06) {
+        name = name + "_view_key"
+        T.scale(0.20, 0.10, 0.03) {
+            R.cube() { material C.rgba(0.10, 0.24, 0.16, 1.0) Raycastable.click_only() { interaction_priority(180) } }
+        }
+        T.position(-0.06, -0.014, 0.017).scale(0.028, 0.028, 0.028) { Raycastable.disabled() view_caption }
+    }
+    root.attach(view_key)
+    let hint = Text { "Wear the headset or press View. B: back" C.rgba(KEY_TEXT[0], KEY_TEXT[1], KEY_TEXT[2], 1.0) EM.on() }
+    let hint_spot = T.position(-0.18, STAND_HEIGHT + 0.22, 0.0).scale(0.02, 0.02, 0.02) { Raycastable.disabled() hint }
+    root.attach(hint_spot)
     let bindings = []
+    bindings.push(on(view_key, "Click", fn(event) {
+        if state.viewing { leave() } else { enter() }
+    }))
     bindings.push(on(headset, "DataEvent", fn(event) {
         if event == "EquipmentAdded:equipment_head" && own_head() {
             state.worn = true
