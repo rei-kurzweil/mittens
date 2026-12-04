@@ -32,6 +32,8 @@ import { gaussian_glow_material, glow_point, keep_shared } from "../materials/gl
 // its area, seen or not: it turns toward the nearest and fires once it has
 // them in sight and on target. Without it, it notices only targets in
 // range, in sight and not too far round from its aim.
+// options.on_hit(hit): optional, each of its pistol's ray hits (an NPC's
+// hit zone, say), besides the world damage every hit does.
 // options.on_sighting(): optional, as soon as an armed turret has someone in
 // sight and every SIGHTING_SECONDS while it keeps them (a capture, say).
 // options.on_shot(target): optional, each shot that lands while firing on a
@@ -168,7 +170,10 @@ export fn surveillance_camera(options) {
     if gun_kind == "pistol" {
         let tool = laser_machine_pistol({
             name = name + "_pistol" length = 60.0 flash_size = 0.22 beam_radius = 0.012 ray_origin_offset = 0.18
-            on_hit = fn(hit) { apply_machine_pistol_impact(hit.hit_point, hit.damage) }
+            on_hit = fn(hit) {
+                apply_machine_pistol_impact(hit.hit_point, hit.damage)
+                if options && options["on_hit"] { options.on_hit(hit) }
+            }
         })
         gun.fire_start = fn() { tool.use_start({ user = null }) }
         gun.fire_end = fn() { tool.use_end() }

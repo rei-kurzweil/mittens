@@ -12,7 +12,7 @@ import { surveillance_camera } from "../control_room/surveillance_camera.mms"
 //
 // options (all optional): name, color, position, yaw, max_speed (m/s, 3),
 // and the turret's: targets() ({ point, kind } entries), in_area(point),
-// on_shot(entry), on_sighting(), gun ("pistol").
+// on_shot(entry), on_sighting(), on_hit(hit), gun ("pistol").
 // Returns { root (the Velocity: place and attach it), body, turret (the
 // surveillance_camera), set_control_input({ throttle steering brake }),
 // set_armed(on), set_scanning(on), dispose() }.
@@ -59,7 +59,7 @@ export fn small_truck(options) {
     let turret = surveillance_camera({
         name = name + "_turret" label = name yaw = 0.0 pitch = -0.25 gun = "pistol"
         targets = options["targets"] in_area = options["in_area"] on_shot = options["on_shot"]
-        on_sighting = options["on_sighting"]
+        on_sighting = options["on_sighting"] on_hit = options["on_hit"]
     })
 
     let body = T {

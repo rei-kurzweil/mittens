@@ -224,7 +224,15 @@ export fn subway_mitten_raiders(options) {
         for slot in slots { if slot.current { out.push(slot.current.center()) } }
         return out
     }
-    return { root = root positions = positions }
+    // Hits from anyone's guns and rockets (players', turrets', drones'):
+    // each raider out checks whether it's the one hit.
+    fn pistol_hit(hit) {
+        for slot in slots { if slot.current { slot.current.pistol_hit(hit) } }
+    }
+    fn rocket_splash(point) {
+        for slot in slots { if slot.current { slot.current.rocket_splash(point) } }
+    }
+    return { root = root positions = positions pistol_hit = pistol_hit rocket_splash = rocket_splash }
 }
 
 // The way from the central platform to the security room's door, as points

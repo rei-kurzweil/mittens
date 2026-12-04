@@ -326,7 +326,10 @@ let threat_sources = { security = null }
 // Rockets that burst near a security camera damage it: a whole rocket's
 // worth within 1.5 m, less out to 3 m. The host counts (control state),
 // every explosion reaching it from either player's launcher.
+// Hits that may land on a raider, filled in once the raiders exist (below).
+let raider_hits = { pistol_hit = fn(hit) {} rocket_splash = fn(point) {} }
 fn rocket_exploded(point) {
+    raider_hits.rocket_splash(point)
     if !threat_sources.security { return }
     let cameras = threat_sources.security.cameras
     for c in range(len(cameras)) {
@@ -342,7 +345,12 @@ fn rocket_exploded(point) {
 on_sta_round_detonated(fn(point, fast) { rocket_exploded(point) })
 let armory = subway_spawn_armory({
     socket = socket rank = grab_rank on_rocket_explosion = rocket_exploded
-    can_fire = combat_health.can_fire on_pistol_hit = fn(hit) { combat_health.pistol_hit(hit) }
+    can_fire = combat_health.can_fire
+    // A pistol hit may be on the other player or on a raider.
+    on_pistol_hit = fn(hit) {
+        combat_health.pistol_hit(hit)
+        raider_hits.pistol_hit(hit)
+    }
     at = [-18.3, layout.platform.top, layout.platform.min_z + 0.6] yaw = 0.0
     // A rocket launcher on each station floor: the lower platform's east end,
     // and the upper hall's north wall with a rocket cabinet beside it.
@@ -386,6 +394,8 @@ let raiders = subway_mitten_raiders({ layout = layout control = control player =
     on_turret_hit = fn(c, points) { control.damage_camera(c, points / 10.0) }
     on_player_hit = combat_health.local_hit player_alive = combat_health.alive })
 raiders.root
+raider_hits.pistol_hit = raiders.pistol_hit
+raider_hits.rocket_splash = raiders.rocket_splash
 let pickups = sakura_pickup_fleet(socket, grab_rank, null, layout.terrace.y, true, [175.0, 56.0], {
     slots = [
         { x = 175.0 y = layout.terrace.y z = 56.0 yaw = -1.4 color = [1.0, 0.86, 0.34] },
@@ -542,6 +552,8 @@ fn scope_view(index) {
 let TURRET_SHOT = 0.4
 let security = subway_loop_security(layout, terrain.dark, local, { control = control socket = socket on_scope_view = scope_view
     extra_targets = raiders.positions camera_rooms = CAMERA_ROOMS
+    // The turrets' pistol hits reach the raiders.
+    on_turret_hit_ray = fn(hit) { raider_hits.pistol_hit(hit) }
     locate = fn(point) {
         if !rooms_ref.graph { return null }
         return rooms_ref.graph.locate(point)
@@ -582,6 +594,7 @@ let drone = small_truck({
         if !rooms_ref.graph { return false }
         return rooms_ref.graph.locate(point) == "lower"
     }
+    on_hit = fn(hit) { raider_hits.pistol_hit(hit) }
 })
 drone.root
 drone.set_armed(true)

@@ -322,7 +322,7 @@ export fn subway_loop_security(layout, dark, player, options) {
         let camera = surveillance_camera({
             name = "subway_camera_" + i label = spec.label yaw = spec.yaw pitch = spec.pitch gun = spec["gun"]
             targets = turret_targets in_area = turret_area(i) on_shot = turret_shot
-            on_sighting = turret_sighting(i)
+            on_sighting = turret_sighting(i) on_hit = options["on_turret_hit_ray"]
         })
         let spot = T.position(spec.position[0], spec.position[1], spec.position[2]) { camera.root }
         mounts.attach(spot)
