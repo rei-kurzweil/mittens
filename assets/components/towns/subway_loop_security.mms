@@ -424,12 +424,15 @@ export fn subway_loop_security(layout, dark, player, options) {
     let doors = []
     let door_spots = T { name = "subway_blast_doors" }
     let map_doors = []
+    // Each door with the two rooms it stands between (room_graph draw_with).
+    let door_parts = []
     for i in range(len(door_specs)) {
         let spec = door_specs[i]
         let door = blast_door({ name = "subway_blast_door_" + i size = door_size(spec.width, spec.height) slide = door_slide(spec.width, spec.side) })
         let frame = door_frame(spec.width, spec.height, spec.side)
         let spot = T.position(spec.position[0], spec.position[1], spec.position[2]).rotation(0.0, spec.yaw, 0.0) { door.root frame }
         door_spots.attach(spot)
+        door_parts.push({ node = spot rooms = spec.rooms })
         doors.push(door)
         map_doors.push({ between = spec.rooms label = spec.label at = [spec.position[0], spec.position[2]] })
     }
@@ -694,5 +697,5 @@ export fn subway_loop_security(layout, dark, player, options) {
     }
     return { root = root rooms = rooms links = links room = room cameras = cameras dispose = dispose
         connect = connect disconnect = disconnect pool_cap = pool_cap map_slot = map_slot camera_spots = camera_spots
-        map_doors = map_doors attach_door_map = attach_door_map }
+        map_doors = map_doors attach_door_map = attach_door_map door_parts = door_parts }
 }

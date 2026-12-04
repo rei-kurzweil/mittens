@@ -22,6 +22,9 @@
 // graph.hold(id, seconds): keep a room loaded for at least that long
 //   wherever you are (a camera capturing it, say); hold again to extend.
 // graph.release(id, after): end a hold that many seconds from now.
+// graph.draw_with(node, [ids]): node (a T) drawn while any of those rooms
+//   is loaded: for what stands between rooms (a door, a grate in a
+//   doorway), which neither room's view alone should own.
 // graph.view_from(id or null): a second viewpoint (looking through a
 //   camera somewhere else): the rooms within load_distance of it load too,
 //   until view_from(null).
@@ -55,6 +58,16 @@ export fn room_graph(options) {
     let index = {}
     let edges = []
     let state = { current = -1 viewpoint = -1 clock = 0 listeners = [] load_listeners = [] distances = [] now = 0.0 tick = null }
+    // draw_with entries: { node, rooms ([indices]), drawn }.
+    let shared = []
+    fn update_shared(entry) {
+        let on = false
+        for i in entry.rooms { if rooms[i].loaded == true { on = true } }
+        if on != entry.drawn {
+            entry.drawn = on
+            entry.node.set_rendered(on)
+        }
+    }
 
     fn find(id) {
         let i = index[id]
@@ -117,6 +130,7 @@ export fn room_graph(options) {
         // Load before unloading, so nothing shared goes missing between.
         for i in range(len(rooms)) { if wanted[i] { set_loaded(i, true) } }
         for i in range(len(rooms)) { if !wanted[i] { set_loaded(i, false) } }
+        for entry in shared { update_shared(entry) }
     }
     fn switch_to(i) {
         if i == state.current { return }
@@ -209,6 +223,16 @@ export fn room_graph(options) {
             }
         }
     }
+    fn draw_with(node, ids) {
+        let indices = []
+        for id in ids {
+            let i = find(id)
+            if i != null { indices.push(i) }
+        }
+        let entry = { node = node rooms = indices drawn = null }
+        shared.push(entry)
+        update_shared(entry)
+    }
     fn link(a, b) {
         let i = find(a)
         let j = find(b)
@@ -225,7 +249,7 @@ export fn room_graph(options) {
         if rooms[i].spec["on_enter"] { rooms[i].spec.on_enter() }
     }
     return {
-        room = room link = link start = start hold = hold release = release view_from = view_from
+        room = room link = link start = start hold = hold release = release view_from = view_from draw_with = draw_with
         current = fn() {
             if state.current < 0 { return null }
             return rooms[state.current].id

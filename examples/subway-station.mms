@@ -567,9 +567,13 @@ panels.root
 // The portal bake draws both (LOAD_EVERYTHING).
 let LOAD_EVERYTHING = false
 let stations = subway_loop_stations(layout, terrain.dark)
-// The launchers draw with their floors.
+// The launchers draw with their floors, and the armory (its rack, stand,
+// cabinets and the weapons on them) with the lower station it stands in.
+// A weapon you hold goes with your hand; one dropped elsewhere goes back
+// under the armory, so it draws with the lower station.
 stations.lower.attach(armory.launcher_stands[0])
 stations.upper.attach(armory.launcher_stands[1])
+stations.lower.attach(armory.root)
 // While the headset looks through a camera, its station and the rooms next
 // to it load as if you were there (graph.view_from); a capture from a
 // camera keeps its station drawn for 5 s (the room graph, below).
@@ -785,6 +789,12 @@ for pair in [["lower", "tunnel"], ["lower", "stairwell"], ["stairwell", "upper"]
 for pair in security.links { graph.link(pair[0], pair[1]) }
 for pair in boiler.links { graph.link(pair[0], pair[1]) }
 graph.on_change(fn(id) { print("[subway-station] room: " + id) })
+// What stands between two rooms draws while either is loaded: the blast
+// doors, and the vent's grates (the security end in the security room's
+// back wall, the boiler end in the boiler room's west wall).
+for part in security.door_parts { graph.draw_with(part.node, part.rooms) }
+if len(vent_grates) > 0 { graph.draw_with(vent_grates[0].root, ["security_room", "vent"]) }
+if len(vent_grates) > 1 { graph.draw_with(vent_grates[1].root, ["boiler", "vent"]) }
 raider_view.visible_at = fn(point) {
     let id = graph.locate(point)
     if id != null { return graph.loaded(id) }
