@@ -819,7 +819,8 @@ fn seen_at(point) {
 }
 let movers = []
 for car in train.cars() { movers.push({ node = car.root drawn = null }) }
-movers.push({ node = drone.root drawn = null })
+// The drone's body (its root is the Velocity, not a transform).
+movers.push({ node = drone.body drawn = null })
 let movers_clock = { wait = 0.0 }
 on_global("FrameTick", fn(event) {
     movers_clock.wait = movers_clock.wait - event.dt_sec
