@@ -47,12 +47,24 @@ let CEILING = [0.22, 0.23, 0.25]
 
 let TILE_COLOR = [0.92, 0.92, 0.90]
 let STEP_COLOR = [0.62, 0.62, 0.62]
-// Blast doors: slab thickness (walls are 0.3 m) and how far past its
-// opening a slab reaches on each side.
-let DOOR_THICKNESS = 0.16
+// Blast doors: slab thickness, how far past its opening a slab reaches on
+// each side, and the frame that thickens the 0.3 m wall round each door
+// (jambs, lintel and the pocket it slides into) on both faces, so the wall
+// is 0.3 + 2 * DOOR_FRAME thick there and buries the slab open or shut.
+let DOOR_THICKNESS = 0.5
 let DOOR_LAP = 0.05
+let DOOR_FRAME = 0.2
 let CAUTION = [1.0, 0.80, 0.08]
 
+// MMS's Math has no min or max.
+fn lesser(a, b) {
+    if a < b { return a }
+    return b
+}
+fn greater(a, b) {
+    if a > b { return a }
+    return b
+}
 fn box_span(x0, x1, y0, y1, z0, z1) {
     return { position = [(x0 + x1) / 2.0, (y0 + y1) / 2.0, (z0 + z1) / 2.0] size = [x1 - x0, y1 - y0, z1 - z0] }
 }
@@ -355,37 +367,68 @@ export fn subway_loop_security(layout, dark, player, options) {
         scope = { head = player.head head_target = player.head_target left = player.left right = player.right player_view = view rider = rider
             camera_view = player.camera_view on_view = options["on_scope_view"] }
     }
-    // Blast doors at the choke points, shut from the map's buttons: the
-    // upper station's door into this corridor stays shut a while, then opens
-    // and can't be shut again for as long (the control state's timers); the
-    // lower platform's door into its stairwell (the way up to the upper
-    // station from below; the upper line's tunnel has no door) and the
-    // security room's door stay shut until opened. Each slides into the wall
-    // beside its opening. The control state's doors are these, in this
-    // order: [{ timed = false }, { timed = true }, { timed = false }].
+    // Two blast doors, shut from the map's buttons, each staying shut until
+    // opened: the lower platform's door into its stairwell (the way up to
+    // the upper station; the upper line's tunnel has no door) and the
+    // security room's door. Each slides into a pocket in the wall beside
+    // its opening. The control state's doors are these, in this order:
+    // [{ timed = false }, { timed = false }].
     let platform = layout.platform
     let well = layout.stairwell
-    // Each slab is DOOR_THICKNESS thick, centred in its 0.3 m wall, and
-    // DOOR_LAP wider than its opening each side, so neither its faces nor
-    // its ends ever lie in a wall's surface (no z-fighting): shut, its ends
-    // are in the wall; open, it slides DOOR_LAP past its own width.
+    // Each slab is DOOR_THICKNESS thick and DOOR_LAP wider than its opening
+    // each side, inside its frame (door_frame), so no face or end of it
+    // ever lies in a wall's surface: shut, its ends are in the jamb and the
+    // pocket; open, it slides DOOR_LAP past its own width into the pocket.
+    // side: 1 slides along the door's +X, -1 along -X.
     fn door_size(width, height) { return [width + 2.0 * DOOR_LAP, height, DOOR_THICKNESS] }
-    fn door_slide(width) { return [width + 3.0 * DOOR_LAP, 0.0, 0.0] }
+    fn door_slide(width, side) { return [side * (width + 3.0 * DOOR_LAP), 0.0, 0.0] }
+    // The frame round a door (in its spot's frame: X along the opening,
+    // Y up from the middle, Z through the wall): on both faces of the
+    // wall, a jamb beyond the opening's far end, a lintel over it, and the
+    // pocket's cover from its near end out past where the slab rests open.
+    fn door_frame(width, height, side) {
+        let pocket = width / 2.0 + width + 4.0 * DOOR_LAP + 0.1
+        let top = height / 2.0 + 0.2
+        let parts = []
+        for face in [-1.0, 1.0] {
+            let z0 = face * 0.15
+            let z1 = face * (0.15 + DOOR_FRAME)
+            let za = lesser(z0, z1)
+            let zb = greater(z0, z1)
+            // The jamb, the lintel, the pocket (x along the slide).
+            let jamb = [-side * (width / 2.0 + 0.2), -side * width / 2.0]
+            let cover = [side * width / 2.0, side * pocket]
+            parts.push(box_span(lesser(jamb[0], jamb[1]), greater(jamb[0], jamb[1]), -height / 2.0, top, za, zb))
+            parts.push(box_span(-width / 2.0, width / 2.0, height / 2.0, top, za, zb))
+            parts.push(box_span(lesser(cover[0], cover[1]), greater(cover[0], cover[1]), -height / 2.0, top, za, zb))
+        }
+        return T {
+            CombineMesh {
+                concrete.material
+                Texture.with_uri(concrete.uri)
+                TextureFiltering.linear()
+                for part in parts { cube(part, WALL) }
+            }
+            for part in parts { solid(part) }
+        }
+    }
+    let stair_width = well.foot_x - well.min_x
     let door_specs = [
+        // West into the platform's back wall: east of the opening, behind
+        // the wall, the stairs' first flight starts.
         { label = "Stairwell" rooms = ["lower", "stairwell"] timed = false position = [(well.min_x + well.foot_x) / 2.0, platform.top + 1.3, layout.hall.min_z - 0.15]
-            yaw = 0.0 size = door_size(well.foot_x - well.min_x, 2.6) slide = door_slide(well.foot_x - well.min_x) },
-        { label = "Corridor" rooms = ["upper", "corridor"] timed = true position = [upper.hall.min_x - 0.15, top + 1.3, (z0 + z1) / 2.0]
-            yaw = Math.pi / 2.0 size = door_size(z1 - z0, 2.6) slide = door_slide(z1 - z0) },
+            yaw = 0.0 width = stair_width height = 2.6 side = -1.0 },
         { label = "Security" rooms = ["corridor", "security_room"] timed = false position = [room_door_x + 0.15, 1.2, room_spec.z]
-            yaw = Math.pi / 2.0 size = door_size(1.4, 2.4) slide = door_slide(1.4) },
+            yaw = Math.pi / 2.0 width = 1.4 height = 2.4 side = 1.0 },
     ]
     let doors = []
     let door_spots = T { name = "subway_blast_doors" }
     let map_doors = []
     for i in range(len(door_specs)) {
         let spec = door_specs[i]
-        let door = blast_door({ name = "subway_blast_door_" + i size = spec.size slide = spec.slide })
-        let spot = T.position(spec.position[0], spec.position[1], spec.position[2]).rotation(0.0, spec.yaw, 0.0) { door.root }
+        let door = blast_door({ name = "subway_blast_door_" + i size = door_size(spec.width, spec.height) slide = door_slide(spec.width, spec.side) })
+        let frame = door_frame(spec.width, spec.height, spec.side)
+        let spot = T.position(spec.position[0], spec.position[1], spec.position[2]).rotation(0.0, spec.yaw, 0.0) { door.root frame }
         door_spots.attach(spot)
         doors.push(door)
         map_doors.push({ between = spec.rooms label = spec.label at = [spec.position[0], spec.position[2]] })
