@@ -37,6 +37,11 @@ it's in. Further out, the outer LOD's simpler level replaces the whole
 subtree, inner LODs included. That falls out of the render switch, which
 hides whole subtrees. The system also skips measuring LODs under a hidden
 level or room, so nested ones cost nothing while the outer is simplified.
+Coming closer, the outer LOD reveals its detail and the inner LODs in it
+start at whatever level their own distance gives (usually a far one),
+then refine as you come on. An inner LOD picks its level in the same
+frame it's revealed, never showing a stale or full level for a frame
+first.
 An inner level farther than the outer level 0's own distance could never
 show; the system warns once and treats it as that distance.
 
