@@ -25,6 +25,8 @@ export fn lcd_computer_monitor(feeds, options) {
         if options["aspect"] != null { aspect = options.aspect }
     }
     let height = width / aspect
+    // Text and stand grow with the screen (sized for 0.56 m).
+    let k = width / 0.56
     let body = anime_surface()
     let screen_material = ui_unlit_material()
     let center_y = 0.14 + height / 2.0 + BEZEL
@@ -38,7 +40,7 @@ export fn lcd_computer_monitor(feeds, options) {
     let root = T {
         name = name
         // Foot, neck and bezel.
-        T.position(0.0, 0.01, 0.02).scale(0.22, 0.02, 0.16) { R.cube() { body C.rgba(0.14, 0.15, 0.17, 1.0) } }
+        T.position(0.0, 0.01, 0.02).scale(0.22 * k, 0.02, 0.16 * Math.sqrt(k)) { R.cube() { body C.rgba(0.14, 0.15, 0.17, 1.0) } }
         T.position(0.0, 0.08, -0.02).scale(0.04, 0.14, 0.03) { R.cube() { body C.rgba(0.14, 0.15, 0.17, 1.0) } }
         T.position(0.0, center_y, -0.01).scale(width + 2.0 * BEZEL, height + 2.0 * BEZEL, 0.025) {
             R.cube() { body C.rgba(0.10, 0.10, 0.12, 1.0) }
@@ -47,8 +49,8 @@ export fn lcd_computer_monitor(feeds, options) {
         T.position(0.0, center_y, 0.0035).scale(width, height, 1.0) {
             R.square() { screen_material C.rgba(0.0, 0.0, 0.0, 1.0) }
         }
-        T.position(-0.1, center_y, 0.006).scale(0.04, 0.04, 0.04) { Raycastable.disabled() no_signal }
-        T.position(-width / 2.0 + 0.01, center_y - height / 2.0 + 0.02, 0.008).scale(0.022, 0.022, 0.022) {
+        T.position(-0.1 * k, center_y, 0.006).scale(0.04 * k, 0.04 * k, 0.04 * k) { Raycastable.disabled() no_signal }
+        T.position(-width / 2.0 + 0.01 * k, center_y - height / 2.0 + 0.02 * k, 0.008).scale(0.022 * k, 0.022 * k, 0.022 * k) {
             Raycastable.disabled() label
         }
     }

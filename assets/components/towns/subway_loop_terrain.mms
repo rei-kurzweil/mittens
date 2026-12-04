@@ -29,8 +29,11 @@ import { destroyable_boxes } from "../destroyable_boxes.mms"
 // The scene builds and removes the two groups as the player goes in and out
 // of the mountain.
 //
-// Returns { root, dark (the stations' dark surface), build_interior(),
-// build_exterior() } (each build returns a new root to attach).
+// Returns { root, shell (the plain, terrace, cliffs, plateaus, hill and end
+// platforms as drawn), top (the mountain's grassy top as drawn), dark (the
+// stations' dark surface), build_interior(), build_exterior() } (each build
+// returns a new root to attach). Switch shell and top with set_rendered
+// while the outside can't be seen (their collision stays).
 
 // A light, soft pastel green (bright, not too saturated) that stays green
 // under the sun and in shade.
@@ -568,9 +571,10 @@ export fn subway_loop_terrain(layout) {
         return T { name = "subway_exterior_terrain" rails trees buildings homes }
     }
 
-    let root = T {
-        name = "subway_loop_terrain"
-        Raycastable.disabled()
+    // The outside's ground, drawn only while the scene says the outside is
+    // (shell, top); their collision stays either way.
+    let shell = T {
+        name = "subway_terrain_shell"
         CombineMesh {
             name = "subway_grass"
             grass
@@ -586,15 +590,23 @@ export fn subway_loop_terrain(layout) {
             for part in dirt_parts { cube(part.position, part.size, white) }
             slanted(top, 0.0, mountain.slant, slanted_dirt_cubes)
         }
-        CombineMesh {
-            name = "subway_mountain_top"
-            grass
-            Texture.with_uri(GRASS_TEXTURE)
-            TextureFiltering.linear()
-            slanted(top, 0.0, mountain.slant, slanted_grass_cubes)
-        }
-        for part in cliff_solids { solid(part.position, part.size) }
         for plateau_spec in PLATEAUS { plateau(plateau_spec, plain_y, grass, dirt) }
+        hill([40.0, 170.0], plain_y, 80.0, 18.0)
+        end_platforms
+    }
+    let mountain_top = CombineMesh {
+        name = "subway_mountain_top"
+        grass
+        Texture.with_uri(GRASS_TEXTURE)
+        TextureFiltering.linear()
+        slanted(top, 0.0, mountain.slant, slanted_grass_cubes)
+    }
+    let root = T {
+        name = "subway_loop_terrain"
+        Raycastable.disabled()
+        shell
+        mountain_top
+        for part in cliff_solids { solid(part.position, part.size) }
         // The floor under the mountain (the tunnels' and the halls').
         CombineMesh {
             name = "subway_tunnel_floor"
@@ -608,8 +620,6 @@ export fn subway_loop_terrain(layout) {
         entrance_tunnel
         entrance_rails
         entrance_lamps
-        hill([40.0, 170.0], plain_y, 80.0, 18.0)
-        end_platforms
     }
-    return { root = root dark = dark build_interior = build_interior build_exterior = build_exterior }
+    return { root = root shell = shell top = mountain_top dark = dark build_interior = build_interior build_exterior = build_exterior }
 }

@@ -54,7 +54,9 @@ fn ladder_rail(position, height, chrome) {
     }
 }
 
-export fn subway_loop_boiler_room(layout) {
+// options (optional): west_vent ({ z0, z1, top }: an opening at the floor
+// in the west wall, where subway_security_vent's duct comes in).
+export fn subway_loop_boiler_room(layout, options) {
     let concrete = ground_surface("concrete", "middle")
     let metal = anime_surface()
     let chrome = matcap_metal()
@@ -96,13 +98,22 @@ export fn subway_loop_boiler_room(layout) {
         box_span(room.max_x, room.max_x + t, floor_y, height, hall.max_z, room.max_z + t),
         box_span(room.max_x, room.max_x + t, floor_y, top, hall.min_z, hall.max_z),
         box_span(room.max_x, room.max_x + t, door_top, height, hall.min_z, hall.max_z),
-        box_span(room.min_x - t, room.min_x, floor_y, height, room.min_z - t, room.max_z + t),
         box_span(room.min_x, room.max_x, floor_y, height, room.max_z, room.max_z + t),
         box_span(room.min_x, gap.x0, floor_y, height, room.min_z - t, room.min_z),
         box_span(gap.x1, room.max_x, floor_y, height, room.min_z - t, room.min_z),
         box_span(gap.x0, gap.x1, floor_y, gap.y0, room.min_z - t, room.min_z),
         box_span(gap.x0, gap.x1, gap.y1, height, room.min_z - t, room.min_z),
     ]
+    // The west wall: whole, or round the vent's opening.
+    let vent = null
+    if options { vent = options["west_vent"] }
+    if vent {
+        walls.push(box_span(room.min_x - t, room.min_x, floor_y, height, room.min_z - t, vent.z0))
+        walls.push(box_span(room.min_x - t, room.min_x, floor_y, height, vent.z1, room.max_z + t))
+        walls.push(box_span(room.min_x - t, room.min_x, floor_y + vent.top, height, vent.z0, vent.z1))
+    } else {
+        walls.push(box_span(room.min_x - t, room.min_x, floor_y, height, room.min_z - t, room.max_z + t))
+    }
     let room_ceiling = box_span(room.min_x - t, room.max_x + t, height, height + t, room.min_z - t, room.max_z + t)
     // The dark behind the gap: a lightless pocket in the rock.
     let pocket = [

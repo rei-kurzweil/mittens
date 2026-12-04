@@ -49,6 +49,7 @@ import { subway_loop_train } from "../assets/components/trains/subway_loop_train
 import { subway_portal_view } from "../assets/components/towns/subway_portal_view.mms"
 import { subway_loop_security } from "../assets/components/towns/subway_loop_security.mms"
 import { subway_loop_boiler_room } from "../assets/components/towns/subway_loop_boiler_room.mms"
+import { subway_security_vent } from "../assets/components/towns/subway_security_vent.mms"
 import { room_graph, room_box } from "../assets/components/room_graph.mms"
 import { room_graph_map } from "../assets/components/room_graph_map.mms"
 import { ship_input_controller } from "../assets/components/ship_input_controller.mms"
@@ -121,7 +122,10 @@ let cloud_material = Material(anime_surface_definition("far")).inputs({
     rim_strength = 0.25
     rim_power = 3.0
 })
-Raycastable.disabled() {
+// Drawn only while the outside can be seen (apply_loading).
+let sky_view = T {
+    name = "subway_sky_view"
+    Raycastable.disabled()
     Selectable.off()
     BG {
         name = "subway_sky"
@@ -138,6 +142,7 @@ Raycastable.disabled() {
         ], [0.96, 0.97, 1.0], cloud_material).root
     }
 }
+sky_view
 
 // Low ambient keeps the tunnels dark away from their lights.
 AL.rgb(0.30, 0.34, 0.42)
@@ -573,7 +578,12 @@ fn scope_view(index) {
 // Armed turrets guard their cameras' rooms (CAMERA_ROOMS): anyone in one
 // draws its aim, and each shot that lands on you costs TURRET_SHOT health.
 let TURRET_SHOT = 0.4
+// A crawl-through vent from the security room (under its desk, behind a
+// grate you move out of the way) to the boiler room: its own room.
+let vent = subway_security_vent(layout)
+vent.root
 let security = subway_loop_security(layout, terrain.dark, local, { control = control socket = socket on_scope_view = scope_view
+    room_vent = vent.room_opening
     extra_targets = raiders.positions camera_rooms = CAMERA_ROOMS
     // The turrets' hits reach the raiders (pistol rays and plasma bolts).
     on_turret_hit_ray = fn(hit) {
@@ -632,7 +642,7 @@ pool_cap
 let inner = terrain.build_interior()
 let stations_root = stations.root
 let security_root = security.root
-let boiler = subway_loop_boiler_room(layout)
+let boiler = subway_loop_boiler_room(layout, { west_vent = vent.boiler_opening })
 let boiler_root = boiler.root
 let interior = T { name = "subway_interior" inner stations_root security_root boiler_root }
 interior
@@ -648,10 +658,19 @@ let back_line = subway_back_line(layout, terrain.dark, {
     sun_direction = SUN sun_color = SUN_COLOR horizon_color = SKY_HORIZON zenith_color = SKY_ZENITH
 })
 exterior.attach(back_line.root)
-let loaded = { deep = true east = false west = false interior = null exterior = null }
+// The terrain's shell (plain, terrace, cliffs, plateaus, hill) goes with
+// the outside; the sky, clouds and the mountain's grassy top also while the
+// pool hall is loaded (its windows look out over the top).
+let loaded = { deep = true east = false west = false interior = null exterior = null pool = false sky = null }
 fn apply_loading() {
     let want_interior = LOAD_EVERYTHING || loaded.deep || loaded.east || loaded.west
     let want_exterior = LOAD_EVERYTHING || !loaded.deep
+    let want_sky = want_exterior || loaded.pool
+    if want_sky != loaded.sky {
+        loaded.sky = want_sky
+        sky_view.set_rendered(want_sky)
+        terrain.top.set_rendered(want_sky)
+    }
     if want_interior != loaded.interior {
         loaded.interior = want_interior
         interior.set_rendered(want_interior)
@@ -659,6 +678,7 @@ fn apply_loading() {
     if want_exterior != loaded.exterior {
         loaded.exterior = want_exterior
         exterior.set_rendered(want_exterior)
+        terrain.shell.set_rendered(want_exterior)
         // The sea's waves move only while the outside is drawn.
         if back_line { back_line.sea.set_active(want_exterior) }
     }
@@ -723,11 +743,18 @@ graph.room({ id = "upper" views = [stations.upper] zones = [
 ] })
 for spec in security.rooms { graph.room(spec) }
 for spec in boiler.rooms { graph.room(spec) }
+graph.room(vent.room)
 for pair in [["lower", "stairwell"], ["stairwell", "upper"], ["upper", "corridor"], ["upper", "tiled_hall"],
-    ["corridor", "boiler_hall"]] { graph.link(pair[0], pair[1]) }
+    ["corridor", "boiler_hall"], ["security_room", "vent"], ["vent", "boiler"]] { graph.link(pair[0], pair[1]) }
 for pair in security.links { graph.link(pair[0], pair[1]) }
 for pair in boiler.links { graph.link(pair[0], pair[1]) }
 graph.on_change(fn(id) { print("[subway-station] room: " + id) })
+graph.on_loaded(fn(id, on) {
+    if id == "pool" {
+        loaded.pool = on
+        apply_loading()
+    }
+})
 // A capture from a camera keeps its station drawn a little while.
 control.listen(fn(kind, index) {
     if kind != "capture" || index >= len(CAMERA_ROOMS) { return }
@@ -740,7 +767,7 @@ if !LOAD_EVERYTHING { graph.start("lower") }
 // rooms and links, and who is in which room (you, the other player, the
 // raiders), updated only while the security room is loaded.
 let ROOM_LABELS = {
-    lower = "Lower" stairwell = "Stairs" upper = "Upper" corridor = "Corridor" security_room = "Security"
+    lower = "Lower" stairwell = "Stairs" upper = "Upper" corridor = "Corridor" security_room = "Security" vent = "Vent"
     tiled_hall = "Tiled hall" washroom = "Washroom" pool = "Pool" boiler_hall = "Boiler hall" boiler = "Boiler"
 }
 // The station's map. On the left, a floor plan of the mountain's rooms to
@@ -761,7 +788,7 @@ let STATION_MAP = {
     colors = {
         lower = [0.95, 0.80, 0.42] upper = [0.93, 0.86, 0.74] corridor = [0.78, 0.66, 0.92]
         security_room = [0.52, 0.62, 0.76] boiler_hall = [0.86, 0.62, 0.64] boiler = [0.80, 0.55, 0.58]
-        washroom = [0.98, 0.76, 0.86] pool = [0.62, 0.92, 0.94]
+        washroom = [0.98, 0.76, 0.86] pool = [0.62, 0.92, 0.94] vent = [0.74, 0.76, 0.78]
     }
     plan = { rect = [0.01, 0.19, 0.47, 0.99] margin = 2.0 }
     plan_lines = [

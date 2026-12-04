@@ -33,7 +33,8 @@ import { subway_pool_footprint } from "./subway_loop_layout.mms"
 // (optional, from the scope), extra_targets (optional: fn() returning more
 // points the armed turrets may shoot, e.g. the raiders), socket (optional:
 // the stall doors and faucet valves sync
-// between players through connect and disconnect).
+// between players through connect and disconnect), room_vent (optional:
+// control_room's vent, an opening at the floor of its back wall).
 // Returns { root, map_slot (a spot on the security room's right-hand wall
 // for a map), rooms and links (for the scene's room_graph: corridor,
 // security_room, tiled_hall, washroom, pool; the cameras and doors round the
@@ -46,6 +47,10 @@ let CEILING = [0.22, 0.23, 0.25]
 
 let TILE_COLOR = [0.92, 0.92, 0.90]
 let STEP_COLOR = [0.62, 0.62, 0.62]
+// Blast doors: slab thickness (walls are 0.3 m) and how far past its
+// opening a slab reaches on each side.
+let DOOR_THICKNESS = 0.16
+let DOOR_LAP = 0.05
 let CAUTION = [1.0, 0.80, 0.08]
 
 fn box_span(x0, x1, y0, y1, z0, z1) {
@@ -360,13 +365,19 @@ export fn subway_loop_security(layout, dark, player, options) {
     // order: [{ timed = false }, { timed = true }, { timed = false }].
     let platform = layout.platform
     let well = layout.stairwell
+    // Each slab is DOOR_THICKNESS thick, centred in its 0.3 m wall, and
+    // DOOR_LAP wider than its opening each side, so neither its faces nor
+    // its ends ever lie in a wall's surface (no z-fighting): shut, its ends
+    // are in the wall; open, it slides DOOR_LAP past its own width.
+    fn door_size(width, height) { return [width + 2.0 * DOOR_LAP, height, DOOR_THICKNESS] }
+    fn door_slide(width) { return [width + 3.0 * DOOR_LAP, 0.0, 0.0] }
     let door_specs = [
         { label = "Stairwell" rooms = ["lower", "stairwell"] timed = false position = [(well.min_x + well.foot_x) / 2.0, platform.top + 1.3, layout.hall.min_z - 0.15]
-            yaw = 0.0 size = [well.foot_x - well.min_x, 2.6, 0.24] slide = [well.foot_x - well.min_x, 0.0, 0.0] },
+            yaw = 0.0 size = door_size(well.foot_x - well.min_x, 2.6) slide = door_slide(well.foot_x - well.min_x) },
         { label = "Corridor" rooms = ["upper", "corridor"] timed = true position = [upper.hall.min_x - 0.15, top + 1.3, (z0 + z1) / 2.0]
-            yaw = Math.pi / 2.0 size = [z1 - z0, 2.6, 0.24] slide = [z1 - z0, 0.0, 0.0] },
+            yaw = Math.pi / 2.0 size = door_size(z1 - z0, 2.6) slide = door_slide(z1 - z0) },
         { label = "Security" rooms = ["corridor", "security_room"] timed = false position = [room_door_x + 0.15, 1.2, room_spec.z]
-            yaw = Math.pi / 2.0 size = [1.4, 2.4, 0.24] slide = [1.4, 0.0, 0.0] },
+            yaw = Math.pi / 2.0 size = door_size(1.4, 2.4) slide = door_slide(1.4) },
     ]
     let doors = []
     let door_spots = T { name = "subway_blast_doors" }
@@ -414,7 +425,7 @@ export fn subway_loop_security(layout, dark, player, options) {
         name = "subway_security_room" cameras = cameras width = room_spec.width depth = room_spec.depth
         height = room_spec.height material = dark scope = scope on_capture = options["on_capture"]
         mitten_spawner = true
-        left_wall = map_slot control = control
+        left_wall = map_slot control = control vent = options["room_vent"]
     })
     capture_ref.room = room
     let room_spot = T.position(room_spec.x, floor_y, room_spec.z).rotation(0.0, Math.pi / 2.0, 0.0) { room.root }

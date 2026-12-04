@@ -35,13 +35,16 @@ import { paw_print } from "../internal/paw.mms"
 //   state, as subway_control_state: the keyboards send their presses to it
 //   and the room follows it, so every player's room agrees); mitten_spawner
 //   (true, with control: paw-print Add and Remove buttons and the count of
-//   NPC Mittens out, at the desk's right end)
+//   NPC Mittens out, at the desk's right end); vent (optional: { x, width,
+//   height }, an opening at the floor in the back wall, centred at x)
 // Returns { root, monitors, capture(camera_index) (as the key), dispose() }
 // (dispose before removing it).
 let MONITORS = 3
+let MONITOR_WIDTH = 1.4
 let DESK_HEIGHT = 0.75
 let DESK_DEPTH = 0.9
-let SHELF_HEIGHT = 1.6
+// Over the monitors' tops (about 1.72 m).
+let SHELF_HEIGHT = 2.0
 let WALL = 0.3
 
 fn box(position, size, color, material, solid) {
@@ -80,11 +83,25 @@ export fn control_room(options) {
     let hd = depth / 2.0
     let side = (width - door[0]) / 2.0
 
+    // The back wall: whole, or round a vent's opening at the floor.
+    let back = []
+    let vent = options["vent"]
+    if vent {
+        let a = vent.x - vent.width / 2.0
+        let b = vent.x + vent.width / 2.0
+        let left = -hw - WALL
+        let right = hw + WALL
+        back.push({ position = [(left + a) / 2.0, height / 2.0, -hd - WALL / 2.0] size = [a - left, height, WALL] })
+        back.push({ position = [(b + right) / 2.0, height / 2.0, -hd - WALL / 2.0] size = [right - b, height, WALL] })
+        back.push({ position = [vent.x, (vent.height + height) / 2.0, -hd - WALL / 2.0] size = [vent.width, height - vent.height, WALL] })
+    } else {
+        back.push({ position = [0.0, height / 2.0, -hd - WALL / 2.0] size = [width + 2.0 * WALL, height, WALL] })
+    }
     let root = T {
         name = name
         // Walls (the front one either side of the doorway and over it) and
         // the ceiling.
-        box([0.0, height / 2.0, -hd - WALL / 2.0], [width + 2.0 * WALL, height, WALL], wall, material, true)
+        for part in back { box(part.position, part.size, wall, material, true) }
         box([-hw - WALL / 2.0, height / 2.0, 0.0], [WALL, height, depth], wall, material, true)
         box([hw + WALL / 2.0, height / 2.0, 0.0], [WALL, height, depth], wall, material, true)
         box([-hw + side / 2.0 - WALL / 2.0, height / 2.0, hd + WALL / 2.0], [side + WALL, height, WALL], wall, material, true)
@@ -168,7 +185,9 @@ export fn control_room(options) {
     let monitor_lights = []
     for i in range(MONITORS) {
         let x = (i - (MONITORS - 1) / 2.0) * spacing
-        let monitor = lcd_computer_monitor(feeds, { name = name + "_monitor_" + i })
+        // Screens 1.4 m wide (2.5 times the monitor's own); the keyboards
+        // stay their size.
+        let monitor = lcd_computer_monitor(feeds, { name = name + "_monitor_" + i width = MONITOR_WIDTH })
         // Each monitor starts on a different camera.
         if len(feeds) > 0 { monitor.show(i % len(feeds)) }
         let keyboard = computer_keyboard(["Capture", "Camera", "Arm", "Scan"], {
