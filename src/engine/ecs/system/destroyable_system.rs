@@ -725,7 +725,7 @@ impl DestroyableSystem {
                 cells.push((
                     index,
                     cell.solid.clone(),
-                    Solid::world_blast(event.position, event.radius, inverse),
+                    cutter(&event, inverse),
                     world
                         .get_component_by_id_as::<TransformComponent>(cell.frame)
                         .unwrap()
@@ -771,7 +771,7 @@ impl DestroyableSystem {
                         owner,
                         revision: surface.revision,
                         mesh: mesh.clone(),
-                        cutter: Solid::world_blast(event.position, event.radius, inverse),
+                        cutter: cutter(&event, inverse),
                     })
                     .is_ok()
             } else {
@@ -791,6 +791,13 @@ impl DestroyableSystem {
                 surface.pending.push_front(queued_event);
             }
         }
+    }
+}
+/// The solid an impact removes, in the frame `inverse` maps world into.
+fn cutter(event: &DamageComponent, inverse: TransformMatrix) -> Solid {
+    match event.dent {
+        Some(dent) => Solid::world_dent(event.position, event.radius, dent.normal, dent.depth, inverse),
+        None => Solid::world_blast(event.position, event.radius, inverse),
     }
 }
 fn dot3(a: [f32; 3]) -> f32 {

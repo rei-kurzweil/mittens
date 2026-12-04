@@ -2,13 +2,12 @@ import { sakura_rooftop_paths } from "../buildings/sakura_rooftop_link.mms"
 import { mitten_antagonist } from "../characters/target_combat.mms"
 import { npc_target_switch, shared_npc } from "../network/npc_replication.mms"
 import { practice_target } from "../target_practice.mms"
+import { PLASMA_HEALTH, PLASMA_SHIELD } from "../projectiles/plasma_bolt.mms"
 
 let MAX_MITTENS = 4
 let WEAPONS = ["pistol", "plasma"]
-// Plasma bolt hits (plasma_hit).
+// Plasma bolt hits (plasma_hit) reach this far.
 let PLASMA_RADIUS = 0.8
-let PLASMA_POINTS = 1.5
-let PLASMA_SHIELD = 15.0
 
 export fn sakura_mitten_squad(options) {
     let base = options.base
@@ -169,7 +168,7 @@ export fn sakura_mitten_squad(options) {
             }
         }
         // A plasma bolt's hit: a Mitten whose body is within PLASMA_RADIUS
-        // takes PLASMA_POINTS (a pistol hit is 1), or PLASMA_SHIELD off a
+        // takes PLASMA_HEALTH (a pistol hit is 1), or PLASMA_SHIELD off a
         // charged shield. The client reports its hits on puppets to the host.
         plasma_hit = fn(point) {
             for slot in state.slots {
@@ -177,10 +176,10 @@ export fn sakura_mitten_squad(options) {
                     let c = slot.current.center()
                     let d = [point[0] - c[0], point[1] - c[1], point[2] - c[2]]
                     if d[0] * d[0] + d[1] * d[1] + d[2] * d[2] < PLASMA_RADIUS * PLASMA_RADIUS {
-                        slot.current.take_damage(PLASMA_POINTS, PLASMA_SHIELD)
+                        slot.current.take_damage(PLASMA_HEALTH, PLASMA_SHIELD)
                     }
                 }
-                if !host { slot.link.area_hit(point, PLASMA_RADIUS, PLASMA_POINTS, PLASMA_SHIELD) }
+                if !host { slot.link.area_hit(point, PLASMA_RADIUS, PLASMA_HEALTH, PLASMA_SHIELD) }
             }
         }
         rocket_splash = fn(point) {

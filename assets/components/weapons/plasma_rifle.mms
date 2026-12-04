@@ -7,7 +7,8 @@
 // (plasma_rifle_overheated.mms) and can't fire for VENT_SECONDS.
 // It holds PLASMA_CELL_SHOTS: push a plasma cell (plasma_rifle_ammo.mms)
 // into the handle to refill it. options.mounted builds it without the hand
-// grip for a turret or an NPC (fired by use_start/use_end), and
+// grip (fired by use_start/use_end): turrets and cameras use it through
+// plasma_cannon.mms, which sets the cannon's heat.
 // options.unlimited drops the charge count. options.npc returns an assembly
 // with the machine pistol's NPC interface (fire_start, set_scripted_fire,
 // rounds, ...) for mitten_weapon_slot. Until plasma_rifle.glb lands it is the machine pistol model (placed as

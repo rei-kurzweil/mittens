@@ -3,6 +3,7 @@ import { energy_shield } from "./energy_sheild.mms"
 import { player_death } from "./player_death.mms"
 import { ship_machine_pistol } from "./weapons/ship_machine_pistol.mms"
 import { plasma_rifle } from "./weapons/plasma_rifle.mms"
+import { PLASMA_HEALTH, PLASMA_SHIELD } from "./projectiles/plasma_bolt.mms"
 import { burn_rocket_fuel, rocket_fuel_bar } from "./characters/rocket_fuel.mms"
 import { after_seconds, practice_combat } from "./characters/target_combat.mms"
 import { mitten_weapon_slot } from "./characters/mitten_equipment.mms"
@@ -49,10 +50,6 @@ let WANDER_LEAK = 0.8
 let WANDER_MAX_SPEED = 1.5
 // How long a patrolling NPC hunts where it last saw its target.
 let HUNT_SECONDS = 12.0
-// A plasma bolt: 1 health (of 10), or 2 shield points (20 of a shield's
-// 100 integrity, at 10 per point) while a shield is up.
-let PLASMA_HEALTH = 1.0
-let PLASMA_SHIELD = 20.0
 // Distance from the driver's door at which the NPC can get back in.
 let BOARD_DISTANCE = 1.4
 // How close an unarmed NPC gets to the player before taking their weapon.
@@ -405,7 +402,8 @@ export fn practice_target(options) {
         }
     }
     // A plasma bolt that struck this NPC's hit zone (its hit's other_zone,
-    // or a zone tagged with it): the shield takes it while up, else health.
+    // or a zone tagged with it): the shield takes it while up, else health
+    // (PLASMA_SHIELD, PLASMA_HEALTH).
     fn plasma_hit(hit) {
         if !health.alive() { return }
         let zone = hit["other_zone"]

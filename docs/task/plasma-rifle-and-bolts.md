@@ -19,8 +19,13 @@ the rack launcher; a bolt also hurts a Mitten within 0.8 m of its hit.
   clip keyframes every splat each 50 ms for the first 0.5 s and a linear
   Transition per splat tweens between them (no per-frame MMS). Only the front
   has a hit sensor (`ProjectileImpact`); a hit removes the whole bolt, deals
-  `PLASMA_DAMAGE` (4.0; a pistol shot is 3.0) within 0.45 m and plays a pooled
-  cyan `glow_burst`.
+  `PLASMA_DAMAGE` (4.0; a pistol shot is 3.0) and plays a pooled cyan
+  `glow_burst`. The world damage is a dent: `Damage.at(...).dent(normal,
+  0.08)` cuts a sphere squashed to 0.08 m along the surface normal (from
+  the splash frame) and 0.45 m across it, where pistols and rockets cut
+  round holes. `PLASMA_HEALTH` (0.5 of 10) and `PLASMA_SHIELD` (20 of 100)
+  are what any plasma gun's bolt does to players and Mittens; every
+  `plasma_hit` imports them.
 - `weapons/plasma_rifle.mms`: `plasma_rifle(label, options)`, a hand-held
   grip like the STA launcher's. Fully automatic while the trigger (Space on
   desktop) is held, spinning up from 4.9 to 7 bolts/s over six shots; the
@@ -46,15 +51,18 @@ the rack launcher; a bolt also hurts a Mitten within 0.8 m of its hit.
 - `weapons/plasma_muzzle_flash.mms`: `plasma_muzzle_flash(options)`, the
   plasma flash (white-cyan pop, short cyan cone, 5-6 ring rays, 0.1 s, glow
   splats on shared materials). `scale` sizes it for larger guns.
-- `mountable_turret.mms` takes `gun = "plasma"` (the rifle at 1.6x, unlimited).
-  Sakura's and Minimal Town's truck turrets use it.
+- `weapons/plasma_cannon.mms`: `plasma_cannon(label, options)`, the mounted
+  gun: the rifle without its grip or charge, overheating after 30 shots in
+  5 s. `mountable_turret.mms` takes `gun = "plasma"` (the cannon at 1.6x);
+  Sakura's and Minimal Town's truck turrets use it, and surveillance
+  cameras' plasma guns.
 - `practice_target` takes `weapon = "plasma"`; every other Mitten in the
   Interceptor and Sakura squads carries one. Each bolt reports its pose to
   the combat controller's shot check as a pistol shot does (hitscan at the
   moment of firing). Peers still see a puppet fire pistol shots.
-- Squads take bolt hits through `plasma_hit(point)` (1.5 points within 0.8 m,
-  or 15 off a charged shield); a client reports its hits on puppets with
-  `area_hit`.
+- Squads take bolt hits through `plasma_hit(point)` (`PLASMA_HEALTH` within
+  0.8 m, or `PLASMA_SHIELD` off a charged shield); a client reports its hits
+  on puppets with `area_hit`.
 
 ## To place one
 

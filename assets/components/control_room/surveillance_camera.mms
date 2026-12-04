@@ -2,7 +2,7 @@ import { anime_surface } from "../materials/anime_surface.mms"
 import { ship_environment_material } from "../materials/ship_anime_materials.mms"
 import { laser_machine_pistol } from "../laser-machine-pistol.mms"
 import { apply_machine_pistol_impact } from "../weapons/ship_machine_pistol.mms"
-import { plasma_rifle } from "../weapons/plasma_rifle.mms"
+import { plasma_cannon } from "../weapons/plasma_cannon.mms"
 import { status_light } from "./status_light.mms"
 
 // A ceiling surveillance camera with a machine pistol beside it. A short
@@ -10,7 +10,7 @@ import { status_light } from "./status_light.mms"
 // below that the pan/tilt joint carries the camera, a grey matchbox body with
 // a black lens tube along -Z and a red dot at the lens's centre, and, on a
 // small cradle joined to the body by a short tube, a gun: a machine pistol or
-// a plasma rifle. The gun turns with the camera and sits close beside the
+// a plasma cannon. The gun turns with the camera and sits close beside the
 // lens, its muzzle far enough forward to show at the edge of the camera's
 // image, so its shots and muzzle flash appear in captures and through the
 // scope.
@@ -23,7 +23,7 @@ import { status_light } from "./status_light.mms"
 //
 // options (all optional): name, label, yaw, pitch (radians; pitch negative
 // looks down), fov (degrees, 70), resolution ([512, 288]), gun ("pistol",
-// the default; "plasma" for a plasma rifle; false for none).
+// the default; "plasma" for a plasma cannon; false for none).
 // options.targets(): optional, what the turret may shoot at (players' and
 // NPCs' heads), asked a few times a second while armed: { point, kind }
 // entries (kind is the scene's, handed back to on_shot).
@@ -157,7 +157,7 @@ export fn surveillance_camera(options) {
     }
 
     // The gun's frame: forward -Z, the grip at its origin (the barrel about
-    // 0.09 m above), as ship_machine_pistol and the mounted plasma rifle use.
+    // 0.09 m above), as ship_machine_pistol and the plasma cannon use.
     let gun = { fire_start = null fire_end = null }
     let gun_frame = null
     if gun_kind == "pistol" {
@@ -179,7 +179,7 @@ export fn surveillance_camera(options) {
         }
     }
     if gun_kind == "plasma" {
-        let rifle = plasma_rifle(name + "_plasma", { mounted = true on_hit = options["on_hit"] })
+        let rifle = plasma_cannon(name + "_plasma", { on_hit = options["on_hit"] })
         gun.fire_start = fn() { rifle.use_start(null) }
         gun.fire_end = fn() { rifle.use_end() }
         let rifle_root = rifle.root

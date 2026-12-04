@@ -1,8 +1,8 @@
 // A turret on a standing disc: a post rises 1.25 m from one end of the disc
 // to a mount that turns about two hinges, yaw on the post and pitch in the
 // yoke. The mount carries a gun (an STA rocket launcher, or with
-// options.gun = "plasma" a plasma rifle at PLASMA_SCALE, with unlimited
-// charge), two handles and a plate under the gun.
+// options.gun = "plasma" a plasma cannon (weapons/plasma_cannon.mms) at
+// PLASMA_SCALE), two handles and a plate under the gun.
 //
 // The yaw hinge is steered: a grab on the pitch hinge turns both, so:
 //   - the handles hang on the pitch hinge behind the gun (spade grips):
@@ -10,7 +10,7 @@
 //     pressing to elevate, with no roll and no sliding;
 //   - the plate rides the pitch hinge with the gun and aims the same way;
 //   - the launcher's breech opens as usual for reloading with STA rounds
-//     (the plasma rifle needs no reloading but still overheats).
+//     (the plasma cannon needs no reloading but still overheats).
 // A trigger (or Space on desktop) fires while that hand holds a handle.
 //
 // Frame: the disc's centre on the floor, the post at -Z, the gun firing
@@ -20,7 +20,7 @@
 // published while this peer holds its grip and received otherwise, and the
 // launcher's impacts are shared. Chambered ammo is not synced.
 import { sta_rocket_launcher } from "./sta-rocket-launcher.mms"
-import { plasma_rifle } from "./weapons/plasma_rifle.mms"
+import { plasma_cannon, PLASMA_CANNON_AXIS } from "./weapons/plasma_cannon.mms"
 import { sta_rocket_ammo } from "./projectiles/sta_rocket_ammo.mms"
 import { f32, str, vec3, vec4 } from "types"
 
@@ -38,10 +38,8 @@ let pitch_height = 0.18
 let steel = [0.30, 0.32, 0.35]
 let dark_steel = [0.17, 0.18, 0.20]
 let grip_black = [0.08, 0.08, 0.09]
-// The mounted plasma rifle, larger than the hand-held one, and the height
-// of its barrel axis in its frame (the coil's centre, as in plasma_rifle).
+// The plasma cannon, larger than the hand-held rifle.
 let PLASMA_SCALE = 1.6
-let PLASMA_AXIS = 1.048425 * 0.085
 
 fn part(position: vec3, size: vec3, color: vec3): any {
     return T.position(position[0], position[1], position[2]).scale(size[0], size[1], size[2]) {
@@ -79,20 +77,15 @@ export fn turret_footing(label: str): any {
     }
 }
 
-// A mounted plasma rifle's heat: overheating after 30 shots within 5 s
-// (about 4.5 s of holding the trigger at full rate, against 1.8 s by hand).
-let TURRET_PLASMA = { overheat_shots = 30 heat_window = 5.0 vent_seconds = 2.0 }
-
 // options: socket, channel (network name prefix), can_fire, on_hit,
 // on_explosion, fast_rocket, gun ("rocket", the default, or "plasma"),
-// plasma (the plasma rifle's firing and heat, as plasma_rifle's options:
+// plasma (the plasma cannon's firing and heat, as plasma_cannon's options:
 // start_rate, max_rate, ramp_seconds, overheat_shots, heat_window,
-// vent_seconds; by default a mounted rifle overheats far more slowly than a
-// hand-held one, TURRET_PLASMA),
+// vent_seconds; the cannon's own by default),
 // left_pointer, right_pointer, user (selectors),
 // separate_footing (true: the caller attaches turret.footing itself).
 // Returns { root, footing, ship_input, connect, disconnect, tune(options) }
-// (tune: the plasma rifle's firing and heat later; nothing on a launcher).
+// (tune: the plasma cannon's firing and heat later; nothing on a launcher).
 export fn mountable_turret(label: str, options: any): any {
     let turret_tune = { tune = null }
     let socket = options["socket"]
@@ -102,21 +95,21 @@ export fn mountable_turret(label: str, options: any): any {
     let tool = null
     let gun = null
     if plasma {
-        // The rifle's use_start takes the user; the launcher's a context.
-        let rifle_options = { mounted = true socket = socket weapon_id = channel + ".plasma"
+        // The cannon's use_start takes the user; the launcher's a context.
+        let rifle_options = { socket = socket weapon_id = channel + ".plasma"
             can_fire = options["can_fire"] on_hit = options["on_hit"] }
-        let heat = TURRET_PLASMA
-        if options["plasma"] != null { heat = options.plasma }
-        for field in ["start_rate", "max_rate", "ramp_seconds", "ramp_shots", "overheat_shots", "heat_window", "vent_seconds"] {
-            if heat[field] != null { rifle_options[field] = heat[field] }
+        if options["plasma"] != null {
+            for field in ["start_rate", "max_rate", "ramp_seconds", "ramp_shots", "overheat_shots", "heat_window", "vent_seconds"] {
+                if options.plasma[field] != null { rifle_options[field] = options.plasma[field] }
+            }
         }
-        let rifle = plasma_rifle(label + "_plasma", rifle_options)
+        let rifle = plasma_cannon(label + "_plasma", rifle_options)
         turret_tune.tune = rifle.tune
         tool = { root = rifle.root use_start = fn(context) { rifle.use_start(context.user) } use_end = rifle.use_end
             network = { connect = rifle.connect disconnect = rifle.disconnect } hinge = null model = null }
-        // Puts the rifle's barrel axis on the pitch axis.
+        // Puts the cannon's barrel axis on the pitch axis.
         let rifle_root = rifle.root
-        gun = T.position(0.0, -PLASMA_AXIS * PLASMA_SCALE, 0.0).scale(PLASMA_SCALE, PLASMA_SCALE, PLASMA_SCALE) {
+        gun = T.position(0.0, -PLASMA_CANNON_AXIS * PLASMA_SCALE, 0.0).scale(PLASMA_SCALE, PLASMA_SCALE, PLASMA_SCALE) {
             name = label + "_gun"
             rifle_root
         }

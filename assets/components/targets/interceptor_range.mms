@@ -10,6 +10,7 @@ import { interceptor_path_finding } from "./interceptor_paths.mms"
 import { shared_sta_launcher } from "../weapons/shared_sta_launcher.mms"
 import { ship_machine_pistol, apply_machine_pistol_impact } from "../weapons/ship_machine_pistol.mms"
 import { shared_impact } from "../network/shared_impact.mms"
+import { PLASMA_HEALTH, PLASMA_SHIELD } from "../projectiles/plasma_bolt.mms"
 import { sta_ammo_cabinet } from "../sta_ammo_cabinet.mms"
 import { bullet_magazine } from "../weapons/bullet_magazine.mms"
 import { plasma_rifle } from "../weapons/plasma_rifle.mms"
@@ -379,14 +380,15 @@ export fn interceptor_range(local, socket, rank, roof_y, spawn_x, spawn_z, mater
     }
     let launcher = make_launcher("interceptor_sta_launcher", "interceptor.sta")
     let rack_launcher = make_launcher("interceptor_rack_sta_launcher", "interceptor.sta.2")
-    // A plasma bolt hurts a Mitten whose body is within 0.8 m of the hit (1.5
-    // points; a pistol hit is 1). Also for the scene's plasma turrets.
+    // A plasma bolt hurts a Mitten whose body is within 0.8 m of the hit
+    // (PLASMA_HEALTH, or PLASMA_SHIELD off a charged shield). Also for the
+    // scene's plasma turrets.
     fn plasma_hit(hit) {
         for slot in npcs.slots {
             if slot.current {
                 let c = slot.current.center()
                 let d = [hit.hit_point[0] - c[0], hit.hit_point[1] - c[1], hit.hit_point[2] - c[2]]
-                if d[0] * d[0] + d[1] * d[1] + d[2] * d[2] < 0.64 { slot.current.take_damage(1.5, 15.0) }
+                if d[0] * d[0] + d[1] * d[1] + d[2] * d[2] < 0.64 { slot.current.take_damage(PLASMA_HEALTH, PLASMA_SHIELD) }
             }
         }
     }

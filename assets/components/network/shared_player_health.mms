@@ -1,4 +1,5 @@
 import { f32 } from "types"
+import { PLASMA_HEALTH, PLASMA_SHIELD } from "../projectiles/plasma_bolt.mms"
 
 let full = 10.0
 let health_sample = {
@@ -85,18 +86,18 @@ export fn shared_player_health(socket) {
         send()
     }
     // A plasma bolt on the peer's player (its hit's other_zone is their hit
-    // zone): 1 health, or 20 shield integrity (2 points at 10 per point)
-    // while their worn shield is charged.
+    // zone): PLASMA_HEALTH, or PLASMA_SHIELD integrity while their worn
+    // shield is charged.
     fn plasma_hit(hit) {
         let zone = hit["other_zone"]
         if !zone || (zone != state.hit_zone && zone["player_hit_zone"] != state.hit_zone) { return }
         let shield = null
         if state.shields { shield = state.shields.remote_equipped() }
         if shield && shield.integrity() > 0.0 {
-            record_shield_hit(shield, 20.0)
+            record_shield_hit(shield, PLASMA_SHIELD)
             return
         }
-        record_hit(state.hit_zone, 1.0)
+        record_hit(state.hit_zone, PLASMA_HEALTH)
     }
     fn pistol_hit(hit) {
         let shield = hit.renderable.energy_shield

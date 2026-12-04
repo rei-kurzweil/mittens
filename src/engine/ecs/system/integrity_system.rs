@@ -79,6 +79,7 @@ mod tests {
             radius: 0.3,
             amount,
             blast: None,
+            dent: None,
         };
         let mut emit = CommandQueue::new();
         let fraction = |world: &World| {

@@ -4,7 +4,9 @@
 // flight line, lengthening as the bolt speeds up. Only the front carries a
 // hit sensor; on a hit the whole bolt goes, the damage lands at the contact
 // and a plasma_explosion splashes across the surface, sprayed along the
-// bolt's direction.
+// bolt's direction. The world damage dents rather than holes: it cuts a
+// flattened sphere, DAMAGE_RADIUS across the surface but only DENT_DEPTH
+// into it (pistols and rockets cut round ones).
 //
 // Motion is native (Velocity under Acceleration, as rocket.mms). The speed
 // curve is fixed, so the trail's shape is a function of time since launch:
@@ -20,9 +22,16 @@ let ACCELERATION = 70.0
 let MAX_SPEED = 48.0
 let LIFETIME_SECONDS = 3.0
 let HIT_RADIUS = 0.06
-// A pistol single shot does 3.0.
+// World damage (Destroyable): a pistol single shot does 3.0.
 export let PLASMA_DAMAGE: f32 = 4.0
 let DAMAGE_RADIUS = 0.45
+let DENT_DEPTH = 0.08
+// What a bolt does to a player or a Mitten, from any plasma gun (the
+// hand-held rifle and the mounted cannon alike): mostly shield. While a
+// shield is charged it takes PLASMA_SHIELD integrity (of 100; a pistol hit
+// is 10); otherwise health takes PLASMA_HEALTH (of 10; a pistol hit is 1).
+export let PLASMA_HEALTH: f32 = 0.5
+export let PLASMA_SHIELD: f32 = 20.0
 let TRAIL_STEP = 0.05
 let BEATS_PER_SECOND = 2.0
 
@@ -59,6 +68,14 @@ fn speed_at(seconds: f32): f32 {
     return speed
 }
 
+// A rotated vector: q is [x, y, z, w].
+fn rotate(q: any, v: vec3): any {
+    let t = [2.0 * (q[1] * v[2] - q[2] * v[1]), 2.0 * (q[2] * v[0] - q[0] * v[2]), 2.0 * (q[0] * v[1] - q[1] * v[0])]
+    return [v[0] + q[3] * t[0] + q[1] * t[2] - q[2] * t[1],
+        v[1] + q[3] * t[1] + q[2] * t[0] - q[0] * t[2],
+        v[2] + q[3] * t[2] + q[0] * t[1] - q[1] * t[0]]
+}
+
 // rotation: the splash frame (plasma_splash_rotation); null splashes
 // straight up. Impacts shared with oriented = true carry it to the peer.
 // The splash alone, for hits that shouldn't damage the world.
@@ -66,18 +83,16 @@ export fn show_plasma_impact(point: vec3, rotation: any) {
     plasma_explosion(point, rotation)
 }
 
-// Damage and the splash at a hit, on whichever peer applies it.
+// Damage and the splash at a hit, on whichever peer applies it. The splash
+// frame's +Z is the surface normal, which the dent is squashed along.
 export fn apply_plasma_impact(point: vec3, amount: f32, rotation: any) {
-    Damage.at(point[0], point[1], point[2], DAMAGE_RADIUS, amount)
+    if rotation {
+        let n = rotate(rotation, [0.0, 0.0, 1.0])
+        Damage.at(point[0], point[1], point[2], DAMAGE_RADIUS, amount).dent(n[0], n[1], n[2], DENT_DEPTH)
+    } else {
+        Damage.at(point[0], point[1], point[2], DAMAGE_RADIUS, amount)
+    }
     plasma_explosion(point, rotation)
-}
-
-// A rotated vector: q is [x, y, z, w].
-fn rotate(q: any, v: vec3): any {
-    let t = [2.0 * (q[1] * v[2] - q[2] * v[1]), 2.0 * (q[2] * v[0] - q[0] * v[2]), 2.0 * (q[0] * v[1] - q[1] * v[0])]
-    return [v[0] + q[3] * t[0] + q[1] * t[2] - q[2] * t[1],
-        v[1] + q[3] * t[1] + q[2] * t[0] - q[0] * t[2],
-        v[2] + q[3] * t[2] + q[0] * t[1] - q[1] * t[0]]
 }
 
 // One splat of the bolt. A slide node carries the offset and stretch (its Z

@@ -17,6 +17,7 @@ pub(super) fn create(
             radius: 0.28,
             amount: 1.,
             blast: None,
+            dent: None,
         }),
         "ImplicitSurface" => world.add_component(ImplicitSurfaceComponent::default()),
         "ImplicitSphere" => world.add_component(ImplicitSphereComponent::default()),
@@ -82,6 +83,13 @@ pub(super) fn apply(
             )?);
             return Ok(());
         }
+        if method == "dent" {
+            d.dent = Some(crate::engine::ecs::component::Dent::new(
+                [arg_f32(args, 0)?, arg_f32(args, 1)?, arg_f32(args, 2)?],
+                arg_f32(args, 3)?,
+            )?);
+            return Ok(());
+        }
         if method != "at" {
             return Err(format!("Damage: unknown builder '{method}'"));
         }
@@ -102,6 +110,7 @@ pub(super) fn apply(
             radius,
             amount,
             blast: d.blast,
+            dent: d.dent,
         };
         return Ok(());
     }

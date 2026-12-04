@@ -1,5 +1,5 @@
 pub mod destroyable;
-pub use destroyable::{Blast, CutGeometryComponent, DamageComponent, DestroyableComponent};
+pub use destroyable::{Blast, CutGeometryComponent, DamageComponent, Dent, DestroyableComponent};
 pub mod ambient_light;
 pub mod ambient_occlusion;
 pub mod amplitude;

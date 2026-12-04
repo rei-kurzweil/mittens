@@ -56,6 +56,30 @@ impl Solid {
         ));
         Self(std::sync::Arc::new(solid), None).transformed(inverse)
     }
+    /// `world_blast` squashed to `depth` along `normal` (unit length).
+    pub fn world_dent(
+        center: [f32; 3],
+        radius: f32,
+        normal: [f32; 3],
+        depth: f32,
+        inverse: [[f32; 4]; 4],
+    ) -> Self {
+        let n = normal.map(f64::from);
+        let helper = if n[0].abs() > 0.9 { [0., 0., 1.] } else { [1., 0., 0.] };
+        let u = normalize(cross(helper, n));
+        let v = cross(n, u);
+        let r = radius as f64;
+        let d = depth as f64;
+        let mut m = manifold_rust::linalg::Mat3x4::default();
+        for row in 0..3 {
+            m[0][row] = u[row] * r;
+            m[1][row] = v[row] * r;
+            m[2][row] = n[row] * d;
+            m[3][row] = center[row] as f64;
+        }
+        let solid = Manifold::sphere(1.0, 12).transform(&m);
+        Self(std::sync::Arc::new(solid), None).transformed(inverse)
+    }
     pub fn transformed(&self, matrix: [[f32; 4]; 4]) -> Self {
         let mut m = manifold_rust::linalg::Mat3x4::default();
         for col in 0..4 {
@@ -211,9 +235,38 @@ fn checked(mesh: Manifold, cut_uv: Option<[f32; 2]>) -> Result<Solid, String> {
     Ok(Solid(std::sync::Arc::new(mesh), cut_uv))
 }
 
+fn cross(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
+    [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
+}
+fn normalize(a: [f64; 3]) -> [f64; 3] {
+    let length = (a[0] * a[0] + a[1] * a[1] + a[2] * a[2]).sqrt();
+    [a[0] / length, a[1] / length, a[2] / length]
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    const IDENTITY: [[f32; 4]; 4] =
+        [[1., 0., 0., 0.], [0., 1., 0., 0.], [0., 0., 1., 0.], [0., 0., 0., 1.]];
+    #[test]
+    fn a_dent_is_shallow_along_its_normal_and_wide_across_it() {
+        // A slab's top face at y = 0, hit at its centre.
+        let slab = Solid::box_between([-1., -1., -1.], [1., 0., 1.]);
+        let dent = Solid::world_dent([0.; 3], 0.4, [0., 1., 0.], 0.1, IDENTITY);
+        let round = Solid::world_blast([0.; 3], 0.4, IDENTITY);
+        let (_, dented) = slab.cut(&dent).unwrap();
+        let (_, holed) = slab.cut(&round).unwrap();
+        let dented: f64 = dented.iter().map(Solid::volume).sum();
+        let holed: f64 = holed.iter().map(Solid::volume).sum();
+        // Half an ellipsoid (2/3 pi r^2 d) vs half a sphere, within tessellation.
+        assert!((dented / holed - 0.25).abs() < 0.03, "{dented} / {holed}");
+        // Nothing removed deeper than the dent.
+        let deep = Solid::box_between([-1., -1., -1.], [1., -0.11, 1.]);
+        assert!(deep.cut(&dent).unwrap().1.is_empty());
+        // Tilted normals keep the same volume.
+        let tilted = Solid::world_dent([0.; 3], 0.4, [0., 0.6, 0.8], 0.1, IDENTITY);
+        assert!((tilted.volume() - dent.volume()).abs() < 1e-3);
+    }
     #[test]
     fn cuts_conserve_volume_and_return_closed_fragments() {
         let base = Solid::box_between([-0.5; 3], [0.5; 3]);

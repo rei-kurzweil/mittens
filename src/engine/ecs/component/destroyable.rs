@@ -35,6 +35,26 @@ pub struct DamageComponent {
     pub amount: f32,
     /// The push that comes with the hit (a rocket's, not a pistol's).
     pub blast: Option<Blast>,
+    /// Cut a flattened sphere instead of a round one (a plasma bolt's).
+    pub dent: Option<Dent>,
+}
+/// A shallow cut: the sphere squashed to `depth` along `normal` (the hit
+/// surface's, either way round), keeping `radius` across the surface, so a
+/// hit gouges a dish rather than a hole. The damage counted toward a
+/// Destroyable's threshold is unchanged.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Dent {
+    pub normal: [f32; 3],
+    pub depth: f32,
+}
+impl Dent {
+    pub fn new(normal: [f32; 3], depth: f32) -> Result<Self, String> {
+        let length = normal.iter().map(|v| v * v).sum::<f32>().sqrt();
+        if !(normal.iter().all(|v| v.is_finite()) && depth.is_finite()) || length < 1e-6 || depth <= 0. {
+            return Err("dent(nx, ny, nz, depth) needs a non-zero normal and a positive depth".into());
+        }
+        Ok(Self { normal: normal.map(|v| v / length), depth })
+    }
 }
 /// A damage impact's push, out to `radius` from its centre (usually well
 /// beyond the cut radius): debris flies off at up to `speed` m/s spinning at
@@ -117,8 +137,15 @@ component!(DamageComponent, "damage", |s: &DamageComponent| {
                 .map(f64::from),
         ),
     );
-    match s.blast {
+    let expression = match s.blast {
         Some(b) => expression.with_call("blast", nums([b.radius, b.speed, b.spin].map(f64::from))),
+        None => expression,
+    };
+    match s.dent {
+        Some(d) => expression.with_call(
+            "dent",
+            nums([d.normal[0], d.normal[1], d.normal[2], d.depth].map(f64::from)),
+        ),
         None => expression,
     }
 });

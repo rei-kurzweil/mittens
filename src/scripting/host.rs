@@ -95,8 +95,10 @@ impl<'a, 'bindings> MittensHost<'a, 'bindings> {
                 _ => None,
             })
             .collect();
-        // At most one `.blast(radius, speed, spin)` may follow.
+        // At most one `.blast(radius, speed, spin)` and one
+        // `.dent(nx, ny, nz, depth)` may follow.
         let mut blast = None;
+        let mut dent = None;
         for call in &tree.initializer_calls {
             let values: Vec<f32> = call
                 .arguments
@@ -106,6 +108,21 @@ impl<'a, 'bindings> MittensHost<'a, 'bindings> {
                     _ => None,
                 })
                 .collect();
+            if call.name == "dent" {
+                let parsed = (dent.is_none() && values.len() == 4)
+                    .then(|| {
+                        crate::engine::ecs::component::Dent::new([values[0], values[1], values[2]], values[3]).ok()
+                    })
+                    .flatten();
+                let Some(parsed) = parsed else {
+                    return Err(mms::HostError::failure(
+                        operation,
+                        "Damage.at(...) takes only one .dent(nx, ny, nz, depth) with a non-zero normal and a positive depth",
+                    ));
+                };
+                dent = Some(parsed);
+                continue;
+            }
             let parsed = (call.name == "blast" && blast.is_none() && values.len() == 3)
                 .then(|| crate::engine::ecs::component::Blast::new(values[0], values[1], values[2]).ok())
                 .flatten();
@@ -135,6 +152,7 @@ impl<'a, 'bindings> MittensHost<'a, 'bindings> {
                 radius: numbers[3],
                 amount: numbers[4],
                 blast,
+                dent,
             });
         Ok(Self::inert_component("Damage".into()))
     }

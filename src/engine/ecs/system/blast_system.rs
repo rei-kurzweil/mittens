@@ -168,6 +168,7 @@ mod tests {
             radius: 1.5,
             amount: 1.0,
             blast: Some(Blast::new(6.0, 9.0, 8.0).unwrap()),
+            dent: None,
         }
     }
 
