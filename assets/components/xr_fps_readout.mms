@@ -7,8 +7,9 @@
 // (hidden rigs are posed too), then where a frame's time goes in
 // milliseconds per frame (Performance.get_timings_per_frame): GPU, scripts
 // (MMS callbacks and keyframes) and render (prep plus recording, the CPU's
-// share of drawing). Under the lines are its controls, clicked with a
-// pointer:
+// share of drawing), and the three slowest systems this second (the
+// update's phases, e.g. velocity_contacts, with their ms). Under the lines
+// are its controls, clicked with a pointer:
 //   - "1 s" / "1 min" (radio options): the last second's figures, refreshed
 //     every second, or the last minute's average, refreshed every minute;
 //   - "hide 1 min": hides the readout for a minute. Hidden, it asks for
@@ -35,16 +36,28 @@ let SNOOZE_SECONDS = 60
 let WHITE = [1.0, 1.0, 1.0, 1.0]
 let OPTION_BACK = [0.12, 0.13, 0.16, 0.85]
 let FIELDS = ["gpu_ms", "script_ms", "prep_ms", "record_ms"]
-// The panel is laid out downward from its top: the title, rows of fixed
+// The panel is one layout, downward from its top: the title, rows of fixed
 // height, then the controls; it starts just clear above the fps number.
-let COLUMN_WIDTH = 8.0
-let LABEL_WIDTH = 3.2
+// Layout places only children with a Style, and a Text sits at its box's
+// top-left, so every text is in a styled cell of its own, sized by that
+// cell's font_size, and rows centre the cells (align_items). Widths fit
+// the text on one line (labels 14 columns at 0.3, values 13 at 0.45).
+let COLUMN_WIDTH = 11.0
+let PAD_X = 0.35
+let LABEL_WIDTH = 4.3
+let VALUE_WIDTH = COLUMN_WIDTH - 2.0 * PAD_X - LABEL_WIDTH
+// The slowest systems' rows: the phase name (27 columns at 0.3), its ms.
+let SYSTEM_MS_WIDTH = 2.2
+let SYSTEM_NAME_WIDTH = COLUMN_WIDTH - 2.0 * PAD_X - SYSTEM_MS_WIDTH
+let SYSTEM_ROWS = 3
 let TITLE_HEIGHT = 0.9
 let ROW_HEIGHT = 0.85
-let ROWS = 8
+let ROWS = 8 + SYSTEM_ROWS
 let CONTROLS_HEIGHT = 1.1
 let LABEL_SIZE = 0.3
 let VALUE_SIZE = 0.45
+let TITLE_SIZE = 0.45
+let CONTROL_SIZE = 0.45
 let LABEL_COLOR = [0.72, 0.76, 0.82, 1.0]
 let PANEL_HEIGHT = TITLE_HEIGHT + ROW_HEIGHT * ROWS + 0.2 + CONTROLS_HEIGHT
 let PANEL_TOP = PANEL_HEIGHT + 0.4
@@ -58,16 +71,35 @@ fn ms_text(value) {
     return tenths(value) + " ms"
 }
 
-// One line of the panel: a small label in a fixed-width box, then the value.
+// One line of the panel: a small label cell, then a larger value cell.
 fn row(label, value) {
     return T {
         Raycastable.disabled()
-        Style { display("flex") align_items("center") width(COLUMN_WIDTH) height(ROW_HEIGHT) padding_xy(0.35, 0.0) }
+        Style { display("flex") align_items("center") width(COLUMN_WIDTH) height(ROW_HEIGHT) padding_xy(PAD_X, 0.0) }
         T {
-            Style { width(LABEL_WIDTH) }
-            Text.sdf(true) { label font_size(LABEL_SIZE) C.rgba(LABEL_COLOR[0], LABEL_COLOR[1], LABEL_COLOR[2], LABEL_COLOR[3]) }
+            Style { width(LABEL_WIDTH) font_size(LABEL_SIZE) color(LABEL_COLOR) }
+            Text.sdf(true) { label }
         }
-        value
+        T {
+            Style { width(VALUE_WIDTH) font_size(VALUE_SIZE) color(WHITE) }
+            value
+        }
+    }
+}
+
+// A slow system's line: its phase name (small, wide), then its ms.
+fn system_row(name_text, ms_text) {
+    return T {
+        Raycastable.disabled()
+        Style { display("flex") align_items("center") width(COLUMN_WIDTH) height(ROW_HEIGHT) padding_xy(PAD_X, 0.0) }
+        T {
+            Style { width(SYSTEM_NAME_WIDTH) font_size(LABEL_SIZE) color(LABEL_COLOR) }
+            name_text
+        }
+        T {
+            Style { width(SYSTEM_MS_WIDTH) font_size(VALUE_SIZE) color(WHITE) }
+            ms_text
+        }
     }
 }
 
@@ -88,8 +120,9 @@ fn record_button(glow) {
     }
 }
 
+// Sized and coloured by its cell's Style.
 fn value_text(name, initial) {
-    return Text.sdf(true) { name = name initial font_size(VALUE_SIZE) C.rgba(WHITE[0], WHITE[1], WHITE[2], WHITE[3]) }
+    return Text.sdf(true) { name = name initial }
 }
 
 // A clickable row: a radio Option inside the Selection, or a plain button.
@@ -99,14 +132,15 @@ fn control(name, label, radio) {
         if radio { Option {} }
         Grabbable.off()
         Raycastable.click_only() { interaction_priority(150.0) }
+        // Padding centres the text: an inline-block's contents don't align.
         Style {
-            display("inline-block") height(1.1) padding_xy(0.35, 0.0) margin_right(0.25)
-            align_items("center") font_size(0.45) color(WHITE)
+            display("inline-block") padding_xy(0.3, (CONTROLS_HEIGHT - CONTROL_SIZE) / 2.0) margin_right(0.25)
+            font_size(CONTROL_SIZE) color(WHITE)
             background_color(OPTION_BACK) background_z(-0.01)
         }
         T.position(0.0, 0.0, 0.02) {
             Raycastable.disabled()
-            Text.sdf(true) { label font_size(0.45) C.rgba(WHITE[0], WHITE[1], WHITE[2], WHITE[3]) }
+            Text.sdf(true) { label }
         }
     }
 }
@@ -120,7 +154,13 @@ export fn xr_fps_readout(position) {
     let gpu_line = value_text("xr_frame_gpu", "-- ms")
     let script_line = value_text("xr_frame_scripts", "-- ms")
     let render_line = value_text("xr_frame_render", "-- ms")
-    let title_text = Text.sdf(true) { name = "xr_fps_readout_title_text" "Performance" font_size(0.45) C.rgba(WHITE[0], WHITE[1], WHITE[2], WHITE[3]) }
+    let title_text = Text.sdf(true) { name = "xr_fps_readout_title_text" "Performance" }
+    let system_names = []
+    let system_ms = []
+    for i in range(SYSTEM_ROWS) {
+        system_names.push(value_text("xr_frame_system_" + i, "--"))
+        system_ms.push(value_text("xr_frame_system_ms_" + i, "--"))
+    }
     fn show_timings(gpu, scripts, render) {
         gpu_line.set_text(ms_text(gpu))
         script_line.set_text(ms_text(scripts))
@@ -210,6 +250,17 @@ export fn xr_fps_readout(position) {
         lights_line.set_text(t.drawn_lights + " / " + t.lights)
         skinned_line.set_text(t.drawn_skinned + " / " + t.skinned)
         joints_line.set_text("" + Math.floor(t.joints_updated + 0.5))
+        // The slowest systems this second (whichever mode).
+        let systems = t["systems"]
+        for i in range(SYSTEM_ROWS) {
+            if systems && i < len(systems) {
+                system_names[i].set_text(systems[i].name)
+                system_ms[i].set_text(tenths(systems[i].ms))
+            } else {
+                system_names[i].set_text("--")
+                system_ms[i].set_text("--")
+            }
+        }
         if state.mode == "second" {
             show_timings(t["gpu_ms"], t.script_ms, t.prep_ms + t.record_ms)
             return
@@ -265,7 +316,8 @@ export fn xr_fps_readout(position) {
         print("[perf] saved " + len(state.snapshots) + " s of timings to " + path)
         state.snapshots = []
         state.saved_title = SAVED_TITLE_SECONDS
-        title_text.set_text("saved " + path)
+        // The path is in the log; the title keeps to one line.
+        title_text.set_text("Saved, see log")
     })
     let clock = Animation.paused().length(BEATS_PER_SECOND) {
         name = "xr_frame_timings_clock"
@@ -288,10 +340,20 @@ export fn xr_fps_readout(position) {
         Grabbable.off()
         Raycastable.enabled()
         Style {
-            display("flex") align_items("center") width(COLUMN_WIDTH) height(TITLE_HEIGHT) padding_xy(0.35, 0.0)
+            display("flex") align_items("center") width(COLUMN_WIDTH) height(TITLE_HEIGHT) padding_xy(PAD_X, 0.0)
             background_color([0.20, 0.30, 0.42, 0.9]) background_z(-0.01)
         }
-        title_text
+        // An explicit width (a wrapped title is then measured and centred
+        // right), leaving the bar's right end for the record button.
+        T {
+            Style { width(COLUMN_WIDTH - 2.0 * PAD_X - TITLE_HEIGHT) font_size(TITLE_SIZE) color(WHITE) }
+            title_text
+        }
+    }
+    let system_rows = []
+    for i in range(SYSTEM_ROWS) {
+        let one = system_row(system_names[i], system_ms[i])
+        system_rows.push(one)
     }
     // Bound with let so they are built before attaching.
     let column = T {
@@ -307,28 +369,19 @@ export fn xr_fps_readout(position) {
             row("gpu", gpu_line)
             row("scripts", script_line)
             row("render", render_line)
-        }
-    }
-    let controls = T.position(0.0, -(TITLE_HEIGHT + ROW_HEIGHT * ROWS + 0.2), 0.0) {
-        name = "xr_timings_controls_spot"
-        LayoutRoot {
-            available_width(COLUMN_WIDTH)
+            for one in system_rows { one }
+            // The Selection finds its Options among its descendants.
             T {
                 name = "xr_timings_controls"
-                Style { display("block") width(100%) }
-                T {
-                    name = "xr_timings_mode"
-                    Selection { name = "xr_timings_mode_selection" }
-                    Style { display("inline-block") }
-                    per_second
-                    per_minute
-                }
+                Selection { name = "xr_timings_mode_selection" }
+                Style { display("block") width(100%) margin_top(0.2) }
+                per_second
+                per_minute
                 hide
             }
         }
     }
     panel.attach(column)
-    panel.attach(controls)
     panel.attach(record)
     record_glow.set_rendered(false)
     // Looping: play() would run it once.
