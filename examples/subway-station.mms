@@ -765,10 +765,22 @@ graph.room({ id = "upper" views = [stations.upper] zones = [
     room_zone("subway_upper_tunnel_room_zone", upper.tunnel_min_x, upper.tunnel_max_x, upper.floor - 0.5, upper.ceiling,
         upper.min_z, upper.max_z),
 ] })
+// The tunnel loop under the mountain past the station's ends (its two
+// inner curves, track and lamps): a room off the lower station, so it's
+// drawn only from there or in it, not through a hole from the pool hall.
+// Each curve's box: from the hall's end round a quarter ring of radius
+// curve_radius about (+-straight_half, 0), the tunnel half_width either side.
+let ring_reach = layout.straight_half + layout.curve_radius * 0.75 + layout.tunnel.half_width
+let ring_near_z = layout.straight_z - layout.tunnel.half_width - 1.0
+let ring_far_z = -layout.curve_radius * 0.7071 + layout.tunnel.half_width + 1.0
+graph.room({ id = "tunnel" views = [inner] zones = [
+    room_zone("subway_tunnel_west_room_zone", -ring_reach, hall.min_x, -1.0, layout.tunnel.height, ring_near_z, ring_far_z),
+    room_zone("subway_tunnel_east_room_zone", hall.max_x, ring_reach, -1.0, layout.tunnel.height, ring_near_z, ring_far_z),
+] })
 for spec in security.rooms { graph.room(spec) }
 for spec in boiler.rooms { graph.room(spec) }
 graph.room(vent.room)
-for pair in [["lower", "stairwell"], ["stairwell", "upper"], ["upper", "corridor"], ["upper", "tiled_hall"],
+for pair in [["lower", "tunnel"], ["lower", "stairwell"], ["stairwell", "upper"], ["upper", "corridor"], ["upper", "tiled_hall"],
     ["corridor", "boiler_hall"], ["security_room", "vent"], ["vent", "boiler"]] { graph.link(pair[0], pair[1]) }
 for pair in security.links { graph.link(pair[0], pair[1]) }
 for pair in boiler.links { graph.link(pair[0], pair[1]) }
@@ -799,7 +811,7 @@ if !LOAD_EVERYTHING { graph.start("lower") }
 // raiders), updated only while the security room is loaded.
 let ROOM_LABELS = {
     lower = "Lower" stairwell = "Stairs" upper = "Upper" corridor = "Corridor" security_room = "Security" vent = "Vent"
-    tiled_hall = "Tiled hall" washroom = "Washroom" pool = "Pool" boiler_hall = "Boiler hall" boiler = "Boiler"
+    tiled_hall = "Tiled hall" washroom = "Washroom" pool = "Pool" boiler_hall = "Boiler hall" boiler = "Boiler" tunnel = "Tunnel"
 }
 // The station's map. On the left, a floor plan of the mountain's rooms to
 // scale, from the room graph's zones (north up, higher floors drawn over
@@ -819,7 +831,7 @@ let STATION_MAP = {
     colors = {
         lower = [0.95, 0.80, 0.42] upper = [0.93, 0.86, 0.74] corridor = [0.78, 0.66, 0.92]
         security_room = [0.52, 0.62, 0.76] boiler_hall = [0.86, 0.62, 0.64] boiler = [0.80, 0.55, 0.58]
-        washroom = [0.98, 0.76, 0.86] pool = [0.62, 0.92, 0.94] vent = [0.74, 0.76, 0.78]
+        washroom = [0.98, 0.76, 0.86] pool = [0.62, 0.92, 0.94] vent = [0.74, 0.76, 0.78] tunnel = [0.55, 0.55, 0.58]
     }
     plan = { rect = [0.01, 0.19, 0.47, 0.99] margin = 2.0 }
     plan_lines = [
