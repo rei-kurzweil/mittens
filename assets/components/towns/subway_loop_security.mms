@@ -338,16 +338,17 @@ export fn subway_loop_security(layout, dark, player, options) {
             camera_view = player.camera_view on_view = options["on_scope_view"] }
     }
     // Blast doors at the choke points, shut from the map's buttons: the
-    // lower platform's door into its stairwell and the upper station's door
-    // into this corridor stay shut a while, then open and can't be shut again
-    // for as long (the control state's timers); the security room's door
-    // stays shut until opened. Each slides into the wall beside its opening.
-    // The control state's doors are these, in this order: [{ timed = true },
-    // { timed = true }, { timed = false }].
+    // upper station's door into this corridor stays shut a while, then opens
+    // and can't be shut again for as long (the control state's timers); the
+    // lower platform's door into its stairwell (the way up to the upper
+    // station from below; the upper line's tunnel has no door) and the
+    // security room's door stay shut until opened. Each slides into the wall
+    // beside its opening. The control state's doors are these, in this
+    // order: [{ timed = false }, { timed = true }, { timed = false }].
     let platform = layout.platform
     let well = layout.stairwell
     let door_specs = [
-        { label = "Stairwell" rooms = ["lower", "stairwell"] timed = true position = [(well.min_x + well.foot_x) / 2.0, platform.top + 1.3, layout.hall.min_z - 0.15]
+        { label = "Stairwell" rooms = ["lower", "stairwell"] timed = false position = [(well.min_x + well.foot_x) / 2.0, platform.top + 1.3, layout.hall.min_z - 0.15]
             yaw = 0.0 size = [well.foot_x - well.min_x, 2.6, 0.24] slide = [well.foot_x - well.min_x, 0.0, 0.0] },
         { label = "Corridor" rooms = ["upper", "corridor"] timed = true position = [upper.hall.min_x - 0.15, top + 1.3, (z0 + z1) / 2.0]
             yaw = Math.pi / 2.0 size = [z1 - z0, 2.6, 0.24] slide = [z1 - z0, 0.0, 0.0] },
