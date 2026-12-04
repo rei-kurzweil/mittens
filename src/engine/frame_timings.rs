@@ -10,6 +10,7 @@
 //! view's submitted commands, read back a few frames later without waiting,
 //! and summed per frame. It stops again when nothing has asked for
 //! timings for GPU_LAPSE (a hidden readout costs nothing).
+use crate::engine::update_phases::{COUNT as PHASES, NAMES as PHASE_NAMES};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
@@ -52,6 +53,36 @@ pub struct FrameTimings {
     /// posing doesn't look at drawing).
     pub skins_updated: f64,
     pub joints_updated: f64,
+    /// The update's phases (update_phases::NAMES), ms per frame: where the
+    /// systems' time goes. Zero in test builds (the test profile has them).
+    pub phases_ms: PhaseTimes,
+}
+
+/// Per-phase figures in update_phases order (an array this long has no
+/// derived Default).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct PhaseTimes(pub [f64; PHASES]);
+impl Default for PhaseTimes {
+    fn default() -> Self {
+        Self([0.0; PHASES])
+    }
+}
+
+struct PhaseSums([Duration; PHASES]);
+impl Default for PhaseSums {
+    fn default() -> Self {
+        Self([Duration::ZERO; PHASES])
+    }
+}
+
+impl FrameTimings {
+    /// The `count` most expensive phases, [(name, ms per frame)], most first.
+    pub fn top_phases(&self, count: usize) -> Vec<(&'static str, f64)> {
+        let mut all: Vec<_> = PHASE_NAMES.iter().copied().zip(self.phases_ms.0.iter().copied()).filter(|(_, ms)| *ms > 0.0).collect();
+        all.sort_by(|a, b| b.1.total_cmp(&a.1));
+        all.truncate(count);
+        all
+    }
 }
 
 /// What `end_frame` counts once a second.
@@ -85,6 +116,7 @@ struct Window {
     worst: Duration,
     skins: u64,
     joints: u64,
+    phases: PhaseSums,
 }
 
 struct State {
@@ -96,9 +128,11 @@ struct State {
 }
 
 static STATE: Mutex<State> = Mutex::new(State {
-    window: Window { started: None, frames: 0, parts: [Duration::ZERO; 4], gpu_ms: 0.0, gpu_samples: 0, views: 0, worst: Duration::ZERO, skins: 0, joints: 0 },
+    window: Window { started: None, frames: 0, parts: [Duration::ZERO; 4], gpu_ms: 0.0, gpu_samples: 0, views: 0, worst: Duration::ZERO, skins: 0, joints: 0,
+        phases: PhaseSums([Duration::ZERO; PHASES]) },
     latest: FrameTimings { fps: 0.0, frame_ms: 0.0, worst_frame_ms: 0.0, update_ms: 0.0, script_ms: 0.0, prep_ms: 0.0, record_ms: 0.0, gpu_ms: None, views: 0.0, components: 0, renderables: 0, drawn: 0,
-        lights: 0, drawn_lights: 0, skinned: 0, drawn_skinned: 0, skins_updated: 0.0, joints_updated: 0.0 },
+        lights: 0, drawn_lights: 0, skinned: 0, drawn_skinned: 0, skins_updated: 0.0, joints_updated: 0.0,
+        phases_ms: PhaseTimes([0.0; PHASES]) },
     asked: None,
     last_frame: None,
 });
@@ -153,6 +187,15 @@ pub fn add_skinning(skins: u32, joints: u32) {
     }
 }
 
+/// One tick's phase times (update_phases order).
+pub fn add_phases(sums: &[Duration; PHASES]) {
+    if let Ok(mut state) = STATE.lock() {
+        for (total, add) in state.window.phases.0.iter_mut().zip(sums) {
+            *total += *add;
+        }
+    }
+}
+
 pub fn add_view() {
     if let Ok(mut state) = STATE.lock() {
         state.window.views += 1;
@@ -193,12 +236,14 @@ pub fn end_frame(counts: impl FnOnce() -> WorldCounts) {
     drop(state);
     if print_enabled() {
         let gpu = latest.gpu_ms.map_or("--".to_string(), |ms| format!("{ms:.2}"));
+        let top: Vec<String> = latest.top_phases(6).iter().map(|(name, ms)| format!("{name} {ms:.2}")).collect();
         eprintln!(
             "[Frame] {:.1} fps {:.2} ms (worst {:.1}) | update {:.2} (scripts {:.2}) | prep {:.2} | record {:.2} | gpu {gpu} over {:.1} views | {} components, {} of {} renderables drawn | lights {} of {} | skinned {} of {}, {:.0} rigs {:.0} joints posed",
             latest.fps, latest.frame_ms, latest.worst_frame_ms, latest.update_ms, latest.script_ms, latest.prep_ms, latest.record_ms, latest.views,
             latest.components, latest.drawn, latest.renderables, latest.drawn_lights, latest.lights,
             latest.drawn_skinned, latest.skinned, latest.skins_updated, latest.joints_updated
         );
+        eprintln!("[Frame] systems: {}", top.join(" | "));
     }
 }
 
@@ -227,6 +272,7 @@ fn summarize(window: &Window, seconds: f64, previous_gpu: Option<f64>, gpu_on: b
         views,
         skins_updated: window.skins as f64 / frames,
         joints_updated: window.joints as f64 / frames,
+        phases_ms: PhaseTimes(std::array::from_fn(|i| window.phases.0[i].as_secs_f64() * 1000.0 / frames)),
         ..FrameTimings::default()
     }
 }

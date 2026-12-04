@@ -81,6 +81,12 @@ let t = Performance.get_timings_per_frame()
   light buffer (not under a hidden subtree; the shader takes the first 64
   and every lit pixel loops over them).
 
+- `systems` ([{ name, ms }]) and `systems_top` (the same as a string):
+  the update's six most expensive phases in ms per frame (the phases of
+  `src/engine/update_phases.rs`: velocity contacts, transforms, skinning,
+  avatar IK, ...), timed live by the system update's phase marks. With
+  `MITTENS_PROFILE=1` a `[Frame] systems:` line prints them each second.
+
 - `skinned`, `drawn_skinned`: skinned renderables, all and drawn (tallied
   with `drawn`). `skins_updated`, `joints_updated`: rigs posed and joint
   matrices computed per frame, hidden rigs included (posing doesn't look

@@ -1,5 +1,4 @@
 use super::*;
-#[cfg(test)]
 use crate::engine::update_cpu_profile::{Phase, Timer};
 
 impl SystemWorld {
@@ -28,7 +27,6 @@ impl SystemWorld {
         if self.vr_perf_enabled {
             self.vr_perf_pre_xr = VrPerfPreXrCpu::default();
         }
-        #[cfg(test)]
         let mut cpu_profile = Timer::new();
         visuals.set_window_frame_dt_sec(dt_sec);
 
@@ -59,7 +57,6 @@ impl SystemWorld {
         let _ = self.process_signals(world, visuals, render_assets, queue, 100_000);
         queue.flush(world, self, visuals, render_assets);
 
-        #[cfg(test)]
         cpu_profile.mark(Phase::SystemInput);
         // Process input first - it may queue commands
         let arrows_captured_by_ui =
@@ -99,7 +96,6 @@ impl SystemWorld {
             self.secondary_motion.armature_initialized(world, owner);
         }
 
-        #[cfg(test)]
         cpu_profile.mark(Phase::GltfImports);
         // Grid hit surfaces participate in raycasting only while Paint owns scene input.
         // Run this every frame so mode transitions and grid create/delete/visibility changes
@@ -115,7 +111,6 @@ impl SystemWorld {
             .sync_paint_raycast_targets(world, queue, paint_mode);
         queue.flush(world, self, visuals, render_assets);
 
-        #[cfg(test)]
         cpu_profile.mark(Phase::PreFrameFlush);
         // Movement observers see input-driven local transforms from this frame, and run
         // before animation sampling. Avoid allocating/dispatching a per-frame event when
@@ -129,7 +124,6 @@ impl SystemWorld {
             queue.flush(world, self, visuals, render_assets);
         }
 
-        #[cfg(test)]
         cpu_profile.mark(Phase::FrameDispatch);
         self.armature_visualization
             .tick_with_queue(world, &self.gltf, visuals, queue, dt_sec);
@@ -181,7 +175,6 @@ impl SystemWorld {
             .update_transport_from_clock(self.clock.beat_now(), self.clock.bpm());
         self.audio_input.tick(world, &mut self.amplitude);
 
-        #[cfg(test)]
         cpu_profile.mark(Phase::VisualsAudioClock);
         let profile_systems = Self::profile_systems_enabled();
         let phase_started = profile_systems.then(Instant::now);
@@ -213,21 +206,18 @@ impl SystemWorld {
             self.phase_profile.animation += started.elapsed();
         }
 
-        #[cfg(test)]
         cpu_profile.mark(Phase::Animation);
         // Execute/dispatch any signals emitted by AnimationSystem before downstream systems run.
         let _ = self.process_signals(world, visuals, render_assets, queue, 100_000);
         queue.flush(world, self, visuals, render_assets);
         self.tick_transition_runtime(world, visuals);
 
-        #[cfg(test)]
         cpu_profile.mark(Phase::AnimationFlush);
         self.transform_operator.tick(world, visuals, input, dt_sec);
         // TOP.fit: measure fits whose content changed (render assets needed).
         self.transform_operator.refresh_fits(world, render_assets, queue);
         queue.flush(world, self, visuals, render_assets);
 
-        #[cfg(test)]
         cpu_profile.mark(Phase::TransformOperators);
         // Ensure transforms are propagated before any camera systems consume world matrices.
         let phase_started = profile_systems.then(Instant::now);
@@ -236,7 +226,6 @@ impl SystemWorld {
             self.phase_profile.transform += started.elapsed();
         }
 
-        #[cfg(test)]
         cpu_profile.mark(Phase::TransformTick);
         // Compute joint palettes from cached world transforms.
         let phase_started = profile_systems.then(Instant::now);
@@ -245,12 +234,10 @@ impl SystemWorld {
             self.phase_profile.skinning += started.elapsed();
         }
 
-        #[cfg(test)]
         cpu_profile.mark(Phase::Skinning);
         // Spatial acceleration structure built from latest world transforms.
         self.bvh.tick(world, visuals, input, dt_sec);
 
-        #[cfg(test)]
         cpu_profile.mark(Phase::Bvh);
         // Integrate outer motion before camera/OpenXR publish this frame's eye
         // poses. Click commands capture the previous published eye at dispatch
@@ -260,7 +247,6 @@ impl SystemWorld {
         let targets = self.static_contact.tick_excluding(world, &self.attachment);
         self.transform_changed_batch(world, visuals, targets);
         self.grabbable.prepare_climbing_velocity(world);
-        #[cfg(test)]
         cpu_profile.mark(Phase::ContactBeforeVelocity);
         let velocity_steps = self.velocity.take_steps(dt_sec);
         self.velocity.set_swept_zone_listeners(
@@ -271,10 +257,8 @@ impl SystemWorld {
         crate::engine::update_cpu_profile::velocity_steps(velocity_steps);
         for _ in 0..velocity_steps {
             self.velocity.step(world, queue);
-            #[cfg(test)]
             cpu_profile.mark(Phase::VelocityIntegrate);
             queue.flush(world, self, visuals, render_assets);
-            #[cfg(test)]
             cpu_profile.mark(Phase::VelocityFlush);
             // Riders on a moving deck follow this step's deck motion before
             // contacts resolve against the deck (see attachment_carry.rs).
@@ -287,11 +271,9 @@ impl SystemWorld {
             self.prepare_avatar_capsule_contact(world, visuals);
             let targets = self.static_contact.tick_substep(world, &self.attachment);
             self.transform_changed_batch(world, visuals, targets);
-            #[cfg(test)]
             cpu_profile.mark(Phase::VelocityContact);
         }
 
-        #[cfg(test)]
         cpu_profile.mark(Phase::VelocityContact);
         // Publish post-physics owned poses; apply received ones before cameras.
         let packets_before = self
@@ -328,7 +310,6 @@ impl SystemWorld {
         if let Some(started) = phase_started {
             self.phase_profile.xr += started.elapsed();
         }
-        #[cfg(test)]
         cpu_profile.mark(Phase::CameraXr);
         // Controller pose updates should be visible to raycasting/gestures this frame.
         queue.flush(world, self, visuals, render_assets);
@@ -351,7 +332,6 @@ impl SystemWorld {
         let targets = self.static_contact.tick_excluding(world, &self.attachment);
         self.transform_changed_batch(world, visuals, targets);
 
-        #[cfg(test)]
         cpu_profile.mark(Phase::XrInputContact);
         // Camera-dependent gizmo transforms must settle before pointer rays query the BVH.
         self.xr.publish_eye_cameras(world, visuals);
@@ -425,7 +405,6 @@ impl SystemWorld {
             .tick_with_udp(world, &mut self.rx, &self.udp);
         let _ = self.process_signals(world, visuals, render_assets, queue, 100_000);
 
-        #[cfg(test)]
         cpu_profile.mark(Phase::RayGestureInput);
         // Avatar body yaw: smoothly rotate body to follow head when yaw diverges.
         // Runs after OpenXR + raycasts + gestures so avatar_driven_t.matrix_world is current.
@@ -524,7 +503,6 @@ impl SystemWorld {
         queue.flush(world, self, visuals, render_assets);
         self.tick_transition_runtime(world, visuals);
 
-        #[cfg(test)]
         cpu_profile.mark(Phase::AvatarIk);
         self.hand_tracking
             .set_openxr_frame(self.xr.hand_tracking_frame());
@@ -537,7 +515,6 @@ impl SystemWorld {
         );
         queue.flush(world, self, visuals, render_assets);
 
-        #[cfg(test)]
         cpu_profile.mark(Phase::HandTracking);
         // Post-pose stage: propagate primary pose, solve tails, explicitly propagate
         // the affected spring subtrees, then refresh skin palettes for the frame that
@@ -565,14 +542,12 @@ impl SystemWorld {
         if let Some(started) = vr_stage_started {
             self.vr_perf_pre_xr.secondary_motion = started.elapsed();
         }
-        #[cfg(test)]
         cpu_profile.mark(Phase::SecondaryMotion);
         let vr_stage_started = self.vr_perf_enabled.then(Instant::now);
         self.transform_changed_batch(world, visuals, dirty_chain_transform_roots);
         if let Some(started) = vr_stage_started {
             self.vr_perf_pre_xr.spring_transform_propagation = started.elapsed();
         }
-        #[cfg(test)]
         cpu_profile.mark(Phase::SpringPropagation);
         let vr_stage_started = self.vr_perf_enabled.then(Instant::now);
         if secondary_motion_enabled {
@@ -598,7 +573,6 @@ impl SystemWorld {
             self.finish_phase_profile_frame();
         }
 
-        #[cfg(test)]
         cpu_profile.mark(Phase::SpringVisualsSkin);
         // Flex-column position pass: emit UpdateTransform for dirty LayoutComponent subtrees.
         // Runs after transforms are propagated so initial world matrices are valid.
@@ -629,7 +603,6 @@ impl SystemWorld {
         // takes effect on this frame, not the next.
         queue.flush(world, self, visuals, render_assets);
 
-        #[cfg(test)]
         cpu_profile.mark(Phase::LayoutTail);
         // Levels of detail for where the viewer is this frame: the XR camera,
         // else the window's.
@@ -671,7 +644,6 @@ impl SystemWorld {
         // Capture-target cameras: finished captures report CaptureReady, and
         // this frame's capture() requests go to the renderer.
         self.camera.publish_camera_captures(world, visuals, queue);
-        #[cfg(test)]
         cpu_profile.mark(Phase::VisualPublication);
     }
 }

@@ -34,9 +34,12 @@ pub(super) fn supports(api: MittensApi) -> bool {
 /// { fps, frame_ms, worst_frame_ms, update_ms, script_ms, systems_ms (update less scripts),
 /// prep_ms, record_ms, gpu_ms (or null), views, components, renderables,
 /// drawn, lights, drawn_lights, skinned, drawn_skinned, skins_updated and
-/// joints_updated (per frame) }.
+/// joints_updated (per frame), systems ([{ name, ms }]: the update's six
+/// most expensive phases, most first), systems_top (the same as one string,
+/// "name ms, ...", for recordings) }.
 fn timings_table(t: crate::engine::frame_timings::FrameTimings) -> mms::TransportValue {
     let number = mms::TransportValue::Number;
+    let top = t.top_phases(6);
     mms::TransportValue::Table(vec![
         ("fps".into(), number(t.fps)),
         ("frame_ms".into(), number(t.frame_ms)),
@@ -57,6 +60,13 @@ fn timings_table(t: crate::engine::frame_timings::FrameTimings) -> mms::Transpor
         ("drawn_skinned".into(), number(t.drawn_skinned as f64)),
         ("skins_updated".into(), number(t.skins_updated)),
         ("joints_updated".into(), number(t.joints_updated)),
+        ("systems".into(), mms::TransportValue::Array(top.iter().map(|(name, ms)| mms::TransportValue::Table(vec![
+            ("name".into(), mms::TransportValue::String((*name).into())),
+            ("ms".into(), number(*ms)),
+        ])).collect())),
+        ("systems_top".into(), mms::TransportValue::String(
+            top.iter().map(|(name, ms)| format!("{name} {ms:.2}")).collect::<Vec<_>>().join(", "),
+        )),
     ])
 }
 
@@ -97,6 +107,9 @@ fn benchmark_module(snapshots: &[mms::TransportValue], saved_at: &str) -> Result
             return Err(format!("snapshot {index} is not a table"));
         };
         text.push_str("    {");
+        // "second" first, the rest by name, so lines read the same way.
+        let mut fields: Vec<_> = fields.iter().collect();
+        fields.sort_by_key(|(key, _)| (key != "second", key.clone()));
         for (key, value) in fields {
             if key.is_empty() || !key.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
                 return Err(format!("snapshot {index}: field name {key:?} is not an identifier"));
