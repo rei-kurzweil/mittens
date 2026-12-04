@@ -598,9 +598,9 @@ let drone = small_truck({
         for point in raiders.positions() { out.push({ point = point kind = "npc" }) }
         return out
     }
-    in_area = fn(point) {
+    in_area = fn(entry) {
         if !rooms_ref.graph { return false }
-        return rooms_ref.graph.locate(point) == "lower"
+        return rooms_ref.graph.locate(entry.point) == "lower"
     }
     on_hit = fn(hit) { raider_hits.pistol_hit(hit) }
 })

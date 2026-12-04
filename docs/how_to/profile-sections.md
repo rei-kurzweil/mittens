@@ -36,7 +36,16 @@ Conventions:
   `Benchmark.start`/`stop`'s.
 
 Marked so far: `npc.tick` (every target_practice NPC, raiders included),
-`raiders.retarget`, `turret.tick`, `turret.find_target`, `monitor_lights`,
-`map.presence`.
+`raiders.retarget`, `turret.tick` (all turrets, one shared callback),
+`turret.find_target`, `security.watch` (the Subway Station's targets and
+their rooms, once for every turret), `monitor_lights`, `map.presence`.
+
+First headset numbers (2026-12-03, before the fixes below): turrets 21.5 to
+23.3 ms/s, of it target search 9.3 to 12.4 (about 0.4 ms a search, each
+turret locating every target in the room graph itself); NPC ticks 4.8 to
+9.2; monitor lights 2.4 to 3.0; raider retargeting 0.3 to 0.5. Fixed by
+looking up targets' rooms once for all turrets (`security.watch`, 5 Hz),
+one shared turret callback, and status lights stepped at 20 Hz instead of
+every frame.
 
 Implementation: `src/scripting/profile_api.rs`.

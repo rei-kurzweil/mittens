@@ -284,18 +284,34 @@ export fn subway_loop_security(layout, dark, player, options) {
     // point's room) and knows about anyone in them, seen or not; a turret
     // without a room only notices what it sees. Shots that land on you
     // (on_shot) cost options.on_local_shot.
-    fn turret_targets() {
-        let entries = [{ point = player.head.world_trs().translation kind = "local" }]
+    // Looked up once for every turret, five times a second: who is where
+    // (each target's room by options.locate), so each turret only compares
+    // rooms instead of locating every target itself.
+    let watch = { entries = [] wait = 0.0 }
+    fn refresh_watch() {
+        let entries = [{ point = player.head.world_trs().translation kind = "local" room = null }]
         if options["extra_targets"] {
-            for point in options.extra_targets() { entries.push({ point = point kind = "npc" }) }
+            for point in options.extra_targets() { entries.push({ point = point kind = "npc" room = null }) }
         }
-        return entries
+        if options["locate"] {
+            for entry in entries { entry.room = options.locate(entry.point) }
+        }
+        watch.entries = entries
     }
+    let watch_tick = on(world, "FrameTick", fn(event) {
+        watch.wait = watch.wait - event.dt_sec
+        if watch.wait > 0.0 { return }
+        watch.wait = 0.2
+        Profile.begin("security.watch")
+        refresh_watch()
+        Profile.end("security.watch")
+    })
+    fn turret_targets() { return watch.entries }
     fn turret_area(index) {
         let rooms = options["camera_rooms"]
         if !rooms || !options["locate"] || index >= len(rooms) || rooms[index] == null { return null }
         let room = rooms[index]
-        return fn(point) { return options.locate(point) == room }
+        return fn(entry) { return entry.room == room }
     }
     // A camera with someone in sight captures to the monitors now and every
     // 2 s after, when the scene says so (on_camera_sighting(index) returns
@@ -601,6 +617,7 @@ export fn subway_loop_security(layout, dark, player, options) {
     fn unload_pool() { if state.stop_water { state.stop_water() } }
     // Before removing the wing: stop the scope and the guns.
     fn dispose() {
+        watch_tick.remove()
         door_watch.remove()
         room.dispose()
         unload_pool()

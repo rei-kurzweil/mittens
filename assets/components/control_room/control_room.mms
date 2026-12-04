@@ -187,8 +187,14 @@ export fn control_room(options) {
         monitor.corner.attach(light.root)
         monitor_lights.push({ monitor = monitor light = light })
     }
+    // Twenty times a second: every brightness step of the lights' pulse.
+    let light_clock = { elapsed = 0.0 }
     let light_tick = on(world, "FrameTick", fn(event) {
         if len(cameras) == 0 { return }
+        light_clock.elapsed = light_clock.elapsed + event.dt_sec
+        if light_clock.elapsed < 0.05 { return }
+        let dt = light_clock.elapsed
+        light_clock.elapsed = 0.0
         Profile.begin("monitor_lights")
         for entry in monitor_lights {
             let camera = cameras[entry.monitor.selected() % len(cameras)]
@@ -197,7 +203,7 @@ export fn control_room(options) {
                 let watching = camera.watch_state()
                 if watching.attacking { mode = 2 } else if watching.noticed { mode = 1 }
             }
-            entry.light.update(mode, event.dt_sec)
+            entry.light.update(mode, dt)
         }
         Profile.end("monitor_lights")
     })

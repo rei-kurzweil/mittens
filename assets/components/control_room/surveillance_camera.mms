@@ -27,8 +27,9 @@ import { status_light } from "./status_light.mms"
 // options.targets(): optional, what the turret may shoot at (players' and
 // NPCs' heads), asked a few times a second while armed: { point, kind }
 // entries (kind is the scene's, handed back to on_shot).
-// options.in_area(point): optional, whether a point is in the area the
-// turret guards (its rooms). With it, the turret knows about everyone in
+// options.in_area(entry): optional, whether a target entry is in the area
+// the turret guards (its rooms; an entry may carry its room, worked out
+// once for every turret). With it, the turret knows about everyone in
 // its area, seen or not: it turns toward the nearest and fires once it has
 // them in sight and on target. Without it, it notices only targets in
 // range, in sight and not too far round from its aim.
@@ -59,6 +60,24 @@ let ON_TARGET = 0.06
 let SCAN_HALF_ANGLE = 0.8
 let SIGHT_MARGIN = 1.0
 let SHOT_SECONDS = 0.35
+// The status light steps its pulse this often (it has twelve brightness
+// levels a cycle, so 20 Hz shows every one); aiming moves every frame.
+let LIGHT_SECONDS = 0.05
+// Every turret runs from one shared frame callback (cheaper than one each).
+let shared_tick = { turrets = [] handle = null }
+fn tick_all(event) {
+    Profile.begin("turret.tick")
+    for entry in shared_tick.turrets {
+        if entry.alive { entry.tick(event) }
+    }
+    Profile.end("turret.tick")
+}
+fn register_tick(tick) {
+    let entry = { tick = tick alive = true }
+    shared_tick.turrets.push(entry)
+    if !shared_tick.handle { shared_tick.handle = on(world, "FrameTick", tick_all) }
+    return entry
+}
 let SIGHTING_SECONDS = 2.0
 let ROD = 0.22
 let BODY = [0.07, 0.05, 0.12]
@@ -251,7 +270,7 @@ export fn surveillance_camera(options) {
             let distance = Math.sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2])
             if distance < best_d && distance > 0.5 {
                 if area {
-                    if area(point) {
+                    if area(entry) {
                         best = entry
                         best_d = distance
                     }
@@ -285,9 +304,14 @@ export fn surveillance_camera(options) {
     // Every camera watches (it notices who's in its area and whether it sees
     // them, and reports sightings); only an armed one turns to track and
     // fires. Someone steering it (manual) pauses all of that.
+    let light_clock = { elapsed = 0.0 }
     fn turret_tick(event) {
         let dt = event.dt_sec
-        update_light(dt)
+        light_clock.elapsed = light_clock.elapsed + dt
+        if light_clock.elapsed >= LIGHT_SECONDS {
+            update_light(light_clock.elapsed)
+            light_clock.elapsed = 0.0
+        }
         if turret.manual {
             hold_fire(false)
             turret.target = null
@@ -337,12 +361,7 @@ export fn surveillance_camera(options) {
             aim(next, step_toward(angles.pitch, turret.home_pitch, SCAN_RATE * dt))
         }
     }
-    // Timed under MITTENS_PROFILE=1 (Profile marks cost a flag check off).
-    let tick = on(world, "FrameTick", fn(event) {
-        Profile.begin("turret.tick")
-        turret_tick(event)
-        Profile.end("turret.tick")
-    })
+    let tick = register_tick(turret_tick)
     return {
         root = root feed = feed view = view eye = eye label = label aim = aim
         turn = fn(dyaw, dpitch) { aim(angles.yaw + dyaw, angles.pitch + dpitch) }
@@ -367,7 +386,7 @@ export fn surveillance_camera(options) {
         dispose = fn() {
             hold_fire(false)
             if gun.fire_end { gun.fire_end() }
-            tick.remove()
+            tick.alive = false
         }
     }
 }
