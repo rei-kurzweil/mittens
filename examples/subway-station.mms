@@ -781,10 +781,20 @@ graph.room({ id = "tunnel" views = [inner] zones = [
     room_zone("subway_tunnel_west_room_zone", -ring_reach, hall.min_x, -1.0, layout.tunnel.height, ring_near_z, ring_far_z),
     room_zone("subway_tunnel_east_room_zone", hall.max_x, ring_reach, -1.0, layout.tunnel.height, ring_near_z, ring_far_z),
 ] })
+// Each portal's entrance (the tunnel's outer half curve, its track and
+// lamp) is a room past the tunnel. Its zone is the portal's box (from
+// inside the curve out onto the terrace), so coming in from outside loads
+// it and the tunnel beyond it.
+for side in [["west", -1.0], ["east", 1.0]] {
+    let x = side[1] * portal_mid_x
+    graph.room({ id = side[0] + "_entrance" views = [terrain.entrances[side[0]]] zones = [
+        room_zone("subway_" + side[0] + "_entrance_room_zone", x - 25.0, x + 25.0, -10.0, 20.0, 8.0 - 32.0, 8.0 + 32.0),
+    ] })
+}
 for spec in security.rooms { graph.room(spec) }
 for spec in boiler.rooms { graph.room(spec) }
 graph.room(vent.room)
-for pair in [["lower", "tunnel"], ["lower", "stairwell"], ["stairwell", "upper"], ["upper", "corridor"], ["upper", "tiled_hall"],
+for pair in [["lower", "tunnel"], ["tunnel", "west_entrance"], ["tunnel", "east_entrance"], ["lower", "stairwell"], ["stairwell", "upper"], ["upper", "corridor"], ["upper", "tiled_hall"],
     ["corridor", "boiler_hall"], ["security_room", "vent"], ["vent", "boiler"]] { graph.link(pair[0], pair[1]) }
 for pair in security.links { graph.link(pair[0], pair[1]) }
 for pair in boiler.links { graph.link(pair[0], pair[1]) }
@@ -822,6 +832,7 @@ if !LOAD_EVERYTHING { graph.start("lower") }
 let ROOM_LABELS = {
     lower = "Lower" stairwell = "Stairs" upper = "Upper" corridor = "Corridor" security_room = "Security" vent = "Vent"
     tiled_hall = "Tiled hall" washroom = "Washroom" pool = "Pool" boiler_hall = "Boiler hall" boiler = "Boiler" tunnel = "Tunnel"
+    west_entrance = "West portal" east_entrance = "East portal"
 }
 // The station's map. On the left, a floor plan of the mountain's rooms to
 // scale, from the room graph's zones (north up, higher floors drawn over
@@ -842,6 +853,7 @@ let STATION_MAP = {
         lower = [0.95, 0.80, 0.42] upper = [0.93, 0.86, 0.74] corridor = [0.78, 0.66, 0.92]
         security_room = [0.52, 0.62, 0.76] boiler_hall = [0.86, 0.62, 0.64] boiler = [0.80, 0.55, 0.58]
         washroom = [0.98, 0.76, 0.86] pool = [0.62, 0.92, 0.94] vent = [0.74, 0.76, 0.78] tunnel = [0.55, 0.55, 0.58]
+        west_entrance = [0.55, 0.55, 0.58] east_entrance = [0.55, 0.55, 0.58]
     }
     plan = { rect = [0.01, 0.19, 0.47, 0.99] margin = 2.0 }
     plan_lines = [

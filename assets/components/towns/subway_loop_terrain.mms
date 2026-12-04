@@ -17,10 +17,11 @@ import { far_stand_in } from "../far_stand_in.mms"
 // (subway_loop_layout has the plan), in three groups:
 //   root (always there): the grass plain with a hill, the long terrace with
 //     its dirt banks, the mountain's dirt cliffs and slanted grassy top, the
-//     plateaus beside it, the floor under the mountain, the portals, and the
-//     line's entrances: the tunnel, track and a lamp from halfway round each
-//     curve inside out to the end of the turn outside; and a short platform
-//     at each end of the line;
+//     plateaus beside it, the floor under the mountain, the portals, and a
+//     short platform at each end of the line;
+//   entrances: { west, east }: each the tunnel, track and a lamp from
+//     halfway round its curve out to the portal, in root, for the scene's
+//     room graph to draw as a room each (views);
 //   build_interior(): the rest of the tunnel and track under the mountain
 //     and its lamps (the scene adds the stations and the security wing);
 //   build_exterior(player): the long runs of track, the blossom trees and three
@@ -329,15 +330,18 @@ export fn subway_loop_terrain(layout) {
     let quarter = Math.pi / 4.0
     let west_quarter = segments[3]
     let east_quarter = segments[5]
-    let entrance_track = [segments[1], segments[2], segments[6], segments[7],
-        { kind = "arc" center = west_quarter.center radius = r from = Math.pi to = 3.0 * quarter },
-        { kind = "arc" center = east_quarter.center radius = r from = quarter to = 0.0 }]
+    // Inside each portal: the half curve. Outside it: the run out and the
+    // turn, which go with the exterior (seen only from outside).
+    let west_entrance_track = [{ kind = "arc" center = west_quarter.center radius = r from = Math.pi to = 3.0 * quarter }]
+    let east_entrance_track = [{ kind = "arc" center = east_quarter.center radius = r from = quarter to = 0.0 }]
+    let portal_track = [segments[1], segments[2], segments[6], segments[7]]
     let interior_track = [segments[4],
         { kind = "arc" center = west_quarter.center radius = r from = 3.0 * quarter to = Math.pi / 2.0 },
         { kind = "arc" center = east_quarter.center radius = r from = Math.pi / 2.0 to = quarter }]
     let exterior_track = [segments[0], segments[8]]
     // Tunnel quarter rings: [centre x, from angle, to angle].
-    let entrance_rings = [[-half, 3.0 * quarter, Math.pi], [half, 0.0, quarter]]
+    let west_entrance_rings = [[-half, 3.0 * quarter, Math.pi]]
+    let east_entrance_rings = [[half, 0.0, quarter]]
     let interior_rings = [[-half, Math.pi / 2.0, 3.0 * quarter], [half, quarter, Math.pi / 2.0]]
     // The station straight's tunnel beyond the hall (the hall has its own walls).
     let straight_parts = []
@@ -546,9 +550,20 @@ export fn subway_loop_terrain(layout) {
         end_platform("subway_east_end_platform", east_end, [-1.0, 0.0], 1.0)
     }
 
-    let entrance_tunnel = tunnel_group("subway_entrance_tunnels", entrance_rings, [])
-    let entrance_rails = track_group("subway_entrance_track", entrance_track)
-    let entrance_lamps = lamp_group("subway_entrance_lights", [[half, Math.pi / 8.0], [-half, 7.0 * Math.pi / 8.0]])
+    // Each entrance (its half curve's tunnel, track and lamp) is drawn as a
+    // room of the scene's graph.
+    let west_entrance = T {
+        name = "subway_west_entrance"
+        tunnel_group("subway_west_entrance_tunnel", west_entrance_rings, [])
+        track_group("subway_west_entrance_track", west_entrance_track)
+        lamp_group("subway_west_entrance_lights", [[-half, 7.0 * Math.pi / 8.0]])
+    }
+    let east_entrance = T {
+        name = "subway_east_entrance"
+        tunnel_group("subway_east_entrance_tunnel", east_entrance_rings, [])
+        track_group("subway_east_entrance_track", east_entrance_track)
+        lamp_group("subway_east_entrance_lights", [[half, Math.pi / 8.0]])
+    }
 
     // Everything under the mountain past the entrances.
     fn build_interior() {
@@ -564,6 +579,7 @@ export fn subway_loop_terrain(layout) {
     // load round it).
     fn build_exterior(player) {
         let rails = track_group("subway_outer_track", exterior_track)
+        let portal_rails = track_group("subway_portal_track", portal_track)
         let trees = T { name = "subway_trees" }
         let tree_index = 0
         for tree in TREES {
@@ -606,7 +622,7 @@ export fn subway_loop_terrain(layout) {
             }
             homes.attach(far_stand_in(name, built, at, boxes, BUILDING_FAR, 9.0))
         }
-        return T { name = "subway_exterior_terrain" rails trees buildings homes }
+        return T { name = "subway_exterior_terrain" rails portal_rails trees buildings homes }
     }
 
     // The outside's ground, drawn only while the scene says the outside is
@@ -659,9 +675,9 @@ export fn subway_loop_terrain(layout) {
         for part in grass_parts { solid(part.position, part.size) }
         solid([0.0, (below + terrace.y) / 2.0, mountain.min_z / 2.0], [mountain.max_x - mountain.min_x, terrace.y - below, -mountain.min_z])
         portals
-        entrance_tunnel
-        entrance_rails
-        entrance_lamps
+        west_entrance
+        east_entrance
     }
-    return { root = root shell = shell top = mountain_top dark = dark build_interior = build_interior build_exterior = build_exterior }
+    return { root = root shell = shell top = mountain_top dark = dark build_interior = build_interior build_exterior = build_exterior
+        entrances = { west = west_entrance east = east_entrance } }
 }
