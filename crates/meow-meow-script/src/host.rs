@@ -175,6 +175,8 @@ pub struct HostContext {
     pub(crate) event_bindings: HashMap<CallbackHandle, EventBindingState>,
     /// Language values stay in the session, never in host property/JSON storage.
     pub(crate) component_fields: HashMap<ComponentHandle, HashMap<String, Value>>,
+    /// The host's component_removals when script fields were last checked.
+    pub(crate) fields_checked_at: Option<u64>,
 }
 
 impl HostContext {
@@ -186,6 +188,7 @@ impl HostContext {
             components: HashSet::new(),
             event_bindings: HashMap::new(),
             component_fields: HashMap::new(),
+            fields_checked_at: None,
         }
     }
     pub fn allocate_component(&mut self) -> ComponentHandle {
@@ -424,6 +427,13 @@ pub trait Host {
         request: HostRequest,
     ) -> Result<HostResponse, HostError> {
         self.dispatch(request)
+    }
+
+    /// A count that changes whenever the host may have dropped components.
+    /// While it holds, script fields need no liveness check before each
+    /// callback. `None` (the default): check before every callback.
+    fn component_removals(&self) -> Option<u64> {
+        None
     }
 }
 

@@ -132,6 +132,15 @@ export fn subway_mitten_raiders(options) {
         }
         slot.current = target
         slot.drawn = true
+        // Drawn from the start only where it can be seen.
+        if options["visible_at"] {
+            let drawn = options.visible_at(target.center())
+            if !drawn {
+                slot.drawn = false
+                target.root.set_rendered(false)
+                target.set_presented(false)
+            }
+        }
     }
     fn remove(i) {
         let slot = slots[i]
@@ -206,6 +215,7 @@ export fn subway_mitten_raiders(options) {
                 if drawn != slot.drawn {
                     slot.drawn = drawn
                     slot.current.root.set_rendered(drawn)
+                    slot.current.set_presented(drawn)
                 }
             }
         }

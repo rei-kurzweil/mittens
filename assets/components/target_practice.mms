@@ -498,7 +498,8 @@ export fn practice_target(options) {
     }
 
     // The right arm is held out with the pistol; the left arm relaxes.
-    let combat = { controller = null gun = null }
+    // set_effects: the NPC plasma rifle's, if it has one (see set_presented).
+    let combat = { controller = null gun = null set_effects = null }
     fn shot(pose, mode) {
         if options["on_shot"] { options.on_shot(pose, mode) }
         if combat.controller && combat.controller["shot"] { combat.controller.shot(pose, mode) }
@@ -554,10 +555,12 @@ export fn practice_target(options) {
         if !weapon_name { weapon_name = options.prefix + "_pistol" }
         let weapon = null
         if options["weapon"] == "plasma" {
-            weapon = plasma_rifle(weapon_name, {
+            let rifle = plasma_rifle(weapon_name, {
                 npc = true opaque_bucket = "near" world_damage = options["world_damage"]
                 left_pointer = "#local_left_pointer" right_pointer = "#local_right_pointer" user = "#local_avatar"
-            }).assembly
+            })
+            weapon = rifle.assembly
+            combat.set_effects = rifle.set_effects
         } else {
             weapon = ship_machine_pistol(weapon_name, {
                 opaque_bucket = "near" ammunition = 128
@@ -1450,6 +1453,9 @@ export fn practice_target(options) {
             frame.remove_subtree()
             if hooks.remove_ground { hooks.remove_ground() }
         }
+        // Whether anyone can see this NPC: off, its shots skip their effects
+        // (logic, aim and hits carry on).
+        set_presented = fn(on) { if combat.set_effects { combat.set_effects(on) } }
         root = frame npc = npc pistol_hit = pistol_hit plasma_hit = plasma_hit rocket_splash = rocket_splash alive = health.alive
         take_damage = take_damage health_fraction = health.fraction
         // "back" or "side" while lying down, else null.

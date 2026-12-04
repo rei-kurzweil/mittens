@@ -1628,6 +1628,12 @@ impl<H: Host> Session<H> {
     }
 
     fn prune_component_fields(&mut self) -> Result<(), EvalError> {
+        // Nothing removed since the last check: every field's component lives.
+        let removals = self.host.component_removals();
+        if removals.is_some() && removals == self.context.fields_checked_at {
+            return Ok(());
+        }
+        self.context.fields_checked_at = removals;
         let vm_fields = self.vm.as_ref().map(|vm| vm.field_components()).unwrap_or_default();
         if self.context.component_fields.is_empty() && vm_fields.is_empty() {
             return Ok(());

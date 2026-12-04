@@ -240,7 +240,7 @@ export fn plasma_rifle(label: str, options: any): any {
     let script = { can_fire = null shot = null mode = "burst" }
     let state = { trigger_held = false user = null now = 0.0 last = -10.0 shots = 0 fired = 0
         recent = [] venting = false vent_until = 0.0 clock = null pointer = null hand = "" grab = null
-        ammo = shots }
+        ammo = shots effects = true }
 
     let counter = { text = null shown = -1 }
     fn show_ammo() {
@@ -265,16 +265,20 @@ export fn plasma_rifle(label: str, options: any): any {
             if ramp > 1.0 { ramp = 1.0 }
             pose = scatter(pose, MIN_SPREAD + (MAX_SPREAD - MIN_SPREAD) * ramp, state.fired * 1.618 + 0.5)
         }
-        flash.play()
-        shot_sound.play()
         state.shots = state.shots + 1
         state.fired = state.fired + 1
         if !unlimited { set_ammo(state.ammo - 1) }
-        let impact = null
-        if impacts { impact = fn(point, amount, rotation) { impacts.hit(point, amount, rotation) } }
-        else if options["world_damage"] == false { impact = fn(point, amount, rotation) { show_plasma_impact(point, rotation) } }
-        launch_plasma_bolt({ pose = pose impact = impact on_hit = options["on_hit"]
-            source_tool = tool source_user = user })
+        // Effects off (an NPC nobody can see): no flash, sound or bolt; the
+        // shot still counts, and its hit is the NPC's own hitscan.
+        if state.effects {
+            flash.play()
+            shot_sound.play()
+            let impact = null
+            if impacts { impact = fn(point, amount, rotation) { impacts.hit(point, amount, rotation) } }
+            else if options["world_damage"] == false { impact = fn(point, amount, rotation) { show_plasma_impact(point, rotation) } }
+            launch_plasma_bolt({ pose = pose impact = impact on_hit = options["on_hit"]
+                source_tool = tool source_user = user })
+        }
         if user == null && script.shot { script.shot(pose, script.mode) }
         return true
     }
@@ -452,7 +456,11 @@ export fn plasma_rifle(label: str, options: any): any {
         assembly.set_mode = fn(mode) { script.mode = mode }
         assembly.muzzle_pose = fn() { return muzzle.world_trs() }
         assembly.tune = tune
-        return { root = assembly grip = grip assembly = assembly use_start = use_start use_end = use_end tune = tune }
+        // Off while nobody can see the NPC: shots skip their flash, sound and
+        // bolt (about 30 effect callbacks and 95 components each).
+        fn set_effects(on) { state.effects = on }
+        return { root = assembly grip = grip assembly = assembly use_start = use_start use_end = use_end tune = tune
+            set_effects = set_effects }
     }
     if !options["socket"] { return { root = grip grip = grip use_start = use_start use_end = use_end tune = tune } }
     // The charge rides the grab sync, as the pistols' ammo does.

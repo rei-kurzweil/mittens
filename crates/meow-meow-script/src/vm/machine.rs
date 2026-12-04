@@ -36,6 +36,12 @@ const GC_STEP: usize = 2048;
 /// 0.35 ms of collection per frame.
 const GC_STEP_TIME: std::time::Duration = std::time::Duration::from_micros(50);
 
+/// With many callbacks a frame (dozens, in a fight), steps share a budget:
+/// at most GC_WINDOW_BUDGET of collection per GC_WINDOW of wall time (about
+/// a frame), unless the heap is outgrowing collection.
+const GC_WINDOW: std::time::Duration = std::time::Duration::from_millis(11);
+const GC_WINDOW_BUDGET: std::time::Duration = std::time::Duration::from_micros(400);
+
 pub(crate) struct Frame {
     closure: Handle,
     /// Index into `Vm::modules`: whose slots GETMODULE/SETMODULE use.
@@ -99,6 +105,8 @@ pub struct Vm {
     importing: usize,
     /// The keyframe pass a deferred body runs in (`PHASEGUARD`).
     phase: crate::CallbackPhase,
+    /// The current GC_WINDOW's start and the collection time spent in it.
+    gc_window: Option<(std::time::Instant, std::time::Duration)>,
 }
 
 impl Default for Vm {
@@ -129,6 +137,7 @@ impl Vm {
             component_fields: HashMap::new(),
             importing: 0,
             phase: crate::CallbackPhase::All,
+            gc_window: None,
         }
     }
 
@@ -163,7 +172,21 @@ impl Vm {
         if !enabled {
             return;
         }
-        let started = trace.then(std::time::Instant::now);
+        let now = std::time::Instant::now();
+        let behind = self.heap.behind();
+        let mut step_time = GC_STEP_TIME;
+        if !behind {
+            let (start, spent) = match self.gc_window {
+                Some((start, spent)) if now.duration_since(start) < GC_WINDOW => (start, spent),
+                _ => (now, std::time::Duration::ZERO),
+            };
+            self.gc_window = Some((start, spent));
+            if spent >= GC_WINDOW_BUDGET {
+                return;
+            }
+            step_time = step_time.min(GC_WINDOW_BUDGET - spent);
+        }
+        let started = trace.then_some(now);
         let before = trace.then(|| self.heap.phase_name());
         let (heap, modules, callbacks, fields) =
             (&mut self.heap, &self.modules, &self.callbacks, &self.component_fields);
@@ -186,8 +209,11 @@ impl Vm {
         // Steps after callbacks stop after GC_STEP_TIME, unless the heap is
         // outgrowing collection; a frame with many callbacks then still pays
         // only a bounded total.
-        let deadline = (!heap.behind()).then(|| std::time::Instant::now() + GC_STEP_TIME);
+        let deadline = (!behind).then(|| now + step_time);
         heap.step_until(GC_STEP, deadline, &mut roots);
+        if let Some((_, spent)) = self.gc_window.as_mut() {
+            *spent += now.elapsed();
+        }
         if let (Some(started), Some(before)) = (started, before) {
             let elapsed = started.elapsed();
             if elapsed.as_secs_f64() > 0.0002 {

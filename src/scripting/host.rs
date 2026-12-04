@@ -240,6 +240,10 @@ impl<'a, 'bindings> MittensHost<'a, 'bindings> {
 }
 
 impl mms::Host for MittensHost<'_, '_> {
+    fn component_removals(&self) -> Option<u64> {
+        Some(crate::engine::ecs::component_removals())
+    }
+
     fn dispatch_with_context(
         &mut self,
         context: &mut mms::HostContext,

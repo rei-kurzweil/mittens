@@ -77,9 +77,32 @@ impl<'a> WorldContext<'a> {
     }
 }
 
+/// Bumped whenever any World removes a component, and whenever a World is
+/// made (its components replace another's): while it holds, every component
+/// a script has seen is alive, so scripts skip checking (component_removals).
+static COMPONENT_REMOVALS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+
+pub fn component_removals() -> u64 {
+    COMPONENT_REMOVALS.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+fn bump_component_removals() {
+    COMPONENT_REMOVALS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// A new World counts as a removal (see COMPONENT_REMOVALS).
+struct RemovalEpoch;
+impl Default for RemovalEpoch {
+    fn default() -> Self {
+        bump_component_removals();
+        Self
+    }
+}
+
 /// World: owns all global components.
 #[derive(Default)]
 pub struct World {
+    _removal_epoch: RemovalEpoch,
     /// Invalidates retained selector results on topology/label/GUID changes.
     query_revision: u64,
     transform_operator_ids: std::collections::HashSet<ComponentId>,
@@ -978,6 +1001,7 @@ impl World {
         self.spring_collider_ids.remove(&c);
         self.contact_changes.get_mut().insert(c);
         self.query_revision = self.query_revision.wrapping_add(1);
+        bump_component_removals();
         Ok(())
     }
 
