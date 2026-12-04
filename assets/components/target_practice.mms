@@ -47,6 +47,8 @@ let HAND_YAW = Math.pi / 2.0
 let WANDER_KICK = 1.0
 let WANDER_LEAK = 0.8
 let WANDER_MAX_SPEED = 1.5
+// Health a plasma bolt costs (a pistol hit costs 1).
+let PLASMA_HEALTH = 2.0
 // Distance from the driver's door at which the NPC can get back in.
 let BOARD_DISTANCE = 1.4
 // How close an unarmed NPC gets to the player before taking their weapon.
@@ -396,6 +398,22 @@ export fn practice_target(options) {
             seek_cover()
             if hooks.attacked { hooks.attacked() }
         }
+    }
+    // A plasma bolt that struck this NPC's hit zone (its hit's other_zone,
+    // or a zone tagged with it): the shield takes it while up, else health.
+    fn plasma_hit(hit) {
+        if !health.alive() { return }
+        let zone = hit["other_zone"]
+        if !zone || (zone != npc.hit_zone && zone["player_hit_zone"] != npc.hit_zone) { return }
+        let shield = state.shield
+        if shield && shield.integrity() > 0.0 {
+            shield.take_damage(20.0)
+            if on_damage { on_damage(2.0) }
+        } else {
+            health.damage(PLASMA_HEALTH, 1.0)
+        }
+        seek_cover()
+        if hooks.attacked { hooks.attacked() }
     }
     fn rocket_splash(point) {
         let blast = health.blast_at(point)
@@ -1403,7 +1421,7 @@ export fn practice_target(options) {
             frame.remove_subtree()
             if hooks.remove_ground { hooks.remove_ground() }
         }
-        root = frame npc = npc pistol_hit = pistol_hit rocket_splash = rocket_splash alive = health.alive
+        root = frame npc = npc pistol_hit = pistol_hit plasma_hit = plasma_hit rocket_splash = rocket_splash alive = health.alive
         take_damage = take_damage health_fraction = health.fraction
         // "back" or "side" while lying down, else null.
         lying = fn() { return fall.kind }

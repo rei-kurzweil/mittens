@@ -58,7 +58,11 @@ export fn subway_spawn_armory(options) {
         pistols.push(ship_machine_pistol("subway_machine_pistol_" + i, pistol_options))
     }
     let rifles = []
-    for i in range(2) { rifles.push(plasma_rifle("subway_plasma_rifle_" + i, weapon_options("subway.plasma." + i))) }
+    for i in range(2) {
+        let rifle_options = weapon_options("subway.plasma." + i)
+        if options["on_plasma_hit"] { rifle_options.on_hit = options.on_plasma_hit }
+        rifles.push(plasma_rifle("subway_plasma_rifle_" + i, rifle_options))
+    }
     let round_arming = share_sta_round_arming(socket)
 
     let rack = T.position(-2.2, 0.0, 0.0) {

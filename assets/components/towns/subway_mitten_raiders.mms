@@ -229,10 +229,13 @@ export fn subway_mitten_raiders(options) {
     fn pistol_hit(hit) {
         for slot in slots { if slot.current { slot.current.pistol_hit(hit) } }
     }
+    fn plasma_hit(hit) {
+        for slot in slots { if slot.current { slot.current.plasma_hit(hit) } }
+    }
     fn rocket_splash(point) {
         for slot in slots { if slot.current { slot.current.rocket_splash(point) } }
     }
-    return { root = root positions = positions pistol_hit = pistol_hit rocket_splash = rocket_splash }
+    return { root = root positions = positions pistol_hit = pistol_hit plasma_hit = plasma_hit rocket_splash = rocket_splash }
 }
 
 // The way from the central platform to the security room's door, as points

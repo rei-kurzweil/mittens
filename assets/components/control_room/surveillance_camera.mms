@@ -32,8 +32,9 @@ import { gaussian_glow_material, glow_point, keep_shared } from "../materials/gl
 // its area, seen or not: it turns toward the nearest and fires once it has
 // them in sight and on target. Without it, it notices only targets in
 // range, in sight and not too far round from its aim.
-// options.on_hit(hit): optional, each of its pistol's ray hits (an NPC's
-// hit zone, say), besides the world damage every hit does.
+// options.on_hit(hit): optional, each of its gun's hits (a pistol ray's, or
+// a plasma bolt's with its other_zone), besides the world damage every hit
+// does.
 // options.on_sighting(): optional, as soon as an armed turret has someone in
 // sight and every SIGHTING_SECONDS while it keeps them (a capture, say).
 // options.on_shot(target): optional, each shot that lands while firing on a
@@ -186,7 +187,7 @@ export fn surveillance_camera(options) {
         }
     }
     if gun_kind == "plasma" {
-        let rifle = plasma_rifle(name + "_plasma", { mounted = true })
+        let rifle = plasma_rifle(name + "_plasma", { mounted = true on_hit = options["on_hit"] })
         gun.fire_start = fn() { rifle.use_start(null) }
         gun.fire_end = fn() { rifle.use_end() }
         let rifle_root = rifle.root
