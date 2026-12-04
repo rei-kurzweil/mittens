@@ -36,7 +36,7 @@ Conventions:
   `Benchmark.start`/`stop`'s.
 
 Marked so far: `npc.tick` (every target_practice NPC, raiders included),
-`raiders.retarget`, `turret.tick` (all turrets, one shared callback),
+`raiders.retarget`, `raiders.visibility` (which raiders are drawn), `turret.tick` (all turrets, one shared callback),
 `turret.find_target`, `security.watch` (the Subway Station's targets and
 their rooms, once for every turret), `monitor_lights`, `map.presence`.
 

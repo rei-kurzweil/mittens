@@ -416,8 +416,17 @@ fn raider_hostiles() {
     }
     return out
 }
+// Raiders draw only in your room or one room away (the room graph's loaded
+// rooms); outside any room (tunnels, the train, outside) within RAIDER_SEEN
+// metres. The graph is made later: raider_view holds the test until then.
+let RAIDER_SEEN = 30.0
+let raider_view = { visible_at = null }
 let raiders = subway_mitten_raiders({ layout = layout control = control player = local host = net.is_host() train = train
     hostiles = raider_hostiles
+    visible_at = fn(point) {
+        if !raider_view.visible_at { return true }
+        return raider_view.visible_at(point)
+    }
     // Ten landing shots are a rocket's worth of damage to a camera.
     on_turret_hit = fn(c, points) { control.damage_camera(c, points / 10.0) }
     on_player_hit = combat_health.local_hit player_alive = combat_health.alive })
@@ -766,6 +775,13 @@ for pair in [["lower", "stairwell"], ["stairwell", "upper"], ["upper", "corridor
 for pair in security.links { graph.link(pair[0], pair[1]) }
 for pair in boiler.links { graph.link(pair[0], pair[1]) }
 graph.on_change(fn(id) { print("[subway-station] room: " + id) })
+raider_view.visible_at = fn(point) {
+    let id = graph.locate(point)
+    if id != null { return graph.loaded(id) }
+    let head = local.head.world_trs().translation
+    let d = [point[0] - head[0], point[1] - head[1], point[2] - head[2]]
+    return d[0] * d[0] + d[1] * d[1] + d[2] * d[2] < RAIDER_SEEN * RAIDER_SEEN
+}
 graph.on_loaded(fn(id, on) {
     if SKY_ROOMS[id] == true {
         loaded.sky_rooms[id] = on

@@ -37,7 +37,9 @@ import { mitten_route } from "../characters/mitten_equipment.mms"
 // fn() returning [{ point, kind, index }], kind "local" for the local
 // player's head, else "remote" or "turret" (index: which camera); without
 // it, the local player's head), on_player_hit(points) and player_alive()
-// (optional: combat health), on_turret_hit(index, points) (optional).
+// (optional: combat health), on_turret_hit(index, points) (optional),
+// visible_at(point) (optional: whether a raider there is drawn, asked four
+// times a second for each; a raider not drawn still moves and fights).
 // Returns { root, positions() ([[x, y, z]] of those out) }.
 let MAX = 4
 
@@ -68,7 +70,7 @@ export fn subway_mitten_raiders(options) {
         let marker = T.position(0.0, -100.0, 0.0) { name = "subway_mitten_" + i + "_target" }
         root.attach(marker)
         slots.push({ current = null spawns = 0 aboard = false replace = false marker = marker kind = null
-            target = null walk_from = null })
+            target = null walk_from = null drawn = true })
     }
     // On the train: two to a car, either side of the aisle, a few metres apart.
     fn train_spot(i) {
@@ -129,6 +131,7 @@ export fn subway_mitten_raiders(options) {
             slot.aboard = false
         }
         slot.current = target
+        slot.drawn = true
     }
     fn remove(i) {
         let slot = slots[i]
@@ -193,6 +196,20 @@ export fn subway_mitten_raiders(options) {
             }
         }
     }
+    // Each raider drawn only where options.visible_at says (switched only
+    // when that changes).
+    fn update_drawn() {
+        if !options["visible_at"] { return }
+        for slot in slots {
+            if slot.current {
+                let drawn = options.visible_at(slot.current.center())
+                if drawn != slot.drawn {
+                    slot.drawn = drawn
+                    slot.current.root.set_rendered(drawn)
+                }
+            }
+        }
+    }
     // One listener for every raider: respawn swaps each frame, targets four
     // times a second; off (bypassed) while none are out.
     let clock = { wait = 0.0 }
@@ -213,6 +230,9 @@ export fn subway_mitten_raiders(options) {
         Profile.begin("raiders.retarget")
         retarget()
         Profile.end("raiders.retarget")
+        Profile.begin("raiders.visibility")
+        update_drawn()
+        Profile.end("raiders.visibility")
     })
     ticking.handle.bypass(true)
     if train {

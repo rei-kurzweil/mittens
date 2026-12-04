@@ -114,3 +114,12 @@ armory's cabinets. Raiders should take them:
 - Should the pickups take them anywhere else (they can't fit the tunnels)?
 - Player health: Minimal Town's (health bar, damage, respawn on the spawn
   spot), or something simpler here?
+
+## Drawing by room (2026-12-04)
+
+Raiders are drawn only in your room or one room away (the room graph's
+loaded rooms; `visible_at` in `subway_mitten_raiders`, checked with
+retargeting four times a second, `raiders.visibility`), and outside any
+room (tunnels, the train, outside) within 30 m. Undrawn raiders still move
+and fight. When raiders get vehicles (trucks), give those the same test,
+including any that drive into the mountain.
