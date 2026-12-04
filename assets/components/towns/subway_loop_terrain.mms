@@ -11,6 +11,7 @@ import { low_rise_building } from "../buildings/low_rise_building.mms"
 import { sakura_tree } from "../plants/sakura_tree.mms"
 import { fluorescent_light } from "../fluorescent_light.mms"
 import { destroyable_boxes } from "../destroyable_boxes.mms"
+import { far_stand_in } from "../far_stand_in.mms"
 
 // The Subway Station map's ground, mountain, tunnel and track
 // (subway_loop_layout has the plan), in three groups:
@@ -199,6 +200,22 @@ let TREES = [
 ]
 // Pool buildings along the long east run, north of it, their street sides
 // (+Z) facing the track.
+// Far stand-ins (far_stand_in): from these distances on, buildings and
+// trees outside draw as a few boxes. Boxes are relative to each thing's
+// origin (buildings: footprint centre at ground level).
+let BUILDING_FAR = 90.0
+let TREE_FAR = 60.0
+fn wall_box(width, height, depth, color) {
+    return { position = [0.0, height / 2.0, 0.0] size = [width, height, depth] color = color }
+}
+fn roof_box(width, depth, base, thickness, color) {
+    return { position = [0.0, base + thickness / 2.0, 0.0] size = [width, thickness, depth] color = color }
+}
+// In the tree's own (unscaled) units: a trunk and a blossom block.
+let TREE_BOXES = [
+    { position = [0.0, 0.6, 0.0] size = [0.24, 1.2, 0.24] color = [0.42, 0.30, 0.24] },
+    { position = [0.0, 2.0, 0.0] size = [2.6, 1.6, 2.6] color = [0.98, 0.78, 0.86] },
+]
 let POOL_BUILDINGS = [
     { name = "subway_pool_building_0" x = 160.0 z = 26.0 floors = 2 color = [0.88, 0.65, 0.73] },
     { name = "subway_pool_building_1" x = 230.0 z = 26.0 floors = 3 color = [0.94, 0.96, 0.97] },
@@ -546,27 +563,46 @@ export fn subway_loop_terrain(layout) {
     fn build_exterior() {
         let rails = track_group("subway_outer_track", exterior_track)
         let trees = T { name = "subway_trees" }
+        let tree_index = 0
         for tree in TREES {
             let y = terrace.y
             if tree[1] < 0.0 { y = top - tree[1] * Math.tan(mountain.slant) }
             if tree[2] == "plain" { y = plain_y }
-            let one = T.position(tree[0], y, tree[1]).scale(2.2, 2.2, 2.2) { sakura_tree(3, 1.15, 0.24) }
+            let full = sakura_tree(3, 1.15, 0.24)
+            let lod = far_stand_in("subway_tree_" + tree_index, full, [0.0, 0.0, 0.0], TREE_BOXES, TREE_FAR, 6.0)
+            let one = T.position(tree[0], y, tree[1]).scale(2.2, 2.2, 2.2) { lod }
             trees.attach(one)
+            tree_index = tree_index + 1
         }
         let tiles = pool_tile_material("middle", 0.0)
         let buildings = T { name = "subway_pool_buildings" }
         for building in POOL_BUILDINGS {
-            let one = pool_building(building.name, [building.x, terrace.y, building.z], building.floors, 1.0, false,
+            let origin = [building.x, terrace.y, building.z]
+            let full = pool_building(building.name, origin, building.floors, 1.0, false,
                 tiles, building.color, true, true, null)
-            buildings.attach(one)
+            // 14 x 12 m, 3.2 m storeys, low parapets in the trim colour.
+            let height = building.floors * 3.2
+            let boxes = [wall_box(14.0, height, 12.0, [0.94, 0.96, 0.97]), roof_box(14.2, 12.2, height, 0.6, building.color)]
+            buildings.attach(far_stand_in(building.name, full, origin, boxes, BUILDING_FAR, 10.0))
         }
         let homes = T { name = "subway_homes" }
         for i in range(len(HOMES)) {
             let home = HOMES[i]
             let at = [home[0], terrace.y, home[1]]
-            let built = small_house("subway_house_" + i, at, 0.0, null)
-            if home[2] == "low_rise" { built = low_rise_building("subway_low_rise_" + i, at, 0.0, null) }
-            homes.attach(built)
+            let name = "subway_house_" + i
+            let built = null
+            let boxes = null
+            if home[2] == "low_rise" {
+                name = "subway_low_rise_" + i
+                built = low_rise_building(name, at, 0.0, null)
+                // 16 x 10 m, three 3 m storeys, a roof above.
+                boxes = [wall_box(16.0, 9.0, 10.0, [0.90, 0.88, 0.82]), roof_box(16.4, 10.4, 9.0, 1.2, [0.40, 0.44, 0.52])]
+            } else {
+                built = small_house(name, at, 0.0, null)
+                // 8 x 7 m, walls to 2.95 m, a roof above.
+                boxes = [wall_box(8.0, 2.95, 7.0, [0.96, 0.93, 0.86]), roof_box(8.4, 7.4, 2.95, 1.0, [0.62, 0.30, 0.26])]
+            }
+            homes.attach(far_stand_in(name, built, at, boxes, BUILDING_FAR, 9.0))
         }
         return T { name = "subway_exterior_terrain" rails trees buildings homes }
     }
