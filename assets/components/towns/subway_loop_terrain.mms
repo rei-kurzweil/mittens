@@ -594,12 +594,16 @@ export fn subway_loop_terrain(layout) {
         hill([40.0, 170.0], plain_y, 80.0, 18.0)
         end_platforms
     }
-    let mountain_top = CombineMesh {
-        name = "subway_mountain_top"
-        grass
-        Texture.with_uri(GRASS_TEXTURE)
-        TextureFiltering.linear()
-        slanted(top, 0.0, mountain.slant, slanted_grass_cubes)
+    // In a T: set_rendered is a transform's.
+    let mountain_top = T {
+        name = "subway_mountain_top_view"
+        CombineMesh {
+            name = "subway_mountain_top"
+            grass
+            Texture.with_uri(GRASS_TEXTURE)
+            TextureFiltering.linear()
+            slanted(top, 0.0, mountain.slant, slanted_grass_cubes)
+        }
     }
     let root = T {
         name = "subway_loop_terrain"
