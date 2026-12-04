@@ -189,6 +189,7 @@ export fn control_room(options) {
     }
     let light_tick = on(world, "FrameTick", fn(event) {
         if len(cameras) == 0 { return }
+        Profile.begin("monitor_lights")
         for entry in monitor_lights {
             let camera = cameras[entry.monitor.selected() % len(cameras)]
             let mode = 0
@@ -198,6 +199,7 @@ export fn control_room(options) {
             }
             entry.light.update(mode, event.dt_sec)
         }
+        Profile.end("monitor_lights")
     })
     // Following the control state: now (this room may be built after
     // changes) and on every change.

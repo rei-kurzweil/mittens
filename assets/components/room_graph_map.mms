@@ -352,7 +352,9 @@ export fn room_graph_map(graph, options) {
             state.wait = state.wait - event.dt_sec
             if state.wait > 0.0 { return }
             state.wait = PRESENCE_INTERVAL
+            Profile.begin("map.presence")
             place()
+            Profile.end("map.presence")
         }
         root.set_active = fn(enabled) {
             if enabled && !state.tick {

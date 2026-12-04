@@ -38,6 +38,9 @@ pub enum ComponentInitializerKind {
 pub enum MittensApi {
     BenchmarkStart,
     BenchmarkStop,
+    ProfileBegin,
+    ProfileEnd,
+    ProfileEnabled,
     Smoke,
     EmitData,
     BloomToggle,

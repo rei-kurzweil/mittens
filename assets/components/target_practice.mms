@@ -1401,7 +1401,7 @@ export fn practice_target(options) {
         set_activity("arriving", false)
         resume_motion()
     }
-    activity.tick = on(world, "FrameTick", fn(event) {
+    fn npc_tick(event) {
         if activity.arriving {
             advance_arrival(event.dt_sec)
             return
@@ -1414,6 +1414,12 @@ export fn practice_target(options) {
         }
         if activity.attacking_target { combat.controller.advance(event.dt_sec) }
         if activity.flying { hooks.fly(event.dt_sec) }
+    }
+    // Timed under MITTENS_PROFILE=1 (Profile marks cost a flag check off).
+    activity.tick = on(world, "FrameTick", fn(event) {
+        Profile.begin("npc.tick")
+        npc_tick(event)
+        Profile.end("npc.tick")
     })
     activity.tick.bypass(true)
     if combat.controller { combat.controller.start() }

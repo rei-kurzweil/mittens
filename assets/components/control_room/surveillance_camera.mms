@@ -285,7 +285,7 @@ export fn surveillance_camera(options) {
     // Every camera watches (it notices who's in its area and whether it sees
     // them, and reports sightings); only an armed one turns to track and
     // fires. Someone steering it (manual) pauses all of that.
-    let tick = on(world, "FrameTick", fn(event) {
+    fn turret_tick(event) {
         let dt = event.dt_sec
         update_light(dt)
         if turret.manual {
@@ -297,7 +297,9 @@ export fn surveillance_camera(options) {
         turret.look = turret.look - dt
         if turret.look <= 0.0 {
             turret.look = LOOK_SECONDS
+            Profile.begin("turret.find_target")
             turret.target = find_target()
+            Profile.end("turret.find_target")
         }
         // In sight: tell the scene now, then every SIGHTING_SECONDS.
         if turret.target && turret.in_sight && options["on_sighting"] {
@@ -334,6 +336,12 @@ export fn surveillance_camera(options) {
             if wrap(next - turret.home_yaw) < -SCAN_HALF_ANGLE { turret.sweep = 1.0 }
             aim(next, step_toward(angles.pitch, turret.home_pitch, SCAN_RATE * dt))
         }
+    }
+    // Timed under MITTENS_PROFILE=1 (Profile marks cost a flag check off).
+    let tick = on(world, "FrameTick", fn(event) {
+        Profile.begin("turret.tick")
+        turret_tick(event)
+        Profile.end("turret.tick")
     })
     return {
         root = root feed = feed view = view eye = eye label = label aim = aim

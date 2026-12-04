@@ -210,7 +210,9 @@ export fn subway_mitten_raiders(options) {
         clock.wait = clock.wait - event.dt_sec
         if clock.wait > 0.0 { return }
         clock.wait = 0.25
+        Profile.begin("raiders.retarget")
         retarget()
+        Profile.end("raiders.retarget")
     })
     ticking.handle.bypass(true)
     if train {

@@ -31,6 +31,7 @@ pub(super) fn register(builder: &mut mms::RuntimeSpecBuilder<MittensBinding>) {
 
     crate::scripting::host::graphics_settings_api::register(builder);
     crate::scripting::host::benchmark_api::register(builder);
+    crate::scripting::host::profile_api::register(builder);
 
     crate::scripting::file_api::register(builder);
     crate::scripting::app_api::register(builder);
