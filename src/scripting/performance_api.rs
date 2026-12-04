@@ -22,7 +22,8 @@ pub(super) fn supports(api: MittensApi) -> bool {
 }
 
 /// { fps, frame_ms, update_ms, script_ms, systems_ms (update less scripts),
-/// prep_ms, record_ms, gpu_ms (or null), views }.
+/// prep_ms, record_ms, gpu_ms (or null), views, components, renderables,
+/// drawn }.
 fn timings_table(t: crate::engine::frame_timings::FrameTimings) -> mms::TransportValue {
     let number = mms::TransportValue::Number;
     mms::TransportValue::Table(vec![
@@ -35,6 +36,9 @@ fn timings_table(t: crate::engine::frame_timings::FrameTimings) -> mms::Transpor
         ("record_ms".into(), number(t.record_ms)),
         ("gpu_ms".into(), t.gpu_ms.map_or(mms::TransportValue::Null, number)),
         ("views".into(), number(t.views)),
+        ("components".into(), number(t.components as f64)),
+        ("renderables".into(), number(t.renderables as f64)),
+        ("drawn".into(), number(t.drawn as f64)),
     ])
 }
 

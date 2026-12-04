@@ -32,6 +32,20 @@ pub struct FrameTimings {
     pub gpu_ms: Option<f64>,
     /// Views (eyes, captures, window) per frame.
     pub views: f64,
+    /// Counted once a second: components in the world, renderables (the
+    /// renderer's instances) and how many of those aren't hidden (rooms,
+    /// LOD, set_rendered).
+    pub components: usize,
+    pub renderables: usize,
+    pub drawn: usize,
+}
+
+/// What `end_frame` counts once a second.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct WorldCounts {
+    pub components: usize,
+    pub renderables: usize,
+    pub drawn: usize,
 }
 
 #[derive(Clone, Copy)]
@@ -61,7 +75,7 @@ struct State {
 
 static STATE: Mutex<State> = Mutex::new(State {
     window: Window { started: None, frames: 0, parts: [Duration::ZERO; 4], gpu_ms: 0.0, gpu_samples: 0, views: 0 },
-    latest: FrameTimings { fps: 0.0, frame_ms: 0.0, update_ms: 0.0, script_ms: 0.0, prep_ms: 0.0, record_ms: 0.0, gpu_ms: None, views: 0.0 },
+    latest: FrameTimings { fps: 0.0, frame_ms: 0.0, update_ms: 0.0, script_ms: 0.0, prep_ms: 0.0, record_ms: 0.0, gpu_ms: None, views: 0.0, components: 0, renderables: 0, drawn: 0 },
     asked: None,
 });
 
@@ -110,8 +124,9 @@ pub fn add_view() {
     }
 }
 
-/// Call once per frame, after it has been rendered.
-pub fn end_frame() {
+/// Call once per frame, after it has been rendered. `counts` runs only when
+/// a second's figures are summed up.
+pub fn end_frame(counts: impl FnOnce() -> WorldCounts) {
     let Ok(mut state) = STATE.lock() else {
         return;
     };
@@ -123,15 +138,20 @@ pub fn end_frame() {
         return;
     }
     let gpu_on = print_enabled() || asked_recently(&state);
-    let latest = summarize(&state.window, seconds, state.latest.gpu_ms, gpu_on);
+    let mut latest = summarize(&state.window, seconds, state.latest.gpu_ms, gpu_on);
+    let counted = counts();
+    latest.components = counted.components;
+    latest.renderables = counted.renderables;
+    latest.drawn = counted.drawn;
     state.latest = latest;
     state.window = Window { started: Some(now), ..Window::default() };
     drop(state);
     if print_enabled() {
         let gpu = latest.gpu_ms.map_or("--".to_string(), |ms| format!("{ms:.2}"));
         eprintln!(
-            "[Frame] {:.1} fps {:.2} ms | update {:.2} (scripts {:.2}) | prep {:.2} | record {:.2} | gpu {gpu} over {:.1} views",
-            latest.fps, latest.frame_ms, latest.update_ms, latest.script_ms, latest.prep_ms, latest.record_ms, latest.views
+            "[Frame] {:.1} fps {:.2} ms | update {:.2} (scripts {:.2}) | prep {:.2} | record {:.2} | gpu {gpu} over {:.1} views | {} components, {} of {} renderables drawn",
+            latest.fps, latest.frame_ms, latest.update_ms, latest.script_ms, latest.prep_ms, latest.record_ms, latest.views,
+            latest.components, latest.drawn, latest.renderables
         );
     }
 }
@@ -158,6 +178,7 @@ fn summarize(window: &Window, seconds: f64, previous_gpu: Option<f64>, gpu_on: b
         record_ms: per_frame(window.parts[Part::Record as usize]),
         gpu_ms,
         views,
+        ..FrameTimings::default()
     }
 }
 

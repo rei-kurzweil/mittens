@@ -2,6 +2,7 @@
 // above it where a frame's time goes in milliseconds per frame
 // (Performance.get_timings_per_frame): GPU, scripts (MMS callbacks and
 // keyframes) and render (prep plus recording, the CPU's share of drawing),
+// above that the world's components and how many renderables are drawn,
 // and below it its controls, clicked with a pointer:
 //   - "1 s" / "1 min" (radio options): the last second's figures, refreshed
 //     every second, or the last minute's average, refreshed every minute;
@@ -48,6 +49,7 @@ fn control(name, label, radio) {
 }
 
 export fn xr_fps_readout(position) {
+    let counts = Text.sdf(true) { name = "xr_world_counts" "components --  drawn -- / --" font_size(0.5) C.rgba(WHITE[0], WHITE[1], WHITE[2], WHITE[3]) }
     let timings = Text.sdf(true) { name = "xr_frame_timings" "gpu --  scripts --  render --  ms" font_size(0.5) C.rgba(WHITE[0], WHITE[1], WHITE[2], WHITE[3]) }
     // mode: "second" or "minute". minute: weighted sums over the seconds so
     // far (each second's per-frame ms times its frames). snooze: seconds of
@@ -87,6 +89,7 @@ export fn xr_fps_readout(position) {
             }
         }
         T.position(0.0, 0.9, 0.0) { Raycastable.disabled() timings }
+        T.position(0.0, 1.7, 0.0) { Raycastable.disabled() counts }
         T.position(0.0, -1.0, 0.0) {
             LayoutRoot {
                 available_width(12.0)
@@ -112,6 +115,7 @@ export fn xr_fps_readout(position) {
             return
         }
         let t = Performance.get_timings_per_frame()
+        counts.set_text("components " + t.components + "  drawn " + t.drawn + " / " + t.renderables)
         if state.mode == "second" {
             timings.set_text(timings_text(t["gpu_ms"], t.script_ms, t.prep_ms + t.record_ms, ""))
             return

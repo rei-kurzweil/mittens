@@ -668,7 +668,8 @@ impl Universe {
                 .expect("render failed");
         }
         log_startup_progress(StartupCheckpoint::WindowRenderCompleted);
-        crate::engine::frame_timings::end_frame();
+        let (world, visuals) = (&self.world, &self.visuals);
+        crate::engine::frame_timings::end_frame(|| visuals.world_counts(world));
     }
 }
 

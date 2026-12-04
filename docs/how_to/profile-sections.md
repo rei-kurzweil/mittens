@@ -58,7 +58,7 @@ milliseconds per frame:
 ```mms
 let t = Performance.get_timings_per_frame()
 // { fps, frame_ms, update_ms, script_ms, systems_ms, prep_ms, record_ms,
-//   gpu_ms (null until measured), views }
+//   gpu_ms (null until measured), views, components, renderables, drawn }
 ```
 
 - `update_ms`: the whole update; `script_ms` is its MMS part (callbacks and
@@ -70,6 +70,10 @@ let t = Performance.get_timings_per_frame()
   camera captures, the window), from timestamps around each view's
   commands. Calling turns this on until 2.5 s after the last call; it costs
   two tiny command buffers per view.
+
+- `components`, `renderables`, `drawn`: counted once a second: components
+  in the world, the renderer's instances, and those not hidden (rooms, LOD,
+  `set_rendered`).
 
 `xr_fps_readout` (the fps beside the health bar) shows GPU, scripts and
 render (prep plus recording) above the fps. Below it, clicked with a

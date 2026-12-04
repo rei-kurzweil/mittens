@@ -2559,6 +2559,24 @@ impl VisualWorld {
         self.instances.len()
     }
 
+    /// Components in the world, renderables and those not hidden, for
+    /// Performance.get_timings_per_frame() (once a second).
+    pub(crate) fn world_counts(&self, world: &crate::engine::ecs::World) -> crate::engine::frame_timings::WorldCounts {
+        let hidden = if self.hidden_components.is_empty() {
+            0
+        } else {
+            self.instances
+                .iter()
+                .filter(|instance| self.hidden_components.contains(&instance.component))
+                .count()
+        };
+        crate::engine::frame_timings::WorldCounts {
+            components: world.component_count(),
+            renderables: self.instances.len(),
+            drawn: self.instances.len() - hidden,
+        }
+    }
+
     /// Indices into `instances()` in the order they should be drawn (opaque batching).
     pub fn background_order(&self) -> &[u32] {
         &self.background_order
