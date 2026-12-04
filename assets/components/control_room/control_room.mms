@@ -4,6 +4,7 @@ import { lcd_computer_monitor } from "./lcd_computer_monitor.mms"
 import { computer_keyboard } from "./computer_keyboard.mms"
 import { rolling_stool } from "./rolling_stool.mms"
 import { remote_headset } from "./remote_headset.mms"
+import { status_light } from "./status_light.mms"
 import { paw_print } from "../internal/paw.mms"
 
 // A security control room: a box a little wider than deep with its doorway
@@ -164,6 +165,7 @@ export fn control_room(options) {
         on(keyboard.keys["Arm"], "Click", fn(event) { if len(cameras) > 0 { press_arm(monitor) } })
         on(keyboard.keys["Scan"], "Click", fn(event) { if len(cameras) > 0 { press_scan(monitor) } })
     }
+    let monitor_lights = []
     for i in range(MONITORS) {
         let x = (i - (MONITORS - 1) / 2.0) * spacing
         let monitor = lcd_computer_monitor(feeds, { name = name + "_monitor_" + i })
@@ -178,7 +180,25 @@ export fn control_room(options) {
         root.attach(keyboard_spot)
         monitors.push(monitor)
         wire(i, monitor, keyboard)
+        // A status light on the monitor's corner, following the camera it
+        // shows (green watching, yellow with someone in its zone, red with
+        // that turret attacking).
+        let light = status_light(name + "_monitor_light_" + i, 0.008)
+        monitor.corner.attach(light.root)
+        monitor_lights.push({ monitor = monitor light = light })
     }
+    let light_tick = on(world, "FrameTick", fn(event) {
+        if len(cameras) == 0 { return }
+        for entry in monitor_lights {
+            let camera = cameras[entry.monitor.selected() % len(cameras)]
+            let mode = 0
+            if camera["watch_state"] {
+                let watching = camera.watch_state()
+                if watching.attacking { mode = 2 } else if watching.noticed { mode = 1 }
+            }
+            entry.light.update(mode, event.dt_sec)
+        }
+    })
     // Following the control state: now (this room may be built after
     // changes) and on every change.
     // Out of order or broken (the control state's camera damage): disarmed,
@@ -206,7 +226,7 @@ export fn control_room(options) {
         if turret.manual { cameras[c].aim(turret.yaw, turret.pitch) }
     }
     let watching = { handle = null }
-    let extra_listeners = []
+    let extra_listeners = [light_tick]
     if control {
         for m in range(len(monitors)) {
             if m < len(control.state.monitors) { monitors[m].show(control.state.monitors[m]) }

@@ -11,7 +11,8 @@ import { ui_unlit_material } from "../materials/ui_unlit.mms"
 //
 // feeds: [{ feed (a capture-target Camera3D), label }].
 // options (all optional): name, width (0.56 m screen), aspect (16 / 9).
-// Returns { root, show(index), captured(index), selected() }.
+// Returns { root, corner (a spot on the bezel's top right), show(index),
+// captured(index), selected() }.
 let BEZEL = 0.02
 
 export fn lcd_computer_monitor(feeds, options) {
@@ -74,8 +75,11 @@ export fn lcd_computer_monitor(feeds, options) {
         if len(feeds) > 0 && state.seen["" + state.selected] { no_signal.set_text("") } else { no_signal.set_text("NO SIGNAL") }
     }
     refresh()
+    // A spot on the bezel's top right, for a status light.
+    let corner = T.position(width / 2.0 + BEZEL * 0.5, center_y + height / 2.0 + BEZEL * 0.5, 0.006) { name = name + "_corner" }
+    root.attach(corner)
     return {
-        root = root
+        root = root corner = corner
         // Show feed index (its last capture, or NO SIGNAL).
         show = fn(index) {
             state.selected = index
