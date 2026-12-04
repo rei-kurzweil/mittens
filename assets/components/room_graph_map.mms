@@ -83,6 +83,16 @@ fn flat_box(x, y, z, w, h, color) {
     }
 }
 
+// MMS's Math has no min or max.
+fn lesser(a, b) {
+    if a < b { return a }
+    return b
+}
+fn greater(a, b) {
+    if a > b { return a }
+    return b
+}
+
 // Text centred on (x, y), its characters `size` square.
 fn caption(text, x, y, z, size) {
     let n = len(text)
@@ -209,8 +219,8 @@ export fn room_graph_map(graph, options) {
     let plan = options["plan"]
     let plan_map = { scale = 1.0 cx = 0.0 cy = 0.0 wx = 0.0 wz = 0.0 x0 = 0.0 x1 = 0.0 z0 = 0.0 z1 = 0.0 }
     fn plan_at(x, z) {
-        let cx = Math.max(plan_map.x0, Math.min(plan_map.x1, x))
-        let cz = Math.max(plan_map.z0, Math.min(plan_map.z1, z))
+        let cx = greater(plan_map.x0, lesser(plan_map.x1, x))
+        let cz = greater(plan_map.z0, lesser(plan_map.z1, z))
         return [plan_map.cx + (cx - plan_map.wx) * plan_map.scale, plan_map.cy - (cz - plan_map.wz) * plan_map.scale]
     }
     // Each room's spot and size on the board (its largest box, in a plan).
@@ -234,10 +244,10 @@ export fn room_graph_map(graph, options) {
         let z1 = -1000000000.0
         for room in rooms {
             for b in room.boxes {
-                x0 = Math.min(x0, b[0])
-                x1 = Math.max(x1, b[1])
-                z0 = Math.min(z0, b[4])
-                z1 = Math.max(z1, b[5])
+                x0 = lesser(x0, b[0])
+                x1 = greater(x1, b[1])
+                z0 = lesser(z0, b[4])
+                z1 = greater(z1, b[5])
             }
         }
         if outlines {
@@ -245,10 +255,10 @@ export fn room_graph_map(graph, options) {
                 let outline = outlines[room.id]
                 if outline {
                     for point in outline {
-                        x0 = Math.min(x0, point[0])
-                        x1 = Math.max(x1, point[0])
-                        z0 = Math.min(z0, point[1])
-                        z1 = Math.max(z1, point[1])
+                        x0 = lesser(x0, point[0])
+                        x1 = greater(x1, point[0])
+                        z0 = lesser(z0, point[1])
+                        z1 = greater(z1, point[1])
                     }
                 }
             }
@@ -259,7 +269,7 @@ export fn room_graph_map(graph, options) {
         z1 = z1 + margin_m
         let r0 = board([plan.rect[0], plan.rect[1]])
         let r1 = board([plan.rect[2], plan.rect[3]])
-        plan_map.scale = Math.min((r1[0] - r0[0]) / (x1 - x0), (r0[1] - r1[1]) / (z1 - z0))
+        plan_map.scale = lesser((r1[0] - r0[0]) / (x1 - x0), (r0[1] - r1[1]) / (z1 - z0))
         plan_map.cx = (r0[0] + r1[0]) / 2.0
         plan_map.cy = (r0[1] + r1[1]) / 2.0
         plan_map.wx = (x0 + x1) / 2.0
@@ -288,9 +298,9 @@ export fn room_graph_map(graph, options) {
         let lowest = 1000000000.0
         for room in rooms {
             let low = 1000000000.0
-            for b in room.boxes { low = Math.min(low, b[2]) }
+            for b in room.boxes { low = lesser(low, b[2]) }
             floors.push(low)
-            lowest = Math.min(lowest, low)
+            lowest = lesser(lowest, low)
         }
         // Relief: a floor stands out from the board by its height, at the
         // plan's scale unless plan.relief gives board metres per metre.
@@ -323,8 +333,8 @@ export fn room_graph_map(graph, options) {
                 for point in outline {
                     let p = plan_at(point[0], point[1])
                     points.push(p)
-                    lo = [Math.min(lo[0], p[0]), Math.min(lo[1], p[1])]
-                    hi = [Math.max(hi[0], p[0]), Math.max(hi[1], p[1])]
+                    lo = [lesser(lo[0], p[0]), lesser(lo[1], p[1])]
+                    hi = [greater(hi[0], p[0]), greater(hi[1], p[1])]
                 }
                 let fill = R.polygon(name + "/" + room.id, points) { ui_unlit_material() C.rgba(color[0], color[1], color[2], 1.0) }
                 let spot = T.position(0.0, 0.0, z) { fill }
@@ -346,7 +356,7 @@ export fn room_graph_map(graph, options) {
                     let h = p0[1] - p1[1]
                     // A dark box the room's size with its fill inset by the
                     // border.
-                    let border = Math.min(BORDER_M * plan_map.scale, Math.min(w, h) * 0.25)
+                    let border = lesser(BORDER_M * plan_map.scale, lesser(w, h) * 0.25)
                     let edge_fill = R.cube() { ui_unlit_material() C.rgba(edge_color[0], edge_color[1], edge_color[2], 1.0) }
                     let edge = T.position((p0[0] + p1[0]) / 2.0, (p0[1] + p1[1]) / 2.0, z).scale(w, h, 0.002) { edge_fill }
                     node.attach(edge)
@@ -457,7 +467,7 @@ export fn room_graph_map(graph, options) {
                 let depth = 0.02
                 if plan {
                     if door["at"] != null { p = plan_at(door.at[0], door.at[1]) }
-                    for id in door.between { if room_depth[id] != null { depth = Math.max(depth, room_depth[id] + 0.015) } }
+                    for id in door.between { if room_depth[id] != null { depth = greater(depth, room_depth[id] + 0.015) } }
                 }
                 let text = door.label
                 let button = T.position(p[0], p[1], depth) {
