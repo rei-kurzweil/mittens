@@ -150,7 +150,9 @@ train.root
 // the host decides it, the other player follows.
 let control = subway_control_state({
     socket = socket host = net.is_host()
-    doors = [{ timed = true }, { timed = true }, { timed = false }] cameras = 4 monitors = 3
+    // The stairwell's door (the way up to the upper station from below)
+    // stays shut until pressed again; the corridor's shuts for 30 s.
+    doors = [{ timed = false }, { timed = true }, { timed = false }] cameras = 4 monitors = 3
 })
 control.root
 
