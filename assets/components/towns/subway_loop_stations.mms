@@ -24,9 +24,10 @@ import { destroyable_boxes } from "../destroyable_boxes.mms"
 // Floors, slabs and pillars are destroyable (destroyable_boxes): each set
 // carries its own collision, so a cut opens a hole you can fall through.
 //
-// Returns { root, lower, upper }: attach root; lower and upper are the two
-// halls' drawing (and their destroyable floors' collision, which stays when
-// a hall isn't drawn), to switch with set_rendered.
+// Returns { root, lower, upper, stairwell }: attach root; lower, upper and
+// stairwell are the two halls' and the stairwell's drawing (and their
+// destroyable floors' collision, which stays when one isn't drawn), to
+// switch with set_rendered.
 
 let TILES = "assets/textures/pool/white-tiles-surface.png"
 let CAUTION = [1.0, 0.80, 0.08]
@@ -332,10 +333,10 @@ export fn subway_loop_stations(layout, dark) {
         parked_spot
         upper_lights
     }
-    let root = T {
-        name = "subway_loop_stations"
-        lower
-        upper_part
+    // The stairwell's drawing, a view of its own (its collision stays with
+    // the root).
+    let well = T {
+        name = "subway_stairwell"
         CombineMesh {
             name = "subway_stairwell_walls"
             concrete.material
@@ -352,6 +353,12 @@ export fn subway_loop_stations(layout, dark) {
             for part in steps { cube(part, STEP_COLOR) }
         }
         well_light_spot
+    }
+    let root = T {
+        name = "subway_loop_stations"
+        lower
+        upper_part
+        well
         // Collision.
         for part in lower_walls { solid(part) }
         for part in well_walls { solid(part) }
@@ -362,5 +369,5 @@ export fn subway_loop_stations(layout, dark) {
         for part in steps { tread_solid(part) }
         for part in step_walls { solid(part) }
     }
-    return { root = root lower = lower upper = upper_part }
+    return { root = root lower = lower upper = upper_part stairwell = well }
 }

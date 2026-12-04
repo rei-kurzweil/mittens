@@ -417,8 +417,8 @@ fn raider_hostiles() {
     return out
 }
 // Raiders draw only in your room or one room away (the room graph's loaded
-// rooms); outside any room (tunnels, the train, outside) within RAIDER_SEEN
-// metres. The graph is made later: raider_view holds the test until then.
+// rooms); outside any room (on the train outside, on the terrace) while
+// the outside is drawn and within RAIDER_SEEN metres. The graph is made later: raider_view holds the test until then.
 let RAIDER_SEEN = 30.0
 let raider_view = { visible_at = null }
 let raiders = subway_mitten_raiders({ layout = layout control = control player = local host = net.is_host() train = train
@@ -659,7 +659,6 @@ if security.room.headset {
 }
 // The pool hall's roof above the mountain's top, seen from outside.
 let pool_cap = security.pool_cap
-pool_cap
 let inner = terrain.build_interior()
 let stations_root = stations.root
 let security_root = security.root
@@ -669,6 +668,7 @@ let interior = T { name = "subway_interior" inner stations_root security_root bo
 interior
 let exterior = terrain.build_exterior(local.root)
 exterior
+exterior.attach(pool_cap)
 // Roads on the terrace and the level crossing (its gates close while the
 // train is near), with the rest of the outside.
 let roads = subway_loop_roads(layout, train.position)
@@ -679,21 +679,16 @@ let back_line = subway_back_line(layout, terrain.dark, {
     sun_direction = SUN sun_color = SUN_COLOR horizon_color = SKY_HORIZON zenith_color = SKY_ZENITH
 })
 exterior.attach(back_line.root)
-// The terrain's shell (plain, terrace, cliffs, plateaus, hill) goes with
-// the outside; the sky, clouds and the mountain's grassy top also while a
-// room that looks out is loaded, i.e. you're in it or one room away
-// (SKY_ROOMS: the pool hall's windows over the mountain's top, the upper
-// station's tunnel out the back portal).
-let SKY_ROOMS = { pool = true upper = true }
-let loaded = { deep = true east = false west = false interior = null exterior = null sky_rooms = {} sky = null }
-fn sky_room_loaded() {
-    for id in ["pool", "upper"] { if loaded.sky_rooms[id] == true { return true } }
-    return false
-}
+// The terrain's shell (plain, terrace, cliffs, plateaus, hill), the sky,
+// clouds and the mountain's grassy top, the pool hall's roof and the parked
+// pickups all go with the outside: drawn only once you're out of the deep
+// zone (near a portal or past one). Until then the portals' splats show
+// the daylight.
+let loaded = { deep = true east = false west = false interior = null exterior = null sky = null }
 fn apply_loading() {
     let want_interior = LOAD_EVERYTHING || loaded.deep || loaded.east || loaded.west
     let want_exterior = LOAD_EVERYTHING || !loaded.deep
-    let want_sky = want_exterior || sky_room_loaded()
+    let want_sky = want_exterior
     if want_sky != loaded.sky {
         loaded.sky = want_sky
         sky_view.set_rendered(want_sky)
@@ -707,6 +702,7 @@ fn apply_loading() {
         loaded.exterior = want_exterior
         exterior.set_rendered(want_exterior)
         terrain.shell.set_rendered(want_exterior)
+        pickups.root.set_rendered(want_exterior)
         // The sea's waves move only while the outside is drawn.
         if back_line { back_line.sea.set_active(want_exterior) }
     }
@@ -739,9 +735,10 @@ apply_loading()
 // Inside: rooms, linked as they connect, each drawn only while it's your
 // room or one link from it (your room: the one whose zone you entered last
 // and are still in; between zones you stay where you were). The stairwell
-// between the stations draws always (its walls and stairs belong to
-// neither), and collision stays everywhere. The cameras and blast doors
-// round the stations always draw too. graph.rooms() and graph.links() are
+// is a room of its own between the stations; blast doors and vent grates
+// draw while either room they stand between is (draw_with); collision
+// stays everywhere. The cameras round the stations always draw.
+// graph.rooms() and graph.links() are
 // the map's topology (the security room's room map, below), and
 // graph.distance(id) a level-of-detail signal.
 let graph = room_graph({ player = local.root load_distance = 1 })
@@ -770,7 +767,7 @@ graph.room({ id = "lower" views = [stations.lower, inner] zones = [
     room_zone("subway_lower_west_tunnel_zone", -ring_reach, hall.min_x, -1.0, layout.tunnel.height, ring_near_z, ring_far_z),
     room_zone("subway_lower_east_tunnel_zone", hall.max_x, ring_reach, -1.0, layout.tunnel.height, ring_near_z, ring_far_z),
 ] })
-graph.room({ id = "stairwell" zones = [
+graph.room({ id = "stairwell" views = [stations.stairwell] zones = [
     room_zone("subway_stairwell_room_zone", stairwell.min_x, stairwell.max_x, -1.0, upper.platform_top + 0.5,
         stairwell.min_z, stairwell.max_z),
 ] })
@@ -807,15 +804,36 @@ if len(vent_grates) > 1 { graph.draw_with(vent_grates[1].root, ["boiler", "vent"
 raider_view.visible_at = fn(point) {
     let id = graph.locate(point)
     if id != null { return graph.loaded(id) }
+    if loaded.exterior != true { return false }
     let head = local.head.world_trs().translation
     let d = [point[0] - head[0], point[1] - head[1], point[2] - head[2]]
     return d[0] * d[0] + d[1] * d[1] + d[2] * d[2] < RAIDER_SEEN * RAIDER_SEEN
 }
-graph.on_loaded(fn(id, on) {
-    if SKY_ROOMS[id] == true {
-        loaded.sky_rooms[id] = on
-        apply_loading()
+// Things that move (the train's cars with whoever rides them, the drone)
+// draw where they can be seen: in a loaded room, or outside every room
+// while the outside is drawn. Checked four times a second.
+fn seen_at(point) {
+    let id = graph.locate(point)
+    if id != null { return graph.loaded(id) }
+    return loaded.exterior == true
+}
+let movers = []
+for car in train.cars() { movers.push({ node = car.root drawn = null }) }
+movers.push({ node = drone.root drawn = null })
+let movers_clock = { wait = 0.0 }
+on_global("FrameTick", fn(event) {
+    movers_clock.wait = movers_clock.wait - event.dt_sec
+    if movers_clock.wait > 0.0 { return }
+    movers_clock.wait = 0.25
+    Profile.begin("subway.movers")
+    for mover in movers {
+        let drawn = seen_at(mover.node.world_trs().translation)
+        if drawn != mover.drawn {
+            mover.drawn = drawn
+            mover.node.set_rendered(drawn)
+        }
     }
+    Profile.end("subway.movers")
 })
 // A capture from a camera keeps its station drawn a little while.
 control.listen(fn(kind, index) {
