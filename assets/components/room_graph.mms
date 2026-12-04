@@ -22,6 +22,9 @@
 // graph.hold(id, seconds): keep a room loaded for at least that long
 //   wherever you are (a camera capturing it, say); hold again to extend.
 // graph.release(id, after): end a hold that many seconds from now.
+// graph.view_from(id or null): a second viewpoint (looking through a
+//   camera somewhere else): the rooms within load_distance of it load too,
+//   until view_from(null).
 // graph.current(), graph.loaded(id), graph.distance(id) (links from your
 // room, or -1 if further than any room: a level-of-detail signal),
 // graph.rooms() ([{ id, label, links, loaded, boxes }], for maps; label is
@@ -51,21 +54,21 @@ export fn room_graph(options) {
     let rooms = []
     let index = {}
     let edges = []
-    let state = { current = -1 clock = 0 listeners = [] load_listeners = [] distances = [] now = 0.0 tick = null }
+    let state = { current = -1 viewpoint = -1 clock = 0 listeners = [] load_listeners = [] distances = [] now = 0.0 tick = null }
 
     fn find(id) {
         let i = index[id]
         if i == null { print("[room_graph] unknown room " + id) }
         return i
     }
-    // Hops from your room to every room (-1: unreached) by breadth-first
-    // search, as far as there are rooms.
-    fn measure() {
+    // Hops from room `from` (your room by default) to every room (-1:
+    // unreached) by breadth-first search, as far as there are rooms.
+    fn measure_from(from) {
         let distances = []
         for room in rooms { distances.push(-1) }
-        if state.current < 0 { return distances }
-        distances[state.current] = 0
-        let frontier = [state.current]
+        if from < 0 { return distances }
+        distances[from] = 0
+        let frontier = [from]
         for step in range(len(rooms)) {
             let ahead = []
             for i in frontier {
@@ -80,6 +83,7 @@ export fn room_graph(options) {
         }
         return distances
     }
+    fn measure() { return measure_from(state.current) }
     fn set_loaded(i, on) {
         let room = rooms[i]
         if room.loaded == on { return }
@@ -92,10 +96,14 @@ export fn room_graph(options) {
     }
     fn apply() {
         state.distances = measure()
+        let seen = null
+        if state.viewpoint >= 0 { seen = measure_from(state.viewpoint) }
         let wanted = []
         for i in range(len(rooms)) {
             let d = state.distances[i]
-            wanted.push((d >= 0 && d <= load_distance) || rooms[i].held_until > state.now)
+            let near = d >= 0 && d <= load_distance
+            if seen && seen[i] >= 0 && seen[i] <= load_distance { near = true }
+            wanted.push(near || rooms[i].held_until > state.now)
         }
         if state.current >= 0 {
             let extra = rooms[state.current].spec["with"]
@@ -172,6 +180,16 @@ export fn room_graph(options) {
         if i == null || rooms[i].held_until == 0.0 { return }
         hold_until(i, state.now + after)
     }
+    fn view_from(id) {
+        let i = -1
+        if id != null {
+            let found = find(id)
+            if found != null { i = found }
+        }
+        if i == state.viewpoint { return }
+        state.viewpoint = i
+        apply()
+    }
     fn watch(i, zone) {
         on(zone, "ZoneEntered", fn(event) { if event.movement_target == player { entered(i) } })
         on(zone, "ZoneExited", fn(event) { if event.movement_target == player { exited(i) } })
@@ -207,7 +225,7 @@ export fn room_graph(options) {
         if rooms[i].spec["on_enter"] { rooms[i].spec.on_enter() }
     }
     return {
-        room = room link = link start = start hold = hold release = release
+        room = room link = link start = start hold = hold release = release view_from = view_from
         current = fn() {
             if state.current < 0 { return null }
             return rooms[state.current].id

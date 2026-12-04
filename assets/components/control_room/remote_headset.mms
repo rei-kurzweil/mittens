@@ -13,7 +13,8 @@ import { xr_controller_model } from "../xr_controller_model.mms"
 //
 // The headset rests on a stand with a row of keys to pick the unit (before
 // putting it on), and a View key beside them that puts you in the selected
-// unit without wearing it (press it again, or B, to come back). The keys'
+// unit without wearing it (B or either grip to come back; a hint in the
+// view says so). The keys'
 // labels glow so they read in a dark room. The origin is on the floor under
 // the stand; the keys face +Z.
 //
@@ -110,7 +111,12 @@ export fn remote_headset(units, options) {
     let left_model = T { Raycastable.disabled() xr_controller_model({ hand = "left" name = name + "_left_controller" }) }
     let right_model = T { Raycastable.disabled() xr_controller_model({ hand = "right" name = name + "_right_controller" }) }
     let shown = { left = left_model right = right_model }
-    let parking = T { name = name + "_controllers_parked" left_model right_model }
+    // Shown in the view, low in front: how to come back.
+    let back_hint = T.position(-0.11, -0.16, -0.5).scale(0.012, 0.012, 0.012) {
+        Raycastable.disabled()
+        Text { "B or grip: back to your own eyes" C.rgba(KEY_TEXT[0], KEY_TEXT[1], KEY_TEXT[2], 1.0) EM.on() }
+    }
+    let parking = T { name = name + "_controllers_parked" left_model right_model back_hint }
     root.attach(parking)
     parking.set_rendered(false)
 
@@ -153,6 +159,7 @@ export fn remote_headset(units, options) {
         camera.view.make_active_camera()
         camera.eye.attach(shown.left)
         camera.eye.attach(shown.right)
+        camera.eye.attach(back_hint)
         if options["on_view"] { options.on_view(state.selected) }
         print("[remote_headset] in " + unit().label)
         if options["rider"] {
@@ -172,6 +179,7 @@ export fn remote_headset(units, options) {
         camera.set_manual(false)
         parking.attach(shown.left)
         parking.attach(shown.right)
+        parking.attach(back_hint)
         if options["control"] && unit()["index"] != null {
             let angles = camera.angles()
             options.control.steer(unit().index, false, angles.yaw, angles.pitch)
@@ -202,7 +210,7 @@ export fn remote_headset(units, options) {
         T.position(-0.06, -0.014, 0.017).scale(0.028, 0.028, 0.028) { Raycastable.disabled() view_caption }
     }
     root.attach(view_key)
-    let hint = Text { "Wear the headset or press View. B: back" C.rgba(KEY_TEXT[0], KEY_TEXT[1], KEY_TEXT[2], 1.0) EM.on() }
+    let hint = Text { "Wear the headset or press View. B or grip: back" C.rgba(KEY_TEXT[0], KEY_TEXT[1], KEY_TEXT[2], 1.0) EM.on() }
     let hint_spot = T.position(-0.18, STAND_HEIGHT + 0.22, 0.0).scale(0.02, 0.02, 0.02) { Raycastable.disabled() hint }
     root.attach(hint_spot)
     let bindings = []
@@ -225,7 +233,11 @@ export fn remote_headset(units, options) {
         if event.control == "LeftStick" { state.left = event.value }
     }))
     bindings.push(on_global("XrButtonDown", fn(event) {
-        if event.control == "ButtonB" { leave() }
+        if event.control == "ButtonB" || (state.viewing && (event.control == "LeftGrip" || event.control == "RightGrip")) {
+            // Worn, the way back is taking it off (or B): a grip may be
+            // reaching for it.
+            if !state.worn || event.control == "ButtonB" { leave() }
+        }
         if event.control == "ButtonA" && state.worn { enter() }
         if state.viewing && (event.control == "LeftTrigger" || event.control == "RightTrigger") && !state.firing {
             state.firing = true

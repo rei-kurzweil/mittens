@@ -570,20 +570,18 @@ let stations = subway_loop_stations(layout, terrain.dark)
 // The launchers draw with their floors.
 stations.lower.attach(armory.launcher_stands[0])
 stations.upper.attach(armory.launcher_stands[1])
-// A camera's station stays drawn while the scope looks through it, and for
-// 5 s after each capture from it (the room graph, below).
+// While the headset looks through a camera, its station and the rooms next
+// to it load as if you were there (graph.view_from); a capture from a
+// camera keeps its station drawn for 5 s (the room graph, below).
 let CAMERA_ROOMS = ["lower", "lower", "upper", null]
 let CAPTURE_HOLD = 5.0
 let rooms_ref = { graph = null }
 fn scope_view(index) {
     let graph = rooms_ref.graph
     if !graph { return }
-    for i in range(len(CAMERA_ROOMS)) {
-        let id = CAMERA_ROOMS[i]
-        if id != null {
-            if i == index { graph.hold(id, 1000000.0) } else { graph.release(id, CAPTURE_HOLD) }
-        }
-    }
+    let id = null
+    if index >= 0 && index < len(CAMERA_ROOMS) { id = CAMERA_ROOMS[index] }
+    graph.view_from(id)
 }
 // Armed turrets guard their cameras' rooms (CAMERA_ROOMS): anyone in one
 // draws its aim, and each shot that lands on you costs TURRET_SHOT health.

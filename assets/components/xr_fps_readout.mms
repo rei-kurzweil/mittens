@@ -9,6 +9,8 @@
 //   - "hide 1 min": hides the readout for a minute. Hidden, it asks for
 //     nothing, so GPU timing stops too (it lapses 2.5 s after the last ask).
 // A looping one-second clip drives it: no script runs between ticks.
+// A small title bar on top drags it about in the HUD's plane (pointer and
+// trigger): down in front to read it, back up out of the way.
 // RendererStats rebuilds only the fps number's glyphs; labels are built once.
 // Mount it inside an existing hud() display so it adds no spring of its own.
 // Position is in metres relative to that display. Beside the rooftop
@@ -158,6 +160,28 @@ export fn xr_fps_readout(position) {
         body
         clock
     }
-    clock.play()
+    let title = T.position(0.0, 2.6, 0.0) {
+        name = "xr_fps_readout_title"
+        LayoutRoot {
+            available_width(12.0)
+            T {
+                name = "xr_fps_readout_title_bar"
+                Draggable.target(root).plane("object")
+                Grabbable.off()
+                Raycastable.enabled()
+                Style {
+                    display("flex") align_items("center") width(12.0) height(0.9) padding_xy(0.35, 0.0)
+                    background_color([0.20, 0.30, 0.42, 0.9]) background_z(-0.01)
+                }
+                T.position(0.0, 0.0, 0.02) {
+                    Raycastable.disabled()
+                    Text.sdf(true) { "Performance" font_size(0.45) C.rgba(WHITE[0], WHITE[1], WHITE[2], WHITE[3]) }
+                }
+            }
+        }
+    }
+    root.attach(title)
+    // Looping: play() would run it once.
+    clock.loop_anim()
     return root
 }
