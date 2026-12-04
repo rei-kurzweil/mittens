@@ -1,7 +1,8 @@
 //! `Performance.get_timings_per_frame()`: where the last second's frames
 //! spent their time, in milliseconds per frame (src/engine/frame_timings.rs).
-//! The first call also turns on GPU timing, so `gpu_ms` is null until its
-//! timestamps arrive (a frame or two later) and on GPUs without them.
+//! Calling it turns on GPU timing until 2.5 s after the last call, so
+//! `gpu_ms` is null until its timestamps arrive (a frame or two later), once
+//! calls stop, and on GPUs without timestamps.
 use super::MittensHost;
 use crate::scripting::runtime_config::{MittensApi, MittensBinding};
 use meow_meow_script as mms;
@@ -43,8 +44,7 @@ impl MittensHost<'_, '_> {
         _api: MittensApi,
         _args: Vec<mms::TransportValue>,
     ) -> Result<mms::HostResponse, mms::HostError> {
-        crate::engine::frame_timings::want_gpu();
-        Ok(mms::HostResponse::Transport(timings_table(crate::engine::frame_timings::latest())))
+        Ok(mms::HostResponse::Transport(timings_table(crate::engine::frame_timings::ask())))
     }
 }
 

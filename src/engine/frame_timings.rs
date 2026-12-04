@@ -8,10 +8,12 @@
 //! eyes, camera captures, the window). GPU time is measured only once asked
 //! for (the API's first call, or the variable): timestamps bracket each
 //! view's submitted commands, read back a few frames later without waiting,
-//! and summed per frame.
+//! and summed per frame. It stops again when nothing has asked for
+//! timings for GPU_LAPSE (a hidden readout costs nothing).
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
+
+const GPU_LAPSE: Duration = Duration::from_millis(2500);
 
 /// Milliseconds per frame, averaged over the last whole second.
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
@@ -53,13 +55,15 @@ struct Window {
 struct State {
     window: Window,
     latest: FrameTimings,
+    /// When the timings were last asked for (GPU timing runs until GPU_LAPSE after).
+    asked: Option<Instant>,
 }
 
 static STATE: Mutex<State> = Mutex::new(State {
     window: Window { started: None, frames: 0, parts: [Duration::ZERO; 4], gpu_ms: 0.0, gpu_samples: 0, views: 0 },
     latest: FrameTimings { fps: 0.0, frame_ms: 0.0, update_ms: 0.0, script_ms: 0.0, prep_ms: 0.0, record_ms: 0.0, gpu_ms: None, views: 0.0 },
+    asked: None,
 });
-static GPU_WANTED: AtomicBool = AtomicBool::new(false);
 
 fn print_enabled() -> bool {
     static ENABLED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
@@ -68,11 +72,11 @@ fn print_enabled() -> bool {
 
 /// Whether the renderer should time views on the GPU.
 pub fn gpu_wanted() -> bool {
-    GPU_WANTED.load(Ordering::Relaxed) || print_enabled()
+    print_enabled() || STATE.lock().is_ok_and(|state| asked_recently(&state))
 }
 
-pub fn want_gpu() {
-    GPU_WANTED.store(true, Ordering::Relaxed);
+fn asked_recently(state: &State) -> bool {
+    state.asked.is_some_and(|at| at.elapsed() < GPU_LAPSE)
 }
 
 pub fn add(part: Part, elapsed: Duration) {
@@ -118,7 +122,8 @@ pub fn end_frame() {
     if seconds < 1.0 {
         return;
     }
-    let latest = summarize(&state.window, seconds, state.latest.gpu_ms);
+    let gpu_on = print_enabled() || asked_recently(&state);
+    let latest = summarize(&state.window, seconds, state.latest.gpu_ms, gpu_on);
     state.latest = latest;
     state.window = Window { started: Some(now), ..Window::default() };
     drop(state);
@@ -131,7 +136,7 @@ pub fn end_frame() {
     }
 }
 
-fn summarize(window: &Window, seconds: f64, previous_gpu: Option<f64>) -> FrameTimings {
+fn summarize(window: &Window, seconds: f64, previous_gpu: Option<f64>, gpu_on: bool) -> FrameTimings {
     let frames = window.frames.max(1) as f64;
     let per_frame = |d: Duration| d.as_secs_f64() * 1000.0 / frames;
     let views = window.views as f64 / frames;
@@ -139,7 +144,7 @@ fn summarize(window: &Window, seconds: f64, previous_gpu: Option<f64>) -> FrameT
     // readback lags and can skip a span that wasn't ready).
     let gpu_ms = if window.gpu_samples > 0 {
         Some(window.gpu_ms / window.gpu_samples as f64 * views.max(1.0))
-    } else if gpu_wanted() {
+    } else if gpu_on {
         previous_gpu
     } else {
         None
@@ -156,8 +161,13 @@ fn summarize(window: &Window, seconds: f64, previous_gpu: Option<f64>) -> FrameT
     }
 }
 
-pub fn latest() -> FrameTimings {
-    STATE.lock().map(|state| state.latest).unwrap_or_default()
+/// The last second's timings; asking keeps GPU timing on for GPU_LAPSE.
+pub fn ask() -> FrameTimings {
+    let Ok(mut state) = STATE.lock() else {
+        return FrameTimings::default();
+    };
+    state.asked = Some(Instant::now());
+    state.latest
 }
 
 #[cfg(test)]
@@ -170,7 +180,7 @@ mod tests {
         window.parts[Part::Script as usize] = Duration::from_millis(180);
         window.gpu_ms = 3.0 * 40.0;
         window.gpu_samples = 40;
-        let timings = summarize(&window, 1.0, None);
+        let timings = summarize(&window, 1.0, None, true);
         assert!((timings.fps - 90.0).abs() < 1e-9);
         assert!((timings.script_ms - 2.0).abs() < 1e-9);
         assert!((timings.views - 3.0).abs() < 1e-9);

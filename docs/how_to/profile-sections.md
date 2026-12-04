@@ -68,11 +68,16 @@ let t = Performance.get_timings_per_frame()
 - `record_ms`: building every view's command buffers.
 - `gpu_ms`: GPU time over every view (`views` a frame: both eyes, security
   camera captures, the window), from timestamps around each view's
-  commands. The first call turns this on; it costs two tiny command buffers
-  per view.
+  commands. Calling turns this on until 2.5 s after the last call; it costs
+  two tiny command buffers per view.
 
 `xr_fps_readout` (the fps beside the health bar) shows GPU, scripts and
-render (prep plus recording) above the fps, updated once a second. With
+render (prep plus recording) above the fps. Below it, clicked with a
+pointer: `1 s` / `1 min` radio options (the last second, refreshed every
+second, or the last minute's average, refreshed every minute) and `hide 1
+min`. A looping one-second clip drives it, so no script runs between
+ticks; GPU timing lapses 2.5 s after the last call, so a hidden readout
+measures nothing. With
 `MITTENS_PROFILE=1` a `[Frame]` line prints once a second with all of it,
 next to the `[Profile]` sections that break the script time down.
 
