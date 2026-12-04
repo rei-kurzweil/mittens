@@ -1,6 +1,8 @@
 # Level of detail (LOD)
 
-Status: design, not started. First user: the Subway Station's railroad.
+Status: `LOD` (src/engine/ecs/component/lod.rs) and `LodSystem`
+(src/engine/ecs/system/lod_system.rs) built; the railroad isn't using it
+yet. First user: the Subway Station's railroad.
 
 ## Goal
 
@@ -89,8 +91,16 @@ move one component instead of building two.
   - Switches are rare with hysteresis, but a long track has many LODs.
   - Measure with the profiler first. If switching shows up, keep a
     per-LOD hidden mask in `VisualWorld` instead of the shared set.
-  - Distance checks run at a few Hz, round-robin across the LODs, not
-    every frame.
+  - Distance checks run every frame for every drawn LOD (a distance and
+    a child scan each), so a revealed inner LOD can pick its level in
+    the same pass. If many LODs make that show up, cache each one's
+    levels on rebuild, then round-robin the ones that aren't near a
+    boundary.
+  - The order (outermost first) is rebuilt whenever the world's
+    topology changes, which includes every spawned projectile. Cheap
+    for tens of LODs; watch it with hundreds.
+  - In XR the distance is from the rig's origin (the play space), not
+    the head: a few metres at most, small next to LOD distances.
 - **Collision** isn't part of a level. Hidden subtrees keep their
   collision, so a zone in two levels would collide twice. Collision and
   destruction stay outside the LOD.

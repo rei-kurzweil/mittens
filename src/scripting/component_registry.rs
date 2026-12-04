@@ -143,6 +143,7 @@ pub const SUPPORTED_COMPONENT_NAMES: &[&str] = &[
     "Data",
     "DirectionalLight",
     "Climbable",
+    "LOD",
     "Draggable",
     "Editor",
     "EditorUI",
@@ -1699,6 +1700,16 @@ fn create_component(
             )),
             _ => add!(ColorComponent::new()),
         },
+        "LOD" => {
+            let id = world.add_component(crate::engine::ecs::component::LodComponent::new());
+            if let Some(method) = ctor {
+                if let Err(error) = apply_call(world, id, method, args) {
+                    let _ = world.remove_component_subtree(id);
+                    return Err(error);
+                }
+            }
+            Ok(id)
+        }
         "Refraction" => {
             let id = world.add_component(RefractionComponent::new());
             if let Some(method) = ctor {
@@ -3007,6 +3018,16 @@ fn apply_call(
     if let Some(component) = world.get_component_by_id_as_mut::<RefractionComponent>(id) {
         component.apply_builder(method, arg_f32(args, 0)?)?;
         return Ok(());
+    }
+    if world
+        .get_component_by_id_as::<crate::engine::ecs::component::LodComponent>(id)
+        .is_some()
+    {
+        let value = arg_f32(args, 0)?;
+        return world
+            .get_component_by_id_as_mut::<crate::engine::ecs::component::LodComponent>(id)
+            .unwrap()
+            .apply_builder(method, value);
     }
     if let Some(component) = world.get_component_by_id_as_mut::<RoughTransmissionComponent>(id) {
         component.apply_builder(method, arg_f32(args, 0)?)?;

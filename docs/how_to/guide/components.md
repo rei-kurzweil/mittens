@@ -272,6 +272,18 @@ GLTF {}
 GLTF.new("assets/models/avatar.glb").default_height_if_outside(1.0, 3.0, 1.7) {}
 ```
 
+### `LodComponent`
+<!-- catalog:component source="LodComponent" mms="direct" names="LOD" -->
+Level of detail. `LOD { ... }` draws its children (level 0, the full detail) near the viewer; each `LOD.level(d)` child inside it is a simpler version drawn from `d` metres on instead, nearest first, and an empty `LOD.level(d) {}` draws nothing from there. Levels are switched by drawing only (never rebuilt), measured from the XR rig or the window camera. `hysteresis(m)` is how far past a boundary the viewer must go before the level changes (default 5% of its distance); `radius(r)` measures to a sphere round the LOD's origin, for long things such as a stretch of track. An LOD inside another's level counts only while that level is drawn, and picks its level the frame it's revealed. Hidden levels keep their collision, so keep collision outside the LOD. Design: [level of detail task](../../task/level-of-detail.md).
+**Directly constructible** as `LOD`. Sources: [Rust implementation](../../../src/engine/ecs/component/lod.rs), [system](../../../src/engine/ecs/system/lod_system.rs) and [MMS registry](../../../src/scripting/component_registry.rs).
+```mms parse-only
+LOD.radius(20.0) {
+    T { R.cube() {} }
+    LOD.level(40.0) { T { R.cube() {} } }
+    LOD.level(150.0) {}
+}
+```
+
 ### `MeshComponent`
 <!-- catalog:component source="MeshComponent" mms="direct" names="Mesh" -->
 Carries mesh state used when that engine feature is present in a component tree. Use it when a tree needs this state or behavior. Rendering systems; lifecycle registration/removal intents connect it to visual state.

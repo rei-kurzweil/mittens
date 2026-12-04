@@ -377,6 +377,11 @@ pub fn build_mittens_runtime() -> Result<MittensRuntime, mms::RuntimeSpecError> 
                 "Color" => {
                     host_constructor(component, canonical, "rgba", floats(4));
                 }
+                "LOD" => {
+                    for method in ["level", "hysteresis", "radius"] {
+                        host_constructor_and_builder(component, canonical, method, floats(1));
+                    }
+                }
                 "Refraction" | "RoughTransmission" => {
                     for method in ["ior", "thickness", "strength", "edge_fade"] {
                         host_constructor_and_builder(component, canonical, method, floats(1));

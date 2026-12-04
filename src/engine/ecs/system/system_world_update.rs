@@ -626,6 +626,14 @@ impl SystemWorld {
 
         #[cfg(test)]
         cpu_profile.mark(Phase::LayoutTail);
+        // Levels of detail for where the viewer is this frame: the XR camera,
+        // else the window's.
+        let viewer = self
+            .camera
+            .active_xr_camera_component()
+            .or_else(|| self.camera.active_window_camera_component())
+            .and_then(|camera| TransformSystem::world_position(world, camera));
+        self.lod.tick(world, viewer);
         self.renderable.tick(world, visuals, input, dt_sec);
         self.particles.tick(world, visuals, dt_sec);
         self.tube_trails.tick(world, visuals, dt_sec);

@@ -100,6 +100,7 @@ pub struct World {
     render_hidden_roots: std::collections::HashSet<ComponentId>,
     render_hidden_revision: u64,
     destroyable_ids: std::collections::HashSet<ComponentId>,
+    lod_ids: std::collections::HashSet<ComponentId>,
     armature_ids: std::collections::HashSet<ComponentId>,
     editor_ui_ids: std::collections::HashSet<ComponentId>,
     /// Consumed by the simulation's StaticContactSystem after pose propagation.
@@ -306,6 +307,21 @@ impl World {
     pub(crate) fn destroyable_ids(&self) -> impl Iterator<Item = ComponentId> + '_ {
         self.destroyable_ids.iter().copied()
     }
+    /// Every LodComponent (LODs and their levels).
+    pub(crate) fn lod_ids(&self) -> impl Iterator<Item = ComponentId> + '_ {
+        self.lod_ids.iter().copied()
+    }
+    /// Whether `id` or any ancestor has its drawing switched off.
+    pub(crate) fn render_hidden_under(&self, id: ComponentId) -> bool {
+        let mut node = Some(id);
+        while let Some(current) = node {
+            if self.render_hidden_roots.contains(&current) {
+                return true;
+            }
+            node = self.parent_of(current);
+        }
+        false
+    }
     pub(crate) fn armature_ids(&self) -> impl Iterator<Item = ComponentId> + '_ {
         self.armature_ids.iter().copied()
     }
@@ -337,6 +353,12 @@ impl World {
             .is_some()
         {
             self.destroyable_ids.insert(id);
+        }
+        if self
+            .get_component_by_id_as::<component::LodComponent>(id)
+            .is_some()
+        {
+            self.lod_ids.insert(id);
         }
         if self
             .get_component_by_id_as::<component::CollidableComponent>(id)
@@ -936,6 +958,8 @@ impl World {
         self.drop_zone_ids.remove(&c);
         self.damage_ids.remove(&c);
         self.destroyable_ids.remove(&c);
+        self.lod_ids.remove(&c);
+        self.render_hidden_roots.remove(&c);
         self.armature_ids.remove(&c);
         self.editor_ui_ids.remove(&c);
         self.transform_operator_ids.remove(&c);
