@@ -224,7 +224,10 @@ export fn make_rooftop_player(options) {
                     [0.0065 * spec.import_scale, -1.599 * spec.import_scale, 0.311 * spec.import_scale])
                 crouch_support_margin(0.25)
                 arm_ik({ left = { pole_direction = [1.0, -1.5, 0.6] } right = { pole_direction = [-1.0, -1.5, 0.6] } })
-                collision_disabled()
+                // AVC's own capsule, as every avatar: it follows the body (so
+                // the head in room scale), and floor contact and stairs work
+                // from it. (A fixed capsule on the play space's origin made
+                // walls collide where the origin was, not where you were.)
                 avatar_height(spec.eye_height)
             } else {
                 crouch_sole_offsets(spec.sole_offset, spec.sole_offset)
@@ -519,7 +522,7 @@ export fn make_rooftop_player(options) {
             }
             let body = build_body(spec, choice)
             if gravity { gravity.set_enabled(false) }
-            if choice != "miku" { enable_gravity_when_ready(body) }
+            enable_gravity_when_ready(body)
             if choice != "miku" { animate_face(spec.model, body) }
             if hitbox { hitbox.tag_model(spec.model) }
             // Move the camera and hands before disposing of their old rig.
@@ -529,23 +532,6 @@ export fn make_rooftop_player(options) {
             let next_head = T { name = prefix + "_head_target" body }
             if ears && use_xr { next_head.attach(ears) }
             if state.capsule { state.capsule.remove_subtree() state.capsule = null }
-            if choice == "miku" {
-                // Keep the authored capsule proportional to the imported avatar.
-                let capsule_scale = 1.0
-                if model_meters != null { capsule_scale = model_meters / MIKU_HEIGHT }
-                let capsule = T.position(0, 0.91 * capsule_scale, 0) {
-                    name = prefix + "_miku_capsule"
-                    Zone.capsule_y(0.28 * capsule_scale, 0.63 * capsule_scale) {
-                        Collidable.slide().movement_target(root) {
-                            if !local_player { response("read_only") }
-                        }
-                    }
-                }
-                root.attach(capsule)
-                state.capsule = capsule
-                // No AVC capsule reports ready for Miku; this one is in place.
-                if gravity { gravity.set_enabled(true) }
-            }
             next_head.trs(state.head.trs())
             if local_player && !use_xr { next_head.update_transform([0.0, spec.eye_height, 0.0]) }
             driver.attach(next_head)
