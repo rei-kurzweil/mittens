@@ -77,6 +77,15 @@ let t = Performance.get_timings_per_frame()
   map's and list's lengths, and `drawn` tallied while the draw cache
   rebuilds (only when something changed), so reading them walks nothing.
 
+- `lights`, `drawn_lights`: point/spot lights registered, and those in the
+  light buffer (not under a hidden subtree; the shader takes the first 64
+  and every lit pixel loops over them).
+
+- `skinned`, `drawn_skinned`: skinned renderables, all and drawn (tallied
+  with `drawn`). `skins_updated`, `joints_updated`: rigs posed and joint
+  matrices computed per frame, hidden rigs included (posing doesn't look
+  at drawing).
+
 `xr_fps_readout` (the fps beside the health bar) shows GPU, scripts and
 render (prep plus recording) above the fps. Below it, clicked with a
 pointer: `1 s` / `1 min` radio options (the last second, refreshed every

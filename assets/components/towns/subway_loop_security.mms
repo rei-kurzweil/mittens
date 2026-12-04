@@ -464,9 +464,12 @@ export fn subway_loop_security(layout, dark, player, options) {
     // with the line, the doors' buttons and who is where), which the scene
     // hangs here once its graph has all its rooms (map_slot).
     let map_slot = T { name = "subway_room_graph_map_slot" }
+    // The room's walls, ceiling and a floor in the corridor's concrete (the
+    // same material instance, so the same texel scale) and its colours.
     let room = control_room({
         name = "subway_security_room" cameras = cameras width = room_spec.width depth = room_spec.depth
         height = room_spec.height material = dark scope = scope on_capture = options["on_capture"]
+        surface = concrete wall_color = WALL ceiling_color = CEILING floor_color = WALL
         mitten_spawner = true
         left_wall = map_slot control = control vent = options["room_vent"]
     })

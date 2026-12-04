@@ -33,7 +33,8 @@ pub(super) fn supports(api: MittensApi) -> bool {
 
 /// { fps, frame_ms, worst_frame_ms, update_ms, script_ms, systems_ms (update less scripts),
 /// prep_ms, record_ms, gpu_ms (or null), views, components, renderables,
-/// drawn }.
+/// drawn, lights, drawn_lights, skinned, drawn_skinned, skins_updated and
+/// joints_updated (per frame) }.
 fn timings_table(t: crate::engine::frame_timings::FrameTimings) -> mms::TransportValue {
     let number = mms::TransportValue::Number;
     mms::TransportValue::Table(vec![
@@ -50,6 +51,12 @@ fn timings_table(t: crate::engine::frame_timings::FrameTimings) -> mms::Transpor
         ("components".into(), number(t.components as f64)),
         ("renderables".into(), number(t.renderables as f64)),
         ("drawn".into(), number(t.drawn as f64)),
+        ("lights".into(), number(t.lights as f64)),
+        ("drawn_lights".into(), number(t.drawn_lights as f64)),
+        ("skinned".into(), number(t.skinned as f64)),
+        ("drawn_skinned".into(), number(t.drawn_skinned as f64)),
+        ("skins_updated".into(), number(t.skins_updated)),
+        ("joints_updated".into(), number(t.joints_updated)),
     ])
 }
 

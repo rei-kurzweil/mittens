@@ -1,5 +1,5 @@
 import { anime_surface } from "../materials/anime_surface.mms"
-import { fluorescent_light } from "../fluorescent_light.mms"
+import { fluorescent_light, cluster_light } from "../fluorescent_light.mms"
 import { lcd_computer_monitor } from "./lcd_computer_monitor.mms"
 import { computer_keyboard } from "./computer_keyboard.mms"
 import { rolling_stool } from "./rolling_stool.mms"
@@ -36,7 +36,12 @@ import { paw_print } from "../internal/paw.mms"
 //   and the room follows it, so every player's room agrees); mitten_spawner
 //   (true, with control: paw-print Add and Remove buttons and the count of
 //   NPC Mittens out, at the desk's right end); vent (optional: { x, width,
-//   height }, an opening at the floor in the back wall, centred at x)
+//   height }, an opening at the floor in the back wall, centred at x);
+//   surface (optional: a ground_surface result, { material, uri }: the
+//   walls, ceiling and a 1 cm floor over the ground wear its texture, laid
+//   by world position, all one combined mesh; material is then unused);
+//   wall_color, ceiling_color, floor_color (optional: their colours, which
+//   multiply the surface's texture)
 // Returns { root, monitors, capture(camera_index) (as the key), dispose() }
 // (dispose before removing it).
 let MONITORS = 3
@@ -56,6 +61,19 @@ fn box(position, size, color, material, solid) {
         piece.attach(zone)
     }
     return piece
+}
+
+// A shell box's drawing (in a combined mesh, which holds its material) and
+// its collider.
+fn shell_cube(part) {
+    return T.position(part.position[0], part.position[1], part.position[2]).scale(part.size[0], part.size[1], part.size[2]) {
+        R.cube() { C.rgba(part.color[0], part.color[1], part.color[2], 1.0) }
+    }
+}
+fn shell_solid(part) {
+    return T.position(part.position[0], part.position[1], part.position[2]).scale(part.size[0], part.size[1], part.size[2]) {
+        Zone.cube([0.5, 0.5, 0.5]) { Collidable.static().friction(0.85) {} }
+    }
 }
 
 export fn control_room(options) {
@@ -79,6 +97,11 @@ export fn control_room(options) {
     let shelf = [0.55, 0.56, 0.58]
     // The ceiling darker than the walls.
     let ceiling_color = [0.16, 0.17, 0.19]
+    let floor_color = [0.32, 0.33, 0.36]
+    let surface = options["surface"]
+    if options["wall_color"] != null { wall = options.wall_color }
+    if options["ceiling_color"] != null { ceiling_color = options.ceiling_color }
+    if options["floor_color"] != null { floor_color = options.floor_color }
     let hw = width / 2.0
     let hd = depth / 2.0
     let side = (width - door[0]) / 2.0
@@ -97,28 +120,60 @@ export fn control_room(options) {
     } else {
         back.push({ position = [0.0, height / 2.0, -hd - WALL / 2.0] size = [width + 2.0 * WALL, height, WALL] })
     }
+    // Walls (the front one either side of the doorway and over it), solid,
+    // and the ceiling.
+    let shell = []
+    for part in back { shell.push({ position = part.position size = part.size color = wall solid = true }) }
+    shell.push({ position = [-hw - WALL / 2.0, height / 2.0, 0.0] size = [WALL, height, depth] color = wall solid = true })
+    shell.push({ position = [hw + WALL / 2.0, height / 2.0, 0.0] size = [WALL, height, depth] color = wall solid = true })
+    shell.push({ position = [-hw + side / 2.0 - WALL / 2.0, height / 2.0, hd + WALL / 2.0] size = [side + WALL, height, WALL] color = wall solid = true })
+    shell.push({ position = [hw - side / 2.0 + WALL / 2.0, height / 2.0, hd + WALL / 2.0] size = [side + WALL, height, WALL] color = wall solid = true })
+    shell.push({ position = [0.0, (door[1] + height) / 2.0, hd + WALL / 2.0] size = [door[0], height - door[1], WALL] color = wall solid = true })
+    shell.push({ position = [0.0, height + WALL / 2.0, 0.0] size = [width + 2.0 * WALL, WALL, depth + 2.0 * WALL] color = ceiling_color solid = false })
+    let walls = null
+    if surface {
+        // With a surface: one combined mesh in its material (a floor too,
+        // 1 cm over the ground the room stands on, drawn only), the walls'
+        // colliders beside it.
+        let floor = { position = [0.0, 0.005, 0.0] size = [width, 0.01, depth] color = floor_color solid = false }
+        let solids = []
+        for part in shell {
+            if part.solid { solids.push(part) }
+        }
+        walls = T {
+            name = name + "_shell"
+            CombineMesh {
+                name = name + "_surfaces"
+                surface.material
+                Texture.with_uri(surface.uri)
+                TextureFiltering.linear()
+                for part in shell { shell_cube(part) }
+                shell_cube(floor)
+            }
+            for part in solids { shell_solid(part) }
+        }
+    } else {
+        walls = T {
+            name = name + "_shell"
+            for part in shell { box(part.position, part.size, part.color, material, part.solid) }
+        }
+    }
     let root = T {
         name = name
-        // Walls (the front one either side of the doorway and over it) and
-        // the ceiling.
-        for part in back { box(part.position, part.size, wall, material, true) }
-        box([-hw - WALL / 2.0, height / 2.0, 0.0], [WALL, height, depth], wall, material, true)
-        box([hw + WALL / 2.0, height / 2.0, 0.0], [WALL, height, depth], wall, material, true)
-        box([-hw + side / 2.0 - WALL / 2.0, height / 2.0, hd + WALL / 2.0], [side + WALL, height, WALL], wall, material, true)
-        box([hw - side / 2.0 + WALL / 2.0, height / 2.0, hd + WALL / 2.0], [side + WALL, height, WALL], wall, material, true)
-        box([0.0, (door[1] + height) / 2.0, hd + WALL / 2.0], [door[0], height - door[1], WALL], wall, material, true)
-        box([0.0, height + WALL / 2.0, 0.0], [width + 2.0 * WALL, WALL, depth + 2.0 * WALL], ceiling_color, material, false)
+        walls
         // The desk shelf (on two legs) and the shelf above it.
         box([0.0, DESK_HEIGHT - 0.02, -hd + DESK_DEPTH / 2.0], [width - 0.4, 0.04, DESK_DEPTH], shelf, furniture, true)
         box([-hw + 0.4, DESK_HEIGHT / 2.0, -hd + DESK_DEPTH / 2.0], [0.05, DESK_HEIGHT, DESK_DEPTH - 0.1], shelf, furniture, true)
         box([hw - 0.4, DESK_HEIGHT / 2.0, -hd + DESK_DEPTH / 2.0], [0.05, DESK_HEIGHT, DESK_DEPTH - 0.1], shelf, furniture, true)
         box([0.0, SHELF_HEIGHT, -hd + 0.2], [width - 0.4, 0.04, 0.4], shelf, furniture, true)
     }
+    // Two fixtures, one point light between them.
     for x in [-width / 4.0, width / 4.0] {
-        let lamp = fluorescent_light({ name = name + "_light_" + x intensity = 2.2 distance = 9.0 })
+        let lamp = fluorescent_light({ name = name + "_light_" + x light = false })
         let lamp_spot = T.position(x, height, 0.0) { lamp }
         root.attach(lamp_spot)
     }
+    root.attach(cluster_light(name + "_cluster_light", [0.0, height, 0.0], 3.2, 10.0))
 
     let feeds = []
     for camera in cameras { feeds.push({ feed = camera.feed label = camera.label }) }

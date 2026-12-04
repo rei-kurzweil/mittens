@@ -41,6 +41,17 @@ pub struct FrameTimings {
     pub components: usize,
     pub renderables: usize,
     pub drawn: usize,
+    /// Lights registered, and those in the light buffer (not under a hidden
+    /// subtree; the shader takes the first 64).
+    pub lights: usize,
+    pub drawn_lights: usize,
+    /// Skinned renderables, and those drawn.
+    pub skinned: usize,
+    pub drawn_skinned: usize,
+    /// Rigs posed and joint matrices computed per frame (hidden ones too:
+    /// posing doesn't look at drawing).
+    pub skins_updated: f64,
+    pub joints_updated: f64,
 }
 
 /// What `end_frame` counts once a second.
@@ -49,6 +60,10 @@ pub struct WorldCounts {
     pub components: usize,
     pub renderables: usize,
     pub drawn: usize,
+    pub lights: usize,
+    pub drawn_lights: usize,
+    pub skinned: usize,
+    pub drawn_skinned: usize,
 }
 
 #[derive(Clone, Copy)]
@@ -68,6 +83,8 @@ struct Window {
     gpu_samples: u32,
     views: u32,
     worst: Duration,
+    skins: u64,
+    joints: u64,
 }
 
 struct State {
@@ -79,8 +96,9 @@ struct State {
 }
 
 static STATE: Mutex<State> = Mutex::new(State {
-    window: Window { started: None, frames: 0, parts: [Duration::ZERO; 4], gpu_ms: 0.0, gpu_samples: 0, views: 0, worst: Duration::ZERO },
-    latest: FrameTimings { fps: 0.0, frame_ms: 0.0, worst_frame_ms: 0.0, update_ms: 0.0, script_ms: 0.0, prep_ms: 0.0, record_ms: 0.0, gpu_ms: None, views: 0.0, components: 0, renderables: 0, drawn: 0 },
+    window: Window { started: None, frames: 0, parts: [Duration::ZERO; 4], gpu_ms: 0.0, gpu_samples: 0, views: 0, worst: Duration::ZERO, skins: 0, joints: 0 },
+    latest: FrameTimings { fps: 0.0, frame_ms: 0.0, worst_frame_ms: 0.0, update_ms: 0.0, script_ms: 0.0, prep_ms: 0.0, record_ms: 0.0, gpu_ms: None, views: 0.0, components: 0, renderables: 0, drawn: 0,
+        lights: 0, drawn_lights: 0, skinned: 0, drawn_skinned: 0, skins_updated: 0.0, joints_updated: 0.0 },
     asked: None,
     last_frame: None,
 });
@@ -124,6 +142,17 @@ pub fn add_gpu_ms(ms: f64) {
     }
 }
 
+/// One skinning tick's posed rigs and joints.
+pub fn add_skinning(skins: u32, joints: u32) {
+    if skins == 0 {
+        return;
+    }
+    if let Ok(mut state) = STATE.lock() {
+        state.window.skins += u64::from(skins);
+        state.window.joints += u64::from(joints);
+    }
+}
+
 pub fn add_view() {
     if let Ok(mut state) = STATE.lock() {
         state.window.views += 1;
@@ -155,15 +184,20 @@ pub fn end_frame(counts: impl FnOnce() -> WorldCounts) {
     latest.components = counted.components;
     latest.renderables = counted.renderables;
     latest.drawn = counted.drawn;
+    latest.lights = counted.lights;
+    latest.drawn_lights = counted.drawn_lights;
+    latest.skinned = counted.skinned;
+    latest.drawn_skinned = counted.drawn_skinned;
     state.latest = latest;
     state.window = Window { started: Some(now), ..Window::default() };
     drop(state);
     if print_enabled() {
         let gpu = latest.gpu_ms.map_or("--".to_string(), |ms| format!("{ms:.2}"));
         eprintln!(
-            "[Frame] {:.1} fps {:.2} ms (worst {:.1}) | update {:.2} (scripts {:.2}) | prep {:.2} | record {:.2} | gpu {gpu} over {:.1} views | {} components, {} of {} renderables drawn",
+            "[Frame] {:.1} fps {:.2} ms (worst {:.1}) | update {:.2} (scripts {:.2}) | prep {:.2} | record {:.2} | gpu {gpu} over {:.1} views | {} components, {} of {} renderables drawn | lights {} of {} | skinned {} of {}, {:.0} rigs {:.0} joints posed",
             latest.fps, latest.frame_ms, latest.worst_frame_ms, latest.update_ms, latest.script_ms, latest.prep_ms, latest.record_ms, latest.views,
-            latest.components, latest.drawn, latest.renderables
+            latest.components, latest.drawn, latest.renderables, latest.drawn_lights, latest.lights,
+            latest.drawn_skinned, latest.skinned, latest.skins_updated, latest.joints_updated
         );
     }
 }
@@ -191,6 +225,8 @@ fn summarize(window: &Window, seconds: f64, previous_gpu: Option<f64>, gpu_on: b
         record_ms: per_frame(window.parts[Part::Record as usize]),
         gpu_ms,
         views,
+        skins_updated: window.skins as f64 / frames,
+        joints_updated: window.joints as f64 / frames,
         ..FrameTimings::default()
     }
 }

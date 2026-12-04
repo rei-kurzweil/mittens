@@ -3,7 +3,7 @@ import { pool_tile_material } from "../materials/pool_tiles.mms"
 import { ground_surface } from "../materials/ground_surfaces.mms"
 import { railroad_track } from "../trains/railroad_track.mms"
 import { subway_car } from "../trains/subway_car.mms"
-import { fluorescent_light } from "../fluorescent_light.mms"
+import { fluorescent_light, cluster_light } from "../fluorescent_light.mms"
 import { destroyable_boxes } from "../destroyable_boxes.mms"
 
 // The Subway Station map's two stations (subway_loop_layout has the plan).
@@ -228,29 +228,38 @@ export fn subway_loop_stations(layout, dark) {
         box_span(upper.x - 1.0, upper.x + 1.0, upper.floor + 0.3, upper.floor + 1.3, upper.max_z - 0.6, upper.max_z),
     ]
 
-    // ---- Lights: fluorescents (turned to run along X in the lower hall),
-    // a lamp in every other one.
+    // ---- Lights: fluorescents (turned to run along X in the lower hall).
+    // One point light per cluster, not per fixture: in the lower hall each
+    // cross-row of three fixtures (5 lights, was 8 in a checkerboard); in
+    // the upper hall each pair (2, was 3).
     let lights = T { name = "subway_lower_lights" }
     let upper_lights = T { name = "subway_upper_lights" }
     let fixture_index = 0
-    for z in [track_z - 1.5, pillar_z - 2.5, pillar_z + 2.5] {
+    let rows_z = [track_z - 1.5, pillar_z - 2.5, pillar_z + 2.5]
+    for z in rows_z {
         for i in range(5) {
-            let lit = fixture_index % 2 == 0
-            let fixture = fluorescent_light({ name = "subway_lower_light_" + fixture_index
-                light = lit intensity = 2.4 distance = 11.0 })
+            let fixture = fluorescent_light({ name = "subway_lower_light_" + fixture_index light = false })
             fixture_index = fixture_index + 1
             let spot = T.position(-20.0 + i * 10.0, ceiling, z).rotation(0.0, Math.pi / 2.0, 0.0) { fixture }
             lights.attach(spot)
         }
     }
+    let rows_mid_z = (rows_z[0] + rows_z[1] + rows_z[2]) / 3.0
+    for i in range(5) {
+        lights.attach(cluster_light("subway_lower_cluster_light_" + i, [-20.0 + i * 10.0, ceiling, rows_mid_z], 3.4, 13.0))
+    }
     let well_light = fluorescent_light({ name = "subway_stairwell_light" intensity = 2.0 distance = 9.0 })
     let well_light_spot = T.position((well.min_x + well.foot_x) / 2.0, upper.floor, (well.min_z + well.max_z) / 2.0) { well_light }
 
     for i in range(5) {
-        let lit = i % 2 == 0
-        let fixture = fluorescent_light({ name = "subway_upper_light_" + i light = lit intensity = 2.4 distance = 11.0 })
+        let fixture = fluorescent_light({ name = "subway_upper_light_" + i light = false })
         let spot = T.position(upper.platform_edge - 3.0, upper.ceiling, upper_hall.min_z + 2.5 + i * 4.5) { fixture }
         upper_lights.attach(spot)
+    }
+    // Between fixtures 0-1 and 3-4; fixture 2 between them gets both.
+    for at in [0.5, 3.5] {
+        upper_lights.attach(cluster_light("subway_upper_cluster_light_" + at,
+            [upper.platform_edge - 3.0, upper.ceiling, upper_hall.min_z + 2.5 + at * 4.5], 3.0, 13.0))
     }
     // A light near the south end only: toward the back the tunnel is dark
     // until the portal's daylight.

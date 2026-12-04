@@ -6,7 +6,9 @@ import { gaussian_glow_material, glow_line, keep_shared } from "./materials/glow
 // an open-bottomed box housing. The tubes are emissive cylinders, each with
 // a soft gaussian glow line along it (one instanced draw for every fixture);
 // a point light under the middle lights the room, as lights from strips
-// aren't modelled yet.
+// aren't modelled yet. Where fixtures hang in clusters, give them
+// light = false and light the cluster with one cluster_light (a point light
+// per fixture fills the 64-light buffer and every pixel loops over it).
 //
 // The origin is on the ceiling; the fixture hangs below it along local Z.
 // options (all optional):
@@ -24,6 +26,9 @@ let GLOW_RADIUS = 0.26
 let GLOW_DROP = 0.03
 // A wider, fainter haze round the whole fixture, under the tube glows.
 let HAZE_RADIUS = 0.75
+// The point light hangs this far under the ceiling.
+let LIGHT_DROP = -0.35
+let TUBE_COLOR = [1.0, 0.98, 0.93]
 
 let shared = { glow = null tube = null housing = null }
 fn materials() {
@@ -44,7 +49,7 @@ fn box(position, size, color, material) {
 export fn fluorescent_light(options) {
     let name = "fluorescent_light"
     let length = 1.2
-    let color = [1.0, 0.98, 0.93]
+    let color = TUBE_COLOR
     let intensity = 2.2
     let distance = 9.0
     let with_light = true
@@ -103,10 +108,19 @@ export fn fluorescent_light(options) {
         }
     }
     if with_light {
-        let lamp = T.position(0.0, -0.35, 0.0) {
+        let lamp = T.position(0.0, LIGHT_DROP, 0.0) {
             PL.color(color[0], color[1], color[2]).intensity(intensity).distance(distance) { name = name + "_light" }
         }
         root.attach(lamp)
     }
     return root
+}
+
+// One point light for a cluster of fixtures (built with light = false),
+// at its middle: position is the ceiling point, as for a fixture.
+export fn cluster_light(name, position, intensity, distance) {
+    return T.position(position[0], position[1] + LIGHT_DROP, position[2]) {
+        Raycastable.disabled()
+        PL.color(TUBE_COLOR[0], TUBE_COLOR[1], TUBE_COLOR[2]).intensity(intensity).distance(distance) { name = name }
+    }
 }

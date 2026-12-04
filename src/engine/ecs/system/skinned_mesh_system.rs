@@ -359,13 +359,16 @@ impl System for SkinnedMeshSystem {
         #[cfg(test)]
         let profile_tick_started = Instant::now();
         let profile = imported_binding_profile_enabled();
-        let debug_skin_apply = std::env::var("CAT_DEBUG_SKIN_APPLY")
-            .ok()
-            .map(|s| {
+        static DEBUG_SKIN_APPLY: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+        let debug_skin_apply = *DEBUG_SKIN_APPLY.get_or_init(|| {
+            std::env::var("CAT_DEBUG_SKIN_APPLY").is_ok_and(|s| {
                 let s = s.trim().to_ascii_lowercase();
                 s == "1" || s == "true" || s == "on" || s == "yes"
             })
-            .unwrap_or(false);
+        });
+        // Rigs and joints posed this tick, for the frame timings.
+        let mut skins_updated = 0u32;
+        let mut joints_updated = 0u32;
 
         static APPLY_LOG_COUNT: AtomicUsize = AtomicUsize::new(0);
 
@@ -416,6 +419,8 @@ impl System for SkinnedMeshSystem {
                 }
             };
 
+            skins_updated += 1;
+            joints_updated += skin_mats.len() as u32;
             let mut missing_handle = false;
             let mut applied = 0usize;
             let mut failed_apply = 0usize;
@@ -461,6 +466,7 @@ impl System for SkinnedMeshSystem {
             }
         }
 
+        crate::engine::frame_timings::add_skinning(skins_updated, joints_updated);
         #[cfg(test)]
         {
             self.profile_tick_ns += profile_tick_started.elapsed().as_nanos() as u64;

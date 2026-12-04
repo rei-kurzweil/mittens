@@ -1,7 +1,8 @@
 // Small XR frame-rate readout: the smoothed number with a static "fps" label,
 // and above it a narrow column (kept out of the middle of the view), top to
 // bottom: a title bar, the world's components, how many renderables are
-// drawn, then where a frame's time goes in milliseconds per frame
+// drawn, lights in the light buffer, skinned meshes drawn and joints posed
+// a frame (hidden rigs are posed too), then where a frame's time goes in milliseconds per frame
 // (Performance.get_timings_per_frame), one figure a line: GPU, scripts (MMS
 // callbacks and keyframes) and render (prep plus recording, the CPU's share
 // of drawing). Below the number are its controls, clicked with a pointer:
@@ -35,7 +36,7 @@ let FIELDS = ["gpu_ms", "script_ms", "prep_ms", "record_ms"]
 let COLUMN_WIDTH = 7.0
 let TITLE_HEIGHT = 0.9
 let ROW_HEIGHT = 0.65
-let ROWS = 5
+let ROWS = 8
 let COLUMN_TOP = TITLE_HEIGHT + ROW_HEIGHT * ROWS + 0.35
 
 fn tenths(value) {
@@ -98,6 +99,9 @@ fn control(name, label, radio) {
 export fn xr_fps_readout(position) {
     let components = line("xr_world_components", "components --")
     let drawn = line("xr_world_drawn", "drawn -- / --")
+    let lights_line = line("xr_world_lights", "lights -- / --")
+    let skinned_line = line("xr_world_skinned", "skinned -- / --")
+    let joints_line = line("xr_world_joints", "joints -- / frame")
     let gpu_line = line("xr_frame_gpu", "gpu -- ms")
     let script_line = line("xr_frame_scripts", "scripts -- ms")
     let render_line = line("xr_frame_render", "render -- ms")
@@ -131,6 +135,8 @@ export fn xr_fps_readout(position) {
             second = len(state.snapshots) fps = t.fps frame_ms = t.frame_ms worst_frame_ms = t.worst_frame_ms
             gpu_ms = t["gpu_ms"] script_ms = t.script_ms systems_ms = t.systems_ms prep_ms = t.prep_ms record_ms = t.record_ms
             components = t.components drawn = t.drawn renderables = t.renderables
+            lights = t.lights drawn_lights = t.drawn_lights skinned = t.skinned drawn_skinned = t.drawn_skinned
+            skins_updated = t.skins_updated joints_updated = t.joints_updated
         })
     }
     fn clear_minute() {
@@ -203,6 +209,9 @@ export fn xr_fps_readout(position) {
         if t == null { t = Performance.get_timings_per_frame() }
         components.set_text("components " + t.components)
         drawn.set_text("drawn " + t.drawn + " / " + t.renderables)
+        lights_line.set_text("lights " + t.drawn_lights + " / " + t.lights)
+        skinned_line.set_text("skinned " + t.drawn_skinned + " / " + t.skinned)
+        joints_line.set_text("joints " + Math.floor(t.joints_updated + 0.5) + " / frame")
         if state.mode == "second" {
             show_timings(t["gpu_ms"], t.script_ms, t.prep_ms + t.record_ms)
             return
@@ -290,6 +299,9 @@ export fn xr_fps_readout(position) {
             title_bar
             row(components)
             row(drawn)
+            row(lights_line)
+            row(skinned_line)
+            row(joints_line)
             row(gpu_line)
             row(script_line)
             row(render_line)

@@ -32,9 +32,13 @@ impl VisualWorld {
         self.overlay_order.clear();
         self.stencil_clip_order.clear();
         self.drawn_instances = 0;
+        self.skinned_instances = 0;
+        self.drawn_skinned = 0;
         // Opaque pass: exclude anything that is transparent.
         for i in 0..self.instances.len() {
             let inst = &self.instances[i];
+            let skinned = inst.bones_count > 0;
+            self.skinned_instances += usize::from(skinned);
             // A switched-off subtree: no stream at all.
             if self.is_component_hidden(inst.component) {
                 continue;
@@ -60,6 +64,7 @@ impl VisualWorld {
                 continue;
             }
             self.drawn_instances += 1;
+            self.drawn_skinned += usize::from(skinned);
             if inst.overlay {
                 self.overlay_order.push(i as u32);
             } else if inst.background {

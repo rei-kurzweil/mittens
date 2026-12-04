@@ -227,6 +227,9 @@ pub struct VisualWorld {
     /// Instances in a color stream at the last draw-cache rebuild (not
     /// hidden, not invisible proxies).
     drawn_instances: usize,
+    /// Skinned instances, and those drawn, at the same rebuild.
+    skinned_instances: usize,
+    drawn_skinned: usize,
     // (World render_hidden_revision, query_revision) the set was built for.
     hidden_sync_key: Option<(u64, u64)>,
 
@@ -533,6 +536,8 @@ impl Default for VisualWorld {
             completed_camera_captures: Vec::new(),
             hidden_components: std::collections::HashSet::new(),
             drawn_instances: 0,
+            skinned_instances: 0,
+            drawn_skinned: 0,
             hidden_sync_key: None,
             window_frame_dt_sec: 0.0,
             xr_frame_dt_sec: None,
@@ -821,13 +826,13 @@ impl VisualWorld {
     ///
     /// This keeps `bones_base` stable for an instance unless its bone count changes.
     pub fn set_skin_matrices(&mut self, handle: InstanceHandle, bones: &[TransformMatrix]) -> bool {
-        let debug_skin_set = std::env::var("CAT_DEBUG_SKIN_SET")
-            .ok()
-            .map(|s| {
+        static DEBUG_SKIN_SET: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+        let debug_skin_set = *DEBUG_SKIN_SET.get_or_init(|| {
+            std::env::var("CAT_DEBUG_SKIN_SET").is_ok_and(|s| {
                 let s = s.trim().to_ascii_lowercase();
                 s == "1" || s == "true" || s == "on" || s == "yes"
             })
-            .unwrap_or(false);
+        });
 
         let Some(&idx) = self.handle_to_index.get(&handle) else {
             if debug_skin_set {
@@ -2570,6 +2575,10 @@ impl VisualWorld {
             components: world.component_count(),
             renderables: self.instances.len(),
             drawn: self.drawn_instances,
+            lights: self.lights.len(),
+            drawn_lights: self.drawn_lights().count(),
+            skinned: self.skinned_instances,
+            drawn_skinned: self.drawn_skinned,
         }
     }
 
