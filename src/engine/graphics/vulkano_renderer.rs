@@ -211,6 +211,7 @@ mod vulkano_backend {
     include!(concat!(env!("CARGO_MANIFEST_DIR"), "/src/engine/graphics/vulkano_retained_uploads.rs"));
     include!(concat!(env!("CARGO_MANIFEST_DIR"), "/src/engine/graphics/vulkano_bloom_commands.rs"));
     include!(concat!(env!("CARGO_MANIFEST_DIR"), "/src/engine/graphics/vulkano_command_reuse.rs"));
+    include!(concat!(env!("CARGO_MANIFEST_DIR"), "/src/engine/graphics/vulkano_gpu_timer.rs"));
 
     mod vulkano_cbb {
         include!(concat!(
@@ -637,6 +638,7 @@ mod vulkano_backend {
         perf_cpu_queue_waits: u64,
         perf_mirror_captures: u64,
         perf_xr_eyes: u64,
+        gpu_timer: GpuTimer,
 
         // --- Per-frame CPU work reduction ---
         cached_instance_buffer: Option<Subbuffer<[InstanceData]>>,
@@ -2227,6 +2229,7 @@ mod vulkano_backend {
                 perf_cpu_queue_waits: 0,
                 perf_mirror_captures: 0,
                 perf_xr_eyes: 0,
+                gpu_timer: GpuTimer::default(),
 
                 cached_instance_buffer: None,
                 cached_instance_count: 0,

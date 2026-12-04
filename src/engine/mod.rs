@@ -14,6 +14,7 @@ pub mod user_input;
 pub mod udp;
 pub mod udp_channels;
 pub mod vr_perf;
+pub mod frame_timings;
 #[cfg(feature = "desktop")]
 pub mod windowing;
 

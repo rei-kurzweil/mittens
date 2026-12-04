@@ -49,3 +49,32 @@ one shared turret callback, and status lights stepped at 20 Hz instead of
 every frame.
 
 Implementation: `src/scripting/profile_api.rs`.
+
+## Whole-frame timings (`Performance.get_timings_per_frame()`)
+
+Where each frame's time goes, averaged over the last whole second, in
+milliseconds per frame:
+
+```mms
+let t = Performance.get_timings_per_frame()
+// { fps, frame_ms, update_ms, script_ms, systems_ms, prep_ms, record_ms,
+//   gpu_ms (null until measured), views }
+```
+
+- `update_ms`: the whole update; `script_ms` is its MMS part (callbacks and
+  keyframe callbacks), `systems_ms` the rest (transforms, animation,
+  physics, IK, networking, command processing).
+- `prep_ms`: render prep before recording (uploads, visual sync).
+- `record_ms`: building every view's command buffers.
+- `gpu_ms`: GPU time over every view (`views` a frame: both eyes, security
+  camera captures, the window), from timestamps around each view's
+  commands. The first call turns this on; it costs two tiny command buffers
+  per view.
+
+`xr_fps_readout` (the fps beside the health bar) shows GPU, scripts and
+render (prep plus recording) above the fps, updated once a second. With
+`MITTENS_PROFILE=1` a `[Frame]` line prints once a second with all of it,
+next to the `[Profile]` sections that break the script time down.
+
+Implementation: `src/engine/frame_timings.rs`,
+`src/engine/graphics/vulkano_gpu_timer.rs`, `src/scripting/performance_api.rs`.

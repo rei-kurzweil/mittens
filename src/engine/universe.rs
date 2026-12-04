@@ -436,6 +436,7 @@ impl Universe {
         let Some(mut session) = self.runtime_spec_session.take() else {
             return;
         };
+        let _script_timing = crate::engine::frame_timings::scope(crate::engine::frame_timings::Part::Script);
         let mut intents = Vec::new();
         let errors = {
             let host = self.mittens_host(&mut intents);
@@ -561,6 +562,7 @@ impl Universe {
     /// Game/update step using an explicitly supplied snapshot. Hosts normally
     /// use `update_with_input_providers`; this also supports replay and tests.
     pub fn update(&mut self, dt_sec: f32, input: &InputState) {
+        let _update_timing = crate::engine::frame_timings::scope(crate::engine::frame_timings::Part::Update);
         #[cfg(test)]
         let mut cpu_profile = crate::engine::update_cpu_profile::Timer::begin_frame();
         let benchmark_ticket = self.systems.benchmarks.frame_ticket();
@@ -633,13 +635,16 @@ impl Universe {
     pub fn render(&mut self) {
         let vr_prepare_started = self.systems.vr_perf_enabled().then(Instant::now);
         // Prepare render (mesh uploads) - cast renderer to trait
-        self.systems.prepare_render(
-            &mut self.world,
-            &mut self.visuals,
-            &mut self.render_assets,
-            &mut self.renderer as &mut dyn graphics::RenderUploader,
-            &mut self.command_queue,
-        );
+        {
+            let _prep_timing = crate::engine::frame_timings::scope(crate::engine::frame_timings::Part::Prep);
+            self.systems.prepare_render(
+                &mut self.world,
+                &mut self.visuals,
+                &mut self.render_assets,
+                &mut self.renderer as &mut dyn graphics::RenderUploader,
+                &mut self.command_queue,
+            );
+        }
         if let Some(started) = vr_prepare_started {
             self.systems.set_vr_perf_prepare_render(started.elapsed());
         }
@@ -663,6 +668,7 @@ impl Universe {
                 .expect("render failed");
         }
         log_startup_progress(StartupCheckpoint::WindowRenderCompleted);
+        crate::engine::frame_timings::end_frame();
     }
 }
 

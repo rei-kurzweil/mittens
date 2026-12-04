@@ -1,0 +1,180 @@
+//! Live per-frame timings: where a frame's time goes, averaged over the last
+//! whole second, for `Performance.get_timings_per_frame()` (and a `[Frame]`
+//! line a second with `MITTENS_PROFILE=1`).
+//!
+//! CPU parts are always counted (a few clock reads a frame): the update
+//! (systems plus scripts), the scripts alone (MMS callbacks and keyframes),
+//! render prep (uploads, visual sync) and command recording (every view:
+//! eyes, camera captures, the window). GPU time is measured only once asked
+//! for (the API's first call, or the variable): timestamps bracket each
+//! view's submitted commands, read back a few frames later without waiting,
+//! and summed per frame.
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::{Duration, Instant};
+
+/// Milliseconds per frame, averaged over the last whole second.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct FrameTimings {
+    pub fps: f64,
+    pub frame_ms: f64,
+    /// The whole update (systems, scripts and their commands).
+    pub update_ms: f64,
+    /// MMS callbacks and keyframe callbacks (part of the update).
+    pub script_ms: f64,
+    /// Before recording: mesh/texture uploads and visual sync.
+    pub prep_ms: f64,
+    /// Building every view's command buffers.
+    pub record_ms: f64,
+    /// GPU busy time over every view; None until timestamps arrive.
+    pub gpu_ms: Option<f64>,
+    /// Views (eyes, captures, window) per frame.
+    pub views: f64,
+}
+
+#[derive(Clone, Copy)]
+pub enum Part {
+    Update,
+    Script,
+    Prep,
+    Record,
+}
+
+#[derive(Default)]
+struct Window {
+    started: Option<Instant>,
+    frames: u32,
+    parts: [Duration; 4],
+    gpu_ms: f64,
+    gpu_samples: u32,
+    views: u32,
+}
+
+struct State {
+    window: Window,
+    latest: FrameTimings,
+}
+
+static STATE: Mutex<State> = Mutex::new(State {
+    window: Window { started: None, frames: 0, parts: [Duration::ZERO; 4], gpu_ms: 0.0, gpu_samples: 0, views: 0 },
+    latest: FrameTimings { fps: 0.0, frame_ms: 0.0, update_ms: 0.0, script_ms: 0.0, prep_ms: 0.0, record_ms: 0.0, gpu_ms: None, views: 0.0 },
+});
+static GPU_WANTED: AtomicBool = AtomicBool::new(false);
+
+fn print_enabled() -> bool {
+    static ENABLED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ENABLED.get_or_init(|| std::env::var("MITTENS_PROFILE").is_ok_and(|v| v == "1"))
+}
+
+/// Whether the renderer should time views on the GPU.
+pub fn gpu_wanted() -> bool {
+    GPU_WANTED.load(Ordering::Relaxed) || print_enabled()
+}
+
+pub fn want_gpu() {
+    GPU_WANTED.store(true, Ordering::Relaxed);
+}
+
+pub fn add(part: Part, elapsed: Duration) {
+    if let Ok(mut state) = STATE.lock() {
+        state.window.parts[part as usize] += elapsed;
+    }
+}
+
+/// Times its scope into `part`.
+pub struct Scope(Part, Instant);
+impl Drop for Scope {
+    fn drop(&mut self) {
+        add(self.0, self.1.elapsed());
+    }
+}
+pub fn scope(part: Part) -> Scope {
+    Scope(part, Instant::now())
+}
+
+/// One view's GPU span, whenever it was read back.
+pub fn add_gpu_ms(ms: f64) {
+    if let Ok(mut state) = STATE.lock() {
+        state.window.gpu_ms += ms;
+        state.window.gpu_samples += 1;
+    }
+}
+
+pub fn add_view() {
+    if let Ok(mut state) = STATE.lock() {
+        state.window.views += 1;
+    }
+}
+
+/// Call once per frame, after it has been rendered.
+pub fn end_frame() {
+    let Ok(mut state) = STATE.lock() else {
+        return;
+    };
+    let now = Instant::now();
+    let started = *state.window.started.get_or_insert(now);
+    state.window.frames += 1;
+    let seconds = now.duration_since(started).as_secs_f64();
+    if seconds < 1.0 {
+        return;
+    }
+    let latest = summarize(&state.window, seconds, state.latest.gpu_ms);
+    state.latest = latest;
+    state.window = Window { started: Some(now), ..Window::default() };
+    drop(state);
+    if print_enabled() {
+        let gpu = latest.gpu_ms.map_or("--".to_string(), |ms| format!("{ms:.2}"));
+        eprintln!(
+            "[Frame] {:.1} fps {:.2} ms | update {:.2} (scripts {:.2}) | prep {:.2} | record {:.2} | gpu {gpu} over {:.1} views",
+            latest.fps, latest.frame_ms, latest.update_ms, latest.script_ms, latest.prep_ms, latest.record_ms, latest.views
+        );
+    }
+}
+
+fn summarize(window: &Window, seconds: f64, previous_gpu: Option<f64>) -> FrameTimings {
+    let frames = window.frames.max(1) as f64;
+    let per_frame = |d: Duration| d.as_secs_f64() * 1000.0 / frames;
+    let views = window.views as f64 / frames;
+    // Spans read back this second, scaled to the views drawn per frame (the
+    // readback lags and can skip a span that wasn't ready).
+    let gpu_ms = if window.gpu_samples > 0 {
+        Some(window.gpu_ms / window.gpu_samples as f64 * views.max(1.0))
+    } else if gpu_wanted() {
+        previous_gpu
+    } else {
+        None
+    };
+    FrameTimings {
+        fps: frames / seconds,
+        frame_ms: seconds * 1000.0 / frames,
+        update_ms: per_frame(window.parts[Part::Update as usize]),
+        script_ms: per_frame(window.parts[Part::Script as usize]),
+        prep_ms: per_frame(window.parts[Part::Prep as usize]),
+        record_ms: per_frame(window.parts[Part::Record as usize]),
+        gpu_ms,
+        views,
+    }
+}
+
+pub fn latest() -> FrameTimings {
+    STATE.lock().map(|state| state.latest).unwrap_or_default()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_second_of_frames_averages_per_frame() {
+        let mut window = Window { frames: 90, views: 270, ..Window::default() };
+        window.parts[Part::Script as usize] = Duration::from_millis(180);
+        window.gpu_ms = 3.0 * 40.0;
+        window.gpu_samples = 40;
+        let timings = summarize(&window, 1.0, None);
+        assert!((timings.fps - 90.0).abs() < 1e-9);
+        assert!((timings.script_ms - 2.0).abs() < 1e-9);
+        assert!((timings.views - 3.0).abs() < 1e-9);
+        // 3 ms a view, three views a frame.
+        assert!((timings.gpu_ms.unwrap() - 9.0).abs() < 1e-9);
+    }
+}

@@ -2,6 +2,8 @@
 pub(super) mod benchmark_api;
 #[path = "profile_api.rs"]
 pub(super) mod profile_api;
+#[path = "performance_api.rs"]
+pub(super) mod performance_api;
 #[path = "graphics_settings_api.rs"]
 pub(super) mod graphics_settings_api;
 #[path = "xr_settings_api.rs"]
@@ -360,6 +362,11 @@ impl mms::Host for MittensHost<'_, '_> {
                         if profile_api::supports(*api) =>
                     {
                         self.invoke_profile(*api, args)
+                    }
+                    super::runtime_config::MittensBinding::Api(api)
+                        if performance_api::supports(*api) =>
+                    {
+                        self.invoke_performance(*api, args)
                     }
                     super::runtime_config::MittensBinding::Api(api)
                         if graphics_settings_api::supports(*api) =>

@@ -1,6 +1,42 @@
 // Per-view resource preparation and scene command recording.
 impl VulkanoState {
+    /// One view's commands, timed (CPU recording always, GPU when asked).
     fn build_draw_batches_command_buffer(
+        &mut self,
+        visual_world: &mut VisualWorld,
+        render_view: &RenderView,
+        view_target_slot: usize,
+        view_target_slots_total: usize,
+        color_attachment_view: Arc<ImageView>,
+        color_resolve_view: Option<Arc<ImageView>>,
+        depth_view: Arc<ImageView>,
+        extent: [u32; 2],
+        post_process: Option<PostProcessInvocation>,
+        runtime_texture_publication: Option<(TextureHandle, Arc<ImageView>)>,
+        scene_snapshot: Option<RefractionSnapshotViews>,
+        rough_transmission_pyramid: Option<RoughTransmissionPyramidViews>,
+    ) -> Result<ViewCommands, Box<dyn std::error::Error>> {
+        let commands = {
+            let _record = crate::engine::frame_timings::scope(crate::engine::frame_timings::Part::Record);
+            self.record_view_commands(
+                visual_world,
+                render_view,
+                view_target_slot,
+                view_target_slots_total,
+                color_attachment_view,
+                color_resolve_view,
+                depth_view,
+                extent,
+                post_process,
+                runtime_texture_publication,
+                scene_snapshot,
+                rough_transmission_pyramid,
+            )?
+        };
+        self.timed_view_commands(commands)
+    }
+
+    fn record_view_commands(
         &mut self,
         visual_world: &mut VisualWorld,
         render_view: &RenderView,

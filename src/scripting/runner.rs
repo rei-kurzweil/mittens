@@ -141,6 +141,7 @@ impl RuntimeSpecSession {
         mode: DeferredCallbackMode,
         host: crate::scripting::host::MittensHost<'_, '_>,
     ) -> Result<(), DeferredCallbackError> {
+        let _script_timing = crate::engine::frame_timings::scope(crate::engine::frame_timings::Part::Script);
         let permitted = match mode {
             DeferredCallbackMode::AudioOnly { .. } => effect_profile.runs_in_audio_phase(),
             DeferredCallbackMode::VisualOnly => effect_profile.runs_in_visual_phase(),
