@@ -1,8 +1,12 @@
 # Level of detail (LOD)
 
 Status: `LOD` (src/engine/ecs/component/lod.rs) and `LodSystem`
-(src/engine/ecs/system/lod_system.rs) built; the railroad isn't using it
-yet. First user: the Subway Station's railroad.
+(src/engine/ecs/system/lod_system.rs) built. Users: the Subway Station's
+railroad (assets/components/trains/railroad_lod.mms: 40 m segments, full,
+then rails only from 40 m, a grey strip from 120 m, nothing from 300 m)
+and the far stand-ins for its buildings and trees
+(assets/components/far_stand_in.mms). The levels for buildings are
+tracked in docs/spec/detail-levels-for-buildings-and-props.md.
 
 ## Goal
 

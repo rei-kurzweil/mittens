@@ -168,4 +168,5 @@ renderables or GPU time at its distance without visible popping.
 | 2026-12-04 | L2 boxes for pool buildings, houses, low-rises (90 m) and trees (60 m), built with `far_stand_in` | Far buildings were drawn in full detail; boxes are one draw each |
 | 2026-12-04 | L+1 (inside) is switched by the room graph, not distance | Distance would draw interiors through walls |
 | 2026-12-04 | Low-rise apartments: a room graph per building ("near" loads it all, "outside" nothing); plan in fractions of W and D | Load when someone is inside or very close; easy-to-read floor plans |
+| 2026-12-04 | Track: 40 m segments; full, rails only (40 m), grey strip (120 m), nothing (300 m); ballast not switched | `trains/railroad_lod.mms` |
 | 2026-12-04 | Furniture sizes in 5 cm steps, origin on the floor at the footprint centre, facing +Z | So GLB models can replace them one for one |

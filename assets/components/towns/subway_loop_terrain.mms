@@ -2,7 +2,7 @@ import { anime_surface_definition } from "../materials/anime_surface.mms"
 import { vertex_lambert_rim } from "../materials/pickup_cut_lambert.mms"
 import { cartoon_grass, cartoon_grass_dome } from "../materials/cartoon_grass.mms"
 import { ground_surface } from "../materials/ground_surfaces.mms"
-import { railroad_arc, railroad_track } from "../trains/railroad_track.mms"
+import { railroad_arc_lod, railroad_track_lod } from "../trains/railroad_lod.mms"
 import { subway_line_segments, subway_pool_footprint } from "./subway_loop_layout.mms"
 import { pool_tile_material } from "../materials/pool_tiles.mms"
 import { pool_building } from "../buildings/pool_building.mms"
@@ -414,7 +414,7 @@ export fn subway_loop_terrain(layout) {
                 }
                 gravel_parts.push(bed)
                 let rails = T.position(mid[0], 0.0, mid[1]).rotation(0.0, yaw, 0.0) {
-                    railroad_track(name + "_" + i, length, layout.gauge, 0.7, layout.rail_y, sleepers, steel, metal)
+                    railroad_track_lod(name + "_" + i, length, layout.gauge, 0.7, layout.rail_y, sleepers, steel, metal)
                 }
                 rail_parts.push(rails)
             } else {
@@ -431,7 +431,7 @@ export fn subway_loop_terrain(layout) {
                 }
                 gravel_parts.push(bed)
                 let rails = T.position(piece.center[0], 0.0, piece.center[1]) {
-                    railroad_arc(name + "_" + i, piece.radius, a0, a1, layout.gauge, 0.7, layout.rail_y, sleepers, steel, metal)
+                    railroad_arc_lod(name + "_" + i, piece.radius, a0, a1, layout.gauge, 0.7, layout.rail_y, sleepers, steel, metal)
                 }
                 rail_parts.push(rails)
             }

@@ -4,6 +4,8 @@
 let SLEEPER_HEIGHT = 0.10
 let SLEEPER_OVERHANG = 0.50
 let SLEEPER_DEPTH = 0.18
+export let RAIL_HEIGHT = 0.12
+export let SLEEPER_WIDTH_PAST_GAUGE = SLEEPER_OVERHANG
 
 // Visual-only straight railroad. The track never contributes collision: the
 // train's future sweeping zone should contact buildings, not its own rails.
@@ -17,12 +19,14 @@ export fn railroad_track(label, length, gauge, sleeper_spacing, base_height, sle
     let sleeper_height = SLEEPER_HEIGHT
     let sleeper_width = gauge + SLEEPER_OVERHANG
     let sleeper_depth = SLEEPER_DEPTH
-    let sleeper_count = Math.floor(length / sleeper_spacing) + 1
+    // sleeper_spacing 0: rails only (a far level of detail).
+    let sleeper_count = 0
+    if sleeper_spacing > 0.0 { sleeper_count = Math.floor(length / sleeper_spacing) + 1 }
 
     return T.position(0.0, base_height, 0.0) {
         name = label
 
-        CombineMesh {
+        if sleeper_count > 0 { CombineMesh {
             name = label + "_wooden_sleepers"
             if material != null { material }
             for index in range(sleeper_count) {
@@ -34,7 +38,7 @@ export fn railroad_track(label, length, gauge, sleeper_spacing, base_height, sle
                     }
                 }
             }
-        }
+        } }
 
         CombineMesh {
             name = label + "_rails"
@@ -61,14 +65,16 @@ export fn railroad_arc(label, radius, start_angle, end_angle, gauge, sleeper_spa
     let sleeper_width = gauge + SLEEPER_OVERHANG
     let sleeper_depth = SLEEPER_DEPTH
     let sweep = end_angle - start_angle
-    let sleeper_count = Math.floor(Math.abs(sweep) * radius / sleeper_spacing) + 1
+    // sleeper_spacing 0: rails only (a far level of detail).
+    let sleeper_count = 0
+    if sleeper_spacing > 0.0 { sleeper_count = Math.floor(Math.abs(sweep) * radius / sleeper_spacing) + 1 }
     let chord_count = Math.floor(Math.abs(sweep) * radius / 1.0) + 1
     let chord_angle = sweep / chord_count
 
     return T.position(0.0, base_height, 0.0) {
         name = label
 
-        CombineMesh {
+        if sleeper_count > 0 { CombineMesh {
             name = label + "_wooden_sleepers"
             if material != null { material }
             for index in range(sleeper_count) {
@@ -82,7 +88,7 @@ export fn railroad_arc(label, radius, start_angle, end_angle, gauge, sleeper_spa
                     }
                 }
             }
-        }
+        } }
 
         CombineMesh {
             name = label + "_rails"
