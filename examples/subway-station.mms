@@ -755,11 +755,11 @@ let LOWER_LINE = [0.85, 0.62, 0.10]
 let UPPER_LINE = [0.20, 0.50, 0.80]
 let STATION_MAP = {
     labels = ROOM_LABELS
-    // The lower station beige, the upper (above and behind it) yellow, the
+    // The lower station golden, the upper (line 2, above and behind it) beige, the
     // security corridor purple, the security room a dusty blue, the boiler
     // rooms pale maroon, the washroom pink, the pool cyan.
     colors = {
-        lower = [0.93, 0.86, 0.74] upper = [0.99, 0.92, 0.55] corridor = [0.78, 0.66, 0.92]
+        lower = [0.95, 0.80, 0.42] upper = [0.93, 0.86, 0.74] corridor = [0.78, 0.66, 0.92]
         security_room = [0.52, 0.62, 0.76] boiler_hall = [0.86, 0.62, 0.64] boiler = [0.80, 0.55, 0.58]
         washroom = [0.98, 0.76, 0.86] pool = [0.62, 0.92, 0.94]
     }
