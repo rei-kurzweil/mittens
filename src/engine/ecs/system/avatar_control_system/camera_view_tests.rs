@@ -294,4 +294,9 @@ fn third_person_camera_pulls_in_before_a_wall_but_not_the_players_own_collider()
     solid(&mut world, None, [0.0, 0.0, 3.0], 0.5);
     let blocked = super::unblocked_distance(&world, root, [0.0; 3], [0.0, 0.0, 1.0], 4.0, 1.0);
     assert!((blocked - 2.25).abs() < 1e-3, "sphere stops short of the wall: {blocked}");
+    // A wall nearer than the minimum distance: the camera stays in front of
+    // it rather than at the minimum (behind the wall).
+    solid(&mut world, None, [0.0, 0.0, 0.4], 0.1);
+    let close = super::unblocked_distance(&world, root, [0.0; 3], [0.0, 0.0, 1.0], 4.0, 1.0);
+    assert!((close - 0.05).abs() < 1e-3, "short of the near wall: {close}");
 }

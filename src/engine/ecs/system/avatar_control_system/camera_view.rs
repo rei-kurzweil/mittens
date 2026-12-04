@@ -59,7 +59,8 @@ const MIN_PITCH: f32 = -0.35;
 const MAX_PITCH: f32 = 1.2;
 /// Orbit radius in player heights (about 4 m for a 1.6 m player).
 const DISTANCE_PER_HEIGHT: f32 = 2.5;
-/// The camera's collision sphere and the closest it comes to the player.
+/// The camera's collision sphere, and the closest it comes to the player
+/// unless a wall is closer still (then it stops short of the wall).
 const CAMERA_RADIUS: f32 = 0.25;
 const MIN_DISTANCE: f32 = 0.35;
 
@@ -168,7 +169,9 @@ fn unblocked_distance(
             raycast_filtered(world, origin, back, reach, own)
         })
         .fold(reach, f32::min);
-    (nearest - radius).clamp(MIN_DISTANCE * scale, full)
+    // A wall nearer than the minimum wins: never put the camera past it.
+    let open = (nearest - radius).min(full);
+    if open >= MIN_DISTANCE * scale { open } else { open.max(0.0) }
 }
 
 fn frame_avatar(focus: [f32; 3], back: [f32; 3], distance: f32, scale: f32) -> TransformMatrix {

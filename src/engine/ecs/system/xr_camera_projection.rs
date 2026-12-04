@@ -3,11 +3,18 @@ use super::OpenXRSystem;
 use crate::engine::ecs::system::avatar_control_system::camera_view::third_person_model;
 use crate::engine::ecs::{ComponentId, World, component::CameraXRComponent};
 use crate::engine::graphics::{CameraData, VisualWorld};
-use crate::engine::transform::TransformMatrix;
+
+/// How far the headset may move from the third-person view's centre before
+/// the centre follows it (stage metres): the eyes stay inside the camera's
+/// collision sphere (CAMERA_RADIUS 0.25), so leaning can't put them through
+/// a wall the camera stopped short of.
+const THIRD_PERSON_HEAD_SLACK: f32 = 0.2;
 
 #[derive(Default)]
 pub(super) struct EyeView {
-    initial_view_from_stage: Option<(ComponentId, TransformMatrix)>,
+    /// The third-person view's centre: the headset's pose when it began,
+    /// its position dragged along once the headset moves past the slack.
+    third_person_center: Option<(ComponentId, openxr::Posef)>,
 }
 
 impl EyeView {
@@ -25,21 +32,20 @@ impl EyeView {
         let camera = world.get_component_by_id_as::<CameraXRComponent>(camera_id)?;
         let world_from_stage =
             if let Some(model) = third_person_model(world, camera.avatar_view_owner) {
-                // Center the view at entry, then preserve headset movement and
-                // both eyes' offsets in OpenXR stage space.
-                let initial_view_from_stage = match self.initial_view_from_stage {
-                    Some((id, reference)) if id == camera_id => reference,
-                    _ => {
-                        let inverse_head = OpenXRSystem::invert_affine_transform(
-                            &OpenXRSystem::mat4_from_pose(raw_head),
-                        );
-                        self.initial_view_from_stage = Some((camera_id, inverse_head));
-                        inverse_head
-                    }
+                // Center the view at entry, then preserve headset movement
+                // (within the slack) and both eyes' offsets in OpenXR stage
+                // space.
+                let mut center = match self.third_person_center {
+                    Some((id, pose)) if id == camera_id => pose,
+                    _ => raw_head,
                 };
-                OpenXRSystem::mul_mat4(&model, &initial_view_from_stage)
+                center.position = follow_within(center.position, raw_head.position, THIRD_PERSON_HEAD_SLACK);
+                self.third_person_center = Some((camera_id, center));
+                let view_from_stage =
+                    OpenXRSystem::invert_affine_transform(&OpenXRSystem::mat4_from_pose(center));
+                OpenXRSystem::mul_mat4(&model, &view_from_stage)
             } else {
-                self.initial_view_from_stage = None;
+                self.third_person_center = None;
                 tracked_frame
             };
         let z_far = view_far(camera, &world_from_stage);
@@ -74,6 +80,17 @@ fn view_far(camera: &CameraXRComponent, world_from_stage: &[[f32; 4]; 4]) -> f32
     (camera.z_far / rig_scale).max(camera.z_near * 2.0)
 }
 
+/// `center` moved toward `head` just enough that `head` is within `slack`.
+fn follow_within(center: openxr::Vector3f, head: openxr::Vector3f, slack: f32) -> openxr::Vector3f {
+    let d = [head.x - center.x, head.y - center.y, head.z - center.z];
+    let length = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt();
+    if length <= slack || !length.is_finite() {
+        return center;
+    }
+    let k = 1.0 - slack / length;
+    openxr::Vector3f { x: center.x + d[0] * k, y: center.y + d[1] * k, z: center.z + d[2] * k }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -88,5 +105,17 @@ mod tests {
         assert!((view_far(&camera, &rig(0.1)) - camera.z_far / 0.1).abs() < 1e-2);
         // A degenerate rig keeps the authored far plane.
         assert_eq!(view_far(&camera, &rig(0.0)), camera.z_far);
+    }
+
+    #[test]
+    fn third_person_center_follows_the_head_only_past_the_slack() {
+        let v = |x: f32, y: f32, z: f32| openxr::Vector3f { x, y, z };
+        let center = v(0.0, 1.6, 0.0);
+        // Within the slack: the centre holds.
+        let held = follow_within(center, v(0.1, 1.6, 0.0), 0.2);
+        assert_eq!((held.x, held.y, held.z), (0.0, 1.6, 0.0));
+        // Half a metre out: dragged along to 0.2 m behind the head.
+        let dragged = follow_within(center, v(0.5, 1.6, 0.0), 0.2);
+        assert!((dragged.x - 0.3).abs() < 1e-5 && (dragged.y - 1.6).abs() < 1e-5, "{}", dragged.x);
     }
 }
