@@ -1,4 +1,5 @@
 import { ui_unlit_material } from "./materials/ui_unlit.mms"
+import { gaussian_glow_material, glow_rect, keep_shared } from "./materials/glow_splat.mms"
 
 // A picture of a room graph's topology (room_graph.mms): each room a pastel
 // box with its name in black, each link a dark green line, on an off-white
@@ -21,8 +22,19 @@ import { ui_unlit_material } from "./materials/ui_unlit.mms"
 // kind "player", "remote" or "npc": markers in the rooms they're in,
 // placed by graph.locate ten times a second while the map is active),
 // name.
+// A drawn schematic, rather than the automatic columns (all optional; spots
+// are [u, v], fractions of the board from its top left):
+//   positions: { id: [u, v] } where each room's box goes;
+//   box: [w, h], the boxes' size as fractions of the board;
+//   areas: [{ rect: [u0, v0, u1, v1], color, label }] drawn under all
+//     (a mountain's outline, say), label at its top left;
+//   lines: [{ points: [[u, v], ...], color, stops: [{ at: [u, v], label }] }]
+//     (rail lines, under the links), each stop a dot with its name below;
+//   doors: [{ between: [id, id], label }], a button on that link, glowing
+//     green while open and yellow while shut (set_blocked(index, shut)).
 // Returns its root T with set_active(on) (presence markers update only
-// while active; off by default) on it.
+// while active; off by default), door_buttons (by index: on(button,
+// "Click", ...)) and set_blocked(index, shut) on it.
 let BOARD = [0.95, 0.94, 0.90]
 let LINK = [0.16, 0.42, 0.28]
 let TEXT = [0.06, 0.07, 0.08]
@@ -32,6 +44,15 @@ let PASTELS = [
     [0.88, 0.82, 0.96], [0.98, 0.80, 0.88], [0.76, 0.92, 0.92], [0.92, 0.92, 0.80],
 ]
 let MARKER_COLORS = { player = [0.15, 0.35, 0.90] remote = [0.55, 0.20, 0.75] npc = [0.85, 0.15, 0.15] }
+let STOP = [0.12, 0.13, 0.15]
+let BUTTON = [0.30, 0.32, 0.36]
+let OPEN_GLOW = [0.25, 1.0, 0.4, 0.9]
+let SHUT_GLOW = [1.0, 0.82, 0.15, 0.95]
+let glow_shared = { material = null }
+fn door_glow_material() {
+    if !glow_shared.material { glow_shared.material = keep_shared(gaussian_glow_material(1.8)) }
+    return glow_shared.material
+}
 let MARKERS = 8
 let PRESENCE_INTERVAL = 0.1
 
@@ -111,8 +132,58 @@ export fn room_graph_map(graph, options) {
         }
     }
 
-    // Board, links and boxes, gathered first, then combined in one draw.
+    // Hand-placed spots override the columns.
+    fn board(spot) { return [-width / 2.0 + spot[0] * width, height / 2.0 - spot[1] * height] }
+    let positions = options["positions"]
+    if positions {
+        for room in rooms {
+            let spot = positions[room.id]
+            if spot != null { at[room.id] = board(spot) }
+        }
+    }
+    if options["box"] != null {
+        box_w = options.box[0] * width
+        box_h = options.box[1] * height
+    }
+    fn strip(a, b, thickness, z, color) {
+        let dx = b[0] - a[0]
+        let dy = b[1] - a[1]
+        let length = Math.sqrt(dx * dx + dy * dy)
+        return T.position((a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0, z).rotation(0.0, 0.0, Math.atan2(dy, dx))
+            .scale(length + thickness, thickness, 0.002) { R.cube() { C.rgba(color[0], color[1], color[2], 1.0) } }
+    }
+
+    // Board, areas, lines, links and boxes, gathered first, then combined in
+    // one draw.
     let parts = [flat_box(0.0, 0.0, 0.0, width, height, BOARD)]
+    let labels = T { name = name + "_labels" }
+    let text_size = height * 0.03
+    if options["areas"] {
+        for area in options.areas {
+            let a = board([area.rect[0], area.rect[1]])
+            let b = board([area.rect[2], area.rect[3]])
+            parts.push(flat_box((a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0, 0.001, b[0] - a[0], a[1] - b[1], area.color))
+            if area["label"] { labels.attach(caption(area.label, a[0] + len(area.label) * text_size * 0.5 + text_size, a[1] - text_size * 1.2, 0.01, text_size)) }
+        }
+    }
+    let stop_parts = []
+    if options["lines"] {
+        let thickness = height * 0.014
+        for one in options.lines {
+            let color = one.color
+            for i in range(len(one.points) - 1) {
+                parts.push(strip(board(one.points[i]), board(one.points[i + 1]), thickness, 0.002, color))
+            }
+            if one["stops"] {
+                for stop in one.stops {
+                    let p = board(stop.at)
+                    let dot = thickness * 2.2
+                    parts.push(flat_box(p[0], p[1], 0.0045, dot, dot, STOP))
+                    labels.attach(caption(stop.label, p[0], p[1] - dot - text_size * 0.4, 0.01, text_size))
+                }
+            }
+        }
+    }
     // Links under the boxes: a strip from centre to centre.
     let line = box_h * 0.06
     for pair in graph.links() {
@@ -126,7 +197,6 @@ export fn room_graph_map(graph, options) {
                 .scale(length, line, 0.002) { R.cube() { C.rgba(LINK[0], LINK[1], LINK[2], 1.0) } })
         }
     }
-    let labels = T { name = name + "_labels" }
     for i in range(len(rooms)) {
         let room = rooms[i]
         let p = at[room.id]
@@ -151,16 +221,63 @@ export fn room_graph_map(graph, options) {
         ui_unlit_material()
         for part in parts { part }
     }
+    // Door buttons on their links, each with its glow (one glow material:
+    // one instanced draw) and its name.
+    let door_buttons = []
+    let door_glows = []
+    let door_parts = []
+    if options["doors"] {
+        let size = height * 0.05
+        for i in range(len(options.doors)) {
+            let door = options.doors[i]
+            let a = at[door.between[0]]
+            let b = at[door.between[1]]
+            if a && b {
+                let p = [(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0]
+                let text = door.label
+                let button = T.position(p[0], p[1], 0.02) {
+                    name = name + "_door_button_" + i
+                    T.scale(size, size, size * 0.4) {
+                        R.cube() { ui_unlit_material() C.rgba(BUTTON[0], BUTTON[1], BUTTON[2], 1.0) Raycastable.click_only() { interaction_priority(180) } }
+                    }
+                    T.position(size * 0.7, -text_size * 0.5, 0.0).scale(text_size, text_size, text_size) {
+                        Raycastable.disabled()
+                        Text { text C.rgba(TEXT[0], TEXT[1], TEXT[2], 1.0) }
+                    }
+                }
+                let glow = T.position(p[0], p[1], 0.03) {
+                    Raycastable.disabled()
+                    door_glow_material()
+                    glow_rect(size, size, size * 0.45, OPEN_GLOW)
+                }
+                door_buttons.push(button)
+                door_glows.push(glow.query_all("renderable"))
+                door_parts.push(button)
+                door_parts.push(glow)
+            } else {
+                door_buttons.push(null)
+                door_glows.push([])
+            }
+        }
+    }
+    fn set_blocked(index, shut) {
+        if index >= len(door_glows) { return }
+        let tint = OPEN_GLOW
+        if shut { tint = SHUT_GLOW }
+        for part in door_glows[index] { part.set_color(tint) }
+    }
     // Everything drawn hangs from the face: turned to face +Y for a card.
     let card = options["grabbable"] == true
-    let face = T { shapes labels }
-    if options["face_up"] == true { face = T.rotation(-Math.pi / 2.0, 0.0, 0.0) { shapes labels } }
+    let face = T { shapes labels for part in door_parts { part } }
+    if options["face_up"] == true { face = T.rotation(-Math.pi / 2.0, 0.0, 0.0) { shapes labels for part in door_parts { part } } }
     let root = T {
         name = name
         if card { Grabbable.attachment_index(-1) {} }
         face
     }
     if card { root.align_to_equipment_slot = true }
+    root.door_buttons = door_buttons
+    root.set_blocked = set_blocked
 
     // Your room framed, moved when it changes.
     if options["highlight_current"] == true {

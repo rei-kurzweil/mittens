@@ -4,7 +4,6 @@ import { ground_surface } from "../materials/ground_surfaces.mms"
 import { fluorescent_light } from "../fluorescent_light.mms"
 import { pipe_bundle } from "../pipe_bundle.mms"
 import { indoor_pool } from "../rooms/indoor-pool.mms"
-import { subway_wall_map } from "./subway_loop_wall_map.mms"
 import { blast_door } from "../blast_door.mms"
 import { surveillance_camera } from "../control_room/surveillance_camera.mms"
 import { control_room } from "../control_room/control_room.mms"
@@ -348,11 +347,11 @@ export fn subway_loop_security(layout, dark, player, options) {
     let platform = layout.platform
     let well = layout.stairwell
     let door_specs = [
-        { label = "Stairwell" timed = true position = [(well.min_x + well.foot_x) / 2.0, platform.top + 1.3, layout.hall.min_z - 0.15]
+        { label = "Stairwell" rooms = ["lower", "stairwell"] timed = true position = [(well.min_x + well.foot_x) / 2.0, platform.top + 1.3, layout.hall.min_z - 0.15]
             yaw = 0.0 size = [well.foot_x - well.min_x, 2.6, 0.24] slide = [well.foot_x - well.min_x, 0.0, 0.0] },
-        { label = "Corridor" timed = true position = [upper.hall.min_x - 0.15, top + 1.3, (z0 + z1) / 2.0]
+        { label = "Corridor" rooms = ["upper", "corridor"] timed = true position = [upper.hall.min_x - 0.15, top + 1.3, (z0 + z1) / 2.0]
             yaw = Math.pi / 2.0 size = [z1 - z0, 2.6, 0.24] slide = [z1 - z0, 0.0, 0.0] },
-        { label = "Security" timed = false position = [room_door_x + 0.15, 1.2, room_spec.z]
+        { label = "Security" rooms = ["corridor", "security_room"] timed = false position = [room_door_x + 0.15, 1.2, room_spec.z]
             yaw = Math.pi / 2.0 size = [1.4, 2.4, 0.24] slide = [1.4, 0.0, 0.0] },
     ]
     let doors = []
@@ -364,32 +363,44 @@ export fn subway_loop_security(layout, dark, player, options) {
         let spot = T.position(spec.position[0], spec.position[1], spec.position[2]).rotation(0.0, spec.yaw, 0.0) { door.root }
         door_spots.attach(spot)
         doors.push(door)
-        map_doors.push({ x = spec.position[0] z = spec.position[2] label = spec.label })
+        map_doors.push({ between = spec.rooms label = spec.label })
     }
-    let wall_map = subway_wall_map(layout, map_doors)
+    // Maps showing the doors (the scene's station map, attach_door_map):
+    // their buttons press a door, their lights follow it.
+    let door_maps = []
     // The doors follow the shared control state (it runs their timers and
     // agrees them with the other player): now, and on every change.
     let control = options.control
     fn apply_door(i) {
         let shut = control.state.doors[i].shut
         if shut { doors[i].shut() } else { doors[i].open() }
-        wall_map.set_blocked(i, shut)
+        for map in door_maps { map.set_blocked(i, shut) }
     }
     for i in range(len(door_specs)) { apply_door(i) }
     let door_watch = control.listen(fn(kind, index) {
         if kind == "door" && index < len(doors) { apply_door(index) }
     })
     fn press_door(i) { control.press_door(i) }
-    fn wire_door(i) { on(wall_map.buttons[i], "Click", fn(event) { press_door(i) }) }
-    for i in range(len(door_specs)) { wire_door(i) }
-    // The right-hand wall holds the room graph's map, which the scene hangs
-    // here once its graph has all its rooms (map_slot).
+    fn wire_door(map, i) {
+        let button = map.door_buttons[i]
+        if button { on(button, "Click", fn(event) { press_door(i) }) }
+    }
+    fn attach_door_map(map) {
+        door_maps.push(map)
+        for i in range(len(door_specs)) {
+            wire_door(map, i)
+            map.set_blocked(i, control.state.doors[i].shut)
+        }
+    }
+    // The long left-hand wall holds the station's map (the room graph's,
+    // with the line, the doors' buttons and who is where), which the scene
+    // hangs here once its graph has all its rooms (map_slot).
     let map_slot = T { name = "subway_room_graph_map_slot" }
     let room = control_room({
         name = "subway_security_room" cameras = cameras width = room_spec.width depth = room_spec.depth
         height = room_spec.height material = dark scope = scope on_capture = options["on_capture"]
         mitten_spawner = true
-        left_wall = wall_map.root right_wall = map_slot control = control
+        left_wall = map_slot control = control
     })
     capture_ref.room = room
     let room_spot = T.position(room_spec.x, floor_y, room_spec.z).rotation(0.0, Math.pi / 2.0, 0.0) { room.root }
@@ -609,5 +620,6 @@ export fn subway_loop_security(layout, dark, player, options) {
         if state.washroom { for part in state.washroom.synced { part.disconnect() } }
     }
     return { root = root rooms = rooms links = links room = room cameras = cameras dispose = dispose
-        connect = connect disconnect = disconnect pool_cap = pool_cap map_slot = map_slot camera_spots = camera_spots }
+        connect = connect disconnect = disconnect pool_cap = pool_cap map_slot = map_slot camera_spots = camera_spots
+        map_doors = map_doors attach_door_map = attach_door_map }
 }

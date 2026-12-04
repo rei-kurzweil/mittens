@@ -703,9 +703,46 @@ let ROOM_LABELS = {
     lower = "Lower" stairwell = "Stairs" upper = "Upper" corridor = "Corridor" security_room = "Security"
     tiled_hall = "Tiled hall" washroom = "Washroom" pool = "Pool" boiler_hall = "Boiler hall" boiler = "Boiler"
 }
-let room_map = room_graph_map(graph, {
-    name = "subway_room_graph_map" width = 3.8 height = 1.8 root = "lower" title = "Subway Station rooms"
-    labels = ROOM_LABELS
+// The station's map: one schematic of the whole line and the mountain's
+// rooms, metro style (not to scale). The lower line runs west to east
+// through the mountain and its station; the upper line from the upper
+// station out of the back of the mountain to the coast town. Rooms are the
+// room graph's, linked as it links them; the blast doors' buttons sit on
+// the links they close; markers show who is in which room.
+let MOUNTAIN_COLOR = [0.86, 0.80, 0.72]
+let LOWER_LINE = [0.85, 0.62, 0.10]
+let UPPER_LINE = [0.20, 0.50, 0.80]
+let STATION_MAP = {
+    labels = ROOM_LABELS box = [0.085, 0.11]
+    positions = {
+        security_room = [0.22, 0.40] corridor = [0.36, 0.40] upper = [0.50, 0.40]
+        boiler = [0.22, 0.22] boiler_hall = [0.36, 0.22]
+        pool = [0.18, 0.62] washroom = [0.29, 0.62] tiled_hall = [0.40, 0.62]
+        stairwell = [0.50, 0.62] lower = [0.50, 0.80]
+    }
+    areas = [{ rect = [0.13, 0.10, 0.66, 0.94] color = MOUNTAIN_COLOR label = "Mountain" }]
+    lines = [
+        { points = [[0.02, 0.90], [0.98, 0.90]] color = LOWER_LINE stops = [
+            { at = [0.04, 0.90] label = "West end" }, { at = [0.13, 0.90] label = "West portal" },
+            { at = [0.50, 0.90] label = "Lower station" }, { at = [0.66, 0.90] label = "East portal" },
+            { at = [0.80, 0.90] label = "Pools" }, { at = [0.96, 0.90] label = "East end" },
+        ] },
+        { points = [[0.50, 0.40], [0.60, 0.40], [0.60, 0.16], [0.88, 0.16]] color = UPPER_LINE stops = [
+            { at = [0.66, 0.16] label = "Back portal" }, { at = [0.86, 0.16] label = "Coast town" },
+        ] },
+    ]
+}
+fn station_map(extra) {
+    let options = {}
+    for key in ["labels", "box", "positions", "areas", "lines"] { options[key] = STATION_MAP[key] }
+    for key in ["name", "width", "height", "title", "tracked", "doors", "grabbable", "highlight_current"] {
+        if extra[key] != null { options[key] = extra[key] }
+    }
+    return room_graph_map(graph, options)
+}
+let room_map = station_map({
+    name = "subway_station_map" width = 6.4 height = 1.8 title = "Subway Station"
+    doors = security.map_doors
     tracked = fn() {
         let out = [{ point = local.head.world_trs().translation kind = "player" }]
         if remote_center.player { out.push({ point = remote_center.player.head.world_trs().translation kind = "remote" }) }
@@ -714,13 +751,14 @@ let room_map = room_graph_map(graph, {
     }
 })
 security.map_slot.attach(room_map)
+security.attach_door_map(room_map)
 // A pocket copy by the armory: a card to hold or wear on a wrist slot (palm
-// up to read it), framing the room you're in.
-let pocket_map = room_graph_map(graph, {
-    name = "subway_pocket_room_map" width = 0.34 height = 0.2 root = "lower" labels = ROOM_LABELS
-    grabbable = true highlight_current = true
+// up to read it), framing the room you're in. On the wall over the rocket
+// cabinets, clear of their tops.
+let pocket_map = station_map({
+    name = "subway_pocket_station_map" width = 0.34 height = 0.2 grabbable = true highlight_current = true
 })
-T.position(-15.6, layout.platform.top + 1.1, layout.platform.min_z + 0.5) { pocket_map }
+T.position(-15.9, layout.platform.top + 1.55, layout.platform.min_z + 0.12) { pocket_map }
 fn follow_security_room(id) { room_map.set_active(graph.loaded("security_room")) }
 graph.on_change(follow_security_room)
 follow_security_room(graph.current())
