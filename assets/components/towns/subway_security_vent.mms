@@ -8,14 +8,16 @@ import { room_box } from "../room_graph.mms"
 // under the desk between its legs, runs north behind the room, then east
 // into the bottom of the boiler room's west wall.
 //
-// A grate (a frame with bars) covers the opening on the security room's
-// side: grab it and move it out of the way to get in; until then it
-// blocks the way (its own collision moves with it).
+// A grate (a frame with bars) covers each end's opening: grab it and move
+// it out of the way to get through; until then it blocks the way (its own
+// collision moves with it).
 //
 // The duct is a room of the room graph ("vent"): link it to the security
 // room and the boiler room, so crawling in loads the boiler room.
 //
-// Returns { root (collision, the grate and the zones; attach once), room
+// Returns { root (the duct, its collision and the zones; attach once),
+// grates ([security end, boiler end]: world-placed, not attached; the
+// scene shares them, e.g. shared_grabbable), room
 // (the room graph spec: id "vent", views, zones, label), room_opening ({
 // x, width, height }: the opening in the control room's back wall, in its
 // own frame, for control_room's vent option), boiler_opening ({ z0, z1,
@@ -101,36 +103,44 @@ export fn subway_security_vent(layout) {
         }
     }
 
-    // The grate: a frame and bars across the opening, against the room's
-    // side of the back wall, turned to face into the room (+X).
+    // The grates: a frame and bars across each end's opening, against the
+    // room's side of its wall, facing into the room.
+    // No taller than the opening: the security room's desk top is just above.
     let grate_w = INNER + 0.08
-    // No taller than the opening: the desk's top is just above it.
     let grate_h = HEIGHT
     let bar = 0.035
     let bars = 6
-    let grate = T.position(back_x + 0.3 + 0.025, grate_h / 2.0, mid_z).rotation(0.0, Math.pi / 2.0, 0.0) {
-        name = "subway_vent_grate"
-        Grabbable {}
-        CombineMesh {
-            name = "subway_vent_grate_bars"
-            metal
-            // The frame.
-            T.position(0.0, grate_h / 2.0 - bar / 2.0, 0.0).scale(grate_w, bar, 0.03) { R.cube() { C.rgba(GRATE[0], GRATE[1], GRATE[2], 1.0) } }
-            T.position(0.0, -grate_h / 2.0 + bar / 2.0, 0.0).scale(grate_w, bar, 0.03) { R.cube() { C.rgba(GRATE[0], GRATE[1], GRATE[2], 1.0) } }
-            T.position(-grate_w / 2.0 + bar / 2.0, 0.0, 0.0).scale(bar, grate_h, 0.03) { R.cube() { C.rgba(GRATE[0], GRATE[1], GRATE[2], 1.0) } }
-            T.position(grate_w / 2.0 - bar / 2.0, 0.0, 0.0).scale(bar, grate_h, 0.03) { R.cube() { C.rgba(GRATE[0], GRATE[1], GRATE[2], 1.0) } }
-            // The bars between.
-            for i in range(bars) {
-                let x = -grate_w / 2.0 + (i + 1) * grate_w / (bars + 1)
-                T.position(x, 0.0, 0.0).scale(bar * 0.6, grate_h - 2.0 * bar, 0.02) { R.cube() { C.rgba(GRATE[0], GRATE[1], GRATE[2], 1.0) } }
+    fn grate(name, position, yaw) {
+        return T.position(position[0], position[1], position[2]).rotation(0.0, yaw, 0.0) {
+            name = name
+            Grabbable {}
+            CombineMesh {
+                name = name + "_bars"
+                metal
+                // The frame.
+                T.position(0.0, grate_h / 2.0 - bar / 2.0, 0.0).scale(grate_w, bar, 0.03) { R.cube() { C.rgba(GRATE[0], GRATE[1], GRATE[2], 1.0) } }
+                T.position(0.0, -grate_h / 2.0 + bar / 2.0, 0.0).scale(grate_w, bar, 0.03) { R.cube() { C.rgba(GRATE[0], GRATE[1], GRATE[2], 1.0) } }
+                T.position(-grate_w / 2.0 + bar / 2.0, 0.0, 0.0).scale(bar, grate_h, 0.03) { R.cube() { C.rgba(GRATE[0], GRATE[1], GRATE[2], 1.0) } }
+                T.position(grate_w / 2.0 - bar / 2.0, 0.0, 0.0).scale(bar, grate_h, 0.03) { R.cube() { C.rgba(GRATE[0], GRATE[1], GRATE[2], 1.0) } }
+                // The bars between.
+                for i in range(bars) {
+                    let x = -grate_w / 2.0 + (i + 1) * grate_w / (bars + 1)
+                    T.position(x, 0.0, 0.0).scale(bar * 0.6, grate_h - 2.0 * bar, 0.02) { R.cube() { C.rgba(GRATE[0], GRATE[1], GRATE[2], 1.0) } }
+                }
+            }
+            // What you grab, and what stops you while it's in place.
+            T.scale(grate_w, grate_h, 0.05) {
+                R.cube() { C.rgba(0.0, 0.0, 0.0, 1.0) Opacity.opacity(0.0) Raycastable.enabled() }
+                Zone.cube([0.5, 0.5, 0.5]) { Collidable.static().friction(0.6) {} }
             }
         }
-        // What you grab, and what stops you while it's in place.
-        T.scale(grate_w, grate_h, 0.05) {
-            R.cube() { C.rgba(0.0, 0.0, 0.0, 1.0) Opacity.opacity(0.0) Raycastable.enabled() }
-            Zone.cube([0.5, 0.5, 0.5]) { Collidable.static().friction(0.6) {} }
-        }
     }
+    // Security end: the back wall's inner face (facing +X); boiler end: the
+    // west wall's inner face (facing +X too).
+    let grates = [
+        grate("subway_vent_grate_security", [back_x + 0.3 + 0.025, grate_h / 2.0, mid_z], Math.pi / 2.0),
+        grate("subway_vent_grate_boiler", [boiler.min_x + 0.025, grate_h / 2.0, (z0 + z1) / 2.0], Math.pi / 2.0),
+    ]
 
     let zones = T { name = "subway_vent_zones" }
     fn vent_zone(name, ax, bx, az, bz) {
@@ -145,13 +155,13 @@ export fn subway_security_vent(layout) {
     let root = T {
         name = "subway_security_vent"
         view
-        grate
         zones
         for part in walls { solid(part) }
         for part in ceilings { solid(part) }
     }
     return {
         root = root
+        grates = grates
         room = { id = "vent" label = "Vent" views = [view] zones = room_zones }
         room_opening = { x = local_x width = INNER height = HEIGHT }
         boiler_opening = { z0 = z0 z1 = z1 top = HEIGHT }

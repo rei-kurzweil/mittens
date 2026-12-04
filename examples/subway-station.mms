@@ -68,6 +68,7 @@ import { shared_impact } from "../assets/components/network/shared_impact.mms"
 import { rocket_explosion } from "../assets/components/projectiles/rocket_explosion.mms"
 import { on_sta_round_detonated } from "../assets/components/projectiles/sta_rocket_ammo.mms"
 import { shared_mounts } from "../assets/components/network/shared_mounts.mms"
+import { shared_grabbable } from "../assets/components/network/shared_grabbable.mms"
 import { arena_shields } from "../assets/components/network/arena_shields.mms"
 import { xr_fps_readout } from "../assets/components/xr_fps_readout.mms"
 import { require_leg_rockets_for_flight } from "../assets/components/characters/rocket_flight_equipment.mms"
@@ -582,6 +583,15 @@ let TURRET_SHOT = 0.4
 // grate you move out of the way) to the boiler room: its own room.
 let vent = subway_security_vent(layout)
 vent.root
+// Its grates move for both players: whoever grabs one streams its pose.
+let vent_grates = []
+for i in range(len(vent.grates)) {
+    let grate = shared_grabbable({ socket = socket rank = grab_rank name = "subway.vent.grate." + i target = vent.grates[i] })
+    grate.root
+    bind_local_item(grate)
+    late_links.list.push(grate)
+    vent_grates.push(grate)
+}
 let security = subway_loop_security(layout, terrain.dark, local, { control = control socket = socket on_scope_view = scope_view
     room_vent = vent.room_opening
     extra_targets = raiders.positions camera_rooms = CAMERA_ROOMS
@@ -659,13 +669,20 @@ let back_line = subway_back_line(layout, terrain.dark, {
 })
 exterior.attach(back_line.root)
 // The terrain's shell (plain, terrace, cliffs, plateaus, hill) goes with
-// the outside; the sky, clouds and the mountain's grassy top also while the
-// pool hall is loaded (its windows look out over the top).
-let loaded = { deep = true east = false west = false interior = null exterior = null pool = false sky = null }
+// the outside; the sky, clouds and the mountain's grassy top also while a
+// room that looks out is loaded, i.e. you're in it or one room away
+// (SKY_ROOMS: the pool hall's windows over the mountain's top, the upper
+// station's tunnel out the back portal).
+let SKY_ROOMS = { pool = true upper = true }
+let loaded = { deep = true east = false west = false interior = null exterior = null sky_rooms = {} sky = null }
+fn sky_room_loaded() {
+    for id in ["pool", "upper"] { if loaded.sky_rooms[id] == true { return true } }
+    return false
+}
 fn apply_loading() {
     let want_interior = LOAD_EVERYTHING || loaded.deep || loaded.east || loaded.west
     let want_exterior = LOAD_EVERYTHING || !loaded.deep
-    let want_sky = want_exterior || loaded.pool
+    let want_sky = want_exterior || sky_room_loaded()
     if want_sky != loaded.sky {
         loaded.sky = want_sky
         sky_view.set_rendered(want_sky)
@@ -750,8 +767,8 @@ for pair in security.links { graph.link(pair[0], pair[1]) }
 for pair in boiler.links { graph.link(pair[0], pair[1]) }
 graph.on_change(fn(id) { print("[subway-station] room: " + id) })
 graph.on_loaded(fn(id, on) {
-    if id == "pool" {
-        loaded.pool = on
+    if SKY_ROOMS[id] == true {
+        loaded.sky_rooms[id] = on
         apply_loading()
     }
 })
