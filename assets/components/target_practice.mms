@@ -47,8 +47,10 @@ let HAND_YAW = Math.pi / 2.0
 let WANDER_KICK = 1.0
 let WANDER_LEAK = 0.8
 let WANDER_MAX_SPEED = 1.5
-// Health a plasma bolt costs (a pistol hit costs 1).
-let PLASMA_HEALTH = 2.0
+// A plasma bolt: 1 health (of 10), or 2 shield points (20 of a shield's
+// 100 integrity, at 10 per point) while a shield is up.
+let PLASMA_HEALTH = 1.0
+let PLASMA_SHIELD = 20.0
 // Distance from the driver's door at which the NPC can get back in.
 let BOARD_DISTANCE = 1.4
 // How close an unarmed NPC gets to the player before taking their weapon.
@@ -407,7 +409,7 @@ export fn practice_target(options) {
         if !zone || (zone != npc.hit_zone && zone["player_hit_zone"] != npc.hit_zone) { return }
         let shield = state.shield
         if shield && shield.integrity() > 0.0 {
-            shield.take_damage(20.0)
+            shield.take_damage(PLASMA_SHIELD)
             if on_damage { on_damage(2.0) }
         } else {
             health.damage(PLASMA_HEALTH, 1.0)

@@ -84,6 +84,20 @@ export fn shared_player_health(socket) {
         state.shield_sent = state.shield_sent + amount
         send()
     }
+    // A plasma bolt on the peer's player (its hit's other_zone is their hit
+    // zone): 1 health, or 20 shield integrity (2 points at 10 per point)
+    // while their worn shield is charged.
+    fn plasma_hit(hit) {
+        let zone = hit["other_zone"]
+        if !zone || (zone != state.hit_zone && zone["player_hit_zone"] != state.hit_zone) { return }
+        let shield = null
+        if state.shields { shield = state.shields.remote_equipped() }
+        if shield && shield.integrity() > 0.0 {
+            record_shield_hit(shield, 20.0)
+            return
+        }
+        record_hit(state.hit_zone, 1.0)
+    }
     fn pistol_hit(hit) {
         let shield = hit.renderable.energy_shield
         if shield && state.shields && shield == state.shields.remote_equipped() {
@@ -219,7 +233,7 @@ export fn shared_player_health(socket) {
         bind_shields = fn(shields) { state.shields = shields }
         bind_death = fn(callback) { state.on_death = callback }
         bind_damage = fn(callback) { state.on_damage = callback }
-        pistol_hit = pistol_hit rocket_hit = rocket_hit rocket_splash = rocket_splash can_fire = can_fire reset = reset
+        pistol_hit = pistol_hit plasma_hit = plasma_hit rocket_hit = rocket_hit rocket_splash = rocket_splash can_fire = can_fire reset = reset
         local_hit = local_hit alive = fn() { return state.points > 0.0 }
         // The peer's player, while one is connected and alive.
         remote_hit = remote_hit remote_alive = fn() { return state.remote_life > 0.0 && state.remote_points > 0.0 }

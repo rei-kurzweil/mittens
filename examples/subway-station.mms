@@ -351,7 +351,11 @@ let armory = subway_spawn_armory({
         combat_health.pistol_hit(hit)
         raider_hits.pistol_hit(hit)
     }
-    on_plasma_hit = fn(hit) { raider_hits.plasma_hit(hit) }
+    // A plasma bolt may be on the other player or on a raider.
+    on_plasma_hit = fn(hit) {
+        combat_health.plasma_hit(hit)
+        raider_hits.plasma_hit(hit)
+    }
     at = [-18.3, layout.platform.top, layout.platform.min_z + 0.6] yaw = 0.0
     // A rocket launcher on each station floor: the lower platform's east end,
     // and the upper hall's north wall with a rocket cabinet beside it.
