@@ -8,7 +8,12 @@
 //   - "1 s" / "1 min" (radio options): the last second's figures, refreshed
 //     every second, or the last minute's average, refreshed every minute;
 //   - "hide 1 min": hides the readout for a minute. Hidden, it asks for
-//     nothing, so GPU timing stops too (it lapses 2.5 s after the last ask).
+//     nothing, so GPU timing stops too (it lapses 2.5 s after the last ask),
+//     unless it is recording;
+//   - record (the red square left of the number, glowing while it records):
+//     click to start, again to stop. Every second's figures are kept and, on
+//     stop, written by Performance.save_benchmark to
+//     benchmarks/perf-<UTC time>.mms; the title shows the file for a while.
 // A looping one-second clip drives it: no script runs between ticks.
 // A small title bar on top drags it about in the HUD's plane (pointer and
 // trigger): down in front to read it, back up out of the way.
@@ -16,7 +21,11 @@
 // Mount it inside an existing hud() display so it adds no spring of its own.
 // Position is in metres relative to that display. Beside the rooftop
 // player's health bar (0.043 m tall), [0.24, 0.0215, 0.0] lines it up.
+import { gaussian_glow_material, glow_point } from "./materials/glow_splat.mms"
+
 let BEATS_PER_SECOND = 2.0
+let SAVED_TITLE_SECONDS = 8
+let RECORD_RED = [0.85, 0.08, 0.08, 1.0]
 let SNOOZE_SECONDS = 60
 let WHITE = [1.0, 1.0, 1.0, 1.0]
 let OPTION_BACK = [0.12, 0.13, 0.16, 0.85]
@@ -44,6 +53,22 @@ fn row(text) {
         Raycastable.disabled()
         Style { display("flex") align_items("center") width(COLUMN_WIDTH) height(ROW_HEIGHT) padding_xy(0.35, 0.0) }
         text
+    }
+}
+
+// A red square with a white dot, and a red halo over it shown while recording.
+fn record_button(glow) {
+    return T.position(-0.9, -0.35, 0.0) {
+        name = "xr_timings_record"
+        Grabbable.off()
+        Raycastable.click_only() { interaction_priority(150.0) }
+        T.scale(0.8, 0.8, 1.0) {
+            R.plane() { C.rgba(RECORD_RED[0], RECORD_RED[1], RECORD_RED[2], RECORD_RED[3]) EM.on() { intensity(1.0) } }
+        }
+        T.position(0.0, 0.0, 0.01).scale(0.4, 0.4, 1.0) {
+            R.circle_2d() { C.rgba(1.0, 1.0, 1.0, 1.0) EM.on() { intensity(1.0) } }
+        }
+        glow
     }
 }
 
@@ -85,7 +110,29 @@ export fn xr_fps_readout(position) {
     // mode: "second" or "minute". minute: weighted sums over the seconds so
     // far (each second's per-frame ms times its frames). snooze: seconds of
     // hiding left.
-    let state = { mode = "second" snooze = 0 seconds = 0 frames = 0.0 gpu_frames = 0.0 sums = { gpu_ms = 0.0 script_ms = 0.0 prep_ms = 0.0 record_ms = 0.0 } }
+    // recording: snapshots so far, one a second; saved_title: seconds left
+    // showing the saved file's name in the title.
+    let state = { mode = "second" snooze = 0 seconds = 0 frames = 0.0 gpu_frames = 0.0 sums = { gpu_ms = 0.0 script_ms = 0.0 prep_ms = 0.0 record_ms = 0.0 }
+        recording = false snapshots = [] saved_title = 0 }
+    // Splats never occlude; it sits just in front of the square, out of raycasts.
+    let record_glow = T.position(0.0, 0.0, 0.04) {
+        name = "xr_timings_record_glow"
+        Raycastable.disabled()
+        gaussian_glow_material(1.6)
+        glow_point(0.9, [1.0, 0.22, 0.16, 0.9])
+    }
+    let record = record_button(record_glow)
+    fn base_title() {
+        if state.mode == "minute" { return "Performance, 1 min" }
+        return "Performance"
+    }
+    fn snapshot(t) {
+        state.snapshots.push({
+            second = len(state.snapshots) fps = t.fps frame_ms = t.frame_ms worst_frame_ms = t.worst_frame_ms
+            gpu_ms = t["gpu_ms"] script_ms = t.script_ms systems_ms = t.systems_ms prep_ms = t.prep_ms record_ms = t.record_ms
+            components = t.components drawn = t.drawn renderables = t.renderables
+        })
+    }
     fn clear_minute() {
         state.seconds = 0
         state.frames = 0.0
@@ -119,6 +166,7 @@ export fn xr_fps_readout(position) {
                 Text.sdf(true) { name = "xr_fps_label" "fps" font_size(0.5) C.rgba(WHITE[0], WHITE[1], WHITE[2], WHITE[3]) }
             }
         }
+        record
         T.position(0.0, -1.0, 0.0) {
             LayoutRoot {
                 available_width(12.0)
@@ -138,12 +186,21 @@ export fn xr_fps_readout(position) {
         }
     }
     fn tick() {
+        let t = null
+        if state.recording {
+            t = Performance.get_timings_per_frame()
+            snapshot(t)
+            title_text.set_text(base_title() + "  rec " + len(state.snapshots) + " s")
+        } else if state.saved_title > 0 {
+            state.saved_title = state.saved_title - 1
+            if state.saved_title == 0 { title_text.set_text(base_title()) }
+        }
         if state.snooze > 0 {
             state.snooze = state.snooze - 1
             if state.snooze == 0 { body.set_rendered(true) }
             return
         }
-        let t = Performance.get_timings_per_frame()
+        if t == null { t = Performance.get_timings_per_frame() }
         components.set_text("components " + t.components)
         drawn.set_text("drawn " + t.drawn + " / " + t.renderables)
         if state.mode == "second" {
@@ -167,18 +224,41 @@ export fn xr_fps_readout(position) {
     on(per_second, "Click", fn(event) {
         state.mode = "second"
         clear_minute()
-        title_text.set_text("Performance")
+        state.saved_title = 0
+        title_text.set_text(base_title())
     })
     on(per_minute, "Click", fn(event) {
         state.mode = "minute"
         clear_minute()
-        title_text.set_text("Performance, 1 min")
+        state.saved_title = 0
+        title_text.set_text(base_title())
         show_timings(null, null, null)
     })
     on(hide, "Click", fn(event) {
         state.snooze = SNOOZE_SECONDS
         clear_minute()
         body.set_rendered(false)
+    })
+    on(record, "Click", fn(event) {
+        if !state.recording {
+            state.recording = true
+            state.snapshots = []
+            state.saved_title = 0
+            record_glow.set_rendered(true)
+            title_text.set_text(base_title() + "  rec 0 s")
+            return
+        }
+        state.recording = false
+        record_glow.set_rendered(false)
+        if len(state.snapshots) == 0 {
+            title_text.set_text(base_title())
+            return
+        }
+        let path = Performance.save_benchmark(state.snapshots)
+        print("[perf] saved " + len(state.snapshots) + " s of timings to " + path)
+        state.snapshots = []
+        state.saved_title = SAVED_TITLE_SECONDS
+        title_text.set_text("saved " + path)
     })
     let clock = Animation.paused().length(BEATS_PER_SECOND) {
         name = "xr_frame_timings_clock"
@@ -215,6 +295,7 @@ export fn xr_fps_readout(position) {
             row(render_line)
         }
     })
+    record_glow.set_rendered(false)
     // Looping: play() would run it once.
     clock.loop_anim()
     return root

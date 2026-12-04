@@ -31,3 +31,4 @@ assets/models/tmp
 
 # Texture compression CLIs installed by scripts/install-texture-tools
 /tools/texture/
+/benchmarks/

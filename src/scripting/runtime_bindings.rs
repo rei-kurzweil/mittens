@@ -42,6 +42,7 @@ pub enum MittensApi {
     ProfileEnd,
     ProfileEnabled,
     PerformanceTimingsPerFrame,
+    PerformanceSaveBenchmark,
     Smoke,
     EmitData,
     BloomToggle,

@@ -87,5 +87,17 @@ measures nothing. With
 `MITTENS_PROFILE=1` a `[Frame]` line prints once a second with all of it,
 next to the `[Profile]` sections that break the script time down.
 
+`worst_frame_ms` is the longest frame of the second: hitches show there,
+not in the mean.
+
+Recording: the red square left of the fps number starts recording (it
+glows) and stops on a second click. Each second's figures are kept and
+`Performance.save_benchmark(snapshots)` writes them to
+`benchmarks/perf-<UTC time>.mms` (ignored by git) as
+`export let snapshots = [{ second fps frame_ms worst_frame_ms gpu_ms
+script_ms systems_ms prep_ms record_ms components drawn renderables }, ...]`;
+the path prints and shows in the title. The host picks the file name;
+scripts only pass the data.
+
 Implementation: `src/engine/frame_timings.rs`,
 `src/engine/graphics/vulkano_gpu_timer.rs`, `src/scripting/performance_api.rs`.

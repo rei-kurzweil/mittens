@@ -20,6 +20,8 @@ const GPU_LAPSE: Duration = Duration::from_millis(2500);
 pub struct FrameTimings {
     pub fps: f64,
     pub frame_ms: f64,
+    /// The longest frame of the second (a hitch shows here, not in the mean).
+    pub worst_frame_ms: f64,
     /// The whole update (systems, scripts and their commands).
     pub update_ms: f64,
     /// MMS callbacks and keyframe callbacks (part of the update).
@@ -65,6 +67,7 @@ struct Window {
     gpu_ms: f64,
     gpu_samples: u32,
     views: u32,
+    worst: Duration,
 }
 
 struct State {
@@ -72,12 +75,14 @@ struct State {
     latest: FrameTimings,
     /// When the timings were last asked for (GPU timing runs until GPU_LAPSE after).
     asked: Option<Instant>,
+    last_frame: Option<Instant>,
 }
 
 static STATE: Mutex<State> = Mutex::new(State {
-    window: Window { started: None, frames: 0, parts: [Duration::ZERO; 4], gpu_ms: 0.0, gpu_samples: 0, views: 0 },
-    latest: FrameTimings { fps: 0.0, frame_ms: 0.0, update_ms: 0.0, script_ms: 0.0, prep_ms: 0.0, record_ms: 0.0, gpu_ms: None, views: 0.0, components: 0, renderables: 0, drawn: 0 },
+    window: Window { started: None, frames: 0, parts: [Duration::ZERO; 4], gpu_ms: 0.0, gpu_samples: 0, views: 0, worst: Duration::ZERO },
+    latest: FrameTimings { fps: 0.0, frame_ms: 0.0, worst_frame_ms: 0.0, update_ms: 0.0, script_ms: 0.0, prep_ms: 0.0, record_ms: 0.0, gpu_ms: None, views: 0.0, components: 0, renderables: 0, drawn: 0 },
     asked: None,
+    last_frame: None,
 });
 
 fn print_enabled() -> bool {
@@ -134,6 +139,12 @@ pub fn end_frame(counts: impl FnOnce() -> WorldCounts) {
     let now = Instant::now();
     let started = *state.window.started.get_or_insert(now);
     state.window.frames += 1;
+    if let Some(last) = state.last_frame.replace(now) {
+        let frame = now.duration_since(last);
+        if frame > state.window.worst {
+            state.window.worst = frame;
+        }
+    }
     let seconds = now.duration_since(started).as_secs_f64();
     if seconds < 1.0 {
         return;
@@ -150,8 +161,8 @@ pub fn end_frame(counts: impl FnOnce() -> WorldCounts) {
     if print_enabled() {
         let gpu = latest.gpu_ms.map_or("--".to_string(), |ms| format!("{ms:.2}"));
         eprintln!(
-            "[Frame] {:.1} fps {:.2} ms | update {:.2} (scripts {:.2}) | prep {:.2} | record {:.2} | gpu {gpu} over {:.1} views | {} components, {} of {} renderables drawn",
-            latest.fps, latest.frame_ms, latest.update_ms, latest.script_ms, latest.prep_ms, latest.record_ms, latest.views,
+            "[Frame] {:.1} fps {:.2} ms (worst {:.1}) | update {:.2} (scripts {:.2}) | prep {:.2} | record {:.2} | gpu {gpu} over {:.1} views | {} components, {} of {} renderables drawn",
+            latest.fps, latest.frame_ms, latest.worst_frame_ms, latest.update_ms, latest.script_ms, latest.prep_ms, latest.record_ms, latest.views,
             latest.components, latest.drawn, latest.renderables
         );
     }
@@ -173,6 +184,7 @@ fn summarize(window: &Window, seconds: f64, previous_gpu: Option<f64>, gpu_on: b
     FrameTimings {
         fps: frames / seconds,
         frame_ms: seconds * 1000.0 / frames,
+        worst_frame_ms: window.worst.as_secs_f64() * 1000.0,
         update_ms: per_frame(window.parts[Part::Update as usize]),
         script_ms: per_frame(window.parts[Part::Script as usize]),
         prep_ms: per_frame(window.parts[Part::Prep as usize]),
