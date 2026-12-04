@@ -23,7 +23,7 @@ import { far_stand_in } from "../far_stand_in.mms"
 //     at each end of the line;
 //   build_interior(): the rest of the tunnel and track under the mountain
 //     and its lamps (the scene adds the stations and the security wing);
-//   build_exterior(): the long runs of track, the blossom trees and three
+//   build_exterior(player): the long runs of track, the blossom trees and three
 //     pool buildings along the east run.
 // (The parked pickups are the scene's, always loaded: building one bakes
 // its ambient occlusion, too slow for the way out of the tunnel.)
@@ -32,7 +32,7 @@ import { far_stand_in } from "../far_stand_in.mms"
 //
 // Returns { root, shell (the plain, terrace, cliffs, plateaus, hill and end
 // platforms as drawn), top (the mountain's grassy top as drawn), dark (the
-// stations' dark surface), build_interior(), build_exterior() } (each build
+// stations' dark surface), build_interior(), build_exterior(player) } (each build
 // returns a new root to attach). Switch shell and top with set_rendered
 // while the outside can't be seen (their collision stays).
 
@@ -560,7 +560,9 @@ export fn subway_loop_terrain(layout) {
 
     // Outside, beyond the entrances: the long runs, trees and pool
     // buildings (the pickups are the scene's).
-    fn build_exterior() {
+    // player: the local player's movement root (the low-rises' apartments
+    // load round it).
+    fn build_exterior(player) {
         let rails = track_group("subway_outer_track", exterior_track)
         let trees = T { name = "subway_trees" }
         let tree_index = 0
@@ -594,7 +596,7 @@ export fn subway_loop_terrain(layout) {
             let boxes = null
             if home[2] == "low_rise" {
                 name = "subway_low_rise_" + i
-                built = low_rise_building(name, at, 0.0, null)
+                built = low_rise_building(name, at, 0.0, { apartments_for = player })
                 // 16 x 10 m, three 3 m storeys, a roof above.
                 boxes = [wall_box(16.0, 9.0, 10.0, [0.90, 0.88, 0.82]), roof_box(16.4, 10.4, 9.0, 1.2, [0.40, 0.44, 0.52])]
             } else {

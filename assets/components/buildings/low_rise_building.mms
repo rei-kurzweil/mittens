@@ -1,6 +1,7 @@
 import { anime_surface } from "../materials/anime_surface.mms"
 import { ground_surface } from "../materials/ground_surfaces.mms"
 import { span, draw, solid, glide_solid, tread_solid, wall_pieces, gable_roof } from "./house_parts.mms"
+import { apartment_floors } from "./apartment_floors.mms"
 
 // A low-rise apartment building: a few storeys, clusters of windows on
 // every floor, front (+Z) balconies on the upper floors reached through a
@@ -10,7 +11,12 @@ import { span, draw, solid, glide_solid, tread_solid, wall_pieces, gable_roof } 
 // its footprint on the ground; yaw turns it about Y.
 //
 // options (all optional): width (16), depth (10), floors (3), storey (3.0),
-// color, trim, roof ([r, g, b]), rise (2.2), material.
+// color, trim, roof ([r, g, b]), rise (2.2), material, apartments_for (a
+// player's movement root: split the storeys into furnished apartments
+// drawn only while that player is in or beside the building; see
+// apartment_floors.mms).
+// The root has show_grids(on) on it with apartments (the floors' alignment
+// grids, off by default).
 export fn low_rise_building(name, origin, yaw, options) {
     let width = 16.0
     let depth = 10.0
@@ -32,6 +38,8 @@ export fn low_rise_building(name, origin, yaw, options) {
         if options["rise"] != null { rise = options.rise }
         if options["material"] != null { material = options.material }
     }
+    let apartments_for = null
+    if options && options["apartments_for"] != null { apartments_for = options.apartments_for }
     if !material { material = anime_surface() }
     // Textured by world position: the walls, and shingles on the roof.
     let walls_surface = ground_surface("concrete", "far")
@@ -101,7 +109,7 @@ export fn low_rise_building(name, origin, yaw, options) {
     }
     let ceiling = span(-hw, hw, top, top + slab, -hd, hd)
     let roof_part = gable_roof(name + "_roof", width, depth, top + slab, rise, 0.5, roof, roof_surface.material, roof_surface.uri)
-    return T.position(origin[0], origin[1], origin[2]).rotation(0.0, yaw, 0.0) {
+    let building = T.position(origin[0], origin[1], origin[2]).rotation(0.0, yaw, 0.0) {
         name = name
         CombineMesh {
             walls_surface.material
@@ -124,4 +132,11 @@ export fn low_rise_building(name, origin, yaw, options) {
         for part in balconies { solid(part) }
         solid(ceiling)
     }
+    if apartments_for {
+        let interiors = apartment_floors(name, { width = width depth = depth storey = storey floors = floors slab = slab wall = t },
+            apartments_for)
+        building.attach(interiors.root)
+        building.show_grids = interiors.show_grids
+    }
+    return building
 }

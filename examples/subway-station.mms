@@ -663,7 +663,7 @@ let boiler = subway_loop_boiler_room(layout, { west_vent = vent.boiler_opening }
 let boiler_root = boiler.root
 let interior = T { name = "subway_interior" inner stations_root security_root boiler_root }
 interior
-let exterior = terrain.build_exterior()
+let exterior = terrain.build_exterior(local.root)
 exterior
 // Roads on the terrace and the level crossing (its gates close while the
 // train is near), with the rest of the outside.

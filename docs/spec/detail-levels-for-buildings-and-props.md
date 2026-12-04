@@ -78,8 +78,22 @@ easier to reason about with this few kinds.
   the moment a building is damaged.
 
 ### Low-rise and small house
-- **L+1:** room furnishings (beds, tables, kitchen, lamps); the stair is
-  already in L0.
+- **L+1 (low-rise, built):** `buildings/apartment_floors.mms`, enabled
+  with `low_rise_building(..., { apartments_for = player })`. Each storey
+  holds a back corridor (with the stair) and two apartments, each with a
+  hallway, a main room (sofa and kitchen sink) and a bedroom (bed). The
+  plan uses fractions of the building's width W and depth D: corridor
+  D/5, hallway D/8, bedroom W/4, lobby W/8, party wall W/16 off centre.
+  The building has its own `room_graph` (load distance 2):
+  - "outside" is a big box linked to nothing;
+  - "near" is the building plus 4 m round it, and loads every room (`with`);
+  - then a corridor per floor, and each apartment's hallway, main room and
+    bedroom.
+
+  So an interior is drawn only while the player is in or beside it, and
+  kitchen faucets poll only while their room is loaded. Interior walls
+  keep their collision either way.
+- **Small house L+1:** still to do (one room plus a bedroom).
 - **L1:** shell with roof; windows as flat panels.
 - **L2:** a wall box and a roof slab (built).
 
@@ -89,6 +103,35 @@ easier to reason about with this few kinds.
   spheres or boxes) in the blossom material, one combined mesh, no
   per-cluster cutout leaves.
 - **L2:** a trunk and one blossom box (built).
+
+## Furniture
+
+**Decided:** primitive stand-ins in `assets/components/furniture/`, to be
+replaced by GLB models with the same origin, facing and sizes. Every size
+is a multiple of 5 cm:
+
+| Asset | Size (m) | Origin and facing |
+|---|---|---|
+| `sofa.mms`: loveseat | 1.80 x 0.90, seat 0.50, back 0.85 | Floor, footprint centre; faces +Z |
+| `sofa.mms`: three_seat_sofa | 2.50 x 0.90 | Same |
+| `sofa.mms`: sectional | 2.50 x 1.60 (chaise on the right) | Centre of the 0.90 m main part |
+| `bed.mms` (double / single) | Frame 1.70 x 2.15 / 1.10 x 2.15, mattress top 0.55, headboard 1.10 | Floor, frame centre; head at -Z |
+| `pillow.mms` | 0.50 x 0.15 x 0.35 | Its centre, on what it lies on |
+| `blanket.mms` | Covers the given top, drops 0.25 | Middle of its head edge on the mattress top |
+| `kitchen_sink.mms` | 1.80 x 0.60 x 0.90, basin 0.60 x 0.40 x 0.20 | Floor, centre; back at -Z |
+
+Sofas are black leather. The kitchen sink is stainless steel (the pool
+rails' chrome matcap, a little darker) with the shared chrome faucet.
+Washrooms keep their own basins (`sink_counter.mms`,
+`washroom_fixtures.mms`).
+
+## Floor grids
+
+**Decided:** every apartment floor has an alignment grid
+(`grid_surface_material`, 0.25 m lines) just over its slab. The grids are
+hidden by default, so they cost nothing; `building.show_grids(on)`
+switches them. **Open:** where to toggle them from: the editor, a debug
+panel, or a key.
 
 ## Rules for every level
 
@@ -124,3 +167,5 @@ renderables or GPU time at its distance without visible popping.
 |---|---|---|
 | 2026-12-04 | L2 boxes for pool buildings, houses, low-rises (90 m) and trees (60 m), built with `far_stand_in` | Far buildings were drawn in full detail; boxes are one draw each |
 | 2026-12-04 | L+1 (inside) is switched by the room graph, not distance | Distance would draw interiors through walls |
+| 2026-12-04 | Low-rise apartments: a room graph per building ("near" loads it all, "outside" nothing); plan in fractions of W and D | Load when someone is inside or very close; easy-to-read floor plans |
+| 2026-12-04 | Furniture sizes in 5 cm steps, origin on the floor at the footprint centre, facing +Z | So GLB models can replace them one for one |
