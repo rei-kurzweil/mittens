@@ -280,6 +280,32 @@ pub fn draggable_owner_for_hit(world: &World, renderable: ComponentId) -> Option
         .map(|resolved| resolved.target)
 }
 
+/// The world normal of the plane a hit's draggable moves in, when that plane
+/// is fixed: Object, its target's parent's XY plane (world XY without a
+/// parent); WorldAxes, the axes' plane. None for Camera (it turns with the
+/// view) or no draggable. A controller drag maps the pointer ray onto this
+/// plane, so turning the controller sweeps the target along with the ray.
+pub fn draggable_plane_normal_for_hit(world: &World, renderable: ComponentId) -> Option<[f32; 3]> {
+    let diagnostics = Arc::new(Mutex::new(HashSet::new()));
+    let resolved = resolve_draggable_for_hit_readonly(world, renderable, &diagnostics)?;
+    let cross = |a: [f32; 3], b: [f32; 3]| {
+        [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
+    };
+    let normal = match resolved.plane {
+        DraggablePlane::Object => match world.parent_of(resolved.target) {
+            Some(parent) => {
+                let axes = world_xy_axes(TransformSystem::world_model(world, parent)?);
+                cross(axes[0], axes[1])
+            }
+            None => [0.0, 0.0, 1.0],
+        },
+        DraggablePlane::WorldAxes(axes) => cross(axes[0], axes[1]),
+        DraggablePlane::Camera => return None,
+    };
+    let length = (normal[0] * normal[0] + normal[1] * normal[1] + normal[2] * normal[2]).sqrt();
+    (length.is_finite() && length > 1e-6).then(|| [normal[0] / length, normal[1] / length, normal[2] / length])
+}
+
 fn gesture_key(
     activation_source: PointerActivationSource,
     raycaster: ComponentId,

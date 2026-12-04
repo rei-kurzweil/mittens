@@ -4,7 +4,7 @@ mod gesture_grip;
 use crate::engine::ecs::component::{
     DragContinuationPolicy, DragMappingPolicy, PointerComponent, PointerEvents,
 };
-use crate::engine::ecs::system::draggable_system::draggable_owner_for_hit;
+use crate::engine::ecs::system::draggable_system::{draggable_owner_for_hit, draggable_plane_normal_for_hit};
 use crate::engine::ecs::system::grabbable_system::grabbable_owner_for_hit;
 use crate::engine::ecs::system::pointer_system::{
     PointerActivations, PointerSystem, pointer_topology_context,
@@ -488,6 +488,15 @@ impl GestureSystem {
             let controller_origin = controller_draggable
                 .then(|| TransformSystem::world_position(world, pointer_cid))
                 .flatten();
+            // A controller drags along the ray, not the controller's travel:
+            // the ray mapped onto the draggable's plane (or, for a plane
+            // that turns with the view, one facing the start ray) through
+            // the start hit, so turning the wrist sweeps the target to
+            // where it points.
+            let controller_plane_normal = controller_draggable
+                .then(|| draggable_plane_normal_for_hit(world, renderable))
+                .flatten()
+                .or_else(|| Self::finite_normalized(dir));
             let raycastable =
                 BvhSystem::find_raycastable_for_renderable(world, renderable).unwrap_or_default();
             let auto_start_plane = is_screen_pointer
@@ -503,11 +512,19 @@ impl GestureSystem {
                 DragContinuationPolicy::Captured => DragContinuation::Captured,
             };
             let mapping = match raycastable.drag_mapping {
-                DragMappingPolicy::Auto if controller_draggable => controller_origin
-                    .map(|last_origin_world| DragMapping::ControllerTranslation {
-                        last_origin_world,
-                    })
-                    .unwrap_or(DragMapping::ContactHit),
+                DragMappingPolicy::Auto if controller_draggable => {
+                    match (drag_hit_point, controller_plane_normal) {
+                        (Some(point_world), Some(normal_world)) => DragMapping::StartRayPlane {
+                            point_world,
+                            normal_world,
+                        },
+                        _ => controller_origin
+                            .map(|last_origin_world| DragMapping::ControllerTranslation {
+                                last_origin_world,
+                            })
+                            .unwrap_or(DragMapping::ContactHit),
+                    }
+                }
                 DragMappingPolicy::Auto if auto_start_plane => {
                     match (drag_hit_point, start_plane_normal) {
                         (Some(point_world), Some(normal_world)) => DragMapping::StartRayPlane {
@@ -1595,7 +1612,7 @@ mod tests {
     }
 
     #[test]
-    fn controller_draggable_auto_translation_can_be_overridden_by_raycastable_mapping() {
+    fn controller_draggable_auto_maps_the_ray_onto_its_plane() {
         fn controller_pointer(
             world: &mut World,
             pointers: &mut PointerSystem,
@@ -1646,12 +1663,14 @@ mod tests {
             &RayCastSystem::default(),
             &mut rx,
         );
+        // Turning the controller sweeps the target: the ray on the
+        // draggable's plane (world XY here, no parent), not its travel.
         assert!(matches!(
             gestures
                 .states
                 .get(&pointer)
                 .and_then(|state| state.mapping),
-            Some(DragMapping::ControllerTranslation { .. })
+            Some(DragMapping::StartRayPlane { normal_world, .. }) if normal_world == [0.0, 0.0, 1.0]
         ));
 
         gestures.states.clear();
