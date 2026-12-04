@@ -756,7 +756,10 @@ fn room_zone(name, x0, x1, y0, y1, z0, z1) {
 }
 let hall = layout.hall
 let stairwell = layout.stairwell
-graph.room({ id = "lower" views = [stations.lower] zones = [
+// From the platform you can see down the tunnel both ways to the portals,
+// so standing in the lower station also loads both entrances (with),
+// though they're two links away; the outside stays as it is.
+graph.room({ id = "lower" views = [stations.lower] with = ["west_entrance", "east_entrance"] zones = [
     room_zone("subway_lower_room_zone", hall.min_x, hall.max_x, -1.0, layout.tunnel.height, hall.min_z, hall.max_z),
 ] })
 graph.room({ id = "stairwell" zones = [
