@@ -32,9 +32,10 @@ pub struct FrameTimings {
     pub gpu_ms: Option<f64>,
     /// Views (eyes, captures, window) per frame.
     pub views: f64,
-    /// Counted once a second: components in the world, renderables (the
-    /// renderer's instances) and how many of those aren't hidden (rooms,
-    /// LOD, set_rendered).
+    /// Read once a second, all stored counts: components in the world,
+    /// renderables (the renderer's instances) and how many of those are in
+    /// a draw stream (not hidden by rooms, LOD or set_rendered, not
+    /// invisible proxies), tallied when the draw cache rebuilds.
     pub components: usize,
     pub renderables: usize,
     pub drawn: usize,

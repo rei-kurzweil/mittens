@@ -31,6 +31,7 @@ impl VisualWorld {
         self.transparent_single_draw_order.clear();
         self.overlay_order.clear();
         self.stencil_clip_order.clear();
+        self.drawn_instances = 0;
         // Opaque pass: exclude anything that is transparent.
         for i in 0..self.instances.len() {
             let inst = &self.instances[i];
@@ -58,6 +59,7 @@ impl VisualWorld {
             if Self::draws_nothing(inst) {
                 continue;
             }
+            self.drawn_instances += 1;
             if inst.overlay {
                 self.overlay_order.push(i as u32);
             } else if inst.background {

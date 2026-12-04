@@ -224,6 +224,9 @@ pub struct VisualWorld {
     // Instances owned by these components draw nothing (subtrees switched
     // off with set_subtree_rendered); kept apart from opacity and style.
     hidden_components: std::collections::HashSet<ComponentId>,
+    /// Instances in a color stream at the last draw-cache rebuild (not
+    /// hidden, not invisible proxies).
+    drawn_instances: usize,
     // (World render_hidden_revision, query_revision) the set was built for.
     hidden_sync_key: Option<(u64, u64)>,
 
@@ -529,6 +532,7 @@ impl Default for VisualWorld {
             camera_captures: Vec::new(),
             completed_camera_captures: Vec::new(),
             hidden_components: std::collections::HashSet::new(),
+            drawn_instances: 0,
             hidden_sync_key: None,
             window_frame_dt_sec: 0.0,
             xr_frame_dt_sec: None,
@@ -2559,21 +2563,13 @@ impl VisualWorld {
         self.instances.len()
     }
 
-    /// Components in the world, renderables and those not hidden, for
-    /// Performance.get_timings_per_frame() (once a second).
+    /// Components in the world, renderables and those drawn, for
+    /// Performance.get_timings_per_frame(): stored counts, nothing walked.
     pub(crate) fn world_counts(&self, world: &crate::engine::ecs::World) -> crate::engine::frame_timings::WorldCounts {
-        let hidden = if self.hidden_components.is_empty() {
-            0
-        } else {
-            self.instances
-                .iter()
-                .filter(|instance| self.hidden_components.contains(&instance.component))
-                .count()
-        };
         crate::engine::frame_timings::WorldCounts {
             components: world.component_count(),
             renderables: self.instances.len(),
-            drawn: self.instances.len() - hidden,
+            drawn: self.drawn_instances,
         }
     }
 
