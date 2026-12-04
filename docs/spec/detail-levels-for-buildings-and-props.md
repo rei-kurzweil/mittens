@@ -1,0 +1,126 @@
+# Detail levels for buildings and props
+
+Status: decision tracker. One level is built: the far boxes (L2, below).
+The rest are proposals to settle here before building them. Mark each
+decision **Decided**, **Proposed** or **Open**, and keep the reason next to
+it.
+
+Applies first to what stands outside on `examples/subway-station.mms`:
+pool buildings, small houses, low-rise buildings and sakura trees. The
+same ladder should fit other props later, such as vehicles, the train and
+station fittings.
+
+## The ladder
+
+Each thing has four levels. Three of them are the usual "simpler with
+distance" kind. The fourth is the opposite: more detail than today's
+full version, for when you're inside the thing.
+
+| Level | Name | When | Holds |
+|---|---|---|---|
+| L+1 | Inside | You're in it (or one room away) | Everything in L0, plus interior detail that L0 doesn't have: furniture, fittings, interior lights, signage, clutter |
+| L0 | Full | Near, outside (today's version) | Today's full model: facades, windows, trim, stairs, roof |
+| L1 | Simplified | Mid distance | One combined mesh per thing: the outer shell with windows painted or inset as flat panels; no interiors, trim pieces or per-floor sections |
+| L2 | Boxes | Far | A few flat coloured boxes in one combined mesh (built: `assets/components/far_stand_in.mms`) |
+
+Past L2 a thing could draw nothing, but the subway map is small enough
+that nothing needs to vanish yet. **Proposed:** no "nothing" level for now.
+
+## How each level is switched
+
+- **L0, L1 and L2: distance.** **Decided:** the `LOD` component
+  (`docs/task/level-of-detail.md`). Its levels are children of the
+  thing; they are switched by drawing only, measured from the headset
+  (or window camera), with hysteresis.
+- **L+1: being inside.** **Proposed:** the room graph, not distance. A
+  building's interior is one or more rooms in `room_graph`. Their views
+  hold the L+1 detail and are drawn while the room is within
+  `load_distance` of the player, or the `view_from` viewpoint. The graph
+  already does this underground; distance alone would draw interiors
+  through walls from the street.
+  - **Open:** should L+1 be built only on the first visit (as
+    `on_load` builds the pool hall), or up front? Building on visit saves
+    memory and load time, but can hitch on the first entry.
+  - **Open:** does L+1 replace L0's interior surfaces, or add to them?
+    Adding is simpler. Replacing allows nicer interior materials, but
+    doubles the shell.
+- **Nesting.** An `LOD` inside another's level only counts while that
+  level is drawn. So L+1 interior props can have their own small LODs
+  inside a big room without extra cost outside.
+
+## Distances
+
+Starting points; tune them with the perf readout's recordings.
+
+| Thing | L0 → L1 | L1 → L2 | L2 now | Radius |
+|---|---|---|---|---|
+| Pool building (14 × 12 m, 2–3 storeys) | 40 m (Proposed) | 90 m | 90 m (Decided, built) | 10 m |
+| Low-rise (16 × 10 m, 3 storeys) | 40 m (Proposed) | 90 m | 90 m (built) | 10 m |
+| Small house (8 × 7 m) | 30 m (Proposed) | 90 m | 90 m (built) | 9 m |
+| Sakura tree (about 6 m) | 25 m (Proposed) | 60 m | 60 m (built) | 6 m |
+
+**Open:** keep a fixed distance per thing, or scale it by size? Fixed is
+easier to reason about with this few kinds.
+
+## Per thing
+
+### Pool building
+- **L+1:** tiled pool interior: changing benches, lockers, lane ropes,
+  ceiling lights (one point light per cluster, see below) and wet-floor
+  signs. Rooms per floor in the room graph.
+- **L0:** today's `pool_building(... full_detail = true, per_floor = true)`.
+- **L1:** **Proposed:** the existing `full_detail = false` path may already
+  be close (it skips the lower floors' detail); check it before writing a
+  new one. Otherwise: shell plus window bands as flat dark panels.
+- **L2:** a white box and a parapet band in the trim colour (built).
+- **Open:** these buildings are destroyable (`destroyable_section`). L1
+  and L2 don't show damage. Options: rebuild L1 on damage, or keep L0 from
+  the moment a building is damaged.
+
+### Low-rise and small house
+- **L+1:** room furnishings (beds, tables, kitchen, lamps); the stair is
+  already in L0.
+- **L1:** shell with roof; windows as flat panels.
+- **L2:** a wall box and a roof slab (built).
+
+### Sakura tree
+- **L+1:** none. There is no inside; L0 is the top level.
+- **L1:** **Proposed:** a trunk and three or four blossom blobs (low-poly
+  spheres or boxes) in the blossom material, one combined mesh, no
+  per-cluster cutout leaves.
+- **L2:** a trunk and one blossom box (built).
+
+## Rules for every level
+
+- **Collision.** **Decided:** collision belongs to L0 (or outside the LOD)
+  and stays while any level is drawn. L1 and L2 have none. L+1 props'
+  collision lives in their room and goes with it.
+- **Materials.** **Decided:** stand-in levels share materials across
+  things (one material for every L2 box). Each thing's level is one
+  combined mesh, so a level is one draw per material.
+- **Lights.** **Decided:** no point light per fixture. One per cluster
+  of fixtures, and only in L+1 rooms that are loaded. **Open:** baked
+  lighting for interiors, which would remove most point lights entirely.
+- **Android.** **Decided:** generic custom materials only (AGENTS.md);
+  stand-ins use the shared anime surface or a generic material, never a
+  legacy pipeline.
+- **Networking.** **Decided:** levels are chosen per viewer, locally;
+  nothing about them is shared over the network.
+- **Scripts.** **Proposed:** L+1 props that animate or run scripts
+  (doors, fans, screens) pause while their room isn't loaded, the same
+  rule as hidden mittens skipping their effects.
+
+## Measuring
+
+Use the perf readout's record button on the same walk (street, then
+inside a pool building, then the far end of the map) before and after
+each level lands. Compare `drawn`, `renderables`, `gpu_ms`, `record_ms`
+and `worst_frame_ms`. A level is worth keeping when it cuts drawn
+renderables or GPU time at its distance without visible popping.
+
+## Decision log
+
+| Date | Decision | Why |
+|---|---|---|
+| 2026-12-04 | L2 boxes for pool buildings, houses, low-rises (90 m) and trees (60 m), built with `far_stand_in` | Far buildings were drawn in full detail; boxes are one draw each |
+| 2026-12-04 | L+1 (inside) is switched by the room graph, not distance | Distance would draw interiors through walls |
