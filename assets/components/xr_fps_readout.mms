@@ -1,9 +1,10 @@
 // Small XR frame-rate readout: the smoothed number with a static "fps" label,
-// above it where a frame's time goes in milliseconds per frame
-// (Performance.get_timings_per_frame): GPU, scripts (MMS callbacks and
-// keyframes) and render (prep plus recording, the CPU's share of drawing),
-// above that the world's components and how many renderables are drawn,
-// and below it its controls, clicked with a pointer:
+// and above it a narrow column (kept out of the middle of the view), top to
+// bottom: a title bar, the world's components, how many renderables are
+// drawn, then where a frame's time goes in milliseconds per frame
+// (Performance.get_timings_per_frame), one figure a line: GPU, scripts (MMS
+// callbacks and keyframes) and render (prep plus recording, the CPU's share
+// of drawing). Below the number are its controls, clicked with a pointer:
 //   - "1 s" / "1 min" (radio options): the last second's figures, refreshed
 //     every second, or the last minute's average, refreshed every minute;
 //   - "hide 1 min": hides the readout for a minute. Hidden, it asks for
@@ -20,15 +21,34 @@ let SNOOZE_SECONDS = 60
 let WHITE = [1.0, 1.0, 1.0, 1.0]
 let OPTION_BACK = [0.12, 0.13, 0.16, 0.85]
 let FIELDS = ["gpu_ms", "script_ms", "prep_ms", "record_ms"]
+// The column is laid out downward from its top, rows of fixed height so the
+// top can sit just clear of the fps number.
+let COLUMN_WIDTH = 7.0
+let TITLE_HEIGHT = 0.9
+let ROW_HEIGHT = 0.65
+let ROWS = 5
+let COLUMN_TOP = TITLE_HEIGHT + ROW_HEIGHT * ROWS + 0.35
 
 fn tenths(value) {
     return "" + Math.floor(value * 10.0 + 0.5) / 10.0
 }
 
-fn timings_text(gpu, scripts, render, suffix) {
-    let shown = "--"
-    if gpu != null { shown = tenths(gpu) }
-    return "gpu " + shown + "  scripts " + tenths(scripts) + "  render " + tenths(render) + "  ms" + suffix
+fn ms_text(label, value) {
+    if value == null { return label + " -- ms" }
+    return label + " " + tenths(value) + " ms"
+}
+
+// One line of the column.
+fn row(text) {
+    return T {
+        Raycastable.disabled()
+        Style { display("flex") align_items("center") width(COLUMN_WIDTH) height(ROW_HEIGHT) padding_xy(0.35, 0.0) }
+        text
+    }
+}
+
+fn line(name, initial) {
+    return Text.sdf(true) { name = name initial font_size(0.42) C.rgba(WHITE[0], WHITE[1], WHITE[2], WHITE[3]) }
 }
 
 // A clickable row: a radio Option inside the Selection, or a plain button.
@@ -51,8 +71,17 @@ fn control(name, label, radio) {
 }
 
 export fn xr_fps_readout(position) {
-    let counts = Text.sdf(true) { name = "xr_world_counts" "components --  drawn -- / --" font_size(0.5) C.rgba(WHITE[0], WHITE[1], WHITE[2], WHITE[3]) }
-    let timings = Text.sdf(true) { name = "xr_frame_timings" "gpu --  scripts --  render --  ms" font_size(0.5) C.rgba(WHITE[0], WHITE[1], WHITE[2], WHITE[3]) }
+    let components = line("xr_world_components", "components --")
+    let drawn = line("xr_world_drawn", "drawn -- / --")
+    let gpu_line = line("xr_frame_gpu", "gpu -- ms")
+    let script_line = line("xr_frame_scripts", "scripts -- ms")
+    let render_line = line("xr_frame_render", "render -- ms")
+    let title_text = Text.sdf(true) { name = "xr_fps_readout_title_text" "Performance" font_size(0.45) C.rgba(WHITE[0], WHITE[1], WHITE[2], WHITE[3]) }
+    fn show_timings(gpu, scripts, render) {
+        gpu_line.set_text(ms_text("gpu", gpu))
+        script_line.set_text(ms_text("scripts", scripts))
+        render_line.set_text(ms_text("render", render))
+    }
     // mode: "second" or "minute". minute: weighted sums over the seconds so
     // far (each second's per-frame ms times its frames). snooze: seconds of
     // hiding left.
@@ -90,8 +119,6 @@ export fn xr_fps_readout(position) {
                 Text.sdf(true) { name = "xr_fps_label" "fps" font_size(0.5) C.rgba(WHITE[0], WHITE[1], WHITE[2], WHITE[3]) }
             }
         }
-        T.position(0.0, 0.9, 0.0) { Raycastable.disabled() timings }
-        T.position(0.0, 1.7, 0.0) { Raycastable.disabled() counts }
         T.position(0.0, -1.0, 0.0) {
             LayoutRoot {
                 available_width(12.0)
@@ -117,9 +144,10 @@ export fn xr_fps_readout(position) {
             return
         }
         let t = Performance.get_timings_per_frame()
-        counts.set_text("components " + t.components + "  drawn " + t.drawn + " / " + t.renderables)
+        components.set_text("components " + t.components)
+        drawn.set_text("drawn " + t.drawn + " / " + t.renderables)
         if state.mode == "second" {
-            timings.set_text(timings_text(t["gpu_ms"], t.script_ms, t.prep_ms + t.record_ms, ""))
+            show_timings(t["gpu_ms"], t.script_ms, t.prep_ms + t.record_ms)
             return
         }
         state.seconds = state.seconds + 1
@@ -133,17 +161,19 @@ export fn xr_fps_readout(position) {
         let gpu = null
         if state.gpu_frames > 0.0 { gpu = state.sums.gpu_ms / state.gpu_frames }
         let n = state.frames
-        timings.set_text(timings_text(gpu, state.sums.script_ms / n, (state.sums.prep_ms + state.sums.record_ms) / n, " (1 min)"))
+        show_timings(gpu, state.sums.script_ms / n, (state.sums.prep_ms + state.sums.record_ms) / n)
         clear_minute()
     }
     on(per_second, "Click", fn(event) {
         state.mode = "second"
         clear_minute()
+        title_text.set_text("Performance")
     })
     on(per_minute, "Click", fn(event) {
         state.mode = "minute"
         clear_minute()
-        timings.set_text("gpu --  scripts --  render --  ms (in 1 min)")
+        title_text.set_text("Performance, 1 min")
+        show_timings(null, null, null)
     })
     on(hide, "Click", fn(event) {
         state.snooze = SNOOZE_SECONDS
@@ -160,27 +190,31 @@ export fn xr_fps_readout(position) {
         body
         clock
     }
-    let title = T.position(0.0, 2.6, 0.0) {
-        name = "xr_fps_readout_title"
-        LayoutRoot {
-            available_width(12.0)
-            T {
-                name = "xr_fps_readout_title_bar"
-                Draggable.target(root).plane("object")
-                Grabbable.off()
-                Raycastable.enabled()
-                Style {
-                    display("flex") align_items("center") width(12.0) height(0.9) padding_xy(0.35, 0.0)
-                    background_color([0.20, 0.30, 0.42, 0.9]) background_z(-0.01)
-                }
-                T.position(0.0, 0.0, 0.02) {
-                    Raycastable.disabled()
-                    Text.sdf(true) { "Performance" font_size(0.45) C.rgba(WHITE[0], WHITE[1], WHITE[2], WHITE[3]) }
-                }
-            }
+    // The column's title bar drags the whole readout, so it is built once the
+    // root exists, and hangs off the body so hiding hides it too.
+    let title_bar = T {
+        name = "xr_fps_readout_title_bar"
+        Draggable.target(root).plane("object")
+        Grabbable.off()
+        Raycastable.enabled()
+        Style {
+            display("flex") align_items("center") width(COLUMN_WIDTH) height(TITLE_HEIGHT) padding_xy(0.35, 0.0)
+            background_color([0.20, 0.30, 0.42, 0.9]) background_z(-0.01)
         }
+        title_text
     }
-    root.attach(title)
+    body.attach(T.position(0.0, COLUMN_TOP, 0.0) {
+        name = "xr_fps_readout_column"
+        LayoutRoot {
+            available_width(COLUMN_WIDTH)
+            title_bar
+            row(components)
+            row(drawn)
+            row(gpu_line)
+            row(script_line)
+            row(render_line)
+        }
+    })
     // Looping: play() would run it once.
     clock.loop_anim()
     return root
