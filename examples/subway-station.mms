@@ -910,13 +910,6 @@ let room_map = station_map({
 })
 security.map_slot.attach(room_map)
 security.attach_door_map(room_map)
-// A pocket copy by the armory: a card to hold or wear on a wrist slot (palm
-// up to read it), framing the room you're in. On the wall over the rocket
-// cabinets, clear of their tops.
-let pocket_map = station_map({
-    name = "subway_pocket_station_map" width = 0.34 height = 0.2 grabbable = true highlight_current = true
-})
-T.position(-15.9, layout.platform.top + 1.55, layout.platform.min_z + 0.12) { pocket_map }
 fn follow_security_room(id) { room_map.set_active(graph.loaded("security_room")) }
 graph.on_change(follow_security_room)
 follow_security_room(graph.current())
