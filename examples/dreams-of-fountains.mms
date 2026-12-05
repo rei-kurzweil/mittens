@@ -7,7 +7,8 @@
 // enough to overlap vertically so metal trusses join neighbours side to side;
 // one truss climbs from the central platform's far end to the nearest of
 // them. Three taller tiled towers stand behind the fountain (from the spawn),
-// so the pond has something tall to reflect; a low dawn sun rakes across
+// so the pond has something tall to reflect, their tops joined by two
+// trusses whose sunlit bars glow gold; a low dawn sun rakes across
 // everything at 45 degrees to the grid. The pond's water heaves (MaterialBase.wave_grid) and reflects all
 // this from a CubeCamera baked once, 1.5 m above the water between the
 // fountain and you (not inside the fountain, or it would vanish from its own
@@ -27,7 +28,8 @@ import { pool_tile_material } from "../assets/components/materials/pool_tiles.mm
 import { matcap_metal } from "../assets/components/materials/matcap_metal.mms"
 import { ground_surface } from "../assets/components/materials/ground_surfaces.mms"
 import { cartoon_grass } from "../assets/components/materials/cartoon_grass.mms"
-import { truss, truss_span } from "../assets/components/truss.mms"
+import { truss, truss_span, truss_glow } from "../assets/components/truss.mms"
+import { gaussian_glow_material } from "../assets/components/materials/glow_splat.mms"
 import { fall_respawn } from "../assets/components/fall_respawn.mms"
 
 // View flags: XR-only by default. Set use_desktop = true (and use_xr = false)
@@ -97,6 +99,9 @@ let TRUSS_HALF = 0.72
 // platform.
 let TOWERS = [[-14.0, -7.0, 5.0, 9.0], [-13.5, 7.5, 4.5, 11.5], [-12.5, 0.0, 3.5, 7.0]]
 let TOWER_BOTTOM = -8.0
+// The glow along the sunlit bars of the trusses between the towers' tops
+// (alpha is its brightness).
+let GOLD_GLOW = [1.0, 0.62, 0.22, 0.75]
 let CHROME = "assets/textures/pool/chrome-matcap.png"
 let TILE_TEXTURE = "assets/textures/pool/white-tiles-surface.png"
 let GRASS_TEXTURE = "assets/textures/grass/cartoon-grass-tufts.png"
@@ -193,7 +198,10 @@ fn edge_toward(platform, x, z) {
 
 // A truss from a to b ([x, y, z], the ends of its centre line): yawed, then
 // pitched, stretched a little so whole bays span it exactly, and solid.
-fn truss_between(a, b, steel) {
+// glow (optional, { material color radius }) makes a golden truss instead:
+// plain bars, and an analytic glow along every bar on its sun-facing side
+// (truss_glow), in place of the chrome matcap.
+fn truss_between(a, b, steel, glow) {
     let dx = b[0] - a[0]
     let dy = b[1] - a[1]
     let dz = b[2] - a[2]
@@ -201,15 +209,34 @@ fn truss_between(a, b, steel) {
     let length = Math.sqrt(across * across + dy * dy)
     let bays = Math.max(1, Math.round(length / truss_span(1)))
     let stretch = length / truss_span(bays)
+    let yaw = Math.atan2(-dz, dx)
+    // The truss's local +Z after the yaw is (sin yaw, 0, cos yaw); the pitch
+    // turns about Z, so it doesn't move it.
+    let face = "front"
+    if SUN[0] * Math.sin(yaw) + SUN[2] * Math.cos(yaw) < 0.0 { face = "back" }
     return T.position((a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0, (a[2] + b[2]) / 2.0) {
         name = "fountain_truss"
-        T.rotation(0.0, Math.atan2(-dz, dx), 0.0) {
+        T.rotation(0.0, yaw, 0.0) {
             T.rotation(0.0, 0.0, Math.atan2(dy, across)) {
                 Zone.cube([length / 2.0, TRUSS_HALF, TRUSS_HALF]) { Collidable.static().friction(0.85) {} }
-                T.scale(stretch, 1.0, 1.0) { truss(bays, false, steel, CHROME) }
+                if glow {
+                    T.scale(stretch, 1.0, 1.0) {
+                        truss(bays, false)
+                        T { glow.material truss_glow(bays, [face], glow.radius, glow.color) }
+                    }
+                }
+                if !glow { T.scale(stretch, 1.0, 1.0) { truss(bays, false, steel, CHROME) } }
             }
         }
     }
+}
+
+// Deck to deck: from a's top edge facing b to b's top edge facing a, flush
+// with both decks.
+fn deck_span(a, b) {
+    let from = edge_toward(a, b.x, b.z)
+    let to = edge_toward(b, a.x, a.z)
+    return { a = [from[0], a.top - TRUSS_HALF, from[1]] b = [to[0], b.top - TRUSS_HALF, to[1]] }
 }
 
 fn towers() {
@@ -306,7 +333,12 @@ fn platforms_and_trusses() {
         b = [landing.x - landing.size / 2.0, landing.top - TRUSS_HALF, landing.z]
     }]
     for i in range(RING_COUNT) { spans.push(level_span(ring[i], ring[(i + 1) % RING_COUNT])) }
-    for tower in towers() { spans.push(level_span(tower, nearest(ring, tower.x, tower.z))) }
+    let high = towers()
+    for tower in high { spans.push(level_span(tower, nearest(ring, tower.x, tower.z))) }
+    // The towers' tops, joined through the middle one: golden in the sun.
+    let gold_glow = gaussian_glow_material(1.0)
+    let gold = { material = gold_glow color = GOLD_GLOW radius = 0.09 }
+    let upper = [deck_span(high[2], high[0]), deck_span(high[2], high[1])]
 
     let root = T {
         name = "fountain_platforms"
@@ -315,7 +347,8 @@ fn platforms_and_trusses() {
         grass
         dirt_sides
         solids
-        for span in spans { truss_between(span.a, span.b, steel) }
+        for span in spans { truss_between(span.a, span.b, steel, null) }
+        for span in upper { truss_between(span.a, span.b, null, gold) }
     }
     return root
 }

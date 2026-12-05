@@ -1,3 +1,5 @@
+import { glow_line } from "./materials/glow_splat.mms"
+
 // A static square-section space truss.  The CombineMesh root deliberately owns
 // every bar: phase-1 CombineMesh bakes these Renderables into one visual.
 
@@ -81,5 +83,55 @@ export fn truss(segment_count, keep_sources, material, texture_uri) {
         if material { material }
         if texture_uri { Texture.with_uri(texture_uri) TextureFiltering.linear() }
         rails_and_braces
+    }
+}
+
+// Analytic glow along a truss's bars (glow_line halos, the same layout as
+// truss()), e.g. for bars the sun catches. faces lists which faces glow:
+// "front" (+Z), "back" (-Z), "top" (+Y), "bottom" (-Y); each brings its two
+// rails and its braces. Put it beside the truss() it decorates, in the same
+// frame, under a glow material (glow_splat.mms gaussian_glow_material): all
+// halos under one material are one instanced draw. radius is the glow's
+// reach (m) round each bar; color's alpha is its brightness.
+export fn truss_glow(segment_count, faces, radius, color) {
+    if segment_count == null { segment_count = 8 }
+    let length = truss_span(segment_count)
+    let half_width = 0.65
+    let brace_angle = 0.857072
+    let rails = []
+    let braces = []
+    for face in faces {
+        if face == "front" || face == "back" {
+            let z = half_width
+            if face == "back" { z = -half_width }
+            rails.push([half_width, z])
+            rails.push([-half_width, z])
+            for segment in range(segment_count) {
+                let x = (segment - (segment_count - 1) / 2.0) * TRUSS_BAY_WIDTH
+                // As truss(): +Z braces lean +angle on even bays, -Z ones the other way.
+                let angle = brace_angle
+                if (segment % 2 == 0) != (z > 0.0) { angle = -brace_angle }
+                braces.push({ x = x y = 0.0 z = z yaw = 0.0 roll = angle })
+            }
+        }
+        if face == "top" || face == "bottom" {
+            let y = half_width
+            if face == "bottom" { y = -half_width }
+            rails.push([y, half_width])
+            rails.push([y, -half_width])
+            for segment in range(segment_count) {
+                let x = (segment - (segment_count - 1) / 2.0) * TRUSS_BAY_WIDTH
+                // +Y braces lean -angle on even bays, -Y ones the other way.
+                let angle = -brace_angle
+                if (segment % 2 == 0) != (y > 0.0) { angle = brace_angle }
+                braces.push({ x = x y = y z = 0.0 yaw = angle roll = 0.0 })
+            }
+        }
+    }
+    return T {
+        name = "truss_glow"
+        Raycastable.disabled()
+        for rail in rails { T.position(0.0, rail[0], rail[1]) { glow_line(length, radius, color) } }
+        for b in braces { T.position(b.x, b.y, b.z).rotation(0.0, b.yaw, b.roll) { glow_line(1.735, radius, color) } }
     }
 }
