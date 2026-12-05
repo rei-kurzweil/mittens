@@ -114,7 +114,7 @@ impl InputXRGamepadSystem {
         emit: &mut dyn SignalEmitter,
         dt_sec: f32,
     ) {
-        self.tick_with_settings(world, visuals, xr, XrStickMode::default(), emit, dt_sec);
+        self.tick_with_settings(world, visuals, xr, XrStickMode::default(), None, emit, dt_sec);
     }
 
     pub(super) fn tick_with_settings(
@@ -123,6 +123,7 @@ impl InputXRGamepadSystem {
         visuals: &mut VisualWorld,
         xr: &XrSystem,
         default_stick_mode: XrStickMode,
+        emote_stick_owner: Option<ComponentId>,
         emit: &mut dyn SignalEmitter,
         dt_sec: f32,
     ) {
@@ -131,6 +132,7 @@ impl InputXRGamepadSystem {
             visuals,
             *xr.xr_gamepad_state(),
             default_stick_mode,
+            emote_stick_owner,
             emit,
             dt_sec,
         );
@@ -141,6 +143,7 @@ impl InputXRGamepadSystem {
         visuals: &mut VisualWorld,
         xr_state: XrGamepadState,
         default_stick_mode: XrStickMode,
+        emote_stick_owner: Option<ComponentId>,
         emit: &mut dyn SignalEmitter,
         dt_sec: f32,
     ) {
@@ -225,11 +228,15 @@ impl InputXRGamepadSystem {
             let mut next = ComponentEventState::default();
             emit_axis_events(cid, cfg.hand, &xr_state, &prev, &mut next, emit);
             emit_button_events(cid, cfg.hand, &xr_state, &prev, &mut next, emit);
+            let mut locomotion_state = xr_state;
+            if emote_stick_owner == Some(input_xr_owner) {
+                locomotion_state.hands[1].thumbstick = None;
+            }
             if cfg.stick_mode == XrStickMode::Orbit
                 && let Some(owner) = third_person_avatar
                 && !orbited
             {
-                let stick = orbit_stick(&cfg, &xr_state);
+                let stick = orbit_stick(&cfg, &locomotion_state);
                 if stick != [0.; 2] && dt_sec.is_finite() && dt_sec > 0. {
                     camera_view::orbit_third_person(world, owner, stick, cfg.turn_speed * dt_sec);
                     orbited = true;
@@ -242,7 +249,7 @@ impl InputXRGamepadSystem {
                     visuals,
                     input_xr_owner,
                     &cfg,
-                    &xr_state,
+                    &locomotion_state,
                     third_person_avatar,
                     emit,
                     dt_sec,

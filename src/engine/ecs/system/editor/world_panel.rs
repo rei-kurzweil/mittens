@@ -167,6 +167,7 @@ pub fn authored_scene_node_policy(
         | Some("editor_workspace_gizmo_root")
         | Some("editor_gizmo_anchor")
         | Some("editor_transform_gizmo")
+        | Some("xr_emote_runtime_root")
         | Some("grid_live_root") => return AuthoredSceneNodePolicy::Skip,
         _ => {}
     }

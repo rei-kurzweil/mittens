@@ -15,6 +15,7 @@ pub(super) fn configure(component: &mut mms::ComponentBuilder<'_, MittensBinding
     );
     component.builder_call("laser", component_signature([]));
     component.builder_call("external", component_signature([mms::ValueType::Bool]));
+    component.builder_call("emote_wheel", component_signature([mms::ValueType::Bool]));
     host_method(
         component,
         "XRHand",

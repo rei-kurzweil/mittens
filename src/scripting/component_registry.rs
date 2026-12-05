@@ -3125,6 +3125,9 @@ fn apply_call(
     }
 
     if let Some(hand) = world.get_component_by_id_as_mut::<XRHandComponent>(id) {
+        if method == "emote_wheel" {
+            hand.emote_wheel_enabled = arg_bool(args, 0)?;
+        }
         if method == "external" {
             hand.externally_driven = arg_bool(args, 0)?;
             hand.pose_valid = hand.externally_driven;

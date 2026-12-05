@@ -5,7 +5,7 @@ pub(super) fn register(
 ) {
     component.alias("input_vr_gamepad");
     component.constructor("new", component_signature([]));
-    for name in ["enabled", "enable_flying"] {
+    for name in ["enabled", "enable_flying", "emote_wheel"] {
         constructor_and_builder(component, name, component_signature([mms::ValueType::Bool]));
     }
     for name in ["hand", "stick_mode"] {

@@ -96,6 +96,7 @@ pub struct SystemWorld {
 
     pub xr: XrSystem,
     pub input_xr_gamepad: InputXRGamepadSystem,
+    pub(super) xr_emotes: super::super::xr_emote_system::XrEmoteSystem,
     pub velocity: VelocitySystem,
 
     pub pose_capture: PoseCaptureSystem,

@@ -73,6 +73,7 @@ impl Fixture {
             &mut self.visuals,
             self.xr,
             mode,
+            None,
             &mut CommandQueue::new(),
             dt,
         );

@@ -8,6 +8,7 @@ pub(super) fn apply(
 ) -> Result<(), String> {
     match method {
         "enabled" => input.enabled = arg_bool(args, 0)?,
+        "emote_wheel" => input.emote_wheel_enabled = arg_bool(args, 0)?,
         "enable_flying" => input.enable_flying = arg_bool(args, 0)?,
         "hand" => {
             input.hand = match arg_str(args, 0)?.to_ascii_lowercase().as_str() {

@@ -4,8 +4,10 @@
 
 The [MMS wheel](../../assets/components/ui/emote_wheel.mms) and
 [starter facial presets](../../assets/components/animations/facial_emotes.mms)
-are available in the [desktop preview](../../examples/emote-wheel.mms).
-The XR settings and production wheel activation are planned. The
+are available in the [desktop preview](../../examples/emote-wheel.mms) and
+the [Mitten XR mirror demo](../../examples/mitten-emote-mirror.mms).
+The wheel opens by default on compatible local XR avatars. The left-stick
+teleport mode remains planned. The
 [starter expressions proposal](../draft/starter-facial-emotes.md) records
 the avatar targets and slot labels for review. Later pose
 emotes depend on [transitionable avatar pose layers](avatar-pose-transition-layers.md).
@@ -58,9 +60,8 @@ EmoteInstance {
   `morph_weight` and `set_morph_weight`. Add blend timing and target
   enumeration for the emote panel. Group the enumeration by label because
   one label can span multiple primitives.
-  Emote weights must compose with AVC's blink and viseme drivers; define the
-  order (for example: emote weight is the floor, trackers add on top, or the
-  emote suppresses visemes while active).
+  The Mitten XR demo uses separate eye, brow, and mouth targets, so its
+  mouth can mix an emote with the volume-driven voice input.
 - **Poses**: blend a `PoseCapturePose` in over `blend_in`, hold, blend out.
   This is the pose layer from the transition-layers ticket; build on it
   instead of a separate mechanism. Any bones, including tails, ears and
@@ -71,6 +72,19 @@ EmoteInstance {
 - **Networking**: replicate the active emote by name and start time, not
   per-frame bone or morph values.
 
+### Animation blending
+
+Start with two inputs to a mouth blend. The active emote supplies its mouth
+shape and avatar control supplies a volume-driven mouth opening. One slider
+sets the voice share from 0 to 1. While an emote plays, the voice uses that
+share of its normal gain and the emote mouth uses the remaining share.
+Default to 50/50. Clearing the emote returns the voice to its normal gain.
+Eye and brow expression targets stay at full weight throughout.
+
+Use this case to establish blend weights, which channels a layer affects,
+and how a layer releases control before designing a general animation graph
+for additional facial inputs and body pose layers.
+
 ## Emote wheel (VR)
 
 ### XR stick settings
@@ -80,9 +94,10 @@ EmoteInstance {
   In **Teleport and snap turn**, up/down initiates forward/backward teleport
   and left/right snaps yaw by 30° once per deflection. Holding the stick
   sideways produces one turn. Returning to neutral rearms it.
-- Add **Emote wheel** to the existing right-stick options alongside orbit,
-  turn, and off. In this mode the right stick belongs to the wheel, including
-  when locomotion would otherwise fall back to the right stick.
+- The right stick belongs to the wheel on the active local XR avatar when
+  its model has the starter morph targets. Use `emote_wheel(false)` on an
+  `InputXRGamepad` or local `XRHand` to opt out and retain existing stick
+  behavior. Raw stick events remain available to scene scripts.
 - Use the existing [input preferences](../../src/engine/ecs/system/input_settings_system.rs)
   and `InputSettingsChanged` event so both settings persist and stay in sync
   with the [MMS panel](../../assets/components/panels/input_settings_panel.mms).
@@ -91,14 +106,13 @@ EmoteInstance {
 
 ### Wheel input
 
-- Open the wheel on a right-stick deflection past a radial threshold in
-  **Emote wheel** mode. Any direction can open it.
-- Route the stick vector to the MMS wheel while it is open. Cancel an open
-  wheel when the mode changes or the controller disappears. Raw axis events
-  may stop without a final centre sample.
-- Decide which gesture confirms a highlighted emote and which cancels the
-  wheel. Returning to centre clears the highlight. Desktop activation and
-  selection can be designed separately.
+- Any direction past the radial threshold opens the wheel. Release the right
+  stick to play the highlighted emote. Choose the same slot again to clear it.
+- Losing controller input or changing the active avatar closes the wheel and
+  releases the emote. A missing axis sample is distinct from a release.
+- Avatars with a volume-driven mouth expose the blend slider alongside the
+  wheel. The stand-alone Mitten mirror demo opts out and uses its A/B
+  controls and stationary slider.
 
 ### MMS geometry and cursor
 
@@ -139,10 +153,9 @@ EmoteInstance {
    enumeration for authoring.
 2. Add `Emote` / `EmoteInstance` components and timed morph playback using
    the reviewed starter set.
-3. XR stick settings and input routing, including teleport and snap turn.
-4. Mount the existing six-slot MMS wheel in XR and connect the
-   open/confirm/cancel gestures. The wheel handles the cursor, selection,
-   and analytic partial-annulus highlight.
+3. Add the left-stick teleport and snap-turn settings.
+4. The default XR path mounts the six-slot wheel on the active avatar and
+   handles opening, confirmation, and tracking loss.
 5. Emote panel in the dock, including browsing, assignment, mappings and preview.
 6. Pose and clip emotes, gesture mappings, and network replication.
 

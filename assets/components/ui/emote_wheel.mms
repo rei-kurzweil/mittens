@@ -36,10 +36,12 @@ fn wheel_segment(preset, angle, sweep) {
 // Pass a nonempty clockwise list of presets, starting at the top.
 // A gamepad supplies RightStick events; otherwise call aim([x, y]) directly.
 export fn emote_wheel(presets, on_select, gamepad) {
-    let step = TURN / len(presets)
+    let count = len(presets)
+    assert(count > 0, "emote_wheel requires at least one preset")
+    let step = TURN / count
     let sweep = step * 0.91
     let segments = []
-    for index in range(len(presets)) {
+    for index in range(count) {
         let angle = Math.pi / 2.0 - index * step
         segments.push(wheel_segment(presets[index], angle, sweep))
     }
@@ -97,7 +99,7 @@ export fn emote_wheel(presets, on_select, gamepad) {
 
         // atan2(x, y) measures clockwise from up. Round to the nearest slot.
         let angle = Math.atan2(x, y)
-        let index = (Math.floor(angle / step + 0.5) + len(presets)) % len(presets)
+        let index = (Math.floor(angle / step + 0.5) + count) % count
         highlight(index)
     }
 

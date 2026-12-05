@@ -325,11 +325,22 @@ impl SystemWorld {
         queue.flush(world, self, visuals, render_assets);
         self.tick_transition_runtime(world, visuals);
         let xr_locomotion_started = self.vr_perf_enabled.then(Instant::now);
+        let emote_stick_owner = self.xr_emotes.tick(
+            self.xr.xr_gamepad_state(),
+            super::super::xr_emote_system::Scene {
+                world,
+                visuals,
+                render_assets,
+                queue,
+                rx: &mut self.rx,
+            },
+        );
         self.input_xr_gamepad.tick_with_settings(
             world,
             visuals,
             &self.xr,
             self.input_settings.xr_stick_mode(),
+            emote_stick_owner,
             queue,
             dt_sec,
         );

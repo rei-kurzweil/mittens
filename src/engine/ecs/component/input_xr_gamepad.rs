@@ -75,6 +75,7 @@ pub enum XrButtonControl {
 #[derive(Debug, Clone)]
 pub struct InputXRGamepadComponent {
     pub enabled: bool,
+    pub emote_wheel_enabled: bool,
     pub hand: XrHandPreference,
     pub locomotion: bool,
     pub speed: f32,
@@ -96,6 +97,7 @@ impl InputXRGamepadComponent {
     pub fn new() -> Self {
         Self {
             enabled: true,
+            emote_wheel_enabled: true,
             hand: XrHandPreference::Default,
             locomotion: true,
             speed: 3.0,
@@ -112,6 +114,11 @@ impl InputXRGamepadComponent {
 
     pub fn enabled(mut self, enabled: bool) -> Self {
         self.enabled = enabled;
+        self
+    }
+
+    pub fn emote_wheel(mut self, enabled: bool) -> Self {
+        self.emote_wheel_enabled = enabled;
         self
     }
 
@@ -226,6 +233,9 @@ impl Component for InputXRGamepadComponent {
         let mut ce = ce_call("InputXRGamepad", "new", vec![])
             .with_call("enabled", vec![b(self.enabled)])
             .with_call("hand", vec![s(hand)]);
+        if !self.emote_wheel_enabled {
+            ce = ce.with_call("emote_wheel", vec![b(false)]);
+        }
         if !self.locomotion {
             ce = ce.with_call("locomotion", vec![b(false)]);
         }

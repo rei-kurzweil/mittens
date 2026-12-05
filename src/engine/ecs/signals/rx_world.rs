@@ -622,6 +622,19 @@ impl RxWorld {
         removed
     }
 
+    /// Deliver an internal UI event only to handlers on its own node.
+    pub(crate) fn dispatch_local_event(&mut self, world: &mut World, env: &Signal) {
+        let Some(kind) = env.kind() else {
+            return;
+        };
+        let mut emitter = Emitter {
+            intents: &mut self.ready_intents as *mut Vec<Signal>,
+            pending_intents: &mut self.pending_intents as *mut Vec<Signal>,
+            events_out: &mut self.deferred_events as *mut Vec<Signal>,
+        };
+        dispatch_scoped_kind(self, world, &mut emitter, kind, env.scope, env);
+    }
+
     pub fn dispatch_event_handlers(&mut self, world: &mut World, env: &Signal) {
         let Some(event) = env.event.as_ref() else {
             return;

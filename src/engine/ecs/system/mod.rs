@@ -1,4 +1,5 @@
 pub mod amplitude_system;
+mod xr_emote_system;
 pub(crate) mod ancestor_index;
 pub(crate) mod animation_keyframe_evaluator;
 pub(crate) mod animation_scheduler;
