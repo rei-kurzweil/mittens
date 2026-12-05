@@ -1,7 +1,7 @@
 import { anime_surface } from "../materials/anime_surface.mms"
 import { ship_environment_material } from "../materials/ship_anime_materials.mms"
 import { laser_machine_pistol } from "../laser-machine-pistol.mms"
-import { apply_machine_pistol_impact } from "../weapons/ship_machine_pistol.mms"
+import { apply_machine_pistol_impact, machine_pistol_direction } from "../weapons/ship_machine_pistol.mms"
 import { plasma_cannon } from "../weapons/plasma_cannon.mms"
 import { status_light } from "./status_light.mms"
 
@@ -164,7 +164,7 @@ export fn surveillance_camera(options) {
         let tool = laser_machine_pistol({
             name = name + "_pistol" length = 60.0 flash_size = 0.22 beam_radius = 0.012 ray_origin_offset = 0.18
             on_hit = fn(hit) {
-                apply_machine_pistol_impact(hit.hit_point, hit.damage)
+                apply_machine_pistol_impact(hit.hit_point, hit.damage, machine_pistol_direction(hit))
                 if options && options["on_hit"] { options.on_hit(hit) }
             }
         })

@@ -25,7 +25,7 @@ let HIT_RADIUS = 0.06
 // World damage (Destroyable): a pistol single shot does 3.0.
 export let PLASMA_DAMAGE: f32 = 4.0
 let DAMAGE_RADIUS = 0.45
-let DENT_DEPTH = 0.08
+let DENT_DEPTH = 0.04
 // What a bolt does to a player or a Mitten, from any plasma gun (the
 // hand-held rifle and the mounted cannon alike): mostly shield. While a
 // shield is charged it takes PLASMA_SHIELD integrity (of 100; a pistol hit

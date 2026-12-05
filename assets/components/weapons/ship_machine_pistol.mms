@@ -17,9 +17,41 @@ fn play_impact(point) {
     effect.animation.play()
 }
 
-export fn apply_machine_pistol_impact(point, amount) {
-    Damage.at(point[0], point[1], point[2], 0.28, amount)
+// World damage: a shallow dish DAMAGE_RADIUS across, a quarter as deep,
+// with a pinhole in its middle that goes further in. The dish lies across
+// the shot (a ray hit has no surface normal), so an oblique shot's dish is
+// tilted to the surface. `direction` is the shot's, as [x, y, z, 0] (what
+// shared_impact's oriented slot carries); without it the cut is round.
+let DAMAGE_RADIUS = 0.28
+let DENT_DEPTH = 0.07
+let PIN_RADIUS = 0.05
+// How far into the surface the pinhole's centre is: it reaches
+// PIN_DEPTH + PIN_RADIUS deep.
+let PIN_DEPTH = 0.06
+// The pinhole's share of the damage (the dish takes the rest).
+let PIN_SHARE = 0.25
+
+export fn apply_machine_pistol_impact(point, amount, direction) {
+    let d = null
+    if direction {
+        let length = Math.sqrt(direction[0] * direction[0] + direction[1] * direction[1] + direction[2] * direction[2])
+        if length > 0.000001 { d = [direction[0] / length, direction[1] / length, direction[2] / length] }
+    }
+    if d {
+        Damage.at(point[0], point[1], point[2], DAMAGE_RADIUS, amount * (1.0 - PIN_SHARE)).dent(d[0], d[1], d[2], DENT_DEPTH)
+        Damage.at(point[0] + d[0] * PIN_DEPTH, point[1] + d[1] * PIN_DEPTH, point[2] + d[2] * PIN_DEPTH, PIN_RADIUS, amount * PIN_SHARE)
+    } else {
+        Damage.at(point[0], point[1], point[2], DAMAGE_RADIUS, amount)
+    }
     play_impact(point)
+}
+
+// The shot's direction in shared_impact's oriented slot (zero when the hit
+// has none, which cuts round).
+export fn machine_pistol_direction(hit) {
+    let d = hit.direction
+    if !d { return [0.0, 0.0, 0.0, 0.0] }
+    return [d[0], d[1], d[2], 0.0]
 }
 
 // Reuses the existing weapon's muzzle, selector, sounds and firing cadence.
@@ -63,12 +95,13 @@ export fn ship_machine_pistol(label, options) {
     }
     let own_impacts = sharing.socket && !impacts
     if own_impacts {
-        impacts = shared_impact({ socket = sharing.socket name = sharing.id apply = apply_machine_pistol_impact })
+        impacts = shared_impact({ socket = sharing.socket name = sharing.id apply = apply_machine_pistol_impact oriented = true })
     }
     fn impact(hit) {
-        if impacts { impacts.hit(hit.hit_point, hit.damage) }
+        let direction = machine_pistol_direction(hit)
+        if impacts { impacts.hit(hit.hit_point, hit.damage, direction) }
         else if options && options["world_damage"] == false { play_impact(hit.hit_point) }
-        else { apply_machine_pistol_impact(hit.hit_point, hit.damage) }
+        else { apply_machine_pistol_impact(hit.hit_point, hit.damage, direction) }
         if on_hit { on_hit(hit) }
     }
     let tool = laser_machine_pistol({

@@ -108,7 +108,7 @@ export fn minimal_town_arena(options: any): any {
             left_pointer = "#local_left_pointer" right_pointer = "#local_right_pointer" user = "#local_avatar"
             can_fire = combat_health.can_fire restock_beats_per_second = 2.0 }
     }
-    let pistol_impacts = shared_impact({ socket = socket name = "arena.pistols" apply = apply_machine_pistol_impact })
+    let pistol_impacts = shared_impact({ socket = socket name = "arena.pistols" apply = apply_machine_pistol_impact oriented = true })
     fn make_pistol(index: any): any {
         let label = "rooftop_machine_pistol"
         if index > 1 { label = label + "_" + index }

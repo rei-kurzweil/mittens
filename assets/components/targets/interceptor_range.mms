@@ -75,7 +75,7 @@ export fn interceptor_range(local, socket, rank, roof_y, spawn_x, spawn_z, mater
         }
     })
     player.wear_shields(shields.worn)
-    let pistol_impacts = shared_impact({ socket = socket name = "interceptor.pistols" apply = apply_machine_pistol_impact })
+    let pistol_impacts = shared_impact({ socket = socket name = "interceptor.pistols" apply = apply_machine_pistol_impact oriented = true })
     // Up to NPC_MAX NPCs, added and removed one at a time from the pedestals.
     // Each slot keeps its network link; requested is the client's own view
     // of which slots it has asked the host to fill. Each filled slot is an

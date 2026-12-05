@@ -48,7 +48,7 @@ export fn subway_spawn_armory(options) {
             left_pointer = "#local_left_pointer" right_pointer = "#local_right_pointer" user = "#local_avatar"
             restock_beats_per_second = 2.0 can_fire = options["can_fire"] on_explosion = options["on_rocket_explosion"] }
     }
-    let pistol_impacts = shared_impact({ socket = socket name = "subway.pistols" apply = apply_machine_pistol_impact })
+    let pistol_impacts = shared_impact({ socket = socket name = "subway.pistols" apply = apply_machine_pistol_impact oriented = true })
     let pistols = []
     for i in range(3) {
         let pistol_options = weapon_options("subway.pistol." + i)
