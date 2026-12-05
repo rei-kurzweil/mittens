@@ -2,10 +2,9 @@
 
 Date: 2026-12-05
 
-Status: proposed, deferred (2026-12-05): the security room's
-[wired headset](security-room-wired-headset.md) cord starts as a FABRIK IK
-chain (no gravity or swing, but cheap and no engine work); this ticket is the
-upgrade if that looks too stiff. Needs
+Status: proposed. First user: the security room's
+[wired headset](security-room-wired-headset.md) cord, which must swing when
+the headset is picked up (so secondary motion, not IK). Needs
 [the secondary motion split](secondary-motion-system-split.md) first.
 
 ## Outcome
@@ -56,6 +55,11 @@ Armature.joints(cord_root).give_automatic_weights() {
 - `pin_end(target)`: a `ComponentRef` like `center`; resolved at binding,
   not per frame.
 - `pin_iterations(n)`: 1 to 16.
+- Sleep: a pinned chain whose ends and tails have moved less than about
+  1 mm for half a second stops stepping (no solve, no joint writes) and
+  wakes when either end moves more than that. Today's chains on avatars
+  step every frame; sleeping is only for pinned chains, so they don't
+  change.
 - An MMS method or event for tension: `chain.tension()` (metres short of
   the pin), or a `RopeTaut` event when it crosses a threshold, so the cord
   can pull the plug out (the headset ticket's slice 6).
@@ -79,8 +83,10 @@ Armature.joints(cord_root).give_automatic_weights() {
 - Per pinned chain per fixed step: `iterations × 2 × bones` vector
   normalisations; 16 bones, 4 iterations is about 128, negligible.
 - No allocation: positions in the chain's existing tail buffers.
-- Measure the security room with the cord idle and swinging; record in this
-  ticket.
+- Asleep (hanging on the hook, or in a socket with nobody moving): no cost
+  beyond one distance check per end per frame.
+- Measure the security room with the cord asleep and swinging; record in
+  this ticket.
 
 ## Slices
 
@@ -88,7 +94,8 @@ Armature.joints(cord_root).give_automatic_weights() {
    below the straight line between them (sag), every segment its length
    within 1 mm; ends further apart than the length: straight, last tail
    short by the difference, `tension()` equal to it; moving the pin swings
-   the chain (momentum); zero pin iterations leaves today's behaviour.
+   the chain (momentum); zero pin iterations leaves today's behaviour; a
+   settled chain sleeps and wakes when an end moves.
 2. **MMS builders and tension** (`pin_end`, `pin_iterations`, `tension()`),
    documentation in the secondary motion spec.
 3. **Device check** with the cord (headset ticket slice 5).

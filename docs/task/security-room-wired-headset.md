@@ -3,9 +3,9 @@
 Date: 2026-12-05
 
 Status: proposed. Replaces the headset's stand (unit keys and View key) in
-`control_room/remote_headset.mms`. The cord is IK first (no engine work, no
-secondary motion); [rope pins](secondary-motion-rope-pinned-ends.md) are a
-later upgrade.
+`control_room/remote_headset.mms`. The cord is secondary motion (it has to
+swing when someone picks the headset up), so it needs
+[rope pins](secondary-motion-rope-pinned-ends.md).
 
 ## Outcome
 
@@ -90,25 +90,18 @@ plug brings you back; A goes back in while worn and plugged.
   pack, `Armature.joints(...).give_automatic_weights()` over a tube made of
   short cylinders, one per bone (rings at every joint so it bends there),
   in one `CombineMesh` if skinning a combined mesh works, else checked.
-- **First: IK only.** `IKChain.fabrik(iterations, tolerance)
-  .target(plug).end_effector(last_joint)` as a child of the cord's root
-  joint (the root joint rides on the battery pack). The engine's FABRIK
-  solver takes any number of bones, and MMS can already wire target and end
-  effector by reference (resolved lazily by `IKSystem`); this is its first
-  MMS user, so check it on device. No secondary motion.
-  - What it looks like: the chain reaches the plug and keeps each bone's
-    length. With slack it keeps whatever shape it had (it bunches up and
-    preserves its topology); it never falls or swings (no gravity, no
-    velocity). Pulled past its length it goes straight and falls short of
-    the plug.
-  - Its rest shape (built hanging in a loose U below the hook) is where
-    the slack starts, so the first frames look like a hanging cord.
-  - Cost: one FABRIK solve of 16 bones a frame (a few hundred vector ops)
-    and 16 joint transform writes. While neither the headset nor the plug
-    has moved for a moment, the script sets the chain's weight to 0 so it
-    costs nothing at rest.
-- **Later: rope.** `SpringBone ... .pin_end(plug)` (rope ticket) for sag and
-  swing, if the IK cord looks too stiff.
+- **Secondary motion, pinned at both ends** (rope ticket):
+  `SpringBone.from_root(...).stiffness(0.0).gravity(...).pin_end(plug)` on
+  the cord's joints, the root joint riding on the battery pack. Picked up,
+  the cord sags and swings under the headset; dropped into a socket or hung
+  on the hook, it settles.
+- **It sleeps at rest** (rope ticket): once both ends and every tail have
+  been still for a moment the chain stops stepping (no solve, no joint
+  writes) until either end moves, so a cord hanging on the hook costs
+  nothing.
+- Not IK: a FABRIK chain (`IKChain.fabrik`, which MMS can already wire)
+  would reach the plug but keep its shape when slack, bunching up, never
+  falling or swinging.
 
 ## Slices
 
@@ -125,15 +118,13 @@ plug brings you back; A goes back in while worn and plugged.
    restore the player's view and walking.
 4. **Drone as a feed.** Cycle to Drone 1 on any monitor; Arm / Scan act on
    it; control state entry for its arming.
-5. **The cord, IK.** The skinned tube from the battery pack, FABRIK to the
-   plug; weight 0 while both ends are still. *Validate:* the cord follows
-   the plug in a hand, in a socket and on the hook; bones keep their length;
-   frame time with the cord idle and moving.
-5b. **(Later) the cord as rope**, after rope slice 2: replace the IK chain
-   with a pinned spring chain.
+5. **The cord** (after rope slice 2): the skinned tube from the battery
+   pack, a spring chain pinned to the plug. *Validate:* it swings when the
+   headset is picked up, follows the plug in a hand, in a socket and on the
+   hook; bones keep their length; it sleeps when settled; frame time with
+   it hanging and swinging.
 6. **Tension pulls the plug.** Walking further than the cord allows pops
-   the plug out of its socket (unplug, drop it). With IK the script
-   measures it (headset-to-plug distance past the cord's length); with rope,
+   the plug out of its socket (unplug, drop it), from the chain's
    `tension()`.
 7. **Sync.** The other player sees the headset and plug where they are
    (grabbable sync, as the vent grates) and which monitor is plugged.
