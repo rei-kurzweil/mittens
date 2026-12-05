@@ -259,7 +259,7 @@ impl SystemWorld {
         // The steps move bodies' world matrices only (contacts, sweeps and
         // carry decks read them); renderables, cameras, lights, skinning and
         // BVH refits follow once, after the last step (transform_deferral.rs).
-        super::transform_deferral::defer_visuals();
+        crate::engine::ecs::system::transform_deferral::defer_visuals();
         for _ in 0..velocity_steps {
             self.velocity.step(world, queue);
             cpu_profile.mark(Phase::VelocityIntegrate);
@@ -278,7 +278,7 @@ impl SystemWorld {
             self.transform_changed_batch(world, visuals, targets);
             cpu_profile.mark(Phase::VelocityContact);
         }
-        let moved: Vec<_> = super::transform_deferral::finish()
+        let moved: Vec<_> = crate::engine::ecs::system::transform_deferral::finish()
             .into_iter()
             .filter(|&id| world.get_component_record(id).is_some())
             .collect();
