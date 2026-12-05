@@ -17,15 +17,16 @@ fn play_impact(point) {
     effect.animation.play()
 }
 
-// World damage: a shallow dish DAMAGE_RADIUS across and DENT_DEPTH deep,
-// lying on the surface, with a pinhole in its middle that goes further in.
-// A glancing shot cuts shallower and does less damage, down to
+// World damage: a dish DAMAGE_RADIUS across and DENT_DEPTH (a third of
+// that, the flattest a cut gets) deep, lying on the surface, with a
+// pinhole in its middle that goes further in. A glancing shot cuts a
+// smaller dish of the same shape and does less damage, down to
 // GLANCING_SHARE of a square-on hit's when it skims along the surface.
 // `facing` is shared_impact's oriented slot: the surface normal and how
 // square-on the shot was, [nx, ny, nz, square]; without it the cut is round.
-let DAMAGE_RADIUS = 0.28
-let DENT_DEPTH = 0.07
-let PIN_RADIUS = 0.05
+let DAMAGE_RADIUS = 0.18
+let DENT_DEPTH = 0.06
+let PIN_RADIUS = 0.04
 // How far into the surface the pinhole's centre is: it reaches
 // PIN_DEPTH + PIN_RADIUS deep.
 let PIN_DEPTH = 0.06
@@ -46,9 +47,9 @@ export fn apply_machine_pistol_impact(point, amount, facing) {
     if n {
         let scale = GLANCING_SHARE + (1.0 - GLANCING_SHARE) * square
         let pin = PIN_DEPTH * scale
-        Damage.at(point[0], point[1], point[2], DAMAGE_RADIUS, amount * scale * (1.0 - PIN_SHARE)).dent(n[0], n[1], n[2], DENT_DEPTH * scale)
+        Damage.at(point[0], point[1], point[2], DAMAGE_RADIUS * scale, amount * scale * (1.0 - PIN_SHARE)).dent(n[0], n[1], n[2], DENT_DEPTH * scale)
         // The normal faces out of the surface, so the pinhole goes against it.
-        Damage.at(point[0] - n[0] * pin, point[1] - n[1] * pin, point[2] - n[2] * pin, PIN_RADIUS, amount * scale * PIN_SHARE)
+        Damage.at(point[0] - n[0] * pin, point[1] - n[1] * pin, point[2] - n[2] * pin, PIN_RADIUS * scale, amount * scale * PIN_SHARE)
     } else {
         Damage.at(point[0], point[1], point[2], DAMAGE_RADIUS, amount)
     }
