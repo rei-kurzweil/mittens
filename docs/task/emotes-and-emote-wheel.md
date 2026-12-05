@@ -2,10 +2,14 @@
 
 ## Status
 
-Proposed, not implemented. Depends on
-[transitionable avatar pose layers](avatar-pose-transition-layers.md) for
-pose emotes and on morph API gaps noted below. Gesture mappings depend on
-[hand gesture recognition](hand-gesture-recognition.md).
+The [MMS wheel](../../assets/components/ui/emote_wheel.mms) and
+[starter facial presets](../../assets/components/animations/facial_emotes.mms)
+are available in the [desktop preview](../../examples/emote-wheel.mms).
+The XR settings and production wheel activation are planned. The
+[starter expressions proposal](../draft/starter-facial-emotes.md) records
+the avatar targets and slot labels for review. Later pose
+emotes depend on [transitionable avatar pose layers](avatar-pose-transition-layers.md).
+Gesture mappings depend on [hand gesture recognition](hand-gesture-recognition.md).
 
 ## Outcome
 
@@ -49,13 +53,11 @@ EmoteInstance {
 
 ## Emote playback
 
-- **Morphs**: per-emote target weights, blended in and out. Needs two
-  morph API changes (`src/scripting/morph_api.rs`):
-  1. listing a model's morph targets (`model.morph_targets()`: label,
-     node/primitive/target index, current weight), grouped by label since
-     one label usually spans several primitives;
-  2. driving any labelled target, not only the 17 canonical blink/viseme
-     channels `MorphTargetMap` accepts today.
+- **Morphs**: the preview applies and releases a whole-face target at full
+  weight. MMS can read and write by exact imported label through
+  `morph_weight` and `set_morph_weight`. Add blend timing and target
+  enumeration for the emote panel. Group the enumeration by label because
+  one label can span multiple primitives.
   Emote weights must compose with AVC's blink and viseme drivers; define the
   order (for example: emote weight is the floor, trackers add on top, or the
   emote suppresses visemes while active).
@@ -71,50 +73,54 @@ EmoteInstance {
 
 ## Emote wheel (VR)
 
-- Six slots as partial annuli around the wheel centre, rainbow by default.
-  The slot colour belongs to the wheel; an emote's colour can override it.
-  Each slot shows the emote's name; the selected slot is highlighted.
-### Input (default: right grip + right stick)
+### XR stick settings
 
-The right stick's X axis already turns the rig (`InputXrGamepad` turn mode),
-so stick movement alone must never open the wheel; a gate button must be
-held too.
+- Add a left-stick row to the existing Input settings panel. **Move and
+  strafe** is the default and uses the current facing-relative movement.
+  In **Teleport and snap turn**, up/down initiates forward/backward teleport
+  and left/right snaps yaw by 30° once per deflection. Holding the stick
+  sideways produces one turn. Returning to neutral rearms it.
+- Add **Emote wheel** to the existing right-stick options alongside orbit,
+  turn, and off. In this mode the right stick belongs to the wheel, including
+  when locomotion would otherwise fall back to the right stick.
+- Use the existing [input preferences](../../src/engine/ecs/system/input_settings_system.rs)
+  and `InputSettingsChanged` event so both settings persist and stay in sync
+  with the [MMS panel](../../assets/components/panels/input_settings_panel.mms).
+  Decide how teleport selects a valid landing point and resolves diagonal
+  input before implementing that mode.
 
-1. **Open**: with the gate button held (default right grip), deflect the
-   gate stick (default right stick) past a threshold. The wheel opens at
-   that hand. Order matters: deflecting first and then pressing the gate
-   does not open it, so turning never turns into an emote.
-2. **Select**: the stick direction highlights a slot; back to centre
-   highlights none.
-3. **Fire**: release the gate button with a slot highlighted. Releasing at
-   centre cancels.
-4. While the wheel is open, that stick does not turn or move the rig.
-5. A grip that is already holding an object does not gate the wheel, so
-   grabbing and then moving the stick keeps its current behaviour.
+### Wheel input
 
-### Settings
+- Open the wheel on a right-stick deflection past a radial threshold in
+  **Emote wheel** mode. Any direction can open it.
+- Route the stick vector to the MMS wheel while it is open. Cancel an open
+  wheel when the mode changes or the controller disappears. Raw axis events
+  may stop without a final centre sample.
+- Decide which gesture confirms a highlighted emote and which cancels the
+  wheel. Returning to centre clears the highlight. Desktop activation and
+  selection can be designed separately.
 
-Configurable through the existing input settings, not a new binding
-framework:
+### MMS geometry and cursor
 
-- `InputSettings.xr.emote_wheel_stick()` / `set_emote_wheel_stick(stick)`:
-  `"right"` (default) or `"left"`.
-- `InputSettings.xr.emote_wheel_gate()` / `set_emote_wheel_gate(button)`:
-  `"grip"` (default), `"trigger"`, `"primary"` (A/X), `"secondary"` (B/Y) or
-  `"stick_click"`, on the same hand as the stick.
-- Stored in `InputSettingsSystem` next to `xr_stick_mode`; changes emit the
-  existing `InputSettingsChanged` event, and the input settings panel
-  (`assets/components/panels/input_settings_panel.mms`) gets a row for each.
-- Reject choices that collide with a fixed binding on that hand, for example
-  the left menu button (home).
+- Build an importable MMS asset with six labelled
+  `Renderable.partial_annulus_2d()` segments and a
+  `Renderable.circle_2d()` cursor. Use the slot count to calculate the
+  segment angles so more slots can be added later.
+- Move the cursor with the two-axis `XrAxisChanged` value and use its angle
+  outside the deadzone to select a segment. The [XR gamepad example](../../examples/input-xr-gamepad.mms)
+  already shows both stick dots following this event. Build the geometry
+  once and update the cursor transform and selected segment on input.
 
-Input settings currently last for the scene session only. Saving them is
-shared with `stick_mode` and belongs in the same follow-up.
+### Analytic segment glow
 
-A general input-binding framework (rebinding any action) is out of scope;
-these two settings should not be shaped to anticipate one.
-
-- Desktop: a key opens the same wheel with mouse selection (to be decided).
+- Give the selected segment an additive halo that follows the curved inner
+  and outer edges and the ends of its partial annulus. Evaluate falloff
+  analytically from the segment shape. Keep the halo in the existing glow
+  pass and reuse its resources as selection changes.
+- Use the active highlight from the [inventory grid draft](../draft/inventory-grid-mms.md)
+  as the visual reference. The current [glow splat helpers](glow-splat-material-base.md)
+  offer polynomial and Gaussian falloff. Add support for partial-annulus
+  coverage so the halo follows the wedge through its full angular span.
 
 ## Emote panel
 
@@ -129,15 +135,16 @@ these two settings should not be shaped to anticipate one.
 
 ## Slices
 
-1. Morph listing and labelled morph control (API changes above).
-2. `Emote` / `EmoteInstance` components and playback for morph emotes, with
-   button-combo mappings.
-3. Pose emotes on the pose-layer work; clip emotes.
-4. Emote wheel (VR) with rainbow defaults and the open/select/fire input;
-   `emote_wheel_stick` / `emote_wheel_gate` input settings and panel rows.
-5. Emote panel in the dock: browse, assign to slots, edit mappings, preview.
-6. Gesture mappings once hand gesture recognition exists.
-7. Network replication of active emotes.
+1. Labelled morph control and starter MMS playback are available. Add morph
+   enumeration for authoring.
+2. Add `Emote` / `EmoteInstance` components and timed morph playback using
+   the reviewed starter set.
+3. XR stick settings and input routing, including teleport and snap turn.
+4. Mount the existing six-slot MMS wheel in XR and connect the
+   open/confirm/cancel gestures. The wheel handles the cursor, selection,
+   and analytic partial-annulus highlight.
+5. Emote panel in the dock, including browsing, assignment, mappings and preview.
+6. Pose and clip emotes, gesture mappings, and network replication.
 
 ## Validation
 
@@ -145,9 +152,12 @@ these two settings should not be shaped to anticipate one.
   rejected; instances save and load per avatar; morph listing groups
   multi-primitive labels; emote weights compose with blinks and visemes in
   the chosen order.
-- Wheel input tests: stick movement alone does not open the wheel; stick
-  before gate does not open it; a grip holding an object does not gate it;
-  turning is suspended while open; releasing at centre fires nothing; the
-  stick and gate settings change which inputs open it.
+- XR input tests cover default movement, one 30° snap per deflection,
+  rearming after neutral, invalid teleport destinations, and saved settings.
+- Wheel input tests cover opening in every direction in wheel mode,
+  preserving orbit/turn/off outside that mode, one emote per confirmation,
+  and clearing wheel state on controller loss or a setting change.
+- Verify the cursor tracks both axes and the halo follows only the selected
+  slot, including near the gap where the angular range wraps.
 - Headset: wheel readable at arm's length on the Focus 3 and desktop XR; an
   emote with a pose does not fight tracked hands unless it overrides them.

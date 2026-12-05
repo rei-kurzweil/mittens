@@ -3,6 +3,15 @@ use crate::engine::ecs::component::{GLTFComponent, MorphTargetMapComponent};
 use crate::engine::ecs::{ComponentId, World};
 use meow_meow_script as mms;
 
+fn mapped_label<'a>(world: &'a World, id: ComponentId, slot: &str) -> Option<&'a str> {
+    world.children_of(id).iter().find_map(|id| {
+        world
+            .get_component_by_id_as::<MorphTargetMapComponent>(*id)
+            .and_then(|map| map.slots().get(slot))
+            .map(String::as_str)
+    })
+}
+
 pub(super) fn morph_weight(
     world: &crate::engine::ecs::World,
     id: ComponentId,
@@ -14,21 +23,17 @@ pub(super) fn morph_weight(
     if !model.spawned {
         return Ok(0.);
     }
-    let label = world
-        .children_of(id)
-        .iter()
-        .find_map(|id| {
-            world
-                .get_component_by_id_as::<crate::engine::ecs::component::MorphTargetMapComponent>(
-                    *id,
-                )
-                .and_then(|map| map.slots().get(slot))
-        })
-        .ok_or("unknown morph slot")?;
-    Ok(model
+    let mapped = mapped_label(world, id, slot);
+    let label = mapped.unwrap_or(slot);
+    let mut targets = model
         .morph_targets
         .iter()
-        .filter(|info| info.label.as_ref() == Some(label))
+        .filter(|info| info.label.as_deref() == Some(label))
+        .peekable();
+    if mapped.is_none() && targets.peek().is_none() {
+        return Err("unknown morph slot or target label".into());
+    }
+    Ok(targets
         .filter_map(|info| model.morph_factors.get(&info.key))
         .map(|state| state.effective())
         .fold(0., f32::max))
@@ -45,16 +50,8 @@ pub(super) fn set_weight(
     if value.is_some_and(|v| !v.is_finite() || !(0.0..=1.0).contains(&v)) {
         return Err("morph weight must be finite and in [0,1]".into());
     }
-    let label = world
-        .children_of(id)
-        .iter()
-        .find_map(|id| {
-            world
-                .get_component_by_id_as::<MorphTargetMapComponent>(*id)
-                .and_then(|map| map.slots().get(slot))
-        })
-        .cloned()
-        .ok_or("unknown morph slot")?;
+    let mapped = mapped_label(world, id, slot).map(str::to_owned);
+    let label = mapped.as_deref().unwrap_or(slot);
     let spawned = world
         .get_component_by_id_as::<GLTFComponent>(id)
         .ok_or("receiver is not a GLTF instance")?
@@ -67,7 +64,7 @@ pub(super) fn set_weight(
         .ok_or("receiver is not a GLTF instance")?;
     let mut found = false;
     for info in morph_targets {
-        if info.label.as_ref() == Some(&label) {
+        if info.label.as_deref() == Some(label) {
             if let Some(factor) = morph_factors.get_mut(&info.key) {
                 factor.script = value;
                 found = true;
@@ -76,8 +73,10 @@ pub(super) fn set_weight(
     }
     if found {
         Ok(())
-    } else {
+    } else if mapped.is_some() {
         Err("mapped morph target was not imported".into())
+    } else {
+        Err("unknown morph slot or target label".into())
     }
 }
 
@@ -100,7 +99,10 @@ pub(super) fn invoke(
             set_weight(world, id, slot, None)?;
             Ok(V::Null)
         }
-        _ => Err("expected morph_weight(slot) or set_morph_weight(slot, weight_or_null)".into()),
+        _ => Err(
+            "expected morph_weight(slot_or_label) or set_morph_weight(slot_or_label, weight_or_null)"
+                .into(),
+        ),
     }
 }
 
