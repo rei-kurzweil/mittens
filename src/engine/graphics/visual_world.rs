@@ -672,6 +672,21 @@ impl VisualWorld {
 
     /// Components that own an instance with a material instance (the only
     /// instances whose material can request a planar reflection).
+    /// Components whose instance's material reflects (planar mirror
+    /// candidates), without a lookup per instance.
+    pub(crate) fn planar_material_components(&self) -> impl Iterator<Item = ComponentId> + '_ {
+        self.instances
+            .iter()
+            .filter(|instance| {
+                instance.material_instance.is_some()
+                    && self
+                        .materials
+                        .resolved_capabilities(instance.material_instance, instance.renderable.material)
+                        .planar_reflection
+            })
+            .map(|instance| instance.component)
+    }
+
     pub(crate) fn material_instance_components(&self) -> impl Iterator<Item = ComponentId> + '_ {
         self.instances
             .iter()

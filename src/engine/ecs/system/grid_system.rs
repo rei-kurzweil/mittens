@@ -827,7 +827,7 @@ impl GridSystem {
     }
 
     fn ensure_registry_current(&self, world: &World) {
-        let component_count = world.all_components().count();
+        let component_count = world.component_count();
         let needs_sync = {
             let registry = self.registry.lock().expect("grid registry mutex poisoned");
             registry.dirty || registry.cached_component_count != component_count
@@ -838,7 +838,7 @@ impl GridSystem {
 
         let mut by_grid = HashMap::new();
         let mut by_editor: HashMap<ComponentId, Vec<ComponentId>> = HashMap::new();
-        for component_id in world.all_components() {
+        for component_id in world.ids_of::<GridComponent>() {
             let Some(grid) = world.get_component_by_id_as::<GridComponent>(component_id) else {
                 continue;
             };

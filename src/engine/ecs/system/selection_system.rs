@@ -414,6 +414,11 @@ fn ensure_selection_overlay(
             world.init_component_tree(highlight, emit);
             highlight
         });
+    HIGHLIGHTS.with_borrow_mut(|highlights| {
+        if !highlights.contains(&highlight_id) {
+            highlights.push(highlight_id);
+        }
+    });
 
     let center = bounds.center();
     let translation = [
@@ -474,15 +479,28 @@ pub(crate) fn refresh_existing_selection_overlay(
     }
 }
 
+thread_local! {
+    /// Every selection highlight made by `ensure_selection_overlay`, in
+    /// creation order (the update runs on one thread).
+    static HIGHLIGHTS: std::cell::RefCell<Vec<ComponentId>> =
+        const { std::cell::RefCell::new(Vec::new()) };
+}
+
 pub(crate) fn refresh_all_existing_selection_overlays(
     world: &mut World,
     emit: &mut dyn SignalEmitter,
 ) -> bool {
-    let owners = world
-        .all_components()
-        .filter(|&component| world.component_label(component) == Some("selection_highlight"))
-        .filter_map(|highlight| world.parent_of(highlight))
-        .collect::<Vec<_>>();
+    // The highlights this module made (not a walk over the world every
+    // frame); removed or relabelled ones drop out.
+    let owners = HIGHLIGHTS.with_borrow_mut(|highlights| {
+        highlights.retain(|&highlight| {
+            world.component_label(highlight) == Some("selection_highlight")
+        });
+        highlights
+            .iter()
+            .filter_map(|&highlight| world.parent_of(highlight))
+            .collect::<Vec<_>>()
+    });
     owners.into_iter().fold(false, |changed, owner| {
         ensure_selection_overlay(world, emit, owner) || changed
     })

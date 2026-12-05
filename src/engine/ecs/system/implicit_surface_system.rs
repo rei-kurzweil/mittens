@@ -51,20 +51,14 @@ impl ImplicitSurfaceSystem {
         uploader: &mut dyn MeshUploader,
         mesh_bounds: &mut MeshBoundsSystem,
     ) {
-        let roots: Vec<_> = world
-            .all_components()
-            .filter(|&id| {
-                world
-                    .get_component_by_id_as::<ImplicitSurfaceComponent>(id)
-                    .is_some()
-            })
-            .collect();
+        let roots: Vec<_> = world.ids_of::<ImplicitSurfaceComponent>().collect();
+        let live: std::collections::HashSet<_> = roots.iter().copied().collect();
 
         let removed: Vec<_> = self
             .outputs
             .keys()
             .copied()
-            .filter(|root| !roots.contains(root))
+            .filter(|root| !live.contains(root))
             .collect();
         for root in removed {
             self.remove_output(root, visuals, mesh_bounds);

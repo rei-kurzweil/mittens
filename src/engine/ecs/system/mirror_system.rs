@@ -289,14 +289,11 @@ impl MirrorSystem {
         // every component in the world.
         let revision = world.query_revision();
         if self.mirror_components_at != Some(revision) {
-            self.mirror_components = world
-                .all_components()
-                .filter(|&id| world.get_component_by_id_as::<MirrorComponent>(id).is_some())
-                .collect();
+            self.mirror_components = world.ids_of::<MirrorComponent>().collect();
             self.mirror_components_at = Some(revision);
         }
         let mut candidates = self.mirror_components.clone();
-        candidates.extend(visuals.material_instance_components());
+        candidates.extend(visuals.planar_material_components());
         candidates.sort_unstable();
         candidates.dedup();
         let mirror_cids: Vec<ComponentId> = candidates
