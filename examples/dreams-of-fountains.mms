@@ -82,10 +82,6 @@ let CHROME = "assets/textures/pool/chrome-matcap.png"
 let TILE_TEXTURE = "assets/textures/pool/white-tiles-surface.png"
 let GRASS_TEXTURE = "assets/textures/grass/cartoon-grass-tufts.png"
 
-// MMS's Math has clamp but no min or max.
-fn larger(a, b) { if a > b { return a } return b }
-fn smaller(a, b) { if a < b { return a } return b }
-
 fn hash01(seed) {
     let x = Math.sin(seed * 12.9898 + 78.233) * 43758.5453
     return x - Math.floor(x)
@@ -172,7 +168,7 @@ fn edge_toward(platform, x, z) {
     let length = Math.sqrt(dx * dx + dz * dz)
     let ux = dx / length
     let uz = dz / length
-    let reach = platform.size / 2.0 / larger(Math.abs(ux), Math.abs(uz))
+    let reach = platform.size / 2.0 / Math.max(Math.abs(ux), Math.abs(uz))
     return [platform.x + ux * reach, platform.z + uz * reach]
 }
 
@@ -184,7 +180,7 @@ fn truss_between(a, b, steel) {
     let dz = b[2] - a[2]
     let across = Math.sqrt(dx * dx + dz * dz)
     let length = Math.sqrt(across * across + dy * dy)
-    let bays = larger(1, Math.round(length / truss_span(1)))
+    let bays = Math.max(1, Math.round(length / truss_span(1)))
     let stretch = length / truss_span(bays)
     return T.position((a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0, (a[2] + b[2]) / 2.0) {
         name = "fountain_truss"
@@ -267,8 +263,8 @@ fn platforms_and_trusses() {
     for i in range(RING_COUNT) {
         let a = ring[i]
         let b = ring[(i + 1) % RING_COUNT]
-        let low = larger(a.top, b.top) - PLATFORM_DEPTH
-        let high = smaller(a.top, b.top)
+        let low = Math.max(a.top, b.top) - PLATFORM_DEPTH
+        let high = Math.min(a.top, b.top)
         let y = (low + high) / 2.0
         let from = edge_toward(a, b.x, b.z)
         let to = edge_toward(b, a.x, a.z)

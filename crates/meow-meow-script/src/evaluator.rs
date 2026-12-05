@@ -2272,6 +2272,18 @@ pub(crate) fn math(method: &str, args: &[Value]) -> Result<Value, EvalError> {
         "perlin" => Err(EvalError::Runtime(
             "Math.perlin(): expected 2 or 3 numeric arguments".into(),
         )),
+        "min" | "max" if args.len() >= 2 => {
+            let mut result = number(0)?;
+            for index in 1..args.len() {
+                let value = number(index)?;
+                result = if method == "min" { result.min(value) } else { result.max(value) };
+            }
+            Ok(Value::Number(result))
+        }
+        "min" | "max" => Err(EvalError::Runtime(format!(
+            "Math.{method}(): expected at least 2 arguments, got {}",
+            args.len()
+        ))),
         "clamp" => {
             require_len(3)?;
             Ok(Value::Number(number(0)?.clamp(number(1)?, number(2)?)))

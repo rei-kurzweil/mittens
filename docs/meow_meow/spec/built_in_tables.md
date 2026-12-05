@@ -80,6 +80,8 @@ Evaluator-provided numeric helpers.
 | `Math.ceil(x)` | `Number -> Number` | returns ceiled numeric value |
 | `Math.round(x)` | `Number -> Number` | nearest integer as number |
 | `Math.abs(x)` | `Number -> Number` | absolute value |
+| `Math.min(a, b, ...)` | `(Number, Number, ...) -> Number` | smallest of two or more |
+| `Math.max(a, b, ...)` | `(Number, Number, ...) -> Number` | largest of two or more |
 
 #### Intended use
 

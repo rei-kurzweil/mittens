@@ -2566,6 +2566,8 @@ fn live_eval_math_builtin_table_supports_trig_and_rounding() {
         assert(cross[0] == 0.0, "expected cross.x")
         assert(cross[1] == 0.0, "expected cross.y")
         assert(cross[2] == 1.0, "expected cross.z")
+        assert(Math.min(3.0, -1.0) == -1.0, "expected min")
+        assert(Math.max(3.0, -1.0, 7.5) == 7.5, "expected max of three")
         assert(Math.clamp(-1.0, 0.0, 1.0) == 0.0, "expected lower clamp")
         assert(Math.clamp(2.0, 0.0, 1.0) == 1.0, "expected upper clamp")
         assert(Math.smoothstep(-1.0, 0.0, 1.0) == 0.0, "expected smoothstep lower clamp")
@@ -3044,6 +3046,7 @@ fn live_eval_math_builtin_table_reports_invalid_usage() {
             "Math.cross(): argument 1 contains a non-number",
         ),
         ("Math.clamp(0.5, 0.0)", "Math.clamp(): expected 3 arguments, got 2"),
+        ("Math.max(0.5)", "Math.max(): expected at least 2 arguments, got 1"),
         (
             "Math.smoothstep(0.5, 0.0)",
             "Math.smoothstep(): expected 3 arguments, got 2",
