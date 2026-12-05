@@ -105,6 +105,8 @@ planar surface that also has a cube fall back to it.
 - A bake hitch: time one bake (5 faces at 256²) on the GTX 1080 and the
   Focus 3; it should be one frame's work or spread over five.
 
+API sketch: [docs/draft/cube-camera-mms-api.md](../draft/cube-camera-mms-api.md).
+
 Related: [multiview slices](material-pipeline-multiview-slices.md) (halves
 recording for stereo views, planar or not),
 [mirror viewer families](mirror-viewer-family-captures.md).
