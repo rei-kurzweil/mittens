@@ -1,111 +1,154 @@
 import { anime_surface } from "../materials/anime_surface.mms"
 import { xr_controller_model } from "../xr_controller_model.mms"
 
-// A VR headset in the game: put it on (drop it on your head's equipment
-// slot) and you are in the selected unit, a surveillance camera or a
-// drone, seeing through its camera; take it off (grab it from your head),
-// or press B or Y, to come back to your own eyes. A re-enters while you still
-// wear it. A unit that reports itself gone (alive() false) sends you back.
+// A wired VR headset in the game (docs/task/security-room-wired-headset.md).
+// It hangs on a wall hook beside a sign; its cord ends in a plug. Plug it
+// into a monitor's socket (socket(m), placed by the room on each monitor),
+// put the headset on (drop it on your head's equipment slot) and you are in
+// whatever that monitor shows: a surveillance camera or a drone, seeing
+// through its camera. Come back with B or Y, by taking the headset off, or
+// by pulling the plug; A goes back in while you wear it, plugged in. If the
+// monitor switches feeds while you're in it, you go with it. A unit that
+// reports itself gone (alive() false) sends you back.
 // Inside a unit: the right stick aims its camera, the left stick drives it
 // (a drone, with drive) or aims too (a fixed camera), and either trigger
 // fires its gun; your controllers show in the view where your hands are
 // (there is no avatar there to have hands), and walking is off.
 //
-// The headset rests on a stand with a row of keys to pick the unit (before
-// putting it on), and a View key beside them that puts you in the selected
-// unit without wearing it (B, Y or either grip to come back; a hint in the
-// view says so). The way back takes effect on the next frame, so the press
-// that brings you back can't also reach the scene's own B / Y handlers
-// (they see viewing() still true and skip it). The keys'
-// labels glow so they read in a dark room. The origin is on the floor under
-// the stand; the keys face +Z.
+// The cord is a straight segment from the battery pack to the plug for now
+// (no secondary motion yet; it gets rope physics later).
 //
-// units: [{ label, camera (a surveillance_camera result: view, eye, turn,
-// angles, fire_start, fire_end, set_manual), index (optional: the camera's
-// index in the shared control state, which is told while you steer it),
-// drive(input) (optional: a drone's set_control_input), alive() (optional)
-// }]; more with add_unit.
-// options: name; head (the player's head transform), or head_target() (a
-// function returning it: a rig's head changes when its avatar does); left, right (the
+// The origin is on the wall at floor level; +Z faces into the room.
+//
+// options: name; unit_for(m) (the unit monitor m shows: { label, camera (a
+// surveillance_camera result: view, eye, turn, angles, fire_start,
+// fire_end, set_manual), feed_index, index (optional: the camera's index in
+// the shared control state, which is told while you steer it), drive(input)
+// (optional: a drone's set_control_input), alive() (optional) }, or null);
+// head (the player's head transform), or head_target() (a function
+// returning it: a rig's head changes when its avatar does); left, right (the
 // player's controller transforms, for the controllers shown in the view);
 // player_view (the player's CameraXR, made active again on the way out);
 // rider (the player's Rider: walking is off inside a unit); control
 // (optional: a shared control state, told which camera you steer and its
-// aim, by index); on_view(index) (optional: the unit you're in, then -1).
-// Returns { root, headset, wearing(), viewing(), add_unit(unit), dispose() }.
-let STAND_HEIGHT = 1.0
+// aim, by index); on_view(feed_index) (optional: the feed you're in, then
+// -1).
+// Returns { root, headset, plug, socket(m), feed_changed(m), wearing(),
+// viewing(), dispose() }.
 // Radians per second at full stick.
 let TURN_RATE = 1.2
 let DEAD_ZONE = 0.15
-// The keys: dark, with glowing labels, one every KEY_STEP down the stand.
-let KEY = [0.16, 0.17, 0.20]
-let KEY_TEXT = [0.95, 0.93, 0.85]
-let KEY_STEP = 0.12
+let TEXT = [0.95, 0.93, 0.85]
+// The head's middle, behind the visor's (the straps go round it).
+let HEAD_BACK = 0.12
+let CORD_RADIUS = 0.004
+let HOOK_HEIGHT = 1.5
+// The plug's tip toward -X: into a socket on a bezel's right edge.
+let PLUG_IN = [0.0, 0.70710678, 0.0, 0.70710678]
 
-export fn remote_headset(units, options) {
+export fn remote_headset(options) {
     let name = "remote_headset"
     if options["name"] != null { name = options.name }
     let material = anime_surface()
     let state = {
-        selected = 0 viewing = false worn = false locomotion = true
+        viewing = false worn = false locomotion = true monitor = -1 unit = null
         right = [0.0, 0.0] left = [0.0, 0.0] firing = false leave_requested = false
+        cord_a = [0.0, 0.0, 0.0] cord_b = [0.0, 0.0, 0.0]
     }
 
-    // The headset: a visor with a strap, grabbable, worn on the head slot
-    // (sitting on top of the head). Separate boxes, each raycastable, so a
-    // pointer can grab it (three draws).
-    let headset = T.position(0.0, STAND_HEIGHT + 0.06, 0.0) {
+    // The headset, its visor facing -Z: visor and lens; side straps round
+    // the head and a strap over the top; a curved battery pack at the back
+    // (a section of a torus) with a cushion inside it, and one on the face.
+    // The visor is the grab surface; straps and cushions are one combined
+    // mesh each (four draws in all).
+    let strap = [0.18, 0.19, 0.21]
+    let cushion = [0.55, 0.52, 0.50]
+    let back = Math.pi / 2.0
+    let cord_start = T.position(0.0, -0.035, HEAD_BACK + 0.13) { name = name + "_cord_start" }
+    let headset = T {
         name = name + "_headset"
         T.scale(0.19, 0.09, 0.10) { R.cube() { material C.rgba(0.12, 0.13, 0.15, 1.0) Raycastable.enabled() } }
-        T.position(0.0, 0.0, -0.052).scale(0.17, 0.06, 0.006) { R.cube() { material C.rgba(0.20, 0.55, 0.85, 1.0) EM.on().intensity(0.6) Raycastable.enabled() } }
-        T.position(0.0, 0.03, 0.08).scale(0.17, 0.02, 0.10) { R.cube() { material C.rgba(0.25, 0.26, 0.28, 1.0) Raycastable.enabled() } }
+        T.position(0.0, 0.0, -0.052).scale(0.17, 0.06, 0.006) { R.cube() { material C.rgba(0.20, 0.55, 0.85, 1.0) EM.on().intensity(0.6) Raycastable.disabled() } }
+        CombineMesh {
+            name = name + "_straps"
+            material
+            // Round the head from one side of the visor to the other.
+            T.position(0.0, 0.0, HEAD_BACK).scale(1.0, 2.5, 1.0) { R.partial_torus(0.10, 0.008, -0.37, 3.88, 24, 4) { C.rgba(strap[0], strap[1], strap[2], 1.0) } }
+            // Over the top, from the visor's top to the battery pack.
+            T.position(0.0, 0.0, HEAD_BACK).rotation(0.0, 0.0, Math.pi / 2.0).scale(1.0, 2.5, 1.0) { R.partial_torus(0.10, 0.008, -1.25, 2.5, 16, 4) { C.rgba(strap[0], strap[1], strap[2], 1.0) } }
+            // The battery pack round the back of the head.
+            T.position(0.0, 0.0, HEAD_BACK).scale(1.0, 1.4, 1.0) { R.partial_torus(0.118, 0.03, back - 0.8, 1.6, 12, 4) { C.rgba(strap[0], strap[1], strap[2], 1.0) } }
+        }
+        CombineMesh {
+            name = name + "_cushions"
+            material
+            T.position(0.0, 0.0, 0.058).scale(0.17, 0.07, 0.016) { R.cube() { C.rgba(cushion[0], cushion[1], cushion[2], 1.0) } }
+            T.position(0.0, 0.0, HEAD_BACK).scale(1.0, 4.0, 1.0) { R.partial_torus(0.084, 0.008, back - 0.75, 1.5, 12, 8) { C.rgba(cushion[0], cushion[1], cushion[2], 1.0) } }
+        }
         Grabbable {}
     }
+    headset.attach(cord_start)
     headset.equipment_kind = "headset"
     headset.align_to_equipment_slot = true
+    headset.is_remote_headset = true
+
+    // The plug: a small grabbable block, its contacts toward -Z.
+    let cord_end = T.position(0.0, 0.0, 0.03) { name = name + "_cord_end" }
+    let plug = T.position(0.22, HOOK_HEIGHT - 0.35, 0.08).rotation(-Math.pi / 2.0, 0.0, 0.0) {
+        name = name + "_plug"
+        T.scale(0.025, 0.025, 0.06) { R.cube() { material C.rgba(0.10, 0.10, 0.11, 1.0) Raycastable.enabled() } }
+        T.position(0.0, 0.0, -0.04).scale(0.012, 0.008, 0.02) { R.cube() { material C.rgba(0.75, 0.72, 0.55, 1.0) Raycastable.disabled() } }
+        Grabbable {}
+    }
+    plug.attach(cord_end)
+    plug.is_headset_plug = true
+
+    // The cord: a unit cylinder (along +Y from its base) stretched from the
+    // battery pack to the plug.
+    let cord = T {
+        name = name + "_cord"
+        R.cylinder(1.0, 1.0, 6) { material C.rgba(0.08, 0.08, 0.09, 1.0) Raycastable.disabled() }
+    }
+
+    // The hook: the headset hangs from it, turned to face the room; let go
+    // of the headset near it to hang it back.
+    let hook_zone = Zone.sphere(0.25).receive_drops(0) { name = name + "_hook" }
+    let hang = T.position(0.0, HOOK_HEIGHT - 0.08, 0.14).rotation(0.0, Math.pi, 0.0) { hook_zone }
+    fn hang_up() {
+        hook_zone.attach(headset)
+        headset.trs({ translation = [0.0, 0.0, 0.0] rotation_quat_xyzw = [0.0, 0.0, 0.0, 1.0] scale = [1.0, 1.0, 1.0] })
+    }
+
+    // The sign beside the hook, and a line saying where the plug is.
+    let status = Text { "Not plugged in" C.rgba(0.55, 1.0, 0.65, 1.0) EM.on() }
+    fn sign_line(text, row, color) {
+        return T.position(-0.20, 0.17 - row * 0.065, 0.012).scale(0.028, 0.028, 0.028) {
+            Raycastable.disabled()
+            Text { text C.rgba(color[0], color[1], color[2], 1.0) EM.on() }
+        }
+    }
+    let sign = T.position(0.55, HOOK_HEIGHT - 0.05, 0.0) {
+        name = name + "_sign"
+        T.scale(0.5, 0.48, 0.02) { R.cube() { material C.rgba(0.10, 0.11, 0.13, 1.0) Raycastable.disabled() } }
+        sign_line("VR HEADSET", 0, [0.70, 0.90, 1.0])
+        sign_line("1. Pick up the headset", 1, TEXT)
+        sign_line("2. Grab the cord's plug", 2, TEXT)
+        sign_line("3. Plug it into a monitor", 3, TEXT)
+        sign_line("4. Put the headset on", 4, TEXT)
+        sign_line("B or Y: back to your own eyes", 5, TEXT)
+        T.position(-0.20, 0.17 - 6 * 0.065, 0.012).scale(0.028, 0.028, 0.028) { Raycastable.disabled() status }
+    }
 
     let root = T {
         name = name
-        CombineMesh {
-            material
-            T.position(0.0, STAND_HEIGHT / 2.0, 0.0).scale(0.08, STAND_HEIGHT, 0.08) { R.cube() { C.rgba(0.5, 0.51, 0.53, 1.0) } }
-            T.position(0.0, 0.01, 0.0).scale(0.4, 0.02, 0.4) { R.cube() { C.rgba(0.3, 0.31, 0.33, 1.0) } }
-            T.position(0.0, STAND_HEIGHT, 0.0).scale(0.3, 0.02, 0.22) { R.cube() { C.rgba(0.3, 0.31, 0.33, 1.0) } }
-        }
-        headset
+        // The hook: a short bar out of the wall.
+        T.position(0.0, HOOK_HEIGHT, 0.05).scale(0.02, 0.02, 0.10) { R.cube() { material C.rgba(0.5, 0.51, 0.53, 1.0) Raycastable.disabled() } }
+        hang
+        sign
+        plug
+        cord
     }
-
-    // The keys: one per unit, picking which the headset puts you in.
-    let captions = []
-    let keys = []
-    fn refresh() {
-        for i in range(len(captions)) {
-            let mark = "  "
-            if i == state.selected { mark = "# " }
-            captions[i].set_text(mark + units[i].label)
-        }
-    }
-    fn add_key(i) {
-        let label = units[i].label
-        let caption = Text { label C.rgba(KEY_TEXT[0], KEY_TEXT[1], KEY_TEXT[2], 1.0) EM.on() }
-        let key = T.position(0.0, STAND_HEIGHT - 0.12 - i * KEY_STEP, 0.06) {
-            name = name + "_key_" + i
-            T.scale(0.36, 0.10, 0.03) {
-                R.cube() { material C.rgba(KEY[0], KEY[1], KEY[2], 1.0) Raycastable.click_only() { interaction_priority(180) } }
-            }
-            T.position(-0.165, -0.014, 0.017).scale(0.028, 0.028, 0.028) { Raycastable.disabled() caption }
-        }
-        root.attach(key)
-        keys.push(key)
-        captions.push(caption)
-        on(key, "Click", fn(event) {
-            if state.viewing { return }
-            state.selected = i
-            refresh()
-        })
-    }
-    for i in range(len(units)) { add_key(i) }
-    refresh()
+    hang_up()
 
     // Your controllers, shown in the unit's view where your hands are
     // relative to your head; parked (hidden) otherwise.
@@ -116,7 +159,7 @@ export fn remote_headset(units, options) {
     // Shown in the view, low in front: how to come back.
     let back_hint = T.position(-0.11, -0.16, -0.5).scale(0.012, 0.012, 0.012) {
         Raycastable.disabled()
-        Text { "B, Y or grip: back to your own eyes" C.rgba(KEY_TEXT[0], KEY_TEXT[1], KEY_TEXT[2], 1.0) EM.on() }
+        Text { "B or Y: back to your own eyes" C.rgba(TEXT[0], TEXT[1], TEXT[2], 1.0) EM.on() }
     }
     let parking = T { name = name + "_controllers_parked" left_model right_model back_hint }
     root.attach(parking)
@@ -144,17 +187,45 @@ export fn remote_headset(units, options) {
         model.trs({ translation = rotate(inverse, d) rotation_quat_xyzw = qmul(inverse, h.rotation_quat_xyzw) scale = [1.0, 1.0, 1.0] })
     }
 
-    fn unit() { return units[state.selected] }
+    // The cord from the battery pack to the plug, rebuilt only when either
+    // end has moved.
+    fn moved(a, b) {
+        return Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) + Math.abs(a[2] - b[2]) > 0.001
+    }
+    fn update_cord() {
+        let a = cord_start.world_trs().translation
+        let b = cord_end.world_trs().translation
+        if !moved(a, state.cord_a) && !moved(b, state.cord_b) { return }
+        state.cord_a = a
+        state.cord_b = b
+        let d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]]
+        let length = Math.sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2])
+        if length < 0.0001 { return }
+        let u = [d[0] / length, d[1] / length, d[2] / length]
+        // The shortest turn from +Y to u.
+        let q = [1.0, 0.0, 0.0, 0.0]
+        if u[1] > -0.9999 {
+            let w = 1.0 + u[1]
+            let n = Math.sqrt(u[2] * u[2] + u[0] * u[0] + w * w)
+            q = [u[2] / n, 0.0, -u[0] / n, w / n]
+        }
+        cord.world_trs({ translation = a rotation_quat_xyzw = q scale = [CORD_RADIUS, length, CORD_RADIUS] })
+    }
+
     fn steer_report() {
-        if options["control"] && unit()["index"] != null {
-            let angles = unit().camera.angles()
-            options.control.steer(unit().index, true, angles.yaw, angles.pitch)
+        let unit = state.unit
+        if options["control"] && unit && unit["index"] != null {
+            let angles = unit.camera.angles()
+            options.control.steer(unit.index, true, angles.yaw, angles.pitch)
         }
     }
     fn enter() {
-        if state.viewing || len(units) == 0 { return }
+        if state.viewing || state.monitor < 0 { return }
+        let unit = options.unit_for(state.monitor)
+        if !unit { return }
+        state.unit = unit
         state.leave_requested = false
-        let camera = unit().camera
+        let camera = unit.camera
         state.viewing = true
         camera.set_manual(true)
         steer_report()
@@ -163,8 +234,8 @@ export fn remote_headset(units, options) {
         camera.eye.attach(shown.left)
         camera.eye.attach(shown.right)
         camera.eye.attach(back_hint)
-        if options["on_view"] { options.on_view(state.selected) }
-        print("[remote_headset] in " + unit().label)
+        if options["on_view"] { options.on_view(unit.feed_index) }
+        print("[remote_headset] in " + unit.label)
         if options["rider"] {
             state.locomotion = options.rider.locomotion_enabled()
             options.rider.set_locomotion_enabled(false)
@@ -174,26 +245,77 @@ export fn remote_headset(units, options) {
         state.leave_requested = false
         if !state.viewing { return }
         state.viewing = false
-        let camera = unit().camera
+        let unit = state.unit
+        let camera = unit.camera
         if state.firing { camera.fire_end() }
         state.firing = false
-        if unit()["drive"] { unit().drive({ throttle = 0.0 steering = 0.0 brake = true }) }
+        if unit["drive"] { unit.drive({ throttle = 0.0 steering = 0.0 brake = true }) }
         options.player_view.make_active_camera()
         camera.view.set_enabled(false)
         camera.set_manual(false)
         parking.attach(shown.left)
         parking.attach(shown.right)
         parking.attach(back_hint)
-        if options["control"] && unit()["index"] != null {
+        if options["control"] && unit["index"] != null {
             let angles = camera.angles()
-            options.control.steer(unit().index, false, angles.yaw, angles.pitch)
+            options.control.steer(unit.index, false, angles.yaw, angles.pitch)
         }
         if options["on_view"] { options.on_view(-1) }
         print("[remote_headset] back to your own eyes")
         if options["rider"] { options.rider.set_locomotion_enabled(state.locomotion) }
     }
 
-    // Worn on your own head (not someone else's): in; taken off: out.
+    fn show_status() {
+        if state.monitor < 0 {
+            status.set_text("Not plugged in")
+            return
+        }
+        let unit = options.unit_for(state.monitor)
+        let text = "Plugged into monitor " + (state.monitor + 1)
+        if unit { text = text + ": " + unit.label }
+        status.set_text(text)
+    }
+    fn plug_in(m) {
+        state.monitor = m
+        show_status()
+        print("[remote_headset] plugged into monitor " + (m + 1))
+        if state.worn { enter() }
+    }
+    fn unplug() {
+        if state.monitor < 0 { return }
+        state.monitor = -1
+        show_status()
+        leave()
+    }
+
+    // A monitor's socket: a dark port on the bezel's edge that takes the
+    // plug (dropped near it).
+    fn socket(m) {
+        let zone = Zone.sphere(0.12).receive_drops(0) { name = name + "_socket_" + m }
+        let port = T {
+            name = name + "_port_" + m
+            T.position(0.008, 0.0, 0.0).scale(0.016, 0.045, 0.035) { R.cube() { material C.rgba(0.05, 0.05, 0.06, 1.0) Raycastable.disabled() } }
+            zone
+        }
+        on(zone, "ZoneDropped", fn(drop) {
+            if drop.target.is_headset_plug != true { return }
+            zone.attach(drop.target)
+            drop.target.trs({ translation = [0.05, 0.0, 0.0] rotation_quat_xyzw = PLUG_IN scale = [1.0, 1.0, 1.0] })
+            plug_in(m)
+        })
+        return port
+    }
+    // Monitor m now shows another feed: if you're in it, go with it.
+    fn feed_changed(m) {
+        if state.monitor != m { return }
+        show_status()
+        if state.viewing {
+            leave()
+            enter()
+        }
+    }
+
+    // Worn on your own head (not someone else's).
     fn head() {
         if options["head_target"] { return options.head_target() }
         return options.head
@@ -204,26 +326,15 @@ export fn remote_headset(units, options) {
         let dx = a[0] - b[0] let dy = a[1] - b[1] let dz = a[2] - b[2]
         return Math.sqrt(dx * dx + dy * dy + dz * dz) < 0.6
     }
-    // The View key: in without wearing the headset, out again.
-    let view_caption = Text { "View" C.rgba(0.55, 1.0, 0.65, 1.0) EM.on() }
-    let view_key = T.position(0.30, STAND_HEIGHT - 0.12, 0.06) {
-        name = name + "_view_key"
-        T.scale(0.20, 0.10, 0.03) {
-            R.cube() { material C.rgba(0.10, 0.24, 0.16, 1.0) Raycastable.click_only() { interaction_priority(180) } }
-        }
-        T.position(-0.06, -0.014, 0.017).scale(0.028, 0.028, 0.028) { Raycastable.disabled() view_caption }
-    }
-    root.attach(view_key)
-    let hint = Text { "Wear the headset or press View. B, Y or grip: back" C.rgba(KEY_TEXT[0], KEY_TEXT[1], KEY_TEXT[2], 1.0) EM.on() }
-    let hint_spot = T.position(-0.18, STAND_HEIGHT + 0.22, 0.0).scale(0.02, 0.02, 0.02) { Raycastable.disabled() hint }
-    root.attach(hint_spot)
     let bindings = []
-    bindings.push(on(view_key, "Click", fn(event) {
-        if state.viewing { leave() } else { enter() }
+    bindings.push(on(hook_zone, "ZoneDropped", fn(drop) {
+        if drop.target.is_remote_headset == true { hang_up() }
     }))
+    bindings.push(on(plug, "GrabStart", fn(event) { unplug() }))
     bindings.push(on(headset, "DataEvent", fn(event) {
         if event == "EquipmentAdded:equipment_head" && own_head() {
             state.worn = true
+            if state.monitor < 0 { print("[remote_headset] plug the cord into a monitor first") }
             enter()
         }
         if event == "EquipmentRemoved:equipment_head" && state.worn {
@@ -237,34 +348,33 @@ export fn remote_headset(units, options) {
         if event.control == "LeftStick" { state.left = event.value }
     }))
     bindings.push(on_global("XrButtonDown", fn(event) {
-        let back_button = event.control == "ButtonB" || event.control == "ButtonY"
-        if state.viewing && (back_button || event.control == "LeftGrip" || event.control == "RightGrip") {
-            // Worn, the way back is taking it off (or B / Y): a grip may be
-            // reaching for it. Next frame (the tick), not now.
-            if !state.worn || back_button { state.leave_requested = true }
-        }
+        // Back on the next frame (the tick), so this press can't also reach
+        // the scene's own B / Y handlers (they see viewing() still true).
+        if state.viewing && (event.control == "ButtonB" || event.control == "ButtonY") { state.leave_requested = true }
         if event.control == "ButtonA" && state.worn { enter() }
         if state.viewing && (event.control == "LeftTrigger" || event.control == "RightTrigger") && !state.firing {
             state.firing = true
-            print("[remote_headset] firing " + unit().label)
-            unit().camera.fire_start()
+            print("[remote_headset] firing " + state.unit.label)
+            state.unit.camera.fire_start()
         }
     }))
     bindings.push(on_global("XrButtonUp", fn(event) {
         if state.viewing && (event.control == "LeftTrigger" || event.control == "RightTrigger") && state.firing {
             state.firing = false
-            unit().camera.fire_end()
+            state.unit.camera.fire_end()
         }
     }))
-    // Each frame only while inside a unit (bypassed otherwise).
+    // Each frame: the cord (when an end moved), and while inside a unit,
+    // its controls.
     let tick = on(world, "FrameTick", fn(event) {
+        update_cord()
         if !state.viewing { return }
         if state.leave_requested {
             leave()
             return
         }
         let dt = event.dt_sec
-        let current = unit()
+        let current = state.unit
         if current["alive"] && !current.alive() {
             leave()
             return
@@ -288,17 +398,12 @@ export fn remote_headset(units, options) {
     })
     bindings.push(tick)
 
-    fn add_unit(next) {
-        units.push(next)
-        add_key(len(units) - 1)
-        refresh()
-    }
     fn dispose() {
         leave()
         for binding in bindings { binding.remove() }
     }
     return {
-        root = root headset = headset add_unit = add_unit dispose = dispose
+        root = root headset = headset plug = plug socket = socket feed_changed = feed_changed dispose = dispose
         wearing = fn() { return state.worn } viewing = fn() { return state.viewing }
     }
 }
