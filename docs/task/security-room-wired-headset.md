@@ -95,7 +95,7 @@ plug brings you back; A goes back in while worn and plugged.
   the cord's joints, the root joint riding on the battery pack. Picked up,
   the cord sags and swings under the headset; dropped into a socket or hung
   on the hook, it settles.
-- **It sleeps at rest** (rope ticket): once both ends and every tail have
+- **It sleeps at rest** ([secondary motion sleep](secondary-motion-sleep.md)): once both ends and every tail have
   been still for a moment the chain stops stepping (no solve, no joint
   writes) until either end moves, so a cord hanging on the hook costs
   nothing.

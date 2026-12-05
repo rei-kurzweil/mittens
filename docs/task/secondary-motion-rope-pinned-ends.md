@@ -55,11 +55,10 @@ Armature.joints(cord_root).give_automatic_weights() {
 - `pin_end(target)`: a `ComponentRef` like `center`; resolved at binding,
   not per frame.
 - `pin_iterations(n)`: 1 to 16.
-- Sleep: a pinned chain whose ends and tails have moved less than about
-  1 mm for half a second stops stepping (no solve, no joint writes) and
-  wakes when either end moves more than that. Today's chains on avatars
-  step every frame; sleeping is only for pinned chains, so they don't
-  change.
+- Sleep: [secondary motion sleep](secondary-motion-sleep.md): the pin
+  target is a second driver; the chain stays warm until both ends are still
+  and its swing has died down, then stops stepping and writing until an
+  end moves.
 - An MMS method or event for tension: `chain.tension()` (metres short of
   the pin), or a `RopeTaut` event when it crosses a threshold, so the cord
   can pull the plug out (the headset ticket's slice 6).
