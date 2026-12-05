@@ -6,6 +6,22 @@ use crate::{
 use ash::vk;
 use std::{io::Cursor, sync::Arc};
 
+/// The vertex stage a custom surface draws with, from its material base and
+/// whether the instance is deformed.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub(super) enum VertexStage {
+    /// MaterialBase(): static vertices.
+    Surface,
+    /// MaterialBase() on a skinned/morphed mesh: the deformation output.
+    Skinned,
+    /// MaterialBase.wave_grid(): static vertices heaved by the material's
+    /// first three inputs (set 1 binding 0).
+    WaveGrid,
+    /// MaterialBase.splat(): an additive halo quad shaped from the model's
+    /// columns (splat-mesh.vert), no depth write.
+    Splat,
+}
+
 pub(super) struct Pipeline {
     gpu: Arc<Gpu>,
     pub handle: vk::Pipeline,
@@ -47,15 +63,23 @@ impl Pipeline {
         sample_count: vk::SampleCountFlags,
         background: bool,
         transparent: bool,
-        skinned: bool,
+        stage: VertexStage,
     ) -> Result<Self> {
         // Deformed meshes read position/normal from the deformation output
         // (set 0 binding 2) instead of the static vertex buffer.
-        let spirv: &[u8] = if skinned {
-            include_bytes!(concat!(env!("OUT_DIR"), "/surface-skinned.vert.spv"))
-        } else {
-            include_bytes!(concat!(env!("OUT_DIR"), "/surface.vert.spv"))
+        let spirv: &[u8] = match stage {
+            VertexStage::Surface => include_bytes!(concat!(env!("OUT_DIR"), "/surface.vert.spv")),
+            VertexStage::Skinned => {
+                include_bytes!(concat!(env!("OUT_DIR"), "/surface-skinned.vert.spv"))
+            }
+            VertexStage::WaveGrid => {
+                include_bytes!(concat!(env!("OUT_DIR"), "/surface-wave-grid.vert.spv"))
+            }
+            VertexStage::Splat => include_bytes!(concat!(env!("OUT_DIR"), "/surface-splat.vert.spv")),
         };
+        // Additive halos commute: unsorted, in tile memory, never writing
+        // depth (the desktop's splat state).
+        let additive = stage == VertexStage::Splat;
         let words = ash::util::read_spv(&mut Cursor::new(spirv))
             .api("read mobile surface vertex SPIR-V")?;
         let vertex_shader = Shader::new(gpu.clone(), &words)?;
@@ -135,7 +159,7 @@ impl Pipeline {
             .scissor_count(1);
         let raster = vk::PipelineRasterizationStateCreateInfo::default()
             .polygon_mode(vk::PolygonMode::FILL)
-            .cull_mode(if background || transparent {
+            .cull_mode(if background || transparent || additive {
                 vk::CullModeFlags::NONE
             } else {
                 vk::CullModeFlags::BACK
@@ -146,17 +170,29 @@ impl Pipeline {
             vk::PipelineMultisampleStateCreateInfo::default().rasterization_samples(sample_count);
         let depth = vk::PipelineDepthStencilStateCreateInfo::default()
             .depth_test_enable(true)
-            .depth_write_enable(!background && !transparent)
+            .depth_write_enable(!background && !transparent && !additive)
             .depth_compare_op(vk::CompareOp::LESS_OR_EQUAL);
-        let colors = [vk::PipelineColorBlendAttachmentState::default()
-            .color_write_mask(vk::ColorComponentFlags::RGBA)
-            .blend_enable(transparent)
-            .src_color_blend_factor(vk::BlendFactor::SRC_ALPHA)
-            .dst_color_blend_factor(vk::BlendFactor::ONE_MINUS_SRC_ALPHA)
-            .color_blend_op(vk::BlendOp::ADD)
-            .src_alpha_blend_factor(vk::BlendFactor::ONE)
-            .dst_alpha_blend_factor(vk::BlendFactor::ONE_MINUS_SRC_ALPHA)
-            .alpha_blend_op(vk::BlendOp::ADD)];
+        let colors = [if additive {
+            vk::PipelineColorBlendAttachmentState::default()
+                .color_write_mask(vk::ColorComponentFlags::RGBA)
+                .blend_enable(true)
+                .src_color_blend_factor(vk::BlendFactor::ONE)
+                .dst_color_blend_factor(vk::BlendFactor::ONE)
+                .color_blend_op(vk::BlendOp::ADD)
+                .src_alpha_blend_factor(vk::BlendFactor::ZERO)
+                .dst_alpha_blend_factor(vk::BlendFactor::ONE)
+                .alpha_blend_op(vk::BlendOp::ADD)
+        } else {
+            vk::PipelineColorBlendAttachmentState::default()
+                .color_write_mask(vk::ColorComponentFlags::RGBA)
+                .blend_enable(transparent)
+                .src_color_blend_factor(vk::BlendFactor::SRC_ALPHA)
+                .dst_color_blend_factor(vk::BlendFactor::ONE_MINUS_SRC_ALPHA)
+                .color_blend_op(vk::BlendOp::ADD)
+                .src_alpha_blend_factor(vk::BlendFactor::ONE)
+                .dst_alpha_blend_factor(vk::BlendFactor::ONE_MINUS_SRC_ALPHA)
+                .alpha_blend_op(vk::BlendOp::ADD)
+        }];
         let blend = vk::PipelineColorBlendStateCreateInfo::default().attachments(&colors);
         let states = [vk::DynamicState::VIEWPORT, vk::DynamicState::SCISSOR];
         let dynamic = vk::PipelineDynamicStateCreateInfo::default().dynamic_states(&states);

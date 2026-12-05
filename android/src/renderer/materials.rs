@@ -1,6 +1,6 @@
 //! Retained custom definitions/parameters. No legacy material handle switches.
 use super::{
-    pipeline::Pipeline,
+    pipeline::{Pipeline, VertexStage},
     resources::{Buffer, Image},
 };
 use crate::{
@@ -12,8 +12,8 @@ use mittens_engine::engine::graphics::{
     TextureHandle,
     light_data::{LightsSSBO, MAX_LIGHTS},
     materials::{
-        MaterialDefinitionId, MaterialEmission, MaterialInstanceId, MaterialRegistry,
-        MaterialTransmission,
+        MaterialBaseKind, MaterialDefinitionId, MaterialEmission, MaterialInstanceId,
+        MaterialRegistry, MaterialTransmission,
     },
     visual_world::{TextureFiltering, VisualLight},
 };
@@ -295,11 +295,26 @@ impl Materials {
             .custom
             .as_ref()
             .ok_or("mobile renderer accepts custom materials only; legacy material requested")?;
-        if definition.base != registry.surface_base
-            || definition.capabilities.emission != MaterialEmission::None
+        // MaterialBase(), MaterialBase.wave_grid() (the same surface with
+        // heaved vertices) and MaterialBase.splat() (additive halos, drawn in
+        // the transparent single-layer stream). The last two never deform.
+        let stage = match (custom.base, skinned) {
+            (MaterialBaseKind::Surface, false) => Some(VertexStage::Surface),
+            (MaterialBaseKind::Surface, true) => Some(VertexStage::Skinned),
+            (MaterialBaseKind::WaveGrid, false) => Some(VertexStage::WaveGrid),
+            (MaterialBaseKind::Splat, false) => Some(VertexStage::Splat),
+            _ => None,
+        };
+        let Some(stage) = stage else {
+            return Err(
+                "mobile renderer supports only MaterialBase(), MaterialBase.wave_grid() and MaterialBase.splat()"
+                    .into(),
+            );
+        };
+        if definition.capabilities.emission != MaterialEmission::None
             || definition.capabilities.transmission != MaterialTransmission::None
         {
-            return Err("mobile renderer supports only opaque/albedo MaterialBase()".into());
+            return Err("mobile renderer supports no emission or transmission capabilities".into());
         }
         let Some(compiled) = custom.compiled.get() else {
             return Ok(false);
@@ -329,7 +344,7 @@ impl Materials {
                     samples,
                     background,
                     transparent,
-                    skinned,
+                    stage,
                 )?,
             );
         }

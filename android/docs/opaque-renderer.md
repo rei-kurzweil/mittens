@@ -108,7 +108,14 @@ ambient light is in the camera block. Plain sky backgrounds render first inside
 the same eye pass, with translation removed and depth writes disabled.
 
 The renderer supports single-layer alpha-blended custom surfaces in the same
-render pass, used by the settings UI. It rejects legacy materials, other bases,
+render pass, used by the settings UI. Besides `MaterialBase()` it takes two
+bases (2026-12-05, unbuilt): `MaterialBase.wave_grid()`
+(`shaders/surface-wave-grid.vert`: static vertices heaved along +Y by the
+material block's first three inputs, the desktop's swells) and
+`MaterialBase.splat()` (`shaders/surface-splat.vert`, a port of the desktop's
+splat-mesh.vert: additive `ONE/ONE` halos drawn unsorted in the transparent
+single-layer stream with no depth write, so the blending stays in tile memory
+with no extra pass or copy). Both are static-only. It rejects legacy materials, other bases,
 multilayer transparency, cutouts, clips, outlines, extra phases, post-processing,
 mirrors and BC7 uploads. Skinned and morphed meshes are supported through the
 compute deformation path below; morph targets without a skin are rejected. Standard transmission values alone do not activate
