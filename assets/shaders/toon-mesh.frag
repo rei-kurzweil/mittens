@@ -52,9 +52,15 @@ layout(set = 1, binding = 0) uniform MaterialUBO {
 
 layout(set = 1, binding = 1) uniform sampler2D base_tex;
 
+// How much of each band (its top end) blends into the next instead of a
+// hard step: the bands stay, the edges between them soften.
+const float BAND_SOFTNESS = 0.4;
+
 float quantize(float x, float steps) {
     float s = max(1.0, steps);
-    return floor(clamp(x, 0.0, 1.0) * s) / s;
+    float y = clamp(x, 0.0, 1.0) * s;
+    float band = floor(y);
+    return (band + smoothstep(1.0 - BAND_SOFTNESS, 1.0, y - band)) / s;
 }
 
 void main() {

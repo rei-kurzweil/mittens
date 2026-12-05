@@ -4,12 +4,19 @@
 // pond's water heaves (MaterialBase.wave_grid) and reflects the courtyard
 // from a CubeCamera baked once, 1.5 m above the water in front of the
 // fountain (not inside it, or the fountain would vanish from its own
-// reflection): one texture read a
-// pixel, no extra views per frame. Box projection lines the walls and
-// pillars up in the reflection. Desktop camera and XR rig both work.
+// reflection): one texture read a pixel, no extra views per frame, in either
+// eye. Box projection lines the walls and pillars up in the reflection.
+//
+// Nothing gives the fountain, rim, walls or pillars a material, so they use
+// the default (legacy) toon shading.
 import { f32, vec3, cube } from "types"
 
-RendererSettings { window_size(1280, 800) }
+// View flags: XR-only by default. Set use_desktop = true (and use_xr = false)
+// for the desktop camera instead.
+let use_xr = true
+let use_desktop = false
+
+RendererSettings { window_visible(use_desktop) window_size(1280, 800) }
 BGC.rgba(0.46, 0.62, 0.86, 1.0)
 AL.rgb(0.34, 0.33, 0.38)
 
@@ -115,14 +122,17 @@ export fn fountain_pond() {
 let pond = fountain_pond()
 pond.root
 
-// Desktop camera.
-I.speed(2.5) {
-    InputTransformMode.forward_z() { fps_rotation() roll_axis_y() }
-    T.position(0.0, 1.7, 7.5) { C3D.enabled(true) {} }
+if use_desktop && !use_xr {
+    I.speed(2.5) {
+        InputTransformMode.forward_z() { fps_rotation() roll_axis_y() }
+        T.position(0.0, 1.7, 7.5) { C3D.enabled(true) {} }
+    }
 }
-
 // XR rig: stand at the pond's edge.
-InputXR.on() {
-    InputXRGamepad { locomotion() speed(1.5) }
-    T.position(0.0, 0.0, 5.0) { CXR.on() {} }
+if use_xr { XR.on() } else { XR.off() }
+if use_xr {
+    InputXR.on() {
+        InputXRGamepad { locomotion() speed(1.5) }
+        T.position(0.0, 0.0, 5.0) { CXR.on() {} }
+    }
 }
