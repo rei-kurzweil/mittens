@@ -476,6 +476,29 @@ fn headers_to_value(headers: &[(String, String)]) -> Value {
     )
 }
 
+fn hover_event_payload(
+    pointer: ComponentId,
+    raycaster: ComponentId,
+    renderable: ComponentId,
+) -> HashMap<String, Value> {
+    [
+        ("pointer", pointer, "pointer"),
+        ("raycaster", raycaster, "Raycast"),
+        ("renderable", renderable, "Renderable"),
+    ]
+    .into_iter()
+    .map(|(name, id, kind)| {
+        (
+            name.into(),
+            Value::ComponentObject {
+                id,
+                component_type: kind.into(),
+            },
+        )
+    })
+    .collect()
+}
+
 fn grab_event_payload(pointer: ComponentId, target: ComponentId) -> HashMap<String, Value> {
     [
         ("pointer", pointer, "pointer"),
@@ -782,6 +805,24 @@ pub(crate) fn event_arg_value(signal: &crate::engine::ecs::Signal) -> Value {
             }
             Value::Map(payload)
         }
+        Some(crate::engine::ecs::EventSignal::HoverStart {
+            pointer,
+            raycaster,
+            renderable,
+            hit_point,
+        }) => {
+            let mut payload = hover_event_payload(*pointer, *raycaster, *renderable);
+            payload.insert(
+                "hit_point".into(),
+                Value::Array(hit_point.iter().map(|v| Value::Number(*v as f64)).collect()),
+            );
+            Value::Map(payload)
+        }
+        Some(crate::engine::ecs::EventSignal::HoverEnd {
+            pointer,
+            raycaster,
+            renderable,
+        }) => Value::Map(hover_event_payload(*pointer, *raycaster, *renderable)),
         Some(crate::engine::ecs::EventSignal::GrabEnd { pointer, target })
         | Some(crate::engine::ecs::EventSignal::PointerGrabbed { pointer, target })
         | Some(crate::engine::ecs::EventSignal::PointerReleased { pointer, target }) => {

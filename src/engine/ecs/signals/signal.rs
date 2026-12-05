@@ -196,6 +196,26 @@ pub enum EventSignal {
         ray_dir_world: [f32; 3],
     },
 
+    /// A pointer's ray came to rest on a renderable it would click (the
+    /// same choice as a press: highest interaction priority, then nearest,
+    /// among click-capturing hits). Scoped to that renderable, so it bubbles
+    /// to the button, menu item or inventory cell that owns it. Sampled every
+    /// frame per pointer while any HoverStart/HoverEnd handler exists.
+    HoverStart {
+        pointer: ComponentId,
+        raycaster: ComponentId,
+        renderable: ComponentId,
+        hit_point: [f32; 3],
+    },
+    /// That pointer's ray left the renderable (moved off it, onto another,
+    /// or the pointer stopped casting). Sent before the next HoverStart of
+    /// the same pointer; not sent for a renderable that no longer exists.
+    HoverEnd {
+        pointer: ComponentId,
+        raycaster: ComponentId,
+        renderable: ComponentId,
+    },
+
     /// A pointer released its attached Grabbable target.
     GrabEnd {
         pointer: ComponentId,
@@ -524,6 +544,8 @@ impl EventSignal {
             EventSignal::DragEnd { .. } => SignalKind::DragEnd,
             EventSignal::GrabStart { .. } => SignalKind::GrabStart,
             EventSignal::GrabEnd { .. } => SignalKind::GrabEnd,
+            EventSignal::HoverStart { .. } => SignalKind::HoverStart,
+            EventSignal::HoverEnd { .. } => SignalKind::HoverEnd,
             EventSignal::PointerGrabbed { .. } => SignalKind::PointerGrabbed,
             EventSignal::PointerReleased { .. } => SignalKind::PointerReleased,
             EventSignal::ProjectileHit { .. } => SignalKind::ProjectileHit,
@@ -1420,6 +1442,8 @@ pub enum SignalKind {
     DragEnd,
     GrabStart,
     GrabEnd,
+    HoverStart,
+    HoverEnd,
     PointerGrabbed,
     PointerReleased,
     ProjectileHit,

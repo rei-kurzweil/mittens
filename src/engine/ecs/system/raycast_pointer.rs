@@ -21,6 +21,9 @@ impl RayCastSystem {
         }
         // Cursor ray (if needed by any raycaster this frame).
         let cursor_ray = Self::ray_from_cursor(visuals, input);
+        // Hover: every pointer casts each frame while anything listens.
+        let hover_listening = Self::hover_listening(rx);
+        let mut hovers = std::collections::BTreeMap::new();
 
         if !self.raycasters.is_empty() {
             // Iterate over a stable snapshot so removal during iteration is safe.
@@ -63,7 +66,36 @@ impl RayCastSystem {
                     }
                 };
 
+                let hover_pointer = hover_listening
+                    .then(|| pointer_system.raycast_to_pointer(rcid))
+                    .flatten();
                 if !Self::should_cast(mode, input, cast_requested, source, pointer_action_active) {
+                    // Cast for hover alone: no RayIntersected, no current ray.
+                    if let Some(pointer) = hover_pointer {
+                        let mut hits = self.cast_against_renderables_bvh(
+                            world,
+                            bvh,
+                            origin,
+                            dir,
+                            min_distance,
+                            max_distance,
+                        );
+                        if hits.is_empty() && !bvh.has_index() {
+                            hits = self.cast_against_renderables(
+                                world,
+                                origin,
+                                dir,
+                                min_distance,
+                                max_distance,
+                            );
+                        }
+                        if profile {
+                            self.profile_hover_rays += 1;
+                        }
+                        if let Some(hit) = Self::hover_hit(world, rcid, &hits, origin, dir) {
+                            hovers.insert(pointer, hit);
+                        }
+                    }
                     continue;
                 }
 
@@ -170,6 +202,11 @@ impl RayCastSystem {
                     hits.sort_by(|a, b| a.1.total_cmp(&b.1));
                     hits.truncate(1);
                 }
+                if let Some(pointer) = hover_pointer
+                    && let Some(hit) = Self::hover_hit(world, rcid, &hits, origin, dir)
+                {
+                    hovers.insert(pointer, hit);
+                }
                 // Emit one RayIntersected per hit (front-to-back). GestureSystem accumulates
                 // all of them within the frame and picks drag/click targets independently.
                 for &(hit_cid, t) in &hits {
@@ -214,11 +251,14 @@ impl RayCastSystem {
             }
         }
 
+        self.emit_hover_edges(world, rx, hover_listening, hovers);
+
         if profile && self.profile_frames >= 120 {
             let line = format!(
-                "[spatial-profile][raycast] frames={} rays={} bvh_hits={} fallbacks={} fallback_scan_candidates={} query_ms={:.3}",
+                "[spatial-profile][raycast] frames={} rays={} hover_rays={} bvh_hits={} fallbacks={} fallback_scan_candidates={} query_ms={:.3}",
                 self.profile_frames,
                 self.profile_rays,
+                self.profile_hover_rays,
                 self.profile_bvh_hits,
                 self.profile_fallbacks,
                 self.profile_fallback_candidates,
@@ -228,6 +268,7 @@ impl RayCastSystem {
             crate::utils::profile_log::append("spatial-profile", &line);
             self.profile_frames = 0;
             self.profile_rays = 0;
+            self.profile_hover_rays = 0;
             self.profile_bvh_hits = 0;
             self.profile_fallbacks = 0;
             self.profile_fallback_candidates = 0;

@@ -535,6 +535,38 @@ on(pointer, "PointerReleased", fn(event) { print(event.target) })
 pointer
 ```
 
+#### `HoverStart`
+<!-- catalog:signal source="HoverStart" kind="event" mms="observable-payload" -->
+**Event.** A pointer's ray came to rest on something it would click: the
+same choice as a press (highest interaction priority, then nearest, among
+click-capturing hits), with no button held. Sent to that renderable's scope,
+so it bubbles to the button, menu item or inventory cell that owns it. Every
+pointer casts each frame while any `HoverStart` or `HoverEnd` handler
+exists, and not at all otherwise; a cast made only for hover sends no
+`RayIntersected`. Each pointer sends its own: a target under two pointers
+gets two. Payload: `pointer`, `raycaster`, `renderable`, `hit_point`.
+Sources: [event definition](../../../src/engine/ecs/signals/signal.rs),
+[emitter](../../../src/engine/ecs/system/raycast_hover.rs) and
+[payload conversion](../../../src/scripting/runner.rs).
+```mms parse-only
+let button = T { R.cube() { Raycastable.click_only() } }
+on(button, "HoverStart", fn(event) { print(event.pointer) })
+button
+```
+
+#### `HoverEnd`
+<!-- catalog:signal source="HoverEnd" kind="event" mms="observable-payload" -->
+**Event.** That pointer's ray left what it was hovering: it moved off, onto
+something else (the old target's `HoverEnd` comes before the new one's
+`HoverStart`, in the same frame), or the pointer stopped casting. A target
+that was removed gets none. Payload: `pointer`, `raycaster`, `renderable`.
+Sources as for `HoverStart`.
+```mms parse-only
+let button = T { R.cube() { Raycastable.click_only() } }
+on(button, "HoverEnd", fn(event) { print(event.renderable) })
+button
+```
+
 #### `Click`
 <!-- catalog:signal source="Click" kind="event" mms="observable-null" -->
 **Event.** A drag ended within the click displacement threshold. The interaction and physics subsystem produces it; scoped RX handlers consume it at a signal drain point after execution stages. Events are immediate observations, bubble from the signal scope to ancestor handler scopes, and do not carry `SignalWhen`. Related components are the producers or scopes named by the variant and its subsystem. MMS `on(...)` accepts this event. Handler exposure: **Observable with `null`**. Sources: [event definition](../../../src/engine/ecs/signals/signal.rs), [MMS handler names](../../../src/scripting/world_evaluator.rs), and [payload conversion](../../../src/scripting/runner.rs).

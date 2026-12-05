@@ -1107,6 +1107,8 @@ fn signal_kind(name: &str) -> Option<SignalKind> {
         "DragStart" => SignalKind::DragStart,
         "GrabStart" => SignalKind::GrabStart,
         "GrabEnd" => SignalKind::GrabEnd,
+        "HoverStart" => SignalKind::HoverStart,
+        "HoverEnd" => SignalKind::HoverEnd,
         "PointerGrabbed" => SignalKind::PointerGrabbed,
         "PointerReleased" => SignalKind::PointerReleased,
         "ProjectileHit" => SignalKind::ProjectileHit,

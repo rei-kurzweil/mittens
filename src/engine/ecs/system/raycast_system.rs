@@ -1,5 +1,7 @@
 #[path = "climbing_raycast.rs"]
 mod climbing_raycast;
+#[path = "raycast_hover.rs"]
+mod raycast_hover;
 #[path = "raycast_normal.rs"]
 mod raycast_normal;
 #[path = "raycast_pointer.rs"]
@@ -44,8 +46,12 @@ pub struct RayCastSystem {
     /// brute-force fallback (raycast_zones.rs); the BVH holds them as entries.
     /// Ordered so equal-distance hits resolve the same way every run.
     raycastable_zones: std::collections::BTreeSet<ComponentId>,
+    /// Each pointer's current hover (raycast_hover.rs), kept only while
+    /// something listens for HoverStart/HoverEnd.
+    hovered: std::collections::BTreeMap<ComponentId, raycast_hover::HoverHit>,
     profile_frames: u64,
     profile_rays: u64,
+    profile_hover_rays: u64,
     profile_bvh_hits: u64,
     profile_fallbacks: u64,
     profile_fallback_candidates: u64,

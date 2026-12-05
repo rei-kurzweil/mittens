@@ -2,7 +2,29 @@
 
 Date: 2026-08-08
 
-Status: todo / design and implementation
+Status: first slice implemented (2026-12-05), unbuilt: ray hover with
+`HoverStart` / `HoverEnd`. Gizmo feedback, near (proximity) hover and the
+panel hover styling below are still to do.
+
+## Decided (2026-12-05)
+
+- Two events, sent to the hovered **renderable's** scope (bubbling to the
+  button, menu item or inventory cell that owns it, as `Click` does):
+  `HoverStart { pointer, raycaster, renderable, hit_point }` and
+  `HoverEnd { pointer, raycaster, renderable }`. No pointer-scoped event yet.
+- The hovered renderable is what a press would click: highest interaction
+  priority, then nearest, among click-capturing hits.
+- Every pointer's raycaster casts each frame while any `HoverStart` or
+  `HoverEnd` handler exists (`RxWorld::listener_gate`), and never otherwise.
+  No motion threshold. A cast made only for hover emits no `RayIntersected`
+  and records no current ray, so click and drag paths are unchanged.
+- The only state kept: each pointer's current hover. On a change, every
+  `HoverEnd` goes out before any `HoverStart`, in the same frame. A pointer
+  that stops casting ends its hover; a removed renderable gets no `HoverEnd`.
+- Two pointers on one target send two pairs; consumers count.
+- The code is `src/engine/ecs/system/raycast_hover.rs` (called from
+  `raycast_pointer.rs`); hover casts are counted as `hover_rays` in the
+  spatial profile line. Demo: `examples/hover-glow-grid.mms`.
 
 ## Goal
 

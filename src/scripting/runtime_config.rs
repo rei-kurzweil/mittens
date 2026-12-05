@@ -1559,6 +1559,8 @@ pub fn build_mittens_runtime() -> Result<MittensRuntime, mms::RuntimeSpecError> 
         "DragEnd",
         "GrabStart",
         "GrabEnd",
+        "HoverStart",
+        "HoverEnd",
         "PointerGrabbed",
         "PointerReleased",
         "ProjectileHit",

@@ -293,6 +293,8 @@ fn event_exposure_classifications_match_mms_conversion() {
         "HttpError",
         "PointerGrabbed",
         "PointerReleased",
+        "HoverStart",
+        "HoverEnd",
         "UdpSample",
         "UdpState",
         "MultiplayerConnected",
