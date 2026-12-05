@@ -57,7 +57,9 @@ impl CameraVisualizationSystem {
         let active_window = cameras.active_window_camera_component();
         let active_xr = cameras.active_xr_camera_component();
         let wanted: HashSet<ComponentId> = world
-            .all_components()
+            .ids_of::<Camera3DComponent>()
+            .chain(world.ids_of::<CameraXRComponent>())
+            .filter(|_| !self.requests.is_empty())
             .filter(|id| {
                 let is_3d = world
                     .get_component_by_id_as::<Camera3DComponent>(*id)

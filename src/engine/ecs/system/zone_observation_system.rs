@@ -38,7 +38,7 @@ impl ZoneObservationSystem {
             return;
         }
         let movers: Vec<_> = world
-            .all_components()
+            .ids_of::<CollidableComponent>()
             .filter_map(|id| {
                 let collidable = world.get_component_by_id_as::<CollidableComponent>(id)?;
                 if !collidable.enabled
@@ -69,10 +69,47 @@ impl ZoneObservationSystem {
                 centers.insert(zone, center);
             }
         }
+        // World bounds, once per zone: a pair is tested only when the sensor's
+        // bounds meet the mover's, swept from where it was last tick. Zones
+        // without bounds (disabled, unresolved frames) fail both tests anyway.
+        let mut bounds: HashMap<ComponentId, Option<([f32; 3], [f32; 3])>> = HashMap::new();
+        let mut bounds_of = |zone: ComponentId| {
+            *bounds.entry(zone).or_insert_with(|| {
+                zone_query::zone_shape_frame(world, zone)
+                    .ok()
+                    .map(|(shape, frame)| super::collision_geometry::transformed_aabb(shape, frame))
+            })
+        };
+        let mover_bounds: Vec<_> = movers
+            .iter()
+            .map(|&(_, zone, _)| {
+                let (mut min, mut max) = bounds_of(zone)?;
+                if let (Some(previous), Some(now)) =
+                    (self.previous_centers.get(&zone), centers.get(&zone))
+                {
+                    for axis in 0..3 {
+                        let shift = previous[axis] - now[axis];
+                        min[axis] = min[axis].min(min[axis] + shift);
+                        max[axis] = max[axis].max(max[axis] + shift);
+                    }
+                }
+                Some((min, max))
+            })
+            .collect();
+        const MARGIN: f32 = 1e-3;
         let mut current = BTreeMap::new();
         for sensor in sensors {
-            for &(collidable, other_zone, movement_target) in &movers {
+            let Some((sensor_min, sensor_max)) = bounds_of(sensor) else {
+                continue;
+            };
+            for (&(collidable, other_zone, movement_target), mover) in movers.iter().zip(&mover_bounds) {
                 if sensor == other_zone {
+                    continue;
+                }
+                let Some((min, max)) = mover else { continue };
+                if !(0..3).all(|axis| {
+                    min[axis] <= sensor_max[axis] + MARGIN && sensor_min[axis] <= max[axis] + MARGIN
+                }) {
                     continue;
                 }
                 let overlaps = zone_query::overlap_zones(world, sensor, other_zone)

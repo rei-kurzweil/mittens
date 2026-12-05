@@ -42,6 +42,10 @@ impl BoundsVisualizationSystem {
         mesh_bounds: &MeshBoundsSystem,
         visible: bool,
     ) {
+        // Hidden with no markers left: nothing to remove or spawn.
+        if !visible && self.mesh_output_markers.is_empty() {
+            return;
+        }
         let outputs: Vec<_> = mesh_bounds
             .outputs()
             .filter(|output| {
