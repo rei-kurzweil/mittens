@@ -40,7 +40,11 @@ fn metal_cylinder(position, radius, height, material) {
 // under the ceiling), sky_windows (true: the windows are open, showing
 // what's outside, with a soft gaussian glow in each instead of a luminous
 // panel), destructible_floors (true, with destructible: the deck and the
-// basin's floor can be cut too).
+// basin's floor can be cut too), water (a builder replacing the planar-
+// reflection water, e.g. pool_cube_water(...) from pool_cube_water.mms: it is
+// called with the basin in the pool's frame, { position, width, length,
+// hall_min, hall_max }, and returns { root, material }; the pool attaches
+// root and sets material's time_seconds each frame).
 export fn indoor_pool_with_window_lights(origin, width, length, basin_width, basin_length, water_enabled, left_light_color, right_light_color, destructible, options) {
     let sky_windows = options && options["sky_windows"] == true
     // options.destructible_floors: the deck and the basin's floor too
@@ -69,13 +73,6 @@ export fn indoor_pool_with_window_lights(origin, width, length, basin_width, bas
     })
     // The ripple clock is removable, so a hall built on demand can stop it
     // before removing its subtree (stop_water on the returned root).
-    let state = { time = 0.0 tick = null }
-    if water_enabled {
-        state.tick = on(world, "FrameTick", fn(event) {
-            state.time = (state.time + event.dt_sec) % (Math.pi * 20.0)
-            water.set_input("time_seconds", state.time)
-        })
-    }
     // Keep the entrance and pool fixed; extra room length goes behind the basin.
     let end_deck = 1.5
     let back_deck = length - basin_length - end_deck
@@ -87,6 +84,23 @@ export fn indoor_pool_with_window_lights(origin, width, length, basin_width, bas
     let half_width = width / 2.0
     let hall_height = 8.91
     if options && options["hall_height"] != null { hall_height = options.hall_height }
+    // options.water: someone else's water in the basin (null: the planar one).
+    let custom_water = null
+    if water_enabled && options && options["water"] != null {
+        custom_water = options.water({
+            position = [center_x, -0.12, basin_center_z] width = basin_width length = basin_length
+            hall_min = [center_x - half_width, -1.4, 0.0] hall_max = [center_x + half_width, hall_height, length]
+        })
+    }
+    let ripple_material = water
+    if custom_water { ripple_material = custom_water.material }
+    let state = { time = 0.0 tick = null }
+    if water_enabled {
+        state.tick = on(world, "FrameTick", fn(event) {
+            state.time = (state.time + event.dt_sec) % (Math.pi * 20.0)
+            ripple_material.set_input("time_seconds", state.time)
+        })
+    }
     let cut_bottom = hall_height - 1.575
     let cut_top = hall_height - 0.525
     let cut_height = cut_top - cut_bottom
@@ -194,7 +208,7 @@ export fn indoor_pool_with_window_lights(origin, width, length, basin_width, bas
 
         // Flat alpha-blended cyan water. Analytic normal ripples animate the
         // highlights and planar reflection; vertex displacement/refraction come later.
-        if water_enabled {
+        if water_enabled && !custom_water {
             T.position(center_x, -0.12, basin_center_z).rotation_euler(-Math.pi / 2.0, 0.0, 0.0)
                 .scale(basin_width, basin_length, 1.0) {
                 R.plane() {
@@ -403,6 +417,7 @@ export fn indoor_pool_with_window_lights(origin, width, length, basin_width, bas
             }
         }
     }
+    if custom_water { root.attach(custom_water.root) }
     root.stop_water = fn() {
         if state.tick {
             state.tick.remove()

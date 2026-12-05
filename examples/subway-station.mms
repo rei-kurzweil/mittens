@@ -296,8 +296,15 @@ if use_xr { XR.on() } else { XR.off() }
 if use_desktop {
     on_global("KeyUp", fn(event) { if event.code == "KeyV" { local.toggle_camera_view() } })
 }
+// Y toggles your camera view, except while the security room's headset
+// has you in a camera or drone: there Y (like B) brings you back.
+let headset_ref = { headset = null }
 if use_xr {
-    on_global("XrButtonDown", fn(event) { if event.control == "ButtonY" { local.toggle_camera_view() } })
+    on_global("XrButtonDown", fn(event) {
+        if event.control != "ButtonY" { return }
+        if headset_ref.headset && headset_ref.headset.viewing() { return }
+        local.toggle_camera_view()
+    })
 }
 fall_respawn("subway_fall_respawn", { min_x = -200.0 max_x = 340.0 min_z = 10.0 max_z = 65.0 }, layout.plain_y, 6.0)
 
@@ -636,11 +643,12 @@ for i in range(len(CAMERA_ROOMS)) {
 }
 
 // An attack drone (small_truck) parked on the lower platform facing the
-// tracks: armed, it guards the lower station against raiders (never
+// tracks, halfway between two of its pillars (they stand every 6 m from
+// x = -18, in line with it): armed, it guards the lower station against raiders (never
 // players), and the security room's headset can put you in it to drive
 // and shoot. docs/task/subway-attack-drones.md.
 let drone = small_truck({
-    name = "subway_drone_0" position = [-6.0, layout.platform.top, -36.5] yaw = Math.pi
+    name = "subway_drone_0" position = [-3.0, layout.platform.top, -36.5] yaw = Math.pi
     targets = fn() {
         let out = []
         for point in raiders.positions() { out.push({ point = point kind = "npc" }) }
@@ -654,6 +662,7 @@ let drone = small_truck({
 })
 drone.root
 drone.set_armed(true)
+headset_ref.headset = security.room.headset
 if security.room.headset {
     security.room.headset.add_unit({ label = "Drone 1" camera = drone.turret drive = drone.set_control_input })
 }

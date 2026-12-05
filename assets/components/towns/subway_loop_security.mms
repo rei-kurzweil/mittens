@@ -4,6 +4,7 @@ import { ground_surface } from "../materials/ground_surfaces.mms"
 import { fluorescent_light } from "../fluorescent_light.mms"
 import { pipe_bundle } from "../pipe_bundle.mms"
 import { indoor_pool } from "../rooms/indoor-pool.mms"
+import { pool_cube_water } from "../rooms/pool_cube_water.mms"
 import { blast_door } from "../blast_door.mms"
 import { surveillance_camera } from "../control_room/surveillance_camera.mms"
 import { control_room } from "../control_room/control_room.mms"
@@ -613,9 +614,11 @@ export fn subway_loop_security(layout, dark, player, options) {
         if state.built { return }
         state.built = true
         // Tall, its open top windows (glow splats in them) above the
-        // mountain's top, showing the sky.
+        // mountain's top, showing the sky. Its water reflects a cube baked
+        // once instead of a planar view of the hall per eye every frame.
         let pool = indoor_pool([0.0, 0.0, 0.0], pool_spec.width, pool_spec.length, pool_spec.basin_width, pool_spec.basin_length,
-            true, true, { hall_height = pool_spec.hall_height sky_windows = true destructible_floors = true })
+            true, true, { hall_height = pool_spec.hall_height sky_windows = true destructible_floors = true
+                water = pool_cube_water({ size = 256 }) })
         state.stop_water = pool.stop_water
         // Its entrance at the hallway's end, its length running west.
         let placed = T.position(pool_spec.x, top, pool_spec.z).rotation(0.0, -Math.pi / 2.0, 0.0) { pool }
