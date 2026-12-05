@@ -10,6 +10,8 @@
 // Nothing gives the fountain, rim, walls or pillars a material, so they use
 // the default (legacy) toon shading.
 import { f32, vec3, cube } from "types"
+import { make_rooftop_player } from "../assets/components/characters/rooftop_player.mms"
+import { player_dock } from "../assets/components/ui/player_dock.mms"
 
 // View flags: XR-only by default. Set use_desktop = true (and use_xr = false)
 // for the desktop camera instead.
@@ -51,7 +53,22 @@ fn disc(radius, rings) {
 fn wall(x, z, width, depth) {
     return T.position(x, 3.0, z).scale(width, 6.0, depth) {
         R.cube() { C.rgba(0.86, 0.78, 0.66, 1.0) }
+        Zone.cube([0.5, 0.5, 0.5]) { Collidable.static().friction(0.85) {} }
     }
+}
+
+// The pond's rim as a ring of invisible blocks, so you walk round the water
+// instead of into it.
+fn rim_collider(radius, count) {
+    let ring = T { name = "pond_rim_collider" }
+    let width = 2.0 * Math.pi * radius / count * 1.15
+    for i in range(count) {
+        let angle = 2.0 * Math.pi * i / count
+        ring.attach(T.position(radius * Math.sin(angle), 0.5, radius * Math.cos(angle)).rotation(0.0, angle, 0.0).scale(width, 1.0, 0.4) {
+            Zone.cube([0.5, 0.5, 0.5]) { Collidable.static().friction(0.85) {} }
+        })
+    }
+    return ring
 }
 
 fn pillar(x, z, color) {
@@ -89,6 +106,10 @@ export fn fountain_pond() {
     let root = T {
         name = "fountain_pond"
         R.lathe(disc(14.0, 1), 48) { C.rgba(0.52, 0.56, 0.44, 1.0) }
+        T.position(0.0, -0.25, 0.0).scale(28.0, 0.5, 28.0) {
+            Zone.cube([0.5, 0.5, 0.5]) { Collidable.static().friction(0.85) {} }
+        }
+        rim_collider(3.1, 24)
         T.position(0.0, 0.01, 0.0) { R.lathe(RIM, 64) { C.rgba(0.62, 0.60, 0.56, 1.0) } }
         T.position(0.0, 0.01, 0.0) { R.lathe(FOUNTAIN, 48) { C.rgba(0.80, 0.78, 0.72, 1.0) } }
         water
@@ -122,17 +143,37 @@ export fn fountain_pond() {
 let pond = fountain_pond()
 pond.root
 
+// You: a Mitten (voice drives the mouth), spawned 8 m back from the
+// fountain, facing it.
+let microphone = AudioInput {}
+let voice_level = Amplitude.rolling_window(0.080).highpass(120.0).highpass_resonance(0.707).from(microphone) {}
+let mouth_tuning = { center_rms = 0.0475 range_rms = 0.085 amount = 1.0 }
+let local = make_rooftop_player({
+    prefix = "local" local_player = true avatar = "mitten" use_xr = use_xr use_desktop = use_desktop
+    camera_far = 80.0 voice_level = voice_level mouth_tuning = mouth_tuning
+})
+let spawn = [0.0, 0.0, 8.0]
+local.root.update_transform(spawn)
 if use_desktop && !use_xr {
-    I.speed(2.5) {
+    I.speed(2.0) {
+        name = "local_desktop_locomotion"
         InputTransformMode.forward_z() { fps_rotation() roll_axis_y() }
-        T.position(0.0, 1.7, 7.5) { C3D.enabled(true) {} }
+        local.root
     }
-}
-// XR rig: stand at the pond's edge.
+} else { local.locomotion }
 if use_xr { XR.on() } else { XR.off() }
-if use_xr {
-    InputXR.on() {
-        InputXRGamepad { locomotion() speed(1.5) }
-        T.position(0.0, 0.0, 5.0) { CXR.on() {} }
-    }
+if use_desktop {
+    on_global("KeyUp", fn(event) { if event.code == "KeyV" { local.toggle_camera_view() } })
 }
+if use_xr {
+    on_global("XrButtonDown", fn(event) { if event.control == "ButtonY" { local.toggle_camera_view() } })
+}
+
+// The Panels dock by the spawn: avatar, mirror, input, humanoid (height and
+// floor), graphics and network.
+let panels = player_dock({
+    prefix = "fountain" at = spawn yaw = 0.0 local = local use_xr = use_xr use_desktop = use_desktop
+    choices = [{ id = "mitten" label = "Mitten" }, { id = "lumae" label = "Lumae" },
+        { id = "miku" label = "Miku" }, { id = "succubus" label = "Succubus" }]
+})
+panels.root
