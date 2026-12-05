@@ -171,7 +171,7 @@ impl LightSystem {
         visuals: &mut VisualWorld,
         component: ComponentId,
     ) {
-        if self.lights.is_empty() {
+        if self.lights.is_empty() || super::transform_deferral::matrices_only() {
             return;
         }
         let Self { lights, below } = self;

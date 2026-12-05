@@ -493,6 +493,18 @@ impl TransformSystem {
         current_world: TransformMatrix,
         steps: ChildSteps,
     ) -> Option<TransformMatrix> {
+        // During physics substeps only matrices are wanted; the frame's
+        // full change after the steps updates cameras and renderables.
+        let steps = if super::transform_deferral::matrices_only() {
+            ChildSteps {
+                camera: false,
+                renderable: false,
+                may_trace: false,
+                ..steps
+            }
+        } else {
+            steps
+        };
         let follower = steps
             .follower
             .then(|| {

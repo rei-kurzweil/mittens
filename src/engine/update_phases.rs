@@ -57,8 +57,9 @@ pub(crate) enum Phase {
     ZoneObservation,
     PublishSignals,
     LightsAndCameras,
+    DeferredTransformVisuals,
 }
-pub(crate) const COUNT: usize = 49;
+pub(crate) const COUNT: usize = 50;
 pub(crate) const NAMES: [&str; COUNT] = [
     "universe_start",
     "systems_tick_total",
@@ -109,4 +110,5 @@ pub(crate) const NAMES: [&str; COUNT] = [
     "zone_observation",
     "publish_signals",
     "lights_and_cameras",
+    "physics_visuals_once",
 ];

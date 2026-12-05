@@ -256,6 +256,10 @@ impl SystemWorld {
         );
         #[cfg(test)]
         crate::engine::update_cpu_profile::velocity_steps(velocity_steps);
+        // The steps move bodies' world matrices only (contacts, sweeps and
+        // carry decks read them); renderables, cameras, lights, skinning and
+        // BVH refits follow once, after the last step (transform_deferral.rs).
+        super::transform_deferral::defer_visuals();
         for _ in 0..velocity_steps {
             self.velocity.step(world, queue);
             cpu_profile.mark(Phase::VelocityIntegrate);
@@ -274,8 +278,13 @@ impl SystemWorld {
             self.transform_changed_batch(world, visuals, targets);
             cpu_profile.mark(Phase::VelocityContact);
         }
+        let moved: Vec<_> = super::transform_deferral::finish()
+            .into_iter()
+            .filter(|&id| world.get_component_record(id).is_some())
+            .collect();
+        self.transform_changed_batch(world, visuals, moved);
 
-        cpu_profile.mark(Phase::VelocityContact);
+        cpu_profile.mark(Phase::DeferredTransformVisuals);
         // Publish post-physics owned poses; apply received ones before cameras.
         let packets_before = self
             .vr_perf_enabled

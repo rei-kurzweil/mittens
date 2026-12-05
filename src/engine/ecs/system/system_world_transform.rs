@@ -99,6 +99,10 @@ impl SystemWorld {
             1,
         );
         let started = crate::engine::update_cpu_profile::transform_change_begin();
+        let matrices_only = super::transform_deferral::matrices_only();
+        if matrices_only {
+            super::transform_deferral::record(component);
+        }
         self.transform.transform_changed(
             world,
             visuals,
@@ -108,6 +112,10 @@ impl SystemWorld {
             &mut self.light,
         );
 
+        if matrices_only {
+            crate::engine::update_cpu_profile::transform_change_site(site, started, world, component);
+            return;
+        }
         // Any transform changes can affect joint world matrices for skinning.
         // Let SkinnedMeshSystem lazily recompute only affected rigs.
         self.skinned_mesh

@@ -165,8 +165,13 @@ impl AvatarControlSystem {
                     .unwrap()
                     .capsule_reset_contact_history = false;
             }
-            if let Some(collidable) = collidable
-                .and_then(|id| world.get_component_by_id_as_mut::<CollidableComponent>(id))
+            // Written only when it differs: a mutable borrow marks the
+            // collidable changed, which refreshes its contact surfaces.
+            if let Some(collidable) = collidable.filter(|&id| {
+                world
+                    .get_component_by_id_as::<CollidableComponent>(id)
+                    .is_some_and(|c| c.enabled != enabled || c.response != response)
+            }) && let Some(collidable) = world.get_component_by_id_as_mut::<CollidableComponent>(collidable)
             {
                 collidable.enabled = enabled;
                 // Permission changes take effect before any contact pass, even
