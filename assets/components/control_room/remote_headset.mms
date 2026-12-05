@@ -4,7 +4,7 @@ import { xr_controller_model } from "../xr_controller_model.mms"
 // A VR headset in the game: put it on (drop it on your head's equipment
 // slot) and you are in the selected unit, a surveillance camera or a
 // drone, seeing through its camera; take it off (grab it from your head),
-// or press B, to come back to your own eyes. A re-enters while you still
+// or press B or Y, to come back to your own eyes. A re-enters while you still
 // wear it. A unit that reports itself gone (alive() false) sends you back.
 // Inside a unit: the right stick aims its camera, the left stick drives it
 // (a drone, with drive) or aims too (a fixed camera), and either trigger
@@ -13,8 +13,10 @@ import { xr_controller_model } from "../xr_controller_model.mms"
 //
 // The headset rests on a stand with a row of keys to pick the unit (before
 // putting it on), and a View key beside them that puts you in the selected
-// unit without wearing it (B or either grip to come back; a hint in the
-// view says so). The keys'
+// unit without wearing it (B, Y or either grip to come back; a hint in the
+// view says so). The way back takes effect on the next frame, so the press
+// that brings you back can't also reach the scene's own B / Y handlers
+// (they see viewing() still true and skip it). The keys'
 // labels glow so they read in a dark room. The origin is on the floor under
 // the stand; the keys face +Z.
 //
@@ -46,7 +48,7 @@ export fn remote_headset(units, options) {
     let material = anime_surface()
     let state = {
         selected = 0 viewing = false worn = false locomotion = true
-        right = [0.0, 0.0] left = [0.0, 0.0] firing = false
+        right = [0.0, 0.0] left = [0.0, 0.0] firing = false leave_requested = false
     }
 
     // The headset: a visor with a strap, grabbable, worn on the head slot
@@ -114,7 +116,7 @@ export fn remote_headset(units, options) {
     // Shown in the view, low in front: how to come back.
     let back_hint = T.position(-0.11, -0.16, -0.5).scale(0.012, 0.012, 0.012) {
         Raycastable.disabled()
-        Text { "B or grip: back to your own eyes" C.rgba(KEY_TEXT[0], KEY_TEXT[1], KEY_TEXT[2], 1.0) EM.on() }
+        Text { "B, Y or grip: back to your own eyes" C.rgba(KEY_TEXT[0], KEY_TEXT[1], KEY_TEXT[2], 1.0) EM.on() }
     }
     let parking = T { name = name + "_controllers_parked" left_model right_model back_hint }
     root.attach(parking)
@@ -151,6 +153,7 @@ export fn remote_headset(units, options) {
     }
     fn enter() {
         if state.viewing || len(units) == 0 { return }
+        state.leave_requested = false
         let camera = unit().camera
         state.viewing = true
         camera.set_manual(true)
@@ -168,6 +171,7 @@ export fn remote_headset(units, options) {
         }
     }
     fn leave() {
+        state.leave_requested = false
         if !state.viewing { return }
         state.viewing = false
         let camera = unit().camera
@@ -210,7 +214,7 @@ export fn remote_headset(units, options) {
         T.position(-0.06, -0.014, 0.017).scale(0.028, 0.028, 0.028) { Raycastable.disabled() view_caption }
     }
     root.attach(view_key)
-    let hint = Text { "Wear the headset or press View. B or grip: back" C.rgba(KEY_TEXT[0], KEY_TEXT[1], KEY_TEXT[2], 1.0) EM.on() }
+    let hint = Text { "Wear the headset or press View. B, Y or grip: back" C.rgba(KEY_TEXT[0], KEY_TEXT[1], KEY_TEXT[2], 1.0) EM.on() }
     let hint_spot = T.position(-0.18, STAND_HEIGHT + 0.22, 0.0).scale(0.02, 0.02, 0.02) { Raycastable.disabled() hint }
     root.attach(hint_spot)
     let bindings = []
@@ -233,10 +237,11 @@ export fn remote_headset(units, options) {
         if event.control == "LeftStick" { state.left = event.value }
     }))
     bindings.push(on_global("XrButtonDown", fn(event) {
-        if event.control == "ButtonB" || (state.viewing && (event.control == "LeftGrip" || event.control == "RightGrip")) {
-            // Worn, the way back is taking it off (or B): a grip may be
-            // reaching for it.
-            if !state.worn || event.control == "ButtonB" { leave() }
+        let back_button = event.control == "ButtonB" || event.control == "ButtonY"
+        if state.viewing && (back_button || event.control == "LeftGrip" || event.control == "RightGrip") {
+            // Worn, the way back is taking it off (or B / Y): a grip may be
+            // reaching for it. Next frame (the tick), not now.
+            if !state.worn || back_button { state.leave_requested = true }
         }
         if event.control == "ButtonA" && state.worn { enter() }
         if state.viewing && (event.control == "LeftTrigger" || event.control == "RightTrigger") && !state.firing {
@@ -254,6 +259,10 @@ export fn remote_headset(units, options) {
     // Each frame only while inside a unit (bypassed otherwise).
     let tick = on(world, "FrameTick", fn(event) {
         if !state.viewing { return }
+        if state.leave_requested {
+            leave()
+            return
+        }
         let dt = event.dt_sec
         let current = unit()
         if current["alive"] && !current.alive() {
