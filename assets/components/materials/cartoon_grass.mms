@@ -28,7 +28,8 @@ fn definition(bucket) {
                 albedo: vec3, facing_softness: f32,
                 shade_threshold: f32, lit_threshold: f32, cell_size: f32, density: f32,
                 tuft_min: f32, tuft_max: f32, fade_near: f32, fade_far: f32,
-                patch_strength: f32, patch_scale: f32, ground_lightness: f32, line_strength: f32
+                patch_strength: f32, patch_scale: f32, ground_lightness: f32, line_strength: f32,
+                light_tint: f32
             })
     }
     return shared[bucket]
@@ -78,7 +79,12 @@ fn grass_inputs(options) {
 
 export fn cartoon_grass(bucket, options) {
     if bucket == null { bucket = "far" }
-    return Material(definition(bucket)).inputs(grass_inputs(options)) { name = "cartoon_grass_material" }
+    // light_tint (plain grass only, not the dome): how much lit grass takes
+    // on the lights' colour (0, default: its own colour; 1: fully).
+    let inputs = grass_inputs(options)
+    inputs.light_tint = 0.0
+    if options && options["light_tint"] != null { inputs.light_tint = options.light_tint }
+    return Material(definition(bucket)).inputs(inputs) { name = "cartoon_grass_material" }
 }
 
 // Cartoon grass for a sphere mesh scaled into an ellipsoid dome (a hill): the

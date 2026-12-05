@@ -49,7 +49,16 @@ let SUN_AZIMUTH = Math.pi / 4.0
 let SUN_ELEVATION = Math.pi * 14.0 / 180.0
 let SUN = [Math.cos(SUN_ELEVATION) * Math.cos(SUN_AZIMUTH), Math.sin(SUN_ELEVATION),
     -Math.cos(SUN_ELEVATION) * Math.sin(SUN_AZIMUTH)]
-sunrise_sky(SUN, null)
+// Golden rather than lilac: a brown-gold zenith, gold above the horizon,
+// amber clouds. The clear colour behind it matches the horizon.
+BGC.rgba(0.95, 0.72, 0.50, 1.0)
+sunrise_sky(SUN, {
+    zenith_color = [0.56, 0.40, 0.26] zenith_point = 0.85
+    upper_color = [0.98, 0.70, 0.40] upper_point = 0.25
+    horizon_color = [1.0, 0.80, 0.58] sun_horizon_color = [1.0, 0.52, 0.22]
+    glow_color = [1.0, 0.78, 0.40] cloud_color = [0.98, 0.78, 0.58]
+    below_color = [0.80, 0.58, 0.42]
+})
 AL.rgb(0.28, 0.27, 0.38)
 T.position(SUN[0] * 10.0, SUN[1] * 10.0, SUN[2] * 10.0) { DL { intensity(1.35) color(1.0, 0.70, 0.42) } }
 T.position(-SUN[0] * 10.0, 6.0, -SUN[2] * 10.0) { DL { intensity(0.25) color(0.55, 0.66, 1.0) } }
@@ -103,7 +112,9 @@ let TOWER_BOTTOM = -8.0
 // The glow along the sunlit bars of the trusses between the towers' tops
 // (alpha is its brightness).
 let GOLD_GLOW = [1.0, 0.62, 0.22, 1.0]
-let GOLD_RADIUS = 0.18
+let GOLD_RADIUS = 0.54
+// The lower trusses: the same gold along the bars of their top face.
+let TOP_GLOW_RADIUS = 0.18
 let TILE_TEXTURE = "assets/textures/pool/white-tiles-surface.png"
 let GRASS_TEXTURE = "assets/textures/grass/cartoon-grass-tufts.png"
 
@@ -199,9 +210,9 @@ fn edge_toward(platform, x, z) {
 
 // A truss from a to b ([x, y, z], the ends of its centre line): yawed, then
 // pitched, stretched a little so whole bays span it exactly, and solid.
-// surface: the bars' material. glow (optional, { material color radius })
-// adds an analytic glow along every bar on the truss's sun-facing side
-// (truss_glow).
+// surface: the bars' material. glow (optional, { material color radius
+// faces }) adds an analytic glow along every bar of those faces (truss_glow);
+// faces null means the truss's sun-facing side.
 fn truss_between(a, b, surface, glow) {
     let dx = b[0] - a[0]
     let dy = b[1] - a[1]
@@ -218,7 +229,11 @@ fn truss_between(a, b, surface, glow) {
     // A plain name for the block below (a member expression there may not
     // attach the component).
     let glow_material = null
-    if glow { glow_material = glow.material }
+    let glow_faces = [face]
+    if glow {
+        glow_material = glow.material
+        if glow.faces { glow_faces = glow.faces }
+    }
     return T.position((a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0, (a[2] + b[2]) / 2.0) {
         name = "fountain_truss"
         T.rotation(0.0, yaw, 0.0) {
@@ -226,7 +241,7 @@ fn truss_between(a, b, surface, glow) {
                 Zone.cube([length / 2.0, TRUSS_HALF, TRUSS_HALF]) { Collidable.static().friction(0.85) {} }
                 T.scale(stretch, 1.0, 1.0) {
                     truss(bays, false, surface)
-                    if glow { T { glow_material truss_glow(bays, [face], glow.radius, glow.color) } }
+                    if glow { T { glow_material truss_glow(bays, glow_faces, glow.radius, glow.color) } }
                 }
             }
         }
@@ -301,7 +316,8 @@ fn platforms_and_trusses() {
     // One CombineMesh per material, its quads built inline.
     let tiles = CombineMesh {
         name = "fountain_platform_tiles"
-        pool_tile_material()
+        // Lit faces take the sun's gold (light_tint 1).
+        pool_tile_material(null, null, null, 1.0)
         C.rgba(0.92, 0.94, 0.96, 1.0)
         Texture.with_uri(TILE_TEXTURE)
         TextureFiltering.linear()
@@ -310,7 +326,7 @@ fn platforms_and_trusses() {
     }
     let grass = CombineMesh {
         name = "fountain_platform_grass"
-        cartoon_grass("middle", { albedo = [0.66, 0.88, 0.60] shade_color = [0.50, 0.58, 0.56] lit_threshold = 1.2 })
+        cartoon_grass("middle", { albedo = [0.80, 0.88, 0.56] shade_color = [0.50, 0.52, 0.56] lit_threshold = 1.2 light_tint = 1.0 })
         C.rgba(1.0, 1.0, 1.0, 1.0)
         Texture.with_uri(GRASS_TEXTURE)
         TextureFiltering.linear()
@@ -343,7 +359,8 @@ fn platforms_and_trusses() {
     for tower in high { spans.push(level_span(tower, nearest(ring, tower.x, tower.z))) }
     // The towers' tops, joined through the middle one: golden in the sun.
     let gold_glow = gaussian_glow_material(1.0)
-    let gold = { material = gold_glow color = GOLD_GLOW radius = GOLD_RADIUS }
+    let gold = { material = gold_glow color = GOLD_GLOW radius = GOLD_RADIUS faces = null }
+    let gold_tops = { material = gold_glow color = GOLD_GLOW radius = TOP_GLOW_RADIUS faces = ["top"] }
     let upper = [deck_span(high[2], high[0]), deck_span(high[2], high[1])]
 
     let root = T {
@@ -353,7 +370,7 @@ fn platforms_and_trusses() {
         grass
         dirt_sides
         solids
-        for span in spans { truss_between(span.a, span.b, steel, null) }
+        for span in spans { truss_between(span.a, span.b, steel, gold_tops) }
         for span in upper { truss_between(span.a, span.b, steel, gold) }
     }
     return root

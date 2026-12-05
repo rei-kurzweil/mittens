@@ -57,6 +57,9 @@ layout(set = 1, binding = 0, std140) uniform CartoonGrass {
     float shade_threshold; float lit_threshold; float cell_size; float density;
     float tuft_min; float tuft_max; float fade_near; float fade_far;
     float patch_strength; float patch_scale; float ground_lightness; float line_strength;
+    // 0: the lit grass keeps the albedo's colour; 1: it takes the lights'
+    // combined hue (brightest channel kept at 1, never above the albedo).
+    float light_tint;
 } mat;
 
 // The tuft atlas: R is outline lightness, G its coverage, alpha the tuft's
@@ -152,6 +155,7 @@ void main() {
     }
 
     float facing_amount = 0.0;
+    vec3 light_rgb = vec3(0.0);
     uint light_count = min(g_lights.count, 64u);
     for (uint i = 0u; i < light_count; i++) {
         uint light_type = g_lights.lights[i].meta.x;
@@ -190,11 +194,17 @@ void main() {
         float softness = max(mat.facing_softness, 0.0);
         float ndotl = dot(N, L);
         float facing = softness > 1e-4 ? smoothstep(-softness, softness, ndotl) : step(0.0, ndotl);
-        facing_amount += max(intensity, 0.0) * attenuation * facing;
+        float amount = max(intensity, 0.0) * attenuation * facing;
+        facing_amount += amount;
+        light_rgb += max(g_lights.lights[i].color_distance.rgb, vec3(0.0)) * amount;
     }
 
     vec3 base = mat.albedo * v_color.rgb * clamp(lightness, 0.0, 1.0);
     vec3 shade = mix(vec3(1.0), clamp(mat.shade_color, vec3(0.0), vec3(1.0)), clamp(mat.shade_strength, 0.0, 1.0));
-    vec3 color = mix(base * shade, base, anime_ramp(facing_amount, mat.shade_threshold, mat.lit_threshold));
+    vec3 hue = facing_amount > 0.0
+        ? light_rgb / max(max(light_rgb.r, max(light_rgb.g, light_rgb.b)), 0.0001)
+        : vec3(1.0);
+    vec3 lit = base * mix(vec3(1.0), hue, clamp(mat.light_tint, 0.0, 1.0));
+    vec3 color = mix(base * shade, lit, anime_ramp(facing_amount, mat.shade_threshold, mat.lit_threshold));
     f_color = vec4(color, 1.0);
 }

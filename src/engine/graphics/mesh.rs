@@ -1014,7 +1014,10 @@ impl MeshFactory {
 
             for s in 0..=segments {
                 let u = s as f32 / segments as f32;
-                let phi = u * std::f32::consts::TAU; // 0..2pi
+                // The seam column repeats the first column's position exactly
+                // (sin(TAU) is not 0 in f32): a gap there let the clear colour
+                // through as a line down a sky sphere.
+                let phi = if s == segments { 0.0 } else { u * std::f32::consts::TAU }; // 0..2pi
                 let (sp, cp) = phi.sin_cos();
 
                 let x = cp * st;
@@ -1589,6 +1592,17 @@ impl MeshFactory {
 mod tests {
     use super::MeshFactory;
     use super::{cross3, len3, sub3};
+
+    #[test]
+    fn sphere_seam_column_matches_the_first_column_exactly() {
+        let mesh = MeshFactory::sphere();
+        let stride = 33; // 32 segments + the seam column
+        for ring in 0..=16 {
+            let first = mesh.vertices[ring * stride].pos;
+            let seam = mesh.vertices[ring * stride + 32].pos;
+            assert_eq!(first, seam, "ring {ring}");
+        }
+    }
 
     #[test]
     fn torus_washer_has_flat_faces_a_clear_hole_and_outward_winding() {

@@ -48,6 +48,10 @@ layout(set=1,binding=0,std140) uniform TileInputs {
     float ambient_strength;
     // Unlit tiles are this fraction of their albedo, ramping to 1 where lit.
     float shade_floor;
+    // 0: lit tiles keep their own colour (lights only set how lit); 1: the
+    // lit part takes the lights' combined hue (brightest channel kept at 1,
+    // so it never exceeds the albedo).
+    float light_tint;
 } tile;
 
 // MeshSurfaceV1 world-space lighting. Return a surface-to-light direction and
@@ -97,6 +101,7 @@ void main() {
     vec3 eye=view_direction();
     float light_amount=0.0;
     vec3 specular=vec3(0);
+    vec3 light_rgb=vec3(0);
     float ceramic=smoothstep(0.80,0.93,surface.a);
     for(uint i=0u;i<min(g_lights.count,64u);i++) {
         vec3 L; float specular_amount;
@@ -104,6 +109,7 @@ void main() {
         float ndotl=max(dot(N,L),0.0);
         if(ndotl>0.0) {
             light_amount+=amount;
+            light_rgb+=max(g_lights.lights[i].color_distance.rgb,vec3(0.0))*amount;
             vec3 H=normalize(L+eye);
             float highlight=pow(max(dot(N,H),0.0),max(tile.shininess,1.0));
             specular+=g_lights.lights[i].color_distance.rgb*highlight*ndotl*specular_amount*tile.specular_strength*ceramic;
@@ -113,6 +119,9 @@ void main() {
     float ramp=smoothstep(tile.shade_threshold,
         max(tile.lit_threshold,tile.shade_threshold+0.00001),light_amount);
     vec3 color=albedo*mix(tile.shade_floor,1.0,ramp);
+    vec3 hue=light_rgb/max(max(light_rgb.r,max(light_rgb.g,light_rgb.b)),0.0001);
+    if(light_amount<=0.0) hue=vec3(1.0);
+    color*=mix(vec3(1.0),mix(vec3(1.0),hue,ramp),clamp(tile.light_tint,0.0,1.0));
     float rim=pow(1.0-max(dot(N,eye),0.0),4.0)*tile.rim_strength;
     color=min(albedo,color+vec3(rim));
     vec3 illumination=clamp(ubo.ambient_light+vec3(light_amount),vec3(0.0),vec3(1.0));
