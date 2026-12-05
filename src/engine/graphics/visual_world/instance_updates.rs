@@ -74,6 +74,7 @@ impl VisualWorld {
             is_stencil_clip: false,
         });
         self.handle_to_index.insert(handle, idx);
+        self.instance_handles.push(handle);
         if cid != ComponentId::default() {
             self.component_to_handle.insert(cid, handle);
         }
@@ -222,20 +223,21 @@ impl VisualWorld {
                     consumers.retain(|&consumer| consumer != handle);
                 }
             }
+            let component = self.instances[idx].component;
+            // Per-index lists move with the instance list.
             self.instances.swap_remove(idx);
-
-            if idx < self.instances.len() {
-                // NOTE: This is O(n). Consider storing index->handle too if it becomes hot.
-                if let Some((moved_handle, _)) = self
-                    .handle_to_index
-                    .iter()
-                    .find(|(_, i)| **i == self.instances.len())
-                {
-                    self.handle_to_index.insert(*moved_handle, idx);
-                }
+            self.instance_handles.swap_remove(idx);
+            if idx < self.morph_inputs.len() {
+                self.morph_inputs.swap_remove(idx);
+            }
+            if let Some(&moved_handle) = self.instance_handles.get(idx) {
+                self.handle_to_index.insert(moved_handle, idx);
             }
 
-            self.component_to_handle.retain(|_, &mut h| h != handle);
+            // Only `register` fills this map, with the instance's component.
+            if self.component_to_handle.get(&component) == Some(&handle) {
+                self.component_to_handle.remove(&component);
+            }
 
             visual_topology_dirty!(self, Remove);
             visual_data_dirty!(self, Remove);

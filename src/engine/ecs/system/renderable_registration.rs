@@ -11,9 +11,7 @@ impl RenderableSystem {
         visuals: &mut VisualWorld,
         component: ComponentId,
     ) {
-        if !self.renderables.iter().any(|c| *c == component) {
-            self.renderables.push(component);
-        }
+        self.renderables.insert(component);
 
         self.register_renderable_from_world(world, visuals, component);
     }
@@ -24,7 +22,7 @@ impl RenderableSystem {
         visuals: &mut VisualWorld,
         component: ComponentId,
     ) {
-        self.renderables.retain(|&c| c != component);
+        self.renderables.remove(&component);
         self.morph_bindings
             .retain(|binding| binding.renderable != component);
 

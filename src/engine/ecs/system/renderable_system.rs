@@ -36,7 +36,7 @@ use std::time::{Duration, Instant};
 ///   tree and multiplying all ancestor `TransformComponent` model matrices.
 #[derive(Debug, Default)]
 pub struct RenderableSystem {
-    renderables: Vec<ComponentId>,
+    renderables: std::collections::HashSet<ComponentId>,
 
     /// Renderables that have been discovered/registered in ECS but not yet inserted into
     /// VisualWorld because their GPU mesh isn't ready.

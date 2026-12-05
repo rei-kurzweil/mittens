@@ -278,7 +278,10 @@ pub struct VisualWorld {
 
     next_handle: u32,
     handle_to_index: std::collections::HashMap<InstanceHandle, usize>,
+    /// Each instance's handle, by index (the inverse of `handle_to_index`).
+    instance_handles: Vec<InstanceHandle>,
     component_to_handle: std::collections::HashMap<ComponentId, InstanceHandle>,
+    /// Each instance's active morphs, by index.
     morph_inputs: Vec<Vec<(u32, f32)>>,
 
     // Cached draw data (rebuilt when dirty)
@@ -583,6 +586,7 @@ impl Default for VisualWorld {
 
             next_handle: 0,
             handle_to_index: std::collections::HashMap::new(),
+            instance_handles: Vec::new(),
             component_to_handle: std::collections::HashMap::new(),
             morph_inputs: Vec::new(),
 
@@ -2140,7 +2144,9 @@ impl VisualWorld {
         self.material_consumers.clear();
         self.instances.clear();
         self.handle_to_index.clear();
+        self.instance_handles.clear();
         self.component_to_handle.clear();
+        self.morph_inputs.clear();
         self.next_handle = 0;
 
         self.lights.clear();
