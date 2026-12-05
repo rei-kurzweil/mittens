@@ -33,3 +33,10 @@ dynamically dispatched.
 `cargo test --lib secondary_motion`, plus a before/after
 `CAT_DEBUG_SECONDARY_MOTION=1` run of `examples/mitten.mms` comparing
 secondary-motion frame time.
+
+## Next user (2026-12-05)
+
+The [rope pin](secondary-motion-rope-pinned-ends.md) pass (pinned last tail
+plus length relaxation, after the per-joint loop of `simulate_step`) would be
+the first addition to this file, so this split goes first; the rope pass
+lands as `secondary_motion_rope.rs` beside the solver module.
