@@ -11,8 +11,11 @@ import { paw_print } from "../internal/paw.mms"
 // in the middle of the +Z wall. Along the back (-Z) wall a desk shelf holds
 // three LCD monitors, each with its own keyboard (Capture, Camera), and a
 // higher shelf above; a rolling stool waits at the middle monitor and a
-// viewing scope stands by the side wall.
+// wired VR headset hangs on the right-hand wall (remote_headset.mms): plug
+// its cord into a monitor's socket and put it on to be in what that
+// monitor shows.
 //
+// Feeds: one per camera, then one per unit added with add_unit (a drone).
 // Camera: the next feed on that monitor. Capture: that monitor's feed renders
 // once (feed.capture()); every monitor showing that feed shows the new image
 // when it's ready (CaptureReady). Arm and Scan toggle that camera's turret
@@ -25,13 +28,13 @@ import { paw_print } from "../internal/paw.mms"
 // options:
 //   name; cameras (surveillance_camera results); width (8), depth (7),
 //   height (3.4); door ([width, height], [1.4, 2.4]); material (walls);
-//   scope (remote_headset's options: head, left, right, player_view, rider;
-//   leave out for no headset; returned as headset); on_capture(camera_index) (optional: also told
+//   scope (remote_headset's options: head, left, right, player_view, rider,
+//   on_view; leave out for no headset; returned as headset); on_capture(camera_index) (optional: also told
 //   when a capture is pressed, e.g. to send it to the other player);
 //   left_wall (optional: a component hung centred on the left-hand wall,
 //   facing into the room, e.g. a map); right_wall (optional: the same on
 //   the right-hand wall, a metre toward the desk from its middle, clear of
-//   the scope); control (optional: a shared control
+//   the headset's hook and sign); control (optional: a shared control
 //   state, as subway_control_state: the keyboards send their presses to it
 //   and the room follows it, so every player's room agrees); mitten_spawner
 //   (true, with control: paw-print Add and Remove buttons and the count of
@@ -42,8 +45,11 @@ import { paw_print } from "../internal/paw.mms"
 //   by world position, all one combined mesh; material is then unused);
 //   wall_color, ceiling_color, floor_color (optional: their colours, which
 //   multiply the surface's texture)
-// Returns { root, monitors, capture(camera_index) (as the key), dispose() }
-// (dispose before removing it).
+// Returns { root, monitors, capture(feed_index) (as the key),
+// add_unit({ label, camera (a surveillance_camera result), drive(input)
+// (optional), alive() (optional) }) (a drone: a feed every monitor can show,
+// local to this room: its captures, Arm and Scan aren't in the control
+// state), headset, dispose() } (dispose before removing it).
 let MONITORS = 3
 let MONITOR_WIDTH = 1.4
 let DESK_HEIGHT = 0.75
@@ -175,58 +181,72 @@ export fn control_room(options) {
     }
     root.attach(cluster_light(name + "_cluster_light", [0.0, height, 0.0], 3.2, 10.0))
 
+    // What the feeds show: the cameras, then units added later (drones).
+    // A feed's index is its unit's.
     let feeds = []
-    for camera in cameras { feeds.push({ feed = camera.feed label = camera.label }) }
+    let units = []
+    for i in range(len(cameras)) {
+        feeds.push({ feed = cameras[i].feed label = cameras[i].label })
+        units.push({ label = cameras[i].label camera = cameras[i] index = i feed_index = i })
+    }
     let monitors = []
     let spacing = 1.6
-    fn mark_captured(camera_index) {
-        for monitor in monitors { monitor.captured(camera_index) }
+    fn mark_captured(feed_index) {
+        for monitor in monitors { monitor.captured(feed_index) }
     }
-    fn capture(camera_index) {
-        if camera_index < len(cameras) { cameras[camera_index].feed.capture() }
+    fn capture(feed_index) {
+        if feed_index < len(feeds) { feeds[feed_index].feed.capture() }
     }
-    fn watch(camera_index, feed) {
-        on(feed, "CaptureReady", fn(event) { mark_captured(camera_index) })
+    fn watch(feed_index, feed) {
+        on(feed, "CaptureReady", fn(event) { mark_captured(feed_index) })
     }
-    for i in range(len(cameras)) { watch(i, cameras[i].feed) }
+    for i in range(len(feeds)) { watch(i, feeds[i].feed) }
     // Each keyboard works the camera its monitor shows: Capture, Camera
     // (the next one), and the turret's Arm and Scan toggles, which glow
     // green while on and yellow while off.
     let stations = []
     let control = options["control"]
+    let scope_handle = { scope = null }
+    // A camera's feed goes through the control state; a later unit's is
+    // this room's own.
+    fn shared(feed_index) { return control && feed_index < len(cameras) }
     fn refresh_keys() {
         for station in stations {
-            if len(cameras) > 0 {
-                let camera = cameras[station.monitor.selected()]
+            if len(units) > 0 {
+                let camera = units[station.monitor.selected()].camera
                 station.keyboard.set_lit("Arm", camera.armed())
                 station.keyboard.set_lit("Scan", camera.scanning())
             }
         }
     }
+    // Monitor m shows feed f (and the headset, if plugged into it, follows).
+    fn show_on(m, f) {
+        monitors[m].show(f)
+        refresh_keys()
+        if scope_handle.scope { scope_handle.scope.feed_changed(m) }
+    }
     // Presses go through the shared control state when there is one (it
     // decides, and every player's room follows it), else act here.
     fn press_camera(index, monitor) {
         let next = (monitor.selected() + 1) % len(feeds)
-        if control { control.select(index, next) } else {
-            monitor.show(next)
-            refresh_keys()
-        }
+        if control { control.select(index, next) } else { show_on(index, next) }
     }
     fn press_capture(monitor) {
-        if control { control.capture(monitor.selected()) } else { capture(monitor.selected()) }
-        if options["on_capture"] { options.on_capture(monitor.selected()) }
+        let f = monitor.selected()
+        if shared(f) { control.capture(f) } else { capture(f) }
+        if options["on_capture"] && f < len(cameras) { options.on_capture(f) }
     }
     fn press_arm(monitor) {
-        let c = monitor.selected()
-        if control { control.toggle_armed(c) } else {
-            cameras[c].set_armed(!cameras[c].armed())
+        let f = monitor.selected()
+        if shared(f) { control.toggle_armed(f) } else {
+            units[f].camera.set_armed(!units[f].camera.armed())
             refresh_keys()
         }
     }
     fn press_scan(monitor) {
-        let c = monitor.selected()
-        if control { control.toggle_scanning(c) } else {
-            cameras[c].set_scanning(!cameras[c].scanning())
+        let f = monitor.selected()
+        if shared(f) { control.toggle_scanning(f) } else {
+            units[f].camera.set_scanning(!units[f].camera.scanning())
             refresh_keys()
         }
     }
@@ -234,8 +254,8 @@ export fn control_room(options) {
         stations.push({ monitor = monitor keyboard = keyboard })
         on(keyboard.keys["Camera"], "Click", fn(event) { if len(feeds) > 0 { press_camera(index, monitor) } })
         on(keyboard.keys["Capture"], "Click", fn(event) { if len(feeds) > 0 { press_capture(monitor) } })
-        on(keyboard.keys["Arm"], "Click", fn(event) { if len(cameras) > 0 { press_arm(monitor) } })
-        on(keyboard.keys["Scan"], "Click", fn(event) { if len(cameras) > 0 { press_scan(monitor) } })
+        on(keyboard.keys["Arm"], "Click", fn(event) { if len(units) > 0 { press_arm(monitor) } })
+        on(keyboard.keys["Scan"], "Click", fn(event) { if len(units) > 0 { press_scan(monitor) } })
     }
     let monitor_lights = []
     for i in range(MONITORS) {
@@ -264,14 +284,14 @@ export fn control_room(options) {
     // Twenty times a second: every brightness step of the lights' pulse.
     let light_clock = { elapsed = 0.0 }
     let light_tick = on(world, "FrameTick", fn(event) {
-        if len(cameras) == 0 { return }
+        if len(units) == 0 { return }
         light_clock.elapsed = light_clock.elapsed + event.dt_sec
         if light_clock.elapsed < 0.05 { return }
         let dt = light_clock.elapsed
         light_clock.elapsed = 0.0
         Profile.begin("monitor_lights")
         for entry in monitor_lights {
-            let camera = cameras[entry.monitor.selected() % len(cameras)]
+            let camera = units[entry.monitor.selected() % len(units)].camera
             let mode = 0
             if camera["watch_state"] {
                 let watching = camera.watch_state()
@@ -318,9 +338,8 @@ export fn control_room(options) {
             apply_aim(c)
         }
         watching.handle = control.listen(fn(kind, index) {
-            if kind == "monitor" && index < len(monitors) {
-                monitors[index].show(control.state.monitors[index])
-                refresh_keys()
+            if kind == "monitor" && index < len(monitors) && control.state.monitors[index] < len(feeds) {
+                show_on(index, control.state.monitors[index])
             }
             if kind == "turret" {
                 apply_turret(index)
@@ -391,20 +410,32 @@ export fn control_room(options) {
     let stool = rolling_stool({ name = name + "_stool" })
     let stool_spot = T.position(0.0, 0.0, -hd + DESK_DEPTH + 0.5) { stool }
     root.attach(stool_spot)
-    // The remote headset (options.scope, as the viewing scope took): put it
-    // on to be in a camera, or a drone added to it (headset.add_unit).
-    let scope_handle = { scope = null }
+    // The wired headset (options.scope): its hook and sign on the
+    // right-hand wall, a socket on each monitor's bezel; plugged into
+    // monitor m it puts you in the unit m shows.
     if options["scope"] {
         let scope_options = options.scope
         scope_options.name = name + "_headset"
         scope_options.control = control
-        let units = []
-        for i in range(len(cameras)) { units.push({ label = cameras[i].label camera = cameras[i] index = i }) }
-        let scope = remote_headset(units, scope_options)
+        scope_options.unit_for = fn(m) {
+            if m < 0 || m >= len(monitors) || len(units) == 0 { return null }
+            return units[monitors[m].selected() % len(units)]
+        }
+        let scope = remote_headset(scope_options)
         scope_handle.scope = scope
-        // By the right-hand wall, keys toward the room's middle.
-        let scope_spot = T.position(hw - 0.7, 0.0, 0.6).rotation(0.0, -Math.pi / 2.0, 0.0) { scope.root }
+        // On the right-hand wall toward the doorway, facing into the room.
+        let scope_spot = T.position(hw - 0.02, 0.0, 1.0).rotation(0.0, -Math.pi / 2.0, 0.0) { scope.root }
         root.attach(scope_spot)
+        for m in range(len(monitors)) { monitors[m].side.attach(scope.socket(m)) }
+    }
+    // One more feed for every monitor (a drone); its first image now.
+    fn add_unit(unit) {
+        let f = len(feeds)
+        feeds.push({ feed = unit.camera.feed label = unit.label })
+        units.push({ label = unit.label camera = unit.camera feed_index = f drive = unit["drive"] alive = unit["alive"] })
+        for monitor in monitors { monitor.add_feed(unit.camera.feed, unit.label) }
+        watch(f, unit.camera.feed)
+        capture(f)
     }
     // Before removing the room: release the scope.
     fn dispose() {
@@ -413,5 +444,5 @@ export fn control_room(options) {
         if scope_handle.scope { scope_handle.scope.dispose() }
         for camera in cameras { camera.dispose() }
     }
-    return { root = root monitors = monitors capture = capture dispose = dispose headset = scope_handle.scope }
+    return { root = root monitors = monitors capture = capture add_unit = add_unit dispose = dispose headset = scope_handle.scope }
 }

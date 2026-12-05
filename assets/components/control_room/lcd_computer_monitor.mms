@@ -11,8 +11,10 @@ import { ui_unlit_material } from "../materials/ui_unlit.mms"
 //
 // feeds: [{ feed (a capture-target Camera3D), label }].
 // options (all optional): name, width (0.56 m screen), aspect (16 / 9).
-// Returns { root, corner (a spot on the bezel's top right), show(index),
-// captured(index), selected() }.
+// Returns { root, corner (a spot on the bezel's top right), side (a spot on
+// the bezel's right edge, low: a socket goes there), show(index),
+// captured(index), selected(), add_feed(feed, label) (one more layer, its
+// index the next) }.
 let BEZEL = 0.02
 
 export fn lcd_computer_monitor(feeds, options) {
@@ -54,8 +56,7 @@ export fn lcd_computer_monitor(feeds, options) {
             Raycastable.disabled() label
         }
     }
-    for i in range(len(feeds)) {
-        let feed = feeds[i].feed
+    fn add_layer(i, feed) {
         // Hidden layers sit behind the black panel; the shown one in front.
         let layer = T.position(0.0, center_y, 0.001).scale(width, height, 1.0) {
             name = name + "_layer_" + i
@@ -65,6 +66,10 @@ export fn lcd_computer_monitor(feeds, options) {
         root.attach(layer)
         layers.push(layer)
     }
+    // A copy: add_feed grows it without touching the caller's list.
+    let shown = []
+    for entry in feeds { shown.push(entry) }
+    for i in range(len(shown)) { add_layer(i, shown[i].feed) }
     fn refresh() {
         for i in range(len(layers)) {
             let z = 0.001
@@ -72,16 +77,24 @@ export fn lcd_computer_monitor(feeds, options) {
             layers[i].update_transform([0.0, center_y, z], [0.0, 0.0, 0.0], [width, height, 1.0])
         }
         let text = ""
-        if len(feeds) > 0 { text = feeds[state.selected].label }
+        if len(shown) > 0 { text = shown[state.selected].label }
         label.set_text(text)
-        if len(feeds) > 0 && state.seen["" + state.selected] { no_signal.set_text("") } else { no_signal.set_text("NO SIGNAL") }
+        if len(shown) > 0 && state.seen["" + state.selected] { no_signal.set_text("") } else { no_signal.set_text("NO SIGNAL") }
     }
     refresh()
     // A spot on the bezel's top right, for a status light.
     let corner = T.position(width / 2.0 + BEZEL * 0.5, center_y + height / 2.0 + BEZEL * 0.5, 0.006) { name = name + "_corner" }
     root.attach(corner)
+    // On the bezel's right edge, a quarter of the way up.
+    let side = T.position(width / 2.0 + BEZEL, center_y - height / 4.0, -0.01) { name = name + "_side" }
+    root.attach(side)
     return {
-        root = root corner = corner
+        root = root corner = corner side = side
+        add_feed = fn(feed, text) {
+            shown.push({ feed = feed label = text })
+            add_layer(len(shown) - 1, feed)
+            refresh()
+        }
         // Show feed index (its last capture, or NO SIGNAL).
         show = fn(index) {
             state.selected = index

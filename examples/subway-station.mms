@@ -584,7 +584,8 @@ stations.lower.attach(armory.root)
 // While the headset looks through a camera, its station and the rooms next
 // to it load as if you were there (graph.view_from); a capture from a
 // camera keeps its station drawn for 5 s (the room graph, below).
-let CAMERA_ROOMS = ["lower", "lower", "upper", null]
+// By feed: the four cameras, then the drone (parked in the lower station).
+let CAMERA_ROOMS = ["lower", "lower", "upper", null, "lower"]
 let CAPTURE_HOLD = 5.0
 let rooms_ref = { graph = null }
 fn scope_view(index) {
@@ -645,8 +646,8 @@ for i in range(len(CAMERA_ROOMS)) {
 // An attack drone (small_truck) parked on the lower platform facing the
 // tracks, halfway between two of its pillars (they stand every 6 m from
 // x = -18, in line with it): armed, it guards the lower station against raiders (never
-// players), and the security room's headset can put you in it to drive
-// and shoot. docs/task/subway-attack-drones.md.
+// players), and any security monitor can show it: plug the headset into
+// that monitor and put it on to drive and shoot. docs/task/subway-attack-drones.md.
 let drone = small_truck({
     name = "subway_drone_0" position = [-3.0, layout.platform.top, -36.5] yaw = Math.pi
     targets = fn() {
@@ -663,9 +664,8 @@ let drone = small_truck({
 drone.root
 drone.set_armed(true)
 headset_ref.headset = security.room.headset
-if security.room.headset {
-    security.room.headset.add_unit({ label = "Drone 1" camera = drone.turret drive = drone.set_control_input })
-}
+// A feed on every monitor: plug the headset into one showing it to drive.
+security.room.add_unit({ label = "Drone 1" camera = drone.turret drive = drone.set_control_input })
 // The pool hall's roof above the mountain's top, seen from outside.
 let pool_cap = security.pool_cap
 let inner = terrain.build_interior()

@@ -2,10 +2,13 @@
 
 Date: 2026-12-05
 
-Status: proposed. Replaces the headset's stand (unit keys and View key) in
-`control_room/remote_headset.mms`. The cord is secondary motion (it has to
-swing when someone picks the headset up), so it needs
-[rope pins](secondary-motion-rope-pinned-ends.md).
+Status: slices 1–4 implemented (2026-12-05, unbuilt), with a stand-in cord:
+a straight cylinder from the battery pack to the plug, rebuilt when either
+end moves (no secondary motion yet). The drone's feed is local to each
+room: its captures, Arm and Scan don't go through the control state. The
+cord as rope (slice 5) needs
+[rope pins](secondary-motion-rope-pinned-ends.md) and
+[secondary motion sleep](secondary-motion-sleep.md).
 
 ## Outcome
 
