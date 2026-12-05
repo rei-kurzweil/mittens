@@ -27,6 +27,7 @@ layout(set=1,binding=0,std140) uniform PondInputs {
     float ripple_height;       // ripple amplitude (m)
     float ripple_length;       // ripple wavelength (m)
     float reflection_strength; // 0: the water's own colour only
+    float reflection_floor;    // reflectance looking straight down (Fresnel rises to 1 at grazing)
     vec3 water_color;          // looking straight down
     vec3 probe_position;       // where the CubeCamera baked from
     vec3 box_min;              // the surroundings, for box projection
@@ -81,7 +82,8 @@ void main() {
     vec3 reflection = texture(environment, environment_direction(v_world_pos, normalize(R))).rgb;
 
     float cos_view = clamp(dot(N, V), 0.0, 1.0);
-    float fresnel = 0.12 + 0.88 * pow(1.0 - cos_view, 5.0);
+    float floor_ = clamp(pond.reflection_floor, 0.0, 1.0);
+    float fresnel = floor_ + (1.0 - floor_) * pow(1.0 - cos_view, 5.0);
     vec3 color = mix(pond.water_color, reflection, fresnel * pond.reflection_strength);
     f_color = vec4(color * v_color.rgb, 1.0);
 }

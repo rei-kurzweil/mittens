@@ -25,7 +25,8 @@ import { f32, vec3, cube } from "types"
 import { make_rooftop_player } from "../assets/components/characters/rooftop_player.mms"
 import { player_dock } from "../assets/components/ui/player_dock.mms"
 import { pool_tile_material } from "../assets/components/materials/pool_tiles.mms"
-import { matcap_metal } from "../assets/components/materials/matcap_metal.mms"
+import { anime_surface_definition } from "../assets/components/materials/anime_surface.mms"
+import { sunrise_sky } from "../assets/components/backgrounds/mountain_sunrise.mms"
 import { ground_surface } from "../assets/components/materials/ground_surfaces.mms"
 import { cartoon_grass } from "../assets/components/materials/cartoon_grass.mms"
 import { truss, truss_span, truss_glow } from "../assets/components/truss.mms"
@@ -43,12 +44,12 @@ RendererSettings { window_visible(use_desktop) window_size(1280, 800) }
 // square on (try Math.pi * 80.0 / 180.0 for one face lit hard and its
 // neighbour grazed). It shines from behind your right shoulder at the spawn,
 // lighting the faces of the blocks you see in the pond. A faint blue sky fill
-// from the opposite side, and a peach sky.
+// from the opposite side, and the sunrise sky with its sun along SUN.
 let SUN_AZIMUTH = Math.pi / 4.0
 let SUN_ELEVATION = Math.pi * 14.0 / 180.0
 let SUN = [Math.cos(SUN_ELEVATION) * Math.cos(SUN_AZIMUTH), Math.sin(SUN_ELEVATION),
     -Math.cos(SUN_ELEVATION) * Math.sin(SUN_AZIMUTH)]
-BGC.rgba(0.97, 0.80, 0.70, 1.0)
+sunrise_sky(SUN, null)
 AL.rgb(0.28, 0.27, 0.38)
 T.position(SUN[0] * 10.0, SUN[1] * 10.0, SUN[2] * 10.0) { DL { intensity(1.35) color(1.0, 0.70, 0.42) } }
 T.position(-SUN[0] * 10.0, 6.0, -SUN[2] * 10.0) { DL { intensity(0.25) color(0.55, 0.66, 1.0) } }
@@ -101,8 +102,8 @@ let TOWERS = [[-14.0, -7.0, 5.0, 9.0], [-13.5, 7.5, 4.5, 11.5], [-12.5, 0.0, 3.5
 let TOWER_BOTTOM = -8.0
 // The glow along the sunlit bars of the trusses between the towers' tops
 // (alpha is its brightness).
-let GOLD_GLOW = [1.0, 0.62, 0.22, 0.75]
-let CHROME = "assets/textures/pool/chrome-matcap.png"
+let GOLD_GLOW = [1.0, 0.62, 0.22, 1.0]
+let GOLD_RADIUS = 0.18
 let TILE_TEXTURE = "assets/textures/pool/white-tiles-surface.png"
 let GRASS_TEXTURE = "assets/textures/grass/cartoon-grass-tufts.png"
 
@@ -198,10 +199,10 @@ fn edge_toward(platform, x, z) {
 
 // A truss from a to b ([x, y, z], the ends of its centre line): yawed, then
 // pitched, stretched a little so whole bays span it exactly, and solid.
-// glow (optional, { material color radius }) makes a golden truss instead:
-// plain bars, and an analytic glow along every bar on its sun-facing side
-// (truss_glow), in place of the chrome matcap.
-fn truss_between(a, b, steel, glow) {
+// surface: the bars' material. glow (optional, { material color radius })
+// adds an analytic glow along every bar on the truss's sun-facing side
+// (truss_glow).
+fn truss_between(a, b, surface, glow) {
     let dx = b[0] - a[0]
     let dy = b[1] - a[1]
     let dz = b[2] - a[2]
@@ -214,18 +215,19 @@ fn truss_between(a, b, steel, glow) {
     // turns about Z, so it doesn't move it.
     let face = "front"
     if SUN[0] * Math.sin(yaw) + SUN[2] * Math.cos(yaw) < 0.0 { face = "back" }
+    // A plain name for the block below (a member expression there may not
+    // attach the component).
+    let glow_material = null
+    if glow { glow_material = glow.material }
     return T.position((a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0, (a[2] + b[2]) / 2.0) {
         name = "fountain_truss"
         T.rotation(0.0, yaw, 0.0) {
             T.rotation(0.0, 0.0, Math.atan2(dy, across)) {
                 Zone.cube([length / 2.0, TRUSS_HALF, TRUSS_HALF]) { Collidable.static().friction(0.85) {} }
-                if glow {
-                    T.scale(stretch, 1.0, 1.0) {
-                        truss(bays, false)
-                        T { glow.material truss_glow(bays, [face], glow.radius, glow.color) }
-                    }
+                T.scale(stretch, 1.0, 1.0) {
+                    truss(bays, false, surface)
+                    if glow { T { glow_material truss_glow(bays, [face], glow.radius, glow.color) } }
                 }
-                if !glow { T.scale(stretch, 1.0, 1.0) { truss(bays, false, steel, CHROME) } }
             }
         }
     }
@@ -272,7 +274,11 @@ fn nearest(platforms, x, z) {
 }
 
 fn platforms_and_trusses() {
-    let steel = matcap_metal(0.6)
+    // Trusses: anime shading with a strong warm rim.
+    let steel = Material(anime_surface_definition("middle")).inputs({
+        shade_color = [0.34, 0.30, 0.42] shade_strength = 0.55 shade_threshold = 0.1 lit_threshold = 1.4
+        rim_color = [1.0, 0.86, 0.66] rim_strength = 0.7 rim_power = 2.0
+    })
     let dirt = ground_surface("dirt", "middle")
     let ring = ring_platforms()
     let center = center_top()
@@ -337,7 +343,7 @@ fn platforms_and_trusses() {
     for tower in high { spans.push(level_span(tower, nearest(ring, tower.x, tower.z))) }
     // The towers' tops, joined through the middle one: golden in the sun.
     let gold_glow = gaussian_glow_material(1.0)
-    let gold = { material = gold_glow color = GOLD_GLOW radius = 0.09 }
+    let gold = { material = gold_glow color = GOLD_GLOW radius = GOLD_RADIUS }
     let upper = [deck_span(high[2], high[0]), deck_span(high[2], high[1])]
 
     let root = T {
@@ -348,7 +354,7 @@ fn platforms_and_trusses() {
         dirt_sides
         solids
         for span in spans { truss_between(span.a, span.b, steel, null) }
-        for span in upper { truss_between(span.a, span.b, null, gold) }
+        for span in upper { truss_between(span.a, span.b, steel, gold) }
     }
     return root
 }
@@ -381,19 +387,24 @@ export fn fountain_pond() {
     let water = T.position(FOUNTAIN_X, WATER_Y, 0.0) { name = "pond_water" }
 
     // Five faces: seen from above, the water never reflects downward.
-    let probe = CubeCamera.size(256).faces("+x -x +y +z -z").near(0.05).far(80.0).exclude(water)
+    let probe = CubeCamera.size(256).faces("+x -x +y +z -z").near(0.05).far(100.0).exclude(water)
 
     // wave_grid's vertex stage reads the block's first three fields.
     let definition = MaterialDefinition(MaterialBase.wave_grid()).fragment("assets/shaders/pond-water.frag").inputs({
         time_seconds: f32, big_height: f32, big_length: f32,
-        ripple_height: f32, ripple_length: f32, reflection_strength: f32,
+        ripple_height: f32, ripple_length: f32, reflection_strength: f32, reflection_floor: f32,
         water_color: vec3, probe_position: vec3, box_min: vec3, box_max: vec3,
         environment: cube
     })
     let water_material = Material(definition).inputs({
-        time_seconds = 0.0 big_height = 0.012 big_length = 1.3
-        ripple_height = 0.003 ripple_length = 0.35 reflection_strength = 0.9
-        water_color = [0.04, 0.14, 0.16]
+        // Long, slow swells (four times the wavelength they had), twice the
+        // height, so the surface rolls gently and the reflection holds together.
+        time_seconds = 0.0 big_height = 0.024 big_length = 5.2
+        ripple_height = 0.006 ripple_length = 1.4
+        // Reflective from any angle (0.55 looking straight down, rising to
+        // full at grazing), over a reddish-beige pool floor colour.
+        reflection_strength = 1.0 reflection_floor = 0.55
+        water_color = [0.66, 0.50, 0.42]
         probe_position = PROBE box_min = BOX_MIN box_max = BOX_MAX
         environment = probe
     })
