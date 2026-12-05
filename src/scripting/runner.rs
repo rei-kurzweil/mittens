@@ -575,6 +575,7 @@ pub(crate) fn event_arg_value(signal: &crate::engine::ecs::Signal) -> Value {
             t,
             origin,
             dir,
+            normal,
         }) => {
             let vector = |values: [f32; 3]| {
                 Value::Array(
@@ -606,6 +607,7 @@ pub(crate) fn event_arg_value(signal: &crate::engine::ecs::Signal) -> Value {
                     "hit_point".into(),
                     vector(std::array::from_fn(|axis| origin[axis] + dir[axis] * t)),
                 ),
+                ("normal".into(), vector(*normal)),
             ]))
         }
         Some(crate::engine::ecs::EventSignal::RayMissed {

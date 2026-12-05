@@ -1,5 +1,7 @@
 #[path = "climbing_raycast.rs"]
 mod climbing_raycast;
+#[path = "raycast_normal.rs"]
+mod raycast_normal;
 #[path = "raycast_pointer.rs"]
 mod raycast_pointer;
 #[path = "raycast_zones.rs"]

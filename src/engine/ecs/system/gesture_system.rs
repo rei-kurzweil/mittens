@@ -184,6 +184,7 @@ impl GestureSystem {
                 t,
                 origin,
                 dir,
+                ..
             }) = env.event.as_ref()
             else {
                 return;

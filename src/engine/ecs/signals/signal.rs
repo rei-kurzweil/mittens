@@ -123,6 +123,8 @@ pub enum EventSignal {
         t: f32,
         origin: [f32; 3],
         dir: [f32; 3],
+        /// The surface's world normal at the hit, facing back along the ray.
+        normal: [f32; 3],
     },
 
     /// A requested raycast (`request_raycast()`) hit nothing within

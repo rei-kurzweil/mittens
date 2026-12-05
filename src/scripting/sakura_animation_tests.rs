@@ -316,6 +316,7 @@ fn sakura_pistol_grab_gates_burst_and_release_only_stops_weapon_flash() {
             t: 1.,
             origin: [point[0], point[1], point[2] + 1.],
             dir: [0., 0., -1.],
+            normal: [0., 0., 1.],
         },
     );
     let reaction = named(&world, "sakura_bench_can_1_hit_reaction");
@@ -531,6 +532,7 @@ fn laser_hit_spawns_world_space_impact_only_for_its_own_ray_and_despawns() {
         t: 2.,
         origin: [2., 3., 4.],
         dir: [0., 0., -1.],
+        normal: [0., 0., 1.],
     };
     deliver_scene_event(
         &mut world,

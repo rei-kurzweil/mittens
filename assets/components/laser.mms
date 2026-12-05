@@ -84,7 +84,7 @@ export fn laser(options) {
             let context = flight_state.context
             let hit = {
                 projectile = root raycaster = raycaster renderable = event.renderable
-                hit_point = event.hit_point direction = event.direction origin = event.origin distance = event.distance
+                hit_point = event.hit_point direction = event.direction normal = event.normal origin = event.origin distance = event.distance
                 source_tool = context.source_tool source_user = context.source_user
                 damage = context.damage
             }

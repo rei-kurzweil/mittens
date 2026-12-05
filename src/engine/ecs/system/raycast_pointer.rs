@@ -181,6 +181,7 @@ impl RayCastSystem {
                             t,
                             origin,
                             dir,
+                            normal: Self::hit_normal(world, hit_cid, origin, dir, t),
                         },
                     );
                 }

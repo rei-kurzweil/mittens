@@ -17,11 +17,12 @@ fn play_impact(point) {
     effect.animation.play()
 }
 
-// World damage: a shallow dish DAMAGE_RADIUS across, a quarter as deep,
-// with a pinhole in its middle that goes further in. The dish lies across
-// the shot (a ray hit has no surface normal), so an oblique shot's dish is
-// tilted to the surface. `direction` is the shot's, as [x, y, z, 0] (what
-// shared_impact's oriented slot carries); without it the cut is round.
+// World damage: a shallow dish DAMAGE_RADIUS across and DENT_DEPTH deep,
+// lying on the surface, with a pinhole in its middle that goes further in.
+// A glancing shot cuts shallower and does less damage, down to
+// GLANCING_SHARE of a square-on hit's when it skims along the surface.
+// `facing` is shared_impact's oriented slot: the surface normal and how
+// square-on the shot was, [nx, ny, nz, square]; without it the cut is round.
 let DAMAGE_RADIUS = 0.28
 let DENT_DEPTH = 0.07
 let PIN_RADIUS = 0.05
@@ -30,28 +31,42 @@ let PIN_RADIUS = 0.05
 let PIN_DEPTH = 0.06
 // The pinhole's share of the damage (the dish takes the rest).
 let PIN_SHARE = 0.25
+let GLANCING_SHARE = 0.5
 
-export fn apply_machine_pistol_impact(point, amount, direction) {
-    let d = null
-    if direction {
-        let length = Math.sqrt(direction[0] * direction[0] + direction[1] * direction[1] + direction[2] * direction[2])
-        if length > 0.000001 { d = [direction[0] / length, direction[1] / length, direction[2] / length] }
+export fn apply_machine_pistol_impact(point, amount, facing) {
+    let n = null
+    let square = 1.0
+    if facing {
+        let length = Math.sqrt(facing[0] * facing[0] + facing[1] * facing[1] + facing[2] * facing[2])
+        if length > 0.000001 {
+            n = [facing[0] / length, facing[1] / length, facing[2] / length]
+            square = Math.clamp(facing[3], 0.0, 1.0)
+        }
     }
-    if d {
-        Damage.at(point[0], point[1], point[2], DAMAGE_RADIUS, amount * (1.0 - PIN_SHARE)).dent(d[0], d[1], d[2], DENT_DEPTH)
-        Damage.at(point[0] + d[0] * PIN_DEPTH, point[1] + d[1] * PIN_DEPTH, point[2] + d[2] * PIN_DEPTH, PIN_RADIUS, amount * PIN_SHARE)
+    if n {
+        let scale = GLANCING_SHARE + (1.0 - GLANCING_SHARE) * square
+        let pin = PIN_DEPTH * scale
+        Damage.at(point[0], point[1], point[2], DAMAGE_RADIUS, amount * scale * (1.0 - PIN_SHARE)).dent(n[0], n[1], n[2], DENT_DEPTH * scale)
+        // The normal faces out of the surface, so the pinhole goes against it.
+        Damage.at(point[0] - n[0] * pin, point[1] - n[1] * pin, point[2] - n[2] * pin, PIN_RADIUS, amount * scale * PIN_SHARE)
     } else {
         Damage.at(point[0], point[1], point[2], DAMAGE_RADIUS, amount)
     }
     play_impact(point)
 }
 
-// The shot's direction in shared_impact's oriented slot (zero when the hit
-// has none, which cuts round).
-export fn machine_pistol_direction(hit) {
+// A hit's surface normal and how square-on it was (the cosine between the
+// shot and the normal), for shared_impact's oriented slot. Zero when the hit
+// has no normal, which cuts round.
+export fn machine_pistol_facing(hit) {
+    let n = hit.normal
     let d = hit.direction
-    if !d { return [0.0, 0.0, 0.0, 0.0] }
-    return [d[0], d[1], d[2], 0.0]
+    if !n || !d { return [0.0, 0.0, 0.0, 0.0] }
+    let dl = Math.sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2])
+    let nl = Math.sqrt(n[0] * n[0] + n[1] * n[1] + n[2] * n[2])
+    if dl < 0.000001 || nl < 0.000001 { return [0.0, 0.0, 0.0, 0.0] }
+    let square = Math.abs(d[0] * n[0] + d[1] * n[1] + d[2] * n[2]) / (dl * nl)
+    return [n[0] / nl, n[1] / nl, n[2] / nl, square]
 }
 
 // Reuses the existing weapon's muzzle, selector, sounds and firing cadence.
@@ -98,10 +113,10 @@ export fn ship_machine_pistol(label, options) {
         impacts = shared_impact({ socket = sharing.socket name = sharing.id apply = apply_machine_pistol_impact oriented = true })
     }
     fn impact(hit) {
-        let direction = machine_pistol_direction(hit)
-        if impacts { impacts.hit(hit.hit_point, hit.damage, direction) }
+        let facing = machine_pistol_facing(hit)
+        if impacts { impacts.hit(hit.hit_point, hit.damage, facing) }
         else if options && options["world_damage"] == false { play_impact(hit.hit_point) }
-        else { apply_machine_pistol_impact(hit.hit_point, hit.damage, direction) }
+        else { apply_machine_pistol_impact(hit.hit_point, hit.damage, facing) }
         if on_hit { on_hit(hit) }
     }
     let tool = laser_machine_pistol({

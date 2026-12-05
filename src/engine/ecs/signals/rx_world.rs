@@ -727,6 +727,7 @@ mod tests {
             t: 1.,
             origin: [0.; 3],
             dir: [0., 0., -1.],
+            normal: [0., 0., 1.],
         };
         rx.dispatch_event_handlers(&mut world, &Signal::event(surface, hit.clone()));
         assert_eq!(
