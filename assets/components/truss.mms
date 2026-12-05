@@ -28,7 +28,11 @@ export fn truss_span(segment_count) {
     return segment_count * TRUSS_BAY_WIDTH
 }
 
-export fn truss(segment_count, keep_sources) {
+// material and texture_uri (both optional) dress the batch: they go inside
+// the CombineMesh, where its material and texture are looked for (a Texture
+// above the CombineMesh never reaches it), e.g. matcap_metal() with
+// "assets/textures/pool/chrome-matcap.png".
+export fn truss(segment_count, keep_sources, material, texture_uri) {
     // Keep the original eight-bay truss as the no-argument default.
     if segment_count == null { segment_count = 8 }
 
@@ -65,7 +69,17 @@ export fn truss(segment_count, keep_sources) {
         }
     }
     if keep_sources {
-        return CombineMesh.keep_transforms() { name = "truss" rails_and_braces }
+        return CombineMesh.keep_transforms() {
+            name = "truss"
+            if material { material }
+            if texture_uri { Texture.with_uri(texture_uri) TextureFiltering.linear() }
+            rails_and_braces
+        }
     }
-    return CombineMesh { name = "truss" rails_and_braces }
+    return CombineMesh {
+        name = "truss"
+        if material { material }
+        if texture_uri { Texture.with_uri(texture_uri) TextureFiltering.linear() }
+        rails_and_braces
+    }
 }

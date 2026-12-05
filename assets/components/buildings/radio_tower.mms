@@ -96,7 +96,8 @@ export fn radio_tower(label, material) {
             Zone.cube([0.72, span / 2.0, 0.72]) { Collidable.static().friction(0.85) {} }
             T.rotation(0.0, 0.0, Math.pi / 2.0) {
                 // Retain the individual bars for grip rays alongside the visual batch.
-                truss(bays, true)
+                // The matcap texture has to be inside the batch to reach it.
+                truss(bays, true, steel, "assets/textures/pool/chrome-matcap.png")
             }
             integrities[index]
             beacons[index].frame

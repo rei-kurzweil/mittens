@@ -184,13 +184,10 @@ fn truss_between(a, b, steel) {
     let stretch = length / truss_span(bays)
     return T.position((a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0, (a[2] + b[2]) / 2.0) {
         name = "fountain_truss"
-        steel
-        Texture.with_uri(CHROME)
-        TextureFiltering.linear()
         T.rotation(0.0, Math.atan2(-dz, dx), 0.0) {
             T.rotation(0.0, 0.0, Math.atan2(dy, across)) {
                 Zone.cube([length / 2.0, TRUSS_HALF, TRUSS_HALF]) { Collidable.static().friction(0.85) {} }
-                T.scale(stretch, 1.0, 1.0) { truss(bays, false) }
+                T.scale(stretch, 1.0, 1.0) { truss(bays, false, steel, CHROME) }
             }
         }
     }
