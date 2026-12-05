@@ -1589,6 +1589,7 @@ mod tests {
         let anime = world.add_component(MaterialDefinitionComponent::builtin(ShadingModel::Anime));
         let modifier = world.add_component(MaterialComponent {
             definition: anime,
+            environment: None,
             values: [
                 ("shade_strength".into(), vec![0.47]),
                 ("shade_threshold".into(), vec![0.21]),
@@ -1880,6 +1881,7 @@ mod tests {
         let definition = anime;
         let material = world.add_component(MaterialComponent {
             definition,
+            environment: None,
             values: [
                 ("rim_color".into(), vec![0.2, 0.4, 0.6]),
                 ("rim_strength".into(), vec![0.3]),
@@ -1913,6 +1915,7 @@ mod tests {
         let first = visuals.instances()[0].component;
         let local = world.add_component(MaterialComponent {
             definition,
+            environment: None,
             values: Default::default(),
         });
         world.add_child(first, local).unwrap();

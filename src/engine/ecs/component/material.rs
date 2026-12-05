@@ -29,6 +29,8 @@ pub struct MaterialDefinitionComponent {
 pub struct MaterialComponent {
     pub definition: ComponentId,
     pub values: BTreeMap<String, Vec<f32>>,
+    /// The CubeCamera the definition's cube input samples.
+    pub environment: Option<ComponentId>,
 }
 
 impl MaterialDefinitionComponent {
@@ -91,6 +93,7 @@ impl MaterialComponent {
         world.add_component(Self {
             definition,
             values: Default::default(),
+            environment: None,
         })
     }
 }

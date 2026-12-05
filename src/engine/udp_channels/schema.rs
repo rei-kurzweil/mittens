@@ -48,8 +48,9 @@ impl Schema {
         if record.0.is_empty() || record.0.len() > MAX_FIELDS {
             return Err(error("record must contain 1..=32 fields"));
         }
-        for name in record.0.keys() {
+        for (name, tag) in &record.0 {
             validate_name(name)?;
+            reject_cube(*tag)?;
         }
         let numeric_len = record
             .0
@@ -65,7 +66,10 @@ impl Schema {
     /// An ordinary table containing tags is not a record type.
     pub fn from_type(value: &TransportValue) -> Result<Self, ChannelError> {
         match value {
-            TransportValue::TypeTag(tag) => Ok(Self::primitive(*tag)),
+            TransportValue::TypeTag(tag) => {
+                reject_cube(*tag)?;
+                Ok(Self::primitive(*tag))
+            }
             TransportValue::RecordType(record) => Self::record(record.clone()),
             _ => Err(error(
                 "channel type must be an imported type tag or a record type",
@@ -84,6 +88,14 @@ impl Schema {
     }
 }
 
+/// A cube is a material texture slot, not data a channel can carry.
+fn reject_cube(tag: TypeTag) -> Result<(), ChannelError> {
+    if tag == TypeTag::Cube {
+        return Err(error("channel fields must be f32, vec2, vec3, vec4 or str"));
+    }
+    Ok(())
+}
+
 pub(super) fn validate_name(name: &str) -> Result<(), ChannelError> {
     if name.is_empty() || name.len() > MAX_NAME || name.contains('\0') {
         return Err(error("names must contain 1..=96 UTF-8 bytes and no NUL"));
@@ -97,6 +109,6 @@ pub(super) fn width(tag: TypeTag) -> Option<usize> {
         TypeTag::Vec2 => Some(2),
         TypeTag::Vec3 => Some(3),
         TypeTag::Vec4 => Some(4),
-        TypeTag::Str => None,
+        TypeTag::Str | TypeTag::Cube => None,
     }
 }

@@ -94,6 +94,9 @@ pub enum MaterialFieldType {
     Vec2,
     Vec3,
     Vec4,
+    /// A cube texture bound from a CubeCamera (set 1, binding 2); it takes
+    /// no scalar slots.
+    Cube,
 }
 
 impl MaterialFieldType {
@@ -104,6 +107,7 @@ impl MaterialFieldType {
             TypeTag::Vec2 => Ok(Self::Vec2),
             TypeTag::Vec3 => Ok(Self::Vec3),
             TypeTag::Vec4 => Ok(Self::Vec4),
+            TypeTag::Cube => Ok(Self::Cube),
             _ => Err(format!("unsupported material input type '{tag}'")),
         }
     }
@@ -114,6 +118,7 @@ impl MaterialFieldType {
             Self::Vec2 => 2,
             Self::Vec3 => 3,
             Self::Vec4 => 4,
+            Self::Cube => 0,
         }
     }
 }
@@ -311,6 +316,9 @@ pub struct MaterialInstance {
     pub source: ComponentId,
     pub definition: MaterialDefinitionId,
     pub revision: u64,
+    /// The capture key of the CubeCamera bound to the definition's cube
+    /// input (`capture.cube.<guid>`), if any.
+    pub environment: Option<std::sync::Arc<str>>,
 }
 
 pub struct MaterialRegistry {
@@ -581,9 +589,24 @@ impl MaterialRegistry {
             source,
             definition,
             revision: 1,
+            environment: None,
         });
         self.sources.insert(source, id);
         id
+    }
+
+    /// Bind (or unbind) the cube a material's cube input samples.
+    pub fn set_environment(&mut self, id: MaterialInstanceId, key: Option<&str>) {
+        let Some(record) = self.instances.get_mut(id) else {
+            return;
+        };
+        if record.environment.as_deref() != key {
+            record.environment = key.map(std::sync::Arc::from);
+            record.revision = record
+                .revision
+                .checked_add(1)
+                .expect("material revision exhausted");
+        }
     }
 
     pub fn remove_source(&mut self, source: ComponentId) -> Option<MaterialInstanceId> {

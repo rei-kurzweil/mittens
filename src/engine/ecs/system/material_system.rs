@@ -170,9 +170,17 @@ impl MaterialSystem {
                 values[field.slot..field.slot + value.len()].copy_from_slice(value);
             }
         }
-        Ok(visuals
+        let instance = visuals
             .materials
-            .upsert_source(source, definition, std::sync::Arc::<[f32]>::from(values)))
+            .upsert_source(source, definition, std::sync::Arc::<[f32]>::from(values));
+        let environment = material
+            .environment
+            .and_then(|probe| world.get_component_node(probe))
+            .map(|node| crate::engine::ecs::component::CubeCameraComponent::capture_selector(node.guid));
+        visuals
+            .materials
+            .set_environment(instance, environment.as_deref());
+        Ok(instance)
     }
 
     pub(crate) fn resolve_instance(
@@ -328,6 +336,7 @@ mod tests {
         assert_eq!(MaterialSystem::resolve_source(&world, cube), Some(outer));
         let local_material = world.add_component(MaterialComponent {
             definition: ComponentId::default(),
+            environment: None,
             values: Default::default(),
         });
         world.add_child(branch, local_material).unwrap();

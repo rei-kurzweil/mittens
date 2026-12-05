@@ -1164,6 +1164,7 @@ pub fn build_mittens_runtime() -> Result<MittensRuntime, mms::RuntimeSpecError> 
                     component.constructor("new", strings(1));
                 }
                 "Mirror" => super::mirror_binding::configure(component),
+                "CubeCamera" => super::cube_camera_binding::configure(component),
                 "GestureCoordType" => {
                     no_arg_constructors(component, &["screen_space_1d_slider", "world_plane"]);
                 }

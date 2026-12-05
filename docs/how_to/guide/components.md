@@ -748,6 +748,16 @@ Carries camera2 d state used when that engine feature is present in a component 
 Camera2D {}
 ```
 
+### `CubeCameraComponent`
+<!-- catalog:component source="CubeCameraComponent" mms="direct" names="CubeCamera" -->
+An environment probe: renders its surroundings into a cube texture when `bake()` is called, from its parent transform's world position with world-aligned faces, then emits `CaptureReady` on itself. A material declares a `cube` input (`import { cube } from "types"`) and is given the probe (`environment = probe`); its shader samples `layout(set = 1, binding = 2) uniform samplerCube`. Faces are named by world direction (`faces("+x -x +y +z -z")`); skipped faces stay black. `exclude(node)` leaves that node's renderable (one, typically the reflecting surface) out of the bake. Faces are stored with z negated: sample `vec3(d.x, d.y, -d.z)` for a world direction `d`.
+**Directly constructible** as `CubeCamera`. Sources: [Rust implementation](../../../src/engine/ecs/component/cube_camera.rs) and [MMS registry](../../../src/scripting/component_registry.rs).
+```mms parse-only
+let probe = CubeCamera.size(256).faces("+x -x +y +z -z").near(0.05).far(60.0)
+T.position(0.0, 1.5, 0.0) { probe }
+probe.bake()
+```
+
 ### `Camera3DComponent`
 <!-- catalog:component source="Camera3DComponent" mms="direct" names="Camera3D" -->
 Carries camera3 d state used when that engine feature is present in a component tree. Use it when a tree needs this state or behavior. Camera/XR systems; registration intents and XR button/axis events are relevant.

@@ -64,6 +64,11 @@ pub struct VisualCameraCapture {
     pub target_key: String,
     pub camera: CameraData,
     pub extent: [u32; 2],
+    /// A CubeCamera face: the cube layer this view is copied into.
+    pub cube_face: Option<u32>,
+    pub excluded_instance: Option<crate::engine::graphics::primitives::InstanceHandle>,
+    /// Report the capture done after this view (a cube's last face).
+    pub completes: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]

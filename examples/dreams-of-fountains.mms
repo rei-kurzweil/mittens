@@ -1,0 +1,128 @@
+// dreams-of-fountains.mms
+//
+// A lathed three-tier fountain in a round pond, in a walled courtyard. The
+// pond's water heaves (MaterialBase.wave_grid) and reflects the courtyard
+// from a CubeCamera baked once, 1.5 m above the water in front of the
+// fountain (not inside it, or the fountain would vanish from its own
+// reflection): one texture read a
+// pixel, no extra views per frame. Box projection lines the walls and
+// pillars up in the reflection. Desktop camera and XR rig both work.
+import { f32, vec3, cube } from "types"
+
+RendererSettings { window_size(1280, 800) }
+BGC.rgba(0.46, 0.62, 0.86, 1.0)
+AL.rgb(0.34, 0.33, 0.38)
+
+T.position(3.0, 8.0, 4.0) { DL { intensity(0.9) color(1.0, 0.95, 0.86) } }
+T.position(-4.0, 5.0, -3.0) { DL { intensity(0.3) color(0.70, 0.80, 1.0) } }
+
+// Profiles are [radius, height] (R.lathe): a surface faces right of the way
+// its profile is walked, so climbing faces out and descending faces in.
+let RIM = [[3.2, 0.0], [3.2, 0.35], [3.05, 0.42], [2.9, 0.38], [2.85, 0.0]]
+let FOUNTAIN = [
+    [0.9, 0.0], [0.85, 0.25], [0.35, 0.35], [0.3, 0.9],                // foot and column
+    [1.1, 0.95], [1.15, 1.05], [1.05, 1.1], [0.3, 1.05],               // lower bowl
+    [0.22, 1.6], [0.6, 1.65], [0.62, 1.72], [0.55, 1.75], [0.2, 1.72], // upper bowl
+    [0.12, 2.1], [0.0, 2.2]                                            // finial
+]
+let WATER_Y = 0.28
+let WATER_RADIUS = 2.9
+let PROBE = [0.0, WATER_Y + 1.5, 1.9]
+// The courtyard (walls at +-12 m, open sky above 9 m): the box the
+// reflection is projected onto.
+let BOX_MIN = [-12.0, -0.5, -12.0]
+let BOX_MAX = [12.0, 9.0, 12.0]
+
+// A flat profile walked in toward the centre (faces up), in rings, so the
+// wave_grid vertex stage has vertices to move.
+fn disc(radius, rings) {
+    let profile = []
+    for i in range(rings + 1) { profile.push([radius * (1.0 - i / rings), 0.0]) }
+    return profile
+}
+
+fn wall(x, z, width, depth) {
+    return T.position(x, 3.0, z).scale(width, 6.0, depth) {
+        R.cube() { C.rgba(0.86, 0.78, 0.66, 1.0) }
+    }
+}
+
+fn pillar(x, z, color) {
+    return T.position(x, 0.0, z) {
+        R.lathe([[0.45, 0.0], [0.45, 0.3], [0.32, 0.4], [0.3, 4.2], [0.42, 4.4], [0.42, 4.6], [0.0, 4.6]], 24) {
+            C.rgba(color[0], color[1], color[2], 1.0)
+        }
+    }
+}
+
+export fn fountain_pond() {
+    let water = T.position(0.0, WATER_Y, 0.0) { name = "pond_water" }
+
+    // Five faces: seen from above, the water never reflects downward.
+    let probe = CubeCamera.size(256).faces("+x -x +y +z -z").near(0.05).far(60.0).exclude(water)
+
+    // wave_grid's vertex stage reads the block's first three fields.
+    let definition = MaterialDefinition(MaterialBase.wave_grid()).fragment("assets/shaders/pond-water.frag").inputs({
+        time_seconds: f32, big_height: f32, big_length: f32,
+        ripple_height: f32, ripple_length: f32, reflection_strength: f32,
+        water_color: vec3, probe_position: vec3, box_min: vec3, box_max: vec3,
+        environment: cube
+    })
+    let water_material = Material(definition).inputs({
+        time_seconds = 0.0 big_height = 0.012 big_length = 1.3
+        ripple_height = 0.003 ripple_length = 0.35 reflection_strength = 0.9
+        water_color = [0.04, 0.14, 0.16]
+        probe_position = PROBE box_min = BOX_MIN box_max = BOX_MAX
+        environment = probe
+    })
+    // Bound with let before attach (an inline node isn't built until bound).
+    let surface = R.lathe(disc(WATER_RADIUS, 24), 64) { water_material C.rgba(1.0, 1.0, 1.0, 1.0) }
+    water.attach(surface)
+
+    let root = T {
+        name = "fountain_pond"
+        R.lathe(disc(14.0, 1), 48) { C.rgba(0.52, 0.56, 0.44, 1.0) }
+        T.position(0.0, 0.01, 0.0) { R.lathe(RIM, 64) { C.rgba(0.62, 0.60, 0.56, 1.0) } }
+        T.position(0.0, 0.01, 0.0) { R.lathe(FOUNTAIN, 48) { C.rgba(0.80, 0.78, 0.72, 1.0) } }
+        water
+        T.position(PROBE[0], PROBE[1], PROBE[2]) { probe }
+        wall(0.0, -12.0, 24.0, 0.4)
+        wall(0.0, 12.0, 24.0, 0.4)
+        wall(-12.0, 0.0, 0.4, 24.0)
+        wall(12.0, 0.0, 0.4, 24.0)
+        pillar(-7.0, -7.0, [0.80, 0.42, 0.36])
+        pillar(7.0, -7.0, [0.36, 0.56, 0.80])
+        pillar(-7.0, 7.0, [0.44, 0.72, 0.42])
+        pillar(7.0, 7.0, [0.86, 0.74, 0.34])
+    }
+
+    // The waves move (one input write a frame). The cube bakes once, a
+    // moment after load so every mesh has reached the GPU; bake again
+    // whenever the courtyard changes.
+    let state = { time = 0.0 baked = false }
+    on_global("FrameTick", fn(event) {
+        state.time = state.time + event.dt_sec
+        water_material.set_input("time_seconds", state.time)
+        if !state.baked && state.time > 0.5 {
+            state.baked = true
+            probe.bake()
+        }
+    })
+    on(probe, "CaptureReady", fn(event) { print("[fountain] cube baked") })
+    return { root = root probe = probe }
+}
+
+let pond = fountain_pond()
+pond.root
+
+// Desktop camera.
+I.speed(2.5) {
+    InputTransformMode.forward_z() { fps_rotation() roll_axis_y() }
+    T.position(0.0, 1.7, 7.5) { C3D.enabled(true) {} }
+}
+
+// XR rig: stand at the pond's edge.
+InputXR.on() {
+    InputXRGamepad { locomotion() speed(1.5) }
+    T.position(0.0, 0.0, 5.0) { CXR.on() {} }
+}

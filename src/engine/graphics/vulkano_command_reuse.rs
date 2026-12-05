@@ -143,6 +143,11 @@ impl VulkanoState {
         for (id, texture) in &self.textures {
             scratch.extend([id.0 as u64, Arc::as_ptr(&texture.view) as u64]);
         }
+        // A probe's first bake replaces the black cube its materials bound.
+        scratch.push(self.cube_targets.len() as u64);
+        for target in self.cube_targets.values() {
+            scratch.push(Arc::as_ptr(&target.view) as u64);
+        }
         scratch.push(self.custom_programs.len() as u64);
         for (id, program) in &self.custom_programs {
             scratch.push(id.0 as u64);

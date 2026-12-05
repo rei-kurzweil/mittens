@@ -88,6 +88,7 @@ impl PipelineDescriptorSetLayouts {
         // Set 1 (material):
         // - binding 0: uniform buffer (MaterialUBO)
         // - binding 1: combined image sampler (base color texture)
+        // - binding 2: combined image sampler (cube input, custom materials)
         let mut material_bindings = BTreeMap::new();
         let mut material_params =
             DescriptorSetLayoutBinding::descriptor_type(DescriptorType::UniformBuffer);
@@ -101,6 +102,14 @@ impl PipelineDescriptorSetLayouts {
         base_color_tex.descriptor_count = 1;
         base_color_tex.stages = ShaderStages::FRAGMENT;
         material_bindings.insert(1, base_color_tex);
+
+        // A custom material's cube input (CubeCamera); written only for
+        // definitions that declare one.
+        let mut environment_cube =
+            DescriptorSetLayoutBinding::descriptor_type(DescriptorType::CombinedImageSampler);
+        environment_cube.descriptor_count = 1;
+        environment_cube.stages = ShaderStages::FRAGMENT;
+        material_bindings.insert(2, environment_cube);
 
         let material = DescriptorSetLayout::new(
             device.clone(),

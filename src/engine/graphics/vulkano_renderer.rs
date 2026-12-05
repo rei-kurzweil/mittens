@@ -195,6 +195,7 @@ mod vulkano_backend {
         env!("CARGO_MANIFEST_DIR"),
         "/src/engine/graphics/vulkano_custom_materials.rs"
     ));
+    include!(concat!(env!("CARGO_MANIFEST_DIR"), "/src/engine/graphics/vulkano_cube_captures.rs"));
 
     include!(concat!(env!("CARGO_MANIFEST_DIR"), "/src/engine/graphics/vulkano_cpu_stages.rs"));
     include!(concat!(env!("CARGO_MANIFEST_DIR"), "/src/engine/graphics/vulkano_frame_commands.rs"));
@@ -673,6 +674,9 @@ mod vulkano_backend {
         >,
         pending_runtime_texture_updates: HashMap<TextureHandle, VulkanoGpuTexture>,
         managed_runtime_textures: std::collections::HashSet<TextureHandle>,
+        /// CubeCamera cubes by capture key (`capture.cube.<guid>`).
+        cube_targets: HashMap<String, CubeTarget>,
+        black_cube: Option<Arc<ImageView>>,
         window_runtime_debug_targets: Option<WindowRuntimeDebugTargets>,
         window_refraction_targets: Option<WindowRefractionTargets>,
         window_rough_transmission_targets: Option<WindowRoughTransmissionTargets>,
@@ -2256,6 +2260,8 @@ mod vulkano_backend {
                 ),
                 pending_runtime_texture_updates: HashMap::new(),
                 managed_runtime_textures: std::collections::HashSet::new(),
+                cube_targets: HashMap::new(),
+                black_cube: None,
                 window_runtime_debug_targets: None,
                 window_refraction_targets: None,
                 window_rough_transmission_targets: None,
@@ -2643,10 +2649,10 @@ mod vulkano_backend {
                     kind: RenderViewKind::Mirror {
                         mirror_component: capture.component,
                         family: crate::engine::graphics::visual_world::MirrorViewerFamily::Monoscopic,
-                        view_index: 0,
+                        view_index: capture.cube_face.unwrap_or(0) as usize,
                         plane_origin: [0.0; 3],
                         plane_normal: [0.0, 0.0, 1.0],
-                        excluded_instance: None,
+                        excluded_instance: capture.excluded_instance,
                     },
                 };
                 let (color_attachment_view, color_resolve_view) =
@@ -2656,16 +2662,16 @@ mod vulkano_backend {
                         (color_views[0].clone(), None)
                     };
                 let depth_view = depth_views[0].clone();
+                let src_view = color_resolve_view
+                    .clone()
+                    .unwrap_or_else(|| color_attachment_view.clone());
+                // A cube face is copied into its layer after its commands.
                 let runtime_texture_publication = visual_world
                     .runtime_texture_handle(&capture.target_key)
-                    .map(|handle| {
-                        let src_view = color_resolve_view
-                            .clone()
-                            .unwrap_or_else(|| color_attachment_view.clone());
-                        (handle, src_view)
-                    });
+                    .filter(|_| capture.cube_face.is_none())
+                    .map(|handle| (handle, src_view.clone()));
                 // Nothing samples it yet: still report it done.
-                if runtime_texture_publication.is_some() {
+                if runtime_texture_publication.is_some() || capture.cube_face.is_some() {
                     let cb = self.build_draw_batches_command_buffer(
                         visual_world,
                         &render_view,
@@ -2688,8 +2694,13 @@ mod vulkano_backend {
                         .then_signal_fence_and_flush()?;
                     self.perf_queue_submissions += 1;
                     self.submission_future = Some(future.boxed());
+                    if let Some(layer) = capture.cube_face {
+                        self.publish_cube_face(&capture.target_key, layer, src_view)?;
+                    }
                 }
-                visual_world.push_completed_camera_capture(capture.component);
+                if capture.completes {
+                    visual_world.push_completed_camera_capture(capture.component);
+                }
             }
             Ok(())
         }

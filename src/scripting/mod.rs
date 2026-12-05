@@ -12,6 +12,8 @@ mod app_api;
 mod configured_registry;
 mod file_api;
 mod file_browser;
+#[path = "component_bindings/cube_camera.rs"]
+mod cube_camera_binding;
 #[path = "component_bindings/material_definition.rs"]
 mod material_definition_binding;
 pub(crate) mod module_calls;

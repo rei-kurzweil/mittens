@@ -137,6 +137,7 @@ pub const SUPPORTED_COMPONENT_NAMES: &[&str] = &[
     "Camera2D",
     "Camera3D",
     "CameraXR",
+    "CubeCamera",
     "Clock",
     "Collidable",
     "Color",
@@ -2394,6 +2395,7 @@ fn create_component(
             _ => add!(MeshComponent::new("")),
         },
         "Mirror" => add!(super::mirror_binding::construct(ctor,args)?),
+        "CubeCamera" => add!(super::cube_camera_binding::construct(ctor, args)?),
         "GestureCoordType" => match ctor {
             Some("screen_space_1d_slider") => {
                 add!(GestureCoordTypeComponent::screen_space_1d_slider())
@@ -3811,6 +3813,11 @@ fn apply_call(
     }
     if let Some(mirror) = world.get_component_by_id_as_mut::<MirrorComponent>(id) {
         return super::mirror_binding::apply(mirror,method,args);
+    }
+    if let Some(probe) = world
+        .get_component_by_id_as_mut::<crate::engine::ecs::component::CubeCameraComponent>(id)
+    {
+        return super::cube_camera_binding::apply(probe, method, args);
     }
     if let Some(cxr) = world.get_component_by_id_as_mut::<CameraXRComponent>(id) {
         return super::camera_xr_binding::apply(cxr, method, args);

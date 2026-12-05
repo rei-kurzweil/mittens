@@ -9,6 +9,9 @@ use crate::engine::graphics::VisualWorld;
 use crate::engine::graphics::primitives::Transform;
 use crate::engine::transform::TransformMatrix;
 
+#[path = "cube_camera_captures.rs"]
+mod cube_camera_captures;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct CameraHandle(pub u32);
 
@@ -427,7 +430,11 @@ impl CameraSystem {
         emit: &mut dyn crate::engine::ecs::SignalEmitter,
     ) {
         for camera in visuals.take_completed_camera_captures() {
-            if world.get_component_by_id_as::<Camera3DComponent>(camera).is_some() {
+            if world.get_component_by_id_as::<Camera3DComponent>(camera).is_some()
+                || world
+                    .get_component_by_id_as::<crate::engine::ecs::component::CubeCameraComponent>(camera)
+                    .is_some()
+            {
                 emit.push_event(camera, crate::engine::ecs::EventSignal::CaptureReady { camera });
             }
         }
@@ -462,11 +469,15 @@ impl CameraSystem {
                     transform: transform_from_matrix_world(model),
                 },
                 extent,
+                cube_face: None,
+                excluded_instance: None,
+                completes: true,
             });
             if let Some(camera) = world.get_component_by_id_as_mut::<Camera3DComponent>(component) {
                 camera.capture_requests = 0;
             }
         }
+        cube_camera_captures::publish(world, visuals);
     }
 
     /// Update Camera3D view/proj from the component tree.

@@ -70,6 +70,16 @@ pub fn validate_fields(fields: &[MaterialInputField]) -> Result<(), String> {
             return Err(format!("duplicate material field '{}'", field.name));
         }
     }
+    let cubes = fields
+        .iter()
+        .filter(|field| field.ty == super::materials::MaterialFieldType::Cube)
+        .count();
+    if cubes > 1 {
+        return Err("a material definition takes at most one cube input".into());
+    }
+    if cubes == fields.len() {
+        return Err("custom materials require at least one numeric field".into());
+    }
     Ok(())
 }
 
@@ -155,6 +165,10 @@ pub fn reflect(words: Vec<u32>, fields: &[MaterialInputField]) -> Result<Compile
         .iter()
         .filter_map(|i| i.result_id.map(|id| (id, i)))
         .collect();
+    let wants_cube = fields
+        .iter()
+        .any(|field| field.ty == super::materials::MaterialFieldType::Cube);
+    let mut has_cube = false;
     let mut block = None;
     for variable in module
         .types_global_values
@@ -205,16 +219,37 @@ pub fn reflect(words: Vec<u32>, fields: &[MaterialInputField]) -> Result<Compile
                 }
                 continue;
             }
+            (Some(1), Some(2)) if *storage == StorageClass::UniformConstant && wants_cube => {
+                // The cube input: `uniform samplerCube` bound from a CubeCamera.
+                let sampled = types.get(&struct_id).ok_or("missing sampled image type")?;
+                let image = sampled.operands.first().and_then(id).and_then(|id| types.get(&id));
+                if sampled.class.opcode != Op::TypeSampledImage
+                    || !image.is_some_and(|image| {
+                        image.class.opcode == Op::TypeImage
+                            && image.operands.get(1) == Some(&Operand::Dim(rspirv::spirv::Dim::DimCube))
+                            && image.operands.get(3).and_then(number) == Some(0)
+                    })
+                {
+                    return Err("the cube input (set=1 binding=2) must be a samplerCube".into());
+                }
+                has_cube = true;
+                continue;
+            }
             (Some(1), Some(0)) if *storage == StorageClass::Uniform => {}
-            _ => return Err("custom descriptors must use the engine camera/lights, material numeric block (set=1 binding=0), or base texture (set=1 binding=1)".into()),
+            _ => return Err("custom descriptors must use the engine camera/lights, material numeric block (set=1 binding=0), base texture (set=1 binding=1), or a declared cube input (set=1 binding=2)".into()),
         }
         if block.replace(struct_id).is_some() {
             return Err("multiple custom material blocks".into());
         }
     }
+    if wants_cube && !has_cube {
+        return Err("the definition declares a cube input but the shader has no samplerCube at set=1 binding=2".into());
+    }
+    // The cube input takes no place in the uniform block.
+    let numeric: Vec<_> = fields.iter().filter(|field| field.ty.width() > 0).collect();
     let struct_id = block.ok_or("missing custom material uniform block at set=1 binding=0")?;
     let structure = types.get(&struct_id).ok_or("missing block struct")?;
-    if structure.class.opcode != Op::TypeStruct || structure.operands.len() != fields.len() {
+    if structure.class.opcode != Op::TypeStruct || structure.operands.len() != numeric.len() {
         return Err("shader field count does not match the MMS definition".into());
     }
     let mut reflected = BTreeMap::new();
@@ -263,7 +298,7 @@ pub fn reflect(words: Vec<u32>, fields: &[MaterialInputField]) -> Result<Compile
         reflected.insert(name.clone(), (offset, width));
     }
     let mut offsets = Vec::new();
-    for field in fields {
+    for field in numeric {
         let &(offset, width) = reflected
             .get(&field.name)
             .ok_or_else(|| format!("shader has no field '{}'", field.name))?;
@@ -461,6 +496,39 @@ mod tests {
         // Ten floats and five vec3s.
         assert_eq!(compiled.offsets.len(), 10 + 5 * 3);
         assert!(compiled.pack(&vec![0.5; 25]).is_ok());
+    }
+
+    #[test]
+    fn a_cube_input_binds_a_sampler_cube_and_takes_no_uniform_space() {
+        use super::super::materials::{MaterialFieldType as T, MaterialInputField};
+        let field = |name: &str, ty| MaterialInputField { name: name.into(), ty };
+        let mut fields: Vec<_> = [
+            "time_seconds", "big_height", "big_length",
+            "ripple_height", "ripple_length", "reflection_strength",
+        ]
+        .into_iter()
+        .map(|name| field(name, T::F32))
+        .collect();
+        for name in ["water_color", "probe_position", "box_min", "box_max"] {
+            fields.push(field(name, T::Vec3));
+        }
+        fields.push(field("environment", T::Cube));
+        let compiled = compile("assets/shaders/pond-water.frag", &fields).unwrap();
+        assert_eq!(compiled.offsets.len(), 6 + 4 * 3);
+        assert!(compiled.descriptor_bindings.contains(&(1, 2)));
+
+        // The shader samples a cube the definition doesn't declare, and the
+        // other way round.
+        fields.pop();
+        assert!(compile("assets/shaders/pond-water.frag", &fields).is_err());
+        let plain = "#version 450\nlayout(location=0) out vec4 color; layout(set=1,binding=0,std140) uniform P {float gain;} p; void main(){color=vec4(p.gain);}";
+        assert!(compile_source(plain, "no-cube", &[field("gain", T::F32), field("sky", T::Cube)]).is_err());
+        // A 2D sampler at the cube's binding is refused.
+        let flat = "#version 450\nlayout(location=0) out vec4 color; layout(set=1,binding=0,std140) uniform P {float gain;} p; layout(set=1,binding=2) uniform sampler2D sky; void main(){color=texture(sky,vec2(p.gain));}";
+        assert!(compile_source(flat, "flat-cube", &[field("gain", T::F32), field("sky", T::Cube)]).is_err());
+        // At most one cube, and not only cubes.
+        assert!(validate_fields(&[field("a", T::Cube), field("b", T::Cube), field("c", T::F32)]).is_err());
+        assert!(validate_fields(&[field("a", T::Cube)]).is_err());
     }
 
     #[test]

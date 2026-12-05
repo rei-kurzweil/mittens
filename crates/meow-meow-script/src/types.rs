@@ -24,6 +24,9 @@ pub enum TypeTag {
     Vec3,
     Vec4,
     Str,
+    /// A cube texture slot (a material input bound to a CubeCamera); it has
+    /// no numeric value.
+    Cube,
 }
 
 impl TypeTag {
@@ -34,6 +37,7 @@ impl TypeTag {
             Self::Vec3 => "vec3",
             Self::Vec4 => "vec4",
             Self::Str => "str",
+            Self::Cube => "cube",
         }
     }
 
@@ -44,6 +48,7 @@ impl TypeTag {
             "vec3" => Some(Self::Vec3),
             "vec4" => Some(Self::Vec4),
             "str" => Some(Self::Str),
+            "cube" => Some(Self::Cube),
             _ => None,
         }
     }

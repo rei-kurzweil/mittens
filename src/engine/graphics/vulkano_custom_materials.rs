@@ -12,8 +12,21 @@ struct CustomMaterialSnapshot {
     texture: TextureHandle,
     filtering: TextureFiltering,
     view: Arc<ImageView>,
+    /// The cube bound at binding 2 (definitions with a cube input).
+    environment: Option<Arc<ImageView>>,
     buffer: Subbuffer<[u8]>,
     set: Arc<DescriptorSet>,
+}
+
+fn compiled_program(
+    programs: &HashMap<crate::engine::graphics::MaterialHandle, Result<CustomGpuProgram, String>>,
+    material: crate::engine::graphics::MaterialHandle,
+) -> Option<&crate::engine::graphics::custom_material::CompiledMaterial> {
+    programs
+        .get(&material)
+        .and_then(|program| program.as_ref().ok())
+        .and_then(|program| program.definition.compiled.get())
+        .and_then(|compiled| compiled.as_ref().ok())
 }
 
 impl VulkanoState {
@@ -194,17 +207,25 @@ impl VulkanoState {
         texture: TextureHandle,
         filtering: TextureFiltering,
     ) -> Result<Option<Arc<DescriptorSet>>, Box<dyn std::error::Error>> {
-        let program = self
-            .custom_programs
-            .get(&material)
-            .and_then(|p| p.as_ref().ok())
-            .ok_or("custom program not ready")?;
-        let compiled = program
-            .definition
-            .compiled
-            .get()
-            .and_then(|p| p.as_ref().ok())
-            .ok_or("custom program not compiled")?;
+        let wants_cube = compiled_program(&self.custom_programs, material)
+            .ok_or("custom program not compiled")?
+            .descriptor_bindings
+            .contains(&(1, 2));
+        // Looked up first: a first use creates the black cube.
+        let environment = if wants_cube {
+            let key = self
+                .material_instances
+                .get(id)
+                .ok_or("stale custom material instance")?
+                .record
+                .environment
+                .clone();
+            Some(self.environment_cube(key.as_deref())?)
+        } else {
+            None
+        };
+        let compiled =
+            compiled_program(&self.custom_programs, material).ok_or("custom program not compiled")?;
         let view = self
             .textures
             .get(&texture)
@@ -212,6 +233,22 @@ impl VulkanoState {
             .view
             .clone();
         let sampler = self.sampler_for(filtering).clone();
+        let same_environment = |slot: &CustomMaterialSnapshot| match (&slot.environment, &environment) {
+            (Some(a), Some(b)) => Arc::ptr_eq(a, b),
+            (None, None) => true,
+            _ => false,
+        };
+        let cube_sampler = self.sampler_linear.clone();
+        let writes = |buffer: &Subbuffer<[u8]>| {
+            let mut writes = vec![
+                WriteDescriptorSet::buffer(0, buffer.clone()),
+                WriteDescriptorSet::image_view_sampler(1, view.clone(), sampler.clone()),
+            ];
+            if let Some(cube) = &environment {
+                writes.push(WriteDescriptorSet::image_view_sampler(2, cube.clone(), cube_sampler.clone()));
+            }
+            writes
+        };
         let entry = self
             .material_instances
             .get_mut(id)
@@ -230,6 +267,7 @@ impl VulkanoState {
                 && slot.texture == texture
                 && slot.filtering == filtering
                 && Arc::ptr_eq(&slot.view, &view)
+                && same_environment(*slot)
         }) {
             self.material_upload_stats.snapshot_reuses += 1;
             return Ok(Some(slot.set.clone()));
@@ -241,17 +279,15 @@ impl VulkanoState {
                 && Arc::strong_count(&slot.set) == 1
         }) {
             slot.buffer.write()?.copy_from_slice(&bytes);
-            if !Arc::ptr_eq(&slot.view, &view) {
+            if !Arc::ptr_eq(&slot.view, &view) || !same_environment(&*slot) {
                 slot.set = DescriptorSet::new(
                     self.descriptor_set_allocator.clone(),
                     self.set_layouts.material.clone(),
-                    [
-                        WriteDescriptorSet::buffer(0, slot.buffer.clone()),
-                        WriteDescriptorSet::image_view_sampler(1, view.clone(), sampler.clone()),
-                    ],
+                    writes(&slot.buffer),
                     [],
                 )?;
                 slot.view = view.clone();
+                slot.environment = environment.clone();
             }
             slot.revision = revision;
             self.material_upload_stats.uploads += 1;
@@ -276,17 +312,15 @@ impl VulkanoState {
         let set = DescriptorSet::new(
             self.descriptor_set_allocator.clone(),
             self.set_layouts.material.clone(),
-            [
-                WriteDescriptorSet::buffer(0, buffer.clone()),
-                WriteDescriptorSet::image_view_sampler(1, view.clone(), sampler),
-            ],
+            writes(&buffer),
             [],
         )?;
         slots.push(CustomMaterialSnapshot {
             revision,
             texture,
             filtering,
-            view,
+            view: view.clone(),
+            environment,
             buffer,
             set: set.clone(),
         });

@@ -308,6 +308,7 @@ fn create_component(
             }
             world.add_component(MaterialComponent {
                 definition,
+                environment: None,
                 values: Default::default(),
             })
         }
@@ -801,6 +802,28 @@ fn set_material_input(
         .iter()
         .find(|field| field.name == name)
         .ok_or_else(|| format!("unknown material field '{name}'"))?;
+    if field.ty == crate::engine::graphics::materials::MaterialFieldType::Cube {
+        // The material keeps the probe's id; the renderer binds whatever
+        // cube that probe holds.
+        let probe = match value {
+            mms::Value::ComponentObject { id, .. } => Some(MittensHost::component_id(*id)),
+            _ => None,
+        }
+        .filter(|&probe| {
+            world
+                .get_component_by_id_as::<crate::engine::ecs::component::CubeCameraComponent>(probe)
+                .is_some()
+        });
+        if probe.is_none() && !matches!(value, mms::Value::Null) {
+            return Err(format!("material field '{name}' requires a CubeCamera"));
+        }
+        let material = world
+            .get_component_by_id_as_mut::<MaterialComponent>(id)
+            .unwrap();
+        let changed = material.environment != probe;
+        material.environment = probe;
+        return Ok(changed);
+    }
     let components: Vec<&mms::Value> = match value {
         mms::Value::Number(_) if field.ty.width() == 1 => vec![value],
         mms::Value::Array(values) if field.ty.width() > 1 && values.len() == field.ty.width() => {
@@ -860,6 +883,10 @@ pub(crate) fn material_method(
             let field = parameter_schema
                 .field(name)
                 .ok_or_else(|| format!("unknown material field '{name}'"))?;
+            if field.ty.width() == 0 {
+                // A cube input has no numeric value to read back.
+                return Ok(mms::Value::Null);
+            }
             let defaults = schema.default_values();
             let values = material
                 .values

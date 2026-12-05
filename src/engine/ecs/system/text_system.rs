@@ -749,6 +749,7 @@ fn configure_sdf_material(world: &mut World, text_block: ComponentId, sdf: bool)
                 SDF_MATERIAL_LABEL,
                 Box::new(MaterialComponent {
                     definition,
+                    environment: None,
                     values: [
                         ("threshold".into(), vec![0.5]),
                         (

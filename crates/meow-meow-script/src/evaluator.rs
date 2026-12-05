@@ -576,7 +576,7 @@ impl<'a, H: Host> Evaluator<'a, H> {
                 };
                 let tag = TypeTag::from_name(name).ok_or_else(|| {
                     EvalError::Runtime(format!(
-                        "unknown type tag '{name}' in 'types'; available exports: f32, vec2, vec3, vec4, str"
+                        "unknown type tag '{name}' in 'types'; available exports: f32, vec2, vec3, vec4, str, cube"
                     ))
                 })?;
                 Ok((local.clone(), Value::TypeTag(tag)))

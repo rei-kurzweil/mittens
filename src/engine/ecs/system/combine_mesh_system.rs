@@ -1134,6 +1134,7 @@ mod tests {
         }
         let material = world.add_component(MaterialComponent {
             definition: ComponentId::default(),
+            environment: None,
             values: Default::default(),
         });
         // A material nested inside the geometry must survive its source's removal.

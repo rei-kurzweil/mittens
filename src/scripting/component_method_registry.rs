@@ -83,6 +83,7 @@ pub(crate) fn legacy_supports_component_method(component_type: &str, method: &st
             && matches!(method, "value" | "set_highpass" | "set_highpass_resonance"))
         || (matches!(component_type, "Mirror" | "mirror") && method == "set_enabled")
         || (matches!(component_type, "Camera3D" | "camera3d") && method == "capture")
+        || (matches!(component_type, "CubeCamera" | "cube_camera") && method == "bake")
         || (matches!(component_type, "CameraXR" | "camera_xr") && matches!(method, "set_enabled" | "make_active_camera"))
         || (matches!(component_type, "SecondaryMotion" | "secondary_motion") && method == "set_paused")
         || (matches!(component_type, "Gravity" | "gravity") && matches!(method, "set_enabled" | "on" | "off" | "auto"))
@@ -300,6 +301,7 @@ pub(crate) fn invoke_component_method(
         ("CameraXR" | "camera_xr", "make_active_camera") => {
             super::camera_xr_binding::make_active_camera(world, id, emit_intent)
         }
+        ("CubeCamera" | "cube_camera", "bake") => super::cube_camera_binding::bake(world, id),
         ("Camera3D" | "camera3d", "capture") => {
             let camera = world
                 .get_component_by_id_as_mut::<crate::engine::ecs::component::Camera3DComponent>(id)

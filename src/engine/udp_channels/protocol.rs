@@ -141,6 +141,8 @@ fn tag_byte(tag: TypeTag) -> u8 {
         TypeTag::Vec3 => 3,
         TypeTag::Vec4 => 4,
         TypeTag::Str => 5,
+        // Rejected by Schema before anything is sent.
+        TypeTag::Cube => 6,
     }
 }
 fn read_tag(tag: u8) -> Result<TypeTag, ChannelError> {

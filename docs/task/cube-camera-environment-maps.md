@@ -1,7 +1,11 @@
 # Cube cameras and environment-map reflections
 
-Status: approved 2026-12-04 (baked cube maps, option 2); slice 1 in
-progress. A new rendering feature, approved as a scope change (AGENTS.md).
+Status: approved 2026-12-04 (baked cube maps, option 2). Slices 1 and 2
+implemented 2026-12-05 with the example
+[examples/dreams-of-fountains.mms](../../examples/dreams-of-fountains.mms);
+unbuilt, awaiting a build and a look on the GTX 1080 and Focus 3 before
+slice 3 (the pool). A new rendering feature, approved as a scope change
+(AGENTS.md).
 
 ## Why
 
@@ -88,10 +92,21 @@ planar surface that also has a cube fall back to it.
 
 ## Slices
 
-1. Cube render target (6-layer image, cube view) and `CubeCamera` baking
-   all faces through the capture path; skipped faces cleared.
-2. Material base `environment_cube` input, sampler binding, box
-   projection helper for shaders.
+1. Done: cube render target (6-layer `CUBE_COMPATIBLE` image, cube view,
+   cleared black on creation) and `CubeCamera` baking its enabled faces
+   through the camera-capture path, one offscreen view per face, each
+   copied into its layer (`cube_camera_captures.rs`,
+   `vulkano_cube_captures.rs`). Faces are stored mirrored in z (Vulkan's
+   cube layout is left-handed; the faces render with ordinary cameras).
+2. Done: a `cube` material input type (any base, not only a new
+   `environment_cube` base): reflection accepts a `samplerCube` at set 1,
+   binding 2 exactly when the definition declares one; the shared material
+   set layout gained binding 2, written only for those definitions; a
+   black cube until the probe bakes; reused commands re-record when a
+   probe's cube appears. Box projection is shader code
+   (`assets/shaders/pond-water.frag`).
+   Not yet: cube targets of deleted probes are kept until the renderer
+   goes (a few MB each); `exclude` takes one renderable.
 3. Pool water on the cube; probe in the pool hall, baked on room load.
 4. Graphics setting for reflections; round-robin refresh.
 5. Android: cube sampler in the generic material path.

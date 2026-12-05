@@ -571,7 +571,7 @@ scope
 
 #### `CaptureReady`
 <!-- catalog:signal source="CaptureReady" kind="event" mms="observable-payload" -->
-**Event.** A capture-target `Camera3D` (`capture_target(width, height)`) has rendered its `capture()` into its texture, which surfaces sample with `Texture.camera(camera)`. Scoped to the camera. The payload contains the live `camera` component.
+**Event.** A capture-target `Camera3D` (`capture_target(width, height)`) has rendered its `capture()` into its texture, which surfaces sample with `Texture.camera(camera)`. Scoped to the camera. A `CubeCamera` emits it too, once every face of a `bake()` is done. The payload contains the live `camera` component.
 ```mms parse-only
 let feed = C3D.capture_target(512, 288) {}
 on(feed, "CaptureReady", fn(event) { print("captured") })

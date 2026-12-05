@@ -10,6 +10,7 @@ mod tests {
     fn material(w: &mut World) -> ComponentId {
         w.add_component(MaterialComponent {
             definition: ComponentId::default(),
+            environment: None,
             values: Default::default(),
         })
     }
