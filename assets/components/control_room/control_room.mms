@@ -5,6 +5,7 @@ import { computer_keyboard } from "./computer_keyboard.mms"
 import { rolling_stool } from "./rolling_stool.mms"
 import { remote_headset } from "./remote_headset.mms"
 import { status_light } from "./status_light.mms"
+import { desk_hardware } from "./desk_hardware.mms"
 import { paw_print } from "../internal/paw.mms"
 
 // A security control room: a box a little wider than deep with its doorway
@@ -12,7 +13,7 @@ import { paw_print } from "../internal/paw.mms"
 // three LCD monitors, each with its own keyboard (Capture, Camera), and a
 // higher shelf above; a rolling stool waits at the middle monitor and a
 // wired VR headset hangs on the right-hand wall (remote_headset.mms): plug
-// its cord into a monitor's socket and put it on to be in what that
+// its cord into the mini PC under a monitor and put it on to be in what that
 // monitor shows.
 //
 // Feeds: one per camera, then one per unit added with add_unit (a drone).
@@ -258,8 +259,10 @@ export fn control_room(options) {
         on(keyboard.keys["Scan"], "Click", fn(event) { if len(units) > 0 { press_scan(monitor) } })
     }
     let monitor_lights = []
+    let station_xs = []
     for i in range(MONITORS) {
         let x = (i - (MONITORS - 1) / 2.0) * spacing
+        station_xs.push(x)
         // Screens 1.4 m wide (2.5 times the monitor's own); the keyboards
         // stay their size.
         let monitor = lcd_computer_monitor(feeds, { name = name + "_monitor_" + i width = MONITOR_WIDTH })
@@ -281,6 +284,10 @@ export fn control_room(options) {
         monitor.corner.attach(light.root)
         monitor_lights.push({ monitor = monitor light = light })
     }
+    // A mini PC under each monitor (the headset plugs in there), with its
+    // outlet and cables.
+    let hardware = desk_hardware({ name = name + "_desk_hardware" stations = station_xs desk_height = DESK_HEIGHT back = -hd monitor_z = -hd + 0.3 })
+    root.attach(hardware.root)
     // Twenty times a second: every brightness step of the lights' pulse.
     let light_clock = { elapsed = 0.0 }
     let light_tick = on(world, "FrameTick", fn(event) {
@@ -411,7 +418,7 @@ export fn control_room(options) {
     let stool_spot = T.position(0.0, 0.0, -hd + DESK_DEPTH + 0.5) { stool }
     root.attach(stool_spot)
     // The wired headset (options.scope): its hook and sign on the
-    // right-hand wall, a socket on each monitor's bezel; plugged into
+    // right-hand wall, a socket at each monitor's mini PC; plugged into
     // monitor m it puts you in the unit m shows.
     if options["scope"] {
         let scope_options = options.scope
@@ -426,7 +433,7 @@ export fn control_room(options) {
         // On the right-hand wall toward the doorway, facing into the room.
         let scope_spot = T.position(hw - 0.02, 0.0, 1.0).rotation(0.0, -Math.pi / 2.0, 0.0) { scope.root }
         root.attach(scope_spot)
-        for m in range(len(monitors)) { monitors[m].side.attach(scope.socket(m)) }
+        for m in range(len(monitors)) { hardware.sockets[m].attach(scope.socket(m)) }
     }
     // One more feed for every monitor (a drone); its first image now.
     fn add_unit(unit) {

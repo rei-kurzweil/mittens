@@ -3,8 +3,8 @@ import { xr_controller_model } from "../xr_controller_model.mms"
 
 // A wired VR headset in the game (docs/task/security-room-wired-headset.md).
 // It hangs on a wall hook beside a sign; its cord ends in a plug. Plug it
-// into a monitor's socket (socket(m), placed by the room on each monitor),
-// put the headset on (drop it on your head's equipment slot) and you are in
+// into the mini PC under a monitor (socket(m), placed by the room at each
+// PC's top port), put the headset on (drop it on your head's equipment slot) and you are in
 // whatever that monitor shows: a surveillance camera or a drone, seeing
 // through its camera. Come back with B or Y, by taking the headset off, or
 // by pulling the plug; A goes back in while you wear it, plugged in. If the
@@ -43,8 +43,6 @@ let TEXT = [0.95, 0.93, 0.85]
 let HEAD_BACK = 0.12
 let CORD_RADIUS = 0.004
 let HOOK_HEIGHT = 1.5
-// The plug's tip toward -X: into a socket on a bezel's right edge.
-let PLUG_IN = [0.0, 0.70710678, 0.0, 0.70710678]
 
 export fn remote_headset(options) {
     let name = "remote_headset"
@@ -92,12 +90,12 @@ export fn remote_headset(options) {
     headset.align_to_equipment_slot = true
     headset.is_remote_headset = true
 
-    // The plug: a small grabbable block, its contacts toward -Z.
-    let cord_end = T.position(0.0, 0.0, 0.03) { name = name + "_cord_end" }
+    // The plug: a flat grabbable connector, its contacts toward -Z.
+    let cord_end = T.position(0.0, 0.0, 0.025) { name = name + "_cord_end" }
     let plug = T.position(0.22, HOOK_HEIGHT - 0.35, 0.08).rotation(-Math.pi / 2.0, 0.0, 0.0) {
         name = name + "_plug"
-        T.scale(0.025, 0.025, 0.06) { R.cube() { material C.rgba(0.10, 0.10, 0.11, 1.0) Raycastable.enabled() } }
-        T.position(0.0, 0.0, -0.04).scale(0.012, 0.008, 0.02) { R.cube() { material C.rgba(0.75, 0.72, 0.55, 1.0) Raycastable.disabled() } }
+        T.scale(0.026, 0.012, 0.05) { R.cube() { material C.rgba(0.10, 0.10, 0.11, 1.0) Raycastable.enabled() } }
+        T.position(0.0, 0.0, -0.032).scale(0.018, 0.006, 0.014) { R.cube() { material C.rgba(0.75, 0.72, 0.55, 1.0) Raycastable.disabled() } }
         Grabbable {}
     }
     plug.attach(cord_end)
@@ -133,7 +131,7 @@ export fn remote_headset(options) {
         sign_line("VR HEADSET", 0, [0.70, 0.90, 1.0])
         sign_line("1. Pick up the headset", 1, TEXT)
         sign_line("2. Grab the cord's plug", 2, TEXT)
-        sign_line("3. Plug it into a monitor", 3, TEXT)
+        sign_line("3. Plug it into a monitor's PC", 3, TEXT)
         sign_line("4. Put the headset on", 4, TEXT)
         sign_line("B or Y: back to your own eyes", 5, TEXT)
         T.position(-0.20, 0.17 - 6 * 0.065, 0.012).scale(0.028, 0.028, 0.028) { Raycastable.disabled() status }
@@ -288,22 +286,17 @@ export fn remote_headset(options) {
         leave()
     }
 
-    // A monitor's socket: a dark port on the bezel's edge that takes the
-    // plug (dropped near it).
+    // Monitor m's socket, placed at its PC's port (which faces +Z): let go
+    // of the plug near it and it goes in, flush with the PC's front.
     fn socket(m) {
         let zone = Zone.sphere(0.12).receive_drops(0) { name = name + "_socket_" + m }
-        let port = T {
-            name = name + "_port_" + m
-            T.position(0.008, 0.0, 0.0).scale(0.016, 0.045, 0.035) { R.cube() { material C.rgba(0.05, 0.05, 0.06, 1.0) Raycastable.disabled() } }
-            zone
-        }
         on(zone, "ZoneDropped", fn(drop) {
             if drop.target.is_headset_plug != true { return }
             zone.attach(drop.target)
-            drop.target.trs({ translation = [0.05, 0.0, 0.0] rotation_quat_xyzw = PLUG_IN scale = [1.0, 1.0, 1.0] })
+            drop.target.trs({ translation = [0.0, 0.0, 0.025] rotation_quat_xyzw = [0.0, 0.0, 0.0, 1.0] scale = [1.0, 1.0, 1.0] })
             plug_in(m)
         })
-        return port
+        return zone
     }
     // Monitor m now shows another feed: if you're in it, go with it.
     fn feed_changed(m) {
