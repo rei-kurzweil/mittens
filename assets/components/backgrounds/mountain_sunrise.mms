@@ -1,5 +1,6 @@
 import { f32, vec3 } from "types"
 import { cartoon_grass } from "../materials/cartoon_grass.mms"
+import { emissive_surface } from "../materials/emissive_surface.mms"
 
 // A mountain sunrise on a clifftop: a procedural sky, a grass plateau
 // around the play area that ends in rock cliffs, a hazy plain far below, a
@@ -378,6 +379,7 @@ export fn sunrise_sky(sun, sky) {
     }
     inputs.sun_direction = direction
     let material = Material(sky_definition).inputs(inputs)
+    let sun_material = emissive_surface()
     let distance = 70.0
     let size = 2.0 * Math.sin(SUN.radius) * distance
     return Raycastable.disabled() {
@@ -389,10 +391,11 @@ export fn sunrise_sky(sun, sky) {
         }
         BG.occlusion_and_lighting() {
             name = "sunrise_sky_sun"
-            // Emissive, so it blooms.
+            // Emissive, so it blooms (a generic unshaded emitter, no
+            // legacy toon).
             T.position(direction[0] * distance, direction[1] * distance, direction[2] * distance).scale(size, size, size) {
                 R.sphere() {
-                    Material(MaterialDefinition.toon())
+                    sun_material
                     C.rgba(1.0, 0.86, 0.55, 1.0)
                     EM.on().intensity(2.2)
                 }

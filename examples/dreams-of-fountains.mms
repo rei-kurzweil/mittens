@@ -19,8 +19,9 @@
 // material: tiles and grass split each top without overlapping, and the
 // bodies are sides and a bottom only, so nothing is drawn under a top.
 //
-// The fountain and its rim have no material, so they use the default
-// (legacy) toon shading.
+// The fountain and its rim are stone in the generic anime light ramp
+// (anime_surface.frag, a custom MaterialBase()), with a wide ramp so the
+// lathed curves keep their gradation.
 import { f32, vec3, cube } from "types"
 import { make_rooftop_player } from "../assets/components/characters/rooftop_player.mms"
 import { player_dock } from "../assets/components/ui/player_dock.mms"
@@ -413,6 +414,10 @@ export fn fountain_pond() {
         water_color: vec3, probe_position: vec3, box_min: vec3, box_max: vec3,
         environment: cube
     })
+    let stone = Material(anime_surface_definition("middle")).inputs({
+        shade_color = [0.40, 0.34, 0.44] shade_strength = 0.6 shade_threshold = 0.0 lit_threshold = 1.2
+        rim_color = [1.0, 0.86, 0.66] rim_strength = 0.25 rim_power = 3.0
+    })
     let water_material = Material(definition).inputs({
         // Long, slow swells (four times the wavelength they had), twice the
         // height, so the surface rolls gently and the reflection holds together.
@@ -434,8 +439,8 @@ export fn fountain_pond() {
         platforms_and_trusses()
         T.position(FOUNTAIN_X, 0.0, 0.0) {
             rim_collider(3.1, 24)
-            R.lathe(RIM, 64) { C.rgba(0.62, 0.60, 0.56, 1.0) }
-            R.lathe(FOUNTAIN, 48) { C.rgba(0.80, 0.78, 0.72, 1.0) }
+            R.lathe(RIM, 64) { stone C.rgba(0.62, 0.60, 0.56, 1.0) }
+            R.lathe(FOUNTAIN, 48) { stone C.rgba(0.80, 0.78, 0.72, 1.0) }
         }
         water
         T.position(PROBE[0], PROBE[1], PROBE[2]) { probe }

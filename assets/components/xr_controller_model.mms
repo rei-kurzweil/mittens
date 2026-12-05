@@ -1,3 +1,6 @@
+import { anime_surface } from "./materials/anime_surface.mms"
+import { ui_unlit_material } from "./materials/ui_unlit.mms"
+
 // A generic XR controller, sketched for proxies (docs/task/
 // hand-pose-driver-simulation.md, slice 0): a pill-shaped body (a capsule
 // laid along the controller and flattened), a thumbstick well on its top
@@ -7,7 +10,8 @@
 //
 // The origin is the grip; the controller points along -Z, top face +Y.
 // options (optional): hand ("left" or "right", "right"), color ([r, g, b]),
-// opacity (1.0; lower for a ghost), name.
+// opacity (1.0; lower for a ghost), name. Solid, it's shaded in the generic
+// anime light ramp; a ghost is unlit (alpha-blended).
 // Returns its root T with dispose() on it (drops its event listeners).
 let LENGTH_HALF = 0.045
 let RADIUS = 0.024
@@ -36,16 +40,18 @@ export fn xr_controller_model(options) {
     }
     let top = RADIUS * FLATTEN + 0.0004
     let dim = [color[0] * 1.6, color[1] * 1.6, color[2] * 1.6]
+    let material = anime_surface()
+    if opacity < 1.0 { material = ui_unlit_material() }
 
     // Lights: a part and the colour it rests at, lit while its control is held.
     let lights = {}
     fn light(control, part, rest) { lights[control] = { part = part rest = rest } }
-    let well = R.circle_2d() { C.rgba(0.06, 0.06, 0.07, opacity) }
-    let dot = R.circle_2d() { C.rgba(dim[0], dim[1], dim[2], opacity) }
+    let well = R.circle_2d() { material C.rgba(0.06, 0.06, 0.07, opacity) }
+    let dot = R.circle_2d() { material C.rgba(dim[0], dim[1], dim[2], opacity) }
     let dot_spot = T.position(0.0, top + 0.0003, STICK_Z).rotation(-Math.pi / 2.0, 0.0, 0.0).scale(0.012, 0.012, 1.0) { dot }
     let buttons = []
     for i in range(2) {
-        let button = R.circle_2d() { C.rgba(dim[0], dim[1], dim[2], opacity) }
+        let button = R.circle_2d() { material C.rgba(dim[0], dim[1], dim[2], opacity) }
         // The first button nearer the hand, the second further out.
         let x = 0.0
         let z = -0.034 + i * 0.012
@@ -54,14 +60,14 @@ export fn xr_controller_model(options) {
         buttons.push(T.position(x + side * (i * 2 - 1), top, z).rotation(-Math.pi / 2.0, 0.0, 0.0).scale(0.009, 0.009, 1.0) { button })
         light(face[i], button, dim)
     }
-    let trigger = R.cube() { C.rgba(color[0] * 0.8, color[1] * 0.8, color[2] * 0.8, opacity) }
+    let trigger = R.cube() { material C.rgba(color[0] * 0.8, color[1] * 0.8, color[2] * 0.8, opacity) }
     light(trigger_control, trigger, [color[0] * 0.8, color[1] * 0.8, color[2] * 0.8])
 
     let root = T {
         name = name
         // The body: a capsule along Z, flattened top to bottom.
         T.position(0.0, 0.0, -0.035).rotation(Math.pi / 2.0, 0.0, 0.0).scale(1.0, 1.0, FLATTEN) {
-            R.capsule_y(RADIUS, LENGTH_HALF) { C.rgba(color[0], color[1], color[2], opacity) }
+            R.capsule_y(RADIUS, LENGTH_HALF) { material C.rgba(color[0], color[1], color[2], opacity) }
         }
         T.position(0.0, top, STICK_Z).rotation(-Math.pi / 2.0, 0.0, 0.0).scale(0.028, 0.028, 1.0) { well }
         dot_spot

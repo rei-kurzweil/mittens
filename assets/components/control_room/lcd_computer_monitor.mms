@@ -11,8 +11,7 @@ import { ui_unlit_material } from "../materials/ui_unlit.mms"
 //
 // feeds: [{ feed (a capture-target Camera3D), label }].
 // options (all optional): name, width (0.56 m screen), aspect (16 / 9).
-// Returns { root, corner (a spot on the bezel's top right), side (a spot on
-// the bezel's right edge, low: a socket goes there), show(index),
+// Returns { root, corner (a spot on the bezel's top right), show(index),
 // captured(index), selected(), add_feed(feed, label) (one more layer, its
 // index the next) }.
 let BEZEL = 0.02
@@ -85,11 +84,8 @@ export fn lcd_computer_monitor(feeds, options) {
     // A spot on the bezel's top right, for a status light.
     let corner = T.position(width / 2.0 + BEZEL * 0.5, center_y + height / 2.0 + BEZEL * 0.5, 0.006) { name = name + "_corner" }
     root.attach(corner)
-    // On the bezel's right edge, a quarter of the way up.
-    let side = T.position(width / 2.0 + BEZEL, center_y - height / 4.0, -0.01) { name = name + "_side" }
-    root.attach(side)
     return {
-        root = root corner = corner side = side
+        root = root corner = corner
         add_feed = fn(feed, text) {
             shown.push({ feed = feed label = text })
             add_layer(len(shown) - 1, feed)

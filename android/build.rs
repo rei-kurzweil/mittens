@@ -4,6 +4,8 @@ fn main() {
         "shaders/triangle.frag",
         "shaders/surface.vert",
         "shaders/surface-skinned.vert",
+        "shaders/surface-wave-grid.vert",
+        "shaders/surface-splat.vert",
         "../assets/shaders/mesh-deformation.comp",
     ] {
         println!("cargo:rerun-if-changed={shader}");
@@ -26,6 +28,8 @@ fn main() {
         ("shaders", "triangle.frag", shaderc::ShaderKind::Fragment, "triangle.frag", None),
         ("shaders", "surface.vert", shaderc::ShaderKind::Vertex, "surface.vert", None),
         ("shaders", "surface-skinned.vert", shaderc::ShaderKind::Vertex, "surface-skinned.vert", None),
+        ("shaders", "surface-wave-grid.vert", shaderc::ShaderKind::Vertex, "surface-wave-grid.vert", None),
+        ("shaders", "surface-splat.vert", shaderc::ShaderKind::Vertex, "surface-splat.vert", None),
         ("../assets/shaders", "mesh-deformation.comp", shaderc::ShaderKind::Compute, "mesh-deformation.comp", None),
         (
             "../assets/shaders",

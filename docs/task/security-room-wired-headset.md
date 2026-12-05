@@ -4,7 +4,12 @@ Date: 2026-12-05
 
 Status: slices 1–4 implemented (2026-12-05, unbuilt), with a stand-in cord:
 a straight cylinder from the battery pack to the plug, rebuilt when either
-end moves (no secondary motion yet). The drone's feed is local to each
+end moves (no secondary motion yet). The sockets are on a mini PC under each
+monitor's left side (`desk_hardware.mms`: two front ports with an LED
+beside each, the headset's plug into the top one; a floor outlet with power
+to the PC and monitor and a video cable PC to monitor, all as tubes with
+partial-torus bends from `cable_run.mms`; five draws for the three desks).
+The drone's feed is local to each
 room: its captures, Arm and Scan don't go through the control state. The
 cord as rope (slice 5) needs
 [rope pins](secondary-motion-rope-pinned-ends.md) and
