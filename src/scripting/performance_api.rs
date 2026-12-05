@@ -32,7 +32,7 @@ pub(super) fn supports(api: MittensApi) -> bool {
 }
 
 /// { fps, frame_ms, worst_frame_ms, update_ms, script_ms, systems_ms (update less scripts),
-/// prep_ms, record_ms, gpu_ms (or null), views, components, renderables,
+/// prep_ms, record_ms, wait_ms (blocked on the XR runtime), gpu_ms (or null), views, components, renderables,
 /// drawn, lights, drawn_lights, skinned, drawn_skinned, skins_updated and
 /// joints_updated (per frame), systems ([{ name, ms }]: the update's six
 /// most expensive phases, most first), systems_top (the same as one string,
@@ -49,6 +49,7 @@ fn timings_table(t: crate::engine::frame_timings::FrameTimings) -> mms::Transpor
         ("systems_ms".into(), number((t.update_ms - t.script_ms).max(0.0))),
         ("prep_ms".into(), number(t.prep_ms)),
         ("record_ms".into(), number(t.record_ms)),
+        ("wait_ms".into(), number(t.wait_ms)),
         ("gpu_ms".into(), t.gpu_ms.map_or(mms::TransportValue::Null, number)),
         ("views".into(), number(t.views)),
         ("components".into(), number(t.components as f64)),

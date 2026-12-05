@@ -188,7 +188,7 @@ export fn xr_fps_readout(position) {
     fn snapshot(t) {
         state.snapshots.push({
             second = len(state.snapshots) fps = t.fps frame_ms = t.frame_ms worst_frame_ms = t.worst_frame_ms
-            gpu_ms = t["gpu_ms"] script_ms = t.script_ms systems_ms = t.systems_ms prep_ms = t.prep_ms record_ms = t.record_ms
+            gpu_ms = t["gpu_ms"] script_ms = t.script_ms systems_ms = t.systems_ms prep_ms = t.prep_ms record_ms = t.record_ms wait_ms = t.wait_ms
             components = t.components drawn = t.drawn renderables = t.renderables
             lights = t.lights drawn_lights = t.drawn_lights skinned = t.skinned drawn_skinned = t.drawn_skinned
             skins_updated = t.skins_updated joints_updated = t.joints_updated systems_top = t.systems_top views = t.views

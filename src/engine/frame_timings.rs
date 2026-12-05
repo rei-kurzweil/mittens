@@ -31,6 +31,9 @@ pub struct FrameTimings {
     pub prep_ms: f64,
     /// Building every view's command buffers.
     pub record_ms: f64,
+    /// Blocked on the XR runtime: its frame wait (the pacing it asks for)
+    /// and the swapchain image wait.
+    pub wait_ms: f64,
     /// GPU busy time over every view; None until timestamps arrive.
     pub gpu_ms: Option<f64>,
     /// Views (eyes, captures, window) per frame.
@@ -103,13 +106,14 @@ pub enum Part {
     Script,
     Prep,
     Record,
+    Wait,
 }
 
 #[derive(Default)]
 struct Window {
     started: Option<Instant>,
     frames: u32,
-    parts: [Duration; 4],
+    parts: [Duration; 5],
     gpu_ms: f64,
     gpu_samples: u32,
     views: u32,
@@ -130,7 +134,7 @@ struct State {
 static STATE: Mutex<State> = Mutex::new(State {
     window: Window { started: None, frames: 0, parts: [Duration::ZERO; 4], gpu_ms: 0.0, gpu_samples: 0, views: 0, worst: Duration::ZERO, skins: 0, joints: 0,
         phases: PhaseSums([Duration::ZERO; PHASES]) },
-    latest: FrameTimings { fps: 0.0, frame_ms: 0.0, worst_frame_ms: 0.0, update_ms: 0.0, script_ms: 0.0, prep_ms: 0.0, record_ms: 0.0, gpu_ms: None, views: 0.0, components: 0, renderables: 0, drawn: 0,
+    latest: FrameTimings { fps: 0.0, frame_ms: 0.0, worst_frame_ms: 0.0, update_ms: 0.0, script_ms: 0.0, prep_ms: 0.0, record_ms: 0.0, wait_ms: 0.0, gpu_ms: None, views: 0.0, components: 0, renderables: 0, drawn: 0,
         lights: 0, drawn_lights: 0, skinned: 0, drawn_skinned: 0, skins_updated: 0.0, joints_updated: 0.0,
         phases_ms: PhaseTimes([0.0; PHASES]) },
     asked: None,
@@ -238,8 +242,8 @@ pub fn end_frame(counts: impl FnOnce() -> WorldCounts) {
         let gpu = latest.gpu_ms.map_or("--".to_string(), |ms| format!("{ms:.2}"));
         let top: Vec<String> = latest.top_phases(6).iter().map(|(name, ms)| format!("{name} {ms:.2}")).collect();
         eprintln!(
-            "[Frame] {:.1} fps {:.2} ms (worst {:.1}) | update {:.2} (scripts {:.2}) | prep {:.2} | record {:.2} | gpu {gpu} over {:.1} views | {} components, {} of {} renderables drawn | lights {} of {} | skinned {} of {}, {:.0} rigs {:.0} joints posed",
-            latest.fps, latest.frame_ms, latest.worst_frame_ms, latest.update_ms, latest.script_ms, latest.prep_ms, latest.record_ms, latest.views,
+            "[Frame] {:.1} fps {:.2} ms (worst {:.1}) | update {:.2} (scripts {:.2}) | prep {:.2} | record {:.2} | wait {:.2} | gpu {gpu} over {:.1} views | {} components, {} of {} renderables drawn | lights {} of {} | skinned {} of {}, {:.0} rigs {:.0} joints posed",
+            latest.fps, latest.frame_ms, latest.worst_frame_ms, latest.update_ms, latest.script_ms, latest.prep_ms, latest.record_ms, latest.wait_ms, latest.views,
             latest.components, latest.drawn, latest.renderables, latest.drawn_lights, latest.lights,
             latest.drawn_skinned, latest.skinned, latest.skins_updated, latest.joints_updated
         );
@@ -268,6 +272,7 @@ fn summarize(window: &Window, seconds: f64, previous_gpu: Option<f64>, gpu_on: b
         script_ms: per_frame(window.parts[Part::Script as usize]),
         prep_ms: per_frame(window.parts[Part::Prep as usize]),
         record_ms: per_frame(window.parts[Part::Record as usize]),
+        wait_ms: per_frame(window.parts[Part::Wait as usize]),
         gpu_ms,
         views,
         skins_updated: window.skins as f64 / frames,

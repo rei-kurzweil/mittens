@@ -62,6 +62,7 @@ impl XRSwapchain {
         if self.acquired_image.is_none() || self.image_waited {
             return Err(openxr::sys::Result::ERROR_CALL_ORDER_INVALID);
         }
+        let _wait = crate::engine::frame_timings::scope(crate::engine::frame_timings::Part::Wait);
         self.swapchain
             .lock()
             .unwrap_or_else(|e| e.into_inner())

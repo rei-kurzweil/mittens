@@ -3831,6 +3831,7 @@ impl OpenXRSystem {
         }
 
         let stage_started = (profile || perf_enabled).then(Instant::now);
+        let wait_timing = crate::engine::frame_timings::scope(crate::engine::frame_timings::Part::Wait);
         let frame_state = match sess.frame_waiter.wait() {
             Ok(s) => s,
             Err(e) => {
@@ -3838,6 +3839,7 @@ impl OpenXRSystem {
                 return;
             }
         };
+        drop(wait_timing);
         if let Some(started) = stage_started {
             let elapsed = started.elapsed();
             perf_wait_frame = elapsed;
