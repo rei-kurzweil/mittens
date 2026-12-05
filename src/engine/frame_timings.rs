@@ -132,7 +132,7 @@ struct State {
 }
 
 static STATE: Mutex<State> = Mutex::new(State {
-    window: Window { started: None, frames: 0, parts: [Duration::ZERO; 4], gpu_ms: 0.0, gpu_samples: 0, views: 0, worst: Duration::ZERO, skins: 0, joints: 0,
+    window: Window { started: None, frames: 0, parts: [Duration::ZERO; 5], gpu_ms: 0.0, gpu_samples: 0, views: 0, worst: Duration::ZERO, skins: 0, joints: 0,
         phases: PhaseSums([Duration::ZERO; PHASES]) },
     latest: FrameTimings { fps: 0.0, frame_ms: 0.0, worst_frame_ms: 0.0, update_ms: 0.0, script_ms: 0.0, prep_ms: 0.0, record_ms: 0.0, wait_ms: 0.0, gpu_ms: None, views: 0.0, components: 0, renderables: 0, drawn: 0,
         lights: 0, drawn_lights: 0, skinned: 0, drawn_skinned: 0, skins_updated: 0.0, joints_updated: 0.0,
