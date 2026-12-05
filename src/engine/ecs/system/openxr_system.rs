@@ -3603,7 +3603,7 @@ If this fails with Vulkan extension errors, the Vulkan instance/device created b
 
     fn first_enabled_camera_xr(world: &World) -> Option<ComponentId> {
         world
-            .all_components()
+            .ids_of::<CameraXRComponent>()
             .filter_map(|id| {
                 world
                     .get_component_by_id_as::<CameraXRComponent>(id)

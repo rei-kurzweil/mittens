@@ -159,6 +159,7 @@ impl SystemWorld {
         self.camera_visualization
             .tick_with_queue(world, &self.camera, queue);
         queue.flush(world, self, visuals, render_assets);
+        cpu_profile.mark(Phase::DebugVisualizations);
 
         // Audio clock takeover: once audio output is active, use it as the ClockDriver.
         if let Some(driver) = self.audio.driver() {
@@ -584,6 +585,7 @@ impl SystemWorld {
         self.view_follow.tick(world, queue, view_offset);
         let vr_stage_started = self.vr_perf_enabled.then(Instant::now);
         queue.flush(world, self, visuals, render_assets);
+        cpu_profile.mark(Phase::Layout);
         if crate::engine::ecs::system::selection_system::refresh_all_existing_selection_overlays(
             world, queue,
         ) {
@@ -592,6 +594,7 @@ impl SystemWorld {
         if let Some(started) = vr_stage_started {
             self.vr_perf_pre_xr.post_pose_command_flush = started.elapsed();
         }
+        cpu_profile.mark(Phase::SelectionOverlays);
 
         self.fit_bounds.tick(world, render_assets, queue);
 
@@ -612,6 +615,7 @@ impl SystemWorld {
             .or_else(|| self.camera.active_window_camera_component())
             .and_then(|camera| TransformSystem::world_position(world, camera));
         self.lod.tick(world, viewer);
+        cpu_profile.mark(Phase::Lod);
         self.renderable.tick(world, visuals, input, dt_sec);
         self.particles.tick(world, visuals, dt_sec);
         self.tube_trails.tick(world, visuals, dt_sec);
@@ -620,17 +624,21 @@ impl SystemWorld {
             .tick_with_queue(world, visuals, queue, dt_sec);
 
         self.text.tick(world, visuals, input, dt_sec);
+        cpu_profile.mark(Phase::RenderablesAndText);
 
         self.zone_observation
             .tick(world, &self.attachment, &mut self.rx);
+        cpu_profile.mark(Phase::ZoneObservation);
         // Deliver observer events before the runtime services this frame's callbacks.
         let _ = self.process_signals(world, visuals, render_assets, queue, 100_000);
+        cpu_profile.mark(Phase::PublishSignals);
 
         self.light.tick(world, visuals, input, dt_sec);
         self.graphics_settings.publish(visuals);
         // Mount/AVC/ancestor changes above are reflected before mirror captures.
         self.camera.refresh_window_avatar_view(world, visuals);
         self.xr.publish_eye_cameras(world, visuals);
+        cpu_profile.mark(Phase::LightsAndCameras);
         if self
             .body_solver
             .sync_paw_capture(world, visuals, render_assets, &mut self.rx, queue)

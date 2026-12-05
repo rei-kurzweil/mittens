@@ -801,14 +801,7 @@ impl VelocitySystem {
 
     pub(crate) fn step(&mut self, world: &mut World, emit: &mut dyn SignalEmitter) {
         let elapsed = STEP_SEC as f32;
-        let ids: Vec<_> = world
-            .all_components()
-            .filter(|id| {
-                world
-                    .get_component_by_id_as::<VelocityComponent>(*id)
-                    .is_some()
-            })
-            .collect();
+        let ids: Vec<_> = world.ids_of::<VelocityComponent>().collect();
         for id in ids {
             let Some(velocity) = world.get_component_by_id_as::<VelocityComponent>(id) else {
                 continue;

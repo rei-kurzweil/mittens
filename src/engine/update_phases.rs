@@ -47,8 +47,18 @@ pub(crate) enum Phase {
     FinalSignals,
     FinalFlushAfterSignals,
     FinalMaterialAudio,
+    // Finer splits of the phases above, marked inside them (each covers the
+    // time since the previous mark, so the phase it splits keeps the rest).
+    DebugVisualizations,
+    Layout,
+    SelectionOverlays,
+    Lod,
+    RenderablesAndText,
+    ZoneObservation,
+    PublishSignals,
+    LightsAndCameras,
 }
-pub(crate) const COUNT: usize = 41;
+pub(crate) const COUNT: usize = 49;
 pub(crate) const NAMES: [&str; COUNT] = [
     "universe_start",
     "systems_tick_total",
@@ -91,4 +101,12 @@ pub(crate) const NAMES: [&str; COUNT] = [
     "final_signal_drain",
     "final_command_flush_after_signals",
     "final_material_audio_settings",
+    "debug_visualizations",
+    "layout",
+    "selection_overlays",
+    "lod",
+    "renderables_particles_text",
+    "zone_observation",
+    "publish_signals",
+    "lights_and_cameras",
 ];

@@ -127,6 +127,9 @@ pub struct World {
     view_follow_ids: std::collections::HashSet<ComponentId>,
     armature_ids: std::collections::HashSet<ComponentId>,
     editor_ui_ids: std::collections::HashSet<ComponentId>,
+    /// Every component by its concrete type, in id order (`ids_of`), so a
+    /// system finds its few components without walking the whole world.
+    ids_by_type: HashMap<std::any::TypeId, std::collections::BTreeSet<ComponentId>>,
     /// Consumed by the simulation's StaticContactSystem after pose propagation.
     contact_changes: RefCell<std::collections::HashSet<ComponentId>>,
     components: SlotMap<ComponentId, crate::engine::ecs::component::ComponentNode>,
@@ -358,6 +361,10 @@ impl World {
         self.editor_ui_ids.iter().copied()
     }
     fn track_component_dependencies(&mut self, id: ComponentId) {
+        if let Some(node) = self.components.get(id) {
+            let type_id = std::any::Any::type_id(node.component.as_any());
+            self.ids_by_type.entry(type_id).or_default().insert(id);
+        }
         if self
             .get_component_by_id_as::<component::ArmatureComponent>(id)
             .is_some()
@@ -414,6 +421,16 @@ impl World {
             self.spring_collider_ids.insert(id);
         }
         self.contact_changes.get_mut().insert(id);
+    }
+
+    /// Every component of type `T`, in id order (the order
+    /// `all_components` visits them in).
+    pub(crate) fn ids_of<T: 'static>(&self) -> impl Iterator<Item = ComponentId> + '_ {
+        self.ids_by_type
+            .get(&std::any::TypeId::of::<T>())
+            .into_iter()
+            .flatten()
+            .copied()
     }
 
     pub(crate) fn transform_operator_ids(&self) -> impl Iterator<Item = ComponentId> + '_ {
@@ -987,7 +1004,12 @@ impl World {
         self.guid_index.remove(&guid);
 
         self.detach_all_parents(c);
-        self.components.remove(c);
+        if let Some(node) = self.components.remove(c) {
+            let type_id = std::any::Any::type_id(node.component.as_any());
+            if let Some(ids) = self.ids_by_type.get_mut(&type_id) {
+                ids.remove(&c);
+            }
+        }
         self.collidable_ids.remove(&c);
         self.drop_zone_ids.remove(&c);
         self.damage_ids.remove(&c);

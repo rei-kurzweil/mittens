@@ -25,7 +25,7 @@ impl ZoneObservationSystem {
 
     pub fn tick(&mut self, world: &World, mounts: &AttachmentSystem, emit: &mut dyn SignalEmitter) {
         let sensors: Vec<_> = world
-            .all_components()
+            .ids_of::<ZoneComponent>()
             .filter(|id| {
                 world
                     .get_component_by_id_as::<ZoneComponent>(*id)

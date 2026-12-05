@@ -18,14 +18,7 @@ impl RendererStatsSystem {
         queue: &mut CommandQueue,
         dt_sec: f32,
     ) {
-        let stats_ids: Vec<ComponentId> = world
-            .all_components()
-            .filter(|&cid| {
-                world
-                    .get_component_by_id_as::<RendererStatsComponent>(cid)
-                    .is_some()
-            })
-            .collect();
+        let stats_ids: Vec<ComponentId> = world.ids_of::<RendererStatsComponent>().collect();
 
         for stats_id in stats_ids {
             let (should_update, config, subtree_ids) = {

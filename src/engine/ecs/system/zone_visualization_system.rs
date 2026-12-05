@@ -78,7 +78,7 @@ impl ZoneVisualizationSystem {
         }
 
         let wanted: HashSet<_> = world
-            .all_components()
+            .ids_of::<ZoneComponent>()
             .filter(|zone_id| {
                 world
                     .get_component_by_id_as::<ZoneComponent>(*zone_id)

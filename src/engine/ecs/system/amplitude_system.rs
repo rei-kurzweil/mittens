@@ -215,7 +215,7 @@ impl AmplitudeSystem {
     }
 
     pub(crate) fn refresh_consumers(&mut self, world: &mut World) {
-        let ids: Vec<_> = world.all_components().collect();
+        let ids: Vec<_> = world.ids_of::<AmplitudeComponent>().collect();
         let mut live = HashMap::new();
         for id in ids {
             let Some(amplitude) = world.get_component_by_id_as::<AmplitudeComponent>(id) else {
@@ -271,7 +271,7 @@ impl AmplitudeSystem {
         // A normalizer is deliberately a separate input consumer: it owns a
         // distinct rolling window and controller even when its upstream raw
         // amplitude observes the same microphone.
-        let ids: Vec<_> = world.all_components().collect();
+        let ids: Vec<_> = world.ids_of::<VolumeNormalizationComponent>().collect();
         let mut live_normalizers = HashMap::new();
         for id in ids {
             let Some(normalization) =

@@ -19,14 +19,7 @@ impl FitBoundsSystem {
         render_assets: &RenderAssets,
         emit: &mut dyn SignalEmitter,
     ) {
-        let fit_nodes: Vec<ComponentId> = world
-            .all_components()
-            .filter(|&id| {
-                world
-                    .get_component_by_id_as::<FitBoundsComponent>(id)
-                    .is_some()
-            })
-            .collect();
+        let fit_nodes: Vec<ComponentId> = world.ids_of::<FitBoundsComponent>().collect();
 
         for fit_node in fit_nodes {
             let Some(fit) = world

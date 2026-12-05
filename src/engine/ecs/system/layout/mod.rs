@@ -175,7 +175,7 @@ impl LayoutSystem {
     /// Process all dirty [`LayoutComponent`] roots.
     pub fn tick(&mut self, world: &mut World, emit: &mut dyn SignalEmitter) {
         let dirty: Vec<ComponentId> = world
-            .all_components()
+            .ids_of::<LayoutComponent>()
             .filter(|&id| {
                 world
                     .get_component_by_id_as::<LayoutComponent>(id)
