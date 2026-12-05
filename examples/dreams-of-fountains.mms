@@ -245,21 +245,14 @@ fn platforms_and_trusses() {
         for platform in ring { solid(platform.x, platform.z, platform.size, platform.size, platform.top, PLATFORM_DEPTH) }
     }
 
-    let root = T {
-        name = "fountain_platforms"
-        Raycastable.disabled()
-        tiles
-        grass
-        dirt_sides
-        solids
-    }
-
-    // Up from the central platform's +x end onto the landing.
+    // Every truss's ends: up from the central platform's +x end onto the
+    // landing, then neighbours side to side, level, halfway up the heights
+    // they share.
     let landing = ring[0]
-    root.attach(truss_between([CENTER_LENGTH / 2.0, -TRUSS_HALF, 0.0],
-        [landing.x - landing.size / 2.0, landing.top - TRUSS_HALF, landing.z], steel))
-
-    // Neighbours, side to side, level, halfway up the heights they share.
+    let spans = [{
+        a = [CENTER_LENGTH / 2.0, -TRUSS_HALF, 0.0]
+        b = [landing.x - landing.size / 2.0, landing.top - TRUSS_HALF, landing.z]
+    }]
     for i in range(RING_COUNT) {
         let a = ring[i]
         let b = ring[(i + 1) % RING_COUNT]
@@ -268,7 +261,17 @@ fn platforms_and_trusses() {
         let y = (low + high) / 2.0
         let from = edge_toward(a, b.x, b.z)
         let to = edge_toward(b, a.x, a.z)
-        root.attach(truss_between([from[0], y, from[1]], [to[0], y, to[1]], steel))
+        spans.push({ a = [from[0], y, from[1]] b = [to[0], y, to[1]] })
+    }
+
+    let root = T {
+        name = "fountain_platforms"
+        Raycastable.disabled()
+        tiles
+        grass
+        dirt_sides
+        solids
+        for span in spans { truss_between(span.a, span.b, steel) }
     }
     return root
 }
@@ -283,16 +286,18 @@ fn disc(radius, rings) {
 
 // The pond's rim as a ring of invisible blocks, so you walk round the water
 // instead of into it.
-fn rim_collider(radius, count) {
-    let ring = T { name = "pond_rim_collider" }
-    let width = 2.0 * Math.pi * radius / count * 1.15
-    for i in range(count) {
-        let angle = 2.0 * Math.pi * i / count
-        ring.attach(T.position(radius * Math.sin(angle), 0.5, radius * Math.cos(angle)).rotation(0.0, angle, 0.0).scale(width, 1.0, 0.4) {
-            Zone.cube([0.5, 0.5, 0.5]) { Collidable.static().friction(0.85) {} }
-        })
+fn rim_block(radius, angle, width) {
+    return T.position(radius * Math.sin(angle), 0.5, radius * Math.cos(angle)).rotation(0.0, angle, 0.0).scale(width, 1.0, 0.4) {
+        Zone.cube([0.5, 0.5, 0.5]) { Collidable.static().friction(0.85) {} }
     }
-    return ring
+}
+
+fn rim_collider(radius, count) {
+    let width = 2.0 * Math.pi * radius / count * 1.15
+    return T {
+        name = "pond_rim_collider"
+        for i in range(count) { rim_block(radius, 2.0 * Math.pi * i / count, width) }
+    }
 }
 
 export fn fountain_pond() {
