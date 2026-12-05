@@ -6,7 +6,9 @@
 // heights, each with a tiled walkway round its edge and grass inside, deep
 // enough to overlap vertically so metal trusses join neighbours side to side;
 // one truss climbs from the central platform's far end to the nearest of
-// them. The pond's water heaves (MaterialBase.wave_grid) and reflects all
+// them. Three taller tiled towers stand behind the fountain (from the spawn),
+// so the pond has something tall to reflect; a low dawn sun rakes across
+// everything at 45 degrees to the grid. The pond's water heaves (MaterialBase.wave_grid) and reflects all
 // this from a CubeCamera baked once, 1.5 m above the water between the
 // fountain and you (not inside the fountain, or it would vanish from its own
 // reflection): one texture read a pixel, no extra views per frame, in either
@@ -34,11 +36,20 @@ let use_xr = true
 let use_desktop = false
 
 RendererSettings { window_visible(use_desktop) window_size(1280, 800) }
-BGC.rgba(0.46, 0.62, 0.86, 1.0)
-AL.rgb(0.34, 0.33, 0.38)
-
-T.position(3.0, 8.0, 4.0) { DL { intensity(0.9) color(1.0, 0.95, 0.86) } }
-T.position(-4.0, 5.0, -3.0) { DL { intensity(0.3) color(0.70, 0.80, 1.0) } }
+// Dawn: a low gold sun, SUN_ELEVATION up and SUN_AZIMUTH round from +x
+// toward -z, so it strikes the axis-aligned blocks at 45 degrees rather than
+// square on (try Math.pi * 80.0 / 180.0 for one face lit hard and its
+// neighbour grazed). It shines from behind your right shoulder at the spawn,
+// lighting the faces of the blocks you see in the pond. A faint blue sky fill
+// from the opposite side, and a peach sky.
+let SUN_AZIMUTH = Math.pi / 4.0
+let SUN_ELEVATION = Math.pi * 14.0 / 180.0
+let SUN = [Math.cos(SUN_ELEVATION) * Math.cos(SUN_AZIMUTH), Math.sin(SUN_ELEVATION),
+    -Math.cos(SUN_ELEVATION) * Math.sin(SUN_AZIMUTH)]
+BGC.rgba(0.97, 0.80, 0.70, 1.0)
+AL.rgb(0.28, 0.27, 0.38)
+T.position(SUN[0] * 10.0, SUN[1] * 10.0, SUN[2] * 10.0) { DL { intensity(1.35) color(1.0, 0.70, 0.42) } }
+T.position(-SUN[0] * 10.0, 6.0, -SUN[2] * 10.0) { DL { intensity(0.25) color(0.55, 0.66, 1.0) } }
 
 // Profiles are [radius, height] (R.lathe): a surface faces right of the way
 // its profile is walked, so climbing faces out and descending faces in.
@@ -63,7 +74,9 @@ let WATER_Y = 0.27
 let WATER_RADIUS = 2.9
 let PROBE = [FOUNTAIN_X + 1.9, WATER_Y + 1.5, 0.0]
 // Roughly the ring of platforms: the box the reflection is projected onto.
-let BOX_MIN = [-30.0, -12.0, -30.0]
+// Its -x side is pulled in to the towers' faces (about 12-16 m out), since
+// that's what the pond mostly shows from the spawn.
+let BOX_MIN = [-15.0, -12.0, -30.0]
 let BOX_MAX = [30.0, 20.0, 30.0]
 
 // The ring: platforms RING_RADIUS out, at scattered heights (the first, due
@@ -78,6 +91,12 @@ let WALKWAY = 1.6
 // A truss's half section (truss.mms: rails 0.65 out, 0.13 thick): its centre
 // sits this far under the deck it joins, so its top is flush with the deck.
 let TRUSS_HALF = 0.72
+// Three tall blocks behind the fountain from where you start ([x, z, size,
+// top]), reaching from TOWER_BOTTOM well above the ring, so the pond shows
+// them in its reflection. Each is joined by a truss to its nearest ring
+// platform.
+let TOWERS = [[-14.0, -7.0, 5.0, 9.0], [-13.5, 7.5, 4.5, 11.5], [-12.5, 0.0, 3.5, 7.0]]
+let TOWER_BOTTOM = -8.0
 let CHROME = "assets/textures/pool/chrome-matcap.png"
 let TILE_TEXTURE = "assets/textures/pool/white-tiles-surface.png"
 let GRASS_TEXTURE = "assets/textures/grass/cartoon-grass-tufts.png"
@@ -95,7 +114,7 @@ fn ring_platforms() {
         if i == 0 { top = LANDING_TOP }
         platforms.push({
             x = RING_RADIUS * Math.cos(angle) z = -RING_RADIUS * Math.sin(angle)
-            size = 7.0 + 3.0 * hash01(i + 11.0) top = top
+            size = 7.0 + 3.0 * hash01(i + 11.0) top = top depth = PLATFORM_DEPTH
         })
     }
     return platforms
@@ -193,18 +212,54 @@ fn truss_between(a, b, steel) {
     }
 }
 
+fn towers() {
+    let out = []
+    for tower in TOWERS {
+        out.push({ x = tower[0] z = tower[1] size = tower[2] top = tower[3] depth = tower[3] - TOWER_BOTTOM })
+    }
+    return out
+}
+
+// A level truss between two blocks, side to side, halfway up the heights
+// they share.
+fn level_span(a, b) {
+    let low = Math.max(a.top - a.depth, b.top - b.depth)
+    let high = Math.min(a.top, b.top)
+    let y = (low + high) / 2.0
+    let from = edge_toward(a, b.x, b.z)
+    let to = edge_toward(b, a.x, a.z)
+    return { a = [from[0], y, from[1]] b = [to[0], y, to[1]] }
+}
+
+fn nearest(platforms, x, z) {
+    let best = null
+    let best_distance = 0.0
+    for platform in platforms {
+        let distance = (platform.x - x) * (platform.x - x) + (platform.z - z) * (platform.z - z)
+        if !best || distance < best_distance {
+            best = platform
+            best_distance = distance
+        }
+    }
+    return best
+}
+
 fn platforms_and_trusses() {
     let steel = matcap_metal(0.6)
     let dirt = ground_surface("dirt", "middle")
     let ring = ring_platforms()
     let center = center_top()
+    // The ring and the towers: tiled blocks with walkway-and-grass tops.
+    let blocks = []
+    for platform in ring { blocks.push(platform) }
+    for tower in towers() { blocks.push(tower) }
 
     // Every top quad ({ rect, y }), and every body below a tiled top.
     let tile_tops = []
     let grass_tops = []
     for rect in center.tiles { tile_tops.push({ rect = rect y = 0.0 }) }
     for rect in center.grass { grass_tops.push({ rect = rect y = 0.0 }) }
-    for platform in ring {
+    for platform in blocks {
         let top = ring_top(platform)
         for rect in top.tiles { tile_tops.push({ rect = rect y = platform.top }) }
         for rect in top.grass { grass_tops.push({ rect = rect y = platform.top }) }
@@ -218,7 +273,7 @@ fn platforms_and_trusses() {
         Texture.with_uri(TILE_TEXTURE)
         TextureFiltering.linear()
         for quad in tile_tops { top_quad(quad.rect, quad.y) }
-        for platform in ring { body_quads(platform.x, platform.z, platform.size, platform.size, platform.top, PLATFORM_DEPTH) }
+        for platform in blocks { body_quads(platform.x, platform.z, platform.size, platform.size, platform.top, platform.depth) }
     }
     let grass = CombineMesh {
         name = "fountain_platform_grass"
@@ -239,27 +294,19 @@ fn platforms_and_trusses() {
     let solids = T {
         name = "fountain_platform_colliders"
         solid(0.0, 0.0, CENTER_LENGTH, CENTER_DEPTH, 0.0, CENTER_THICKNESS)
-        for platform in ring { solid(platform.x, platform.z, platform.size, platform.size, platform.top, PLATFORM_DEPTH) }
+        for platform in blocks { solid(platform.x, platform.z, platform.size, platform.size, platform.top, platform.depth) }
     }
 
     // Every truss's ends: up from the central platform's +x end onto the
-    // landing, then neighbours side to side, level, halfway up the heights
-    // they share.
+    // landing, then ring neighbours, then each tower to its nearest ring
+    // platform.
     let landing = ring[0]
     let spans = [{
         a = [CENTER_LENGTH / 2.0, -TRUSS_HALF, 0.0]
         b = [landing.x - landing.size / 2.0, landing.top - TRUSS_HALF, landing.z]
     }]
-    for i in range(RING_COUNT) {
-        let a = ring[i]
-        let b = ring[(i + 1) % RING_COUNT]
-        let low = Math.max(a.top, b.top) - PLATFORM_DEPTH
-        let high = Math.min(a.top, b.top)
-        let y = (low + high) / 2.0
-        let from = edge_toward(a, b.x, b.z)
-        let to = edge_toward(b, a.x, a.z)
-        spans.push({ a = [from[0], y, from[1]] b = [to[0], y, to[1]] })
-    }
+    for i in range(RING_COUNT) { spans.push(level_span(ring[i], ring[(i + 1) % RING_COUNT])) }
+    for tower in towers() { spans.push(level_span(tower, nearest(ring, tower.x, tower.z))) }
 
     let root = T {
         name = "fountain_platforms"
