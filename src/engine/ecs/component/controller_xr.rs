@@ -56,6 +56,11 @@ pub struct ControllerXRComponent {
     pub emote_wheel_enabled: bool,
     /// Script/network target; never overwritten by local OpenXR tracking.
     pub externally_driven: bool,
+    /// For an external driver, the tracking source its pose was taken from
+    /// (a peer's XRHand sends its GripAim pose), so the avatar reads it in
+    /// the same hand basis as the sender's own tracked hand. `None`: the
+    /// pose is already in the hand bone's basis (a scripted NPC's hand).
+    pub external_pose_source: ControllerPoseSource,
     /// Runtime-only: true after a valid controller pose was applied this frame.
     pub pose_valid: bool,
     /// Runtime-only source selected for the current frame.
@@ -79,6 +84,7 @@ impl ControllerXRComponent {
             enabled,
             emote_wheel_enabled: true,
             externally_driven: false,
+            external_pose_source: ControllerPoseSource::None,
             pose_valid: false,
             active_pose_source: ControllerPoseSource::None,
             raw_aim_rotation: None,
@@ -203,6 +209,16 @@ impl Component for ControllerXRComponent {
         );
         if self.externally_driven {
             expression = expression.with_call("external", vec![b(true)]);
+        }
+        let external_pose = match self.external_pose_source {
+            ControllerPoseSource::None => None,
+            ControllerPoseSource::WristPalm => Some("WristPalm"),
+            ControllerPoseSource::ControllerAim => Some("Aim"),
+            ControllerPoseSource::ControllerGrip => Some("Grip"),
+            ControllerPoseSource::ControllerGripAim => Some("GripAim"),
+        };
+        if let Some(source) = external_pose {
+            expression = expression.with_call("external_pose", vec![s(source)]);
         }
         if !self.emote_wheel_enabled {
             expression = expression.with_call("emote_wheel", vec![b(false)]);

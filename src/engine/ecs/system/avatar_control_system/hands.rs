@@ -230,8 +230,16 @@ pub(super) fn update_hand_pose_corrections(
             .get_component_by_id_as::<AvatarControlComponent>(avc_id)
             .and_then(|avatar| avatar.hand_controller_ids[index])
             .and_then(|id| world.get_component_by_id_as::<ControllerXRComponent>(id));
+        // An external driver's pose comes from elsewhere (a peer's tracked
+        // hand): its declared source says which basis it is in.
         let source = controller
-            .map(|controller| controller.active_pose_source)
+            .map(|controller| {
+                if controller.externally_driven {
+                    controller.external_pose_source
+                } else {
+                    controller.active_pose_source
+                }
+            })
             .unwrap_or(ControllerPoseSource::None);
         // A simulated hand's target is in the canonical hand basis too.
         let simulated = world

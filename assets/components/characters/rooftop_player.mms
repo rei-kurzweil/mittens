@@ -190,15 +190,23 @@ export fn make_rooftop_player(options) {
         show_ghosts()
     }
     let external_hands = !local_player || !use_xr
+    // A peer's hands arrive as its XRHand's GripAim pose: say so, so the
+    // arms read them in the same hand basis the sender's own arms do
+    // (without it the peer's palms faced forward and fingers pointed up).
+    // Set by peer_players (peer_hands = true). A scripted NPC's hand targets
+    // are already in the hand bone's basis.
+    let peer_hands = !local_player && options["peer_hands"] == true
     let gait = options["walking_ik"]
     let left_driver = XRHand(true, "Left", "GripAim").external(external_hands) {
         name = prefix + "_left_xr_hand"
         if track_hands { laser() }
+        if peer_hands { external_pose("GripAim") }
         left
     }
     let right_driver = XRHand(true, "Right", "GripAim").external(external_hands) {
         name = prefix + "_right_xr_hand"
         if track_hands { laser() }
+        if peer_hands { external_pose("GripAim") }
         right
     }
     let root_name = prefix + "_root"

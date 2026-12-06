@@ -3140,6 +3140,21 @@ fn apply_call(
             hand.externally_driven = arg_bool(args, 0)?;
             hand.pose_valid = hand.externally_driven;
         }
+        if method == "external_pose" {
+            use crate::engine::ecs::component::ControllerPoseSource;
+            hand.external_pose_source = match arg_str(args, 0)? {
+                "Aim" => ControllerPoseSource::ControllerAim,
+                "Grip" => ControllerPoseSource::ControllerGrip,
+                "GripAim" => ControllerPoseSource::ControllerGripAim,
+                "WristPalm" => ControllerPoseSource::WristPalm,
+                other => {
+                    return Err(format!(
+                        "XRHand.external_pose: expected Aim, Grip, GripAim or WristPalm, \
+                         got {other:?}"
+                    ));
+                }
+            };
+        }
         if method == "laser" {
             hand.laser = true;
         }

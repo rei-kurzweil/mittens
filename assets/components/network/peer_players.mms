@@ -171,6 +171,8 @@ export fn peer_players(options) {
             prefix = "remote" local_player = false avatar = remote_avatar use_xr = use_xr use_desktop = use_desktop
             opaque_bucket = "near" show_health = true health_view = options.local.health_view
             shield_mount = options["remote_shield_mount"] == true
+            // Its hands arrive as the peer's GripAim poses.
+            peer_hands = true
         })
         if options["remote_spawn"] != null { remote.root.update_transform(options.remote_spawn) }
         remote.on_avatar_changed(bind_peer_avatar)
