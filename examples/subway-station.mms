@@ -302,10 +302,12 @@ local.root.update_transform(spawn)
 if use_desktop && !use_xr {
     // WASD moves (Shift runs), the mouse turns: Input drives the nearest
     // Transform under it, the player's root, through its gravity and
-    // velocity, which keep it on the floor.
+    // velocity, which keep it on the floor. The root only turns; looking up
+    // and down pitches the head target, as XR's headset does, so the body
+    // stays upright on its feet.
     I.speed(2.0) {
         name = "local_desktop_locomotion"
-        InputTransformMode.forward_z() { fps_rotation() roll_axis_y() }
+        InputTransformMode.forward_z() { fps_rotation() roll_axis_y() pitch_target("../#local_head_target") }
         local.locomotion
     }
 } else { local.locomotion }

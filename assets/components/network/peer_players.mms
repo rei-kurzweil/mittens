@@ -376,37 +376,10 @@ export fn peer_players(options) {
         send_changing(send.emote_mouth, mouth)
         for i in range(len(VISEMES)) { send_changing(send.visemes[i], local_morph(VISEMES[i])) }
     }
-    // The remote rig is XR's: an upright root at the feet, the look in the
-    // head's local pose. A desktop player's mouse look turns its root (yaw
-    // and pitch) and leaves the head target still, so send that root's yaw
-    // as the root and its pitch as the head's rotation; sent as-is, looking
-    // down tipped the remote body into the floor and looking up lifted it.
-    fn desktop_poses() {
-        let pose = local.root.world_trs()
-        let q = pose.rotation_quat_xyzw
-        let fx = -2.0 * (q[0] * q[2] + q[3] * q[1])
-        let fy = -2.0 * (q[1] * q[2] - q[3] * q[0])
-        let fz = -(1.0 - 2.0 * (q[0] * q[0] + q[1] * q[1]))
-        let yaw = Math.atan2(-fx, -fz)
-        let pitch = Math.atan2(fy, Math.sqrt(fx * fx + fz * fz))
-        let head = local.head_pose()
-        return {
-            root = { translation = pose.translation rotation_quat_xyzw = [0.0, Math.sin(yaw / 2.0), 0.0, Math.cos(yaw / 2.0)]
-                scale = [1.0, 1.0, 1.0] }
-            head = { translation = head.translation rotation_quat_xyzw = [Math.sin(pitch / 2.0), 0.0, 0.0, Math.cos(pitch / 2.0)]
-                scale = [1.0, 1.0, 1.0] }
-        }
-    }
     fn send_poses() {
         if !links.root || !links.root.ready() { return }
-        if use_desktop && !use_xr {
-            let poses = desktop_poses()
-            links.root.write(poses.root)
-            if links.head.ready() { links.head.write(poses.head) }
-        } else {
-            links.root.write(local.root.world_trs())
-            if links.head.ready() { links.head.write(local.head_pose()) }
-        }
+        links.root.write(local.root.world_trs())
+        if links.head.ready() { links.head.write(local.head_pose()) }
         if links.left.ready() { links.left.write(local.left.trs()) }
         if links.right.ready() { links.right.write(local.right.trs()) }
         if links.blink_left.ready() { links.blink_left.write(local.blink("left_eye_blink")) }

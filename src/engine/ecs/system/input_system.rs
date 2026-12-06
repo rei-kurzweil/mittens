@@ -27,6 +27,9 @@ pub struct InputSystem {
     // FPS mode needs stable yaw/pitch/bank without per-frame extraction.
     // Keyed by the controlled TransformComponent id.
     fps_yaw_pitch_roll: HashMap<ComponentId, (f32, f32, f32)>,
+
+    // Each Input's resolved pitch target, checked before each use.
+    pitch_targets: HashMap<ComponentId, ComponentId>,
 }
 
 impl InputSystem {
@@ -35,6 +38,7 @@ impl InputSystem {
             inputs: Vec::new(),
             held_arrows: HashMap::new(),
             fps_yaw_pitch_roll: HashMap::new(),
+            pitch_targets: HashMap::new(),
         }
     }
 
@@ -435,6 +439,7 @@ impl InputSystem {
                 rotation_enabled,
                 fps_rotation,
                 translation_basis_source,
+                pitch_target_source,
             ) = world
                 .children_of(input_cid)
                 .iter()
@@ -450,10 +455,11 @@ impl InputSystem {
                                 m.rotation_enabled,
                                 m.fps_rotation,
                                 m.translation_basis_source.clone(),
+                                m.pitch_target.clone(),
                             )
                         })
                 })
-                .unwrap_or((None, ForwardAxis::Y, RollAxis::Z, true, false, None));
+                .unwrap_or((None, ForwardAxis::Y, RollAxis::Z, true, false, None, None));
 
             let rotation_enabled = input_rotation_enabled && rotation_enabled;
             let (arrow_yaw_delta, arrow_pitch_delta) = if rotation_enabled {
@@ -472,6 +478,14 @@ impl InputSystem {
             let Some(transform_cid) = transform_child else {
                 continue;
             };
+
+            let pitch_target = match pitch_target_source.as_ref() {
+                Some(source) if fps_rotation => {
+                    self.pitch_target(world, input_cid, mode_component, transform_cid, source)
+                }
+                _ => None,
+            };
+            let mut pitch_update = None;
 
             let external_basis_rotation = translation_basis_source.as_ref().map(|source| {
                 self.resolve_translation_basis_rotation(
@@ -495,6 +509,14 @@ impl InputSystem {
                         arrow_pitch_delta,
                         &mut transform_comp_mut.transform.rotation,
                     );
+                    // The root keeps the yaw; the pitch target looks up and down.
+                    if pitch_target.is_some()
+                        && let Some(&(yaw, pitch, _)) = self.fps_yaw_pitch_roll.get(&transform_cid)
+                    {
+                        transform_comp_mut.transform.rotation =
+                            math::quat_from_axis_angle([0.0, 1.0, 0.0], yaw);
+                        pitch_update = pitch_target.map(|target| (target, pitch));
+                    }
                 } else if rotation_enabled {
                     self.compute_rotation(
                         roll_axis,
@@ -538,8 +560,79 @@ impl InputSystem {
                     },
                 );
             }
+            if let Some((target, pitch)) = pitch_update {
+                set_pitch(world, emit, target, pitch);
+            }
         }
     }
+
+    /// The Transform taking an Input's pitch: its cached target while that is
+    /// still a Transform under the Input, else `source` resolved afresh.
+    fn pitch_target(
+        &mut self,
+        world: &World,
+        input: ComponentId,
+        mode_component: Option<ComponentId>,
+        driven: ComponentId,
+        source: &ComponentRef,
+    ) -> Option<ComponentId> {
+        let usable = |id: ComponentId| {
+            id != driven
+                && world.get_component_by_id_as::<TransformComponent>(id).is_some()
+                && descends_from(world, id, input)
+        };
+        if let Some(&cached) = self.pitch_targets.get(&input)
+            && usable(cached)
+        {
+            return Some(cached);
+        }
+        let target =
+            resolve_component_ref(world, source, mode_component, QueryRootMode::SelfSubtree)
+                .filter(|&id| usable(id));
+        match target {
+            Some(id) => self.pitch_targets.insert(input, id),
+            None => self.pitch_targets.remove(&input),
+        };
+        target
+    }
+}
+
+/// Look up or down: `target`'s local rotation becomes a pitch about its X.
+fn set_pitch(
+    world: &mut World,
+    emit: &mut dyn crate::engine::ecs::SignalEmitter,
+    target: ComponentId,
+    pitch: f32,
+) {
+    let Some(transform) = world.get_component_by_id_as_mut::<TransformComponent>(target) else {
+        return;
+    };
+    transform.transform.rotation = math::quat_from_axis_angle([1.0, 0.0, 0.0], pitch);
+    transform.transform.recompute_model();
+    emit.push_intent_now(
+        target,
+        crate::engine::ecs::IntentValue::UpdateTransform {
+            component_id: target,
+            translation: transform.transform.translation,
+            rotation_quat_xyzw: transform.transform.rotation,
+            scale: transform.transform.scale,
+        },
+    );
+}
+
+/// Whether `ancestor` is above `id` (a few levels: a head under a player root).
+fn descends_from(world: &World, mut id: ComponentId, ancestor: ComponentId) -> bool {
+    const MAX_DEPTH: usize = 16;
+    for _ in 0..MAX_DEPTH {
+        let Some(parent) = world.parent_of(id) else {
+            return false;
+        };
+        if parent == ancestor {
+            return true;
+        }
+        id = parent;
+    }
+    false
 }
 
 impl System for InputSystem {
@@ -699,6 +792,40 @@ mod tests {
         let (yaw, pitch, _) = system.fps_yaw_pitch_roll[&transform];
         assert!((yaw - 0.18).abs() < 1.0e-5);
         assert!((pitch - 0.21).abs() < 1.0e-5);
+    }
+
+    #[test]
+    fn fps_pitch_goes_to_the_pitch_target_and_the_root_keeps_the_yaw() {
+        let (mut world, mut system, input_id, root) = rig(None);
+        let head = world.add_component_boxed_named(
+            "head_target",
+            Box::new(TransformComponent::new().with_position(0.0, 1.6, 0.0)),
+        );
+        world.add_child(root, head).unwrap();
+        let mode = world.add_component(
+            InputTransformModeComponent::forward_z()
+                .with_fps_rotation()
+                .with_pitch_target(ComponentRef::Query("../#head_target".into())),
+        );
+        world.add_child(input_id, mode).unwrap();
+        let mut input = InputState::default();
+        press(&mut input, NamedKey::ArrowLeft);
+        press(&mut input, NamedKey::ArrowUp);
+
+        system.process_input_with_capture(&mut world, &input, &mut CommandQueue::new(), 0.2, false);
+
+        let (yaw, pitch, _) = system.fps_yaw_pitch_roll[&root];
+        assert!(pitch.abs() > 0.1);
+        let turned = math::quat_from_axis_angle([0.0, 1.0, 0.0], yaw);
+        let looked = math::quat_from_axis_angle([1.0, 0.0, 0.0], pitch);
+        assert_quat_near(rotation(&world, root), turned);
+        assert_quat_near(rotation(&world, head), looked);
+        let translation = world
+            .get_component_by_id_as::<TransformComponent>(head)
+            .unwrap()
+            .transform
+            .translation;
+        assert_eq!(translation, [0.0, 1.6, 0.0]);
     }
 
     #[test]

@@ -633,6 +633,7 @@ pub fn build_mittens_runtime() -> Result<MittensRuntime, mms::RuntimeSpecError> 
                         ],
                     );
                     component.builder_call("translation_basis", any(1));
+                    component.builder_call("pitch_target", any(1));
                 }
                 "Pointer" => {
                     host_constructor_and_builder(

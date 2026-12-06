@@ -4011,7 +4011,7 @@ fn apply_call(
         .get_component_by_id_as::<InputTransformModeComponent>(id)
         .is_some()
     {
-        let translation_basis_src = if method == "translation_basis" {
+        let reference = if method == "translation_basis" || method == "pitch_target" {
             Some(arg_component_ref(world, args, 0)?)
         } else {
             None
@@ -4026,8 +4026,10 @@ fn apply_call(
                 "roll_axis_y" => itm.with_roll_axis_y(),
                 "roll_axis_z" => itm.with_roll_axis_z(),
                 "rotation_disabled" => itm.with_rotation_disabled(),
-                "translation_basis" => itm
-                    .with_translation_basis_source(translation_basis_src.expect("computed above")),
+                "translation_basis" => {
+                    itm.with_translation_basis_source(reference.expect("computed above"))
+                }
+                "pitch_target" => itm.with_pitch_target(reference.expect("computed above")),
                 _ => itm,
             }
         };

@@ -30,6 +30,11 @@ pub struct InputTransformModeComponent {
     /// If true, rotations are applied in world axes (FPS-style).
     /// If false, rotations are applied in local space (current behavior).
     pub fps_rotation: bool,
+
+    /// With `fps_rotation`, where the pitch goes: the driven Transform keeps
+    /// the yaw only (an upright player root) and this Transform, a head target
+    /// under it, takes the pitch as its local rotation, as XR's head does.
+    pub pitch_target: Option<ComponentRef>,
 }
 
 impl InputTransformModeComponent {
@@ -40,6 +45,7 @@ impl InputTransformModeComponent {
             rotation_enabled: true,
             translation_basis_source: None,
             fps_rotation: false,
+            pitch_target: None,
         }
     }
 
@@ -50,6 +56,7 @@ impl InputTransformModeComponent {
             rotation_enabled: true,
             translation_basis_source: None,
             fps_rotation: false,
+            pitch_target: None,
         }
     }
 
@@ -60,6 +67,11 @@ impl InputTransformModeComponent {
 
     pub fn with_translation_basis_source(mut self, source: ComponentRef) -> Self {
         self.translation_basis_source = Some(source);
+        self
+    }
+
+    pub fn with_pitch_target(mut self, target: ComponentRef) -> Self {
+        self.pitch_target = Some(target);
         self
     }
 
@@ -117,14 +129,17 @@ impl Component for InputTransformModeComponent {
         if self.fps_rotation {
             ce = ce.with_call("fps_rotation", vec![]);
         }
+        let reference = |source: &ComponentRef| match source {
+            ComponentRef::Guid(u) => {
+                crate::scripting::ast::Expression::String(format!("@uuid:{u}"))
+            }
+            ComponentRef::Query(s) => crate::scripting::ast::Expression::String(s.clone()),
+        };
         if let Some(source) = &self.translation_basis_source {
-            let expr = match source {
-                ComponentRef::Guid(u) => {
-                    crate::scripting::ast::Expression::String(format!("@uuid:{u}"))
-                }
-                ComponentRef::Query(s) => crate::scripting::ast::Expression::String(s.clone()),
-            };
-            ce = ce.with_call("translation_basis", vec![expr]);
+            ce = ce.with_call("translation_basis", vec![reference(source)]);
+        }
+        if let Some(target) = &self.pitch_target {
+            ce = ce.with_call("pitch_target", vec![reference(target)]);
         }
         ce
     }
