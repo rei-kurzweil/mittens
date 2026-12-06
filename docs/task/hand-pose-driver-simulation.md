@@ -119,6 +119,47 @@ avatar's hand there); the desktop arms don't hold what's grabbed.
   away from the avatar's hand) points along the controller's ray (slice 2
   for XR pointers).
 
+### What's in place and what's missing (code reading, 2026-12-06)
+
+In place:
+- `Grabbable.to_hand(true).hand_offset(...)` on the machine pistol and
+  plasma rifle grips; `grabbable_system::start` attaches a to_hand item to
+  the pointer's `avatar_grab_attachment` (a grip frame under the solved
+  hand bone) and eases it to the hand offset.
+- The rooftop player's desktop right hand has
+  `HandProxy.right(...).pointer("local_desktop_pointer")`; the simulation
+  moves it toward what the pointer holds or points at, at up to 85% of the
+  arm's reach, eased.
+- `PointerLock` and `InputState::mouse_look_delta` (locked: raw motion is
+  look, the right button is free).
+
+Missing:
+1. **The desktop pointer has no avatar grip.** AVC
+   (`avatar_control_system/hands.rs`, `ensure_hand_grab_attachment`) gives
+   the grip frame only to pointers under the XR controller, so a desktop
+   grab falls back to levitating the item at the grab distance along the
+   ray, and the simulated hand chases the levitating item. Fix: also give
+   it to the pointer a simulated HandProxy names for that arm.
+2. **A hold pose.** While holding, the simulated hand should sit at the
+   shoulder plus the aim direction (the pointer's ray) times a hold
+   distance, oriented along the ray so a gun points where you look; not at
+   the held item (which, attached to the hand, would chase itself).
+3. **Buttons like XR.** Desktop: the left button both grabs (press) and
+   drops (release) (`gesture_grip.rs`, `pointer_system.rs`), and weapons
+   fire on Space (`ship_input_controller` forwards only Space). Wanted: the
+   right button is the grip (grab and hold, as XR's grip), the left the
+   trigger (fire and press UI). Map desktop right to the pointer's
+   grip_pressed/down/released; stop the desktop left grab; forward the left
+   button to held tools as the trigger. Unlocked, a right-button drag still
+   looks around; locked, it's only the grip.
+4. **Hold distance on the wheel** (smoothed toward the target, clamped to
+   the arm's reach), only while holding (the wheel scrolls panels
+   otherwise).
+5. **Ctrl moves a hand.** While the modifier is held, mouse look stops
+   turning the view and body and yaws and pitches the hand's hold
+   direction about the elbow or shoulder (left Ctrl the right hand, right
+   Ctrl the left); input settings choose the modifier.
+
 ## Order
 
 0 first: it's small and mostly MMS, and shows where your hands really are
