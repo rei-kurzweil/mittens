@@ -1,5 +1,6 @@
 use super::MittensHost;
 use crate::engine::ecs::component::XrStickMode;
+use crate::engine::user_input::HandModifier;
 use crate::scripting::runtime_config::{MittensApi, MittensBinding};
 use meow_meow_script as mms;
 
@@ -16,6 +17,18 @@ pub(crate) fn register(builder: &mut mms::RuntimeSpecBuilder<MittensBinding>) {
                 "set_stick_mode",
                 Sig::new(vec![T::String], T::Null),
                 MittensBinding::Api(MittensApi::InputXrStickModeSet),
+            );
+        });
+        namespace.namespace("keyboard", |keyboard| {
+            keyboard.api(
+                "hand_modifier",
+                Sig::new(vec![], T::String),
+                MittensBinding::Api(MittensApi::InputHandModifierGet),
+            );
+            keyboard.api(
+                "set_hand_modifier",
+                Sig::new(vec![T::String], T::Null),
+                MittensBinding::Api(MittensApi::InputHandModifierSet),
             );
         });
     });
@@ -47,6 +60,35 @@ impl MittensHost<'_, '_> {
             _ => Err(mms::HostError::failure(
                 "InputSettings.xr",
                 "expected a stick mode string",
+            )),
+        }
+    }
+
+    pub(super) fn invoke_hand_modifier(
+        &mut self,
+        args: &[mms::TransportValue],
+    ) -> Result<mms::HostResponse, mms::HostError> {
+        use mms::{HostResponse as S, TransportValue as V};
+        let settings = self.input_settings.as_deref_mut().ok_or_else(|| {
+            mms::HostError::unavailable("InputSettings.keyboard", "input settings are unavailable")
+        })?;
+        match args {
+            [] => Ok(S::Transport(V::String(
+                settings.hand_modifier().as_str().into(),
+            ))),
+            [V::String(name)] => {
+                let modifier = HandModifier::parse(name).ok_or_else(|| {
+                    mms::HostError::failure(
+                        "InputSettings.keyboard.set_hand_modifier",
+                        "expected \"ctrl\" or \"alt\"",
+                    )
+                })?;
+                settings.set_hand_modifier(modifier, self.emit);
+                Ok(S::Unit)
+            }
+            _ => Err(mms::HostError::failure(
+                "InputSettings.keyboard",
+                "expected a modifier string",
             )),
         }
     }

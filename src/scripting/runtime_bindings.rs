@@ -69,6 +69,8 @@ pub enum MittensApi {
     AvatarHeightSet,
     InputXrStickModeGet,
     InputXrStickModeSet,
+    InputHandModifierGet,
+    InputHandModifierSet,
     NetworkAutoAcceptGet,
     NetworkAutoAcceptSet,
     PhysicsRaycast,

@@ -136,6 +136,23 @@ export fn make_rooftop_player(options) {
     // Optional opaque depth bucket for every body this player wears.
     let bucket = options["opaque_bucket"]
     let initial = initial_factory(prefix + "_model", track_hands, bucket, null, relaxed_pose)
+    // MITTENS_HAND_TARGETS=1: a marker on each hand target, where the arm
+    // reaches (tracked: the controller; untracked: the simulated hand). The
+    // long side points the way the hand points (-Z), the nub is the back of
+    // the hand (+Y). Cyan left, magenta right.
+    let show_hand_targets = Env.get("MITTENS_HAND_TARGETS") != ""
+    fn hand_target_marker(color) {
+        return T {
+            Raycastable.disabled()
+            Selectable.off()
+            T.position(0.0, 0.0, -0.05).scale(0.025, 0.025, 0.12) {
+                R.cube() { material C.rgba(color[0], color[1], color[2], 1.0) }
+            }
+            T.position(0.0, 0.025, 0.0).scale(0.012, 0.04, 0.012) {
+                R.cube() { material C.rgba(1.0, 1.0, 1.0, 1.0) }
+            }
+        }
+    }
     // The arms chase these hand targets (AVC.left_hand_target), each riding
     // its hand's tracked transform: HandProxy's pass-through, which later
     // modes (reach, point, hold) take over (hand-pose-driver-simulation.md).
@@ -144,7 +161,11 @@ export fn make_rooftop_player(options) {
         if track_hands {
             Pointer { name = "local_left_pointer" click_max_ray_angle_deg(12.0) click_max_origin_distance(0.16) }
         }
-        T { name = prefix + "_left_hand_ik" HandProxy.left("[name='" + prefix + "_left_xr_hand']") }
+        T {
+            name = prefix + "_left_hand_ik"
+            HandProxy.left("[name='" + prefix + "_left_xr_hand']")
+            if show_hand_targets { hand_target_marker([0.1, 0.9, 1.0]) }
+        }
     }
     let right = T.position(0.35, -0.35, -0.25) {
         name = prefix + "_right_target"
@@ -160,6 +181,7 @@ export fn make_rooftop_player(options) {
             } else {
                 HandProxy.right("[name='" + prefix + "_right_xr_hand']")
             }
+            if show_hand_targets { hand_target_marker([1.0, 0.2, 0.8]) }
         }
     }
     // In XR third person, a faint controller where each of your hands is as
@@ -208,6 +230,16 @@ export fn make_rooftop_player(options) {
         if track_hands { laser() }
         if peer_hands { external_pose("GripAim") }
         right
+    }
+    // The local desktop player's hands are external (OpenXR never drives
+    // them) but nothing tracks them either: invalid, so their HandProxies
+    // simulate them (rest, reach, hold what the mouse grabs). external()
+    // alone marks a hand valid, which pinned the arms on these fixed
+    // targets held out in front and kept a mouse grab out of the hand. Its
+    // peers receive the same invalid flag and rest the arms too.
+    if local_player && !use_xr {
+        left_driver.set_pose_valid(false)
+        right_driver.set_pose_valid(false)
     }
     let root_name = prefix + "_root"
     fn build_body(spec, choice) {

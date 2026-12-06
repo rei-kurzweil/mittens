@@ -77,6 +77,41 @@ pub enum KeyboardTransition {
     Up,
 }
 
+/// The modifier key that gives mouse look to a hand (`InputState::hand_look`),
+/// chosen in the input settings: its left key moves the right hand, its right
+/// key the left hand.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum HandModifier {
+    #[default]
+    Ctrl,
+    Alt,
+}
+
+impl HandModifier {
+    pub fn parse(name: &str) -> Option<Self> {
+        match name {
+            "ctrl" => Some(Self::Ctrl),
+            "alt" => Some(Self::Alt),
+            _ => None,
+        }
+    }
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Ctrl => "ctrl",
+            Self::Alt => "alt",
+        }
+    }
+
+    /// Physical key codes, [left key, right key].
+    fn codes(self) -> [&'static str; 2] {
+        match self {
+            Self::Ctrl => ["ControlLeft", "ControlRight"],
+            Self::Alt => ["AltLeft", "AltRight"],
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TextInputFrameEvent {
     InsertText(String),
@@ -125,6 +160,10 @@ pub struct InputState {
 
     /// Accumulated raw mouse motion since the last poll (while locked).
     pub pointer_motion: (f32, f32),
+
+    /// Which modifier gives mouse look to a hand; the host sets it from the
+    /// input settings.
+    pub hand_modifier: HandModifier,
 
     text_input_events: Vec<TextInputFrameEvent>,
     keyboard_events: Vec<KeyboardInputRecord>,
@@ -238,7 +277,7 @@ impl InputState {
     }
 
     /// Mouse look this frame: raw motion while the pointer is locked, else a
-    /// right-button drag; nothing while a Ctrl key gives it to a hand
+    /// right-button drag; nothing while the hand modifier gives it to a hand
     /// (`hand_look`).
     #[inline]
     pub fn mouse_look_delta(&self) -> (f32, f32) {
@@ -256,8 +295,10 @@ impl InputState {
         }
     }
 
-    /// While a Ctrl key is held, mouse look moves one hand instead of the
-    /// view: left Ctrl the right hand (0 left, 1 right), right Ctrl the left.
+    /// While a hand modifier key (`hand_modifier`: Ctrl or Alt) is held,
+    /// mouse look moves one hand instead of the view: the left key the right
+    /// hand (0 left, 1 right), the right key the left. Physical keys, so an
+    /// OS-level swap of Ctrl and Alt doesn't change which is which here.
     /// Returns the hand and this frame's look delta.
     pub fn hand_look(&self) -> Option<(usize, (f32, f32))> {
         let held = |code: &str| {
@@ -265,9 +306,10 @@ impl InputState {
                 .iter()
                 .any(|(_, held, ..)| held.as_deref() == Some(code))
         };
-        let hand = if held("ControlLeft") {
+        let [left_key, right_key] = self.hand_modifier.codes();
+        let hand = if held(left_key) {
             1
-        } else if held("ControlRight") {
+        } else if held(right_key) {
             0
         } else {
             return None;
@@ -543,6 +585,31 @@ mod tests {
         ));
         assert_eq!(input.state().mouse_look_delta(), (0.0, 0.0));
         assert_eq!(input.state().hand_look(), Some((1, (4.0, -2.0))));
+    }
+
+    #[test]
+    fn with_the_alt_modifier_alt_moves_the_hand_and_ctrl_does_not() {
+        let mut input = UserInput::new();
+        input.handle_event(&HidEvent::MouseMotion { delta: (3.0, 1.0) });
+        input.state_mut().pointer_locked = true;
+        input.state_mut().hand_modifier = HandModifier::Alt;
+        input.handle_event(&keyboard(
+            KeyCode::ControlLeft,
+            Key::Named(NamedKey::Control),
+            ButtonState::Pressed,
+            false,
+            None,
+        ));
+        assert_eq!(input.state().hand_look(), None);
+        assert_eq!(input.state().mouse_look_delta(), (3.0, 1.0));
+        input.handle_event(&keyboard(
+            KeyCode::AltLeft,
+            Key::Named(NamedKey::Alt),
+            ButtonState::Pressed,
+            false,
+            None,
+        ));
+        assert_eq!(input.state().hand_look(), Some((1, (3.0, 1.0))));
     }
 
     #[test]

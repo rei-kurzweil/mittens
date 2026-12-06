@@ -1,5 +1,6 @@
 use crate::engine::ecs::component::XrStickMode;
 use crate::engine::ecs::{ComponentId, EventSignal, SignalEmitter};
+use crate::engine::user_input::HandModifier;
 use crate::utils::user_config;
 use std::{fs, io::ErrorKind, path::Path, path::PathBuf};
 
@@ -12,6 +13,7 @@ const FILENAME: &str = "input-settings.json";
 #[derive(Debug, Clone, Default)]
 pub struct InputSettingsSystem {
     xr_stick_mode: XrStickMode,
+    hand_modifier: HandModifier,
     save_to: Option<PathBuf>,
 }
 
@@ -19,6 +21,7 @@ pub struct InputSettingsSystem {
 #[serde(default)]
 struct SavedInputSettings {
     xr_stick_mode: Option<String>,
+    hand_modifier: Option<String>,
     #[serde(flatten)]
     other: serde_json::Map<String, serde_json::Value>,
 }
@@ -56,6 +59,9 @@ impl InputSettingsSystem {
                 {
                     settings.xr_stick_mode = mode;
                 }
+                if let Some(modifier) = saved.hand_modifier.as_deref().and_then(HandModifier::parse) {
+                    settings.hand_modifier = modifier;
+                }
             }
             Err(error) => eprintln!("[InputSettings] {error}"),
         }
@@ -70,6 +76,7 @@ impl InputSettingsSystem {
         // Keep fields this build doesn't know about.
         let mut saved = SavedInputSettings::load(path).unwrap_or_default();
         saved.xr_stick_mode = Some(self.xr_stick_mode.as_str().to_string());
+        saved.hand_modifier = Some(self.hand_modifier.as_str().to_string());
         let result = serde_json::to_vec_pretty(&saved)
             .map_err(|error| error.to_string())
             .and_then(|mut data| {
@@ -93,15 +100,31 @@ impl InputSettingsSystem {
         };
         if self.xr_stick_mode != mode {
             self.xr_stick_mode = mode;
-            self.save();
-            emit.push_event(
-                ComponentId::default(),
-                EventSignal::DataEvent {
-                    name: "InputSettingsChanged".into(),
-                    payload: None,
-                },
-            );
+            self.changed(emit);
         }
+    }
+
+    /// The modifier that gives mouse look to a hand (desktop keyboard and mouse).
+    pub fn hand_modifier(&self) -> HandModifier {
+        self.hand_modifier
+    }
+
+    pub fn set_hand_modifier(&mut self, modifier: HandModifier, emit: &mut dyn SignalEmitter) {
+        if self.hand_modifier != modifier {
+            self.hand_modifier = modifier;
+            self.changed(emit);
+        }
+    }
+
+    fn changed(&self, emit: &mut dyn SignalEmitter) {
+        self.save();
+        emit.push_event(
+            ComponentId::default(),
+            EventSignal::DataEvent {
+                name: "InputSettingsChanged".into(),
+                payload: None,
+            },
+        );
     }
 }
 
@@ -120,9 +143,11 @@ mod tests {
         let mut settings = InputSettingsSystem::from_file(path.clone());
         assert_eq!(settings.xr_stick_mode(), XrStickMode::default());
         settings.set_xr_stick_mode(XrStickMode::Turn, &mut CommandQueue::new());
+        settings.set_hand_modifier(HandModifier::Alt, &mut CommandQueue::new());
 
         let again = InputSettingsSystem::from_file(path.clone());
         assert_eq!(again.xr_stick_mode(), XrStickMode::Turn);
+        assert_eq!(again.hand_modifier(), HandModifier::Alt);
         let saved: serde_json::Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
         assert_eq!(saved["future_setting"], 3);
         fs::remove_dir_all(&directory).unwrap();

@@ -170,6 +170,22 @@ look leaves the view and turns the held hand off the ray about the shoulder
 ends. Still to do: the input settings choice of modifier, pivoting about the
 elbow instead, and turning a hand that holds nothing.
 
+Fixed 2026-12-06 (flat test: a mouse grab levitated the gun off to the
+side, no arm near it; Ctrl did nothing): the local desktop player's XRHands
+are `external(true)` (so OpenXR never drives them), and `external` marks a
+hand valid. Valid, its HandProxy passed the target through to the fixed
+`_left/right_target` points in front of the body and never simulated: no
+grip lent to the mouse pointer (the grab levitated) and no hold pose (the
+arm stayed on the fixed point). `rooftop_player` now sets both desktop hands
+invalid after building them; its peers get the same flag and rest the arms.
+Also: the hand key is a setting (`InputSettings.keyboard.hand_modifier()`,
+`set_hand_modifier("ctrl" | "alt")`, saved in input-settings.json, in the
+input settings panel's "Keyboard and mouse" row); physical keys, so an
+OS-level Ctrl/Alt swap doesn't follow. `MITTENS_HAND_TARGETS=1` draws a
+marker on each hand target (cyan left, magenta right; the long side points
+along the hand's -Z, the white nub is +Y). Still: the hand key takes mouse
+look even while that hand holds nothing.
+
 5. **Ctrl moves a hand.** While the modifier is held, mouse look stops
    turning the view and body and yaws and pitches the hand's hold
    direction about the elbow or shoulder (left Ctrl the right hand, right

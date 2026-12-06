@@ -149,6 +149,7 @@ impl App {
 
         let mut input = universe.input_providers.poll();
         input.pointer_locked = self.pointer_locked;
+        input.hand_modifier = universe.systems.input_settings.hand_modifier();
         if self.pointer_locked {
             // A locked pointer points from the window's centre.
             if let Some(w) = &self.window {

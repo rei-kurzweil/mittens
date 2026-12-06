@@ -341,6 +341,10 @@ impl mms::Host for MittensHost<'_, '_> {
                         | super::runtime_config::MittensApi::InputXrStickModeSet,
                     ) => self.invoke_input_settings(&args),
                     super::runtime_config::MittensBinding::Api(
+                        super::runtime_config::MittensApi::InputHandModifierGet
+                        | super::runtime_config::MittensApi::InputHandModifierSet,
+                    ) => self.invoke_hand_modifier(&args),
+                    super::runtime_config::MittensBinding::Api(
                         super::runtime_config::MittensApi::NetworkAutoAcceptGet
                         | super::runtime_config::MittensApi::NetworkAutoAcceptSet,
                     ) => self.invoke_network_settings(&args),
