@@ -18,9 +18,12 @@
 //
 // Like the STA launcher's grip: the tool frame faces -Z, the grip turns it
 // into the hand. With options.socket (and weapon_id, rank, mounts?) the grip
-// and the bolts' impacts are shared with the peer; the peer sees the hits,
-// not the bolt's flight. Forward triggers with ship_input(kind, event) from
-// ship_input_controller, as for the other weapons.
+// and the bolts' impacts are shared with the peer, and so is each shot a
+// player fires (user set): the peer launches a bolt from the same muzzle
+// pose that only shows (its hit comes with the shared impacts). Script-fired
+// shots (turrets, cameras) aren't sent: each machine runs those itself.
+// Forward triggers with ship_input(kind, event) from ship_input_controller,
+// as for the other weapons.
 import { f32, str, vec3 } from "types"
 import { launch_plasma_bolt, apply_plasma_impact, show_plasma_impact } from "../projectiles/plasma_bolt.mms"
 import { shared_grabbable } from "../network/shared_grabbable.mms"
@@ -149,10 +152,20 @@ export fn plasma_rifle(label: str, options: any): any {
     let tuning = plasma_tuning(options)
     fn tune(changes: any) { apply_tuning(tuning, changes) }
     let impacts = null
+    let bolts = null
+    // sending: this machine's own shot going out (its real bolt is already flying).
+    let echo = { sending = false }
     if options["socket"] {
         // Oriented: each hit carries its splash frame to the peer.
         impacts = shared_impact({ socket = options.socket name = options.weapon_id + ".plasma" apply = apply_plasma_impact
             oriented = true })
+        // Shots in order, each its muzzle pose: the peer's bolt only shows.
+        bolts = shared_impact({ socket = options.socket name = options.weapon_id + ".bolts" oriented = true
+            apply = fn(position, amount, rotation) {
+                if echo.sending { return }
+                launch_plasma_bolt({ pose = { translation = position rotation_quat_xyzw = rotation }
+                    impact = fn(point, damage, splash) {} })
+            } })
     }
     let flash = plasma_muzzle_flash({ name = label })
     let flash_root = flash.root
@@ -278,6 +291,11 @@ export fn plasma_rifle(label: str, options: any): any {
             else if options["world_damage"] == false { impact = fn(point, amount, rotation) { show_plasma_impact(point, rotation) } }
             launch_plasma_bolt({ pose = pose impact = impact on_hit = options["on_hit"]
                 source_tool = tool source_user = user })
+            if bolts && user != null {
+                echo.sending = true
+                bolts.hit(pose.translation, 0.0, pose.rotation_quat_xyzw)
+                echo.sending = false
+            }
         }
         if user == null && script.shot { script.shot(pose, script.mode) }
         return true
@@ -341,10 +359,14 @@ export fn plasma_rifle(label: str, options: any): any {
             tool
             model
         }
-        fn connect_mounted(group: any, address: str) { if impacts { impacts.connect(group, address) } }
+        fn connect_mounted(group: any, address: str) {
+            if impacts { impacts.connect(group, address) }
+            if bolts { bolts.connect(group, address) }
+        }
         fn disconnect_mounted() {
             use_end()
             if impacts { impacts.disconnect() }
+            if bolts { bolts.disconnect() }
         }
         return { root = root use_start = use_start use_end = use_end connect = connect_mounted disconnect = disconnect_mounted tune = tune }
     }
@@ -478,11 +500,13 @@ export fn plasma_rifle(label: str, options: any): any {
     fn connect(group: any, address: str) {
         grab.connect(group, address)
         impacts.connect(group, address)
+        bolts.connect(group, address)
     }
     fn disconnect() {
         use_end()
         grab.disconnect()
         impacts.disconnect()
+        bolts.disconnect()
     }
     return { root = grab.root grip = grip use_start = use_start use_end = use_end bind_pointer = grab.bind_pointer
         connect = connect disconnect = disconnect tune = tune }

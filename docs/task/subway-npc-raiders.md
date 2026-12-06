@@ -121,8 +121,9 @@ detection later). Each raider slot is a `shared_npc` link
   damage. Rocket splash replays on both sides and the host applies it.
 - The client draws each puppet only where `visible_at` says.
 
-Still to do: plasma shots replay as the pistol's beams (the shot effect is
-the pistol's); a raider riding the train or a truck is sent in world space,
+Plasma shots replay as plasma bolts that only show (`shared_npc`'s
+`shot_effect`), with their splash, while the puppet is drawn. The puppet
+still holds the machine pistol model. Still to do: a raider riding the train or a truck is sent in world space,
 so it lags its car on the client (send it relative to the car, with the
 riding players); turrets aim only at the host's raiders, so a client
 turret's stray hit on a puppet would count.

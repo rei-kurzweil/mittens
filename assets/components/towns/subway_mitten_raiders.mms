@@ -4,7 +4,7 @@ import { subway_line_segments } from "./subway_loop_layout.mms"
 import { mitten_route } from "../characters/mitten_equipment.mms"
 import { subway_raider_transport } from "./subway_raider_transport.mms"
 import { shared_npc } from "../network/npc_replication.mms"
-import { PLASMA_HEALTH, PLASMA_SHIELD } from "../projectiles/plasma_bolt.mms"
+import { PLASMA_HEALTH, PLASMA_SHIELD, launch_plasma_bolt, show_plasma_impact } from "../projectiles/plasma_bolt.mms"
 
 // NPC Mitten raiders for the Subway Station (docs/task/subway-npc-raiders.md):
 // as many as the control state's count (the security room's paw buttons),
@@ -110,6 +110,12 @@ export fn subway_mitten_raiders(options) {
                 slot.drawn = true
             }
             on_present = fn(present) { if !present { slot.puppet = null } }
+            // Their plasma rifles' bolts, shown only: the host decides hits.
+            shot_effect = fn(position, rotation, mode) {
+                if !slot.drawn { return }
+                launch_plasma_bolt({ pose = { translation = position rotation_quat_xyzw = rotation }
+                    impact = fn(point, damage, splash) { show_plasma_impact(point, splash) } })
+            }
         })
         root.attach(slot.link.root)
         slots.push(slot)

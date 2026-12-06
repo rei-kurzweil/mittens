@@ -276,7 +276,9 @@ fn npc_shot_effects(label) {
 //   remove() for the client's requests; choose_avatar(avatar) for the
 //   client's avatar requests (optional)
 //   client only (optional): on_present(present) when the host's NPC appears
-//   or goes, on_avatar(avatar) when its avatar changes
+//   or goes, on_avatar(avatar) when its avatar changes, shot_effect(position,
+//   rotation, mode) to replay a shot instead of the machine pistol's beams
+//   (a plasma rifle's bolt)
 //   pump = false: no FrameTick of its own; the caller calls pulse(dt, slow)
 //   every 0.05 s for all its links, with slow true once a second
 // The host calls spawned(), removed(), shot(pose, mode), down(kind) and
@@ -441,7 +443,9 @@ export fn shared_npc(options) {
         if kind == REMOVE && current { remove_puppet() }
         let puppet = link.puppet
         if !puppet { return }
-        if kind == SHOT {
+        if kind == SHOT && options["shot_effect"] {
+            options.shot_effect(position, rotation, arg)
+        } else if kind == SHOT {
             if !link.shots {
                 link.shots = npc_shot_effects(options.prefix + "_puppet_shot")
                 root.attach(link.shots.root)

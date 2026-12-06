@@ -33,3 +33,7 @@ component-family facade unless later changes show another natural boundary.
   reporting across packet loss and reconnects.
 - Compare per-frame allocations, channel count, and pose update cadence before
   and after the split; ensure idle links remain suspended.
+
+2026-12-06: `shared_npc` gained an optional `shot_effect` (a client's shot
+replay, e.g. a plasma bolt) beside the pistol's `npc_shot_effects`; the
+shot effect helpers move together in the split.
