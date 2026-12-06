@@ -19,8 +19,27 @@ export fn mount_xr_emote_wheel(anchor, model, avatar, voice_amount) {
         emit_data(model, "XrEmote_" + id)
     }
     let state = { active_id = null slider_open = false voice_share = 0.5 }
+    // The wheel, its voice slider and a grab bar above them move together:
+    // grip the bar (or drag it with a pointer) to put the wheel aside, e.g.
+    // while watching the avatar in a mirror or third person. The engine
+    // opens the wheel in front of the view each time (it moves the anchor);
+    // the offset you gave it stays, so it opens where you moved it to.
     let slider_mount = T {}
-    anchor.attach(slider_mount)
+    let view = T { name = "xr_emote_wheel_view" slider_mount }
+    let grab_bar = T.position(0.0, 0.43, 0.0) {
+        name = "xr_emote_wheel_grab_bar"
+        Grabbable.parent()
+        Draggable.target(view).plane("object")
+        Raycastable.enabled()
+        Selectable.off()
+        Unlit {}
+        T.scale(0.30, 0.05, 1.0) { R.square() { C.rgba(0.20, 0.30, 0.42, 0.9) } }
+        T.position(-0.032, -0.008, 0.004).scale(0.02, 0.02, 1.0) {
+            Text.sdf(true) { "Move" C.rgba(0.91, 0.93, 1.0, 1.0) }
+        }
+    }
+    view.attach(grab_bar)
+    anchor.attach(view)
     fn caption() {
         let voice = Math.round(state.voice_share * 100.0)
         return "Emote " + (100 - voice) + "% / Voice " + voice + "%"
@@ -51,11 +70,11 @@ export fn mount_xr_emote_wheel(anchor, model, avatar, voice_amount) {
             state.active_id = preset.id
         }
     }, null)
-    anchor.attach(wheel.root)
-    wheel.root.set_rendered(false)
+    view.attach(wheel.root)
+    view.set_rendered(false)
 
     on(anchor, "XrAxisChanged", fn(event) {
-        wheel.root.set_rendered(true)
+        view.set_rendered(true)
         wheel.aim(event.value)
         show_slider()
     })
@@ -66,7 +85,7 @@ export fn mount_xr_emote_wheel(anchor, model, avatar, voice_amount) {
         }
         if event == "Commit" { wheel.confirm() }
         wheel.aim([0.0, 0.0])
-        wheel.root.set_rendered(false)
+        view.set_rendered(false)
         if state.slider_open {
             slider_mount.remove_child(0)
             state.slider_open = false
