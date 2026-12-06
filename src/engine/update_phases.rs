@@ -60,8 +60,11 @@ pub(crate) enum Phase {
     DeferredTransformVisuals,
     AnimationSignals,
     AnimationCommands,
+    CapsulePrepare,
+    StaticContact,
+    ContactPropagation,
 }
-pub(crate) const COUNT: usize = 52;
+pub(crate) const COUNT: usize = 55;
 pub(crate) const NAMES: [&str; COUNT] = [
     "universe_start",
     "systems_tick_total",
@@ -79,7 +82,7 @@ pub(crate) const NAMES: [&str; COUNT] = [
     "transform_tick",
     "initial_skinning",
     "initial_bvh",
-    "contact_before_velocity",
+    "climbing_prepare",
     "velocity_integrate",
     "velocity_command_flush",
     "velocity_contacts",
@@ -115,4 +118,7 @@ pub(crate) const NAMES: [&str; COUNT] = [
     "physics_visuals_once",
     "animation_signals",
     "animation_command_flush",
+    "capsule_prepare",
+    "static_contact",
+    "contact_propagation",
 ];

@@ -194,6 +194,7 @@ export fn xr_fps_readout(position) {
             skins_updated = t.skins_updated joints_updated = t.joints_updated systems_top = t.systems_top views = t.views
             signals = t.signals signals_top = t.signals_top
             zone_sensors = t.zone_sensors zone_movers = t.zone_movers zone_pairs = t.zone_pairs zone_overlaps = t.zone_overlaps
+            physics_steps = t.physics_steps step_bodies = t.step_bodies step_resting = t.step_resting step_moved = t.step_moved
         })
     }
     fn clear_minute() {

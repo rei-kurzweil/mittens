@@ -247,8 +247,11 @@ impl SystemWorld {
         // and become motion on the next fixed substep.
         // Seed sweep history before the first proposed fixed-step pose.
         self.prepare_avatar_capsule_contact(world, visuals);
+        cpu_profile.mark(Phase::CapsulePrepare);
         let targets = self.static_contact.tick_excluding(world, &self.attachment);
+        cpu_profile.mark(Phase::StaticContact);
         self.transform_changed_batch(world, visuals, targets);
+        cpu_profile.mark(Phase::ContactPropagation);
         self.grabbable.prepare_climbing_velocity(world);
         cpu_profile.mark(Phase::ContactBeforeVelocity);
         let velocity_steps = self.velocity.take_steps(dt_sec);

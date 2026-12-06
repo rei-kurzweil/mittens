@@ -426,6 +426,9 @@ pub(crate) struct CollidableBvh {
     pub rebuilds: u64,
     pub refits: u64,
     pub refreshed: u64,
+    /// Syncs that re-resolved every collidable because the world's query
+    /// revision changed (any removal or raw record write since the last).
+    pub full_refreshes: u64,
 }
 impl CollidableBvh {
     /// An index that keeps CollisionContext surfaces in their own local sets
@@ -467,6 +470,7 @@ impl CollidableBvh {
         let dirty = world.take_contact_changes();
         let mut affected = HashSet::new();
         if self.revision != Some(world.query_revision()) {
+            self.full_refreshes += 1;
             affected.extend(world.collidable_ids());
             affected.extend(self.dependencies.keys().copied());
             self.revision = Some(world.query_revision());

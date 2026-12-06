@@ -109,6 +109,9 @@ pub struct StaticContactSystem {
     pub total_time: Duration,
     profile_passes: u64,
     profile_times: [Duration; 4],
+    /// The slowest pass's broad-phase maintenance in the profile window (the
+    /// pre-step pass may differ from the in-step ones the average blends in).
+    profile_worst_maintenance: Duration,
     profile_counts: [u64; 3],
     pub candidate_pairs: u64,
     pub narrow_phase_tests: u64,
@@ -137,6 +140,7 @@ impl Default for StaticContactSystem {
             total_time: Duration::ZERO,
             profile_passes: 0,
             profile_times: [Duration::ZERO; 4],
+            profile_worst_maintenance: Duration::ZERO,
             profile_counts: [0; 3],
             candidate_pairs: 0,
             narrow_phase_tests: 0,
@@ -601,6 +605,7 @@ impl StaticContactSystem {
         self.total_time = started.map(|t| t.elapsed()).unwrap_or_default();
         if profiling {
             self.profile_passes += 1;
+            self.profile_worst_maintenance = self.profile_worst_maintenance.max(self.index_update_time);
             for (sum, elapsed) in self.profile_times.iter_mut().zip([
                 self.index_update_time,
                 self.query_time,
@@ -619,7 +624,7 @@ impl StaticContactSystem {
             if self.profile_passes == 120 {
                 let times = self.profile_times.map(|t| t.as_secs_f64() * 1000.0 / 120.0);
                 let line = format!(
-                    "[spatial-profile][contact] passes=120 surfaces={} movers={} avg_ms maintenance={:.4} query={:.4} exact={:.4} total={:.4} nodes={} candidates={} exact_tests={} rebuilds={} refits={}",
+                    "[spatial-profile][contact] passes=120 surfaces={} movers={} avg_ms maintenance={:.4} query={:.4} exact={:.4} total={:.4} nodes={} candidates={} exact_tests={} rebuilds={} refits={} full_refreshes={} worst_maintenance_ms={:.3}",
                     self.broad_phase.len(),
                     self.broad_phase.movers.len(),
                     times[0],
@@ -630,12 +635,15 @@ impl StaticContactSystem {
                     self.profile_counts[1],
                     self.profile_counts[2],
                     self.broad_phase.rebuilds,
-                    self.broad_phase.refits
+                    self.broad_phase.refits,
+                    self.broad_phase.full_refreshes,
+                    self.profile_worst_maintenance.as_secs_f64() * 1000.0
                 );
                 eprintln!("{line}");
                 crate::utils::profile_log::append("spatial-profile", &line);
                 self.profile_passes = 0;
                 self.profile_times = [Duration::ZERO; 4];
+                self.profile_worst_maintenance = Duration::ZERO;
                 self.profile_counts = [0; 3];
             }
         }

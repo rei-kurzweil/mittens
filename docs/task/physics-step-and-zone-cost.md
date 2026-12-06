@@ -2,8 +2,8 @@
 
 Date: 2026-12-06
 
-Status: planned. Measurement slice A is partly in: phase markers and the zone
-and signal counters (`frame_timings`).
+Status: A and B1 done (unbuilt, 2026-12-06). B2 is diagnosed and
+instrumented; the fix waits for the recording to confirm it. C–E planned.
 
 ## Problem
 
@@ -64,7 +64,31 @@ the same scene state as the baseline (raiders fighting, the stairwell).
 - Record. This shows which of B–D pays the most, and what the zone counts are
   (`zone_sensors`, `zone_movers`, `zone_pairs`).
 
+Done: `physics_steps`, `step_bodies`, `step_resting` and `step_moved` in
+the timings and recordings, and `contact_before_velocity` split into
+`capsule_prepare`, `static_contact`, `contact_propagation` and
+`climbing_prepare` (the remainder).
+
 ### B. Cheap wins (small, independent)
+
+B1 done: `MAX_STEPS` is 4 (it was 8); `MITTENS_PHYSICS_MAX_STEPS=n`
+overrides it, for comparing without a rebuild.
+
+B2 diagnosis: `CollidableBvh::sync` re-resolves every collidable whenever
+`world.query_revision()` changed since its last sync. Every component
+removal and every raw record write bumps the revision: names at creation,
+`add_child` and the detach family, the UDP channel API. In a live scene that
+happens every frame, so the frame's first contact pass (the pre-step one)
+likely pays a full refresh of about 2900 collidables. Proving it: the
+`[spatial-profile][contact]` line now prints `full_refreshes` (cumulative,
+like `rebuilds`) and `worst_maintenance_ms`. If `full_refreshes` climbs about
+once per frame and `worst_maintenance_ms` is several ms while the average is
+low, that's it. The fix is to drop the revision-wide refresh and track
+reparented subtrees. `add_child` and the detach family record the child; sync
+then refreshes the collidables under recorded children, plus the dirty set as
+now. Removals and typed writes are already in `contact_changes`. This needs
+tests for: a subtree with collidables attached under a CollisionContext,
+moved out of one, and attached after its collidables registered.
 
 - **Step budget**: lower `MAX_STEPS` to 3–4, or make it adaptive (fewer steps
   while frames are slow, the rest dropped as now). Physics runs slower than

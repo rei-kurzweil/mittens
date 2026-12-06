@@ -39,7 +39,9 @@ pub(super) fn supports(api: MittensApi) -> bool {
 /// "name ms, ...", for recordings), signals (dispatched per frame),
 /// signals_top ("kind count ms, ...": the signal kinds taking the most time,
 /// count and ms per frame), zone_sensors, zone_movers, zone_pairs and
-/// zone_overlaps (zone observation per frame) }.
+/// zone_overlaps (zone observation per frame), physics_steps (per frame),
+/// step_bodies, step_resting and step_moved (per physics step: enabled
+/// bodies, grounded and still ones, moved ones) }.
 fn timings_table(t: crate::engine::frame_timings::FrameTimings) -> mms::TransportValue {
     let number = mms::TransportValue::Number;
     let top = t.top_phases(6);
@@ -84,6 +86,10 @@ fn timings_table(t: crate::engine::frame_timings::FrameTimings) -> mms::Transpor
         ("zone_movers".into(), number(t.zone_movers)),
         ("zone_pairs".into(), number(t.zone_pairs)),
         ("zone_overlaps".into(), number(t.zone_overlaps)),
+        ("physics_steps".into(), number(t.physics_steps)),
+        ("step_bodies".into(), number(t.step_bodies)),
+        ("step_resting".into(), number(t.step_resting)),
+        ("step_moved".into(), number(t.step_moved)),
     ])
 }
 

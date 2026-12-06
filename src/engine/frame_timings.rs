@@ -132,6 +132,12 @@ pub struct FrameTimings {
     pub zone_movers: f64,
     pub zone_pairs: f64,
     pub zone_overlaps: f64,
+    /// Fixed physics steps per frame, and per step: enabled bodies, those
+    /// grounded and still as it started (they could sleep) and those it moved.
+    pub physics_steps: f64,
+    pub step_bodies: f64,
+    pub step_resting: f64,
+    pub step_moved: f64,
     /// The update's phases (update_phases::NAMES), ms per frame: where the
     /// systems' time goes. Zero in test builds (the test profile has them).
     pub phases_ms: PhaseTimes,
@@ -199,6 +205,7 @@ struct Window {
     phases: PhaseSums,
     signals: Vec<(SignalKey, u64, Duration)>,
     zones: [u64; 4],
+    velocity: [u64; 4],
 }
 
 struct State {
@@ -211,10 +218,11 @@ struct State {
 
 static STATE: Mutex<State> = Mutex::new(State {
     window: Window { started: None, frames: 0, parts: [Duration::ZERO; 5], gpu_ms: 0.0, gpu_samples: 0, views: 0, worst: Duration::ZERO, skins: 0, joints: 0,
-        phases: PhaseSums([Duration::ZERO; PHASES]), signals: Vec::new(), zones: [0; 4] },
+        phases: PhaseSums([Duration::ZERO; PHASES]), signals: Vec::new(), zones: [0; 4], velocity: [0; 4] },
     latest: FrameTimings { fps: 0.0, frame_ms: 0.0, worst_frame_ms: 0.0, update_ms: 0.0, script_ms: 0.0, prep_ms: 0.0, record_ms: 0.0, wait_ms: 0.0, gpu_ms: None, views: 0.0, components: 0, renderables: 0, drawn: 0,
         lights: 0, drawn_lights: 0, skinned: 0, drawn_skinned: 0, skins_updated: 0.0, joints_updated: 0.0,
         signals: 0.0, signals_top: [None; SIGNALS_TOP], zone_sensors: 0.0, zone_movers: 0.0, zone_pairs: 0.0, zone_overlaps: 0.0,
+        physics_steps: 0.0, step_bodies: 0.0, step_resting: 0.0, step_moved: 0.0,
         phases_ms: PhaseTimes([0.0; PHASES]) },
     asked: None,
     last_frame: None,
@@ -267,6 +275,23 @@ pub fn add_skinning(skins: u32, joints: u32) {
     if let Ok(mut state) = STATE.lock() {
         state.window.skins += u64::from(skins);
         state.window.joints += u64::from(joints);
+    }
+}
+
+/// One fixed physics step's bodies (VelocitySystem::step).
+#[derive(Debug, Clone, Copy, Default)]
+pub struct VelocityStepCounts {
+    pub enabled: u32,
+    pub resting: u32,
+    pub moved: u32,
+}
+pub fn add_velocity_step(counts: VelocityStepCounts) {
+    if let Ok(mut state) = STATE.lock() {
+        let totals = &mut state.window.velocity;
+        totals[0] += 1;
+        totals[1] += u64::from(counts.enabled);
+        totals[2] += u64::from(counts.resting);
+        totals[3] += u64::from(counts.moved);
     }
 }
 
@@ -342,6 +367,10 @@ pub fn end_frame(counts: impl FnOnce() -> WorldCounts) {
             "[Frame] signals {:.0}/frame: {} | zones {:.0} sensors x {:.0} movers, {:.0} pairs, {:.0} overlaps",
             latest.signals, signals.join(" | "), latest.zone_sensors, latest.zone_movers, latest.zone_pairs, latest.zone_overlaps
         );
+        eprintln!(
+            "[Frame] physics {:.1} steps/frame, per step {:.0} bodies, {:.0} resting, {:.0} moved",
+            latest.physics_steps, latest.step_bodies, latest.step_resting, latest.step_moved
+        );
     }
 }
 
@@ -388,6 +417,10 @@ fn summarize(window: &Window, seconds: f64, previous_gpu: Option<f64>, gpu_on: b
         zone_movers: window.zones[1] as f64 / frames,
         zone_pairs: window.zones[2] as f64 / frames,
         zone_overlaps: window.zones[3] as f64 / frames,
+        physics_steps: window.velocity[0] as f64 / frames,
+        step_bodies: window.velocity[1] as f64 / window.velocity[0].max(1) as f64,
+        step_resting: window.velocity[2] as f64 / window.velocity[0].max(1) as f64,
+        step_moved: window.velocity[3] as f64 / window.velocity[0].max(1) as f64,
         ..FrameTimings::default()
     }
 }

@@ -10,7 +10,25 @@ use crate::engine::graphics::{CameraTarget, VisualWorld};
 use crate::utils::math;
 
 pub(crate) const STEP_SEC: f64 = 1.0 / 120.0;
-const MAX_STEPS: usize = 8;
+/// Fixed steps one frame may run (MITTENS_PHYSICS_MAX_STEPS overrides it).
+/// Below 120 / MAX_STEPS fps (30 at 4) the rest of the frame's time is
+/// dropped: physics runs slower than real time rather than a slow frame
+/// buying more steps, which slow the next frame further.
+const MAX_STEPS: usize = 4;
+/// Linear (m/s) and angular (rad/s) speed under which a grounded body counts
+/// as resting in the frame timings.
+const RESTING_SPEED: f32 = 0.05;
+
+fn max_steps() -> usize {
+    static STEPS: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
+    *STEPS.get_or_init(|| {
+        std::env::var("MITTENS_PHYSICS_MAX_STEPS")
+            .ok()
+            .and_then(|value| value.trim().parse::<usize>().ok())
+            .filter(|&steps| steps > 0)
+            .unwrap_or(MAX_STEPS)
+    })
+}
 
 #[derive(Debug, Default)]
 pub struct VelocitySystem {
@@ -783,7 +801,7 @@ impl VelocitySystem {
             return 0;
         }
         self.accumulator_sec += dt_sec as f64;
-        let steps = ((self.accumulator_sec / STEP_SEC).floor() as usize).min(MAX_STEPS);
+        let steps = ((self.accumulator_sec / STEP_SEC).floor() as usize).min(max_steps());
         self.accumulator_sec -= steps as f64 * STEP_SEC;
         if self.accumulator_sec >= STEP_SEC {
             self.dropped_since_report_sec += self.accumulator_sec;
@@ -802,6 +820,9 @@ impl VelocitySystem {
     pub(crate) fn step(&mut self, world: &mut World, emit: &mut dyn SignalEmitter) {
         let elapsed = STEP_SEC as f32;
         let ids: Vec<_> = world.ids_of::<VelocityComponent>().collect();
+        // For the frame timings: enabled bodies, those grounded and still as
+        // the step starts (sleep candidates), and those it moved.
+        let mut counts = crate::engine::frame_timings::VelocityStepCounts::default();
         for id in ids {
             let Some(velocity) = world.get_component_by_id_as::<VelocityComponent>(id) else {
                 continue;
@@ -809,8 +830,15 @@ impl VelocitySystem {
             if !velocity.enabled {
                 continue;
             }
+            counts.enabled += 1;
             let mut linear = velocity.linear_local_mps;
             let mut angular = velocity.angular_local_radps;
+            if velocity.grounded
+                && math::vec3_len(linear) < RESTING_SPEED
+                && math::vec3_len(angular) < RESTING_SPEED
+            {
+                counts.resting += 1;
+            }
             let support = velocity.support_normal_world.filter(|_| velocity.grounded);
             if !angular.iter().all(|x| x.is_finite()) {
                 continue;
@@ -970,6 +998,7 @@ impl VelocitySystem {
             }
             transform.transform.recompute_model();
             let current = transform.transform;
+            counts.moved += 1;
             emit.push_intent_now(
                 target,
                 IntentValue::UpdateTransform {
@@ -980,5 +1009,6 @@ impl VelocitySystem {
                 },
             );
         }
+        crate::engine::frame_timings::add_velocity_step(counts);
     }
 }
