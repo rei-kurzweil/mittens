@@ -12,6 +12,13 @@ fn distance_squared(a, b) {
     return x * x + y * y + z * z
 }
 
+// On the ground plane (route points are at y 0).
+fn flat_squared(a, b) {
+    let x = a[0] - b[0]
+    let z = a[2] - b[2]
+    return x * x + z * z
+}
+
 fn road_to_platform(layout) {
     let line = layout.line
     let crossing_z = line.portal_run + line.turn_radius
@@ -31,9 +38,9 @@ fn road_to_platform(layout) {
 
 // The practice NPC owns feet, seats and driver claims. This controls one trip
 // at a time, including the transition from the truck to the walking patrol.
-export fn subway_raider_transport(layout, fleet, root, slots) {
+export fn subway_raider_transport(layout, fleet, truck_index, root, slots) {
     let route = road_to_platform(layout)
-    let state = { trip = null seed = 7331 elapsed = 0.0 }
+    let state = { trip = null elapsed = 0.0 }
 
     fn assign(slot, vehicle, driving) {
         slot.ride.truck = null
@@ -48,37 +55,75 @@ export fn subway_raider_transport(layout, fleet, root, slots) {
             slot.ride.door = [-1.95, 0.0, -0.25]
         }
     }
-    fn try_start(slot) {
-        if !fleet || state.trip != null { return null }
-        state.seed = ((state.seed + Math.floor(state.elapsed * 1000.0)) * 16807.0) % 2147483647.0
-        if state.seed >= 1073741824.0 { return null }
-        let pickup = null
-        let best = null
-        let entrance = route[0]
-        for vehicle in fleet.available_trucks() {
-            let at = vehicle.truck.world_trs().translation
-            let score = distance_squared(at, entrance)
-            if vehicle.chassis && at[0] >= CROSSING_X && at[2] >= layout.line.portal_run + layout.line.turn_radius
-                && Math.abs(at[1] - layout.terrace.y) < 3.0 && (best == null || score < best) {
-                best = score
-                pickup = vehicle
+    // The route point nearest a position (on the ground plane), and how far.
+    fn nearest_waypoint(at) {
+        let best = 0
+        let best_distance = null
+        for i in range(len(route)) {
+            let distance = flat_squared(at, route[i])
+            if best_distance == null || distance < best_distance {
+                best = i
+                best_distance = distance
             }
         }
-        if !pickup { return null }
+        // Between it and the next one: carry on, don't turn back.
+        if best < len(route) - 1 && flat_squared(at, route[best + 1]) < flat_squared(route[best], route[best + 1]) {
+            best = best + 1
+        }
+        return { index = best distance = Math.sqrt(flat_squared(at, route[best])) }
+    }
+    // Beside the truck's driver door: on the terrace there, else (in the
+    // tunnel) a little above the truck's origin, to drop to the ground.
+    fn driver_door(pickup) {
         let pose = pickup.truck.world_trs()
         let at = pose.translation
         let q = pose.rotation_quat_xyzw
         let side_x = 1.0 - 2.0 * (q[1] * q[1] + q[2] * q[2])
         let side_z = 2.0 * (q[0] * q[2] - q[3] * q[1])
-        let start = [at[0] - 2.35 * side_x, layout.terrace.y, at[2] - 2.35 * side_z]
+        let y = at[1] + 0.5
+        if Math.abs(at[1] - layout.terrace.y) < 3.0 { y = layout.terrace.y }
+        return [at[0] - 2.35 * side_x, y, at[2] - 2.35 * side_z]
+    }
+    // Where a respawning raider comes back: by the Mittens' truck, wherever
+    // it has got to (each run moves the raiders' base forward).
+    // - Parked at the end of the route (by the lower platform): on the
+    //   platform beside it.
+    // - No trip under way and nobody else driving it: beside its door, as
+    //   its driver, to take it on from the route point nearest it.
+    // - A trip still boarding without a passenger: as the passenger.
+    // - Otherwise (on its way, wrecked or being replaced): null, and the
+    //   raider rides the train as before.
+    fn respawn_at(slot) {
+        if !fleet || truck_index == null { return null }
+        let pickup = fleet.truck_at(truck_index)
+        if !pickup || !pickup.chassis { return null }
+        let at = pickup.truck.world_trs().translation
+        let near = nearest_waypoint(at)
+        if near.index == len(route) - 1 && near.distance < 6.0 {
+            let platform = layout.platform
+            let x = Math.clamp(at[0], platform.min_x + 1.0, platform.max_x - 1.0)
+            return [x, platform.top, platform.edge_z - 1.2]
+        }
+        let trip = state.trip
+        if trip {
+            if trip.phase != "board" || trip.passenger != null || trip.pickup.truck != pickup.truck { return null }
+            trip.passenger = slot
+            assign(slot, trip.pickup, false)
+            return trip.start
+        }
+        let truck = pickup.truck
+        if truck.script_driver_active() || truck.drive_status().mounted { return null }
+        let start = driver_door(pickup)
         state.trip = { pickup = pickup driver = slot passenger = null phase = "board" elapsed = 0.0
-            waypoint = 0 best = null stalled = 0.0 jumps = [] start = start }
+            waypoint = near.index best = null stalled = 0.0 jumps = [] start = start }
         assign(slot, pickup, true)
         return start
     }
 
-    fn recruit() {
+    // A new driver brings the nearest raider out (within 100 m) as its passenger.
+    fn recruit(driver) {
         let trip = state.trip
+        if !trip || trip.driver != driver || trip.passenger != null { return }
         let best = 100.0 * 100.0
         let passenger = null
         for slot in slots {
@@ -221,5 +266,5 @@ export fn subway_raider_transport(layout, fleet, root, slots) {
         if trip.driver == slot && trip.phase != "jump" { end() }
         else if trip.passenger == slot { leave(slot) trip.passenger = null }
     }
-    return { try_start = try_start recruit = recruit tick = tick removing = removing }
+    return { respawn_at = respawn_at recruit = recruit tick = tick removing = removing }
 }

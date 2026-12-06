@@ -78,12 +78,27 @@ rockets where the existing flight logic does. Turrets shoot NPCs in sight.
 
 ### Respawn, targeting and pickup approach
 
-The host rolls once per respawn when no pickup attempt is underway. A
-successful roll chooses an available east-road pickup and recruits the
-nearest living Mitten within 100 m. The driver follows the road crossing
-and the east tunnel to the lower platform. The raiders jump across to the
-platform and resume the stairwell patrol. A lost truck, blocked route or
-boarding timeout releases the pickup and passengers.
+The Mittens have a truck of their own: a pickup with a plasma cannon on the
+back of its bed (as in Minimal Town), parked on the main road's north
+shoulder at x = 150, facing the crossing. It's the fleet's third slot. Its
+cannon takes the players' weapon input, so a player can man it, and its hits
+count against raiders. Raiders don't fire it yet.
+
+Respawning raiders come back by that truck, wherever it has got to, so each
+run moves their base forward. When no trip is under way and no one else is
+driving it, the respawned raider becomes its driver and takes it on from the
+route point nearest it. A truck left part-way, by a dead driver or a stall,
+is picked up there by the next respawn. The driver also recruits the nearest
+living Mitten within 100 m as passenger, and a raider that respawns while
+the trip is still boarding takes the empty passenger seat. The driver
+follows the road crossing and the east tunnel to the lower platform. The
+raiders jump across to the platform and resume the stairwell patrol. Once
+the truck is parked there, respawns appear on the platform beside it. While
+it's on its way, wrecked or being replaced, respawns ride the train. A train
+hitting the truck wrecks it and it respawns at its parking spot (the scene's
+pickup wreck handling), which sends the next run back to the start. A lost
+truck, blocked route or boarding timeout releases the pickup and
+passengers.
 
 Keep route following and pickup ownership in a Subway transport module.
 The scene supplies the fleet, and the generic practice NPC supplies
@@ -94,8 +109,10 @@ Preserve batched rail geometry, cached target positions and existing
 vehicle replication. Check target eligibility on the cached turret target
 before firing, without rebuilding the target list every frame.
 
-Validate a 30-second NPC respawn, a dead target becoming ineligible while
-cached, boarding with and without a nearby passenger, lost vehicle
+Validate a 30-second NPC respawn at the truck, a dead target becoming
+ineligible while cached, boarding with and without a nearby passenger, a
+trip resumed from mid-route, respawns on the platform once the truck is
+parked there, the train wrecking the truck in the tunnel, lost vehicle
 ownership, and platform handoff. Verify the pickup route with the live
 train and collision geometry.
 

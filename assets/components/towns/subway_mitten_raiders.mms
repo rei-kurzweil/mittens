@@ -26,8 +26,13 @@ import { subway_raider_transport } from "./subway_raider_transport.mms"
 // and against a turret (on_turret_hit) while aiming at that: shooting the
 // security cameras out is what they're after.
 //
-// On respawn, one raider can choose a pickup instead of the train, and
-// recruit a passenger for the approach through the east tunnel.
+// Respawning raiders come back by the Mittens' truck (options.mitten_truck,
+// a slot of options.pickups), wherever it has got to: one drives it on along
+// the road and into the east tunnel toward the lower platform whenever
+// nobody is (bringing the nearest raider as its passenger), and once it's
+// parked by the platform they come back on the platform beside it. While
+// it's on its way, wrecked or being replaced, they ride the train
+// (subway_raider_transport.mms).
 //
 // Run by the host (it spawns and removes them); not yet shown to the other
 // player.
@@ -39,7 +44,8 @@ import { subway_raider_transport } from "./subway_raider_transport.mms"
 // it, the local player's head), on_player_hit(points) and player_alive()
 // (optional: combat health), on_turret_hit(index, points) (optional),
 // visible_at(point) (optional: whether a raider there is drawn, asked four
-// times a second for each; a raider not drawn still moves and fights).
+// times a second for each; a raider not drawn still moves and fights),
+// pickups (sakura_pickup_fleet) and mitten_truck (its slot index).
 // Returns { root, positions() ([[x, y, z]] of those out) }.
 let MAX = 4
 
@@ -74,7 +80,7 @@ export fn subway_mitten_raiders(options) {
         slots.push({ current = null spawns = 0 aboard = false replace = false marker = marker kind = null
             target = null walk_from = null drawn = true ride = ride })
     }
-    let transport = subway_raider_transport(layout, options["pickups"], root, slots)
+    let transport = subway_raider_transport(layout, options["pickups"], options["mitten_truck"], root, slots)
     // On the train: two to a car, either side of the aisle, a few metres apart.
     fn train_spot(i) {
         let cars = train.cars()
@@ -248,13 +254,15 @@ export fn subway_mitten_raiders(options) {
                 remove(i)
                 slot.walk_from = null
                 if i < control.state.mittens {
-                    slot.walk_from = transport.try_start(slot)
+                    slot.walk_from = transport.respawn_at(slot)
                     spawn(i)
-                    if slot.walk_from != null { transport.recruit() }
+                    transport.recruit(slot)
                 }
             }
         }
+        Profile.begin("raiders.transport")
         transport.tick(event.dt_sec)
+        Profile.end("raiders.transport")
         clock.wait = clock.wait - event.dt_sec
         if clock.wait > 0.0 { return }
         clock.wait = 0.25

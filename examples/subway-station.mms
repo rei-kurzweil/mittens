@@ -65,6 +65,7 @@ import { shared_player_health } from "../assets/components/network/shared_player
 import { player_death } from "../assets/components/player_death.mms"
 import { player_down_hooks } from "../assets/components/characters/downed.mms"
 import { shared_impact } from "../assets/components/network/shared_impact.mms"
+import { mountable_turret } from "../assets/components/mountable_turret.mms"
 import { rocket_explosion } from "../assets/components/projectiles/rocket_explosion.mms"
 import { on_sta_round_detonated } from "../assets/components/projectiles/sta_rocket_ammo.mms"
 import { shared_mounts } from "../assets/components/network/shared_mounts.mms"
@@ -405,7 +406,12 @@ fn bind_local_item(item) {
 for item in armory.shared { bind_local_item(item) }
 let xr_gamepad = query("#local_xr_locomotion")
 if xr_gamepad { require_leg_rockets_for_flight(local.root, xr_gamepad, local.health) }
-ship_input_controller(false, armory.grips, armory.pistols, null)
+// The Mittens' truck's plasma cannon takes the weapon input too; nobody
+// holding it, it ignores it.
+let truck_turrets = { list = [] }
+ship_input_controller(false, armory.grips, armory.pistols, fn(kind, event) {
+    for turret in truck_turrets.list { turret.ship_input(kind, event) }
+})
 
 // NPC Mitten raiders, as many as the security room's paw buttons ask for
 // (the host spawns them at the line's end towns).
@@ -433,15 +439,40 @@ fn raider_hostiles() {
 // the outside is drawn and within RAIDER_SEEN metres. The graph is made later: raider_view holds the test until then.
 let RAIDER_SEEN = 30.0
 let raider_view = { visible_at = null }
+// The Mittens' truck: a pickup with a plasma cannon on the back of its bed,
+// facing out over the tailgate (as Minimal Town's), parked on the main
+// road's north shoulder facing west toward the crossing. Raiders respawn
+// beside it and drive it at the station (subway_raider_transport.mms).
+fn mitten_truck_cargo(vehicle_id) {
+    let turret = mountable_turret("subway_mitten_truck_turret", {
+        socket = socket channel = vehicle_id + ".turret" separate_footing = true gun = "plasma"
+        left_pointer = "#local_left_pointer" right_pointer = "#local_right_pointer" user = "#local_avatar"
+        can_fire = combat_health.can_fire
+        on_hit = fn(hit) { raider_hits.plasma_hit(hit) }
+    })
+    // One truck carries a cannon: this life's replaces the wreck's.
+    truck_turrets.list = [turret]
+    let turret_root = turret.root
+    let turret_footing = turret.footing
+    // Bind with let: a component written inline in a table stays unbuilt.
+    let cargo = T {
+        name = "subway_mitten_truck_cargo"
+        T.position(0.0, -0.04, 0.52).rotation(0.0, Math.pi, 0.0) { turret_root }
+    }
+    let footing = T.position(0.0, -0.04, 0.52).rotation(0.0, Math.pi, 0.0) { turret_footing }
+    return { root = cargo footing = footing connect = turret.connect disconnect = turret.disconnect }
+}
+let MITTEN_TRUCK = 2
 let pickups = sakura_pickup_fleet(socket, grab_rank, null, layout.terrace.y, true, [175.0, 56.0], {
     slots = [
         { x = 175.0 y = layout.terrace.y z = 56.0 yaw = -1.4 color = [1.0, 0.86, 0.34] },
         { x = 250.0 y = layout.terrace.y z = 58.0 yaw = 1.7 color = [0.62, 0.78, 0.92] },
+        { x = 150.0 y = layout.terrace.y z = 56.5 yaw = Math.pi / 2.0 color = [0.55, 0.2, 0.24] bed_cargo = mitten_truck_cargo },
     ]
 })
 pickups.root
 let raiders = subway_mitten_raiders({ layout = layout control = control player = local host = net.is_host() train = train
-    hostiles = raider_hostiles pickups = pickups respawn_seconds = 30.0
+    hostiles = raider_hostiles pickups = pickups mitten_truck = MITTEN_TRUCK respawn_seconds = 30.0
     visible_at = fn(point) {
         if !raider_view.visible_at { return true }
         return raider_view.visible_at(point)

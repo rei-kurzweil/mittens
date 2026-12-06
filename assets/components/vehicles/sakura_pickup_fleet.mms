@@ -8,7 +8,8 @@ import { pickup_truck } from "./pickup_truck.mms"
 // about Y (0: facing -Z; the default slots use -pi/2, facing +X). The first
 // is the one the riders (bind_riders) use; bind_riders_at(index, hooks) binds
 // riders to another slot's truck. A slot's optional color paints its truck
-// (default gold).
+// (default gold), and its optional bed_cargo builds that truck's cargo
+// instead of options.bed_cargo.
 //
 // options.on_demand: the slots start empty; add() fills the first empty one
 // and remove() empties the last filled one (both synced to the peer), so the
@@ -26,7 +27,7 @@ export fn sakura_pickup_fleet(socket, rank, mounts, ground_y, single_pickup, par
     fn placed_slot(id, name, position, yaw, color) {
         let frame = T.position(position[0], position[1], position[2]).rotation(0, yaw, 0) { name = name }
         return { id = id color = color frame = frame truck = null motion = null channels = null generation = 0 stage = null cargo = null
-            want = true rider_hooks = null }
+            want = true rider_hooks = null bed_cargo = null }
     }
     let on_demand = options && options["on_demand"] == true
     if parking == null { parking = [-5.0, 4.5] }
@@ -39,7 +40,9 @@ export fn sakura_pickup_fleet(socket, rank, mounts, ground_y, single_pickup, par
             if i > 0 { name = name + "_" + (i + 1) }
             let color = paint
             if spot["color"] != null { color = spot.color }
-            slots.push(placed_slot(i + 1, name, [spot.x, spot.y, spot.z], spot.yaw, color))
+            let slot = placed_slot(i + 1, name, [spot.x, spot.y, spot.z], spot.yaw, color)
+            slot.bed_cargo = spot["bed_cargo"]
+            slots.push(slot)
         }
     } else {
         slots.push(parking_slot(1, "sakura_twilight_pickup", parking[0], parking[1], paint))
@@ -60,8 +63,10 @@ export fn sakura_pickup_fleet(socket, rank, mounts, ground_y, single_pickup, par
         let cargo_root = null
         let footing = null
         slot.cargo = null
-        if options && options["bed_cargo"] {
-            slot.cargo = options.bed_cargo(name)
+        let bed_cargo = slot.bed_cargo
+        if !bed_cargo && options && options["bed_cargo"] { bed_cargo = options.bed_cargo }
+        if bed_cargo {
+            slot.cargo = bed_cargo(name)
             cargo_root = slot.cargo.root
             footing = slot.cargo["footing"]
         }
@@ -257,6 +262,13 @@ export fn sakura_pickup_fleet(socket, rank, mounts, ground_y, single_pickup, par
         for i in range(len(slots)) { if slots[i].truck && slots[i].truck == node { return i } }
         return -1
     }
+    // One slot's truck while it's out and not being replaced, whoever drives
+    // it: { truck, chassis }, or null.
+    fn truck_at(index) {
+        let slot = slots[index]
+        if slot.stage || !slot.motion || !slot.truck || !slot.truck.is_alive() { return null }
+        return { truck = slot.truck chassis = slot.motion.query("#pickup_chassis_frame") }
+    }
     fn available_trucks() {
         let trucks = []
         for slot in slots {
@@ -279,7 +291,7 @@ export fn sakura_pickup_fleet(socket, rank, mounts, ground_y, single_pickup, par
         }
     }
     return { root = fleet tick = tick connect = connect disconnect = disconnect respawn = respawn bind_riders = bind_riders
-        truck_index = truck_index respawn_one = respawn_one available_trucks = available_trucks
+        truck_index = truck_index respawn_one = respawn_one available_trucks = available_trucks truck_at = truck_at
         update_visibility = update_visibility
         bind_riders_at = bind_riders_at
         add = add remove = remove count = count }
