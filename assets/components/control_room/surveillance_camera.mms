@@ -26,7 +26,8 @@ import { status_light } from "./status_light.mms"
 // the default; "plasma" for a plasma cannon; false for none).
 // options.targets(): optional, what the turret may shoot at (players' and
 // NPCs' heads), asked a few times a second while armed: { point, kind }
-// entries (kind is the scene's, handed back to on_shot).
+// entries (kind is handed back to on_shot). An optional alive() keeps a
+// cached target eligible only while it can still be attacked.
 // options.in_area(entry): optional, whether a target entry is in the area
 // the turret guards (its rooms; an entry may carry its room, worked out
 // once for every turret). With it, the turret knows about everyone in
@@ -253,6 +254,7 @@ export fn surveillance_camera(options) {
         let hit = Physics.raycast(lens, d, distance)
         return hit == null || hit.distance > distance - SIGHT_MARGIN
     }
+    fn target_alive(entry) { return entry && (!entry["alive"] || entry.alive()) }
     // The target to turn toward, and whether it's in sight. With an area:
     // the nearest target in it, seen or not. Otherwise the nearest in
     // range, in sight, and not too far round from where the camera points.
@@ -265,6 +267,7 @@ export fn surveillance_camera(options) {
         let best_d = TARGET_RANGE
         if area { best_d = 1000000.0 }
         for entry in options.targets() {
+            if !target_alive(entry) { continue }
             let point = entry.point
             let d = [point[0] - lens[0], point[1] - lens[1], point[2] - lens[2]]
             let distance = Math.sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2])
@@ -317,6 +320,11 @@ export fn surveillance_camera(options) {
             turret.target = null
             turret.in_sight = false
             return
+        }
+        if turret.target && !target_alive(turret.target) {
+            turret.target = null
+            turret.in_sight = false
+            turret.look = 0.0
         }
         turret.look = turret.look - dt
         if turret.look <= 0.0 {

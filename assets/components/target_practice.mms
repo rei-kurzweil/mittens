@@ -278,7 +278,7 @@ export fn practice_target(options) {
     let player = options["player"]
     let vehicle = options["vehicle"]
     let driver = null
-    if vehicle && vehicle["truck"] && player { driver = mitten_driver(vehicle, player) }
+    if vehicle && vehicle["truck"] && player && !vehicle["manual_drive"] { driver = mitten_driver(vehicle, player) }
     let activity = { tick = null moving_to_destination = false attacking_target = false flying = false arriving = false }
     fn any_activity() {
         return activity.moving_to_destination || activity.attacking_target || activity.flying || activity.arriving
@@ -340,8 +340,10 @@ export fn practice_target(options) {
     // body lies down a moment after going down, once a vehicle has let go.
     let fall = { count = 0 kind = null }
     let lie_timer = after_seconds(events, 0.1, "LieDown")
+    let respawn_seconds = NPC_RESPAWN_SECONDS
+    if options["respawn_seconds"] != null { respawn_seconds = options.respawn_seconds }
     let health = practice_health(npc.health, npc.shield_mount, {
-        on_damage = on_damage respawn_seconds = NPC_RESPAWN_SECONDS
+        on_damage = on_damage respawn_seconds = respawn_seconds
         on_death = fn() {
             drop_shield()
             if hooks.death { hooks.death() }
@@ -818,7 +820,11 @@ export fn practice_target(options) {
             npc.set_legs_enabled(true)
         }
         // It spawned in the vehicle: it gets up at the door and boards.
-        hooks.home = fn() { if !state.seated && ride.chassis { place_at_door() } }
+        let home = hooks.home
+        hooks.home = fn() {
+            if !state.seated && ride.chassis { place_at_door() }
+            else if ride["priority"] && !ride.chassis { home() }
+        }
         fn board() {
             state.seated = true
             state.waiting_for_seat = false
@@ -843,7 +849,9 @@ export fn practice_target(options) {
             let dx = door[0] - here[0]
             let dz = door[2] - here[2]
             if dx * dx + dz * dz > BOARD_DISTANCE * BOARD_DISTANCE {
-                walk_to(door, dt)
+                let follow_height = ride["priority"] && !gravity_walker
+                if follow_height { door[1] = ride.ground_y }
+                walk_to(door, dt, follow_height)
                 return false
             }
             let occupied = driver && ride.truck.drive_status().mounted
@@ -1265,6 +1273,10 @@ export fn practice_target(options) {
 
     fn advance_movement(dt) {
         let alive = health.alive()
+        if vehicle && vehicle["priority"] && vehicle.chassis {
+            if alive && !state.seated { hooks.approach(dt) }
+            return
+        }
         if rearm.phase {
             if alive { advance_rearm(dt) }
             return

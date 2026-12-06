@@ -71,6 +71,7 @@ export fn sakura_pickup_fleet(socket, rank, mounts, ground_y, single_pickup, par
         })
         slot.frame.attach(slot.motion)
         slot.truck = slot.motion.query("#pickup_truck")
+        slot.drawn = null
         slot.stage = null
         connect_truck(slot)
         if slot.rider_hooks { slot.rider_hooks.spawn(slot.truck, slot.motion.query("#pickup_chassis_frame")) }
@@ -256,8 +257,30 @@ export fn sakura_pickup_fleet(socket, rank, mounts, ground_y, single_pickup, par
         for i in range(len(slots)) { if slots[i].truck && slots[i].truck == node { return i } }
         return -1
     }
+    fn available_trucks() {
+        let trucks = []
+        for slot in slots {
+            let truck = slot.truck
+            if !slot.stage && slot.motion && truck && slot.motion.owns_motion() && truck.is_alive()
+                && !truck.script_driver_active() && !truck.drive_status().mounted {
+                trucks.push({ truck = truck chassis = slot.motion.query("#pickup_chassis_frame") })
+            }
+        }
+        return trucks
+    }
+    fn update_visibility(visible_at) {
+        for slot in slots {
+            if !slot.truck { continue }
+            let drawn = visible_at(slot.truck.world_trs().translation)
+            if slot["drawn"] != drawn {
+                slot.drawn = drawn
+                slot.frame.set_rendered(drawn)
+            }
+        }
+    }
     return { root = fleet tick = tick connect = connect disconnect = disconnect respawn = respawn bind_riders = bind_riders
-        truck_index = truck_index respawn_one = respawn_one
+        truck_index = truck_index respawn_one = respawn_one available_trucks = available_trucks
+        update_visibility = update_visibility
         bind_riders_at = bind_riders_at
         add = add remove = remove count = count }
 }

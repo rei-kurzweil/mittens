@@ -31,8 +31,8 @@ import { subway_pool_footprint } from "./subway_loop_layout.mms"
 // doors (two timed, then one held), four cameras and three monitors; kept by
 // the scene, since this wing comes and goes), on_capture(camera_index)
 // (optional, passed to the control room), on_scope_view(camera_index or -1)
-// (optional, from the scope), extra_targets (optional: fn() returning more
-// points the armed turrets may shoot, e.g. the raiders), socket (optional:
+// (optional, from the scope), player_alive() (optional), extra_targets()
+// (optional, target entries with point, kind and alive()), socket (optional:
 // the stall doors and faucet valves sync
 // between players through connect and disconnect), room_vent (optional:
 // control_room's vent, an opening at the floor of its back wall).
@@ -304,9 +304,13 @@ export fn subway_loop_security(layout, dark, player, options) {
     // rooms instead of locating every target itself.
     let watch = { entries = [] wait = 0.0 }
     fn refresh_watch() {
-        let entries = [{ point = player.head.world_trs().translation kind = "local" room = null }]
+        let entries = []
+        let alive = options["player_alive"]
+        if !alive || alive() {
+            entries.push({ point = player.head.world_trs().translation kind = "local" alive = alive room = null })
+        }
         if options["extra_targets"] {
-            for point in options.extra_targets() { entries.push({ point = point kind = "npc" room = null }) }
+            for entry in options.extra_targets() { entries.push(entry) }
         }
         if options["locate"] {
             for entry in entries { entry.room = options.locate(entry.point) }

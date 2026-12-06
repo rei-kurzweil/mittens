@@ -64,6 +64,40 @@ fn centre_line_lod(name, center, half_length, dashes, lines, paint) {
     }
 }
 
+fn gate(name, x, z, facing, material, lamp_material) {
+    // The arm pivots about the post's top, swinging from up (pointing at
+    // the sky) to down (across the road along -X turned by facing).
+    let arm = T.position(0.0, 1.1, 0.0).rotation(0.0, 0.0, -Math.pi / 2.0) {
+        name = name + "_arm"
+        T.position(-SIDE_WIDTH / 4.0 - 0.3, 0.0, 0.0).scale(SIDE_WIDTH / 2.0 + 0.6, 0.1, 0.1) {
+            R.cube() { material C.rgba(0.95, 0.95, 0.95, 1.0) }
+        }
+        for i in range(4) {
+            T.position(-0.6 - i * 0.8, 0.0, 0.0).scale(0.3, 0.11, 0.11) { R.cube() { material C.rgba(0.85, 0.12, 0.1, 1.0) } }
+        }
+    }
+    let lamps = []
+    let lamp_parts = T { name = name + "_lamps" }
+    for side in [-0.18, 0.18] {
+        let lamp = T.position(side, 2.2, 0.1).scale(0.14, 0.14, 0.06) {
+            R.cube() { lamp_material C.rgba(0.25, 0.05, 0.05, 1.0) }
+        }
+        lamp_parts.attach(lamp)
+        lamps.push(lamp)
+    }
+    let root = T.position(x, 0.0, z).rotation(0.0, facing, 0.0) {
+        name = name
+        // Post, crossbuck (two crossed boards) and the lamp board.
+        T.position(0.0, 1.5, 0.0).scale(0.12, 3.0, 0.12) { R.cube() { material C.rgba(0.85, 0.85, 0.85, 1.0) } }
+        T.position(0.0, 2.75, 0.08).rotation(0.0, 0.0, 0.6).scale(1.2, 0.18, 0.04) { R.cube() { material C.rgba(0.97, 0.97, 0.95, 1.0) } }
+        T.position(0.0, 2.75, 0.08).rotation(0.0, 0.0, -0.6).scale(1.2, 0.18, 0.04) { R.cube() { material C.rgba(0.97, 0.97, 0.95, 1.0) } }
+        T.position(0.0, 2.2, 0.05).scale(0.62, 0.24, 0.04) { R.cube() { material C.rgba(0.1, 0.1, 0.11, 1.0) } }
+        lamp_parts
+        arm
+    }
+    return { root = root arm = arm lamps = lamps }
+}
+
 export fn subway_loop_roads(layout, train_position) {
     let road = Material(anime_surface_definition("far")).inputs({
         shade_color = [0.20, 0.20, 0.26] shade_strength = 0.45 shade_threshold = 0.1 lit_threshold = 1.6

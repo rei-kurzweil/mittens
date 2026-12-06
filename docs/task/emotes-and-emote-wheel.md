@@ -114,6 +114,14 @@ for additional facial inputs and body pose layers.
   wheel. The stand-alone Mitten mirror demo opts out and uses its A/B
   controls and stationary slider.
 
+### Scene-authored pickers
+
+Keep the generic MMS picker as the default when XR emotes are enabled.
+Later, allow a scene to supply an MMS picker factory and its emote
+definitions. The XR system should keep ownership of stick routing and
+deliver open, aim, confirm and cancel to the picker. The scene supplies
+the component tree and callbacks for presenting and playing its choices.
+
 ### MMS geometry and cursor
 
 - Build an importable MMS asset with six labelled

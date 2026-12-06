@@ -412,8 +412,13 @@ ship_input_controller(false, armory.grips, armory.pistols, null)
 // Raiders fight the nearest hostile: either player, or an armed security
 // turret (the security wing is built below; threat_sources finds it).
 fn raider_hostiles() {
-    let out = [{ point = local.head.world_trs().translation kind = "local" }]
-    if remote_center.player { out.push({ point = remote_center.player.head.world_trs().translation kind = "remote" }) }
+    let out = []
+    if combat_health.alive() {
+        out.push({ point = local.head.world_trs().translation kind = "local" alive = combat_health.alive })
+    }
+    if remote_center.player && combat_health.remote_alive() {
+        out.push({ point = remote_center.player.head.world_trs().translation kind = "remote" alive = combat_health.remote_alive })
+    }
     if threat_sources.security {
         let cameras = threat_sources.security.cameras
         for c in range(len(cameras)) {
@@ -428,8 +433,15 @@ fn raider_hostiles() {
 // the outside is drawn and within RAIDER_SEEN metres. The graph is made later: raider_view holds the test until then.
 let RAIDER_SEEN = 30.0
 let raider_view = { visible_at = null }
+let pickups = sakura_pickup_fleet(socket, grab_rank, null, layout.terrace.y, true, [175.0, 56.0], {
+    slots = [
+        { x = 175.0 y = layout.terrace.y z = 56.0 yaw = -1.4 color = [1.0, 0.86, 0.34] },
+        { x = 250.0 y = layout.terrace.y z = 58.0 yaw = 1.7 color = [0.62, 0.78, 0.92] },
+    ]
+})
+pickups.root
 let raiders = subway_mitten_raiders({ layout = layout control = control player = local host = net.is_host() train = train
-    hostiles = raider_hostiles
+    hostiles = raider_hostiles pickups = pickups respawn_seconds = 30.0
     visible_at = fn(point) {
         if !raider_view.visible_at { return true }
         return raider_view.visible_at(point)
@@ -441,13 +453,6 @@ raiders.root
 raider_hits.pistol_hit = raiders.pistol_hit
 raider_hits.rocket_splash = raiders.rocket_splash
 raider_hits.plasma_hit = raiders.plasma_hit
-let pickups = sakura_pickup_fleet(socket, grab_rank, null, layout.terrace.y, true, [175.0, 56.0], {
-    slots = [
-        { x = 175.0 y = layout.terrace.y z = 56.0 yaw = -1.4 color = [1.0, 0.86, 0.34] },
-        { x = 250.0 y = layout.terrace.y z = 58.0 yaw = 1.7 color = [0.62, 0.78, 0.92] },
-    ]
-})
-pickups.root
 
 // The train hitting a pickup: a blast at the truck (a cut into its parts
 // and a shove, as a rocket's), stronger the faster the train; at speed it
@@ -613,7 +618,7 @@ for i in range(len(vent.grates)) {
 }
 let security = subway_loop_security(layout, terrain.dark, local, { control = control socket = socket on_scope_view = scope_view
     room_vent = vent.room_opening
-    extra_targets = raiders.positions camera_rooms = CAMERA_ROOMS
+    extra_targets = raiders.targets player_alive = combat_health.alive camera_rooms = CAMERA_ROOMS
     // The turrets' hits reach the raiders (pistol rays and plasma bolts).
     on_turret_hit_ray = fn(hit) {
         if hit["other_zone"] { raider_hits.plasma_hit(hit) } else { raider_hits.pistol_hit(hit) }
@@ -650,11 +655,7 @@ for i in range(len(CAMERA_ROOMS)) {
 // that monitor and put it on to drive and shoot. docs/task/subway-attack-drones.md.
 let drone = small_truck({
     name = "subway_drone_0" position = [-3.0, layout.platform.top, -36.5] yaw = Math.pi
-    targets = fn() {
-        let out = []
-        for point in raiders.positions() { out.push({ point = point kind = "npc" }) }
-        return out
-    }
+    targets = raiders.targets
     in_area = fn(entry) {
         if !rooms_ref.graph { return false }
         return rooms_ref.graph.locate(entry.point) == "lower"
@@ -690,8 +691,8 @@ let back_line = subway_back_line(layout, terrain.dark, {
 exterior.attach(back_line.root)
 // The terrain's shell (plain, terrace, cliffs, plateaus, hill), the sky,
 // clouds and the mountain's grassy top, the pool hall's roof and the parked
-// pickups all go with the outside: drawn only once you're out of the deep
-// zone (near a portal or past one). Until then the portals' splats show
+// pickups go with the outside while parked. Until you leave the deep
+// zone (near a portal or past one), the portals' splats show
 // the daylight.
 let loaded = { deep = true east = false west = false interior = null exterior = null sky = null }
 fn apply_loading() {
@@ -711,7 +712,6 @@ fn apply_loading() {
         loaded.exterior = want_exterior
         exterior.set_rendered(want_exterior)
         terrain.shell.set_rendered(want_exterior)
-        pickups.root.set_rendered(want_exterior)
         // The sea's waves move only while the outside is drawn.
         if back_line { back_line.sea.set_active(want_exterior) }
     }
@@ -836,6 +836,7 @@ on_global("FrameTick", fn(event) {
     if movers_clock.wait > 0.0 { return }
     movers_clock.wait = 0.25
     Profile.begin("subway.movers")
+    pickups.update_visibility(seen_at)
     for mover in movers {
         let drawn = seen_at(mover.node.world_trs().translation)
         if drawn != mover.drawn {

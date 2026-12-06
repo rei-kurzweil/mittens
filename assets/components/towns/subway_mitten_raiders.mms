@@ -2,6 +2,7 @@ import { practice_target } from "../target_practice.mms"
 import { mitten_antagonist } from "../characters/target_combat.mms"
 import { subway_line_segments } from "./subway_loop_layout.mms"
 import { mitten_route } from "../characters/mitten_equipment.mms"
+import { subway_raider_transport } from "./subway_raider_transport.mms"
 
 // NPC Mitten raiders for the Subway Station (docs/task/subway-npc-raiders.md):
 // as many as the control state's count (the security room's paw buttons),
@@ -15,8 +16,8 @@ import { mitten_route } from "../characters/mitten_equipment.mms"
 // hall, the corridor and down its stairs, a route of points (march_route).
 // Fighting comes first: whenever a hostile is in sight (players, armed
 // turrets; options.hostiles) it stops to fight, then marches on. At the
-// door it holds. One that goes down after getting off comes back on the
-// train. Without a train they start on the platform of one of the line's
+// door it holds. Raiders can return by train after a death. Without a train
+// they start on the platform of one of the line's
 // end towns (east and west in turn) and respawn there.
 //
 // Targets: each raider aims at a marker of its own, moved four times a
@@ -25,9 +26,8 @@ import { mitten_route } from "../characters/mitten_equipment.mms"
 // and against a turret (on_turret_hit) while aiming at that: shooting the
 // security cameras out is what they're after.
 //
-// Not yet: shooting a shut blast door open (they wait at it), damaging the
-// other player or turrets, leg rockets and launchers, trucks (only once a
-// road reaches the mountain's inside, or when a player is seen outside).
+// On respawn, one raider can choose a pickup instead of the train, and
+// recruit a passenger for the approach through the east tunnel.
 //
 // Run by the host (it spawns and removes them); not yet shown to the other
 // player.
@@ -69,9 +69,12 @@ export fn subway_mitten_raiders(options) {
         // A marker the raider aims at, moved to its target (or out of sight).
         let marker = T.position(0.0, -100.0, 0.0) { name = "subway_mitten_" + i + "_target" }
         root.attach(marker)
+        let ride = { truck = null chassis = null priority = true manual_drive = true
+            board_enabled = false ground_y = layout.terrace.y }
         slots.push({ current = null spawns = 0 aboard = false replace = false marker = marker kind = null
-            target = null walk_from = null drawn = true })
+            target = null walk_from = null drawn = true ride = ride })
     }
+    let transport = subway_raider_transport(layout, options["pickups"], root, slots)
     // On the train: two to a car, either side of the aisle, a few metres apart.
     fn train_spot(i) {
         let cars = train.cars()
@@ -98,8 +101,8 @@ export fn subway_mitten_raiders(options) {
         let settings = {
             prefix = name avatar = "mitten" use_xr = true use_desktop = false
             position = position yaw = Math.pi strafe = 0.0
-            // Back up after getting off the train: a fresh one boards instead.
-            on_respawn = fn() { if !slot.aboard && train { slot.replace = true } }
+            respawn_seconds = options["respawn_seconds"] vehicle = slot.ride
+            on_respawn = fn() { if train || options["pickups"] { slot.replace = true } }
             combat = mitten_antagonist player = slot.marker
             weapon = "plasma" weapon_name = name + "_plasma_" + slot.spawns
             // A landing shot hurts whoever it was aimed at: the local player
@@ -110,18 +113,26 @@ export fn subway_mitten_raiders(options) {
             }
             player_alive = fn() {
                 if slot.kind == null { return false }
-                if slot.kind == "local" && options["player_alive"] { return options.player_alive() }
-                return true
+                return !slot.target["alive"] || slot.target.alive()
             }
         }
         if walking {
             settings.physics = true
-            // March for the door; fight anyone seen; hunt where they were
-            // last seen for a while if they slip away.
-            settings.patrol = { plan = march.plan hunt = march.hunt points = [march.door] }
-            // A brisk walk, not a run (rockets still make it 1.6 times that).
-            settings.travel_speed = RAIDER_SPEED
         }
+        // Train riders patrol after leaving the train, including when recruited
+        // into the pickup. Riders built without gravity follow the route height.
+        fn plan_route(plan, here, goal) {
+            if slot.aboard { return null }
+            let route = plan(here, goal)
+            if route && !walking { route.follow_height = true }
+            return route
+        }
+        settings.patrol = {
+            plan = fn(here, goal) { return plan_route(march.plan, here, goal) }
+            hunt = fn(here, goal) { return plan_route(march.hunt, here, goal) }
+            points = [march.door]
+        }
+        settings.travel_speed = RAIDER_SPEED
         let target = practice_target(settings)
         if ride {
             ride.car.root.attach(target.root)
@@ -145,8 +156,11 @@ export fn subway_mitten_raiders(options) {
     fn remove(i) {
         let slot = slots[i]
         if !slot.current { return }
+        transport.removing(slot)
         slot.current.remove()
         slot.current = null
+        slot.kind = null
+        slot.target = null
     }
     // The raiders' frame listener (below), off while none are out.
     let ticking = { handle = null }
@@ -175,12 +189,14 @@ export fn subway_mitten_raiders(options) {
     let RANGE = 40.0
     fn hostiles() {
         if options["hostiles"] { return options.hostiles() }
-        return [{ point = options.player.head.world_trs().translation kind = "local" }]
+        let alive = options["player_alive"]
+        if alive && !alive() { return [] }
+        return [{ point = options.player.head.world_trs().translation kind = "local" alive = alive }]
     }
     fn retarget() {
         let list = hostiles()
         for slot in slots {
-            if slot.current {
+            if slot.current && slot.current.alive() {
                 let here = slot.current.center()
                 let best = null
                 let best_distance = RANGE
@@ -225,15 +241,20 @@ export fn subway_mitten_raiders(options) {
     let clock = { wait = 0.0 }
     ticking.handle = on(world, "FrameTick", fn(event) {
         if !options.host { return }
-        // A raider back up off the train is swapped for a fresh one aboard.
         for i in range(MAX) {
             if slots[i].replace {
-                slots[i].replace = false
+                let slot = slots[i]
+                slot.replace = false
                 remove(i)
-                slots[i].walk_from = null
-                if i < control.state.mittens { spawn(i) }
+                slot.walk_from = null
+                if i < control.state.mittens {
+                    slot.walk_from = transport.try_start(slot)
+                    spawn(i)
+                    if slot.walk_from != null { transport.recruit() }
+                }
             }
         }
+        transport.tick(event.dt_sec)
         clock.wait = clock.wait - event.dt_sec
         if clock.wait > 0.0 { return }
         clock.wait = 0.25
@@ -248,7 +269,9 @@ export fn subway_mitten_raiders(options) {
     if train {
         on(train.root, "DataEvent", fn(event) {
             if event != "TrainArrived_Central_Station" || !options.host { return }
-            for i in range(MAX) { if slots[i].current && slots[i].aboard { disembark(i) } }
+            for i in range(MAX) {
+                if slots[i].current && slots[i].current.alive() && slots[i].aboard { disembark(i) }
+            }
         })
     }
     reconcile()
@@ -256,6 +279,17 @@ export fn subway_mitten_raiders(options) {
     fn positions() {
         let out = []
         for slot in slots { if slot.current { out.push(slot.current.center()) } }
+        return out
+    }
+    fn targets() {
+        let out = []
+        for slot in slots {
+            let target = slot.current
+            if target && target.alive() {
+                out.push({ point = target.center() kind = "npc"
+                    alive = fn() { return slot.current == target && target.alive() } })
+            }
+        }
         return out
     }
     // Hits from anyone's guns and rockets (players', turrets', drones'):
@@ -269,7 +303,8 @@ export fn subway_mitten_raiders(options) {
     fn rocket_splash(point) {
         for slot in slots { if slot.current { slot.current.rocket_splash(point) } }
     }
-    return { root = root positions = positions pistol_hit = pistol_hit plasma_hit = plasma_hit rocket_splash = rocket_splash }
+    return { root = root positions = positions targets = targets
+        pistol_hit = pistol_hit plasma_hit = plasma_hit rocket_splash = rocket_splash }
 }
 
 // The way from the central platform to the security room's door, as points

@@ -8,6 +8,7 @@ use crate::engine::ecs::{
     CommandQueue, ComponentId, EventSignal, IntentValue, RxWorld, Signal, SignalEmitter, World,
 };
 use crate::engine::graphics::{CameraTarget, RenderAssets, VisualWorld};
+use crate::engine::transform::TransformTrs;
 use crate::scripting::host::MittensHost;
 use crate::scripting::runner::RuntimeSpecSession;
 use crate::utils::math::{quat_rotate_vec3, vec3_add};
@@ -102,9 +103,13 @@ impl XrEmoteSystem {
             let Some(eye) = camera.eyes.first() else {
                 return;
             };
-            let rotation = eye.transform.rotation;
+            // XR publication fills the world matrix, leaving the local TRS at identity.
+            let Ok(world_pose) = TransformTrs::from_matrix(eye.transform.matrix_world()) else {
+                return;
+            };
+            let rotation = world_pose.rotation_quat_xyzw;
             let translation = vec3_add(
-                eye.transform.translation,
+                world_pose.translation,
                 quat_rotate_vec3(rotation, [0.0, -0.13, -0.78]),
             );
             Some((translation, rotation))

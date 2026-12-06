@@ -8,11 +8,9 @@ spawner (Add, Remove, the count; host-decided in subway_control_state) and
 (attached to its cars, two to a car), fight through the windows, and step
 off onto the platform when it stops at the central station (the train's
 `cars()` and `on_stop(where)`); one that goes down after getting off is
-replaced by a fresh one aboard. They didn't board before because boarding
-was never built. Not yet: the way up from the platform, their leg rockets
-and shields, showing them to the other player. Trucks are out until a road
-reaches the mountain's inside another way, or for when a player is seen
-outside. Part of [the Subway Station map](subway-station-map.md)
+replaced by a fresh one aboard or attempts the east-tunnel pickup approach.
+Raiders march from the lower platform to the security room. Showing raiders
+to the other player remains planned. Part of [the Subway Station map](subway-station-map.md)
 and [the control room](subway-control-room.md).
 
 ## Outcome
@@ -78,6 +76,29 @@ rockets where the existing flight logic does. Turrets shoot NPCs in sight.
 
 ## Slices
 
+### Respawn, targeting and pickup approach
+
+The host rolls once per respawn when no pickup attempt is underway. A
+successful roll chooses an available east-road pickup and recruits the
+nearest living Mitten within 100 m. The driver follows the road crossing
+and the east tunnel to the lower platform. The raiders jump across to the
+platform and resume the stairwell patrol. A lost truck, blocked route or
+boarding timeout releases the pickup and passengers.
+
+Keep route following and pickup ownership in a Subway transport module.
+The scene supplies the fleet, and the generic practice NPC supplies
+vehicle boarding and life state. For a future split, move practice NPC
+health, vehicle handoff and patrol into cohesive modules, and separate
+Subway scene combat wiring from room content and turret scheduling.
+Preserve batched rail geometry, cached target positions and existing
+vehicle replication. Check target eligibility on the cached turret target
+before firing, without rebuilding the target list every frame.
+
+Validate a 30-second NPC respawn, a dead target becoming ineligible while
+cached, boarding with and without a nearby passenger, lost vehicle
+ownership, and platform handoff. Verify the pickup route with the live
+train and collision geometry.
+
 1. Combat basics on this map: player health and shield, NPC damage, turret
    hits count (reuse the arena's `combat_health`).
 2. Spawner computer + squad slots at the east end (no mission yet: they
@@ -86,8 +107,7 @@ rockets where the existing flight logic does. Turrets shoot NPCs in sight.
    ride and get off.
 4. Station routes (per-level PathGraphs + portal chain); walk to the
    security room.
-5. Pickups only when a player is seen outside (or once a road reaches the
-   mountain's inside another way): drive toward them.
+5. Pickup approach through the east rail tunnel after a respawn.
 6. Train and NPC sync for the peer.
 
 ## Launchers and leg rockets (2026-12-03)
