@@ -23,8 +23,8 @@ let WHEEL_WIDTH = 0.12
 // Wheel hubs: [corner, x, z]. Front wheels steer.
 let WHEELS = [["fl", -0.52, -0.62], ["fr", 0.52, -0.62], ["rl", -0.52, 0.62], ["rr", 0.52, 0.62]]
 // The gantry's top, where the turret hangs (its rod and head come down
-// about 0.35 m to sit over the bed).
-let GANTRY_TOP = 1.2
+// about 0.35 m): high enough that the camera sees over the cab (0.9 m).
+let GANTRY_TOP = 1.8
 let GANTRY_Z = 0.42
 
 export fn small_truck(options) {

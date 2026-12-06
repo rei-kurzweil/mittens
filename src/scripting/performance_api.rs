@@ -36,7 +36,10 @@ pub(super) fn supports(api: MittensApi) -> bool {
 /// drawn, lights, drawn_lights, skinned, drawn_skinned, skins_updated and
 /// joints_updated (per frame), systems ([{ name, ms }]: the update's six
 /// most expensive phases, most first), systems_top (the same as one string,
-/// "name ms, ...", for recordings) }.
+/// "name ms, ...", for recordings), signals (dispatched per frame),
+/// signals_top ("kind count ms, ...": the signal kinds taking the most time,
+/// count and ms per frame), zone_sensors, zone_movers, zone_pairs and
+/// zone_overlaps (zone observation per frame) }.
 fn timings_table(t: crate::engine::frame_timings::FrameTimings) -> mms::TransportValue {
     let number = mms::TransportValue::Number;
     let top = t.top_phases(6);
@@ -68,6 +71,19 @@ fn timings_table(t: crate::engine::frame_timings::FrameTimings) -> mms::Transpor
         ("systems_top".into(), mms::TransportValue::String(
             top.iter().map(|(name, ms)| format!("{name} {ms:.2}")).collect::<Vec<_>>().join(", "),
         )),
+        ("signals".into(), number(t.signals)),
+        ("signals_top".into(), mms::TransportValue::String(
+            t.signals_top
+                .iter()
+                .flatten()
+                .map(|share| format!("{} {:.1} {:.2}", share.key.name(), share.per_frame, share.ms))
+                .collect::<Vec<_>>()
+                .join(", "),
+        )),
+        ("zone_sensors".into(), number(t.zone_sensors)),
+        ("zone_movers".into(), number(t.zone_movers)),
+        ("zone_pairs".into(), number(t.zone_pairs)),
+        ("zone_overlaps".into(), number(t.zone_overlaps)),
     ])
 }
 
