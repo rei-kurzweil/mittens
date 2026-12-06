@@ -300,13 +300,13 @@ if !net.is_host() {
 }
 local.root.update_transform(spawn)
 if use_desktop && !use_xr {
-    // WASD moves (Shift runs), the mouse turns; Input drives its child
-    // Transform, and the player's gravity and velocity hang under it, so
-    // gravity keeps the player on the floor.
+    // WASD moves (Shift runs), the mouse turns: Input drives the nearest
+    // Transform under it, the player's root, through its gravity and
+    // velocity, which keep it on the floor.
     I.speed(2.0) {
         name = "local_desktop_locomotion"
         InputTransformMode.forward_z() { fps_rotation() roll_axis_y() }
-        T { name = "local_desktop_heading" local.locomotion }
+        local.locomotion
     }
 } else { local.locomotion }
 if use_xr { XR.on() } else { XR.off() }

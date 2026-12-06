@@ -424,12 +424,8 @@ impl InputSystem {
                     }
                 };
 
-            // Find TransformComponent child. If absent, we don't compute.
-            let transform_child = world.children_of(input_cid).iter().copied().find(|&cid| {
-                world
-                    .get_component_by_id_as::<TransformComponent>(cid)
-                    .is_some()
-            });
+            // The Transform it drives (none: nothing to compute).
+            let transform_child = driven_transform(world, input_cid);
 
             // Optional mode child.
             let (
@@ -558,10 +554,48 @@ impl System for InputSystem {
     }
 }
 
+/// The Transform an Input drives: its nearest Transform descendant, looking
+/// through non-Transform nodes (a player's Gravity and Velocity) but not into
+/// Transforms, breadth first.
+fn driven_transform(world: &World, input: ComponentId) -> Option<ComponentId> {
+    // Non-Transform layers between an Input and its Transform are few.
+    const MAX_VISITS: usize = 64;
+    let mut queue: std::collections::VecDeque<ComponentId> =
+        world.children_of(input).iter().copied().collect();
+    let mut visits = 0;
+    while let Some(id) = queue.pop_front() {
+        if world.get_component_by_id_as::<TransformComponent>(id).is_some() {
+            return Some(id);
+        }
+        visits += 1;
+        if visits >= MAX_VISITS {
+            return None;
+        }
+        queue.extend(world.children_of(id).iter().copied());
+    }
+    None
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::engine::user_input::MouseButton;
+
+    #[test]
+    fn input_drives_the_nearest_transform_through_gravity_and_velocity() {
+        use crate::engine::ecs::component::{GravityComponent, InputComponent, VelocityComponent};
+        let mut world = World::default();
+        let input = world.add_component(InputComponent::new());
+        let gravity = world.add_component(GravityComponent::new());
+        let velocity = world.add_component(VelocityComponent::new());
+        let root = world.add_component(TransformComponent::new());
+        let child = world.add_component(TransformComponent::new());
+        world.add_child(input, gravity).unwrap();
+        world.add_child(gravity, velocity).unwrap();
+        world.add_child(velocity, root).unwrap();
+        world.add_child(root, child).unwrap();
+        assert_eq!(driven_transform(&world, input), Some(root));
+    }
     use crate::engine::ecs::CommandQueue;
 
     fn rig(
