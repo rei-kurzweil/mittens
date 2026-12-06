@@ -432,7 +432,7 @@ fn local_limits_and_declaration_budget_fail_before_registration() {
     assert!(socket.publish(destination, "huge", huge.clone()).is_err());
     assert!(socket.subscribe(destination, "huge", huge).is_err());
     assert!(socket.publish(destination, "", vec3()).is_err());
-    for i in 0..64 {
+    for i in 0..endpoint::MAX_CHANNELS {
         socket
             .publish(destination, &format!("channel{i}"), vec3())
             .unwrap();

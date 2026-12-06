@@ -16,10 +16,13 @@ use std::{
 
 use super::super::udp::{UdpEndpoint, UdpSystem};
 
-const MAX_CHANNELS: usize = 64;
+// Per socket, each way. A two-player scene shares one socket for every
+// link: Subway Station's players, vehicles, weapons (grips, impacts, bolts)
+// and NPC links passed 64.
+pub(super) const MAX_CHANNELS: usize = 256;
 const MAX_PEERS: usize = 16;
 const MAX_RETIRED_EPOCHS: usize = 64;
-const MAX_CHANNEL_HISTORY: usize = 256;
+const MAX_CHANNEL_HISTORY: usize = 1024;
 const MAX_RECV: usize = 256;
 const MAX_EVENTS: usize = 256;
 const RETRY: Duration = Duration::from_millis(250);

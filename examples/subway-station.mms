@@ -177,6 +177,8 @@ let remote_port = 7012
 if !net.is_host() { channel_port = 7012 remote_port = 7011 }
 let socket = UdpSocket.bind("0.0.0.0:" + channel_port) {}
 socket
+// Any channel or socket that fails (a limit, a schema mismatch) says so once.
+on_global("UdpState", fn(event) { if event.message != "" { print("[subway-station] channel: " + event.message) } })
 
 let train = subway_loop_train({ name = "subway_train" layout = layout socket = socket host = net.is_host() })
 train.root
