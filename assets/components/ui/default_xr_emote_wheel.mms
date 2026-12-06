@@ -23,9 +23,11 @@ export fn mount_xr_emote_wheel(anchor, model, avatar, voice_amount) {
     // grip the bar (or drag it with a pointer) to put the wheel aside, e.g.
     // while watching the avatar in a mirror or third person. The engine
     // opens the wheel in front of the view each time (it moves the anchor);
-    // the offset you gave it stays, so it opens where you moved it to.
+    // the offset you gave it stays, so it opens where you moved it to. It
+    // starts 40 cm below the view's centre, out of the way of what you're
+    // looking at.
     let slider_mount = T {}
-    let view = T { name = "xr_emote_wheel_view" slider_mount }
+    let view = T.position(0.0, -0.4, 0.0) { name = "xr_emote_wheel_view" slider_mount }
     let grab_bar = T.position(0.0, 0.43, 0.0) {
         name = "xr_emote_wheel_grab_bar"
         Grabbable.parent()
