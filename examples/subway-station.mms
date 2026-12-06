@@ -483,7 +483,9 @@ let raiders = subway_mitten_raiders({ layout = layout control = control player =
     }
     // Ten landing shots are a rocket's worth of damage to a camera.
     on_turret_hit = fn(c, points) { control.damage_camera(c, points / 10.0) }
-    on_player_hit = combat_health.local_hit player_alive = combat_health.alive })
+    on_player_hit = combat_health.local_hit player_alive = combat_health.alive
+    // Shown to the other player, who is shot by them too.
+    socket = socket on_remote_hit = combat_health.remote_hit })
 raiders.root
 raider_hits.pistol_hit = raiders.pistol_hit
 raider_hits.rocket_splash = raiders.rocket_splash
@@ -544,6 +546,7 @@ shields.root
 combat_health.bind_shields(shields)
 bind_local_item(shields)
 late_links.list.push(shields)
+late_links.list.push(raiders)
 let players = peer_players({
     net = net socket = socket remote_port = remote_port local = local use_xr = use_xr use_desktop = use_desktop
     remote_spawn = peer_spawn on_status = fn(text) { print("[subway-station] " + text) }

@@ -105,8 +105,27 @@ player can't see them, they can't hurt the joining player (their hits count
 only against the host's own player), and a raider could drive the Mittens'
 truck off with the joining player in it, unseen. On the host that player's
 avatar isn't attached to the truck, so the transport now also treats their
-head over the truck as aboard (`remote_head`). The real fix is step 6:
-replicate raiders (`shared_npc`) and their hits on the other player.
+head over the truck as aboard (`remote_head`).
+
+Raider replication, first cut (2026-12-06, unbuilt): the host owns the
+raiders and sends them; each actor reports its own hits (server-side hit
+detection later). Each raider slot is a `shared_npc` link
+(`subway.raider.<i>`), on the scene's peer connect:
+- Host to client: pose at 20 Hz while out, and spawn, shot, down and new
+  life events. Getting off the train and a respawn are a new life on the
+  same puppet, not a remove and spawn; the count still comes from the
+  control state.
+- The host's raiders aim at either player; a landing shot on the other
+  player goes through `shared_player_health.remote_hit`.
+- The client's pistol and plasma hits on a puppet go back as cumulative
+  damage. Rocket splash replays on both sides and the host applies it.
+- The client draws each puppet only where `visible_at` says.
+
+Still to do: plasma shots replay as the pistol's beams (the shot effect is
+the pistol's); a raider riding the train or a truck is sent in world space,
+so it lags its car on the client (send it relative to the car, with the
+riding players); turrets aim only at the host's raiders, so a client
+turret's stray hit on a puppet would count.
 
 Keep route following and pickup ownership in a Subway transport module.
 The scene supplies the fleet, and the generic practice NPC supplies

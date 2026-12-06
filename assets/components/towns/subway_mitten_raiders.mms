@@ -3,6 +3,8 @@ import { mitten_antagonist } from "../characters/target_combat.mms"
 import { subway_line_segments } from "./subway_loop_layout.mms"
 import { mitten_route } from "../characters/mitten_equipment.mms"
 import { subway_raider_transport } from "./subway_raider_transport.mms"
+import { shared_npc } from "../network/npc_replication.mms"
+import { PLASMA_HEALTH, PLASMA_SHIELD } from "../projectiles/plasma_bolt.mms"
 
 // NPC Mitten raiders for the Subway Station (docs/task/subway-npc-raiders.md):
 // as many as the control state's count (the security room's paw buttons),
@@ -34,8 +36,13 @@ import { subway_raider_transport } from "./subway_raider_transport.mms"
 // it's on its way, wrecked or being replaced, they ride the train
 // (subway_raider_transport.mms).
 //
-// Run by the host (it spawns and removes them); not yet shown to the other
-// player.
+// Run by the host (it spawns, moves and fights them). Each raider is a
+// shared_npc link (npc_replication.mms): the host sends its pose and events
+// (spawn, shots, falls, new lives) to the other player, who sees a puppet,
+// is shot by the host's raiders (the host reports those hits through
+// on_remote_hit, shared_player_health's remote_hit) and reports their own
+// pistol and plasma hits on the puppets back. The host sends nothing to
+// itself. connect(group, address) and disconnect() follow the peer.
 //
 // options: layout, control (subway_control_state), player (the local
 // player), host, train (optional: subway_loop_train), hostiles (optional:
@@ -46,10 +53,17 @@ import { subway_raider_transport } from "./subway_raider_transport.mms"
 // visible_at(point) (optional: whether a raider there is drawn, asked four
 // times a second for each; a raider not drawn still moves and fights),
 // pickups (sakura_pickup_fleet) and mitten_truck (its slot index),
+// socket (for the links), on_remote_hit(points) (optional: a landing shot
+// aimed at the other player), on_damage(cue) (optional: the puppets' hit
+// cues),
 // remote_head() (optional: the other player's head position or null, so a
 // raider doesn't drive the truck off with them aboard).
-// Returns { root, positions() ([[x, y, z]] of those out) }.
+// Returns { root, positions() ([[x, y, z]] of those out, puppets on the
+// other player's side), connect, disconnect, ... }.
 let MAX = 4
+
+// A plasma bolt's hit on a puppet reaches this far (sakura_mitten_squad's).
+let PLASMA_RADIUS = 0.8
 
 // Raiders' marching speed (m/s); target_practice runs routes at 1.94.
 let RAIDER_SPEED = 1.2
@@ -79,8 +93,26 @@ export fn subway_mitten_raiders(options) {
         root.attach(marker)
         let ride = { truck = null chassis = null priority = true manual_drive = true
             board_enabled = false ground_y = layout.terrace.y }
-        slots.push({ current = null spawns = 0 aboard = false replace = false marker = marker kind = null
-            target = null walk_from = null drawn = true ride = ride })
+        let slot = { current = null spawns = 0 aboard = false replace = false marker = marker kind = null
+            target = null walk_from = null drawn = true ride = ride link = null linked = false puppet = null }
+        // linked (host): whether the link has this raider spawned. A raider
+        // replaced in place (off the train, a respawn) is a new life on the
+        // same puppet, not a remove and spawn, so the puppet isn't rebuilt.
+        slot.link = shared_npc({
+            socket = options["socket"] name = "subway.raider." + i host = options.host pump = false
+            prefix = "subway_mitten_" + i avatar = "mitten" position = spots[i]
+            on_damage = options["on_damage"]
+            current = fn() { return slot.current }
+            // The count comes from the control state, not link requests.
+            spawn = fn() {} remove = fn() {}
+            on_puppet_spawned = fn(puppet_root) {
+                slot.puppet = puppet_root
+                slot.drawn = true
+            }
+            on_present = fn(present) { if !present { slot.puppet = null } }
+        })
+        root.attach(slot.link.root)
+        slots.push(slot)
     }
     let transport = subway_raider_transport(layout, options["pickups"], options["mitten_truck"], root, slots,
         options["remote_head"])
@@ -111,13 +143,18 @@ export fn subway_mitten_raiders(options) {
             prefix = name avatar = "mitten" use_xr = true use_desktop = false
             position = position yaw = Math.pi strafe = 0.0
             respawn_seconds = options["respawn_seconds"] vehicle = slot.ride
-            on_respawn = fn() { if train || options["pickups"] { slot.replace = true } }
+            on_respawn = fn() {
+                if train || options["pickups"] { slot.replace = true } else { slot.link.respawned() }
+            }
+            on_shot = fn(pose, mode) { slot.link.shot(pose, mode) }
+            on_lie_down = fn(kind) { slot.link.down(kind) }
             combat = mitten_antagonist player = slot.marker
             weapon = "plasma" weapon_name = name + "_plasma_" + slot.spawns
-            // A landing shot hurts whoever it was aimed at: the local player
-            // or a turret (a remote player's hits aren't counted yet).
+            // A landing shot hurts whoever it was aimed at: either player or
+            // a turret.
             on_player_hit = fn(points) {
                 if slot.kind == "local" && options["on_player_hit"] { options.on_player_hit(points) }
+                if slot.kind == "remote" && options["on_remote_hit"] { options.on_remote_hit(points) }
                 if slot.kind == "turret" && options["on_turret_hit"] { options.on_turret_hit(slot.target.index, points) }
             }
             player_alive = fn() {
@@ -152,6 +189,11 @@ export fn subway_mitten_raiders(options) {
         }
         slot.current = target
         slot.drawn = true
+        if slot.linked { slot.link.respawned() } else {
+            let pose = target.root.world_trs()
+            slot.link.spawned_at(pose.translation, pose.rotation_quat_xyzw)
+            slot.linked = true
+        }
         // Drawn from the start only where it can be seen.
         if options["visible_at"] {
             let drawn = options.visible_at(target.center())
@@ -180,6 +222,10 @@ export fn subway_mitten_raiders(options) {
             if i < control.state.mittens { spawn(i) } else {
                 remove(i)
                 slots[i].walk_from = null
+                if slots[i].linked {
+                    slots[i].link.removed()
+                    slots[i].linked = false
+                }
             }
         }
         if ticking.handle { ticking.handle.bypass(control.state.mittens == 0) }
@@ -286,10 +332,74 @@ export fn subway_mitten_raiders(options) {
         })
     }
     reconcile()
-    // Where the raiders out now are (their centres), for maps.
+
+    // The links' shared 20 Hz beat while connected (slow: once a second);
+    // on the other player's side it also draws each puppet only where
+    // visible_at says, four times a second.
+    let links = { connected = false elapsed = 0.0 slow = 0.0 view = 0.0 handle = null }
+    fn update_puppets_drawn() {
+        if !options["visible_at"] { return }
+        for slot in slots {
+            let puppet = slot.puppet
+            if puppet && puppet.is_alive() {
+                let p = puppet.world_trs().translation
+                let drawn = options.visible_at([p[0], p[1] + 0.96, p[2]])
+                if drawn != slot.drawn {
+                    slot.drawn = drawn
+                    puppet.set_rendered(drawn)
+                }
+            }
+        }
+    }
+    links.handle = on(world, "FrameTick", fn(event) {
+        links.elapsed = links.elapsed + event.dt_sec
+        if links.elapsed < 0.05 { return }
+        let dt = links.elapsed
+        links.elapsed = 0.0
+        links.slow = links.slow + dt
+        let slow = links.slow >= 1.0
+        if slow { links.slow = 0.0 }
+        Profile.begin("raiders.links")
+        for slot in slots { slot.link.pulse(dt, slow) }
+        if !options.host {
+            links.view = links.view + dt
+            if links.view >= 0.25 {
+                links.view = 0.0
+                update_puppets_drawn()
+            }
+        }
+        Profile.end("raiders.links")
+    })
+    links.handle.bypass(true)
+    fn disconnect() {
+        links.connected = false
+        links.handle.bypass(true)
+        for slot in slots {
+            slot.link.disconnect()
+            slot.puppet = null
+        }
+    }
+    fn connect(group, address) {
+        disconnect()
+        if !options["socket"] { return }
+        for slot in slots { slot.link.connect(group, address) }
+        links.connected = true
+        links.elapsed = 0.0
+        links.slow = 0.0
+        links.handle.bypass(false)
+    }
+
+    // Where the raiders out now are (their centres), for maps; on the other
+    // player's side, the puppets'.
     fn positions() {
         let out = []
-        for slot in slots { if slot.current { out.push(slot.current.center()) } }
+        for slot in slots {
+            if slot.current { out.push(slot.current.center()) }
+            else if slot.puppet && slot.puppet.is_alive() {
+                let p = slot.puppet.world_trs().translation
+                out.push([p[0], p[1] + 0.96, p[2]])
+            }
+        }
         return out
     }
     fn targets() {
@@ -304,17 +414,27 @@ export fn subway_mitten_raiders(options) {
         return out
     }
     // Hits from anyone's guns and rockets (players', turrets', drones'):
-    // each raider out checks whether it's the one hit.
+    // each raider out checks whether it's the one hit. On the other
+    // player's side the puppets report pistol and plasma hits to the host
+    // (rockets replay on both sides, so the host applies their splash).
     fn pistol_hit(hit) {
-        for slot in slots { if slot.current { slot.current.pistol_hit(hit) } }
+        for slot in slots {
+            if slot.current { slot.current.pistol_hit(hit) }
+            if !options.host { slot.link.pistol_hit(hit) }
+        }
     }
     fn plasma_hit(hit) {
-        for slot in slots { if slot.current { slot.current.plasma_hit(hit) } }
+        for slot in slots {
+            if slot.current { slot.current.plasma_hit(hit) }
+            if !options.host && hit["hit_point"] {
+                slot.link.area_hit(hit.hit_point, PLASMA_RADIUS, PLASMA_HEALTH, PLASMA_SHIELD)
+            }
+        }
     }
     fn rocket_splash(point) {
         for slot in slots { if slot.current { slot.current.rocket_splash(point) } }
     }
-    return { root = root positions = positions targets = targets
+    return { root = root positions = positions targets = targets connect = connect disconnect = disconnect
         pistol_hit = pistol_hit plasma_hit = plasma_hit rocket_splash = rocket_splash }
 }
 
