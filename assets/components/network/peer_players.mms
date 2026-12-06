@@ -1,7 +1,7 @@
 import { f32, str, vec3, vec4 } from "types"
 import { make_rooftop_player } from "../characters/rooftop_player.mms"
 import { controller_hand_curls } from "./controller_hand_curls.mms"
-import { facial_emote_player, vroid_facial_emotes } from "../animations/facial_emotes.mms"
+import { vroid_facial_emotes } from "../animations/facial_emotes.mms"
 
 // Two-player sessions: the local player sent to the peer and the peer's
 // player built here, over typed UDP channels (the scheme Minimal Town uses).
@@ -9,7 +9,10 @@ import { facial_emote_player, vroid_facial_emotes } from "../animations/facial_e
 // transforms, hand validity, blinks, finger curls, and events for the avatar
 // choice, desired height, flight and the facial emote (the XR emote wheel's
 // "XrEmote_<id>" DataEvents; played on the peer's model by preset id, not
-// per-frame morph weights).
+// per-frame morph weights). The mouth travels as values sent only while
+// they change: the voice-driven visemes (VISEMES) and the emote's mouth
+// share, so the peer sees the same emote/voice mix and a still mouth costs
+// nothing.
 //
 // The peer's player is built when they join and removed when they leave.
 // Scene state that also travels (a train, pickups, ...) connects through the
@@ -30,6 +33,31 @@ import { facial_emote_player, vroid_facial_emotes } from "../animations/facial_e
 let SEND_SECONDS = 0.05
 let AVATAR_RETRY_SECONDS = 2.0
 let AVATAR_RETRY_LIMIT = 3
+// Mouth morphs driven locally (AVC's microphone level today; webcam mouth
+// tracking later adds its visemes here), each on its own "mouth.<name>" channel.
+let VISEMES = ["viseme_aa"]
+// A changing value goes out once it moves past CHANGE_EPSILON (at the 20 Hz
+// send rate); once it settles, its final value SETTLE_REPEATS more times (a
+// lost packet can't leave the mouth half open); then nothing until it moves.
+let CHANGE_EPSILON = 0.02
+let SETTLE_REPEATS = 3
+
+fn changing_value(name) {
+    return { name = name link = null sent = -1.0 settle = 0 }
+}
+fn send_changing(value_state, value) {
+    let link = value_state.link
+    if !link || !link.ready() { return }
+    if Math.abs(value - value_state.sent) > CHANGE_EPSILON {
+        value_state.settle = SETTLE_REPEATS
+    } else if value_state.settle > 0 {
+        value_state.settle = value_state.settle - 1
+    } else {
+        return
+    }
+    link.write(value)
+    value_state.sent = value
+}
 
 export fn peer_players(options) {
     let net = options.net
@@ -54,11 +82,13 @@ export fn peer_players(options) {
         ticks = 0.0 elapsed = 0.0 sent_avatar = null avatar_repeats = 0 sent_height = -1.0 height_repeats = 0
         sent_flight = null flight_repeats = 0 flight_elapsed = 0.0
         emote = "none" sent_emote = null emote_repeats = 0 emote_elapsed = 0.0
+        visemes = [] emote_mouth = changing_value("avatar.emote.mouth")
     }
+    for viseme in VISEMES { send.visemes.push(changing_value("mouth." + viseme)) }
     let connection = {
         root = null avatar_group = null address = null peer_avatar = null
         avatar_retry = null avatar_retry_elapsed = 0.0 avatar_retries = 0
-        peer_emote = "none" emote_player = null
+        peer_emote = "none" peer_emote_mouth = 0.0 emote_model = null emote_applied = null
     }
     let emote_presets = vroid_facial_emotes()
     fn emote_preset(id) {
@@ -72,9 +102,28 @@ export fn peer_players(options) {
             if event == "XrEmote_" + preset.id { send.emote = preset.id return }
         }
     })
-    // The peer's emote on their model (VRoid targets; not on Miku).
+    // The peer's emote on their model (VRoid targets; not on Miku), split as
+    // the wheel's mixer does: brows and eyes full, the emote's mouth at the
+    // share it sends (their voice opens the mouth through the visemes).
     fn play_peer_emote() {
-        if connection.emote_player { connection.emote_player(emote_preset(connection.peer_emote)) }
+        let model = connection.emote_model
+        if !model { return }
+        let preset = emote_preset(connection.peer_emote)
+        let applied = connection.emote_applied
+        if applied != null && (preset == null || applied.id != preset.id) {
+            for target in applied.upper { model.set_morph_weight(target, null) }
+            model.set_morph_weight(applied.mouth, null)
+        }
+        connection.emote_applied = preset
+        if preset == null { return }
+        for target in preset.upper { model.set_morph_weight(target, 1.0) }
+        model.set_morph_weight(preset.mouth, connection.peer_emote_mouth)
+    }
+    // A local morph's weight (0 on Miku, or a target the model lacks).
+    fn local_morph(label) {
+        let weight = local.blink(label)
+        if weight == null { return 0.0 }
+        return weight
     }
     let xr_gamepad = query("#local_xr_locomotion")
     let hand_curls = controller_hand_curls({
@@ -101,10 +150,15 @@ export fn peer_players(options) {
         connection.avatar_group = group
         let address = connection.address
         receive_transform(group, "head", address, head, "local")
-        connection.emote_player = null
+        connection.emote_model = null
+        connection.emote_applied = null
         if choice != "miku" {
-            connection.emote_player = facial_emote_player(model)
+            connection.emote_model = model
             play_peer_emote()
+            for viseme in VISEMES {
+                let mouth = socket.subscribe("mouth." + viseme).from(address).type(f32)
+                group.attach(mouth.bind_morph(model, viseme))
+            }
             let blink_left = socket.subscribe("blink.left").from(address).type(f32)
             group.attach(blink_left.bind_morph(model, "left_eye_blink"))
             let blink_right = socket.subscribe("blink.right").from(address).type(f32)
@@ -153,8 +207,12 @@ export fn peer_players(options) {
         links.height = null
         links.flight = null
         links.emote = null
+        for value in send.visemes { value.link = null }
+        send.emote_mouth.link = null
         connection.peer_emote = "none"
-        connection.emote_player = null
+        connection.peer_emote_mouth = 0.0
+        connection.emote_model = null
+        connection.emote_applied = null
     }
 
     on(net, "MultiplayerConnected", fn(event) { status("connected; waiting for the other player") })
@@ -178,6 +236,7 @@ export fn peer_players(options) {
         send.sent_flight = null
         send.sent_emote = null
         connection.peer_emote = "none"
+        connection.peer_emote_mouth = 0.0
         hand_curls.connect(group, address)
         links.root = publish("root", address, pose_type)
         links.head = publish("head", address, pose_type)
@@ -209,6 +268,24 @@ export fn peer_players(options) {
             if sample.value == connection.peer_emote { return }
             connection.peer_emote = sample.value
             play_peer_emote()
+        })
+        // Changing values start unsent, so the current ones go out once on join.
+        for value in send.visemes {
+            value.link = publish(value.name, address, f32)
+            value.sent = -1.0
+            value.settle = 0
+        }
+        send.emote_mouth.link = publish(send.emote_mouth.name, address, f32)
+        send.emote_mouth.sent = -1.0
+        send.emote_mouth.settle = 0
+        let emote_mouth = socket.subscribe("avatar.emote.mouth").from(address).type(f32)
+        group.attach(emote_mouth)
+        on(emote_mouth, "UdpSample", fn(sample) {
+            connection.peer_emote_mouth = sample.value
+            let applied = connection.emote_applied
+            if connection.emote_model && applied != null {
+                connection.emote_model.set_morph_weight(applied.mouth, sample.value)
+            }
         })
         let avatar_channel = socket.subscribe("avatar").from(address).type(str)
         group.attach(avatar_channel)
@@ -291,6 +368,13 @@ export fn peer_players(options) {
             send.emote_elapsed = 0.0
             if send.emote_repeats > 0 { send.emote_repeats = send.emote_repeats - 1 }
         }
+        // The emote's mouth share: the split mouth target, or the whole-face
+        // one on avatars without a voice-driven mouth.
+        let mouth = 0.0
+        let preset = emote_preset(send.emote)
+        if preset != null { mouth = Math.max(local_morph(preset.mouth), local_morph(preset.target)) }
+        send_changing(send.emote_mouth, mouth)
+        for i in range(len(VISEMES)) { send_changing(send.visemes[i], local_morph(VISEMES[i])) }
     }
     fn send_poses() {
         if !links.root || !links.root.ready() { return }

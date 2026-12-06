@@ -76,8 +76,15 @@ EmoteInstance {
   ID on an `avatar.emote` string channel: a burst of four on each change,
   then once a second. The other side plays it on the peer's model
   (VRoid targets; Miku is skipped). This covers every two-player scene built
-  on `peer_players`, including Subway Station. Start time, timed blends
-  and the voice/emote mouth mix aren't sent yet.
+  on `peer_players`, including Subway Station. The mouth is sent as values
+  that go out only while they change: the voice-driven visemes (`mouth.<viseme>`,
+  `viseme_aa` today) and the emote's mouth share (`avatar.emote.mouth`). Each
+  is sent at most at 20 Hz once it moves past 0.02; when it settles, the
+  final value goes out three more times, then nothing until it moves again.
+  The peer applies the emote split as the wheel's mixer does: brows and eyes
+  at full weight, the emote mouth at the sent share, and their voice through
+  the visemes. Start time and timed blends aren't sent yet. Webcam mouth
+  tracking will add its visemes to the same list.
 
 ### Animation blending
 
