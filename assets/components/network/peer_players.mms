@@ -1,12 +1,15 @@
 import { f32, str, vec3, vec4 } from "types"
 import { make_rooftop_player } from "../characters/rooftop_player.mms"
 import { controller_hand_curls } from "./controller_hand_curls.mms"
+import { facial_emote_player, vroid_facial_emotes } from "../animations/facial_emotes.mms"
 
 // Two-player sessions: the local player sent to the peer and the peer's
 // player built here, over typed UDP channels (the scheme Minimal Town uses).
 // Each machine solves its own rigs; what travels is the root, head and hand
 // transforms, hand validity, blinks, finger curls, and events for the avatar
-// choice, desired height and flight.
+// choice, desired height, flight and the facial emote (the XR emote wheel's
+// "XrEmote_<id>" DataEvents; played on the peer's model by preset id, not
+// per-frame morph weights).
 //
 // The peer's player is built when they join and removed when they leave.
 // Scene state that also travels (a train, pickups, ...) connects through the
@@ -45,15 +48,33 @@ export fn peer_players(options) {
     let peer = { player = null }
     let links = {
         root = null head = null left = null right = null blink_left = null blink_right = null
-        left_valid = null right_valid = null avatar = null height = null flight = null
+        left_valid = null right_valid = null avatar = null height = null flight = null emote = null
     }
     let send = {
         ticks = 0.0 elapsed = 0.0 sent_avatar = null avatar_repeats = 0 sent_height = -1.0 height_repeats = 0
         sent_flight = null flight_repeats = 0 flight_elapsed = 0.0
+        emote = "none" sent_emote = null emote_repeats = 0 emote_elapsed = 0.0
     }
     let connection = {
         root = null avatar_group = null address = null peer_avatar = null
         avatar_retry = null avatar_retry_elapsed = 0.0 avatar_retries = 0
+        peer_emote = "none" emote_player = null
+    }
+    let emote_presets = vroid_facial_emotes()
+    fn emote_preset(id) {
+        for preset in emote_presets { if preset.id == id { return preset } }
+        return null
+    }
+    // The local wheel's emote, as it announces it.
+    on_global("DataEvent", fn(event) {
+        if event == "XrEmote_none" { send.emote = "none" return }
+        for preset in emote_presets {
+            if event == "XrEmote_" + preset.id { send.emote = preset.id return }
+        }
+    })
+    // The peer's emote on their model (VRoid targets; not on Miku).
+    fn play_peer_emote() {
+        if connection.emote_player { connection.emote_player(emote_preset(connection.peer_emote)) }
     }
     let xr_gamepad = query("#local_xr_locomotion")
     let hand_curls = controller_hand_curls({
@@ -80,7 +101,10 @@ export fn peer_players(options) {
         connection.avatar_group = group
         let address = connection.address
         receive_transform(group, "head", address, head, "local")
+        connection.emote_player = null
         if choice != "miku" {
+            connection.emote_player = facial_emote_player(model)
+            play_peer_emote()
             let blink_left = socket.subscribe("blink.left").from(address).type(f32)
             group.attach(blink_left.bind_morph(model, "left_eye_blink"))
             let blink_right = socket.subscribe("blink.right").from(address).type(f32)
@@ -128,6 +152,9 @@ export fn peer_players(options) {
         links.avatar = null
         links.height = null
         links.flight = null
+        links.emote = null
+        connection.peer_emote = "none"
+        connection.emote_player = null
     }
 
     on(net, "MultiplayerConnected", fn(event) { status("connected; waiting for the other player") })
@@ -149,6 +176,8 @@ export fn peer_players(options) {
         send.sent_avatar = null
         send.sent_height = -1.0
         send.sent_flight = null
+        send.sent_emote = null
+        connection.peer_emote = "none"
         hand_curls.connect(group, address)
         links.root = publish("root", address, pose_type)
         links.head = publish("head", address, pose_type)
@@ -172,6 +201,15 @@ export fn peer_players(options) {
         let flight_channel = socket.subscribe("avatar.flight").from(address).type(f32)
         group.attach(flight_channel)
         on(flight_channel, "UdpSample", fn(sample) { remote.set_remote_flying(sample.value > 0.5) })
+        links.emote = publish("avatar.emote", address, str)
+        let emote_channel = socket.subscribe("avatar.emote").from(address).type(str)
+        group.attach(emote_channel)
+        on(emote_channel, "UdpSample", fn(sample) {
+            // Repeats and the once-a-second resend arrive too; apply changes only.
+            if sample.value == connection.peer_emote { return }
+            connection.peer_emote = sample.value
+            play_peer_emote()
+        })
         let avatar_channel = socket.subscribe("avatar").from(address).type(str)
         group.attach(avatar_channel)
         on(avatar_channel, "UdpSample", fn(sample) {
@@ -240,6 +278,20 @@ export fn peer_players(options) {
             }
         }
     }
+    fn send_emote() {
+        if !links.emote { return }
+        // A change goes out as a short burst; the current one again once a
+        // second, so a late or lossy peer still converges.
+        if send.emote != send.sent_emote {
+            send.sent_emote = send.emote
+            send.emote_repeats = 4
+        }
+        if links.emote.ready() && (send.emote_repeats > 0 || send.emote_elapsed >= 1.0) {
+            links.emote.write(send.emote)
+            send.emote_elapsed = 0.0
+            if send.emote_repeats > 0 { send.emote_repeats = send.emote_repeats - 1 }
+        }
+    }
     fn send_poses() {
         if !links.root || !links.root.ready() { return }
         links.root.write(local.root.world_trs())
@@ -270,8 +322,10 @@ export fn peer_players(options) {
         if send.elapsed < SEND_SECONDS { return }
         hand_curls.tick(send.elapsed)
         send.flight_elapsed = send.flight_elapsed + send.elapsed
+        send.emote_elapsed = send.emote_elapsed + send.elapsed
         send.elapsed = 0.0
         send_events()
+        send_emote()
         send_poses()
     }
     return {

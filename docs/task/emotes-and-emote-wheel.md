@@ -70,7 +70,14 @@ EmoteInstance {
 - **Tracking precedence**: AVC's tracked head, eyes and hands win over
   emote-driven bones unless the emote sets `override_tracking`.
 - **Networking**: replicate the active emote by name and start time, not
-  per-frame bone or morph values.
+  per-frame bone or morph values. Started 2026-12-06 for the XR wheel's
+  facial emotes. The wheel announces each change as a DataEvent on the
+  model (`XrEmote_<id>`, `XrEmote_none`). `peer_players` sends the current
+  ID on an `avatar.emote` string channel: a burst of four on each change,
+  then once a second. The other side plays it on the peer's model
+  (VRoid targets; Miku is skipped). This covers every two-player scene built
+  on `peer_players`, including Subway Station. Start time, timed blends
+  and the voice/emote mouth mix aren't sent yet.
 
 ### Animation blending
 
