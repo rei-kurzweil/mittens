@@ -93,6 +93,7 @@ impl Windowing {
             input_hook,
             startup_error: None,
             pointer_locked: false,
+            pointer_lock: PointerLockHost::default(),
         };
 
         event_loop.run_app(&mut app).map_err(|error| {
@@ -117,6 +118,21 @@ struct App {
     startup_error: Option<EngineError>,
     /// Whether the window holds the pointer (PointerLock).
     pointer_locked: bool,
+    pointer_lock: PointerLockHost,
+}
+
+/// How the locked pointer's motion arrives. Raw device motion where the
+/// platform sends it; otherwise the hidden cursor is put back at the
+/// window's centre each frame and its offset from there is the motion.
+#[derive(Debug, Default)]
+struct PointerLockHost {
+    /// Raw device motion has arrived at least once while locked.
+    raw_motion: bool,
+    /// The cursor was put at the centre last frame (its offset is motion).
+    recentred: bool,
+    /// The cursor position last read, so a position that hasn't changed
+    /// (the re-centring not reported yet) isn't counted twice.
+    last_read: Option<(f32, f32)>,
 }
 
 impl App {
@@ -137,7 +153,23 @@ impl App {
             // A locked pointer points from the window's centre.
             if let Some(w) = &self.window {
                 let size = w.inner_size();
-                input.cursor_pos = Some((size.width as f32 * 0.5, size.height as f32 * 0.5));
+                let center = (size.width as f32 * 0.5, size.height as f32 * 0.5);
+                if !self.pointer_lock.raw_motion {
+                    if let (true, Some(at)) = (self.pointer_lock.recentred, input.cursor_pos)
+                        && self.pointer_lock.last_read != Some(at)
+                    {
+                        input.pointer_motion.0 += at.0 - center.0;
+                        input.pointer_motion.1 += at.1 - center.1;
+                    }
+                    self.pointer_lock.last_read = input.cursor_pos;
+                    self.pointer_lock.recentred = w
+                        .set_cursor_position(winit::dpi::PhysicalPosition::new(
+                            center.0 as f64,
+                            center.1 as f64,
+                        ))
+                        .is_ok();
+                }
+                input.cursor_pos = Some(center);
             }
         }
         if let Some(hook) = self.input_hook.as_mut() {
@@ -187,6 +219,10 @@ impl App {
                 Ok(()) => {
                     window.set_cursor_visible(false);
                     self.pointer_locked = true;
+                    self.pointer_lock.recentred = false;
+                    if !self.pointer_lock.raw_motion {
+                        println!("[PointerLock] locked; waiting for raw mouse motion (re-centring the cursor until it comes)");
+                    }
                 }
                 Err(error) => {
                     eprintln!("[PointerLock] the window can't hold the pointer: {error}");
@@ -222,6 +258,10 @@ impl ApplicationHandler for App {
             return;
         }
         if let DeviceEvent::MouseMotion { delta } = event {
+            if !self.pointer_lock.raw_motion {
+                self.pointer_lock.raw_motion = true;
+                println!("[PointerLock] raw mouse motion arriving");
+            }
             if let Some(provider) = &self.user_input {
                 provider.handle_event(&HidEvent::MouseMotion {
                     delta: (delta.0 as f32, delta.1 as f32),
