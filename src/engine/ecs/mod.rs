@@ -132,6 +132,9 @@ pub struct World {
     ids_by_type: HashMap<std::any::TypeId, std::collections::BTreeSet<ComponentId>>,
     /// Consumed by the simulation's StaticContactSystem after pose propagation.
     contact_changes: RefCell<std::collections::HashSet<ComponentId>>,
+    /// The last REMOVED_MEMORY removed components, described (type, label and
+    /// nearest labelled ancestor), so a stale script handle can say what it was.
+    recently_removed: std::collections::VecDeque<(ComponentId, String)>,
     components: SlotMap<ComponentId, crate::engine::ecs::component::ComponentNode>,
     /// Additional incoming edges for shared leaf Shading declarations. Ordinary
     /// trees retain their inline parent and allocate no adjacency side storage.
@@ -484,6 +487,40 @@ impl World {
     }
 
     /// Returns the engine type identifier for this component (e.g. `"transform"`).
+    /// What a removed component was, while it's among the last few hundred
+    /// removed: its type, label and nearest labelled ancestor at removal.
+    pub fn removed_description(&self, id: ComponentId) -> Option<&str> {
+        self.recently_removed
+            .iter()
+            .rev()
+            .find(|(removed, _)| *removed == id)
+            .map(|(_, description)| description.as_str())
+    }
+
+    fn describe_for_removal(&self, id: ComponentId) -> String {
+        let Some(node) = self.get_component_record(id) else {
+            return String::new();
+        };
+        let mut ancestor = self.parent_of(id);
+        let mut under = None;
+        while let Some(parent) = ancestor {
+            match self.get_component_record(parent) {
+                Some(record) if !record.name.is_empty() => {
+                    under = Some(record.name.clone());
+                    break;
+                }
+                Some(_) => ancestor = self.parent_of(parent),
+                None => break,
+            }
+        }
+        format!(
+            "{} '{}' under '{}'",
+            node.component_type,
+            node.name,
+            under.as_deref().unwrap_or("")
+        )
+    }
+
     pub fn component_name(&self, id: ComponentId) -> Option<&str> {
         self.get_component_record(id)
             .map(|node| node.component_type.as_str())
@@ -1000,6 +1037,7 @@ impl World {
             }
             node.guid
         };
+        let description = self.describe_for_removal(c);
 
         self.guid_index.remove(&guid);
 
@@ -1023,6 +1061,11 @@ impl World {
         self.spring_collider_ids.remove(&c);
         self.contact_changes.get_mut().insert(c);
         self.query_revision = self.query_revision.wrapping_add(1);
+        const REMOVED_MEMORY: usize = 512;
+        if self.recently_removed.len() == REMOVED_MEMORY {
+            self.recently_removed.pop_front();
+        }
+        self.recently_removed.push_back((c, description));
         bump_component_removals();
         Ok(())
     }

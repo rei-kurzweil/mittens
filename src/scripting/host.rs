@@ -185,9 +185,14 @@ impl<'a, 'bindings> MittensHost<'a, 'bindings> {
             .get_component_record(id)
             .map(|_| id)
             .ok_or_else(|| {
+                let was = self
+                    .world
+                    .removed_description(id)
+                    .map(|description| format!(" (removed: {description})"))
+                    .unwrap_or_default();
                 mms::HostError::failure(
                     operation,
-                    format!("component handle {handle:?} is stale or foreign"),
+                    format!("component handle {handle:?} is stale or foreign{was}"),
                 )
             })
     }
