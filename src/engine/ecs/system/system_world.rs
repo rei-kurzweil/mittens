@@ -1592,6 +1592,9 @@ impl SystemWorld {
         self.http_client.drain_completions(&mut self.rx);
 
         let mut processed = 0usize;
+        use crate::engine::frame_timings::{SignalKey, SignalTally};
+        // Dispatches by kind for the frame timings, handed over when this returns.
+        let mut tally = SignalTally::default();
 
         let mut intent_executor = crate::engine::ecs::signals::RxIntentExecutor::default();
         let mut mutation_executor = crate::engine::ecs::signals::RxMutationExecutor::default();
@@ -1620,6 +1623,8 @@ impl SystemWorld {
                         continue;
                     }
                     processed += 1;
+                    let started = std::time::Instant::now();
+                    let kind = env.event.as_ref().map(EventSignal::kind);
                     if matches!(
                         env.event,
                         Some(EventSignal::MountStarted { .. } | EventSignal::MountEnded { .. })
@@ -1629,6 +1634,9 @@ impl SystemWorld {
                     self.rx.dispatch_event_handlers(world, &env);
                     self.editor_paint
                         .process_pending_effects(world, render_assets, queue);
+                    if let Some(kind) = kind {
+                        tally.add(SignalKey::Event(kind), started.elapsed());
+                    }
                 }
                 if !leftover.is_empty() {
                     self.rx.requeue_ready_events(leftover);
@@ -1649,6 +1657,8 @@ impl SystemWorld {
                         continue;
                     }
                     processed += 1;
+                    let started = std::time::Instant::now();
+                    let kind = env.intent.as_ref().map(|intent| intent.value.kind_name());
 
                     let env = pipeline_processor.process_intent(world, &self.rx, env);
 
@@ -1662,6 +1672,9 @@ impl SystemWorld {
                         intent_executor.execute(world, render_assets, queue, &env);
                     } else {
                         mutation_executor.execute(self, world, visuals, render_assets, queue, &env);
+                    }
+                    if let Some(kind) = kind {
+                        tally.add(SignalKey::Intent(kind), started.elapsed());
                     }
                 }
                 if !leftover.is_empty() {

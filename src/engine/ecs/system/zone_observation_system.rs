@@ -98,6 +98,8 @@ impl ZoneObservationSystem {
             .collect();
         const MARGIN: f32 = 1e-3;
         let mut current = BTreeMap::new();
+        let sensor_count = sensors.len();
+        let mut pairs = 0usize;
         for sensor in sensors {
             let Some((sensor_min, sensor_max)) = bounds_of(sensor) else {
                 continue;
@@ -112,6 +114,7 @@ impl ZoneObservationSystem {
                 }) {
                     continue;
                 }
+                pairs += 1;
                 let overlaps = zone_query::overlap_zones(world, sensor, other_zone)
                     .is_ok_and(|overlap| overlap.intersects);
                 let crossed = self
@@ -183,6 +186,12 @@ impl ZoneObservationSystem {
                 );
             }
         }
+        crate::engine::frame_timings::add_zone_observation(
+            sensor_count,
+            movers.len(),
+            pairs,
+            current.len(),
+        );
         self.overlaps = current;
         self.previous_centers = centers;
     }

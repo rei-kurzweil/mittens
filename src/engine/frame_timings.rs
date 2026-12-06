@@ -10,11 +10,75 @@
 //! view's submitted commands, read back a few frames later without waiting,
 //! and summed per frame. It stops again when nothing has asked for
 //! timings for GPU_LAPSE (a hidden readout costs nothing).
+use crate::engine::ecs::SignalKind;
 use crate::engine::update_phases::{COUNT as PHASES, NAMES as PHASE_NAMES};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 const GPU_LAPSE: Duration = Duration::from_millis(2500);
+/// Signal kinds kept per second in `FrameTimings::signals_top`.
+pub const SIGNALS_TOP: usize = 6;
+
+/// What a dispatched signal was: an event (by its routing kind) or an
+/// intent (by its kind name).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SignalKey {
+    Event(SignalKind),
+    Intent(&'static str),
+}
+
+impl SignalKey {
+    pub fn name(&self) -> String {
+        match self {
+            SignalKey::Event(kind) => format!("{kind:?}"),
+            SignalKey::Intent(name) => (*name).to_string(),
+        }
+    }
+}
+
+/// One signal kind's share of a second: dispatches and time (handlers and
+/// intent execution included) per frame.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct SignalShare {
+    pub key: SignalKey,
+    pub per_frame: f64,
+    pub ms: f64,
+}
+
+/// Signals one `process_signals` call dispatched, by kind, handed over once
+/// when it ends (one lock a call, not one a signal).
+#[derive(Default)]
+pub struct SignalTally(Vec<(SignalKey, u32, Duration)>);
+impl SignalTally {
+    pub fn add(&mut self, key: SignalKey, elapsed: Duration) {
+        match self.0.iter_mut().find(|(k, _, _)| *k == key) {
+            Some((_, count, time)) => {
+                *count += 1;
+                *time += elapsed;
+            }
+            None => self.0.push((key, 1, elapsed)),
+        }
+    }
+}
+impl Drop for SignalTally {
+    fn drop(&mut self) {
+        if self.0.is_empty() {
+            return;
+        }
+        if let Ok(mut state) = STATE.lock() {
+            for &(key, count, elapsed) in &self.0 {
+                let signals = &mut state.window.signals;
+                match signals.iter_mut().find(|(k, _, _)| *k == key) {
+                    Some((_, total, time)) => {
+                        *total += u64::from(count);
+                        *time += elapsed;
+                    }
+                    None => signals.push((key, u64::from(count), elapsed)),
+                }
+            }
+        }
+    }
+}
 
 /// Milliseconds per frame, averaged over the last whole second.
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
@@ -56,6 +120,18 @@ pub struct FrameTimings {
     /// posing doesn't look at drawing).
     pub skins_updated: f64,
     pub joints_updated: f64,
+    /// Signals dispatched per frame (events and intents, every
+    /// process_signals call), and the kinds that took the most time.
+    pub signals: f64,
+    pub signals_top: [Option<SignalShare>; SIGNALS_TOP],
+    /// Zone observation per frame: event-enabled sensor zones, moving
+    /// colliders observed, sensor/mover pairs whose bounds met (the broad
+    /// phase passes; each then gets the exact overlap and sweep tests) and
+    /// overlaps held.
+    pub zone_sensors: f64,
+    pub zone_movers: f64,
+    pub zone_pairs: f64,
+    pub zone_overlaps: f64,
     /// The update's phases (update_phases::NAMES), ms per frame: where the
     /// systems' time goes. Zero in test builds (the test profile has them).
     pub phases_ms: PhaseTimes,
@@ -121,6 +197,8 @@ struct Window {
     skins: u64,
     joints: u64,
     phases: PhaseSums,
+    signals: Vec<(SignalKey, u64, Duration)>,
+    zones: [u64; 4],
 }
 
 struct State {
@@ -133,9 +211,10 @@ struct State {
 
 static STATE: Mutex<State> = Mutex::new(State {
     window: Window { started: None, frames: 0, parts: [Duration::ZERO; 5], gpu_ms: 0.0, gpu_samples: 0, views: 0, worst: Duration::ZERO, skins: 0, joints: 0,
-        phases: PhaseSums([Duration::ZERO; PHASES]) },
+        phases: PhaseSums([Duration::ZERO; PHASES]), signals: Vec::new(), zones: [0; 4] },
     latest: FrameTimings { fps: 0.0, frame_ms: 0.0, worst_frame_ms: 0.0, update_ms: 0.0, script_ms: 0.0, prep_ms: 0.0, record_ms: 0.0, wait_ms: 0.0, gpu_ms: None, views: 0.0, components: 0, renderables: 0, drawn: 0,
         lights: 0, drawn_lights: 0, skinned: 0, drawn_skinned: 0, skins_updated: 0.0, joints_updated: 0.0,
+        signals: 0.0, signals_top: [None; SIGNALS_TOP], zone_sensors: 0.0, zone_movers: 0.0, zone_pairs: 0.0, zone_overlaps: 0.0,
         phases_ms: PhaseTimes([0.0; PHASES]) },
     asked: None,
     last_frame: None,
@@ -188,6 +267,15 @@ pub fn add_skinning(skins: u32, joints: u32) {
     if let Ok(mut state) = STATE.lock() {
         state.window.skins += u64::from(skins);
         state.window.joints += u64::from(joints);
+    }
+}
+
+/// One zone observation tick: sensors, movers, broad-phase pairs, overlaps held.
+pub fn add_zone_observation(sensors: usize, movers: usize, pairs: usize, overlaps: usize) {
+    if let Ok(mut state) = STATE.lock() {
+        for (total, add) in state.window.zones.iter_mut().zip([sensors, movers, pairs, overlaps]) {
+            *total += add as u64;
+        }
     }
 }
 
@@ -248,6 +336,12 @@ pub fn end_frame(counts: impl FnOnce() -> WorldCounts) {
             latest.drawn_skinned, latest.skinned, latest.skins_updated, latest.joints_updated
         );
         eprintln!("[Frame] systems: {}", top.join(" | "));
+        let signals: Vec<String> = latest.signals_top.iter().flatten()
+            .map(|share| format!("{} {:.1}x {:.2}", share.key.name(), share.per_frame, share.ms)).collect();
+        eprintln!(
+            "[Frame] signals {:.0}/frame: {} | zones {:.0} sensors x {:.0} movers, {:.0} pairs, {:.0} overlaps",
+            latest.signals, signals.join(" | "), latest.zone_sensors, latest.zone_movers, latest.zone_pairs, latest.zone_overlaps
+        );
     }
 }
 
@@ -278,6 +372,22 @@ fn summarize(window: &Window, seconds: f64, previous_gpu: Option<f64>, gpu_on: b
         skins_updated: window.skins as f64 / frames,
         joints_updated: window.joints as f64 / frames,
         phases_ms: PhaseTimes(std::array::from_fn(|i| window.phases.0[i].as_secs_f64() * 1000.0 / frames)),
+        signals: window.signals.iter().map(|&(_, count, _)| count).sum::<u64>() as f64 / frames,
+        signals_top: {
+            let mut by_time: Vec<_> = window.signals.iter().collect();
+            by_time.sort_by(|a, b| b.2.cmp(&a.2));
+            std::array::from_fn(|i| {
+                by_time.get(i).map(|&&(key, count, time)| SignalShare {
+                    key,
+                    per_frame: count as f64 / frames,
+                    ms: per_frame(time),
+                })
+            })
+        },
+        zone_sensors: window.zones[0] as f64 / frames,
+        zone_movers: window.zones[1] as f64 / frames,
+        zone_pairs: window.zones[2] as f64 / frames,
+        zone_overlaps: window.zones[3] as f64 / frames,
         ..FrameTimings::default()
     }
 }
@@ -307,5 +417,25 @@ mod tests {
         assert!((timings.views - 3.0).abs() < 1e-9);
         // 3 ms a view, three views a frame.
         assert!((timings.gpu_ms.unwrap() - 9.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn signal_kinds_rank_by_time_per_frame() {
+        let mut window = Window { frames: 10, ..Window::default() };
+        window.signals = vec![
+            (SignalKey::Intent("update_transform"), 400, Duration::from_millis(20)),
+            (SignalKey::Event(SignalKind::FrameTick), 10, Duration::from_millis(50)),
+        ];
+        window.zones = [30, 20, 100, 10];
+        let timings = summarize(&window, 1.0, None, false);
+        assert!((timings.signals - 41.0).abs() < 1e-9);
+        let first = timings.signals_top[0].unwrap();
+        assert_eq!(first.key, SignalKey::Event(SignalKind::FrameTick));
+        assert!((first.ms - 5.0).abs() < 1e-9);
+        let second = timings.signals_top[1].unwrap();
+        assert_eq!(second.key.name(), "update_transform");
+        assert!((second.per_frame - 40.0).abs() < 1e-9);
+        assert!(timings.signals_top[2].is_none());
+        assert!((timings.zone_pairs - 10.0).abs() < 1e-9);
     }
 }
