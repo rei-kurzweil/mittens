@@ -118,7 +118,8 @@ export fn make_rooftop_player(options) {
     // the world (an NPC), instead of following a peer's replicated root.
     let physical = !local_player && options["physics"] == true
     // The local desktop player walks too: gravity once its capsule is ready.
-    // Its scene puts Input (WASD) over locomotion, not over root.
+    // Its scene puts Input (WASD) over a Transform over locomotion, not over
+    // root (Input drives its child Transform; locomotion's top is Gravity).
     let desktop_walker = local_player && use_desktop && !use_xr
     // Mitten bodies start in the relaxed rest pose (arms down), or seated
     // (legs then keep the pose: no crouch or walking IK), when set.
