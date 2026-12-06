@@ -725,10 +725,10 @@ exterior.attach(back_line.root)
 // pickups go with the outside while parked. Until you leave the deep
 // zone (near a portal or past one), the portals' splats show
 // the daylight.
-let loaded = { deep = true east = false west = false interior = null exterior = null sky = null }
+let loaded = { deep = true east = false west = false back = false interior = null exterior = null sky = null }
 fn apply_loading() {
-    let want_interior = LOAD_EVERYTHING || loaded.deep || loaded.east || loaded.west
-    let want_exterior = LOAD_EVERYTHING || !loaded.deep
+    let want_interior = LOAD_EVERYTHING || loaded.deep || loaded.east || loaded.west || loaded.back
+    let want_exterior = LOAD_EVERYTHING || !loaded.deep || loaded.back
     let want_sky = want_exterior
     if want_sky != loaded.sky {
         loaded.sky = want_sky
@@ -754,6 +754,17 @@ let west_zone = Zone.cube([25.0, 15.0, 32.0]).enable_events() { name = "subway_w
 T.position(0.0, 2.0, -55.0) { deep_zone }
 T.position(portal_mid_x, 5.0, 8.0) { east_zone }
 T.position(-portal_mid_x, 5.0, 8.0) { west_zone }
+// The upper line's way out the back: the last BACK_APPROACH metres of its
+// tunnel, its portal and a little past the mouth. Both inside and outside
+// draw here, so the outside (and what the back glow's splats blend over)
+// is there before you reach the opening.
+let BACK_APPROACH = 5.0
+let back_zone_min_z = layout.back_line.mouth_z - 4.0
+let back_zone_max_z = layout.upper.min_z + BACK_APPROACH
+let back_zone = Zone.cube([layout.upper.tunnel_max_x - layout.upper.tunnel_min_x + 2.0, layout.upper.ceiling - layout.upper.floor + 1.0,
+    back_zone_max_z - back_zone_min_z]).enable_events() { name = "subway_back_exit_zone" }
+T.position((layout.upper.tunnel_min_x + layout.upper.tunnel_max_x) / 2.0, (layout.upper.floor - 0.5 + layout.upper.ceiling + 0.5) / 2.0,
+    (back_zone_min_z + back_zone_max_z) / 2.0) { back_zone }
 fn watch_zone(zone, field) {
     on(zone, "ZoneEntered", fn(event) {
         if event.movement_target != local.root { return }
@@ -769,6 +780,7 @@ fn watch_zone(zone, field) {
 watch_zone(deep_zone, "deep")
 watch_zone(east_zone, "east")
 watch_zone(west_zone, "west")
+watch_zone(back_zone, "back")
 // You start on the lower platform, deep inside.
 apply_loading()
 

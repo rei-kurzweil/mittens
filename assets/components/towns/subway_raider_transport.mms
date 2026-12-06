@@ -55,6 +55,11 @@ export fn subway_raider_transport(layout, fleet, truck_index, root, slots) {
             slot.ride.door = [-1.95, 0.0, -0.25]
         }
     }
+    // A player aboard (driving, in the passenger seat or in the bed): no trip
+    // starts, and one under way stops, so a raider never drives a player off.
+    fn player_aboard(truck) {
+        return truck.query("#local_root") != null || truck.query("#remote_root") != null
+    }
     // The route point nearest a position (on the ground plane), and how far.
     fn nearest_waypoint(at) {
         let best = 0
@@ -112,7 +117,7 @@ export fn subway_raider_transport(layout, fleet, truck_index, root, slots) {
             return trip.start
         }
         let truck = pickup.truck
-        if truck.script_driver_active() || truck.drive_status().mounted { return null }
+        if truck.script_driver_active() || truck.drive_status().mounted || player_aboard(truck) { return null }
         let start = driver_door(pickup)
         state.trip = { pickup = pickup driver = slot passenger = null phase = "board" elapsed = 0.0
             waypoint = near.index best = null stalled = 0.0 jumps = [] start = start }
@@ -204,7 +209,7 @@ export fn subway_raider_transport(layout, fleet, truck_index, root, slots) {
         if !trip { return }
         if trip.phase == "jump" { advance_jumps(trip, dt) return }
         let truck = trip.pickup.truck
-        if !alive(trip.driver) || !truck.is_alive() { end() return }
+        if !alive(trip.driver) || !truck.is_alive() || player_aboard(truck) { end() return }
         if trip.passenger && !alive(trip.passenger) { leave(trip.passenger) trip.passenger = null }
         if trip.phase == "board" {
             trip.elapsed = trip.elapsed + dt

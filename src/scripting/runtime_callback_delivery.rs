@@ -39,9 +39,17 @@ impl RuntimeSpecSession {
                         invocation.callback.into_raw(),
                         &invocation.args,
                     );
-                    session.invoke_callback_invocation(invocation).err()
+                    // Which signal the failing handler was given, so a
+                    // repeating error can be traced to its `on(...)`.
+                    let signal = match invocation.args.first() {
+                        Some(mms::TransportValue::String(name)) => name.clone(),
+                        _ => "?".to_owned(),
+                    };
+                    session
+                        .invoke_callback_invocation(invocation)
+                        .err()
+                        .map(|error| format!("{error} (in a {signal} handler)"))
                 })
-                .map(|error| error.to_string())
                 .collect();
             #[cfg(test)]
             cpu_profile.mark(crate::engine::update_cpu_profile::Phase::CallbackInvoke);

@@ -805,9 +805,10 @@ impl VelocitySystem {
         self.accumulator_sec -= steps as f64 * STEP_SEC;
         if self.accumulator_sec >= STEP_SEC {
             self.dropped_since_report_sec += self.accumulator_sec;
-            if self.dropped_since_report_sec >= 1.0 {
+            // Expected below 120 / max_steps() fps; say so now and then.
+            if self.dropped_since_report_sec >= 10.0 {
                 eprintln!(
-                    "[velocity_system] dropped {:.3} s of accumulated time since last report",
+                    "[velocity_system] dropped {:.1} s of accumulated time since last report (frames slower than the step cap)",
                     self.dropped_since_report_sec
                 );
                 self.dropped_since_report_sec = 0.0;
