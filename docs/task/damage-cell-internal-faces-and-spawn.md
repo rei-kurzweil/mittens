@@ -2,7 +2,7 @@
 
 Date: 2026-12-06
 
-Status: found in a two-player flat test of Subway Station; not started.
+Status: internal faces and intact-cell blocks landed (unbuilt); spawn open.
 
 Related: [damageable-surfaces-csg-and-fragments.md](./damageable-surfaces-csg-and-fragments.md),
 [damage-integrity-and-operability.md](./damage-integrity-and-operability.md),
@@ -56,6 +56,31 @@ pieces, overlapping 6 cm, combined into one draw mesh by `CombineMesh`
    intact) and its collider kind. Then either move the respawn to the
    nearest supported point above it (a downward ray from above the spawn)
    or make the triangle collider depenetrate a capsule that starts inside.
+
+## Landed (2026-12-06)
+
+- **Intact blocks.** `csg_system::intact_blocks` covers a grid's intact cells
+  (never cut, not empty) with few large boxes, grown greedily along z, then
+  y, then x. A floor or wall one cell thick is a 2D grid of columns, so it
+  becomes rectangles; a thick block gets 3D boxes.
+- **Collision.** Intact cells have no zone of their own (`Cell.zone` is now
+  an `Option`). Each block gets one static box zone (`Surface.intact_zones`),
+  rebuilt after every cut; a cell gets its own zone on its first cut, which
+  its cut geometry then replaces.
+- **Drawing.** The worker's batched mesh draws each block as one box and
+  each cut cell as its CSG mesh. Faces shared with a live neighbour are
+  left out: a cut cell's triangles on a ±0.5 cell face with a live cell
+  across it, and a block's face where every cell across is live (all open:
+  one quad; mixed: a cell-sized quad per open cell).
+- Imported surfaces (one cell, no grid) are unchanged.
+- Tests: `intact_neighbours_draw_as_one_box`,
+  `cut_neighbours_drop_the_face_they_share`,
+  `intact_blocks_cover_every_whole_cell_once` (csg_system_tests.rs);
+  destroyable_tests.rs follows the optional zone.
+
+Not done: the per-cell invisible renderables used as raycast proxies stay
+one per cell (they don't draw). Mixed block faces could merge their open
+patches into rectangles too.
 
 ## Performance
 

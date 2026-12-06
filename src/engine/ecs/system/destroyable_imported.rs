@@ -238,6 +238,8 @@ impl ImportedSources {
             initial_mesh: Some(record.geometry.mesh.clone()),
             imported: true,
             cells: vec![],
+            grid: None,
+            intact_zones: vec![],
             damage: HashMap::new(),
             pending: VecDeque::new(),
             busy: false,
@@ -301,7 +303,7 @@ impl ImportedSources {
         surface.cells.push(Cell {
             frame,
             render,
-            zone,
+            zone: Some(zone),
             solid: Solid::box_between(surface.local_bounds.min, surface.local_bounds.max),
             mesh: None,
         });

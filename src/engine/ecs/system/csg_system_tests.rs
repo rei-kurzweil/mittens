@@ -59,6 +59,8 @@ fn worker_imports_rigid_mesh_cuts_and_retains_solid_for_repeated_damage() {
             revision: 8,
             cells: vec![(0, cell.solid.clone(), cutter, mat4_identity())],
             render_cells: vec![(0, cell.solid.clone(), mat4_identity())],
+            grid: None,
+            intact: Vec::new(),
         })
         .unwrap();
     let repeated = wait(&system);
@@ -129,4 +131,67 @@ fn worker_rejects_open_mesh_then_continues_with_valid_jobs() {
     let batch = result.result.unwrap();
     assert!(batch.cells[0].solid.empty());
     assert!(batch.render_mesh.unwrap().vertices.is_empty());
+}
+
+fn unit_cell_at(x: f32) -> (Solid, [[f32; 4]; 4]) {
+    let mut model = mat4_identity();
+    model[3][0] = x;
+    (Solid::box_between([-0.5; 3], [0.5; 3]), model)
+}
+
+#[test]
+fn intact_neighbours_draw_as_one_box() {
+    let (a, a_model) = unit_cell_at(0.0);
+    let (b, b_model) = unit_cell_at(1.0);
+    let mesh = batch_render_mesh(
+        vec![(0, a, a_model), (1, b, b_model)],
+        &[],
+        Some([2, 1, 1]),
+        &[true, true],
+    );
+    assert_eq!(mesh.indices_u32.len(), 6 * 2 * 3, "one box: six quads");
+    let on_boundary = |i: &u32| (mesh.vertices[*i as usize].pos[0] - 0.5).abs() < 1e-5;
+    assert!(
+        mesh.indices_u32.chunks_exact(3).all(|tri| !tri.iter().all(on_boundary)),
+        "nothing on the inner boundary at x = 0.5"
+    );
+}
+
+#[test]
+fn cut_neighbours_drop_the_face_they_share() {
+    let (a, a_model) = unit_cell_at(0.0);
+    let (b, b_model) = unit_cell_at(1.0);
+    let whole = |solid: &Solid| solid.mesh().indices_u32.len();
+    let full = whole(&a) + whole(&b);
+    // Neither intact (both cut before): each draws its own mesh.
+    let mesh = batch_render_mesh(
+        vec![(0, a, a_model), (1, b, b_model)],
+        &[],
+        Some([2, 1, 1]),
+        &[false, false],
+    );
+    assert!(mesh.indices_u32.len() < full);
+    let on_boundary = |i: &u32| (mesh.vertices[*i as usize].pos[0] - 0.5).abs() < 1e-5;
+    let inner = mesh.indices_u32.chunks_exact(3).filter(|tri| tri.iter().all(on_boundary));
+    assert_eq!(inner.count(), 0);
+}
+
+#[test]
+fn intact_blocks_cover_every_whole_cell_once() {
+    // 3 x 1 x 3 with the centre gone.
+    let mut whole = vec![true; 9];
+    whole[grid_index([3, 1, 3], [1, 0, 1])] = false;
+    let blocks = intact_blocks([3, 1, 3], &whole);
+    let mut covered = vec![0; 9];
+    for (lo, hi) in &blocks {
+        for x in lo[0]..=hi[0] {
+            for z in lo[2]..=hi[2] {
+                covered[grid_index([3, 1, 3], [x, 0, z])] += 1;
+            }
+        }
+    }
+    for i in 0..9 {
+        assert_eq!(covered[i], usize::from(whole[i]));
+    }
+    assert!(blocks.len() <= 4);
 }

@@ -150,7 +150,10 @@ fn sparse_damage_local_chunks_debris_and_owner_cleanup() {
     assert!(d.surfaces[&owner].damage.is_empty());
     let mut hit = false;
     for cell in &d.surfaces[&owner].cells {
-        if let Some(mesh) = crate::engine::ecs::system::triangle_collision::on(&w, cell.zone) {
+        if let Some(mesh) = cell
+            .zone
+            .and_then(|zone| crate::engine::ecs::system::triangle_collision::on(&w, zone))
+        {
             hit |= mesh
                 .world(TransformSystem::world_model(&w, cell.frame).unwrap())
                 .ray([0., 1., 0.], [0., -1., 0.])
@@ -193,8 +196,11 @@ fn sparse_damage_local_chunks_debris_and_owner_cleanup() {
     let capsule_frame = w.add_component(TransformComponent::new());
     let capsule = attach(&mut w, capsule_frame, ZoneComponent::capsule_y(0.1, 0.3));
     for cell in &d.surfaces[&owner].cells {
+        let Some(zone) = cell.zone else {
+            continue;
+        };
         assert!(
-            !crate::engine::ecs::system::zone_query::overlap_zones(&w, capsule, cell.zone)
+            !crate::engine::ecs::system::zone_query::overlap_zones(&w, capsule, zone)
                 .unwrap()
                 .intersects
         );
@@ -539,7 +545,7 @@ fn empty_cells_retire_immediately_and_sources_cannot_reenter_the_bvh() {
     assert!(cells.iter().any(|c| !c.solid.empty()));
     for cell in cells.iter().filter(|c| c.solid.empty()) {
         assert!(w.get_component_record(cell.frame).is_none());
-        assert!(w.get_component_record(cell.zone).is_none());
+        assert!(cell.zone.is_none_or(|zone| w.get_component_record(zone).is_none()));
         assert!(w.get_component_record(cell.render).is_none());
     }
     s.bvh.queue_renderable_added(source);

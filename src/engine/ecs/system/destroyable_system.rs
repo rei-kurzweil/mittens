@@ -35,7 +35,9 @@ const MAX_SCENE_CHUNKS: usize = 4096;
 struct Cell {
     frame: ComponentId,
     render: ComponentId,
-    zone: ComponentId,
+    /// Its own collider once cut. An intact grid cell has none: it collides
+    /// as part of one of the surface's `intact_zones` boxes.
+    zone: Option<ComponentId>,
     solid: Solid,
     mesh: Option<CpuMeshHandle>,
 }
@@ -50,6 +52,11 @@ struct Surface {
     initial_mesh: Option<Arc<CpuMesh>>,
     imported: bool,
     cells: Vec<Cell>,
+    /// Cells per axis when `cells` is a regular grid (index
+    /// `(x * ny + y) * nz + z`); imported surfaces have none.
+    grid: Option<[usize; 3]>,
+    /// Box colliders, each over a block of intact grid cells.
+    intact_zones: Vec<ComponentId>,
     damage: HashMap<[i32; 3], f32>,
     pending: VecDeque<DamageComponent>,
     busy: bool,
@@ -147,6 +154,7 @@ impl DestroyableSystem {
                         cell.mesh,
                     );
                 }
+                remove_intact_zones(world, surface.intact_zones);
                 if let Some(marker) = surface.suppression {
                     let _ = world.remove_component_subtree(marker);
                 }
@@ -204,6 +212,7 @@ impl DestroyableSystem {
                     cell.mesh,
                 );
             }
+            remove_intact_zones(world, surface.intact_zones);
         }
         while let Some(result) = self.csg.as_ref().and_then(CsgSystem::poll) {
             self.last_cut_time = result.elapsed;
@@ -317,9 +326,10 @@ impl DestroyableSystem {
                     .remove_renderable(world, visuals, cell.render);
                 systems.bvh.queue_renderable_removed(cell.render);
                 systems.raycast.notify_renderable_removed(cell.render);
-                let geometry_ids: Vec<_> = world
-                    .children_of(cell.zone)
+                let geometry_ids: Vec<_> = cell
+                    .zone
                     .iter()
+                    .flat_map(|&zone| world.children_of(zone))
                     .chain(world.children_of(cell.render))
                     .copied()
                     .filter(|&id| {
@@ -347,7 +357,9 @@ impl DestroyableSystem {
                         .get_component_by_id_as_mut::<BoundsComponent>(bounds)
                         .unwrap()
                         .local = geometry.bounds;
-                    for owner in [cell.zone, cell.render] {
+                    // A cell's first cut gives it a collider of its own.
+                    let zone = *cell.zone.get_or_insert_with(|| cell_zone(world, cell.frame));
+                    for owner in [zone, cell.render] {
                         attach(
                             world,
                             owner,
@@ -384,6 +396,8 @@ impl DestroyableSystem {
                     assets.release_transient_mesh(uploader, old);
                 }
             }
+            // The cut cells left the intact blocks.
+            rebuild_intact_zones(surface, world);
             systems
                 .renderable
                 .suppress_renderable(world, visuals, surface.source);
@@ -762,6 +776,11 @@ impl DestroyableSystem {
                         )
                     })
                     .collect(),
+                grid: surface.grid,
+                intact: match surface.grid {
+                    Some(_) => surface.cells.iter().map(intact).collect(),
+                    None => Vec::new(),
+                },
             };
             let worker = self.csg.get_or_insert_with(CsgSystem::default);
             let submitted = if let Some(mesh) = &surface.initial_mesh {
@@ -889,6 +908,8 @@ fn discover(
         initial_mesh: None,
         imported: false,
         cells: vec![],
+        grid: None,
+        intact_zones: vec![],
         damage: HashMap::new(),
         pending: VecDeque::new(),
         busy: false,
@@ -951,22 +972,18 @@ fn partition(
                 );
                 systems.bvh.queue_renderable_added(render);
                 systems.raycast.notify_renderable_added(world, render);
-                let zone = attach(world, frame, ZoneComponent::cube([0.5; 3]));
-                attach(
-                    world,
-                    zone,
-                    CollidableComponent::static_().with_friction(0.85).unwrap(),
-                );
                 surface.cells.push(Cell {
                     frame,
                     render,
-                    zone,
+                    zone: None,
                     solid: intact.clone(),
                     mesh: None,
                 });
             }
         }
     }
+    surface.grid = Some(counts);
+    rebuild_intact_zones(surface, world);
     systems.bvh.queue_renderable_removed(surface.source);
     systems.raycast.notify_renderable_removed(surface.source);
     let suppression = attach(
@@ -1118,6 +1135,66 @@ pub(crate) fn debris_motion(
     let angular = vec3_scale(axis, blast.spin * strength * (0.5 + 0.5 * noise(4.)));
     (velocity, angular)
 }
+/// Whether a cell is still whole: never cut (a cell's first cut gives it a
+/// zone of its own) and not emptied.
+fn intact(cell: &Cell) -> bool {
+    cell.zone.is_none() && !cell.solid.empty()
+}
+
+/// A cut cell's own static collider: a unit cube under its frame, which its
+/// cut geometry then replaces.
+fn cell_zone(world: &mut World, frame: ComponentId) -> ComponentId {
+    let zone = attach(world, frame, ZoneComponent::cube([0.5; 3]));
+    attach(
+        world,
+        zone,
+        CollidableComponent::static_().with_friction(0.85).unwrap(),
+    );
+    zone
+}
+
+/// Collide a grid surface's intact cells as few boxes, the blocks they are
+/// also drawn as (csg_system::intact_blocks), so an undamaged stretch has no
+/// seams between its cells. Rebuilt whenever cuts change which cells are
+/// intact.
+fn rebuild_intact_zones(surface: &mut Surface, world: &mut World) {
+    remove_intact_zones(world, std::mem::take(&mut surface.intact_zones));
+    let Some(counts) = surface.grid else {
+        return;
+    };
+    let whole: Vec<bool> = surface.cells.iter().map(intact).collect();
+    let Some(model) = TransformSystem::world_model(world, surface.frame) else {
+        return;
+    };
+    let size = counts.map(|n| 1. / n as f32);
+    for (lo, hi) in super::csg_system::intact_blocks(counts, &whole) {
+        let center: [f32; 3] =
+            std::array::from_fn(|i| -0.5 + (lo[i] + hi[i] + 1) as f32 * 0.5 * size[i]);
+        let extent: [f32; 3] = std::array::from_fn(|i| (hi[i] - lo[i] + 1) as f32 * size[i]);
+        let mut t = TransformComponent::new()
+            .with_position(center[0], center[1], center[2])
+            .with_scale(extent[0], extent[1], extent[2]);
+        t.transform.set_matrix_world(mat4_mul(model, t.transform.model));
+        let frame = attach(world, surface.frame, t);
+        attach(world, frame, SerializeComponent::off());
+        attach(
+            world,
+            frame,
+            crate::engine::ecs::component::destroyable::DestructionCellComponent,
+        );
+        cell_zone(world, frame);
+        surface.intact_zones.push(frame);
+    }
+}
+
+fn remove_intact_zones(world: &mut World, frames: Vec<ComponentId>) {
+    for frame in frames {
+        if world.get_component_record(frame).is_some() {
+            let _ = world.remove_component_subtree(frame);
+        }
+    }
+}
+
 fn retire(
     systems: &mut SystemWorld,
     world: &mut World,
