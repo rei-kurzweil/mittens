@@ -1,4 +1,4 @@
-//! `App` namespace: ask the embedding application to switch scenes.
+//! `App` namespace: ask the embedding application to switch scenes; `Env`: launch options.
 use super::runtime_config::{MittensApi, MittensBinding};
 use crate::engine::app_launch::{self, LaunchRequest};
 use meow_meow_script as mms;
@@ -15,17 +15,20 @@ pub(super) fn register(builder: &mut mms::RuntimeSpecBuilder<MittensBinding>) {
             mms::ValueSignature::new(Vec::new(), mms::ValueType::Null),
             MittensBinding::Api(MittensApi::AppHome),
         );
-        // The view a launcher asked for: MITTENS_VIEW ("xr" or "desktop",
-        // lower-cased), or "" to let the scene choose.
-        namespace.api(
-            "view",
-            mms::ValueSignature::new(Vec::new(), mms::ValueType::String),
-            MittensBinding::Api(MittensApi::AppView),
-        );
         namespace.api(
             "last_error",
             mms::ValueSignature::new(Vec::new(), mms::ValueType::String),
             MittensBinding::Api(MittensApi::AppLastError),
+        );
+    });
+    // Launch options: Env.get("MITTENS_VIEW") is that environment variable,
+    // or "" when unset. Only MITTENS_* variables are readable, so a scene
+    // can't read the rest of the environment (tokens, paths).
+    builder.namespace("Env", |namespace| {
+        namespace.api(
+            "get",
+            mms::ValueSignature::new(vec![mms::ValueType::String], mms::ValueType::String),
+            MittensBinding::Api(MittensApi::EnvGet),
         );
     });
 }
@@ -33,7 +36,7 @@ pub(super) fn register(builder: &mut mms::RuntimeSpecBuilder<MittensBinding>) {
 pub(super) fn supports(api: MittensApi) -> bool {
     matches!(
         api,
-        MittensApi::AppLaunch | MittensApi::AppHome | MittensApi::AppLastError | MittensApi::AppView
+        MittensApi::AppLaunch | MittensApi::AppHome | MittensApi::AppLastError | MittensApi::EnvGet
     )
 }
 
@@ -53,8 +56,11 @@ pub(super) fn invoke(
             ));
         }
         (MittensApi::AppHome, []) => ("App.home", LaunchRequest::Home),
-        (MittensApi::AppView, []) => {
-            return Ok(mms::HostResponse::Transport(V::String(requested_view())));
+        (MittensApi::EnvGet, [V::String(name)]) => {
+            return Ok(mms::HostResponse::Transport(V::String(launch_option(name))));
+        }
+        (MittensApi::EnvGet, _) => {
+            return Err(mms::HostError::failure("Env.get", "expected one string name"));
         }
         (MittensApi::AppLastError, []) => {
             return Ok(mms::HostResponse::Transport(V::String(
@@ -73,14 +79,21 @@ pub(super) fn invoke(
     Ok(mms::HostResponse::Unit)
 }
 
-/// MITTENS_VIEW for scenes that run either way: "xr", "desktop" or "".
-fn requested_view() -> String {
-    match std::env::var("MITTENS_VIEW") {
-        Ok(view) => match view.trim().to_ascii_lowercase().as_str() {
-            "xr" | "vr" => "xr".to_string(),
-            "desktop" | "flat" => "desktop".to_string(),
-            _ => String::new(),
-        },
-        Err(_) => String::new(),
+/// A MITTENS_* environment variable's value, or "" when unset or not MITTENS_*.
+fn launch_option(name: &str) -> String {
+    if !name.starts_with("MITTENS_") {
+        return String::new();
+    }
+    std::env::var(name).unwrap_or_default()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_mittens_variables_are_readable() {
+        assert_eq!(launch_option("HOME"), "");
+        assert_eq!(launch_option("MITTENS_SURELY_UNSET_FOR_THIS_TEST"), "");
     }
 }

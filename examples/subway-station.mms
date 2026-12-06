@@ -1,12 +1,12 @@
-// View flags: XR by default. Set use_desktop = true (and use_xr = false)
-// for a desktop window, or launch with MITTENS_VIEW=desktop (or xr).
+// View flags: XR by default. Launch with MITTENS_VIEW=desktop for a desktop
+// window (mouse look with pointer lock), or MITTENS_VIEW=xr.
 let use_xr = true
 let use_desktop = false
-let requested_view = App.view()
-if requested_view == "desktop" {
+let requested_view = Env.get("MITTENS_VIEW")
+if requested_view == "desktop" || requested_view == "flat" {
     use_xr = false
     use_desktop = true
-} else if requested_view == "xr" {
+} else if requested_view == "xr" || requested_view == "vr" {
     use_xr = true
     use_desktop = false
 }

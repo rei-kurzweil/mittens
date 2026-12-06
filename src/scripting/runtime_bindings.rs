@@ -77,7 +77,7 @@ pub enum MittensApi {
     AppLaunch,
     AppHome,
     AppLastError,
-    AppView,
+    EnvGet,
     BrowserLocal,
     BrowserRemote,
     BrowserDemo,
