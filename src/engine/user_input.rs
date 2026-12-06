@@ -52,6 +52,11 @@ pub enum HidEvent {
     MouseWheel {
         delta: (f32, f32),
     },
+    /// Raw relative mouse motion (device counts, not cursor pixels), sent
+    /// by the window host only while the pointer is locked.
+    MouseMotion {
+        delta: (f32, f32),
+    },
 }
 
 /// One ordered gameplay-keyboard transition captured at the platform boundary.
@@ -114,6 +119,13 @@ pub struct InputState {
     /// Accumulated wheel delta since last `begin_frame`.
     pub wheel_delta: (f32, f32),
 
+    /// Whether the window host holds the pointer locked (PointerLock). Set by
+    /// the host after polling; while locked, mouse look is `pointer_motion`.
+    pub pointer_locked: bool,
+
+    /// Accumulated raw mouse motion since the last poll (while locked).
+    pub pointer_motion: (f32, f32),
+
     text_input_events: Vec<TextInputFrameEvent>,
     keyboard_events: Vec<KeyboardInputRecord>,
     physical_keys_down: Vec<(PhysicalKey, Option<String>, String, Key)>,
@@ -168,6 +180,7 @@ impl InputState {
         self.mouse_pressed.clear();
         self.mouse_released.clear();
         self.wheel_delta = (0.0, 0.0);
+        self.pointer_motion = (0.0, 0.0);
         self.text_input_events.clear();
         self.keyboard_events.clear();
     }
@@ -221,6 +234,17 @@ impl InputState {
             self.mouse_movement
         } else {
             (0.0, 0.0)
+        }
+    }
+
+    /// Mouse look this frame: raw motion while the pointer is locked, else a
+    /// right-button drag.
+    #[inline]
+    pub fn mouse_look_delta(&self) -> (f32, f32) {
+        if self.pointer_locked {
+            self.pointer_motion
+        } else {
+            self.mouse_drag_delta_button(MouseButton::Right)
         }
     }
 
@@ -438,6 +462,10 @@ impl UserInput {
             HidEvent::MouseWheel { delta } => {
                 self.state.wheel_delta.0 += delta.0;
                 self.state.wheel_delta.1 += delta.1;
+            }
+            HidEvent::MouseMotion { delta } => {
+                self.state.pointer_motion.0 += delta.0;
+                self.state.pointer_motion.1 += delta.1;
             }
 
             HidEvent::Focused(true) => {}

@@ -82,7 +82,7 @@ impl KeyboardInputSystem {
         if !captured_by_text_input && (delta_x != 0.0 || delta_y != 0.0) {
             emit.push_event(ComponentId::default(), EventSignal::MouseWheel { delta_x, delta_y });
         }
-        let (delta_x, delta_y) = input.mouse_drag_delta_button(crate::engine::user_input::MouseButton::Right);
+        let (delta_x, delta_y) = input.mouse_look_delta();
         if !captured_by_text_input && (delta_x != 0.0 || delta_y != 0.0) {
             emit.push_event(ComponentId::default(), EventSignal::MouseLook { delta_x, delta_y });
         }

@@ -155,6 +155,7 @@ pub const SUPPORTED_COMPONENT_NAMES: &[&str] = &[
     "GLTF",
     "GestureCoordType",
     "Gravity",
+    "PointerLock",
     "Acceleration",
     "ProjectileImpact",
     "Grabbable",
@@ -2451,6 +2452,13 @@ fn create_component(
             Ok(id)
         }
         "ProjectileImpact" => add!(crate::engine::ecs::component::ProjectileImpactComponent),
+        "PointerLock" => {
+            let id = world.add_component(crate::engine::ecs::component::PointerLockComponent::new());
+            if let Some(method) = ctor {
+                apply_call(world, id, method, args)?;
+            }
+            Ok(id)
+        }
         "Gravity" => {
             let id = world.add_component(GravityComponent::new());
             if let Some(method) = ctor {
@@ -3420,6 +3428,18 @@ fn apply_call(
     }
     if let Some(g) = world.get_component_by_id_as_mut::<GravityComponent>(id) {
         return gravity_registry::apply(g, method, args);
+    }
+    if let Some(lock) =
+        world.get_component_by_id_as_mut::<crate::engine::ecs::component::PointerLockComponent>(id)
+    {
+        return match method {
+            "new" => Ok(()),
+            "enabled" | "set_enabled" => {
+                lock.enabled = arg_bool(args, 0)?;
+                Ok(())
+            }
+            _ => Err(format!("PointerLock: unknown builder '{method}'")),
+        };
     }
     if let Some(aby) = world.get_component_by_id_as_mut::<AvatarBodyYawComponent>(id) {
         match method {

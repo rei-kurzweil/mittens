@@ -2,15 +2,15 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use crate::engine::startup_trace::{StartupCheckpoint, log_startup_progress};
-use crate::engine::user_input::{InputState, UserInput, WinitHidProvider};
+use crate::engine::user_input::{HidEvent, InputState, UserInput, WinitHidProvider};
 type InputHook = Box<dyn FnMut(&mut crate::engine::Universe, &mut InputState)>;
 use crate::engine::{EngineError, EngineResult};
 
 use winit::application::ApplicationHandler;
-use winit::event::{ElementState, KeyEvent, WindowEvent};
+use winit::event::{DeviceEvent, DeviceId, ElementState, KeyEvent, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
 use winit::keyboard::{Key, NamedKey};
-use winit::window::{Window, WindowAttributes, WindowId};
+use winit::window::{CursorGrabMode, Window, WindowAttributes, WindowId};
 
 /// Minimal winit wrapper (2025 winit style: ApplicationHandler).
 pub struct Windowing;
@@ -92,6 +92,7 @@ impl Windowing {
             frame_hook,
             input_hook,
             startup_error: None,
+            pointer_locked: false,
         };
 
         event_loop.run_app(&mut app).map_err(|error| {
@@ -114,6 +115,8 @@ struct App {
     frame_hook: Option<Box<dyn FnMut(&mut crate::engine::Universe)>>,
     input_hook: Option<InputHook>,
     startup_error: Option<EngineError>,
+    /// Whether the window holds the pointer (PointerLock).
+    pointer_locked: bool,
 }
 
 impl App {
@@ -129,10 +132,19 @@ impl App {
         let universe = self.universe.as_mut().expect("universe missing");
 
         let mut input = universe.input_providers.poll();
+        input.pointer_locked = self.pointer_locked;
+        if self.pointer_locked {
+            // A locked pointer points from the window's centre.
+            if let Some(w) = &self.window {
+                let size = w.inner_size();
+                input.cursor_pos = Some((size.width as f32 * 0.5, size.height as f32 * 0.5));
+            }
+        }
         if let Some(hook) = self.input_hook.as_mut() {
             hook(universe, &mut input);
         }
         universe.update(dt, &input);
+        self.apply_pointer_lock();
 
         if let Some(frame_hook) = self.frame_hook.as_mut() {
             frame_hook(universe);
@@ -152,7 +164,72 @@ impl App {
     }
 }
 
+impl App {
+    /// Lock or free the pointer as the PointerLock system wants. A window
+    /// that can't lock (Wayland without pointer constraints, say) confines
+    /// it instead; one that can do neither releases the request.
+    fn apply_pointer_lock(&mut self) {
+        let Some(universe) = self.universe.as_mut() else {
+            return;
+        };
+        let wanted = universe.systems.pointer_lock.wanted();
+        if wanted == self.pointer_locked {
+            return;
+        }
+        let Some(window) = &self.window else {
+            return;
+        };
+        if wanted {
+            let grabbed = window
+                .set_cursor_grab(CursorGrabMode::Locked)
+                .or_else(|_| window.set_cursor_grab(CursorGrabMode::Confined));
+            match grabbed {
+                Ok(()) => {
+                    window.set_cursor_visible(false);
+                    self.pointer_locked = true;
+                }
+                Err(error) => {
+                    eprintln!("[PointerLock] the window can't hold the pointer: {error}");
+                    universe.systems.pointer_lock.release();
+                }
+            }
+        } else {
+            self.unlock_pointer();
+        }
+    }
+
+    fn unlock_pointer(&mut self) {
+        if let Some(window) = &self.window {
+            let _ = window.set_cursor_grab(CursorGrabMode::None);
+            window.set_cursor_visible(true);
+        }
+        self.pointer_locked = false;
+    }
+
+    /// Escape or focus loss: let go until the next left click.
+    fn release_pointer_lock(&mut self) {
+        if let Some(universe) = self.universe.as_mut() {
+            universe.systems.pointer_lock.release();
+        }
+        self.unlock_pointer();
+    }
+}
+
 impl ApplicationHandler for App {
+    fn device_event(&mut self, _event_loop: &ActiveEventLoop, _id: DeviceId, event: DeviceEvent) {
+        // Raw motion is mouse look only while the pointer is locked.
+        if !self.pointer_locked {
+            return;
+        }
+        if let DeviceEvent::MouseMotion { delta } = event {
+            if let Some(provider) = &self.user_input {
+                provider.handle_event(&HidEvent::MouseMotion {
+                    delta: (delta.0 as f32, delta.1 as f32),
+                });
+            }
+        }
+    }
+
     fn resumed(&mut self, event_loop: &ActiveEventLoop) {
         if self.window.is_some() {
             return;
@@ -216,15 +293,25 @@ impl ApplicationHandler for App {
         match event {
             WindowEvent::CloseRequested => event_loop.exit(),
 
+            // Escape frees a locked pointer; otherwise it quits.
             WindowEvent::KeyboardInput {
                 event:
                     KeyEvent {
                         logical_key: Key::Named(NamedKey::Escape),
                         state: ElementState::Pressed,
+                        repeat,
                         ..
                     },
                 ..
-            } => event_loop.exit(),
+            } => {
+                if self.pointer_locked {
+                    self.release_pointer_lock();
+                } else if !repeat {
+                    event_loop.exit();
+                }
+            }
+
+            WindowEvent::Focused(false) if self.pointer_locked => self.release_pointer_lock(),
 
             WindowEvent::Resized(size) => {
                 if let Some(universe) = self.universe.as_mut() {

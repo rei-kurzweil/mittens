@@ -14,6 +14,7 @@ pub struct SystemWorld {
     pub(super) vr_perf_pre_xr: VrPerfPreXrCpu,
 
     pub clock: ClockSystem,
+    pub pointer_lock: crate::engine::ecs::system::PointerLockSystem,
     pub audio: AudioSystem,
     pub audio_input: AudioInputSystem,
     pub amplitude: AmplitudeSystem,

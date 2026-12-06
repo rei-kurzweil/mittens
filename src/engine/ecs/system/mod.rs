@@ -28,6 +28,7 @@ pub mod camera_visualization_system;
 pub mod climbing_system;
 pub mod clipping_system;
 pub mod clock_system;
+pub mod pointer_lock_system;
 pub(crate) mod collidable_bvh;
 pub(crate) mod collision_geometry;
 pub mod collision_shape_inference;
@@ -158,6 +159,7 @@ pub use camera_system::{Camera3D, CameraHandle, CameraSystem};
 pub use camera_visualization_system::{CameraVisualizationRequest, CameraVisualizationSystem};
 pub use clipping_system::ClippingSystem;
 pub use clock_system::{ClockDriver, ClockSystem};
+pub use pointer_lock_system::PointerLockSystem;
 pub use combine_mesh_system::CombineMeshSystem;
 pub use cursor_3d::Cursor3dSystem;
 pub use data_renderer_system::{

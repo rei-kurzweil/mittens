@@ -150,6 +150,8 @@ impl HidProviders {
                 .extend(snapshot.mouse_released.iter().copied());
             combined.wheel_delta.0 += snapshot.wheel_delta.0;
             combined.wheel_delta.1 += snapshot.wheel_delta.1;
+            combined.pointer_motion.0 += snapshot.pointer_motion.0;
+            combined.pointer_motion.1 += snapshot.pointer_motion.1;
             combined
                 .text_input_events
                 .append(&mut snapshot.text_input_events);

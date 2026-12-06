@@ -52,6 +52,7 @@ impl SystemWorld {
 
         // Gameplay keyboard callbacks are delivered in platform order before held-state
         // movement and FrameTick. Text input owns the keyboard while it has focus.
+        self.pointer_lock.tick(world, input);
         self.keyboard_input
             .process_input(input, self.text_input.has_focus(), &mut self.rx);
         let _ = self.process_signals(world, visuals, render_assets, queue, 100_000);

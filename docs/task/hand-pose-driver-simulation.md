@@ -90,6 +90,35 @@ by snapping.
    Remote desktop players: their simulated targets travel as hand poses
    on the existing channels, so peers see them point and hold.
 
+## Desktop hands with keyboard and mouse (2026-12-06, user plan)
+
+Goal: a desktop client can hold and fire weapons, so two players can be
+tested on one machine. Reported now: in XR third person the avatar's
+arms don't point where the controllers point (the ghost controllers show
+where they are, but pointing at the ground or an object doesn't move the
+avatar's hand there); the desktop arms don't hold what's grabbed.
+
+- **Pointer lock first (landed 2026-12-06, unbuilt):** a `PointerLock`
+  component (`PointerLockSystem`), honoured only by the winit window
+  (desktop, Camera3D; never Android). Locked, mouse motion is mouse look
+  with no button held and the pointer aims from the window's centre.
+  Escape frees it (Escape quits only when not locked), a left click takes
+  it again, losing focus frees it. MMS: `PointerLock.new()`,
+  `.enabled(bool)`, `set_enabled(bool)`, `locked()`.
+- **Hold any grabbed object:** a desktop grab puts the object in the hand
+  (slices 3 and 4), any grabbable, not just weapons.
+- **Hand distance on the wheel (experiment, not final UX):** the scroll
+  wheel moves the hand proxy nearer or further from the chest, smoothed
+  (wheels step coarsely; a Transition may do); the existing arm IK bends
+  the elbow.
+- **One hand with the mouse:** holding a modifier makes mouse look move one
+  hand instead of the view and body: left Ctrl the right hand, right Ctrl
+  the left hand. Input settings get a keyboard and mouse section choosing
+  the modifier (Ctrl, Alt, or Cmd / Option on a Mac).
+- **XR third person pointing:** an untracked-looking hand (the controller
+  away from the avatar's hand) points along the controller's ray (slice 2
+  for XR pointers).
+
 ## Order
 
 0 first: it's small and mostly MMS, and shows where your hands really are

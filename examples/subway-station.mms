@@ -296,6 +296,9 @@ if use_desktop && !use_xr {
 if use_xr { XR.on() } else { XR.off() }
 if use_desktop {
     on_global("KeyUp", fn(event) { if event.code == "KeyV" { local.toggle_camera_view() } })
+    // Mouse look without holding a button: Escape frees the pointer, a left
+    // click in the window takes it again.
+    PointerLock.new() { name = "subway_pointer_lock" }
 }
 // Y toggles your camera view, except while the security room's headset
 // has you in a camera or drone: there Y (like B) brings you back.

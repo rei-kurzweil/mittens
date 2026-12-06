@@ -1217,6 +1217,13 @@ pub fn build_mittens_runtime() -> Result<MittensRuntime, mms::RuntimeSpecError> 
                         vec![mms::ValueType::Component, mms::ValueType::Component, mms::ValueType::F32, mms::ValueType::Bool], mms::ValueType::Null));
                 }
                 "Gravity" => gravity_binding::register(component, canonical),
+                // Desktop pointer lock; see PointerLockComponent.
+                "PointerLock" => {
+                    component.constructor("new", no_args());
+                    constructor_and_builder(component, "enabled", booleans(1));
+                    host_method(component, canonical, "set_enabled", method(vec![mms::ValueType::Bool], mms::ValueType::Null));
+                    host_method(component, canonical, "locked", method(vec![], mms::ValueType::Bool));
+                }
                 "SkinnedMesh" => {
                     component.constructor("new", unsigned(1));
                 }

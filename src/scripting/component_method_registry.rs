@@ -87,6 +87,7 @@ pub(crate) fn legacy_supports_component_method(component_type: &str, method: &st
         || (matches!(component_type, "CameraXR" | "camera_xr") && matches!(method, "set_enabled" | "make_active_camera"))
         || (matches!(component_type, "SecondaryMotion" | "secondary_motion") && method == "set_paused")
         || (matches!(component_type, "Gravity" | "gravity") && matches!(method, "set_enabled" | "on" | "off" | "auto"))
+        || (matches!(component_type, "PointerLock" | "pointer_lock") && matches!(method, "set_enabled" | "locked"))
         || (matches!(component_type, "Velocity" | "velocity")
             && matches!(
                 method,
@@ -318,6 +319,19 @@ pub(crate) fn invoke_component_method(
             let motion = world.get_component_by_id_as_mut::<crate::engine::ecs::component::SecondaryMotionComponent>(id)
                 .ok_or("set_paused(): expected SecondaryMotion")?;
             motion.paused = *paused;
+            Ok(Value::Null)
+        }
+        ("PointerLock" | "pointer_lock", "set_enabled" | "locked") => {
+            let lock = world
+                .get_component_by_id_as_mut::<crate::engine::ecs::component::PointerLockComponent>(id)
+                .ok_or("expected a PointerLock component")?;
+            if method == "locked" {
+                return Ok(Value::Bool(lock.locked));
+            }
+            let [Value::Bool(enabled)] = args else {
+                return Err("set_enabled(): expected a boolean".into());
+            };
+            lock.enabled = *enabled;
             Ok(Value::Null)
         }
         ("Gravity" | "gravity", "set_enabled" | "on" | "off" | "auto") =>

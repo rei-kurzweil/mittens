@@ -120,6 +120,11 @@ impl WinitHidProvider {
     pub fn handle_window_event(&self, event: &winit::event::WindowEvent) -> bool {
         self.0.borrow_mut().handle_window_event(event)
     }
+
+    /// Apply one engine HID event directly (raw mouse motion from device events).
+    pub fn handle_event(&self, event: &HidEvent) {
+        self.0.borrow_mut().handle_event(event)
+    }
 }
 
 impl HidProvider for WinitHidProvider {

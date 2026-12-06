@@ -7,7 +7,6 @@ use crate::engine::ecs::component::{
 use crate::engine::ecs::system::System;
 use crate::engine::graphics::VisualWorld;
 use crate::engine::user_input::InputState;
-use crate::engine::user_input::MouseButton;
 use crate::engine::user_input::{Key, NamedKey};
 use crate::utils::math;
 use std::collections::{HashMap, HashSet};
@@ -110,8 +109,9 @@ impl InputSystem {
         let q = input.key_down(&Key::Character("q".into()));
         let e = input.key_down(&Key::Character("e".into()));
 
-        // Right-button drag rotates the rig (yaw + pitch).
-        let (drag_dx, drag_dy) = input.mouse_drag_delta_button(MouseButton::Right);
+        // Mouse look (a right-button drag, or motion while the pointer is locked)
+        // rotates the rig (yaw + pitch).
+        let (drag_dx, drag_dy) = input.mouse_look_delta();
 
         // Sensitivity is radians per pixel.
         const MOUSE_SENS_RAD_PER_PX: f32 = 0.003;
@@ -156,8 +156,9 @@ impl InputSystem {
         let q = input.key_down(&Key::Character("q".into()));
         let e = input.key_down(&Key::Character("e".into()));
 
-        // Right-button drag rotates the rig (yaw + pitch).
-        let (drag_dx, drag_dy) = input.mouse_drag_delta_button(MouseButton::Right);
+        // Mouse look (a right-button drag, or motion while the pointer is locked)
+        // rotates the rig (yaw + pitch).
+        let (drag_dx, drag_dy) = input.mouse_look_delta();
 
         // Sensitivity is radians per pixel.
         const MOUSE_SENS_RAD_PER_PX: f32 = 0.003;
@@ -402,7 +403,7 @@ impl InputSystem {
         let any_rotation_key = input.key_down(&Key::Character("q".into()))
             || input.key_down(&Key::Character("e".into()));
 
-        let any_drag = input.mouse_dragging_button(MouseButton::Right);
+        let any_drag = input.mouse_look_delta() != (0.0, 0.0);
 
         let inputs = self.inputs.clone();
         for input_cid in inputs {
@@ -560,6 +561,7 @@ impl System for InputSystem {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::engine::user_input::MouseButton;
     use crate::engine::ecs::CommandQueue;
 
     fn rig(
