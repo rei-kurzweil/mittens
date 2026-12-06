@@ -1,7 +1,15 @@
 // View flags: XR by default. Set use_desktop = true (and use_xr = false)
-// for a desktop window.
+// for a desktop window, or launch with MITTENS_VIEW=desktop (or xr).
 let use_xr = true
 let use_desktop = false
+let requested_view = App.view()
+if requested_view == "desktop" {
+    use_xr = false
+    use_desktop = true
+} else if requested_view == "xr" {
+    use_xr = true
+    use_desktop = false
+}
 
 // Subway Station: a subway train shuttles along a line through a grassy
 // mountain: out of the west portal it turns west for a while, out of the east
