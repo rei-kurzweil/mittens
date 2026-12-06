@@ -10,8 +10,9 @@
 //
 // `beats_per_second` converts the authored seconds to the scene clock's beat
 // unit: pass `Clock BPM / 60` (for example, `2.0` for a 120 BPM clock).
-// Rotation is about the joint's local X axis, which points roughly up on the
-// mitten/Bisket rig, so the swing is left-right.
+// rest_relative_rotation turns the joint in its parent's frame. There X is
+// the hips' side-to-side axis (swinging about it tipped the tail up and
+// down) and Y runs up along the spine, so the swing is about Y: left-right.
 
 export fn tail_wag(tail, style, beats_per_second) {
     let swing_seconds = 0.38
@@ -28,7 +29,7 @@ export fn tail_wag(tail, style, beats_per_second) {
         replace_same_target()
     }
     tail.attach(transition)
-    let swing = fn(angle) { tail.rest_relative_rotation([angle, 0.0, 0.0]) }
+    let swing = fn(angle) { tail.rest_relative_rotation([0.0, angle, 0.0]) }
     let side = (swing_seconds + hold_seconds) * beats_per_second
     return Animation.looping().length(2.0 * side) {
         Keyframe.at(0.0) { swing(amplitude) }

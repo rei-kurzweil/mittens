@@ -122,11 +122,14 @@ export fn make_rooftop_player(options) {
     // Its scene puts Input (WASD) over locomotion, not over root: Input
     // drives the nearest Transform under it (root, through gravity and velocity).
     let desktop_walker = local_player && use_desktop && !use_xr
-    // Mitten bodies start in the relaxed rest pose (arms down), or seated
-    // (legs then keep the pose: no crouch or walking IK), when set.
+    // Mitten bodies start in the relaxed rest pose (arms down) unless
+    // relaxed_pose = false, or seated (legs then keep the pose: no crouch or
+    // walking IK) when set. Arms rest there whenever their hands aren't
+    // tracked (a desktop player, an XR player before the headset is on, as
+    // their peers see them); tracked arm IK takes over from it.
     let seated = options["seated_pose"] == true
     let relaxed_pose = null
-    if options["relaxed_pose"] == true { relaxed_pose = "relaxed" }
+    if options["relaxed_pose"] != false { relaxed_pose = "relaxed" }
     if seated { relaxed_pose = "seated" }
     let view = { third_person = local_player && options["third_person"] == true }
     let initial_factory = factories[options.avatar]
