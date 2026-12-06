@@ -45,7 +45,9 @@ import { subway_raider_transport } from "./subway_raider_transport.mms"
 // (optional: combat health), on_turret_hit(index, points) (optional),
 // visible_at(point) (optional: whether a raider there is drawn, asked four
 // times a second for each; a raider not drawn still moves and fights),
-// pickups (sakura_pickup_fleet) and mitten_truck (its slot index).
+// pickups (sakura_pickup_fleet) and mitten_truck (its slot index),
+// remote_head() (optional: the other player's head position or null, so a
+// raider doesn't drive the truck off with them aboard).
 // Returns { root, positions() ([[x, y, z]] of those out) }.
 let MAX = 4
 
@@ -80,7 +82,8 @@ export fn subway_mitten_raiders(options) {
         slots.push({ current = null spawns = 0 aboard = false replace = false marker = marker kind = null
             target = null walk_from = null drawn = true ride = ride })
     }
-    let transport = subway_raider_transport(layout, options["pickups"], options["mitten_truck"], root, slots)
+    let transport = subway_raider_transport(layout, options["pickups"], options["mitten_truck"], root, slots,
+        options["remote_head"])
     // On the train: two to a car, either side of the aisle, a few metres apart.
     fn train_spot(i) {
         let cars = train.cars()

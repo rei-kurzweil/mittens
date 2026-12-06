@@ -473,6 +473,10 @@ let pickups = sakura_pickup_fleet(socket, grab_rank, null, layout.terrace.y, tru
 pickups.root
 let raiders = subway_mitten_raiders({ layout = layout control = control player = local host = net.is_host() train = train
     hostiles = raider_hostiles pickups = pickups mitten_truck = MITTEN_TRUCK respawn_seconds = 30.0
+    remote_head = fn() {
+        if !remote_center.player { return null }
+        return remote_center.player.head.world_trs().translation
+    }
     visible_at = fn(point) {
         if !raider_view.visible_at { return true }
         return raider_view.visible_at(point)

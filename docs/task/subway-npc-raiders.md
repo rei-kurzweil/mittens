@@ -100,6 +100,14 @@ pickup wreck handling), which sends the next run back to the start. A lost
 truck, blocked route or boarding timeout releases the pickup and
 passengers.
 
+Two-player run (2026-12-06): raiders exist only on the host, so the joining
+player can't see them, they can't hurt the joining player (their hits count
+only against the host's own player), and a raider could drive the Mittens'
+truck off with the joining player in it, unseen. On the host that player's
+avatar isn't attached to the truck, so the transport now also treats their
+head over the truck as aboard (`remote_head`). The real fix is step 6:
+replicate raiders (`shared_npc`) and their hits on the other player.
+
 Keep route following and pickup ownership in a Subway transport module.
 The scene supplies the fleet, and the generic practice NPC supplies
 vehicle boarding and life state. For a future split, move practice NPC

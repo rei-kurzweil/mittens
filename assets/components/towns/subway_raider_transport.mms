@@ -38,7 +38,8 @@ fn road_to_platform(layout) {
 
 // The practice NPC owns feet, seats and driver claims. This controls one trip
 // at a time, including the transition from the truck to the walking patrol.
-export fn subway_raider_transport(layout, fleet, truck_index, root, slots) {
+// remote_head: fn() returning the other player's head position, or null.
+export fn subway_raider_transport(layout, fleet, truck_index, root, slots, remote_head) {
     let route = road_to_platform(layout)
     let state = { trip = null elapsed = 0.0 }
 
@@ -57,8 +58,17 @@ export fn subway_raider_transport(layout, fleet, truck_index, root, slots) {
     }
     // A player aboard (driving, in the passenger seat or in the bed): no trip
     // starts, and one under way stops, so a raider never drives a player off.
+    // The local player rides attached under the truck; the other player's
+    // avatar isn't, so on the host a head over the truck counts (within
+    // 3.5 m across, from 1 m below its origin to 4 m above).
     fn player_aboard(truck) {
-        return truck.query("#local_root") != null || truck.query("#remote_root") != null
+        if truck.query("#local_root") != null { return true }
+        if !remote_head { return false }
+        let head = remote_head()
+        if !head { return false }
+        let at = truck.world_trs().translation
+        let dy = head[1] - at[1]
+        return flat_squared(head, at) < 3.5 * 3.5 && dy > -1.0 && dy < 4.0
     }
     // The route point nearest a position (on the ground plane), and how far.
     fn nearest_waypoint(at) {
