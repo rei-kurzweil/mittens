@@ -597,17 +597,29 @@ impl InputSystem {
     }
 }
 
-/// Look up or down: `target`'s local rotation becomes a pitch about its X.
+/// Look up or down: `target`'s local rotation becomes a pitch about its X,
+/// turning about its avatar's head mount when it drives one, so the head bone
+/// (and the body hung from it) stays put and the eyes swing round it, as a
+/// headset does round the neck. Otherwise it turns about its own origin.
 fn set_pitch(
     world: &mut World,
     emit: &mut dyn crate::engine::ecs::SignalEmitter,
     target: ComponentId,
     pitch: f32,
 ) {
+    let pivot = head_mount_offset(world, target);
     let Some(transform) = world.get_component_by_id_as_mut::<TransformComponent>(target) else {
         return;
     };
-    transform.transform.rotation = math::quat_from_axis_angle([1.0, 0.0, 0.0], pitch);
+    let rotation = math::quat_from_axis_angle([1.0, 0.0, 0.0], pitch);
+    if let Some(pivot) = pivot {
+        // The pivot's place in the parent frame stays where it was.
+        let before = math::quat_rotate_vec3(transform.transform.rotation, pivot);
+        let after = math::quat_rotate_vec3(rotation, pivot);
+        let t = &mut transform.transform.translation;
+        *t = std::array::from_fn(|i| t[i] + before[i] - after[i]);
+    }
+    transform.transform.rotation = rotation;
     transform.transform.recompute_model();
     emit.push_intent_now(
         target,
@@ -618,6 +630,23 @@ fn set_pitch(
             scale: transform.transform.scale,
         },
     );
+}
+
+/// Where an avatar driven by `target` hangs its head bone from it: the local
+/// offset of the AVC's head mount, when the AVC is a child of `target`.
+fn head_mount_offset(world: &World, target: ComponentId) -> Option<[f32; 3]> {
+    use crate::engine::ecs::component::AvatarControlComponent;
+    world.children_of(target).iter().find_map(|&child| {
+        let mount = world
+            .get_component_by_id_as::<AvatarControlComponent>(child)?
+            .head_mount
+            .filter(|&mount| world.parent_of(mount) == Some(target))?;
+        let offset = world
+            .get_component_by_id_as::<TransformComponent>(mount)?
+            .transform
+            .translation;
+        offset.iter().all(|v| v.is_finite()).then_some(offset)
+    })
 }
 
 /// Whether `ancestor` is above `id` (a few levels: a head under a player root).
@@ -826,6 +855,46 @@ mod tests {
             .transform
             .translation;
         assert_eq!(translation, [0.0, 1.6, 0.0]);
+    }
+
+    #[test]
+    fn pitching_an_avatars_head_target_keeps_its_head_mount_in_place() {
+        use crate::engine::ecs::component::AvatarControlComponent;
+        let mut world = World::default();
+        let head = world.add_component(TransformComponent::new().with_position(0.0, 1.6, 0.0));
+        let avatar = world.add_component(AvatarControlComponent::new());
+        let mount = world.add_component(TransformComponent::new().with_position(0.0, -0.08, 0.12));
+        world.add_child(head, avatar).unwrap();
+        world.add_child(head, mount).unwrap();
+        world
+            .get_component_by_id_as_mut::<AvatarControlComponent>(avatar)
+            .unwrap()
+            .head_mount = Some(mount);
+        let mount_in_parent = |world: &World| {
+            let head = &world
+                .get_component_by_id_as::<TransformComponent>(head)
+                .unwrap()
+                .transform;
+            let offset = math::quat_rotate_vec3(head.rotation, [0.0, -0.08, 0.12]);
+            std::array::from_fn::<f32, 3, _>(|i| head.translation[i] + offset[i])
+        };
+        let rest = mount_in_parent(&world);
+
+        set_pitch(&mut world, &mut CommandQueue::new(), head, 0.6);
+        let looked = mount_in_parent(&world);
+        set_pitch(&mut world, &mut CommandQueue::new(), head, -0.4);
+        let looked_again = mount_in_parent(&world);
+
+        for i in 0..3 {
+            assert!((looked[i] - rest[i]).abs() < 1.0e-5);
+            assert!((looked_again[i] - rest[i]).abs() < 1.0e-5);
+        }
+        let head_y = world
+            .get_component_by_id_as::<TransformComponent>(head)
+            .unwrap()
+            .transform
+            .translation[1];
+        assert!((head_y - 1.6).abs() > 1.0e-3, "the eyes swing round the mount");
     }
 
     #[test]

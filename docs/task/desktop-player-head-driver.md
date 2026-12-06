@@ -58,6 +58,12 @@ Pitching the root about the feet, with the head target 1.6 m above it:
   the mode component, cached per Input, and re-resolved when the cached id
   is no longer a Transform under that Input (an avatar switch rebuilds the
   head target under the same name).
+- The pitch turns about the head target's avatar head mount (AVC's head
+  mount, when the AVC is a child of the target), not about the eye point at
+  the target's origin. AVC hangs the head bone about 14 cm from the eye
+  (`head_target_offset`) and the body from the head bone, so pitching about
+  the eye swung the head bone on that arc and lifted or lowered the whole
+  body a few cm. A headset pitches round the neck, so XR never saw this.
 - Subway Station's desktop Input uses it.
 - `peer_players` sends root and head unchanged again (the rig now has XR's
   shape).
@@ -78,6 +84,16 @@ Pitching the root about the feet, with the head target 1.6 m above it:
    rotation side effect on avatar switch, or re-apply the cached pitch so
    the view doesn't snap level after switching (now: it snaps level, then
    returns to the cached pitch on the next mouse motion).
+
+## Open: Miku on desktop (2026-12-06 flat test)
+
+- After the split, Miku first stood above the floor; after falling onto the
+  tracks her feet met the floor. Walking (WalkingIK stepping) works for
+  Mitten but not for Miku. A body whose legs don't find footholds (the stepper
+  waits for both feet's support within `SLOPE_GAP`) hangs at its capsule
+  height, so the two may be one problem. Check with the editor's settings
+  panel "Walking gait" overlay (editor active, avatar selected), which shows
+  the stepper's reason, on the platform and on the tracks.
 
 ## Performance
 
