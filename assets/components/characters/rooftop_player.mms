@@ -250,6 +250,15 @@ export fn make_rooftop_player(options) {
             initial_yaw(3.14159)
             hand_rotation_smoothing(220.0)
         }
+        // A peer's body picks its posture from the replicated head's height
+        // over the floor under its feet: say why it changes (a peer seen
+        // kneeling while standing on its own machine).
+        if !local_player && !physical {
+            on(avatar, "PostureChanged", fn(event) {
+                let feet = query("[name='" + root_name + "']").world_trs().translation
+                print("[peer posture] " + prefix + " " + event.previous + " -> " + event.mode + " (" + event.reason + ") root y " + feet[1])
+            })
+        }
         return avatar
     }
 
