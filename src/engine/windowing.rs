@@ -144,7 +144,6 @@ impl App {
             hook(universe, &mut input);
         }
         universe.update(dt, &input);
-        self.apply_pointer_lock();
 
         if let Some(frame_hook) = self.frame_hook.as_mut() {
             frame_hook(universe);
@@ -156,6 +155,7 @@ impl App {
             event_loop.exit();
             return;
         }
+        self.apply_pointer_lock();
 
         if let Some(w) = &self.window {
             // w.pre_present_notify();
