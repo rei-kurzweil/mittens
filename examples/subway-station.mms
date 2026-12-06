@@ -761,8 +761,10 @@ T.position(-portal_mid_x, 5.0, 8.0) { west_zone }
 let BACK_APPROACH = 5.0
 let back_zone_min_z = layout.back_line.mouth_z - 4.0
 let back_zone_max_z = layout.upper.min_z + BACK_APPROACH
-let back_zone = Zone.cube([layout.upper.tunnel_max_x - layout.upper.tunnel_min_x + 2.0, layout.upper.ceiling - layout.upper.floor + 1.0,
-    back_zone_max_z - back_zone_min_z]).enable_events() { name = "subway_back_exit_zone" }
+// Zone.cube takes half extents: the track's width in the tunnel, floor to
+// ceiling, and the stretch from 5 m inside the end out past the mouth.
+let back_zone = Zone.cube([(layout.upper.tunnel_max_x - layout.upper.tunnel_min_x) / 2.0, (layout.upper.ceiling - layout.upper.floor + 1.0) / 2.0,
+    (back_zone_max_z - back_zone_min_z) / 2.0]).enable_events() { name = "subway_back_exit_zone" }
 T.position((layout.upper.tunnel_min_x + layout.upper.tunnel_max_x) / 2.0, (layout.upper.floor - 0.5 + layout.upper.ceiling + 0.5) / 2.0,
     (back_zone_min_z + back_zone_max_z) / 2.0) { back_zone }
 fn watch_zone(zone, field) {
