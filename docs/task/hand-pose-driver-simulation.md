@@ -155,6 +155,14 @@ Missing:
 4. **Hold distance on the wheel** (smoothed toward the target, clamped to
    the arm's reach), only while holding (the wheel scrolls panels
    otherwise).
+Items 1 to 4 landed 2026-12-06, unbuilt: AVC always makes the grip frame
+(`ensure_hand_grab_attachment`) and the simulation lends it to the proxy's
+pointer; while the pointer holds something the hand holds it along the
+pointer's ray (`HOLD_FRACTION` of the arm, the wheel moving it between
+`HOLD_NEAR` and `HOLD_FAR`, eased); desktop right is the pointer's grip
+and left its trigger (`pointer_system.rs`, `gesture_grip.rs`), and
+`ship_input_controller` forwards the left button to held tools as Space.
+
 5. **Ctrl moves a hand.** While the modifier is held, mouse look stops
    turning the view and body and yaws and pitches the hand's hold
    direction about the elbow or shoulder (left Ctrl the right hand, right

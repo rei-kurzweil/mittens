@@ -455,7 +455,9 @@ impl PointerSystem {
                     act.grip_released.push(pointer_cid);
                 }
             } else if !topo.has_xr_camera_anchor && !topo.has_xr_input_driver {
-                // Desktop or otherwise non-XR pointer: left mouse button.
+                // Desktop or otherwise non-XR pointer, as XR's controller: the
+                // left mouse button is the trigger (press, click, drag), the
+                // right the grip (grab and hold).
                 if input.mouse_pressed.contains(&MouseButton::Left) {
                     act.pressed.push(pointer_cid);
                 }
@@ -464,6 +466,15 @@ impl PointerSystem {
                 }
                 if input.mouse_released.contains(&MouseButton::Left) {
                     act.released.push(pointer_cid);
+                }
+                if input.mouse_pressed.contains(&MouseButton::Right) {
+                    act.grip_pressed.push(pointer_cid);
+                }
+                if input.mouse_down.contains(&MouseButton::Right) {
+                    act.grip_down.push(pointer_cid);
+                }
+                if input.mouse_released.contains(&MouseButton::Right) {
+                    act.grip_released.push(pointer_cid);
                 }
             }
         }

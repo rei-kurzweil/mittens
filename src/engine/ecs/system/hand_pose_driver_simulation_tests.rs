@@ -100,6 +100,8 @@ fn tick(arm: &mut Arm, system: &mut HandPoseDriverSimulationSystem, recorder: &m
         &arm.avatars,
         &PointerSystem::default(),
         &GrabbableSystem::default(),
+        &RayCastSystem::default(),
+        &crate::engine::user_input::InputState::default(),
         1.0 / 60.0,
     );
 }

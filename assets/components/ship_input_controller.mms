@@ -47,6 +47,10 @@ export fn ship_input_controller(patrol_enabled, weapon_grips, weapon_assemblies,
     }
     on(world,"KeyDown",fn(event) {forward_tools("KeyDown",event)})
     on(world,"KeyUp",fn(event) {forward_tools("KeyUp",event)})
+    // The left mouse button is the desktop trigger (the right grabs), as
+    // Space is: held weapons fire on either.
+    on(world,"MouseButtonDown",fn(event) {if event.button=="left" {forward_tools("KeyDown",{code="Space"})}})
+    on(world,"MouseButtonUp",fn(event) {if event.button=="left" {forward_tools("KeyUp",{code="Space"})}})
     on(world,"XrButtonDown",fn(event) {forward_tools("XrButtonDown",event)})
     on(world,"XrButtonUp",fn(event) {forward_tools("XrButtonUp",event)})
     fn enable_frames() {

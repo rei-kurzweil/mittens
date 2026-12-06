@@ -11,17 +11,24 @@
 //! pointer holds, or toward a grabbable thing it points at nearby, easing
 //! in and out.
 //!
+//! Holding (desktop): while the pointer holds something, the simulated hand
+//! holds it out along the pointer's ray at a hold distance from the
+//! shoulder, which the mouse wheel changes (eased), and the pointer is lent
+//! the avatar's grip frame under the solved hand, so a `Grabbable.to_hand`
+//! item goes into the hand as with a tracked controller.
+//!
 //! Runs after the body and head are placed (shoulders are current) and
 //! before arm IK reads the targets. Per frame: vector math for the arms of
 //! the avatars AVC runs, on ids retained at bind; pointer hits arrive as
 //! RayIntersected events.
 use crate::engine::ecs::component::{
-    ControllerXRComponent, GrabbableComponent, HandProxyComponent, QueryRootMode,
-    resolve_component_ref,
+    ControllerXRComponent, GrabbableComponent, HandProxyComponent, PointerComponent,
+    QueryRootMode, resolve_component_ref,
 };
 use crate::engine::ecs::system::{
-    AvatarControlSystem, GrabbableSystem, PointerSystem, TransformSystem,
+    AvatarControlSystem, GrabbableSystem, PointerSystem, RayCastSystem, TransformSystem,
 };
+use crate::engine::user_input::InputState;
 use crate::engine::ecs::{
     ComponentId, EventSignal, IntentValue, RxWorld, SignalEmitter, SignalKind, World,
 };
@@ -44,6 +51,17 @@ const POINT_RANGE_REACHES: f32 = 2.5;
 const REACH_FRACTION: f32 = 0.9;
 /// Easing rate toward reaching or rest (per second).
 const BLEND_RATE: f32 = 8.0;
+/// A held item starts this fraction of the arm's length from the shoulder;
+/// the wheel moves it between the near and far fractions.
+const HOLD_FRACTION: f32 = 0.7;
+const HOLD_NEAR: f32 = 0.3;
+const HOLD_FAR: f32 = 0.95;
+/// Metres per wheel line (coarse; the distance eases toward it).
+const WHEEL_STEP: f32 = 0.04;
+/// Easing rate of the hold distance (per second).
+const HOLD_EASE: f32 = 10.0;
+/// The AVC-made grip frame under a solved hand bone.
+const GRIP_FRAME: &str = "avatar_hand_grip_attachment";
 
 #[derive(Debug, Default)]
 pub struct HandPoseDriverSimulationSystem {
@@ -87,6 +105,8 @@ impl HandPoseDriverSimulationSystem {
         avatars: &AvatarControlSystem,
         pointers: &PointerSystem,
         grabs: &GrabbableSystem,
+        rays: &RayCastSystem,
+        input: &InputState,
         dt_sec: f32,
     ) {
         if !dt_sec.is_finite() || dt_sec <= 0.0 {
@@ -108,8 +128,9 @@ impl HandPoseDriverSimulationSystem {
             .flat_map(|avatar| avatar.hand_proxy_ids)
             .flatten()
             .collect();
+        let wheel = input.wheel_delta.1;
         for proxy in proxies {
-            self.drive(world, emit, proxy, pointers, grabs, dt_sec);
+            self.drive(world, emit, proxy, pointers, grabs, rays, wheel, dt_sec);
         }
     }
 
@@ -120,6 +141,8 @@ impl HandPoseDriverSimulationSystem {
         proxy_id: ComponentId,
         pointers: &PointerSystem,
         grabs: &GrabbableSystem,
+        rays: &RayCastSystem,
+        wheel: f32,
         dt_sec: f32,
     ) {
         let Some(mut proxy) = world
@@ -180,6 +203,33 @@ impl HandPoseDriverSimulationSystem {
         proxy.simulating = true;
         proxy.separated = false;
         let shoulder = TransformSystem::world_position(world, arm.upper_arm);
+        if let Some(pointer) = resolve_pointer(world, &mut proxy) {
+            lend_grip(world, pointer, arm.hand);
+            if let (Some(_), Some(shoulder)) = (grabs.held_by(pointer), shoulder) {
+                // Holding: out along the pointer's ray at the hold distance.
+                let near = arm.reach * HOLD_NEAR;
+                let far = arm.reach * HOLD_FAR;
+                if proxy.hold_target <= 0.0 {
+                    proxy.hold_target = arm.reach * HOLD_FRACTION;
+                    proxy.hold_distance = proxy.hold_target;
+                }
+                proxy.hold_target = (proxy.hold_target + wheel * WHEEL_STEP).clamp(near, far);
+                proxy.hold_distance += (proxy.hold_target - proxy.hold_distance)
+                    * (HOLD_EASE * dt_sec).min(1.0);
+                proxy.weight += (1.0 - proxy.weight) * (BLEND_RATE * dt_sec).min(1.0);
+                if let Some(direction) = pointer_direction(world, pointers, rays, pointer) {
+                    let hand = vec3_add(shoulder, vec3_scale(direction, proxy.hold_distance));
+                    proxy.aim = Some(hand);
+                    if let Some(local) = local_pose(world, tracked, hand, direction) {
+                        set_local(emit, target, local.translation, local.rotation_quat_xyzw);
+                    }
+                }
+                store(world, proxy_id, proxy);
+                return;
+            }
+        }
+        // The next hold starts at the default distance.
+        proxy.hold_target = 0.0;
         let aim = shoulder.and_then(|shoulder| self.aim(world, &mut proxy, arm.reach, shoulder, pointers, grabs));
         if aim.is_some() {
             proxy.aim = aim;
@@ -245,6 +295,42 @@ fn resolve_pointer(world: &World, proxy: &mut HandProxyComponent) -> Option<Comp
     let resolved = resolve_component_ref(world, &reference, None, QueryRootMode::WorldRoot);
     proxy.resolved_pointer = Some((revision, resolved));
     resolved
+}
+
+/// Lend the pointer the grip frame AVC keeps under the solved hand, so a
+/// `Grabbable.to_hand` grab attaches there (written only when it changes).
+fn lend_grip(world: &mut World, pointer: ComponentId, hand: ComponentId) {
+    let grip = world
+        .children_of(hand)
+        .iter()
+        .copied()
+        .find(|&id| world.component_label(id) == Some(GRIP_FRAME));
+    let Some(grip) = grip else {
+        return;
+    };
+    if let Some(config) = world.get_component_by_id_as_mut::<PointerComponent>(pointer)
+        && config.avatar_grab_attachment != Some(grip)
+    {
+        config.avatar_grab_attachment = Some(grip);
+    }
+}
+
+/// The pointer's ray direction this frame, else its frame's forward (-Z).
+fn pointer_direction(
+    world: &World,
+    pointers: &PointerSystem,
+    rays: &RayCastSystem,
+    pointer: ComponentId,
+) -> Option<[f32; 3]> {
+    if let Some(ray) = pointers
+        .raycast_for_pointer(pointer)
+        .and_then(|raycaster| rays.current_ray(raycaster))
+    {
+        return Some(vec3_normalize(ray.direction_world));
+    }
+    let model = TransformSystem::world_model(world, pointer)?;
+    let forward = vec3_normalize([-model[2][0], -model[2][1], -model[2][2]]);
+    forward.iter().all(|v| v.is_finite()).then_some(forward)
 }
 
 /// Whether a hit renderable belongs to something that can be grabbed (an

@@ -520,6 +520,8 @@ impl SystemWorld {
             &self.avatar_control,
             &self.pointer,
             &self.grabbable,
+            &self.raycast,
+            input,
             dt_sec,
         );
         queue.flush(world, self, visuals, render_assets);

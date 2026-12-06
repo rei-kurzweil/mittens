@@ -34,6 +34,11 @@ pub struct HandProxyComponent {
     pub(crate) aim: Option<[f32; 3]>,
     /// Runtime: the resolved pointer and the query revision it was resolved at.
     pub(crate) resolved_pointer: Option<(u64, Option<ComponentId>)>,
+    /// Runtime: while the pointer holds something, how far from the shoulder
+    /// the hand holds it (eased toward `hold_target`, which the mouse wheel
+    /// sets); 0 until the first hold.
+    pub(crate) hold_distance: f32,
+    pub(crate) hold_target: f32,
 }
 
 /// The arm a proxy drives, recorded by AVC when it binds the arm.
@@ -59,6 +64,8 @@ impl HandProxyComponent {
             separated: false,
             aim: None,
             resolved_pointer: None,
+            hold_distance: 0.0,
+            hold_target: 0.0,
         }
     }
 

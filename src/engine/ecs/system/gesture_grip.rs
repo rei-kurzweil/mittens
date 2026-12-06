@@ -37,26 +37,20 @@ impl GestureSystem {
         hits: &[PointerHit],
         raycasts: &RayCastSystem,
     ) -> HashSet<ComponentId> {
-        // --- Grip (XR) and left mouse (desktop): capture Grabbable targets. ---
-        let mut grab_presses: Vec<(ComponentId, bool)> = activations
+        // --- Grip: XR grip, or the right mouse button (desktop; the left is
+        // the trigger, as XR's): capture Grabbable targets. ---
+        let grab_presses: Vec<(ComponentId, bool)> = activations
             .grip_pressed
             .iter()
             .copied()
-            .map(|p| (p, false))
+            .map(|p| {
+                let topology = pointer_topology_context(world, p);
+                let desktop = !topology.has_controller_driver
+                    && !topology.has_xr_camera_anchor
+                    && !topology.has_xr_input_driver;
+                (p, desktop)
+            })
             .collect();
-        grab_presses.extend(
-            activations
-                .pressed
-                .iter()
-                .copied()
-                .filter(|p| {
-                    let topology = pointer_topology_context(world, *p);
-                    !topology.has_controller_driver
-                        && !topology.has_xr_camera_anchor
-                        && !topology.has_xr_input_driver
-                })
-                .map(|p| (p, true)),
-        );
         let mut desktop_grab_consumed = HashSet::new();
         for (pointer_cid, desktop) in grab_presses {
             if self.grip_states.contains_key(&pointer_cid) {
@@ -162,14 +156,7 @@ impl GestureSystem {
             );
         }
 
-        let mut grab_releases = activations.grip_released.clone();
-        grab_releases.extend(
-            activations
-                .released
-                .iter()
-                .copied()
-                .filter(|p| self.grip_states.get(p).is_some_and(|s| s.desktop)),
-        );
+        let grab_releases = activations.grip_released.clone();
         for pointer_cid in grab_releases {
             if let Some(state) = self.grip_states.remove(&pointer_cid) {
                 if !state.climbing {

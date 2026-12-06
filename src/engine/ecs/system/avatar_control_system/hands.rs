@@ -25,6 +25,8 @@ pub(super) fn find_xr_pose_driver(world: &World, start: ComponentId) -> Option<C
 }
 
 /// A canonical grip follows the solved skeleton, independently of the raw IK driver.
+/// Pointers under the controller use it; HandPoseDriverSimulationSystem lends it
+/// to a simulated hand's pointer.
 pub(super) fn ensure_hand_grab_attachment(
     world: &mut World,
     controller: ComponentId,
@@ -52,9 +54,8 @@ pub(super) fn ensure_hand_grab_attachment(
             false
         })
         .collect();
-    if pointers.is_empty() {
-        return;
-    }
+    // Made even without a pointer under the controller: an untracked hand's
+    // HandProxy lends it to its pointer (a desktop mouse pointer).
     let existing = world
         .children_of(hand)
         .iter()
