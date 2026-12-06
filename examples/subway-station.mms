@@ -300,10 +300,11 @@ if !net.is_host() {
 }
 local.root.update_transform(spawn)
 if use_desktop && !use_xr {
+    // WASD moves (Shift runs); gravity keeps the player on the floor.
     I.speed(2.0) {
         name = "local_desktop_locomotion"
         InputTransformMode.forward_z() { fps_rotation() roll_axis_y() }
-        local.root
+        local.locomotion
     }
 } else { local.locomotion }
 if use_xr { XR.on() } else { XR.off() }
