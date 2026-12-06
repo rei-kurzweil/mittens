@@ -8,6 +8,7 @@ import { lumae_colliders } from "../characters/lumae/colliders.mms"
 import { lumae_secondary_motion } from "../characters/lumae/secondary_motion.mms"
 import { pose as lumae_relaxed_pose } from "../characters/lumae/poses/000-relaxed.pose.mms"
 import { pose as bisket_relaxed_pose } from "../poses/bisket/000-relaxed.pose.mms"
+import { relaxed_hands } from "../poses/relaxed_hands.mms"
 import { pose as mitten_seated_pose } from "../poses/mitten/floor-seated.pose.mms"
 import { miku_twintails, miku_hand_colliders, prepare_miku_arms, install_miku_equipment } from "./tda_miku_rig.mms"
 import { detach_avatar_equipment, install_vroid_equipment } from "./avatar_equipment.mms"
@@ -342,7 +343,10 @@ export fn make_rooftop_player(options) {
 
     let avatar = build_body(initial, options.avatar)
     mount_body(avatar, initial, options.avatar)
-    on(initial.model, "GLTFInitialized", fn(event) { animate_face(event.gltf, avatar) })
+    on(initial.model, "GLTFInitialized", fn(event) {
+        animate_face(event.gltf, avatar)
+        if !track_hands { relaxed_hands(event.gltf) }
+    })
     let head = T.position(0.0, initial.eye_height, 0.0) { name = prefix + "_head_target" avatar }
     // The local player's ears for spatial audio: on the tracked head in XR,
     // on the desktop camera otherwise. Each avatar rebuilds the head target,
@@ -538,6 +542,7 @@ export fn make_rooftop_player(options) {
             if gravity { gravity.set_enabled(false) }
             enable_gravity_when_ready(body)
             if choice != "miku" { animate_face(spec.model, body) }
+            if !track_hands { relaxed_hands(spec.model) }
             if hitbox { hitbox.tag_model(spec.model) }
             // Move the camera and hands before disposing of their old rig.
             mount_body(body, spec, choice)
