@@ -210,10 +210,12 @@ impl SystemWorld {
         cpu_profile.mark(Phase::Animation);
         // Execute/dispatch any signals emitted by AnimationSystem before downstream systems run.
         let _ = self.process_signals(world, visuals, render_assets, queue, 100_000);
+        cpu_profile.mark(Phase::AnimationSignals);
         queue.flush(world, self, visuals, render_assets);
+        cpu_profile.mark(Phase::AnimationCommands);
         self.tick_transition_runtime(world, visuals);
 
-        cpu_profile.mark(Phase::AnimationFlush);
+        cpu_profile.mark(Phase::Transitions);
         self.transform_operator.tick(world, visuals, input, dt_sec);
         // TOP.fit: measure fits whose content changed (render assets needed).
         self.transform_operator.refresh_fits(world, render_assets, queue);
