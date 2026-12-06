@@ -2,7 +2,7 @@
 // peer, an NPC): without OpenXR the fingers otherwise keep the model's bind
 // pose, straight and pressed together. Each finger curls a little more than
 // the one before it (index least, little most), fanning slightly apart, and
-// the forearm turns the palm toward the body.
+// the hand turns about the forearm so the palm faces the body.
 //
 // VRoid (J_Bip) rigs, the same joint convention as controller_hand_curls and
 // pistol_grip: fingers extend along local +Y, flex toward local -Z. Bones a
@@ -19,10 +19,13 @@ let FINGERS = [
     { name = "Ring" curl = 0.30 spread = -0.08 },
     { name = "Little" curl = 0.40 spread = -0.16 },
 ]
-// Turn of each lower arm about its own length (local +Y) that brings the
-// palm from facing forward to facing the body, mirrored for the right side.
-// A first guess, not yet checked on a model: flip the sign if palms turn
-// outward, and change the size if they turn too little or too far.
+// Turn of each hand about the forearm's length that brings the palm from
+// facing forward to facing the body, mirrored for the right side.
+// rest_relative_rotation turns a bone in its parent's frame, so this turns
+// the hand bone about the forearm's local +Y (turning the forearm itself
+// would swing it about the upper arm). A first guess, not yet checked on a
+// model: flip the sign if palms turn outward, and change the size if they
+// turn too little or too far.
 let FOREARM_TWIST = 1.2
 
 fn relax_finger(model, prefix, finger, mirror) {
@@ -45,8 +48,8 @@ export fn relaxed_hand(model, side) {
         mirror = 1.0
     }
     for finger in FINGERS { relax_finger(model, prefix, finger, mirror) }
-    let forearm = model.query("[name='" + prefix + "LowerArm']")
-    if forearm { forearm.rest_relative_rotation([0.0, FOREARM_TWIST * mirror, 0.0]) }
+    let hand = model.query("[name='" + prefix + "Hand']")
+    if hand { hand.rest_relative_rotation([0.0, FOREARM_TWIST * mirror, 0.0]) }
 }
 
 export fn relaxed_hands(model) {
