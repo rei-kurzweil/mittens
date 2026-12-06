@@ -10,6 +10,7 @@ if requested_view == "desktop" || requested_view == "flat" {
     use_xr = true
     use_desktop = false
 }
+print("[subway-station] MITTENS_VIEW='" + requested_view + "' use_xr=" + use_xr + " use_desktop=" + use_desktop)
 
 // Subway Station: a subway train shuttles along a line through a grassy
 // mountain: out of the west portal it turns west for a while, out of the east
