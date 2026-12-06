@@ -163,6 +163,13 @@ pointer's ray (`HOLD_FRACTION` of the arm, the wheel moving it between
 and left its trigger (`pointer_system.rs`, `gesture_grip.rs`), and
 `ship_input_controller` forwards the left button to held tools as Space.
 
+Item 5 landed 2026-12-06 too, unbuilt, with the keys fixed (left Ctrl the
+right hand, right Ctrl the left; `InputState::hand_look`): while held, mouse
+look leaves the view and turns the held hand off the ray about the shoulder
+(up to about 80 degrees sideways, 70 up or down), cleared when the hold
+ends. Still to do: the input settings choice of modifier, pivoting about the
+elbow instead, and turning a hand that holds nothing.
+
 5. **Ctrl moves a hand.** While the modifier is held, mouse look stops
    turning the view and body and yaws and pitches the hand's hold
    direction about the elbow or shoulder (left Ctrl the right hand, right

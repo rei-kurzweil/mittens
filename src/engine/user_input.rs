@@ -238,14 +238,46 @@ impl InputState {
     }
 
     /// Mouse look this frame: raw motion while the pointer is locked, else a
-    /// right-button drag.
+    /// right-button drag; nothing while a Ctrl key gives it to a hand
+    /// (`hand_look`).
     #[inline]
     pub fn mouse_look_delta(&self) -> (f32, f32) {
+        if self.hand_look().is_some() {
+            return (0.0, 0.0);
+        }
+        self.view_look_delta()
+    }
+
+    fn view_look_delta(&self) -> (f32, f32) {
         if self.pointer_locked {
             self.pointer_motion
         } else {
             self.mouse_drag_delta_button(MouseButton::Right)
         }
+    }
+
+    /// While a Ctrl key is held, mouse look moves one hand instead of the
+    /// view: left Ctrl the right hand (0 left, 1 right), right Ctrl the left.
+    /// Returns the hand and this frame's look delta.
+    pub fn hand_look(&self) -> Option<(usize, (f32, f32))> {
+        let held = |code: &str| {
+            self.physical_keys_down
+                .iter()
+                .any(|(_, held, ..)| held.as_deref() == Some(code))
+        };
+        let hand = if held("ControlLeft") {
+            1
+        } else if held("ControlRight") {
+            0
+        } else {
+            return None;
+        };
+        let delta = if self.pointer_locked {
+            self.pointer_motion
+        } else {
+            self.mouse_movement
+        };
+        Some((hand, delta))
     }
 
     #[inline]
@@ -492,6 +524,25 @@ mod tests {
             is_synthetic: false,
             text: text.map(str::to_owned),
         }
+    }
+
+    #[test]
+    fn a_ctrl_key_gives_mouse_look_to_the_other_side_hand() {
+        let mut input = UserInput::new();
+        input.handle_event(&HidEvent::MouseMotion { delta: (4.0, -2.0) });
+        input.state_mut().pointer_locked = true;
+        assert_eq!(input.state().mouse_look_delta(), (4.0, -2.0));
+        assert_eq!(input.state().hand_look(), None);
+
+        input.handle_event(&keyboard(
+            KeyCode::ControlLeft,
+            Key::Named(NamedKey::Control),
+            ButtonState::Pressed,
+            false,
+            None,
+        ));
+        assert_eq!(input.state().mouse_look_delta(), (0.0, 0.0));
+        assert_eq!(input.state().hand_look(), Some((1, (4.0, -2.0))));
     }
 
     #[test]

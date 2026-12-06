@@ -155,6 +155,10 @@ impl HidProviders {
             combined
                 .text_input_events
                 .append(&mut snapshot.text_input_events);
+            // Held physical keys (left and right modifiers apart).
+            combined
+                .physical_keys_down
+                .append(&mut snapshot.physical_keys_down);
             for mut record in snapshot.keyboard_events.drain(..) {
                 record.provider_id = entry.id;
                 combined.keyboard_events.push(record);

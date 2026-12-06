@@ -60,6 +60,11 @@ const HOLD_FAR: f32 = 0.95;
 const WHEEL_STEP: f32 = 0.04;
 /// Easing rate of the hold distance (per second).
 const HOLD_EASE: f32 = 10.0;
+/// Hand turn per pixel of mouse look while Ctrl gives the mouse to a hand
+/// (the view's own rate), and its limits off the ray.
+const HAND_TURN_PER_PX: f32 = 0.003;
+const HAND_TURN_YAW: f32 = 1.4;
+const HAND_TURN_PITCH: f32 = 1.2;
 /// The AVC-made grip frame under a solved hand bone.
 const GRIP_FRAME: &str = "avatar_hand_grip_attachment";
 
@@ -128,9 +133,12 @@ impl HandPoseDriverSimulationSystem {
             .flat_map(|avatar| avatar.hand_proxy_ids)
             .flatten()
             .collect();
-        let wheel = input.wheel_delta.1;
+        let mouse = HandMouse {
+            wheel: input.wheel_delta.1,
+            look: input.hand_look(),
+        };
         for proxy in proxies {
-            self.drive(world, emit, proxy, pointers, grabs, rays, wheel, dt_sec);
+            self.drive(world, emit, proxy, pointers, grabs, rays, mouse, dt_sec);
         }
     }
 
@@ -142,7 +150,7 @@ impl HandPoseDriverSimulationSystem {
         pointers: &PointerSystem,
         grabs: &GrabbableSystem,
         rays: &RayCastSystem,
-        wheel: f32,
+        mouse: HandMouse,
         dt_sec: f32,
     ) {
         let Some(mut proxy) = world
@@ -213,11 +221,21 @@ impl HandPoseDriverSimulationSystem {
                     proxy.hold_target = arm.reach * HOLD_FRACTION;
                     proxy.hold_distance = proxy.hold_target;
                 }
-                proxy.hold_target = (proxy.hold_target + wheel * WHEEL_STEP).clamp(near, far);
+                proxy.hold_target = (proxy.hold_target + mouse.wheel * WHEEL_STEP).clamp(near, far);
+                let side = usize::from(proxy.hand == crate::engine::ecs::component::ControllerHand::Right);
+                if let Some((hand, (dx, dy))) = mouse.look
+                    && hand == side
+                {
+                    proxy.hold_turn[0] =
+                        (proxy.hold_turn[0] - dx * HAND_TURN_PER_PX).clamp(-HAND_TURN_YAW, HAND_TURN_YAW);
+                    proxy.hold_turn[1] = (proxy.hold_turn[1] - dy * HAND_TURN_PER_PX)
+                        .clamp(-HAND_TURN_PITCH, HAND_TURN_PITCH);
+                }
                 proxy.hold_distance += (proxy.hold_target - proxy.hold_distance)
                     * (HOLD_EASE * dt_sec).min(1.0);
                 proxy.weight += (1.0 - proxy.weight) * (BLEND_RATE * dt_sec).min(1.0);
                 if let Some(direction) = pointer_direction(world, pointers, rays, pointer) {
+                    let direction = turned(direction, proxy.hold_turn);
                     let hand = vec3_add(shoulder, vec3_scale(direction, proxy.hold_distance));
                     proxy.aim = Some(hand);
                     if let Some(local) = local_pose(world, tracked, hand, direction) {
@@ -228,8 +246,9 @@ impl HandPoseDriverSimulationSystem {
                 return;
             }
         }
-        // The next hold starts at the default distance.
+        // The next hold starts at the default distance, along the ray.
         proxy.hold_target = 0.0;
+        proxy.hold_turn = [0.0; 2];
         let aim = shoulder.and_then(|shoulder| self.aim(world, &mut proxy, arm.reach, shoulder, pointers, grabs));
         if aim.is_some() {
             proxy.aim = aim;
@@ -295,6 +314,36 @@ fn resolve_pointer(world: &World, proxy: &mut HandProxyComponent) -> Option<Comp
     let resolved = resolve_component_ref(world, &reference, None, QueryRootMode::WorldRoot);
     proxy.resolved_pointer = Some((revision, resolved));
     resolved
+}
+
+/// This frame's mouse for the hands: wheel lines, and the hand Ctrl gives
+/// mouse look to (0 left, 1 right) with its delta.
+#[derive(Debug, Clone, Copy)]
+struct HandMouse {
+    wheel: f32,
+    look: Option<(usize, (f32, f32))>,
+}
+
+/// `direction` turned by yaw about world up, then pitch about its right.
+fn turned(direction: [f32; 3], turn: [f32; 2]) -> [f32; 3] {
+    if turn == [0.0; 2] {
+        return direction;
+    }
+    let (sy, cy) = turn[0].sin_cos();
+    let yawed = vec3_normalize([
+        direction[0] * cy + direction[2] * sy,
+        direction[1],
+        -direction[0] * sy + direction[2] * cy,
+    ]);
+    let right = vec3_cross(yawed, [0.0, 1.0, 0.0]);
+    if vec3_len(right) < 1e-4 {
+        return yawed;
+    }
+    let right = vec3_normalize(right);
+    // Rodrigues about `right` (perpendicular to `yawed`).
+    let (sp, cp) = turn[1].sin_cos();
+    let up = vec3_cross(right, yawed);
+    vec3_normalize(vec3_add(vec3_scale(yawed, cp), vec3_scale(up, sp)))
 }
 
 /// Lend the pointer the grip frame AVC keeps under the solved hand, so a

@@ -39,6 +39,10 @@ pub struct HandProxyComponent {
     /// sets); 0 until the first hold.
     pub(crate) hold_distance: f32,
     pub(crate) hold_target: f32,
+    /// Runtime: the held hand's turn off the pointer's ray (radians, yaw
+    /// about world up, pitch about the ray's right), from mouse look while
+    /// Ctrl gives it this hand; cleared when the hold ends.
+    pub(crate) hold_turn: [f32; 2],
 }
 
 /// The arm a proxy drives, recorded by AVC when it binds the arm.
@@ -66,6 +70,7 @@ impl HandProxyComponent {
             resolved_pointer: None,
             hold_distance: 0.0,
             hold_target: 0.0,
+            hold_turn: [0.0; 2],
         }
     }
 
