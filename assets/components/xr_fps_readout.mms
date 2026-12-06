@@ -12,9 +12,10 @@
 // are its controls, clicked with a pointer:
 //   - "1 s" / "1 min" (radio options): the last second's figures, refreshed
 //     every second, or the last minute's average, refreshed every minute;
-//   - "hide 1 min": hides the readout for a minute. Hidden, it asks for
-//     nothing, so GPU timing stops too (it lapses 2.5 s after the last ask),
-//     unless it is recording;
+//   - "close": folds the panel away, leaving the fps number. Folded (as it
+//     starts), it asks for nothing, so GPU timing stops too (it lapses 2.5 s
+//     after the last ask) and no text is rebuilt, unless it is recording.
+//     Click the fps number to open it again, or to fold it;
 //   - record (the red square at the title bar's right, glowing while on):
 //     click to start, again to stop. Every second's figures are kept and, on
 //     stop, written by Performance.save_benchmark to
@@ -32,7 +33,6 @@ import { gaussian_glow_material, glow_point } from "./materials/glow_splat.mms"
 let BEATS_PER_SECOND = 2.0
 let SAVED_TITLE_SECONDS = 8
 let RECORD_RED = [0.85, 0.08, 0.08, 1.0]
-let SNOOZE_SECONDS = 60
 let WHITE = [1.0, 1.0, 1.0, 1.0]
 let OPTION_BACK = [0.12, 0.13, 0.16, 0.85]
 let FIELDS = ["gpu_ms", "script_ms", "prep_ms", "record_ms"]
@@ -167,11 +167,11 @@ export fn xr_fps_readout(position) {
         render_line.set_text(ms_text(render))
     }
     // mode: "second" or "minute". minute: weighted sums over the seconds so
-    // far (each second's per-frame ms times its frames). snooze: seconds of
-    // hiding left.
+    // far (each second's per-frame ms times its frames). open: the panel is
+    // unfolded (it starts folded: just the fps number).
     // recording: snapshots so far, one a second; saved_title: seconds left
     // showing the saved file's name in the title.
-    let state = { mode = "second" snooze = 0 seconds = 0 frames = 0.0 gpu_frames = 0.0 sums = { gpu_ms = 0.0 script_ms = 0.0 prep_ms = 0.0 record_ms = 0.0 }
+    let state = { mode = "second" open = false seconds = 0 frames = 0.0 gpu_frames = 0.0 sums = { gpu_ms = 0.0 script_ms = 0.0 prep_ms = 0.0 record_ms = 0.0 }
         recording = false snapshots = [] saved_title = 0 }
     // Splats never occlude; it sits just in front of the square, out of raycasts.
     let record_glow = T.position(0.0, 0.0, 0.04) {
@@ -205,7 +205,7 @@ export fn xr_fps_readout(position) {
     }
     let per_second = control("xr_timings_every_second", "1 s", true)
     let per_minute = control("xr_timings_every_minute", "1 min", true)
-    let hide = control("xr_timings_hide", "hide 1 min", false)
+    let hide = control("xr_timings_hide", "close", false)
     let body = T {
         name = "xr_fps_readout_body"
         // Only the title bar and controls take the pointer (their own
@@ -215,7 +215,9 @@ export fn xr_fps_readout(position) {
             available_width(10.0)
             T {
                 name = "xr_fps_number_box"
-                Style { display("inline-block") }
+                // Click to open or fold the panel.
+                Raycastable.click_only() { interaction_priority(150.0) }
+                Style { display("inline-block") background_color([0.0, 0.0, 0.0, 0.2]) background_z(-0.01) }
                 RendererStats {
                     camera_target("Xr")
                     update_interval_sec(0.5)
@@ -242,11 +244,7 @@ export fn xr_fps_readout(position) {
             state.saved_title = state.saved_title - 1
             if state.saved_title == 0 { title_text.set_text(base_title()) }
         }
-        if state.snooze > 0 {
-            state.snooze = state.snooze - 1
-            if state.snooze == 0 { body.set_rendered(true) }
-            return
-        }
+        if !state.open { return }
         if t == null { t = Performance.get_timings_per_frame() }
         components.set_text("" + t.components)
         drawn.set_text(t.drawn + " / " + t.renderables)
@@ -294,11 +292,6 @@ export fn xr_fps_readout(position) {
         state.saved_title = 0
         title_text.set_text(base_title())
         show_timings(null, null, null)
-    })
-    on(hide, "Click", fn(event) {
-        state.snooze = SNOOZE_SECONDS
-        clear_minute()
-        body.set_rendered(false)
     })
     on(record, "Click", fn(event) {
         if !state.recording {
@@ -387,6 +380,15 @@ export fn xr_fps_readout(position) {
     panel.attach(column)
     panel.attach(record)
     record_glow.set_rendered(false)
+    // Folded to start; the fps number opens and folds it, "close" folds it.
+    panel.set_rendered(false)
+    fn set_open(open) {
+        state.open = open
+        clear_minute()
+        panel.set_rendered(open)
+    }
+    on(hide, "Click", fn(event) { set_open(false) })
+    on(root.query("#xr_fps_number_box"), "Click", fn(event) { set_open(!state.open) })
     // Looping: play() would run it once.
     clock.loop_anim()
     return root

@@ -1039,6 +1039,10 @@ on_global("FrameTick", fn(event) {
     let bt = Math.clamp((back_d - 2.0) / (FILM_FADE - 2.0), 0.0, 1.0)
     let back_alpha = Math.floor(FILM_ALPHA * bt * bt * (3.0 - 2.0 * bt) * 20.0 + 0.5) / 20.0
     if !PORTAL_FILMS { back_alpha = 0.0 }
+    // The film darkens the tunnel for someone outside looking in. From the
+    // station side of it (the outside loads 5 m before the tunnel's end) it
+    // would darken the view out instead.
+    if p[2] > upper.min_z - 1.0 { back_alpha = 0.0 }
     if back_alpha != back_film.alpha {
         back_film.alpha = back_alpha
         back_line.film.set_color([0.0, 0.0, 0.0, back_alpha])
