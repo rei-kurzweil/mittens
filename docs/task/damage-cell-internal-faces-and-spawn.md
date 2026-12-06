@@ -10,7 +10,7 @@ Related: [damageable-surfaces-csg-and-fragments.md](./damageable-surfaces-csg-an
 
 ## What happens now
 
-On a surface's first damage, `split_surface` (destroyable_system.rs) hides the
+On a surface's first damage, `partition` (destroyable_system.rs) hides the
 source and replaces it with a grid of `chunk_size` cells (1 m by default, up
 to 512 per surface). Each cell is a closed unit cube under its own frame:
 its own renderable (a cube, then its CSG result mesh once cut), its own
@@ -84,11 +84,11 @@ patches into rectangles too.
 
 ## Performance
 
-Face culling runs only when a cell's mesh is rebuilt (a cut), not per
-frame: per triangle, three plane tests against the cell's bounds, and a
-neighbour lookup by grid index. It removes triangles from upload, BVH and
-raycast. Rebuilding neighbours when a cell empties is at most six extra
-mesh builds, within the existing per-frame cut budget.
+All of it runs per cut, not per frame: the worker already rebuilds the
+surface's whole batched mesh on each cut, so culling is per triangle three
+plane tests and a grid lookup, and the blocks are one greedy pass over at
+most 512 cells (also on the main thread, for the zones). Fewer triangles
+upload and draw; fewer static zones enter the collision index.
 
 ## Validation
 
