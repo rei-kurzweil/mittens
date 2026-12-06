@@ -11,7 +11,9 @@ scheduled; implement it only when approved.
 - `visual_world/skinning.rs`: bones palette, free ranges, dirty bone
   ranges, deformation range allocation, `set_skin_matrices`,
   `update_skin_range` and `sync_deformation_ranges` (about lines
-  650–1950 today, the biggest block).
+  650–1950 today, the biggest block). The module exists already, holding
+  only the shared palettes (`set_shared_skin_matrices`, `bones_release`
+  and the `bones_shared_refs` counts); the rest moves in beside them.
 - `visual_world/cameras.rs`: `CameraData`, `VisualCamera`, the camera
   setters and getters, the viewport and the 2D camera.
 - `visual_world/lights.rs`: `VisualLight`, upsert, unregistration and dirty

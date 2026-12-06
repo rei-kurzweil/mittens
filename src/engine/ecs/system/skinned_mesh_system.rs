@@ -5,7 +5,7 @@ use crate::engine::ecs::system::ancestor_index::AncestorIndex;
 use crate::engine::ecs::system::{System, TransformSystem};
 use crate::engine::graphics::SkinId;
 use crate::engine::graphics::VisualWorld;
-use crate::engine::graphics::primitives::TransformMatrix;
+use crate::engine::graphics::primitives::{InstanceHandle, TransformMatrix};
 use crate::engine::user_input::InputState;
 use std::collections::HashMap;
 use std::sync::OnceLock;
@@ -25,15 +25,36 @@ struct SkinBinding {
     renderables: Vec<ComponentId>,
 }
 
+/// One skeleton (armature owner, skin) and its bindings (one per skinned mesh
+/// node), posed together: the joint matrices are computed once per mesh
+/// transform, not once per mesh node.
+#[derive(Debug, Clone)]
+struct SkeletonGroup {
+    armature_owner: ComponentId,
+    skin_id: SkinId,
+    bindings: Vec<usize>,
+}
+
+/// One palette computed in a tick: the mesh world it is relative to, its
+/// matrices and the instances that read it. Kept across ticks for capacity.
+#[derive(Debug, Default)]
+struct PaletteScratch {
+    mesh_world: TransformMatrix,
+    mats: Vec<TransformMatrix>,
+    handles: Vec<InstanceHandle>,
+}
+
 /// Computes per-joint skinning matrices for skinned meshes.
 ///
 /// This system defers to `TransformSystem` for cached world matrices.
 ///
-/// For each skin binding, it computes (mesh-local) skin matrices:
+/// For each skeleton, it computes (mesh-local) skin matrices once per distinct mesh world:
 ///
 /// $$ SkinMat_j = inverse(M_meshWorld) * M_jointWorld(j) * IBM(j) $$
 ///
 /// so the GPU can skin in mesh-local space, then apply the instance model matrix as usual.
+/// Every primitive of the skeleton's mesh nodes that share a mesh world reads one shared
+/// palette (`VisualWorld::set_shared_skin_matrices`).
 #[derive(Debug, Default)]
 pub struct SkinnedMeshSystem {
     // Reverse index so we can mark bindings dirty when a joint transform (or its ancestor) changes.
@@ -48,6 +69,11 @@ pub struct SkinnedMeshSystem {
     // Importer- or authored-rig-owned records. Normal frame iteration is over this compact list;
     // hash maps above are only reverse indexes for transform invalidation.
     bindings: Vec<Option<SkinBinding>>,
+    // Bindings grouped by skeleton; a dirty binding poses its whole group.
+    skeletons: Vec<SkeletonGroup>,
+    // Per-tick scratch, kept for its capacity.
+    joint_worlds: Vec<TransformMatrix>,
+    palettes: Vec<PaletteScratch>,
 
     // Per-instance joint resolution for a given (armature owner, SkinId).
     // Stored as Option so we can keep alignment with the skin's joint order even
@@ -127,6 +153,8 @@ impl SkinnedMeshSystem {
             });
         }
         self.instance_joints.remove(&(owner, skin));
+        self.skeletons
+            .retain(|group| !(group.armature_owner == owner && group.skin_id == skin));
         self.affected_by.invalidate();
     }
 
@@ -197,6 +225,16 @@ impl SkinnedMeshSystem {
             renderables: vec![renderable],
         }));
         self.dirty_bindings.push(true);
+        match self.skeletons.iter_mut().find(|group| {
+            group.armature_owner == armature_owner && group.skin_id == skin_id
+        }) {
+            Some(group) => group.bindings.push(index),
+            None => self.skeletons.push(SkeletonGroup {
+                armature_owner,
+                skin_id,
+                bindings: vec![index],
+            }),
+        }
         self.mesh_transform_to_bindings
             .entry(mesh_transform)
             .or_default()
@@ -226,6 +264,13 @@ impl SkinnedMeshSystem {
                 self.dirty_bindings[index] = false;
             }
         }
+        let bindings = &self.bindings;
+        self.skeletons.retain(|group| {
+            group
+                .bindings
+                .iter()
+                .any(|&index| bindings[index].is_some())
+        });
     }
 
     pub fn skin_id_for_renderable(&self, renderable: ComponentId) -> Option<SkinId> {
@@ -258,39 +303,8 @@ impl SkinnedMeshSystem {
         out
     }
 
-    fn update_binding(
-        &self,
-        world: &World,
-        visuals: &VisualWorld,
-        binding: BindingKey,
-    ) -> Option<Vec<TransformMatrix>> {
-        let mesh_world = TransformSystem::world_model(world, binding.mesh_transform)
-            .unwrap_or_else(Self::mat4_identity);
-
-        let inv_mesh_world =
-            crate::utils::math::mat4_inverse(mesh_world).unwrap_or_else(Self::mat4_identity);
-
-        let skin = visuals.skin(binding.skin_id)?;
-        let joints = self
-            .instance_joints
-            .get(&(binding.armature_owner, binding.skin_id))?;
-
-        let joint_count = skin.joint_count().min(joints.len());
-        let mut skin_mats: Vec<TransformMatrix> = Vec::with_capacity(joint_count);
-
-        for i in 0..joint_count {
-            let joint_world = match joints[i] {
-                Some(joint_cid) => TransformSystem::world_model(world, joint_cid)
-                    .unwrap_or_else(Self::mat4_identity),
-                None => Self::mat4_identity(),
-            };
-            let ibm = skin.inverse_bind_matrices[i];
-
-            let skin_mat = Self::mat4_mul(Self::mat4_mul(inv_mesh_world, joint_world), ibm);
-            skin_mats.push(skin_mat);
-        }
-
-        Some(skin_mats)
+    fn mat4_inverse_or_identity(m: TransformMatrix) -> TransformMatrix {
+        crate::utils::math::mat4_inverse(m).unwrap_or_else(Self::mat4_identity)
     }
 
     /// Notify the system that a transform subtree changed.
@@ -366,7 +380,8 @@ impl System for SkinnedMeshSystem {
                 s == "1" || s == "true" || s == "on" || s == "yes"
             })
         });
-        // Rigs and joints posed this tick, for the frame timings.
+        // Skeletons posed and joint matrices computed this tick (one palette's
+        // worth per distinct mesh world), for the frame timings.
         let mut skins_updated = 0u32;
         let mut joints_updated = 0u32;
 
@@ -381,65 +396,112 @@ impl System for SkinnedMeshSystem {
             .map(|binding| binding.renderables.len())
             .sum();
 
-        for index in 0..self.bindings.len() {
-            if !self.dirty_bindings[index] {
-                continue;
-            }
-            self.dirty_bindings[index] = false;
-            #[cfg(test)]
+        let world: &World = world;
+        let mut joint_worlds = std::mem::take(&mut self.joint_worlds);
+        let mut palettes = std::mem::take(&mut self.palettes);
+        for group in &self.skeletons {
+            if !group
+                .bindings
+                .iter()
+                .any(|&index| self.dirty_bindings[index])
             {
-                self.profile_bindings_updated += 1;
+                continue;
             }
-            let Some(binding) = self.bindings[index].clone() else {
+            for &index in &group.bindings {
+                if self.dirty_bindings[index] {
+                    self.dirty_bindings[index] = false;
+                    #[cfg(test)]
+                    {
+                        self.profile_bindings_updated += 1;
+                    }
+                }
+            }
+
+            // Joint world matrices, once for the skeleton.
+            let joints = self
+                .instance_joints
+                .get(&(group.armature_owner, group.skin_id));
+            let skin = visuals.skin(group.skin_id);
+            let Some((joints, skin)) = joints.zip(skin) else {
+                if debug_skin_apply {
+                    let n = APPLY_LOG_COUNT.fetch_add(1, Ordering::Relaxed);
+                    if n < 16 {
+                        println!(
+                            "[SkinnedMeshSystem] skeleton skipped: reason=missing_data has_skin={} has_instance_joints={} armature_owner={:?}",
+                            skin.is_some(),
+                            joints.is_some(),
+                            group.armature_owner,
+                        );
+                    }
+                }
+                // If prerequisite data isn't ready yet, retry next tick.
+                for &index in &group.bindings {
+                    if self.bindings[index].is_some() {
+                        self.dirty_bindings[index] = true;
+                    }
+                }
                 continue;
             };
-
-            let skin_mats = match self.update_binding(&*world, visuals, binding.key) {
-                Some(v) => v,
-                None => {
-                    if debug_skin_apply {
-                        let n = APPLY_LOG_COUNT.fetch_add(1, Ordering::Relaxed);
-                        if n < 16 {
-                            let has_skin = visuals.skin(binding.key.skin_id).is_some();
-                            let has_joints = self
-                                .instance_joints
-                                .contains_key(&(binding.key.armature_owner, binding.key.skin_id));
-                            println!(
-                                "[SkinnedMeshSystem] binding skipped: reason=missing_data has_skin={} has_instance_joints={} armature_owner={:?} mesh_transform={:?}",
-                                has_skin,
-                                has_joints,
-                                binding.key.armature_owner,
-                                binding.key.mesh_transform,
-                            );
-                        }
-                    }
-                    // If prerequisite data isn't ready yet, retry next tick.
-                    self.dirty_bindings[index] = true;
-                    continue;
-                }
-            };
-
+            let joint_count = skin.joint_count().min(joints.len());
+            joint_worlds.clear();
+            joint_worlds.extend(joints[..joint_count].iter().map(|joint| match *joint {
+                Some(joint_cid) => TransformSystem::world_model(world, joint_cid)
+                    .unwrap_or_else(Self::mat4_identity),
+                None => Self::mat4_identity(),
+            }));
             skins_updated += 1;
-            joints_updated += skin_mats.len() as u32;
-            let mut missing_handle = false;
-            let mut applied = 0usize;
-            let mut failed_apply = 0usize;
 
-            for &renderable_cid in &binding.renderables {
-                let Some(renderable) =
-                    world.get_component_by_id_as::<RenderableComponent>(renderable_cid)
-                else {
+            // One palette per distinct mesh world; mesh nodes usually share one.
+            let mut used = 0usize;
+            let mut missing_handle = false;
+            for &index in &group.bindings {
+                let Some(binding) = self.bindings[index].as_ref() else {
                     continue;
                 };
-                let Some(handle) = renderable.get_handle() else {
-                    missing_handle = true;
-                    continue;
+                let mesh_world = TransformSystem::world_model(world, binding.key.mesh_transform)
+                    .unwrap_or_else(Self::mat4_identity);
+                let slot = match palettes[..used]
+                    .iter()
+                    .position(|palette| palette.mesh_world == mesh_world)
+                {
+                    Some(slot) => slot,
+                    None => {
+                        if used == palettes.len() {
+                            palettes.push(PaletteScratch::default());
+                        }
+                        let palette = &mut palettes[used];
+                        palette.mesh_world = mesh_world;
+                        palette.handles.clear();
+                        palette.mats.clear();
+                        let inv_mesh_world = Self::mat4_inverse_or_identity(mesh_world);
+                        palette.mats.extend(
+                            joint_worlds.iter().zip(&skin.inverse_bind_matrices).map(
+                                |(&joint_world, &ibm)| {
+                                    Self::mat4_mul(Self::mat4_mul(inv_mesh_world, joint_world), ibm)
+                                },
+                            ),
+                        );
+                        joints_updated += joint_count as u32;
+                        used += 1;
+                        used - 1
+                    }
                 };
-                if visuals.set_skin_matrices(handle, &skin_mats) {
-                    applied += 1;
-                } else {
-                    failed_apply += 1;
+                for &renderable_cid in &binding.renderables {
+                    let Some(renderable) =
+                        world.get_component_by_id_as::<RenderableComponent>(renderable_cid)
+                    else {
+                        continue;
+                    };
+                    match renderable.get_handle() {
+                        Some(handle) => palettes[slot].handles.push(handle),
+                        None => missing_handle = true,
+                    }
                 }
+            }
+
+            let mut applied = 0usize;
+            for palette in &palettes[..used] {
+                applied += visuals.set_shared_skin_matrices(&palette.handles, &palette.mats);
             }
 
             if debug_skin_apply {
@@ -447,24 +509,24 @@ impl System for SkinnedMeshSystem {
                 let n = APPLY_LOG_COUNT.fetch_add(1, Ordering::Relaxed);
                 if n < 16 {
                     println!(
-                        "[SkinnedMeshSystem] binding applied: skin_mats={} renderables={} applied={} failed_apply={} missing_handle={} armature_owner={:?} mesh_transform={:?}",
-                        skin_mats.len(),
-                        binding.renderables.len(),
-                        applied,
-                        failed_apply,
-                        missing_handle,
-                        binding.key.armature_owner,
-                        binding.key.mesh_transform,
+                        "[SkinnedMeshSystem] skeleton posed: joints={} palettes={} applied={} missing_handle={} armature_owner={:?}",
+                        joint_count, used, applied, missing_handle, group.armature_owner,
                     );
                 }
             }
 
             // If renderable instances aren't flushed yet, their handles will be missing here.
-            // Keep the binding dirty so we retry next tick and get an initial palette upload.
+            // Keep the skeleton dirty so we retry next tick and get an initial palette upload.
             if missing_handle {
-                self.dirty_bindings[index] = true;
+                for &index in &group.bindings {
+                    if self.bindings[index].is_some() {
+                        self.dirty_bindings[index] = true;
+                    }
+                }
             }
         }
+        self.joint_worlds = joint_worlds;
+        self.palettes = palettes;
 
         crate::engine::frame_timings::add_skinning(skins_updated, joints_updated);
         #[cfg(test)]

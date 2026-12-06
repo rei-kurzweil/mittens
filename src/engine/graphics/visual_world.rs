@@ -20,6 +20,7 @@ mod cache_profile;
 mod draw_cache;
 mod instance_updates;
 mod render_streams;
+mod skinning;
 #[cfg(test)]
 use cache_profile::{DrawCacheProfile, VisualChange};
 
@@ -251,6 +252,9 @@ pub struct VisualWorld {
     // tiny free-list allocator.
     bones_palette: Vec<TransformMatrix>,
     bones_free_ranges: Vec<(u32, u32)>,
+    // Ranges several instances point at (set_shared_skin_matrices), by base:
+    // how many instances still use each. A range not listed has one owner.
+    bones_shared_refs: HashMap<u32, u32>,
     dirty_bones_ranges: Vec<DeformationRange>,
     deformation_ranges: DeformationRangeAllocator,
 
@@ -552,6 +556,7 @@ impl Default for VisualWorld {
 
             bones_palette: vec![ident4],
             bones_free_ranges: Vec::new(),
+            bones_shared_refs: HashMap::new(),
             dirty_bones_ranges: vec![DeformationRange {
                 base: 0,
                 vertex_count: 1,
@@ -872,9 +877,7 @@ impl VisualWorld {
             // Disable skinning for this instance and free its allocation.
             let old_base = self.instances[idx].bones_base;
             let old_count = self.instances[idx].bones_count;
-            if old_count != 0 {
-                self.bones_free_range(old_base, old_count);
-            }
+            self.bones_release(old_base, old_count);
             if self.instances[idx].bones_base != 0 || self.instances[idx].bones_count != 0 {
                 self.instances[idx].bones_base = 0;
                 self.instances[idx].bones_count = 0;
@@ -886,7 +889,13 @@ impl VisualWorld {
 
         let want_count = bones.len() as u32;
         let mut base = self.instances[idx].bones_base;
-        let old_count = self.instances[idx].bones_count;
+        let mut old_count = self.instances[idx].bones_count;
+        // A range shared with other instances isn't this one's to write:
+        // let go of it and take a range of its own.
+        if old_count != 0 && self.bones_shared_refs.contains_key(&base) {
+            self.bones_release(base, old_count);
+            old_count = 0;
+        }
 
         if old_count == 0 {
             base = self.bones_alloc_range(want_count);
@@ -897,7 +906,7 @@ impl VisualWorld {
             visual_data_dirty!(self, SetSkinMatrices);
         } else if old_count != want_count {
             // Reallocate with new size.
-            self.bones_free_range(base, old_count);
+            self.bones_release(base, old_count);
             base = self.bones_alloc_range(want_count);
             self.mark_bones_dirty(base, want_count);
             self.instances[idx].bones_base = base;
@@ -960,8 +969,8 @@ impl VisualWorld {
             // If the caller is forcing a range, free the old allocation (best-effort).
             let old_base = self.instances[idx].bones_base;
             let old_count = self.instances[idx].bones_count;
-            if old_count != 0 && (old_base != bones_base || old_count != bones_count) {
-                self.bones_free_range(old_base, old_count);
+            if old_base != bones_base || old_count != bones_count {
+                self.bones_release(old_base, old_count);
             }
             self.instances[idx].bones_base = bones_base;
             self.instances[idx].bones_count = bones_count;

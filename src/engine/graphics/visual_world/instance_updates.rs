@@ -210,9 +210,7 @@ impl VisualWorld {
             // Free any skin allocation before removing the instance.
             let old_base = self.instances[idx].bones_base;
             let old_count = self.instances[idx].bones_count;
-            if old_count != 0 {
-                self.bones_free_range(old_base, old_count);
-            }
+            self.bones_release(old_base, old_count);
             self.deformation_ranges.free(DeformationRange {
                 base: self.instances[idx].deformed_base,
                 vertex_count: self.instances[idx].deformed_count,
