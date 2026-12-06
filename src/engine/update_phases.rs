@@ -17,7 +17,7 @@ pub(crate) enum Phase {
     FrameDispatch,
     VisualsAudioClock,
     Animation,
-    AnimationFlush,
+    Transitions,
     TransformOperators,
     TransformTick,
     Skinning,
@@ -58,8 +58,10 @@ pub(crate) enum Phase {
     PublishSignals,
     LightsAndCameras,
     DeferredTransformVisuals,
+    AnimationSignals,
+    AnimationCommands,
 }
-pub(crate) const COUNT: usize = 50;
+pub(crate) const COUNT: usize = 52;
 pub(crate) const NAMES: [&str; COUNT] = [
     "universe_start",
     "systems_tick_total",
@@ -72,7 +74,7 @@ pub(crate) const NAMES: [&str; COUNT] = [
     "frame_tick_dispatch",
     "visualization_audio_clock",
     "animation",
-    "animation_signals_transitions",
+    "transitions",
     "transform_operators",
     "transform_tick",
     "initial_skinning",
@@ -111,4 +113,6 @@ pub(crate) const NAMES: [&str; COUNT] = [
     "publish_signals",
     "lights_and_cameras",
     "physics_visuals_once",
+    "animation_signals",
+    "animation_command_flush",
 ];

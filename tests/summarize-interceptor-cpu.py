@@ -23,13 +23,14 @@ import sys
 
 UNIVERSE = ["universe_start", "systems_tick_total", "runtime_callbacks", "final_commands", "universe_tail"]
 SYSTEMS = ["input_and_signals", "gltf_imports_and_flush", "pre_frame_flush", "frame_tick_dispatch",
-           "visualization_audio_clock", "animation", "animation_signals_transitions", "transform_operators",
+           "visualization_audio_clock", "animation", "transitions", "transform_operators",
            "transform_tick", "initial_skinning", "initial_bvh", "contact_before_velocity", "velocity_integrate",
            "velocity_command_flush", "velocity_contacts", "camera_xr", "xr_input_and_contact", "ray_gesture_input",
            "avatar_ik_and_flush", "hand_tracking", "secondary_motion", "spring_propagation",
            "spring_visuals_and_skinning", "layout_and_final_flush", "visual_publication",
            "debug_visualizations", "layout", "selection_overlays", "lod", "renderables_particles_text",
-           "zone_observation", "publish_signals", "lights_and_cameras", "physics_visuals_once"]
+           "zone_observation", "publish_signals", "lights_and_cameras", "physics_visuals_once",
+           "animation_signals", "animation_command_flush"]
 FINAL = ["final_command_flush", "final_signal_drain", "final_command_flush_after_signals",
          "final_material_audio_settings"]
 CALLBACK = ["callback_lease_enter", "callback_invoke", "callback_lease_exit"]
