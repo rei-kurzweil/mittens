@@ -1,0 +1,74 @@
+# Damaged surfaces: internal cell faces, and spawning inside a damaged floor
+
+Date: 2026-12-06
+
+Status: found in a two-player flat test of Subway Station; not started.
+
+Related: [damageable-surfaces-csg-and-fragments.md](./damageable-surfaces-csg-and-fragments.md),
+[damage-integrity-and-operability.md](./damage-integrity-and-operability.md),
+[mesh-csg-operations.md](./mesh-csg-operations.md).
+
+## What happens now
+
+On a surface's first damage, `split_surface` (destroyable_system.rs) hides the
+source and replaces it with a grid of `chunk_size` cells (1 m by default, up
+to 512 per surface). Each cell is a closed unit cube under its own frame:
+its own renderable (a cube, then its CSG result mesh once cut), its own
+`Zone.cube` static collider (then a `TriangleMesh` of the cut result), and
+its own `Solid` that blasts and dents subtract from.
+
+Because every cell is a closed solid, two neighbours each keep the face they
+share: every grid line inside the surface has two coincident faces facing
+each other, inside the volume. Seen from inside a crater, through a cut, or
+in wireframe, these are vertical fins down from each square's edges. Nothing
+merges cells back into one mesh. The renderer draws them and the collider
+has them; only their surface outside is right.
+
+(The Subway tunnel's curved walls are a different case: separate 2 m cube
+pieces, overlapping 6 cm, combined into one draw mesh by `CombineMesh`
+(concatenated, not welded) and colliding as one static box each. No CSG.)
+
+## Problems
+
+1. **Internal faces.** Wasted triangles (two per shared face per cell,
+   multiplied by cuts) and visible fins wherever a cut exposes the inside.
+2. **Spawning inside the floor after damage.** After the platform floor was
+   damaged, returning to the spawn put the player inside the floor. Not yet
+   reproduced or explained. Candidates: the spawn point sits over a cut cell
+   whose `TriangleMesh` collider (one-sided triangles) lets a capsule placed
+   at its surface start inside it; or the respawn's teleport lands on the
+   grid's seams between cell colliders.
+
+## Proposed
+
+1. **Drop shared faces.** When building a cell's mesh, leave out triangles
+   that lie on one of its internal boundary planes (within an epsilon of
+   the cell's ±0.5 face, not on the surface's outer faces) while the
+   neighbour across that plane is not empty. A cutter that removes material
+   on both sides of a boundary cuts both cells, and the exposed walls come
+   from the cutter's surface, so a shared face is only ever seen when the
+   neighbour is gone. When a cell becomes empty, rebuild its neighbours'
+   meshes so their faces toward it come back. Colliders can keep the full
+   faces at first (they don't render); measure whether dropping them too
+   matters.
+2. **Spawn.** Reproduce: damage the floor at the spawn, die or fall, respawn.
+   Log the respawn root position, the cell under it (solid empty, cut,
+   intact) and its collider kind. Then either move the respawn to the
+   nearest supported point above it (a downward ray from above the spawn)
+   or make the triangle collider depenetrate a capsule that starts inside.
+
+## Performance
+
+Face culling runs only when a cell's mesh is rebuilt (a cut), not per
+frame: per triangle, three plane tests against the cell's bounds, and a
+neighbour lookup by grid index. It removes triangles from upload, BVH and
+raycast. Rebuilding neighbours when a cell empties is at most six extra
+mesh builds, within the existing per-frame cut budget.
+
+## Validation
+
+- Unit: two neighbouring intact cells produce no triangles on their shared
+  plane; emptying one brings the other's face back; outer faces stay.
+- Visual: blast a crater in the Subway platform; look into it from the
+  side and in wireframe; no fins.
+- Respawn after damaging the floor at the spawn: the player stands on top.
