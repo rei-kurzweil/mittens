@@ -316,6 +316,22 @@ export fn make_rooftop_player(options) {
                     name = "local_desktop_pointer"
                     Raycast.event_driven().min_distance(0.75) {}
                 }
+                // Flat only: a small ring on the pointer's ray, which with
+                // the pointer locked runs from the view's centre straight
+                // ahead, in first and third person. Turned to face the view
+                // (a torus lies flat in XZ); 0.5 m out, so a wall nearer
+                // than that hides it.
+                if !use_xr {
+                    T.position(0.0, 0.0, -0.5).rotation(Math.pi / 2.0, 0.0, 0.0) {
+                        name = "local_desktop_reticle"
+                        Raycastable.disabled()
+                        Selectable.off()
+                        R.partial_torus(0.004, 0.0005, 0.0, Math.pi * 2.0, 32, 4) {
+                            C.rgba(1.0, 1.0, 1.0, 1.0)
+                            EM.on().intensity(0.6)
+                        }
+                    }
+                }
             }
         }
         if local_player && use_xr {
