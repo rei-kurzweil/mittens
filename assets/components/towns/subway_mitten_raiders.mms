@@ -8,7 +8,7 @@ import { PLASMA_HEALTH, PLASMA_SHIELD, launch_plasma_bolt, show_plasma_impact } 
 
 // NPC Mitten raiders for the Subway Station (docs/task/subway-npc-raiders.md):
 // as many as the control state's count (the security room's paw buttons),
-// up to four, each with a plasma rifle.
+// up to four, each with a plasma rifle and silver leg rockets.
 //
 // With a train they ride it: each starts standing in a car (riding it by
 // being attached to the car), fighting whoever they see through the
@@ -101,6 +101,7 @@ export fn subway_mitten_raiders(options) {
         slot.link = shared_npc({
             socket = options["socket"] name = "subway.raider." + i host = options.host pump = false
             prefix = "subway_mitten_" + i avatar = "mitten" position = spots[i]
+            starter_leg_rockets = true
             on_damage = options["on_damage"]
             current = fn() { return slot.current }
             // The count comes from the control state, not link requests.
@@ -155,6 +156,7 @@ export fn subway_mitten_raiders(options) {
             on_shot = fn(pose, mode) { slot.link.shot(pose, mode) }
             on_lie_down = fn(kind) { slot.link.down(kind) }
             combat = mitten_antagonist player = slot.marker
+            starter_leg_rockets = true
             weapon = "plasma" weapon_name = name + "_plasma_" + slot.spawns
             // A landing shot hurts whoever it was aimed at: either player or
             // a turret.

@@ -4,6 +4,7 @@
 //! the third-person camera), not per-object per-frame use.
 use crate::engine::ecs::component::{CollidableComponent, CollidableMode, CollisionShape, ZoneComponent};
 use crate::engine::ecs::system::{TransformSystem, triangle_collision, zone_query};
+use crate::engine::ecs::component::destroyable::zone_suppressed;
 use crate::engine::ecs::{ComponentId, World};
 use crate::utils::math::{mat4_inverse, mat4_mul_vec4};
 
@@ -38,7 +39,7 @@ pub(crate) fn raycast_filtered(
         };
         let Some(zone) = world
             .get_component_by_id_as::<ZoneComponent>(zone_id)
-            .filter(|zone| zone.enabled)
+            .filter(|zone| zone.enabled && !zone_suppressed(world, zone_id))
         else {
             continue;
         };

@@ -81,7 +81,7 @@ fn make_pickup(color, cargo, gravity_enabled, options) {
             // open lower cabin intact; wheels and springs remain independent.
             for part_mesh in event.gltf.query_all("renderable") {
                 if part_mesh!=cabin {
-                    let part_damage=Destroyable.threshold(damage_threshold) {name="pickup_imported_part_damage"}
+                    let part_damage=Destroyable.threshold(damage_threshold).remove_below(0.67) {name="pickup_imported_part_damage"}
                     part_mesh.attach(part_damage)
                 }
             }
@@ -131,7 +131,7 @@ fn make_pickup(color, cargo, gravity_enabled, options) {
     let truck=T {
         name="pickup_truck"
         // Owns the static batches and the separate procedural dashboard pieces.
-        Destroyable.threshold(damage_threshold) { pickup_cut_lambert() }
+        Destroyable.threshold(damage_threshold).remove_below(0.67) { pickup_cut_lambert() }
         pose
         // Rounded movement zones and static proxies remain an upright collision
         // approximation while the visible chassis is raised or tilted.

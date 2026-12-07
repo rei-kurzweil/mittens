@@ -11,6 +11,8 @@ pub struct DestroyableComponent {
     pub threshold: f32,
     pub cell_size: f32,
     pub chunk_size: f32,
+    /// Retire a cut cell below this fraction of its initial solid volume.
+    pub remove_below: f32,
     /// Remove the fixture when impacts on its zones reach the threshold.
     pub breakaway: bool,
     pub(crate) breakaway_damage: f32,
@@ -22,6 +24,7 @@ impl Default for DestroyableComponent {
             threshold: 3.,
             cell_size: 0.12,
             chunk_size: 1.0,
+            remove_below: 0.0,
             breakaway: false,
             breakaway_damage: 0.0,
             exhausted: false,
@@ -118,6 +121,11 @@ component!(
             .with_call("threshold", nums([s.threshold as f64]))
             .with_call("cell_size", nums([s.cell_size as f64]))
             .with_call("chunk_size", nums([s.chunk_size as f64]));
+        let expression = if s.remove_below > 0.0 {
+            expression.with_call("remove_below", nums([f64::from(s.remove_below)]))
+        } else {
+            expression
+        };
         if s.breakaway {
             expression.with_call("breakaway", vec![])
         } else {

@@ -159,6 +159,8 @@ mod mms_scene_bench;
 #[cfg(test)]
 mod sakura_combat_tests;
 #[cfg(test)]
+mod subway_station_tests;
+#[cfg(test)]
 mod target_practice_tests;
 #[cfg(test)]
 mod burst_rocket_tests;

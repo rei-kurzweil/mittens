@@ -1,4 +1,5 @@
 import { mount_equipment } from "./avatar_equipment.mms"
+import { sta_rocket_ammo, sta_rocket_body } from "../projectiles/sta_rocket_ammo.mms"
 
 // NPC Mitten's leg rockets: loose STA rounds in the thigh equipment slots,
 // collected from STA ammo cabinets. A round on each thigh enables them, as
@@ -120,4 +121,40 @@ export fn mitten_leg_rockets(model) {
         missing = fn() { return 2 - count() }
         // The worn rounds (null where a slot is empty), for their fuel.
         rounds = fn() { return [round_on("left"), round_on("right")] } }
+}
+
+// Fill the starter slots after the rig has installed its equipment anchors.
+// Peer puppets only need the silver models. The host owns the live rounds.
+export fn mount_silver_leg_rockets(model, name, live) {
+    for side in SIDES {
+        let slot = "equipment_" + side + "_thigh"
+        let label = name + "_" + side + "_leg_rocket"
+        let holder = model.query("#" + slot)
+        if !holder { continue }
+        let occupied = false
+        for item in holder.query_all("transform") {
+            if item.equipment_kind == "rocket" { occupied = true break }
+        }
+        if occupied { continue }
+        let round = null
+        if live {
+            round = sta_rocket_ammo(label, true)
+        } else {
+            round = sta_rocket_body(label, true)
+            round.align_to_equipment_slot = true
+            round.equipment_kind = "rocket"
+        }
+        if !mount_equipment(model, slot, round) { round.remove_subtree() }
+    }
+}
+
+export fn install_silver_leg_rockets(model, name, live, on_mounted) {
+    // Rig initialization also attaches the slots. Wait for those attachments
+    // to become queryable before mounting the rounds.
+    on(model, "GLTFInitialized", fn(event) { emit_data(model, "MountStarterLegRockets") })
+    on(model, "DataEvent", fn(event) {
+        if event != "MountStarterLegRockets" { return }
+        mount_silver_leg_rockets(model, name, live)
+        if on_mounted { on_mounted() }
+    })
 }

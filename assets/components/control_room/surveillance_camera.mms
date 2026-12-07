@@ -3,6 +3,7 @@ import { ship_environment_material } from "../materials/ship_anime_materials.mms
 import { laser_machine_pistol } from "../laser-machine-pistol.mms"
 import { apply_machine_pistol_impact, machine_pistol_facing } from "../weapons/ship_machine_pistol.mms"
 import { plasma_cannon } from "../weapons/plasma_cannon.mms"
+import { rocket } from "../projectiles/rocket.mms"
 import { status_light } from "./status_light.mms"
 
 // A ceiling surveillance camera with a machine pistol beside it. A short
@@ -10,7 +11,7 @@ import { status_light } from "./status_light.mms"
 // below that the pan/tilt joint carries the camera, a grey matchbox body with
 // a black lens tube along -Z and a red dot at the lens's centre, and, on a
 // small cradle joined to the body by a short tube, a gun: a machine pistol or
-// a plasma cannon. The gun turns with the camera and sits close beside the
+// a plasma cannon or rocket launcher. The gun turns with the camera and sits close beside the
 // lens, its muzzle far enough forward to show at the edge of the camera's
 // image, so its shots and muzzle flash appear in captures and through the
 // scope.
@@ -24,7 +25,8 @@ import { status_light } from "./status_light.mms"
 //
 // options (all optional): name, label, yaw, pitch (radians; pitch negative
 // looks down), fov (degrees, 70), resolution ([512, 288]), gun ("pistol",
-// the default; "plasma" for a plasma cannon; false for none).
+// the default; "plasma", "rocket", or false). The launcher fires once every
+// 25 seconds and reports its explosion via options.on_rocket_explosion(point).
 // options.targets(): optional, what the turret may shoot at (players' and
 // NPCs' heads), asked a few times a second while armed: { point, kind }
 // entries (kind is handed back to on_shot). An optional alive() keeps a
@@ -65,6 +67,7 @@ let ON_TARGET = 0.06
 let SCAN_HALF_ANGLE = 0.8
 let SIGHT_MARGIN = 1.0
 let SHOT_SECONDS = 0.35
+let ROCKET_COOLDOWN_SECONDS = 25.0
 // The status light steps its pulse this often (it has twelve brightness
 // levels a cycle, so 20 Hz shows every one); aiming moves every frame.
 let LIGHT_SECONDS = 0.05
@@ -113,6 +116,7 @@ export fn surveillance_camera(options) {
         if options["resolution"] != null { resolution = options.resolution }
         if options["gun"] == false { gun_kind = null }
         if options["gun"] == "plasma" { gun_kind = "plasma" }
+        if options["gun"] == "rocket" { gun_kind = "rocket" }
     }
     let material = anime_surface()
     let grey = [0.62, 0.63, 0.65]
@@ -165,6 +169,7 @@ export fn surveillance_camera(options) {
     // 0.09 m above), as ship_machine_pistol and the plasma cannon use.
     let gun = { fire_start = null fire_end = null }
     let gun_frame = null
+    let launcher = { cooldown = 0.0 }
     if gun_kind == "pistol" {
         let tool = laser_machine_pistol({
             name = name + "_pistol" length = 60.0 flash_size = 0.22 beam_radius = 0.012 ray_origin_offset = 0.18
@@ -189,6 +194,30 @@ export fn surveillance_camera(options) {
         gun.fire_end = fn() { rifle.use_end() }
         let rifle_root = rifle.root
         gun_frame = T { rifle_root }
+    }
+    if gun_kind == "rocket" {
+        let launch_sound = AudioClip.wav("assets/audio/rocket_launcher.wav") { name = name + "_launch_sound" }
+        let muzzle = T.position(0.0, 0.067, -0.26) {
+            name = name + "_rocket_muzzle"
+            AudioOutput { launch_sound }
+        }
+        gun_frame = T {
+            T.position(0.0, 0.067, -0.25).rotation(Math.pi / 2.0, 0.0, 0.0).scale(0.084, 0.35, 0.084) {
+                R.cylinder() { material C.rgba(0.24, 0.27, 0.28, 1.0) }
+            }
+            muzzle
+        }
+        gun.fire_start = fn() {
+            if launcher.cooldown > 0.0 { return }
+            launcher.cooldown = ROCKET_COOLDOWN_SECONDS
+            launch_sound.play()
+            rocket({
+                pose = muzzle.world_trs() source_tool = root launcher_exhaust = true
+                on_hit = fn(hit) {
+                    if options["on_rocket_explosion"] { options.on_rocket_explosion(hit.hit_point) }
+                }
+            })
+        }
     }
     if gun_frame {
         let pistol = T.position(GUN_SPOT[0], GUN_SPOT[1], GUN_SPOT[2]) {
@@ -239,7 +268,7 @@ export fn surveillance_camera(options) {
     fn hold_fire(on) {
         if on == turret.firing { return }
         turret.firing = on
-        if on && gun.fire_start { gun.fire_start() }
+        if on && gun.fire_start && gun_kind != "rocket" { gun.fire_start() }
         if !on && gun.fire_end { gun.fire_end() }
     }
     // A world direction in the mount's frame (the turret's yaw and pitch are
@@ -315,6 +344,7 @@ export fn surveillance_camera(options) {
     let light_clock = { elapsed = 0.0 }
     fn turret_tick(event) {
         let dt = event.dt_sec
+        if launcher.cooldown > 0.0 { launcher.cooldown = launcher.cooldown - dt }
         light_clock.elapsed = light_clock.elapsed + dt
         if light_clock.elapsed >= LIGHT_SECONDS {
             update_light(light_clock.elapsed)
@@ -363,7 +393,8 @@ export fn surveillance_camera(options) {
             // Aware of it anywhere in its area; firing only once it's in sight.
             let firing = turret.in_sight && Math.abs(wrap(wanted_yaw - angles.yaw)) < ON_TARGET && Math.abs(wanted_pitch - angles.pitch) < ON_TARGET
             hold_fire(firing)
-            if firing && options["on_shot"] {
+            if firing && gun_kind == "rocket" { gun.fire_start() }
+            if firing && gun_kind != "rocket" && options["on_shot"] {
                 turret.shot = turret.shot + dt
                 if turret.shot >= SHOT_SECONDS {
                     turret.shot = 0.0

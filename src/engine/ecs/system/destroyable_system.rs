@@ -51,6 +51,7 @@ struct Surface {
     local_bounds: Aabb,
     initial_mesh: Option<Arc<CpuMesh>>,
     imported: bool,
+    min_volume: f64,
     cells: Vec<Cell>,
     /// Cells per axis when `cells` is a regular grid (index
     /// `(x * ny + y) * nz + z`); imported surfaces have none.
@@ -318,6 +319,7 @@ impl DestroyableSystem {
                 })
                 .collect();
             surface.initial_mesh = None;
+            surface.min_volume = changes.min_volume;
             for (change, upload) in prepared {
                 let cell = &mut surface.cells[change.index];
                 let old_mesh = cell.mesh.take();
@@ -777,6 +779,12 @@ impl DestroyableSystem {
                     })
                     .collect(),
                 grid: surface.grid,
+                min_volume: if surface.imported {
+                    surface.min_volume
+                } else {
+                    // Regular grid solids are unit cubes in their own frames.
+                    f64::from(config.remove_below)
+                },
                 intact: match surface.grid {
                     Some(_) => surface.cells.iter().map(intact).collect(),
                     None => Vec::new(),
@@ -790,6 +798,7 @@ impl DestroyableSystem {
                         owner,
                         revision: surface.revision,
                         mesh: mesh.clone(),
+                        remove_below: f64::from(config.remove_below),
                         cutter: cutter(&event, inverse),
                     })
                     .is_ok()
@@ -907,6 +916,7 @@ fn discover(
         },
         initial_mesh: None,
         imported: false,
+        min_volume: 0.0,
         cells: vec![],
         grid: None,
         intact_zones: vec![],

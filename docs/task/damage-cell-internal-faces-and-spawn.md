@@ -97,3 +97,11 @@ upload and draw; fewer static zones enter the collision index.
 - Visual: blast a crater in the Subway platform; look into it from the
   side and in wireframe; no fins.
 - Respawn after damaging the floor at the spawn: the player stands on top.
+
+### Destruction runtime boundary
+
+Separate cut-result publication and grid lifetime from impact discovery and
+damage scheduling in `destroyable_system.rs`. Keep worker-side batching,
+stable cell indices, and the transactional upload before publishing geometry.
+Validate partial and complete retirements in both BVHs, and compare
+worker time, render preparation time, and surviving instance counts.

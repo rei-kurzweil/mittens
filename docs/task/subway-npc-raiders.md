@@ -188,3 +188,11 @@ retargeting four times a second, `raiders.visibility`), and outside any
 room (tunnels, the train, outside) within 30 m. Undrawn raiders still move
 and fight. When raiders get vehicles (trucks), give those the same test,
 including any that drive into the mountain.
+
+### Practice target module boundary
+
+Extract leg equipment and evasive flight from `target_practice.mms` into a
+controller that the existing NPC activity tick advances. Keep loadout and
+damage hooks explicit, and avoid per-frame equipment scans when grounded.
+Validate cabinet resupply, starter loadouts, airborne firing, and seat
+transitions. Compare the NPC tick profile with four active raiders.

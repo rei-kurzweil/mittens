@@ -86,3 +86,25 @@ Status: proposed. Part of [the Subway Station map](subway-station-map.md).
 - Which walls: everything under the mountain, or the stations and security
   wing first (the tunnels' rebuild into thick pieces is the bigger job)?
 - The third-lost rule: for every Destroyable, or opt-in per part (trucks)?
+
+## Subway car and pickup first slice
+
+- The car uses breakaway fixtures for window panes, wall panels, and six
+  roof panels. Each fixture owns its render geometry and rider collider.
+  Panes take 3 accumulated damage and opaque panels take 6. The floor and
+  running gear stay. The opaque shell remains one retained CombineMesh
+  output after a panel disappears. The glass keeps its per-pane draws
+  for transparency sorting.
+- The sparse damage map counts hits. Its sample cells have no mesh of
+  their own. The CSG grid's chunks have solids, raycast proxies, and
+  collision geometry or shared intact blocks. Empty chunks retire those
+  resources. The worker batches the surviving geometry, and stable
+  indices keep pending worker results valid.
+- `Destroyable.remove_below(0.67)` also retires a chunk below 67 percent
+  of its original volume. An imported primitive is treated as one chunk.
+  Pickups opt in for their destroyable geometry. Imported panels need
+  closed CSG-compatible solids. The truck's independent movement proxies
+  and wheel/suspension lifecycle still need follow-up.
+- Validation includes checking the car's opaque instance count and
+  collision rays before and after damage. GPU frame time and overdraw
+  still need an in-scene capture on the target hardware.

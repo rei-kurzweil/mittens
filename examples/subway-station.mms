@@ -688,6 +688,10 @@ let security = subway_loop_security(layout, terrain.dark, local, { control = con
         if !rooms_ref.graph { return null }
         return rooms_ref.graph.locate(point)
     }
+    on_rocket_explosion = fn(point) {
+        rocket_exploded(point)
+        if control.state.attack_players { combat_health.rocket_splash(point) }
+    }
     on_local_shot = fn() { combat_health.local_hit(TURRET_SHOT) }
     // A camera that sees someone captures every 2 s, but only while the
     // security room is drawn (no one else sees the monitors); its station

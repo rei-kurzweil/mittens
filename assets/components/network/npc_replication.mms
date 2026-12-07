@@ -1,3 +1,4 @@
+import { install_silver_leg_rockets } from "../characters/mitten_leg_rockets.mms"
 import { f32, str, vec2, vec3, vec4 } from "types"
 import { make_rooftop_player } from "../characters/rooftop_player.mms"
 import { lie_down, get_up } from "../characters/downed.mms"
@@ -381,6 +382,9 @@ export fn shared_npc(options) {
                 if wrist { wrist.attach(mount) }
             }
         })
+        if options["starter_leg_rockets"] {
+            install_silver_leg_rockets(player.model, prefix, false, null)
+        }
         let initial_position = options.position
         let initial_rotation = IDENTITY
         if position { initial_position = position }

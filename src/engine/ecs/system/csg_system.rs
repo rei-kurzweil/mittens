@@ -15,6 +15,7 @@ pub struct MeshCutJob {
     pub revision: u64,
     pub mesh: Arc<CpuMesh>,
     pub cutter: Solid,
+    pub remove_below: f64,
 }
 
 #[derive(Debug)]
@@ -36,6 +37,7 @@ pub struct CutJob {
     /// Per grid cell, whether it was intact (never cut) before this job:
     /// intact cells this job leaves uncut are drawn as `intact_blocks`.
     pub intact: Vec<bool>,
+    pub min_volume: f64,
 }
 #[derive(Debug)]
 pub struct CutCell {
@@ -48,6 +50,7 @@ pub struct CutBatch {
     pub cells: Vec<CutCell>,
     pub debris: Vec<CpuMesh>,
     pub render_mesh: Option<CpuMesh>,
+    pub min_volume: f64,
 }
 #[derive(Debug)]
 pub struct CutResult {
@@ -80,6 +83,7 @@ impl Default for CsgSystem {
                             WorkerJob::Cells(job) => job,
                             WorkerJob::Mesh(job) => {
                                 let solid = Solid::from_mesh(&job.mesh)?;
+                                let min_volume = solid.volume() * job.remove_below;
                                 let identity = crate::utils::math::mat4_identity();
                                 CutJob {
                                     owner: job.owner,
@@ -88,6 +92,7 @@ impl Default for CsgSystem {
                                     render_cells: vec![(0, solid, identity)],
                                     grid: None,
                                     intact: Vec::new(),
+                                    min_volume,
                                 }
                             }
                         };
@@ -98,9 +103,19 @@ impl Default for CsgSystem {
                             if piece.empty() {
                                 continue;
                             }
-                            let solid = solid.boolean(&cutter, Operation::Subtract)?;
-                            let mesh = solid.mesh();
-                            cells.push(CutCell { index, solid, mesh });
+                            let remainder = solid.boolean(&cutter, Operation::Subtract)?;
+                            let (remainder, piece) =
+                                if job.min_volume > 0.0 && remainder.volume() < job.min_volume {
+                                    (Solid::vacant(), solid)
+                                } else {
+                                    (remainder, piece)
+                                };
+                            let mesh = remainder.mesh();
+                            cells.push(CutCell {
+                                index,
+                                solid: remainder,
+                                mesh,
+                            });
                             let piece = piece.transformed(to_owner);
                             removed = Some(match removed {
                                 Some(previous) => previous.boolean(&piece, Operation::Union)?,
@@ -118,6 +133,7 @@ impl Default for CsgSystem {
                             cells,
                             debris,
                             render_mesh,
+                            min_volume: job.min_volume,
                         })
                     }))
                     .unwrap_or_else(|_| {

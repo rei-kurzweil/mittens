@@ -284,13 +284,12 @@ export fn subway_loop_security(layout, dark, player, options) {
     ]
 
     // Surveillance cameras round the stations, on their ceilings: the lower
-    // platform's east one with a plasma rifle beside it, the upper
-    // platform's with a machine pistol; the lower platform's west one and
-    // the east portal's are cameras only (gun = false: they can't be armed).
+    // platform has a plasma rifle in the east and a rocket launcher in the
+    // west. The upper platform has a pistol and the east portal just watches.
     let hall = layout.hall
     let camera_specs = [
         { label = "Platform east" position = [hall.max_x - 4.0, layout.tunnel.height, layout.platform.min_z + 1.5] yaw = Math.pi / 2.0 pitch = -0.35 gun = "plasma" },
-        { label = "Platform west" position = [hall.min_x + 3.0, layout.tunnel.height, layout.straight_z - 2.0] yaw = -Math.pi / 2.0 pitch = -0.35 gun = false },
+        { label = "Platform west" position = [hall.min_x + 3.0, layout.tunnel.height, layout.straight_z - 2.0] yaw = -Math.pi / 2.0 pitch = -0.35 gun = "rocket" },
         { label = "Upper platform" position = [upper.hall.min_x + 2.0, upper.ceiling, upper.hall.min_z + 2.0] yaw = -2.68 pitch = -0.4 },
         { label = "East portal" position = [58.9, layout.tunnel.height, -7.9] yaw = Math.pi pitch = -0.15 gun = false },
     ]
@@ -364,6 +363,7 @@ export fn subway_loop_security(layout, dark, player, options) {
             name = "subway_camera_" + i label = spec.label yaw = spec.yaw pitch = spec.pitch gun = spec["gun"]
             targets = turret_targets in_area = turret_area(i) on_shot = turret_shot
             on_sighting = turret_sighting(i) on_hit = options["on_turret_hit_ray"]
+            on_rocket_explosion = options["on_rocket_explosion"]
         })
         let spot = T.position(spec.position[0], spec.position[1], spec.position[2]) { camera.root }
         mounts.attach(spot)

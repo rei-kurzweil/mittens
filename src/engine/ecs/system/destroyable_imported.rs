@@ -237,6 +237,7 @@ impl ImportedSources {
             local_bounds: bounds,
             initial_mesh: Some(record.geometry.mesh.clone()),
             imported: true,
+            min_volume: 0.0,
             cells: vec![],
             grid: None,
             intact_zones: vec![],

@@ -27,3 +27,15 @@ outside the room views. The scene registers both modules' rooms with the
 room graph. Validate: the scene loads, each room draws only near you, the
 washroom/pool build once, stall doors still sync, captures still hold
 their station.
+
+### Surveillance weapon boundary
+
+Move weapon models and fire adapters out of `surveillance_camera.mms` when
+splitting the security components. Keep one shared turret tick and avoid
+adding a per-camera or per-weapon callback for idle cooldowns. Validate
+manual and automatic fire, disarming, and the platform launcher's cooldown;
+compare the turret tick profile with the same number of active cameras.
+
+Keep the example's combat callbacks with its combat setup when separating
+`examples/subway-station.mms` by responsibility. Verify that camera splash
+still reaches the raiders and the local combat-health path when enabled.

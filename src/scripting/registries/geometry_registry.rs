@@ -70,6 +70,8 @@ pub(super) fn apply(
             "threshold" => s.threshold = value,
             "cell_size" => s.cell_size = value,
             "chunk_size" => s.chunk_size = value,
+            "remove_below" if value <= 1.0 => s.remove_below = value,
+            "remove_below" => return Err("Destroyable.remove_below expects a fraction in (0, 1]".into()),
             _ => return Err(format!("Destroyable: unknown builder '{method}'")),
         };
         return Ok(());

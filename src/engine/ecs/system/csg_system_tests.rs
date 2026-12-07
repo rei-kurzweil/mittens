@@ -36,6 +36,7 @@ fn worker_imports_rigid_mesh_cuts_and_retains_solid_for_repeated_damage() {
             owner,
             revision: 7,
             mesh: source.clone(),
+            remove_below: 0.0,
             cutter: cutter.clone(),
         })
         .unwrap();
@@ -61,6 +62,7 @@ fn worker_imports_rigid_mesh_cuts_and_retains_solid_for_repeated_damage() {
             render_cells: vec![(0, cell.solid.clone(), mat4_identity())],
             grid: None,
             intact: Vec::new(),
+            min_volume: 0.0,
         })
         .unwrap();
     let repeated = wait(&system);
@@ -87,6 +89,7 @@ fn worker_imports_rigid_mesh_cuts_and_retains_solid_for_repeated_damage() {
             owner: other,
             revision: 1,
             mesh: source.clone(),
+            remove_below: 0.0,
             cutter: Solid::box_between([0.2, 0.2, -0.1], [0.6, 0.6, 1.1]),
         })
         .unwrap();
@@ -112,6 +115,7 @@ fn worker_rejects_open_mesh_then_continues_with_valid_jobs() {
             owner,
             revision: 1,
             mesh: Arc::new(open),
+            remove_below: 0.0,
             cutter: solid.clone(),
         })
         .unwrap();
@@ -123,6 +127,7 @@ fn worker_rejects_open_mesh_then_continues_with_valid_jobs() {
             owner,
             revision: 2,
             mesh: Arc::new(solid.mesh()),
+            remove_below: 0.0,
             cutter: solid,
         })
         .unwrap();
@@ -194,4 +199,35 @@ fn intact_blocks_cover_every_whole_cell_once() {
         assert_eq!(covered[i], usize::from(whole[i]));
     }
     assert!(blocks.len() <= 4);
+}
+
+#[test]
+fn cull_only_the_chunks_below_the_remaining_volume_limit() {
+    let system = CsgSystem::default();
+    let (a, a_model) = unit_cell_at(0.0);
+    let (b, b_model) = unit_cell_at(1.0);
+    let cutter = Solid::box_between([-0.6, -0.6, -0.6], [-0.1, 0.6, 0.6]);
+    system
+        .submit(CutJob {
+            owner: ComponentId::default(),
+            revision: 1,
+            cells: vec![(0, a.clone(), cutter, a_model)],
+            render_cells: vec![(0, a, a_model), (1, b, b_model)],
+            grid: Some([2, 1, 1]),
+            intact: vec![true, true],
+            min_volume: 0.67,
+        })
+        .unwrap();
+    let batch = wait(&system).result.unwrap();
+    assert_eq!(batch.cells.len(), 1);
+    assert!(batch.cells[0].solid.empty());
+    assert!(batch.cells[0].mesh.vertices.is_empty());
+    let remaining = Solid::from_mesh(&batch.render_mesh.unwrap()).unwrap();
+    assert!((remaining.volume() - 1.0).abs() < 1e-6);
+    let debris_volume: f64 = batch
+        .debris
+        .iter()
+        .map(|mesh| Solid::from_mesh(mesh).unwrap().volume())
+        .sum();
+    assert!((debris_volume - 1.0).abs() < 1e-6);
 }

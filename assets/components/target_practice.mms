@@ -12,7 +12,7 @@ import { mitten_right_wrist_basis, pistol_grip } from "./poses/bisket/pistol_gri
 import { seated_lower_body_pose } from "./poses/mitten/floor-seated.pose.mms"
 import { lie_down, get_up } from "./characters/downed.mms"
 import { secondary_motion_visibility } from "./characters/secondary_motion_visibility.mms"
-import { mitten_leg_rockets } from "./characters/mitten_leg_rockets.mms"
+import { mitten_leg_rockets, install_silver_leg_rockets, mount_silver_leg_rockets } from "./characters/mitten_leg_rockets.mms"
 import { ammo_available, ammo_in_reach, nearest_ammo, take_ammo } from "./characters/mitten_ammo_supply.mms"
 
 // Local, single-player versions of the arena's combat rules
@@ -222,6 +222,7 @@ export fn practice_health(bar, center, options) {
 //               NPC leaves its patrol (not cover or rearming) for the nearest
 //               cabinet with rounds. A round on each leg runs faster and flies
 //               up when attacked.
+//   starter_leg_rockets equips silver rounds when the rig is ready.
 //   on_player_hit(points)  called for each shot that lands on the player
 //   on_down()    called each time the NPC goes down
 //   on_lie_down(kind) called once the downed body lies "back" or "side"
@@ -953,9 +954,10 @@ export fn practice_target(options) {
     // dry stops where it is and hovers. A teal bar shows under the health bar
     // during the flight.
     let rocket_supply = options["rocket_supply"]
-    if rocket_supply {
+    let starter_leg_rockets = options["starter_leg_rockets"]
+    if rocket_supply || starter_leg_rockets {
         let legs = mitten_leg_rockets(npc.model)
-        let flight = { phase = null altitude = 0.0 hover = 0.0 ready = true }
+        let flight = { phase = null altitude = 0.0 base = 0.0 ceiling = FLIGHT_HEIGHT hover = 0.0 ready = true }
         let fuel_bar = null
         if npc.health {
             fuel_bar = rocket_fuel_bar()
@@ -977,7 +979,7 @@ export fn practice_target(options) {
         fn set_altitude(value) {
             flight.altitude = value
             let t = npc.root.trs().translation
-            npc.root.update_transform([t[0], value, t[2]])
+            npc.root.update_transform([t[0], flight.base + value, t[2]])
         }
         fn end_flight() {
             flight.phase = null
@@ -990,13 +992,20 @@ export fn practice_target(options) {
         }
         hooks.evade = fn() {
             if flight.phase || !flight.ready || state.seated || !health.alive() || !legs.enabled() { return }
+            flight.base = npc.root.trs().translation[1]
+            flight.ceiling = FLIGHT_HEIGHT
+            if starter_leg_rockets {
+                let overhead = Physics.raycast(npc.head.world_trs().translation, [0.0, 1.0, 0.0], FLIGHT_HEIGHT + 0.25)
+                if overhead { flight.ceiling = Math.clamp(overhead.distance - 0.25, 0.0, FLIGHT_HEIGHT) }
+                if flight.ceiling <= 0.05 { return }
+            }
             flight.phase = "up"
             npc.set_legs_enabled(false)
             if gravity_walker {
                 // The rockets hold the NPC up: no gravity, no fall speed.
                 npc.locomotion.set_enabled(false)
                 let linear = npc.velocity.linear()
-                npc.velocity.translate([0.0, -linear[1], 0.0])
+                npc.velocity.translate([-linear[0], -linear[1], -linear[2]])
             }
             set_activity("flying", true)
             update_rockets()
@@ -1012,8 +1021,8 @@ export fn practice_target(options) {
                 flight.hover = FLIGHT_HOVER_SECONDS
             }
             if flight.phase == "up" {
-                set_altitude(Math.clamp(flight.altitude + FLIGHT_CLIMB_SPEED * dt, 0.0, FLIGHT_HEIGHT))
-                if flight.altitude >= FLIGHT_HEIGHT {
+                set_altitude(Math.clamp(flight.altitude + FLIGHT_CLIMB_SPEED * dt, 0.0, flight.ceiling))
+                if flight.altitude >= flight.ceiling {
                     flight.phase = "hover"
                     flight.hover = FLIGHT_HOVER_SECONDS
                 }
@@ -1033,6 +1042,7 @@ export fn practice_target(options) {
         // Returns true while walking to a cabinet. Leg slots are checked when
         // no walk is planned, every RESUPPLY_RETRY_SECONDS.
         hooks.resupply = fn(dt) {
+            if !rocket_supply { return false }
             if !resupply.route {
                 if resupply.retry > 0.0 {
                     resupply.retry = resupply.retry - dt
@@ -1065,9 +1075,16 @@ export fn practice_target(options) {
             resupply.route = null
             update_rockets()
         }
+        if starter_leg_rockets {
+            install_silver_leg_rockets(npc.model, options.prefix, true, update_rockets)
+        }
         let previous_respawn = hooks.respawn
         hooks.respawn = fn() {
             if previous_respawn { previous_respawn() }
+            if starter_leg_rockets {
+                mount_silver_leg_rockets(npc.model, options.prefix, true)
+                flight.ready = true
+            }
             update_rockets()
         }
     }
@@ -1420,7 +1437,7 @@ export fn practice_target(options) {
             return
         }
         state.stepped = false
-        if activity.moving_to_destination {
+        if activity.moving_to_destination && !activity.flying {
             advance_movement(event.dt_sec)
             // A frame without a step stops a gravity walker.
             if gravity_walker && !state.stepped { steer(0.0, 0.0) }

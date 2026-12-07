@@ -11,6 +11,10 @@ mod output;
 pub struct Solid(std::sync::Arc<Manifold>, Option<[f32; 2]>);
 
 impl Solid {
+    pub(crate) fn vacant() -> Self {
+        Self(std::sync::Arc::new(Manifold::new()), None)
+    }
+
     /// Import closed, outward-wound rigid geometry. The source stays immutable.
     /// Authored UV seams and interpolation survive boolean operations. New cut
     /// faces use a stable sample from the source atlas; normals remain faceted.

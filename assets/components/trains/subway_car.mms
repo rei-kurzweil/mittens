@@ -20,11 +20,8 @@ import { subway_train_handle } from "./subway_train_handle.mms"
 // CollisionContext: floor, walls, end walls and benches); walking out of a
 // doorway and away leaves it.
 //
-// Everything but the running gear and the floor can be shot apart:
-// walls, window pillars, lintels, end walls and roof (each its own
-// Destroyable, drawn as one batch until the first cut). Holes are only
-// visual so far: the deck's collision still has the walls whole.
-//
+// The walls, window panes and roof panels break away as sections. Their
+// colliders are in the carry deck, so the openings remain traversable.
 // options (all optional): name, body, trim, floor ([r, g, b]; the body is
 // beige-white, the trim grey), light (false leaves out the point light).
 // Returns { root, length, width, floor_top }.
@@ -51,16 +48,30 @@ fn part(position, size, color, material) {
         R.cube() { material C.rgba(color[0], color[1], color[2], 1.0) }
     }
 }
-// A part damage can cut: its own Destroyable on the drawn box (as the
-// pickup's panels), so it needs no collision of its own (riders collide
-// with the deck below).
-fn breakable(position, size, color, material) {
+// Keep the renderable and collider under one fixture so the same impact
+// retires both. Opaque pieces remain in the shell batch after damage.
+fn breakable(position, size, color, material, stripe) {
+    let panel = T.position(position[0], position[1], position[2]).scale(size[0], size[1], size[2]) {
+        Destroyable.breakaway().threshold(6.0)
+        R.cube() { material C.rgba(color[0], color[1], color[2], 1.0) }
+        Zone.cube([0.5, 0.5, 0.5]) { Collidable.static().friction(0.85) {} }
+    }
+    if stripe {
+        panel.attach(stripe)
+    }
+    return panel
+}
+
+fn window_pane(position, size, material) {
     return T.position(position[0], position[1], position[2]).scale(size[0], size[1], size[2]) {
+        Destroyable.breakaway().threshold(3.0)
         R.cube() {
             material
-            C.rgba(color[0], color[1], color[2], 1.0)
-            Destroyable.threshold(3.0)
+            Texture.with_uri(CARTOON_GLASS_MATCAP)
+            C.rgba(0.92, 0.96, 1.0, 1.0)
+            Opacity.opacity(0.42)
         }
+        Zone.cube([0.5, 0.5, 0.5]) { Collidable.static().friction(0.85) {} }
     }
 }
 
@@ -125,27 +136,36 @@ export fn subway_car(options) {
             part([0.0, 0.22, z], [WIDTH - 0.8, 0.44, 2.6], [0.17, 0.18, 0.20], material)
         }
         part([0.0, FLOOR_TOP - 0.075, 0.0], [WIDTH, 0.15, LENGTH], floor, material)
-        breakable([0.0, (CEILING + ROOF_TOP) / 2.0, 0.0], [WIDTH + 0.06, ROOF_TOP - CEILING, LENGTH + 0.04], trim, material)
+        let roof_length = (LENGTH + 0.04) / 6.0
+        for i in range(6) {
+            breakable([0.0, (CEILING + ROOF_TOP) / 2.0, (i - 2.5) * roof_length],
+                [WIDTH + 0.06, ROOF_TOP - CEILING, roof_length], trim, material, null)
+        }
         for side in [-1.0, 1.0] {
             let x = side * side_x
             for span in spans {
-                let length = span[1] - span[0]
-                let mid = (span[0] + span[1]) / 2.0
-                // Below and above the windows.
-                breakable([x, (SKIRT + WINDOW_BOTTOM) / 2.0, mid], [WALL, WINDOW_BOTTOM - SKIRT, length], body, material)
-                breakable([x, (WINDOW_TOP + CEILING) / 2.0, mid], [WALL, CEILING - WINDOW_TOP, length], body, material)
-                // A grey stripe just under the windows, outside.
-                part([side * (WIDTH / 2.0 + 0.004), WINDOW_BOTTOM - 0.12, mid], [0.01, 0.12, length], trim, material)
+                let count = Math.ceil((span[1] - span[0]) / 2.0)
+                let length = (span[1] - span[0]) / count
+                for i in range(count) {
+                    let mid = span[0] + (i + 0.5) * length
+                    // Below and above the windows. The stripe moves and
+                    // disappears with the lower panel.
+                    let lower_height = WINDOW_BOTTOM - SKIRT
+                    let stripe = part([side * (0.5 + 0.004 / WALL), 0.5 - 0.12 / lower_height, 0.0],
+                        [0.01 / WALL, 0.12 / lower_height, 1.0], trim, material)
+                    breakable([x, (SKIRT + WINDOW_BOTTOM) / 2.0, mid], [WALL, lower_height, length], body, material, stripe)
+                    breakable([x, (WINDOW_TOP + CEILING) / 2.0, mid], [WALL, CEILING - WINDOW_TOP, length], body, material, null)
+                }
             }
             // Pillars between the windows.
             for pillar in pillars {
                 breakable([x, (WINDOW_BOTTOM + WINDOW_TOP) / 2.0, (pillar[0] + pillar[1]) / 2.0],
-                    [WALL, WINDOW_TOP - WINDOW_BOTTOM, pillar[1] - pillar[0]], body, material)
+                    [WALL, WINDOW_TOP - WINDOW_BOTTOM, pillar[1] - pillar[0]], body, material, null)
             }
             // Each doorway: the skirt under its sill and the lintel over it.
             for door_z in [-DOOR_Z, DOOR_Z] {
-                breakable([x, (SKIRT + FLOOR_TOP) / 2.0, door_z], [WALL, FLOOR_TOP - SKIRT, DOOR_WIDTH], trim, material)
-                breakable([x, (DOOR_TOP + CEILING) / 2.0, door_z], [WALL, CEILING - DOOR_TOP, DOOR_WIDTH], body, material)
+                breakable([x, (SKIRT + FLOOR_TOP) / 2.0, door_z], [WALL, FLOOR_TOP - SKIRT, DOOR_WIDTH], trim, material, null)
+                breakable([x, (DOOR_TOP + CEILING) / 2.0, door_z], [WALL, CEILING - DOOR_TOP, DOOR_WIDTH], body, material, null)
             }
         }
         // End walls, each round a central window.
@@ -153,10 +173,10 @@ export fn subway_car(options) {
             let z = end * end_z
             for s in [-1.0, 1.0] {
                 breakable([s * (WIDTH / 2.0 + WINDOW_WIDTH / 2.0) / 2.0, (SKIRT + CEILING) / 2.0, z],
-                    [WIDTH / 2.0 - WINDOW_WIDTH / 2.0, CEILING - SKIRT, WALL], body, material)
+                    [WIDTH / 2.0 - WINDOW_WIDTH / 2.0, CEILING - SKIRT, WALL], body, material, null)
             }
-            breakable([0.0, (SKIRT + WINDOW_BOTTOM) / 2.0, z], [WINDOW_WIDTH, WINDOW_BOTTOM - SKIRT, WALL], body, material)
-            breakable([0.0, (WINDOW_TOP + CEILING) / 2.0, z], [WINDOW_WIDTH, CEILING - WINDOW_TOP, WALL], body, material)
+            breakable([0.0, (SKIRT + WINDOW_BOTTOM) / 2.0, z], [WINDOW_WIDTH, WINDOW_BOTTOM - SKIRT, WALL], body, material, null)
+            breakable([0.0, (WINDOW_TOP + CEILING) / 2.0, z], [WINDOW_WIDTH, CEILING - WINDOW_TOP, WALL], body, material, null)
         }
     }
 
@@ -165,20 +185,15 @@ export fn subway_car(options) {
     let glass_material = cartoon_glass(1.0, 1.05)
     let glass = T {
         name = name + "_glass"
-        Raycastable.disabled()
         for side in [-1.0, 1.0] {
             for center in WINDOWS {
-                T.position(side * side_x, (WINDOW_BOTTOM + WINDOW_TOP) / 2.0, center)
-                    .scale(0.01, WINDOW_TOP - WINDOW_BOTTOM, WINDOW_WIDTH) {
-                    R.cube() { glass_material Texture.with_uri(CARTOON_GLASS_MATCAP) C.rgba(0.92, 0.96, 1.0, 1.0) Opacity.opacity(0.42) }
-                }
+                window_pane([side * side_x, (WINDOW_BOTTOM + WINDOW_TOP) / 2.0, center],
+                    [0.01, WINDOW_TOP - WINDOW_BOTTOM, WINDOW_WIDTH], glass_material)
             }
         }
         for end in [-1.0, 1.0] {
-            T.position(0.0, (WINDOW_BOTTOM + WINDOW_TOP) / 2.0, end * end_z)
-                .scale(WINDOW_WIDTH, WINDOW_TOP - WINDOW_BOTTOM, 0.01) {
-                R.cube() { glass_material Texture.with_uri(CARTOON_GLASS_MATCAP) C.rgba(0.92, 0.96, 1.0, 1.0) Opacity.opacity(0.42) }
-            }
+            window_pane([0.0, (WINDOW_BOTTOM + WINDOW_TOP) / 2.0, end * end_z],
+                [WINDOW_WIDTH, WINDOW_TOP - WINDOW_BOTTOM, 0.01], glass_material)
         }
     }
 
@@ -248,15 +263,8 @@ export fn subway_car(options) {
     let deck = CollisionContext {
         name = name + "_deck_context"
         deck_box([0.0, FLOOR_TOP - 0.1, 0.0], [WIDTH, 0.2, LENGTH])
-        for side in [-1.0, 1.0] {
-            for span in spans {
-                deck_box([side * side_x, (FLOOR_TOP + CEILING) / 2.0, (span[0] + span[1]) / 2.0],
-                    [WALL, CEILING - FLOOR_TOP, span[1] - span[0]])
-            }
-        }
-        for end in [-1.0, 1.0] {
-            deck_box([0.0, (FLOOR_TOP + CEILING) / 2.0, end * end_z], [WIDTH, CEILING - FLOOR_TOP, WALL])
-        }
+        shell
+        glass
         for piece in deck_parts { piece }
     }
     let deck_low = FLOOR_TOP - BOARD_BELOW
@@ -274,8 +282,6 @@ export fn subway_car(options) {
 
     let root = T {
         name = name
-        shell
-        glass
         fittings
         lights
         board_frame

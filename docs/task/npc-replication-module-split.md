@@ -37,3 +37,9 @@ component-family facade unless later changes show another natural boundary.
 2026-12-06: `shared_npc` gained an optional `shot_effect` (a client's shot
 replay, e.g. a plasma bolt) beside the pistol's `npc_shot_effects`; the
 shot effect helpers move together in the split.
+
+### Puppet equipment
+
+Keep puppet loadout setup with rig initialization when extracting the
+puppet from transport. Starter rocket visuals need no extra tick or network
+traffic. Validate first spawn and rebuild on avatar changes.
