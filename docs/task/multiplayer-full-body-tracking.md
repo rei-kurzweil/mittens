@@ -38,7 +38,7 @@ through its own avatar's `HumanoidBoneMap`.
 | 1 | Channel groups: one declaration, one datagram per sample, member mask, native sampling and writes, no per-member MMS work | FBT works | Proposed in the hand-detail ticket; not started |
 | 2 | Humanoid-slot binding: bind a group to slots of an avatar via its bone map; rebind on map generation change | FBT works | Not started |
 | 3 | Receiver bone ownership: a fresh group owns its slots; local lower-body IK (and other leg writers) yields; 0.25 s fade back on stale/unbind, like local webcam legs | FBT works | Not started |
-| 4 | Sample timestamps and interpolation buffer (render ~100 ms behind, brief extrapolation on loss); wire-version change | FBT looks right; also smooths existing head/hands | Roadmap item 1; not started |
+| 4 | Smoothing between samples: replaced by [motion blending](multiplayer-motion-blending.md) (velocity blending toward each correction, no render delay or timestamps) | FBT looks right; also smooths existing head/hands | Not started |
 | 5 | Rest-relative rotation encoding (build on joint-basis retargeting) | Different avatar models | Not started |
 | 6 | Quantized rotations (smallest-three) | Bandwidth; optional on LAN | Roadmap item 6; not started |
 | 7 | MMS API (`socket.publish_group(...).bind_slots(avatar, "legs")`, `subscribe_group`) and wiring into the multiplayer player factory | Scenes use it | Not started |
