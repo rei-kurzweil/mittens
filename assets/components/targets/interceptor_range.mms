@@ -56,9 +56,10 @@ let ARRIVAL_WAIT_SECONDS = 3.0
 
 export fn interceptor_range(local, socket, rank, roof_y, spawn_x, spawn_z, material, is_host) {
     let sounds = arena_audio()
-    // Energy shields: one beside the spawn, one by the pistol rack (range
-    // root space, on the roof). Grip one and let go to wear it; shots drain
-    // it before your health. A peer sees which shield each player wears.
+    // Shield power-ups (the player wears a built-in shield): a blue one
+    // beside the spawn and a yellow one by the pistol rack (range root space,
+    // on the roof). Click one to use it; shots drain the shield before your
+    // health. A peer sees power-ups used and their effect.
     let shields = shield_pickups("interceptor", [[spawn_x - 1.3, 0.0, spawn_z - 1.65], [2.3, 0.0, -8.2]],
         local, ["[name='local_left_pointer']", "[name='local_right_pointer']", "[name='local_desktop_pointer']"], { socket = socket rank = rank })
     // Downed for 30 s: lying on the ground, unable to move.

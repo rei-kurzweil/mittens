@@ -550,10 +550,12 @@ fn tick_train_hits(dt) {
 // Built further down (the security wing's stall doors), joined to the
 // connection here.
 let late_links = { list = [] }
-// Energy shields to pick up (as Minimal Town's): two beside the spawn armory
-// and one by the upper station's launcher. Grip one and let go to wear it;
-// shots drain it before your health; the other player sees who wears which.
-// Their player's shield mount carries remote_anchor while they're here.
+// Each player wears a built-in shield; shots drain it before your health.
+// Shield power-ups (as Minimal Town's): two blue beside the spawn armory and
+// a yellow one by the upper station's launcher; click one to use it. The
+// other player sees the effect and their copy of your shield follows.
+// Their player's shield mount carries remote_anchor (and this machine's copy
+// of their shield) while they're here.
 let shield_mounts = shared_mounts()
 let remote_anchor = T { name = "subway_remote_shield_anchor" }
 let remote_parking = T { name = "subway_remote_shield_parking" remote_anchor }

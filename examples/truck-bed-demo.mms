@@ -204,8 +204,9 @@ T.position(-12.0, 3.2, -2.0).rotation(0.0, Math.pi / 4.0, 0.0) {
     T.position(-2.6, 0.55, 0.02).scale(0.5, 0.5, 0.5) { player_kills }
     T.position(0.6, 0.55, 0.02).scale(0.5, 0.5, 0.5) { npc_kills }
 }
-// Two energy shields on stands either side of the spawn: grip one and let
-// go to wear it. Shots drain it before your health.
+// The player wears a built-in shield; shots drain it before your health.
+// Two power-ups on stands either side of the spawn, blue (refills it) and
+// yellow (adds red and yellow layers): click one to use it.
 let shields = shield_pickups("demo", [[-2.2, 0.0, -1.0], [2.2, 0.0, -1.0]], local, ["[name='local_left_pointer']", "[name='local_right_pointer']", "[name='local_desktop_pointer']"])
 shields.root
 // Downed for 30 s: lying on the ground, unable to move.

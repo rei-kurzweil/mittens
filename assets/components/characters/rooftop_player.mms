@@ -344,20 +344,6 @@ export fn make_rooftop_player(options) {
             CXR { name = prefix + "_xr_camera" if camera_far != null { far(camera_far) } }
         }
     }
-    // The local player's built-in shield: worn from the start on the shield
-    // mount, blue, recovering by itself (energy_sheild.mms). Power-ups
-    // (shield_power_ups.mms) refill it or add red and yellow layers; the
-    // scene's health (practice_health, shared_player_health) routes hits to
-    // it. Others' players and NPCs bring their own (peer copies, NPC shields).
-    let shield = null
-    if local_player && shield_mount {
-        shield = energy_shield(prefix + "_shield", 2.0, { worn = true })
-        shield_mount.attach(shield)
-        let meter = shield_meter
-        let listener = null
-        if meter { listener = fn(total, show) { meter.set_layers(shield.layers(), show) } }
-        shield.set_worn(true, false, listener)
-    }
     let eye_tracking = XREyeTracking.on().priority(["htc", "vrchat_osc"]).enable_pupil_direction_tracking(false)
     // Every player has a shield mount unless shield_mount = false; a local
     // player wears its built-in shield there (below).
@@ -486,6 +472,20 @@ export fn make_rooftop_player(options) {
     }
     if head_display { head.attach(head_display) }
     if hitbox { head.attach(hitbox.root) }
+    // The local player's built-in shield: worn from the start on the shield
+    // mount, blue, recovering by itself (energy_sheild.mms). Power-ups
+    // (shield_power_ups.mms) refill it or add red and yellow layers; the
+    // scene's health (practice_health, shared_player_health) routes hits to
+    // it. Others' players and NPCs bring their own (peer copies, NPC shields).
+    let shield = null
+    if local_player && shield_mount {
+        shield = energy_shield(prefix + "_shield", 2.0, { worn = true })
+        shield_mount.attach(shield)
+        let meter = shield_meter
+        let listener = null
+        if meter { listener = fn(total, show) { meter.set_layers(shield.layers(), show) } }
+        shield.set_worn(true, false, listener)
+    }
     let root = T {
         name = root_name
         // Voice capture belongs to the player across body replacements.

@@ -412,8 +412,9 @@ combat_health.bind_death(fn(is_local) {
         respawn_delay.play()
     }
 })
-// Shield pickups: two on the main roof, one in the women's washroom, and one
-// down the road toward the radio tower.
+// Shield power-ups (each player wears a built-in shield): two blue on the
+// main roof, one blue in the women's washroom, and a yellow one down the road
+// toward the radio tower. Click one to use it.
 let shields = arena_shields(socket, grab_rank, mounts, local, { root = remote_anchor shield_mount = remote_anchor },
     [[roof_x - 0.85, roof_height + 0.24, -1.35], [roof_x + 0.85, roof_height + 0.24, -1.35],
         [19.0, 1.0, -28.5], [130.0, 0.8, -15.0]],

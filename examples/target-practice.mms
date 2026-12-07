@@ -126,8 +126,12 @@ let player = practice_health(local.health, local.shield_mount, {
     on_death = fn() {
         kills.npc = kills.npc + 1
         npc_kills.set_text("NPC\n" + kills.npc)
+        // The next life starts with a full blue shield.
+        if local["shield"] { local.shield.reset() }
     }
 })
+// The player's built-in shield takes shots before health.
+player.wear_shields(fn() { return local["shield"] })
 fn can_fire(user) { return player.alive() }
 
 let target = practice_target({

@@ -215,8 +215,9 @@ export fn minimal_town_arena(options: any): any {
         for turret in turret_state.list { turret.ship_input(kind, event) }
     })
 
-    // Shield pickups: two on the main roof, one on the west row roof, and one
-    // down the road toward the radio tower.
+    // Shield power-ups (each player wears a built-in shield): two blue on
+    // the main roof, one blue on the west row roof, and a yellow one down the
+    // road toward the radio tower. Click one to use it.
     let shields = arena_shields(socket, grab_rank, mounts, local, { root = remote_anchor shield_mount = remote_anchor },
         [[roof_x - 0.85, roof_height + 0.24, -1.35], [roof_x + 0.85, roof_height + 0.24, -1.35],
             [row[0].x + 2.0, storey_height + 0.24, row_z + 2.5], [130.0, 0.8, -15.0]],
