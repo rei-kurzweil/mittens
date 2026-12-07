@@ -1,5 +1,7 @@
 # Subway Station: attack drones (small trucks) run from the security room
 
+The scaled pickup prototype has been removed. This plan is kept for a future purpose-built model.
+
 Date: 2026-12-03
 
 Status: proposed, sliced; not started.

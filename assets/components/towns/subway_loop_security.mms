@@ -352,6 +352,12 @@ export fn subway_loop_security(layout, dark, player, options) {
     fn turret_shot(entry) {
         if entry.kind == "local" && options["on_local_shot"] { options.on_local_shot() }
     }
+    fn camera_damage_callbacks(index) {
+        return {
+            stun = fn() { options.control.stun_camera(index) }
+            destroy = fn(ammo) { options.control.destroy_camera(index, ammo) }
+        }
+    }
     let cameras = []
     // Each camera's spot (world placed): the scene can move it under the
     // view of the room it watches, so it's drawn only with that room.
@@ -359,11 +365,13 @@ export fn subway_loop_security(layout, dark, player, options) {
     let mounts = T { name = "subway_surveillance_cameras" }
     for i in range(len(camera_specs)) {
         let spec = camera_specs[i]
+        let damage = camera_damage_callbacks(i)
         let camera = surveillance_camera({
             name = "subway_camera_" + i label = spec.label yaw = spec.yaw pitch = spec.pitch gun = spec["gun"]
             targets = turret_targets in_area = turret_area(i) on_shot = turret_shot
             on_sighting = turret_sighting(i) on_hit = options["on_turret_hit_ray"]
             on_rocket_explosion = options["on_rocket_explosion"]
+            on_stun = damage.stun on_destroy = damage.destroy
         })
         let spot = T.position(spec.position[0], spec.position[1], spec.position[2]) { camera.root }
         mounts.attach(spot)
@@ -484,7 +492,7 @@ export fn subway_loop_security(layout, dark, player, options) {
         name = "subway_security_room" cameras = cameras width = room_spec.width depth = room_spec.depth
         height = room_spec.height material = dark scope = scope on_capture = options["on_capture"]
         surface = concrete wall_color = WALL ceiling_color = CEILING floor_color = WALL
-        mitten_spawner = true
+        mitten_spawner = true monitor_static = options["monitor_static"]
         left_wall = map_slot control = control vent = options["room_vent"]
     })
     capture_ref.room = room

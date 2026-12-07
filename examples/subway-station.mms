@@ -84,7 +84,6 @@ import { shared_grabbable } from "../assets/components/network/shared_grabbable.
 import { arena_shields } from "../assets/components/network/arena_shields.mms"
 import { xr_fps_readout } from "../assets/components/xr_fps_readout.mms"
 import { require_leg_rockets_for_flight } from "../assets/components/characters/rocket_flight_equipment.mms"
-import { small_truck } from "../assets/components/vehicles/small_truck.mms"
 
 RendererSettings { window_visible(use_desktop) window_size(1280, 800) }
 Clock.bpm(120.0)
@@ -319,7 +318,7 @@ if use_desktop {
     PointerLock.new() { name = "subway_pointer_lock" }
 }
 // Y toggles your camera view, except while the security room's headset
-// has you in a camera or drone: there Y (like B) brings you back.
+// has you in a camera: there Y (like B) brings you back.
 let headset_ref = { headset = null }
 if use_xr {
     on_global("XrButtonDown", fn(event) {
@@ -375,24 +374,9 @@ combat_health.bind_death(fn(is_local) {
 
 // The security wing, once built below (for camera damage and raiders' targets).
 let threat_sources = { security = null }
-// Rockets that burst near a security camera damage it: a whole rocket's
-// worth within 1.5 m, less out to 3 m. The host counts (control state),
-// every explosion reaching it from either player's launcher.
-// Hits that may land on a raider, filled in once the raiders exist (below).
+// All weapons already send shared world impacts, which reach turret Integrity.
 let raider_hits = { pistol_hit = fn(hit) {} plasma_hit = fn(hit) {} rocket_splash = fn(point) {} }
-fn rocket_exploded(point) {
-    raider_hits.rocket_splash(point)
-    if !threat_sources.security { return }
-    let cameras = threat_sources.security.cameras
-    for c in range(len(cameras)) {
-        let at = cameras[c].root.world_trs().translation
-        let d = [at[0] - point[0], at[1] - point[1], at[2] - point[2]]
-        let distance = Math.sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2])
-        if distance < 3.0 {
-            control.damage_camera(c, Math.clamp((3.0 - distance) / 1.5, 0.0, 1.0))
-        }
-    }
-}
+fn rocket_exploded(point) { raider_hits.rocket_splash(point) }
 // Worn or loose rounds that go up count too.
 on_sta_round_detonated(fn(point, fast) { rocket_exploded(point) })
 let armory = subway_spawn_armory({
@@ -502,8 +486,9 @@ let raiders = subway_mitten_raiders({ layout = layout control = control player =
         if !raider_view.visible_at { return true }
         return raider_view.visible_at(point)
     }
-    // Ten landing shots are a rocket's worth of damage to a camera.
-    on_turret_hit = fn(c, points) { control.damage_camera(c, points / 10.0) }
+    on_turret_hit = fn(c, points) {
+        if threat_sources.security { threat_sources.security.cameras[c].hit_hull(points) }
+    }
     on_player_hit = combat_health.local_hit player_alive = combat_health.alive
     // Shown to the other player, who is shot by them too.
     socket = socket on_remote_hit = combat_health.remote_hit })
@@ -650,8 +635,8 @@ stations.lower.attach(armory.root)
 // While the headset looks through a camera, its station and the rooms next
 // to it load as if you were there (graph.view_from); a capture from a
 // camera keeps its station drawn for 5 s (the room graph, below).
-// By feed: the four cameras, then the drone (parked in the lower station).
-let CAMERA_ROOMS = ["lower", "lower", "upper", null, "lower"]
+// By feed: the four station cameras.
+let CAMERA_ROOMS = ["lower", "lower", "upper", null]
 let CAPTURE_HOLD = 5.0
 let rooms_ref = { graph = null }
 fn scope_view(index) {
@@ -678,6 +663,7 @@ for i in range(len(vent.grates)) {
     vent_grates.push(grate)
 }
 let security = subway_loop_security(layout, terrain.dark, local, { control = control socket = socket on_scope_view = scope_view
+    monitor_static = Env.get("MITTENS_CAMERA_STATIC") == "1"
     room_vent = vent.room_opening
     extra_targets = raiders.targets player_alive = combat_health.alive camera_rooms = CAMERA_ROOMS
     // The turrets' hits reach the raiders (pistol rays and plasma bolts).
@@ -713,25 +699,7 @@ for i in range(len(CAMERA_ROOMS)) {
     if id != null && CAMERA_VIEWS[id] && i < len(security.camera_spots) { CAMERA_VIEWS[id].attach(security.camera_spots[i]) }
 }
 
-// An attack drone (small_truck) parked on the lower platform facing the
-// tracks, halfway between two of its pillars (they stand every 6 m from
-// x = -18, in line with it): armed, it guards the lower station against raiders (never
-// players), and any security monitor can show it: plug the headset into
-// that monitor and put it on to drive and shoot. docs/task/subway-attack-drones.md.
-let drone = small_truck({
-    name = "subway_drone_0" position = [-3.0, layout.platform.top, -36.5] yaw = Math.pi
-    targets = raiders.targets
-    in_area = fn(entry) {
-        if !rooms_ref.graph { return false }
-        return rooms_ref.graph.locate(entry.point) == "lower"
-    }
-    on_hit = fn(hit) { raider_hits.pistol_hit(hit) }
-})
-drone.root
-drone.set_armed(true)
 headset_ref.headset = security.room.headset
-// A feed on every monitor: plug the headset into one showing it to drive.
-security.room.add_unit({ label = "Drone 1" camera = drone.turret drive = drone.set_control_input })
 // The pool hall's roof above the mountain's top, seen from outside.
 let pool_cap = security.pool_cap
 let inner = terrain.build_interior()
@@ -897,7 +865,7 @@ raider_view.visible_at = fn(point) {
     let d = [point[0] - head[0], point[1] - head[1], point[2] - head[2]]
     return d[0] * d[0] + d[1] * d[1] + d[2] * d[2] < RAIDER_SEEN * RAIDER_SEEN
 }
-// Things that move (the train's cars with whoever rides them, the drone)
+// The train cars (and their riders)
 // draw where they can be seen: in a loaded room, or outside every room
 // while the outside is drawn. Checked four times a second.
 fn seen_at(point) {
@@ -907,8 +875,6 @@ fn seen_at(point) {
 }
 let movers = []
 for car in train.cars() { movers.push({ node = car.root drawn = null }) }
-// The drone's body (its root is the Velocity, not a transform).
-movers.push({ node = drone.body drawn = null })
 let movers_clock = { wait = 0.0 }
 on_global("FrameTick", fn(event) {
     movers_clock.wait = movers_clock.wait - event.dt_sec

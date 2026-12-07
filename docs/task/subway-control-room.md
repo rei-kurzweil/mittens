@@ -102,3 +102,17 @@ while steered, and who is using the scope.
    stations; washroom hallway and washroom, lazy-loaded.
 4. Remote view in the engine; the scope.
 5. Multiplayer sync of the state above.
+
+### Turret protection and dead feeds
+
+The plasma and pistol mounts have 60 hull health. The STA mount has 72
+and reloads in 12 seconds. Each armed mount has a 50-point shield
+(5 world-damage units) ahead of its hull. One third hull damage stuns it
+until the repair timer completes. Full hull damage disables it permanently.
+An ammo box on the opposite side of each camera has 1.5 times the mount's
+hull health and detonates if destroyed. It disables the turret even when
+its hull and shield are intact.
+
+Unavailable feeds clear their old snapshot and show NO SIGNAL. Launch
+with `MITTENS_CAMERA_STATIC=1` to use animated static for permanently
+destroyed feeds.

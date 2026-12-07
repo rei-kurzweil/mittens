@@ -39,3 +39,12 @@ compare the turret tick profile with the same number of active cameras.
 Keep the example's combat callbacks with its combat setup when separating
 `examples/subway-station.mms` by responsibility. Verify that camera splash
 still reaches the raiders and the local combat-health path when enabled.
+
+### Turret damage and monitor presentation
+
+Keep hull and ammo hitboxes with the turret assembly and share its disabled
+or destroyed state through the control state. Keep monitor presentation
+local and any static animation on a single material update per room.
+Validate stun and repair, permanent loss, ammo blast replication, switching
+to a dead feed, and headset exit. Compare active monitor instances and
+turret update cost with static disabled and enabled.

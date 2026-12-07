@@ -33,10 +33,10 @@ export fn lcd_computer_monitor(feeds, options) {
     let center_y = 0.14 + height / 2.0 + BEZEL
     // seen["" + i]: feed i has been captured (a table: arrays aren't
     // mutated by index here).
-    let state = { selected = 0 seen = {} }
+    let state = { selected = 0 seen = {} offline = {} broken = {} }
 
     let label = Text { "" C.rgba(0.70, 0.95, 0.75, 1.0) }
-    let no_signal = Text { "NO SIGNAL" C.rgba(0.85, 0.86, 0.90, 1.0) }
+    let no_signal = Text { name = name + "_no_signal" "NO SIGNAL" C.rgba(0.85, 0.86, 0.90, 1.0) }
     let layers = []
     let root = T {
         name = name
@@ -55,6 +55,17 @@ export fn lcd_computer_monitor(feeds, options) {
             Raycastable.disabled() label
         }
     }
+    let static_layer = null
+    if options && options["static_material"] {
+        let noise = options.static_material
+        static_layer = T.position(0.0, center_y, 0.005).scale(width, height, 1.0) {
+            name = name + "_static"
+            Raycastable.disabled()
+            R.square() { noise }
+        }
+        root.attach(static_layer)
+        static_layer.set_rendered(false)
+    }
     fn add_layer(i, feed) {
         // Hidden layers sit behind the black panel; the shown one in front.
         let layer = T.position(0.0, center_y, 0.001).scale(width, height, 1.0) {
@@ -70,15 +81,19 @@ export fn lcd_computer_monitor(feeds, options) {
     for entry in feeds { shown.push(entry) }
     for i in range(len(shown)) { add_layer(i, shown[i].feed) }
     fn refresh() {
+        let key = "" + state.selected
+        let live_image = state.seen[key] && !state.offline[key]
+        let show_static = state.broken[key] && static_layer != null
+        if static_layer { static_layer.set_rendered(show_static == true) }
         for i in range(len(layers)) {
             let z = 0.001
-            if i == state.selected && state.seen["" + i] { z = 0.005 }
+            if i == state.selected && live_image { z = 0.005 }
             layers[i].update_transform([0.0, center_y, z], [0.0, 0.0, 0.0], [width, height, 1.0])
         }
         let text = ""
         if len(shown) > 0 { text = shown[state.selected].label }
         label.set_text(text)
-        if len(shown) > 0 && state.seen["" + state.selected] { no_signal.set_text("") } else { no_signal.set_text("NO SIGNAL") }
+        if live_image || show_static { no_signal.set_text("") } else { no_signal.set_text("NO SIGNAL") }
     }
     refresh()
     // A spot on the bezel's top right, for a status light.
@@ -98,8 +113,16 @@ export fn lcd_computer_monitor(feeds, options) {
         }
         // Feed index has an image now.
         captured = fn(index) {
+            if state.offline["" + index] { return }
             state.seen["" + index] = true
-            refresh()
+            if index == state.selected { refresh() }
+        }
+        set_feed_status = fn(index, offline, broken) {
+            let key = "" + index
+            state.offline[key] = offline
+            state.broken[key] = broken
+            if offline { state.seen[key] = false }
+            if index == state.selected { refresh() }
         }
         selected = fn() { return state.selected }
     }

@@ -140,7 +140,7 @@ fn subway_platform_launcher_shares_cooldown_between_manual_and_auto_fire() {
     advance(&mut scene, &clock);
     assert_eq!(flights(&scene), 1);
     send(&mut scene, "auto");
-    for _ in 0..24 * 120 {
+    for _ in 0..11 * 120 {
         advance(&mut scene, &clock);
     }
     assert_eq!(
@@ -385,5 +385,191 @@ fn subway_third_raider_waits_for_the_pickup_then_boards_and_drives() {
             scene.world.parent_of(named(&scene, &label).unwrap()),
             Some(car)
         );
+    }
+}
+
+#[test]
+fn subway_turrets_stun_explode_and_invalidate_monitor_feeds() {
+    use super::rocket_motion_tests::{TestClock, Uploader, advance};
+    use crate::engine::Universe;
+    use crate::engine::ecs::system::TransformSystem;
+    use crate::engine::ecs::{EventSignal, SignalEmitter, component::TextComponent};
+
+    let mut scene = Universe::new(World::default());
+    let clock = std::sync::Arc::new(TestClock::default());
+    scene.systems.clock.set_driver(clock.clone());
+    scene.load_mms_source_at_path(
+        r#"
+        import { surveillance_camera } from "../assets/components/control_room/surveillance_camera.mms"
+        import { control_room } from "../assets/components/control_room/control_room.mms"
+        import { subway_control_state } from "../assets/components/towns/subway_control_state.mms"
+        Clock.bpm(120)
+        let control = subway_control_state({ host = true doors = [] cameras = 2 monitors = 1 repair_seconds = 0.5 })
+        control.root
+        fn camera(index, gun) {
+            let camera = surveillance_camera({ name = "test_" + gun gun = gun
+                on_stun = fn() { control.stun_camera(index) }
+                on_destroy = fn(ammo) { control.destroy_camera(index, ammo) }
+            })
+            T.position(index * 10.0, 5.0, 0.0) { camera.root }
+            return camera
+        }
+        let plasma = camera(0, "plasma")
+        let launcher = camera(1, "rocket")
+        let room = control_room({ name = "test_room" cameras = [plasma, launcher] control = control })
+        room.root
+        let events = T { name = "turret_damage_events" }
+        events
+        on(events, "DataEvent", fn(event) {
+            if event == "capture" { room.monitors[0].captured(0) }
+            if event == "shield" { plasma.hit_hull(5.0) }
+            if event == "stun" { plasma.hit_hull(20.01) }
+            if event == "break" { plasma.hit_hull(65.0) }
+            if event == "switch" { control.select(0, 1) control.select(0, 0) }
+        })
+        "#,
+        "examples/_subway_turret_damage_test.mms",
+    ).unwrap();
+    let named = |scene: &Universe, label: &str| {
+        scene
+            .world
+            .all_components()
+            .find(|&id| scene.world.component_label(id) == Some(label))
+    };
+    let read = |scene: &Universe| {
+        scene
+            .world
+            .get_component_by_id_as::<TextComponent>(
+                named(scene, "test_room_monitor_0_no_signal").unwrap(),
+            )
+            .unwrap()
+            .text
+            .clone()
+    };
+    let mut uploader = Uploader::default();
+    let mut tick = |scene: &mut Universe| {
+        advance(scene, &clock);
+        scene.systems.prepare_render(
+            &mut scene.world,
+            &mut scene.visuals,
+            &mut scene.render_assets,
+            &mut uploader,
+            &mut scene.command_queue,
+        );
+    };
+    let action = |scene: &mut Universe, name: &str| {
+        scene.command_queue.push_event(
+            named(scene, "turret_damage_events").unwrap(),
+            EventSignal::DataEvent {
+                name: name.into(),
+                payload: None,
+            },
+        );
+    };
+    tick(&mut scene);
+    action(&mut scene, "capture");
+    tick(&mut scene);
+    assert_eq!(read(&scene), "");
+    action(&mut scene, "shield");
+    for _ in 0..3 {
+        tick(&mut scene);
+    }
+    assert_eq!(read(&scene), "", "shield absorbs five world damage");
+    action(&mut scene, "stun");
+    for _ in 0..3 {
+        tick(&mut scene);
+    }
+    assert_eq!(read(&scene), "NO SIGNAL");
+    assert!(named(&scene, "test_plasma_hull_hitbox").is_some());
+    for _ in 0..65 {
+        advance(&mut scene, &clock);
+    }
+    action(&mut scene, "capture");
+    tick(&mut scene);
+    assert_eq!(read(&scene), "", "stunned turret can recover");
+    action(&mut scene, "break");
+    for _ in 0..3 {
+        tick(&mut scene);
+    }
+    assert!(named(&scene, "test_plasma_hull_hitbox").is_none());
+    action(&mut scene, "switch");
+    action(&mut scene, "capture");
+    tick(&mut scene);
+    assert_eq!(
+        read(&scene),
+        "NO SIGNAL",
+        "old frame cannot revive a dead feed"
+    );
+
+    let ammo = named(&scene, "test_rocket_ammo_box").unwrap();
+    let position = TransformSystem::world_position(&scene.world, ammo).unwrap();
+    for amount in [107.0, 1.5] {
+        scene.world.add_component(DamageComponent {
+            position,
+            radius: 0.05,
+            amount,
+            blast: None,
+            dent: None,
+        });
+        for _ in 0..3 {
+            tick(&mut scene);
+        }
+        assert_eq!(
+            named(&scene, "test_rocket_hull_hitbox").is_some(),
+            amount > 100.0
+        );
+    }
+    assert!(named(&scene, "test_rocket_ammo_box").is_none());
+}
+
+#[test]
+fn subway_monitor_static_appears_only_when_a_destroyed_feed_is_selected() {
+    use super::rocket_motion_tests::{TestClock, advance};
+    use crate::engine::Universe;
+    use crate::engine::ecs::{EventSignal, SignalEmitter};
+
+    let mut scene = Universe::new(World::default());
+    scene.load_mms_source_at_path(
+        r#"
+        import { lcd_computer_monitor } from "../assets/components/control_room/lcd_computer_monitor.mms"
+        import { monitor_static_material } from "../assets/components/materials/monitor_static.mms"
+        let first = C3D.capture_target(16, 16) {}
+        let second = C3D.capture_target(16, 16) {}
+        T { first second }
+        let monitor = lcd_computer_monitor([{ feed = first label = "East" }, { feed = second label = "West" }], {
+            name = "test_monitor" static_material = monitor_static_material()
+        })
+        monitor.root
+        let events = T { name = "test_monitor_events" }
+        events
+        on(events, "DataEvent", fn(event) {
+            if event == "stun" { monitor.set_feed_status(1, true, false) monitor.show(1) }
+            if event == "dead" { monitor.show(0) monitor.set_feed_status(1, true, true) }
+            if event == "select" { monitor.show(1) }
+        })
+        "#,
+        "examples/_subway_monitor_static_test.mms",
+    ).unwrap();
+    let named = |label: &str| {
+        scene
+            .world
+            .all_components()
+            .find(|&id| scene.world.component_label(id) == Some(label))
+            .unwrap()
+    };
+    let layer = named("test_monitor_static");
+    let events = named("test_monitor_events");
+    let clock = TestClock::default();
+    assert!(scene.world.render_hidden_under(layer));
+    for (name, hidden) in [("stun", true), ("dead", true), ("select", false)] {
+        scene.command_queue.push_event(
+            events,
+            EventSignal::DataEvent {
+                name: name.into(),
+                payload: None,
+            },
+        );
+        advance(&mut scene, &clock);
+        assert_eq!(scene.world.render_hidden_under(layer), hidden, "{name}");
     }
 }

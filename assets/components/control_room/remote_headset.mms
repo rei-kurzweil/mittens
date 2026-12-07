@@ -1,6 +1,5 @@
 import { anime_surface } from "../materials/anime_surface.mms"
 import { xr_controller_model } from "../xr_controller_model.mms"
-import { drone_hud } from "./drone_hud.mms"
 
 // A wired VR headset in the game (docs/task/security-room-wired-headset.md).
 // It hangs on a wall hook beside a sign; its cord ends in a plug. Plug it
@@ -14,9 +13,7 @@ import { drone_hud } from "./drone_hud.mms"
 // Inside a unit: the right stick aims its camera, the left stick drives it
 // (a drone, with drive) or aims too (a fixed camera), and either trigger
 // fires its gun; your controllers show in the view where your hands are
-// (there is no avatar there to have hands), and walking is off. A drone's
-// view also shows drive controls (drone_hud.mms): a stick low on the right
-// to grab with grip and drag, and a fire button low on the left to touch.
+// (there is no avatar there to have hands), and walking is off.
 //
 // The cord is a straight segment from the battery pack to the plug for now
 // (no secondary motion yet; it gets rope physics later).
@@ -55,7 +52,7 @@ export fn remote_headset(options) {
     let material = anime_surface()
     let state = {
         viewing = false worn = false locomotion = true monitor = -1 unit = null
-        right = [0.0, 0.0] left = [0.0, 0.0] firing = false triggers = false hud_firing = false leave_requested = false
+        right = [0.0, 0.0] left = [0.0, 0.0] firing = false triggers = false leave_requested = false
         cord_a = [0.0, 0.0, 0.0] cord_b = [0.0, 0.0, 0.0]
     }
 
@@ -164,9 +161,8 @@ export fn remote_headset(options) {
         Raycastable.disabled()
         Text { "B or Y: back to your own eyes" C.rgba(TEXT[0], TEXT[1], TEXT[2], 1.0) EM.on() }
     }
-    // Fire from a trigger or the HUD's button: the gun fires while either holds.
     fn sync_fire() {
-        let want = state.viewing && (state.triggers || state.hud_firing)
+        let want = state.viewing && state.triggers
         if want == state.firing { return }
         state.firing = want
         if want {
@@ -176,11 +172,7 @@ export fn remote_headset(options) {
             state.unit.camera.fire_end()
         }
     }
-    let hud = drone_hud({ name = name + "_drone_hud" on_fire = fn(on) {
-        state.hud_firing = on
-        sync_fire()
-    } })
-    let parking = T { name = name + "_controllers_parked" left_model right_model back_hint hud.root }
+    let parking = T { name = name + "_controllers_parked" left_model right_model back_hint }
     root.attach(parking)
     parking.set_rendered(false)
 
@@ -196,12 +188,6 @@ export fn remote_headset(options) {
     fn rotate(q, v) {
         let r = qmul(qmul(q, [v[0], v[1], v[2], 0.0]), conj(q))
         return [r[0], r[1], r[2]]
-    }
-    // A hand's position relative to the head (null without the hand).
-    fn head_local(hand, head) {
-        if !hand { return null }
-        let t = hand.world_trs().translation
-        return rotate(conj(head.rotation_quat_xyzw), [t[0] - head.translation[0], t[1] - head.translation[1], t[2] - head.translation[2]])
     }
     // A hand's pose relative to the head, placed the same in the view.
     fn place_controller(model, hand, head) {
@@ -247,7 +233,7 @@ export fn remote_headset(options) {
     fn enter() {
         if state.viewing || state.monitor < 0 { return }
         let unit = options.unit_for(state.monitor)
-        if !unit { return }
+        if !unit || (unit["alive"] && !unit.alive()) { return }
         state.unit = unit
         state.leave_requested = false
         let camera = unit.camera
@@ -264,7 +250,6 @@ export fn remote_headset(options) {
         camera.eye.attach(shown.left)
         camera.eye.attach(shown.right)
         camera.eye.attach(back_hint)
-        if unit["drive"] { camera.eye.attach(hud.root) }
         if options["on_view"] { options.on_view(unit.feed_index) }
         print("[remote_headset] in " + unit.label)
         if options["rider"] {
@@ -279,7 +264,6 @@ export fn remote_headset(options) {
         let unit = state.unit
         let camera = unit.camera
         state.triggers = false
-        hud.reset()
         if state.firing { camera.fire_end() }
         state.firing = false
         if unit["drive"] { unit.drive({ throttle = 0.0 steering = 0.0 brake = true }) }
@@ -289,7 +273,6 @@ export fn remote_headset(options) {
         parking.attach(shown.left)
         parking.attach(shown.right)
         parking.attach(back_hint)
-        parking.attach(hud.root)
         if options["control"] && unit["index"] != null {
             let angles = camera.angles()
             options.control.steer(unit.index, false, angles.yaw, angles.pitch)
@@ -385,16 +368,12 @@ export fn remote_headset(options) {
             state.triggers = true
             sync_fire()
         }
-        if state.viewing && event.control == "LeftGrip" { hud.grip("left", true) }
-        if state.viewing && event.control == "RightGrip" { hud.grip("right", true) }
     }))
     bindings.push(on_global("XrButtonUp", fn(event) {
         if state.viewing && (event.control == "LeftTrigger" || event.control == "RightTrigger") {
             state.triggers = false
             sync_fire()
         }
-        if state.viewing && event.control == "LeftGrip" { hud.grip("left", false) }
-        if state.viewing && event.control == "RightGrip" { hud.grip("right", false) }
     }))
     // Each frame: the cord (when an end moved), and while inside a unit,
     // its controls.
@@ -414,10 +393,7 @@ export fn remote_headset(options) {
         let pose = head().world_trs()
         let aim = state.right
         if current["drive"] {
-            // The HUD's stick while it's held, else the left thumbstick.
-            hud.update(head_local(options["left"], pose), head_local(options["right"], pose))
             let stick = state.left
-            if hud.held() { stick = hud.stick() }
             let throttle = 0.0 let steering = 0.0
             if Math.abs(stick[1]) > DEAD_ZONE { throttle = stick[1] }
             if Math.abs(stick[0]) > DEAD_ZONE { steering = stick[0] }

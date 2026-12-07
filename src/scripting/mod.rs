@@ -169,8 +169,6 @@ mod keyframe_phase_tests;
 #[cfg(test)]
 mod vehicle_carry_tests;
 #[cfg(test)]
-mod small_truck_drive_tests;
-#[cfg(test)]
 mod sakura_environment_tests;
 
 #[cfg(test)]

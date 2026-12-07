@@ -1,3 +1,4 @@
+import { monitor_static_material } from "../materials/monitor_static.mms"
 import { anime_surface } from "../materials/anime_surface.mms"
 import { fluorescent_light, cluster_light } from "../fluorescent_light.mms"
 import { lcd_computer_monitor } from "./lcd_computer_monitor.mms"
@@ -196,7 +197,17 @@ export fn control_room(options) {
     let units = []
     for i in range(len(cameras)) {
         feeds.push({ feed = cameras[i].feed label = cameras[i].label })
-        units.push({ label = cameras[i].label camera = cameras[i] index = i feed_index = i })
+        units.push({ label = cameras[i].label camera = cameras[i] index = i feed_index = i alive = cameras[i]["alive"] })
+    }
+    let static_material = null
+    let static_tick = null
+    if options["monitor_static"] {
+        static_material = monitor_static_material()
+        let seconds = 0.0
+        static_tick = on(world, "FrameTick", fn(event) {
+            seconds = seconds + event.dt_sec
+            static_material.set_input("time_seconds", seconds)
+        })
     }
     let monitors = []
     let spacing = 1.6
@@ -204,7 +215,9 @@ export fn control_room(options) {
         for monitor in monitors { monitor.captured(feed_index) }
     }
     fn capture(feed_index) {
-        if feed_index < len(feeds) { feeds[feed_index].feed.capture() }
+        if feed_index >= len(feeds) { return }
+        let unit = units[feed_index]
+        if !unit["alive"] || unit.alive() { feeds[feed_index].feed.capture() }
     }
     fn watch(feed_index, feed) {
         on(feed, "CaptureReady", fn(event) { mark_captured(feed_index) })
@@ -282,7 +295,7 @@ export fn control_room(options) {
         station_xs.push(x)
         // Screens 1.4 m wide (2.5 times the monitor's own); the keyboards
         // stay their size.
-        let monitor = lcd_computer_monitor(feeds, { name = name + "_monitor_" + i width = MONITOR_WIDTH })
+        let monitor = lcd_computer_monitor(feeds, { static_material = static_material name = name + "_monitor_" + i width = MONITOR_WIDTH })
         // Each monitor starts on a different camera.
         if len(feeds) > 0 { monitor.show(i % len(feeds)) }
         let keyboard = computer_keyboard(["Capture", "Camera", "Arm", "Scan"], {
@@ -362,7 +375,15 @@ export fn control_room(options) {
         if turret.manual { cameras[c].aim(turret.yaw, turret.pitch) }
     }
     let watching = { handle = null }
+    fn apply_damage_state(c) {
+        if c >= len(cameras) { return }
+        let turret = control.state.turrets[c]
+        for monitor in monitors { monitor.set_feed_status(c, turret.offline, turret.broken) }
+        let camera = cameras[c]
+        if camera["set_damage_state"] { camera.set_damage_state(turret.offline, turret.broken, turret.ammo_destroyed) }
+    }
     let extra_listeners = [light_tick]
+    if static_tick { extra_listeners.push(static_tick) }
     fn apply_switches() {
         for m in range(len(switches)) {
             switches[m].set_cover(m < len(control.state.covers) && control.state.covers[m].open)
@@ -375,6 +396,7 @@ export fn control_room(options) {
         }
         apply_switches()
         for c in range(len(cameras)) {
+            apply_damage_state(c)
             apply_turret(c)
             apply_aim(c)
         }
@@ -389,6 +411,7 @@ export fn control_room(options) {
             if kind == "capture" { capture(index) }
             if kind == "aim" { apply_aim(index) }
             if kind == "camera_status" {
+                apply_damage_state(index)
                 apply_turret(index)
                 apply_aim(index)
                 refresh_keys()

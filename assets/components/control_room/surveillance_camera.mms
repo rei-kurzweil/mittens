@@ -3,6 +3,7 @@ import { ship_environment_material } from "../materials/ship_anime_materials.mms
 import { laser_machine_pistol } from "../laser-machine-pistol.mms"
 import { apply_machine_pistol_impact, machine_pistol_facing } from "../weapons/ship_machine_pistol.mms"
 import { plasma_cannon } from "../weapons/plasma_cannon.mms"
+import { turret_damage } from "./turret_damage.mms"
 import { rocket } from "../projectiles/rocket.mms"
 import { status_light } from "./status_light.mms"
 
@@ -26,7 +27,7 @@ import { status_light } from "./status_light.mms"
 // options (all optional): name, label, yaw, pitch (radians; pitch negative
 // looks down), fov (degrees, 70), resolution ([512, 288]), gun ("pistol",
 // the default; "plasma", "rocket", or false). The launcher fires once every
-// 25 seconds and reports its explosion via options.on_rocket_explosion(point).
+// 12 seconds and reports its explosion via options.on_rocket_explosion(point).
 // options.targets(): optional, what the turret may shoot at (players' and
 // NPCs' heads), asked a few times a second while armed: { point, kind }
 // entries (kind is handed back to on_shot). An optional alive() keeps a
@@ -67,7 +68,7 @@ let ON_TARGET = 0.06
 let SCAN_HALF_ANGLE = 0.8
 let SIGHT_MARGIN = 1.0
 let SHOT_SECONDS = 0.35
-let ROCKET_COOLDOWN_SECONDS = 25.0
+let ROCKET_COOLDOWN_SECONDS = 12.0
 // The status light steps its pulse this often (it has twelve brightness
 // levels a cycle, so 20 Hz shows every one); aiming moves every frame.
 let LIGHT_SECONDS = 0.05
@@ -197,13 +198,14 @@ export fn surveillance_camera(options) {
     }
     if gun_kind == "rocket" {
         let launch_sound = AudioClip.wav("assets/audio/rocket_launcher.wav") { name = name + "_launch_sound" }
-        let muzzle = T.position(0.0, 0.067, -0.26) {
+        let muzzle = T.position(0.00031, 0.12039, -0.18366) {
             name = name + "_rocket_muzzle"
             AudioOutput { launch_sound }
         }
-        gun_frame = T {
-            T.position(0.0, 0.067, -0.25).rotation(Math.pi / 2.0, 0.0, 0.0).scale(0.084, 0.35, 0.084) {
-                R.cylinder() { material C.rgba(0.24, 0.27, 0.28, 1.0) }
+        // Same export correction and barrel origin as the handheld STA.
+        gun_frame = T.position(0.0, -0.024, 0.0).scale(0.75, 0.75, 0.75) {
+            T.position(0.191245, 0.0, 0.0).rotation(0.079284, 0.0, 0.0) {
+                GLTF.new("assets/models/STA_launcher.glb") { name = name + "_sta_launcher" ship_environment_material(null) }
             }
             muzzle
         }
@@ -238,6 +240,11 @@ export fn surveillance_camera(options) {
         tilt.attach(cradle)
     }
 
+    let damage = null
+    let condition = { offline = false broken = false }
+    if options && options["on_stun"] && options["on_destroy"] {
+        damage = turret_damage(name, tilt, material, gun_kind, options.on_stun, options.on_destroy)
+    }
     let angles = { yaw = yaw pitch = pitch }
     fn aim(next_yaw, next_pitch) {
         angles.yaw = next_yaw
@@ -413,12 +420,31 @@ export fn surveillance_camera(options) {
         }
     }
     let tick = register_tick(turret_tick)
+    fn set_damage_state(offline, broken, ammo) {
+        if condition.broken { return }
+        let repaired = condition.offline && !offline
+        condition.offline = offline
+        condition.broken = broken
+        if offline {
+            hold_fire(false)
+            if gun.fire_end { gun.fire_end() }
+        }
+        if repaired && damage { damage.repair() }
+        if broken {
+            tick.alive = false
+            if damage { damage.destroy(ammo) }
+            root.set_rendered(false)
+        }
+    }
     return {
         root = root feed = feed view = view eye = eye label = label aim = aim
-        turn = fn(dyaw, dpitch) { aim(angles.yaw + dyaw, angles.pitch + dpitch) }
+        turn = fn(dyaw, dpitch) { if !condition.offline { aim(angles.yaw + dyaw, angles.pitch + dpitch) } }
         angles = fn() { return { yaw = angles.yaw pitch = angles.pitch } }
-        fire_start = fn() { if gun.fire_start { gun.fire_start() } }
+        fire_start = fn() { if !condition.offline && gun.fire_start { gun.fire_start() } }
         fire_end = fn() { if gun.fire_end { gun.fire_end() } }
+        alive = fn() { return !condition.offline }
+        hit_hull = fn(amount) { if damage && !condition.broken { damage.hit_hull(amount) } }
+        set_damage_state = set_damage_state
         armed = fn() { return turret.armed }
         // Whether it has noticed someone in its area, and whether it's
         // attacking them (armed, with them in sight): for monitor lights.
@@ -431,7 +457,7 @@ export fn surveillance_camera(options) {
         set_scanning = fn(on) { turret.scanning = on == true }
         // Someone is steering it: no tracking or scanning meanwhile.
         set_manual = fn(on) {
-            turret.manual = on == true
+            turret.manual = on == true || condition.offline
             if turret.manual { hold_fire(false) }
         }
         // Before removing it: stop firing and the turret's ticking.

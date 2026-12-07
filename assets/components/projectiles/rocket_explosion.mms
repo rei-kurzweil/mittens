@@ -84,8 +84,8 @@ fn explosion_instance(index) {
         outer.set_color([brightness, brightness, blue, outer_opacity * (1.0 - progress)])
     })
     state.tick.bypass(true)
-    fn play(position, rotation) {
-        root.world_trs({ translation = position rotation_quat_xyzw = rotation scale = [1.0, 1.0, 1.0] })
+    fn play(position, rotation, scale) {
+        root.world_trs({ translation = position rotation_quat_xyzw = rotation scale = [scale, scale, scale] })
         state.elapsed = 0.0
         let size = burst_size(0.0)
         inner.update_transform([0, 0, 0], [0, 0, 0], [size, size, size])
@@ -97,12 +97,16 @@ fn explosion_instance(index) {
 }
 
 export fn rocket_explosion(position, rotation) {
+    scaled_rocket_explosion(position, rotation, 1.0)
+}
+
+export fn scaled_rocket_explosion(position, rotation, scale) {
     if !rotation { rotation = [0.0, 0.0, 0.0, 1.0] }
     let index = pool.next
     pool.next = (pool.next + 1) % POOL_SIZE
     // The pool grows on first use, in order, up to POOL_SIZE.
     if index >= len(pool.instances) { pool.instances.push(explosion_instance(index)) }
-    pool.instances[index].play(position, rotation)
+    pool.instances[index].play(position, rotation, scale)
 }
 
 // An STA round's damage: by flight, or when a loose or worn round is shot.

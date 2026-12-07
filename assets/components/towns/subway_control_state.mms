@@ -9,11 +9,9 @@ import { f32 } from "types"
 //   captures: a count per camera (each new one renders a capture locally);
 //   mittens: how many NPC Mittens should be out (alive or waiting to
 //     respawn), up to max_mittens;
-//   turrets' damage: rockets that hit a camera (damage_camera, counted by
-//     the host). Two put it out of order for repair_seconds (disarmed,
-//     drooping), after which it's repaired and its damage forgotten; if it
-//     takes eight more meanwhile (ten in all) it's broken for good. Both
-//     reach the other player in the snapshot;
+//   turrets' damage: native hitboxes report stun or destruction to the
+//     host. A stunned turret repairs after repair_seconds. Permanent
+//     destruction and ammo detonations replicate with the snapshot;
 //   covers: each desk's attack switch cover (attack_switch.mms), open or
 //     shut, by monitor;
 //   attack_players: the attack switch, which only flips while that desk's
@@ -31,7 +29,7 @@ import { f32 } from "types"
 // Returns { root (attach it), state, press_door(i), toggle_armed(c),
 // toggle_scanning(c), select(m, c), capture(c), add_mitten(),
 // remove_mitten(), toggle_cover(m), toggle_attack(m) (m's cover must be
-// open), steer(c, on, yaw, pitch), damage_camera(c, rockets)
+// open), steer(c, on, yaw, pitch), stun_camera(c), destroy_camera(c, ammo)
 // (the host counts it; elsewhere it does nothing, as the host sees the same
 // explosions),
 // listen(fn(kind, index)) -> handle with remove(), connect(group, address),
@@ -41,8 +39,6 @@ import { f32 } from "types"
 let MAX_CAMERAS = 4
 let MAX_MONITORS = 3
 // Rockets that put a camera out of order, and in all that break it.
-let OUT_OF_ORDER_ROCKETS = 2.0
-let BROKEN_ROCKETS = 10.0
 
 let POWERS = [1.0, 2.0, 4.0, 8.0, 16.0, 32.0, 64.0, 128.0]
 fn bit(mask, i) { return Math.floor(mask / POWERS[i]) % 2 == 1 }
@@ -60,7 +56,7 @@ export fn subway_control_state(options) {
     for spec in door_specs { state.doors.push({ shut = false waiting = false timed = spec.timed }) }
     for c in range(options.cameras) {
         state.turrets.push({ armed = false scanning = false manual = false yaw = 0.0 pitch = 0.0
-            damage = 0.0 offline = false broken = false })
+            offline = false broken = false ammo_destroyed = false })
         state.captures.push(0)
     }
     for m in range(options.monitors) {
@@ -87,7 +83,7 @@ export fn subway_control_state(options) {
     let snapshot_kind = {
         seq: f32, ack: f32, doors_shut: f32, doors_waiting: f32, armed: f32, scanning: f32,
         m0: f32, m1: f32, m2: f32, c0: f32, c1: f32, c2: f32, c3: f32, mittens: f32,
-        offline: f32, broken: f32, covers: f32, attack: f32
+        offline: f32, broken: f32, ammo_destroyed: f32, covers: f32, attack: f32
     }
     let request_kind = { seq: f32, kind: f32, a: f32, b: f32 }
     let aim_kind = { camera: f32, manual: f32, yaw: f32, pitch: f32 }
@@ -124,7 +120,6 @@ export fn subway_control_state(options) {
             let turret = state.turrets[c]
             if event == "CameraRepaired" + c && turret.offline && !turret.broken {
                 turret.offline = false
-                turret.damage = 0.0
                 net.urgent = true
                 notify("camera_status", c)
             }
@@ -195,24 +190,25 @@ export fn subway_control_state(options) {
         }
         net.urgent = true
     }
-    // A rocket's worth of damage (or a fraction) to camera c; the host counts.
-    fn damage_camera(c, rockets) {
+    fn stun_camera(c) {
+        if !deciding() || c >= len(state.turrets) { return }
+        let turret = state.turrets[c]
+        if turret.offline { return }
+        turret.offline = true
+        repairs[c].play()
+        net.urgent = true
+        notify("camera_status", c)
+    }
+    fn destroy_camera(c, ammo) {
         if !deciding() || c >= len(state.turrets) { return }
         let turret = state.turrets[c]
         if turret.broken { return }
-        turret.damage = turret.damage + rockets
-        if turret.damage >= BROKEN_ROCKETS {
-            turret.broken = true
-            turret.offline = true
-            repairs[c].pause()
-            net.urgent = true
-            notify("camera_status", c)
-        } else if !turret.offline && turret.damage >= OUT_OF_ORDER_ROCKETS {
-            turret.offline = true
-            repairs[c].play()
-            net.urgent = true
-            notify("camera_status", c)
-        }
+        turret.broken = true
+        turret.offline = true
+        turret.ammo_destroyed = ammo == true
+        repairs[c].pause()
+        net.urgent = true
+        notify("camera_status", c)
     }
     fn press(kind, a, b) {
         if deciding() {
@@ -244,6 +240,7 @@ export fn subway_control_state(options) {
             armed = mask(state.turrets, "armed") scanning = mask(state.turrets, "scanning")
             m0 = m[0] m1 = m[1] m2 = m[2] c0 = c[0] c1 = c[1] c2 = c[2] c3 = c[3] mittens = state.mittens
             offline = mask(state.turrets, "offline") broken = mask(state.turrets, "broken")
+            ammo_destroyed = mask(state.turrets, "ammo_destroyed")
             covers = mask(state.covers, "open") attack = attack_value
         })
     }
@@ -269,9 +266,11 @@ export fn subway_control_state(options) {
             }
             let offline = bit(value.offline, i)
             let broken = bit(value.broken, i)
-            if offline != turret.offline || broken != turret.broken {
+            let ammo_destroyed = bit(value.ammo_destroyed, i)
+            if offline != turret.offline || broken != turret.broken || ammo_destroyed != turret.ammo_destroyed {
                 turret.offline = offline
                 turret.broken = broken
+                turret.ammo_destroyed = ammo_destroyed
                 notify("camera_status", i)
             }
         }
@@ -406,6 +405,6 @@ export fn subway_control_state(options) {
         toggle_cover = fn(m) { press(8, m, 0) }
         toggle_attack = fn(m) { press(9, m, 0) }
         steer = steer
-        damage_camera = damage_camera
+        stun_camera = stun_camera destroy_camera = destroy_camera
     }
 }
