@@ -13,6 +13,7 @@ pub(super) fn configure(name: &str, component: &mut mms::ComponentBuilder<'_, Mi
             component_signature([mms::ValueType::Bool]),
         );
         component.builder_call("hand_offset", component_signature([mms::ValueType::Array]));
+        component.builder_call("tool", component_signature([mms::ValueType::Bool]));
         constructor_and_builder(
             component,
             "attachment_index",

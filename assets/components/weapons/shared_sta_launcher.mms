@@ -27,7 +27,7 @@ export fn shared_sta_launcher(label, options) {
     let grip = T.rotation_quat(0.5, -0.5, -0.5, 0.5) {
         name = label + "_grip"
         Selectable.off()
-        Grabbable.to_hand(true).hand_offset([0.0, 0.0, -0.105]) {}
+        Grabbable.to_hand(true).hand_offset([0.0, 0.0, -0.105]).tool(true) {}
         // Give the narrow handle a hand-sized pickup target from either side.
         T.scale(0.16, 0.16, 0.14) {
             Zone.cube([0.5, 0.5, 0.5]) { Raycastable.enabled() }

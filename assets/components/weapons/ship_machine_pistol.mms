@@ -202,7 +202,7 @@ export fn ship_machine_pistol(label, options) {
     let grip = T.rotation_quat(0.5, -0.5, -0.5, 0.5) {
         name = label + "_grip"
         Selectable.off()
-        Grabbable.to_hand(true).hand_offset([0.0, 0.0, -0.105]) {}
+        Grabbable.to_hand(true).hand_offset([0.0, 0.0, -0.105]).tool(true) {}
         // Above the scope, facing back toward the person holding the weapon.
         T.position(-0.018,0.185,0.060).scale(0.018,0.018,0.018) {
             Raycastable.disabled()

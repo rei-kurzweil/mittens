@@ -37,6 +37,55 @@ fn stick_mode_button(mode) {
     return button
 }
 
+// Picking things up: hold the grip to keep holding, or press once to pick up
+// and again to let go. Tools (guns, the gohei) and other objects separately.
+let GRAB_KINDS = [
+    { id = "tools" label = "Tools" },
+    { id = "objects" label = "Objects" },
+]
+let GRAB_MODES = [
+    { id = "hold" label = "Hold" },
+    { id = "toggle" label = "Toggle" },
+]
+
+fn grab_mode_button(kind, mode) {
+    let id = "input_grab_" + kind.id + "_" + mode.id
+    let button = T {
+        name = id
+        Grabbable.off()
+        Raycastable.click_only() { interaction_priority(120.0) }
+        Style {
+            display("flex") width(7.0) height(2.4)
+            align_items("center") padding_xy(0.5, 0.0) font_size(0.62)
+            background_color([0.88, 0.81, 0.66, 1.0]) background_z(0.01)
+        }
+        T.position(0.0, 0.0, 0.03) {
+            Raycastable.disabled()
+            Text.sdf(true) { name = id + "_label" radio_text(mode, InputSettings.grab.mode(kind.id)) }
+        }
+    }
+    on(button, "Click", fn(event) { InputSettings.grab.set_mode(kind.id, mode.id) })
+    return button
+}
+
+fn grab_mode_row(kind) {
+    return T {
+        Style {
+            display("flex") flex_direction("row") width(100%) height(3.2)
+            align_items("center") gap(0.35)
+            background_color([0.95, 0.91, 0.79, 1.0]) background_z(-0.02)
+        }
+        T {
+            Style {
+                display("flex") width(8.0) height(3.2)
+                align_items("center") padding_xy(0.35, 0.0) font_size(0.62)
+            }
+            T.position(0.0, 0.0, 0.03) { Text.sdf(true) { kind.label } }
+        }
+        for mode in GRAB_MODES { grab_mode_button(kind, mode) }
+    }
+}
+
 fn hand_modifier_button(modifier) {
     let button = T {
         name = "input_hand_modifier_" + modifier.id
@@ -66,6 +115,13 @@ export fn sync_input_settings(panel) {
     for choice in HAND_MODIFIERS {
         let label = panel.query("#input_hand_modifier_" + choice.id + "_label")
         if label { label.set_text(radio_text(choice, modifier)) }
+    }
+    for kind in GRAB_KINDS {
+        let selected_mode = InputSettings.grab.mode(kind.id)
+        for mode in GRAB_MODES {
+            let label = panel.query("#input_grab_" + kind.id + "_" + mode.id + "_label")
+            if label { label.set_text(radio_text(mode, selected_mode)) }
+        }
     }
 }
 
@@ -118,6 +174,15 @@ fn input_settings_content() {
         T {
             Style { display("block") width(100%) font_size(0.55) }
             Text.sdf(true) { "Hold it to move a hand with the mouse: left key, right hand." }
+        }
+        T {
+            Style { display("block") width(100%) font_size(0.70) }
+            Text.sdf(true) { "Picking up" }
+        }
+        for kind in GRAB_KINDS { grab_mode_row(kind) }
+        T {
+            Style { display("block") width(100%) font_size(0.55) }
+            Text.sdf(true) { "Hold: keep the grip held. Toggle: press to pick up, again to let go." }
         }
     }
 }

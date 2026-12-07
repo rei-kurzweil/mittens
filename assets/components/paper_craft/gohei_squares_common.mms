@@ -35,7 +35,7 @@ export fn square_gohei(label, weighted, spring_paper) {
     }
     return T {
         name = label
-        Grabbable.to_hand(true).hand_offset(hand_offset) {}
+        Grabbable.to_hand(true).hand_offset(hand_offset).tool(true) {}
         // Keep the adjustment below the snapped grip root so hand alignment
         // preserves it. Staff and paper rotate together about the grip origin.
         T.rotation(grip_pitch, 0.0, 0.0) {

@@ -172,7 +172,7 @@ pub use editor_inspector_system::EditorInspectorSystem;
 pub use editor_paint_system::EditorPaintSystem;
 pub use editor_system::EditorSystem;
 pub use fit_bounds_system::FitBoundsSystem;
-pub use gesture_system::{GestureState, GestureSystem};
+pub use gesture_system::{GestureState, GestureSystem, GrabToggle};
 pub use gizmo_system::TransformGizmoSystem;
 pub use gltf_bounds_visualization_system::GltfBoundsVisualizationSystem;
 pub use gltf_system::GLTFSystem;
@@ -239,7 +239,7 @@ pub use vr_types::{XrGamepadState, XrHandGamepadState, XrInputState};
 pub use xr_eye_tracking_system::XREyeTrackingSystem;
 pub use xr_settings_system::XrSettingsSystem;
 pub use avatar_settings_system::AvatarSettingsSystem;
-pub use input_settings_system::InputSettingsSystem;
+pub use input_settings_system::{GrabMode, InputSettingsSystem};
 pub use zone_query::{
     ZoneContact, ZoneOverlap, ZoneQueryError, ZoneRelation, ZoneSeparation, ZoneSweepHit,
     classify_point as classify_zone_point, contact_zones, overlap_zones, resolve_zone_frame,

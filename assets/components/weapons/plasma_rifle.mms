@@ -384,7 +384,7 @@ export fn plasma_rifle(label: str, options: any): any {
     let grip = T.rotation_quat(0.5, -0.5, -0.5, 0.5) {
         name = label + "_grip"
         Selectable.off()
-        Grabbable.to_hand(true).hand_offset([0.0, 0.0, -0.105]) {}
+        Grabbable.to_hand(true).hand_offset([0.0, 0.0, -0.105]).tool(true) {}
         T.scale(0.16, 0.16, 0.3) {
             Zone.cube([0.5, 0.5, 0.5]) { Raycastable.enabled() }
         }

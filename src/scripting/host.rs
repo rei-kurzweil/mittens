@@ -345,6 +345,10 @@ impl mms::Host for MittensHost<'_, '_> {
                         | super::runtime_config::MittensApi::InputHandModifierSet,
                     ) => self.invoke_hand_modifier(&args),
                     super::runtime_config::MittensBinding::Api(
+                        super::runtime_config::MittensApi::InputGrabModeGet
+                        | super::runtime_config::MittensApi::InputGrabModeSet,
+                    ) => self.invoke_grab_mode(&args),
+                    super::runtime_config::MittensBinding::Api(
                         super::runtime_config::MittensApi::NetworkAutoAcceptGet
                         | super::runtime_config::MittensApi::NetworkAutoAcceptSet,
                     ) => self.invoke_network_settings(&args),

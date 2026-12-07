@@ -1,4 +1,5 @@
 use super::*;
+use crate::engine::ecs::component::GrabbableComponent;
 use crate::engine::ecs::system::climbing_system::climbable_owner_for_hit;
 
 fn grip_owner(world: &World, hit: ComponentId, desktop: bool) -> Option<(ComponentId, bool)> {
@@ -19,6 +20,31 @@ pub(super) type PointerHit = (
     [f32; 3],
     PointerEvents,
 );
+
+/// Which pick-ups toggle (a press grabs, the next press lets go, letting
+/// the grip up does nothing) instead of holding: tools (`Grabbable.tool`)
+/// and other grabbables, each from the input settings, set every frame.
+/// Climbing always holds.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct GrabToggle {
+    pub tools: bool,
+    pub objects: bool,
+}
+
+impl GrabToggle {
+    fn applies(self, state: &GripGestureState) -> bool {
+        !state.climbing && if state.tool { self.tools } else { self.objects }
+    }
+}
+
+/// Whether a grabbed owner is a tool: its Grabbable says `tool(true)`.
+fn is_tool(world: &World, owner: ComponentId) -> bool {
+    world.children_of(owner).iter().any(|&child| {
+        world
+            .get_component_by_id_as::<GrabbableComponent>(child)
+            .is_some_and(|grabbable| grabbable.tool)
+    })
+}
 
 impl GestureSystem {
     pub(super) fn snapshot_pointer_hits(&self) -> Vec<PointerHit> {
@@ -53,7 +79,14 @@ impl GestureSystem {
             .collect();
         let mut desktop_grab_consumed = HashSet::new();
         for (pointer_cid, desktop) in grab_presses {
-            if self.grip_states.contains_key(&pointer_cid) {
+            if let Some(state) = self.grip_states.get(&pointer_cid) {
+                // Toggling: pressing again lets go.
+                if self.grab_toggle.applies(state) {
+                    self.end_grip(pointer_cid, rx);
+                    if desktop {
+                        desktop_grab_consumed.insert(pointer_cid);
+                    }
+                }
                 continue;
             }
             let raycaster = pointer_system.raycast_for_pointer(pointer_cid);
@@ -138,6 +171,7 @@ impl GestureSystem {
                     owner,
                     desktop,
                     climbing,
+                    tool: !climbing && is_tool(world, owner),
                 },
             );
             if desktop {
@@ -156,23 +190,34 @@ impl GestureSystem {
             );
         }
 
-        let grab_releases = activations.grip_released.clone();
-        for pointer_cid in grab_releases {
-            if let Some(state) = self.grip_states.remove(&pointer_cid) {
-                if !state.climbing {
-                    self.grabbed_owners.remove(&state.owner);
-                }
-                rx.push_event(
-                    state.renderable,
-                    EventSignal::GrabEnd {
-                        pointer: pointer_cid,
-                        target: state.owner,
-                    },
-                );
+        for &pointer_cid in &activations.grip_released {
+            // Toggling: letting the grip up keeps holding.
+            if self
+                .grip_states
+                .get(&pointer_cid)
+                .is_some_and(|state| self.grab_toggle.applies(state))
+            {
+                continue;
             }
+            self.end_grip(pointer_cid, rx);
         }
 
         desktop_grab_consumed
+    }
+
+    fn end_grip(&mut self, pointer_cid: ComponentId, rx: &mut RxWorld) {
+        if let Some(state) = self.grip_states.remove(&pointer_cid) {
+            if !state.climbing {
+                self.grabbed_owners.remove(&state.owner);
+            }
+            rx.push_event(
+                state.renderable,
+                EventSignal::GrabEnd {
+                    pointer: pointer_cid,
+                    target: state.owner,
+                },
+            );
+        }
     }
 }
 
@@ -266,5 +311,63 @@ mod tests {
             gestures.grip_states.is_empty(),
             "a ray miss cannot acquire a climbable"
         );
+    }
+    #[test]
+    fn toggled_tools_stay_held_until_pressed_again_and_other_objects_still_hold() {
+        use crate::engine::ecs::component::GrabbableComponent;
+        let mut world = World::default();
+        let mut make = |tool: bool| {
+            let target = world.add_component(TransformComponent::new());
+            let marker = world.add_component(GrabbableComponent {
+                tool,
+                ..GrabbableComponent::new()
+            });
+            world.add_child(target, marker).unwrap();
+            target
+        };
+        let (gun, ball) = (make(true), make(false));
+        let mut pointers = PointerSystem::default();
+        let mut rx = RxWorld::default();
+        let hand = world.add_component(ControllerXRComponent::new(
+            true,
+            ControllerHand::Right,
+            ControllerPoseKind::GripAim,
+        ));
+        let pointer = world.add_component(PointerComponent::new());
+        world.add_child(hand, pointer).unwrap();
+        pointers.register_pointer(&mut world, pointer, &mut rx);
+        let ray = pointers.raycast_for_pointer(pointer).unwrap();
+        let hit = |target: ComponentId| -> [PointerHit; 1] {
+            [(0, 1.0, ray, target, [0.0; 3], [0.0, 0.0, -1.0], PointerEvents::All)]
+        };
+        let mut gestures = GestureSystem::default();
+        gestures.grab_toggle = GrabToggle { tools: true, objects: false };
+        let mut attachment = AttachmentSystem::default();
+        let mut step = |gestures: &mut GestureSystem, world: &mut World, pressed: bool, target: ComponentId| {
+            let activations = if pressed {
+                PointerActivations { grip_pressed: vec![pointer], ..Default::default() }
+            } else {
+                PointerActivations { grip_released: vec![pointer], ..Default::default() }
+            };
+            gestures.process_grips(
+                world,
+                &activations,
+                &pointers,
+                &mut attachment,
+                &mut rx,
+                &hit(target),
+                &RayCastSystem::default(),
+            );
+        };
+
+        step(&mut gestures, &mut world, true, gun);
+        step(&mut gestures, &mut world, false, gun);
+        assert!(gestures.grip_states.contains_key(&pointer), "a tool stays held after letting go");
+        step(&mut gestures, &mut world, true, gun);
+        assert!(gestures.grip_states.is_empty(), "pressing again lets go of it");
+
+        step(&mut gestures, &mut world, true, ball);
+        step(&mut gestures, &mut world, false, ball);
+        assert!(gestures.grip_states.is_empty(), "other objects still hold");
     }
 }

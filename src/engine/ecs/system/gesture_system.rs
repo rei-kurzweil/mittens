@@ -19,6 +19,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::OnceLock;
 use std::sync::{Arc, Mutex};
 
+pub use gesture_grip::GrabToggle;
 use gesture_grip::PointerHit;
 
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]
@@ -93,6 +94,8 @@ pub struct GestureSystem {
     states: HashMap<ComponentId, GestureState>,
     grip_states: HashMap<ComponentId, GripGestureState>,
     grabbed_owners: HashSet<ComponentId>,
+    /// Toggle grabbing (input settings): a press grabs, the next lets go.
+    pub grab_toggle: GrabToggle,
     pub drag_update_policy: DragUpdatePolicy,
 
     /// All ray hits this frame, sorted by interaction priority first, then front-to-back by t.
@@ -119,6 +122,8 @@ struct GripGestureState {
     owner: ComponentId,
     desktop: bool,
     climbing: bool,
+    /// A tool's grab (`Grabbable.tool`), for the tool grab mode.
+    tool: bool,
 }
 
 impl GestureSystem {
@@ -1044,6 +1049,7 @@ impl Default for GestureSystem {
             states: HashMap::new(),
             grip_states: HashMap::new(),
             grabbed_owners: HashSet::new(),
+            grab_toggle: GrabToggle::default(),
             drag_update_policy: DragUpdatePolicy::StartPlaneProjection,
             ray_hits_sorted: Arc::new(Mutex::new(Vec::new())),
             immediate_handlers_installed: false,

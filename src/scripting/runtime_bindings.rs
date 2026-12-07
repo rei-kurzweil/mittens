@@ -71,6 +71,8 @@ pub enum MittensApi {
     InputXrStickModeSet,
     InputHandModifierGet,
     InputHandModifierSet,
+    InputGrabModeGet,
+    InputGrabModeSet,
     NetworkAutoAcceptGet,
     NetworkAutoAcceptSet,
     PhysicsRaycast,

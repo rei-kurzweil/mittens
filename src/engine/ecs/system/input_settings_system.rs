@@ -6,6 +6,32 @@ use std::{fs, io::ErrorKind, path::Path, path::PathBuf};
 
 const FILENAME: &str = "input-settings.json";
 
+/// Whether a grab lasts while the grip is held, or a press grabs and the
+/// next press lets go.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum GrabMode {
+    #[default]
+    Hold,
+    Toggle,
+}
+
+impl GrabMode {
+    pub fn parse(name: &str) -> Option<Self> {
+        match name {
+            "hold" => Some(Self::Hold),
+            "toggle" => Some(Self::Toggle),
+            _ => None,
+        }
+    }
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Hold => "hold",
+            Self::Toggle => "toggle",
+        }
+    }
+}
+
 /// Local input preferences for the current scene session. Components can
 /// inherit these preferences. Changes notify scripts and settings panels.
 /// From [`Self::from_user_config`] they are the user's, shared by every
@@ -14,6 +40,8 @@ const FILENAME: &str = "input-settings.json";
 pub struct InputSettingsSystem {
     xr_stick_mode: XrStickMode,
     hand_modifier: HandModifier,
+    /// [other objects, tools]: how picking things up holds.
+    grab_modes: [GrabMode; 2],
     save_to: Option<PathBuf>,
 }
 
@@ -22,6 +50,8 @@ pub struct InputSettingsSystem {
 struct SavedInputSettings {
     xr_stick_mode: Option<String>,
     hand_modifier: Option<String>,
+    object_grab_mode: Option<String>,
+    tool_grab_mode: Option<String>,
     #[serde(flatten)]
     other: serde_json::Map<String, serde_json::Value>,
 }
@@ -62,6 +92,11 @@ impl InputSettingsSystem {
                 if let Some(modifier) = saved.hand_modifier.as_deref().and_then(HandModifier::parse) {
                     settings.hand_modifier = modifier;
                 }
+                for (index, mode) in [&saved.object_grab_mode, &saved.tool_grab_mode].into_iter().enumerate() {
+                    if let Some(mode) = mode.as_deref().and_then(GrabMode::parse) {
+                        settings.grab_modes[index] = mode;
+                    }
+                }
             }
             Err(error) => eprintln!("[InputSettings] {error}"),
         }
@@ -77,6 +112,8 @@ impl InputSettingsSystem {
         let mut saved = SavedInputSettings::load(path).unwrap_or_default();
         saved.xr_stick_mode = Some(self.xr_stick_mode.as_str().to_string());
         saved.hand_modifier = Some(self.hand_modifier.as_str().to_string());
+        saved.object_grab_mode = Some(self.grab_modes[0].as_str().to_string());
+        saved.tool_grab_mode = Some(self.grab_modes[1].as_str().to_string());
         let result = serde_json::to_vec_pretty(&saved)
             .map_err(|error| error.to_string())
             .and_then(|mut data| {
@@ -116,6 +153,20 @@ impl InputSettingsSystem {
         }
     }
 
+    /// Hold or toggle picking up: tools (`Grabbable.tool`: guns, the gohei)
+    /// or other objects. XR and mouse alike.
+    pub fn grab_mode(&self, tool: bool) -> GrabMode {
+        self.grab_modes[usize::from(tool)]
+    }
+
+    pub fn set_grab_mode(&mut self, tool: bool, mode: GrabMode, emit: &mut dyn SignalEmitter) {
+        let slot = &mut self.grab_modes[usize::from(tool)];
+        if *slot != mode {
+            *slot = mode;
+            self.changed(emit);
+        }
+    }
+
     fn changed(&self, emit: &mut dyn SignalEmitter) {
         self.save();
         emit.push_event(
@@ -144,10 +195,13 @@ mod tests {
         assert_eq!(settings.xr_stick_mode(), XrStickMode::default());
         settings.set_xr_stick_mode(XrStickMode::Turn, &mut CommandQueue::new());
         settings.set_hand_modifier(HandModifier::Alt, &mut CommandQueue::new());
+        settings.set_grab_mode(true, GrabMode::Toggle, &mut CommandQueue::new());
 
         let again = InputSettingsSystem::from_file(path.clone());
         assert_eq!(again.xr_stick_mode(), XrStickMode::Turn);
         assert_eq!(again.hand_modifier(), HandModifier::Alt);
+        assert_eq!(again.grab_mode(true), GrabMode::Toggle);
+        assert_eq!(again.grab_mode(false), GrabMode::Hold);
         let saved: serde_json::Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
         assert_eq!(saved["future_setting"], 3);
         fs::remove_dir_all(&directory).unwrap();

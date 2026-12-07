@@ -14,6 +14,9 @@ pub struct GrabbableComponent {
     pub hand_offset: [f32; 3],
     /// Optional eligibility index for a completed release into a drop zone.
     pub attachment_index: Option<i32>,
+    /// A tool (a gun, the gohei): picking it up follows the tool grab mode
+    /// of the input settings (hold or toggle), other things the object mode.
+    pub tool: bool,
 }
 
 impl GrabbableComponent {
@@ -28,6 +31,7 @@ impl GrabbableComponent {
             to_hand: false,
             hand_offset: [0.0; 3],
             attachment_index: None,
+            tool: false,
         }
     }
 
@@ -38,6 +42,7 @@ impl GrabbableComponent {
             to_hand: false,
             hand_offset: [0.0; 3],
             attachment_index: None,
+            tool: false,
         }
     }
 
@@ -48,6 +53,7 @@ impl GrabbableComponent {
             to_hand: false,
             hand_offset: [0.0; 3],
             attachment_index: None,
+            tool: false,
         }
     }
 }
@@ -107,6 +113,11 @@ impl Component for GrabbableComponent {
                     .collect(),
             )],
         );
+        let authored = if self.tool {
+            authored.with_call("tool", vec![b(true)])
+        } else {
+            authored
+        };
         if let Some(index) = self.attachment_index {
             authored.with_call("attachment_index", vec![num(f64::from(index))])
         } else {
@@ -130,8 +141,10 @@ mod tests {
             GrabbableComponent::parent(),
         ] {
             authored.to_hand = true;
+            authored.tool = true;
             let text = unparse_component(&authored.to_mms_ast(&World::default()));
             assert!(text.contains("to_hand(true)"), "{text}");
+            assert!(text.contains("tool(true)"), "{text}");
             let mut world = World::default();
             let mut rx = RxWorld::default();
             let mut queue = CommandQueue::new();
