@@ -397,9 +397,9 @@ impl SystemWorld {
 
         // Gestures interpret ray hits + input into drag events.
         self.attachment.begin_frame();
-        self.gesture.grab_toggle = super::GrabToggle {
-            tools: self.input_settings.grab_mode(true) == super::GrabMode::Toggle,
-            objects: self.input_settings.grab_mode(false) == super::GrabMode::Toggle,
+        self.gesture.grab_toggle = crate::engine::ecs::system::GrabToggle {
+            tools: self.input_settings.grab_mode(true) == crate::engine::ecs::system::GrabMode::Toggle,
+            objects: self.input_settings.grab_mode(false) == crate::engine::ecs::system::GrabMode::Toggle,
         };
         self.gesture.tick_with_rx_and_attachments(
             world,
