@@ -27,7 +27,10 @@ import { status_light } from "./status_light.mms"
 // options.targets(): optional, what the turret may shoot at (players' and
 // NPCs' heads), asked a few times a second while armed: { point, kind }
 // entries (kind is handed back to on_shot). An optional alive() keeps a
-// cached target eligible only while it can still be attacked.
+// cached target eligible only while it can still be attacked. An entry with
+// hostile = false is only watched: an armed turret passes it over (tracks
+// and fires at the nearest hostile one instead); unarmed, it still notices
+// and reports it (on_sighting).
 // options.in_area(entry): optional, whether a target entry is in the area
 // the turret guards (its rooms; an entry may carry its room, worked out
 // once for every turret). With it, the turret knows about everyone in
@@ -268,6 +271,7 @@ export fn surveillance_camera(options) {
         if area { best_d = 1000000.0 }
         for entry in options.targets() {
             if !target_alive(entry) { continue }
+            if turret.armed && entry["hostile"] == false { continue }
             let point = entry.point
             let d = [point[0] - lens[0], point[1] - lens[1], point[2] - lens[2]]
             let distance = Math.sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2])
@@ -341,6 +345,13 @@ export fn surveillance_camera(options) {
                 options.on_sighting()
             }
         } else { turret.sighting = -1.0 }
+        // A target picked before arming (or before it stopped being hostile)
+        // waits for the next look.
+        if turret.target && turret.armed && turret.target["hostile"] == false {
+            turret.target = null
+            turret.in_sight = false
+            turret.look = 0.0
+        }
         if turret.target && turret.armed {
             let point = turret.target.point
             let lens = tilt.world_trs().translation

@@ -4,7 +4,10 @@ import { cable_parts, cable_piece } from "../cable_run.mms"
 // What sits on and under the control room's desk at each monitor: a mini
 // PC under the screen's left side, a floor outlet under the desk with two
 // power cords up through a grommet (one to the PC, one to the monitor's
-// neck), and a video cable from the PC's back to the monitor's back.
+// neck), and a video cable from the PC's back to the monitor's back. With
+// keyboard_z, a cable from the keyboard's back to the PC's right side; with
+// peripheral_x too, one from the attack switch's back (peripheral_x right
+// of the monitor, level with the keyboard), behind the monitor's foot.
 //
 // The PC is a black block like a book on its spine (narrow along X, long
 // toward the wall), corrugated along the back half of its sides; on its
@@ -15,7 +18,9 @@ import { cable_parts, cable_piece } from "../cable_run.mms"
 // outlets and grommets), ports, power LEDs, activity LEDs, cables.
 //
 // options: name; stations (each monitor's X); desk_height; back (the wall's
-// Z); monitor_z (the monitors' stand Z).
+// Z); monitor_z (the monitors' stand Z); keyboard_z (optional, the
+// keyboards' centre Z); peripheral_x (optional, the attack switch's X from
+// its monitor).
 // Returns { root, sockets (a spot at each PC's top port, facing +Z) }.
 let PC = [0.07, 0.10, 0.30]
 let BODY = [0.08, 0.08, 0.09]
@@ -95,6 +100,20 @@ export fn desk_hardware(options) {
             [[xo + 0.012, 0.03, zc], [xo + 0.012, d + 0.006, zc], [xm, d + 0.006, zc], [xm, d + 0.006, back + 0.15], [xm, d + 0.06, back + 0.15], [xm, d + 0.06, zm - 0.035]],
             [[xp + 0.012, d + 0.05, rear], [xp + 0.012, d + 0.05, zm - 0.26], [xp + 0.012, d + 0.25, zm - 0.26], [xm - 0.3, d + 0.25, zm - 0.26], [xm - 0.3, d + 0.25, zm - 0.0225]],
         ]
+        // Along the desk top, the keyboard's left of the monitor's foot
+        // (0.55 m wide), the switch's behind it, both into the PC's right side.
+        let side = xp + PC[0] / 2.0 - 0.003
+        let lying = d + CABLE_RADIUS + 0.002
+        let keyboard_z = options["keyboard_z"]
+        if keyboard_z != null {
+            let keyboard_back = keyboard_z - 0.055
+            runs.push([[xm - 0.30, lying, keyboard_back], [xm - 0.30, lying, zp], [side, lying, zp]])
+            if options["peripheral_x"] != null {
+                let xs = xm + options.peripheral_x
+                let behind_foot = zm - 0.13
+                runs.push([[xs, lying, keyboard_z - 0.07], [xs, lying, behind_foot], [side, lying, behind_foot]])
+            }
+        }
         for run in runs {
             for part in cable_parts(run, CABLE_RADIUS, BEND) { cables.push(part) }
         }

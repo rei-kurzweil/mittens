@@ -13,7 +13,12 @@ import { f32 } from "types"
 //     the host). Two put it out of order for repair_seconds (disarmed,
 //     drooping), after which it's repaired and its damage forgotten; if it
 //     takes eight more meanwhile (ten in all) it's broken for good. Both
-//     reach the other player in the snapshot.
+//     reach the other player in the snapshot;
+//   covers: each desk's attack switch cover (attack_switch.mms), open or
+//     shut, by monitor;
+//   attack_players: the attack switch, which only flips while that desk's
+//     cover is open: off (the default), armed turrets shoot only raiders;
+//     on, players too.
 //
 // The host decides: it runs the door timers and applies every change; the
 // other player sends its presses to the host (repeated until acknowledged)
@@ -25,13 +30,14 @@ import { f32 } from "types"
 // (count), door_seconds (30), max_mittens (4), repair_seconds (30).
 // Returns { root (attach it), state, press_door(i), toggle_armed(c),
 // toggle_scanning(c), select(m, c), capture(c), add_mitten(),
-// remove_mitten(), steer(c, on, yaw, pitch), damage_camera(c, rockets)
+// remove_mitten(), toggle_cover(m), toggle_attack(m) (m's cover must be
+// open), steer(c, on, yaw, pitch), damage_camera(c, rockets)
 // (the host counts it; elsewhere it does nothing, as the host sees the same
 // explosions),
 // listen(fn(kind, index)) -> handle with remove(), connect(group, address),
 // disconnect(), tick(dt) }. Listeners hear "door", "turret", "monitor",
-// "capture", "aim", "mittens" and "camera_status" (out of order or broken
-// changed) with the index that changed.
+// "capture", "aim", "mittens", "camera_status" (out of order or broken
+// changed), "cover" (by monitor) and "attack" (0) with the index that changed.
 let MAX_CAMERAS = 4
 let MAX_MONITORS = 3
 // Rockets that put a camera out of order, and in all that break it.
@@ -49,14 +55,18 @@ export fn subway_control_state(options) {
     if options["max_mittens"] != null { max_mittens = options.max_mittens }
     let repair_seconds = 30.0
     if options["repair_seconds"] != null { repair_seconds = options.repair_seconds }
-    let state = { doors = [] turrets = [] monitors = [] captures = [] mittens = 0 max_mittens = max_mittens }
+    let state = { doors = [] turrets = [] monitors = [] captures = [] mittens = 0 max_mittens = max_mittens
+        covers = [] attack_players = false }
     for spec in door_specs { state.doors.push({ shut = false waiting = false timed = spec.timed }) }
     for c in range(options.cameras) {
         state.turrets.push({ armed = false scanning = false manual = false yaw = 0.0 pitch = 0.0
             damage = 0.0 offline = false broken = false })
         state.captures.push(0)
     }
-    for m in range(options.monitors) { state.monitors.push(m % options.cameras) }
+    for m in range(options.monitors) {
+        state.monitors.push(m % options.cameras)
+        state.covers.push({ open = false })
+    }
 
     // Listeners by slot; a removed one leaves its slot empty.
     let listeners = []
@@ -77,7 +87,7 @@ export fn subway_control_state(options) {
     let snapshot_kind = {
         seq: f32, ack: f32, doors_shut: f32, doors_waiting: f32, armed: f32, scanning: f32,
         m0: f32, m1: f32, m2: f32, c0: f32, c1: f32, c2: f32, c3: f32, mittens: f32,
-        offline: f32, broken: f32
+        offline: f32, broken: f32, covers: f32, attack: f32
     }
     let request_kind = { seq: f32, kind: f32, a: f32, b: f32 }
     let aim_kind = { camera: f32, manual: f32, yaw: f32, pitch: f32 }
@@ -173,6 +183,16 @@ export fn subway_control_state(options) {
             state.mittens = state.mittens - 1
             notify("mittens", 0)
         }
+        if kind == 8 && a < len(state.covers) {
+            state.covers[a].open = !state.covers[a].open
+            notify("cover", a)
+        }
+        // The switch only flips under an open cover (checked here, where it's
+        // decided, so a late press after the other player shut it does nothing).
+        if kind == 9 && a < len(state.covers) && state.covers[a].open {
+            state.attack_players = !state.attack_players
+            notify("attack", 0)
+        }
         net.urgent = true
     }
     // A rocket's worth of damage (or a fraction) to camera c; the host counts.
@@ -211,6 +231,8 @@ export fn subway_control_state(options) {
     }
     fn send_snapshot() {
         if !net.out || !net.out.ready() { return }
+        let attack_value = 0.0
+        if state.attack_players { attack_value = 1.0 }
         net.sent_seq = net.sent_seq + 1
         let m = [0.0, 0.0, 0.0]
         for i in range(len(state.monitors)) { if i < MAX_MONITORS { m[i] = state.monitors[i] } }
@@ -222,6 +244,7 @@ export fn subway_control_state(options) {
             armed = mask(state.turrets, "armed") scanning = mask(state.turrets, "scanning")
             m0 = m[0] m1 = m[1] m2 = m[2] c0 = c[0] c1 = c[1] c2 = c[2] c3 = c[3] mittens = state.mittens
             offline = mask(state.turrets, "offline") broken = mask(state.turrets, "broken")
+            covers = mask(state.covers, "open") attack = attack_value
         })
     }
     fn apply_snapshot(value) {
@@ -269,6 +292,18 @@ export fn subway_control_state(options) {
         if value.mittens != state.mittens {
             state.mittens = value.mittens
             notify("mittens", 0)
+        }
+        for i in range(len(state.covers)) {
+            let open = bit(value.covers, i)
+            if open != state.covers[i].open {
+                state.covers[i].open = open
+                notify("cover", i)
+            }
+        }
+        let attack = value.attack > 0.5
+        if attack != state.attack_players {
+            state.attack_players = attack
+            notify("attack", 0)
         }
         // Drop the presses the host has.
         let still = []
@@ -368,6 +403,8 @@ export fn subway_control_state(options) {
         capture = fn(c) { press(5, c, 0) }
         add_mitten = fn() { press(6, 0, 0) }
         remove_mitten = fn() { press(7, 0, 0) }
+        toggle_cover = fn(m) { press(8, m, 0) }
+        toggle_attack = fn(m) { press(9, m, 0) }
         steer = steer
         damage_camera = damage_camera
     }

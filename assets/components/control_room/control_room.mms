@@ -6,6 +6,7 @@ import { rolling_stool } from "./rolling_stool.mms"
 import { remote_headset } from "./remote_headset.mms"
 import { status_light } from "./status_light.mms"
 import { desk_hardware } from "./desk_hardware.mms"
+import { attack_switch } from "./attack_switch.mms"
 import { paw_print } from "../internal/paw.mms"
 
 // A security control room: a box a little wider than deep with its doorway
@@ -21,7 +22,11 @@ import { paw_print } from "../internal/paw.mms"
 // once (feed.capture()); every monitor showing that feed shows the new image
 // when it's ready (CaptureReady). Arm and Scan toggle that camera's turret
 // (armed: it shoots anyone in sight; scanning: it pans looking for them);
-// their keys glow green while on, yellow while off.
+// their keys glow green while on, yellow while off. With a control state,
+// a covered red switch right of each keyboard (attack_switch.mms): open its
+// cover, then press it to let armed turrets shoot players too
+// (control.state.attack_players; off, they shoot only raiders). Every desk's
+// switch shows the one shared state; each has its own cover.
 //
 // The origin is on the floor at the room's centre. The room has no floor
 // (stand it on one).
@@ -52,6 +57,9 @@ import { paw_print } from "../internal/paw.mms"
 // local to this room: its captures, Arm and Scan aren't in the control
 // state), headset, dispose() } (dispose before removing it).
 let MONITORS = 3
+// The attack switch's place: right of its keyboard, level with it.
+let SWITCH_X = 0.5
+let KEYBOARD_Z = 0.72
 let MONITOR_WIDTH = 1.4
 let DESK_HEIGHT = 0.75
 let DESK_DEPTH = 0.9
@@ -251,6 +259,14 @@ export fn control_room(options) {
             refresh_keys()
         }
     }
+    // The cover opens and shuts through the control state; the button only
+    // under an open cover (the control state checks too).
+    fn wire_switch(index, switch) {
+        on(switch.cover, "Click", fn(event) { control.toggle_cover(index) })
+        on(switch.button, "Click", fn(event) {
+            if control.state.covers[index].open { control.toggle_attack(index) }
+        })
+    }
     fn wire(index, monitor, keyboard) {
         stations.push({ monitor = monitor keyboard = keyboard })
         on(keyboard.keys["Camera"], "Click", fn(event) { if len(feeds) > 0 { press_camera(index, monitor) } })
@@ -259,6 +275,7 @@ export fn control_room(options) {
         on(keyboard.keys["Scan"], "Click", fn(event) { if len(units) > 0 { press_scan(monitor) } })
     }
     let monitor_lights = []
+    let switches = []
     let station_xs = []
     for i in range(MONITORS) {
         let x = (i - (MONITORS - 1) / 2.0) * spacing
@@ -272,11 +289,18 @@ export fn control_room(options) {
             name = name + "_keyboard_" + i toggles = ["Arm", "Scan"]
         })
         let monitor_spot = T.position(x, DESK_HEIGHT, -hd + 0.3) { monitor.root }
-        let keyboard_spot = T.position(x, DESK_HEIGHT, -hd + 0.72) { keyboard.root }
+        let keyboard_spot = T.position(x, DESK_HEIGHT, -hd + KEYBOARD_Z) { keyboard.root }
         root.attach(monitor_spot)
         root.attach(keyboard_spot)
         monitors.push(monitor)
         wire(i, monitor, keyboard)
+        if control {
+            let switch = attack_switch({ name = name + "_attack_switch_" + i })
+            let switch_spot = T.position(x + SWITCH_X, DESK_HEIGHT, -hd + KEYBOARD_Z) { switch.root }
+            root.attach(switch_spot)
+            switches.push(switch)
+            wire_switch(i, switch)
+        }
         // A status light on the monitor's corner, following the camera it
         // shows (green watching, yellow with someone in its zone, red with
         // that turret attacking).
@@ -286,7 +310,10 @@ export fn control_room(options) {
     }
     // A mini PC under each monitor (the headset plugs in there), with its
     // outlet and cables.
-    let hardware = desk_hardware({ name = name + "_desk_hardware" stations = station_xs desk_height = DESK_HEIGHT back = -hd monitor_z = -hd + 0.3 })
+    let hardware_options = { name = name + "_desk_hardware" stations = station_xs desk_height = DESK_HEIGHT back = -hd monitor_z = -hd + 0.3
+        keyboard_z = -hd + KEYBOARD_Z }
+    if control { hardware_options.peripheral_x = SWITCH_X }
+    let hardware = desk_hardware(hardware_options)
     root.attach(hardware.root)
     // Twenty times a second: every brightness step of the lights' pulse.
     let light_clock = { elapsed = 0.0 }
@@ -336,10 +363,17 @@ export fn control_room(options) {
     }
     let watching = { handle = null }
     let extra_listeners = [light_tick]
+    fn apply_switches() {
+        for m in range(len(switches)) {
+            switches[m].set_cover(m < len(control.state.covers) && control.state.covers[m].open)
+            switches[m].set_on(control.state.attack_players)
+        }
+    }
     if control {
         for m in range(len(monitors)) {
             if m < len(control.state.monitors) { monitors[m].show(control.state.monitors[m]) }
         }
+        apply_switches()
         for c in range(len(cameras)) {
             apply_turret(c)
             apply_aim(c)
@@ -359,6 +393,7 @@ export fn control_room(options) {
                 apply_aim(index)
                 refresh_keys()
             }
+            if kind == "cover" || kind == "attack" { apply_switches() }
         })
     }
     refresh_keys()
@@ -450,6 +485,7 @@ export fn control_room(options) {
         for listener in extra_listeners { listener.remove() }
         if scope_handle.scope { scope_handle.scope.dispose() }
         for camera in cameras { camera.dispose() }
+        for switch in switches { switch.dispose() }
     }
     return { root = root monitors = monitors capture = capture add_unit = add_unit dispose = dispose headset = scope_handle.scope }
 }

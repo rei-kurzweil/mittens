@@ -292,8 +292,11 @@ export fn subway_loop_security(layout, dark, player, options) {
         { label = "Upper platform" position = [upper.hall.min_x + 2.0, upper.ceiling, upper.hall.min_z + 2.0] yaw = -2.68 pitch = -0.4 },
         { label = "East portal" position = [58.9, layout.tunnel.height, -7.9] yaw = Math.pi pitch = -0.15 },
     ]
-    // What armed turrets shoot at: the local player's head and whatever
-    // options.extra_targets() adds (the raiders).
+    // What armed turrets shoot at: whatever options.extra_targets() adds
+    // (the raiders), and the local player's head only while the control
+    // room's covered attack switch is on (control.state.attack_players;
+    // otherwise the turrets just watch you). Each machine's turrets shoot its
+    // own player, so the shared switch covers both.
     // Who the turrets may shoot: you, and the raiders. Each turret guards
     // its rooms (options.camera_rooms, by camera; options.locate finds a
     // point's room) and knows about anyone in them, seen or not; a turret
@@ -307,7 +310,8 @@ export fn subway_loop_security(layout, dark, player, options) {
         let entries = []
         let alive = options["player_alive"]
         if !alive || alive() {
-            entries.push({ point = player.head.world_trs().translation kind = "local" alive = alive room = null })
+            entries.push({ point = player.head.world_trs().translation kind = "local" alive = alive room = null
+                hostile = options.control.state.attack_players })
         }
         if options["extra_targets"] {
             for entry in options.extra_targets() { entries.push(entry) }
