@@ -270,3 +270,120 @@ fn subway_station_loads_with_the_rocket_launcher_on_the_second_camera() {
             .any(|id| { scene.world.component_label(id) == Some("subway_camera_1_rocket_muzzle") })
     );
 }
+
+#[test]
+fn subway_third_raider_waits_for_the_pickup_then_boards_and_drives() {
+    use super::rocket_motion_tests::{TestClock, advance};
+    use crate::engine::Universe;
+    use crate::engine::ecs::system::TransformSystem;
+    use crate::engine::ecs::{EventSignal, SignalEmitter};
+
+    let clock = std::sync::Arc::new(TestClock::default());
+    let mut scene = Universe::new(World::default());
+    scene.systems.clock.set_driver(clock.clone());
+    scene
+        .load_mms_source_at_path(
+            r#"
+            import { subway_loop_layout } from "../assets/components/towns/subway_loop_layout.mms"
+            import { subway_control_state } from "../assets/components/towns/subway_control_state.mms"
+            import { subway_mitten_raiders } from "../assets/components/towns/subway_mitten_raiders.mms"
+            let layout = subway_loop_layout()
+            let control = subway_control_state({ host = true doors = [] cameras = 0 monitors = 0 })
+            let ground_y = layout.terrace.y
+            let chassis = T { name = "test_pickup_chassis" }
+            let truck = T.position(150.0, ground_y, 56.5).rotation(0.0, Math.pi / 2.0, 0.0) { chassis }
+            truck
+            T.position(150.0, ground_y - 0.5, 56.5).scale(30.0, 1.0, 30.0) {
+                Zone.cube([0.5, 0.5, 0.5]) { Collidable.static() }
+            }
+            let input = T { name = "test_pickup_input" }
+            input
+            let state = { occupied = true claimed = false drives = 0 }
+            truck.drive_status = fn() { return { mounted = state.occupied } }
+            truck.script_driver_active = fn() { return state.claimed }
+            truck.claim_script_driver = fn() {
+                if state.occupied || state.claimed { return false }
+                state.claimed = true
+                return true
+            }
+            truck.release_script_driver = fn() { state.claimed = false }
+            truck.set_powered = fn(value) {}
+            truck.set_control_input = fn(value) {
+                if value.throttle > 0.0 { state.drives = state.drives + 1 }
+                input.set_translation([state.drives, 0.0, 0.0], "world")
+            }
+            let car_root = T { name = "test_car" }
+            car_root
+            let train = { root = car_root cars = fn() { return [{ root = car_root floor_top = 0.95 }] } }
+            let fleet = { truck_at = fn(index) { return { truck = truck chassis = chassis } } }
+            let raiders = subway_mitten_raiders({ layout = layout control = control train = train
+                host = true pickups = fleet mitten_truck = 0 hostiles = fn() { return [] }
+            })
+            raiders.root
+            control.add_mitten()
+            control.add_mitten()
+            let events = T { name = "test_deploy_events" }
+            events
+            on(events, "DataEvent", fn(event) {
+                if event == "third" { control.add_mitten() }
+                if event == "free" { state.occupied = false }
+            })
+            "#,
+            "examples/_subway_raider_deployment_test.mms",
+        )
+        .unwrap();
+    let named = |scene: &Universe, label: &str| {
+        scene
+            .world
+            .all_components()
+            .find(|&id| scene.world.component_label(id) == Some(label))
+    };
+    let send = |scene: &mut Universe, name: &str| {
+        scene.command_queue.push_event(
+            named(scene, "test_deploy_events").unwrap(),
+            EventSignal::DataEvent {
+                name: name.into(),
+                payload: None,
+            },
+        );
+    };
+    let car = named(&scene, "test_car").unwrap();
+    let chassis = named(&scene, "test_pickup_chassis").unwrap();
+    assert!(named(&scene, "subway_mitten_2_frame").is_none());
+    for i in 0..2 {
+        let label = format!("subway_mitten_{i}_frame");
+        assert_eq!(
+            scene.world.parent_of(named(&scene, &label).unwrap()),
+            Some(car)
+        );
+    }
+
+    send(&mut scene, "third");
+    for _ in 0..8 {
+        advance(&mut scene, &clock);
+    }
+    let driver = named(&scene, "subway_mitten_2_frame").unwrap();
+    assert!(![Some(car), Some(chassis)].contains(&scene.world.parent_of(driver)));
+    let input = named(&scene, "test_pickup_input").unwrap();
+    assert_eq!(
+        TransformSystem::world_position(&scene.world, input).unwrap()[0],
+        0.0
+    );
+
+    send(&mut scene, "free");
+    for _ in 0..6 * 120 {
+        advance(&mut scene, &clock);
+        if TransformSystem::world_position(&scene.world, input).unwrap()[0] > 0.0 {
+            break;
+        }
+    }
+    assert_eq!(scene.world.parent_of(driver), Some(chassis));
+    assert!(TransformSystem::world_position(&scene.world, input).unwrap()[0] > 0.0);
+    for i in 0..2 {
+        let label = format!("subway_mitten_{i}_frame");
+        assert_eq!(
+            scene.world.parent_of(named(&scene, &label).unwrap()),
+            Some(car)
+        );
+    }
+}

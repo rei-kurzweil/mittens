@@ -196,3 +196,17 @@ controller that the existing NPC activity tick advances. Keep loadout and
 damage hooks explicit, and avoid per-frame equipment scans when grounded.
 Validate cabinet resupply, starter loadouts, airborne firing, and seat
 transitions. Compare the NPC tick profile with four active raiders.
+
+### Three-raider deployment
+
+The third slot stages beside the squad pickup for the east-tunnel trip.
+The first two keep their existing spawn route. The staged driver waits if a
+player has the truck, and the host reuses the existing driver claim, route and
+platform exit. A truck already parked at the station needs no new trip.
+
+When splitting `subway_mitten_raiders.mms`, keep slot spawning, routing and
+deployment together and move route authoring and replication setup out.
+Keep occupancy retries on the existing slow tick and vehicle controls on
+the current frame tick. Validate one driver assignment on the transition
+from two to three, waiting for an occupied truck, and brake and release at
+the platform. Compare the raider tick with the same number of active NPCs.

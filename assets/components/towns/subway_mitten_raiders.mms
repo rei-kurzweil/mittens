@@ -28,6 +28,7 @@ import { PLASMA_HEALTH, PLASMA_SHIELD, launch_plasma_bolt, show_plasma_impact } 
 // and against a turret (on_turret_hit) while aiming at that: shooting the
 // security cameras out is what they're after.
 //
+// The third raider deploys by the Mittens' pickup and drives into the station.
 // Respawning raiders come back by the Mittens' truck (options.mitten_truck,
 // a slot of options.pickups), wherever it has got to: one drives it on along
 // the road and into the east tunnel toward the lower platform whenever
@@ -61,6 +62,7 @@ import { PLASMA_HEALTH, PLASMA_SHIELD, launch_plasma_bolt, show_plasma_impact } 
 // Returns { root, positions() ([[x, y, z]] of those out, puppets on the
 // other player's side), connect, disconnect, ... }.
 let MAX = 4
+let DRIVER_SLOT = 2
 
 // A plasma bolt's hit on a puppet reaches this far (sakura_mitten_squad's).
 let PLASMA_RADIUS = 0.8
@@ -94,7 +96,7 @@ export fn subway_mitten_raiders(options) {
         let ride = { truck = null chassis = null priority = true manual_drive = true
             board_enabled = false ground_y = layout.terrace.y }
         let slot = { current = null spawns = 0 aboard = false replace = false marker = marker kind = null
-            target = null walk_from = null drawn = true ride = ride link = null linked = false puppet = null }
+            target = null walk_from = null truck_deployment = false drawn = true ride = ride link = null linked = false puppet = null }
         // linked (host): whether the link has this raider spawned. A raider
         // replaced in place (off the train, a respawn) is a new life on the
         // same puppet, not a remove and spawn, so the puppet isn't rebuilt.
@@ -176,7 +178,7 @@ export fn subway_mitten_raiders(options) {
         // Train riders patrol after leaving the train, including when recruited
         // into the pickup. Riders built without gravity follow the route height.
         fn plan_route(plan, here, goal) {
-            if slot.aboard { return null }
+            if slot.aboard || slot.truck_deployment { return null }
             let route = plan(here, goal)
             if route && !walking { route.follow_height = true }
             return route
@@ -218,6 +220,7 @@ export fn subway_mitten_raiders(options) {
         transport.removing(slot)
         slot.current.remove()
         slot.current = null
+        slot.truck_deployment = false
         slot.kind = null
         slot.target = null
     }
@@ -227,7 +230,15 @@ export fn subway_mitten_raiders(options) {
     fn reconcile() {
         if !options.host { return }
         for i in range(MAX) {
-            if i < control.state.mittens { spawn(i) } else {
+            if i < control.state.mittens {
+                let slot = slots[i]
+                if i == DRIVER_SLOT && !slot.current {
+                    slot.walk_from = transport.stage_driver()
+                    slot.truck_deployment = slot.walk_from != null
+                    if slot.truck_deployment { transport.dispatch_driver(slot) }
+                }
+                spawn(i)
+            } else {
                 remove(i)
                 slots[i].walk_from = null
                 if slots[i].linked {
@@ -323,6 +334,10 @@ export fn subway_mitten_raiders(options) {
         clock.wait = clock.wait - event.dt_sec
         if clock.wait > 0.0 { return }
         clock.wait = 0.25
+        let driver = slots[DRIVER_SLOT]
+        if driver.truck_deployment && driver.current && driver.current.alive() {
+            transport.dispatch_driver(driver)
+        }
         Profile.begin("raiders.retarget")
         retarget()
         Profile.end("raiders.retarget")

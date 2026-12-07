@@ -89,7 +89,7 @@ export fn subway_raider_transport(layout, fleet, truck_index, root, slots, remot
     }
     // Beside the truck's driver door: on the terrace there, else (in the
     // tunnel) a little above the truck's origin, to drop to the ground.
-    fn driver_door(pickup) {
+    fn driver_approach(pickup, offset) {
         let pose = pickup.truck.world_trs()
         let at = pose.translation
         let q = pose.rotation_quat_xyzw
@@ -97,8 +97,48 @@ export fn subway_raider_transport(layout, fleet, truck_index, root, slots, remot
         let side_z = 2.0 * (q[0] * q[2] - q[3] * q[1])
         let y = at[1] + 0.5
         if Math.abs(at[1] - layout.terrace.y) < 3.0 { y = layout.terrace.y }
-        return [at[0] - 2.35 * side_x, y, at[2] - 2.35 * side_z]
+        return [at[0] - offset * side_x, y, at[2] - offset * side_z]
     }
+    fn squad_pickup() {
+        if !fleet || truck_index == null { return null }
+        let pickup = fleet.truck_at(truck_index)
+        if !pickup || !pickup.chassis { return null }
+        return pickup
+    }
+    fn parked_at_platform(near) { return near.index == len(route) - 1 && near.distance < 6.0 }
+    fn occupied(truck) {
+        return truck.script_driver_active() || truck.drive_status().mounted || player_aboard(truck)
+    }
+    fn begin_drive(slot, pickup, near) {
+        let start = driver_approach(pickup, 2.35)
+        state.trip = { pickup = pickup driver = slot passenger = null phase = "board" elapsed = 0.0
+            waypoint = near.index best = null stalled = 0.0 jumps = [] start = start }
+        assign(slot, pickup, true)
+        print("[raider_transport] raider approaching the driver door for route point " + near.index + " of " + len(route))
+        return start
+    }
+
+    // On deployment the driver starts a short walk from the door and waits
+    // there if a player has the truck.
+    fn stage_driver() {
+        if state.trip || !fleet || truck_index == null { return null }
+        let pickup = squad_pickup()
+        if !pickup { return [route[0][0], layout.terrace.y, route[0][2]] }
+        if parked_at_platform(nearest_waypoint(pickup.truck.world_trs().translation)) { return null }
+        return driver_approach(pickup, 5.5)
+    }
+    fn dispatch_driver(slot) {
+        if state.trip { return }
+        let pickup = squad_pickup()
+        if !pickup { return }
+        let near = nearest_waypoint(pickup.truck.world_trs().translation)
+        if parked_at_platform(near) {
+            slot.truck_deployment = false
+        } else if !occupied(pickup.truck) {
+            begin_drive(slot, pickup, near)
+        }
+    }
+
     // Where a respawning raider comes back: by the Mittens' truck, wherever
     // it has got to (each run moves the raiders' base forward).
     // - Parked at the end of the route (by the lower platform): on the
@@ -110,14 +150,14 @@ export fn subway_raider_transport(layout, fleet, truck_index, root, slots, remot
     //   raider rides the train as before.
     fn respawn_at(slot) {
         if !fleet || truck_index == null { return null }
-        let pickup = fleet.truck_at(truck_index)
-        if !pickup || !pickup.chassis {
+        let pickup = squad_pickup()
+        if !pickup {
             print("[raider_transport] no truck to respawn by (wrecked or being replaced): the raider takes the train")
             return null
         }
         let at = pickup.truck.world_trs().translation
         let near = nearest_waypoint(at)
-        if near.index == len(route) - 1 && near.distance < 6.0 {
+        if parked_at_platform(near) {
             let platform = layout.platform
             let x = Math.clamp(at[0], platform.min_x + 1.0, platform.max_x - 1.0)
             return [x, platform.top, platform.edge_z - 1.2]
@@ -129,17 +169,11 @@ export fn subway_raider_transport(layout, fleet, truck_index, root, slots, remot
             assign(slot, trip.pickup, false)
             return trip.start
         }
-        let truck = pickup.truck
-        if truck.script_driver_active() || truck.drive_status().mounted || player_aboard(truck) {
+        if occupied(pickup.truck) {
             print("[raider_transport] the truck is taken (someone driving or a player aboard): the raider takes the train")
             return null
         }
-        let start = driver_door(pickup)
-        state.trip = { pickup = pickup driver = slot passenger = null phase = "board" elapsed = 0.0
-            waypoint = near.index best = null stalled = 0.0 jumps = [] start = start }
-        print("[raider_transport] a respawning raider boards the truck to drive from route point " + near.index + " of " + len(route))
-        assign(slot, pickup, true)
-        return start
+        return begin_drive(slot, pickup, near)
     }
 
     // A new driver brings the nearest raider out (within 100 m) as its passenger.
@@ -149,7 +183,7 @@ export fn subway_raider_transport(layout, fleet, truck_index, root, slots, remot
         let best = 100.0 * 100.0
         let passenger = null
         for slot in slots {
-            if slot == trip.driver || !slot.current || !slot.current.alive() || slot.replace { continue }
+            if slot == trip.driver || slot.truck_deployment || !slot.current || !slot.current.alive() || slot.replace { continue }
             let distance = distance_squared(slot.current.center(), trip.start)
             if distance <= best { best = distance passenger = slot }
         }
@@ -221,7 +255,10 @@ export fn subway_raider_transport(layout, fleet, truck_index, root, slots, remot
             }
             if npc.velocity && (u == 1.0 || !jump.target.alive()) { npc.locomotion.set_enabled(true) }
         }
-        if u == 1.0 { end("arrived") }
+        if u == 1.0 {
+            trip.driver.truck_deployment = false
+            end("arrived")
+        }
     }
 
     fn tick(dt) {
@@ -303,5 +340,5 @@ export fn subway_raider_transport(layout, fleet, truck_index, root, slots, remot
         if trip.driver == slot && trip.phase != "jump" { end("driver removed") }
         else if trip.passenger == slot { leave(slot) trip.passenger = null }
     }
-    return { respawn_at = respawn_at recruit = recruit tick = tick removing = removing }
+    return { stage_driver = stage_driver dispatch_driver = dispatch_driver respawn_at = respawn_at recruit = recruit tick = tick removing = removing }
 }
