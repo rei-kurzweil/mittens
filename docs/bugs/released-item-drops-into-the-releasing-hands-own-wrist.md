@@ -2,7 +2,7 @@
 
 Date: 2026-12-05
 
-Status: open
+Status: fixed 2026-12-06, unbuilt (see below)
 
 ## Symptom
 
@@ -44,3 +44,13 @@ a deliberate cross-body move.
   no drop.
 - In XR: let go with the left hand near the left wrist: the item drops into
   the world. Bring it across to the right wrist: it's stored.
+
+## Fixed (2026-12-06)
+
+Without a new MMS call: `drop_zones::drop_event` refuses receivers under
+the releasing pointer's own hand, the bone over its `avatar_grab_attachment`
+(AVC's grip frame; HandPoseDriverSimulationSystem lends it to a desktop
+pointer). The same rule covers flat play, where every release used to stow
+the item on the right wrist. Test: `a_hand_never_drops_into_its_own_wrist`
+(`src/scripting/shared_grab_tests.rs`). See
+[desktop-inventory-and-regrab.md](../task/desktop-inventory-and-regrab.md).

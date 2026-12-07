@@ -125,6 +125,9 @@ export fn install_avatar_equipment(model, placements) {
                 }
                 let anchor = T.position(center[0], center[1], center[2]).rotation(placement[3], 0, 0) {
                     name = slot_names[i] + "_anchor"
+                    // Worn items stay clickable on a body that isn't (a
+                    // desktop wearer's, so its mouse ray passes through it).
+                    Raycastable.enabled()
                     zone
                 }
                 bone.attach(anchor)
@@ -211,7 +214,7 @@ export fn install_wrist_slots(model, hands) {
                     let items = T { name = name + "_items" }
                     wrist_rows.count = wrist_rows.count + 1
                     items.row_key = name + "_items_" + wrist_rows.count
-                    let anchor = T { name = name + "_anchor" zone items }
+                    let anchor = T { name = name + "_anchor" Raycastable.enabled() zone items }
                     hand.attach(anchor)
                     anchor.trs({
                         translation = [back[0] * 0.03 + up[0] * 0.035, back[1] * 0.03 + up[1] * 0.035, back[2] * 0.03 + up[2] * 0.035]

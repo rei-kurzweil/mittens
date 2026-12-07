@@ -15,6 +15,7 @@ import { detach_avatar_equipment, install_vroid_equipment } from "./avatar_equip
 import { miku_humanoid_bone_map } from "../humanoid_bone_maps/tda_miku.mms"
 import { health_bar } from "../health_bar.mms"
 import { shield_hud } from "../shield_hud.mms"
+import { energy_shield } from "../energy_sheild.mms"
 import { hud } from "../hud.mms"
 import { player_hitbox } from "./player_hitbox.mms"
 import { xr_controller_model } from "../xr_controller_model.mms"
@@ -314,7 +315,11 @@ export fn make_rooftop_player(options) {
                 if camera_far != null { far(camera_far) }
                 Pointer {
                     name = "local_desktop_pointer"
-                    Raycast.event_driven().min_distance(0.75) {}
+                    // From 0.3 m: the wearer's own body doesn't take the
+                    // ray (below), so only the head slot's item is nearer.
+                    // Items held or put down in reach (about 0.5 m) and on
+                    // the thighs and resting wrists can be clicked.
+                    Raycast.event_driven().min_distance(0.3) {}
                 }
                 // Flat only: a small ring on the pointer's ray, which with
                 // the pointer locked runs from the view's centre straight
@@ -339,9 +344,25 @@ export fn make_rooftop_player(options) {
             CXR { name = prefix + "_xr_camera" if camera_far != null { far(camera_far) } }
         }
     }
+    // The local player's built-in shield: worn from the start on the shield
+    // mount, blue, recovering by itself (energy_sheild.mms). Power-ups
+    // (shield_power_ups.mms) refill it or add red and yellow layers; the
+    // scene's health (practice_health, shared_player_health) routes hits to
+    // it. Others' players and NPCs bring their own (peer copies, NPC shields).
+    let shield = null
+    if local_player && shield_mount {
+        shield = energy_shield(prefix + "_shield", 2.0, { worn = true })
+        shield_mount.attach(shield)
+        let meter = shield_meter
+        let listener = null
+        if meter { listener = fn(total, show) { meter.set_layers(shield.layers(), show) } }
+        shield.set_worn(true, false, listener)
+    }
     let eye_tracking = XREyeTracking.on().priority(["htc", "vrchat_osc"]).enable_pupil_direction_tracking(false)
+    // Every player has a shield mount unless shield_mount = false; a local
+    // player wears its built-in shield there (below).
     let shield_mount = null
-    if options["shield_mount"] == true {
+    if options["shield_mount"] != false {
         shield_mount = T.position(0.0, 0.96, 0.0) { name = prefix + "_shield_mount" }
     }
     // The lay pivot sits between AVC's model frame and the model, so a paused
@@ -352,6 +373,11 @@ export fn make_rooftop_player(options) {
         let model_frame = T {
             // The wearer can aim through their own hands and body.
             if track_hands { Raycastable.disabled() Selectable.off() }
+            // A desktop wearer aims through their own body too (the mouse
+            // ray starts at the camera, behind or inside it); what's worn in
+            // the equipment slots stays clickable (avatar_equipment's slot
+            // anchors are Raycastable).
+            if local_player && !track_hands { Raycastable.disabled() }
         }
         let lay_frame = T { name = prefix + "_lay" }
         let model_mount = spec.model
@@ -692,7 +718,7 @@ export fn make_rooftop_player(options) {
         dispose = fn() { cancel_avatar_load() state.avatar_timeout.remove() }
         root = root locomotion = locomotion velocity = velocity head = head left = left right = right model = initial.model
         left_driver = left_driver right_driver = right_driver label = label health = health health_view = health_view hit_zone = hit_zone
-        shield_mount = shield_mount shield_meter = shield_meter
+        shield_mount = shield_mount shield_meter = shield_meter shield = shield
         select_avatar = select_avatar watch_pointer = watch_pointer blink = blink head_pose = head_pose
         apply_desired_height = apply_desired_height toggle_camera_view = toggle_camera_view
         desired_height = desired_height set_remote_height = set_remote_height

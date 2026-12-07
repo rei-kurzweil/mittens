@@ -367,3 +367,59 @@ fn mms_shared_mount_drop_attaches_on_both_peers_and_rides_without_streaming() {
     tick(&mut a, &mut b, 5);
     assert_eq!(position(&a, "prop"), resting, "an unmounted prop stays put");
 }
+
+/// A hand's own drop receiver (its wrist slot) refuses what that hand lets
+/// go of; another receiver the item is in still takes it.
+#[test]
+fn a_hand_never_drops_into_its_own_wrist() {
+    for own_grip in [false, true] {
+        let mut scene = Universe::new(World::default());
+        scene
+            .load_mms_source_at_path(
+                r#"
+let pointer = Pointer { name = "pointer" }
+T.position(0.0, 1.0, 2.0) { name = "driver" pointer }
+let prop = T.position(0.0, 1.0, 0.0) { name = "prop"
+    Grabbable {}
+    R.cube() { name = "mesh" Raycastable.enabled() }
+}
+let wrist = Zone.sphere(0.3).receive_drops(0) { name = "wrist" }
+T.position(3.0, 1.0, 0.0) { name = "hand" T { name = "grip" } wrist }
+let thigh = Zone.cube([0.5, 0.5, 0.5]).receive_drops(0) { name = "thigh" }
+T.position(3.0, 1.0, 0.25) { thigh }
+on(wrist, "ZoneDropped", fn(drop) { wrist.attach(drop.target) })
+on(thigh, "ZoneDropped", fn(drop) { thigh.attach(drop.target) })
+"#,
+                "examples/_own-wrist-drop-test.mms",
+            )
+            .unwrap();
+        let step = |scene: &mut Universe, frames: usize| {
+            for _ in 0..frames {
+                scene.update(1.0 / 60.0, &Default::default());
+            }
+        };
+        step(&mut scene, 5);
+        if own_grip {
+            let grip = named(&scene, "grip");
+            let pointer = named(&scene, "pointer");
+            scene
+                .world
+                .get_component_by_id_as_mut::<crate::engine::ecs::component::PointerComponent>(pointer)
+                .unwrap()
+                .avatar_grab_attachment = Some(grip);
+        }
+        grab(&mut scene);
+        step(&mut scene, 5);
+        // Nearer the wrist (0.1 m) than the thigh's frame (0.15 m), inside both.
+        set_world_translation(&mut scene, "prop", [3.0, 1.0, 0.1]);
+        step(&mut scene, 5);
+        release(&mut scene);
+        step(&mut scene, 5);
+        let expected = if own_grip { "thigh" } else { "wrist" };
+        assert_eq!(
+            scene.world.parent_of(named(&scene, "prop")),
+            Some(named(&scene, expected)),
+            "own grip {own_grip}"
+        );
+    }
+}
