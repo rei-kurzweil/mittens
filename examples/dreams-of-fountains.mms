@@ -40,7 +40,7 @@ let use_xr = true
 let use_desktop = false
 // Webcam legs: start tools/mediapipe/run.sh (or run-web.sh) first, then set
 // this true. The headset keeps head, body and arms; the camera drives the legs.
-let webcam_legs = false
+let webcam_legs = true 
 
 RendererSettings { window_visible(use_desktop) window_size(1280, 800) }
 // Dawn: a low gold sun, SUN_ELEVATION up and SUN_AZIMUTH round from +x
