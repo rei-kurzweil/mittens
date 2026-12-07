@@ -38,6 +38,9 @@ import { fall_respawn } from "../assets/components/fall_respawn.mms"
 // for the desktop camera instead.
 let use_xr = true
 let use_desktop = false
+// Webcam legs: start tools/mediapipe/run.sh (or run-web.sh) first, then set
+// this true. The headset keeps head, body and arms; the camera drives the legs.
+let webcam_legs = false
 
 RendererSettings { window_visible(use_desktop) window_size(1280, 800) }
 // Dawn: a low gold sun, SUN_ELEVATION up and SUN_AZIMUTH round from +x
@@ -470,9 +473,12 @@ pond.root
 let microphone = AudioInput {}
 let voice_level = Amplitude.rolling_window(0.080).highpass(120.0).highpass_resonance(0.707).from(microphone) {}
 let mouth_tuning = { center_rms = 0.0475 range_rms = 0.085 amount = 1.0 }
+let legs_sidecar = null
+if webcam_legs { legs_sidecar = "127.0.0.1:7301" }
 let local = make_rooftop_player({
     prefix = "local" local_player = true avatar = "mitten" use_xr = use_xr use_desktop = use_desktop
     camera_far = 120.0 voice_level = voice_level mouth_tuning = mouth_tuning
+    mediapipe_legs = legs_sidecar
 })
 let spawn = [4.5, 0.0, 0.0]
 local.root.update_transform(spawn)

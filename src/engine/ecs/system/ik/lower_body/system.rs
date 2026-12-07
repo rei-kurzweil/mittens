@@ -59,6 +59,8 @@ pub(super) struct LowerBodyInstance {
     last_stance: Option<[f32; 2]>,
     /// Webcam leg goals from a `MediaPipeTracking.legs(true)` AVC child.
     leg_tracking: LegTracking,
+    /// Last status reported for requested-but-blocked webcam legs.
+    leg_blocked: Option<LowerBodyStatus>,
 }
 impl LowerBodyIkSystem {
     pub fn register(&mut self, id: ComponentId) {
@@ -386,6 +388,7 @@ impl LowerBodyIkSystem {
             }
             instance.status = match result {
                 Ok(feet) => {
+                    instance.leg_blocked = None;
                     let status = if feet.iter().all(|f| f.support.is_none()) {
                         LowerBodyStatus::NoSupport
                     } else if feet
@@ -400,6 +403,10 @@ impl LowerBodyIkSystem {
                     status
                 }
                 Err(status) => {
+                    if instance.leg_tracking.pose.is_some() && instance.leg_blocked != Some(status) {
+                        instance.leg_blocked = Some(status);
+                        eprintln!("[LowerBodyIK] webcam legs requested but leg IK is {status:?}");
+                    }
                     if let Some(rig) = &mut instance.rig {
                         rig.restore(world, emit);
                     }

@@ -109,7 +109,7 @@ blends goals by a 0.25 s fade, uses the tracked poles past half weight, and
 reports Planted/Swing phases (so locomotion contact still measures planted
 feet). `LowerBodyIkSystem::sync_tracking` copies the pose from the AVC's
 `MediaPipeTracking.legs(true)` child just before its tick. Kneeling and error
-states reset the fade. Example: `examples/mediapipe-vr-legs.mms`. Tests in
+states reset the fade. Example: `examples/dreams-of-fountains.mms` with `webcam_legs = true` (rooftop_player's `mediapipe_legs` option). The lower-body IK needs `crouch_sole_offsets` on the AVC, or it stops at `NeedsSoleCalibration` before any leg goal; the system logs that, and logs when webcam legs engage or are lost. Tests in
 `tracked.rs` cover placement under a turned avatar, stepping and the fade-out.
 
 Not yet: pelvis blend (item 1), pelvis yaw from the hips (item 2), XR-aware

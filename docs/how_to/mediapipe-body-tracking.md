@@ -65,14 +65,20 @@ component: body left is +X, forward +Z, floor at y = 0 below the hips.
 
 ## Driving an avatar's legs in VR
 
-Put the component directly under the AVC with `.legs(true)`
-([example](../../examples/mediapipe-vr-legs.mms)):
+Easiest: `examples/dreams-of-fountains.mms` with `let webcam_legs = true` at
+the top. It passes `mediapipe_legs = "127.0.0.1:7301"` to `make_rooftop_player`,
+which adds the component to the local player's AVC. By hand, put it directly
+under an AVC that has `crouch_sole_offsets` (leg IK needs sole calibration):
 
 ```mms parse-only
 AVC {
     MediaPipeTracking.on().from("127.0.0.1:7301").legs(true)
 }
 ```
+
+The engine logs `[LowerBodyIK] webcam legs engaged` when the camera takes over
+(all of both legs visible), `… lost` when it hands back, and `… requested but
+leg IK is <status>` when the leg IK itself can't run.
 
 The headset and controllers keep head, torso, arms and where the body is.
 The webcam supplies only the legs' shape: each foot target is your

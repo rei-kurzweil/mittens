@@ -73,6 +73,8 @@ const TRACK_TIMEOUT: Duration = Duration::from_millis(500);
 const FILTER_RESET: f32 = 0.5;
 const MAX_EXTRAPOLATION: f32 = 0.1;
 const D_CUTOFF: f32 = 1.0;
+/// A failed bind retries (an avatar swap can briefly hold the old port).
+const BIND_RETRY: Duration = Duration::from_secs(1);
 /// Floor below the hips when no foot is visible and nothing is calibrated.
 const DEFAULT_FLOOR: f32 = -0.9;
 const FEET: [L; 6] = [
@@ -219,6 +221,7 @@ struct Tracker {
     subscription: Option<SubscriptionId>,
     /// Listen and sidecar addresses the socket was made for.
     addresses: (String, String),
+    next_bind: Option<Instant>,
     reported_error: bool,
     layout: Layout,
     lanes: [f32; LANES],
@@ -238,6 +241,7 @@ impl Tracker {
             socket: None,
             subscription: None,
             addresses: (String::new(), String::new()),
+            next_bind: None,
             reported_error: false,
             layout: Layout::new(),
             lanes: [0.; LANES],
@@ -322,7 +326,10 @@ impl MediaPipeTrackingSystem {
             };
             if tracker.addresses.0 != component.listen || tracker.addresses.1 != component.sidecar {
                 tracker.addresses = (component.listen.clone(), component.sidecar.clone());
-                connect(tracker, udp);
+                tracker.next_bind = Some(now);
+            }
+            if tracker.next_bind.is_some_and(|at| now >= at) {
+                connect(tracker, udp, now);
             }
             receive(tracker, settings, now);
             solve(tracker, settings, now);
@@ -349,7 +356,9 @@ impl MediaPipeTrackingSystem {
     }
 }
 
-fn connect(tracker: &mut Tracker, udp: &UdpSystem) {
+fn connect(tracker: &mut Tracker, udp: &UdpSystem, now: Instant) {
+    let retrying = tracker.next_bind.is_some() && tracker.socket.is_none() && tracker.reported_error;
+    tracker.next_bind = None;
     tracker.socket = None;
     tracker.subscription = None;
     tracker.reported_error = false;
@@ -371,7 +380,13 @@ fn connect(tracker: &mut Tracker, udp: &UdpSystem) {
             tracker.socket = Some(socket);
             tracker.subscription = Some(subscription);
         }
-        Err(error) => eprintln!("[MediaPipeTracking] {error}"),
+        Err(error) => {
+            if !retrying {
+                eprintln!("[MediaPipeTracking] {error}; retrying every second");
+            }
+            tracker.reported_error = true;
+            tracker.next_bind = Some(now + BIND_RETRY);
+        }
     }
 }
 

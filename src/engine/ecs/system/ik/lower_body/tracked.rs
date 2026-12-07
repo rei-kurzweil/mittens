@@ -57,6 +57,11 @@ impl LegTracking {
             self.last = legs;
         }
         let step = dt.max(0.) / FADE_SECONDS;
+        if legs.is_some() && self.weight == 0. {
+            eprintln!("[LowerBodyIK] webcam legs engaged");
+        } else if legs.is_none() && self.weight == 1. {
+            eprintln!("[LowerBodyIK] webcam legs lost: fading back to walking IK");
+        }
         self.weight = if legs.is_some() {
             (self.weight + step).min(1.)
         } else {

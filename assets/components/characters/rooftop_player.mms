@@ -220,6 +220,10 @@ export fn make_rooftop_player(options) {
     // are already in the hand bone's basis.
     let peer_hands = !local_player && options["peer_hands"] == true
     let gait = options["walking_ik"]
+    // Webcam legs (tools/mediapipe): the sidecar's address, e.g. "127.0.0.1:7301".
+    // The local player's legs then follow the camera under its XR-driven hips.
+    let mediapipe_legs = null
+    if local_player { mediapipe_legs = options["mediapipe_legs"] }
     let left_driver = XRHand(true, "Left", "GripAim").external(external_hands) {
         name = prefix + "_left_xr_hand"
         if track_hands { laser() }
@@ -294,6 +298,9 @@ export fn make_rooftop_player(options) {
             }
             initial_yaw(3.14159)
             hand_rotation_smoothing(220.0)
+            if mediapipe_legs != null {
+                MediaPipeTracking.on().from(mediapipe_legs).legs(true) { name = prefix + "_mediapipe_legs" }
+            }
         }
         // A peer's body picks its posture from the replicated head's height
         // over the floor under its feet: say why it changes (a peer seen
