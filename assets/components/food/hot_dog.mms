@@ -1,6 +1,9 @@
 import { ship_box } from "../ship_parts.mms"
 
 // X is the long axis. Raw geometry is batched within each movable food part.
+// keep_transforms: a plain CombineMesh deletes its source shapes once merged,
+// and the merged mesh takes no rays, so nothing could point at or grab the
+// food; kept, the sources stay as (undrawn) ray targets.
 fn sausage_mesh() {
     return T {
         T.position(-0.14, 0.075, 0.0).rotation(0.0, 0.0, -Math.pi/2.0) {
@@ -21,7 +24,7 @@ export fn hot_dog_sausage(with_mustard) {
         name="hot_dog_sausage_grip"
         Selectable.off()
         Grabbable.to_hand(true).hand_offset([0.0,0.0,-0.035]) {}
-        CombineMesh {
+        CombineMesh.keep_transforms() {
             Material(MaterialDefinition.anime())
             T.position(0.0,-0.075,0.0) {
                 sausage_mesh()
@@ -44,7 +47,7 @@ export fn hot_dog_bun() {
         name="hot_dog_bun_grip"
         Selectable.off()
         Grabbable.to_hand(true).hand_offset([0.0,0.0,-0.035]) {}
-        CombineMesh {
+        CombineMesh.keep_transforms() {
             Material(MaterialDefinition.anime())
             // Leave the sausage exposed above the bun for independent ray hits.
             for side in [-1.0,1.0] {
