@@ -7,11 +7,25 @@ per sample. Design and next steps: [the ticket](../task/mediapipe-body-tracking-
 
 ## Setup
 
+Two interchangeable trackers send the same channel from the same address, so
+scenes work unchanged with either:
+
 ```sh
+# Native Python (needs a CPU with AES-NI for current MediaPipe wheels)
 tools/mediapipe/install.sh        # venv in tools/mediapipe/.venv + pose models
 tools/mediapipe/run.sh            # webcam 0 -> 127.0.0.1:7300
+
+# Browser (WebAssembly on the CPU; any python3, no MediaPipe wheel)
+tools/mediapipe/install-web.sh    # tasks-vision bundle in web/vendor + pose models
+tools/mediapipe/run-web.sh        # bridge on :7380, opens the page; allow the camera
+
 cargo run --release -- load examples/mediapipe-body-tracking.mms
 ```
+
+The browser page shows tracked/sent fps and frame age. Keep its window visible:
+browsers slow down minimized pages. Page options go in `PAGE_QUERY`, e.g.
+`PAGE_QUERY="model=full&camera=1" tools/mediapipe/run-web.sh` (`gpu=1`
+switches to the GPU delegate, `fps=30`, `preview=0`).
 
 MediaPipe has wheels for a limited range of Python versions, which often lags
 the newest release. The install script prefers python3.12/3.11/3.10, then
@@ -26,7 +40,7 @@ Useful sidecar options (`run.sh --help`):
 | `--fps 60` | Ask the camera for 60 fps (MJPG); halves capture wait |
 | `--preview` | Camera window with landmarks and per-frame age |
 | `--mirror-input` | The camera itself delivers mirrored frames |
-| `--engine IP:PORT --bind IP:PORT` | Send to another machine (e.g. a headset on the LAN) |
+| `--engine IP:PORT --bind IP:PORT` | Send to another machine (e.g. a headset on the LAN); `run-web.sh` takes these too |
 
 ## MMS
 

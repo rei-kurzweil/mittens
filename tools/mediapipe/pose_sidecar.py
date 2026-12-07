@@ -138,9 +138,7 @@ def run_camera(publisher, args):
         points = {}
         for name, index in body_channel.LANDMARKS.items():
             mark = world[index]
-            visibility = mark.visibility if mark.visibility is not None else 1.0
-            # MediaPipe: +Y down, +Z away from the camera. Wire: Y up, +Z toward it.
-            points[name] = (mark.x, -mark.y, -mark.z, max(0.0, min(1.0, visibility)))
+            points[name] = body_channel.from_mediapipe(mark.x, mark.y, mark.z, mark.visibility)
         age_ms = 0.0 if capture_time is None else (time.monotonic() - capture_time) * 1000.0
         with lock:
             if publisher.write(body_channel.lanes(points, age_ms, args.mirror_input)):

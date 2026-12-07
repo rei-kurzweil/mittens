@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mittens Body Tracking</title>
+<style>
+  :root { --bg: #16171b; --fg: #e8e8ec; --dim: #9a9ba3; --ok: #6fd08c; --warn: #f0b35a; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 14px/1.4 system-ui, sans-serif; }
+  main { max-width: 960px; margin: 0 auto; padding: 16px; }
+  .stage { position: relative; width: 100%; aspect-ratio: 4 / 3; background: #000; }
+  video, canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+  #status { margin: 10px 0; color: var(--dim); }
+  .ok { color: var(--ok); } .warn { color: var(--warn); }
+  p { color: var(--dim); }
+</style>
+</head>
+<body>
+<main>
+  <div id="status">Loading MediaPipe…</div>
+  <div class="stage">
+    <video id="video" playsinline muted></video>
+    <canvas id="overlay"></canvas>
+  </div>
+  <p>Keep this window visible (not minimized): browsers slow down hidden pages.
+     Options: <code>?model=full</code>, <code>?gpu=1</code>, <code>?camera=N</code>, <code>?fps=30</code>, <code>?preview=0</code>.</p>
+</main>
+<script type="module">
+import { FilesetResolver, PoseLandmarker } from "./vendor/vision_bundle.mjs";
+
+// Same order as body_channel.LANDMARKS: name -> MediaPipe index.
+const LANDMARKS = [0, 11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32];
+const params = new URLSearchParams(location.search);
+const model = params.get("model") || "lite";
+const delegate = params.get("gpu") === "1" ? "GPU" : "CPU";
+const fps = Number(params.get("fps") || 60);
+const preview = params.get("preview") !== "0";
+const status = document.getElementById("status");
+const video = document.getElementById("video");
+const overlay = document.getElementById("overlay");
+const draw = overlay.getContext("2d");
+
+const say = (text, cls = "") => { status.textContent = text; status.className = cls; };
+
+let socket = null;
+function connect() {
+  socket = new WebSocket(`ws://${location.host}/ws`);
+  socket.binaryType = "arraybuffer";
+  socket.onclose = () => setTimeout(connect, 1000);
+}
+connect();
+
+async function camera() {
+  const devices = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === "videoinput");
+  const index = Number(params.get("camera") || 0);
+  const video_constraints = { width: 640, height: 480, frameRate: { ideal: fps } };
+  if (devices[index]?.deviceId) video_constraints.deviceId = { exact: devices[index].deviceId };
+  const stream = await navigator.mediaDevices.getUserMedia({ video: video_constraints, audio: false });
+  video.srcObject = stream;
+  await video.play();
+  overlay.width = video.videoWidth;
+  overlay.height = video.videoHeight;
+  return stream.getVideoTracks()[0].getSettings();
+}
+
+async function main() {
+  const vision = await FilesetResolver.forVisionTasks(new URL("vendor/wasm", location.href).href);
+  const landmarker = await PoseLandmarker.createFromOptions(vision, {
+    baseOptions: { modelAssetPath: `/models/pose_landmarker_${model}.task`, delegate },
+    runningMode: "VIDEO",
+    numPoses: 1,
+    minPoseDetectionConfidence: 0.5,
+    minPosePresenceConfidence: 0.5,
+    minTrackingConfidence: 0.5,
+    outputSegmentationMasks: false,
+  });
+  const settings = await camera();
+  const message = new Float32Array(1 + 4 * LANDMARKS.length);
+  let lastTimestamp = 0, frames = 0, sent = 0, since = performance.now(), lastAge = 0;
+
+  const onFrame = (now, metadata) => {
+    // Capture time when the browser reports it, else when the frame was presented.
+    const captured = metadata?.captureTime ?? now;
+    const timestamp = Math.max(Math.round(now), lastTimestamp + 1);
+    lastTimestamp = timestamp;
+    const result = landmarker.detectForVideo(video, timestamp);
+    frames++;
+    const world = result.worldLandmarks?.[0];
+    if (world && socket?.readyState === WebSocket.OPEN) {
+      lastAge = performance.now() - captured;
+      message[0] = lastAge;
+      LANDMARKS.forEach((index, k) => {
+        const mark = world[index];
+        message.set([mark.x, mark.y, mark.z, mark.visibility ?? 1], 1 + 4 * k);
+      });
+      socket.send(message.buffer);
+      sent++;
+    }
+    if (preview) {
+      draw.clearRect(0, 0, overlay.width, overlay.height);
+      const marks = result.landmarks?.[0];
+      if (marks) {
+        draw.fillStyle = "#6fd08c";
+        for (const index of LANDMARKS) {
+          const m = marks[index];
+          draw.beginPath();
+          draw.arc(m.x * overlay.width, m.y * overlay.height, 4, 0, Math.PI * 2);
+          draw.fill();
+        }
+      }
+    }
+    if (now - since >= 1000) {
+      const connected = socket?.readyState === WebSocket.OPEN;
+      say(
+        `${model} on ${delegate} · camera ${settings.width}x${settings.height} @ ${Math.round(settings.frameRate || 0)} · ` +
+        `${frames} fps tracked · ${sent} sent · ${lastAge.toFixed(0)} ms age · ` +
+        (connected ? "bridge connected" : "bridge disconnected"),
+        connected && sent ? "ok" : "warn",
+      );
+      frames = sent = 0;
+      since = now;
+    }
+    video.requestVideoFrameCallback(onFrame);
+  };
+  video.requestVideoFrameCallback(onFrame);
+}
+
+main().catch((error) => { say(`Error: ${error.message || error}`, "warn"); console.error(error); });
+</script>
+</body>
+</html>

@@ -37,6 +37,12 @@ FIELDS = {name: VEC4 for name in LANDMARKS}
 FIELDS["age_ms"] = F32
 
 
+def from_mediapipe(x, y, z, visibility):
+    """A MediaPipe world landmark (+Y down, +Z away from the camera) on the wire."""
+    v = 1.0 if visibility is None else max(0.0, min(1.0, visibility))
+    return (x, -y, -z, v)
+
+
 def mirrored(name):
     if name.startswith("left_"):
         return "right_" + name[5:]

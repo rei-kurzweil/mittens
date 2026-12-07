@@ -1,7 +1,7 @@
 // mediapipe-vr-legs.mms: headset and controllers drive head, body and arms as
 // usual; a webcam drives the legs (hips down) through the MediaPipe sidecar.
 //
-//   tools/mediapipe/run.sh --preview     (PC VR: same machine)
+//   tools/mediapipe/run.sh --preview     (PC VR: same machine; or run-web.sh)
 //   tools/mediapipe/run.sh --engine <headset-ip>:7300 --bind 0.0.0.0:7301
 //                                       (standalone headset: set .from() below
 //                                        to this PC's LAN address)

@@ -1,8 +1,8 @@
 // mediapipe-body-tracking.mms: webcam body tracking from the MediaPipe sidecar,
 // drawn as a stick figure (blue = your left, orange = your right).
 //
-//   tools/mediapipe/install.sh          (once)
-//   tools/mediapipe/run.sh              (or: run.sh --synthetic, no camera)
+//   tools/mediapipe/install.sh          (once; or install-web.sh for the browser)
+//   tools/mediapipe/run.sh              (or run-web.sh; or run.sh --synthetic)
 //   cargo run --release -- load examples/mediapipe-body-tracking.mms
 //
 // Stand in view of the camera, face where you want "forward" to be, and press
