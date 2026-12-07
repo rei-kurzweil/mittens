@@ -264,7 +264,7 @@ pub use bounds::BoundsComponent;
 pub use camera_2d::Camera2DComponent;
 pub use camera_3d::Camera3DComponent;
 pub use cube_camera::CubeCameraComponent;
-pub use camera_xr::CameraXRComponent;
+pub use camera_xr::{CameraXRComponent, XrLensType};
 pub use clock::ClockComponent;
 pub use pointer_lock::PointerLockComponent;
 pub use walking_ik::WalkingIkComponent;

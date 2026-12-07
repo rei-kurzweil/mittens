@@ -19,7 +19,8 @@ import { status_light } from "./status_light.mms"
 //   feed  a capture-target Camera3D: renders only when captured, into its
 //         own texture (monitors sample it with Texture.camera(feed));
 //   view  a CameraXR, off until someone looks through it (camera_scope
-//         makes it the active headset camera, then hands back).
+//         makes it the active headset camera, then hands back); its lens
+//         is locked: the headset's eyes stay at the camera.
 //
 // options (all optional): name, label, yaw, pitch (radians; pitch negative
 // looks down), fov (degrees, 70), resolution ([512, 288]), gun ("pistol",
@@ -117,7 +118,7 @@ export fn surveillance_camera(options) {
     let grey = [0.62, 0.63, 0.65]
     let light_grey = [0.84, 0.85, 0.87]
     let feed = C3D.capture_target(resolution[0], resolution[1]) { name = name + "_feed" fov(view_angle) near(0.05) far(200.0) }
-    let view = CXR.off() { name = name + "_view" far(200.0) }
+    let view = CXR.off() { name = name + "_view" lens("locked") far(200.0) }
     let lens_front = -BODY[2] / 2.0 - LENS_LENGTH
     // Where the feed and the view look from: things shown in the view (a
     // remote headset's controllers) hang here.
@@ -393,7 +394,8 @@ export fn surveillance_camera(options) {
         watch_state = fn() {
             return { noticed = turret.target != null attacking = turret.armed && turret.target != null && turret.in_sight }
         }
-        set_armed = fn(on) { turret.armed = on == true }
+        // Without a gun there's nothing to arm: it only watches.
+        set_armed = fn(on) { turret.armed = on == true && gun_frame != null }
         scanning = fn() { return turret.scanning }
         set_scanning = fn(on) { turret.scanning = on == true }
         // Someone is steering it: no tracking or scanning meanwhile.

@@ -1,4 +1,4 @@
-use crate::engine::{ecs::component::CameraXRComponent, graphics::CameraTarget};
+use crate::engine::{ecs::component::{CameraXRComponent, XrLensType}, graphics::CameraTarget};
 use crate::scripting::{MittensBinding, object::Value};
 use meow_meow_script as mms;
 
@@ -17,6 +17,11 @@ pub(super) fn configure(component: &mut mms::ComponentBuilder<'_, MittensBinding
         "target",
         mms::ValueSignature::new([mms::ValueType::String], mms::ValueType::Component),
     );
+    // "stage" (the default), "locked" or "centered": see XrLensType.
+    component.builder_call(
+        "lens",
+        mms::ValueSignature::new([mms::ValueType::String], mms::ValueType::Component),
+    );
     for method in ["near", "far"] {
         let signature = mms::ValueSignature::new([mms::ValueType::F32], mms::ValueType::Component);
         component
@@ -29,6 +34,12 @@ pub(super) fn configure(component: &mut mms::ComponentBuilder<'_, MittensBinding
         "CameraXR",
         "set_enabled",
         mms::ValueSignature::new([mms::ValueType::Bool], mms::ValueType::Null),
+    );
+    super::runtime_config::host_method(
+        component,
+        "CameraXR",
+        "set_lens",
+        mms::ValueSignature::new([mms::ValueType::String], mms::ValueType::Null),
     );
     super::runtime_config::host_method(
         component,
@@ -48,6 +59,15 @@ pub(super) fn set_enabled(world: &mut crate::engine::ecs::World, id: crate::engi
         .get_component_by_id_as_mut::<CameraXRComponent>(id)
         .ok_or("set_enabled(): not a CameraXR")?;
     camera.enabled = *enabled;
+    Ok(Value::Null)
+}
+
+/// `set_lens(name)`: "stage", "locked" or "centered" (XrLensType).
+pub(super) fn set_lens(world: &mut crate::engine::ecs::World, id: crate::engine::ecs::ComponentId, args: &[Value]) -> Result<Value, String> {
+    let camera = world
+        .get_component_by_id_as_mut::<CameraXRComponent>(id)
+        .ok_or("set_lens(): not a CameraXR")?;
+    apply(camera, "lens", args)?;
     Ok(Value::Null)
 }
 
@@ -91,6 +111,13 @@ pub(super) fn apply(
                 }
             }
             _ => return Err("CameraXR.target expects a string".into()),
+        },
+        "lens" => match args.first() {
+            Some(Value::String(value)) => {
+                camera.lens_type = XrLensType::parse(value)
+                    .ok_or("CameraXR.lens expects \"stage\", \"locked\" or \"centered\"")?;
+            }
+            _ => return Err("CameraXR.lens expects a string".into()),
         },
         "near" | "far" => {
             let value = match args.first() {

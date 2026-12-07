@@ -283,14 +283,16 @@ export fn subway_loop_security(layout, dark, player, options) {
         box_span(bend.min_x, branch.min_x - t, base, ceiling, bend.max_z, bend.max_z + t),
     ]
 
-    // Surveillance cameras round the stations, on their ceilings, each with a
-    // gun beside it: a plasma rifle on the first, machine pistols on the rest.
+    // Surveillance cameras round the stations, on their ceilings: the lower
+    // platform's east one with a plasma rifle beside it, the upper
+    // platform's with a machine pistol; the lower platform's west one and
+    // the east portal's are cameras only (gun = false: they can't be armed).
     let hall = layout.hall
     let camera_specs = [
         { label = "Platform east" position = [hall.max_x - 4.0, layout.tunnel.height, layout.platform.min_z + 1.5] yaw = Math.pi / 2.0 pitch = -0.35 gun = "plasma" },
-        { label = "Platform west" position = [hall.min_x + 3.0, layout.tunnel.height, layout.straight_z - 2.0] yaw = -Math.pi / 2.0 pitch = -0.35 },
+        { label = "Platform west" position = [hall.min_x + 3.0, layout.tunnel.height, layout.straight_z - 2.0] yaw = -Math.pi / 2.0 pitch = -0.35 gun = false },
         { label = "Upper platform" position = [upper.hall.min_x + 2.0, upper.ceiling, upper.hall.min_z + 2.0] yaw = -2.68 pitch = -0.4 },
-        { label = "East portal" position = [58.9, layout.tunnel.height, -7.9] yaw = Math.pi pitch = -0.15 },
+        { label = "East portal" position = [58.9, layout.tunnel.height, -7.9] yaw = Math.pi pitch = -0.15 gun = false },
     ]
     // What armed turrets shoot at: whatever options.extra_targets() adds
     // (the raiders), and the local player's head only while the control
