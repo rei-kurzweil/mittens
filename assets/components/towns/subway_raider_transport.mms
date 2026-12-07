@@ -111,7 +111,10 @@ export fn subway_raider_transport(layout, fleet, truck_index, root, slots, remot
     fn respawn_at(slot) {
         if !fleet || truck_index == null { return null }
         let pickup = fleet.truck_at(truck_index)
-        if !pickup || !pickup.chassis { return null }
+        if !pickup || !pickup.chassis {
+            print("[raider_transport] no truck to respawn by (wrecked or being replaced): the raider takes the train")
+            return null
+        }
         let at = pickup.truck.world_trs().translation
         let near = nearest_waypoint(at)
         if near.index == len(route) - 1 && near.distance < 6.0 {
@@ -127,10 +130,14 @@ export fn subway_raider_transport(layout, fleet, truck_index, root, slots, remot
             return trip.start
         }
         let truck = pickup.truck
-        if truck.script_driver_active() || truck.drive_status().mounted || player_aboard(truck) { return null }
+        if truck.script_driver_active() || truck.drive_status().mounted || player_aboard(truck) {
+            print("[raider_transport] the truck is taken (someone driving or a player aboard): the raider takes the train")
+            return null
+        }
         let start = driver_door(pickup)
         state.trip = { pickup = pickup driver = slot passenger = null phase = "board" elapsed = 0.0
             waypoint = near.index best = null stalled = 0.0 jumps = [] start = start }
+        print("[raider_transport] a respawning raider boards the truck to drive from route point " + near.index + " of " + len(route))
         assign(slot, pickup, true)
         return start
     }
@@ -169,8 +176,12 @@ export fn subway_raider_transport(layout, fleet, truck_index, root, slots, remot
             truck.set_control_input({ throttle = 0.0 steering = 0.0 brake = true })
         }
     }
-    fn end() {
+    // Every trip's end is logged with why, the phase and the route point it
+    // had reached (of how many), so a trip that never reaches the station
+    // says where and why it stopped.
+    fn end(reason) {
         let trip = state.trip
+        print("[raider_transport] trip ended (" + reason + ") in " + trip.phase + " at route point " + trip.waypoint + " of " + len(route))
         brake(trip.pickup.truck)
         leave(trip.passenger)
         leave(trip.driver)
@@ -210,7 +221,7 @@ export fn subway_raider_transport(layout, fleet, truck_index, root, slots, remot
             }
             if npc.velocity && (u == 1.0 || !jump.target.alive()) { npc.locomotion.set_enabled(true) }
         }
-        if u == 1.0 { end() }
+        if u == 1.0 { end("arrived") }
     }
 
     fn tick(dt) {
@@ -219,12 +230,14 @@ export fn subway_raider_transport(layout, fleet, truck_index, root, slots, remot
         if !trip { return }
         if trip.phase == "jump" { advance_jumps(trip, dt) return }
         let truck = trip.pickup.truck
-        if !alive(trip.driver) || !truck.is_alive() || player_aboard(truck) { end() return }
+        if !alive(trip.driver) { end("driver died") return }
+        if !truck.is_alive() { end("truck wrecked") return }
+        if player_aboard(truck) { end("player aboard") return }
         if trip.passenger && !alive(trip.passenger) { leave(trip.passenger) trip.passenger = null }
         if trip.phase == "board" {
             trip.elapsed = trip.elapsed + dt
             if trip.driver.current.seated() {
-                if !truck.script_driver_active() { end() return }
+                if !truck.script_driver_active() { end("driver seated without the driver claim") return }
                 if !trip.passenger || trip.passenger.current.seated() || trip.elapsed >= BOARD_TIMEOUT {
                     if trip.passenger && !trip.passenger.current.seated() {
                         leave(trip.passenger)
@@ -232,11 +245,15 @@ export fn subway_raider_transport(layout, fleet, truck_index, root, slots, remot
                     }
                     truck.set_powered(true)
                     trip.phase = "drive"
+                    let with = "alone"
+                    if trip.passenger { with = "with a passenger" }
+                    print("[raider_transport] driving " + with + " from route point " + trip.waypoint + " of " + len(route))
                 }
-            } else if trip.elapsed >= BOARD_TIMEOUT { end() }
+            } else if trip.elapsed >= BOARD_TIMEOUT { end("driver never got in") }
             return
         }
-        if !truck.script_driver_active() || !trip.driver.current.seated() { end() return }
+        if !truck.script_driver_active() { end("driver claim lost") return }
+        if !trip.driver.current.seated() { end("driver left the seat") return }
         let pose = truck.world_trs()
         let here = pose.translation
         let goal = route[trip.waypoint]
@@ -255,6 +272,7 @@ export fn subway_raider_transport(layout, fleet, truck_index, root, slots, remot
                 trip.elapsed = 0.0
             } else {
                 trip.waypoint = trip.waypoint + 1
+                if trip.waypoint % 5 == 0 { print("[raider_transport] reached route point " + trip.waypoint + " of " + len(route)) }
                 trip.best = null
                 trip.stalled = 0.0
             }
@@ -265,7 +283,11 @@ export fn subway_raider_transport(layout, fleet, truck_index, root, slots, remot
             trip.stalled = 0.0
         } else {
             trip.stalled = trip.stalled + dt
-            if trip.stalled >= STALL_TIMEOUT { end() return }
+            if trip.stalled >= STALL_TIMEOUT {
+                print("[raider_transport] stuck at " + Math.round(here[0]) + ", " + Math.round(here[1]) + ", " + Math.round(here[2]) + ", " + Math.round(distance) + " m from the next route point")
+                end("stalled " + STALL_TIMEOUT + " s")
+                return
+            }
         }
         let q = pose.rotation_quat_xyzw
         let fx = -2.0 * (q[0] * q[2] + q[3] * q[1])
@@ -278,7 +300,7 @@ export fn subway_raider_transport(layout, fleet, truck_index, root, slots, remot
     fn removing(slot) {
         let trip = state.trip
         if !trip { return }
-        if trip.driver == slot && trip.phase != "jump" { end() }
+        if trip.driver == slot && trip.phase != "jump" { end("driver removed") }
         else if trip.passenger == slot { leave(slot) trip.passenger = null }
     }
     return { respawn_at = respawn_at recruit = recruit tick = tick removing = removing }

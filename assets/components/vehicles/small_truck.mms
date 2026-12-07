@@ -117,11 +117,32 @@ export fn small_truck(options) {
         body.update_transform(p, [0.0, yaw, 0.0])
     }
 
+    // Logged as the throttle starts and stops: whether it's on the ground
+    // (the native drive only pushes while grounded) and how far it went.
+    let drive_log = { moving = false from = null }
+    fn log_drive(throttle) {
+        let moving = throttle != 0.0
+        if moving == drive_log.moving { return }
+        drive_log.moving = moving
+        let at = body.world_trs().translation
+        if moving {
+            drive_log.from = at
+            let ground = "airborne (no drive)"
+            if motion.grounded() { ground = "grounded" }
+            print("[small_truck] " + name + " throttle " + throttle + ", " + ground)
+            return
+        }
+        if drive_log.from {
+            let d = [at[0] - drive_log.from[0], at[2] - drive_log.from[2]]
+            print("[small_truck] " + name + " stopped after " + Math.sqrt(d[0] * d[0] + d[1] * d[1]) + " m")
+        }
+    }
     fn set_control_input(input) {
         let throttle = 0.0 let steering = 0.0 let brake = false
         if input["throttle"] != null { throttle = Math.clamp(input.throttle, -1.0, 1.0) }
         if input["steering"] != null { steering = Math.clamp(input.steering, -1.0, 1.0) }
         if input["brake"] != null { brake = input.brake == true }
+        log_drive(throttle)
         drive.set_drive(throttle, steering, brake)
     }
     return {

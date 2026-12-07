@@ -1,7 +1,8 @@
 //! XR eye projection and render-only stage placement.
 use super::OpenXRSystem;
 use crate::engine::ecs::system::avatar_control_system::camera_view::third_person_model;
-use crate::engine::ecs::{ComponentId, World, component::CameraXRComponent};
+use crate::engine::ecs::system::TransformSystem;
+use crate::engine::ecs::{ComponentId, World, component::{CameraXRComponent, XrLensType}};
 use crate::engine::graphics::{CameraData, VisualWorld};
 
 /// How far the headset may move from the third-person view's centre before
@@ -15,6 +16,8 @@ pub(super) struct EyeView {
     /// The third-person view's centre: the headset's pose when it began,
     /// its position dragged along once the headset moves past the slack.
     third_person_center: Option<(ComponentId, openxr::Posef)>,
+    /// A centred lens's head pose (position and yaw) when it became active.
+    lens_center: Option<(ComponentId, openxr::Posef)>,
     /// The last frame's third-person view relative to the tracked frame:
     /// world (as seen) from world (as tracked); None in first person.
     view_offset: Option<[[f32; 4]; 4]>,
@@ -38,29 +41,52 @@ impl EyeView {
             .active_xr_camera()
             .or_else(|| OpenXRSystem::first_enabled_camera_xr(world))?;
         let camera = world.get_component_by_id_as::<CameraXRComponent>(camera_id)?;
-        let world_from_stage =
-            if let Some(model) = third_person_model(world, camera.avatar_view_owner) {
-                // Center the view at entry, then preserve headset movement
-                // (within the slack) and both eyes' offsets in OpenXR stage
-                // space.
-                let mut center = match self.third_person_center {
+        // A rig-less camera with a lens type puts the eyes at the camera.
+        let lens = Some(camera.lens_type)
+            .filter(|lens| *lens != XrLensType::Stage)
+            .filter(|_| OpenXRSystem::input_xr_ancestor(world, camera_id).is_none());
+        if lens != Some(XrLensType::Centered) {
+            self.lens_center = None;
+        }
+        let world_from_stage = if let Some(lens) = lens {
+            self.third_person_center = None;
+            let camera_world = TransformSystem::world_model(world, camera_id)?;
+            let head = if lens == XrLensType::Centered {
+                let center = match self.lens_center {
                     Some((id, pose)) if id == camera_id => pose,
-                    _ => raw_head,
+                    _ => level_pose(raw_head),
                 };
-                center.position = follow_within(center.position, raw_head.position, THIRD_PERSON_HEAD_SLACK);
-                self.third_person_center = Some((camera_id, center));
-                let view_from_stage =
-                    OpenXRSystem::invert_affine_transform(&OpenXRSystem::mat4_from_pose(center));
-                let world_from_stage = OpenXRSystem::mul_mat4(&model, &view_from_stage);
-                self.view_offset = Some(OpenXRSystem::mul_mat4(
-                    &world_from_stage,
-                    &OpenXRSystem::invert_affine_transform(&tracked_frame),
-                ));
-                world_from_stage
+                self.lens_center = Some((camera_id, center));
+                center
             } else {
-                self.third_person_center = None;
-                tracked_frame
+                raw_head
             };
+            OpenXRSystem::mul_mat4(
+                &camera_world,
+                &OpenXRSystem::invert_affine_transform(&OpenXRSystem::mat4_from_pose(head)),
+            )
+        } else if let Some(model) = third_person_model(world, camera.avatar_view_owner) {
+            // Center the view at entry, then preserve headset movement
+            // (within the slack) and both eyes' offsets in OpenXR stage
+            // space.
+            let mut center = match self.third_person_center {
+                Some((id, pose)) if id == camera_id => pose,
+                _ => raw_head,
+            };
+            center.position = follow_within(center.position, raw_head.position, THIRD_PERSON_HEAD_SLACK);
+            self.third_person_center = Some((camera_id, center));
+            let view_from_stage =
+                OpenXRSystem::invert_affine_transform(&OpenXRSystem::mat4_from_pose(center));
+            let world_from_stage = OpenXRSystem::mul_mat4(&model, &view_from_stage);
+            self.view_offset = Some(OpenXRSystem::mul_mat4(
+                &world_from_stage,
+                &OpenXRSystem::invert_affine_transform(&tracked_frame),
+            ));
+            world_from_stage
+        } else {
+            self.third_person_center = None;
+            tracked_frame
+        };
         let z_far = view_far(camera, &world_from_stage);
         Some(
             views
@@ -93,6 +119,21 @@ fn view_far(camera: &CameraXRComponent, world_from_stage: &[[f32; 4]; 4]) -> f32
     (camera.z_far / rig_scale).max(camera.z_near * 2.0)
 }
 
+/// The pose's position and its heading about the vertical (no pitch or
+/// roll): looking level from a centred lens looks along the camera.
+fn level_pose(pose: openxr::Posef) -> openxr::Posef {
+    let q = pose.orientation;
+    // Forward (-Z) rotated by q, on the ground plane.
+    let fx = -2.0 * (q.x * q.z + q.w * q.y);
+    let fz = -(1.0 - 2.0 * (q.x * q.x + q.y * q.y));
+    let yaw = (-fx).atan2(-fz);
+    let (sin, cos) = (0.5 * yaw).sin_cos();
+    openxr::Posef {
+        orientation: openxr::Quaternionf { x: 0.0, y: sin, z: 0.0, w: cos },
+        position: pose.position,
+    }
+}
+
 /// `center` moved toward `head` just enough that `head` is within `slack`.
 fn follow_within(center: openxr::Vector3f, head: openxr::Vector3f, slack: f32) -> openxr::Vector3f {
     let d = [head.x - center.x, head.y - center.y, head.z - center.z];
@@ -118,6 +159,31 @@ mod tests {
         assert!((view_far(&camera, &rig(0.1)) - camera.z_far / 0.1).abs() < 1e-2);
         // A degenerate rig keeps the authored far plane.
         assert_eq!(view_far(&camera, &rig(0.0)), camera.z_far);
+    }
+
+    #[test]
+    fn a_centred_lens_keeps_only_the_heads_heading() {
+        // Turned 0.6 rad left (about +Y), then pitched down 0.4 rad.
+        let (ys, yc) = (0.3f32).sin_cos();
+        let (ps, pc) = (-0.2f32).sin_cos();
+        let yaw = [0.0, ys, 0.0, yc];
+        let pitch = [ps, 0.0, 0.0, pc];
+        // yaw * pitch
+        let q = [
+            yaw[3] * pitch[0] + yaw[0] * pitch[3] + yaw[1] * pitch[2] - yaw[2] * pitch[1],
+            yaw[3] * pitch[1] - yaw[0] * pitch[2] + yaw[1] * pitch[3] + yaw[2] * pitch[0],
+            yaw[3] * pitch[2] + yaw[0] * pitch[1] - yaw[1] * pitch[0] + yaw[2] * pitch[3],
+            yaw[3] * pitch[3] - yaw[0] * pitch[0] - yaw[1] * pitch[1] - yaw[2] * pitch[2],
+        ];
+        let pose = openxr::Posef {
+            orientation: openxr::Quaternionf { x: q[0], y: q[1], z: q[2], w: q[3] },
+            position: openxr::Vector3f { x: 0.2, y: 1.6, z: -0.1 },
+        };
+        let level = level_pose(pose);
+        let o = level.orientation;
+        assert!(o.x.abs() < 1e-5 && o.z.abs() < 1e-5, "{o:?}");
+        assert!((o.y - ys).abs() < 1e-4 && (o.w - yc).abs() < 1e-4, "{o:?}");
+        assert_eq!(level.position.y, 1.6);
     }
 
     #[test]

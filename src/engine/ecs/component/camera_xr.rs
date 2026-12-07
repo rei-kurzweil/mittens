@@ -2,6 +2,41 @@ use crate::engine::ecs::ComponentId;
 use crate::engine::ecs::component::Component;
 use crate::engine::graphics::CameraTarget;
 
+/// How a CameraXR without an InputXR ancestor (a surveillance camera, a
+/// drone's) places the headset's eyes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum XrLensType {
+    /// The camera is the tracking stage's origin: the tracked head (standing
+    /// height included) moves the view about it.
+    #[default]
+    Stage,
+    /// The eyes sit at the camera and head motion doesn't move them (only
+    /// each eye's offset from the head remains): a first-person lens.
+    Locked,
+    /// The head starts at the camera and its tracked motion from there
+    /// moves the view (re-centred each time the camera becomes active).
+    Centered,
+}
+
+impl XrLensType {
+    pub fn parse(name: &str) -> Option<Self> {
+        match name {
+            "stage" => Some(Self::Stage),
+            "locked" => Some(Self::Locked),
+            "centered" => Some(Self::Centered),
+            _ => None,
+        }
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Stage => "stage",
+            Self::Locked => "locked",
+            Self::Centered => "centered",
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy)]
 pub struct CameraXRComponent {
     pub enabled: bool,
@@ -13,6 +48,8 @@ pub struct CameraXRComponent {
     // Cached ECS id (runtime-only). Filled in during init.
     pub component_id: Option<ComponentId>,
     pub(crate) avatar_view_owner: Option<ComponentId>,
+    /// Where the headset's eyes go for a camera without an InputXR rig.
+    pub lens_type: XrLensType,
 
     /// Which output this camera targets for activation.
     ///
@@ -32,6 +69,7 @@ impl CameraXRComponent {
             z_far: Self::DEFAULT_Z_FAR,
             component_id: None,
             avatar_view_owner: None,
+            lens_type: XrLensType::Stage,
             target: CameraTarget::Xr,
         }
     }
@@ -93,6 +131,9 @@ impl Component for CameraXRComponent {
         let mut ce = ce_call("CameraXR", ctor, vec![]);
         if !matches!(self.target, CameraTarget::Xr) {
             ce = ce.with_call("target", vec![s(target_str)]);
+        }
+        if self.lens_type != XrLensType::Stage {
+            ce = ce.with_call("lens", vec![s(self.lens_type.name())]);
         }
         ce.with_call("near", vec![num(self.z_near as f64)])
             .with_call("far", vec![num(self.z_far as f64)])
