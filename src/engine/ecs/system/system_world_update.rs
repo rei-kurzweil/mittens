@@ -298,6 +298,8 @@ impl SystemWorld {
         let phase_started = (profile_systems || self.vr_perf_enabled).then(Instant::now);
         self.multiplayer.tick(world, queue, dt_sec);
         self.udp_channels.tick_with_udp(world, queue, &self.udp);
+        // Webcam body pose for this frame, ahead of avatar control and IK.
+        self.mediapipe_tracking.tick_with_udp(world, queue, &self.udp);
         queue.flush(world, self, visuals, render_assets);
         if let Some(started) = phase_started {
             let elapsed = started.elapsed();

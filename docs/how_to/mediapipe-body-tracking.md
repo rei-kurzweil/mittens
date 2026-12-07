@@ -1,0 +1,67 @@
+# MediaPipe body tracking
+
+Webcam body tracking through a local Python sidecar. The sidecar runs only
+MediaPipe's Pose Landmarker (no face or hand models, for latency) and sends one
+UDP datagram per camera frame. The engine receives it natively; no MMS code runs
+per sample. Design and next steps: [the ticket](../task/mediapipe-body-tracking-first-slice.md).
+
+## Setup
+
+```sh
+tools/mediapipe/install.sh        # venv in tools/mediapipe/.venv + pose models
+tools/mediapipe/run.sh            # webcam 0 -> 127.0.0.1:7300
+cargo run --release -- load examples/mediapipe-body-tracking.mms
+```
+
+MediaPipe has wheels for a limited range of Python versions, which often lags
+the newest release. The install script prefers python3.12/3.11/3.10, then
+uv (fetching 3.12), then python3. Set `MEDIAPIPE_PYTHON` to choose one.
+
+Useful sidecar options (`run.sh --help`):
+
+| Option | Use |
+| --- | --- |
+| `--synthetic` | Moving test figure; no camera or MediaPipe needed |
+| `--model lite/full/heavy` | Accuracy vs. speed; `lite` is the default |
+| `--fps 60` | Ask the camera for 60 fps (MJPG); halves capture wait |
+| `--preview` | Camera window with landmarks and per-frame age |
+| `--mirror-input` | The camera itself delivers mirrored frames |
+| `--engine IP:PORT --bind IP:PORT` | Send to another machine (e.g. a headset on the LAN) |
+
+## MMS
+
+```mms parse-only
+T {
+    MediaPipeTracking.on()          // listen 127.0.0.1:7300
+        .from("127.0.0.1:7301")     // the sidecar's --bind address
+        .mirror(false)              // true: mirror-image mapping
+        .scale(1.0)
+        .smoothing(1.5, 0.5)        // One Euro min cutoff (Hz), speed coefficient
+        .prediction_ms(0.0)         // extra lead beyond the current frame
+        .debug(true)                // stick figure
+}
+```
+
+`MediaPipeTracking.listen("0.0.0.0:7300")` binds another address. Runtime
+methods: `calibrate()`, `tracking()`, `calibrated()`, `latency_ms()` (capture
+to send in the sidecar).
+
+The tracked pose is in the space of the nearest Transform at or above the
+component: body left is +X, forward +Z, floor at y = 0 below the hips.
+
+## Calibration
+
+MediaPipe needs no room or camera calibration; it estimates metric 3D
+landmarks around your hips from each frame. Calibration maps you onto the
+scene: stand naturally, facing the direction that should be forward, and call
+`calibrate()`. It records your facing relative to the camera and the floor
+height below your hips. Before calibrating, the pose assumes you face the
+camera and takes the floor from your lowest visible foot each frame.
+
+## Latency
+
+Most latency is the camera: exposure plus waiting for the next frame (17 ms at
+60 fps, 33 ms at 30). Inference with the lite model is a few milliseconds on a
+desktop CPU. The engine filters each sample once and extrapolates it to every
+rendered frame, so motion stays smooth at 90 Hz from a 30–60 Hz camera without
+adding a frame of delay.

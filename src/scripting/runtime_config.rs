@@ -10,6 +10,8 @@ pub(super) mod component_common;
 mod eye_tracking_runtime_config;
 #[path = "registries/multiplayer_runtime_config.rs"]
 mod multiplayer_runtime_config;
+#[path = "registries/mediapipe_tracking_runtime_config.rs"]
+mod mediapipe_tracking_runtime_config;
 #[path = "registries/actor_runtime_config.rs"]
 mod actor_runtime_config;
 #[path = "registries/renderable_runtime_config.rs"]
@@ -519,6 +521,9 @@ pub fn build_mittens_runtime() -> Result<MittensRuntime, mms::RuntimeSpecError> 
                 }
                 "MultiplayerSession" => {
                     multiplayer_runtime_config::configure(component, canonical)
+                }
+                "MediaPipeTracking" => {
+                    mediapipe_tracking_runtime_config::configure(component, canonical)
                 }
                 "PathGraph" => super::path_graph_api::configure(component, canonical),
                 "Actor" | "Player" | "Agent" => actor_runtime_config::configure(component, canonical),

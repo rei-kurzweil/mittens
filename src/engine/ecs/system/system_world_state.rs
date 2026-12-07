@@ -49,6 +49,8 @@ pub struct SystemWorld {
     pub udp: crate::engine::udp::UdpSystem,
     pub multiplayer: MultiplayerSystem,
     pub udp_channels: crate::engine::ecs::system::udp_channel_system::UdpChannelSystem,
+    pub mediapipe_tracking:
+        crate::engine::ecs::system::mediapipe_tracking_system::MediaPipeTrackingSystem,
     pub http_client: HttpClientSystem,
     pub xr_eye_tracking: XREyeTrackingSystem,
     pub scrolling: ScrollingSystem,

@@ -1480,6 +1480,13 @@ Marks an externally driven head-target hierarchy for local AVC/IK without pollin
 PoseInput { T {} }
 ```
 
+### `MediaPipeTrackingComponent`
+<!-- catalog:component source="MediaPipeTrackingComponent" mms="direct" names="MediaPipeTracking" -->
+Webcam body tracking from the MediaPipe sidecar (`tools/mediapipe`). Receives `mediapipe.body.v1` natively, filters it and expresses it in the nearest Transform's space with the floor at y = 0. Runtime methods: `calibrate()` (stand naturally first), `tracking()`, `calibrated()`, `latency_ms()`. See [MediaPipe body tracking](../mediapipe-body-tracking.md).
+```mms parse-only
+T { MediaPipeTracking.on().from("127.0.0.1:7301").debug(true) }
+```
+
 ### Shared eye calibration for camera-free avatars
 
 `AvatarControl.eye_offset([x, y, z])` authors a finite eye-origin vector in

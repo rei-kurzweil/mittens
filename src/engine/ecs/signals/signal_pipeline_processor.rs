@@ -206,6 +206,7 @@ impl SignalPipelineProcessor {
             | IntentValue::HttpClientRequest { .. }
             | IntentValue::HttpServerReply { .. }
             | IntentValue::RegisterUdp { .. }
+            | IntentValue::RegisterMediaPipeTracking { .. }
             | IntentValue::RegisterMultiplayerSession { .. }
             | IntentValue::MultiplayerSend { .. } => None,
         }
@@ -370,6 +371,7 @@ impl SignalPipelineProcessor {
             | IntentValue::HttpClientRequest { .. }
             | IntentValue::HttpServerReply { .. }
             | IntentValue::RegisterUdp { .. }
+            | IntentValue::RegisterMediaPipeTracking { .. }
             | IntentValue::RegisterMultiplayerSession { .. }
             | IntentValue::MultiplayerSend { .. } => None,
         }

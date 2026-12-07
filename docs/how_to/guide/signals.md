@@ -1836,6 +1836,10 @@ Socket/channel readiness or error observation. Payload: ready, message. Consumed
 <!-- catalog:signal source="RegisterUdp" kind="intent" mms="component-lifecycle" -->
 Activates socket/channel participation through the normal component lifecycle. User code creates and attaches handles rather than authoring this intent.
 
+#### `RegisterMediaPipeTracking`
+<!-- catalog:signal source="RegisterMediaPipeTracking" kind="intent" mms="component-lifecycle" -->
+Registers a MediaPipeTracking component with MediaPipeTrackingSystem, which binds its socket on the next frame. Emitted by the component's init.
+
 #### `PatchTransformTrs`
 <!-- catalog:signal source="PatchTransformTrs" kind="intent" mms="live-api" -->
 Emitted by Transform.set_translation/set_rotation_quat. Merges requested channels against the current local/world transform at execution, preserving untouched channels across independently queued writes.

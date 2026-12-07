@@ -864,6 +864,9 @@ pub enum IntentValue {
     RegisterUdp {
         component_id: ComponentId,
     },
+    RegisterMediaPipeTracking {
+        component_id: ComponentId,
+    },
     RegisterMultiplayerSession {
         component_id: ComponentId,
     },
@@ -1282,6 +1285,7 @@ impl IntentValue {
             IntentValue::HttpClientRequest { .. } => "http_client_request",
             IntentValue::HttpServerReply { .. } => "http_server_reply",
             IntentValue::RegisterUdp { .. } => "register_udp",
+            IntentValue::RegisterMediaPipeTracking { .. } => "register_mediapipe_tracking",
             IntentValue::RegisterMultiplayerSession { .. } => "register_multiplayer_session",
             IntentValue::MultiplayerSend { .. } => "multiplayer_send",
             IntentValue::RegisterScrolling { .. } => "register_scrolling",

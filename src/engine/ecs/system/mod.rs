@@ -271,5 +271,6 @@ pub(crate) mod box_sweep;
 mod swept_zone_events;
 
 pub mod udp_channel_system;
+pub mod mediapipe_tracking_system;
 
 pub use crate::engine::udp::UdpSystem;

@@ -164,6 +164,8 @@ pub(crate) fn legacy_supports_component_method(component_type: &str, method: &st
                 method,
                 "send" | "is_host" | "peer_id" | "local_name" | "peer_ip"
             ))
+        || (matches!(component_type, "MediaPipeTracking" | "mediapipe_tracking")
+            && matches!(method, "calibrate" | "tracking" | "calibrated" | "latency_ms"))
 }
 
 pub(crate) fn invoke_component_method(
@@ -1468,6 +1470,10 @@ pub(crate) fn invoke_component_method(
             args,
             emit_intent,
         ),
+        (
+            "MediaPipeTracking" | "mediapipe_tracking",
+            "calibrate" | "tracking" | "calibrated" | "latency_ms",
+        ) => super::component_registry::mediapipe_tracking_registry::call(world, id, method),
         ("HttpServer" | "http_server", "reply_text") => {
             let (request_id, status, body_text) = match args {
                 [request, status, body_text] => (

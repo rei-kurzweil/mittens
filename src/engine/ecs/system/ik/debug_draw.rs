@@ -1,4 +1,4 @@
-//! Retained, non-interactive IK diagnostic geometry.
+//! Retained, non-interactive IK and tracking diagnostic geometry.
 use crate::engine::ecs::component::{
     ColorComponent, OverlayComponent, RaycastableComponent, RenderableComponent,
     SelectableComponent, SerializeComponent, TextComponent, TransformComponent, UnlitComponent,
@@ -7,10 +7,10 @@ use crate::engine::ecs::{ComponentId, IntentValue, SignalEmitter, World};
 use crate::engine::graphics::{CameraTarget, VisualWorld};
 use crate::utils::math::{shortest_arc_quat, vec3_len, vec3_sub};
 
-pub(super) type Point = [f32; 3];
+pub(crate) type Point = [f32; 3];
 const IDENTITY: [f32; 4] = [0., 0., 0., 1.];
 
-pub(super) fn canvas(world: &mut World, name: &str) -> (ComponentId, ComponentId) {
+pub(crate) fn canvas(world: &mut World, name: &str) -> (ComponentId, ComponentId) {
     let root = world.add_component_boxed_named(name, Box::new(OverlayComponent::new()));
     let transient = world.add_component(SerializeComponent::off());
     let unselectable = world.add_component(SelectableComponent::off());
@@ -22,7 +22,7 @@ pub(super) fn canvas(world: &mut World, name: &str) -> (ComponentId, ComponentId
     (root, raycast)
 }
 
-pub(super) fn beam(
+pub(crate) fn beam(
     world: &mut World,
     parent: ComponentId,
     rgba: [f32; 4],
@@ -37,7 +37,7 @@ pub(super) fn beam(
     (anchor, color)
 }
 
-pub(super) fn segment(
+pub(crate) fn segment(
     emit: &mut dyn SignalEmitter,
     id: ComponentId,
     endpoints: Option<[Point; 2]>,
@@ -63,7 +63,7 @@ pub(super) fn segment(
     );
 }
 
-pub(super) fn transform(
+pub(crate) fn transform(
     emit: &mut dyn SignalEmitter,
     id: ComponentId,
     translation: Point,

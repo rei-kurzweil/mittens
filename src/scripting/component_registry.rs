@@ -82,6 +82,8 @@ mod geometry_registry;
 pub(super) mod gravity_registry;
 #[path = "registries/multiplayer_registry.rs"]
 pub(super) mod multiplayer_registry;
+#[path = "registries/mediapipe_tracking_registry.rs"]
+pub(super) mod mediapipe_tracking_registry;
 #[path = "registries/actor_registry.rs"]
 pub(super) mod actor_registry;
 #[path = "registries/xr_gamepad_registry.rs"]
@@ -165,6 +167,7 @@ pub const SUPPORTED_COMPONENT_NAMES: &[&str] = &[
     "HttpClient",
     "HttpServer",
     "PoseInput",
+    "MediaPipeTracking",
     "UdpSocket",
     "UdpPublication",
     "UdpSubscription",
@@ -1791,6 +1794,7 @@ fn create_component(
         }
         "UdpPublication" | "UdpSubscription" => Err("create channels through a socket's publish/subscribe methods".into()),
         "MultiplayerSession" => multiplayer_registry::create(world, type_name, ctor, args),
+        "MediaPipeTracking" => mediapipe_tracking_registry::create(world, ctor, args),
         "Actor" | "Player" | "Agent" => actor_registry::create(world, type_name, ctor, args),
         "PathGraph" => super::path_graph_api::create(world, ctor, args),
         "XREyeTracking" => match ctor { Some("on") | None => add!(XREyeTrackingComponent::on()), Some("listen") => add!(XREyeTrackingComponent::listen(arg_str(args, 0)?, arg_f32(args, 1)? as u16)), Some(method) => Err(format!("XREyeTracking: unknown constructor '{method}'")) },
@@ -3074,6 +3078,12 @@ fn apply_call(
         .is_some()
     {
         return multiplayer_registry::apply(world, id, method, args);
+    }
+    if world
+        .get_component_by_id_as::<crate::engine::ecs::component::MediaPipeTrackingComponent>(id)
+        .is_some()
+    {
+        return mediapipe_tracking_registry::apply(world, id, method, args);
     }
     if world
         .get_component_by_id_as::<crate::engine::ecs::component::ActorComponent>(id)

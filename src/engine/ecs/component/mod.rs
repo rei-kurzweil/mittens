@@ -650,6 +650,9 @@ pub use udp_channel::{UdpSocketComponent, UdpChannelComponent, UdpBinding};
 pub mod pose_input;
 pub use pose_input::PoseInputComponent;
 
+pub mod mediapipe_tracking;
+pub use mediapipe_tracking::MediaPipeTrackingComponent;
+
 pub mod path_graph;
 pub use path_graph::PathGraphComponent;
 

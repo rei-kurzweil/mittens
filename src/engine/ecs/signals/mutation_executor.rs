@@ -260,6 +260,9 @@ impl RxMutationExecutor {
             IntentValue::RegisterUdp { component_id } => {
                 systems.udp_channels.register(*component_id);
             }
+            IntentValue::RegisterMediaPipeTracking { component_id } => {
+                systems.mediapipe_tracking.register(*component_id);
+            }
             IntentValue::RegisterMultiplayerSession { component_id } => {
                 systems
                     .multiplayer
