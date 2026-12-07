@@ -1,9 +1,9 @@
 import { ship_box } from "../ship_parts.mms"
 
 // X is the long axis. Raw geometry is batched within each movable food part.
-// keep_transforms: a plain CombineMesh deletes its source shapes once merged,
-// and the merged mesh takes no rays, so nothing could point at or grab the
-// food; kept, the sources stay as (undrawn) ray targets.
+// A CombineMesh deletes its source shapes once merged and the merged mesh
+// takes no rays, so each part's ray target is a simple raycastable zone (no
+// Collidable: nothing bumps into it) beside its mesh.
 fn sausage_mesh() {
     return T {
         T.position(-0.14, 0.075, 0.0).rotation(0.0, 0.0, -Math.pi/2.0) {
@@ -24,7 +24,9 @@ export fn hot_dog_sausage(with_mustard) {
         name="hot_dog_sausage_grip"
         Selectable.off()
         Grabbable.to_hand(true).hand_offset([0.0,0.0,-0.035]) {}
-        CombineMesh.keep_transforms() {
+        // Lying along X: 28 cm between the rounded ends.
+        T.rotation(0.0,0.0,Math.pi/2.0) { Zone.capsule_y(0.03,0.14) { Raycastable.enabled() } }
+        CombineMesh {
             Material(MaterialDefinition.anime())
             T.position(0.0,-0.075,0.0) {
                 sausage_mesh()
@@ -47,7 +49,9 @@ export fn hot_dog_bun() {
         name="hot_dog_bun_grip"
         Selectable.off()
         Grabbable.to_hand(true).hand_offset([0.0,0.0,-0.035]) {}
-        CombineMesh.keep_transforms() {
+        // Both halves; the sausage's own capsule takes rays first above them.
+        Zone.cube([0.18,0.04,0.077]) { Raycastable.enabled() }
+        CombineMesh {
             Material(MaterialDefinition.anime())
             // Leave the sausage exposed above the bun for independent ray hits.
             for side in [-1.0,1.0] {
