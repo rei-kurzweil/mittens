@@ -25,6 +25,9 @@ pub struct MediaPipeTrackingComponent {
     /// Extra extrapolation beyond the current frame, in milliseconds.
     pub prediction_ms: f32,
     pub debug: bool,
+    /// As a child of AVC: drive the avatar's legs (hips down) from the
+    /// webcam, placed under its XR-driven pelvis.
+    pub legs: bool,
     pub(crate) calibrate_requested: bool,
     /// Written by the system each frame.
     pub(crate) tracking: bool,
@@ -44,6 +47,7 @@ impl MediaPipeTrackingComponent {
             beta: 0.5,
             prediction_ms: 0.0,
             debug: false,
+            legs: false,
             calibrate_requested: false,
             tracking: false,
             calibrated: false,
@@ -123,6 +127,9 @@ impl Component for MediaPipeTrackingComponent {
         }
         if self.debug {
             ce = ce.with_call("debug", vec![b(true)]);
+        }
+        if self.legs {
+            ce = ce.with_call("legs", vec![b(true)]);
         }
         ce
     }

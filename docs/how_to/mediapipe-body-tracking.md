@@ -49,6 +49,27 @@ to send in the sidecar).
 The tracked pose is in the space of the nearest Transform at or above the
 component: body left is +X, forward +Z, floor at y = 0 below the hips.
 
+## Driving an avatar's legs in VR
+
+Put the component directly under the AVC with `.legs(true)`
+([example](../../examples/mediapipe-vr-legs.mms)):
+
+```mms parse-only
+AVC {
+    MediaPipeTracking.on().from("127.0.0.1:7301").legs(true)
+}
+```
+
+The headset and controllers keep head, torso, arms and where the body is.
+The webcam supplies only the legs' shape: each foot target is your
+hip-to-sole vector, turned from the camera's pelvis frame into the avatar's
+and scaled by the avatar/you leg-length ratio, hung off the avatar's own hip
+joint. A sole within 4 cm of the tracked floor is planted on the support under
+it. The existing two-bone leg solver bends the knee toward your knee's
+direction, so bone lengths never stretch. Walking IK steps aside while
+tracked and fades back in within 0.25 s when the legs leave the view. No
+calibration is needed for the legs, and `mirror` must stay off.
+
 ## Calibration
 
 MediaPipe needs no room or camera calibration; it estimates metric 3D

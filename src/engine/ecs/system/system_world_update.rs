@@ -495,6 +495,8 @@ impl SystemWorld {
         self.head_neck_body_constraint
             .tick(world, queue, &self.attachment);
         queue.flush(world, self, visuals, render_assets);
+        self.lower_body_ik
+            .sync_tracking(world, &self.mediapipe_tracking);
         self.lower_body_ik.tick(
             world,
             queue,

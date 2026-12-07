@@ -16,6 +16,7 @@ pub(super) fn configure(
     );
     component.builder_call("prediction_ms", component_signature([mms::ValueType::F32]));
     component.builder_call("debug", component_signature([mms::ValueType::Bool]));
+    component.builder_call("legs", component_signature([mms::ValueType::Bool]));
     host_method(component, canonical, "calibrate", method(vec![], mms::ValueType::Null));
     for name in ["tracking", "calibrated"] {
         host_method(component, canonical, name, method(vec![], mms::ValueType::Bool));

@@ -4,7 +4,8 @@ use super::rig::*;
 use super::support::{Support, VisualFloorAnchor};
 use super::walking_debug::{WalkingFrame, WalkingOverlay};
 use super::{FootGoal, FootPhase, FootState, LowerBodyStatus, crouch, support::SupportQuery};
-use super::{WalkingDiagnostics, walking::WalkingState};
+use super::tracked::{AvatarLegs, LegTracking};
+use super::{WalkingDiagnostics, tracked, walking::WalkingState};
 use crate::engine::ecs::component::{
     AvatarControlComponent, InputComponent, InputXRComponent, WalkingIkComponent,
 };
@@ -56,6 +57,8 @@ pub(super) struct LowerBodyInstance {
     /// Where the rest soles were last frame (their mean X/Z), to tell
     /// standing still from moving for the contact gap.
     last_stance: Option<[f32; 2]>,
+    /// Webcam leg goals from a `MediaPipeTracking.legs(true)` AVC child.
+    leg_tracking: LegTracking,
 }
 impl LowerBodyIkSystem {
     pub fn register(&mut self, id: ComponentId) {
@@ -150,6 +153,26 @@ impl LowerBodyIkSystem {
             self.walking_frame.as_ref(),
             dt,
         );
+    }
+    /// Copy this frame's webcam body pose to each avatar with a
+    /// `MediaPipeTracking.legs(true)` child. Call before `tick`.
+    pub fn sync_tracking(
+        &mut self,
+        world: &World,
+        mediapipe: &crate::engine::ecs::system::mediapipe_tracking_system::MediaPipeTrackingSystem,
+    ) {
+        use crate::engine::ecs::component::MediaPipeTrackingComponent;
+        for (&id, instance) in &mut self.avatars {
+            instance.leg_tracking.pose = world
+                .children_of(id)
+                .iter()
+                .find(|&&child| {
+                    world
+                        .get_component_by_id_as::<MediaPipeTrackingComponent>(child)
+                        .is_some_and(|tracking| tracking.legs)
+                })
+                .and_then(|&child| mediapipe.pose(child).copied());
+        }
     }
     /// Kneel each avatar the body solver has mostly blended into horizontal.
     pub fn sync_modes(&mut self, body: &crate::engine::ecs::system::ik::body::BodySolverSystem) {
@@ -308,6 +331,7 @@ impl LowerBodyIkSystem {
                     &mut instance.kneel_gait,
                     &mut instance.walking,
                     &mut instance.airborne,
+                    &mut instance.leg_tracking,
                     previous_floor,
                     &mut instance.posture_floor,
                     &mut instance.visual_floor_anchor,
@@ -381,6 +405,7 @@ impl LowerBodyIkSystem {
                     }
                     instance.walking.reset();
                     instance.airborne.reset();
+                    instance.leg_tracking.reset();
                     instance.feet = None;
                     status
                 }
@@ -458,6 +483,7 @@ fn solve_frame(
     kneel_gait: &mut super::kneel::KneelGait,
     walking: &mut WalkingState,
     airborne: &mut super::airborne::AirborneState,
+    leg_tracking: &mut LegTracking,
     previous_floor: Option<f32>,
     posture_floor: &mut Option<Support>,
     visual_floor_anchor: &mut VisualFloorAnchor,
@@ -568,6 +594,7 @@ fn solve_frame(
             frame.trace.reason = "kneeling";
         }
         walking.reset();
+        leg_tracking.reset();
         let independent_floor_reference = avatar.collision_enabled || visual_floor_origin.is_some();
         let feet = super::kneel::solve(
             rig,
@@ -623,7 +650,17 @@ fn solve_frame(
     });
     let supported = rest.iter().any(|r| r.support.is_some());
     airborne.advance(ground.center(), supported, body.scale[0], dt_sec);
-    let gait = if walking_config.enabled && !flying {
+    // Webcam legs replace the gait while tracked (and while fading out).
+    let tracked = leg_tracking.advance(
+        &AvatarLegs {
+            hips: bases.map(|b| [b[3][0], b[3][1], b[3][2]]),
+            soles,
+            rotations,
+            floors: rest.map(|r| r.support.map(|s| s.height)),
+        },
+        dt_sec,
+    );
+    let gait = if walking_config.enabled && !flying && tracked.is_none() {
         walking.advance(
             rest,
             ground.center(),
@@ -635,7 +672,13 @@ fn solve_frame(
         )
     } else {
         if let Some(frame) = &mut frame {
-            frame.trace.reason = if flying { "flying" } else { "walking disabled" };
+            frame.trace.reason = if flying {
+                "flying"
+            } else if tracked.is_some() {
+                "webcam tracked"
+            } else {
+                "walking disabled"
+            };
         }
         walking.reset();
         None
@@ -644,13 +687,24 @@ fn solve_frame(
         walking.complete_trace(&mut frame.trace);
     }
     let goals = std::array::from_fn::<_, 2, _>(|i| {
-        gait.map(|g| g[i].foot).unwrap_or_else(|| {
+        let goal = gait.map(|g| g[i].foot).unwrap_or_else(|| {
             if walking_config.enabled && !supported {
                 airborne.goal(rest[i].foot, body.scale[0])
             } else {
                 rest[i].foot
             }
-        })
+        });
+        match tracked {
+            Some((weight, legs)) => tracked::blend(goal, legs[i].goal, weight),
+            None => goal,
+        }
+    });
+    // Tracked knees bend where the webcam's do once mostly faded in.
+    let mostly_tracked = tracked.filter(|&(weight, _)| weight >= 0.5);
+    let poles = std::array::from_fn::<_, 2, _>(|i| {
+        mostly_tracked
+            .and_then(|(_, legs)| legs[i].pole)
+            .unwrap_or(pole)
     });
     let supports = std::array::from_fn::<_, 2, _>(|i| {
         gait.map(|g| Some(g[i].support)).unwrap_or(rest[i].support)
@@ -667,7 +721,7 @@ fn solve_frame(
                         bases[i],
                         offsets[i],
                         goal,
-                        pole,
+                        poles[i],
                         avatar.crouch_knee_limit,
                     )
                     .map_err(UnsupportedRig)?,
@@ -716,8 +770,15 @@ fn solve_frame(
             target_sole: goals[i].sole,
             target_rotation: goals[i].rotation,
             target_error: vec3_len(vec3_sub(goals[i].sole, solved_sole)),
-            phase: gait
-                .map(|g| g[i].phase)
+            phase: mostly_tracked
+                .map(|(_, legs)| {
+                    if legs[i].planted {
+                        FootPhase::Planted
+                    } else {
+                        FootPhase::Swing
+                    }
+                })
+                .or(gait.map(|g| g[i].phase))
                 .unwrap_or(if !supported && walking_config.enabled {
                     FootPhase::Airborne
                 } else {

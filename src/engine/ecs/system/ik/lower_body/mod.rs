@@ -6,6 +6,7 @@ mod leg;
 mod rig;
 mod support;
 mod system;
+mod tracked;
 mod walking;
 mod walking_debug;
 

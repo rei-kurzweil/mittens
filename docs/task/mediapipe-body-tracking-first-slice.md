@@ -2,8 +2,9 @@
 
 Date: 2026-12-06
 Status: slice 1 (sidecar, install, native receive/filter/calibrate, debug
-figure, MMS component) written, unbuilt here. Slice 2 (XR fusion driving the
-legs) is the proposal below.
+figure, MMS component) written, unbuilt here. Slice 2a (webcam legs under the
+XR-driven pelvis, `MediaPipeTracking.legs(true)` on an AVC) written, unbuilt
+here; see "Slice 2a" below. Pelvis blend and pelvis yaw (items 1-2) remain.
 
 Parents: [avatar tracking components](avatar-tracking-components-and-mediapipe.md),
 [optional MediaPipe bridge](optional-mediapipe-tracking-bridge.md). Usage:
@@ -95,7 +96,27 @@ unknown to XR. Only shape is taken from the webcam, never absolute position.
    body's position, so walking in place and turning stay coherent. No attempt
    to delay the HMD to match.
 
-Engine work: `LowerBodyTracking` component on AVC (source = a
+### Slice 2a: what exists
+
+`lower_body/tracked.rs` builds both foot goals from one sample: the camera's
+pelvis frame (hip line) and the avatar's (its hip joints under the live,
+XR-driven pelvis) make the mapping yaw-free, so no camera-to-XR calibration
+is needed. Goals: hip-to-sole vectors scaled by the leg-length ratio (smoothed),
+planted soles snapped to the support under the rest sole, lifted ones at
+support + lift. Knee poles from the camera knee's offset from the hip-ankle
+line; foot yaw from heel to toe. `solve_frame` skips the gait while tracked,
+blends goals by a 0.25 s fade, uses the tracked poles past half weight, and
+reports Planted/Swing phases (so locomotion contact still measures planted
+feet). `LowerBodyIkSystem::sync_tracking` copies the pose from the AVC's
+`MediaPipeTracking.legs(true)` child just before its tick. Kneeling and error
+states reset the fade. Example: `examples/mediapipe-vr-legs.mms`. Tests in
+`tracked.rs` cover placement under a turned avatar, stepping and the fade-out.
+
+Not yet: pelvis blend (item 1), pelvis yaw from the hips (item 2), XR-aware
+calibration (item 5; legs don't need it), a generic `LowerBodyTracking` name
+(the flag lives on `MediaPipeTracking` for now).
+
+Engine work remaining: `LowerBodyTracking` component on AVC (source = a
 `MediaPipeTracking` component), external foot/knee goals in `LowerBodyIkSystem`,
 a pelvis blend input on the head/body constraint with clamping, and the
 XR-aware calibration. Validate with synthetic replay (fixed poses produce

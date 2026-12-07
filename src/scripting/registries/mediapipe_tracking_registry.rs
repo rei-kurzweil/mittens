@@ -45,6 +45,7 @@ pub(super) fn apply(
         }
         "prediction_ms" => tracking.prediction_ms = arg_f32(args, 0)?.clamp(0., 100.),
         "debug" => tracking.debug = arg_bool(args, 0)?,
+        "legs" => tracking.legs = arg_bool(args, 0)?,
         _ => return Err(format!("MediaPipeTracking: unknown builder '{method}'")),
     }
     Ok(())

@@ -1482,7 +1482,7 @@ PoseInput { T {} }
 
 ### `MediaPipeTrackingComponent`
 <!-- catalog:component source="MediaPipeTrackingComponent" mms="direct" names="MediaPipeTracking" -->
-Webcam body tracking from the MediaPipe sidecar (`tools/mediapipe`). Receives `mediapipe.body.v1` natively, filters it and expresses it in the nearest Transform's space with the floor at y = 0. Runtime methods: `calibrate()` (stand naturally first), `tracking()`, `calibrated()`, `latency_ms()`. See [MediaPipe body tracking](../mediapipe-body-tracking.md).
+Webcam body tracking from the MediaPipe sidecar (`tools/mediapipe`). Receives `mediapipe.body.v1` natively, filters it and expresses it in the nearest Transform's space with the floor at y = 0. As a child of AVC, `.legs(true)` drives the legs from the webcam under the XR-driven pelvis. Runtime methods: `calibrate()` (stand naturally first), `tracking()`, `calibrated()`, `latency_ms()`. See [MediaPipe body tracking](../mediapipe-body-tracking.md).
 ```mms parse-only
 T { MediaPipeTracking.on().from("127.0.0.1:7301").debug(true) }
 ```
