@@ -9,6 +9,13 @@ use crate::utils::math::{
     vec3_scale as scale, vec3_sub as sub,
 };
 
+/// World-space rebuilds by `TriangleMesh::world` (a cache miss transforms
+/// every triangle and rebuilds the BVH), and the triangles they rebuilt.
+/// Read and reset by the zone observation profile (`MITTENS_PROFILE=1`).
+pub(crate) static WORLD_REBUILDS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+pub(crate) static WORLD_REBUILT_TRIANGLES: std::sync::atomic::AtomicU64 =
+    std::sync::atomic::AtomicU64::new(0);
+
 #[derive(Debug)]
 pub struct TriangleMesh {
     triangles: Vec<[[f32; 3]; 3]>,
@@ -81,6 +88,9 @@ impl TriangleMesh {
             }
         }
         let mesh = std::sync::Arc::new(self.transformed(frame));
+        WORLD_REBUILDS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        WORLD_REBUILT_TRIANGLES
+            .fetch_add(self.triangles.len() as u64, std::sync::atomic::Ordering::Relaxed);
         *cache = Some((frame, mesh.clone()));
         mesh
     }

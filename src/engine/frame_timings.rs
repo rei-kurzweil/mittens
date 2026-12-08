@@ -233,6 +233,11 @@ fn print_enabled() -> bool {
     *ENABLED.get_or_init(|| std::env::var("MITTENS_PROFILE").is_ok_and(|v| v == "1"))
 }
 
+/// Whether `MITTENS_PROFILE=1` asked for printed timings.
+pub fn profile_printing() -> bool {
+    print_enabled()
+}
+
 /// Whether the renderer should time views on the GPU.
 pub fn gpu_wanted() -> bool {
     print_enabled() || STATE.lock().is_ok_and(|state| asked_recently(&state))

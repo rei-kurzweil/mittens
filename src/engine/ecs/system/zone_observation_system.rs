@@ -1,4 +1,5 @@
 use std::collections::{BTreeMap, HashMap};
+use std::time::{Duration, Instant};
 
 use super::static_contact_system::movement_target;
 use super::{AttachmentSystem, zone_query};
@@ -10,6 +11,70 @@ use crate::engine::ecs::{ComponentId, EventSignal, SignalEmitter, World};
 pub struct ZoneObservationSystem {
     previous_centers: HashMap<ComponentId, [f32; 3]>,
     overlaps: BTreeMap<(ComponentId, ComponentId), (ComponentId, ComponentId, [f32; 3])>,
+    profile: PairProfile,
+}
+
+/// With `MITTENS_PROFILE=1`: each tested pair's narrow-phase time, printed
+/// once a second as the slowest pairs (by name) with the triangle-mesh
+/// rebuilds those tests caused.
+#[derive(Debug, Default)]
+struct PairProfile {
+    since: Option<Instant>,
+    pairs: HashMap<(ComponentId, ComponentId), (Duration, u32)>,
+}
+
+impl PairProfile {
+    fn add(&mut self, sensor: ComponentId, mover: ComponentId, time: Duration) {
+        let entry = self.pairs.entry((sensor, mover)).or_default();
+        entry.0 += time;
+        entry.1 += 1;
+    }
+
+    fn print_if_due(&mut self, world: &World) {
+        use std::sync::atomic::Ordering::Relaxed;
+        let now = Instant::now();
+        let since = *self.since.get_or_insert(now);
+        if now.duration_since(since) < Duration::from_secs(1) {
+            return;
+        }
+        self.since = Some(now);
+        let rebuilds = super::triangle_collision::WORLD_REBUILDS.swap(0, Relaxed);
+        let triangles = super::triangle_collision::WORLD_REBUILT_TRIANGLES.swap(0, Relaxed);
+        let total: Duration = self.pairs.values().map(|(t, _)| *t).sum();
+        let mut slowest: Vec<_> = self.pairs.drain().collect();
+        slowest.sort_by(|a, b| b.1.0.cmp(&a.1.0));
+        let top: Vec<String> = slowest
+            .iter()
+            .take(4)
+            .map(|((sensor, mover), (time, count))| {
+                format!(
+                    "{} x {} {:.2} ms/{}",
+                    named(world, *sensor),
+                    named(world, *mover),
+                    time.as_secs_f64() * 1000.0,
+                    count
+                )
+            })
+            .collect();
+        eprintln!(
+            "[Frame] zone pairs {:.2} ms/s, mesh rebuilds {rebuilds}/s ({triangles} triangles): {}",
+            total.as_secs_f64() * 1000.0,
+            top.join(" | ")
+        );
+    }
+}
+
+/// The nearest labelled ancestor's name (a zone is rarely labelled itself).
+fn named(world: &World, id: ComponentId) -> String {
+    let mut at = Some(id);
+    for _ in 0..8 {
+        let Some(current) = at else { break };
+        if let Some(label) = world.component_label(current).filter(|l| !l.is_empty()) {
+            return label.to_string();
+        }
+        at = world.parent_of(current);
+    }
+    format!("{id:?}")
 }
 
 impl ZoneObservationSystem {
@@ -100,6 +165,7 @@ impl ZoneObservationSystem {
         let mut current = BTreeMap::new();
         let sensor_count = sensors.len();
         let mut pairs = 0usize;
+        let profiling = crate::engine::frame_timings::profile_printing();
         for sensor in sensors {
             let Some((sensor_min, sensor_max)) = bounds_of(sensor) else {
                 continue;
@@ -115,6 +181,7 @@ impl ZoneObservationSystem {
                     continue;
                 }
                 pairs += 1;
+                let started = profiling.then(Instant::now);
                 let overlaps = zone_query::overlap_zones(world, sensor, other_zone)
                     .is_ok_and(|overlap| overlap.intersects);
                 let crossed = self
@@ -124,6 +191,9 @@ impl ZoneObservationSystem {
                         zone_query::sweep_capsule_floor(world, other_zone, sensor, *previous)
                             .is_ok_and(|hit| hit.is_some())
                     });
+                if let Some(started) = started {
+                    self.profile.add(sensor, other_zone, started.elapsed());
+                }
                 if overlaps || crossed {
                     let key = (sensor, other_zone);
                     let Some(center) = world
@@ -194,6 +264,9 @@ impl ZoneObservationSystem {
         );
         self.overlaps = current;
         self.previous_centers = centers;
+        if profiling {
+            self.profile.print_if_due(world);
+        }
     }
 }
 
