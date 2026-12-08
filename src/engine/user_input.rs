@@ -538,8 +538,8 @@ impl UserInput {
                 self.state.wheel_delta.1 += delta.1;
             }
             HidEvent::MouseMotion { delta } => {
-                self.state.pointer_motion.0 += delta.0;
-                self.state.pointer_motion.1 += delta.1;
+                self.state.pointer_motion.0 -= delta.0;
+                self.state.pointer_motion.1 -= delta.1;
             }
 
             HidEvent::Focused(true) => {}
