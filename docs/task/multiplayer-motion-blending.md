@@ -77,24 +77,71 @@ A new ECS system (`src/engine/ecs/system/multiplayer_blending_system.rs`)
 with two components. All the maths and all per-frame work is Rust; MMS only
 configures components and passes corrections along.
 
+### Registration: ids, never tree walks
+
+The system never searches the tree to find its components. As in
+`XREyeTrackingSystem`, `SystemWorld` calls the system's
+`register_component(world, id)` when a `MotionBlend` or `MotionProbe` is
+added and `component_removed(id)` when one is removed; the system keeps
+them in id sets (`blends`, `probes`; dense, iterated in a stable order).
+
+Each registered component resolves its target once: the parent transform's
+`ComponentId`, cached on the component (like `AnimationComponent`'s
+`resolved_scope`). It resolves again only on reparent or when the cached id
+is stale. The ownership check (another writer on the same target) runs at
+that resolve, not per frame.
+
+The per-frame passes iterate the id sets and read and write through slot-map
+ids: no tree traversal, no lookup by name, nothing when the sets are empty.
+
 ### `MotionBlend` (receiving side)
 
-Attached under the transform it drives. Holds the shown pose, the blend
-velocities, the pending correction (if any), time since the last correction,
-and the previous correction (for estimating velocity).
+Attached directly under the transform it drives, one per transform; the
+blend owns that transform while enabled. Holds the cached target id, the
+shown pose, the blend velocities, the pending correction (if any), time
+since the last correction, and the previous correction (for estimating
+velocity).
 
+Where blends go (on the client's copies only; the host's real objects get
+probes, if anything):
+
+| Replicated thing | Blend under | Space |
+|---|---|---|
+| Raider puppet | its root | world |
+| Raider head and hands (if needed) | each of them | local to the root |
+| Pickups, the attack drone | their root | world |
+| The other player | root; head and hands | world; local to the root |
+| Train | its root | world |
+
+Children (meshes, wheels, limbs) follow the blended root for free.
+
+How it is driven: network updates go to the blend, never to the transform.
+A script's receive handler calls `blend.correct(...)` where it calls
+`update_transform()` / `world_trs()` now; a bound channel hands each sample
+to the blend's id natively. `correct()` only stores the pending correction.
 Per frame, for each enabled blend: apply a pending correction (the steps
-above), integrate the shown pose, check settle, and write the parent
-transform in its space. A few vector and quaternion operations per blend,
-no allocation, nothing when no blends exist.
+above), integrate the shown pose, check settle, and write the target
+transform in its space through the normal transform update path, so
+children, physics and rendering see an ordinary transform change. A few
+vector and quaternion operations per blend, no allocation.
 
-While enabled, a blend owns its target's transform. Another writer on the
-same target (an AVC root, a `Velocity`, a bound channel without a blend) is
-a setup error, reported once, not a silent fight.
+Other access:
+
+- Reading the transform (`world_trs()`, raycasts, hits) gives the blended
+  pose.
+- Deliberate jumps (respawns, seats, teleports) use `blend.snap_to(...)`.
+- `blend.set_enabled(false)` hands the transform back to local code; on
+  re-enable it starts from wherever the transform is.
+- Another writer on an enabled blend's target (an AVC root, a `Velocity`, a
+  bound channel without the blend, a stray `update_transform()`) is a setup
+  error, reported once; the blend overwrites it on its next pass rather than
+  silently fighting, and doesn't treat it as an implicit snap (that would
+  hide bugs).
 
 ### `MotionProbe` (sending side)
 
-Attached under any transform on the sender. Each frame it differences that
+Attached under any transform on the sender, registered and resolved the
+same way as a blend. Each frame it differences that
 transform against last frame (world, or local to the parent) and keeps
 linear velocity, acceleration and angular velocity, smoothed over a few
 frames so a single uneven frame doesn't spike the acceleration. Needed
@@ -105,10 +152,12 @@ moves by having its transform set, not through a `Velocity`.
 
 - A subscription's `bind_transform(target, ...)` whose target has a
   `MotionBlend` hands each sample to the blend instead of writing the
-  transform (no script per sample).
+  transform (no script per sample). The blend's id is resolved once, when
+  the binding is made (or when a blend is later added under the target),
+  and stored in the binding beside the target id.
 - A publication's `bind_transform(target, ...)` whose target has a
   `MotionProbe`, on a channel of the motion record type, fills the velocity
-  fields from the probe.
+  fields from the probe, through the probe id stored in the binding.
 - Plain `bind_transform` without either component is unchanged.
 
 ## MMS API (draft)
@@ -152,7 +201,10 @@ first version.
 
 1. **System and components with Rust tests.** `MotionBlend`, `MotionProbe`,
    `MultiplayerBlendingSystem`, script bindings (`correct`, `snap_to`,
-   `set_enabled`, `error`, probe getters). Tests: a blend fed corrections
+   `set_enabled`, `error`, probe getters), registration from `SystemWorld`
+   on add and remove. Tests: adding and removing blends and probes updates
+   the system's id sets; reparenting a blend re-resolves its target; a
+   second writer on a blended target is reported once; a blend fed corrections
    along a constant-velocity path tracks it with no steps; along an
    accelerating path, its error stays small; a stop eases in without
    overshoot; a jump past `snap` snaps; with corrections stopped, it
@@ -168,7 +220,9 @@ first version.
    receiver.
 5. **Bound-channel path** (if not done in slice 4): subscriptions feed blends
    and publications fill from probes natively.
-6. **Train** (optional): replace its own speed-carrying with a blend.
+6. **Train.** `trains/subway_loop_train.mms`: its root gets a blend fed by
+   the 10 Hz samples, replacing the script's own keep-moving-at-the-last-speed
+   between samples.
 
 ## Performance constraints
 
