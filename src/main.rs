@@ -298,7 +298,14 @@ fn main() {
     // Scene files are MMS source — evaluated through the standard runner.
     if let engine::cli::CliCommand::Load { ref filename } = cli.command {
         println!("[CLI] Loading scene from '{}' (MMS)...", filename);
-        let source = std::fs::read_to_string(filename).unwrap_or_default();
+        let source = match std::fs::read_to_string(filename) {
+            Ok(source) => source,
+            Err(error) => {
+                eprintln!("[CLI] Can't read '{filename}': {error}");
+                eprintln!("[CLI] Scene load failed; no fallback scene will be shown.");
+                return;
+            }
+        };
         match universe.load_mms_source_at_path(&source, filename) {
             Ok(out) => {
                 println!("[CLI] Scene loaded ({} intents queued).", out.intents.len());
