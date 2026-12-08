@@ -217,3 +217,16 @@ Each handler implements two primary lifecycle methods:
 - Head rotation follows input in both modes.
 - Desktop body yaw follow (lag/threshold) still works.
 - First-person desktop camera inherits avatar head motion (including any animations/IK).
+
+### Replicated pose convention
+
+Replicate whether the sender's head is a desktop pivot or a tracked eye pose.
+Keep source selection and pose compensation in the native head/neck
+constraint. Keep walking support read-only for peers, and preserve the
+replicated or blended root as the sole locomotion authority. Test desktop
+pitch and roll, floor contact and gait, and a tracked peer retaining its
+authored head position. Compare phase costs with the same two peers.
+
+When splitting the MMS binding files, keep PoseInput's static signature
+and runtime methods together. Verify the scripting API and both head
+sources after the split, with no additional per-frame topology scans.

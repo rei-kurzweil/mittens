@@ -305,7 +305,8 @@ impl SystemWorld {
         queue.flush(world, self, visuals, render_assets);
         // Blends take the corrections received so far and move their
         // transforms one frame, ahead of cameras and avatar solving.
-        self.multiplayer_blending.tick_blends(world, queue, dt_sec);
+        self.multiplayer_blending
+            .tick_blends(world, &self.transform_operator, queue, dt_sec);
         queue.flush(world, self, visuals, render_assets);
         if let Some(started) = phase_started {
             let elapsed = started.elapsed();

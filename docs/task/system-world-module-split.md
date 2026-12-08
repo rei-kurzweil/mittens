@@ -23,6 +23,10 @@ it only when approved.
   compiled) and about 320 lines, rather than moving it.
 - The root keeps `SystemWorld::new`, the profiling toggles, cameras and
   `process_commands`.
+- In `system_world_update.rs`, group network receive, motion probes and
+  blends, and their command flushes in a network update phase. Preserve
+  the order relative to physics, cameras, and avatar IK. Compare per-phase
+  timing and run motion blending and peer avatar replay tests.
 
 ## Constraints
 

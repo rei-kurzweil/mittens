@@ -57,7 +57,7 @@ fn x(scene: &Universe, name: &str) -> f32 {
     TransformSystem::world_position(&scene.world, named(scene, name)).unwrap()[0]
 }
 
-fn blend(scene: &mut Universe, name: &str) -> &mut MotionBlendComponent {
+fn blend<'a>(scene: &'a mut Universe, name: &str) -> &'a mut MotionBlendComponent {
     let id = named(scene, name);
     scene
         .world
@@ -116,6 +116,76 @@ fn follow_path(
         out.push((path(t + DT).0, x(scene, "remote")));
     }
     out
+}
+
+#[test]
+fn world_blending_keeps_authored_scale_during_sustained_yaw() {
+    let mut scene = load(SCENE);
+    let remote = named(&scene, "remote");
+    let pose = |scene: &Universe| {
+        scene
+            .world
+            .get_component_by_id_as::<TransformComponent>(remote)
+            .unwrap()
+            .trs()
+    };
+    for frame_index in 0..4800 {
+        if frame_index == 2400 {
+            assert_eq!(pose(&scene).scale, [1.0; 3]);
+            scene.command_queue.push_intent_now(
+                remote,
+                IntentValue::SetTransformTrs {
+                    component_id: remote,
+                    space: TransformSpace::Local,
+                    value: TransformTrs {
+                        scale: [1.25; 3],
+                        ..pose(&scene)
+                    },
+                },
+            );
+        }
+        if frame_index % SEND_FRAMES == 0 {
+            let yaw = frame_index as f32 * 0.018;
+            blend(&mut scene, "blend").pending = Some(MotionCorrection {
+                rotation_quat_xyzw: crate::utils::math::quat_from_axis_angle([0.0, 1.0, 0.0], yaw),
+                angular: Some([0.0, 0.018 / DT, 0.0]),
+                ..at([4.5, 0.0, 0.7])
+            });
+        }
+        frame(&mut scene);
+    }
+    assert_eq!(pose(&scene).scale, [1.25; 3]);
+}
+
+#[test]
+fn world_snap_preserves_scale_under_a_nonuniform_parent() {
+    let mut scene = load(
+        r#"
+        XR.off()
+        T.scale(2.0, 1.0, 3.0) {
+            T {
+                name = "remote"
+                MotionBlend.over(0.075) { name = "blend" }
+            }
+        }
+        "#,
+    );
+    let remote = named(&scene, "remote");
+    let before = TransformSystem::world_scale(&scene.world, remote).unwrap();
+    let rotation =
+        crate::utils::math::quat_from_axis_angle([0.0, 1.0, 0.0], std::f32::consts::FRAC_PI_2);
+    blend(&mut scene, "blend").pending_snap = Some(([4.5, 0.0, 0.7], rotation));
+    frame(&mut scene);
+    let after = TransformSystem::world_trs(&scene.world, remote).unwrap();
+    assert!(after.rotation_quat_xyzw[1].abs() > 0.7, "{after:?}");
+    assert!(
+        after
+            .scale
+            .into_iter()
+            .zip(before)
+            .all(|(actual, expected)| (actual - expected).abs() < 1e-5),
+        "{after:?}"
+    );
 }
 
 #[test]

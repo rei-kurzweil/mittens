@@ -4,6 +4,8 @@ use crate::engine::ecs::{ComponentId, SignalEmitter};
 #[derive(Debug, Clone, Default)]
 pub struct PoseInputComponent {
     pub(crate) flying: bool,
+    /// The supplied position is a desktop head pivot, with rotation applied by the rig.
+    pub(crate) desktop_head: bool,
 }
 impl Component for PoseInputComponent {
     fn name(&self) -> &'static str {

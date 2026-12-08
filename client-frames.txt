@@ -1,0 +1,60 @@
+[Profile] turret.tick: 9.690 ms/s over 21 calls (worst 2.092 ms)
+[Profile] turret.find_target: 7.105 ms/s over 16 calls (worst 1.120 ms)
+[Profile] monitor_lights: 0.908 ms/s over 13 calls (worst 0.088 ms)
+[Profile] subway.movers: 0.595 ms/s over 3 calls (worst 0.211 ms)
+[Profile] raiders.links: 0.402 ms/s over 13 calls (worst 0.080 ms)
+[Profile] security.watch: 0.147 ms/s over 4 calls (worst 0.044 ms)
+[Frame] 19.9 fps 50.25 ms (worst 64.7) | update 33.80 (scripts 1.66) | prep 2.09 | record 2.65 | wait 0.00 | gpu 2.64 over 1.0 views | 35079 components, 960 of 3118 renderables drawn | lights 15 of 37 | skinned 34 of 34, 4 rigs 568 joints posed
+[Frame] systems: zone_observation 25.86 | static_contact 1.28 | camera_xr 0.85 | secondary_motion 0.53 | velocity_contacts 0.53 | avatar_ik_and_flush 0.39
+[Frame] signals 53/frame: update_transform 24.3x 1.10 | patch_transform_trs 4.8x 0.46 | set_transform_trs 3.2x 0.07 | update_transform_world 2.0x 0.04 | UdpSample 5.1x 0.02 | FrameTick 1.0x 0.01 | zones 85 sensors x 58 movers, 116 pairs, 91 overlaps
+[Frame] physics 4.0 steps/frame, per step 4 bodies, 1 resting, 1 moved
+[Profile] turret.tick: 12.101 ms/s over 20 calls (worst 2.246 ms)
+[Profile] turret.find_target: 9.185 ms/s over 20 calls (worst 1.124 ms)
+[Profile] monitor_lights: 1.071 ms/s over 13 calls (worst 0.125 ms)
+[Profile] subway.movers: 0.937 ms/s over 4 calls (worst 0.317 ms)
+[Profile] raiders.links: 0.392 ms/s over 13 calls (worst 0.085 ms)
+[Profile] security.watch: 0.186 ms/s over 5 calls (worst 0.042 ms)
+[Frame] 20.0 fps 50.00 ms (worst 60.8) | update 33.20 (scripts 1.58) | prep 2.09 | record 2.64 | wait 0.00 | gpu 2.57 over 1.0 views | 35079 components, 960 of 3118 renderables drawn | lights 15 of 37 | skinned 34 of 34, 4 rigs 568 joints posed
+[Frame] systems: zone_observation 25.47 | static_contact 1.29 | camera_xr 0.82 | velocity_contacts 0.53 | secondary_motion 0.52 | avatar_ik_and_flush 0.36
+[Frame] signals 53/frame: update_transform 22.2x 1.05 | patch_transform_trs 4.9x 0.45 | set_transform_trs 3.2x 0.06 | update_transform_world 2.0x 0.04 | UdpSample 5.1x 0.01 | FrameTick 1.0x 0.01 | zones 85 sensors x 58 movers, 116 pairs, 91 overlaps
+[Frame] physics 4.0 steps/frame, per step 4 bodies, 1 resting, 1 moved
+[Profile] turret.tick: 10.037 ms/s over 21 calls (worst 2.235 ms)
+[Profile] turret.find_target: 7.153 ms/s over 16 calls (worst 1.248 ms)
+[Profile] monitor_lights: 1.076 ms/s over 14 calls (worst 0.130 ms)
+[Profile] subway.movers: 0.802 ms/s over 4 calls (worst 0.215 ms)
+[Profile] raiders.links: 0.418 ms/s over 14 calls (worst 0.081 ms)
+[Profile] security.watch: 0.141 ms/s over 4 calls (worst 0.038 ms)
+[Frame] 20.0 fps 49.95 ms (worst 58.4) | update 33.52 (scripts 1.71) | prep 2.01 | record 2.58 | wait 0.00 | gpu 2.65 over 1.0 views | 35079 components, 960 of 3118 renderables drawn | lights 15 of 37 | skinned 34 of 34, 4 rigs 568 joints posed
+[Frame] systems: zone_observation 25.81 | static_contact 1.21 | camera_xr 0.85 | velocity_contacts 0.52 | secondary_motion 0.51 | avatar_ik_and_flush 0.36
+[Frame] signals 50/frame: update_transform 22.1x 1.05 | patch_transform_trs 4.9x 0.46 | set_transform_trs 3.2x 0.07 | update_transform_world 2.0x 0.04 | UdpSample 5.4x 0.02 | FrameTick 1.0x 0.01 | zones 85 sensors x 58 movers, 116 pairs, 90 overlaps
+[Frame] physics 4.0 steps/frame, per step 4 bodies, 1 resting, 1 moved
+[Profile] turret.tick: 12.799 ms/s over 20 calls (worst 2.513 ms)
+[Profile] turret.find_target: 9.961 ms/s over 20 calls (worst 1.241 ms)
+[Profile] monitor_lights: 1.020 ms/s over 13 calls (worst 0.113 ms)
+[Profile] subway.movers: 0.627 ms/s over 3 calls (worst 0.214 ms)
+[Profile] raiders.links: 0.410 ms/s over 13 calls (worst 0.088 ms)
+[Profile] security.watch: 0.197 ms/s over 5 calls (worst 0.043 ms)
+[Frame] 20.3 fps 49.35 ms (worst 56.8) | update 33.48 (scripts 1.63) | prep 2.02 | record 2.57 | wait 0.00 | gpu 2.54 over 1.0 views | 35079 components, 960 of 3118 renderables drawn | lights 15 of 37 | skinned 34 of 34, 4 rigs 568 joints posed
+[Frame] systems: zone_observation 25.98 | static_contact 1.19 | camera_xr 0.80 | velocity_contacts 0.52 | secondary_motion 0.51 | avatar_ik_and_flush 0.36
+[Frame] signals 53/frame: update_transform 22.5x 1.04 | patch_transform_trs 4.3x 0.40 | set_transform_trs 2.9x 0.06 | update_transform_world 2.0x 0.04 | UdpSample 4.6x 0.01 | FrameTick 1.0x 0.01 | zones 85 sensors x 58 movers, 116 pairs, 90 overlaps
+[Frame] physics 4.0 steps/frame, per step 4 bodies, 1 resting, 1 moved
+[Profile] turret.tick: 10.304 ms/s over 21 calls (worst 2.308 ms)
+[Profile] turret.find_target: 7.505 ms/s over 16 calls (worst 1.131 ms)
+[Profile] monitor_lights: 0.979 ms/s over 13 calls (worst 0.095 ms)
+[Profile] subway.movers: 0.811 ms/s over 4 calls (worst 0.222 ms)
+[Profile] raiders.links: 0.399 ms/s over 13 calls (worst 0.081 ms)
+[Profile] security.watch: 0.147 ms/s over 4 calls (worst 0.042 ms)
+[Frame] 19.7 fps 50.72 ms (worst 60.6) | update 33.34 (scripts 1.50) | prep 2.05 | record 2.55 | wait 0.00 | gpu 2.72 over 1.0 views | 35079 components, 960 of 3118 renderables drawn | lights 15 of 37 | skinned 34 of 34, 4 rigs 568 joints posed
+[Frame] systems: zone_observation 25.85 | static_contact 1.22 | camera_xr 0.83 | secondary_motion 0.53 | velocity_contacts 0.52 | avatar_ik_and_flush 0.36
+[Frame] signals 48/frame: update_transform 22.2x 1.06 | patch_transform_trs 4.5x 0.42 | set_transform_trs 3.0x 0.06 | update_transform_world 2.0x 0.04 | UdpSample 4.5x 0.01 | FrameTick 1.0x 0.01 | zones 85 sensors x 58 movers, 116 pairs, 90 overlaps
+[Frame] physics 4.0 steps/frame, per step 4 bodies, 1 resting, 1 moved
+[Profile] turret.tick: 11.947 ms/s over 21 calls (worst 2.222 ms)
+[Profile] turret.find_target: 9.272 ms/s over 20 calls (worst 1.183 ms)
+[Profile] monitor_lights: 0.936 ms/s over 12 calls (worst 0.090 ms)
+[Profile] subway.movers: 0.846 ms/s over 4 calls (worst 0.227 ms)
+[Profile] raiders.links: 0.345 ms/s over 11 calls (worst 0.083 ms)
+[Profile] security.watch: 0.186 ms/s over 5 calls (worst 0.041 ms)
+[Frame] 20.0 fps 50.04 ms (worst 57.6) | update 33.17 (scripts 1.66) | prep 2.04 | record 2.49 | wait 0.00 | gpu 2.39 over 1.0 views | 35079 components, 960 of 3118 renderables drawn | lights 15 of 37 | skinned 34 of 34, 4 rigs 568 joints posed
+[Frame] systems: zone_observation 25.43 | static_contact 1.25 | camera_xr 0.84 | velocity_contacts 0.52 | secondary_motion 0.51 | avatar_ik_and_flush 0.36
+[Frame] signals 52/frame: update_transform 22.2x 1.05 | patch_transform_trs 4.8x 0.45 | set_transform_trs 3.2x 0.07 | update_transform_world 2.0x 0.04 | UdpSample 5.0x 0.01 | FrameTick 1.0x 0.01 | zones 85 sensors x 58 movers, 116 pairs, 91 overlaps
+[Frame] physics 4.0 steps/frame, per step 4 bodies, 1 resting, 1 moved

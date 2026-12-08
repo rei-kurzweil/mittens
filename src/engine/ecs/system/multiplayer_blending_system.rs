@@ -10,7 +10,7 @@ use crate::engine::ecs::component::{
     MotionBlendComponent, MotionBlendState, MotionCorrection, MotionProbeComponent, MotionSpace,
     TransformComponent,
 };
-use crate::engine::ecs::system::TransformSystem;
+use crate::engine::ecs::system::{TransformOperatorSystem, TransformSystem};
 use crate::engine::ecs::{ComponentId, IntentValue, SignalEmitter, World};
 use crate::engine::transform::{TransformSpace, TransformTrs};
 use crate::utils::math::{
@@ -123,7 +123,13 @@ impl MultiplayerBlendingSystem {
 
     /// Apply pending corrections and move every enabled blend's transform
     /// one frame: after network receive, before cameras.
-    pub fn tick_blends(&mut self, world: &mut World, emit: &mut dyn SignalEmitter, dt: f32) {
+    pub fn tick_blends(
+        &mut self,
+        world: &mut World,
+        operators: &TransformOperatorSystem,
+        emit: &mut dyn SignalEmitter,
+        dt: f32,
+    ) {
         self.now += dt.max(0.0) as f64;
         if self.blends.is_empty() {
             return;
@@ -183,16 +189,41 @@ impl MultiplayerBlendingSystem {
             integrate(state, blend.over, blend.settle, dt);
             state.written = Some((state.shown_translation, state.shown_rotation));
             let value = TransformTrs::new(state.shown_translation, state.shown_rotation, pose.scale);
-            let space = match space {
-                MotionSpace::World => TransformSpace::World,
-                MotionSpace::Local => TransformSpace::Local,
+            let local = match space {
+                MotionSpace::Local => value,
+                MotionSpace::World => {
+                    let mut local = match TransformSystem::world_to_local_trs(
+                        world, operators, target, value,
+                    ) {
+                        Ok(local) => local,
+                        Err(error) => {
+                            eprintln!("[MotionBlend] {id:?}: can't move {target:?}: {error}");
+                            continue;
+                        }
+                    };
+                    let transform = world
+                        .get_component_by_id_as::<TransformComponent>(target)
+                        .unwrap();
+                    // Drop roundoff from the world-to-local round trip. A
+                    // nonuniform parent can still require a real scale change
+                    // to keep the same world scale when the object turns.
+                    for (resolved, authored) in
+                        local.scale.iter_mut().zip(transform.transform.scale)
+                    {
+                        let magnitude = authored.abs();
+                        if (*resolved - magnitude).abs() <= magnitude * 1e-5 {
+                            *resolved = magnitude;
+                        }
+                    }
+                    local
+                }
             };
             emit.push_intent_now(
                 target,
                 IntentValue::SetTransformTrs {
                     component_id: target,
-                    space,
-                    value,
+                    space: TransformSpace::Local,
+                    value: local,
                 },
             );
         }

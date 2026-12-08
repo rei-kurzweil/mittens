@@ -278,3 +278,13 @@ Current interpretation:
   `head_target_id`, `head_bone_id`, and the restored `head_rest_rot`
 - that is a narrower and more testable problem than the original
   "desktop rig vs XR rig" framing
+
+### Pitch input and the native head arc
+
+The native neck constraint derives a head arc from desktop pitch while
+keeping the authored input pivot fixed. Input must not apply its legacy
+pivot compensation to this same mount. Keep the legacy calculation with
+the fallback controller when separating mouse and keyboard input policy
+from the transform write path in `input_system.rs`. Validate repeated
+pitch input and the serialized head pose with planted feet. Preserve the
+single write per target and avoid additional hierarchy walks.

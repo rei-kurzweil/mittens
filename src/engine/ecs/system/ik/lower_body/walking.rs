@@ -90,6 +90,27 @@ impl WalkingState {
         *self = Self::default();
     }
 
+    pub(super) fn recover_contact(
+        &mut self,
+        side: usize,
+        goal: FootGoal,
+        ground: &SupportQuery<'_>,
+        scale: f32,
+    ) -> Option<Support> {
+        let contact = &mut self.contacts.as_mut()?[side];
+        let support = ground.at_within(goal.sole, STAIR_RISE * scale)?;
+        // Recovery stays on the same floor, including across a coplanar seam.
+        // Changes in elevation use the regular step planner.
+        if (support.height - contact.support.height).abs() >= 0.001 {
+            return None;
+        }
+        *contact = Contact {
+            foot: goal,
+            support,
+        };
+        Some(support)
+    }
+
     pub fn diagnostics(&self) -> WalkingDiagnostics {
         WalkingDiagnostics {
             steps_started: self.steps,

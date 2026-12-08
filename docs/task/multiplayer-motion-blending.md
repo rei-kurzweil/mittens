@@ -134,6 +134,10 @@ transform in its space through the normal transform update path, so
 children, physics and rendering see an ordinary transform change. A few
 vector and quaternion operations per blend, no allocation.
 
+The blend drives position and orientation. World-space writes retain each
+local scale axis when the conversion differs only by rounding. Feeding those
+errors back each frame can invalidate uniform-scale avatar IK during yaw.
+
 Other access:
 
 - Reading the transform (`world_trs()`, raycasts, hits) gives the blended
@@ -270,3 +274,13 @@ receive, then blends apply what has arrived and write their transforms
   (smoother, absorbs a lost packet). Start at 1.5.
 - Whether heads and hands need blending at all once roots do (try roots
   first in slice 2).
+
+### Peer rig boundaries
+
+Keep rig creation and pose convention together when separating pose
+channels from face and hand replication in `peer_players.mms`. Reuse the
+existing rig driver after an avatar swap and send the head convention at
+the existing periodic state cadence. Extract peer pose regression
+fixtures from `multiplayer_tests.rs` where useful. Verify raw and blended
+movement, mixed view modes, and avatar replacement. Compare packets and
+avatar phase time at the same update rate.

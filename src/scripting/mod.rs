@@ -89,6 +89,8 @@ mod sakura_desktop_tests;
 #[cfg(test)]
 mod multiplayer_tests;
 #[cfg(test)]
+mod peer_avatar_pose_tests;
+#[cfg(test)]
 mod actor_tests;
 #[cfg(test)]
 mod closure_semantics_audit;

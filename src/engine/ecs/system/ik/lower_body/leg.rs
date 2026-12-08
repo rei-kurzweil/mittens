@@ -13,6 +13,8 @@ pub(super) struct LegSolution {
     pub(super) knee: [f32; 3],
     pub(super) sole: [f32; 3],
     pub(super) flexion: f32,
+    /// Nearest point on the target's floor plane within downward extension.
+    pub(super) reachable_sole: Option<[f32; 3]>,
 }
 pub(super) fn solve_leg(
     leg: &Leg,
@@ -101,6 +103,18 @@ pub(super) fn solve_leg(
         return Err("nonfinite leg solve");
     }
     let sole = vec3_add(end, quat_rotate_vec3(goal.rotation, scaled_offset));
+    let max_reach = a + b;
+    let reachable_sole = if raw_reach > max_reach && raw[1] < 0.0 && -raw[1] <= max_reach {
+        let radius = (max_reach * max_reach - raw[1] * raw[1]).max(0.0).sqrt();
+        let fraction = radius / horizontal_squared.sqrt();
+        Some([
+            goal.sole[0] + raw[0] * (fraction - 1.0),
+            goal.sole[1],
+            goal.sole[2] + raw[2] * (fraction - 1.0),
+        ])
+    } else {
+        None
+    };
     let flexion = ((reach * reach - a * a - b * b) / (2.0 * a * b))
         .clamp(-1.0, 1.0)
         .acos();
@@ -109,5 +123,6 @@ pub(super) fn solve_leg(
         knee,
         sole,
         flexion,
+        reachable_sole,
     })
 }

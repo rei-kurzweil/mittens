@@ -7,7 +7,7 @@ use super::{FootGoal, FootPhase, FootState, LowerBodyStatus, crouch, support::Su
 use super::tracked::{AvatarLegs, LegTracking};
 use super::{WalkingDiagnostics, tracked, walking::WalkingState};
 use crate::engine::ecs::component::{
-    AvatarControlComponent, InputComponent, InputXRComponent, WalkingIkComponent,
+    AvatarControlComponent, CollisionResponse, InputComponent, InputXRComponent, WalkingIkComponent,
 };
 use crate::engine::ecs::system::collidable_bvh::{CollidableBvh, SupportSurface};
 use crate::engine::ecs::system::ik::body::KNEE_RADIUS;
@@ -690,10 +690,7 @@ fn solve_frame(
         walking.reset();
         None
     };
-    if let Some(frame) = frame {
-        walking.complete_trace(&mut frame.trace);
-    }
-    let goals = std::array::from_fn::<_, 2, _>(|i| {
+    let mut goals = std::array::from_fn::<_, 2, _>(|i| {
         let goal = gait.map(|g| g[i].foot).unwrap_or_else(|| {
             if walking_config.enabled && !supported {
                 airborne.goal(rest[i].foot, body.scale[0])
@@ -713,36 +710,73 @@ fn solve_frame(
             .and_then(|(_, legs)| legs[i].pole)
             .unwrap_or(pole)
     });
-    let supports = std::array::from_fn::<_, 2, _>(|i| {
+    let mut supports = std::array::from_fn::<_, 2, _>(|i| {
         gait.map(|g| Some(g[i].support)).unwrap_or(rest[i].support)
     });
     let mut results = [None, None];
     // Validate and prepare both outputs before emitting either leg's pose.
     for i in 0..2 {
         let goal = goals[i];
-        let solve =
-            if gait.is_some() || vec3_len(vec3_sub(goal.sole, soles[i])) > 0.0001 * body.scale[0] {
-                Some(
-                    solve_leg(
-                        &rig.legs[i],
-                        bases[i],
-                        offsets[i],
-                        goal,
-                        poles[i],
-                        avatar.crouch_knee_limit,
-                    )
-                    .map_err(UnsupportedRig)?,
+        if gait.is_some() || vec3_len(vec3_sub(goal.sole, soles[i])) > 0.0001 * body.scale[0] {
+            results[i] = Some(
+                solve_leg(
+                    &rig.legs[i],
+                    bases[i],
+                    offsets[i],
+                    goal,
+                    poles[i],
+                    avatar.crouch_knee_limit,
                 )
-            } else {
-                None
-            };
-        results[i] = Some(solve);
+                .map_err(UnsupportedRig)?,
+            );
+        }
+    }
+    if avatar.collision_response == CollisionResponse::ReadOnly
+        && let Some(gait) = gait
+    {
+        let max_gap = 0.015 * body.scale[0];
+        let planted = (0..2).filter(|&i| gait[i].phase == FootPhase::Planted);
+        let gap = |i: usize| results[i].as_ref().unwrap().sole[1] - gait[i].support.height;
+        // Read-only rigs follow an externally moved root. Keep their
+        // established contacts while any stance foot reaches the floor.
+        if planted.clone().all(|i| gap(i) > max_gap) {
+            let closest = planted
+                .filter_map(|i| {
+                    let sole = results[i].as_ref()?.reachable_sole?;
+                    Some((i, sole))
+                })
+                .min_by(|&(a, p), &(b, q)| {
+                    vec3_len(vec3_sub(p, goals[a].sole))
+                        .total_cmp(&vec3_len(vec3_sub(q, goals[b].sole)))
+                });
+            if let Some((i, sole)) = closest {
+                let goal = FootGoal { sole, ..goals[i] };
+                if let Some(support) = walking.recover_contact(i, goal, &ground, body.scale[0]) {
+                    goals[i] = goal;
+                    supports[i] = Some(support);
+                    results[i] = Some(
+                        solve_leg(
+                            &rig.legs[i],
+                            bases[i],
+                            offsets[i],
+                            goal,
+                            poles[i],
+                            avatar.crouch_knee_limit,
+                        )
+                        .map_err(UnsupportedRig)?,
+                    );
+                }
+            }
+        }
+    }
+    if let Some(frame) = frame {
+        walking.complete_trace(&mut frame.trace);
     }
     let states = std::array::from_fn(|i| {
         let leg = &mut rig.legs[i];
         let support = supports[i];
         let penetration = rest[i].penetration;
-        let solution = results[i].take().unwrap();
+        let solution = results[i].take();
         let (solved_sole, flexion, knee) = if let Some(solution) = solution {
             for (joint, local) in leg.joints.into_iter().zip(solution.local) {
                 emit_pose(emit, joint, local);

@@ -8,7 +8,7 @@ use crate::engine::ecs::system::TransformSystem;
 use std::collections::{HashMap, HashSet};
 
 use crate::engine::ecs::component::{
-    AvatarControlComponent, InputComponent, InputXRComponent, TransformComponent,
+    AvatarControlComponent, InputComponent, InputXRComponent, PoseInputComponent, TransformComponent,
 };
 use crate::engine::ecs::system::AttachmentSystem;
 use crate::engine::ecs::system::ik::rest_pose::{
@@ -150,6 +150,10 @@ impl HeadNeckBodyConstraint {
             map_generation,
             active: false,
         })
+    }
+
+    pub(crate) fn is_active(&self) -> bool {
+        self.active
     }
 
     pub(crate) fn matches_map(&self, head: Option<ComponentId>, neck: Option<ComponentId>) -> bool {
@@ -430,6 +434,12 @@ fn desktop_source(
             } else {
                 Err(HeadNeckBodyConstraintStatus::Pending)
             };
+        }
+        if world
+            .get_component_by_id_as::<PoseInputComponent>(id)
+            .is_some_and(|input| input.desktop_head)
+        {
+            return Ok(true);
         }
         current = world.parent_of(id);
     }

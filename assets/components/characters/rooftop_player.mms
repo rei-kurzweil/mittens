@@ -715,6 +715,7 @@ export fn make_rooftop_player(options) {
         if gamepad { return gamepad.flying() }
         return false
     }
+    fn set_remote_desktop_head(enabled) { if !local_player { driver.set_desktop_head(enabled) } }
     fn set_remote_flying(enabled) { if !local_player { driver.set_flying(enabled) } }
     fn on_avatar_changed(callback) { state.changed = callback }
     fn bind_avatar() { if state.changed { state.changed(state.head, state.model, state.choice) } }
@@ -744,6 +745,7 @@ export fn make_rooftop_player(options) {
         xr_camera = fn() { return camera.query("[name='" + prefix + "_xr_camera']") }
         gamepad = gamepad
         flying = flying set_remote_flying = set_remote_flying
+        set_remote_desktop_head = set_remote_desktop_head
         camera_view = { enabled = third_person_enabled set = set_third_person }
         avatar_id = avatar_id on_avatar_changed = on_avatar_changed bind_avatar = bind_avatar cancel_avatar_load = cancel_avatar_load
     }

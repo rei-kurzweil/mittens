@@ -219,11 +219,12 @@ relaxed hovering, and takeoff/landing transitions in
 will share the existing lower-body scheduler and leg writer.
 
 This slice does not lower or tilt the pelvis. A fully extended upright leg has
-insufficient length for an offset fixed contact. Targets remain planted, while
-the bounded solution reports positional error and `Limited` status above 1 cm;
-it never stretches bones or adjusts tracking to conceal that error. Exact 3D
-contact is tested within reachable geometry. Pelvis allowance needs coordinated
-head/body/torso ownership in a later slice.
+insufficient length for an offset fixed contact. For avatars whose motion
+root is driven externally with read-only collision, if every stance sole
+is more than 1.5 cm above its support at unit scale, the gait can replant one
+foot at the nearest reachable point on the same floor. The bounded solve reports
+`Limited` for residuals above 1 cm and preserves bone lengths. Pelvis allowance
+needs coordinated head/body/torso ownership in a later slice.
 
 Support covers horizontal upright/yawed static boxes near the capsule bottom.
 Slopes, stairs, moving-platform attachment, heel/toe roll, whole-shoe footprint
@@ -235,6 +236,16 @@ The displacement threshold is stride-based, with motion anticipation and
 adaptive cadence. Predicting support-leg reach through the whole swing and
 richer recovery remain later planner improvements. Headset testing covers
 ownership, contact retention, swing/landing and crouch composition.
+
+## Scheduler split
+
+Move frame goal assembly and joint emission out of `lower_body/system.rs`,
+retaining registration, cached binding, and diagnostics in the system. Keep
+stance recovery with gait contact ownership and leg reach math with the leg
+solver. Reuse the existing BVH
+candidate buffer and preserve a single leg solve per side during normal
+walking. Validate full-frame peer playback, exact planted contacts within
+reach, steps on different colliders, and release on jumps or removed support.
 
 ## Automated checks
 

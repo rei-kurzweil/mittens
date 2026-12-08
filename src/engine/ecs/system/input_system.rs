@@ -597,10 +597,8 @@ impl InputSystem {
     }
 }
 
-/// Look up or down: `target`'s local rotation becomes a pitch about its X,
-/// turning about its avatar's head mount when it drives one, so the head bone
-/// (and the body hung from it) stays put and the eyes swing round it, as a
-/// headset does round the neck. Otherwise it turns about its own origin.
+/// Pitch the target about local X. The native neck constraint owns the
+/// visible head arc. The legacy head mount still needs pivot compensation.
 fn set_pitch(
     world: &mut World,
     emit: &mut dyn crate::engine::ecs::SignalEmitter,
@@ -637,8 +635,17 @@ fn set_pitch(
 fn head_mount_offset(world: &World, target: ComponentId) -> Option<[f32; 3]> {
     use crate::engine::ecs::component::AvatarControlComponent;
     world.children_of(target).iter().find_map(|&child| {
-        let mount = world
-            .get_component_by_id_as::<AvatarControlComponent>(child)?
+        let avatar = world.get_component_by_id_as::<AvatarControlComponent>(child)?;
+        if avatar.head_neck_body_enabled
+            && avatar.neck_pin_enabled
+            && avatar
+                .head_neck_body_constraint
+                .as_ref()
+                .is_some_and(|constraint| constraint.is_active())
+        {
+            return None;
+        }
+        let mount = avatar
             .head_mount
             .filter(|&mount| world.parent_of(mount) == Some(target))?;
         let offset = world

@@ -89,7 +89,7 @@ export fn peer_players(options) {
     let peer = { player = null }
     let links = {
         root = null head = null left = null right = null blink_left = null blink_right = null
-        left_valid = null right_valid = null avatar = null height = null flight = null emote = null
+        left_valid = null right_valid = null avatar = null height = null flight = null head_mode = null emote = null
     }
     let send = {
         ticks = 0.0 elapsed = 0.0 sent_avatar = null avatar_repeats = 0 sent_height = -1.0 height_repeats = 0
@@ -227,6 +227,7 @@ export fn peer_players(options) {
         links.avatar = null
         links.height = null
         links.flight = null
+        links.head_mode = null
         links.emote = null
         for value in send.visemes { value.link = null }
         send.emote_mouth.link = null
@@ -255,6 +256,7 @@ export fn peer_players(options) {
         send.sent_avatar = null
         send.sent_height = -1.0
         send.sent_flight = null
+        send.flight_elapsed = 0.0
         send.sent_emote = null
         connection.peer_emote = "none"
         connection.peer_emote_mouth = 0.0
@@ -285,6 +287,12 @@ export fn peer_players(options) {
         let flight_channel = socket.subscribe("avatar.flight").from(address).type(f32)
         group.attach(flight_channel)
         on(flight_channel, "UdpSample", fn(sample) { remote.set_remote_flying(sample.value > 0.5) })
+        // The sender's head position is either a desktop pivot or a tracked
+        // eye pose. The receiver's own view mode says nothing about it.
+        links.head_mode = publish("avatar.desktop_head", address, f32)
+        let head_mode = socket.subscribe("avatar.desktop_head").from(address).type(f32)
+        group.attach(head_mode)
+        on(head_mode, "UdpSample", fn(sample) { remote.set_remote_desktop_head(sample.value > 0.5) })
         links.emote = publish("avatar.emote", address, str)
         let emote_channel = socket.subscribe("avatar.emote").from(address).type(str)
         group.attach(emote_channel)
@@ -385,6 +393,11 @@ export fn peer_players(options) {
                 let sample = 0.0
                 if flying { sample = 1.0 }
                 links.flight.write(sample)
+                if links.head_mode && links.head_mode.ready() {
+                    let desktop = 0.0
+                    if use_desktop && !use_xr { desktop = 1.0 }
+                    links.head_mode.write(desktop)
+                }
                 send.flight_elapsed = 0.0
                 if send.flight_repeats > 0 { send.flight_repeats = send.flight_repeats - 1 }
             }

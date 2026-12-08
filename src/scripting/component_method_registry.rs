@@ -137,7 +137,7 @@ pub(crate) fn legacy_supports_component_method(component_type: &str, method: &st
             method,
             "enable" | "disable" | "set_stick_mode" | "set_flight_enabled" | "flight_enabled" | "flying"
         ))
-        || (matches!(component_type, "PoseInput" | "pose_input") && method == "set_flying")
+        || (matches!(component_type, "PoseInput" | "pose_input") && matches!(method, "set_flying" | "set_desktop_head"))
         || (matches!(component_type, "Integrity" | "integrity")
             && matches!(method, "fraction" | "repair"))
         || (matches!(component_type, "Rider" | "rider")
@@ -872,6 +872,16 @@ pub(crate) fn invoke_component_method(
                 .get_component_by_id_as_mut::<PoseInputComponent>(id)
                 .ok_or_else(|| "set_flying(): not a PoseInputComponent".to_string())?
                 .flying = *flying;
+            Ok(Value::Null)
+        }
+        ("PoseInput" | "pose_input", "set_desktop_head") => {
+            let [Value::Bool(desktop)] = args else {
+                return Err(format!("set_desktop_head(): expected one bool, got {args:?}"));
+            };
+            world
+                .get_component_by_id_as_mut::<PoseInputComponent>(id)
+                .ok_or_else(|| "set_desktop_head(): not a PoseInputComponent".to_string())?
+                .desktop_head = *desktop;
             Ok(Value::Null)
         }
         ("Text" | "TXT" | "text", "set_text") => {
