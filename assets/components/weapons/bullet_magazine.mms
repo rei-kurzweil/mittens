@@ -57,6 +57,7 @@ export fn ammo_magazine(name: str, kind: str, rounds: f32): any {
         if state.claimed { return false }
         state.claimed = true
         pickup.remove_subtree()
+        if magazine["on_consumed"] { magazine.on_consumed() }
         return true
     }
     magazine.claimed = fn() { return state.claimed }

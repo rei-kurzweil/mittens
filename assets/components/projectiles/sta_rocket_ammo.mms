@@ -89,6 +89,7 @@ export fn sta_rocket_ammo(name, fast) {
     fn detonate() {
         if state.claimed { return }
         state.claimed = true
+        if round["on_consumed"] { round.on_consumed() }
         // Read everything before the round is gone.
         let pose = round.world_trs()
         let fast = round.fast
@@ -125,6 +126,7 @@ export fn sta_rocket_ammo(name, fast) {
         if state.claimed { return false }
         round.deactivate()
         state.claimed = true
+        if round["on_consumed"] { round.on_consumed() }
         pickup.remove_subtree()
         pickup_target.remove_subtree()
         probe.remove_subtree()

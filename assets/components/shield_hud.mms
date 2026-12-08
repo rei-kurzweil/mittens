@@ -1,15 +1,13 @@
 import { ui_unlit_material } from "./materials/ui_unlit.mms"
 
-// Stack it under the health bar (health.add_stacked). Each layer is in
-// [0, 100]. With only the blue layer, one full-height blue bar; with a
-// yellow power-up's red and yellow layers, three bands in the same frame:
-// yellow on top, red, then blue.
+// Stack it under the health bar (health.add_stacked). The magenta layer
+// extends beyond the center fills like an outline. Yellow covers the blue
+// fill from the left and reveals blue as it drains.
 let BLUE = [0.16, 0.48, 1.0, 1.0]
-let RED = [1.0, 0.30, 0.26, 1.0]
+let MAGENTA = [0.95, 0.22, 0.61, 1.0]
 let YELLOW = [1.0, 0.84, 0.18, 1.0]
-let FULL_HEIGHT = 0.44
-let BAND_HEIGHT = 0.15
-let BAND_Y = [0.19, 0.0, -0.19]
+let FILL_WIDTH = 9.6
+let FILL_HEIGHT = 0.44
 export fn shield_hud() {
     let material = ui_unlit_material()
     let state = { display = null fills = null layers = { blue = 100.0 red = 0.0 yellow = 0.0 } }
@@ -34,12 +32,11 @@ export fn shield_hud() {
         }
     })
     fn make_display() {
-        // [yellow, red, blue], drawn top to bottom when layered.
-        let fills = [
-            T { name = "shield_bar_fill_yellow" R.cube() { material C.rgba(YELLOW[0], YELLOW[1], YELLOW[2], 1.0) } },
-            T { name = "shield_bar_fill_red" R.cube() { material C.rgba(RED[0], RED[1], RED[2], 1.0) } },
-            T { name = "shield_bar_fill" R.cube() { material C.rgba(BLUE[0], BLUE[1], BLUE[2], 1.0) } },
-        ]
+        // Bind each transform before putting its live handle in the array.
+        let magenta = T { name = "shield_bar_fill_red" R.cube() { material C.rgba(MAGENTA[0], MAGENTA[1], MAGENTA[2], 1.0) } }
+        let blue = T { name = "shield_bar_fill" R.cube() { material C.rgba(BLUE[0], BLUE[1], BLUE[2], 1.0) } }
+        let yellow = T { name = "shield_bar_fill_yellow" R.cube() { material C.rgba(YELLOW[0], YELLOW[1], YELLOW[2], 1.0) } }
+        let fills = [magenta, blue, yellow]
         state.fills = fills
         return T {
             name = "shield_bar"
@@ -61,28 +58,26 @@ export fn shield_hud() {
     fn draw() {
         if !state.fills { return }
         let layers = state.layers
-        let values = [layers.yellow, layers.red, layers.blue]
-        let layered = layers.red > 0.0 || layers.yellow > 0.0
+        let values = [layers.red, layers.blue, layers.yellow]
         for index in range(3) {
-            let width = 9.6 * Math.clamp(values[index] / 100.0, 0.0, 1.0)
-            let y = 0.0
-            let height = FULL_HEIGHT
-            if layered {
-                y = BAND_Y[index]
-                height = BAND_HEIGHT
+            let capacity = FILL_WIDTH
+            let height = FILL_HEIGHT
+            if index == 0 {
+                capacity = capacity + 0.18
+                height = height + 0.12
             }
-            // An empty band (or red and yellow when not layered) has no size.
-            if width <= 0.0 || (!layered && index < 2) {
-                state.fills[index].update_transform([0.0, 0.0, 0.065], [0.0, 0.0, 0.0], [0.0, 0.0, 0.0])
-            } else {
-                state.fills[index].update_transform([-4.8 + width / 2.0, y, 0.065],
-                    [0.0, 0.0, 0.0], [width, height, 0.09])
+            let width = capacity * Math.clamp(values[index] / 100.0, 0.0, 1.0)
+            let fill = state.fills[index]
+            fill.set_rendered(width > 0.0)
+            if width > 0.0 {
+                fill.update_transform([(width - capacity) / 2.0, 0.0, 0.005 + index * 0.028],
+                    [0.0, 0.0, 0.0], [width, height, 0.02])
             }
         }
     }
     root.showing = fn() { return state.display != null }
     // layers: { blue, red, yellow }. show: on damage or a power-up, show
-    // the meter (for 10 s after the last one).
+    // the meter until the timeout.
     root.set_layers = fn(layers, show) {
         state.layers = layers
         if show {

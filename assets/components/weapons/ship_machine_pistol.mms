@@ -258,7 +258,7 @@ export fn ship_machine_pistol(label, options) {
         let grab = shared_grabbable({ socket = sharing.socket name = sharing.id + ".grip" target = grip rank = options.rank mounts = options["mounts"] stock = stock })
         sharing.grab = grab
         grip_mount = grab.root
-        if stock { restock.timer = weapon_restock(label, restock_rate, grab.restock) }
+        if stock { restock.timer = weapon_restock(label, restock_rate, grab.restock, options["restock_seconds"]) }
     }
     let assembly = T {
         name = label + "_assembly"

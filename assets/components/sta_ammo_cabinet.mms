@@ -1,3 +1,4 @@
+import { ammo_restock_slot } from "./weapons/weapon_restock.mms"
 import { sta_rocket_ammo } from "./projectiles/sta_rocket_ammo.mms"
 
 fn panel(position, size, color) {
@@ -13,7 +14,11 @@ export fn sta_ammo_cabinet(label, options) {
     let shelves = [0.43, 0.46, 0.49]
     let rows = 4
     let fast = null
+    let restock_seconds = null
+    let beats_per_second = 2.0
     if options {
+        restock_seconds = options["restock_seconds"]
+        if options["beats_per_second"] != null { beats_per_second = options.beats_per_second }
         if options["shelves"] != null { rows = options.shelves }
         fast = options["fast"]
     }
@@ -36,7 +41,9 @@ export fn sta_ammo_cabinet(label, options) {
                 panel([0.0, -0.025, 0.01], [0.88, 0.05, 0.43], shelves)
                 for column in range(5) {
                     T.position((column - 2) * 0.15, 0.179, 0.10).rotation(Math.pi / 2, 0.0, 0.0) {
-                        sta_rocket_ammo(label + "_round_" + row + "_" + column, is_fast(row, column))
+                        let silver = is_fast(row, column)
+                        ammo_restock_slot(label + "_round_" + row + "_" + column, restock_seconds, beats_per_second,
+                            fn(name) { return sta_rocket_ammo(name, silver) })
                     }
                 }
             }

@@ -573,3 +573,91 @@ fn subway_monitor_static_appears_only_when_a_destroyed_feed_is_selected() {
         assert_eq!(scene.world.render_hidden_under(layer), hidden, "{name}");
     }
 }
+
+#[test]
+fn subway_ammo_slots_refill_five_minutes_after_consumption() {
+    use super::rocket_motion_tests::{TestClock, advance};
+    use crate::engine::Universe;
+    use crate::engine::ecs::system::TransformSystem;
+    use crate::engine::ecs::{EventSignal, SignalEmitter};
+
+    let clock = std::sync::Arc::new(TestClock::default());
+    let mut scene = Universe::new(World::default());
+    scene.systems.clock.set_driver(clock.clone());
+    scene.load_mms_source_at_path(
+        r##"
+        import { sta_ammo_cabinet } from "../assets/components/sta_ammo_cabinet.mms"
+        import { ammo_restock_slot } from "../assets/components/weapons/weapon_restock.mms"
+        import { bullet_magazine } from "../assets/components/weapons/bullet_magazine.mms"
+        import { plasma_rifle_ammo } from "../assets/components/weapons/plasma_rifle_ammo.mms"
+        Clock.bpm(120)
+        let cabinet = sta_ammo_cabinet("test_cabinet", { shelves = 1 fast = true restock_seconds = 300.0 })
+        cabinet
+        let magazine_slot = ammo_restock_slot("test_magazine", 300.0, 2.0, bullet_magazine)
+        let cell_slot = ammo_restock_slot("test_cell", 300.0, 2.0, plasma_rifle_ammo)
+        magazine_slot
+        cell_slot
+        let events = T { name = "test_ammo_events" }
+        events
+        on(events, "DataEvent", fn(event) {
+            let magazine = magazine_slot.query("#test_magazine")
+            let cell = cell_slot.query("#test_cell")
+            let round = cabinet.query("#test_cabinet_round_0_0")
+            if magazine.claim_magazine() { magazine.remove_subtree() }
+            if cell.claim_magazine() { cell.remove_subtree() }
+            if round.claim_sta_round() { round.detach() round.set_translation([1.0, 1.0, 1.0], "world") }
+        })
+        "##,
+        "examples/_subway_ammo_restock_test.mms",
+    ).unwrap();
+    let named = |scene: &Universe, label: &str| {
+        scene
+            .world
+            .all_components()
+            .find(|&id| scene.world.component_label(id) == Some(label))
+    };
+    let original = named(&scene, "test_cabinet_round_0_0").unwrap();
+    let home = TransformSystem::world_position(&scene.world, original).unwrap();
+    let magazines = ["test_magazine", "test_cell"];
+    for label in magazines {
+        assert!(named(&scene, label).is_some());
+    }
+    scene.command_queue.push_event(
+        named(&scene, "test_ammo_events").unwrap(),
+        EventSignal::DataEvent {
+            name: "use".into(),
+            payload: None,
+        },
+    );
+    for _ in 0..3 {
+        advance(&mut scene, &clock);
+    }
+    for label in magazines {
+        assert!(named(&scene, label).is_none());
+    }
+    clock.advance_frames(299 * 120);
+    for _ in 0..3 {
+        advance(&mut scene, &clock);
+    }
+    for label in [
+        "test_magazine_restock_1",
+        "test_cell_restock_1",
+        "test_cabinet_round_0_0_restock_1",
+    ] {
+        assert!(named(&scene, label).is_none(), "{label} restocked early");
+    }
+    clock.advance_frames(2 * 120);
+    for _ in 0..5 {
+        advance(&mut scene, &clock);
+    }
+    for label in ["test_magazine_restock_1", "test_cell_restock_1"] {
+        assert!(named(&scene, label).is_some(), "{label} did not restock");
+    }
+    let replacement = named(&scene, "test_cabinet_round_0_0_restock_1").unwrap();
+    assert_eq!(
+        TransformSystem::world_position(&scene.world, replacement).unwrap(),
+        home
+    );
+    assert_ne!(replacement, original);
+    assert!(named(&scene, "test_cabinet_round_0_1_restock_1").is_none());
+}

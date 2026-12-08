@@ -1,3 +1,4 @@
+import { ammo_restock_slot } from "../weapons/weapon_restock.mms"
 import { anime_surface } from "../materials/anime_surface.mms"
 import { shared_mounts } from "../network/shared_mounts.mms"
 import { shared_impact } from "../network/shared_impact.mms"
@@ -28,6 +29,9 @@ import { shared_sta_launcher } from "../weapons/shared_sta_launcher.mms"
 // ship_input_controller),
 // shared (items to bind to the local pointers), connect(group, address),
 // disconnect() }.
+let RESTOCK_SECONDS = 300.0
+let BEATS_PER_SECOND = 2.0
+
 export fn subway_spawn_armory(options) {
     let socket = options.socket
     let rank = options.rank
@@ -46,7 +50,7 @@ export fn subway_spawn_armory(options) {
     fn weapon_options(id) {
         return { socket = socket weapon_id = id rank = rank mounts = mounts opaque_bucket = "near"
             left_pointer = "#local_left_pointer" right_pointer = "#local_right_pointer" user = "#local_avatar"
-            restock_beats_per_second = 2.0 can_fire = options["can_fire"] on_explosion = options["on_rocket_explosion"] }
+            restock_beats_per_second = BEATS_PER_SECOND restock_seconds = RESTOCK_SECONDS can_fire = options["can_fire"] on_explosion = options["on_rocket_explosion"] }
     }
     let pistol_impacts = shared_impact({ socket = socket name = "subway.pistols" apply = apply_machine_pistol_impact oriented = true })
     let pistols = []
@@ -70,7 +74,9 @@ export fn subway_spawn_armory(options) {
         box([0.0, 0.48, 0.0], [2.5, 0.96, 0.75])
         for slot in range(3) {
             T.position((slot - 1.0) * 0.84, 1.04, 0.0) { pistols[slot] }
-            T.position((slot - 1.0) * 0.84 + 0.22, 1.02, 0.24) { bullet_magazine("subway_magazine_" + slot) }
+            T.position((slot - 1.0) * 0.84 + 0.22, 1.02, 0.24) {
+                ammo_restock_slot("subway_magazine_" + slot, RESTOCK_SECONDS, BEATS_PER_SECOND, bullet_magazine)
+            }
         }
     }
     let rifle_roots = []
@@ -81,13 +87,15 @@ export fn subway_spawn_armory(options) {
         T.position(-0.4, 1.04, 0.0) { rifle_roots[0] }
         T.position(0.25, 1.04, 0.0) { rifle_roots[1] }
         for i in range(4) {
-            T.position(-0.5 + i * 0.32, 0.98, 0.2) { plasma_rifle_ammo("subway_plasma_cell_" + i) }
+            T.position(-0.5 + i * 0.32, 0.98, 0.2) {
+                ammo_restock_slot("subway_plasma_cell_" + i, RESTOCK_SECONDS, BEATS_PER_SECOND, plasma_rifle_ammo)
+            }
         }
     }
     let cabinets = T.position(1.9, 0.0, 0.0) {
         name = "subway_sta_cabinets"
-        T.position(-0.49, 0.0, 0.0) { sta_ammo_cabinet("subway_sta_red", { shelves = 2 fast = false }) }
-        T.position(0.49, 0.0, 0.0) { sta_ammo_cabinet("subway_sta_silver", { shelves = 2 fast = true }) }
+        T.position(-0.49, 0.0, 0.0) { sta_ammo_cabinet("subway_sta_red", { shelves = 2 restock_seconds = RESTOCK_SECONDS beats_per_second = BEATS_PER_SECOND fast = false }) }
+        T.position(0.49, 0.0, 0.0) { sta_ammo_cabinet("subway_sta_silver", { shelves = 2 restock_seconds = RESTOCK_SECONDS beats_per_second = BEATS_PER_SECOND fast = true }) }
     }
     let sign_text = Text { "Do not leave baggage unattended" C.rgba(0.98, 0.86, 0.25, 1.0) }
     let sign = T.position(0.0, 2.9, -0.35) {
@@ -117,7 +125,7 @@ export fn subway_spawn_armory(options) {
                 T.position(0.0, 1.04, 0.0) { launcher.root }
             }
             if spot["cabinet"] == true {
-                let rounds = T.position(0.9, 0.0, 0.0) { sta_ammo_cabinet("subway_sta_launcher_rounds_" + i, { shelves = 2 fast = false }) }
+                let rounds = T.position(0.9, 0.0, 0.0) { sta_ammo_cabinet("subway_sta_launcher_rounds_" + i, { shelves = 2 restock_seconds = RESTOCK_SECONDS beats_per_second = BEATS_PER_SECOND fast = false }) }
                 stand.attach(rounds)
             }
             launcher_stands.push(stand)

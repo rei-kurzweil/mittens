@@ -122,3 +122,11 @@ instanced draw while it plays.
    return; shooting you drains your yellow then red then blue on both
    screens; dying resets your shield on both.
 5. Truck Bed demo, Interceptor: power-ups on stands, same behaviour.
+
+### HUD stacking
+
+Center the blue and yellow fills at the same height, with yellow in front.
+Make the magenta fill wider and taller so its charge shows around them.
+Keep the existing show timer and stacked-HUD updates. When separating the
+health and shield cases in `health_bar_tests.rs`, retain the shared clock
+fixture and cover both XR and desktop layout paths.

@@ -113,3 +113,14 @@ what's outside the portals.
 - Doors are open doorways; sliding doors that open at the platform.
 - The concrete texture is generated but the station walls use the dark
   anime grey for now.
+
+### Armory ammo restock
+
+Loose magazines, plasma cells and STA rounds have a five-minute timer at
+their original slot. Loading claims the pickup and starts its timer.
+Detonated loose STA rounds also start their timer. Empty pistol and STA
+weapon stock use the same delay in this scene. Keep timers idle while
+stocked, and use distinct round names across restocks for arming messages.
+The subway scene tests cover the pickup timers. If the scene test module
+grows, move combat equipment fixtures together while retaining full-scene
+smoke coverage and the headless test clock.

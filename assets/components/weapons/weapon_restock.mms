@@ -1,12 +1,12 @@
 // Animation time is relative to the first keyframe. The clip stays idle
-// visually and runs only after the last round is fired. An empty weapon
-// respawns a minute later; while someone holds it, the shared grabbable
-// holds the restock until it is let go.
+// visually and runs only after stock is used. Shared weapons defer a
+// ready restock while held.
 let RESTOCK_SECONDS = 60.0
 
-export fn weapon_restock(name, beats_per_second, restore) {
+export fn weapon_restock(name, beats_per_second, restore, seconds) {
     let state = { pending = false }
-    let delay = RESTOCK_SECONDS * beats_per_second
+    if seconds == null { seconds = RESTOCK_SECONDS }
+    let delay = seconds * beats_per_second
     let events = T {}
     let timer = Animation.paused().length(delay) {
         name = name + "_restock_timer"
@@ -31,4 +31,25 @@ export fn weapon_restock(name, beats_per_second, restore) {
     }
     let root = T { timer events }
     return { root = root start = start cancel = cancel }
+}
+
+// A pickup's stand stays put while its ammo can travel to a weapon or an
+// equipment slot. Each refill has a unique name for round-arming messages.
+export fn ammo_restock_slot(name, seconds, beats_per_second, make) {
+    if seconds == null { return make(name) }
+    let slot = T { name = name + "_stock" }
+    let generation = 0
+    let timer = null
+    fn refill() {
+        let label = name
+        if generation > 0 { label = name + "_restock_" + generation }
+        generation = generation + 1
+        let ammo = make(label)
+        ammo.on_consumed = timer.start
+        slot.attach(ammo)
+    }
+    timer = weapon_restock(name, beats_per_second, refill, seconds)
+    slot.attach(timer.root)
+    refill()
+    return slot
 }

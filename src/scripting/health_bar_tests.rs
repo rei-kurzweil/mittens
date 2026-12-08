@@ -310,3 +310,48 @@ fn xr_fps_readout_reflows_its_sdf_label_as_the_number_grows() {
         }
     }
 }
+
+#[test]
+fn shield_hud_overlays_yellow_and_leaves_a_magenta_outline() {
+    let mut scene = load(
+        r#"
+        import { shield_hud } from "../assets/components/shield_hud.mms"
+        let bar = shield_hud()
+        bar
+        on_global("KeyUp", fn(event) {
+            if event.code == "KeyB" { bar.set_layers({ blue = 100.0 red = 100.0 yellow = 100.0 }, true) }
+            if event.code == "KeyA" { bar.set_layers({ blue = 100.0 red = 100.0 yellow = 70.0 }, true) }
+        })
+        "#,
+    );
+    release(&mut scene, "KeyB");
+    advance(&mut scene, 3);
+    let magenta = named(&scene, "shield_bar_fill_red");
+    let blue = named(&scene, "shield_bar_fill");
+    let yellow = named(&scene, "shield_bar_fill_yellow");
+    let pose = |scene: &Universe, id| TransformSystem::world_trs(&scene.world, id).unwrap();
+    let outline = pose(&scene, magenta);
+    let inner = pose(&scene, blue);
+    let outer = pose(&scene, yellow);
+    assert!(
+        outline.scale[0] > inner.scale[0] && outline.scale[1] > inner.scale[1],
+        "outline {outline:?}, blue {inner:?}"
+    );
+    assert!(outline.translation[2] < inner.translation[2]);
+    assert!(inner.translation[2] < outer.translation[2]);
+    assert_eq!(inner.scale, outer.scale);
+    assert_eq!(inner.translation[0..2], outer.translation[0..2]);
+
+    release(&mut scene, "KeyA");
+    advance(&mut scene, 3);
+    let worn = pose(&scene, yellow);
+    assert!(worn.scale[0] < inner.scale[0]);
+    let left = |x: f32, width: f32| x - width / 2.0;
+    assert!(
+        (left(worn.translation[0], worn.scale[0]) - left(inner.translation[0], inner.scale[0]))
+            .abs()
+            < 1e-5
+    );
+    assert_eq!(worn.scale[1], inner.scale[1]);
+    assert_eq!(pose(&scene, blue).scale, inner.scale);
+}

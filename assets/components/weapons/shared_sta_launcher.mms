@@ -61,7 +61,7 @@ export fn shared_sta_launcher(label, options) {
         grab = shared_grabbable({ socket = options.socket name = options.weapon_id + ".grip" target = grip rank = options.rank mounts = options["mounts"] stock = stock })
         if stock {
             restock.grab = grab
-            restock.timer = weapon_restock(label, restock_rate, grab.restock)
+            restock.timer = weapon_restock(label, restock_rate, grab.restock, options["restock_seconds"])
             grab.root.attach(restock.timer.root)
         }
     }
