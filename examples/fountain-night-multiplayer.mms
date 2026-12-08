@@ -4,8 +4,11 @@
 // fountains and the motion blending diagram, with the other player's Mitten
 // over the network (peer_players.mms, root/head/hands at 20 Hz). A light
 // scene for benchmarking two players on one machine, where the Subway
-// Station may simply be too heavy, and later for smoke-testing motion
-// blending on a real peer.
+// Station may simply be too heavy, and for smoke-testing motion blending
+// on a real peer: the other player's root moves smoothly between its
+// 20 Hz updates (a MotionBlend fed by the sender's MotionProbe). B switches
+// between blended and raw (each update shown as it arrives), to compare;
+// walk the other player about and watch them from this one.
 //
 // View flags: XR by default; MITTENS_VIEW=desktop (or flat) for a desktop
 // window (WASD, Shift runs, mouse look; Escape frees the pointer, a click
@@ -115,6 +118,16 @@ fall_respawn("fountain_fall_respawn", { min_x = 3.0 max_x = 6.0 min_z = -1.0 max
 let players = peer_players({
     net = net socket = socket remote_port = remote_port local = local use_xr = use_xr use_desktop = use_desktop
     remote_spawn = peer_spawn on_status = fn(text) { print("[fountain-night-multiplayer] " + text) }
+    blend_root = true
+})
+let root_blending = { on = true }
+on_global("KeyUp", fn(event) {
+    if event.code != "KeyB" { return }
+    root_blending.on = !root_blending.on
+    players.set_root_blending(root_blending.on)
+    let mode = "raw (each update as it arrives)"
+    if root_blending.on { mode = "blended" }
+    print("[fountain-night-multiplayer] other player's root: " + mode)
 })
 players.root
 on_global("FrameTick", fn(event) { players.tick(event.dt_sec) })

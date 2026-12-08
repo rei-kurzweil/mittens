@@ -27,9 +27,13 @@ import { vroid_facial_emotes } from "../animations/facial_emotes.mms"
 //   (optional), on_status(text) (optional), on_remote(remote) and
 //   on_remote_removed() (optional: the peer's player was built, or is about
 //   to be removed), remote_shield_mount (optional: build the peer's player
-//   with a shield mount, for worn shields).
+//   with a shield mount, for worn shields), blend_root (optional: send the
+//   root with its motion on "root.motion" and smooth the peer's root with a
+//   MotionBlend between updates, docs/task/multiplayer-motion-blending.md;
+//   both players need it).
 // Returns { root (attach it), tick(dt) (call every frame), remote() (the
-// peer's player or null), connected() }.
+// peer's player or null), connected(), set_root_blending(on) (with
+// blend_root: off shows each update as it arrives, for comparing) }.
 let SEND_SECONDS = 0.05
 let AVATAR_RETRY_SECONDS = 2.0
 let AVATAR_RETRY_LIMIT = 3
@@ -68,6 +72,15 @@ export fn peer_players(options) {
     let remote_avatar = "mitten"
     if options["remote_avatar"] != null { remote_avatar = options.remote_avatar }
     let pose_type = { translation: vec3, rotation_quat_xyzw: vec4, scale: vec3 }
+    // The root with its motion, measured by a MotionProbe on the sender.
+    let motion_type = { translation: vec3, rotation_quat_xyzw: vec4, scale: vec3,
+        linear: vec3, acceleration: vec3, angular: vec3 }
+    let blend_root = options["blend_root"] == true
+    let blending = { on = true probe = null blend = null }
+    if blend_root {
+        blending.probe = MotionProbe.space("world") { name = "peer_players_root_probe" }
+        local.root.attach(blending.probe)
+    }
     fn status(text) { if options["on_status"] { options.on_status(text) } }
 
     let remote_scene = T { name = "peer_players_remote" }
@@ -175,6 +188,11 @@ export fn peer_players(options) {
             peer_hands = true
         })
         if options["remote_spawn"] != null { remote.root.update_transform(options.remote_spawn) }
+        if blend_root {
+            // The blend is the root's only writer from here on.
+            blending.blend = MotionBlend.over(0.075).snap(2.0).settle(0.15) { name = "remote_root_blend" }
+            remote.root.attach(blending.blend)
+        }
         remote.on_avatar_changed(bind_peer_avatar)
         remote_scene.attach(remote.root)
         peer.player = remote
@@ -185,6 +203,7 @@ export fn peer_players(options) {
         let remote = peer.player
         if !remote { return }
         peer.player = null
+        blending.blend = null
         if options["on_remote_removed"] { options.on_remote_removed() }
         remote.dispose()
         remote.root.remove_subtree()
@@ -240,7 +259,11 @@ export fn peer_players(options) {
         connection.peer_emote = "none"
         connection.peer_emote_mouth = 0.0
         hand_curls.connect(group, address)
-        links.root = publish("root", address, pose_type)
+        if blend_root {
+            links.root = publish("root.motion", address, motion_type)
+        } else {
+            links.root = publish("root", address, pose_type)
+        }
         links.head = publish("head", address, pose_type)
         links.left = publish("left-hand", address, pose_type)
         links.right = publish("right-hand", address, pose_type)
@@ -299,7 +322,17 @@ export fn peer_players(options) {
             connection.avatar_retries = 0
             remote.select_avatar(sample.value, receive_avatar_status)
         })
-        receive_transform(group, "root", address, remote.root, "world")
+        if blend_root {
+            let root_channel = socket.subscribe("root.motion").from(address).type(motion_type)
+            group.attach(root_channel)
+            on(root_channel, "UdpSample", fn(sample) {
+                let blend = blending.blend
+                if !blend { return }
+                if blending.on { blend.correct(sample.value) } else { blend.snap_to(sample.value) }
+            })
+        } else {
+            receive_transform(group, "root", address, remote.root, "world")
+        }
         receive_transform(group, "left-hand", address, remote.left, "local")
         receive_transform(group, "right-hand", address, remote.right, "local")
         let left_valid = socket.subscribe("left-hand.valid").from(address).type(f32)
@@ -380,7 +413,16 @@ export fn peer_players(options) {
     }
     fn send_poses() {
         if !links.root || !links.root.ready() { return }
-        links.root.write(local.root.world_trs())
+        let pose = local.root.world_trs()
+        if blend_root {
+            let probe = blending.probe
+            links.root.write({
+                translation = pose.translation rotation_quat_xyzw = pose.rotation_quat_xyzw scale = pose.scale
+                linear = probe.linear() acceleration = probe.acceleration() angular = probe.angular()
+            })
+        } else {
+            links.root.write(pose)
+        }
         if links.head.ready() { links.head.write(local.head_pose()) }
         if links.left.ready() { links.left.write(local.left.trs()) }
         if links.right.ready() { links.right.write(local.right.trs()) }
@@ -419,5 +461,6 @@ export fn peer_players(options) {
         tick = tick
         remote = fn() { return peer.player }
         connected = fn() { return connection.root != null }
+        set_root_blending = fn(on) { blending.on = on }
     }
 }
