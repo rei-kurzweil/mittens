@@ -2,7 +2,9 @@
 
 Date: 2026-12-07
 
-Status: proposed; nothing implemented. Replaces the interpolation buffer
+Status: slice 1 written (system, components, script bindings, tests;
+unbuilt where it was written, so build and run the tests first); slices 2–6
+to do. Replaces the interpolation buffer
 planned as [roadmap](multiplayer-roadmap.md) follow-up 1 and
 [full-body tracking](multiplayer-full-body-tracking.md) slice 4.
 
@@ -87,9 +89,16 @@ them in id sets (`blends`, `probes`; dense, iterated in a stable order).
 
 Each registered component resolves its target once: the parent transform's
 `ComponentId`, cached on the component (like `AnimationComponent`'s
-`resolved_scope`). It resolves again only on reparent or when the cached id
-is stale. The ownership check (another writer on the same target) runs at
-that resolve, not per frame.
+`resolved_scope`). Each pass compares the component's parent (one slot-map
+read) with the cached id and resolves again only on reparent or when it is
+gone; a new target starts from wherever that transform is.
+
+Another writer is noticed without knowing who it is: each pass compares the
+target's pose with the pose the blend wrote last frame (1 mm, or a tiny
+turn), reports a difference once, and writes its own pose over it. A
+world-space blend therefore expects its target's parent to stay put (roots
+of remote players, raiders, trucks and the train are under the scene);
+heads and hands under a moving root use local space.
 
 The per-frame passes iterate the id sets and read and write through slot-map
 ids: no tree traversal, no lookup by name, nothing when the sets are empty.
@@ -197,9 +206,19 @@ scripted record's fields could bind straight to blends (for example
 `channel.bind_motion({ root = blend_a, head = blend_b })`). Not in the
 first version.
 
+### Frame order
+
+In `system_world_update.rs`, after physics: probes measure
+(`tick_probes`), then the multiplayer session and UDP channels send and
+receive, then blends apply what has arrived and write their transforms
+(`tick_blends`, flushed at once), ahead of cameras, XR and avatar solving.
+
 ## Slices
 
-1. **System and components with Rust tests.** `MotionBlend`, `MotionProbe`,
+1. **System and components with Rust tests** (written:
+   `component/motion_blend.rs`, `system/multiplayer_blending_system.rs` and
+   its `_tests.rs`, `scripting/registries/motion_blend_registry.rs` and
+   `motion_blend_runtime_config.rs`; the `RegisterMotionBlending` intent). `MotionBlend`, `MotionProbe`,
    `MultiplayerBlendingSystem`, script bindings (`correct`, `snap_to`,
    `set_enabled`, `error`, probe getters), registration from `SystemWorld`
    on add and remove. Tests: adding and removing blends and probes updates

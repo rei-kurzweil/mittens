@@ -1442,6 +1442,15 @@ impl SystemWorld {
             }
             self.xr_eye_tracking.component_removed(n);
             self.hand_tracking.component_removed(n);
+            if world
+                .get_component_by_id_as::<crate::engine::ecs::component::MotionBlendComponent>(n)
+                .is_some()
+                || world
+                    .get_component_by_id_as::<crate::engine::ecs::component::MotionProbeComponent>(n)
+                    .is_some()
+            {
+                self.multiplayer_blending.component_removed(n);
+            }
             // Retained secondary-motion indexes cover roots, chains, joint
             // configurations, owning GLTFs, and imported transforms.
             self.secondary_motion.component_removed(world, n);

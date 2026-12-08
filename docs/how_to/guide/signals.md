@@ -1810,6 +1810,13 @@ HttpClient {}
 MultiplayerSession.host() {}
 ```
 
+#### `RegisterMotionBlending`
+<!-- catalog:signal source="RegisterMotionBlending" kind="intent" mms="component-lifecycle" -->
+**Intent — Indirectly emitted by component lifecycle.** Adds a `MotionBlend` or `MotionProbe` to `MultiplayerBlendingSystem`'s id sets when it initializes; removal takes it out again, so the system never searches the tree. Sources: [intent definition](../../../src/engine/ecs/signals/signal.rs), [mutation execution](../../../src/engine/ecs/signals/mutation_executor.rs), and [blending system](../../../src/engine/ecs/system/multiplayer_blending_system.rs).
+```mms parse-only
+T { MotionBlend {} }
+```
+
 #### `MultiplayerSend`
 <!-- catalog:signal source="MultiplayerSend" kind="intent" mms="live-api" -->
 **Intent — Available through a live method/builtin.** `MultiplayerSession.send(name, text)` queues one unreliable application datagram (client to host, or host to all clients). Sources: [intent definition](../../../src/engine/ecs/signals/signal.rs), [mutation execution](../../../src/engine/ecs/signals/mutation_executor.rs), and [net system](../../../src/engine/ecs/system/multiplayer_system.rs).

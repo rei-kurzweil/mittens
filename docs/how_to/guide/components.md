@@ -1143,6 +1143,22 @@ One multiplayer endpoint per process. `MultiplayerSession.host(addr?)` binds and
 MultiplayerSession.host("0.0.0.0:7010").player_name("rei") {}
 ```
 
+### `MotionBlendComponent`
+<!-- catalog:component source="MotionBlendComponent" mms="direct" names="MotionBlend" -->
+Smooths a replicated object on the receiving side: attach it directly under the transform it drives and send network updates to it, never to the transform. Each `correct({ translation, rotation_quat_xyzw, linear?, acceleration?, angular? })` aims at where the sender's object will be after `over` seconds (`p + v·T + ½·a·T²`) and steers there over that time; missing motion is estimated from the previous correction. Errors past `snap` metres jump; with no correction for `settle` seconds it eases to a stop. Builders: `over` (default 0.075), `snap` (2), `settle` (0.15), `space` (`"world"` or `"local"` to the target's parent), `enabled`. Methods: `correct(table)`, `snap_to(table)` (deliberate jumps), `set_enabled(bool)` (hand the transform back to local code), `error()` (metres between the shown pose and the last correction when it arrived). Another writer on its transform is reported once and overwritten. Run by `MultiplayerBlendingSystem`; see [motion blending](../../task/multiplayer-motion-blending.md).
+**Directly constructible** as `MotionBlend`. Sources: [Rust implementation](../../../src/engine/ecs/component/motion_blend.rs), [system](../../../src/engine/ecs/system/multiplayer_blending_system.rs) and [MMS registry](../../../src/scripting/registries/motion_blend_registry.rs).
+```mms parse-only
+T { MotionBlend.over(0.075).snap(2.0).settle(0.15) {} }
+```
+
+### `MotionProbeComponent`
+<!-- catalog:component source="MotionProbeComponent" mms="direct" names="MotionProbe" -->
+Measures the motion of the transform it sits under, on the sending side: each frame (after physics, before poses are sent) it differences that transform against the last frame and keeps a smoothed linear velocity, acceleration and angular velocity, for things moved by setting their transform rather than by `Velocity`. Builder: `space` (`"world"` or `"local"`). Methods: `linear()`, `acceleration()`, `angular()` (arrays of three). See [motion blending](../../task/multiplayer-motion-blending.md).
+**Directly constructible** as `MotionProbe`. Sources: [Rust implementation](../../../src/engine/ecs/component/motion_blend.rs) and [MMS registry](../../../src/scripting/registries/motion_blend_registry.rs).
+```mms parse-only
+T { MotionProbe.space("world") {} }
+```
+
 ### `ActorComponent`
 <!-- catalog:component source="ActorComponent" mms="direct" names="Actor,Player,Agent" -->
 A participant in the scene and its roster entry. `Player.local()` is a person at this machine, `Agent.script()` is driven by script on this machine, and `Actor.replica(peer_id)` is a copy of another peer's actor (`.represents("player" | "agent")`); `Actor {}` takes part but decides nothing. Builders: `label`, `avatar`, `order`, `remember(key)` (restores the avatar last chosen under `key` from `actor-avatars.json` in the user config directory, and saves later `set_avatar` changes; put it after `avatar`). Methods: `label()`, `avatar()`, `kind()` (`actor`, `player`, `agent`, `replica`), `represents()`, `order()`, `peer()`, `body()`, `set_label(text)`, `set_avatar(id)`, `set_body(component | null)`. A label or avatar change pushes `ActorChanged` on the actor; adding or removing an actor pushes the unscoped `ActorsChanged`. `query_all("actor")` finds every kind. See [actors and agents](../../task/actors-and-agents.md).

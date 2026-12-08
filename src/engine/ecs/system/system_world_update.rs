@@ -296,10 +296,16 @@ impl SystemWorld {
             .vr_perf_enabled
             .then(|| self.udp_channels.received_datagrams());
         let phase_started = (profile_systems || self.vr_perf_enabled).then(Instant::now);
+        // Probes measure this frame's post-physics motion before it is sent.
+        self.multiplayer_blending.tick_probes(world, dt_sec);
         self.multiplayer.tick(world, queue, dt_sec);
         self.udp_channels.tick_with_udp(world, queue, &self.udp);
         // Webcam body pose for this frame, ahead of avatar control and IK.
         self.mediapipe_tracking.tick_with_udp(world, queue, &self.udp);
+        queue.flush(world, self, visuals, render_assets);
+        // Blends take the corrections received so far and move their
+        // transforms one frame, ahead of cameras and avatar solving.
+        self.multiplayer_blending.tick_blends(world, queue, dt_sec);
         queue.flush(world, self, visuals, render_assets);
         if let Some(started) = phase_started {
             let elapsed = started.elapsed();

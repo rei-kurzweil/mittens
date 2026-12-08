@@ -48,6 +48,8 @@ pub struct SystemWorld {
     pub http_server: HttpServerSystem,
     pub udp: crate::engine::udp::UdpSystem,
     pub multiplayer: MultiplayerSystem,
+    /// Motion blends (receiving) and probes (sending) for replicated objects.
+    pub multiplayer_blending: crate::engine::ecs::system::MultiplayerBlendingSystem,
     pub udp_channels: crate::engine::ecs::system::udp_channel_system::UdpChannelSystem,
     pub mediapipe_tracking:
         crate::engine::ecs::system::mediapipe_tracking_system::MediaPipeTrackingSystem,

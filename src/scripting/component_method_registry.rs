@@ -166,6 +166,10 @@ pub(crate) fn legacy_supports_component_method(component_type: &str, method: &st
             ))
         || (matches!(component_type, "MediaPipeTracking" | "mediapipe_tracking")
             && matches!(method, "calibrate" | "tracking" | "calibrated" | "latency_ms"))
+        || (matches!(component_type, "MotionBlend" | "motion_blend")
+            && super::component_registry::motion_blend_registry::BLEND_METHODS.contains(&method))
+        || (matches!(component_type, "MotionProbe" | "motion_probe")
+            && super::component_registry::motion_blend_registry::PROBE_METHODS.contains(&method))
 }
 
 pub(crate) fn invoke_component_method(
@@ -1471,6 +1475,14 @@ pub(crate) fn invoke_component_method(
             args,
             emit_intent,
         ),
+        (
+            "MotionBlend" | "motion_blend",
+            "correct" | "snap_to" | "set_enabled" | "error",
+        )
+        | (
+            "MotionProbe" | "motion_probe",
+            "linear" | "acceleration" | "angular",
+        ) => super::component_registry::motion_blend_registry::call(world, id, method, args),
         (
             "MediaPipeTracking" | "mediapipe_tracking",
             "calibrate" | "tracking" | "calibrated" | "latency_ms",

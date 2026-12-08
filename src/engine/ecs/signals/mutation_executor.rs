@@ -263,6 +263,11 @@ impl RxMutationExecutor {
             IntentValue::RegisterMediaPipeTracking { component_id } => {
                 systems.mediapipe_tracking.register(*component_id);
             }
+            IntentValue::RegisterMotionBlending { component_id } => {
+                systems
+                    .multiplayer_blending
+                    .register_component(world, *component_id);
+            }
             IntentValue::RegisterMultiplayerSession { component_id } => {
                 systems
                     .multiplayer

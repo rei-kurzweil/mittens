@@ -870,6 +870,10 @@ pub enum IntentValue {
     RegisterMultiplayerSession {
         component_id: ComponentId,
     },
+    /// A `MotionBlend` or `MotionProbe` joins `MultiplayerBlendingSystem`'s id sets.
+    RegisterMotionBlending {
+        component_id: ComponentId,
+    },
     MultiplayerSend {
         component_id: ComponentId,
         name: String,
@@ -1287,6 +1291,7 @@ impl IntentValue {
             IntentValue::RegisterUdp { .. } => "register_udp",
             IntentValue::RegisterMediaPipeTracking { .. } => "register_mediapipe_tracking",
             IntentValue::RegisterMultiplayerSession { .. } => "register_multiplayer_session",
+            IntentValue::RegisterMotionBlending { .. } => "register_motion_blending",
             IntentValue::MultiplayerSend { .. } => "multiplayer_send",
             IntentValue::RegisterScrolling { .. } => "register_scrolling",
             IntentValue::RegisterTransform { .. } => "register_transform",
