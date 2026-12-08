@@ -6,6 +6,11 @@ Status: proposed; nothing implemented. Replaces the interpolation buffer
 planned as [roadmap](multiplayer-roadmap.md) follow-up 1 and
 [full-body tracking](multiplayer-full-body-tracking.md) slice 4.
 
+A live diagram of the approach, comparing it with today's behaviour and
+with velocity-only extrapolation:
+[examples/fountain-night-motion-blending.mms](../../examples/fountain-night-motion-blending.mms)
+(XR; scripted, not networked).
+
 ## Problem
 
 As a client, the Subway Station feels like 20 fps whatever the frame rate.

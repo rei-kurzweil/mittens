@@ -111,7 +111,9 @@ color = mix(pond.water_color, sky, fresnel * pond.reflection_strength);
 ## Example: a fountain in a pond
 
 [examples/dreams-of-fountains.mms](../../examples/dreams-of-fountains.mms)
-(shader: [assets/shaders/pond-water.frag](../../assets/shaders/pond-water.frag)):
+(the pond is `fountain_pond` in
+[assets/components/dreams_of_fountains_world.mms](../../assets/components/dreams_of_fountains_world.mms);
+shader: [assets/shaders/pond-water.frag](../../assets/shaders/pond-water.frag)):
 a round pond with a lathed stone rim and a lathed three-tier fountain, in
 a walled courtyard with four coloured pillars. The water is a lathed disc
 (25 rings) on `MaterialBase.wave_grid()`, reflecting a five-face probe
