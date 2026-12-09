@@ -164,7 +164,8 @@ pub fn mesh_local_aabb(mesh: CpuMeshHandle) -> Option<Aabb> {
         CpuMeshHandle::QUAD_2D
         | CpuMeshHandle::TRIANGLE_2D
         | CpuMeshHandle::ANNULUS_2D
-        | CpuMeshHandle::CIRCLE_2D => {
+        | CpuMeshHandle::CIRCLE_2D
+        | CpuMeshHandle::OCTAGON_2D => {
             // 2D primitives are flat on z=0; thicken slightly so raycast / BVH
             // produce a non-degenerate AABB.
             Aabb::from_points(&[

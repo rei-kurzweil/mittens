@@ -1245,6 +1245,31 @@ impl MeshFactory {
         CpuMesh::new(vertices, indices)
     }
 
+    /// Unit square with its corners cut: a regular octagon in the XY plane
+    /// (normal +Z) whose flat sides touch the square's edges, so it holds the
+    /// inscribed disc in about 5% more area where the square needs 27%. For
+    /// round fragments (splats, glows) that discard outside the disc. Same
+    /// UVs as `quad_2d`, all within [0, 1]. Triangulated as a zigzag strip
+    /// rather than a centre fan, so no long slivers meet at one vertex.
+    pub fn octagon_2d() -> CpuMesh {
+        let radius = 0.5 / (std::f32::consts::PI / 8.0).cos();
+        let normal = [0.0_f32, 0.0, 1.0];
+        let vertices = (0..8)
+            .map(|i| {
+                let angle = std::f32::consts::PI / 8.0 + i as f32 * std::f32::consts::FRAC_PI_4;
+                let (sin, cos) = angle.sin_cos();
+                let (x, y) = (cos * radius, sin * radius);
+                CpuVertex {
+                    pos: [x, y, 0.0],
+                    uv: [0.5 + x, 0.5 - y],
+                    normal,
+                }
+            })
+            .collect();
+        let indices = vec![0, 1, 7, 1, 6, 7, 1, 2, 6, 2, 5, 6, 2, 3, 5, 3, 4, 5];
+        CpuMesh::new(vertices, indices)
+    }
+
     /// Closed cylinder about +Y, from y=0 to y=height.
     pub fn cylinder(radius: f32, height: f32, sides: u32) -> Result<CpuMesh, String> {
         if height <= 0.0 {
@@ -1690,6 +1715,29 @@ mod tests {
 
     fn radius3(point: [f32; 3]) -> f32 {
         (point[0] * point[0] + point[1] * point[1] + point[2] * point[2]).sqrt()
+    }
+
+    #[test]
+    fn octagon_fills_the_unit_square_less_its_corners() {
+        let mesh = MeshFactory::octagon_2d();
+        assert_eq!(mesh.vertices.len(), 8);
+        assert_eq!(mesh.indices_u32.len(), 6 * 3);
+        let mut area = 0.0;
+        for triangle in mesh.indices_u32.chunks_exact(3) {
+            let [a, b, c] = [0, 1, 2].map(|i| mesh.vertices[triangle[i] as usize].pos);
+            let cross = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+            assert!(cross > 0.0, "counter-clockwise like quad_2d");
+            area += cross / 2.0;
+        }
+        // 8 r^2 tan(pi/8) for inradius 0.5; the disc is pi/4.
+        assert!((area - 2.0 * (std::f32::consts::PI / 8.0).tan()).abs() < 1e-5);
+        for vertex in &mesh.vertices {
+            assert_eq!(vertex.normal, [0.0, 0.0, 1.0]);
+            let [x, y, _] = vertex.pos;
+            assert!(x.abs() <= 0.500_001 && y.abs() <= 0.500_001);
+            assert!((vertex.uv[0] - (0.5 + x)).abs() < 1e-6);
+            assert!((vertex.uv[1] - (0.5 - y)).abs() < 1e-6);
+        }
     }
 
     #[test]

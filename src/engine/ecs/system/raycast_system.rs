@@ -229,7 +229,8 @@ impl RayCastSystem {
             CpuMeshHandle::TETRAHEDRON => RaycastableShapeType::Tetrahedron,
             CpuMeshHandle::CONE => RaycastableShapeType::Cone,
             CpuMeshHandle::ANNULUS_2D => RaycastableShapeType::Ring2D,
-            CpuMeshHandle::CIRCLE_2D => RaycastableShapeType::Circle2D,
+            // The octagon stands in for the disc it holds.
+            CpuMeshHandle::CIRCLE_2D | CpuMeshHandle::OCTAGON_2D => RaycastableShapeType::Circle2D,
             _ => RaycastableShapeType::Aabb,
         }
     }
@@ -779,7 +780,8 @@ impl RayCastSystem {
             CpuMeshHandle::QUAD_2D
             | CpuMeshHandle::TRIANGLE_2D
             | CpuMeshHandle::ANNULUS_2D
-            | CpuMeshHandle::CIRCLE_2D => {
+            | CpuMeshHandle::CIRCLE_2D
+            | CpuMeshHandle::OCTAGON_2D => {
                 // Flat meshes live in XY plane. Give them a tiny thickness so AABB tests work.
                 (
                     vec![

@@ -15,6 +15,7 @@ pub(super) fn configure(component: &mut mms::ComponentBuilder<'_, MittensBinding
             "sphere",
             "triangle",
             "square",
+            "octagon",
             "plane",
             "tetrahedron",
         ],

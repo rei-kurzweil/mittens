@@ -24,7 +24,7 @@ fn cluster(material, bank, count, seed, sun, sky_rgb, sun_rgb, opacity, splat_si
             let light = Math.clamp(0.47 + (x * sun[0] + y * sun[1] + z * sun[2]) * 0.48, 0.0, 1.0)
             T.position(x * width * 0.41, y * width * 0.14 * arch, z * width * 0.16 * arch)
                 .scale(diameter, diameter * 0.88, 1.0) {
-                R.square() { material C.rgba(sky_rgb[0] + sun_rgb[0] * light,
+                R.octagon() { material C.rgba(sky_rgb[0] + sun_rgb[0] * light,
                     sky_rgb[1] + sun_rgb[1] * light, sky_rgb[2] + sun_rgb[2] * light, 1.0)
                     Opacity.opacity(opacity) }
             }

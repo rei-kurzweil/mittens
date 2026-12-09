@@ -16,6 +16,7 @@ pub enum BuiltinMeshType {
     Cone,
     Annulus2D,
     Circle2D,
+    Octagon2D,
 }
 
 /// Renderer-side asset registry used by ECS systems.
@@ -86,6 +87,7 @@ impl RenderAssets {
         let _ = self.ensure_builtin_mesh(BuiltinMeshType::Cone);
         let _ = self.ensure_builtin_mesh(BuiltinMeshType::Annulus2D);
         let _ = self.ensure_builtin_mesh(BuiltinMeshType::Circle2D);
+        let _ = self.ensure_builtin_mesh(BuiltinMeshType::Octagon2D);
     }
 
     fn ensure_builtin_mesh(&mut self, mesh: BuiltinMeshType) -> CpuMeshHandle {
@@ -102,6 +104,7 @@ impl RenderAssets {
             BuiltinMeshType::Cone => MeshFactory::cone(32),
             BuiltinMeshType::Annulus2D => MeshFactory::annulus_2d(0.45, 0.5, 64),
             BuiltinMeshType::Circle2D => MeshFactory::circle_2d(0.5, 64),
+            BuiltinMeshType::Octagon2D => MeshFactory::octagon_2d(),
         };
 
         let h = self.register_mesh(cpu_mesh);
@@ -410,6 +413,10 @@ mod tests {
                 .vertices
                 .len(),
             65
+        );
+        assert_eq!(
+            assets.get_mesh(BuiltinMeshType::Octagon2D),
+            CpuMeshHandle::OCTAGON_2D
         );
     }
 
