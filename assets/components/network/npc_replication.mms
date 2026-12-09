@@ -33,10 +33,12 @@ let REMOVE = 2.0
 let SHOT = 3.0
 let DOWN = 4.0
 let RESPAWN = 5.0
-// Shot sounds as laser_machine_pistol plays them: each semi shot, or once per
-// three-shot burst or auto cycle. A pause this long starts a new run.
+// Shot sounds as machine_pistol plays them: the whole sample for a semi
+// shot, its first third for each burst or auto shot (in beats at the
+// scenes' 120 bpm).
 let SHOT_GAIN = 0.6
-let SHOT_RUN_GAP = 0.4
+let SHOT_SOUND = "assets/audio/tool/machine_pistol.wav"
+let SHOT_SLICE_BEATS = 0.414 * 0.33 * 2.0
 
 let pose_sample = {
     root_pos: vec3, root_rot: vec4, head_pos: vec3, head_rot: vec4,
@@ -233,37 +235,34 @@ fn npc_shot_effects(label) {
     for i in range(3) {
         lasers.push(laser({ name = label + "_" + i length = 60.0 beam_radius = 0.012 ray_origin_offset = 0.18 }))
     }
-    // The same glow flash as the laser machine pistol's.
+    // The same glow flash as the machine pistol's.
     let flash = muzzle_flash({ name = label })
-    let single_sound = AudioClip.wav("assets/audio/tool/laser_machine_pistol_A.0.wav") { name = label + "_single_sound" AudioGain.new(SHOT_GAIN) }
-    let burst_sound = AudioClip.wav("assets/audio/tool/laser_machine_pistol_C.0.wav") { name = label + "_sound" AudioGain.new(SHOT_GAIN) }
-    let auto_sound = AudioClip.wav("assets/audio/tool/laser_machine_pistol_B.0.wav") { name = label + "_auto_sound" AudioGain.new(SHOT_GAIN) }
+    // A voice per beam slot, so overlapping shots don't cut each other off.
+    let voices = []
+    for i in range(3) {
+        let voice = AudioClip.wav(SHOT_SOUND) { name = label + "_sound_" + i AudioGain.new(SHOT_GAIN) }
+        voices.push(voice)
+    }
     let muzzle = T {
         name = label + "_muzzle"
         Raycastable.disabled()
         flash.root
-        AudioOutput { single_sound burst_sound auto_sound }
+        AudioOutput { for voice in voices { voice } }
     }
     let root = T {
         name = label
         muzzle
         for slot in lasers { slot.root }
     }
-    let state = { next = 0 run = 0 mode = -1.0 last = -1000.0 }
+    let state = { next = 0 }
     fn play(position, rotation, mode, now) {
         let pose = { translation = position rotation_quat_xyzw = rotation scale = ONE }
-        lasers[state.next % 3].play_visual(pose)
+        let slot = state.next % 3
+        lasers[slot].play_visual(pose)
         state.next = state.next + 1
         muzzle.world_trs(pose)
         flash.play()
-        if mode != state.mode || now - state.last > SHOT_RUN_GAP { state.run = 0 }
-        state.mode = mode
-        state.last = now
-        if mode == 0.0 { single_sound.play() }
-        else if state.run % 3 == 0 {
-            if mode == 1.0 { burst_sound.play() } else { auto_sound.play() }
-        }
-        state.run = state.run + 1
+        if mode == 0.0 { voices[slot].play() } else { voices[slot].play_for(SHOT_SLICE_BEATS) }
     }
     return { root = root play = play }
 }

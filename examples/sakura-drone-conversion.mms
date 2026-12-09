@@ -30,7 +30,7 @@ import { xr_settings_panel } from "../assets/components/panels/xr_settings_panel
 import { mini_explosion } from "../assets/components/mini-explosion.mms"
 import { metal_can } from "../assets/components/targets/metal-can.mms"
 import { matcap_metal } from "../assets/components/materials/matcap_metal.mms"
-import { laser_machine_pistol } from "../assets/components/laser-machine-pistol.mms"
+import { machine_pistol } from "../assets/components/machine-pistol.mms"
 import { sta_rocket_launcher } from "../assets/components/sta-rocket-launcher.mms"
 import { sta_ammo_cabinet } from "../assets/components/sta_ammo_cabinet.mms"
 import { gradient_skybox, background_sun } from "../assets/components/backgrounds/gradient_skybox.mms"
@@ -409,7 +409,7 @@ T.position(-20.3, roof_height, 0.2) {
     }
 }
 fn rooftop_pistol(label, effect_label, x) {
-    let tool = laser_machine_pistol({
+    let tool = machine_pistol({
         name = effect_label length = 40.0 flash_size = 0.28 beam_radius = 0.025
         ray_origin_offset = 0.18 on_hit = handle_laser_hit
     })

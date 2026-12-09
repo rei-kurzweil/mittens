@@ -287,13 +287,13 @@ fn weapon_fire_gate_checks_trigger_and_deferred_launch() {
     scene
         .load_mms_source_at_path(
             r#"
-            import { laser_machine_pistol } from "../assets/components/laser-machine-pistol.mms"
+            import { machine_pistol } from "../assets/components/machine-pistol.mms"
             import { sta_rocket_launcher } from "../assets/components/sta-rocket-launcher.mms"
             let state = { alive = false }
             let events = T { name = "combat_test_events" }
             events
             fn can_fire(user) { return user == events && state.alive }
-            let pistol = laser_machine_pistol({ name = "gate_pistol" can_fire = can_fire ammunition = 6 })
+            let pistol = machine_pistol({ name = "gate_pistol" can_fire = can_fire ammunition = 6 })
             pistol.set_mode("semi")
             pistol.root
             for shot in pistol.projectiles { shot }
@@ -341,6 +341,59 @@ fn weapon_fire_gate_checks_trigger_and_deferred_launch() {
     event(&mut scene, "Trigger");
     tick(&mut scene, 40);
     check(&mut scene, "5/false");
+}
+
+#[test]
+fn machine_pistol_auto_fires_six_a_second_until_released() {
+    let mut scene = Universe::new(World::default());
+    let clock = Arc::new(TestClock::default());
+    scene
+        .load_mms_source_at_path(
+            r#"
+            import { machine_pistol } from "../assets/components/machine-pistol.mms"
+            let events = T { name = "auto_test_events" }
+            events
+            let pistol = machine_pistol({ name = "auto_pistol" mode = "auto" })
+            pistol.root
+            for shot in pistol.projectiles { shot }
+            let report = Text { name = "auto_shot_report" "" }
+            report
+            on(events, "DataEvent", fn(event) {
+                if event == "Press" { pistol.use_start({ user = null }) }
+                if event == "Release" { pistol.use_end() }
+                if event == "Report" { report.set_text("" + pistol.device_state.shots_fired) }
+            })
+            "#,
+            "examples/_machine_pistol_auto_test.mms",
+        )
+        .unwrap();
+    scene.systems.audio = Default::default();
+    scene.systems.clock.set_driver(clock.clone());
+    let tick = |scene: &mut Universe, frames| {
+        for _ in 0..frames {
+            advance(scene, &clock);
+        }
+    };
+    let shots = |scene: &mut Universe| {
+        event(scene, "Report");
+        tick(scene, 1);
+        let report = scene
+            .world
+            .get_component_by_id_as::<TextComponent>(named(scene, "auto_shot_report"))
+            .unwrap();
+        report.text.parse::<usize>().unwrap()
+    };
+    event(&mut scene, "Press");
+    // Two seconds held at 120 Hz: a shot every sixth of a second.
+    tick(&mut scene, 240);
+    let held = shots(&mut scene);
+    assert!((11..=13).contains(&held), "{held} shots in 2 s");
+    event(&mut scene, "Release");
+    tick(&mut scene, 30);
+    let released = shots(&mut scene);
+    tick(&mut scene, 120);
+    assert_eq!(shots(&mut scene), released, "auto stops on release");
+    assert!(released <= held + 1);
 }
 
 #[test]

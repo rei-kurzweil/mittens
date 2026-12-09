@@ -79,7 +79,7 @@ desktop hand-pose emulation is a separate follow-up, not a prerequisite.
 Include the machine pistol and STA launcher as motivating shared objects. Grab
 ownership and object motion alone do not replicate trigger actions or shots.
 
-- Both `laser_machine_pistol(options)` and `sta_rocket_launcher(options)` already
+- Both `machine_pistol(options)` and `sta_rocket_launcher(options)` already
   accept an options table. Extend that contract with an optional `socket` and a
   stable `weapon_id`; pass these through scene/assembly factories (including
   `ship_machine_pistol`, which currently takes only a label). Omitting the socket

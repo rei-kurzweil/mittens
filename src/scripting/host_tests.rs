@@ -461,6 +461,32 @@ fn configured_audio_clip_play_schedules_directly_without_music_notes() {
 }
 
 #[test]
+fn configured_audio_clip_play_for_schedules_a_slice_of_the_clip() {
+    let configured = super::super::runtime_config::build_mittens_runtime().unwrap();
+    let mut world = World::default();
+    let clip = world.add_component(crate::engine::ecs::component::AudioClipComponent::new(
+        "assets/audio/tool/machine_pistol.wav",
+    ));
+    world.get_component_record_mut(clip).unwrap().name = "shot_sound".into();
+    let mut commands = crate::engine::ecs::CommandQueue::new();
+    let mut intents = Vec::new();
+    {
+        let host = MittensHost::new(&mut world, &mut commands, &mut intents)
+            .with_bindings(configured.bindings());
+        let mut session = configured.runtime().session(host);
+        session.eval("query(\"#shot_sound\").play_for(0.25)").unwrap();
+        assert!(session.eval("query(\"#shot_sound\").play_for(0.0)").is_err());
+        assert!(session.eval("query(\"#shot_sound\").play_for()").is_err());
+    }
+    assert!(
+        matches!(intents.as_slice(), [IntentValue::AudioSchedulePlay {
+            component_id, beat_offset: 0.0, beat_context: None,
+            note: None, gain: None, rate: None, duration: Some(duration),
+        }] if *component_id == clip && *duration == 0.25)
+    );
+}
+
+#[test]
 fn configured_method_call_never_uses_the_by_name_compatibility_request() {
     let configured = super::super::runtime_config::build_mittens_runtime().unwrap();
     let mut world = World::default();

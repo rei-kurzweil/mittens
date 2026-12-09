@@ -143,7 +143,7 @@ vertex buffer churn, no new passes) with much less new renderer code:
   `glow_cone_material(intensity, taper)` and `glow_cone(length, radius,
   color)` (base at the origin, along +Z). `rocket_flame` carries one, so
   launched rockets and leg rockets (scaled with hover and thrust) glow; the
-  laser machine pistol's muzzle flash shows one for each flash
+  machine pistol's muzzle flash shows one for each flash
   (`muzzle_flash` option `glow`). Like lines, a cone seen straight down its
   axis thins to a sliver.
 

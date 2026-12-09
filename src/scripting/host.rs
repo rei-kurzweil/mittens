@@ -839,6 +839,29 @@ impl mms::Host for MittensHost<'_, '_> {
                         .push(IntentValue::RequestRaycast { component_id: id });
                     return Ok(S::Value(mms::Value::Null));
                 }
+                if *component_type == "AudioClip" && *method == "play_for" {
+                    // Plays from the start and stops (with the gate's short
+                    // fade) after this many beats: a slice of the clip.
+                    self.world
+                        .get_component_by_id_as::<crate::engine::ecs::component::AudioClipComponent>(id)
+                        .ok_or_else(|| mms::HostError::failure("AudioClip.play_for", "receiver is not an AudioClip"))?;
+                    let Some(mms::Value::Number(beats)) = args.first() else {
+                        return Err(mms::HostError::failure("AudioClip.play_for", "expects a number of beats"));
+                    };
+                    if !beats.is_finite() || *beats <= 0.0 {
+                        return Err(mms::HostError::failure("AudioClip.play_for", "beats must be positive"));
+                    }
+                    self.intents.push(IntentValue::AudioSchedulePlay {
+                        component_id: id,
+                        beat_offset: 0.0,
+                        beat_context: None,
+                        note: None,
+                        gain: None,
+                        rate: None,
+                        duration: Some(*beats),
+                    });
+                    return Ok(S::Value(mms::Value::Null));
+                }
                 if *component_type == "AudioClip" && *method == "play" {
                     self.world
                         .get_component_by_id_as::<crate::engine::ecs::component::AudioClipComponent>(id)

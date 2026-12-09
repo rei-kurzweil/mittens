@@ -1,5 +1,5 @@
 import { ship_environment_material } from "../materials/ship_anime_materials.mms"
-import { laser_machine_pistol } from "../laser-machine-pistol.mms"
+import { machine_pistol } from "../machine-pistol.mms"
 import { mini_explosion } from "../mini-explosion.mms"
 import { emissive_surface } from "../materials/emissive_surface.mms"
 import { shared_grabbable } from "../network/shared_grabbable.mms"
@@ -120,7 +120,7 @@ export fn ship_machine_pistol(label, options) {
         else { apply_machine_pistol_impact(hit.hit_point, hit.damage, facing) }
         if on_hit { on_hit(hit) }
     }
-    let tool = laser_machine_pistol({
+    let tool = machine_pistol({
         name = label + "_laser" length = 60.0 flash_size = 0.22 beam_radius = 0.012
         ray_origin_offset = 0.18 on_hit = impact ammunition = ammunition
         on_shot = fn(pose, mode) { if script.shot { script.shot(pose, mode) } }

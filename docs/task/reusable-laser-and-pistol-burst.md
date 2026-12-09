@@ -63,12 +63,12 @@ the older `.world.trs()` syntax is unavailable through the current RuntimeSpec.
 
 ## Pistol tool and input adapter
 
-`assets/components/laser-machine-pistol.mms` exports
-`laser_machine_pistol(options)`, returning
+`assets/components/machine-pistol.mms` exports
+`machine_pistol(options)`, returning
 `{ root, animation, semi_animation, auto_animation, device_state, use_start, use_end, flash, mode_selector, set_mode }`. `animation` is the finite Burst clip.
 
 ```mms
-let pistol = laser_machine_pistol({
+let pistol = machine_pistol({
     name = "my_pistol" length = 40.0 flash_size = 0.28
     beam_radius = 0.025 ray_origin_offset = 0.06
     on_hit = handle_laser_hit
@@ -82,8 +82,10 @@ pistol.use_end()
 
 `use_start` accepts a fresh trigger press when idle. Semi (the default) fires
 one shot; Burst fires three at 0, 31.75 and 63.49 ms, with increasing deterministic
-spread. Semi plays `laser_machine_pistol_A.0.wav`; Burst plays
-`laser_machine_pistol_C.0.wav`. Semi has a 279.50 ms firing lock (another 15%
+spread. Every shot plays `machine_pistol.wav` (0.414 s) on its own voice
+(six, one per shot slot, sharing the decoded sample): Semi plays all of it,
+Burst and Auto play its first 33% per shot (`AudioClip.play_for(beats)`,
+which stops with the gate's 10 ms fade). Semi has a 279.50 ms firing lock (another 15%
 rate increase after the earlier 40% increase); Burst has a 428.57 ms lock,
 with both its shot spacing and repeat cadence increased by 5%.
 Holding the trigger does not repeat either mode.
@@ -96,12 +98,11 @@ Each shot samples its aim frame's current world pose and restarts the flash.
 `use_end()` cancels pending shots and hides the flash; launched projectiles finish
 independently. Release/regrab cannot bypass a finite clip's lock.
 
-Auto runs at 9.2 shots/s, spaced 108.70 ms apart (15% faster than the previous
-8 shots/s). Its native three-shot loop lasts 326.09 ms,
-with no pause between cycles. Trigger release/drop pauses it immediately.
-Every visual `AutoCycle` event plays `laser_machine_pistol_B.0.wav`; keeping this
-outside audio lookahead prevents scheduling an extra recording after release.
-Mode changes away from a running Auto loop stop it and require a new press.
+Auto is for turrets only (`mode = "auto"` or `set_mode("auto")`; the
+players' selector offers Safe, Semi-auto and Burst). It fires 6 shots/s
+through the six slots in turn while the trigger is held; each visual
+`AutoCycle` event starts the next shot only while the trigger is still held,
+so release stops it without an extra shot.
 
 `device_state` holds `firing`, `cancelled`, `trigger_held`, `mode`, `burst_mode`,
 `bursts_fired`, `shots_fired`, `ammunition`, `user`, `requested_user` and `tool`.

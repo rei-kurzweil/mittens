@@ -1,6 +1,6 @@
 import { anime_surface } from "../materials/anime_surface.mms"
 import { ship_environment_material } from "../materials/ship_anime_materials.mms"
-import { laser_machine_pistol } from "../laser-machine-pistol.mms"
+import { machine_pistol } from "../machine-pistol.mms"
 import { apply_machine_pistol_impact, machine_pistol_facing } from "../weapons/ship_machine_pistol.mms"
 import { plasma_cannon } from "../weapons/plasma_cannon.mms"
 import { turret_damage } from "./turret_damage.mms"
@@ -69,6 +69,10 @@ let ON_TARGET = 0.06
 let SCAN_HALF_ANGLE = 0.8
 let SIGHT_MARGIN = 1.0
 let SHOT_SECONDS = 0.35
+// Past this distance from the viewer the turret and its gun aren't drawn
+// (just beyond TARGET_RANGE: it never shoots unseen). Only drawing switches:
+// it still aims, its cameras still capture and its beams still show.
+let DRAWN_WITHIN = 45.0
 let ROCKET_COOLDOWN_SECONDS = 12.0
 // The status light steps its pulse this often (it has twelve brightness
 // levels a cycle, so 20 Hz shows every one); aiming moves every frame.
@@ -157,14 +161,20 @@ export fn surveillance_camera(options) {
     let root = T {
         name = name
         Raycastable.disabled()
-        CombineMesh {
-            material
-            T.position(0.0, -0.005, 0.0).scale(0.08, 0.01, 0.08) { R.cube() { C.rgba(light_grey[0], light_grey[1], light_grey[2], 1.0) } }
-            T.position(0.0, -ROD / 2.0, 0.0).scale(0.02, ROD, 0.02) { R.cube() { C.rgba(light_grey[0], light_grey[1], light_grey[2], 1.0) } }
-            // The junction box the camera hangs from.
-            T.position(0.0, -ROD - 0.025, 0.0).scale(0.06, 0.05, 0.06) { R.cube() { C.rgba(grey[0], grey[1], grey[2], 1.0) } }
+        T {
+            name = name + "_lod"
+            LOD.radius(0.3) {
+                CombineMesh {
+                    material
+                    T.position(0.0, -0.005, 0.0).scale(0.08, 0.01, 0.08) { R.cube() { C.rgba(light_grey[0], light_grey[1], light_grey[2], 1.0) } }
+                    T.position(0.0, -ROD / 2.0, 0.0).scale(0.02, ROD, 0.02) { R.cube() { C.rgba(light_grey[0], light_grey[1], light_grey[2], 1.0) } }
+                    // The junction box the camera hangs from.
+                    T.position(0.0, -ROD - 0.025, 0.0).scale(0.06, 0.05, 0.06) { R.cube() { C.rgba(grey[0], grey[1], grey[2], 1.0) } }
+                }
+                pan
+                LOD.level(DRAWN_WITHIN) {}
+            }
         }
-        pan
     }
 
     // The gun's frame: forward -Z, the grip at its origin (the barrel about
@@ -173,8 +183,10 @@ export fn surveillance_camera(options) {
     let gun_frame = null
     let launcher = { cooldown = 0.0 }
     if gun_kind == "pistol" {
-        let tool = laser_machine_pistol({
-            name = name + "_pistol" length = 60.0 flash_size = 0.22 beam_radius = 0.012 ray_origin_offset = 0.18
+        // Full auto, which players' pistols don't offer: 6 shots a second
+        // while it's on target.
+        let tool = machine_pistol({
+            name = name + "_pistol" mode = "auto" length = 60.0 flash_size = 0.22 beam_radius = 0.012 ray_origin_offset = 0.18
             on_hit = fn(hit) {
                 apply_machine_pistol_impact(hit.hit_point, hit.damage, machine_pistol_facing(hit))
                 if options && options["on_hit"] { options.on_hit(hit) }

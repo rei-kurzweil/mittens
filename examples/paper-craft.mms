@@ -25,7 +25,7 @@ let pistol_hand_offset = 0.05 // metres back toward the wrist, in the held grip 
 import { graphics_settings_panel } from "../assets/components/panels/graphics_settings_panel.mms"
 import { xr_settings_panel } from "../assets/components/panels/xr_settings_panel.mms"
 import { mini_explosion } from "../assets/components/mini-explosion.mms"
-import { laser_machine_pistol } from "../assets/components/laser-machine-pistol.mms"
+import { machine_pistol } from "../assets/components/machine-pistol.mms"
 import { kawaii_twilight_sky } from "../assets/components/backgrounds/kawaii-twilight-sky.mms"
 import { sakura_tree } from "../assets/components/plants/sakura_tree.mms"
 import { pool_tile_material } from "../assets/components/materials/pool_tiles.mms"
@@ -387,7 +387,7 @@ T.position(-20.3, roof_height, 0.2) {
     }
 }
 fn rooftop_pistol(label, effect_label, x) {
-    let tool = laser_machine_pistol({
+    let tool = machine_pistol({
         name = effect_label length = 40.0 flash_size = 0.28 beam_radius = 0.025
         ray_origin_offset = 0.18 on_hit = handle_laser_hit
     })

@@ -4,12 +4,22 @@ import { mini_explosion } from "./mini-explosion.mms"
 import { ui_unlit_material } from "./materials/ui_unlit.mms"
 import { pistol_replication } from "./network/pistol_replication.mms"
 
-// Shot sounds play at 60% of the clips' level.
+// Shot sounds play at 60% of the clip's level. A semi shot plays the whole
+// sample; a burst or auto shot only its first SHOT_SLICE (the crack, not
+// the tail), each on its own voice so overlapping shots don't cut each
+// other off. Clips of one file share its decoded samples.
 let SHOT_GAIN = 0.6
+let SHOT_SOUND = "assets/audio/tool/machine_pistol.wav"
+let SAMPLE_SECONDS = 0.414
+let SHOT_SLICE = 0.33
+// Full auto (turrets only: players' pistols offer Safe, Semi-auto and
+// Burst): a shot this often while the trigger is held.
+let AUTO_INTERVAL = 1.0 / 6.0
 
-// Safe blocks firing. Semi-auto fires once and Burst fires up to six shots per press.
-export fn laser_machine_pistol(options) {
-    let label = "laser_machine_pistol"
+// Safe blocks firing. Semi-auto fires once and Burst fires up to six shots
+// per press; Auto (set_mode("auto") or options.mode) fires until released.
+export fn machine_pistol(options) {
+    let label = "machine_pistol"
     if options["name"] != null { label = options.name }
     let beats_per_second = 2.0
     if options["beats_per_second"] != null { beats_per_second = options.beats_per_second }
@@ -19,7 +29,7 @@ export fn laser_machine_pistol(options) {
     // 5% faster spacing and repeat cadence, then a 10% longer cooldown.
     let burst_interval = 0.45 / 1.05 * 1.1
     let semi_shot_interval = 0.45 / (1.4 * 1.15 * 1.5)
-    let device_state = { firing = false cancelled = false trigger_held = false mode = "semi" burst_mode = "semi" bursts_fired = 0 shots_fired = 0 ammunition = null user = null requested_user = null tool = null }
+    let device_state = { firing = false cancelled = false trigger_held = false mode = "semi" burst_mode = "semi" bursts_fired = 0 shots_fired = 0 auto_shots = 0 ammunition = null user = null requested_user = null tool = null }
     // A null limit preserves unlimited ammunition for existing callers.
     if options["ammunition"] != null {
         device_state.ammunition = Math.floor(options.ammunition)
@@ -27,8 +37,17 @@ export fn laser_machine_pistol(options) {
     }
     // A ray set per burst shot: each shot's rays differ and outlive the next shot.
     let flash = muzzle_flash({ name = label beats_per_second = beats_per_second ray_sets = 6 })
-    let single_sound = AudioClip.wav("assets/audio/tool/laser_machine_pistol_A.0.wav") { name = label + "_single_sound" AudioGain.new(SHOT_GAIN) }
-    let sound = AudioClip.wav("assets/audio/tool/laser_machine_pistol_C.0.wav") { name = label + "_sound" AudioGain.new(SHOT_GAIN) }
+    // One voice per shot slot.
+    let voices = []
+    for index in range(6) {
+        let voice = AudioClip.wav(SHOT_SOUND) { name = label + "_sound_" + index AudioGain.new(SHOT_GAIN) }
+        voices.push(voice)
+    }
+    let slice = SAMPLE_SECONDS * SHOT_SLICE * beats_per_second
+    // mode 0 (semi): the whole sample; 1 (burst) or 2 (auto): its slice.
+    fn shot_sound(index, mode) {
+        if mode == 0.0 { voices[index].play() } else { voices[index].play_for(slice) }
+    }
     let completion = T { name = label + "_completion" }
     // The burst's shots, each with its own beam and a fixed aim offset
     // (pitch, yaw) climbing like recoil; offsets are 80% of the old spread.
@@ -55,12 +74,7 @@ export fn laser_machine_pistol(options) {
             let slot = slots[index]
             slot.play_visual(pose)
             flash.play_shot(index)
-            if index == 0 {
-                if mode == 0.0 { single_sound.play() }
-                if mode == 1.0 { sound.play() }
-            }
-            // The burst recording holds three shots: again for the last three.
-            if index == 3 && mode == 1.0 { sound.play() }
+            shot_sound(index, mode)
         }
         network = pistol_replication({ socket = options.socket name = options.weapon_id play = play_remote })
     }
@@ -78,8 +92,9 @@ export fn laser_machine_pistol(options) {
             // Spend synchronously at the actual shot, including each burst keyframe.
             if device_state.ammunition != null { device_state.ammunition = device_state.ammunition - 1 }
             flash.play_shot(index)
-            let damage=3.0
-            if device_state.burst_mode=="burst" {damage=2.0}
+            let damage = 3.0
+            if device_state.burst_mode == "burst" { damage = 2.0 }
+            if device_state.burst_mode == "auto" { damage = 1.5 }
             let pose = aim.world_trs()
             projectile.launch({ pose = pose source_tool = device_state.tool source_user = device_state.user damage=damage on_hit = on_hit
                 follow = aim })
@@ -96,22 +111,39 @@ export fn laser_machine_pistol(options) {
     let step = shot_interval * beats_per_second
     let semi = Animation.paused().length(semi_shot_interval * beats_per_second) {
         name = label + "_semi"
-        Keyframe.at(0.0) { single_sound.play() }
+        Keyframe.at(0.0) { shot_sound(0, 0.0) }
         Keyframe.at(0.0) { request_shot(first, first_aim, "Fire0") }
         Keyframe.at(semi_shot_interval * beats_per_second) { emit_data(completion, "BurstComplete") }
     }
     let burst = Animation.paused().length(burst_interval * beats_per_second) {
         name = label + "_burst"
-        // The burst recording holds three shots: once per three.
-        Keyframe.at(0.0) { sound.play() }
+        // Each shot plays its own slice of the sample.
+        Keyframe.at(0.0) { shot_sound(0, 1.0) }
         Keyframe.at(0.0) { request_shot(first, first_aim, "Fire0") }
+        Keyframe.at(step) { shot_sound(1, 1.0) }
         Keyframe.at(step) { request_shot(lasers[1], aims[1], "Fire1") }
+        Keyframe.at(2.0 * step) { shot_sound(2, 1.0) }
         Keyframe.at(2.0 * step) { request_shot(lasers[2], aims[2], "Fire2") }
-        Keyframe.at(3.0 * step) { sound.play() }
+        Keyframe.at(3.0 * step) { shot_sound(3, 1.0) }
         Keyframe.at(3.0 * step) { request_shot(lasers[3], aims[3], "Fire3") }
+        Keyframe.at(4.0 * step) { shot_sound(4, 1.0) }
         Keyframe.at(4.0 * step) { request_shot(lasers[4], aims[4], "Fire4") }
+        Keyframe.at(5.0 * step) { shot_sound(5, 1.0) }
         Keyframe.at(5.0 * step) { request_shot(lasers[5], aims[5], "Fire5") }
         Keyframe.at(burst_interval * beats_per_second) { emit_data(completion, "BurstComplete") }
+    }
+    // One auto shot per run, through the six slots in turn (their aim
+    // offsets make the spray); AutoCycle runs it again while held.
+    fn auto_shot() {
+        let index = device_state.auto_shots % 6
+        device_state.auto_shots = device_state.auto_shots + 1
+        shot_sound(index, 2.0)
+        request_shot(lasers[index], aims[index], "Fire" + index)
+    }
+    let auto = Animation.paused().length(AUTO_INTERVAL * beats_per_second) {
+        name = label + "_auto"
+        Keyframe.at(0.0) { auto_shot() }
+        Keyframe.at(AUTO_INTERVAL * beats_per_second) { emit_data(completion, "AutoCycle") }
     }
     fn begin_fire() {
         if device_state.ammunition != null && device_state.ammunition <= 0 { return }
@@ -121,7 +153,9 @@ export fn laser_machine_pistol(options) {
         device_state.cancelled = false
         device_state.burst_mode = device_state.mode
         device_state.bursts_fired = device_state.bursts_fired + 1
-        if device_state.mode == "burst" { burst.play() } else { semi.play() }
+        if device_state.mode == "burst" { burst.play() }
+        else if device_state.mode == "auto" { auto.play() }
+        else { semi.play() }
     }
     on(completion, "DataEvent", fn(event) {
         for index in range(len(lasers)) {
@@ -129,6 +163,11 @@ export fn laser_machine_pistol(options) {
         }
         if event == "BurstComplete" {
             device_state.firing = false
+        }
+        if event == "AutoCycle" {
+            let more = device_state.trigger_held && !device_state.cancelled && device_state.mode == "auto"
+                && (device_state.ammunition == null || device_state.ammunition > 0) && can_fire(device_state.user)
+            if more { auto.play() } else { device_state.firing = false }
         }
         if event == "ShotFired" {
             device_state.shots_fired = device_state.shots_fired + 1
@@ -144,9 +183,10 @@ export fn laser_machine_pistol(options) {
         flash.root
         for aim in aims { aim }
         completion
-        AudioOutput { single_sound sound }
+        AudioOutput { for voice in voices { voice } }
         semi
         burst
+        auto
     }
     device_state.tool = root
     fn use_start(context) {
@@ -168,7 +208,7 @@ export fn laser_machine_pistol(options) {
     let burst_label = Text { name = label + "_mode_burst_label" "  Burst" }
     let safe_label = Text { name = label + "_mode_safe_label" "  Safe" }
     fn set_mode(mode) {
-        if mode != "semi" && mode != "burst" && mode != "safe" { return false }
+        if mode != "semi" && mode != "burst" && mode != "safe" && mode != "auto" { return false }
         if mode == "safe" && device_state.firing {
             device_state.cancelled = true
             flash.stop()
@@ -220,5 +260,6 @@ export fn laser_machine_pistol(options) {
             }
         }
     }
+    if options["mode"] != null { set_mode(options.mode) }
     return { root = root completion = completion projectiles = projectiles animation = burst semi_animation = semi device_state = device_state use_start = use_start use_end = use_end flash = flash mode_selector = mode_selector set_mode = set_mode network = network }
 }

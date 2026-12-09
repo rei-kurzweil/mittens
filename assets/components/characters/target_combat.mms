@@ -17,7 +17,7 @@ let SEMI_POINTS = 1.0
 let BURST_HOLD_SECONDS = 0.45 / 1.05
 let BURST_WAIT_SECONDS = 6.0
 let BURST_POINTS = 0.5
-// laser_machine_pistol's burst cadence.
+// machine_pistol's burst cadence.
 let BURST_SHOT_SECONDS = (2.5 / 75.0) / 1.05 * 1.35
 // mitten_antagonist's single shots: aim, fire, release, repeating every
 // SINGLE_PERIOD_SECONDS. SINGLE_RATE scales the whole cycle; at 3 a shot

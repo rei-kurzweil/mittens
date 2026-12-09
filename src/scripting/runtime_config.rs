@@ -1392,6 +1392,12 @@ pub fn build_mittens_runtime() -> Result<MittensRuntime, mms::RuntimeSpecError> 
                         "play",
                         mms::ValueSignature::new(vec![], mms::ValueType::Null),
                     );
+                    host_method(
+                        component,
+                        canonical,
+                        "play_for",
+                        mms::ValueSignature::new(vec![mms::ValueType::F32], mms::ValueType::Null),
+                    );
                     for method in [
                         "new", "wav", "opus", "ogg", "mp3", "flac", "one_shot", "latched",
                     ] {

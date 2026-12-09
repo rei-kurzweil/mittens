@@ -5,7 +5,7 @@ import { shared_events } from "../network/shared_events.mms"
 let ammo_zone_name = "sta_rocket_ammo_zone"
 
 // Handled rounds explode when shot: a machine pistol's single shot does 3.0
-// (2.0 in bursts, laser-machine-pistol.mms), so three single shots set one off. A round is inert until it is first grabbed, worn in
+// (2.0 in bursts, machine-pistol.mms), so three single shots set one off. A round is inert until it is first grabbed, worn in
 // an equipment slot or burned as a booster, and live from then on, even
 // after it is put back down. Stored ammo (cabinets, the truck's pile) never
 // goes up, but any Damage counts on a live round, blasts included.

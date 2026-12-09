@@ -157,8 +157,12 @@ fn sakura_pistol_grab_gates_burst_and_release_only_stops_weapon_flash() {
             for intent in intents {
                 match intent {
                     IntentValue::RequestRaycast { component_id } => casts.push(component_id),
-                    IntentValue::AudioSchedulePlay { component_id, .. } => {
-                        sounds.push(component_id);
+                    IntentValue::AudioSchedulePlay {
+                        component_id,
+                        duration,
+                        ..
+                    } => {
+                        sounds.push((component_id, duration));
                     }
                     IntentValue::SetAnimationState {
                         component_id,
@@ -279,16 +283,24 @@ fn sakura_pistol_grab_gates_burst_and_release_only_stops_weapon_flash() {
         6,
         "each child clip must actually display its beam"
     );
+    assert_eq!(sounds.len(), 6, "a slice of the sample per burst shot");
     assert_eq!(
-        sounds.len(),
-        2,
-        "the three-shot burst recording, once per three shots"
+        sounds
+            .iter()
+            .map(|(id, _)| *id)
+            .collect::<std::collections::HashSet<_>>()
+            .len(),
+        6,
+        "each burst shot on its own voice"
     );
-    for id in sounds {
+    for (id, duration) in sounds {
         let clip = world
             .get_component_by_id_as::<crate::engine::ecs::component::AudioClipComponent>(id)
             .unwrap();
-        assert_eq!(clip.uri, "assets/audio/tool/laser_machine_pistol_C.0.wav");
+        assert_eq!(clip.uri, "assets/audio/tool/machine_pistol.wav");
+        // The first third of the 0.414 s sample, at 2 beats a second.
+        let beats = duration.expect("burst shots play a slice");
+        assert!((beats - 0.414 * 0.33 * 2.0).abs() < 1e-6, "{beats}");
     }
     let flash = named(&world, "sakura_pistol_laser_muzzle_flash");
     assert_eq!(
@@ -768,9 +780,11 @@ fn sakura_pistol_modes_respect_safe_and_independent_triggers() {
                     component_id,
                     state,
                 } => animation.set_animation_state(component_id, state),
-                IntentValue::AudioSchedulePlay { component_id, .. } => {
-                    sounds.push((step, component_id))
-                }
+                IntentValue::AudioSchedulePlay {
+                    component_id,
+                    duration,
+                    ..
+                } => sounds.push((step, component_id, duration)),
                 IntentValue::RequestRaycast { .. } => shot_times.push(step as f64 * 0.005),
                 _ => {}
             }
@@ -939,19 +953,14 @@ fn sakura_pistol_modes_respect_safe_and_independent_triggers() {
         6,
         "Burst fires six shots"
     );
-    for (step, id) in sounds {
+    for (step, id, duration) in sounds {
         assert!(step >= 140, "Safe must not schedule a shot sound");
         let clip = world
             .get_component_by_id_as::<AudioClipComponent>(id)
             .unwrap();
-        assert_eq!(
-            clip.uri,
-            if step < 280 {
-                "assets/audio/tool/laser_machine_pistol_A.0.wav"
-            } else {
-                "assets/audio/tool/laser_machine_pistol_C.0.wav"
-            }
-        );
+        assert_eq!(clip.uri, "assets/audio/tool/machine_pistol.wav");
+        // Semi plays the whole sample; Burst a slice per shot.
+        assert_eq!(duration.is_some(), step >= 280, "step {step}");
     }
     // Each pistol owns its mode and trigger state, including two-hand use.
     deliver_scene_event(
