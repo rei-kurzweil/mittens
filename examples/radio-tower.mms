@@ -16,6 +16,7 @@ import { shared_ammo_stock } from "../assets/components/network/shared_ammo_stoc
 import { radio_tower_layout } from "../assets/components/radio_tower_platforms.mms"
 import { radio_tower_skyline } from "../assets/components/radio_tower_skyline.mms"
 import { radio_tower_armory } from "../assets/components/radio_tower_armory.mms"
+import { radio_tower_line } from "../assets/components/radio_tower_line.mms"
 import { ship_input_controller } from "../assets/components/ship_input_controller.mms"
 import { player_down_hooks } from "../assets/components/characters/downed.mms"
 import { after_seconds } from "../assets/components/characters/target_combat.mms"
@@ -117,6 +118,12 @@ armory.bind_pointer(query("#local_left_pointer"))
 armory.bind_pointer(query("#local_right_pointer"))
 ship_input_controller(false, armory.grips, armory.pistols, null)
 
+// The Subway Station's train on a 200 m trestle past the ring's +Z side;
+// the host runs it.
+let line = radio_tower_line({ at = [-100.0, 2.5, 30.0] length = 200.0 socket = socket host = host })
+line.root
+line.train.root
+
 let players = peer_players({
     net = net socket = socket remote_port = remote_port local = local use_xr = true use_desktop = false
     remote_avatar = "mitten" remote_spawn = peer_spawn blend_root = true
@@ -126,16 +133,19 @@ let players = peer_players({
     on_connect = fn(group, address) {
         health.connect(group, address)
         armory.connect(group, address)
+        line.train.connect(group, address)
     }
     on_disconnect = fn() {
         health.disconnect()
         armory.disconnect()
+        line.train.disconnect()
     }
 })
 players.root
 on_global("FrameTick", fn(event) {
     players.tick(event.dt_sec)
     stock.tick(event.dt_sec)
+    line.train.tick(event.dt_sec)
 })
 
 let panels = player_dock({

@@ -45,6 +45,8 @@ fn radio_tower_builds_cabinets_and_a_walk_through_tower() {
     assert!(named(&scene, "radio_tower_mast").is_some());
     assert!(named(&scene, "lilac_night_sky").is_some());
     assert!(named(&scene, "radio_tower_skyline").is_some());
+    assert!(named(&scene, "radio_tower_line").is_some());
+    assert!(named(&scene, "radio_tower_train_car_1").is_some());
 
     // The opening continues below the rooftop. The side walls and cabinet
     // backs remain solid even while their contents aren't loaded.
@@ -309,4 +311,74 @@ fn radio_tower_shared_stock_updates_late_joined_peers_and_repeats_requests() {
         assert!(named(&host, name).is_some(), "host {name}");
         assert!(named(&client, name).is_some(), "client {name}");
     }
+}
+
+#[test]
+fn radio_tower_line_alternates_its_supports_and_runs_the_train_end_to_end() {
+    use crate::engine::ecs::system::transform_system::TransformSystem;
+
+    let mut scene = load(
+        r#"
+        import { radio_tower_line } from "../assets/components/radio_tower_line.mms"
+        let line = radio_tower_line({ at = [-100.0, 2.5, 30.0] length = 200.0 })
+        line.root
+        line.train.root
+        "#,
+        "examples/_radio_tower_line_test.mms",
+    );
+    scene.update(1.0 / 60.0, &Default::default());
+    let position = |scene: &Universe, name: &str| {
+        TransformSystem::world_position(&scene.world, named(scene, name).unwrap()).unwrap()
+    };
+
+    // A support every 50 m, alternating sides of the track (z = 30), each
+    // with its beacon high on the face toward the track.
+    for k in 0..4 {
+        let beacon = position(&scene, &format!("radio_tower_beacon_line_{k}"));
+        assert!((beacon[0] - (-75.0 + 50.0 * k as f32)).abs() < 1e-3, "{k}: {beacon:?}");
+        assert_eq!(beacon[2] < 30.0, k % 2 == 0, "{k}: {beacon:?}");
+        assert!((beacon[2] - 30.0).abs() > 3.0 && (beacon[2] - 30.0).abs() < 5.0);
+        assert!(beacon[1] > 10.0);
+    }
+    assert!(named(&scene, "radio_tower_beacon_line_4").is_none());
+    // The bed is solid.
+    assert!(raycast(&scene.world, [0.0, 5.0, 30.0], [0.0, -1.0, 0.0], 3.0).is_some());
+
+    // The train waits at the west end on the rails, then runs east.
+    let start = position(&scene, "radio_tower_train_car_0");
+    assert!((start[1] - 3.06).abs() < 1e-3, "{start:?}");
+    assert!((start[2] - 30.0).abs() < 1e-3, "{start:?}");
+    assert!(start[0] < -70.0, "{start:?}");
+    for _ in 0..12 * 60 {
+        scene.update(1.0 / 60.0, &Default::default());
+    }
+    let later = position(&scene, "radio_tower_train_car_0");
+    assert!(later[0] > start[0] + 5.0, "{start:?} -> {later:?}");
+    assert!((later[1] - start[1]).abs() < 1e-3 && (later[2] - 30.0).abs() < 1e-3);
+}
+
+#[test]
+fn subway_car_draws_boxes_from_30_m_and_nothing_from_100_m() {
+    let mut scene = load(
+        r#"
+        import { subway_car } from "../assets/components/trains/subway_car.mms"
+        let car = subway_car({})
+        car.root
+        "#,
+        "examples/_subway_car_lod_test.mms",
+    );
+    scene.update(1.0 / 60.0, &Default::default());
+    let [shell, far, light] = ["subway_car_shell", "subway_car_far", "subway_car_light"]
+        .map(|name| named(&scene, name).unwrap());
+    let view_from = |scene: &mut Universe, x: f32| {
+        scene.systems.lod.tick(&mut scene.world, Some([x, 1.5, 0.0]));
+        [shell, far, light].map(|id| !scene.world.render_hidden_under(id))
+    };
+    assert_eq!(view_from(&mut scene, 5.0), [true, false, true]);
+    assert_eq!(view_from(&mut scene, 50.0), [false, true, false]);
+    assert_eq!(view_from(&mut scene, 150.0), [false, false, false]);
+    assert_eq!(view_from(&mut scene, 5.0), [true, false, true]);
+    // Drawing only: the walls still collide from afar.
+    view_from(&mut scene, 150.0);
+    assert!(raycast(&scene.world, [2.0, 1.45, 0.0], [-1.0, 0.0, 0.0], 0.8).is_some());
 }

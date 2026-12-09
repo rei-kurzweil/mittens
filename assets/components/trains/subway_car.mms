@@ -22,6 +22,10 @@ import { subway_train_handle } from "./subway_train_handle.mms"
 //
 // The walls, window panes and roof panels break away as sections. Their
 // colliders are in the carry deck, so the openings remain traversable.
+//
+// Level of detail: from FAR_BOXES metres the car draws as a few boxes (body,
+// window band, running gear) and from GONE nothing; its light goes with the
+// detail. Only drawing switches: the deck, walls and zones keep colliding.
 // options (all optional): name, body, trim, floor ([r, g, b]; the body is
 // beige-white, the trim grey), light (false leaves out the point light).
 // Returns { root, length, width, floor_top }.
@@ -42,6 +46,8 @@ let WINDOW_WIDTH = 1.0
 let BOARD_BELOW = 0.7
 // Window centres along one side (the same on both).
 let WINDOWS = [-6.55, -5.25, -1.95, -0.65, 0.65, 1.95, 5.25, 6.55]
+let FAR_BOXES = 30.0
+let GONE = 100.0
 
 fn part(position, size, color, material) {
     return T.position(position[0], position[1], position[2]).scale(size[0], size[1], size[2]) {
@@ -280,15 +286,36 @@ export fn subway_car(options) {
         name = name + "_carry"
     }
 
+    // Seen from afar: the body, its window band and the running gear.
+    let far = T {
+        name = name + "_far"
+        Raycastable.disabled()
+        CombineMesh {
+            material
+            part([0.0, (SKIRT + ROOF_TOP) / 2.0, 0.0], [WIDTH, ROOF_TOP - SKIRT, LENGTH], body, material)
+            part([0.0, (WINDOW_BOTTOM + WINDOW_TOP) / 2.0, 0.0], [WIDTH + 0.02, WINDOW_TOP - WINDOW_BOTTOM, LENGTH - 0.6],
+                [0.30, 0.36, 0.42], material)
+            part([0.0, 0.5, 0.0], [WIDTH - 0.5, 0.6, LENGTH - 1.4], [0.22, 0.23, 0.25], material)
+        }
+    }
+    let detail = T {
+        name = name + "_lod"
+        LOD.radius(half) {
+            fittings
+            lights
+            deck
+            LOD.level(FAR_BOXES) { far }
+            LOD.level(GONE) {}
+        }
+    }
+
     let root = T {
         name = name
-        fittings
-        lights
+        detail
         board_frame
         board
         stay_frame
         stay
-        deck
         carry
     }
     return { root = root length = LENGTH width = WIDTH floor_top = FLOOR_TOP }
