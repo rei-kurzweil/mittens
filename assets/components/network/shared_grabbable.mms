@@ -33,7 +33,8 @@ export fn shared_grabbable(options) {
     }
     fn own() { return state.owner == options.rank }
     fn sync_pump() {
-        let active = own() && state.outgoing != null && (state.held || state.repeats > 0)
+        let ready_return = state.restock_due && !state.held
+        let active = ready_return || (own() && state.outgoing != null && (state.held || state.repeats > 0))
         if !active { state.elapsed = 0.0 }
         state.pump.bypass(!active)
     }
@@ -93,9 +94,7 @@ export fn shared_grabbable(options) {
         state.repeats = event_repeats
         sync_pump()
     }
-    // An empty weapon held by anyone (here or on a peer) never respawns out
-    // of their hand: a restock that comes due while it is held waits, and
-    // happens as soon as it is let go.
+    // A restock that comes due while the weapon is held waits for release.
     fn restock() {
         if !stock { return }
         if state.held {
@@ -110,6 +109,7 @@ export fn shared_grabbable(options) {
         state.held = false
         mark_mount(world_mount)
         state.ammo = stock.capacity
+        if target.leave_inventory { target.leave_inventory(false) }
         mount.attach(target)
         target.trs(home)
         stock.apply(state.ammo, true)
@@ -124,6 +124,7 @@ export fn shared_grabbable(options) {
         state.held = true
         mark_mount(world_mount)
         state.pointer = event.pointer
+        if stock && stock["on_taken"] { stock.on_taken() }
         announce()
     }
     fn released(event) {
@@ -134,7 +135,6 @@ export fn shared_grabbable(options) {
         state.held = false
         mark_mount(world_mount)
         announce()
-        if state.restock_due { restock() }
     }
     // Called by attach_drops after a release lands in a shared mount zone.
     // It follows the release record, so the higher revision wins remotely.
@@ -144,7 +144,6 @@ export fn shared_grabbable(options) {
         state.held = false
         mark_mount(id)
         announce()
-        if state.restock_due { restock() }
     }
     fn bind_pointer(pointer) {
         on(pointer, "PointerGrabbed", grabbed)
@@ -177,9 +176,14 @@ export fn shared_grabbable(options) {
                 // PointerReleased from native cleanup must not claim it again.
                 mount.attach(target)
             }
+            if restocked {
+                if target.leave_inventory { target.leave_inventory(false) }
+                mount.attach(target)
+                target.trs(home)
+            }
             if value.mount != world_mount {
                 frame.attach(target)
-            } else if (state.mount != world_mount || restocked) && !(own() && state.held) {
+            } else if (state.mount != world_mount) && !(own() && state.held) {
                 mount.attach(target)
             }
             state.revision = value.revision
@@ -188,14 +192,13 @@ export fn shared_grabbable(options) {
             mark_mount(value.mount)
             state.repeats = 0
             apply_pose(value)
+            if restocked { state.restock_due = false }
             if stock && (restocked || value.ammo != state.ammo) {
                 state.restocks = value.restocks
                 state.ammo = value.ammo
                 stock.apply(state.ammo, restocked)
             }
             sync_pump()
-            // A peer let go of a weapon whose restock came due while held.
-            if state.restock_due && !state.held { restock() }
         })
         // A newly connected peer learns the current state once.
         announce()
@@ -213,6 +216,11 @@ export fn shared_grabbable(options) {
         sync_pump()
     }
     state.pump = on_global("FrameTick", fn(event) {
+        // Finish the drop before returning the weapon to its stand.
+        if state.restock_due && !state.held {
+            restock()
+            return
+        }
         state.elapsed = state.elapsed + event.dt_sec
         if state.elapsed < 0.05 { return }
         state.elapsed = 0.0

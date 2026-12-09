@@ -1,0 +1,114 @@
+import { anime_surface } from "./materials/anime_surface.mms"
+import { ship_machine_pistol } from "./weapons/ship_machine_pistol.mms"
+import { shared_sta_launcher } from "./weapons/shared_sta_launcher.mms"
+import { plasma_rifle } from "./weapons/plasma_rifle.mms"
+import { bullet_magazine } from "./weapons/bullet_magazine.mms"
+import { plasma_rifle_ammo } from "./weapons/plasma_rifle_ammo.mms"
+import { sta_rocket_ammo, share_sta_round_arming } from "./projectiles/sta_rocket_ammo.mms"
+
+export fn radio_tower_armory(layout, socket, rank, stock, health, on_rocket) {
+    let material = anime_surface()
+    let guns = []
+    let pistols = []
+    let grips = []
+    let round_arming = share_sta_round_arming(socket)
+
+    fn section(position, size, color) {
+        return T.position(position[0], position[1], position[2]).scale(size[0], size[1], size[2]) {
+            R.cube() { material C.rgba(color[0], color[1], color[2], 1.0) }
+            Zone.cube([0.5, 0.5, 0.5]) { Collidable.static().friction(0.85) Raycastable.enabled() }
+        }
+    }
+    fn cabinet(label, width, shelves, contents) {
+        let height = 1.52
+        let depth = 0.68
+        let paint = [0.34, 0.46, 0.48]
+        let shelf_color = [0.52, 0.57, 0.53]
+        return T {
+            name = label
+            section([0.0, height / 2.0, -depth / 2.0], [width, height, 0.10], paint)
+            for side in [-1.0, 1.0] {
+                section([side * width / 2.0, height / 2.0, 0.0], [0.10, height, depth], paint)
+            }
+            section([0.0, height, 0.0], [width + 0.10, 0.10, depth], paint)
+            for y in shelves { section([0.0, y - 0.045, 0.0], [width, 0.09, depth], shelf_color) }
+            contents
+        }
+    }
+    fn weapon_options(id) {
+        return { socket = socket rank = rank weapon_id = "radio." + id
+            left_pointer = "#local_left_pointer" right_pointer = "#local_right_pointer" user = "#local_avatar"
+            restock_beats_per_second = 2.0 restock_seconds = 300.0 return_when_taken = true
+            can_fire = health.can_fire }
+    }
+    fn weapons(side) {
+        let name = "radio_" + side
+        let launcher_options = weapon_options(name + "_sta")
+        launcher_options.on_explosion = on_rocket
+        let launcher = shared_sta_launcher(name + "_sta", launcher_options)
+        guns.push(launcher)
+        grips.push(launcher.grip)
+        let contents = T {
+            T.position(0.0, 1.04, 0.14) { launcher.root }
+            for i in range(2) {
+                let rifle_options = weapon_options(name + "_plasma_" + i)
+                rifle_options.on_hit = health.plasma_hit
+                let rifle = plasma_rifle(name + "_plasma_" + i, rifle_options)
+                guns.push(rifle)
+                grips.push(rifle.grip)
+                let pistol_options = weapon_options(name + "_pistol_" + i)
+                pistol_options.on_hit = health.pistol_hit
+                let pistol = ship_machine_pistol(name + "_pistol_" + i, pistol_options)
+                guns.push(pistol)
+                pistols.push(pistol)
+                let x = -0.46 + 0.92 * i
+                T.position(x, 0.69, 0.12) { rifle.root }
+                T.position(x, 1.03, 0.15) { pistol }
+            }
+        }
+        return cabinet(name + "_weapon_cabinet", 1.55, [0.48, 0.84], contents)
+    }
+    fn rounds(label) { return sta_rocket_ammo(label, false) }
+    fn ammo(side) {
+        let name = "radio_" + side + "_ammo"
+        let contents = LOD.radius(0.0).hysteresis(0.0) {
+            LOD.level(8.0) {}
+            for i in range(6) {
+                let x = -0.52 + 0.21 * i
+                T.position(x, 0.44, 0.13) { stock.add(name + "_bullet_" + i, bullet_magazine) }
+                T.position(x, 0.80, 0.13) { stock.add(name + "_plasma_" + i, plasma_rifle_ammo) }
+                T.position(x, 1.19, 0.13).rotation(Math.pi / 2.0, 0.0, 0.0) {
+                    stock.add(name + "_rocket_" + i, rounds)
+                }
+            }
+        }
+        return cabinet(name + "_cabinet", 1.42, [0.40, 0.76, 1.04], contents)
+    }
+    let root = T {
+        name = "radio_tower_armories"
+        for i in [0, 3] {
+            let platform = layout.ring[i]
+            let side = "east"
+            let yaw = Math.pi / 2.0
+            let x = platform.x + 1.25
+            if i == 3 { side = "west" yaw = -yaw x = platform.x - 1.25 }
+            T.position(x, platform.top, -0.85).rotation(0.0, yaw, 0.0) { weapons(side) }
+            T.position(x, platform.top, 1.25).rotation(0.0, yaw, 0.0) { ammo(side) }
+        }
+    }
+    fn bind_pointer(pointer) {
+        for gun in guns { gun.bind_pointer(pointer) }
+    }
+    fn connect(group, address) {
+        for gun in guns { gun.connect(group, address) }
+        stock.connect(group, address)
+        round_arming.connect(group, address)
+    }
+    fn disconnect() {
+        for gun in guns { gun.disconnect() }
+        stock.disconnect()
+        round_arming.disconnect()
+    }
+    return { root = root bind_pointer = bind_pointer connect = connect disconnect = disconnect
+        grips = grips pistols = pistols }
+}

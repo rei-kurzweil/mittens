@@ -1,10 +1,11 @@
 # Inventory grid: MMS sketch
 
-Status: sketch (2026-12-05), not implemented. Would live in
-`assets/components/ui/inventory_grid.mms`; the slices are in
-[equipment-slot hover inventory strip](../task/equipment-slot-hover-inventory-strip.md).
-Needs the engine's `HoverStart` / `HoverEnd` (target-scoped, the hover task)
-and nothing else from the engine.
+Status: wrist storage is implemented in
+`assets/components/ui/inventory_grid.mms`. It uses one fitted transform per
+item and restores scale after native pickup. The expanded hover layout
+and its API below are a sketch. See the
+[equipment-slot hover inventory strip](../task/equipment-slot-hover-inventory-strip.md)
+for that work.
 
 ## Source of truth: the hierarchy
 

@@ -1,6 +1,6 @@
 use crate::engine::ecs::component::{
     GrabbableComponent, PointerComponent, RaycastableComponent, SerializeComponent,
-    TransformComponent, ZoneComponent,
+    TransformComponent,
 };
 use crate::engine::ecs::system::TransformSystem;
 use crate::engine::ecs::system::bounds_system::BoundsSystem;
@@ -523,8 +523,7 @@ impl GrabbableSystem {
             .flatten();
         let parent = grab.original_parent.filter(|p| {
             world.get_component_record(*p).is_some()
-                && !world.get_component_by_id_as::<ZoneComponent>(*p)
-                    .is_some_and(|zone| zone.drop_index.is_some())
+                && !drop_zones::holds_drop(world, *p)
         });
         if reparent_preserving_world(world, grab.target, parent, emit).is_err() {
             let _ = reparent_preserving_world(world, grab.target, None, emit);

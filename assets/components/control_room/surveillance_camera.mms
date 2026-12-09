@@ -35,6 +35,7 @@ import { status_light } from "./status_light.mms"
 // hostile = false is only watched: an armed turret passes it over (tracks
 // and fires at the nearest hostile one instead); unarmed, it still notices
 // and reports it (on_sighting).
+// options.hostile(entry) supplies the current setting for this camera.
 // options.in_area(entry): optional, whether a target entry is in the area
 // the turret guards (its rooms; an entry may carry its room, worked out
 // once for every turret). With it, the turret knows about everyone in
@@ -54,7 +55,7 @@ import { status_light } from "./status_light.mms"
 // angles(), fire_start(), fire_end(), armed(), set_armed(on), scanning(),
 // set_scanning(on), set_manual(on), dispose() } (the fire calls do nothing
 // without a gun; dispose before removing it).
-let PITCH_LIMIT = 1.2
+let PITCH_LIMIT = 1.52
 // The turret: how far it sees, how far round from its aim it notices, how
 // often it looks, how fast it tracks and scans (rad/s), when it's on target
 // (rad), how far it scans either side of its starting yaw, and how close to
@@ -289,49 +290,44 @@ export fn surveillance_camera(options) {
         let iw = -x * d[0] - y * d[1] - z * d[2]
         return [ix * w - iw * x - iy * z + iz * y, iy * w - iw * y - iz * x + ix * z, iz * w - iw * z - ix * y + iy * x]
     }
-    fn sees(lens, point, distance) {
-        let d = [point[0] - lens[0], point[1] - lens[1], point[2] - lens[2]]
-        let hit = Physics.raycast(lens, d, distance)
+    fn sees(origin, point) {
+        let d = [point[0] - origin[0], point[1] - origin[1], point[2] - origin[2]]
+        let distance = Math.sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2])
+        let hit = Physics.raycast(origin, d, distance, root)
         return hit == null || hit.distance > distance - SIGHT_MARGIN
     }
     fn target_alive(entry) { return entry && (!entry["alive"] || entry.alive()) }
-    // The target to turn toward, and whether it's in sight. With an area:
-    // the nearest target in it, seen or not. Otherwise the nearest in
-    // range, in sight, and not too far round from where the camera points.
+    fn hostile(entry) {
+        if options["hostile"] { return options.hostile(entry) }
+        return entry["hostile"] != false
+    }
+    // A closer target behind cover should not mask a visible one in the room.
     fn find_target() {
         turret.in_sight = false
         if !options || !options["targets"] { return null }
         let lens = tilt.world_trs().translation
+        let eye_at = eye.world_trs().translation
         let area = options["in_area"]
         let best = null
         let best_d = TARGET_RANGE
         if area { best_d = 1000000.0 }
         for entry in options.targets() {
-            if !target_alive(entry) { continue }
-            if turret.armed && entry["hostile"] == false { continue }
+            if !target_alive(entry) || (turret.armed && !hostile(entry)) { continue }
+            if area && !area(entry) { continue }
             let point = entry.point
             let d = [point[0] - lens[0], point[1] - lens[1], point[2] - lens[2]]
             let distance = Math.sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2])
-            if distance < best_d && distance > 0.5 {
-                if area {
-                    if area(entry) {
-                        best = entry
-                        best_d = distance
-                    }
-                } else {
-                    let m = to_mount(d)
-                    let off = Math.abs(wrap(Math.atan2(-m[0], -m[2]) - angles.yaw))
-                    if off < TARGET_CONE && sees(lens, point, distance) {
-                        best = entry
-                        best_d = distance
-                    }
-                }
+            if distance <= 0.5 || (distance >= best_d && (!area || turret.in_sight)) { continue }
+            if !area {
+                let m = to_mount(d)
+                if Math.abs(wrap(Math.atan2(-m[0], -m[2]) - angles.yaw)) >= TARGET_CONE { continue }
             }
-        }
-        if best {
-            if area {
-                turret.in_sight = sees(lens, best.point, best_d)
-            } else { turret.in_sight = true }
+            let visible = sees(eye_at, point)
+            if visible || (area && !turret.in_sight && distance < best_d) {
+                best = entry
+                best_d = distance
+                turret.in_sight = visible
+            }
         }
         return best
     }
@@ -385,7 +381,7 @@ export fn surveillance_camera(options) {
         } else { turret.sighting = -1.0 }
         // A target picked before arming (or before it stopped being hostile)
         // waits for the next look.
-        if turret.target && turret.armed && turret.target["hostile"] == false {
+        if turret.target && turret.armed && !hostile(turret.target) {
             turret.target = null
             turret.in_sight = false
             turret.look = 0.0

@@ -1,0 +1,87 @@
+import { gaussian_clouds } from "./backgrounds/gaussian_clouds.mms"
+import { gaussian_glow_material } from "./materials/glow_splat.mms"
+import { truss_geometry, truss_span } from "./truss.mms"
+
+fn beacon(tower, glow, phase) {
+    let color = C.rgba(1.0, 0.025, 0.008, 0.0) {
+        name = "radio_tower_beacon_color_" + tower.id
+    }
+    let light = PL.color(1.0, 0.018, 0.008).intensity(0.0).distance(8.0) {
+        name = "radio_tower_beacon_light_" + tower.id
+    }
+    let fade = T {
+        Transition { duration_beats(2.6) ease_out_quad() replace_same_target() }
+    }
+    let state = { target = 0.0 brightness = 0.0 }
+
+    fn set_brightness(value) {
+        if value == state.brightness { return }
+        state.brightness = value
+        color.set_color([1.0, 0.025, 0.008, value])
+        light.set_intensity(5.0 * value)
+    }
+    fn flash(target) {
+        // Alternate between endpoints so each keyframe starts at full brightness.
+        state.target = target
+        set_brightness(1.0)
+        fade.update_transform([target, 0.0, 0.0])
+    }
+    let pulse = Animation.looping().length(12.0) {
+        Keyframe.at(phase) { flash(1.0) }
+        Keyframe.at(phase + 6.0) { flash(0.0) }
+    }
+    let root = T.position(tower.x, tower.top - 1.7, tower.z + 0.85) {
+        name = "radio_tower_beacon_" + tower.id
+        light
+        T.scale(0.0001, 0.0001, 0.65) { R.square() { glow color } }
+        fade
+        pulse
+    }
+    on_global("FrameTick", fn(event) {
+        set_brightness(Math.abs(state.target - fade.trs().translation[0]))
+    })
+    return root
+}
+
+export fn radio_tower_skyline(moon) {
+    let base = -1.0
+    let towers = [
+        { id = "near" x = -15.0 z = -45.0 bays = 23 },
+        { id = "far" x = -26.0 z = -52.0 bays = 25 },
+    ]
+    let banks = []
+    for tower in towers {
+        tower.top = base + truss_span(tower.bays)
+        banks.push([tower.x + 1.8, tower.top + 0.5, tower.z + 1.0, 16.0])
+    }
+    let glow = gaussian_glow_material(3.2)
+    return T {
+        name = "radio_tower_skyline"
+        Raycastable.disabled()
+        glow
+        CombineMesh {
+            name = "radio_tower_skyline_steel"
+            C.rgba(0.26, 0.30, 0.40, 1.0)
+            for tower in towers {
+                T.position(tower.x, (base + tower.top) / 2.0, tower.z).rotation(0.0, 0.0, Math.pi / 2.0) {
+                    truss_geometry(tower.bays)
+                }
+            }
+            T.position(-20.0, 9.0, -58.0) { truss_geometry(32) }
+        }
+        CombineMesh {
+            name = "radio_tower_skyline_concrete"
+            C.rgba(0.35, 0.36, 0.44, 1.0)
+            for x in [-34.0, -20.0, -6.0] {
+                T.position(x, 10.2, -58.0).scale(6.0, 1.0, 10.0) { R.cube() {} }
+            }
+        }
+        beacon(towers[0], glow, 0.0)
+        beacon(towers[1], glow, 3.0)
+        gaussian_clouds(banks, {
+            light_direction = moon light_color = [0.24, 0.29, 0.43] ambient_color = [0.13, 0.15, 0.23]
+            ambient = 0.72 opacity = 0.77 splats_per_bank = 54.0 splat_size = 1.18
+            falloff = 3.2 directional_gain = 0.12 point_gain = 0.80 seed = 32.0
+        })
+    }
+}

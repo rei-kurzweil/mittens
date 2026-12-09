@@ -438,15 +438,17 @@ pub fn build_mittens_runtime() -> Result<MittensRuntime, mms::RuntimeSpecError> 
                             "set_rgb",
                             method(vec![mms::ValueType::F32; 3], mms::ValueType::Null),
                         );
+                    } else {
+                        constructor_and_builder(component, "intensity", floats(1));
+                        constructor_and_builder(component, "color", floats(3));
+                    }
+                    if canonical != "SpotLight" {
                         host_method(
                             component,
                             canonical,
                             "set_intensity",
                             method(vec![mms::ValueType::F32], mms::ValueType::Null),
                         );
-                    } else {
-                        constructor_and_builder(component, "intensity", floats(1));
-                        constructor_and_builder(component, "color", floats(3));
                     }
                     if canonical != "DirectionalLight" {
                         constructor_and_builder(component, "distance", floats(1));

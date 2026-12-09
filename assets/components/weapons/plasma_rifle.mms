@@ -27,6 +27,7 @@
 import { f32, str, vec3 } from "types"
 import { launch_plasma_bolt, apply_plasma_impact, show_plasma_impact } from "../projectiles/plasma_bolt.mms"
 import { shared_grabbable } from "../network/shared_grabbable.mms"
+import { weapon_restock } from "./weapon_restock.mms"
 import { shared_impact } from "../network/shared_impact.mms"
 import { ship_environment_material } from "../materials/ship_anime_materials.mms"
 import { plasma_muzzle_flash } from "./plasma_muzzle_flash.mms"
@@ -256,6 +257,8 @@ export fn plasma_rifle(label: str, options: any): any {
         ammo = shots effects = true }
 
     let counter = { text = null shown = -1 }
+    let restock = { timer = null }
+    let restock_rate = options["restock_beats_per_second"]
     fn show_ammo() {
         if !counter.text || counter.shown == state.ammo { return }
         counter.text.set_text("" + state.ammo)
@@ -265,6 +268,7 @@ export fn plasma_rifle(label: str, options: any): any {
         state.ammo = Math.clamp(Math.floor(amount), 0, PLASMA_CELL_SHOTS)
         show_ammo()
         if state.grab { state.grab.set_ammo(state.ammo) }
+        if restock.timer && state.ammo == 0 { restock.timer.start() }
     }
 
     fn fire(user: any): any {
@@ -488,8 +492,13 @@ export fn plasma_rifle(label: str, options: any): any {
     // The charge rides the grab sync, as the pistols' ammo does.
     let stock = null
     if !unlimited {
-        stock = { capacity = shots apply = fn(amount, returned) {
-            if returned { use_end() }
+        stock = { capacity = shots on_taken = fn() {
+            if restock.timer && options["return_when_taken"] { restock.timer.start() }
+        } apply = fn(amount, returned) {
+            if returned {
+                use_end()
+                if restock.timer { restock.timer.cancel() }
+            }
             state.ammo = Math.clamp(Math.floor(amount), 0, PLASMA_CELL_SHOTS)
             show_ammo()
         } }
@@ -497,6 +506,10 @@ export fn plasma_rifle(label: str, options: any): any {
     let grab = shared_grabbable({ socket = options.socket name = options.weapon_id + ".grip" target = grip
         rank = options.rank mounts = options["mounts"] stock = stock })
     state.grab = grab
+    if stock && restock_rate != null {
+        restock.timer = weapon_restock(label, restock_rate, grab.restock, options["restock_seconds"])
+        grab.root.attach(restock.timer.root)
+    }
     fn connect(group: any, address: str) {
         grab.connect(group, address)
         impacts.connect(group, address)

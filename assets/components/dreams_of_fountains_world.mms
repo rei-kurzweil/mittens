@@ -31,6 +31,7 @@ import { anime_surface_definition } from "./materials/anime_surface.mms"
 import { ground_surface } from "./materials/ground_surfaces.mms"
 import { cartoon_grass } from "./materials/cartoon_grass.mms"
 import { truss, truss_span, truss_glow } from "./truss.mms"
+import { radio_tower_passage } from "./radio_tower_platforms.mms"
 import { gaussian_glow_material } from "./materials/glow_splat.mms"
 
 // Dawn: gold glow and warm rims; light is the direction to the sun.
@@ -286,7 +287,7 @@ fn nearest(platforms, x, z) {
     return best
 }
 
-fn platforms_and_trusses(look) {
+fn platforms_and_trusses(look, radio) {
     // Trusses: anime shading with a strong warm rim.
     let steel = Material(anime_surface_definition("middle")).inputs({
         shade_color = look.steel_shade shade_strength = 0.55 shade_threshold = 0.1 lit_threshold = 1.4
@@ -294,11 +295,13 @@ fn platforms_and_trusses(look) {
     })
     let dirt = ground_surface("dirt", "middle")
     let ring = ring_platforms()
+    let high = towers()
+    if radio { ring = radio.ring high = radio.towers }
     let center = center_top()
     // The ring and the towers: tiled blocks with walkway-and-grass tops.
     let blocks = []
     for platform in ring { blocks.push(platform) }
-    for tower in towers() { blocks.push(tower) }
+    for tower in high { blocks.push(tower) }
 
     // Every top quad ({ rect, y }), and every body below a tiled top.
     let tile_tops = []
@@ -306,6 +309,7 @@ fn platforms_and_trusses(look) {
     for rect in center.tiles { tile_tops.push({ rect = rect y = 0.0 }) }
     for rect in center.grass { grass_tops.push({ rect = rect y = 0.0 }) }
     for platform in blocks {
+        if platform["hollow"] { continue }
         let top = ring_top(platform)
         for rect in top.tiles { tile_tops.push({ rect = rect y = platform.top }) }
         for rect in top.grass { grass_tops.push({ rect = rect y = platform.top }) }
@@ -320,7 +324,9 @@ fn platforms_and_trusses(look) {
         Texture.with_uri(TILE_TEXTURE)
         TextureFiltering.linear()
         for quad in tile_tops { top_quad(quad.rect, quad.y) }
-        for platform in blocks { body_quads(platform.x, platform.z, platform.size, platform.size, platform.top, platform.depth) }
+        for platform in blocks {
+            if !platform["hollow"] { body_quads(platform.x, platform.z, platform.size, platform.size, platform.top, platform.depth) }
+        }
     }
     let grass = CombineMesh {
         name = "fountain_platform_grass"
@@ -341,20 +347,33 @@ fn platforms_and_trusses(look) {
     let solids = T {
         name = "fountain_platform_colliders"
         solid(0.0, 0.0, CENTER_LENGTH, CENTER_DEPTH, 0.0, CENTER_THICKNESS)
-        for platform in blocks { solid(platform.x, platform.z, platform.size, platform.size, platform.top, platform.depth) }
+        for platform in blocks {
+            if !platform["hollow"] { solid(platform.x, platform.z, platform.size, platform.size, platform.top, platform.depth) }
+        }
     }
 
     // Every truss's ends: up from the central platform's +x end onto the
     // landing, then ring neighbours, then each tower to its nearest ring
     // platform.
     let landing = ring[0]
+    let landing_height = landing.top
+    if radio { landing_height = radio.passage_floor }
     let spans = [{
         a = [CENTER_LENGTH / 2.0, -TRUSS_HALF, 0.0]
-        b = [landing.x - landing.size / 2.0, landing.top - TRUSS_HALF, landing.z]
+        b = [landing.x - landing.size / 2.0, landing_height - TRUSS_HALF, landing.z]
     }]
-    for i in range(RING_COUNT) { spans.push(level_span(ring[i], ring[(i + 1) % RING_COUNT])) }
-    let high = towers()
-    for tower in high { spans.push(level_span(tower, nearest(ring, tower.x, tower.z))) }
+    if radio {
+        let landing_on_roofs = edge_toward(ring[1], 5.5, -CENTER_DEPTH / 2.0)
+        spans.push({ a = [5.5, -TRUSS_HALF, -CENTER_DEPTH / 2.0]
+            b = [landing_on_roofs[0], ring[1].top - TRUSS_HALF, landing_on_roofs[1]] })
+        for i in range(len(ring)) { spans.push(deck_span(ring[i], ring[(i + 1) % len(ring)])) }
+    } else {
+        for i in range(RING_COUNT) { spans.push(level_span(ring[i], ring[(i + 1) % RING_COUNT])) }
+    }
+    for tower in high {
+        if radio { spans.push(deck_span(tower, ring[tower.approach])) }
+        else { spans.push(level_span(tower, nearest(ring, tower.x, tower.z))) }
+    }
     // The towers' tops, joined through the middle one: golden in the sun.
     let gold_glow = gaussian_glow_material(1.0)
     let gold = { material = gold_glow color = look.glow_color radius = GOLD_RADIUS faces = null }
@@ -368,6 +387,14 @@ fn platforms_and_trusses(look) {
         grass
         dirt_sides
         solids
+        if radio {
+            let tile = pool_tile_material(null, null, null, 1.0)
+            let concrete = Material(anime_surface_definition("middle")).inputs({
+                shade_color = [0.55, 0.58, 0.67] shade_strength = 0.55 shade_threshold = 0.1 lit_threshold = 1.4
+                rim_color = [0.9, 0.91, 0.95] rim_strength = 0.08 rim_power = 4.0
+            })
+            radio_tower_passage(landing, radio.passage_floor, tile, concrete, steel, radio.viewer)
+        }
         for span in spans { truss_between(span.a, span.b, steel, gold_tops, look.light) }
         for span in upper { truss_between(span.a, span.b, steel, gold, look.light) }
     }
@@ -402,7 +429,7 @@ fn rim_collider(radius, count) {
 // look: fountain_dawn_look(light) or fountain_night_look(light), or a table
 // with the same fields. Returns { root, probe }: add root to the scene once;
 // probe is the pond's CubeCamera (bake it again if the scene changes).
-export fn fountain_pond(look) {
+export fn fountain_pond(look, radio) {
     if !look { look = fountain_dawn_look([0.7, 0.24, -0.7]) }
     let water = T.position(FOUNTAIN_X, WATER_Y, 0.0) { name = "pond_water" }
 
@@ -438,7 +465,7 @@ export fn fountain_pond(look) {
 
     let root = T {
         name = "fountain_pond"
-        platforms_and_trusses(look)
+        platforms_and_trusses(look, radio)
         T.position(FOUNTAIN_X, 0.0, 0.0) {
             rim_collider(3.1, 24)
             R.lathe(RIM, 64) { stone C.rgba(look.pond_rim_color[0], look.pond_rim_color[1], look.pond_rim_color[2], 1.0) }

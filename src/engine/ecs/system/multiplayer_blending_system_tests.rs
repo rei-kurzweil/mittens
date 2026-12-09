@@ -189,6 +189,44 @@ fn world_snap_preserves_scale_under_a_nonuniform_parent() {
 }
 
 #[test]
+fn desktop_client_replay_at_80_and_100_ms_one_way_delay() {
+    const FRAME: f32 = 0.01;
+    const SEND: usize = 5;
+    for delay in [0, 8, 10] {
+        let mut scene = load(SCENE);
+        let mut raw = 0.0;
+        let mut previous = (0.0, 0.0);
+        let mut raw_peak = 0.0_f32;
+        let mut blended_peak = 0.0_f32;
+        let mut raw_error = 0.0;
+        let mut blended_error = 0.0;
+        for tick in 0_usize..400 {
+            if let Some(sent) = tick.checked_sub(delay).filter(|sent| sent % SEND == 0) {
+                raw = sent.min(250) as f32 * FRAME * 2.0;
+                let velocity = if sent < 250 { 2.0 } else { 0.0 };
+                blend(&mut scene, "blend").pending = Some(moving(raw, velocity, 0.0));
+            }
+            scene.update(FRAME, &Default::default());
+            let shown = x(&scene, "remote");
+            if (80..220).contains(&tick) {
+                let actual = tick as f32 * FRAME * 2.0;
+                raw_peak = raw_peak.max((raw - previous.0).abs());
+                blended_peak = blended_peak.max((shown - previous.1).abs());
+                raw_error += (raw - actual).abs() / 140.0;
+                blended_error += (shown - actual).abs() / 140.0;
+            }
+            previous = (raw, shown);
+        }
+        eprintln!(
+            "{} ms delay, raw/blended peak frame step {:.3}/{:.3} m, mean pose error {:.3}/{:.3} m",
+            delay * 10, raw_peak, blended_peak, raw_error, blended_error
+        );
+        assert!(blended_peak < raw_peak / 2.0);
+        assert!((x(&scene, "remote") - 5.0).abs() < 0.005);
+    }
+}
+
+#[test]
 fn registration_follows_add_and_remove() {
     let mut scene = load(SCENE);
     let blend = named(&scene, "blend");

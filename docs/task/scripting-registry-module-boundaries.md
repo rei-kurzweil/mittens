@@ -196,6 +196,14 @@ material-definition dispatch. Keep the fixed vertex-stage selection in the
 renderer and validate constructor and serialization round trips, program
 reuse, and rejection of unsupported geometry on each renderer.
 
+## Light methods
+
+Move the live setters for ambient, directional and point lights together
+with their runtime signatures. Preserve direct host dispatch and the existing
+light refresh intent. Check that a fading point light updates its existing
+visual entry and uploads through the shared light buffer without adding lights
+or reallocating the material pipeline.
+
 ## Effect methods
 
 Move tube-trail and particle effect option parsing into their effect binding

@@ -50,7 +50,7 @@ export fn subway_spawn_armory(options) {
     fn weapon_options(id) {
         return { socket = socket weapon_id = id rank = rank mounts = mounts opaque_bucket = "near"
             left_pointer = "#local_left_pointer" right_pointer = "#local_right_pointer" user = "#local_avatar"
-            restock_beats_per_second = BEATS_PER_SECOND restock_seconds = RESTOCK_SECONDS can_fire = options["can_fire"] on_explosion = options["on_rocket_explosion"] }
+            restock_beats_per_second = BEATS_PER_SECOND restock_seconds = RESTOCK_SECONDS return_when_taken = true can_fire = options["can_fire"] on_explosion = options["on_rocket_explosion"] }
     }
     let pistol_impacts = shared_impact({ socket = socket name = "subway.pistols" apply = apply_machine_pistol_impact oriented = true })
     let pistols = []

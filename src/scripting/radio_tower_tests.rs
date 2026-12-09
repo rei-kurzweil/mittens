@@ -1,0 +1,312 @@
+use super::rocket_motion_tests::{TestClock, advance};
+use crate::engine::Universe;
+use crate::engine::ecs::system::world_raycast::raycast;
+use crate::engine::ecs::{ComponentId, EventSignal, SignalEmitter, World};
+use std::sync::Arc;
+
+fn named(scene: &Universe, name: &str) -> Option<ComponentId> {
+    scene
+        .world
+        .all_components()
+        .find(|&id| scene.world.component_label(id) == Some(name))
+}
+
+fn load(source: &str, name: &str) -> Universe {
+    let mut scene = Universe::new(World::default());
+    scene.load_mms_source_at_path(source, name).unwrap();
+    scene
+}
+
+#[test]
+fn radio_tower_builds_cabinets_and_a_walk_through_tower() {
+    let mut scene = load(
+        &include_str!("../../examples/radio-tower.mms").replace("XR.on()", "XR.off()"),
+        "examples/radio-tower.mms",
+    );
+    scene.update(1.0 / 60.0, &Default::default());
+    for side in ["east", "west"] {
+        for item in [
+            "weapon_cabinet",
+            "ammo_cabinet",
+            "sta_grip",
+            "plasma_0_grip",
+            "plasma_1_grip",
+            "pistol_0_grip",
+            "pistol_1_grip",
+            "ammo_bullet_5_stock",
+        ] {
+            let label = format!("radio_{side}_{item}");
+            assert!(named(&scene, &label).is_some(), "{label}");
+        }
+    }
+    assert!(named(&scene, "radio_east_ammo_bullet_5").is_some());
+    assert!(named(&scene, "radio_west_ammo_rocket_0").is_some());
+    assert!(named(&scene, "radio_tower_passage_interior").is_none());
+    assert!(named(&scene, "radio_tower_mast").is_some());
+    assert!(named(&scene, "lilac_night_sky").is_some());
+    assert!(named(&scene, "radio_tower_skyline").is_some());
+
+    // The opening continues below the rooftop. The side walls and cabinet
+    // backs remain solid even while their contents aren't loaded.
+    assert!(raycast(&scene.world, [16.0, 2.4, 0.0], [1.0, 0.0, 0.0], 12.0).is_none());
+    assert!(raycast(&scene.world, [16.0, 2.4, 2.3], [1.0, 0.0, 0.0], 3.0).is_some());
+    assert!(raycast(&scene.world, [22.0, 5.0, -0.85], [1.0, 0.0, 0.0], 2.0).is_some());
+    let player = named(&scene, "local_root").unwrap();
+    scene.command_queue.push_intent_now(
+        player,
+        crate::engine::ecs::IntentValue::PatchTransformTrs {
+            component_id: player,
+            space: crate::engine::transform::TransformSpace::World,
+            translation: Some([16.0, 0.9, 0.0]),
+            rotation: None,
+        },
+    );
+    for _ in 0..3 {
+        scene.update(1.0 / 60.0, &Default::default());
+    }
+    let interior = named(&scene, "radio_tower_passage_interior").unwrap();
+    scene
+        .systems
+        .lod
+        .tick(&mut scene.world, Some([4.5, 1.6, 0.0]));
+    assert!(scene.world.render_hidden_under(interior));
+    scene
+        .systems
+        .lod
+        .tick(&mut scene.world, Some([16.0, 2.4, 0.0]));
+    assert!(!scene.world.render_hidden_under(interior));
+}
+
+#[test]
+fn radio_tower_skyline_batches_geometry_and_pulses_light_and_halo_together() {
+    use super::rocket_motion_tests::Uploader;
+    use crate::engine::ecs::component::{ColorComponent, PointLightComponent, TransformComponent};
+
+    let mut scene = load(
+        r#"
+        import { radio_tower_skyline } from "../assets/components/radio_tower_skyline.mms"
+        Clock.bpm(120.0)
+        radio_tower_skyline([-0.70, 0.38, 0.60])
+        "#,
+        "examples/_radio_tower_skyline_test.mms",
+    );
+    let clock = Arc::new(TestClock::default());
+    scene.systems.clock.set_driver(clock.clone());
+    advance(&mut scene, &clock);
+    scene.systems.prepare_render(
+        &mut scene.world,
+        &mut scene.visuals,
+        &mut scene.render_assets,
+        &mut Uploader::default(),
+        &mut scene.command_queue,
+    );
+    for label in ["radio_tower_skyline_steel", "radio_tower_skyline_concrete"] {
+        let batch = named(&scene, label).unwrap();
+        assert!(scene.visuals.instance_handle_for_component(batch).is_some());
+        assert!(scene.world.children_of(batch).iter().all(|&child| {
+            scene
+                .world
+                .get_component_by_id_as::<TransformComponent>(child)
+                .is_none()
+        }));
+    }
+
+    let intensity = |scene: &Universe, tower| {
+        let point = named(scene, &format!("radio_tower_beacon_light_{tower}")).unwrap();
+        let color = named(scene, &format!("radio_tower_beacon_color_{tower}")).unwrap();
+        let intensity = scene
+            .world
+            .get_component_by_id_as::<PointLightComponent>(point)
+            .unwrap()
+            .intensity;
+        let alpha = scene
+            .world
+            .get_component_by_id_as::<ColorComponent>(color)
+            .unwrap()
+            .rgba[3];
+        assert!((intensity - 5.0 * alpha).abs() < 1e-5);
+        intensity
+    };
+    let mut last = 0.0;
+    let mut flashes = 0;
+    let mut saw_fade = false;
+    let mut saw_only_far = false;
+    for _ in 0..410 {
+        advance(&mut scene, &clock);
+        let near = intensity(&scene, "near");
+        let far = intensity(&scene, "far");
+        flashes += usize::from(near - last > 4.5);
+        saw_fade |= near > 0.5 && near < 3.0;
+        saw_only_far |= near == 0.0 && far > 1.0;
+        last = near;
+    }
+    assert!(flashes >= 2, "expected a sharp flash in each cycle");
+    assert!(saw_fade, "expected intermediate values during the fade");
+    assert!(saw_only_far, "expected the two towers to flash separately");
+    assert_eq!(scene.visuals.lights().len(), 2);
+    assert!(
+        scene
+            .visuals
+            .lights()
+            .iter()
+            .any(|light| light.intensity > 0.0)
+    );
+}
+
+fn signal(scene: &mut Universe, name: &str) {
+    scene.command_queue.push_event(
+        named(scene, "stock_events").unwrap(),
+        EventSignal::DataEvent {
+            name: name.into(),
+            payload: None,
+        },
+    );
+}
+
+#[test]
+fn radio_tower_shelf_lod_keeps_pickup_identity_and_restock_progress() {
+    let mut scene = load(
+        r##"
+        import { shared_ammo_stock } from "../assets/components/network/shared_ammo_stock.mms"
+        Clock.bpm(120.0)
+        let stock = shared_ammo_stock(null, true, 1.0, 2.0)
+        let shelf = T {
+            LOD.radius(0.0).hysteresis(0.0) {
+                T {
+                    stock.add("test_round", fn(name) { return T { name = name } })
+                    stock.add("carried_round", fn(name) { return T { name = name } })
+                }
+                LOD.level(8.0) {}
+            }
+        }
+        shelf
+        let hand = T.position(20.0, 0.0, 0.0) {}
+        hand
+        let events = T { name = "stock_events" }
+        events
+        on(events, "DataEvent", fn(action) {
+            if action == "Carry" { hand.attach(shelf.query("#carried_round")) }
+            if action == "Consume" {
+                let round = shelf.query("#test_round")
+                round.on_consumed()
+                round.remove_subtree()
+            }
+        })
+        "##,
+        "examples/_radio_tower_stock_test.mms",
+    );
+    let clock = Arc::new(TestClock::default());
+    scene.systems.clock.set_driver(clock.clone());
+    advance(&mut scene, &clock);
+    let first = named(&scene, "test_round").unwrap();
+    let carried = named(&scene, "carried_round").unwrap();
+    let view = |scene: &mut Universe, x| {
+        scene
+            .systems
+            .lod
+            .tick(&mut scene.world, Some([x, 0.0, 0.0]));
+    };
+    view(&mut scene, 7.99);
+    assert!(!scene.world.render_hidden_under(first));
+    signal(&mut scene, "Carry");
+    advance(&mut scene, &clock);
+    view(&mut scene, 8.01);
+    assert!(scene.world.render_hidden_under(first));
+    assert!(!scene.world.render_hidden_under(carried));
+    assert_eq!(named(&scene, "test_round"), Some(first));
+    view(&mut scene, 7.99);
+    assert!(!scene.world.render_hidden_under(first));
+
+    signal(&mut scene, "Consume");
+    for _ in 0..70 {
+        advance(&mut scene, &clock);
+        view(&mut scene, 8.01);
+    }
+    assert!(named(&scene, "test_round").is_none());
+    assert!(named(&scene, "test_round_restock_1").is_none());
+    for _ in 0..70 {
+        advance(&mut scene, &clock);
+        view(&mut scene, 8.01);
+    }
+    let restocked = named(&scene, "test_round_restock_1").unwrap();
+    assert!(scene.world.render_hidden_under(restocked));
+    view(&mut scene, 7.99);
+    assert!(!scene.world.render_hidden_under(restocked));
+    assert_eq!(named(&scene, "test_round_restock_1"), Some(restocked));
+}
+
+#[test]
+fn radio_tower_shared_stock_updates_late_joined_peers_and_repeats_requests() {
+    use std::{net::UdpSocket, time::Duration};
+    let host_port = UdpSocket::bind("127.0.0.1:0").unwrap();
+    let client_port = UdpSocket::bind("127.0.0.1:0").unwrap();
+    let ports = [
+        host_port.local_addr().unwrap(),
+        client_port.local_addr().unwrap(),
+    ];
+    drop((host_port, client_port));
+    let load_peer = |index: usize| {
+        load(
+            &r##"
+            import { shared_ammo_stock } from "../assets/components/network/shared_ammo_stock.mms"
+            Clock.bpm(120.0)
+            let socket = UdpSocket.bind("LOCAL_ADDRESS") {}
+            socket
+            let stock = shared_ammo_stock(socket, IS_HOST, 2.0, 2.0)
+            let rack = T {
+                for i in range(7) { stock.add("test_round_" + i, fn(name) { return T { name = name } }) }
+            }
+            rack
+            let group = T {}
+            group
+            stock.connect(group, "PEER_ADDRESS")
+            let events = T { name = "stock_events" }
+            events
+            on(events, "DataEvent", fn(action) {
+                let item = rack.query("[name='" + action + "']")
+                if item {
+                    item.on_consumed()
+                    item.remove_subtree()
+                }
+            })
+            on_global("FrameTick", fn(event) { stock.tick(event.dt_sec) })
+            "##
+            .replace("LOCAL_ADDRESS", &ports[index].to_string())
+            .replace("PEER_ADDRESS", &ports[1 - index].to_string())
+            .replace("IS_HOST", if index == 0 { "true" } else { "false" }),
+            "examples/_radio_stock_network_test.mms",
+        )
+    };
+    let clock = Arc::new(TestClock::default());
+    let mut host = load_peer(0);
+    host.systems.clock.set_driver(clock.clone());
+    signal(&mut host, "test_round_0");
+    advance(&mut host, &clock);
+    let mut client = load_peer(1);
+    client.systems.clock.set_driver(clock.clone());
+    let tick = |host: &mut Universe, client: &mut Universe, frames| {
+        for _ in 0..frames {
+            advance(host, &clock);
+            client.update(1.0 / 120.0, &Default::default());
+            std::thread::sleep(Duration::from_millis(3));
+        }
+    };
+    tick(&mut host, &mut client, 140);
+    assert!(named(&client, "test_round_0").is_none());
+    assert!(named(&client, "test_round_6").is_some());
+    signal(&mut client, "test_round_5");
+    signal(&mut client, "test_round_6");
+    tick(&mut host, &mut client, 90);
+    for name in ["test_round_5", "test_round_6"] {
+        assert!(named(&host, name).is_none(), "{name}");
+    }
+    tick(&mut host, &mut client, 300);
+    for name in [
+        "test_round_0_restock_1",
+        "test_round_5_restock_1",
+        "test_round_6_restock_1",
+    ] {
+        assert!(named(&host, name).is_some(), "host {name}");
+        assert!(named(&client, name).is_some(), "client {name}");
+    }
+}

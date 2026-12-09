@@ -2,10 +2,10 @@ use crate::engine::ecs::component::{
     AmbientLightComponent, AmplitudeComponent, AnimationComponent, AnimationState,
     AnimationStepDirection, AudioBandPassFilterComponent, AudioInputComponent,
     AvatarControlComponent, BoneRestPoseComponent, ColorComponent, DirectionalLightComponent,
-    EmissiveComponent, InputComponent, InputXRGamepadComponent, PoseInputComponent, QueryRootMode,
-    RayCastComponent, RiderComponent, SliderComponent, TextComponent, ToggleComponent,
-    TransformComponent, TransformOperatorComponent, TransitionComponent, VelocityComponent,
-    VolumeNormalizationComponent, resolve_component_ref,
+    EmissiveComponent, InputComponent, InputXRGamepadComponent, PointLightComponent,
+    PoseInputComponent, QueryRootMode, RayCastComponent, RiderComponent, SliderComponent,
+    TextComponent, ToggleComponent, TransformComponent, TransformOperatorComponent,
+    TransitionComponent, VelocityComponent, VolumeNormalizationComponent, resolve_component_ref,
 };
 use crate::engine::ecs::{ComponentId, IntentValue, PoseApplyMode, World};
 use crate::engine::transform::TransformSpace;
@@ -73,6 +73,8 @@ pub(crate) fn legacy_supports_component_method(component_type: &str, method: &st
             && method == "set_rgb")
         || (matches!(component_type, "DirectionalLight" | "DL" | "directional_light")
             && matches!(method, "set_rgb" | "set_intensity"))
+        || (matches!(component_type, "PointLight" | "PL" | "point_light")
+            && method == "set_intensity")
         || (matches!(component_type, "Toggle" | "toggle") && method == "sync_value")
         || (matches!(component_type, "Slider" | "slider")
             && matches!(
@@ -1123,7 +1125,10 @@ pub(crate) fn invoke_component_method(
             emit_intent(intent);
             Ok(Value::Null)
         }
-        ("DirectionalLight" | "DL" | "directional_light", "set_intensity") => {
+        (
+            "DirectionalLight" | "DL" | "directional_light" | "PointLight" | "PL" | "point_light",
+            "set_intensity",
+        ) => {
             if args.len() != 1 {
                 return Err("set_intensity(): expected one intensity".into());
             }
@@ -1131,10 +1136,14 @@ pub(crate) fn invoke_component_method(
             if !intensity.is_finite() || intensity < 0.0 {
                 return Err("set_intensity(): expected a finite non-negative intensity".into());
             }
-            let light = world
-                .get_component_by_id_as_mut::<DirectionalLightComponent>(id)
-                .ok_or("set_intensity(): expected a directional light")?;
-            light.intensity = intensity;
+            if let Some(light) = world.get_component_by_id_as_mut::<PointLightComponent>(id) {
+                light.intensity = intensity;
+            } else {
+                let light = world
+                    .get_component_by_id_as_mut::<DirectionalLightComponent>(id)
+                    .ok_or("set_intensity(): expected a point or directional light")?;
+                light.intensity = intensity;
+            }
             emit_intent(IntentValue::RegisterLight { component_id: id });
             Ok(Value::Null)
         }

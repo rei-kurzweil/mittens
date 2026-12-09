@@ -1,0 +1,356 @@
+use crate::engine::Universe;
+use crate::engine::ecs::system::TransformSystem;
+use crate::engine::ecs::{ComponentId, EventSignal, SignalEmitter, World};
+
+fn load(source: &str, path: &str) -> Universe {
+    let mut scene = Universe::new(World::default());
+    scene.load_mms_source_at_path(source, path).unwrap();
+    scene
+}
+
+fn named(scene: &Universe, label: &str) -> ComponentId {
+    scene
+        .world
+        .all_components()
+        .find(|&id| scene.world.component_label(id) == Some(label))
+        .unwrap_or_else(|| panic!("missing {label}"))
+}
+
+fn update(scene: &mut Universe, frames: usize) {
+    for _ in 0..frames {
+        scene.update(1.0 / 60.0, &Default::default());
+    }
+}
+
+#[test]
+fn wrist_inventory_restores_scale_after_native_grab_and_frees_the_cell() {
+    let mut scene = load(
+        r#"
+        import { inventory_grid } from "../assets/components/ui/inventory_grid.mms"
+        let grid = inventory_grid("wrist", 0.06, [0.0], 0.072)
+        let grid_root = grid.root
+        T { grid_root Zone.sphere(0.1).receive_drops(0) {} }
+        T.position(3.0, 0.0, 0.0) { name = "hand" Pointer { name = "hand_pointer" } }
+        let item = T.scale(0.2, 0.3, 0.4) { name = "item" Grabbable {} R.cube() }
+        item
+        let events = T { name = "storage_events" }
+        events
+        on(events, "DataEvent", fn(event) {
+            if event == "Put" { grid.place(item, item.world_trs().scale, fn() {}) }
+        })
+        "#,
+        "examples/_wrist_inventory_grid_test.mms",
+    );
+    update(&mut scene, 2);
+    scene.systems.prepare_render(
+        &mut scene.world,
+        &mut scene.visuals,
+        &mut scene.render_assets,
+        &mut super::rocket_motion_tests::Uploader::default(),
+        &mut scene.command_queue,
+    );
+    update(&mut scene, 2);
+    let item = named(&scene, "item");
+    let events = named(&scene, "storage_events");
+    let pointer = named(&scene, "hand_pointer");
+    let renderable = scene.world.find_component(item, "renderable").unwrap();
+    let hand = named(&scene, "hand");
+    for _ in 0..2 {
+        scene.command_queue.push_event(
+            events,
+            EventSignal::DataEvent {
+                name: "Put".into(),
+                payload: None,
+            },
+        );
+        update(&mut scene, 3);
+        assert_eq!(
+            scene.world.parent_of(item),
+            Some(named(&scene, "wrist_cell_0"))
+        );
+        let fitted = TransformSystem::world_trs(&scene.world, item).unwrap();
+        assert!(fitted.scale[0] < 0.1, "{fitted:?}");
+        scene.command_queue.push_event(
+            renderable,
+            EventSignal::GrabStart {
+                target: item,
+                pointer,
+                raycaster: pointer,
+                renderable,
+                ray_origin_world: [3.0, 0.0, 1.0],
+                ray_dir_world: [0.0, 0.0, -1.0],
+            },
+        );
+        update(&mut scene, 15);
+        assert_eq!(scene.world.parent_of(item), Some(hand));
+        let pose = TransformSystem::world_trs(&scene.world, item).unwrap();
+        assert!(
+            pose.scale
+                .into_iter()
+                .zip([0.2, 0.3, 0.4])
+                .all(|(a, b)| (a - b).abs() < 1e-4),
+            "{pose:?}"
+        );
+        scene.command_queue.push_event(
+            item,
+            EventSignal::GrabEnd {
+                pointer,
+                target: item,
+            },
+        );
+        update(&mut scene, 2);
+        assert!(scene.world.parent_of(item).is_none());
+    }
+}
+
+#[test]
+fn raider_console_actions_take_one_second_each_and_follow_desk_order() {
+    let mut scene = load(
+        r#"
+        import { subway_control_state } from "../assets/components/towns/subway_control_state.mms"
+        import { mitten_control_room } from "../assets/components/characters/mitten_behaviors/control_room.mms"
+        let control = subway_control_state({ host = true doors = [] cameras = 2 monitors = 2 })
+        let a = T { name = "desk_a" }
+        let b = T.position(3.0, 0.0, 0.0) { name = "desk_b" }
+        let report_a = T { name = "report_a" }
+        let report_b = T { name = "report_b" }
+        let raider = T { name = "operator" }
+        a b raider
+        report_a report_b
+        let behavior = mitten_control_room(control, fn() { return [a, b] }, fn(point) { return true })
+        let slots = [{ aboard = false current = { root = raider alive = fn() { return true }
+            center = fn() { return raider.world_trs().translation } } }]
+        fn report(turret, marker) {
+            let stage = 0.0
+            if turret.attack_players { stage = stage + 1.0 }
+            if !turret.attack_raiders { stage = stage + 2.0 }
+            if turret.scanning { stage = stage + 4.0 }
+            if turret.armed { stage = stage + 8.0 }
+            marker.update_transform([stage, 0.0, 0.0])
+        }
+        on(world, "FrameTick", fn(event) {
+            behavior.tick(slots, event.dt_sec)
+            report(control.state.turrets[0], report_a)
+            report(control.state.turrets[1], report_b)
+        })
+        "#,
+        "examples/_raider_console_sequence_test.mms",
+    );
+    let reports = [named(&scene, "report_a"), named(&scene, "report_b")];
+    let read = |scene: &Universe, desk: usize| {
+        TransformSystem::world_position(&scene.world, reports[desk]).unwrap()[0]
+    };
+    update(&mut scene, 30);
+    assert_eq!(read(&scene, 0), 0.0);
+    for state in [1.0, 3.0, 7.0, 15.0] {
+        update(&mut scene, 62);
+        assert_eq!(read(&scene, 0), state);
+        assert_eq!(read(&scene, 1), 0.0);
+    }
+    let operator = named(&scene, "operator");
+    scene.command_queue.push_intent_now(
+        operator,
+        crate::engine::ecs::IntentValue::PatchTransformTrs {
+            component_id: operator,
+            space: crate::engine::transform::TransformSpace::World,
+            translation: Some([3.0, 0.0, 0.0]),
+            rotation: None,
+        },
+    );
+    update(&mut scene, 248);
+    assert_eq!(read(&scene, 1), 15.0);
+}
+
+#[test]
+fn gaussian_cloud_example_loads_and_crossing_has_a_continuous_grade() {
+    use crate::engine::ecs::system::world_raycast::raycast;
+    let clouds = load(
+        include_str!("../../examples/gaussian-splat-clouds.mms"),
+        "examples/gaussian-splat-clouds.mms",
+    );
+    named(&clouds, "gaussian_cloud_banks");
+
+    let mut scene = load(
+        r#"
+        import { subway_loop_layout } from "../assets/components/towns/subway_loop_layout.mms"
+        import { subway_loop_roads } from "../assets/components/towns/subway_loop_roads.mms"
+        let roads = subway_loop_roads(subway_loop_layout(), fn() { return [0.0, 0.0] })
+        roads.root
+        "#,
+        "examples/_subway_crossing_test.mms",
+    );
+    update(&mut scene, 2);
+    let height = |x, z| 2.0 - raycast(&scene.world, [x, 2.0, z], [0.0, -1.0, 0.0], 3.0).unwrap();
+    let heights = [
+        height(120.0, 47.0),
+        height(120.0, 45.8),
+        height(120.0, 44.1),
+        height(120.0, 43.5),
+    ];
+    assert!(
+        heights.windows(2).all(|pair| pair[0] < pair[1]),
+        "{heights:?}"
+    );
+    assert!((height(120.0, 42.0) - 0.54).abs() < 0.01);
+    assert!(height(115.5, 42.0) < height(116.5, 42.0));
+}
+
+#[test]
+fn subway_pickup_can_drive_over_the_crossing() {
+    let mut scene = load(
+        r#"
+        import { subway_loop_layout } from "../assets/components/towns/subway_loop_layout.mms"
+        import { subway_loop_roads } from "../assets/components/towns/subway_loop_roads.mms"
+        import { pickup_truck } from "../assets/components/vehicles/pickup_truck.mms"
+        let roads = subway_loop_roads(subway_loop_layout(), fn() { return [0.0, 0.0] })
+        roads.root
+        T.position(120.0, -0.5, 42.0).scale(20.0, 1.0, 42.0) {
+            Zone.cube([0.5, 0.5, 0.5]) { Collidable.static().friction(0.85) {} }
+        }
+        let truck = pickup_truck(null, null, true, { acceleration_drive = true })
+        T.position(120.0, 0.1, 50.0) { truck }
+        let events = T { name = "crossing_events" }
+        events
+        on(events, "DataEvent", fn(event) {
+            if event == "Drive" { truck.set_control_input({ throttle = 0.65 }) }
+        })
+        "#,
+        "examples/_subway_pickup_crossing.mms",
+    );
+    update(&mut scene, 45);
+    let events = named(&scene, "crossing_events");
+    let truck = named(&scene, "pickup_truck");
+    scene.command_queue.push_event(
+        events,
+        EventSignal::DataEvent {
+            name: "Drive".into(),
+            payload: None,
+        },
+    );
+    for _ in 0..540 {
+        update(&mut scene, 1);
+        let [x, y, z] = TransformSystem::world_position(&scene.world, truck).unwrap();
+        if z < 36.4 {
+            assert!((x - 120.0).abs() < 1.0 && y >= -0.2, "{:?}", [x, y, z]);
+            return;
+        }
+    }
+    panic!(
+        "truck stopped at {:?}",
+        TransformSystem::world_position(&scene.world, truck).unwrap()
+    );
+}
+
+#[test]
+fn turret_sight_ignores_its_own_collision_and_prefers_visible_targets() {
+    let mut scene = load(
+        r#"
+        import { surveillance_camera } from "../assets/components/control_room/surveillance_camera.mms"
+        let targets = [{ point = [1.5, -0.28, -4.0] kind = "blocked" },
+            { point = [-1.5, -0.28, -9.0] kind = "visible" }]
+        let shots = T { name = "shots" }
+        shots
+        let camera = surveillance_camera({
+            name = "test_camera" gun = "plasma" pitch = 0.0
+            targets = fn() { return targets } in_area = fn(entry) { return true }
+            on_shot = fn(entry) {
+                if entry.kind == "visible" { shots.update_transform([1.0, 0.0, 0.0]) }
+            }
+        })
+        camera.root
+        let its_own_box = T.position(0.0, -0.28, -0.5) {
+            Zone.cube([0.6, 0.5, 0.10]) { Collidable.static() }
+        }
+        camera.root.attach(its_own_box)
+        T.position(0.8, -0.28, -2.0) {
+            Zone.cube([0.35, 0.5, 0.2]) { Collidable.static() }
+        }
+        camera.set_armed(true)
+        "#,
+        "examples/_subway_turret_sight_test.mms",
+    );
+    let shots = named(&scene, "shots");
+    update(&mut scene, 120);
+    assert_eq!(
+        TransformSystem::world_position(&scene.world, shots).unwrap()[0],
+        1.0
+    );
+}
+
+#[test]
+fn all_three_armory_weapons_return_after_their_timer_and_release() {
+    use super::rocket_motion_tests::{TestClock, advance};
+    use std::sync::Arc;
+
+    let mut scene = load(
+        r##"
+        import { ship_machine_pistol } from "../assets/components/weapons/ship_machine_pistol.mms"
+        import { shared_sta_launcher } from "../assets/components/weapons/shared_sta_launcher.mms"
+        import { plasma_rifle } from "../assets/components/weapons/plasma_rifle.mms"
+        Clock.bpm(120.0)
+        let socket = UdpSocket.bind("127.0.0.1:0") {}
+        fn options(id) {
+            return { socket = socket weapon_id = id rank = 1 return_when_taken = true
+                restock_seconds = 1.0 restock_beats_per_second = 2.0
+                left_pointer = "#unused_left" right_pointer = "#unused_right" }
+        }
+        let pistol = ship_machine_pistol("test_pistol", options("pistol"))
+        let rifle = plasma_rifle("test_rifle", options("rifle"))
+        let launcher = shared_sta_launcher("test_launcher", options("launcher"))
+        let holder = T.position(5.0, 1.0, 2.0) { Pointer { name = "holder_pointer" } }
+        holder pistol rifle.root launcher.root
+        let pointer = holder.query("#holder_pointer")
+        pistol.bind_pointer(pointer)
+        rifle.bind_pointer(pointer)
+        launcher.bind_pointer(pointer)
+        let events = T { name = "armory_events" }
+        events
+        on(events, "DataEvent", fn(event) {
+            if event != "Take" { return }
+            for item in [pistol.grip, rifle.grip, launcher.grip] { holder.attach(item) }
+        })
+        "##,
+        "examples/_subway_all_weapon_returns.mms",
+    );
+    let clock = Arc::new(TestClock::default());
+    scene.systems.clock.set_driver(clock.clone());
+    let items = ["test_pistol_grip", "test_rifle_grip", "test_launcher_grip"]
+        .map(|label| named(&scene, label));
+    let parents = items.map(|item| scene.world.parent_of(item));
+    let pointer = named(&scene, "holder_pointer");
+    let holder = scene.world.parent_of(pointer);
+    let events = named(&scene, "armory_events");
+    scene.command_queue.push_event(
+        events,
+        EventSignal::DataEvent {
+            name: "Take".into(),
+            payload: None,
+        },
+    );
+    for item in items {
+        scene.command_queue.push_event(
+            pointer,
+            EventSignal::PointerGrabbed {
+                pointer,
+                target: item,
+            },
+        );
+    }
+    for _ in 0..180 {
+        advance(&mut scene, &clock);
+    }
+    for item in items {
+        assert_eq!(scene.world.parent_of(item), holder);
+        scene.command_queue.push_event(
+            pointer,
+            EventSignal::PointerReleased {
+                pointer,
+                target: item,
+            },
+        );
+    }
+    for _ in 0..3 {
+        advance(&mut scene, &clock);
+    }
+    assert_eq!(items.map(|item| scene.world.parent_of(item)), parents);
+}

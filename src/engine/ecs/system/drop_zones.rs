@@ -1,7 +1,32 @@
-use crate::engine::ecs::component::{PointerComponent, ZoneComponent};
+use crate::engine::ecs::component::{PointerComponent, TransformOperatorComponent, ZoneComponent};
 use crate::engine::ecs::system::{TransformSystem, zone_query};
 use crate::engine::ecs::{ComponentId, EventSignal, World};
 use crate::utils::math::{vec3_dot, vec3_sub};
+
+pub(super) fn holds_drop(world: &World, parent: ComponentId) -> bool {
+    let receives = |id| {
+        world
+            .get_component_by_id_as::<ZoneComponent>(id)
+            .is_some_and(|zone| zone.drop_index.is_some())
+    };
+    if receives(parent) {
+        return true;
+    }
+    if !world
+        .get_component_by_id_as::<TransformOperatorComponent>(parent)
+        .is_some_and(|operator| operator.fit_settings().is_some())
+    {
+        return false;
+    }
+    let mut node = world.parent_of(parent);
+    while let Some(id) = node {
+        if world.children_of(id).iter().copied().any(receives) {
+            return true;
+        }
+        node = world.parent_of(id);
+    }
+    false
+}
 
 pub(super) fn drop_event(
     world: &World,

@@ -966,7 +966,7 @@ impl TransformSystem {
         camera_system: &mut crate::engine::ecs::system::CameraSystem,
         light_system: &mut crate::engine::ecs::system::LightSystem,
     ) {
-        // The first T below a sampler or hinge must recompose local edits from
+        // The first T below a sampler, fit or hinge must recompose local edits from
         // the current operator output. Replay intervening operators first.
         if world
             .get_component_by_id_as::<TransformComponent>(component)
@@ -985,6 +985,7 @@ impl TransformSystem {
                     .is_some_and(|operator| {
                         operator.sample_translation_settings().is_some()
                             || operator.hinge_settings().is_some()
+                            || operator.fit_settings().is_some()
                     })
                 {
                     self.transform_changed(
@@ -1025,6 +1026,7 @@ impl TransformSystem {
                     || operator.sample_translation_settings().is_some()
                     || operator.fork_trs_settings().is_some()
                     || operator.hinge_settings().is_some()
+                    || operator.fit_settings().is_some()
             })
         {
             let hinge = operator.hinge_settings().is_some();

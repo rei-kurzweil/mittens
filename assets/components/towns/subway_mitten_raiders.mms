@@ -3,6 +3,7 @@ import { mitten_antagonist } from "../characters/target_combat.mms"
 import { subway_line_segments } from "./subway_loop_layout.mms"
 import { mitten_route } from "../characters/mitten_equipment.mms"
 import { subway_raider_transport } from "./subway_raider_transport.mms"
+import { mitten_control_room } from "../characters/mitten_behaviors/control_room.mms"
 import { shared_npc } from "../network/npc_replication.mms"
 import { PLASMA_HEALTH, PLASMA_SHIELD, launch_plasma_bolt, show_plasma_impact } from "../projectiles/plasma_bolt.mms"
 
@@ -18,7 +19,7 @@ import { PLASMA_HEALTH, PLASMA_SHIELD, launch_plasma_bolt, show_plasma_impact } 
 // hall, the corridor and down its stairs, a route of points (march_route).
 // Fighting comes first: whenever a hostile is in sight (players, armed
 // turrets; options.hostiles) it stops to fight, then marches on. At the
-// door it holds. Raiders can return by train after a death. Without a train
+// end of the route it holds. Raiders can return by train after a death. Without a train
 // they start on the platform of one of the line's
 // end towns (east and west in turn) and respawn there.
 //
@@ -87,6 +88,8 @@ export fn subway_mitten_raiders(options) {
     let train = options["train"]
     let platform = layout.platform
     let march = march_route(layout)
+    let consoles = null
+    if options["console_approaches"] { consoles = mitten_control_room(control, options.console_approaches, march.in_room) }
     let root = T { name = "subway_mitten_raiders" }
     let slots = []
     for i in range(MAX) {
@@ -179,7 +182,10 @@ export fn subway_mitten_raiders(options) {
         // into the pickup. Riders built without gravity follow the route height.
         fn plan_route(plan, here, goal) {
             if slot.aboard || slot.truck_deployment { return null }
-            let route = plan(here, goal)
+            let destination = null
+            if consoles { destination = consoles.destination(slot) }
+            let route = null
+            if destination { route = mitten_route(here, [destination]) } else { route = plan(here, goal) }
             if route && !walking { route.follow_height = true }
             return route
         }
@@ -274,7 +280,9 @@ export fn subway_mitten_raiders(options) {
                 let here = slot.current.center()
                 let best = null
                 let best_distance = RANGE
+                let operating = consoles && consoles.destination(slot)
                 for hostile in list {
+                    if operating { break }
                     let d = [hostile.point[0] - here[0], hostile.point[1] - here[1], hostile.point[2] - here[2]]
                     let distance = Math.sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2])
                     if distance < best_distance {
@@ -330,6 +338,7 @@ export fn subway_mitten_raiders(options) {
         }
         Profile.begin("raiders.transport")
         transport.tick(event.dt_sec)
+        if consoles { consoles.tick(slots, event.dt_sec) }
         Profile.end("raiders.transport")
         clock.wait = clock.wait - event.dt_sec
         if clock.wait > 0.0 { return }
@@ -467,7 +476,7 @@ export fn subway_mitten_raiders(options) {
 // landing, up the second flight west onto the upper platform, round the
 // stairwell's hole to the corridor, along it and down its stairs to the door.
 // plan(here, goal) is the route from the point nearest ahead of here to the
-// end (null once at the door: hold there); door is the end.
+// end inside the security room, through its doorway.
 fn march_route(layout) {
     let platform = layout.platform
     let well = layout.stairwell
@@ -490,6 +499,7 @@ fn march_route(layout) {
         [upper.hall.min_x - 1.0, upper.platform_top, corridor_z],
         [wing.stair_top_x + 0.4, upper.platform_top, corridor_z],
         [door_x + 1.2, 0.0, corridor_z],
+        [wing.room.x, 0.0, corridor_z],
     ]
     let door = points[len(points) - 1]
     fn flat(a, b) {
@@ -549,5 +559,10 @@ fn march_route(layout) {
         route.push(goal)
         return mitten_route(here, route)
     }
-    return { plan = plan hunt = hunt door = door points = points }
+    fn in_room(p) {
+        let room = wing.room
+        return p[0] > room.x - room.depth / 2.0 && p[0] < door_x - 0.35
+            && Math.abs(p[2] - room.z) < room.width / 2.0 && p[1] >= -0.1 && p[1] <= room.height
+    }
+    return { plan = plan hunt = hunt door = door points = points in_room = in_room }
 }

@@ -1,9 +1,12 @@
+import { f32 } from "types"
 import { rocket_explosion, scaled_rocket_explosion } from "../projectiles/rocket_explosion.mms"
 
 // World damage uses one point per square-on pistol hit. Shield protection
 // is rated at ten points per pistol hit, so a 50-point shield absorbs five.
 let SHIELD = 5.0
 let AMMO_X = -0.36
+let shield_definition = MaterialDefinition(MaterialBase()).fragment("assets/shaders/turret-shield.frag")
+    .inputs({ rim_power: f32 })
 
 export fn turret_damage(name, mount, material, gun, on_stun, on_destroy) {
     let hull = 60.0
@@ -13,10 +16,11 @@ export fn turret_damage(name, mount, material, gun, on_stun, on_destroy) {
     let shield_view = null
     let ammunition = null
     if gun {
+        let shield_material = Material(shield_definition).inputs({ rim_power = 3.0 })
         shield_view = T.scale(0.37, 0.27, 0.42) {
             name = name + "_shield"
             Raycastable.disabled()
-            R.sphere() { material C.rgba(0.22, 0.72, 1.0, 1.0) Opacity.opacity(0.16) }
+            R.sphere() { shield_material C.rgba(0.28, 0.78, 1.0, 1.0) Opacity.opacity(0.28) }
         }
         let ammo_health = hull * 1.5
         let ammo_integrity = Integrity.max(ammo_health).reach(0.10).threshold("Detonate", 0.0) { name = name + "_ammo_integrity" }

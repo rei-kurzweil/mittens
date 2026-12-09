@@ -434,7 +434,7 @@ fn raider_hostiles() {
         let cameras = threat_sources.security.cameras
         for c in range(len(cameras)) {
             let camera = cameras[c]
-            if camera.armed() { out.push({ point = camera.root.world_trs().translation kind = "turret" index = c }) }
+            if camera.armed() && control.state.turrets[c].attack_raiders { out.push({ point = camera.root.world_trs().translation kind = "turret" index = c }) }
         }
     }
     return out
@@ -478,6 +478,10 @@ let pickups = sakura_pickup_fleet(socket, grab_rank, null, layout.terrace.y, tru
 pickups.root
 let raiders = subway_mitten_raiders({ layout = layout control = control player = local host = net.is_host() train = train
     hostiles = raider_hostiles pickups = pickups mitten_truck = MITTEN_TRUCK respawn_seconds = 30.0
+    console_approaches = fn() {
+        if !threat_sources.security { return null }
+        return threat_sources.security.room.console_approaches
+    }
     remote_head = fn() {
         if !remote_center.player { return null }
         return remote_center.player.head.world_trs().translation
@@ -674,9 +678,9 @@ let security = subway_loop_security(layout, terrain.dark, local, { control = con
         if !rooms_ref.graph { return null }
         return rooms_ref.graph.locate(point)
     }
-    on_rocket_explosion = fn(point) {
-        rocket_exploded(point)
-        if control.state.attack_players { combat_health.rocket_splash(point) }
+    on_rocket_explosion = fn(point, turret) {
+        if turret.attack_raiders { rocket_exploded(point) }
+        if turret.attack_players { combat_health.rocket_splash(point) }
     }
     on_local_shot = fn() { combat_health.local_hit(TURRET_SHOT) }
     // A camera that sees someone captures every 2 s, but only while the

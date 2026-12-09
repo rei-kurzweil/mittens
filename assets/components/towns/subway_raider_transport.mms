@@ -4,6 +4,7 @@ let CROSSING_X = 120.0
 let BOARD_TIMEOUT = 90.0
 let STALL_TIMEOUT = 12.0
 let JUMP_SECONDS = 0.65
+let CROSSING_TURN_POINTS = 5
 
 fn distance_squared(a, b) {
     let x = a[0] - b[0]
@@ -22,11 +23,18 @@ fn flat_squared(a, b) {
 fn road_to_platform(layout) {
     let line = layout.line
     let crossing_z = line.portal_run + line.turn_radius
-    let points = [[CROSSING_X + 8.0, 0.0, 58.0], [CROSSING_X, 0.0, 49.0], [CROSSING_X - 2.0, 0.0, crossing_z]]
+    let turn_radius = 4.2
+    let points = [[CROSSING_X + 8.0, 0.0, 58.0], [CROSSING_X, 0.0, 49.0]]
+    // The truck turns west gradually, keeping its front wheels on the apron.
+    for i in range(CROSSING_TURN_POINTS) {
+        let angle = (Math.pi / 2.0) * i / (CROSSING_TURN_POINTS - 1)
+        points.push([CROSSING_X - turn_radius * (1.0 - Math.cos(angle)), 0.0,
+            crossing_z + turn_radius * (1.0 - Math.sin(angle))])
+    }
     let station = subway_line_station(layout)
     let portal_x = layout.straight_half + layout.curve_radius
     let from = station + layout.straight_half + layout.curve_radius * Math.pi / 2.0 +
-        line.portal_run + line.turn_radius * Math.pi / 2.0 + CROSSING_X - portal_x - line.turn_radius
+        line.portal_run + line.turn_radius * Math.pi / 2.0 + CROSSING_X - portal_x - line.turn_radius - turn_radius
     let stop = station + 12.0
     let count = Math.ceil((from - stop) / 4.0)
     for i in range(count) {
@@ -299,6 +307,7 @@ export fn subway_raider_transport(layout, fleet, truck_index, root, slots, remot
         let distance = Math.sqrt(dx * dx + dz * dz)
         let final = trip.waypoint == len(route) - 1
         let reach = 3.2
+        if trip.waypoint >= 2 && trip.waypoint < 2 + CROSSING_TURN_POINTS { reach = 1.1 }
         if final { reach = 2.0 }
         if distance < reach {
             if final {

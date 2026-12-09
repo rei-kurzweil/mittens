@@ -26,8 +26,8 @@ import { paw_print } from "../internal/paw.mms"
 // their keys glow green while on, yellow while off. With a control state,
 // a covered red switch right of each keyboard (attack_switch.mms): open its
 // cover, then press it to let armed turrets shoot players too
-// (control.state.attack_players; off, they shoot only raiders). Every desk's
-// switch shows the one shared state; each has its own cover.
+// for the selected camera. The paw button beside it toggles whether that
+// camera treats raiders as targets. Each desk has its own cover.
 //
 // The origin is on the floor at the room's centre. The room has no floor
 // (stand it on one).
@@ -279,6 +279,7 @@ export fn control_room(options) {
         on(switch.button, "Click", fn(event) {
             if control.state.covers[index].open { control.toggle_attack(index) }
         })
+        on(switch.paw_button, "Click", fn(event) { control.toggle_raiders(index) })
     }
     fn wire(index, monitor, keyboard) {
         stations.push({ monitor = monitor keyboard = keyboard })
@@ -290,9 +291,16 @@ export fn control_room(options) {
     let monitor_lights = []
     let switches = []
     let station_xs = []
+    let console_approaches = []
     for i in range(MONITORS) {
         let x = (i - (MONITORS - 1) / 2.0) * spacing
         station_xs.push(x)
+        let approach_x = x
+        // Leave room for the middle desk's rolling stool.
+        if i == 1 { approach_x = x + 0.60 }
+        let approach = T.position(approach_x, 0.0, -hd + DESK_DEPTH + 0.78) {}
+        root.attach(approach)
+        console_approaches.push(approach)
         // Screens 1.4 m wide (2.5 times the monitor's own); the keyboards
         // stay their size.
         let monitor = lcd_computer_monitor(feeds, { static_material = static_material name = name + "_monitor_" + i width = MONITOR_WIDTH })
@@ -386,8 +394,13 @@ export fn control_room(options) {
     if static_tick { extra_listeners.push(static_tick) }
     fn apply_switches() {
         for m in range(len(switches)) {
+            let camera = null
+            if m < len(control.state.monitors) {
+                camera = control.state.turrets[control.state.monitors[m]]
+            }
             switches[m].set_cover(m < len(control.state.covers) && control.state.covers[m].open)
-            switches[m].set_on(control.state.attack_players)
+            switches[m].set_on(camera != null && camera.attack_players)
+            switches[m].set_raiders(camera != null && camera.attack_raiders)
         }
     }
     if control {
@@ -416,7 +429,7 @@ export fn control_room(options) {
                 apply_aim(index)
                 refresh_keys()
             }
-            if kind == "cover" || kind == "attack" { apply_switches() }
+            if kind == "cover" || kind == "attack" || kind == "monitor" { apply_switches() }
         })
     }
     refresh_keys()
@@ -510,5 +523,6 @@ export fn control_room(options) {
         for camera in cameras { camera.dispose() }
         for switch in switches { switch.dispose() }
     }
-    return { root = root monitors = monitors capture = capture add_unit = add_unit dispose = dispose headset = scope_handle.scope }
+    return { root = root monitors = monitors console_approaches = console_approaches
+        capture = capture add_unit = add_unit dispose = dispose headset = scope_handle.scope }
 }

@@ -57,7 +57,9 @@ export fn shared_sta_launcher(label, options) {
     let grab = null
     if options["socket"] {
         let stock = null
-        if restock_rate != null { stock = { capacity = default_ammo apply = apply_ammo } }
+        if restock_rate != null { stock = { capacity = default_ammo apply = apply_ammo on_taken = fn() {
+            if restock.timer && options["return_when_taken"] { restock.timer.start() }
+        } } }
         grab = shared_grabbable({ socket = options.socket name = options.weapon_id + ".grip" target = grip rank = options.rank mounts = options["mounts"] stock = stock })
         if stock {
             restock.grab = grab

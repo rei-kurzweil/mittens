@@ -1,3 +1,5 @@
+import { inventory_grid } from "../ui/inventory_grid.mms"
+
 let slot_names = ["equipment_left_thigh", "equipment_right_thigh", "equipment_back", "equipment_head",
     "equipment_left_wrist", "equipment_right_wrist"]
 let avatar_attachment_index = 0
@@ -7,31 +9,6 @@ export let WRIST_SIZE = 0.06
 // (centre, then right, then left, ...), each in its own fit.
 let WRIST_SPACING = WRIST_SIZE + 0.012
 let WRIST_ROW = [0.0, 1.0, -1.0, 2.0, -2.0]
-// Each wrist row's cells: [{ cell, item }] by row key (unique per avatar's
-// row: slot names repeat across avatars); an item taken off
-// frees its cell (the cell stays, empty, to be reused: the grab may still
-// be moving the item out of it when it's freed).
-let wrist_cells = {}
-let wrist_rows = { count = 0 }
-
-// The free cell in a wrist row (made the first time it's needed), or null
-// when the row is full.
-fn wrist_cell(row) {
-    let key = row.row_key
-    if wrist_cells[key] == null { wrist_cells[key] = [] }
-    let cells = wrist_cells[key]
-    for entry in cells {
-        if entry.item == null { return entry }
-    }
-    if len(cells) >= len(WRIST_ROW) { return null }
-    let cell = TOP.fit(WRIST_SIZE).shrink_only().on_top() { name = key + "_cell_" + len(cells) }
-    let spot = T.position(WRIST_ROW[len(cells)] * WRIST_SPACING, 0.0, 0.0) { cell }
-    row.attach(spot)
-    let entry = { cell = cell item = null }
-    cells.push(entry)
-    return entry
-}
-
 fn rotate(q, v) {
     let ix = q[3] * v[0] + q[1] * v[2] - q[2] * v[1]
     let iy = q[3] * v[1] + q[2] * v[0] - q[0] * v[2]
@@ -75,38 +52,24 @@ fn place_in_slot(anchor, holder, target, slot, fitted) {
         }
         pose = { translation = at rotation_quat_xyzw = rest.rotation_quat_xyzw scale = pose.scale }
     }
-    let entry = null
     if fitted {
-        // Its own cell in the wrist's row, so it's shrunk on its own and
-        // sits beside the others rather than on top of them.
-        entry = wrist_cell(holder)
-        if !entry { return false }
-        // Its real size, to give back when it's taken off (the fit only
-        // shrinks it in the transform stream, but the grab that takes it
-        // off keeps the shrunk world scale).
-        target.own_world_scale = pose.scale
-        entry.item = target
-        entry.cell.attach(target)
-        target.trs({ translation = [0.0, 0.0, 0.0] rotation_quat_xyzw = [-0.70710678, 0.0, 0.0, 0.70710678] scale = [1.0, 1.0, 1.0] })
+        if !holder.grid.place(target, pose.scale, fn() { emit_data(target, "EquipmentRemoved:" + slot) }) {
+            return false
+        }
     } else {
         holder.attach(target)
         target.world_trs(pose)
     }
-    // Worn ammo is live (sta_rocket_ammo), even when mounted without a grab.
     if target.arm { target.arm() }
     emit_data(target, "EquipmentAdded:" + slot)
-    let watch = { listener = null }
-    watch.listener = on(target, "GrabStart", fn(event) {
-        if event.target != target { return }
-        if entry {
-            entry.item = null
-            let now = target.world_trs()
-            target.world_trs({ translation = now.translation rotation_quat_xyzw = now.rotation_quat_xyzw
-                scale = target.own_world_scale })
-        }
-        emit_data(target, "EquipmentRemoved:" + slot)
-        watch.listener.remove()
-    })
+    if !fitted {
+        let watch = { listener = null }
+        watch.listener = on(target, "GrabStart", fn(event) {
+            if event.target != target { return }
+            emit_data(target, "EquipmentRemoved:" + slot)
+            watch.listener.remove()
+        })
+    }
     return true
 }
 
@@ -210,10 +173,9 @@ export fn install_wrist_slots(model, hands) {
                     let up = cross(back, side)
                     let name = "equipment_" + spec[0] + "_wrist"
                     let zone = Zone.sphere(0.06).receive_drops(avatar_attachment_index) { name = name }
-                    // The row of fitted cells (wrist_cell) the items go in.
-                    let items = T { name = name + "_items" }
-                    wrist_rows.count = wrist_rows.count + 1
-                    items.row_key = name + "_items_" + wrist_rows.count
+                    let grid = inventory_grid(name + "_items", WRIST_SIZE, WRIST_ROW, WRIST_SPACING)
+                    let items = grid.root
+                    items.grid = grid
                     let anchor = T { name = name + "_anchor" Raycastable.enabled() zone items }
                     hand.attach(anchor)
                     anchor.trs({
@@ -252,18 +214,11 @@ export fn detach_avatar_equipment(root) {
         }
         // Wrist items get their own size back as they come off.
         let holder = root.query("[name='" + name + "_items']")
-        let row = null
-        if holder && holder.row_key { row = wrist_cells[holder.row_key] }
-        if row {
-            for entry in row {
-                let item = entry.item
-                if item {
-                    entry.item = null
-                    let pose = item.world_trs()
-                    item.detach()
-                    item.world_trs({ translation = pose.translation rotation_quat_xyzw = pose.rotation_quat_xyzw
-                        scale = item.own_world_scale })
-                }
+        if holder && holder.grid {
+            for item in holder.grid.items() {
+                let pose = item.world_trs()
+                item.detach()
+                if item.leave_inventory { item.leave_inventory(pose) } else { item.world_trs(pose) }
             }
         }
     }

@@ -14,9 +14,8 @@ import { f32 } from "types"
 //     destruction and ammo detonations replicate with the snapshot;
 //   covers: each desk's attack switch cover (attack_switch.mms), open or
 //     shut, by monitor;
-//   attack_players: the attack switch, which only flips while that desk's
-//     cover is open: off (the default), armed turrets shoot only raiders;
-//     on, players too.
+//   attack_players and attack_raiders: hostility flags per camera. The
+//     red player switch requires the desk cover to be open.
 //
 // The host decides: it runs the door timers and applies every change; the
 // other player sends its presses to the host (repeated until acknowledged)
@@ -35,7 +34,7 @@ import { f32 } from "types"
 // listen(fn(kind, index)) -> handle with remove(), connect(group, address),
 // disconnect(), tick(dt) }. Listeners hear "door", "turret", "monitor",
 // "capture", "aim", "mittens", "camera_status" (out of order or broken
-// changed), "cover" (by monitor) and "attack" (0) with the index that changed.
+// changed), "cover" (by monitor) and "attack" (by camera).
 let MAX_CAMERAS = 4
 let MAX_MONITORS = 3
 // Rockets that put a camera out of order, and in all that break it.
@@ -52,11 +51,11 @@ export fn subway_control_state(options) {
     let repair_seconds = 30.0
     if options["repair_seconds"] != null { repair_seconds = options.repair_seconds }
     let state = { doors = [] turrets = [] monitors = [] captures = [] mittens = 0 max_mittens = max_mittens
-        covers = [] attack_players = false }
+        covers = [] }
     for spec in door_specs { state.doors.push({ shut = false waiting = false timed = spec.timed }) }
     for c in range(options.cameras) {
         state.turrets.push({ armed = false scanning = false manual = false yaw = 0.0 pitch = 0.0
-            offline = false broken = false ammo_destroyed = false })
+            offline = false broken = false ammo_destroyed = false attack_players = false attack_raiders = true })
         state.captures.push(0)
     }
     for m in range(options.monitors) {
@@ -83,7 +82,7 @@ export fn subway_control_state(options) {
     let snapshot_kind = {
         seq: f32, ack: f32, doors_shut: f32, doors_waiting: f32, armed: f32, scanning: f32,
         m0: f32, m1: f32, m2: f32, c0: f32, c1: f32, c2: f32, c3: f32, mittens: f32,
-        offline: f32, broken: f32, ammo_destroyed: f32, covers: f32, attack: f32
+        offline: f32, broken: f32, ammo_destroyed: f32, covers: f32, attack_players: f32, attack_raiders: f32
     }
     let request_kind = { seq: f32, kind: f32, a: f32, b: f32 }
     let aim_kind = { camera: f32, manual: f32, yaw: f32, pitch: f32 }
@@ -184,9 +183,11 @@ export fn subway_control_state(options) {
         }
         // The switch only flips under an open cover (checked here, where it's
         // decided, so a late press after the other player shut it does nothing).
-        if kind == 9 && a < len(state.covers) && state.covers[a].open {
-            state.attack_players = !state.attack_players
-            notify("attack", 0)
+        if (kind == 9 || kind == 10) && a >= 0 && a < len(state.monitors) && b >= 0 && b < len(state.turrets) {
+            let turret = state.turrets[b]
+            if kind == 9 && state.covers[a].open { turret.attack_players = !turret.attack_players }
+            if kind == 10 { turret.attack_raiders = !turret.attack_raiders }
+            notify("attack", b)
         }
         net.urgent = true
     }
@@ -198,6 +199,33 @@ export fn subway_control_state(options) {
         repairs[c].play()
         net.urgent = true
         notify("camera_status", c)
+    }
+    fn raider_console_step(desk, step) {
+        if !net.host || desk >= len(state.monitors) || desk >= len(state.turrets) { return }
+        let turret = state.turrets[desk]
+        if step == 0 {
+            state.monitors[desk] = desk
+            state.covers[desk].open = true
+            turret.attack_players = true
+            notify("monitor", desk)
+            notify("cover", desk)
+            notify("attack", desk)
+        }
+        if step == 1 {
+            turret.attack_raiders = false
+            notify("attack", desk)
+        }
+        if step == 2 {
+            turret.scanning = true
+            turret.manual = false
+            notify("aim", desk)
+            notify("turret", desk)
+        }
+        if step == 3 {
+            turret.armed = true
+            notify("turret", desk)
+        }
+        net.urgent = true
     }
     fn destroy_camera(c, ammo) {
         if !deciding() || c >= len(state.turrets) { return }
@@ -227,8 +255,6 @@ export fn subway_control_state(options) {
     }
     fn send_snapshot() {
         if !net.out || !net.out.ready() { return }
-        let attack_value = 0.0
-        if state.attack_players { attack_value = 1.0 }
         net.sent_seq = net.sent_seq + 1
         let m = [0.0, 0.0, 0.0]
         for i in range(len(state.monitors)) { if i < MAX_MONITORS { m[i] = state.monitors[i] } }
@@ -241,7 +267,8 @@ export fn subway_control_state(options) {
             m0 = m[0] m1 = m[1] m2 = m[2] c0 = c[0] c1 = c[1] c2 = c[2] c3 = c[3] mittens = state.mittens
             offline = mask(state.turrets, "offline") broken = mask(state.turrets, "broken")
             ammo_destroyed = mask(state.turrets, "ammo_destroyed")
-            covers = mask(state.covers, "open") attack = attack_value
+            covers = mask(state.covers, "open") attack_players = mask(state.turrets, "attack_players")
+            attack_raiders = mask(state.turrets, "attack_raiders")
         })
     }
     fn apply_snapshot(value) {
@@ -299,10 +326,15 @@ export fn subway_control_state(options) {
                 notify("cover", i)
             }
         }
-        let attack = value.attack > 0.5
-        if attack != state.attack_players {
-            state.attack_players = attack
-            notify("attack", 0)
+        for i in range(len(state.turrets)) {
+            let turret = state.turrets[i]
+            let players = bit(value.attack_players, i)
+            let raiders = bit(value.attack_raiders, i)
+            if players != turret.attack_players || raiders != turret.attack_raiders {
+                turret.attack_players = players
+                turret.attack_raiders = raiders
+                notify("attack", i)
+            }
         }
         // Drop the presses the host has.
         let still = []
@@ -403,8 +435,9 @@ export fn subway_control_state(options) {
         add_mitten = fn() { press(6, 0, 0) }
         remove_mitten = fn() { press(7, 0, 0) }
         toggle_cover = fn(m) { press(8, m, 0) }
-        toggle_attack = fn(m) { press(9, m, 0) }
+        toggle_attack = fn(m) { if m < len(state.monitors) { press(9, m, state.monitors[m]) } }
+        toggle_raiders = fn(m) { if m < len(state.monitors) { press(10, m, state.monitors[m]) } }
         steer = steer
-        stun_camera = stun_camera destroy_camera = destroy_camera
+        stun_camera = stun_camera destroy_camera = destroy_camera raider_console_step = raider_console_step
     }
 }

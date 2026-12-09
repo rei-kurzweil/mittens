@@ -293,11 +293,8 @@ export fn subway_loop_security(layout, dark, player, options) {
         { label = "Upper platform" position = [upper.hall.min_x + 2.0, upper.ceiling, upper.hall.min_z + 2.0] yaw = -2.68 pitch = -0.4 },
         { label = "East portal" position = [58.9, layout.tunnel.height, -7.9] yaw = Math.pi pitch = -0.15 gun = false },
     ]
-    // What armed turrets shoot at: whatever options.extra_targets() adds
-    // (the raiders), and the local player's head only while the control
-    // room's covered attack switch is on (control.state.attack_players;
-    // otherwise the turrets just watch you). Each machine's turrets shoot its
-    // own player, so the shared switch covers both.
+    // Each turret has its own two hostility flags. Each machine's turrets
+    // watch its local player, and the shared state applies to both.
     // Who the turrets may shoot: you, and the raiders. Each turret guards
     // its rooms (options.camera_rooms, by camera; options.locate finds a
     // point's room) and knows about anyone in them, seen or not; a turret
@@ -311,8 +308,7 @@ export fn subway_loop_security(layout, dark, player, options) {
         let entries = []
         let alive = options["player_alive"]
         if !alive || alive() {
-            entries.push({ point = player.head.world_trs().translation kind = "local" alive = alive room = null
-                hostile = options.control.state.attack_players })
+            entries.push({ point = player.head.world_trs().translation kind = "local" alive = alive room = null })
         }
         if options["extra_targets"] {
             for entry in options.extra_targets() { entries.push(entry) }
@@ -331,6 +327,26 @@ export fn subway_loop_security(layout, dark, player, options) {
         Profile.end("security.watch")
     })
     fn turret_targets() { return watch.entries }
+    fn turret_hostility(index) {
+        return fn(entry) {
+            let turret = options.control.state.turrets[index]
+            if entry.kind == "local" { return turret.attack_players }
+            if entry.kind == "npc" { return turret.attack_raiders }
+            return entry["hostile"] != false
+        }
+    }
+    fn turret_hit(index) {
+        return fn(hit) {
+            if options.control.state.turrets[index].attack_raiders && options["on_turret_hit_ray"] {
+                options.on_turret_hit_ray(hit)
+            }
+        }
+    }
+    fn turret_rocket(index) {
+        return fn(point) {
+            if options["on_rocket_explosion"] { options.on_rocket_explosion(point, options.control.state.turrets[index]) }
+        }
+    }
     fn turret_area(index) {
         let rooms = options["camera_rooms"]
         if !rooms || !options["locate"] || index >= len(rooms) || rooms[index] == null { return null }
@@ -368,9 +384,9 @@ export fn subway_loop_security(layout, dark, player, options) {
         let damage = camera_damage_callbacks(i)
         let camera = surveillance_camera({
             name = "subway_camera_" + i label = spec.label yaw = spec.yaw pitch = spec.pitch gun = spec["gun"]
-            targets = turret_targets in_area = turret_area(i) on_shot = turret_shot
-            on_sighting = turret_sighting(i) on_hit = options["on_turret_hit_ray"]
-            on_rocket_explosion = options["on_rocket_explosion"]
+            targets = turret_targets in_area = turret_area(i) hostile = turret_hostility(i) on_shot = turret_shot
+            on_sighting = turret_sighting(i) on_hit = turret_hit(i)
+            on_rocket_explosion = turret_rocket(i)
             on_stun = damage.stun on_destroy = damage.destroy
         })
         let spot = T.position(spec.position[0], spec.position[1], spec.position[2]) { camera.root }

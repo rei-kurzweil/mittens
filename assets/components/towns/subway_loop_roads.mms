@@ -28,6 +28,23 @@ let GATE_SECONDS = 1.6
 // isn't switched) from ROAD_LOD.asphalt. Distance is to a sphere round the
 // main road's middle, as long as the road.
 export let ROAD_LOD = { line = 60.0 asphalt = 180.0 }
+// Local +Z runs uphill. The top of the tilted slab meets the two grades.
+fn crossing_ramp(name, x, z, yaw, width, run, bottom, top, material) {
+    let rise = top - bottom
+    let slope = Math.atan2(rise, run)
+    let length = Math.sqrt(run * run + rise * rise)
+    return T.position(x, (bottom + top) / 2.0, z).rotation(0.0, yaw, 0.0) {
+        name = name
+        T.rotation(-slope, 0.0, 0.0) {
+            T.position(0.0, -0.10, 0.0).scale(width, 0.20, length) {
+                R.cube() { material C.rgba(ASPHALT[0], ASPHALT[1], ASPHALT[2], 1.0) }
+                // Keep the chassis spheres from scrubbing off their uphill
+                // drive impulse while the rear still rests on level ground.
+                Zone.cube([0.5, 0.5, 0.5]) { Collidable.static().friction(0.25) {} }
+            }
+        }
+    }
+}
 let ASPHALT = [0.24, 0.23, 0.28]
 let DASH_COLOR = [0.96, 0.96, 0.92]
 // Dashes cover half the line, so the far line is paint and asphalt halved:
@@ -154,6 +171,10 @@ export fn subway_loop_roads(layout, train_position) {
         span(CROSSING_X - side_half, CROSSING_X + side_half, y, plank_top, line_z + gauge / 2.0 + 0.1, line_z + 1.9),
         span(CROSSING_X - side_half, CROSSING_X + side_half, y, plank_top, line_z - 1.9, line_z - gauge / 2.0 - 0.1),
     ]
+    let deck = span(CROSSING_X - side_half, CROSSING_X + side_half, layout.ballast_top,
+        plank_top, line_z - 1.9, line_z + 1.9)
+    let approach = 3.6
+    let rail_exit = 3.0
     // A gate each side of the line, on the road's right as you drive up to
     // it, its arm reaching across.
     let south = gate("subway_crossing_gate_south", CROSSING_X + side_half + 0.5, line_z + 4.0, 0.0, paint, lamp_material)
@@ -210,7 +231,15 @@ export fn subway_loop_roads(layout, train_position) {
             for part in planks { draw(part, [0.32, 0.28, 0.24]) }
         }
         line_lod
-        for part in planks { solid(part) }
+        solid(deck)
+        crossing_ramp("subway_crossing_south_ramp", CROSSING_X, line_z + 1.9 + approach / 2.0,
+            Math.pi, SIDE_WIDTH, approach, y, plank_top, road)
+        crossing_ramp("subway_crossing_north_ramp", CROSSING_X, line_z - 1.9 - approach / 2.0,
+            0.0, SIDE_WIDTH, approach, y, plank_top, road)
+        crossing_ramp("subway_crossing_west_ramp", CROSSING_X - side_half - rail_exit / 2.0, line_z,
+            Math.pi / 2.0, 3.8, rail_exit, layout.ballast_top, plank_top, road)
+        crossing_ramp("subway_crossing_east_ramp", CROSSING_X + side_half + rail_exit / 2.0, line_z,
+            -Math.pi / 2.0, 3.8, rail_exit, layout.ballast_top, plank_top, road)
         south.root
         north.root
     }
