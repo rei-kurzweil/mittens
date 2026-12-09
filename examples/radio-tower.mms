@@ -1,7 +1,27 @@
-// Radio Tower. An XR-only, two-peer variant of Splats of Dreams.
+// Radio Tower. A two-peer variant of Splats of Dreams.
 // MITTENS_MULTIPLAYER_ROLE=host|client; the client sets
 // MITTENS_MULTIPLAYER_ADDR to the host's address. The gameplay channel
 // uses UDP 7031 on the host and 7032 on the client.
+//
+// View flags: XR by default; MITTENS_VIEW=desktop (or flat) for a desktop
+// window (WASD, Shift runs, mouse look; Escape frees the pointer, a click
+// takes it again; V toggles the camera view), MITTENS_VIEW=xr (or vr) for XR:
+//
+//   MITTENS_VIEW=desktop cargo run --release -- load examples/radio-tower.mms
+let use_xr = true
+let use_desktop = false
+let requested_view = Env.get("MITTENS_VIEW")
+if requested_view == "desktop" || requested_view == "flat" {
+    use_xr = false
+    use_desktop = true
+} else if requested_view == "xr" || requested_view == "vr" {
+    use_xr = true
+    use_desktop = false
+}
+let chosen_view = "xr"
+if use_desktop { chosen_view = "desktop" }
+print("[radio-tower] MITTENS_VIEW='" + requested_view + "', running " + chosen_view)
+
 import { make_rooftop_player } from "../assets/components/characters/rooftop_player.mms"
 import { player_dock } from "../assets/components/ui/player_dock.mms"
 import { gaussian_clouds } from "../assets/components/backgrounds/gaussian_clouds.mms"
@@ -21,8 +41,8 @@ import { ship_input_controller } from "../assets/components/ship_input_controlle
 import { player_down_hooks } from "../assets/components/characters/downed.mms"
 import { after_seconds } from "../assets/components/characters/target_combat.mms"
 
-RendererSettings { window_visible(false) window_size(1280, 800) }
-XR.on()
+RendererSettings { window_visible(use_desktop) window_size(1280, 800) }
+if use_xr { XR.on() } else { XR.off() }
 Clock.bpm(120.0)
 let moon = [-0.70, 0.38, 0.60]
 BGC.rgba(0.02, 0.025, 0.07, 1.0)
@@ -62,7 +82,7 @@ on_global("UdpState", fn(event) {
 let microphone = AudioInput {}
 let voice_level = Amplitude.rolling_window(0.080).highpass(120.0).highpass_resonance(0.707).from(microphone) {}
 let local = make_rooftop_player({
-    prefix = "local" local_player = true avatar = "mitten" use_xr = true use_desktop = false
+    prefix = "local" local_player = true avatar = "mitten" use_xr = use_xr use_desktop = use_desktop
     camera_far = 120.0 show_health = true voice_level = voice_level
     mouth_tuning = { center_rms = 0.0475 range_rms = 0.085 amount = 1.0 }
 })
@@ -75,8 +95,22 @@ if !host {
     peer_spawn = host_spawn
 }
 local.root.update_transform(spawn)
-local.locomotion
-on_global("XrButtonDown", fn(event) { if event.control == "ButtonY" { local.toggle_camera_view() } })
+if use_desktop && !use_xr {
+    // As the Subway Station: Input drives the player's root; looking up and
+    // down pitches the head target.
+    I.speed(2.0) {
+        name = "local_desktop_locomotion"
+        InputTransformMode.forward_z() { fps_rotation() roll_axis_y() pitch_target("../#local_head_target") }
+        local.locomotion
+    }
+} else { local.locomotion }
+if use_desktop {
+    on_global("KeyUp", fn(event) { if event.code == "KeyV" { local.toggle_camera_view() } })
+    PointerLock.new() { name = "radio_tower_pointer_lock" }
+}
+if use_xr {
+    on_global("XrButtonDown", fn(event) { if event.control == "ButtonY" { local.toggle_camera_view() } })
+}
 
 let layout = radio_tower_layout()
 layout.viewer = fn() { return local.head.world_trs().translation }
@@ -114,8 +148,11 @@ fn rocket_splash(point) {
 let stock = shared_ammo_stock(socket, host, 300.0, 2.0)
 let armory = radio_tower_armory(layout, socket, rank, stock, health, rocket_splash)
 armory.root
-armory.bind_pointer(query("#local_left_pointer"))
-armory.bind_pointer(query("#local_right_pointer"))
+if use_desktop { armory.bind_pointer(query("[name='local_desktop_pointer']")) }
+if use_xr {
+    armory.bind_pointer(query("#local_left_pointer"))
+    armory.bind_pointer(query("#local_right_pointer"))
+}
 ship_input_controller(false, armory.grips, armory.pistols, null)
 
 // The Subway Station's train on a 200 m trestle past the ring's +Z side;
@@ -125,7 +162,7 @@ line.root
 line.train.root
 
 let players = peer_players({
-    net = net socket = socket remote_port = remote_port local = local use_xr = true use_desktop = false
+    net = net socket = socket remote_port = remote_port local = local use_xr = use_xr use_desktop = use_desktop
     remote_avatar = "mitten" remote_spawn = peer_spawn blend_root = true
     on_status = fn(text) { print("[radio-tower] " + text) }
     on_remote = fn(remote) { health.bind(local.health, remote.health, remote.hit_zone) }
@@ -149,7 +186,7 @@ on_global("FrameTick", fn(event) {
 })
 
 let panels = player_dock({
-    prefix = "radio_tower" at = spawn yaw = Math.pi / 2.0 local = local use_xr = true use_desktop = false
+    prefix = "radio_tower" at = spawn yaw = Math.pi / 2.0 local = local use_xr = use_xr use_desktop = use_desktop
     choices = [{ id = "mitten" label = "Mitten" }, { id = "lumae" label = "Lumae" },
         { id = "miku" label = "Miku" }, { id = "succubus" label = "Succubus" }]
 })
