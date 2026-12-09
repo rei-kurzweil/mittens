@@ -34,11 +34,12 @@ let SHOT = 3.0
 let DOWN = 4.0
 let RESPAWN = 5.0
 // Shot sounds as machine_pistol plays them: the whole sample for a semi
-// shot, its first third for each burst or auto shot (in beats at the
-// scenes' 120 bpm).
+// shot, one shot interval of it for each burst or auto shot (in beats at
+// the scenes' 120 bpm).
 let SHOT_GAIN = 0.6
 let SHOT_SOUND = "assets/audio/tool/machine_pistol.wav"
-let SHOT_SLICE_BEATS = 0.414 * 0.33 * 2.0
+let BURST_SLICE_BEATS = (2.5 / 75.0) / 1.05 * 1.35 * 1.25 / 0.7 * 2.0
+let AUTO_SLICE_BEATS = 2.0 / 6.0
 
 let pose_sample = {
     root_pos: vec3, root_rot: vec4, head_pos: vec3, head_rot: vec4,
@@ -262,7 +263,9 @@ fn npc_shot_effects(label) {
         state.next = state.next + 1
         muzzle.world_trs(pose)
         flash.play()
-        if mode == 0.0 { voices[slot].play() } else { voices[slot].play_for(SHOT_SLICE_BEATS) }
+        if mode == 0.0 { voices[slot].play() }
+        else if mode == 1.0 { voices[slot].play_for(BURST_SLICE_BEATS) }
+        else { voices[slot].play_for(AUTO_SLICE_BEATS) }
     }
     return { root = root play = play }
 }

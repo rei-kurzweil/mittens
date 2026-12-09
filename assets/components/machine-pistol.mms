@@ -5,27 +5,27 @@ import { ui_unlit_material } from "./materials/ui_unlit.mms"
 import { pistol_replication } from "./network/pistol_replication.mms"
 
 // Shot sounds play at 60% of the clip's level. A semi shot plays the whole
-// sample; a burst or auto shot only its first SHOT_SLICE (the crack, not
-// the tail), each on its own voice so overlapping shots don't cut each
+// sample; a burst or auto shot only as much of it as there is time for
+// before the next (the crack, not the tail), so the sample repeats at the
+// firing rate, each on its own voice so overlapping shots don't cut each
 // other off. Clips of one file share its decoded samples.
 let SHOT_GAIN = 0.6
 let SHOT_SOUND = "assets/audio/tool/machine_pistol.wav"
 let SAMPLE_SECONDS = 0.414
-let SHOT_SLICE = 0.33
 // Full auto (turrets only: players' pistols offer Safe, Semi-auto and
 // Burst): a shot this often while the trigger is held.
 let AUTO_INTERVAL = 1.0 / 6.0
 
-// Safe blocks firing. Semi-auto fires once and Burst fires up to six shots
-// per press; Auto (set_mode("auto") or options.mode) fires until released.
+// Safe blocks firing. Semi-auto fires once and Burst fires three shots per
+// press; Auto (set_mode("auto") or options.mode) fires until released.
 export fn machine_pistol(options) {
     let label = "machine_pistol"
     if options["name"] != null { label = options.name }
     let beats_per_second = 2.0
     if options["beats_per_second"] != null { beats_per_second = options.beats_per_second }
     // Burst shot spacing: 35%, then another 25%, slower than the original
-    // 5%-faster cadence (about 4 frames at 75 fps).
-    let shot_interval = (2.5 / 75.0) / 1.05 * 1.35 * 1.25
+    // 5%-faster cadence, then 30% slower again (about 13 shots a second).
+    let shot_interval = (2.5 / 75.0) / 1.05 * 1.35 * 1.25 / 0.7
     // 5% faster spacing and repeat cadence, then a 10% longer cooldown.
     let burst_interval = 0.45 / 1.05 * 1.1
     let semi_shot_interval = 0.45 / (1.4 * 1.15 * 1.5)
@@ -43,10 +43,14 @@ export fn machine_pistol(options) {
         let voice = AudioClip.wav(SHOT_SOUND) { name = label + "_sound_" + index AudioGain.new(SHOT_GAIN) }
         voices.push(voice)
     }
-    let slice = SAMPLE_SECONDS * SHOT_SLICE * beats_per_second
-    // mode 0 (semi): the whole sample; 1 (burst) or 2 (auto): its slice.
+    // mode 0 (semi): the whole sample; 1 (burst) or 2 (auto): one shot
+    // interval of it.
+    let burst_slice = Math.min(shot_interval, SAMPLE_SECONDS) * beats_per_second
+    let auto_slice = Math.min(AUTO_INTERVAL, SAMPLE_SECONDS) * beats_per_second
     fn shot_sound(index, mode) {
-        if mode == 0.0 { voices[index].play() } else { voices[index].play_for(slice) }
+        if mode == 0.0 { voices[index].play() }
+        else if mode == 1.0 { voices[index].play_for(burst_slice) }
+        else { voices[index].play_for(auto_slice) }
     }
     let completion = T { name = label + "_completion" }
     // The burst's shots, each with its own beam and a fixed aim offset
@@ -117,19 +121,13 @@ export fn machine_pistol(options) {
     }
     let burst = Animation.paused().length(burst_interval * beats_per_second) {
         name = label + "_burst"
-        // Each shot plays its own slice of the sample.
+        // Three shots, each with its own slice of the sample.
         Keyframe.at(0.0) { shot_sound(0, 1.0) }
         Keyframe.at(0.0) { request_shot(first, first_aim, "Fire0") }
         Keyframe.at(step) { shot_sound(1, 1.0) }
         Keyframe.at(step) { request_shot(lasers[1], aims[1], "Fire1") }
         Keyframe.at(2.0 * step) { shot_sound(2, 1.0) }
         Keyframe.at(2.0 * step) { request_shot(lasers[2], aims[2], "Fire2") }
-        Keyframe.at(3.0 * step) { shot_sound(3, 1.0) }
-        Keyframe.at(3.0 * step) { request_shot(lasers[3], aims[3], "Fire3") }
-        Keyframe.at(4.0 * step) { shot_sound(4, 1.0) }
-        Keyframe.at(4.0 * step) { request_shot(lasers[4], aims[4], "Fire4") }
-        Keyframe.at(5.0 * step) { shot_sound(5, 1.0) }
-        Keyframe.at(5.0 * step) { request_shot(lasers[5], aims[5], "Fire5") }
         Keyframe.at(burst_interval * beats_per_second) { emit_data(completion, "BurstComplete") }
     }
     // One auto shot per run, through the six slots in turn (their aim

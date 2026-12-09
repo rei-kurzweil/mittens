@@ -249,18 +249,20 @@ fn sakura_pistol_grab_gates_burst_and_release_only_stops_weapon_flash() {
         }
     }
     assert_eq!(
-        fired, shots,
-        "burst must play all six distinct shot clips exactly once, including audio-lookahead scheduling"
+        fired,
+        shots[..3],
+        "burst must play its three distinct shot clips exactly once, including audio-lookahead scheduling"
     );
+    // 76.5 ms apart (the old 53.6 ms, 30% slower), sampled every 5 ms.
     for pair in shot_times.windows(2) {
         assert!(
-            (3.5 / 75.0..=5.0 / 75.0).contains(&(pair[1] - pair[0])),
-            "shots must be separated by about 4 frames at 75 fps: {shot_times:?}"
+            (0.07..=0.085).contains(&(pair[1] - pair[0])),
+            "shots must be separated by about 76.5 ms: {shot_times:?}"
         );
     }
     assert_eq!(
         casts.len(),
-        6,
+        3,
         "each visual shot must request its own cast, without audio-lookahead duplication"
     );
     assert_eq!(
@@ -280,17 +282,17 @@ fn sakura_pistol_grab_gates_burst_and_release_only_stops_weapon_flash() {
     }
     assert_eq!(
         shown.len(),
-        6,
+        3,
         "each child clip must actually display its beam"
     );
-    assert_eq!(sounds.len(), 6, "a slice of the sample per burst shot");
+    assert_eq!(sounds.len(), 3, "a slice of the sample per burst shot");
     assert_eq!(
         sounds
             .iter()
             .map(|(id, _)| *id)
             .collect::<std::collections::HashSet<_>>()
             .len(),
-        6,
+        3,
         "each burst shot on its own voice"
     );
     for (id, duration) in sounds {
@@ -298,9 +300,10 @@ fn sakura_pistol_grab_gates_burst_and_release_only_stops_weapon_flash() {
             .get_component_by_id_as::<crate::engine::ecs::component::AudioClipComponent>(id)
             .unwrap();
         assert_eq!(clip.uri, "assets/audio/tool/machine_pistol.wav");
-        // The first third of the 0.414 s sample, at 2 beats a second.
+        // One shot interval of the sample, at 2 beats a second.
         let beats = duration.expect("burst shots play a slice");
-        assert!((beats - 0.414 * 0.33 * 2.0).abs() < 1e-6, "{beats}");
+        let interval = (2.5 / 75.0) / 1.05 * 1.35 * 1.25 / 0.7;
+        assert!((beats - interval * 2.0).abs() < 1e-6, "{beats}");
     }
     let flash = named(&world, "sakura_pistol_laser_muzzle_flash");
     assert_eq!(
@@ -950,8 +953,8 @@ fn sakura_pistol_modes_respect_safe_and_independent_triggers() {
     );
     assert_eq!(
         shot_times.iter().filter(|&&t| t >= 1.4).count(),
-        6,
-        "Burst fires six shots"
+        3,
+        "Burst fires three shots"
     );
     for (step, id, duration) in sounds {
         assert!(step >= 140, "Safe must not schedule a shot sound");

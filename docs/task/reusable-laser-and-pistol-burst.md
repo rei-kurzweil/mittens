@@ -81,16 +81,16 @@ pistol.use_end()
 ```
 
 `use_start` accepts a fresh trigger press when idle. Semi (the default) fires
-one shot; Burst fires three at 0, 31.75 and 63.49 ms, with increasing deterministic
+one shot; Burst fires three, 76.5 ms apart (30% slower than the six-shot burst's 53.6 ms), with increasing deterministic
 spread. Every shot plays `machine_pistol.wav` (0.414 s) on its own voice
 (six, one per shot slot, sharing the decoded sample): Semi plays all of it,
-Burst and Auto play its first 33% per shot (`AudioClip.play_for(beats)`,
+Burst and Auto play one shot interval of it per shot, so it repeats at the firing rate (`AudioClip.play_for(beats)`,
 which stops with the gate's 10 ms fade). Semi has a 279.50 ms firing lock (another 15%
 rate increase after the earlier 40% increase); Burst has a 428.57 ms lock,
 with both its shot spacing and repeat cadence increased by 5%.
 Holding the trigger does not repeat either mode.
 Each shot copies damage into its laser hit context: Semi deals 3, Burst deals 2 per
-shot (up to 6 per burst), and Auto deals 1.5. Scene damage callbacks consume
+shot (3 per burst), and Auto deals 1.5. Scene damage callbacks consume
 `hit.damage`; generic laser launches default to 1 when no damage is supplied.
 All shot launches pass through ordinary visual-time events, including unlimited
 ammunition, so audio lookahead cannot arm a projectile hit a second time.
