@@ -1,4 +1,5 @@
 import { gaussian_clouds } from "./backgrounds/gaussian_clouds.mms"
+import { anime_surface_definition } from "./materials/anime_surface.mms"
 import { gaussian_glow_material } from "./materials/glow_splat.mms"
 import { truss_geometry, truss_span } from "./truss.mms"
 
@@ -58,13 +59,20 @@ export fn radio_tower_skyline(moon) {
         banks.push([tower.x + 1.8, tower.top + 0.5, tower.z + 1.0, 16.0])
     }
     let glow = gaussian_glow_material(3.2)
+    // Moonlit steel and concrete with a bright rim, so the distant towers
+    // read against the night sky.
+    let steel = Material(anime_surface_definition("far")).inputs({
+        shade_color = [0.36, 0.40, 0.55] shade_strength = 0.5 shade_threshold = 0.1 lit_threshold = 1.2
+        rim_color = [0.85, 0.88, 1.0] rim_strength = 0.45 rim_power = 2.5
+    })
     return T {
         name = "radio_tower_skyline"
         Raycastable.disabled()
         glow
         CombineMesh {
             name = "radio_tower_skyline_steel"
-            C.rgba(0.26, 0.30, 0.40, 1.0)
+            steel
+            C.rgba(0.62, 0.66, 0.78, 1.0)
             for tower in towers {
                 T.position(tower.x, (base + tower.top) / 2.0, tower.z).rotation(0.0, 0.0, Math.pi / 2.0) {
                     truss_geometry(tower.bays)
@@ -74,7 +82,8 @@ export fn radio_tower_skyline(moon) {
         }
         CombineMesh {
             name = "radio_tower_skyline_concrete"
-            C.rgba(0.35, 0.36, 0.44, 1.0)
+            steel
+            C.rgba(0.58, 0.59, 0.66, 1.0)
             for x in [-34.0, -20.0, -6.0] {
                 T.position(x, 10.2, -58.0).scale(6.0, 1.0, 10.0) { R.cube() {} }
             }

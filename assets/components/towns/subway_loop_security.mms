@@ -40,7 +40,8 @@ import { subway_pool_footprint } from "./subway_loop_layout.mms"
 // for a map), rooms and links (for the scene's room_graph: corridor,
 // security_room, tiled_hall, washroom, pool; the cameras and doors round the
 // stations stay out of them), room (the control room), cameras, pool_cap (attach it outside the interior, so it draws from
-// outside), connect(group, address), disconnect(), dispose() }
+// outside), room_extras (a world-space node drawn with the security room),
+// connect(group, address), disconnect(), dispose() }
 // (dispose before removing root).
 let TILES = "assets/textures/pool/white-tiles-surface.png"
 let WALL = [0.62, 0.62, 0.61]
@@ -513,6 +514,9 @@ export fn subway_loop_security(layout, dark, player, options) {
     })
     capture_ref.room = room
     let room_spot = T.position(room_spec.x, floor_y, room_spec.z).rotation(0.0, Math.pi / 2.0, 0.0) { room.root }
+    // More in the security room, placed in world space by the scene (a
+    // weapon rack, say): drawn with the room.
+    let room_extras = T { name = "subway_security_room_extras" }
 
     let lights = T { name = "subway_security_lights" }
     let tiled_lights = T { name = "subway_tiled_hall_lights" }
@@ -607,6 +611,7 @@ export fn subway_loop_security(layout, dark, player, options) {
         corridor_view
         tiled_view
         room_spot
+        room_extras
         washroom_holder
         pool_holder
         for part in tiled_ceilings { solid(part) }
@@ -686,7 +691,7 @@ export fn subway_loop_security(layout, dark, player, options) {
             box("subway_corridor_room_zone", corridor_x[0], corridor_x[1], corridor_y[0], corridor_y[1], z0, z1),
             box("subway_security_stairs_room_zone", room_x[1], corridor_x[0], -1.0, corridor_y[1], z0, z1),
         ] },
-        { id = "security_room" views = [room_spot] zones = [
+        { id = "security_room" views = [room_spot, room_extras] zones = [
             box("subway_security_room_zone", room_x[0], room_x[1], -1.0, room_spec.height,
                 room_spec.z - room_spec.width / 2.0, room_spec.z + room_spec.width / 2.0),
         ] },
@@ -734,5 +739,5 @@ export fn subway_loop_security(layout, dark, player, options) {
     }
     return { root = root rooms = rooms links = links room = room cameras = cameras dispose = dispose
         connect = connect disconnect = disconnect pool_cap = pool_cap map_slot = map_slot camera_spots = camera_spots
-        map_doors = map_doors attach_door_map = attach_door_map door_parts = door_parts }
+        map_doors = map_doors attach_door_map = attach_door_map door_parts = door_parts room_extras = room_extras }
 }

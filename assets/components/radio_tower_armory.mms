@@ -68,7 +68,10 @@ export fn radio_tower_armory(layout, socket, rank, stock, health, on_rocket) {
         }
         return cabinet(name + "_weapon_cabinet", 1.55, [0.48, 0.84], contents)
     }
+    // Red rounds and the fast silver ones, alternating along the shelf.
     fn rounds(label) { return sta_rocket_ammo(label, false) }
+    fn silver_rounds(label) { return sta_rocket_ammo(label, true) }
+    let round_kinds = [rounds, silver_rounds]
     fn ammo(side) {
         let name = "radio_" + side + "_ammo"
         let contents = LOD.radius(0.0).hysteresis(0.0) {
@@ -78,7 +81,7 @@ export fn radio_tower_armory(layout, socket, rank, stock, health, on_rocket) {
                 T.position(x, 0.44, 0.13) { stock.add(name + "_bullet_" + i, bullet_magazine) }
                 T.position(x, 0.80, 0.13) { stock.add(name + "_plasma_" + i, plasma_rifle_ammo) }
                 T.position(x, 1.19, 0.13).rotation(Math.pi / 2.0, 0.0, 0.0) {
-                    stock.add(name + "_rocket_" + i, rounds)
+                    stock.add(name + "_rocket_" + i, round_kinds[i % 2])
                 }
             }
         }

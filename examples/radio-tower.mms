@@ -40,6 +40,7 @@ import { radio_tower_line } from "../assets/components/radio_tower_line.mms"
 import { ship_input_controller } from "../assets/components/ship_input_controller.mms"
 import { player_down_hooks } from "../assets/components/characters/downed.mms"
 import { after_seconds } from "../assets/components/characters/target_combat.mms"
+import { require_leg_rockets_for_flight } from "../assets/components/characters/rocket_flight_equipment.mms"
 
 RendererSettings { window_visible(use_desktop) window_size(1280, 800) }
 if use_xr { XR.on() } else { XR.off() }
@@ -154,6 +155,10 @@ if use_xr {
     armory.bind_pointer(query("#local_right_pointer"))
 }
 ship_input_controller(false, armory.grips, armory.pistols, null)
+// Flying takes a rocket round, red or silver, on each thigh (silver ones
+// fly faster), as in the Subway Station.
+let xr_gamepad = query("#local_xr_locomotion")
+if xr_gamepad { require_leg_rockets_for_flight(local.root, xr_gamepad, local.health) }
 
 // The Subway Station's train on a 200 m trestle past the ring's +Z side;
 // the host runs it.

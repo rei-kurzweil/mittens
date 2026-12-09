@@ -22,10 +22,14 @@ import { shared_sta_launcher } from "../weapons/shared_sta_launcher.mms"
 // can_fire(user) and on_pistol_hit(hit) (optional: combat health),
 // launchers (optional: [{ at, yaw, cabinet }], world spots for an STA rocket
 // launcher on a stand each, shared and restocking like the rest, with a
-// small rocket cabinet beside it when cabinet is true), on_rocket_explosion
-// (optional: fn(point) for each launcher rocket's explosion, on both machines).
+// small rocket cabinet beside it when cabinet is true), pistol_racks
+// (optional: [{ at, yaw, count }], world spots for a rack of count machine
+// pistols (2) with a spare magazine each, shared and restocking like the
+// rest), on_rocket_explosion (optional: fn(point) for each launcher
+// rocket's explosion, on both machines).
 // Returns { root, launcher_stands (their stands, in world space, by spot:
-// attach each where it should draw), launchers, pistols, rifles, grips (for
+// attach each where it should draw), pistol_rack_stands (the same for the
+// racks), launchers, pistols, rifles, grips (for
 // ship_input_controller),
 // shared (items to bind to the local pointers), connect(group, address),
 // disconnect() }.
@@ -131,6 +135,36 @@ export fn subway_spawn_armory(options) {
             launcher_stands.push(stand)
         }
     }
+    // Pistol racks of their own, wherever the scene puts them.
+    let pistol_rack_stands = []
+    if options["pistol_racks"] {
+        for r in range(len(options.pistol_racks)) {
+            let spot = options.pistol_racks[r]
+            let count = 2
+            if spot["count"] != null { count = spot.count }
+            let width = 0.84 * count
+            let stand = T.position(spot.at[0], spot.at[1], spot.at[2]).rotation(0.0, spot.yaw, 0.0) {
+                name = "subway_pistol_rack_" + r
+                box([0.0, 0.48, 0.0], [width, 0.96, 0.6])
+            }
+            for i in range(count) {
+                let pistol_options = weapon_options("subway.pistol.rack." + r + "." + i)
+                pistol_options.ammunition = 96
+                pistol_options.shared_impacts = pistol_impacts
+                if options["on_pistol_hit"] { pistol_options.on_hit = options.on_pistol_hit }
+                let pistol = ship_machine_pistol("subway_rack_" + r + "_machine_pistol_" + i, pistol_options)
+                pistols.push(pistol)
+                let x = (i - (count - 1) / 2.0) * 0.84
+                let pistol_spot = T.position(x, 1.04, 0.0) { pistol }
+                let magazine = T.position(x + 0.22, 1.02, 0.18) {
+                    ammo_restock_slot("subway_rack_" + r + "_magazine_" + i, RESTOCK_SECONDS, BEATS_PER_SECOND, bullet_magazine)
+                }
+                stand.attach(pistol_spot)
+                stand.attach(magazine)
+            }
+            pistol_rack_stands.push(stand)
+        }
+    }
     let shared = []
     for launcher in launchers { shared.push(launcher) }
     for pistol in pistols { shared.push(pistol) }
@@ -148,6 +182,6 @@ export fn subway_spawn_armory(options) {
         pistol_impacts.disconnect()
         round_arming.disconnect()
     }
-    return { root = root launcher_stands = launcher_stands launchers = launchers pistols = pistols rifles = rifles
+    return { root = root launcher_stands = launcher_stands pistol_rack_stands = pistol_rack_stands launchers = launchers pistols = pistols rifles = rifles
         grips = grips shared = shared connect = connect disconnect = disconnect }
 }

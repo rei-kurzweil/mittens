@@ -393,6 +393,9 @@ let armory = subway_spawn_armory({
         { at = [14.0, layout.platform.top, layout.platform.min_z + 0.6] yaw = 0.0 },
         { at = [4.0, layout.upper.platform_top, layout.upper.hall.min_z + 1.2] yaw = 0.0 cabinet = true },
     ]
+    // Spare machine pistols in the security room: against its doorway wall,
+    // north of the door, facing in (west).
+    pistol_racks = [{ at = [-42.4, 0.0, -47.85] yaw = -Math.pi / 2.0 count = 2 }]
 })
 armory.root
 fn bind_local_item(item) {
@@ -743,6 +746,7 @@ for link in inside.links { late_links.list.push(link) }
 stations.lower.attach(armory.launcher_stands[0])
 stations.upper.attach(armory.launcher_stands[1])
 stations.lower.attach(armory.root)
+security.room_extras.attach(armory.pistol_rack_stands[0])
 headset_ref.headset = security.room.headset
 // The pool hall's roof above the mountain's top, seen from outside.
 let pool_cap = security.pool_cap
