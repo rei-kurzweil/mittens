@@ -623,21 +623,21 @@ mod tests {
 
     #[test]
     fn pool_materials_validate_reserved_engine_resources_and_named_inputs() {
+        let tile_inputs = [
+            "tile_size",
+            "normal_strength",
+            "specular_strength",
+            "shininess",
+            "rim_strength",
+            "shade_threshold",
+            "lit_threshold",
+            "ambient_strength",
+            "shade_floor",
+            "light_tint",
+            "vertex_ao",
+        ];
         for (path, names) in [
-            (
-                "assets/shaders/pool-tiles.frag",
-                vec![
-                    "tile_size",
-                    "normal_strength",
-                    "specular_strength",
-                    "shininess",
-                    "rim_strength",
-                    "shade_threshold",
-                    "lit_threshold",
-                    "ambient_strength",
-                    "shade_floor",
-                ],
-            ),
+            ("assets/shaders/pool-tiles.frag", tile_inputs.to_vec()),
             (
                 "assets/shaders/plastic.frag",
                 vec![
@@ -701,21 +701,12 @@ mod tests {
             .replace("texture(matcap,uv).rgb", "vec3(texture(matcap,uv).rgb)");
         assert!(compile_source(&integer_texture, "wrong-texture-sample-type", &fields).is_err());
         let tile = std::fs::read_to_string("assets/shaders/pool-tiles.frag").unwrap();
+        let tile_fields = tile_inputs.map(MaterialInputField::from);
         assert!(
             compile_source(
                 &tile.replace("Light lights[64]", "Light lights[32]"),
                 "wrong-light-layout",
-                &[
-                    "tile_size".into(),
-                    "normal_strength".into(),
-                    "specular_strength".into(),
-                    "shininess".into(),
-                    "rim_strength".into(),
-                    "shade_threshold".into(),
-                    "lit_threshold".into(),
-                    "ambient_strength".into(),
-                    "shade_floor".into(),
-                ]
+                &tile_fields,
             )
             .is_err()
         );
@@ -723,22 +714,7 @@ mod tests {
             .replace("readonly buffer", "buffer")
             .replace("void main() {", "void main() { g_lights.count=0u;");
         assert!(
-            compile_source(
-                &writable,
-                "writable-engine-lights",
-                &[
-                    "tile_size".into(),
-                    "normal_strength".into(),
-                    "specular_strength".into(),
-                    "shininess".into(),
-                    "rim_strength".into(),
-                    "shade_threshold".into(),
-                    "lit_threshold".into(),
-                    "ambient_strength".into(),
-                    "shade_floor".into(),
-                ]
-            )
-            .is_err()
+            compile_source(&writable, "writable-engine-lights", &tile_fields).is_err()
         );
     }
 

@@ -1,4 +1,4 @@
-# Radio Tower station (proposal)
+# Radio Tower station
 
 Bring the Subway Station's interior into Radio Tower as a station on the
 trestle line: a large box of pool tiles with grass on top that the train runs
@@ -25,12 +25,19 @@ boiler room. None of the interior loads until the player enters the station.
 
 ## Progress
 
-- [x] Step 1: `assets/components/towns/subway_interior.mms` builds the
+- [x] `assets/components/towns/subway_interior.mms` builds the
   stations, vent and grates, security wing, boiler room, camera rooms and
   room graph, with the security room's map. The Subway Station passes its
   tunnels, portal entrances, map and combat callbacks in, and starts the
-  graph itself. No `frame` option yet: Radio Tower adds it in step 2.
-- [ ] Steps 2 to 8.
+  graph itself.
+- [x] Radio Tower mounts that interior, the cameras, and its room zones in
+  a rotated frame. Both floors, their approach track, and the service rooms
+  draw through the room graph. The washroom and pool still build on demand.
+- [x] A stepped shell fits the halls, stairwells, tunnels, and service rooms.
+  Both tracks have clear portals. The lower train stops at
+  the station, and the upper line runs 100 m outside with no moving train.
+- [ ] Add distance LOD to the exterior shell. Check the portal approach,
+  train alignment, station and cloud framing, and room transitions in XR.
 
 ## Proposed approach
 
@@ -47,22 +54,15 @@ boiler room. None of the interior loads until the player enters the station.
    up with the trestle: the bed's bottom is at y = 2.5 and z = 30, and the
    interior is turned so it extends toward +Z, away from the ring. The
    station's middle is at s = 100 on the line (world x = 0).
-3. **Station box:** pool-tile walls and a roof with a grass top, sized to
-   the included rooms. Without the pool and washroom that is roughly 65 m
-   along the track × 40 m deep × 15 m tall. The track enters and leaves
-   through simple openings, with no tunnels or portals. Supports at
-   s = 75 and s = 125 fall inside or against the box, so the line's supports
-   skip the box's span.
-4. **Loading:** the box's outside, with the openings and the track through
-   it, is always drawn, with distance LOD (plain box from 40 m, gone by
-   100 m). The interior is hidden until the player enters the box, which
-   starts the room graph at "lower". Leaving the box hides the interior
-   again.
+3. **Station shell:** grass-topped pool-tile panels fit around the enclosed
+   rooms. The trains pass through simple openings in the shell. Supports at
+   s = 75 and s = 125 fall inside the hall's span and are omitted.
+4. **Loading:** the shell draws from outside. Entering the station draws
+   the current room and its neighbors. Leaving hides the interior again.
+   The exterior distance LOD remains a follow-up.
 5. **Turrets:**
-   - The lower platform gets two auto machine-pistol turrets as camera
-     specs 4 and 5 (rooms "lower").
-   - The security wing's existing cameras come along, so the control room's
-     monitors work.
+   - The lower platform gets two auto machine-pistol turrets. The upper
+     platform has a third camera and pistol. All three feed the monitors.
    - Their hostility comes from the control state as in the Subway Station.
 6. **Train:** `radio_tower_line` takes `station = 100`, so the train stops
    for 12 s each way, with its doors at the platform edge (1.6 m from the
@@ -88,14 +88,17 @@ boiler room. None of the interior loads until the player enters the station.
   2.5 m, so the lower track (subway z = -30, y = 0) lands on the trestle's
   bed (world z = 30, y = 2.5) and the interior extends toward +Z, away from
   the ring. World (x, y, z) = (-x, y + 2.5, -z) in subway coordinates.
-- **Two pool-tile cubes with grass on top** (world coordinates, before
-  fine-tuning):
-  - main: x -26 to 50, z 25 to 77, y 2.5 to 18. It holds the lower hall,
-    the stairwell, the upper hall, the corridor, the security room, the
-    tiled hallway, the washroom and the boiler room (15 m tall).
-  - pool hall: x 29 to 48, z 66 to 76, up to y 31. The pool hall's roof
-    rises 19.5 m above the upper platform.
-- **Lower line:** it passes through the main cube along x (s 74 to 150), so
+- **The shell follows the occupied spaces.** The front hall's roof is
+  approximately 9.6 m high in world space. The taller halls and boiler room
+  sit behind it, with narrow masses for their passages and ventilation.
+  A tiled facade fills in while the pool room is hidden.
+- **Join shading.** MMS emits panels for the exposed parts of the room
+  boxes. Support edges 0.55 m and 1.1 m from each join give the vertex bake
+  samples inside the rounded corners of the fade. The tile and grass shaders
+  get the occlusion from the mesh UV attribute while their textures remain
+  world-projected. The wall, roof, and temporary pool facade each stay in a
+  material batch.
+- **Lower line:** it passes through the front hall along X, so
   the supports at s = 75 and s = 125 are dropped. The cloud bank at
   (21, 10, 33) moves out of the cube.
 - **Upper line:** the subway's upper line runs along Z at world x = -12,

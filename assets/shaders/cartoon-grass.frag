@@ -60,6 +60,7 @@ layout(set = 1, binding = 0, std140) uniform CartoonGrass {
     // 0: the lit grass keeps the albedo's colour; 1: it takes the lights'
     // combined hue (brightest channel kept at 1, never above the albedo).
     float light_tint;
+    float vertex_ao;
 } mat;
 
 // The tuft atlas: R is outline lightness, G its coverage, alpha the tuft's
@@ -206,5 +207,6 @@ void main() {
         : vec3(1.0);
     vec3 lit = base * mix(vec3(1.0), hue, clamp(mat.light_tint, 0.0, 1.0));
     vec3 color = mix(base * shade, lit, anime_ramp(facing_amount, mat.shade_threshold, mat.lit_threshold));
-    f_color = vec4(color, 1.0);
+    float exposure = 1.0 - mat.vertex_ao * clamp(v_uv.x, 0.0, 1.0);
+    f_color = vec4(color * exposure, 1.0);
 }

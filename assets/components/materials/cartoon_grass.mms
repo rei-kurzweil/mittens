@@ -29,7 +29,7 @@ fn definition(bucket) {
                 shade_threshold: f32, lit_threshold: f32, cell_size: f32, density: f32,
                 tuft_min: f32, tuft_max: f32, fade_near: f32, fade_far: f32,
                 patch_strength: f32, patch_scale: f32, ground_lightness: f32, line_strength: f32,
-                light_tint: f32
+                light_tint: f32, vertex_ao: f32
             })
     }
     return shared[bucket]
@@ -83,7 +83,9 @@ export fn cartoon_grass(bucket, options) {
     // on the lights' colour (0, default: its own colour; 1: fully).
     let inputs = grass_inputs(options)
     inputs.light_tint = 0.0
+    inputs.vertex_ao = 0.0
     if options && options["light_tint"] != null { inputs.light_tint = options.light_tint }
+    if options && options["vertex_ao"] != null { inputs.vertex_ao = options.vertex_ao }
     return Material(definition(bucket)).inputs(inputs) { name = "cartoon_grass_material" }
 }
 

@@ -27,6 +27,8 @@ import { subway_security_vent } from "./subway_security_vent.mms"
 //   grabbable: the vent grates);
 //   camera_rooms (optional): each camera's room id, or null for none
 //     (default ["lower", "lower", "upper", null]);
+//   frame (optional): parent for local geometry, cameras and room zones.
+//     Supply local_point(world_point) to find rooms in that frame.
 //   security (optional): more of subway_loop_security's options
 //     (extra_targets, player_alive, on_turret_hit_ray, on_rocket_explosion,
 //     on_local_shot, monitor_static);
@@ -47,6 +49,7 @@ let CAPTURE_HOLD = 5.0
 export fn subway_interior(options) {
     let layout = options.layout
     let control = options.control
+    let frame = options["frame"]
     let camera_rooms = options["camera_rooms"]
     if camera_rooms == null { camera_rooms = ["lower", "lower", "upper", null] }
     let links = []
@@ -66,10 +69,12 @@ export fn subway_interior(options) {
     // its pose.
     let vent = subway_security_vent(layout)
     vent.root
+    if frame { frame.attach(vent.root) }
     let vent_grates = []
     for i in range(len(vent.grates)) {
         let grate = shared_grabbable({ socket = options.socket rank = options.rank name = "subway.vent.grate." + i target = vent.grates[i] })
         grate.root
+        if frame { frame.attach(grate.root) }
         if options["bind_item"] { options.bind_item(grate) }
         links.push(grate)
         vent_grates.push(grate)
@@ -77,7 +82,8 @@ export fn subway_interior(options) {
 
     let security_options = {}
     if options["security"] {
-        for key in ["extra_targets", "player_alive", "on_turret_hit_ray", "on_rocket_explosion", "on_local_shot", "monitor_static"] {
+        for key in ["camera_specs", "mitten_spawner", "extra_targets", "player_alive", "on_turret_hit_ray",
+            "on_rocket_explosion", "on_local_shot", "monitor_static"] {
             if options.security[key] != null { security_options[key] = options.security[key] }
         }
     }
@@ -123,6 +129,7 @@ export fn subway_interior(options) {
         boiler_root
     }
     interior
+    if frame { frame.attach(interior) }
 
     // Rooms, linked as they connect, each drawn only while it's your room
     // or one link from it (your room: the one whose zone you entered last
@@ -130,11 +137,12 @@ export fn subway_interior(options) {
     // stairwell is a room of its own between the stations; blast doors and
     // vent grates draw while either room they stand between is
     // (draw_with); collision stays everywhere.
-    let graph = room_graph({ player = options.player.root load_distance = 1 })
+    let graph = room_graph({ player = options.player.root load_distance = 1 local_point = options["local_point"] })
     rooms_ref.graph = graph
     let upper = layout.upper
     let room_zones = T { name = "subway_room_zones" }
     room_zones
+    if frame { frame.attach(room_zones) }
     fn room_zone(box) {
         let one = room_box(box[0], box[1], box[2], box[3], box[4], box[5], box[6])
         room_zones.attach(one.spot)

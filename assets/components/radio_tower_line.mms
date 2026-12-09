@@ -20,10 +20,11 @@ import { radio_tower_beacon } from "./radio_tower_skyline.mms"
 // bed is solid; the trusses aren't.
 //
 // options: at ([x, y, z]: the west end, at the bottom of the bed; the line
-// runs east along +X), length (m, 200), socket and host (the train's, for
-// two players).
-// Returns { root, train } (subway_loop_train's: attach its root too, connect
-// and disconnect it with the peer and tick it every frame).
+// runs east along +X by default), length (m, 200), socket and host (the
+// train's, for two players). yaw can turn the line, and run_train = false
+// builds only the trestle. A station supplies a stop and an inside interval
+// [start, end] along the line. Its station_track can be hidden independently.
+// Returns { root, train, station_track }. Attach and tick train.root if present.
 let SUPPORT = 50.0
 let GIRDER = 25.0
 let GIRDER_HALF = 0.65
@@ -43,8 +44,15 @@ fn truss_run(length) {
 
 export fn radio_tower_line(options) {
     let at = options.at
+    let name = options["name"]
+    if name == null { name = "radio_tower_line" }
+    let yaw = options["yaw"]
+    if yaw == null { yaw = Math.pi / 2.0 }
     let length = options["length"]
     if length == null { length = 200.0 }
+    let inside = options["inside"]
+    let outside = [[0.0, length]]
+    if inside { outside = [[0.0, inside[0]], [inside[1], length]] }
     let layout = subway_loop_layout()
     let gravel = ground_surface("gravel", "middle")
     let metal = Material(anime_surface_definition("middle")).inputs({
@@ -53,11 +61,11 @@ export fn radio_tower_line(options) {
     })
     let glow = gaussian_glow_material(3.2)
     let girder_y = -GIRDER_HALF
-    let girders = Math.max(1, Math.round(length / GIRDER))
-    let girder_length = length / girders
     let supports = Math.max(1, Math.floor(length / SUPPORT))
     let towers = []
     for k in range(supports) {
+        let s = (k + 0.5) * SUPPORT
+        if inside && s >= inside[0] && s <= inside[1] { continue }
         // Alternate sides, starting on the north (-Z).
         let side = 1.0
         if k % 2 == 1 { side = -1.0 }
@@ -65,42 +73,68 @@ export fn radio_tower_line(options) {
         // radio_tower_beacon).
         let phase = k * 1.5
         phase = phase - 6.0 * Math.floor(phase / 6.0)
-        towers.push({ s = (k + 0.5) * SUPPORT side = side phase = phase })
+        towers.push({ index = k s = s side = side phase = phase })
+    }
+    fn bed(part) {
+        return T.position(0.0, layout.ballast_top / 2.0, (part[0] + part[1]) / 2.0)
+            .scale(BED_WIDTH, layout.ballast_top, part[1] - part[0]) {
+            R.cube() { C.rgba(0.78, 0.77, 0.75, 1.0) }
+        }
+    }
+    fn rails(part, label) {
+        return T.position(0.0, 0.0, (part[0] + part[1]) / 2.0) {
+            railroad_track_lod(label, part[1] - part[0], layout.gauge, 0.7, layout.rail_y,
+                [0.27, 0.25, 0.23], [0.55, 0.57, 0.60], metal)
+        }
+    }
+    let station_track = null
+    if inside {
+        station_track = T {
+            name = name + "_inside"
+            Raycastable.disabled()
+            CombineMesh {
+                gravel.material
+                Texture.with_uri(gravel.uri)
+                TextureFiltering.linear()
+                bed(inside)
+            }
+            rails(inside, name + "_inside_track")
+        }
     }
 
     // Built in the line's frame: +Z along the track from the west end, +X
     // across it (north in the world, turned by the root's yaw).
-    let root = T.position(at[0], at[1], at[2]).rotation(0.0, Math.pi / 2.0, 0.0) {
-        name = "radio_tower_line"
+    let root = T.position(at[0], at[1], at[2]).rotation(0.0, yaw, 0.0) {
+        name = name
         glow
+        if station_track { station_track }
         T.position(0.0, layout.ballast_top / 2.0, length / 2.0).scale(BED_WIDTH, layout.ballast_top, length) {
-            name = "radio_tower_line_bed_solid"
+            name = name + "_bed_solid"
             Zone.cube([0.5, 0.5, 0.5]) { Collidable.static().friction(0.85) {} }
         }
         T {
-            name = "radio_tower_line_drawn"
+            name = name + "_drawn"
             Raycastable.disabled()
             CombineMesh {
-                name = "radio_tower_line_bed"
+                name = name + "_bed"
                 gravel.material
                 Texture.with_uri(gravel.uri)
                 TextureFiltering.linear()
-                T.position(0.0, layout.ballast_top / 2.0, length / 2.0).scale(BED_WIDTH, layout.ballast_top, length) {
-                    R.cube() { C.rgba(0.78, 0.77, 0.75, 1.0) }
-                }
+                for part in outside { bed(part) }
             }
-            T.position(0.0, 0.0, length / 2.0) {
-                railroad_track_lod("radio_tower_line_track", length, layout.gauge, 0.7, layout.rail_y,
-                    [0.27, 0.25, 0.23], [0.55, 0.57, 0.60], metal)
-            }
+            for i in range(len(outside)) { rails(outside[i], name + "_track_" + i) }
             CombineMesh {
-                name = "radio_tower_line_steel"
+                name = name + "_steel"
                 metal
                 C.rgba(STEEL[0], STEEL[1], STEEL[2], 1.0)
                 // The girders, end to end under the bed (truss X turned onto +Z).
-                for i in range(girders) {
-                    T.position(0.0, girder_y, (i + 0.5) * girder_length).rotation(0.0, Math.pi / 2.0, 0.0) {
-                        truss_run(girder_length)
+                for part in outside {
+                    let girders = Math.max(1, Math.round((part[1] - part[0]) / GIRDER))
+                    let girder_length = (part[1] - part[0]) / girders
+                    for i in range(girders) {
+                        T.position(0.0, girder_y, part[0] + (i + 0.5) * girder_length).rotation(0.0, Math.pi / 2.0, 0.0) {
+                            truss_run(girder_length)
+                        }
                     }
                 }
                 for tower in towers {
@@ -115,24 +149,31 @@ export fn radio_tower_line(options) {
                     }
                 }
             }
-            for k in range(len(towers)) {
-                let tower = towers[k]
+            let beacon_prefix = "line_"
+            if name != "radio_tower_line" { beacon_prefix = name + "_" }
+            for tower in towers {
                 // On the upright's face toward the track.
-                radio_tower_beacon("line_" + k, [tower.side * (TOWER_OFFSET - 0.85), TOWER_ABOVE - 1.7, tower.s], glow,
+                radio_tower_beacon(beacon_prefix + tower.index, [tower.side * (TOWER_OFFSET - 0.85), TOWER_ABOVE - 1.7, tower.s], glow,
                     tower.phase)
             }
         }
     }
 
     // The train runs in world space along the line.
-    let x0 = at[0]
-    let z0 = at[2]
-    let train = subway_loop_train({
-        name = "radio_tower_train" layout = layout socket = options["socket"] host = options["host"]
-        line = {
-            length = length station = null rail_y = at[1] + layout.rail_y
-            point = fn(s) { return [x0 + Math.clamp(s, 0.0, length), z0, Math.pi / 2.0] }
-        }
-    })
-    return { root = root train = train }
+    let train = null
+    if options["run_train"] != false {
+        let dx = Math.sin(yaw)
+        let dz = Math.cos(yaw)
+        train = subway_loop_train({
+            name = "radio_tower_train" layout = layout socket = options["socket"] host = options["host"]
+            line = {
+                length = length station = options["station"] rail_y = at[1] + layout.rail_y
+                point = fn(s) {
+                    let d = Math.clamp(s, 0.0, length)
+                    return [at[0] + dx * d, at[2] + dz * d, yaw]
+                }
+            }
+        })
+    }
+    return { root = root train = train station_track = station_track }
 }

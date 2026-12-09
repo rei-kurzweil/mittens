@@ -391,7 +391,7 @@ fn machine_pistol_auto_fires_six_a_second_until_released() {
         .load_mms_source_at_path(
             r#"
             import { machine_pistol } from "../assets/components/machine-pistol.mms"
-            let events = T { name = "auto_test_events" }
+            let events = T { name = "combat_test_events" }
             events
             let pistol = machine_pistol({ name = "auto_pistol" mode = "auto" })
             pistol.root

@@ -288,12 +288,13 @@ export fn subway_loop_security(layout, dark, player, options) {
     // platform has a plasma rifle in the east and a rocket launcher in the
     // west. The upper platform has a pistol and the east portal just watches.
     let hall = layout.hall
-    let camera_specs = [
+    let camera_specs = options["camera_specs"]
+    if camera_specs == null { camera_specs = [
         { label = "Platform east" position = [hall.max_x - 4.0, layout.tunnel.height, layout.platform.min_z + 1.5] yaw = Math.pi / 2.0 pitch = -0.35 gun = "plasma" },
         { label = "Platform west" position = [hall.min_x + 3.0, layout.tunnel.height, layout.straight_z - 2.0] yaw = -Math.pi / 2.0 pitch = -0.35 gun = "rocket" },
         { label = "Upper platform" position = [upper.hall.min_x + 2.0, upper.ceiling, upper.hall.min_z + 2.0] yaw = -2.68 pitch = -0.4 },
         { label = "East portal" position = [58.9, layout.tunnel.height, -7.9] yaw = Math.pi pitch = -0.15 gun = false },
-    ]
+    ] }
     // Each turret has its own two hostility flags. Each machine's turrets
     // watch its local player, and the shared state applies to both.
     // Who the turrets may shoot: you, and the raiders. Each turret guards
@@ -509,7 +510,7 @@ export fn subway_loop_security(layout, dark, player, options) {
         name = "subway_security_room" cameras = cameras width = room_spec.width depth = room_spec.depth
         height = room_spec.height material = dark scope = scope on_capture = options["on_capture"]
         surface = concrete wall_color = WALL ceiling_color = CEILING floor_color = WALL
-        mitten_spawner = true monitor_static = options["monitor_static"]
+        mitten_spawner = options["mitten_spawner"] != false monitor_static = options["monitor_static"]
         left_wall = map_slot control = control vent = options["room_vent"]
     })
     capture_ref.room = room

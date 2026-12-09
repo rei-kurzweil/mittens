@@ -12,7 +12,7 @@
 // collision either way: this switches drawing, not existence.
 //
 // room_graph(options): options.player (the movement root whose zone events
-// count), load_distance (1).
+// count), load_distance (1), local_point(world_point) for a placed graph.
 // graph.room({ id, views ([T]), zones ([Zone]), with ([ids] also loaded
 //   while this is your room), on_load(), on_unload() (each time it becomes
 //   loaded or not; build lazily in on_load), on_enter(), on_exit() (each
@@ -50,6 +50,7 @@ export fn room_box(name, x0, x1, y0, y1, z0, z1) {
 
 export fn room_graph(options) {
     let player = options.player
+    let local_point = options["local_point"]
     let load_distance = 1
     if options["load_distance"] != null { load_distance = options.load_distance }
     // rooms[i]: { id, spec, links ([indices]), loaded, occupied (zones you're
@@ -244,9 +245,8 @@ export fn room_graph(options) {
     fn start(id) {
         let i = find(id)
         if i == null { return }
-        state.current = i
-        apply()
-        if rooms[i].spec["on_enter"] { rooms[i].spec.on_enter() }
+        if state.current == i { apply() }
+        else { switch_to(i) }
     }
     return {
         room = room link = link start = start hold = hold release = release view_from = view_from draw_with = draw_with
@@ -274,6 +274,7 @@ export fn room_graph(options) {
         }
         links = fn() { return edges }
         locate = fn(point) {
+            if local_point { point = local_point(point) }
             for room in rooms {
                 for b in room.boxes {
                     if point[0] >= b[0] && point[0] <= b[1] && point[1] >= b[2] && point[1] <= b[3]

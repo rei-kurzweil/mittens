@@ -47,6 +47,28 @@ fn radio_tower_builds_cabinets_and_a_walk_through_tower() {
     assert!(named(&scene, "radio_tower_skyline").is_some());
     assert!(named(&scene, "radio_tower_line").is_some());
     assert!(named(&scene, "radio_tower_train_car_1").is_some());
+    let shell = named(&scene, "radio_tower_station_shell").unwrap();
+    let lower = named(&scene, "subway_lower_station").unwrap();
+    let upper = named(&scene, "subway_upper_station").unwrap();
+    let track = named(&scene, "radio_tower_line_inside").unwrap();
+    let pool_facade = named(&scene, "radio_tower_pool_facade").unwrap();
+    assert!(!scene.world.render_hidden_under(shell));
+    assert!(scene.world.find_all_components(shell, "UV").iter().any(|&id| {
+        let uv = scene.world.get_component_by_id_as::<crate::engine::ecs::component::UVComponent>(id).unwrap();
+        uv.uvs.iter().any(|value| value[0] < 0.001) && uv.uvs.iter().any(|value| value[0] > 0.5)
+    }));
+    assert!(scene.world.render_hidden_under(lower));
+    assert!(scene.world.render_hidden_under(upper));
+    assert!(scene.world.render_hidden_under(track));
+    assert!(named(&scene, "radio_tower_upper_line").is_some());
+    assert!(named(&scene, "radio_tower_beacon_line_1").is_none());
+    assert!(named(&scene, "radio_tower_beacon_line_2").is_none());
+    assert!(raycast(&scene.world, [-27.0, 3.7, 30.0], [1.0, 0.0, 0.0], 2.0).is_none());
+    assert!(raycast(&scene.world, [-27.0, 3.7, 34.0], [1.0, 0.0, 0.0], 2.0).is_some());
+    assert!(raycast(&scene.world, [-12.0, 11.0, 78.0], [0.0, 0.0, -1.0], 1.4).is_none());
+    // The lower hall now has its own low roof, with open sky above the front.
+    assert!(raycast(&scene.world, [0.0, 12.0, 24.0], [0.0, 0.0, 1.0], 10.0).is_none());
+    assert!(raycast(&scene.world, [0.0, 12.0, 29.0], [0.0, -1.0, 0.0], 3.0).is_some());
 
     // The opening continues below the rooftop. The side walls and cabinet
     // backs remain solid even while their contents aren't loaded.
@@ -54,18 +76,21 @@ fn radio_tower_builds_cabinets_and_a_walk_through_tower() {
     assert!(raycast(&scene.world, [16.0, 2.4, 2.3], [1.0, 0.0, 0.0], 3.0).is_some());
     assert!(raycast(&scene.world, [22.0, 5.0, -0.85], [1.0, 0.0, 0.0], 2.0).is_some());
     let player = named(&scene, "local_root").unwrap();
-    scene.command_queue.push_intent_now(
-        player,
-        crate::engine::ecs::IntentValue::PatchTransformTrs {
-            component_id: player,
-            space: crate::engine::transform::TransformSpace::World,
-            translation: Some([16.0, 0.9, 0.0]),
-            rotation: None,
-        },
-    );
-    for _ in 0..3 {
-        scene.update(1.0 / 60.0, &Default::default());
-    }
+    let move_player = |scene: &mut Universe, translation| {
+        scene.command_queue.push_intent_now(
+            player,
+            crate::engine::ecs::IntentValue::PatchTransformTrs {
+                component_id: player,
+                space: crate::engine::transform::TransformSpace::World,
+                translation: Some(translation),
+                rotation: None,
+            },
+        );
+        for _ in 0..3 {
+            scene.update(1.0 / 60.0, &Default::default());
+        }
+    };
+    move_player(&mut scene, [16.0, 0.9, 0.0]);
     let interior = named(&scene, "radio_tower_passage_interior").unwrap();
     scene
         .systems
@@ -77,6 +102,68 @@ fn radio_tower_builds_cabinets_and_a_walk_through_tower() {
         .lod
         .tick(&mut scene.world, Some([16.0, 2.4, 0.0]));
     assert!(!scene.world.render_hidden_under(interior));
+
+    move_player(&mut scene, [20.0, 4.02, 38.0]);
+    assert!(!scene.world.render_hidden_under(lower));
+    assert!(!scene.world.render_hidden_under(track));
+    assert!(scene.world.render_hidden_under(upper));
+    move_player(&mut scene, [0.0, 11.05, 51.0]);
+    assert!(!scene.world.render_hidden_under(upper));
+    assert!(!scene.world.render_hidden_under(pool_facade));
+    move_player(&mut scene, [16.0, 11.05, 64.0]);
+    assert!(scene.world.render_hidden_under(pool_facade));
+    move_player(&mut scene, [4.5, 0.02, 0.72]);
+    assert!(scene.world.render_hidden_under(lower));
+    assert!(scene.world.render_hidden_under(upper));
+    assert!(scene.world.render_hidden_under(track));
+    assert!(!scene.world.render_hidden_under(shell));
+    assert!(!scene.world.render_hidden_under(pool_facade));
+}
+
+#[test]
+fn radio_tower_roof_bakes_ao_inside_each_diagonal_falloff() {
+    use super::rocket_motion_tests::Uploader;
+    use crate::engine::graphics::primitives::CpuMeshHandle;
+
+    let mut scene = load(
+        r#"
+        import { radio_tower_station_shell } from "../assets/components/radio_tower_station_shell.mms"
+        import { subway_loop_layout } from "../assets/components/towns/subway_loop_layout.mms"
+        let roof = { min = [-4.0, 0.0, -4.0] max = [4.0, 1.0, 4.0] }
+        let tower = { min = [-1.0, 0.5, -1.0] max = [1.0, 3.0, 1.0] }
+        let shell = radio_tower_station_shell({ lower = roof tunnel = tower volumes = [roof, tower] }, subway_loop_layout())
+        shell.root
+        "#,
+        "examples/_radio_tower_ao_test.mms",
+    );
+    let first_combined = scene.render_assets.cpu_mesh_count();
+    scene.update(1.0 / 60.0, &Default::default());
+    scene.systems.prepare_render(
+        &mut scene.world,
+        &mut scene.visuals,
+        &mut scene.render_assets,
+        &mut Uploader::default(),
+        &mut scene.command_queue,
+    );
+    let roof = named(&scene, "radio_tower_station_grass_roofs").unwrap();
+    assert!(scene.visuals.instance_handle_for_component(roof).is_some());
+    let expected = 1.0 - std::f32::consts::FRAC_1_SQRT_2;
+    for x in [-1.55, 1.55] {
+        for z in [-1.55, 1.55] {
+            let has_corner_sample = (first_combined..scene.render_assets.cpu_mesh_count())
+                .filter_map(|index| scene.render_assets.cpu_mesh(CpuMeshHandle(index as u32)))
+                .any(|mesh| {
+                    mesh.vertices.iter().any(|vertex| {
+                        let [vx, vy, vz] = vertex.pos;
+                        (vx - x).abs() < 1e-4
+                            && (vy - 1.0).abs() < 1e-4
+                            && (vz - z).abs() < 1e-4
+                            && (vertex.uv[0] - expected).abs() < 1e-4
+                    })
+                });
+            assert!(has_corner_sample, "missing diagonal AO at ({x}, {z})");
+        }
+    }
 }
 
 #[test]

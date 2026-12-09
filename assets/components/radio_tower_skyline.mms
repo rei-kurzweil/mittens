@@ -31,6 +31,8 @@ export fn radio_tower_beacon(id, at, glow, phase) {
         fade.update_transform([target, 0.0, 0.0])
     }
     let pulse = Animation.looping().length(12.0) {
+        // The scheduler measures keyframes from the first beat in the clip.
+        Keyframe.at(0.0) {}
         Keyframe.at(phase) { flash(1.0) }
         Keyframe.at(phase + 6.0) { flash(0.0) }
     }

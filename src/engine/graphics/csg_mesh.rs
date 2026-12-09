@@ -325,21 +325,28 @@ mod tests {
         let spec = PerforatedTube { radius: 0.5, wall: 0.08, length: 2.0, rows: 4, holes: 8, hole_radius: 0.12 };
         let mesh = spec.mesh().unwrap();
         assert!(!mesh.indices_u32.is_empty());
+        // Boolean cuts can put vertices between corners of the inner polygon.
+        let inner_apothem = (spec.radius - spec.wall) * (std::f32::consts::PI / 32.0).cos();
         for v in &mesh.vertices {
             assert!(v.pos[1] >= -1e-4 && v.pos[1] <= 2.0 + 1e-4, "{:?}", v.pos);
             let r = (v.pos[0] * v.pos[0] + v.pos[2] * v.pos[2]).sqrt();
-            assert!(r <= 0.5 + 1e-4 && r >= 0.42 - 1e-3, "{r}");
+            assert!(r <= spec.radius + 1e-4 && r >= inner_apothem - 1e-4, "{r}");
         }
         // A ray along +X through a hole's middle (row 0, angle 0) meets no
         // triangle; one between rows meets the wall.
         let hits = |y: f32| {
-            mesh.indices_u32.chunks_exact(3).any(|t| {
+            mesh.indices_u32.as_chunks::<3>().0.iter().any(|t| {
                 // The line along X at (y, z = 0) meets the triangle where
                 // that point lies inside its projection on the YZ plane.
                 let p = t.map(|i| mesh.vertices[i as usize].pos).map(|q| [q[1], q[2]]);
+                let area = (p[1][0] - p[0][0]) * (p[2][1] - p[0][1])
+                    - (p[1][1] - p[0][1]) * (p[2][0] - p[0][0]);
+                if area.abs() < 1e-8 {
+                    return false;
+                }
                 let side = |a: [f32; 2], b: [f32; 2]| (b[0] - a[0]) * (0.0 - a[1]) - (b[1] - a[1]) * (y - a[0]);
                 let d = [side(p[0], p[1]), side(p[1], p[2]), side(p[2], p[0])];
-                (d.iter().all(|v| *v > 1e-6) || d.iter().all(|v| *v < -1e-6))
+                d.iter().all(|v| v * area.signum() >= -1e-6)
             })
         };
         assert!(!hits(0.25), "row 0's hole at angle 0");

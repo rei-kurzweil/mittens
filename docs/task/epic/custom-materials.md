@@ -452,3 +452,11 @@ uses these definition/instance/family contracts for combined reflection,
 refraction and specular shading, plus a separate light-transport/receiver path.
 Water is not an additional requirement of the initial opaque f32 milestone or
 the 0.10.0 completion gates.
+
+## Custom material compiler boundaries
+
+Move shader fixture tests out of `src/engine/graphics/custom_material.rs`
+into a dedicated test module. Keep shader reflection, binding validation,
+and input packing together in the compiler. Preserve program reuse and the
+existing descriptor layout. Validate with the material compiler tests and
+a desktop render of both tiled surfaces and grass with authored vertex AO.

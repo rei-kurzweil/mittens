@@ -1,0 +1,100 @@
+import { radio_tower_line } from "./radio_tower_line.mms"
+import { radio_tower_station_bounds, radio_tower_station_shell } from "./radio_tower_station_shell.mms"
+import { subway_control_state } from "./towns/subway_control_state.mms"
+import { subway_interior } from "./towns/subway_interior.mms"
+import { subway_loop_layout } from "./towns/subway_loop_layout.mms"
+import { subway_dark_surface } from "./towns/subway_loop_terrain.mms"
+
+export fn radio_tower_station(options) {
+    let lower_y = 2.5
+    let layout = subway_loop_layout()
+    let lower_z = -layout.straight_z
+    // Run the upper tunnel to its trestle, with a short stub at the other end.
+    layout.upper.min_z = -77.0
+    layout.upper.max_z = -35.0
+    let upper_x = -layout.upper.x
+    let fit = radio_tower_station_bounds(layout)
+    let front = fit.lower
+    let shell = radio_tower_station_shell(fit, layout)
+    let frame = T.position(0.0, lower_y, 0.0).rotation(0.0, Math.pi, 0.0) {
+        name = "radio_tower_station_interior_frame"
+        shell.root
+    }
+    frame
+    fn local_point(point) { return [-point[0], point[1] - lower_y, -point[2]] }
+
+    let line_start = -100.0
+    let lower = radio_tower_line({ at = [line_start, lower_y, lower_z] length = 200.0
+        station = -line_start inside = [-front.max[0] - line_start, -front.min[0] - line_start]
+        socket = options.socket host = options.host })
+    lower.root
+    lower.train.root
+    let upper = radio_tower_line({ name = "radio_tower_upper_line"
+        at = [upper_x, lower_y + layout.upper.floor, -layout.upper.min_z] length = 100.0 yaw = 0.0 run_train = false })
+    upper.root
+
+    let control = subway_control_state({ socket = options.socket host = options.host
+        doors = [{ timed = false }, { timed = false }] cameras = 3 monitors = 3 max_mittens = 0 })
+    control.root
+    let hall = layout.hall
+    let cameras = [
+        { label = "Lower west" position = [hall.max_x - 4.0, layout.tunnel.height, layout.platform.min_z + 1.5]
+            yaw = Math.pi / 2.0 pitch = -0.35 gun = "pistol" },
+        { label = "Lower east" position = [hall.min_x + 3.0, layout.tunnel.height, layout.straight_z - 2.0]
+            yaw = -Math.pi / 2.0 pitch = -0.35 gun = "pistol" },
+        { label = "Upper platform" position = [layout.upper.hall.min_x + 2.0, layout.upper.ceiling, layout.upper.hall.min_z + 2.0]
+            yaw = -2.68 pitch = -0.4 gun = "pistol" },
+    ]
+    let inside = subway_interior({
+        layout = layout dark = subway_dark_surface() player = options.player control = control
+        frame = frame local_point = local_point
+        socket = options.socket rank = options.rank bind_item = options["bind_item"]
+        camera_rooms = ["lower", "lower", "upper"]
+        lower = { views = [lower.station_track] zones = [
+            ["radio_tower_lower_west_entrance", hall.max_x, front.max[0], -0.3, layout.tunnel.height, -lower_z - 3.0, -lower_z + 3.0],
+            ["radio_tower_lower_east_entrance", front.min[0], hall.min_x, -0.3, layout.tunnel.height, -lower_z - 3.0, -lower_z + 3.0],
+        ] }
+        rooms = [{ id = "outside" zones = [] }]
+        security = { camera_specs = cameras mitten_spawner = false on_local_shot = options["on_local_shot"] }
+        map = { name = "radio_tower_station_map" title = "Radio Tower Station" width = 6.4 height = 1.8 }
+    })
+    inside.graph.on_loaded(fn(id, loaded) {
+        if id == "pool" { shell.pool_facade.set_rendered(!loaded) }
+    })
+    inside.graph.start("outside")
+
+    fn inside_shell(world_point) {
+        let point = local_point(world_point)
+        for bounds in fit.volumes {
+            if point[0] >= bounds.min[0] && point[0] <= bounds.max[0]
+                && point[1] >= bounds.min[1] - 0.25 && point[1] < bounds.max[1]
+                && point[2] >= bounds.min[2] && point[2] <= bounds.max[2] { return true }
+        }
+        return false
+    }
+    on_global("FrameTick", fn(event) {
+        let at = options.player.root.world_trs().translation
+        if inside_shell(at) {
+            if inside.graph.current() == "outside" {
+                let room = inside.graph.locate(at)
+                if room { inside.graph.start(room) }
+            }
+        } else if inside.graph.current() != "outside" {
+            inside.graph.start("outside")
+        }
+        lower.train.tick(event.dt_sec)
+        control.tick(event.dt_sec)
+    })
+    return {
+        connect = fn(group, address) {
+            lower.train.connect(group, address)
+            control.connect(group, address)
+            for link in inside.links { link.connect(group, address) }
+        }
+        disconnect = fn() {
+            lower.train.disconnect()
+            control.disconnect()
+            for link in inside.links { link.disconnect() }
+        }
+    }
+}

@@ -36,7 +36,7 @@ import { shared_ammo_stock } from "../assets/components/network/shared_ammo_stoc
 import { radio_tower_layout } from "../assets/components/radio_tower_platforms.mms"
 import { radio_tower_skyline } from "../assets/components/radio_tower_skyline.mms"
 import { radio_tower_armory } from "../assets/components/radio_tower_armory.mms"
-import { radio_tower_line } from "../assets/components/radio_tower_line.mms"
+import { radio_tower_station } from "../assets/components/radio_tower_station.mms"
 import { ship_input_controller } from "../assets/components/ship_input_controller.mms"
 import { player_down_hooks } from "../assets/components/characters/downed.mms"
 import { after_seconds } from "../assets/components/characters/target_combat.mms"
@@ -60,7 +60,7 @@ gaussian_clouds([
     [-30.0, 10.5, -28.0, 16.0],
     [ 19.0,  9.5, -45.0, 23.0],
     [ 51.0, 15.5, -22.0, 28.0],
-    [ 21.0, 10.0,  33.0, 22.0],
+    [ 50.0, 20.0,  45.0, 22.0],
 ], {
     light_direction = moon light_color = [0.28, 0.35, 0.57] ambient_color = [0.15, 0.18, 0.30]
     ambient = 0.70 opacity = 0.43 splats_per_bank = 44.0 falloff = 4.3 directional_gain = 0.13
@@ -160,11 +160,16 @@ ship_input_controller(false, armory.grips, armory.pistols, null)
 let xr_gamepad = query("#local_xr_locomotion")
 if xr_gamepad { require_leg_rockets_for_flight(local.root, xr_gamepad, local.health) }
 
-// The Subway Station's train on a 200 m trestle past the ring's +Z side;
-// the host runs it.
-let line = radio_tower_line({ at = [-100.0, 2.5, 30.0] length = 200.0 socket = socket host = host })
-line.root
-line.train.root
+let station = radio_tower_station({ player = local socket = socket host = host rank = rank
+    on_local_shot = fn() { health.local_hit(0.4) }
+    bind_item = fn(item) {
+        if use_desktop { item.bind_pointer(query("#local_desktop_pointer")) }
+        if use_xr {
+            item.bind_pointer(query("#local_left_pointer"))
+            item.bind_pointer(query("#local_right_pointer"))
+        }
+    }
+})
 
 let players = peer_players({
     net = net socket = socket remote_port = remote_port local = local use_xr = use_xr use_desktop = use_desktop
@@ -175,19 +180,18 @@ let players = peer_players({
     on_connect = fn(group, address) {
         health.connect(group, address)
         armory.connect(group, address)
-        line.train.connect(group, address)
+        station.connect(group, address)
     }
     on_disconnect = fn() {
         health.disconnect()
         armory.disconnect()
-        line.train.disconnect()
+        station.disconnect()
     }
 })
 players.root
 on_global("FrameTick", fn(event) {
     players.tick(event.dt_sec)
     stock.tick(event.dt_sec)
-    line.train.tick(event.dt_sec)
 })
 
 let panels = player_dock({

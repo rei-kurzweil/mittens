@@ -15,26 +15,31 @@ pose replication and arbitration of two simultaneous reloads from the same
 slot are separate work. Check consumption in either direction, late joins,
 lost snapshots, and restocking while a cabinet is outside the local view.
 
-## Skyline and clouds in progress
+## Skyline and clouds
 
-- [ ] Switch Radio Tower to night and keep Splats of Dreams at golden dawn.
-- [ ] Batch the two background towers and the horizontal truss, with concrete
+- [x] Switch Radio Tower to night and keep Splats of Dreams at golden dawn.
+- [x] Batch the two background towers and the horizontal truss, with concrete
   blocks measuring 6 × 1 × 10 metres.
-- [ ] Put cloud banks around the tower tops. Flash the red beacon splats on
+- [x] Put cloud banks around the tower tops. Flash the red beacon splats on
   immediately, then fade the halos and their point lights together.
-- [ ] Use the renderer’s scene lights in the cloud shader. Confirm that the
-  red light is visible in the surrounding clouds on both sides of the pulse.
+- [x] Use the renderer’s scene lights in the cloud shader. The animation test
+  checks staggered flashes and matching halo and light fades.
 - [ ] Check the framing, cloud overdraw, and both multiplayer spawns in XR.
 
-## Train line in progress
+## Train lines and station
 
 `assets/components/radio_tower_line.mms`: the Subway Station's track (gravel
 bed, rails, sleepers, materials) and two-car train on a 200 m straight
 trestle at z = 30, west to east, the bed's bottom at y = 2.5. The bed rests on
 25 m truss girders. Every 50 m a vertical truss stands 5 m from the track,
 alternating sides, with a truss arm to the girders and a red beacon near its
-top. The beacons flash in turn. The host runs the train (`subway_loop_train`
-with a `line`, no station: end to end, 8 s at each end).
+top. The beacons flash in turn. The host runs the train, which stops at the
+station for 12 s and waits 8 s at each end. The lower line's middle two
+supports are skipped, and the upper track continues onto its own trestle.
+
+The [station task](radio-tower-station.md) tracks the fitted pool-tile
+shell, shared subway rooms, and loading checks. The map and control panel
+also come from the shared interior.
 
 - [x] Subway cars switch to three boxes from 30 m and stop drawing at 100 m.
   Their light goes with the detail; collision stays. This applies in the
@@ -45,7 +50,7 @@ with a `line`, no station: end to end, 8 s at each end).
 - [ ] Decide whether the girders and bed get their own LOD. They are one
   batch each (about 180 truss bays) and the far end is about 100 m from
   the spawn. The rails already simplify at 40 m and 120 m.
-- [ ] Extend the line, and maybe add a platform so it can be boarded.
+- [ ] Build access from the ring to the lower line and add the far-stop ammo.
 
 ## Follow-up split
 

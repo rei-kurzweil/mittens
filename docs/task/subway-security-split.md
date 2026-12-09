@@ -48,3 +48,8 @@ local and any static animation on a single material update per room.
 Validate stun and repair, permanent loss, ammo blast replication, switching
 to a dead feed, and headset exit. Compare active monitor instances and
 turret update cost with static disabled and enabled.
+
+Radio Tower supplies its own station camera list to the shared interior.
+Keep camera specs and frame-relative placement together when extracting the
+surveillance assembly. Validate the original subway camera labels and rocket
+launcher, plus the rotated Radio Tower mounts, room lookups, and camera feeds.
