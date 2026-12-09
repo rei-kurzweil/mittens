@@ -344,6 +344,46 @@ fn weapon_fire_gate_checks_trigger_and_deferred_launch() {
 }
 
 #[test]
+fn full_auto_machine_pistol_holds_192_with_auto_and_a_shared_heat_sink() {
+    use crate::engine::ecs::component::RenderableComponent;
+    use crate::engine::ecs::component::renderable::AuthoredRenderableShape;
+
+    let mut scene = Universe::new(World::default());
+    scene
+        .load_mms_source_at_path(
+            r#"
+            import { ship_machine_pistol } from "../assets/components/weapons/ship_machine_pistol.mms"
+            ship_machine_pistol("auto_a", { full_auto = true })
+            ship_machine_pistol("auto_b", { full_auto = true })
+            ship_machine_pistol("burst_c", {})
+            "#,
+            "examples/_full_auto_pistol_test.mms",
+        )
+        .unwrap();
+    scene.update(1.0 / 60.0, &Default::default());
+    let label = |name: &str| scene.world.all_components().find(|&id| scene.world.component_label(id) == Some(name));
+    let count = scene
+        .world
+        .get_component_by_id_as::<TextComponent>(label("auto_a_ammo_count").unwrap())
+        .unwrap();
+    assert_eq!(count.text, "192");
+    assert!(label("auto_a_laser_mode_auto").is_some());
+    assert!(label("auto_a_laser_mode_burst").is_none());
+    assert!(label("burst_c_laser_mode_burst").is_some());
+    assert!(label("burst_c_laser_mode_auto").is_none());
+    // Both heat sinks share one mesh, cut once; the burst pistol has none.
+    let sinks: Vec<_> = scene
+        .world
+        .all_components()
+        .filter_map(|id| scene.world.get_component_by_id_as::<RenderableComponent>(id))
+        .filter(|r| matches!(r.authored_shape, Some(AuthoredRenderableShape::PerforatedTube(_))))
+        .map(|r| r.renderable.mesh)
+        .collect();
+    assert_eq!(sinks.len(), 2);
+    assert_eq!(sinks[0], sinks[1]);
+}
+
+#[test]
 fn machine_pistol_auto_fires_six_a_second_until_released() {
     let mut scene = Universe::new(World::default());
     let clock = Arc::new(TestClock::default());

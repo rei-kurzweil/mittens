@@ -47,6 +47,7 @@ pub enum AuthoredRenderableShape {
         height: f32,
         sides: u32,
     },
+    PerforatedTube(crate::engine::graphics::csg_mesh::PerforatedTube),
     CapsuleY {
         radius: f32,
         half_segment: f32,
@@ -425,6 +426,20 @@ impl RenderableComponent {
         Ok(component)
     }
 
+    /// A hollow tube with rings of holes through its wall (a heat sink's
+    /// shroud), along +Y from its origin; one shared mesh per spec.
+    pub fn perforated_tube(
+        assets: &mut RenderAssets,
+        spec: crate::engine::graphics::csg_mesh::PerforatedTube,
+    ) -> Result<Self, String> {
+        let mut component = Self::new(Renderable::new(
+            assets.perforated_tube_mesh(&spec)?,
+            MaterialHandle::TOON_MESH,
+        ));
+        component.authored_shape = Some(AuthoredRenderableShape::PerforatedTube(spec));
+        Ok(component)
+    }
+
     pub fn capsule_y(
         assets: &mut RenderAssets,
         radius: f32,
@@ -753,6 +768,18 @@ impl Component for RenderableComponent {
                 "Renderable",
                 "cylinder",
                 vec![num(*radius as f64), num(*height as f64), num(*sides as f64)],
+            ),
+            Some(AuthoredRenderableShape::PerforatedTube(spec)) => ce_call(
+                "Renderable",
+                "perforated_tube",
+                vec![
+                    num(spec.radius as f64),
+                    num(spec.wall as f64),
+                    num(spec.length as f64),
+                    num(spec.rows as f64),
+                    num(spec.holes as f64),
+                    num(spec.hole_radius as f64),
+                ],
             ),
             Some(AuthoredRenderableShape::Grid { cells_x, cells_z }) => ce_call(
                 "Renderable",

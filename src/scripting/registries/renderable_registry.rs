@@ -83,6 +83,18 @@ pub(super) fn create(
         Some("plane") => add!(RenderableComponent::plane()),
         Some("tetrahedron") => add!(RenderableComponent::tetrahedron()),
         Some(method @ ("torus" | "partial_torus")) => create_torus(world, method, args),
+        Some("perforated_tube") => with_render_assets_mut(|assets| {
+            let spec = crate::engine::graphics::csg_mesh::PerforatedTube {
+                radius: arg_f32(args, 0)?,
+                wall: arg_f32(args, 1)?,
+                length: arg_f32(args, 2)?,
+                rows: arg_u32(args, 3)?,
+                holes: arg_u32(args, 4)?,
+                hole_radius: arg_f32(args, 5)?,
+            };
+            let component = RenderableComponent::perforated_tube(assets, spec)?;
+            Ok(world.add_component(component))
+        }),
         Some("cylinder") => with_render_assets_mut(|assets| {
             let radius = arg_f32(args, 0).unwrap_or(0.5);
             let height = arg_f32(args, 1).unwrap_or(1.0);

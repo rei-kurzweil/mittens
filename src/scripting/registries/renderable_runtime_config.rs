@@ -71,6 +71,18 @@ pub(super) fn configure(component: &mut mms::ComponentBuilder<'_, MittensBinding
             "capsule_y",
             component_signature([mms::ValueType::F32, mms::ValueType::F32]),
         )
+        // radius, wall, length, rows, holes a row, hole radius.
+        .constructor(
+            "perforated_tube",
+            component_signature([
+                mms::ValueType::F32,
+                mms::ValueType::F32,
+                mms::ValueType::F32,
+                mms::ValueType::U32,
+                mms::ValueType::U32,
+                mms::ValueType::F32,
+            ]),
+        )
         .constructor(
             "cylinder",
             optional_component_signature(

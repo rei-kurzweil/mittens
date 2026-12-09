@@ -23,9 +23,10 @@ import { shared_sta_launcher } from "../weapons/shared_sta_launcher.mms"
 // launchers (optional: [{ at, yaw, cabinet }], world spots for an STA rocket
 // launcher on a stand each, shared and restocking like the rest, with a
 // small rocket cabinet beside it when cabinet is true), pistol_racks
-// (optional: [{ at, yaw, count }], world spots for a rack of count machine
-// pistols (2) with a spare magazine each, shared and restocking like the
-// rest), on_rocket_explosion (optional: fn(point) for each launcher
+// (optional: [{ at, yaw, count, full_auto }], world spots for a rack of
+// count machine pistols (2), the full-auto version when full_auto is true,
+// with a spare magazine each, shared and restocking like the rest),
+// on_rocket_explosion (optional: fn(point) for each launcher
 // rocket's explosion, on both machines).
 // Returns { root, launcher_stands (their stands, in world space, by spot:
 // attach each where it should draw), pistol_rack_stands (the same for the
@@ -149,7 +150,7 @@ export fn subway_spawn_armory(options) {
             }
             for i in range(count) {
                 let pistol_options = weapon_options("subway.pistol.rack." + r + "." + i)
-                pistol_options.ammunition = 96
+                if spot["full_auto"] == true { pistol_options.full_auto = true } else { pistol_options.ammunition = 96 }
                 pistol_options.shared_impacts = pistol_impacts
                 if options["on_pistol_hit"] { pistol_options.on_hit = options.on_pistol_hit }
                 let pistol = ship_machine_pistol("subway_rack_" + r + "_machine_pistol_" + i, pistol_options)

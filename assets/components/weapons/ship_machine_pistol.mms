@@ -70,6 +70,27 @@ export fn machine_pistol_facing(hit) {
     return [n[0] / nl, n[1] / nl, n[2] / nl, square]
 }
 
+// The full-auto version (options.full_auto): fires AUTO_SHOTS_PER_SECOND
+// while the trigger is held (its selector offers Auto instead of Burst),
+// holds FULL_AUTO_ROUNDS by default, and wears a perforated heat sink round
+// the front of the barrel and a light-grey ammo box on its right side.
+let AUTO_SHOTS_PER_SECOND = 8.0
+let FULL_AUTO_ROUNDS = 192
+
+// The heat sink: one shared perforated tube (cut once by the solid kernel),
+// built at unit size and scaled into the grip's frame round the barrel's
+// front, pointing along -Z.
+fn heat_sink(material) {
+    return T.position(0.0, 0.089, -0.16).rotation(-Math.pi / 2.0, 0.0, 0.0).scale(0.022, 0.022, 0.022) {
+        R.perforated_tube(1.0, 0.18, 4.5, 4, 8, 0.2) { material C.rgba(0.30, 0.31, 0.34, 1.0) }
+    }
+}
+fn ammo_box(material) {
+    return T.position(0.034, 0.035, -0.07).scale(0.028, 0.05, 0.075) {
+        R.cube() { material C.rgba(0.80, 0.81, 0.82, 1.0) }
+    }
+}
+
 // Reuses the existing weapon's muzzle, selector, sounds and firing cadence.
 // Unique labels keep rack instances' controls independent.
 // For a shared pistol pass { socket, weapon_id, rank, mounts? }, bind the local pointers
@@ -87,7 +108,9 @@ export fn ship_machine_pistol(label, options) {
     let fire_gate = null
     let on_hit = null
     let script = { shot = null can_fire = null }
+    let full_auto = options && options["full_auto"] == true
     let ammunition = 75
+    if full_auto { ammunition = FULL_AUTO_ROUNDS }
     let left_pointer = "#ship_left_hand_pointer"
     let right_pointer = "#ship_right_hand_pointer"
     let user = "#ship_avatar_control"
@@ -97,7 +120,7 @@ export fn ship_machine_pistol(label, options) {
         fire_gate = options["can_fire"]
         on_hit = options["on_hit"]
         if options["ammunition"] != null {
-            ammunition = Math.clamp(Math.floor(options.ammunition), 0, 128)
+            ammunition = Math.clamp(Math.floor(options.ammunition), 0, 256)
         }
         if options["weapon_id"] { sharing.id = options.weapon_id }
         if options["left_pointer"] { left_pointer = options.left_pointer }
@@ -125,7 +148,9 @@ export fn ship_machine_pistol(label, options) {
         ray_origin_offset = 0.18 on_hit = impact ammunition = ammunition
         on_shot = fn(pose, mode) { if script.shot { script.shot(pose, mode) } }
         socket = sharing.socket weapon_id = sharing.id can_fire = can_fire
+        auto_selector = full_auto auto_interval = 1.0 / AUTO_SHOTS_PER_SECOND
     })
+    if full_auto { tool.set_mode("auto") }
     let ammo_count = Text {
         name = label + "_ammo_count"
         "" + ammunition
@@ -164,7 +189,8 @@ export fn ship_machine_pistol(label, options) {
         }
     })
     let held = { active = false hand = "" pointer = null }
-    // A magazine refills to 128 even when the pistol started with fewer.
+    // A magazine refills to 128 even when the pistol started with fewer (and
+    // the full-auto one's box holds its 192).
     let capacity = ammunition
     if capacity < 128 { capacity = 128 }
     fn apply_ammo(amount, returned) {
@@ -215,6 +241,7 @@ export fn ship_machine_pistol(label, options) {
         T.position(0.0, 0.0, hand_offset).rotation(0.0, Math.pi, 0.0).scale(scale, scale, scale) {
             GLTF.new("assets/models/sakura-machine-pistol.glb") { name = label material }
         }
+        if full_auto { heat_sink(material) ammo_box(material) }
     }
     fn player_grab(pointer) {
         held.active = true

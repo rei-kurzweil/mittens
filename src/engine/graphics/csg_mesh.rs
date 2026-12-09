@@ -223,6 +223,74 @@ impl Solid {
         CpuMesh::new(vertices, indices)
     }
 }
+/// A hollow tube along +Y from y = 0 to `length` (outer `radius`, `wall`
+/// thick), with `rows` rings of `holes` round holes of `hole_radius` cut
+/// through its wall, alternate rows turned half a hole round: a heat sink's
+/// shroud. Each opposite pair of holes is one cutter through the axis.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct PerforatedTube {
+    pub radius: f32,
+    pub wall: f32,
+    pub length: f32,
+    pub rows: u32,
+    pub holes: u32,
+    pub hole_radius: f32,
+}
+
+impl PerforatedTube {
+    pub fn validate(&self) -> Result<(), String> {
+        let finite = [self.radius, self.wall, self.length, self.hole_radius]
+            .iter()
+            .all(|v| v.is_finite() && *v > 0.0);
+        if !finite || self.wall >= self.radius {
+            return Err("perforated_tube needs positive sizes and a wall thinner than its radius".into());
+        }
+        if self.rows == 0 || self.holes < 2 || self.holes % 2 != 0 || self.rows > 32 || self.holes > 32 {
+            return Err("perforated_tube needs 1 to 32 rows and an even 2 to 32 holes a row".into());
+        }
+        let pitch = self.length / self.rows as f32;
+        if 2.0 * self.hole_radius >= pitch {
+            return Err("perforated_tube's holes must be narrower than its row spacing".into());
+        }
+        Ok(())
+    }
+
+    /// The tube's mesh (faceted normals), cut once by the solid kernel.
+    pub fn mesh(&self) -> Result<CpuMesh, String> {
+        self.validate()?;
+        const SIDES: i32 = 32;
+        const HOLE_SIDES: i32 = 10;
+        let length = self.length as f64;
+        let radius = self.radius as f64;
+        let inner = radius - self.wall as f64;
+        // The kernel's cylinders run along Z, centred on the origin.
+        let mut tube = Manifold::cylinder_centered(length, radius, radius, SIDES, true)
+            .difference(&Manifold::cylinder_centered(length + 0.02, inner, inner, SIDES, true));
+        let pairs = self.holes / 2;
+        let pitch = length / self.rows as f64;
+        let hole = self.hole_radius as f64;
+        for row in 0..self.rows {
+            let z = -length / 2.0 + (row as f64 + 0.5) * pitch;
+            let stagger = if row % 2 == 1 { 0.5 } else { 0.0 };
+            for k in 0..pairs {
+                let degrees = (k as f64 + stagger) * 180.0 / pairs as f64;
+                // Along X through the axis, turned about it, moved to its row.
+                let cutter = Manifold::cylinder_centered(2.0 * radius + 0.1, hole, hole, HOLE_SIDES, true)
+                    .rotate(0.0, 90.0, degrees)
+                    .translate(Vec3::new(0.0, 0.0, z));
+                tube = tube.difference(&cutter);
+            }
+        }
+        // Turned so the tube runs along +Y, standing on y = 0.
+        let tube = tube.rotate(-90.0, 0.0, 0.0).translate(Vec3::new(0.0, length / 2.0, 0.0));
+        let solid = checked(tube, None)?;
+        if solid.empty() {
+            return Err("perforated_tube: the holes left nothing".into());
+        }
+        Ok(solid.mesh())
+    }
+}
+
 #[derive(Debug, Clone, Copy)]
 pub enum Operation {
     Union,
@@ -252,6 +320,42 @@ mod tests {
     use super::*;
     const IDENTITY: [[f32; 4]; 4] =
         [[1., 0., 0., 0.], [0., 1., 0., 0.], [0., 0., 1., 0.], [0., 0., 0., 1.]];
+    #[test]
+    fn a_perforated_tube_stands_on_y0_with_holes_through_its_wall() {
+        let spec = PerforatedTube { radius: 0.5, wall: 0.08, length: 2.0, rows: 4, holes: 8, hole_radius: 0.12 };
+        let mesh = spec.mesh().unwrap();
+        assert!(!mesh.indices_u32.is_empty());
+        for v in &mesh.vertices {
+            assert!(v.pos[1] >= -1e-4 && v.pos[1] <= 2.0 + 1e-4, "{:?}", v.pos);
+            let r = (v.pos[0] * v.pos[0] + v.pos[2] * v.pos[2]).sqrt();
+            assert!(r <= 0.5 + 1e-4 && r >= 0.42 - 1e-3, "{r}");
+        }
+        // A ray along +X through a hole's middle (row 0, angle 0) meets no
+        // triangle; one between rows meets the wall.
+        let hits = |y: f32| {
+            mesh.indices_u32.chunks_exact(3).any(|t| {
+                // The line along X at (y, z = 0) meets the triangle where
+                // that point lies inside its projection on the YZ plane.
+                let p = t.map(|i| mesh.vertices[i as usize].pos).map(|q| [q[1], q[2]]);
+                let side = |a: [f32; 2], b: [f32; 2]| (b[0] - a[0]) * (0.0 - a[1]) - (b[1] - a[1]) * (y - a[0]);
+                let d = [side(p[0], p[1]), side(p[1], p[2]), side(p[2], p[0])];
+                (d.iter().all(|v| *v > 1e-6) || d.iter().all(|v| *v < -1e-6))
+            })
+        };
+        assert!(!hits(0.25), "row 0's hole at angle 0");
+        assert!(hits(0.5), "the wall between rows");
+        // Alternate rows are turned: row 1's holes are off angle 0.
+        assert!(hits(0.75), "row 1 is staggered");
+        let bad = PerforatedTube { wall: 0.6, ..spec };
+        assert!(bad.mesh().is_err());
+        let odd = PerforatedTube { holes: 7, ..spec };
+        assert!(odd.mesh().is_err());
+        // RenderAssets cuts a spec once and shares it.
+        let mut assets = crate::engine::graphics::render_assets::RenderAssets::new();
+        let a = assets.perforated_tube_mesh(&spec).unwrap();
+        let b = assets.perforated_tube_mesh(&spec).unwrap();
+        assert_eq!(a, b);
+    }
     #[test]
     fn a_dent_is_shallow_along_its_normal_and_wide_across_it() {
         // A slab's top face at y = 0, hit at its centre.

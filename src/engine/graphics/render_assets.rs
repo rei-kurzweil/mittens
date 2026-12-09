@@ -54,6 +54,9 @@ pub struct RenderAssets {
     lathe_meshes: HashMap<(Vec<u32>, u32), CpuMeshHandle>,
     /// Grid meshes by cell counts.
     grid_meshes: HashMap<(u32, u32), CpuMeshHandle>,
+    /// Perforated tubes by their sizes (as bits) and counts: each is cut by
+    /// the solid kernel once, then shared.
+    perforated_tube_meshes: HashMap<[u32; 6], CpuMeshHandle>,
 
     /// Authored polygons have globally unique keys within this asset registry.
     /// Keep keys namespaced and versioned (for example `ui/accordion/chevron/v1`).
@@ -307,6 +310,28 @@ impl RenderAssets {
         }
         let handle = self.register_mesh(MeshFactory::lathe(profile, segments)?);
         self.lathe_meshes.insert(key, handle);
+        Ok(handle)
+    }
+
+    /// A shared perforated tube (`csg_mesh::PerforatedTube`): the boolean
+    /// runs the first time a spec is asked for, later ones reuse its mesh.
+    pub fn perforated_tube_mesh(
+        &mut self,
+        spec: &crate::engine::graphics::csg_mesh::PerforatedTube,
+    ) -> Result<CpuMeshHandle, String> {
+        let key = [
+            spec.radius.to_bits(),
+            spec.wall.to_bits(),
+            spec.length.to_bits(),
+            spec.rows,
+            spec.holes,
+            spec.hole_radius.to_bits(),
+        ];
+        if let Some(handle) = self.perforated_tube_meshes.get(&key).copied() {
+            return Ok(handle);
+        }
+        let handle = self.register_mesh(spec.mesh()?);
+        self.perforated_tube_meshes.insert(key, handle);
         Ok(handle)
     }
 

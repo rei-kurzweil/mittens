@@ -109,6 +109,28 @@ boiler room. None of the interior loads until the player enters the station.
 - Fine-tune the switch distances and the doorway where the interior starts
   loading, in the headset.
 
+## Requested next (not started)
+
+- **Mitten raiders in Radio Tower, with navigation:** NPC Mittens spawned
+  from the security room's paw buttons, as in the Subway Station. The
+  raiders there follow hand-written point routes (`march_route`); here they
+  need a waypoint graph of the platforms (a node per platform top and truss
+  end, an edge per walkable truss) with shortest paths, so they can reach
+  any platform. Build the graph from `radio_tower_layout()` and the spans
+  that `platforms_and_trusses` already computes.
+- **Truss angles:** walkable trusses between platforms run level (90° to
+  the vertical) or climb at most 20°. Platform heights and spans are
+  re-laid to fit; a ladder or stairwell goes wherever a climb would be
+  steeper, including up to the train track.
+- **Getting to the trains:** from the ring to the lower line's station
+  (stairs or a ladder at a truss support), and the station's own
+  platforms.
+- **One pickup truck:** beige-yellow, with a plasma cannon turret in the
+  bed (the Subway Station's `mitten_truck_cargo`). Open question: where it
+  drives, since Radio Tower has no ground (the station's floor, the ring
+  platforms, or a road deck).
+- **The distant train stop:** a cabinet of rockets at the line's far end.
+
 ## Validation
 
 - `cargo test` for both scenes. The Subway Station must be unchanged after

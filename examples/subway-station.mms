@@ -393,9 +393,9 @@ let armory = subway_spawn_armory({
         { at = [14.0, layout.platform.top, layout.platform.min_z + 0.6] yaw = 0.0 },
         { at = [4.0, layout.upper.platform_top, layout.upper.hall.min_z + 1.2] yaw = 0.0 cabinet = true },
     ]
-    // Spare machine pistols in the security room: against its doorway wall,
-    // north of the door, facing in (west).
-    pistol_racks = [{ at = [-42.4, 0.0, -47.85] yaw = -Math.pi / 2.0 count = 2 }]
+    // Two full-auto machine pistols in the security room: against its
+    // doorway wall, north of the door, facing in (west).
+    pistol_racks = [{ at = [-42.4, 0.0, -47.85] yaw = -Math.pi / 2.0 count = 2 full_auto = true }]
 })
 armory.root
 fn bind_local_item(item) {

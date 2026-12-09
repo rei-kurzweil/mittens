@@ -12,8 +12,9 @@ import { pistol_replication } from "./network/pistol_replication.mms"
 let SHOT_GAIN = 0.6
 let SHOT_SOUND = "assets/audio/tool/machine_pistol.wav"
 let SAMPLE_SECONDS = 0.414
-// Full auto (turrets only: players' pistols offer Safe, Semi-auto and
-// Burst): a shot this often while the trigger is held.
+// Full auto: a shot this often while the trigger is held (turrets; the
+// full-auto pistol passes its own options.auto_interval). The selector
+// offers Burst, or Auto in its place with options.auto_selector.
 let AUTO_INTERVAL = 1.0 / 6.0
 
 // Safe blocks firing. Semi-auto fires once and Burst fires three shots per
@@ -29,6 +30,8 @@ export fn machine_pistol(options) {
     // 5% faster spacing and repeat cadence, then a 10% longer cooldown.
     let burst_interval = 0.45 / 1.05 * 1.1
     let semi_shot_interval = 0.45 / (1.4 * 1.15 * 1.5)
+    let auto_interval = AUTO_INTERVAL
+    if options["auto_interval"] != null { auto_interval = options.auto_interval }
     let device_state = { firing = false cancelled = false trigger_held = false mode = "semi" burst_mode = "semi" bursts_fired = 0 shots_fired = 0 auto_shots = 0 ammunition = null user = null requested_user = null tool = null }
     // A null limit preserves unlimited ammunition for existing callers.
     if options["ammunition"] != null {
@@ -46,7 +49,7 @@ export fn machine_pistol(options) {
     // mode 0 (semi): the whole sample; 1 (burst) or 2 (auto): one shot
     // interval of it.
     let burst_slice = Math.min(shot_interval, SAMPLE_SECONDS) * beats_per_second
-    let auto_slice = Math.min(AUTO_INTERVAL, SAMPLE_SECONDS) * beats_per_second
+    let auto_slice = Math.min(auto_interval, SAMPLE_SECONDS) * beats_per_second
     fn shot_sound(index, mode) {
         if mode == 0.0 { voices[index].play() }
         else if mode == 1.0 { voices[index].play_for(burst_slice) }
@@ -138,10 +141,10 @@ export fn machine_pistol(options) {
         shot_sound(index, 2.0)
         request_shot(lasers[index], aims[index], "Fire" + index)
     }
-    let auto = Animation.paused().length(AUTO_INTERVAL * beats_per_second) {
+    let auto = Animation.paused().length(auto_interval * beats_per_second) {
         name = label + "_auto"
         Keyframe.at(0.0) { auto_shot() }
-        Keyframe.at(AUTO_INTERVAL * beats_per_second) { emit_data(completion, "AutoCycle") }
+        Keyframe.at(auto_interval * beats_per_second) { emit_data(completion, "AutoCycle") }
     }
     fn begin_fire() {
         if device_state.ammunition != null && device_state.ammunition <= 0 { return }
@@ -204,6 +207,7 @@ export fn machine_pistol(options) {
     }
     let semi_label = Text { name = label + "_mode_semi_label" "# Semi-auto" }
     let burst_label = Text { name = label + "_mode_burst_label" "  Burst" }
+    let auto_label = Text { name = label + "_mode_auto_label" "  Auto" }
     let safe_label = Text { name = label + "_mode_safe_label" "  Safe" }
     fn set_mode(mode) {
         if mode != "semi" && mode != "burst" && mode != "safe" && mode != "auto" { return false }
@@ -214,9 +218,11 @@ export fn machine_pistol(options) {
         device_state.mode = mode
         semi_label.set_text("  Semi-auto")
         burst_label.set_text("  Burst")
+        auto_label.set_text("  Auto")
         safe_label.set_text("  Safe")
         if mode == "semi" { semi_label.set_text("# Semi-auto") }
         if mode == "burst" { burst_label.set_text("# Burst") }
+        if mode == "auto" { auto_label.set_text("# Auto") }
         if mode == "safe" { safe_label.set_text("# Safe") }
         return true
     }
@@ -254,7 +260,8 @@ export fn machine_pistol(options) {
                 Style { display("flex") flex_direction("column") width(14.0) row_gap(0.5) }
                 mode_option("safe", safe_label)
                 mode_option("semi", semi_label)
-                mode_option("burst", burst_label)
+                if options["auto_selector"] { mode_option("auto", auto_label) }
+                if !options["auto_selector"] { mode_option("burst", burst_label) }
             }
         }
     }
