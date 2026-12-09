@@ -79,6 +79,7 @@ pub(super) fn create(
         Some("sphere") => add!(RenderableComponent::sphere()),
         Some("triangle") => add!(RenderableComponent::triangle()),
         Some("square") => add!(RenderableComponent::square()),
+        Some("octagon") => add!(RenderableComponent::octagon()),
         Some("plane") => add!(RenderableComponent::plane()),
         Some("tetrahedron") => add!(RenderableComponent::tetrahedron()),
         Some(method @ ("torus" | "partial_torus")) => create_torus(world, method, args),

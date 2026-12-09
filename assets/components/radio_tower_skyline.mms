@@ -2,12 +2,15 @@ import { gaussian_clouds } from "./backgrounds/gaussian_clouds.mms"
 import { gaussian_glow_material } from "./materials/glow_splat.mms"
 import { truss_geometry, truss_span } from "./truss.mms"
 
-fn beacon(tower, glow, phase) {
+// A red beacon at `at`: its halo (under glow, a gaussian_glow_material
+// shared by an ancestor) and point light flash on together at beat `phase`
+// (0 to 6) of a 12-beat loop and again 6 beats later, then fade.
+export fn radio_tower_beacon(id, at, glow, phase) {
     let color = C.rgba(1.0, 0.025, 0.008, 0.0) {
-        name = "radio_tower_beacon_color_" + tower.id
+        name = "radio_tower_beacon_color_" + id
     }
     let light = PL.color(1.0, 0.018, 0.008).intensity(0.0).distance(8.0) {
-        name = "radio_tower_beacon_light_" + tower.id
+        name = "radio_tower_beacon_light_" + id
     }
     let fade = T {
         Transition { duration_beats(2.6) ease_out_quad() replace_same_target() }
@@ -30,10 +33,10 @@ fn beacon(tower, glow, phase) {
         Keyframe.at(phase) { flash(1.0) }
         Keyframe.at(phase + 6.0) { flash(0.0) }
     }
-    let root = T.position(tower.x, tower.top - 1.7, tower.z + 0.85) {
-        name = "radio_tower_beacon_" + tower.id
+    let root = T.position(at[0], at[1], at[2]) {
+        name = "radio_tower_beacon_" + id
         light
-        T.scale(0.0001, 0.0001, 0.65) { R.square() { glow color } }
+        T.scale(0.0001, 0.0001, 0.65) { R.octagon() { glow color } }
         fade
         pulse
     }
@@ -76,8 +79,10 @@ export fn radio_tower_skyline(moon) {
                 T.position(x, 10.2, -58.0).scale(6.0, 1.0, 10.0) { R.cube() {} }
             }
         }
-        beacon(towers[0], glow, 0.0)
-        beacon(towers[1], glow, 3.0)
+        for i in range(len(towers)) {
+            let tower = towers[i]
+            radio_tower_beacon(tower.id, [tower.x, tower.top - 1.7, tower.z + 0.85], glow, i * 3.0)
+        }
         gaussian_clouds(banks, {
             light_direction = moon light_color = [0.24, 0.29, 0.43] ambient_color = [0.13, 0.15, 0.23]
             ambient = 0.72 opacity = 0.77 splats_per_bank = 54.0 splat_size = 1.18

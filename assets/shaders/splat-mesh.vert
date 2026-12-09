@@ -1,6 +1,7 @@
 #version 450
 // MaterialBase.splat(): an additive glow halo around a shape in local XY,
-// drawn on the built-in quad (R.square). The model's columns carry the shape:
+// drawn on R.octagon (or the built-in quad, R.square, which also covers the
+// unused corners). The model's columns carry the shape:
 //   X scale = width along local X, Y scale = height along local Y,
 //   Z scale = glow radius (local Z is otherwise unused).
 // Width and height both ~0: a point, turned square to each view.
@@ -8,7 +9,7 @@
 // Otherwise: a rectangle fixed in its local XY plane, or, with a radius ~0,
 // an ellipse filling that rectangle (a large soft splat; the fragment fades
 // it from the centre to the rim).
-// The quad is expanded by the radius so its bounds fit the halo exactly.
+// The mesh is expanded by the radius so its bounds fit the halo.
 //
 // Same vertex/instance inputs as toon-mesh.vert. Outputs keep its locations,
 // with the splat meaning of two of them:
@@ -88,8 +89,13 @@ void main() {
     }
 
     vec2 half_size = 0.5 * vec2(width, height);
-    // The quad's corners are at +-0.5 in local XY.
-    vec2 local = sign(in_pos.xy) * (half_size + radius);
+    // Mesh XY spans +-0.5. Each quadrant moves out by the half size and
+    // scales by the radius, so R.square's corners land at +-(half_size +
+    // radius) and R.octagon wraps the rounded shape with its corners cut.
+    // A radius ~0 ellipse scales by the half size instead.
+    vec2 local = radius < FLAT
+        ? 2.0 * in_pos.xy * half_size
+        : sign(in_pos.xy) * half_size + 2.0 * in_pos.xy * radius;
     vec3 world = center + axis_x * local.x + axis_y * local.y;
 
     vec3 normal = normalize(cross(axis_x, axis_y));

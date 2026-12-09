@@ -46,7 +46,7 @@ export fn emote_wheel(presets, on_select, gamepad) {
         segments.push(wheel_segment(presets[index], angle, sweep))
     }
 
-    let halo_mesh = R.square() { C.rgba(0.0, 0.0, 0.0, 0.0) }
+    let halo_mesh = R.octagon() { C.rgba(0.0, 0.0, 0.0, 0.0) }
     let halo = T.position(0.0, 0.0, 0.002).scale(2.0 * OUTER_RADIUS, 2.0 * OUTER_RADIUS, 0.032) {
         Material(halo_definition).inputs({ inner_ratio = INNER_RADIUS / OUTER_RADIUS half_sweep = sweep / 2.0 })
         halo_mesh

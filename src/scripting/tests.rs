@@ -7238,6 +7238,7 @@ fn roundtrip_annulus_and_filled_circle_keep_their_distinct_constructors() {
     for (original, mesh) in [
         (RenderableComponent::annulus_2d(), CpuMeshHandle::ANNULUS_2D),
         (RenderableComponent::circle_2d(), CpuMeshHandle::CIRCLE_2D),
+        (RenderableComponent::octagon(), CpuMeshHandle::OCTAGON_2D),
     ] {
         let (world, id) = roundtrip_component(original);
         let renderable = world

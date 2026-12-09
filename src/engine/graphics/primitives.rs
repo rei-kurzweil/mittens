@@ -276,6 +276,7 @@ impl CpuMeshHandle {
     pub const CONE: CpuMeshHandle = CpuMeshHandle(5);
     pub const ANNULUS_2D: CpuMeshHandle = CpuMeshHandle(6);
     pub const CIRCLE_2D: CpuMeshHandle = CpuMeshHandle(7);
+    pub const OCTAGON_2D: CpuMeshHandle = CpuMeshHandle(8);
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]

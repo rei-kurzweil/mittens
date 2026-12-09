@@ -57,8 +57,13 @@ void main() {
     }
 
     vec2 half_size = 0.5 * vec2(width, height);
-    // The quad's corners are at +-0.5 in local XY.
-    vec2 local = sign(position.xy) * (half_size + radius);
+    // Mesh XY spans +-0.5. Each quadrant moves out by the half size and
+    // scales by the radius, so R.square's corners land at +-(half_size +
+    // radius) and R.octagon wraps the rounded shape with its corners cut.
+    // A radius ~0 ellipse scales by the half size instead.
+    vec2 local = radius < FLAT
+        ? 2.0 * position.xy * half_size
+        : sign(position.xy) * half_size + 2.0 * position.xy * radius;
     vec3 world = center + axis_x * local.x + axis_y * local.y;
 
     vec3 normal = normalize(cross(axis_x, axis_y));

@@ -21,7 +21,11 @@ import { subway_line_length, subway_line_point, subway_line_station } from "../t
 // options:
 //   name, layout, cars (2), speed (cruising m/s, 9), dwell (s at the
 //   station, 12), end_dwell (s at each end, 8), socket and host (for two
-//   players; host true runs it, false follows)
+//   players; host true runs it, false follows), line (another track: {
+//   length, station (s of its stop, or null for none: it starts at the west
+//   end and only stops at the ends), rail_y (world height of the rail tops),
+//   point(s) ([x, z, yaw] s metres from its west end, as subway_line_point) };
+//   default the Subway Station's line from layout)
 // Returns { root, connect(group, address), disconnect(), tick(dt),
 // position(), on_strike(listener), speed(), cars() ([{ root, length, width,
 // floor_top }], east car first: ride by attaching to a car's root),
@@ -57,8 +61,13 @@ export fn subway_loop_train(options) {
     if options["dwell"] != null { dwell = options.dwell }
     let end_dwell = 8.0
     if options["end_dwell"] != null { end_dwell = options.end_dwell }
-    let station = subway_line_station(layout)
-    let total = subway_line_length(layout)
+    let line = options["line"]
+    if line == null {
+        line = { length = subway_line_length(layout) station = subway_line_station(layout) rail_y = layout.rail_y
+            point = fn(s) { return subway_line_point(layout, s) } }
+    }
+    let station = line.station
+    let total = line.length
 
     let root = T { name = name }
     let cars = []
@@ -90,6 +99,12 @@ export fn subway_loop_train(options) {
     // The train's middle stays this far from each end of the track.
     let reach = count * spacing / 2.0
     let state = { s = station direction = 1.0 phase = "dwell" timer = dwell speed = 0.0 target = station }
+    // No station: start at the west end.
+    if station == null {
+        state.s = reach
+        state.timer = end_dwell
+        state.target = reach
+    }
     let kind = { s: f32, direction: f32, speed: f32, stopped: f32 }
     fn send() {
         if !net.out || !net.out.ready() { return }
@@ -101,12 +116,16 @@ export fn subway_loop_train(options) {
     // The stop it's at: the central station, or the east end (further along
     // the line, where it heads first) or the west end.
     fn stop_name() {
+        if station == null {
+            if state.s > total / 2.0 { return "East" }
+            return "West"
+        }
         if Math.abs(state.s - station) < 1.0 { return "Central" }
         if state.s > station { return "East" }
         return "West"
     }
     // Where it stands (null while moving): "East", "Central" or "West".
-    let announced = { at = "Central" }
+    let announced = { at = stop_name() }
     fn announce(where) {
         if where != null { emit_data(root, "TrainArrived_" + where + "_Station") }
         else if announced.at != null {
@@ -117,17 +136,17 @@ export fn subway_loop_train(options) {
     }
     fn next_target() {
         if state.direction > 0.0 {
-            if station > state.s + 1.0 { return station }
+            if station != null && station > state.s + 1.0 { return station }
             return total - reach
         }
-        if station < state.s - 1.0 { return station }
+        if station != null && station < state.s - 1.0 { return station }
         return reach
     }
     fn place() {
         for i in range(count) {
             // The first car is the east one.
-            let at = subway_line_point(layout, state.s + ((count - 1) / 2.0 - i) * spacing)
-            cars[i].update_transform([at[0], layout.rail_y, at[1]], [0.0, at[2], 0.0], [1.0, 1.0, 1.0])
+            let at = line.point(state.s + ((count - 1) / 2.0 - i) * spacing)
+            cars[i].update_transform([at[0], line.rail_y, at[1]], [0.0, at[2], 0.0], [1.0, 1.0, 1.0])
         }
     }
     place()
@@ -163,7 +182,7 @@ export fn subway_loop_train(options) {
             state.s = state.target
             state.phase = "dwell"
             state.timer = dwell
-            if state.target != station { state.timer = end_dwell }
+            if station == null || state.target != station { state.timer = end_dwell }
             state.speed = 0.0
             net.urgent = true
             place()
@@ -230,5 +249,5 @@ export fn subway_loop_train(options) {
         stopped_at = fn() { return announced.at }
         on_stop = fn(listener) { stops.listeners.push(listener) }
         // Where the train's middle is: [x, z, yaw].
-        position = fn() { return subway_line_point(layout, state.s) } }
+        position = fn() { return line.point(state.s) } }
 }

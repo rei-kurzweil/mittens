@@ -351,6 +351,15 @@ impl RenderableComponent {
         s
     }
 
+    /// Predefined renderable: 2D octagon, the unit square less its corners
+    /// (shared built-in mesh handle). Cheaper than `square` for round fragments.
+    pub fn octagon() -> Self {
+        let mut s =
+            Self::from_cpu_mesh_handle(CpuMeshHandle::OCTAGON_2D, MaterialHandle::TOON_MESH);
+        s.authored_shape = Some(AuthoredRenderableShape::Builtin("octagon"));
+        s
+    }
+
     pub fn torus(
         assets: &mut RenderAssets,
         radius: f32,
