@@ -97,7 +97,7 @@ export fn kawaii_stars_glow(options) {
             material
             for star in stars {
                 T.position(star.dir[0] * radius, star.dir[1] * radius, star.dir[2] * radius).scale(0.0001, 0.0001, star.r) {
-                    R.square() { C.rgba(star.color[0], star.color[1], star.color[2], star.color[3]) }
+                    R.octagon() { C.rgba(star.color[0], star.color[1], star.color[2], star.color[3]) }
                 }
             }
         }

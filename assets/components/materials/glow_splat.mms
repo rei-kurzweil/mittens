@@ -1,12 +1,13 @@
 import { f32 } from "types"
 
 // Additive glow halos: MaterialBase.splat() (assets/shaders/splat-mesh.vert).
-// A halo is the built-in quad whose X/Y scale is the shape and whose Z scale
-// is the glow radius. Every halo sharing one glow_material() and the quad is
-// one instanced draw. Its colour comes from C.rgba; alpha scales its
+// A halo is the built-in octagon whose X/Y scale is the shape and whose Z
+// scale is the glow radius; the octagon skips the corners a quad would shade
+// and discard. Every halo sharing one glow_material() and the octagon is one
+// instanced draw. Its colour comes from C.rgba; alpha scales its
 // brightness. Halos are depth-tested but never occlude, so place them a little
 // in front of the surface they belong to, and keep them out of raycasts
-// (Raycastable.disabled()): picking sees the unexpanded quad.
+// (Raycastable.disabled()): picking sees the unexpanded mesh.
 let polynomial_definition = MaterialDefinition(MaterialBase.splat())
     .fragment("assets/shaders/splat-glow.frag")
     .inputs({ intensity: f32 })
@@ -51,7 +52,7 @@ fn halo(width: f32, height: f32, radius: f32, color: any): any {
     let alpha = 1.0
     if len(color) > 3 { alpha = color[3] }
     return T.scale(width, height, radius) {
-        R.square() { C.rgba(color[0], color[1], color[2], alpha) }
+        R.octagon() { C.rgba(color[0], color[1], color[2], alpha) }
     }
 }
 

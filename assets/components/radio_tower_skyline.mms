@@ -33,7 +33,7 @@ fn beacon(tower, glow, phase) {
     let root = T.position(tower.x, tower.top - 1.7, tower.z + 0.85) {
         name = "radio_tower_beacon_" + tower.id
         light
-        T.scale(0.0001, 0.0001, 0.65) { R.square() { glow color } }
+        T.scale(0.0001, 0.0001, 0.65) { R.octagon() { glow color } }
         fade
         pulse
     }
