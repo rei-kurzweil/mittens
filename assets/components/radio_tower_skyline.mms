@@ -49,7 +49,7 @@ export fn radio_tower_beacon(id, at, glow, phase) {
     return root
 }
 
-export fn radio_tower_skyline(moon) {
+export fn radio_tower_skyline(light_direction, cloud_options) {
     let base = -1.0
     let towers = [
         { id = "near" x = -15.0 z = -45.0 bays = 23 },
@@ -67,6 +67,13 @@ export fn radio_tower_skyline(moon) {
         shade_color = [0.36, 0.40, 0.55] shade_strength = 0.5 shade_threshold = 0.1 lit_threshold = 1.2
         rim_color = [0.85, 0.88, 1.0] rim_strength = 0.45 rim_power = 2.5
     })
+    if cloud_options == null {
+        cloud_options = {
+            light_direction = light_direction light_color = [0.24, 0.29, 0.43] ambient_color = [0.13, 0.15, 0.23]
+            ambient = 0.72 opacity = 0.77 splats_per_bank = 54.0 splat_size = 1.18
+            falloff = 3.2 directional_gain = 0.12 point_gain = 0.80 seed = 32.0
+        }
+    }
     return T {
         name = "radio_tower_skyline"
         Raycastable.disabled()
@@ -94,10 +101,6 @@ export fn radio_tower_skyline(moon) {
             let tower = towers[i]
             radio_tower_beacon(tower.id, [tower.x, tower.top - 1.7, tower.z + 0.85], glow, i * 3.0)
         }
-        gaussian_clouds(banks, {
-            light_direction = moon light_color = [0.24, 0.29, 0.43] ambient_color = [0.13, 0.15, 0.23]
-            ambient = 0.72 opacity = 0.77 splats_per_bank = 54.0 splat_size = 1.18
-            falloff = 3.2 directional_gain = 0.12 point_gain = 0.80 seed = 32.0
-        })
+        gaussian_clouds(banks, cloud_options)
     }
 }

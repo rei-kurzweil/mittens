@@ -167,6 +167,8 @@ mod subway_playtest_tests;
 #[cfg(test)]
 mod radio_tower_tests;
 #[cfg(test)]
+mod geometry_bake_tests;
+#[cfg(test)]
 mod target_practice_tests;
 #[cfg(test)]
 mod burst_rocket_tests;

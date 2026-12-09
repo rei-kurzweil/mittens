@@ -31,6 +31,7 @@ pub mod clock_system;
 pub mod pointer_lock_system;
 pub(crate) mod collidable_bvh;
 pub(crate) mod collision_geometry;
+pub(crate) mod geometry_bake;
 pub mod collision_shape_inference;
 pub mod combine_mesh_system;
 pub mod csg_system;

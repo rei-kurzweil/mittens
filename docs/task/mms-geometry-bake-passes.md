@@ -1,6 +1,6 @@
 # Scriptable geometry bake passes in MMS
 
-Status: proposed.
+Status: first slice implemented for axis-aligned box shells and vertex AO.
 
 Move the box shell and vertex AO calculations from the
 [Radio Tower station shell](../../assets/components/radio_tower_station_shell.mms)
@@ -47,9 +47,13 @@ sends a completion event, with error status through the same event path.
 
 ## Box shell
 
-- A box supplies `min` and `max` coordinates and surface tags for its
-  faces. Openings specify the affected face plane and rectangular bounds.
-  A surface binding supplies the material and any texture the output uses.
+- A box supplies `min`, `max`, and six `faces` surface tags in −X, +X, −Y,
+  +Y, −Z, +Z order. Optional `backs` in the same order provide the tag for
+  each inward-facing panel. Openings provide `axis` (0, 1, or 2), `plane`,
+  and `rect` (`[a_min, a_max, b_min, b_max]` on the next two cyclic axes).
+  A surface binding can supply `material`, `texture`, `color`, `collision`,
+  and `uv_x`. Collision is enabled by default and `uv_x` reserves that
+  channel for baked AO.
 - Clip covered face areas and resolve coplanar overlaps deterministically.
   Keep the portals open and retain the exposed panels' winding, normals, and
   surface tags. Support a rotated scene parent by baking in owner-local space.

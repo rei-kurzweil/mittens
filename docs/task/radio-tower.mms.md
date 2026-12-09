@@ -2,7 +2,7 @@
 
 ## Built
 
-The XR multiplayer scene reuses the fountain, Gaussian clouds and Mitten
+The XR multiplayer scene reuses the reflecting pond, Gaussian clouds and Mitten
 rig, with the two-peer session and health paths from the Subway Station.
 The east platform has a through passage with a separate approach bridge, and
 the ring trusses meet the rooftop decks. The interior builds on approach and
@@ -25,6 +25,12 @@ lost snapshots, and restocking while a cabinet is outside the local view.
 - [x] Use the renderer’s scene lights in the cloud shader. The animation test
   checks staggered flashes and matching halo and light fades.
 - [ ] Check the framing, cloud overdraw, and both multiplayer spawns in XR.
+
+The [morning variant](../../examples/radio-morning.mms) shares the station
+and multiplayer setup. Its cloud banks spread twice as far along X and Z,
+with softer opacity and brighter base colors. Nearby beacon point lights
+still feed the live splat shader. Both variants hide the sky and exterior
+while the local player is inside the station.
 
 ## Train lines and station
 

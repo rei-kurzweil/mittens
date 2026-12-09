@@ -10,7 +10,7 @@ fn sample(seed) {
     return value - Math.floor(value)
 }
 
-fn cluster(material, bank, count, seed, sun, sky_rgb, sun_rgb, opacity, splat_size) {
+fn cluster(material, bank, count, seed, sun, sky_rgb, sun_rgb, opacity, splat_size, horizontal_scale) {
     let width = bank[3]
     return T.position(bank[0], bank[1], bank[2]) {
         for index in range(count) {
@@ -22,8 +22,9 @@ fn cluster(material, bank, count, seed, sun, sky_rgb, sun_rgb, opacity, splat_si
             let arch = Math.sqrt(1.0 - x * x)
             let diameter = width * (0.20 + sample(key + 4.0) * 0.12) * splat_size
             let light = Math.clamp(0.47 + (x * sun[0] + y * sun[1] + z * sun[2]) * 0.48, 0.0, 1.0)
-            T.position(x * width * 0.41, y * width * 0.14 * arch, z * width * 0.16 * arch)
-                .scale(diameter, diameter * 0.88, 1.0) {
+            T.position(x * width * 0.41 * horizontal_scale, y * width * 0.14 * arch,
+                z * width * 0.16 * arch * horizontal_scale)
+                .scale(diameter * horizontal_scale, diameter * 0.88, 1.0) {
                 R.octagon() { material C.rgba(sky_rgb[0] + sun_rgb[0] * light,
                     sky_rgb[1] + sun_rgb[1] * light, sky_rgb[2] + sun_rgb[2] * light, 1.0)
                     Opacity.opacity(opacity) }
@@ -36,7 +37,8 @@ fn cluster(material, bank, count, seed, sun, sky_rgb, sun_rgb, opacity, splat_si
 // distant light in world space. light_color and ambient_color tint the
 // direct light and sky fill. directional_gain and point_gain enable live
 // lights. splat_size scales the puffs within each bank; opacity and falloff
-// control their density and softness.
+// control their density and softness. horizontal_scale spreads the bank in
+// world X/Z and widens the billboards without increasing the cloud height.
 export fn gaussian_clouds(banks, options) {
     if options == null { options = {} }
     let sun = options["light_direction"]
@@ -69,6 +71,8 @@ export fn gaussian_clouds(banks, options) {
     if falloff == null { falloff = 3.4 }
     let splat_size = options["splat_size"]
     if splat_size == null { splat_size = 1.0 }
+    let horizontal_scale = options["horizontal_scale"]
+    if horizontal_scale == null { horizontal_scale = 1.0 }
     let directional_gain = options["directional_gain"]
     if directional_gain == null { directional_gain = 0.0 }
     let point_gain = options["point_gain"]
@@ -80,7 +84,7 @@ export fn gaussian_clouds(banks, options) {
         material
         for index in range(len(banks)) {
             cluster(material, banks[index], count, seed + index * 163.1, sun, sky_rgb, sun_rgb,
-                Math.clamp(opacity, 0.0, 0.999), splat_size)
+                Math.clamp(opacity, 0.0, 0.999), splat_size, horizontal_scale)
         }
     }
 }

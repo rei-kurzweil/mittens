@@ -11,6 +11,7 @@ export fn radio_tower_armory(layout, socket, rank, stock, health, on_rocket) {
     let guns = []
     let pistols = []
     let grips = []
+    let cabinet_views = []
     let round_arming = share_sta_round_arming(socket)
 
     fn section(position, size, color) {
@@ -24,14 +25,19 @@ export fn radio_tower_armory(layout, socket, rank, stock, health, on_rocket) {
         let depth = 0.68
         let paint = [0.34, 0.46, 0.48]
         let shelf_color = [0.52, 0.57, 0.53]
-        return T {
-            name = label
+        let view = T {
+            name = label + "_view"
             section([0.0, height / 2.0, -depth / 2.0], [width, height, 0.10], paint)
             for side in [-1.0, 1.0] {
                 section([side * width / 2.0, height / 2.0, 0.0], [0.10, height, depth], paint)
             }
             section([0.0, height, 0.0], [width + 0.10, 0.10, depth], paint)
             for y in shelves { section([0.0, y - 0.045, 0.0], [width, 0.09, depth], shelf_color) }
+        }
+        cabinet_views.push(view)
+        return T {
+            name = label
+            view
             contents
         }
     }
@@ -113,5 +119,7 @@ export fn radio_tower_armory(layout, socket, rank, stock, health, on_rocket) {
         round_arming.disconnect()
     }
     return { root = root bind_pointer = bind_pointer connect = connect disconnect = disconnect
-        grips = grips pistols = pistols }
+        grips = grips pistols = pistols
+        set_cabinets_visible = fn(visible) { for view in cabinet_views { view.set_rendered(visible) } }
+    }
 }

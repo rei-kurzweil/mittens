@@ -34,6 +34,10 @@ impl SystemWorld {
         // Per-frame caches are reset here; global handlers are installed idempotently.
         // (Per-gizmo scoped handlers are installed when the gizmo is registered.)
         self.rx.begin_frame();
+        if let Some(mut bakes) = world.geometry_bakes.take() {
+            bakes.publish(self, world, visuals, render_assets, queue);
+            world.geometry_bakes = Some(bakes);
+        }
         self.light.begin_frame();
         self.skinned_mesh.begin_frame();
         self.transform.begin_frame();

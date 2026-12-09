@@ -76,6 +76,8 @@ pub enum MittensApi {
     NetworkAutoAcceptGet,
     NetworkAutoAcceptSet,
     PhysicsRaycast,
+    GeometryBoxShell,
+    GeometryVertexAo,
     FileReadText,
     FileListDir,
     AppLaunch,

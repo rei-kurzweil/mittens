@@ -38,8 +38,11 @@ boiler room. None of the interior loads until the player enters the station.
   the station, and the upper line runs 100 m outside with no moving train.
 - [ ] Add distance LOD to the exterior shell. Check the portal approach,
   train alignment, station and cloud framing, and room transitions in XR.
-- [ ] Move shell construction and vertex AO into reusable
+- [x] Move shell construction and vertex AO into reusable
   [MMS geometry bake calls](mms-geometry-bake-passes.md).
+- [x] Switch off the sky, skyline, outdoor platforms, and exposed trestles
+  while the local player is inside. Short tunnels at the lower portals
+  keep the approach enclosed. The exterior returns beyond the openings.
 
 ## Proposed approach
 
@@ -94,9 +97,9 @@ boiler room. None of the interior loads until the player enters the station.
   approximately 9.6 m high in world space. The taller halls and boiler room
   sit behind it, with narrow masses for their passages and ventilation.
   A tiled facade fills in while the pool room is hidden.
-- **Join shading.** MMS emits panels for the exposed parts of the room
-  boxes. Support edges 0.55 m and 1.1 m from each join give the vertex bake
-  samples inside the rounded corners of the fade. The tile and grass shaders
+- **Join shading.** Native geometry passes emit panels for the exposed
+  parts of the MMS room boxes. Support edges 0.55 m and 1.1 m from each join
+  give the vertex bake samples inside the rounded corners of the fade. The tile and grass shaders
   get the occlusion from the mesh UV attribute while their textures remain
   world-projected. The wall, roof, and temporary pool facade each stay in a
   material batch.

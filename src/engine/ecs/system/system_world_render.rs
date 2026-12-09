@@ -91,6 +91,9 @@ impl SystemWorld {
         let flushed_renderables =
             self.renderable
                 .flush_pending(world, visuals, render_assets, uploader, queue);
+        if let Some(bakes) = &mut world.geometry_bakes {
+            bakes.release_retired(render_assets, uploader);
+        }
         if flushed_renderables {
             self.clipping.resync_after_renderable_flush(world, visuals);
             // Material-base capture requests need the just-published surface

@@ -469,7 +469,9 @@ export fn fountain_pond(look, radio) {
         T.position(FOUNTAIN_X, 0.0, 0.0) {
             rim_collider(3.1, 24)
             R.lathe(RIM, 64) { stone C.rgba(look.pond_rim_color[0], look.pond_rim_color[1], look.pond_rim_color[2], 1.0) }
-            R.lathe(FOUNTAIN, 48) { stone C.rgba(look.fountain_color[0], look.fountain_color[1], look.fountain_color[2], 1.0) }
+            if !radio || !radio.omit_fountain {
+                R.lathe(FOUNTAIN, 48) { stone C.rgba(look.fountain_color[0], look.fountain_color[1], look.fountain_color[2], 1.0) }
+            }
         }
         water
         T.position(PROBE[0], PROBE[1], PROBE[2]) { probe }

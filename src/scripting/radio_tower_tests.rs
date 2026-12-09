@@ -3,6 +3,7 @@ use crate::engine::Universe;
 use crate::engine::ecs::system::world_raycast::raycast;
 use crate::engine::ecs::{ComponentId, EventSignal, SignalEmitter, World};
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 fn named(scene: &Universe, name: &str) -> Option<ComponentId> {
     scene
@@ -17,13 +18,23 @@ fn load(source: &str, name: &str) -> Universe {
     scene
 }
 
+fn wait_for(scene: &mut Universe, label: &str) {
+    let deadline = Instant::now() + Duration::from_secs(3);
+    while named(scene, label).is_none() {
+        assert!(Instant::now() < deadline, "missing {label}");
+        scene.update(1.0 / 60.0, &Default::default());
+        std::thread::sleep(Duration::from_millis(1));
+    }
+}
+
 #[test]
 fn radio_tower_builds_cabinets_and_a_walk_through_tower() {
     let mut scene = load(
-        &include_str!("../../examples/radio-tower.mms").replace("XR.on()", "XR.off()"),
+        &include_str!("../../examples/radio-tower.mms").replace("morning = false", "morning = false view = \"desktop\""),
         "examples/radio-tower.mms",
     );
     scene.update(1.0 / 60.0, &Default::default());
+    wait_for(&mut scene, "radio_tower_pool_facade");
     for side in ["east", "west"] {
         for item in [
             "weapon_cabinet",
@@ -53,10 +64,8 @@ fn radio_tower_builds_cabinets_and_a_walk_through_tower() {
     let track = named(&scene, "radio_tower_line_inside").unwrap();
     let pool_facade = named(&scene, "radio_tower_pool_facade").unwrap();
     assert!(!scene.world.render_hidden_under(shell));
-    assert!(scene.world.find_all_components(shell, "UV").iter().any(|&id| {
-        let uv = scene.world.get_component_by_id_as::<crate::engine::ecs::component::UVComponent>(id).unwrap();
-        uv.uvs.iter().any(|value| value[0] < 0.001) && uv.uvs.iter().any(|value| value[0] > 0.5)
-    }));
+    let sky = named(&scene, "lilac_night_sky").unwrap();
+    let exterior = named(&scene, "radio_tower_exterior").unwrap();
     assert!(scene.world.render_hidden_under(lower));
     assert!(scene.world.render_hidden_under(upper));
     assert!(scene.world.render_hidden_under(track));
@@ -104,6 +113,9 @@ fn radio_tower_builds_cabinets_and_a_walk_through_tower() {
     assert!(!scene.world.render_hidden_under(interior));
 
     move_player(&mut scene, [20.0, 4.02, 38.0]);
+    assert!(scene.world.render_hidden_under(sky));
+    assert!(scene.world.render_hidden_under(exterior));
+    assert!(scene.world.render_hidden_under(named(&scene, "radio_tower_line_drawn").unwrap()));
     assert!(!scene.world.render_hidden_under(lower));
     assert!(!scene.world.render_hidden_under(track));
     assert!(scene.world.render_hidden_under(upper));
@@ -113,11 +125,41 @@ fn radio_tower_builds_cabinets_and_a_walk_through_tower() {
     move_player(&mut scene, [16.0, 11.05, 64.0]);
     assert!(scene.world.render_hidden_under(pool_facade));
     move_player(&mut scene, [4.5, 0.02, 0.72]);
+    assert!(!scene.world.render_hidden_under(sky));
+    assert!(!scene.world.render_hidden_under(exterior));
     assert!(scene.world.render_hidden_under(lower));
     assert!(scene.world.render_hidden_under(upper));
     assert!(scene.world.render_hidden_under(track));
     assert!(!scene.world.render_hidden_under(shell));
     assert!(!scene.world.render_hidden_under(pool_facade));
+}
+
+#[test]
+fn radio_morning_hides_the_sky_and_exterior_until_the_station_exit() {
+    let mut scene = load(
+        &include_str!("../../examples/radio-morning.mms").replace("morning = true", "morning = true view = \"desktop\""),
+        "examples/radio-morning.mms",
+    );
+    wait_for(&mut scene, "radio_tower_pool_facade");
+    let exterior = named(&scene, "radio_tower_exterior").unwrap();
+    let sky = named(&scene, "sunrise_sky").unwrap();
+    let player = named(&scene, "local_root").unwrap();
+    let move_player = |scene: &mut Universe, translation| {
+        scene.command_queue.push_intent_now(player, crate::engine::ecs::IntentValue::PatchTransformTrs {
+            component_id: player,
+            space: crate::engine::transform::TransformSpace::World,
+            translation: Some(translation),
+            rotation: None,
+        });
+        for _ in 0..3 { scene.update(1.0 / 60.0, &Default::default()); }
+    };
+    assert!(!scene.world.render_hidden_under(sky));
+    move_player(&mut scene, [-28.0, 2.85, 30.0]);
+    assert!(scene.world.render_hidden_under(sky));
+    assert!(scene.world.render_hidden_under(exterior));
+    move_player(&mut scene, [-31.0, 2.85, 30.0]);
+    assert!(!scene.world.render_hidden_under(sky));
+    assert!(!scene.world.render_hidden_under(exterior));
 }
 
 #[test]
@@ -133,11 +175,14 @@ fn radio_tower_roof_bakes_ao_inside_each_diagonal_falloff() {
         let tower = { min = [-1.0, 0.5, -1.0] max = [1.0, 3.0, 1.0] }
         let shell = radio_tower_station_shell({ lower = roof tunnel = tower volumes = [roof, tower] }, subway_loop_layout())
         shell.root
+        on(shell.root, "DataEvent", fn(event) {
+            if event == "VertexAoReady" { T { name = "shell_ao_ready" } }
+        })
         "#,
         "examples/_radio_tower_ao_test.mms",
     );
     let first_combined = scene.render_assets.cpu_mesh_count();
-    scene.update(1.0 / 60.0, &Default::default());
+    wait_for(&mut scene, "shell_ao_ready");
     scene.systems.prepare_render(
         &mut scene.world,
         &mut scene.visuals,
@@ -146,7 +191,7 @@ fn radio_tower_roof_bakes_ao_inside_each_diagonal_falloff() {
         &mut scene.command_queue,
     );
     let roof = named(&scene, "radio_tower_station_grass_roofs").unwrap();
-    assert!(scene.visuals.instance_handle_for_component(roof).is_some());
+    assert!(scene.world.children_of(roof).iter().any(|&child| scene.visuals.instance_handle_for_component(child).is_some()));
     let expected = 1.0 - std::f32::consts::FRAC_1_SQRT_2;
     for x in [-1.55, 1.55] {
         for z in [-1.55, 1.55] {

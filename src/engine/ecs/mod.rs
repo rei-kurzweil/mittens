@@ -103,6 +103,7 @@ impl Default for RemovalEpoch {
 #[derive(Default)]
 pub struct World {
     _removal_epoch: RemovalEpoch,
+    pub(crate) geometry_bakes: Option<Box<system::geometry_bake::GeometryBakes>>,
     /// Invalidates retained selector results on topology/label/GUID changes.
     query_revision: u64,
     transform_operator_ids: std::collections::HashSet<ComponentId>,

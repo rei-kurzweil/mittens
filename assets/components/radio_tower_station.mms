@@ -14,7 +14,6 @@ export fn radio_tower_station(options) {
     layout.upper.max_z = -35.0
     let upper_x = -layout.upper.x
     let fit = radio_tower_station_bounds(layout)
-    let front = fit.lower
     let shell = radio_tower_station_shell(fit, layout)
     let frame = T.position(0.0, lower_y, 0.0).rotation(0.0, Math.pi, 0.0) {
         name = "radio_tower_station_interior_frame"
@@ -25,7 +24,7 @@ export fn radio_tower_station(options) {
 
     let line_start = -100.0
     let lower = radio_tower_line({ at = [line_start, lower_y, lower_z] length = 200.0
-        station = -line_start inside = [-front.max[0] - line_start, -front.min[0] - line_start]
+        station = -line_start inside = [-fit.west_end - line_start, -fit.east_end - line_start]
         socket = options.socket host = options.host })
     lower.root
     lower.train.root
@@ -51,15 +50,15 @@ export fn radio_tower_station(options) {
         socket = options.socket rank = options.rank bind_item = options["bind_item"]
         camera_rooms = ["lower", "lower", "upper"]
         lower = { views = [lower.station_track] zones = [
-            ["radio_tower_lower_west_entrance", hall.max_x, front.max[0], -0.3, layout.tunnel.height, -lower_z - 3.0, -lower_z + 3.0],
-            ["radio_tower_lower_east_entrance", front.min[0], hall.min_x, -0.3, layout.tunnel.height, -lower_z - 3.0, -lower_z + 3.0],
+            ["radio_tower_lower_west_entrance", hall.max_x, fit.west_end, -0.3, layout.tunnel.height, -lower_z - 3.0, -lower_z + 3.0],
+            ["radio_tower_lower_east_entrance", fit.east_end, hall.min_x, -0.3, layout.tunnel.height, -lower_z - 3.0, -lower_z + 3.0],
         ] }
         rooms = [{ id = "outside" zones = [] }]
         security = { camera_specs = cameras mitten_spawner = false on_local_shot = options["on_local_shot"] }
         map = { name = "radio_tower_station_map" title = "Radio Tower Station" width = 6.4 height = 1.8 }
     })
     inside.graph.on_loaded(fn(id, loaded) {
-        if id == "pool" { shell.pool_facade.set_rendered(!loaded) }
+        if id == "pool" { shell.set_pool_visible(!loaded) }
     })
     inside.graph.start("outside")
 
@@ -72,9 +71,19 @@ export fn radio_tower_station(options) {
         }
         return false
     }
+    let gate = { inside = false }
+    let car_drawn = []
+    for car in lower.train.cars() { car_drawn.push(true) }
     on_global("FrameTick", fn(event) {
         let at = options.player.root.world_trs().translation
-        if inside_shell(at) {
+        let enclosed = inside_shell(at)
+        if enclosed != gate.inside {
+            gate.inside = enclosed
+            lower.root.query("#radio_tower_line_drawn").set_rendered(!enclosed)
+            upper.root.set_rendered(!enclosed)
+            if options["exterior_visible"] { options.exterior_visible(!enclosed) }
+        }
+        if enclosed {
             if inside.graph.current() == "outside" {
                 let room = inside.graph.locate(at)
                 if room { inside.graph.start(room) }
@@ -82,10 +91,22 @@ export fn radio_tower_station(options) {
         } else if inside.graph.current() != "outside" {
             inside.graph.start("outside")
         }
+        let cars = lower.train.cars()
+        for i in range(len(cars)) {
+            let car = cars[i]
+            let draw = true
+            if enclosed {
+                let x = car.root.world_trs().translation[0]
+                draw = x + car.length / 2.0 >= -fit.west_end && x - car.length / 2.0 <= -fit.east_end
+            }
+            if draw != car_drawn[i] { car_drawn[i] = draw car.root.set_rendered(draw) }
+        }
         lower.train.tick(event.dt_sec)
         control.tick(event.dt_sec)
     })
     return {
+        contains = inside_shell
+        indoors = fn() { return gate.inside }
         connect = fn(group, address) {
             lower.train.connect(group, address)
             control.connect(group, address)

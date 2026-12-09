@@ -204,6 +204,15 @@ light refresh intent. Check that a fading point light updates its existing
 visual entry and uploads through the shared light buffer without adding lights
 or reallocating the material pipeline.
 
+## Static geometry bake bindings
+
+Keep the `Geometry` table, option decoding, and async job submission together
+outside the central `host.rs` dispatcher. Move the small bake-service hook out
+of `World` with other world-owned simulation services when splitting the ECS
+storage file. Preserve direct host dispatch, owner-scoped completion events,
+and existing renderer mesh upload and draw batching. Validate standalone MMS
+calls, job replacement, and station uploads on desktop and XR.
+
 ## Effect methods
 
 Move tube-trail and particle effect option parsing into their effect binding
