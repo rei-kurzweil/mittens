@@ -38,6 +38,8 @@ boiler room. None of the interior loads until the player enters the station.
   the station, and the upper line runs 100 m outside with no moving train.
 - [ ] Add distance LOD to the exterior shell. Check the portal approach,
   train alignment, station and cloud framing, and room transitions in XR.
+- [ ] Move shell construction and vertex AO into reusable
+  [MMS geometry bake calls](mms-geometry-bake-passes.md).
 
 ## Proposed approach
 
