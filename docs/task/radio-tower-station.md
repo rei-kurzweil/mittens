@@ -70,14 +70,35 @@ boiler room. None of the interior loads until the player enters the station.
    distances and the switch at the doorway are to be fine-tuned in the
    headset.
 
+## Decisions
+
+- **Washroom and pool hall come along.** They are part of
+  `subway_loop_security` already: the washroom is built the first time you
+  come near it, and the pool hall is a room of its own in the room graph.
+- **Frame:** subway coordinates turned half a turn about Y and raised
+  2.5 m, so the lower track (subway z = -30, y = 0) lands on the trestle's
+  bed (world z = 30, y = 2.5) and the interior extends toward +Z, away from
+  the ring. World (x, y, z) = (-x, y + 2.5, -z) in subway coordinates.
+- **Two pool-tile cubes with grass on top** (world coordinates, before
+  fine-tuning):
+  - main: x -26 to 50, z 25 to 77, y 2.5 to 18. It holds the lower hall,
+    the stairwell, the upper hall, the corridor, the security room, the
+    tiled hallway, the washroom and the boiler room (15 m tall).
+  - pool hall: x 29 to 48, z 66 to 76, up to y 31. The pool hall's roof
+    rises 19.5 m above the upper platform.
+- **Lower line:** it passes through the main cube along x (s 74 to 150), so
+  the supports at s = 75 and s = 125 are dropped. The cloud bank at
+  (21, 10, 33) moves out of the cube.
+- **Upper line:** the subway's upper line runs along Z at world x = -12,
+  10 m up. Its southern part stays inside the cube; it leaves the cube's
+  north wall (z = 77) on its own trestle, away from the ring. The first
+  stretch is 100 m, with no train at first.
+- **Raiders stay in the Subway Station** for now.
+
 ## Open questions
 
-- Include the washroom and the pool hall? The pool hall is 19.5 m tall
-  (it rises above the Subway Station's mountain).
-- Which way does the upper line leave the box (toward the ring, or away
-  from it), and how long is its first stretch? Does a second train run on
-  it?
-- Do raiders come along, or only the players and the turrets?
+- Fine-tune the switch distances and the doorway where the interior starts
+  loading, in the headset.
 
 ## Validation
 
