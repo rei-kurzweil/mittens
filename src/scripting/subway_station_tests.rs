@@ -269,6 +269,28 @@ fn subway_station_loads_with_the_rocket_launcher_on_the_second_camera() {
             .all_components()
             .any(|id| { scene.world.component_label(id) == Some("subway_camera_1_rocket_muzzle") })
     );
+    // The inside comes from subway_interior.mms under the same names: its
+    // drawing, the room zones (its own and the scene's tunnels and portal
+    // entrances), the vent and the security room's map.
+    for label in [
+        "subway_interior",
+        "subway_room_zones",
+        "subway_lower_room_zone",
+        "subway_lower_west_tunnel_zone",
+        "subway_west_entrance_room_zone",
+        "subway_upper_tunnel_room_zone",
+        "subway_station_map",
+        "subway_lower_station",
+        "subway_washroom_holder",
+    ] {
+        assert!(
+            scene
+                .world
+                .all_components()
+                .any(|id| scene.world.component_label(id) == Some(label)),
+            "{label}"
+        );
+    }
 }
 
 #[test]

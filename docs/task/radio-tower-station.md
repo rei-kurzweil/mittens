@@ -23,6 +23,15 @@ boiler room. None of the interior loads until the player enters the station.
   coordinates), the deep/east/west/back loading zones, the camera to room
   table, the scope view, captures, raiders and the armory.
 
+## Progress
+
+- [x] Step 1: `assets/components/towns/subway_interior.mms` builds the
+  stations, vent and grates, security wing, boiler room, camera rooms and
+  room graph, with the security room's map. The Subway Station passes its
+  tunnels, portal entrances, map and combat callbacks in, and starts the
+  graph itself. No `frame` option yet: Radio Tower adds it in step 2.
+- [ ] Steps 2 to 8.
+
 ## Proposed approach
 
 1. Extract the interior assembly from `subway-station.mms` into

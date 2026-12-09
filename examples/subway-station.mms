@@ -38,7 +38,7 @@ print("[subway-station] MITTENS_VIEW='" + requested_view + "', running " + chose
 //   cargo run --release -- load examples/subway-station.mms
 //
 // The map: assets/components/towns/subway_loop_layout.mms (plan),
-// subway_loop_terrain.mms and subway_loop_stations.mms; the train:
+// subway_loop_terrain.mms and, inside, subway_interior.mms; the train:
 // assets/components/trains/subway_loop_train.mms and subway_car.mms.
 // Two players: host with the usual session environment; the peer joins and
 // sees the same train, pickups and control room (doors, turrets, monitors,
@@ -55,14 +55,9 @@ import { sky_cloud_banks } from "../assets/components/backgrounds/clouds.mms"
 import { fall_respawn } from "../assets/components/fall_respawn.mms"
 import { subway_loop_layout } from "../assets/components/towns/subway_loop_layout.mms"
 import { subway_loop_terrain } from "../assets/components/towns/subway_loop_terrain.mms"
-import { subway_loop_stations } from "../assets/components/towns/subway_loop_stations.mms"
+import { subway_interior } from "../assets/components/towns/subway_interior.mms"
 import { subway_loop_train } from "../assets/components/trains/subway_loop_train.mms"
 import { subway_portal_view } from "../assets/components/towns/subway_portal_view.mms"
-import { subway_loop_security } from "../assets/components/towns/subway_loop_security.mms"
-import { subway_loop_boiler_room } from "../assets/components/towns/subway_loop_boiler_room.mms"
-import { subway_security_vent } from "../assets/components/towns/subway_security_vent.mms"
-import { room_graph, room_box } from "../assets/components/room_graph.mms"
-import { room_graph_map } from "../assets/components/room_graph_map.mms"
 import { ship_input_controller } from "../assets/components/ship_input_controller.mms"
 import { sakura_pickup_fleet } from "../assets/components/vehicles/sakura_pickup_fleet.mms"
 import { peer_players } from "../assets/components/network/peer_players.mms"
@@ -80,7 +75,6 @@ import { mountable_turret } from "../assets/components/mountable_turret.mms"
 import { rocket_explosion } from "../assets/components/projectiles/rocket_explosion.mms"
 import { on_sta_round_detonated } from "../assets/components/projectiles/sta_rocket_ammo.mms"
 import { shared_mounts } from "../assets/components/network/shared_mounts.mms"
-import { shared_grabbable } from "../assets/components/network/shared_grabbable.mms"
 import { arena_shields } from "../assets/components/network/arena_shields.mms"
 import { xr_fps_readout } from "../assets/components/xr_fps_readout.mms"
 import { require_leg_rockets_for_flight } from "../assets/components/characters/rocket_flight_equipment.mms"
@@ -628,7 +622,120 @@ panels.root
 // halfway round each curve to the end of the turn outside) always draw.
 // The portal bake draws both (LOAD_EVERYTHING).
 let LOAD_EVERYTHING = false
-let stations = subway_loop_stations(layout, terrain.dark)
+// The inside (assets/components/towns/subway_interior.mms): both stations,
+// the stairwell, the security wing, the boiler room and the vent, with the
+// room graph that draws only your room and the rooms next to it. Each
+// station camera guards its room (CAMERA_ROOMS); each turret shot that
+// lands on you costs TURRET_SHOT health.
+let CAMERA_ROOMS = ["lower", "lower", "upper", null]
+let TURRET_SHOT = 0.4
+let hall = layout.hall
+let upper = layout.upper
+let inner = terrain.build_interior()
+// The lower station includes the tunnel by it: past the hall's ends round
+// the two inner curves (inner: their walls, track and lamps), as the upper
+// station includes its own tunnel. Each curve's box: from the hall's end
+// round a quarter ring of radius curve_radius about (+-straight_half, 0),
+// the tunnel half_width either side. Each portal's entrance is then one
+// room away from the station, and the far portal two from the near one.
+let ring_reach = layout.straight_half + layout.curve_radius * 0.75 + layout.tunnel.half_width
+let ring_near_z = layout.straight_z - layout.tunnel.half_width - 1.0
+let ring_far_z = -layout.curve_radius * 0.7071 + layout.tunnel.half_width + 1.0
+// Each portal's entrance (the tunnel's outer half curve, its track and
+// lamp) is a room off the lower station. Its zone is the portal's box (from
+// inside the curve out onto the terrace), so coming in from outside loads
+// it and the tunnel beyond it.
+let entrance_rooms = []
+for side in [["west", -1.0], ["east", 1.0]] {
+    let x = side[1] * portal_x
+    entrance_rooms.push({ id = side[0] + "_entrance" views = [terrain.entrances[side[0]]] zones = [
+        ["subway_" + side[0] + "_entrance_room_zone", x - 25.0, x + 25.0, -10.0, 20.0, 8.0 - 32.0, 8.0 + 32.0],
+    ] })
+}
+// The security room's map of the room graph, on its right-hand wall: the
+// rooms and links, and who is in which room (you, the other player, the
+// raiders), updated only while the security room is loaded.
+// On the left, a floor plan of the mountain's rooms to scale, from the room
+// graph's zones (north up, higher floors drawn over lower): each room lit
+// while loaded and dark while not, with the count; the blast doors' buttons
+// where the doors are; markers show who is in which room. On the right, the
+// whole line as a schematic, metro style (not to scale): the lower line west
+// to east through the mountain, the upper line out of its back to the coast
+// town.
+let MOUNTAIN_COLOR = [0.86, 0.80, 0.72]
+let LOWER_LINE = [0.85, 0.62, 0.10]
+let UPPER_LINE = [0.20, 0.50, 0.80]
+fn station_map_options() {
+    return {
+        name = "subway_station_map" width = 6.4 height = 1.8 title = "Subway Station"
+        labels = {
+            lower = "Lower" stairwell = "Stairs" upper = "Upper" corridor = "Corridor" security_room = "Security" vent = "Vent"
+            tiled_hall = "Tiled hall" washroom = "Washroom" pool = "Pool" boiler_hall = "Boiler hall" boiler = "Boiler"
+            west_entrance = "West portal" east_entrance = "East portal"
+        }
+        // The lower station golden, the upper (line 2, above and behind
+        // it) beige, the security corridor purple, the security room a dusty
+        // blue, the boiler rooms pale maroon, the washroom pink, the pool
+        // cyan.
+        colors = {
+            lower = [0.95, 0.80, 0.42] upper = [0.93, 0.86, 0.74] corridor = [0.78, 0.66, 0.92]
+            security_room = [0.52, 0.62, 0.76] boiler_hall = [0.86, 0.62, 0.64] boiler = [0.80, 0.55, 0.58]
+            washroom = [0.98, 0.76, 0.86] pool = [0.62, 0.92, 0.94] vent = [0.74, 0.76, 0.78]
+            west_entrance = [0.55, 0.55, 0.58] east_entrance = [0.55, 0.55, 0.58]
+        }
+        plan = { rect = [0.01, 0.19, 0.47, 0.99] margin = 2.0 }
+        plan_lines = [
+            { points = [[hall.min_x - 40.0, layout.straight_z], [hall.max_x + 40.0, layout.straight_z]] color = LOWER_LINE },
+        ]
+        areas = [{ rect = [0.58, 0.16, 0.78, 0.94] color = MOUNTAIN_COLOR label = "Mountain" }]
+        lines = [
+            { points = [[0.50, 0.82], [0.99, 0.82]] color = LOWER_LINE stops = [
+                { at = [0.52, 0.82] label = "West end" }, { at = [0.58, 0.82] label = "West portal" },
+                { at = [0.68, 0.82] label = "Lower station" }, { at = [0.78, 0.82] label = "East portal" },
+                { at = [0.87, 0.82] label = "Pools" }, { at = [0.97, 0.82] label = "East end" },
+            ] },
+            { points = [[0.68, 0.50], [0.68, 0.26], [0.97, 0.26]] color = UPPER_LINE stops = [
+                { at = [0.68, 0.50] label = "Upper station" }, { at = [0.78, 0.26] label = "Back portal" },
+                { at = [0.95, 0.26] label = "Coast town" },
+            ] },
+        ]
+        tracked = fn() {
+            let out = [{ point = local.head.world_trs().translation kind = "player" }]
+            if remote_center.player { out.push({ point = remote_center.player.head.world_trs().translation kind = "remote" }) }
+            for point in raiders.positions() { out.push({ point = point kind = "npc" }) }
+            return out
+        }
+    }
+}
+let inside = subway_interior({
+    layout = layout dark = terrain.dark player = local control = control socket = socket rank = grab_rank
+    bind_item = bind_local_item camera_rooms = CAMERA_ROOMS inner = [inner]
+    lower = { views = [inner] zones = [
+        ["subway_lower_west_tunnel_zone", -ring_reach, hall.min_x, -1.0, layout.tunnel.height, ring_near_z, ring_far_z],
+        ["subway_lower_east_tunnel_zone", hall.max_x, ring_reach, -1.0, layout.tunnel.height, ring_near_z, ring_far_z],
+    ] }
+    rooms = entrance_rooms links = [["lower", "west_entrance"], ["lower", "east_entrance"]]
+    security = {
+        monitor_static = Env.get("MITTENS_CAMERA_STATIC") == "1"
+        extra_targets = raiders.targets player_alive = combat_health.alive
+        // The turrets' hits reach the raiders (pistol rays and plasma bolts).
+        on_turret_hit_ray = fn(hit) {
+            if hit["other_zone"] { raider_hits.plasma_hit(hit) } else { raider_hits.pistol_hit(hit) }
+        }
+        on_rocket_explosion = fn(point, turret) {
+            if turret.attack_raiders { rocket_exploded(point) }
+            if turret.attack_players { combat_health.rocket_splash(point) }
+        }
+        on_local_shot = fn() { combat_health.local_hit(TURRET_SHOT) }
+    }
+    map = station_map_options()
+})
+let stations = inside.stations
+let security = inside.security
+let graph = inside.graph
+let interior = inside.root
+threat_sources.security = security
+for link in inside.links { late_links.list.push(link) }
 // The launchers draw with their floors, and the armory (its rack, stand,
 // cabinets and the weapons on them) with the lower station it stands in.
 // A weapon you hold goes with your hand; one dropped elsewhere goes back
@@ -636,83 +743,9 @@ let stations = subway_loop_stations(layout, terrain.dark)
 stations.lower.attach(armory.launcher_stands[0])
 stations.upper.attach(armory.launcher_stands[1])
 stations.lower.attach(armory.root)
-// While the headset looks through a camera, its station and the rooms next
-// to it load as if you were there (graph.view_from); a capture from a
-// camera keeps its station drawn for 5 s (the room graph, below).
-// By feed: the four station cameras.
-let CAMERA_ROOMS = ["lower", "lower", "upper", null]
-let CAPTURE_HOLD = 5.0
-let rooms_ref = { graph = null }
-fn scope_view(index) {
-    let graph = rooms_ref.graph
-    if !graph { return }
-    let id = null
-    if index >= 0 && index < len(CAMERA_ROOMS) { id = CAMERA_ROOMS[index] }
-    graph.view_from(id)
-}
-// Armed turrets guard their cameras' rooms (CAMERA_ROOMS): anyone in one
-// draws its aim, and each shot that lands on you costs TURRET_SHOT health.
-let TURRET_SHOT = 0.4
-// A crawl-through vent from the security room (under its desk, behind a
-// grate you move out of the way) to the boiler room: its own room.
-let vent = subway_security_vent(layout)
-vent.root
-// Its grates move for both players: whoever grabs one streams its pose.
-let vent_grates = []
-for i in range(len(vent.grates)) {
-    let grate = shared_grabbable({ socket = socket rank = grab_rank name = "subway.vent.grate." + i target = vent.grates[i] })
-    grate.root
-    bind_local_item(grate)
-    late_links.list.push(grate)
-    vent_grates.push(grate)
-}
-let security = subway_loop_security(layout, terrain.dark, local, { control = control socket = socket on_scope_view = scope_view
-    monitor_static = Env.get("MITTENS_CAMERA_STATIC") == "1"
-    room_vent = vent.room_opening
-    extra_targets = raiders.targets player_alive = combat_health.alive camera_rooms = CAMERA_ROOMS
-    // The turrets' hits reach the raiders (pistol rays and plasma bolts).
-    on_turret_hit_ray = fn(hit) {
-        if hit["other_zone"] { raider_hits.plasma_hit(hit) } else { raider_hits.pistol_hit(hit) }
-    }
-    locate = fn(point) {
-        if !rooms_ref.graph { return null }
-        return rooms_ref.graph.locate(point)
-    }
-    on_rocket_explosion = fn(point, turret) {
-        if turret.attack_raiders { rocket_exploded(point) }
-        if turret.attack_players { combat_health.rocket_splash(point) }
-    }
-    on_local_shot = fn() { combat_health.local_hit(TURRET_SHOT) }
-    // A camera that sees someone captures every 2 s, but only while the
-    // security room is drawn (no one else sees the monitors); its station
-    // stays drawn a moment for the capture.
-    on_camera_sighting = fn(index) {
-        let graph = rooms_ref.graph
-        if !graph || !graph.loaded("security_room") { return false }
-        if index < len(CAMERA_ROOMS) && CAMERA_ROOMS[index] != null { graph.hold(CAMERA_ROOMS[index], CAPTURE_HOLD) }
-        return true
-    } })
-threat_sources.security = security
-late_links.list.push(security)
-// Each station camera draws with its station (the room graph hides it with
-// the room); it keeps watching either way. Positions are world, as are the
-// station views'.
-let CAMERA_VIEWS = { lower = stations.lower upper = stations.upper }
-for i in range(len(CAMERA_ROOMS)) {
-    let id = CAMERA_ROOMS[i]
-    if id != null && CAMERA_VIEWS[id] && i < len(security.camera_spots) { CAMERA_VIEWS[id].attach(security.camera_spots[i]) }
-}
-
 headset_ref.headset = security.room.headset
 // The pool hall's roof above the mountain's top, seen from outside.
 let pool_cap = security.pool_cap
-let inner = terrain.build_interior()
-let stations_root = stations.root
-let security_root = security.root
-let boiler = subway_loop_boiler_room(layout, { west_vent = vent.boiler_opening })
-let boiler_root = boiler.root
-let interior = T { name = "subway_interior" inner stations_root security_root boiler_root }
-interior
 let exterior = terrain.build_exterior(local.root)
 exterior
 exterior.attach(pool_cap)
@@ -792,75 +825,9 @@ watch_zone(back_zone, "back")
 // You start on the lower platform, deep inside.
 apply_loading()
 
-// Inside: rooms, linked as they connect, each drawn only while it's your
-// room or one link from it (your room: the one whose zone you entered last
-// and are still in; between zones you stay where you were). The stairwell
-// is a room of its own between the stations; blast doors and vent grates
-// draw while either room they stand between is (draw_with); collision
-// stays everywhere. The cameras round the stations always draw.
-// graph.rooms() and graph.links() are
-// the map's topology (the security room's room map, below), and
-// graph.distance(id) a level-of-detail signal.
-let graph = room_graph({ player = local.root load_distance = 1 })
-rooms_ref.graph = graph
-let upper = layout.upper
-let room_zones = T { name = "subway_room_zones" }
-room_zones
-fn room_zone(name, x0, x1, y0, y1, z0, z1) {
-    let one = room_box(name, x0, x1, y0, y1, z0, z1)
-    room_zones.attach(one.spot)
-    return one.zone
-}
-let hall = layout.hall
-let stairwell = layout.stairwell
-// The lower station includes the tunnel by it: past the hall's ends round
-// the two inner curves (inner: their walls, track and lamps), as the upper
-// station includes its own tunnel. Each curve's box: from the hall's end
-// round a quarter ring of radius curve_radius about (+-straight_half, 0),
-// the tunnel half_width either side. Each portal's entrance is then one
-// room away from the station, and the far portal two from the near one.
-let ring_reach = layout.straight_half + layout.curve_radius * 0.75 + layout.tunnel.half_width
-let ring_near_z = layout.straight_z - layout.tunnel.half_width - 1.0
-let ring_far_z = -layout.curve_radius * 0.7071 + layout.tunnel.half_width + 1.0
-graph.room({ id = "lower" views = [stations.lower, inner] zones = [
-    room_zone("subway_lower_room_zone", hall.min_x, hall.max_x, -1.0, layout.tunnel.height, hall.min_z, hall.max_z),
-    room_zone("subway_lower_west_tunnel_zone", -ring_reach, hall.min_x, -1.0, layout.tunnel.height, ring_near_z, ring_far_z),
-    room_zone("subway_lower_east_tunnel_zone", hall.max_x, ring_reach, -1.0, layout.tunnel.height, ring_near_z, ring_far_z),
-] })
-graph.room({ id = "stairwell" views = [stations.stairwell] zones = [
-    room_zone("subway_stairwell_room_zone", stairwell.min_x, stairwell.max_x, -1.0, upper.platform_top + 0.5,
-        stairwell.min_z, stairwell.max_z),
-] })
-graph.room({ id = "upper" views = [stations.upper] zones = [
-    room_zone("subway_upper_room_zone", upper.hall.min_x, upper.hall.max_x, upper.platform_top - 1.5, upper.ceiling,
-        upper.hall.min_z, upper.hall.max_z),
-    room_zone("subway_upper_tunnel_room_zone", upper.tunnel_min_x, upper.tunnel_max_x, upper.floor - 0.5, upper.ceiling,
-        upper.min_z, upper.max_z),
-] })
-// Each portal's entrance (the tunnel's outer half curve, its track and
-// lamp) is a room off the lower station. Its zone is the portal's box (from
-// inside the curve out onto the terrace), so coming in from outside loads
-// it and the tunnel beyond it.
-for side in [["west", -1.0], ["east", 1.0]] {
-    let x = side[1] * portal_mid_x
-    graph.room({ id = side[0] + "_entrance" views = [terrain.entrances[side[0]]] zones = [
-        room_zone("subway_" + side[0] + "_entrance_room_zone", x - 25.0, x + 25.0, -10.0, 20.0, 8.0 - 32.0, 8.0 + 32.0),
-    ] })
-}
-for spec in security.rooms { graph.room(spec) }
-for spec in boiler.rooms { graph.room(spec) }
-graph.room(vent.room)
-for pair in [["lower", "west_entrance"], ["lower", "east_entrance"], ["lower", "stairwell"], ["stairwell", "upper"], ["upper", "corridor"], ["upper", "tiled_hall"],
-    ["corridor", "boiler_hall"], ["security_room", "vent"], ["vent", "boiler"]] { graph.link(pair[0], pair[1]) }
-for pair in security.links { graph.link(pair[0], pair[1]) }
-for pair in boiler.links { graph.link(pair[0], pair[1]) }
+// Inside, the room graph (subway_interior) draws your room and the rooms
+// next to it; it starts once the outside's loading is set up.
 graph.on_change(fn(id) { print("[subway-station] room: " + id) })
-// What stands between two rooms draws while either is loaded: the blast
-// doors, and the vent's grates (the security end in the security room's
-// back wall, the boiler end in the boiler room's west wall).
-for part in security.door_parts { graph.draw_with(part.node, part.rooms) }
-if len(vent_grates) > 0 { graph.draw_with(vent_grates[0].root, ["security_room", "vent"]) }
-if len(vent_grates) > 1 { graph.draw_with(vent_grates[1].root, ["boiler", "vent"]) }
 raider_view.visible_at = fn(point) {
     let id = graph.locate(point)
     if id != null { return graph.loaded(id) }
@@ -895,83 +862,7 @@ on_global("FrameTick", fn(event) {
     }
     Profile.end("subway.movers")
 })
-// A capture from a camera keeps its station drawn a little while.
-control.listen(fn(kind, index) {
-    if kind != "capture" || index >= len(CAMERA_ROOMS) { return }
-    let id = CAMERA_ROOMS[index]
-    if id != null { graph.hold(id, CAPTURE_HOLD) }
-})
 if !LOAD_EVERYTHING { graph.start("lower") }
-
-// The security room's map of the room graph, on its right-hand wall: the
-// rooms and links, and who is in which room (you, the other player, the
-// raiders), updated only while the security room is loaded.
-let ROOM_LABELS = {
-    lower = "Lower" stairwell = "Stairs" upper = "Upper" corridor = "Corridor" security_room = "Security" vent = "Vent"
-    tiled_hall = "Tiled hall" washroom = "Washroom" pool = "Pool" boiler_hall = "Boiler hall" boiler = "Boiler"
-    west_entrance = "West portal" east_entrance = "East portal"
-}
-// The station's map. On the left, a floor plan of the mountain's rooms to
-// scale, from the room graph's zones (north up, higher floors drawn over
-// lower): each room lit while loaded and dark while not, with the count;
-// the blast doors' buttons where the doors are; markers show who is in
-// which room. On the right, the whole line as a schematic, metro style
-// (not to scale): the lower line west to east through the mountain, the
-// upper line out of its back to the coast town.
-let MOUNTAIN_COLOR = [0.86, 0.80, 0.72]
-let LOWER_LINE = [0.85, 0.62, 0.10]
-let UPPER_LINE = [0.20, 0.50, 0.80]
-let STATION_MAP = {
-    labels = ROOM_LABELS
-    // The lower station golden, the upper (line 2, above and behind it) beige, the
-    // security corridor purple, the security room a dusty blue, the boiler
-    // rooms pale maroon, the washroom pink, the pool cyan.
-    colors = {
-        lower = [0.95, 0.80, 0.42] upper = [0.93, 0.86, 0.74] corridor = [0.78, 0.66, 0.92]
-        security_room = [0.52, 0.62, 0.76] boiler_hall = [0.86, 0.62, 0.64] boiler = [0.80, 0.55, 0.58]
-        washroom = [0.98, 0.76, 0.86] pool = [0.62, 0.92, 0.94] vent = [0.74, 0.76, 0.78]
-        west_entrance = [0.55, 0.55, 0.58] east_entrance = [0.55, 0.55, 0.58]
-    }
-    plan = { rect = [0.01, 0.19, 0.47, 0.99] margin = 2.0 }
-    plan_lines = [
-        { points = [[hall.min_x - 40.0, layout.straight_z], [hall.max_x + 40.0, layout.straight_z]] color = LOWER_LINE },
-    ]
-    areas = [{ rect = [0.58, 0.16, 0.78, 0.94] color = MOUNTAIN_COLOR label = "Mountain" }]
-    lines = [
-        { points = [[0.50, 0.82], [0.99, 0.82]] color = LOWER_LINE stops = [
-            { at = [0.52, 0.82] label = "West end" }, { at = [0.58, 0.82] label = "West portal" },
-            { at = [0.68, 0.82] label = "Lower station" }, { at = [0.78, 0.82] label = "East portal" },
-            { at = [0.87, 0.82] label = "Pools" }, { at = [0.97, 0.82] label = "East end" },
-        ] },
-        { points = [[0.68, 0.50], [0.68, 0.26], [0.97, 0.26]] color = UPPER_LINE stops = [
-            { at = [0.68, 0.50] label = "Upper station" }, { at = [0.78, 0.26] label = "Back portal" },
-            { at = [0.95, 0.26] label = "Coast town" },
-        ] },
-    ]
-}
-fn station_map(extra) {
-    let options = {}
-    for key in ["labels", "colors", "plan", "plan_lines", "areas", "lines"] { options[key] = STATION_MAP[key] }
-    for key in ["name", "width", "height", "title", "tracked", "doors", "grabbable", "highlight_current"] {
-        if extra[key] != null { options[key] = extra[key] }
-    }
-    return room_graph_map(graph, options)
-}
-let room_map = station_map({
-    name = "subway_station_map" width = 6.4 height = 1.8 title = "Subway Station"
-    doors = security.map_doors
-    tracked = fn() {
-        let out = [{ point = local.head.world_trs().translation kind = "player" }]
-        if remote_center.player { out.push({ point = remote_center.player.head.world_trs().translation kind = "remote" }) }
-        for point in raiders.positions() { out.push({ point = point kind = "npc" }) }
-        return out
-    }
-})
-security.map_slot.attach(room_map)
-security.attach_door_map(room_map)
-fn follow_security_room(id) { room_map.set_active(graph.loaded("security_room")) }
-graph.on_change(follow_security_room)
-follow_security_room(graph.current())
 
 // From outside, a dark film just inside each portal keeps the tunnel looking
 // dark: one transparent black sheet per portal, easing out over the last
