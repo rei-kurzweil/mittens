@@ -17,8 +17,9 @@ import { box_mesh, box_solid, puppy_surface } from "./shell.mms"
 // - The collar: the pool's doorway is wider than the leg; boxes fill the
 //   rest of it.
 // - The pools: built the first time each loads (build_front, build_back),
-//   so their water's reflection is baked once they're drawn. Each has a
-//   golden spot light high over its open top, for the sun.
+//   so their water's reflection is baked once they're drawn. The water is the
+//   fountain pond's: heaving swells, reflecting the baked cube from above.
+//   Each has a golden spot light high over its open top, for the sun.
 //
 // layout: see puppy_room.mms. Returns { root, glow, glow_material, entrance,
 // front, back (what each room draws), front_box, back_box ([x0, x1, y0, y1,
@@ -119,7 +120,7 @@ export fn puppy_room_pool_wing(layout) {
     fn build(holder, z, back_doorway) {
         let hall_root = indoor_pool([0.0, 0.0, 0.0], pool.width, pool.length, pool.basin_width, pool.basin_length,
             true, false, { hall_height = pool.hall_height sky_windows = true roof = false slide = false
-                back_doorway = back_doorway water = pool_cube_water({ size = 256 }) })
+                back_doorway = back_doorway water = pool_cube_water({ size = 256 waves = true }) })
         let placed = T.position(doorway_x, 0.0, z) { hall_root }
         holder.attach(placed)
     }

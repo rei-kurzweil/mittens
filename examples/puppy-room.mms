@@ -27,6 +27,7 @@ import { make_rooftop_player } from "../assets/components/characters/rooftop_pla
 import { peer_players } from "../assets/components/network/peer_players.mms"
 import { fall_respawn } from "../assets/components/fall_respawn.mms"
 import { puppy_room } from "../assets/components/rooms/puppy_room/puppy_room.mms"
+import { player_dock } from "../assets/components/ui/player_dock.mms"
 
 RendererSettings { window_visible(use_desktop) window_size(1280, 800) }
 
@@ -81,6 +82,15 @@ if use_xr {
 
 fall_respawn("puppy_room_fall_respawn", { min_x = spawn[0] - 0.3 max_x = spawn[0] + 0.3
     min_z = spawn[2] - 0.3 max_z = spawn[2] + 0.3 }, 0.0, 25.0)
+
+// The Panels dock, tucked in the hall's left leg by the spawn: avatar,
+// mirror, input, humanoid (height and floor), graphics and network.
+let panels = player_dock({
+    prefix = "puppy_room" at = room.dock_at yaw = room.dock_yaw local = local use_xr = use_xr use_desktop = use_desktop
+    choices = [{ id = "mitten" label = "Mitten" }, { id = "lumae" label = "Lumae" },
+        { id = "miku" label = "Miku" }, { id = "succubus" label = "Succubus" }]
+})
+panels.root
 
 let players = peer_players({
     net = net socket = socket remote_port = remote_port local = local use_xr = use_xr use_desktop = use_desktop

@@ -28,7 +28,8 @@ import { puppy_room_pool_wing } from "./pool_wing.mms"
 // outside's level of detail). Returns { root, sky (attach both), door
 // (tick(dt) every frame, connect and disconnect for multiplayer), tick(dt)
 // (every frame: the pool glow), graph, spawn, peer_spawn (world points in
-// the hall, facing the door) }.
+// the hall, facing the door), dock_at, dock_yaw (player_dock's at and yaw:
+// tucked in the hall's left leg, facing its dead end) }.
 
 export fn puppy_room_layout() {
     return {
@@ -43,6 +44,9 @@ export fn puppy_room_layout() {
         // where the pool rooms begin.
         hall = { z1 = 1.52 x_left = -4.4 x_right = 10.0 turn_x = -3.0 turn_z = 9.0
             right_turn_x = 8.6 right_turn_z = 13.5 }
+        // The Panels dock (player_dock's at: where its player stands) in the
+        // hall's left leg, facing its dead end, the dock itself 0.35 m off it.
+        dock_at = [-4.1, 0.0, 7.0]
         hall_light = [0.0, 0.0, 0.82]
         hall_light_reach = 7.0
         // The warm light by the leg's far end: dark at the corner, brighter
@@ -146,5 +150,7 @@ export fn puppy_room(player) {
     }
 
     return { root = root sky = outside.sky door = door tick = tick graph = graph
-        spawn = to_world([0.0, 0.0, 1.0]) peer_spawn = to_world([0.9, 0.0, 0.9]) }
+        spawn = to_world([0.0, 0.0, 1.0]) peer_spawn = to_world([0.9, 0.0, 0.9])
+        // Facing local +Z (world +X): the dock frame's -Z turned there.
+        dock_at = to_world(layout.dock_at) dock_yaw = -Math.pi / 2.0 }
 }

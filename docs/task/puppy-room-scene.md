@@ -51,7 +51,7 @@ is switched on per item as the engine work lands.
 | `bed.mms` | The princess bed, on the left as you enter, its headboard against the left wall. It has an arched white headboard with a pink tufted panel, four posts with ball finials, white sheets, a pink blanket over the foot two thirds with the sheet folded back, and five pillows against the headboard (three large, two small pink ones in front). Pillows are ellipsoids for now. It has a collider for sitting. |
 | `bears.mms` | Three teddy bears (`assets/models/teddy_bear.glb`, tinted on load since the model has no materials, sharing one material: the room's anime ramp with a full-strength rim) sitting against the door wall in the window light: a white 0.5 m and a dark brown 0.42 m pair under the right window's patches, turned toward each other, and a mid brown 1 m bear under the left window's. Leaning back 0.12 rad. No colliders yet. |
 | `outside.mms` | One storey down: a sky (the twilight sky's material, from gold at the horizon to light pink) and golden-green ground, always drawn. Then a suburban street across the front, two houses across it, and the street turning right to the left, running away, then right again behind the left house. Three more houses stand along that bend, and five cherry trees. All unlit flat colours, so the room's lights don't need to reach outside. |
-| `pool_wing.mms` | Two pool halls (`rooms/indoor-pool.mms` with `roof = false`, `slide = false`, the front one with `back_doorway`), 8.2 × 17 m with 6 m walls, back to back at the right leg's end, built the first time each loads (so the water's cube reflection bakes once drawn). A golden spot light 4 m over each open top stands for the sun, and the sky turns bright gold (`outside.set_golden`) from the leg on. The leg's end shows the pools as glow splats in three bloom-like layers: 16 × 16 across the opening, 8 × 8 0.5 m into the leg, 4 × 4 1.2 m in, each larger and fainter, coloured as a sketch of the view. They're drawn only from the halls, brighter the closer you are (1.6 at the opening down to 0.25 at 14 m). Boxes fill the pool doorway's sides around the narrower leg. |
+| `pool_wing.mms` | Two pool halls (`rooms/indoor-pool.mms` with `roof = false`, `slide = false`, the front one with `back_doorway`), 8.2 × 17 m with 6 m walls, back to back at the right leg's end, built the first time each loads (so the water's cube reflection bakes once drawn). The water is the fountain pond's (`pool_cube_water({ waves = true })`: a tessellated grid on `MaterialBase.wave_grid()` shaded by `pond-water.frag`, reflective from above). A golden spot light 4 m over each open top stands for the sun, and the sky turns bright gold (`outside.set_golden`) from the leg on. The leg's end shows the pools as glow splats in three bloom-like layers: 16 × 16 across the opening, 8 × 8 0.5 m into the leg, 4 × 4 1.2 m in, each larger and fainter, coloured as a sketch of the view. They're drawn only from the halls, brighter the closer you are (1.6 at the opening down to 0.25 at 14 m). Boxes fill the pool doorway's sides around the narrower leg. |
 
 **Outside level of detail:** the street, houses and trees are drawn
 (`set_rendered`) only while the local player's movement root is in a zone
@@ -97,7 +97,9 @@ with the leg and the front pool. Collision stays everywhere. It starts in
 `hall`. The outside's houses join later as their own room; for now they keep
 the window-strip zone.
 
-Next for the pools: the armory crates and the player dock (avatar panels).
+The Panels dock (`player_dock`) stands in the hall's left leg, the dead end beside the spawn, facing its end (`layout.dock_at`).
+
+Next for the pools: the armory crates.
 
 ## Player
 

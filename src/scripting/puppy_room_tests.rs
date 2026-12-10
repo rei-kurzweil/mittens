@@ -89,6 +89,7 @@ fn puppy_room_graph_starts_in_the_hall_with_the_pools_unbuilt() {
         assert!(scene.world.render_hidden_under(id), "{label} not drawn");
     }
     assert!(named(&scene, "indoor_pool").is_none());
+    assert!(named(&scene, "puppy_room_dock_frame").is_some(), "the Panels dock");
     // The leg to the pools has a floor along it (local (9.3, 7) is world
     // (7, -9.3)), and its far end is open between the collar's sides.
     assert!(raycast(&scene.world, [7.0, 1.0, -9.3], [0.0, -1.0, 0.0], 1.1).is_some());
