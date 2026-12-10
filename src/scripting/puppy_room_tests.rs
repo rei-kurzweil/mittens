@@ -43,6 +43,7 @@ fn puppy_room_builds_the_room_hall_windows_and_ajar_door() {
         "puppy_room_door_hinge",
         "puppy_room_door_panel",
         "puppy_room_bed_frame",
+        "puppy_room_bears",
         "kawaii_twilight_sky",
     ] {
         assert!(named(&scene, label).is_some(), "{label}");

@@ -2,12 +2,14 @@ import { puppy_room_shell, puppy_surface } from "./shell.mms"
 import { puppy_room_windows } from "./windows.mms"
 import { puppy_room_door } from "./door.mms"
 import { puppy_room_bed } from "./bed.mms"
+import { puppy_room_bears } from "./bears.mms"
 import { puppy_room_outside } from "./outside.mms"
 
 // The puppy room (docs/task/puppy-room-scene.md): a pink princess bedroom
 // upstairs, entered from a beige hallway through a door left a little open.
 // Inside, the bed is on the left with its headboard against the wall, and
-// three windows in the far wall pour golden light across the room.
+// three windows in the far wall pour golden light across the room, onto
+// teddy bears sitting against the door wall.
 //
 // Built in a frame where the windows face -z and the door wall is at z = 0
 // with the hall beyond it (+z); the whole room is turned a quarter about +Y
@@ -45,6 +47,7 @@ export fn puppy_room(player) {
     let windows = puppy_room_windows(layout, material)
     let door = puppy_room_door(layout, material)
     let bed = puppy_room_bed(layout.room[0], -2.9, material)
+    let bears = puppy_room_bears(layout, material)
     let outside = puppy_room_outside(layout, player)
     let root = T.rotation(0.0, Math.pi / 2.0, 0.0) {
         name = "puppy_room"
@@ -52,6 +55,7 @@ export fn puppy_room(player) {
         windows.root
         door.root
         bed.root
+        bears.root
         outside.root
     }
     // The quarter turn takes local (x, y, z) to world (z, y, -x).
