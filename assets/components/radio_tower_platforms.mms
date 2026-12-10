@@ -48,7 +48,10 @@ fn deck_span(a, b) {
 
 // The walkable trusses ({ a, b }: the deck surface at each end): the
 // centre's +x end to the east block's passage, the centre's -z side onto
-// the roofs, ring neighbours, and each tower to its ring block. The truss
+// the roofs, ring neighbours, and each tower to its ring block. In Morning
+// the pickup road runs west between the west block and the north-west
+// block, so the trusses that would cross it low (west block to north-west
+// block, north tower to north-west block) are left out. The truss
 // builder (dreams_of_fountains_world.mms) and the raiders' platform graph
 // (radio_tower_paths.mms) both read these.
 fn radio_tower_walkways(layout, morning) {
@@ -67,11 +70,13 @@ fn radio_tower_walkways(layout, morning) {
             // the block's north-west corner and land west of the tower.
             spans.push({ a = [ring[2].x - 4.0, ring[2].top, ring[2].z + ring[2].size / 2.0]
                 b = [next.x - 3.0, next.top, next.z - next.size / 2.0] })
-        } else {
+        } else if !(morning && i == 3) {
             spans.push(deck_span(ring[i], next))
         }
     }
-    for tower in layout.towers { spans.push(deck_span(tower, ring[tower.approach])) }
+    for tower in layout.towers {
+        if !(morning && tower.approach == 4) { spans.push(deck_span(tower, ring[tower.approach])) }
+    }
     return spans
 }
 

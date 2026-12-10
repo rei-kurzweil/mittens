@@ -166,7 +166,10 @@ export fn sakura_pickup_fleet(socket, rank, mounts, ground_y, single_pickup, par
             slot.stage = "dismount"
         } else if slot.stage == "dismount" {
             // Keep the old anchors available for native rider cleanup at ground level.
-            for seat in slot.motion.query_all("#pickup_truck > mountable") { seat.remove_subtree() }
+            for seat in slot.motion.query_all("#pickup_truck > mountable") {
+                if seat["release_rider"] { seat.release_rider() }
+                seat.remove_subtree()
+            }
             for item in slot.truck.query_all("#pickup_bed_cargo_zone > transform") {
                 let pose = item.world_trs()
                 item.detach()

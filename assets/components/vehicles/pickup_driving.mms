@@ -67,6 +67,7 @@ export fn pickup_driving(truck,motion,driver_eye,power_changed,mount_changed,acc
             // Removing the seat registration lets native attachment cleanup
             // dismount a losing rider; its MountEnded restores their walking.
             if state.mounted {stop_driving()}
+            attachment.mountable.release_rider()
             attachment.mountable.remove_subtree()
             attachment.mountable=null
         }

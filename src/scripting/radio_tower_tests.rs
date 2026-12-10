@@ -198,7 +198,7 @@ fn radio_morning_pickup_can_follow_the_road_into_the_station() {
         let road = radio_morning_road(2.8, -29.42, 30.0, 4.01)
         road.root
         // The road passes between the north tower and the ring block beyond
-        // it, under the truss joining them.
+        // it (Morning leaves out the trusses that crossed it).
         let platforms = radio_tower_layout(true)
         let tower = platforms.towers[1]
         let block = platforms.ring[4]
@@ -207,17 +207,6 @@ fn radio_morning_pickup_can_follow_the_road_into_the_station() {
         }
         T.position(block.x, block.top - block.depth / 2.0, block.z) {
             Zone.cube([block.size / 2.0, block.depth / 2.0, block.size / 2.0]) { Collidable.static() }
-        }
-        let walk = platforms.walkways[len(platforms.walkways) - 2]
-        let dx = walk.b[0] - walk.a[0]
-        let dy = walk.b[1] - walk.a[1]
-        let dz = walk.b[2] - walk.a[2]
-        let across = Math.sqrt(dx * dx + dz * dz)
-        T.position((walk.a[0] + walk.b[0]) / 2.0, (walk.a[1] + walk.b[1]) / 2.0 - 0.72, (walk.a[2] + walk.b[2]) / 2.0)
-            .rotation(0.0, Math.atan2(-dz, dx), 0.0) {
-            T.rotation(0.0, 0.0, Math.atan2(dy, across)) {
-                Zone.cube([Math.sqrt(across * across + dy * dy) / 2.0, 0.72, 0.72]) { Collidable.static() }
-            }
         }
         T.position(-18.0, 2.6, 30.0) { Zone.cube([12.0, 0.2, 1.6]) { Collidable.static() } }
         T.position(-18.0, 3.81, 35.0) { Zone.cube([12.0, 0.2, 3.4]) { Collidable.static() } }
@@ -276,6 +265,21 @@ fn radio_morning_platform_paths_reach_the_west_rocket_cabinet() {
         }
         if !paths.lead([5.0, 0.0, 12.0], [7.0, 0.0, 10.5]) { T { name = "no_lead_on_the_deck" } }
         if !paths.plan([-31.0, 2.8, 30.0], [-15.9, 2.0, 1.25]) { T { name = "off_the_decks" } }
+        // No truss crosses the pickup road (west of the deck, z 9.8 to 14.2,
+        // climbing from x -12 to -34) with its underside (1.44 m below the
+        // walking surface) under 2.4 m above the road.
+        for walk in layout.walkways {
+            for k in range(41) {
+                let t = k / 40.0
+                let x = walk.a[0] + (walk.b[0] - walk.a[0]) * t
+                let y = walk.a[1] + (walk.b[1] - walk.a[1]) * t
+                let z = walk.a[2] + (walk.b[2] - walk.a[2]) * t
+                let road_y = Math.clamp((-12.0 - x) / 22.0, 0.0, 1.0) * 2.8
+                if x < 2.0 && x > -34.0 && z > 9.8 - 0.72 && z < 14.2 + 0.72 && y - 1.44 < road_y + 2.4 {
+                    T { name = "truss_over_road" }
+                }
+            }
+        }
         "#,
         "examples/_radio_morning_paths_test.mms",
     );
@@ -283,6 +287,7 @@ fn radio_morning_platform_paths_reach_the_west_rocket_cabinet() {
     for label in ["east_unreachable", "lead_back_to_the_deck", "no_lead_on_the_deck", "off_the_decks"] {
         assert!(named(&scene, label).is_some(), "missing {label}");
     }
+    assert!(named(&scene, "truss_over_road").is_none(), "a truss crosses the pickup road too low");
     let route: Vec<[f32; 3]> = (0..)
         .map_while(|k| named(&scene, &format!("west_route_{k}")))
         .map(|id| TransformSystem::world_position(&scene.world, id).unwrap())
