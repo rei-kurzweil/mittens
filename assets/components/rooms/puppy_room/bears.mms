@@ -1,4 +1,4 @@
-import { lambert_toon_definition } from "../../materials/lambert_toon.mms"
+import { puppy_surface } from "./shell.mms"
 
 // Teddy bears (assets/models/teddy_bear.glb) sitting on the floor against the
 // door wall, in the window light: a pair under the right window's patches,
@@ -8,9 +8,8 @@ import { lambert_toon_definition } from "../../materials/lambert_toon.mms"
 //
 // The model sits facing +Z, its feet out in front, 7.69 units from its seat
 // (y -5.6) to its ear tips, with no materials, so each bear is tinted once it
-// loads. They share one Lambert material (lambert-toon.frag: cosine-weighted
-// diffuse through a gradual ramp) with the room's warm shade and rim, so
-// fur rounds off softly instead of the room's flatter anime steps.
+// loads. They share one material: the room's anime ramp with a strong rim
+// (BEAR_RIM, against the room's 0.35) to outline them against the wall.
 //
 // layout: see puppy_room.mms. Returns { root }.
 
@@ -20,6 +19,7 @@ let MODEL_SEAT = 5.6
 // with LEAN, in model units.
 let MODEL_BACK = 1.95
 let LEAN = 0.12
+let BEAR_RIM = 1.0
 
 // x along the door wall, height (m), turn from facing straight into the
 // room, colour.
@@ -44,15 +44,7 @@ fn bear(spec, wall_z, material, index) {
 }
 
 export fn puppy_room_bears(layout) {
-    let material = Material(lambert_toon_definition("middle")).inputs({
-        shade_color = [0.60, 0.50, 0.62]
-        shade_strength = 0.55
-        shade_threshold = 0.0
-        lit_threshold = 1.0
-        rim_color = [1.0, 0.88, 0.84]
-        rim_strength = 0.35
-        rim_power = 3.0
-    })
+    let material = puppy_surface(BEAR_RIM)
     let root = T {
         name = "puppy_room_bears"
         for i in range(len(BEARS)) { bear(BEARS[i], layout.room[3], material, i) }
