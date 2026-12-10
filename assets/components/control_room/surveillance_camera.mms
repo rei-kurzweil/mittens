@@ -187,6 +187,7 @@ export fn surveillance_camera(options) {
         // while it's on target.
         let tool = machine_pistol({
             name = name + "_pistol" mode = "auto" length = 60.0 flash_size = 0.22 beam_radius = 0.012 ray_origin_offset = 0.18
+            shot_sound = "assets/audio/tool/machine_pistol.wav" sample_seconds = 0.414
             on_hit = fn(hit) {
                 apply_machine_pistol_impact(hit.hit_point, hit.damage, machine_pistol_facing(hit))
                 if options && options["on_hit"] { options.on_hit(hit) }

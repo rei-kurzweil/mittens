@@ -37,7 +37,7 @@ let RESPAWN = 5.0
 // shot, one shot interval of it for each burst or auto shot (in beats at
 // the scenes' 120 bpm).
 let SHOT_GAIN = 0.6
-let SHOT_SOUND = "assets/audio/tool/machine_pistol.wav"
+let SHOT_SOUND = "assets/audio/tool/machine_gun_3.wav"
 let BURST_SLICE_BEATS = (2.5 / 75.0) / 1.05 * 1.35 * 1.25 / 0.7 * 2.0
 let AUTO_SLICE_BEATS = 2.0 / 6.0
 

@@ -82,7 +82,7 @@ pistol.use_end()
 
 `use_start` accepts a fresh trigger press when idle. Semi (the default) fires
 one shot; Burst fires three, 76.5 ms apart (30% slower than the six-shot burst's 53.6 ms), with increasing deterministic
-spread. Every shot plays `machine_pistol.wav` (0.414 s) on its own voice
+spread. Every shot plays `machine_gun_3.wav` (0.490 s; turrets keep `machine_pistol.wav` through `shot_sound`) on its own voice
 (six, one per shot slot, sharing the decoded sample): Semi plays all of it,
 Burst and Auto play one shot interval of it per shot, so it repeats at the firing rate (`AudioClip.play_for(beats)`,
 which stops with the gate's 10 ms fade). Semi has a 279.50 ms firing lock (another 15%

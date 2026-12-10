@@ -8,10 +8,11 @@ import { pistol_replication } from "./network/pistol_replication.mms"
 // sample; a burst or auto shot only as much of it as there is time for
 // before the next (the crack, not the tail), so the sample repeats at the
 // firing rate, each on its own voice so overlapping shots don't cut each
-// other off. Clips of one file share its decoded samples.
+// other off. Clips of one file share its decoded samples. options.shot_sound
+// and options.sample_seconds swap the clip (the turrets keep the original).
 let SHOT_GAIN = 0.6
-let SHOT_SOUND = "assets/audio/tool/machine_pistol.wav"
-let SAMPLE_SECONDS = 0.414
+let SHOT_SOUND = "assets/audio/tool/machine_gun_3.wav"
+let SAMPLE_SECONDS = 0.490
 // Full auto: a shot this often while the trigger is held (turrets; the
 // full-auto pistol passes its own options.auto_interval). The selector
 // offers Burst, or Auto in its place with options.auto_selector.
@@ -32,6 +33,10 @@ export fn machine_pistol(options) {
     let semi_shot_interval = 0.45 / (1.4 * 1.15 * 1.5)
     let auto_interval = AUTO_INTERVAL
     if options["auto_interval"] != null { auto_interval = options.auto_interval }
+    let shot_sound_uri = SHOT_SOUND
+    if options["shot_sound"] != null { shot_sound_uri = options.shot_sound }
+    let sample_seconds = SAMPLE_SECONDS
+    if options["sample_seconds"] != null { sample_seconds = options.sample_seconds }
     let device_state = { firing = false cancelled = false trigger_held = false mode = "semi" burst_mode = "semi" bursts_fired = 0 shots_fired = 0 auto_shots = 0 ammunition = null user = null requested_user = null tool = null }
     // A null limit preserves unlimited ammunition for existing callers.
     if options["ammunition"] != null {
@@ -43,13 +48,13 @@ export fn machine_pistol(options) {
     // One voice per shot slot.
     let voices = []
     for index in range(6) {
-        let voice = AudioClip.wav(SHOT_SOUND) { name = label + "_sound_" + index AudioGain.new(SHOT_GAIN) }
+        let voice = AudioClip.wav(shot_sound_uri) { name = label + "_sound_" + index AudioGain.new(SHOT_GAIN) }
         voices.push(voice)
     }
     // mode 0 (semi): the whole sample; 1 (burst) or 2 (auto): one shot
     // interval of it.
-    let burst_slice = Math.min(shot_interval, SAMPLE_SECONDS) * beats_per_second
-    let auto_slice = Math.min(auto_interval, SAMPLE_SECONDS) * beats_per_second
+    let burst_slice = Math.min(shot_interval, sample_seconds) * beats_per_second
+    let auto_slice = Math.min(auto_interval, sample_seconds) * beats_per_second
     fn shot_sound(index, mode) {
         if mode == 0.0 { voices[index].play() }
         else if mode == 1.0 { voices[index].play_for(burst_slice) }

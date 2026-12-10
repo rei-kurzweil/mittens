@@ -299,7 +299,7 @@ fn sakura_pistol_grab_gates_burst_and_release_only_stops_weapon_flash() {
         let clip = world
             .get_component_by_id_as::<crate::engine::ecs::component::AudioClipComponent>(id)
             .unwrap();
-        assert_eq!(clip.uri, "assets/audio/tool/machine_pistol.wav");
+        assert_eq!(clip.uri, "assets/audio/tool/machine_gun_3.wav");
         // One shot interval of the sample, at 2 beats a second.
         let beats = duration.expect("burst shots play a slice");
         let interval = (2.5 / 75.0) / 1.05 * 1.35 * 1.25 / 0.7;
@@ -961,7 +961,7 @@ fn sakura_pistol_modes_respect_safe_and_independent_triggers() {
         let clip = world
             .get_component_by_id_as::<AudioClipComponent>(id)
             .unwrap();
-        assert_eq!(clip.uri, "assets/audio/tool/machine_pistol.wav");
+        assert_eq!(clip.uri, "assets/audio/tool/machine_gun_3.wav");
         // Semi plays the whole sample; Burst a slice per shot.
         assert_eq!(duration.is_some(), step >= 280, "step {step}");
     }
