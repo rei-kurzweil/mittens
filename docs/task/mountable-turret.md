@@ -26,6 +26,12 @@ Status: first slice written, not yet built or run.
   `ship_input_controller`'s extra-tools hook forwards triggers (Space on
   desktop) to the current turret.
 
+- `gun = "machine"`: a machine gun, the machine pistol's laser on full
+  auto (10 shots/s, fed from the mount, never empty) under the pistol model
+  at 1.8 times hand size, still on the original `machine_pistol.wav`. Radio
+  Morning's truck carries one (`radio_tower_scene.mms`'s `truck_cargo`); its
+  hits count against players and raiders as pistol hits.
+
 ## Controls and limits
 
 - One grab drives one hinge (`hinge_for_target` stops at the nearest), so the

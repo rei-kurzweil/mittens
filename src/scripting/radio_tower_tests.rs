@@ -146,6 +146,8 @@ fn radio_morning_hides_the_sky_and_exterior_until_the_station_exit() {
     let player = named(&scene, "local_root").unwrap();
     let road = named(&scene, "radio_morning_road_deck").unwrap();
     let markings = named(&scene, "radio_morning_road_markings").unwrap();
+    // The truck carries a machine-gun turret on its bed.
+    assert!(named(&scene, "radio_truck_turret_machine_gun_model").is_some());
     // Three full-auto pistols on a rack drawn with the security room.
     let extras = named(&scene, "subway_security_room_extras").unwrap();
     let rack = named(&scene, "radio_security_pistol_rack").unwrap();

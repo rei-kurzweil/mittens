@@ -1,8 +1,10 @@
 // A turret on a standing disc: a post rises 1.25 m from one end of the disc
 // to a mount that turns about two hinges, yaw on the post and pitch in the
-// yoke. The mount carries a gun (an STA rocket launcher, or with
+// yoke. The mount carries a gun (an STA rocket launcher; with
 // options.gun = "plasma" a plasma cannon (weapons/plasma_cannon.mms) at
-// PLASMA_SCALE), two handles and a plate under the gun.
+// PLASMA_SCALE; with options.gun = "machine" a machine gun: the machine
+// pistol's laser on full auto, MACHINE_SHOTS_PER_SECOND, the pistol model at
+// MACHINE_SCALE), two handles and a plate under the gun.
 //
 // The yaw hinge is steered: a grab on the pitch hinge turns both, so:
 //   - the handles hang on the pitch hinge behind the gun (spade grips):
@@ -10,7 +12,8 @@
 //     pressing to elevate, with no roll and no sliding;
 //   - the plate rides the pitch hinge with the gun and aims the same way;
 //   - the launcher's breech opens as usual for reloading with STA rounds
-//     (the plasma cannon needs no reloading but still overheats).
+//     (the plasma cannon needs no reloading but still overheats; the
+//     machine gun is fed from its mount and never runs dry).
 // A trigger (or Space on desktop) fires while that hand holds a handle.
 //
 // Frame: the disc's centre on the floor, the post at -Z, the gun firing
@@ -21,6 +24,10 @@
 // launcher's impacts are shared. Chambered ammo is not synced.
 import { sta_rocket_launcher } from "./sta-rocket-launcher.mms"
 import { plasma_cannon, PLASMA_CANNON_AXIS } from "./weapons/plasma_cannon.mms"
+import { machine_pistol } from "./machine-pistol.mms"
+import { apply_machine_pistol_impact, machine_pistol_facing } from "./weapons/ship_machine_pistol.mms"
+import { shared_impact } from "./network/shared_impact.mms"
+import { ship_environment_material } from "./materials/ship_anime_materials.mms"
 import { sta_rocket_ammo } from "./projectiles/sta_rocket_ammo.mms"
 import { f32, str, vec3, vec4 } from "types"
 
@@ -40,6 +47,15 @@ let dark_steel = [0.17, 0.18, 0.20]
 let grip_black = [0.08, 0.08, 0.09]
 // The plasma cannon, larger than the hand-held rifle.
 let PLASMA_SCALE = 1.6
+// The machine gun: the hand-held pistol's model (0.085) scaled up, its
+// barrel axis 1.048425 model units above the model's origin and its muzzle
+// 3.342659 in front. Machine guns keep the original shot sound for now.
+let MACHINE_SCALE = 0.085 * 1.8
+let MACHINE_AXIS = 1.048425
+let MACHINE_MUZZLE = 3.342659
+let MACHINE_SHOTS_PER_SECOND = 10.0
+let MACHINE_SOUND = "assets/audio/tool/machine_pistol.wav"
+let MACHINE_SAMPLE_SECONDS = 0.414
 
 fn part(position: vec3, size: vec3, color: vec3): any {
     return T.position(position[0], position[1], position[2]).scale(size[0], size[1], size[2]) {
@@ -92,9 +108,47 @@ export fn mountable_turret(label: str, options: any): any {
     let channel = label
     if options["channel"] != null { channel = options.channel }
     let plasma = options["gun"] == "plasma"
+    let machine = options["gun"] == "machine"
+    // Only the launcher has a breech to load.
+    let rocket = !plasma && !machine
     let tool = null
     let gun = null
-    if plasma {
+    if machine {
+        let weapon_id = channel + ".machine_gun"
+        let impacts = null
+        if socket {
+            impacts = shared_impact({ socket = socket name = weapon_id apply = apply_machine_pistol_impact oriented = true })
+        }
+        fn impact(hit: any) {
+            let facing = machine_pistol_facing(hit)
+            if impacts { impacts.hit(hit.hit_point, hit.damage, facing) }
+            else { apply_machine_pistol_impact(hit.hit_point, hit.damage, facing) }
+            if options["on_hit"] { options.on_hit(hit) }
+        }
+        let laser = machine_pistol({
+            name = label + "_machine_gun" mode = "auto" auto_interval = 1.0 / MACHINE_SHOTS_PER_SECOND
+            length = 80.0 flash_size = 0.35 beam_radius = 0.016 ray_origin_offset = 0.0
+            shot_sound = MACHINE_SOUND sample_seconds = MACHINE_SAMPLE_SECONDS
+            socket = socket weapon_id = weapon_id can_fire = options["can_fire"] on_hit = impact
+        })
+        tool = { root = laser.root use_start = laser.use_start use_end = laser.use_end
+            network = { connect = fn(group: any, address: str) {
+                if laser.network { laser.network.connect(group, address) }
+                if impacts { impacts.connect(group, address) }
+            } disconnect = fn() {
+                if laser.network { laser.network.disconnect() }
+                if impacts { impacts.disconnect() }
+            } } hinge = null model = null }
+        let laser_root = laser.root
+        // The barrel axis on the pitch axis, the beams leaving the muzzle.
+        gun = T {
+            name = label + "_gun"
+            T.position(0.0, 0.0, -MACHINE_MUZZLE * MACHINE_SCALE) { laser_root }
+            T.position(0.0, -MACHINE_AXIS * MACHINE_SCALE, 0.0).rotation(0.0, Math.pi, 0.0).scale(MACHINE_SCALE, MACHINE_SCALE, MACHINE_SCALE) {
+                GLTF.new("assets/models/sakura-machine-pistol.glb") { name = label + "_machine_gun_model" ship_environment_material(null) }
+            }
+        }
+    } else if plasma {
         // The cannon's use_start takes the user; the launcher's a context.
         let rifle_options = { socket = socket weapon_id = channel + ".plasma"
             can_fire = options["can_fire"] on_hit = options["on_hit"] }
@@ -176,7 +230,7 @@ export fn mountable_turret(label: str, options: any): any {
         { key = "pitch" hinge = pitch grips = [left, right, plate] held = 0 outgoing = null incoming = null },
     ]
     let breech = null
-    if !plasma {
+    if rocket {
         breech = { key = "breech" hinge = tool.hinge grips = [] held = 0 outgoing = null incoming = null }
         axes.push(breech)
     }
@@ -208,7 +262,7 @@ export fn mountable_turret(label: str, options: any): any {
     for grip in [left, right, plate] { watch(axes[1], grip, null) }
     // The breech's grip is a node of the launcher's GLTF.
     let mesh = null
-    if !plasma { mesh = tool.model.query("[name='" + label + "_launcher']") }
+    if rocket { mesh = tool.model.query("[name='" + label + "_launcher']") }
     if mesh {
         on(mesh, "GLTFInitialized", fn(event) {
             let rear = event.gltf.query("[name='back_half']")

@@ -20,6 +20,7 @@ import { fountain_dawn_look } from "./dreams_of_fountains_world.mms"
 import { sunrise_sky } from "./backgrounds/mountain_sunrise.mms"
 import { subway_mitten_raiders } from "./towns/subway_mitten_raiders.mms"
 import { sakura_pickup_fleet } from "./vehicles/sakura_pickup_fleet.mms"
+import { mountable_turret } from "./mountable_turret.mms"
 import { train_vehicle_impact } from "./trains/train_vehicle_impact.mms"
 import { radio_tower_paths } from "./radio_tower_paths.mms"
 import { mitten_rocket_supply } from "./characters/mitten_leg_rockets.mms"
@@ -201,7 +202,12 @@ export fn radio_tower_scene(options) {
         armory.bind_pointer(query("#local_left_pointer"))
         armory.bind_pointer(query("#local_right_pointer"))
     }
-    ship_input_controller(false, armory.grips, armory.pistols, null)
+    // The truck's machine gun, while one is on its bed: triggers (Space on
+    // desktop) reach it from a hand on its handles.
+    let turret_state = { current = null }
+    ship_input_controller(false, armory.grips, armory.pistols, fn(kind, event) {
+        if turret_state.current { turret_state.current.ship_input(kind, event) }
+    })
     let xr_gamepad = query("#local_xr_locomotion")
     if xr_gamepad { require_leg_rockets_for_flight(local.root, xr_gamepad, local.health) }
 
@@ -260,8 +266,33 @@ export fn radio_tower_scene(options) {
     if station.road {
         let road = station.road
         let park = road.parking
+        // Each truck spawns with a machine-gun turret on the back of its bed,
+        // facing out over the tailgate (in the cargo frame the bed floor is
+        // 0.04 below the origin), as Sakura Simpler's plasma turret.
+        fn truck_cargo(vehicle_id) {
+            let turret = mountable_turret("radio_truck_turret", {
+                socket = socket channel = vehicle_id + ".turret" separate_footing = true gun = "machine"
+                left_pointer = "#local_left_pointer" right_pointer = "#local_right_pointer" user = "#local_avatar"
+                can_fire = health.can_fire
+                on_hit = fn(hit) {
+                    health.pistol_hit(hit)
+                    if raiders.group { raiders.group.pistol_hit(hit) }
+                }
+            })
+            turret_state.current = turret
+            let turret_root = turret.root
+            let turret_footing = turret.footing
+            // Bind with let: a component written inline in a table stays unbuilt.
+            let cargo = T {
+                name = "radio_truck_cargo"
+                T.position(0.0, -0.04, 0.52).rotation(0.0, Math.pi, 0.0) { turret_root }
+            }
+            let footing = T.position(0.0, -0.04, 0.52).rotation(0.0, Math.pi, 0.0) { turret_footing }
+            return { root = cargo footing = footing connect = turret.connect disconnect = turret.disconnect }
+        }
         fleet = sakura_pickup_fleet(socket, rank, null, park[1], true, null, {
             slots = [{ x = park[0] y = park[1] z = park[2] yaw = Math.pi / 2.0 color = [0.87, 0.76, 0.51] }]
+            bed_cargo = truck_cargo
         })
         fleet.root
         train_impacts = train_vehicle_impact(station.train, fleet, socket, "radio.train")
