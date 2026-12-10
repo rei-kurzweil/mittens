@@ -324,6 +324,8 @@ export fn ship_machine_pistol(label, options) {
     assembly.fire_start = fn() { return tool.use_start({ user = null }) }
     assembly.fire_end = fn() { tool.use_end() }
     assembly.set_mode = fn(mode) { tool.set_mode(mode) }
+    // Its selector offers Auto in place of Burst.
+    assembly.full_auto = full_auto
     assembly.muzzle_pose = fn() { return tool.root.world_trs() }
     if sharing.socket {
         assembly.bind_pointer = sharing.grab.bind_pointer

@@ -206,7 +206,8 @@ export fn practice_health(bar, center, options) {
 //   player       a transform to aim at: the NPC turns to face it and fires
 //                a machine pistol held in its right hand, alternating 30 s
 //                of single shots every 5 s with 30 s of 1.5 s auto bursts
-//   weapon       "pistol" (the default) or "plasma": a plasma rifle instead,
+//   weapon       "pistol" (the default), "auto_pistol" (the full-auto machine
+//                pistol: mitten_antagonist fires it in strings) or "plasma": a plasma rifle instead,
 //                firing bolts (it spins up and overheats as a player's does).
 //                Either runs out: under half full, an NPC on foot walks to
 //                the nearest magazine or plasma cell left in the scene
@@ -568,7 +569,7 @@ export fn practice_target(options) {
             combat.set_effects = rifle.set_effects
         } else {
             weapon = ship_machine_pistol(weapon_name, {
-                opaque_bucket = "near" ammunition = 128
+                opaque_bucket = "near" ammunition = 128 full_auto = options["weapon"] == "auto_pistol"
                 on_hit = fn(hit) { if hit.source_user != null { pistol_hit(hit) } }
                 world_damage = options["world_damage"]
                 shared_impacts = options["shared_impacts"]

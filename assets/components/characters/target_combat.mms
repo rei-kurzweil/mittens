@@ -29,6 +29,12 @@ let SINGLE_HOLD_SECONDS = SEMI_HOLD_SECONDS / SINGLE_RATE
 // Singles before switching to a burst; scaled so the semi stretch
 // lasts as long as before.
 let SINGLES_BEFORE_BURST = 5 * SINGLE_RATE
+// A full-auto gun (its selector has Auto in place of Burst) instead fires
+// strings of AUTO_STRINGS shots, each followed by its AUTO_PAUSES (s),
+// round and round while fighting.
+let AUTO_STRINGS = [10, 4, 6]
+let AUTO_PAUSES = [1.5, 1.0, 2.0]
+let AUTO_POINTS = BURST_POINTS
 
 // Animation timers dispatch only at visual time.
 export fn after_seconds(events, seconds, name) {
@@ -134,10 +140,11 @@ export fn practice_combat(options) {
 // line-of-sight ray is cast at most every 2 s) the NPC keeps turning to them
 // each frame, also while walking somewhere else; each single shot's wind-up
 // looks again. Fire never pauses while in sight: SINGLES_BEFORE_BURST single
-// shots, a burst, then single shots again.
+// shots, a burst, then single shots again. A full-auto gun fires strings
+// instead (AUTO_STRINGS, AUTO_PAUSES).
 export fn mitten_antagonist(options) {
     let gun = options.gun
-    let state = { phase = "down" aiming = false holding = false singles = 0 last_hit = null }
+    let state = { phase = "down" aiming = false holding = false singles = 0 last_hit = null auto = 0 auto_shots = 0 }
     let events = T {}
     let first = after_seconds(events, 1.6, "OpeningReady")
     let singles = Animation.paused().length(SINGLE_PERIOD_SECONDS * BEATS_PER_SECOND) {
@@ -148,10 +155,14 @@ export fn mitten_antagonist(options) {
     let burst = after_seconds(events, BURST_HOLD_SECONDS, "BurstDone")
     let retry = after_seconds(events, 0.25, "BurstReady")
     let reaction = after_seconds(events, 0.6, "ReactionReady")
+    let auto_pauses = []
+    for seconds in AUTO_PAUSES { auto_pauses.push(after_seconds(events, seconds, "AutoReady")) }
     let timers = T {
         name = options.name + "_combat_timers"
         events first singles burst retry reaction
+        for pause in auto_pauses { pause }
     }
+    fn full_auto() { return gun["full_auto"] != null && gun.full_auto() }
 
     fn allowed() {
         return (!options["player_alive"] || options.player_alive()) &&
@@ -177,6 +188,25 @@ export fn mitten_antagonist(options) {
         gun.set_mode("semi")
         singles.loop_anim()
     }
+    // The next string of the full-auto pattern; the shots are counted in
+    // shot().
+    fn begin_auto() {
+        if !allowed() {
+            state.phase = "wait"
+            retry.play()
+            return
+        }
+        state.phase = "auto"
+        state.auto_shots = 0
+        gun.set_mode("auto")
+        set_aiming(true)
+    }
+    // Opening or reacting done: singles, or full-auto strings.
+    fn open_fire() {
+        if full_auto() { begin_auto() return }
+        state.phase = "single"
+        singles.loop_anim()
+    }
     fn begin_burst() {
         if !allowed() {
             state.phase = "wait"
@@ -193,9 +223,16 @@ export fn mitten_antagonist(options) {
                 pull()
                 burst.play()
             }
+            if state.phase == "auto" && !state.holding { pull() }
             return
         }
         set_aiming(false)
+        if state.phase == "auto" {
+            // The string starts over once they're back in view.
+            release()
+            state.phase = "wait"
+            retry.play()
+        }
         if state.phase == "burst" {
             release()
             burst.pause()
@@ -206,11 +243,11 @@ export fn mitten_antagonist(options) {
 
     on(events, "DataEvent", fn(event) {
         if event == "ReactionReady" && state.phase == "reaction" {
-            state.phase = "single"
-            singles.loop_anim()
+            open_fire()
         } else if event == "OpeningReady" && state.phase == "opening" {
-            state.phase = "single"
-            singles.loop_anim()
+            open_fire()
+        } else if event == "AutoReady" && state.phase == "auto_pause" {
+            begin_auto()
         } else if event == "SingleAim" && state.phase == "single" {
             set_aiming(allowed())
         } else if event == "SingleFire" && state.phase == "single" {
@@ -226,7 +263,7 @@ export fn mitten_antagonist(options) {
             release()
             begin_singles()
         } else if event == "BurstReady" && state.phase == "wait" {
-            begin_burst()
+            if full_auto() { begin_auto() } else { begin_burst() }
         }
     })
     fn stop() {
@@ -238,6 +275,7 @@ export fn mitten_antagonist(options) {
         burst.pause()
         retry.pause()
         reaction.pause()
+        for pause in auto_pauses { pause.pause() }
     }
     fn start() {
         stop()
@@ -249,11 +287,21 @@ export fn mitten_antagonist(options) {
     }
     fn shot(pose, mode) {
         if mode == "semi" && state.phase == "single" { state.singles = state.singles + 1 }
+        if state.phase == "auto" {
+            state.auto_shots = state.auto_shots + 1
+            if state.auto_shots >= AUTO_STRINGS[state.auto] {
+                release()
+                state.phase = "auto_pause"
+                auto_pauses[state.auto].play()
+                state.auto = (state.auto + 1) % len(AUTO_STRINGS)
+            }
+        }
         state.last_hit = options.shot_lands(pose)
         if !state.last_hit || !options["on_player_hit"] { return }
         if options["player_alive"] && !options.player_alive() { return }
         let points = SEMI_POINTS
         if mode == "burst" { points = BURST_POINTS }
+        if mode == "auto" { points = AUTO_POINTS }
         options.on_player_hit(points)
     }
     fn attacked() {

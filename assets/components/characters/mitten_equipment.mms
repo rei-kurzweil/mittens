@@ -190,5 +190,6 @@ export fn mitten_weapon_slot(mount, armory, can_fire, on_shot, on_disarmed, upri
         fire_end = fn() { if state.weapon { state.weapon.fire_end() } }
         muzzle_pose = fn() { return state.weapon.muzzle_pose() }
         set_mode = fn(mode) { state.mode = mode if state.weapon { state.weapon.set_mode(mode) } }
+        full_auto = fn() { return state.weapon != null && state.weapon["full_auto"] == true }
     }
 }

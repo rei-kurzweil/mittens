@@ -1,7 +1,8 @@
 # NPC Mitten weapon loadouts and switching
 
 Date: 2026-12-09
-Status: tracker, not started. Lists what blocks the loadouts below.
+Status: tracker. The full-auto pattern and the hand reach are in, unbuilt
+here (below). The loadouts and switching are not started.
 
 Part of [the Subway Station raiders](subway-npc-raiders.md) and Radio
 Morning's raiders ([radio-tower-station.md](radio-tower-station.md)).
@@ -44,11 +45,14 @@ slot takes one item of each `equipment_kind` ("weapon", "rocket",
    loadout needs a primary and a holstered weapon, and the slot needs
    `equip` and `disarm` without the rearm walk. Rearming after a player takes
    the gun should draw the holstered one first.
-2. **No full-auto combat.** `mitten_antagonist` sets "burst" on its turns,
-   and the full-auto pistol's selector has no Burst. It needs an "auto"
-   pattern: hold the trigger for short strings, with pauses between them.
-   Pick the mode from the gun (`gun.modes()` or a kind flag) instead of
-   hard-coding semi and burst.
+2. ~~No full-auto combat.~~ Done (unbuilt here): with a full-auto gun
+   (`gun.full_auto()`, from the pistol's `full_auto` through
+   `mitten_weapon_slot`), `mitten_antagonist` fires strings of 10, 4 and 6
+   shots. After each string it pauses 1.5 s, 1 s and 2 s, and repeats while
+   fighting. It counts shots as they leave; points per landed shot are the
+   burst's. Losing sight stops the string, and the next one starts once the
+   target is back. `practice_target({ weapon = "auto_pistol" })` builds that
+   gun. Tested in `npc_combat_tests.rs`.
 3. **Holstering and drawing.** Use `mount_equipment(model,
    "equipment_left_thigh", grip)` to holster, and reparent onto the hand's
    gun mount to draw. Check:
@@ -65,8 +69,26 @@ slot takes one item of each `equipment_kind` ("weapon", "rocket",
 
    Switches are timed with `after_seconds` (no per-frame polling). The NPC
    doesn't fire during the switch.
-5. **No reach animation.** The first slice can swap after a short delay
-   (about 0.6 s, not firing). A later pose moves the hand to the thigh.
+5. ~~No reach animation.~~ Built as `characters/held_item_equipping.mms`
+   (unbuilt here): `reach(hand, hip, at_hip, done)` moves an IK hand target
+   down to a point by its hip and back to where it started:
+   - 0.35 s down, 0.1 s at the hip, 0.35 s up, with ease-in-out;
+   - `at_hip()` swaps the item, `done()` ends the reach;
+   - `busy()` and `cancel()`.
+
+   Animation clips can't take a target at play time: keyframes fix their
+   actions when the clip is built. So the reach is two `trs` changes tweened
+   by a `Transition`, which is attached only for the reach so aiming isn't
+   smoothed otherwise. Timers run on the animation clock, with no per-frame
+   script.
+
+   Still to wire up:
+   - the caller stops aiming and firing while `busy()`;
+   - the hip point comes from the thigh slot's anchor, in the hand target's
+     parent space;
+   - the Lumae avatar is untested.
+
+   Tested in `npc_combat_tests.rs`.
 6. **Replication.** Each raider's link needs:
    - its weapon kinds;
    - a switch event, so the puppet shows which gun is in hand and which is
@@ -100,7 +122,8 @@ slot takes one item of each `equipment_kind` ("weapon", "rocket",
    per-frame cost.
 3. Replication: weapon kinds and switch events on the link, and per-kind
    puppet visuals and shot effects.
-4. A reach pose for drawing and holstering.
+4. Use the reach (`held_item_equipping`) for drawing and holstering, with
+   aiming paused while it plays.
 
 ## Questions
 
