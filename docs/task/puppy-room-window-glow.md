@@ -1,0 +1,77 @@
+# Puppy room: layered window glow and the view beyond
+
+Date: 2026-12-10
+Status: proposed. Part of the [puppy room](puppy-room-scene.md), slice 1.
+
+## Outcome
+
+Each of the three windows pours golden light into the room. It's a slightly
+volumetric glow of five Gaussian layers, each further into the room, larger
+and fainter than the last. Through the glass it's too bright to see much,
+just a hint of:
+
+- a light pink and gold gradient sky;
+- golden-green grass;
+- a few cherry trees.
+
+## The glow
+
+It's built from what exists. `gaussian_glow_material` and `glow_rect` in
+`materials/glow_splat.mms` give analytic Gaussian halos on octagons, additive
+and depth-tested. All halos sharing one material form one instanced draw.
+
+Per window (opening `w × h`, facing into the room along `+n`), layer `k` from
+0 to 4:
+
+| | Formula | k = 0 → 4 |
+| --- | --- | --- |
+| Offset into the room | `0.06 + 0.22·k` m | 0.06 → 0.94 m |
+| Size | `w·(1 + 0.18·k) × h·(1 + 0.14·k)` | |
+| Glow radius | `0.10 + 0.08·k` m | |
+| Colour | warm gold fading toward peach: (1.0, 0.86, 0.55) → (1.0, 0.80, 0.62) | |
+| Alpha | `0.85 · 0.55^k` | 0.85, 0.47, 0.26, 0.14, 0.08 |
+
+That's 15 halos in one draw. Keep them out of raycasts
+(`Raycastable.disabled()`), as the module asks.
+
+Behind the layers, the pane itself is a bright emissive panel
+(`emissive_surface`), so bloom blows it out and the scenery is only vaguely
+visible.
+
+Optional: a faint `glow_cone` from each window down toward the floor, for a
+shaft of light.
+
+## The view beyond
+
+Keep it cheap, since it's mostly hidden:
+
+- **The sky:** a large quad or half-dome about 15 m outside, with a vertical
+  gradient from light pink at the top (0.99, 0.86, 0.90) to gold at the
+  horizon (1.0, 0.88, 0.62). Reuse `kawaii_twilight_sky_material` if its
+  inputs can be pushed to these colours, or a two-colour gradient fragment if
+  not.
+- **The grass:** a flat strip of golden-green (0.70, 0.78, 0.38), or
+  `cartoon_grass` at low density.
+- **Trees:** 3–5 `sakura_tree` instances (`plants/sakura_tree.mms`) at 6–12 m,
+  built at a low branching depth. They never get closer or further, so no LOD.
+
+All of it is outside the room's walls and seen only through the windows, but
+it's drawn whether or not a window is in view, so keep its vertex count well
+under the room's.
+
+## Performance
+
+Fill rate is the cost: large additive halos overlap in VR.
+
+- Measure with the player standing right in front of a window, where the
+  layers fill the view. Record the frame time with 5, 3 and 1 layers on the
+  GTX 1080 in XR.
+- If 5 is too much, merge layers 3 and 4.
+- The Android renderer is out of scope here.
+
+## Validation
+
+- From the room's centre, the three windows glow gold, with a visible falloff
+  into the room and no hard edges at the halo octagons.
+- The sky, grass and trees read only faintly through the windows.
+- Frame times as above.
