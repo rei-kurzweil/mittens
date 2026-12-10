@@ -13,9 +13,10 @@ import { f32 } from "types"
 import { ui_unlit_material } from "../materials/ui_unlit.mms"
 
 // A full tank lasts this long moving, and refills this fast hovering
-// (20.8 s until 2026-12-03, now half as fast again).
-export let ROCKET_FUEL_MOVING_SECONDS: f32 = 11.44
-export let ROCKET_FUEL_REFILL_SECONDS: f32 = 13.87
+// (2026-12-10: moving time up 45% from 11.44 s; refill three times as fast
+// as the 13.87 s it was).
+export let ROCKET_FUEL_MOVING_SECONDS: f32 = 16.59
+export let ROCKET_FUEL_REFILL_SECONDS: f32 = 4.6
 // Out of fuel, flight slows to 1.25x walking pace (as a flight speed scale:
 // flight moves at twice the walking speed times the scale) until the tank is
 // back above RECOVERED.

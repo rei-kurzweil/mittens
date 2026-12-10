@@ -5,8 +5,10 @@ import { ROCKET_FUEL_EMPTY_SPEED, ROCKET_FUEL_RECOVERED, burn_rocket_fuel, rocke
 // refill while hovering or drifting slower
 // (rocket_fuel.mms); out of fuel, flight slows to a little over walking pace until they
 // recover. With bar_parent (the local health bar) a teal fuel bar stacks under
-// it while flying. Nothing ticks on the ground.
-export fn require_leg_rockets_for_flight(avatar_root, gamepad, bar_parent) {
+// it while flying. Nothing ticks on the ground. recharge_at (optional:
+// fn(point), the avatar root's world position) marks recharge zones: flying
+// inside one refills the tanks as hovering does, even at full stick.
+export fn require_leg_rockets_for_flight(avatar_root, gamepad, bar_parent, recharge_at) {
     let state = { enabled = false speed_scale = 1.0 moving = false mode = null left = null right = null departures = null
         empty = false fuel = null stick = 0.0 }
     gamepad.set_flight_enabled(false)
@@ -82,6 +84,7 @@ export fn require_leg_rockets_for_flight(avatar_root, gamepad, bar_parent) {
         // it does hovering.
         // Under half stick counts as hovering: the tanks refill.
         let moving = state.mode == "thrust" && !state.empty && state.stick >= 0.5
+        if moving && recharge_at && recharge_at(avatar_root.world_trs().translation) { moving = false }
         let left = burn_rocket_fuel([state.left, state.right], moving, event.dt_sec)
         if bar { bar.show(left) }
         let empty = state.empty

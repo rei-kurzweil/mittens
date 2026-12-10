@@ -6,6 +6,7 @@ import { subway_loop_train } from "./trains/subway_loop_train.mms"
 import { subway_loop_layout } from "./towns/subway_loop_layout.mms"
 import { truss_geometry, truss_span } from "./truss.mms"
 import { radio_tower_beacon } from "./radio_tower_skyline.mms"
+import { chevron_strip } from "./chevron_strip.mms"
 
 // Radio Tower's elevated train line: the Subway Station's track (its gravel
 // bed, rails, sleepers and materials) and its two-car train, on a straight
@@ -26,7 +27,12 @@ import { radio_tower_beacon } from "./radio_tower_skyline.mms"
 // [start, end] along the line. Its station_track can be hidden independently.
 // clear ([start, end] along the line) leaves out the support towers there
 // (beside an outdoor platform).
-// Returns { root, train, station_track }. Attach and tick train.root if present.
+// recharge = true makes the open line a leg-rocket recharge zone: teal
+// chevron strips along both edges of the bed, and in_recharge(point) true
+// over the track (RECHARGE_HALF_WIDTH either side of it, from the bed to
+// RECHARGE_HEIGHT above), so a player flying along it refills as hovering.
+// Returns { root, train, station_track, in_recharge(point) }. Attach and tick
+// train.root if present.
 let SUPPORT = 50.0
 let GIRDER = 25.0
 let GIRDER_HALF = 0.65
@@ -37,6 +43,12 @@ let TOWER_OFFSET = 5.0
 let TOWER_BELOW = 12.0
 let TOWER_ABOVE = 10.0
 let STEEL = [0.26, 0.30, 0.40]
+let RECHARGE_HALF_WIDTH = 4.0
+let RECHARGE_HEIGHT = 14.0
+let RECHARGE_COLOR = [0.12, 0.92, 0.86, 1.0]
+// Each strip's width, inset from the bed's edge, and chevron spacing (m).
+let RECHARGE_STRIP = 0.30
+let RECHARGE_PITCH = 1.6
 
 // truss_geometry along local X, stretched to exactly `length`.
 fn truss_run(length) {
@@ -153,6 +165,19 @@ export fn radio_tower_line(options) {
                     }
                 }
             }
+            if options["recharge"] == true {
+                // Pointing west, toward the line's start.
+                for part in outside {
+                    for side in [-1.0, 1.0] {
+                        T.position(side * (BED_WIDTH / 2.0 - RECHARGE_STRIP / 2.0 - 0.04), layout.ballast_top + 0.012, (part[0] + part[1]) / 2.0)
+                            .rotation(-Math.pi / 2.0, 0.0, 0.0) {
+                            chevron_strip({ length = part[1] - part[0] width = RECHARGE_STRIP
+                                count = Math.max(1, Math.round((part[1] - part[0]) / RECHARGE_PITCH))
+                                depth = 0.45 fill = 0.45 color = RECHARGE_COLOR combine = true })
+                        }
+                    }
+                }
+            }
             let beacon_prefix = "line_"
             if name != "radio_tower_line" { beacon_prefix = name + "_" }
             for tower in towers {
@@ -179,5 +204,22 @@ export fn radio_tower_line(options) {
             }
         })
     }
-    return { root = root train = train station_track = station_track }
+    // The point in the line's frame (+Z along the track, +X across).
+    let cos_yaw = Math.cos(yaw)
+    let sin_yaw = Math.sin(yaw)
+    fn in_recharge(point) {
+        if options["recharge"] != true { return false }
+        let dx = point[0] - at[0]
+        let dz = point[2] - at[2]
+        let across = dx * cos_yaw - dz * sin_yaw
+        if Math.abs(across) > RECHARGE_HALF_WIDTH { return false }
+        let up = point[1] - at[1]
+        if up < -1.0 || up > RECHARGE_HEIGHT { return false }
+        let along = dx * sin_yaw + dz * cos_yaw
+        for part in outside {
+            if along >= part[0] && along <= part[1] { return true }
+        }
+        return false
+    }
+    return { root = root train = train station_track = station_track in_recharge = in_recharge }
 }
