@@ -227,3 +227,9 @@ that trail updates retain their existing allocation and callback counts.
 `registries/actor_runtime_config.rs`. The central files only gained one arm
 each (`create_component`, `apply_call`, the runtime-config match and the typed
 host dispatch in `host.rs`). Later actor methods belong in those two files.
+## Graphics settings dispatch
+
+If `graphics_settings_api.rs` grows further, group argument validation and
+setting dispatch by feature while retaining the single settings service. Keep
+an MMS getter synchronous with its setter and preserve the changed event
+that keeps multiple panels in sync. Test scene reset and panel rebuilds.

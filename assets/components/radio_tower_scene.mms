@@ -18,6 +18,9 @@ import { after_seconds } from "./characters/target_combat.mms"
 import { require_leg_rockets_for_flight } from "./characters/rocket_flight_equipment.mms"
 import { fountain_dawn_look } from "./dreams_of_fountains_world.mms"
 import { sunrise_sky } from "./backgrounds/mountain_sunrise.mms"
+import { subway_mitten_raiders } from "./towns/subway_mitten_raiders.mms"
+import { sakura_pickup_fleet } from "./vehicles/sakura_pickup_fleet.mms"
+import { train_vehicle_impact } from "./trains/train_vehicle_impact.mms"
 
 export fn radio_tower_scene(options) {
     let use_xr = true
@@ -137,11 +140,7 @@ export fn radio_tower_scene(options) {
         on_global("KeyUp", fn(event) { if event.code == "KeyV" { local.toggle_camera_view() } })
         PointerLock.new() { name = "radio_tower_pointer_lock" }
     }
-    if use_xr {
-        on_global("XrButtonDown", fn(event) { if event.control == "ButtonY" { local.toggle_camera_view() } })
-    }
-
-    let layout = radio_tower_layout()
+    let layout = radio_tower_layout(morning)
     layout.viewer = fn() { return local.head.world_trs().translation }
     layout.omit_fountain = true
     let look = fountain_night_look(moon)
@@ -169,6 +168,7 @@ export fn radio_tower_scene(options) {
     health.bind_death(fn(local_player) {
         if local_player { down.down() respawn.play() }
     })
+    let raiders = { group = null }
     fn rocket_splash(point) {
         // The launcher replays each impact on both machines.
         let at = local.head.world_trs().translation
@@ -176,9 +176,10 @@ export fn radio_tower_scene(options) {
         let dy = at[1] - point[1]
         let dz = at[2] - point[2]
         if dx * dx + dy * dy + dz * dz <= 9.0 { health.local_hit(6.0) }
+        if raiders.group { raiders.group.rocket_splash(point) }
     }
     let stock = shared_ammo_stock(socket, host, 300.0, 2.0)
-    let armory = radio_tower_armory(layout, socket, rank, stock, health, rocket_splash)
+    let armory = radio_tower_armory(layout, socket, rank, stock, health, rocket_splash, raiders)
     armory.root
     if use_desktop { armory.bind_pointer(query("[name='local_desktop_pointer']")) }
     if use_xr {
@@ -189,7 +190,9 @@ export fn radio_tower_scene(options) {
     let xr_gamepad = query("#local_xr_locomotion")
     if xr_gamepad { require_leg_rockets_for_flight(local.root, xr_gamepad, local.health) }
 
-    let station = radio_tower_station({ player = local socket = socket host = host rank = rank
+    let station = radio_tower_station({ player = local socket = socket host = host rank = rank morning = morning exterior = exterior
+        raider_targets = fn() { if raiders.group { return raiders.group.targets() } return [] }
+        on_turret_hit_ray = fn(hit) { if raiders.group { raiders.group.pistol_hit(hit) } }
         on_local_shot = fn() { health.local_hit(0.4) }
         exterior_visible = fn(visible) {
             exterior.set_rendered(visible)
@@ -205,8 +208,43 @@ export fn radio_tower_scene(options) {
             }
         }
     })
+    station.train.on_front_strike(fn() { return local.root.world_trs().translation }, health.kill_local)
+    if use_xr {
+        on_global("XrButtonDown", fn(event) {
+            if event.control == "ButtonY" && (!station.headset || !station.headset.viewing()) { local.toggle_camera_view() }
+        })
+    }
 
-    let visibility = { indoors = false remote = null remote_drawn = true }
+    let visibility = { indoors = false remote = null remote_head = null remote_drawn = true }
+    let fleet = null
+    let train_impacts = null
+    fn visible_at(point) { return !station.indoors() || station.contains(point) }
+    if station.road {
+        let road = station.road
+        let park = road.parking
+        fleet = sakura_pickup_fleet(socket, rank, null, park[1], true, null, {
+            slots = [{ x = park[0] y = park[1] z = park[2] yaw = Math.pi / 2.0 color = [0.87, 0.76, 0.51] }]
+        })
+        fleet.root
+        train_impacts = train_vehicle_impact(station.train, fleet, socket, "radio.train")
+        station.march_frame.approach = road.approach
+        fn remote_head() {
+            if visibility.remote_head { return visibility.remote_head.world_trs().translation }
+            return null
+        }
+        raiders.group = subway_mitten_raiders({ layout = station.layout control = station.control player = local host = host
+            socket = socket spawn_spots = road.spawns march_frame = station.march_frame road = road pickups = fleet mitten_truck = 0
+            console_approaches = station.consoles visible_at = visible_at remote_head = remote_head respawn_seconds = 30.0
+            hostiles = fn() {
+                let targets = [{ point = local.head_target().world_trs().translation kind = "local" alive = health.alive }]
+                let remote = remote_head()
+                if remote { targets.push({ point = remote kind = "remote" alive = health.remote_alive }) }
+                return targets
+            }
+            on_player_hit = health.local_hit on_remote_hit = health.remote_hit })
+        let raider_root = raiders.group.root
+        raider_root
+    }
     let grip_drawn = []
     for grip in armory.grips { grip_drawn.push(true) }
     let players = peer_players({
@@ -216,27 +254,40 @@ export fn radio_tower_scene(options) {
         on_remote = fn(remote) {
             health.bind(local.health, remote.health, remote.hit_zone)
             visibility.remote = remote.root
+            visibility.remote_head = remote.head
             visibility.remote_drawn = true
         }
         on_remote_removed = fn() {
             health.bind(local.health, blank, null)
             visibility.remote = null
+            visibility.remote_head = null
         }
         on_connect = fn(group, address) {
             health.connect(group, address)
             armory.connect(group, address)
             station.connect(group, address)
+            if fleet {
+                fleet.connect(group, address)
+                raiders.group.connect(group, address)
+                train_impacts.connect(group, address)
+            }
         }
         on_disconnect = fn() {
             health.disconnect()
             armory.disconnect()
             station.disconnect()
+            if fleet {
+                fleet.disconnect()
+                raiders.group.disconnect()
+                train_impacts.disconnect()
+            }
         }
     })
     players.root
     on_global("FrameTick", fn(event) {
         players.tick(event.dt_sec)
         stock.tick(event.dt_sec)
+        if fleet { fleet.tick(event.dt_sec) fleet.update_visibility(visible_at) }
         let indoors = station.indoors()
         if indoors || visibility.indoors {
             // Dropped weapons can stay parented to their racks. Use their live

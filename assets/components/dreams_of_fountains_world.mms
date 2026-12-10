@@ -181,9 +181,9 @@ fn ring_top(platform) {
 
 // The central top: the apron round the fountain and the walkway from it to
 // the +x end are tiles; grass fills the rest, edge to edge with them.
-fn center_top() {
-    let hx = CENTER_LENGTH / 2.0
-    let hz = CENTER_DEPTH / 2.0
+fn center_top(length, depth) {
+    let hx = length / 2.0
+    let hz = depth / 2.0
     let a0 = FOUNTAIN_X - APRON_HALF
     let a1 = FOUNTAIN_X + APRON_HALF
     return {
@@ -297,7 +297,9 @@ fn platforms_and_trusses(look, radio) {
     let ring = ring_platforms()
     let high = towers()
     if radio { ring = radio.ring high = radio.towers }
-    let center = center_top()
+    let center_size = [CENTER_LENGTH, CENTER_DEPTH, CENTER_THICKNESS]
+    if radio && radio["center_size"] { center_size = radio.center_size }
+    let center = center_top(center_size[0], center_size[1])
     // The ring and the towers: tiled blocks with walkway-and-grass tops.
     let blocks = []
     for platform in ring { blocks.push(platform) }
@@ -342,11 +344,11 @@ fn platforms_and_trusses(look, radio) {
         C.rgba(1.0, 1.0, 1.0, 1.0)
         Texture.with_uri(dirt.uri)
         TextureFiltering.linear()
-        body_quads(0.0, 0.0, CENTER_LENGTH, CENTER_DEPTH, 0.0, CENTER_THICKNESS)
+        body_quads(0.0, 0.0, center_size[0], center_size[1], 0.0, center_size[2])
     }
     let solids = T {
         name = "fountain_platform_colliders"
-        solid(0.0, 0.0, CENTER_LENGTH, CENTER_DEPTH, 0.0, CENTER_THICKNESS)
+        solid(0.0, 0.0, center_size[0], center_size[1], 0.0, center_size[2])
         for platform in blocks {
             if !platform["hollow"] { solid(platform.x, platform.z, platform.size, platform.size, platform.top, platform.depth) }
         }
@@ -359,12 +361,12 @@ fn platforms_and_trusses(look, radio) {
     let landing_height = landing.top
     if radio { landing_height = radio.passage_floor }
     let spans = [{
-        a = [CENTER_LENGTH / 2.0, -TRUSS_HALF, 0.0]
+        a = [center_size[0] / 2.0, -TRUSS_HALF, 0.0]
         b = [landing.x - landing.size / 2.0, landing_height - TRUSS_HALF, landing.z]
     }]
     if radio {
-        let landing_on_roofs = edge_toward(ring[1], 5.5, -CENTER_DEPTH / 2.0)
-        spans.push({ a = [5.5, -TRUSS_HALF, -CENTER_DEPTH / 2.0]
+        let landing_on_roofs = edge_toward(ring[1], 5.5, -center_size[1] / 2.0)
+        spans.push({ a = [5.5, -TRUSS_HALF, -center_size[1] / 2.0]
             b = [landing_on_roofs[0], ring[1].top - TRUSS_HALF, landing_on_roofs[1]] })
         for i in range(len(ring)) { spans.push(deck_span(ring[i], ring[(i + 1) % len(ring)])) }
     } else {

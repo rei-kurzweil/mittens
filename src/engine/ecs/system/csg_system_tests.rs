@@ -17,6 +17,27 @@ fn wait(system: &CsgSystem) -> CutResult {
 }
 
 #[test]
+fn high_destruction_detail_partitions_the_offcut_without_adding_volume() {
+    let system = CsgSystem::default();
+    let mut world = World::default();
+    let owner = world.add_component(TransformComponent::new());
+    let solid = Solid::box_between([-1.; 3], [1.; 3]);
+    let cutter = Solid::box_between([0., -2., -2.], [2.; 3]);
+    system.submit_mesh(MeshCutJob {
+        owner,
+        revision: 1,
+        mesh: Arc::new(solid.mesh()),
+        cutter,
+        remove_below: 0.,
+        detailed_debris: Some([1.; 3]),
+    }).unwrap();
+    let cut = wait(&system).result.unwrap();
+    assert_eq!(cut.debris.len(), 9);
+    let volume: f64 = cut.debris.iter().map(|mesh| Solid::from_mesh(mesh).unwrap().volume()).sum();
+    assert!((volume + cut.cells[0].solid.volume() - solid.volume()).abs() < 1e-4);
+}
+
+#[test]
 fn worker_imports_rigid_mesh_cuts_and_retains_solid_for_repeated_damage() {
     let system = CsgSystem::default();
     let mut world = World::default();
@@ -37,6 +58,7 @@ fn worker_imports_rigid_mesh_cuts_and_retains_solid_for_repeated_damage() {
             revision: 7,
             mesh: source.clone(),
             remove_below: 0.0,
+            detailed_debris: None,
             cutter: cutter.clone(),
         })
         .unwrap();
@@ -63,6 +85,7 @@ fn worker_imports_rigid_mesh_cuts_and_retains_solid_for_repeated_damage() {
             grid: None,
             intact: Vec::new(),
             min_volume: 0.0,
+            detailed_debris: None,
         })
         .unwrap();
     let repeated = wait(&system);
@@ -90,6 +113,7 @@ fn worker_imports_rigid_mesh_cuts_and_retains_solid_for_repeated_damage() {
             revision: 1,
             mesh: source.clone(),
             remove_below: 0.0,
+            detailed_debris: None,
             cutter: Solid::box_between([0.2, 0.2, -0.1], [0.6, 0.6, 1.1]),
         })
         .unwrap();
@@ -116,6 +140,7 @@ fn worker_rejects_open_mesh_then_continues_with_valid_jobs() {
             revision: 1,
             mesh: Arc::new(open),
             remove_below: 0.0,
+            detailed_debris: None,
             cutter: solid.clone(),
         })
         .unwrap();
@@ -128,6 +153,7 @@ fn worker_rejects_open_mesh_then_continues_with_valid_jobs() {
             revision: 2,
             mesh: Arc::new(solid.mesh()),
             remove_below: 0.0,
+            detailed_debris: None,
             cutter: solid,
         })
         .unwrap();
@@ -216,6 +242,7 @@ fn cull_only_the_chunks_below_the_remaining_volume_limit() {
             grid: Some([2, 1, 1]),
             intact: vec![true, true],
             min_volume: 0.67,
+            detailed_debris: None,
         })
         .unwrap();
     let batch = wait(&system).result.unwrap();

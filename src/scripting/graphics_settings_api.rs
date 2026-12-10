@@ -11,6 +11,18 @@ use meow_meow_script as mms;
 
 pub(crate) fn register(builder: &mut mms::RuntimeSpecBuilder<MittensBinding>) {
     builder.namespace("GraphicsSettings", |namespace| {
+        namespace.namespace("destruction", |destruction| {
+            destruction.api(
+                "detailed",
+                mms::ValueSignature::new([], mms::ValueType::Bool),
+                MittensBinding::Api(MittensApi::DestructionDetailGet),
+            );
+            destruction.api(
+                "set_detailed",
+                mms::ValueSignature::new([mms::ValueType::Bool], mms::ValueType::Null),
+                MittensBinding::Api(MittensApi::DestructionDetailSet),
+            );
+        });
         namespace.namespace("foveation", |foveation| {
             foveation.api(
                 "status",
@@ -124,6 +136,8 @@ pub(crate) fn supports(api: MittensApi) -> bool {
             | MittensApi::SecondaryMotionPause
             | MittensApi::SecondaryMotionPaused
             | MittensApi::FoveationQualitySet
+            | MittensApi::DestructionDetailGet
+            | MittensApi::DestructionDetailSet
             | MittensApi::FoveationQualityGet
             | MittensApi::FoveationStatus
             | MittensApi::FoveationAppliedQuality
@@ -138,6 +152,24 @@ impl MittensHost<'_, '_> {
     ) -> Result<mms::HostResponse, mms::HostError> {
         use mms::HostResponse as S;
         match &MittensBinding::Api(api) {
+            MittensBinding::Api(api @ (MittensApi::DestructionDetailGet | MittensApi::DestructionDetailSet)) => {
+                let operation = "GraphicsSettings.destruction";
+                let settings = self.graphics_settings.as_deref_mut().ok_or_else(|| {
+                    mms::HostError::unavailable(operation, "graphics settings service is unavailable")
+                })?;
+                match (api, args.as_slice()) {
+                    (MittensApi::DestructionDetailGet, []) => Ok(S::Transport(
+                        mms::TransportValue::Bool(settings.detailed_destruction()),
+                    )),
+                    (MittensApi::DestructionDetailSet, [mms::TransportValue::Bool(value)]) => {
+                        if self.deferred_callback_phase != Some(DeferredCallbackHostPhase::Audio) {
+                            settings.set_detailed_destruction(*value, self.emit);
+                        }
+                        Ok(S::Unit)
+                    }
+                    _ => Err(mms::HostError::failure(operation, "detailed() or set_detailed(boolean) expected")),
+                }
+            }
             MittensBinding::Api(
                 api @ (MittensApi::FoveationStatus | MittensApi::FoveationAppliedQuality),
             ) => {

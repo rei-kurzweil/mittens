@@ -144,6 +144,16 @@ fn radio_morning_hides_the_sky_and_exterior_until_the_station_exit() {
     let exterior = named(&scene, "radio_tower_exterior").unwrap();
     let sky = named(&scene, "sunrise_sky").unwrap();
     let player = named(&scene, "local_root").unwrap();
+    let road = named(&scene, "radio_morning_road_deck").unwrap();
+    let markings = named(&scene, "radio_morning_road_markings").unwrap();
+    for point in [[7.0, 1.0, 10.5], [-21.0, 3.0, 10.5], [-31.0, 3.6, 30.0]] {
+        assert!(raycast(&scene.world, point, [0.0, -1.0, 0.0], 2.0).is_some(), "road gap at {point:?}");
+    }
+    scene.systems.lod.tick(&mut scene.world, Some([80.0, 3.0, 0.0]));
+    assert!(scene.world.render_hidden_under(markings));
+    assert!(!scene.world.render_hidden_under(road));
+    scene.systems.lod.tick(&mut scene.world, Some([3.0, 2.0, 10.5]));
+    assert!(!scene.world.render_hidden_under(markings));
     let move_player = |scene: &mut Universe, translation| {
         scene.command_queue.push_intent_now(player, crate::engine::ecs::IntentValue::PatchTransformTrs {
             component_id: player,
@@ -157,9 +167,65 @@ fn radio_morning_hides_the_sky_and_exterior_until_the_station_exit() {
     move_player(&mut scene, [-28.0, 2.85, 30.0]);
     assert!(scene.world.render_hidden_under(sky));
     assert!(scene.world.render_hidden_under(exterior));
+    assert!(scene.world.render_hidden_under(road));
     move_player(&mut scene, [-31.0, 2.85, 30.0]);
     assert!(!scene.world.render_hidden_under(sky));
     assert!(!scene.world.render_hidden_under(exterior));
+    let paw = named(&scene, "subway_security_room_mitten_Add").unwrap();
+    for _ in 0..3 {
+        scene.command_queue.push_event(paw, EventSignal::Click {
+            raycaster: paw, renderable: paw, hit_point: [0.; 3], screen_pos_px: None,
+        });
+    }
+    wait_for(&mut scene, "subway_mitten_2_root");
+    let first = named(&scene, "subway_mitten_0_root").unwrap();
+    let third = named(&scene, "subway_mitten_2_root").unwrap();
+    let position = |id| crate::engine::ecs::system::TransformSystem::world_position(&scene.world, id).unwrap();
+    assert!(position(first)[2] > 7.0);
+    assert!(position(third)[2] > 12.0);
+}
+
+#[test]
+fn radio_morning_pickup_can_follow_the_road_into_the_station() {
+    use crate::engine::ecs::system::TransformSystem;
+    let mut scene = load(r#"
+        import { radio_morning_road } from "../assets/components/radio_morning_road.mms"
+        import { subway_loop_layout } from "../assets/components/towns/subway_loop_layout.mms"
+        import { subway_control_state } from "../assets/components/towns/subway_control_state.mms"
+        import { subway_mitten_raiders } from "../assets/components/towns/subway_mitten_raiders.mms"
+        import { sakura_pickup_fleet } from "../assets/components/vehicles/sakura_pickup_fleet.mms"
+        let road = radio_morning_road(2.8, -29.42, 30.0, 4.01)
+        road.root
+        T.position(-18.0, 2.6, 30.0) { Zone.cube([12.0, 0.2, 1.6]) { Collidable.static() } }
+        T.position(-18.0, 3.81, 35.0) { Zone.cube([12.0, 0.2, 3.4]) { Collidable.static() } }
+        let socket = UdpSocket.bind("127.0.0.1:0") {}
+        socket
+        let fleet = sakura_pickup_fleet(socket, 1, null, 0.0, true, null, {
+            slots = [{ x = road.parking[0] y = road.parking[1] z = road.parking[2] yaw = Math.pi / 2.0 }]
+        })
+        fleet.root
+        let control = subway_control_state({ host = true doors = [] cameras = 0 monitors = 0 })
+        control.root
+        let raiders = subway_mitten_raiders({ layout = subway_loop_layout() control = control host = true socket = socket
+            spawn_spots = road.spawns road = road pickups = fleet mitten_truck = 0 hostiles = fn() { return [] }
+            march_frame = { approach = road.approach local_point = fn(point) { return point } world_point = fn(point) { return point } }
+        })
+        raiders.root
+        control.add_mitten()
+        control.add_mitten()
+        control.add_mitten()
+        "#, "examples/_radio_morning_road_test.mms");
+    let truck = named(&scene, "pickup_truck").unwrap();
+    let mut position = [0.; 3];
+    for _ in 0..1650 {
+        scene.update(1.0 / 30.0, &Default::default());
+        position = TransformSystem::world_position(&scene.world, truck).unwrap();
+        assert!(position[1] > -1.0, "the pickup left the road at {position:?}");
+        if position[0] > -26.0 && position[1] > 2.5 && (position[2] - 30.0).abs() < 1.5 {
+            return;
+        }
+    }
+    panic!("the pickup failed to reach the inner rail bed: {position:?}");
 }
 
 #[test]

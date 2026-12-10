@@ -157,6 +157,11 @@ export fn shared_player_health(socket) {
         set_points(Math.clamp(state.points - points, 0.0, full))
         announce_damage(true, false)
     }
+    fn kill_local() {
+        if state.points <= 0.0 { return }
+        set_points(0.0)
+        announce_damage(true, false)
+    }
     fn receive_shield(sample) {
         if !state.shields || sample.shield == 0.0 { return false }
         let shield = state.shields.local_equipped()
@@ -235,7 +240,7 @@ export fn shared_player_health(socket) {
         bind_death = fn(callback) { state.on_death = callback }
         bind_damage = fn(callback) { state.on_damage = callback }
         pistol_hit = pistol_hit plasma_hit = plasma_hit rocket_hit = rocket_hit rocket_splash = rocket_splash can_fire = can_fire reset = reset
-        local_hit = local_hit alive = fn() { return state.points > 0.0 }
+        local_hit = local_hit kill_local = kill_local alive = fn() { return state.points > 0.0 }
         // The peer's player, while one is connected and alive.
         remote_hit = remote_hit remote_alive = fn() { return state.remote_life > 0.0 && state.remote_points > 0.0 }
     }

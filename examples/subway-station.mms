@@ -70,9 +70,8 @@ import { subway_mitten_raiders } from "../assets/components/towns/subway_mitten_
 import { shared_player_health } from "../assets/components/network/shared_player_health.mms"
 import { player_death } from "../assets/components/player_death.mms"
 import { player_down_hooks } from "../assets/components/characters/downed.mms"
-import { shared_impact } from "../assets/components/network/shared_impact.mms"
+import { train_vehicle_impact } from "../assets/components/trains/train_vehicle_impact.mms"
 import { mountable_turret } from "../assets/components/mountable_turret.mms"
-import { rocket_explosion } from "../assets/components/projectiles/rocket_explosion.mms"
 import { on_sta_round_detonated } from "../assets/components/projectiles/sta_rocket_ammo.mms"
 import { shared_mounts } from "../assets/components/network/shared_mounts.mms"
 import { arena_shields } from "../assets/components/network/arena_shields.mms"
@@ -498,39 +497,8 @@ raider_hits.pistol_hit = raiders.pistol_hit
 raider_hits.rocket_splash = raiders.rocket_splash
 raider_hits.plasma_hit = raiders.plasma_hit
 
-// The train hitting a pickup: a blast at the truck (a cut into its parts
-// and a shove, as a rocket's), stronger the faster the train; at speed it
-// wrecks the truck, which respawns in its parking slot a few seconds
-// later. The machine running the train decides; the blast replays on the
-// other player's machine over its own channel, and the respawn goes through
-// the fleet's.
-let TRAIN_WRECK_SPEED = 4.0
-let TRAIN_WRECK_SECONDS = 4.0
-let train_impacts = shared_impact({ socket = socket name = "subway.train" apply = fn(point, amount, rotation) {
-    Damage.at(point[0], point[1], point[2], 2.5, amount).blast(10.0, 14.0, 6.0)
-    rocket_explosion(point, rotation)
-} })
-let train_hits = { now = 0.0 last = {} wrecks = [] }
-train.on_strike(fn(event, car) {
-    let index = pickups.truck_index(event.movement_target)
-    if index < 0 { return }
-    let key = "" + index
-    if train_hits.last[key] != null && train_hits.now - train_hits.last[key] < 1.5 { return }
-    train_hits.last[key] = train_hits.now
-    let speed = train.speed()
-    let p = event.movement_target.world_trs().translation
-    train_impacts.hit([p[0], p[1] + 0.8, p[2]], 4.0 + speed * 1.2, null)
-    if speed >= TRAIN_WRECK_SPEED { train_hits.wrecks.push({ index = index at = train_hits.now + TRAIN_WRECK_SECONDS }) }
-})
-fn tick_train_hits(dt) {
-    train_hits.now = train_hits.now + dt
-    if len(train_hits.wrecks) == 0 { return }
-    let waiting = []
-    for wreck in train_hits.wrecks {
-        if wreck.at <= train_hits.now { pickups.respawn_one(wreck.index) } else { waiting.push(wreck) }
-    }
-    train_hits.wrecks = waiting
-}
+let train_impacts = train_vehicle_impact(train, pickups, socket, "subway.train")
+train.on_front_strike(fn() { return local.root.world_trs().translation }, combat_health.kill_local)
 
 // The other player, and what travels with them.
 // Built further down (the security wing's stall doors), joined to the
@@ -597,7 +565,6 @@ on_global("FrameTick", fn(event) {
     train.tick(event.dt_sec)
     pickups.tick(event.dt_sec)
     control.tick(event.dt_sec)
-    tick_train_hits(event.dt_sec)
 })
 
 // The Panels dock by the spawn: avatar, mirror, input, humanoid (height and

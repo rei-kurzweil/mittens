@@ -314,7 +314,7 @@ impl ImportedSources {
             let marker = attach(
                 world,
                 target,
-                crate::engine::ecs::component::destroyable::DestroyedSourceComponent,
+                crate::engine::ecs::component::destroyable::DestroyedSourceComponent::default(),
             );
             attach(world, marker, SerializeComponent::off());
             if is_zone {

@@ -105,3 +105,15 @@ damage scheduling in `destroyable_system.rs`. Keep worker-side batching,
 stable cell indices, and the transactional upload before publishing geometry.
 Validate partial and complete retirements in both BVHs, and compare
 worker time, render preparation time, and surviving instance counts.
+## Moving surfaces and debris quality
+
+Group impact scheduling and coordinate conversion together when splitting
+`destroyable_system.rs`. Keep fragmentation on the existing bounded CSG
+worker, with one pass over retained cells and the current draw and debris
+budgets. Validate cuts on moving train panels, volume conservation, and
+component and draw counts for both destruction detail settings.
+
+Keep retained-batch source collection, GPU mesh lifetime, and AO replacement
+together when splitting `combine_mesh_system.rs`. A moving car must reuse
+its batch until a committed cut changes the sources. Check that a hole draws
+and collides at the same place and that retired meshes release their slots.

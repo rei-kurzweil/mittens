@@ -21,13 +21,12 @@ import { destroyable_boxes } from "../destroyable_boxes.mms"
 // (dead ends for now). A subway car stands at the platform.
 //
 // dark: the walls' material (subway_loop_terrain's subway_dark_surface()).
-// Floors, slabs and pillars are destroyable (destroyable_boxes): each set
-// carries its own collision, so a cut opens a hole you can fall through.
+// Walls, pillars and ceilings carve readily. Floors and landings have a
+// higher threshold to keep walking routes usable during a firefight.
 //
 // Returns { root, lower, upper, stairwell }: attach root; lower, upper and
-// stairwell are the two halls' and the stairwell's drawing (and their
-// destroyable floors' collision, which stays when one isn't drawn), to
-// switch with set_rendered.
+// stairwell are the views to switch with set_rendered. Their collision
+// stays active when hidden.
 
 let TILES = "assets/textures/pool/white-tiles-surface.png"
 let CAUTION = [1.0, 0.80, 0.08]
@@ -38,6 +37,9 @@ let CEILING = [0.22, 0.23, 0.25]
 let FLOOR_SLAB = [0.48, 0.48, 0.49]
 let TILE_COLOR = [0.92, 0.92, 0.90]
 let STEP_COLOR = [0.62, 0.62, 0.62]
+let WALL_DAMAGE = 2.0
+let CEILING_DAMAGE = 3.0
+let FLOOR_DAMAGE = 24.0
 
 fn box_span(x0, x1, y0, y1, z0, z1) {
     return { position = [(x0 + x1) / 2.0, (y0 + y1) / 2.0, (z0 + z1) / 2.0] size = [x1 - x0, y1 - y0, z1 - z0] }
@@ -108,7 +110,10 @@ export fn subway_loop_stations(layout, dark) {
         lower_walls.push(box_span(x0, x0 + t, 0.0, ceiling, hall.min_z, track_z - w))
         lower_walls.push(box_span(x0, x0 + t, 0.0, ceiling, track_z + w, hall.max_z))
     }
-    let lower_ceiling = box_span(hall.min_x - t, hall.max_x + t, ceiling, upper.floor, hall.min_z - t, hall.max_z + t)
+    // The upper floor has its own structural layer wherever it crosses the
+    // lower hall, above this separate ceiling. Neither face is duplicated.
+    let ceiling_top = ceiling + Math.min(0.35, (upper.floor - ceiling) / 2.0)
+    let lower_ceiling = box_span(hall.min_x - t, hall.max_x + t, ceiling, ceiling_top, hall.min_z - t, hall.max_z + t)
     let platform_box = box_span(platform.min_x, platform.max_x, 0.0, platform.top, platform.min_z, platform.edge_z)
     let pillar_z = (platform.min_z + platform.edge_z) / 2.0 + 0.5
     let pillars = []
@@ -199,7 +204,7 @@ export fn subway_loop_stations(layout, dark) {
     let upper_ceiling = box_span(upper_hall.min_x - t, upper_hall.max_x + t, upper.ceiling, upper.ceiling + 1.0,
         upper_hall.min_z - t, upper_hall.max_z + t)
     let upper_slab = holed_slab(upper_hall.min_x - t, upper_hall.max_x + t, upper_hall.min_z - t, upper_hall.max_z + t,
-        tunnel.height, upper.floor, hole)
+        ceiling_top, upper.floor, hole)
     let upper_platform = holed_slab(upper_hall.min_x, upper.platform_edge, upper_hall.min_z, upper_hall.max_z,
         upper.floor, upper.platform_top, hole)
     // Railings round the stairwell, open where the second flight arrives.
@@ -211,18 +216,20 @@ export fn subway_loop_stations(layout, dark) {
         box_span(hole.x0 - 0.08, hole.x0, upper.platform_top, rail_top, well.near_z[0], hole.z1 + 0.08),
     ]
     // The upper line's tunnel beyond the hall each way, to its dead ends.
-    let tunnel_parts = []
+    let tunnel_walls = []
+    let tunnel_ceilings = []
+    let tunnel_floors = []
     for range_z in [[upper.min_z, upper_hall.min_z - t], [upper_hall.max_z + t, upper.max_z]] {
         let z0 = range_z[0]
         let z1 = range_z[1]
-        tunnel_parts.push(box_span(upper.tunnel_min_x - t, upper.tunnel_min_x, upper.floor, upper.ceiling, z0, z1))
-        tunnel_parts.push(box_span(upper.tunnel_max_x, upper.tunnel_max_x + t, upper.floor, upper.ceiling, z0, z1))
-        tunnel_parts.push(box_span(upper.tunnel_min_x - t, upper.tunnel_max_x + t, upper.ceiling, upper.ceiling + 1.0, z0, z1))
-        tunnel_parts.push(box_span(upper.tunnel_min_x - t, upper.tunnel_max_x + t, tunnel.height, upper.floor, z0, z1))
+        tunnel_walls.push(box_span(upper.tunnel_min_x - t, upper.tunnel_min_x, upper.floor, upper.ceiling, z0, z1))
+        tunnel_walls.push(box_span(upper.tunnel_max_x, upper.tunnel_max_x + t, upper.floor, upper.ceiling, z0, z1))
+        tunnel_ceilings.push(box_span(upper.tunnel_min_x - t, upper.tunnel_max_x + t, upper.ceiling, upper.ceiling + 1.0, z0, z1))
+        tunnel_floors.push(box_span(upper.tunnel_min_x - t, upper.tunnel_max_x + t, ceiling_top, upper.floor, z0, z1))
     }
     // The north end is open: the line runs on out of the mountain's back
     // (subway_back_line builds the rest of the tunnel and the portal).
-    tunnel_parts.push(box_span(upper.tunnel_min_x - t, upper.tunnel_max_x + t, upper.floor, upper.ceiling, upper.max_z, upper.max_z + t))
+    tunnel_walls.push(box_span(upper.tunnel_min_x - t, upper.tunnel_max_x + t, upper.floor, upper.ceiling, upper.max_z, upper.max_z + t))
     let line_length = upper.max_z - upper.min_z
     let line_mid = (upper.max_z + upper.min_z) / 2.0
     let bumpers = [
@@ -282,16 +289,10 @@ export fn subway_loop_stations(layout, dark) {
     // the stairwell between them. Collision stays with the root.
     let lower = T {
         name = "subway_lower_station"
-        CombineMesh {
-            name = "subway_lower_walls"
-            concrete.material
-            Texture.with_uri(concrete.uri)
-            TextureFiltering.linear()
-            for part in lower_walls { cube(part, WALL) }
-        }
-        destroyable_boxes("subway_lower_ceiling_slab", [lower_ceiling], CEILING, concrete.material, concrete.uri, 2.0)
-        destroyable_boxes("subway_lower_pillars", pillars, [0.42, 0.43, 0.45], concrete.material, concrete.uri, 1.0)
-        destroyable_boxes("subway_lower_platform", [platform_box], TILE_COLOR, tiles, TILES, 2.0)
+        destroyable_boxes("subway_lower_walls", lower_walls, WALL, concrete.material, concrete.uri, 2.0, WALL_DAMAGE)
+        destroyable_boxes("subway_lower_ceiling_slab", [lower_ceiling], CEILING, concrete.material, concrete.uri, 2.0, CEILING_DAMAGE)
+        destroyable_boxes("subway_lower_pillars", pillars, [0.42, 0.43, 0.45], concrete.material, concrete.uri, 1.0, WALL_DAMAGE)
+        destroyable_boxes("subway_lower_platform", [platform_box], TILE_COLOR, tiles, TILES, 2.0, FLOOR_DAMAGE)
         CombineMesh {
             name = "subway_lower_caution_line"
             paint
@@ -302,18 +303,20 @@ export fn subway_loop_stations(layout, dark) {
     }
     let upper_part = T {
         name = "subway_upper_station"
+        destroyable_boxes("subway_upper_walls", upper_walls, WALL, concrete.material, concrete.uri, 2.0, WALL_DAMAGE)
+        destroyable_boxes("subway_upper_ceiling", [upper_ceiling], CEILING, concrete.material, concrete.uri, 2.0, CEILING_DAMAGE)
+        destroyable_boxes("subway_upper_tunnel_walls", tunnel_walls, WALL, concrete.material, concrete.uri, 2.0, WALL_DAMAGE)
+        destroyable_boxes("subway_upper_tunnel_ceilings", tunnel_ceilings, CEILING, concrete.material, concrete.uri, 2.0, CEILING_DAMAGE)
+        destroyable_boxes("subway_upper_tunnel_floors", tunnel_floors, FLOOR_SLAB, concrete.material, concrete.uri, 2.0, FLOOR_DAMAGE)
         CombineMesh {
-            name = "subway_upper_walls"
+            name = "subway_upper_railings"
             concrete.material
             Texture.with_uri(concrete.uri)
             TextureFiltering.linear()
-            for part in upper_walls { cube(part, WALL) }
-            cube(upper_ceiling, CEILING)
-            for part in tunnel_parts { cube(part, WALL) }
             for part in railings { cube(part, [0.50, 0.51, 0.53]) }
         }
-        destroyable_boxes("subway_upper_slab", upper_slab, FLOOR_SLAB, concrete.material, concrete.uri, 2.0)
-        destroyable_boxes("subway_upper_platform", upper_platform, TILE_COLOR, tiles, TILES, 2.0)
+        destroyable_boxes("subway_upper_slab", upper_slab, FLOOR_SLAB, concrete.material, concrete.uri, 2.0, FLOOR_DAMAGE)
+        destroyable_boxes("subway_upper_platform", upper_platform, TILE_COLOR, tiles, TILES, 2.0, FLOOR_DAMAGE)
         CombineMesh {
             name = "subway_upper_caution_lines"
             paint
@@ -337,16 +340,10 @@ export fn subway_loop_stations(layout, dark) {
     // the root).
     let well = T {
         name = "subway_stairwell"
-        CombineMesh {
-            name = "subway_stairwell_walls"
-            concrete.material
-            Texture.with_uri(concrete.uri)
-            TextureFiltering.linear()
-            for part in well_walls { cube(part, WALL) }
-            for part in step_walls { cube(part, WALL) }
-        }
-        destroyable_boxes("subway_stairwell_floor", [well_floor], TILE_COLOR, tiles, TILES, 2.0)
-        destroyable_boxes("subway_stairwell_landing", [landing], STEP_COLOR, paint, null, 2.0)
+        destroyable_boxes("subway_stairwell_walls", well_walls, WALL, concrete.material, concrete.uri, 2.0, WALL_DAMAGE)
+        destroyable_boxes("subway_stairwell_step_walls", step_walls, WALL, concrete.material, concrete.uri, 1.0, WALL_DAMAGE)
+        destroyable_boxes("subway_stairwell_floor", [well_floor], TILE_COLOR, tiles, TILES, 2.0, FLOOR_DAMAGE)
+        destroyable_boxes("subway_stairwell_landing", [landing], STEP_COLOR, paint, null, 2.0, FLOOR_DAMAGE)
         CombineMesh {
             name = "subway_stairs"
             paint
@@ -360,14 +357,9 @@ export fn subway_loop_stations(layout, dark) {
         upper_part
         well
         // Collision.
-        for part in lower_walls { solid(part) }
-        for part in well_walls { solid(part) }
-        for part in upper_walls { solid(part) }
-        for part in tunnel_parts { solid(part) }
         for part in railings { solid(part) }
         for part in fine_steps { glide_solid(part) }
         for part in steps { tread_solid(part) }
-        for part in step_walls { solid(part) }
     }
     return { root = root lower = lower upper = upper_part stairwell = well }
 }

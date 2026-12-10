@@ -50,6 +50,8 @@ pub enum MittensApi {
     BloomLayers,
     BloomLayerCount,
     FoveationQualitySet,
+    DestructionDetailGet,
+    DestructionDetailSet,
     FoveationQualityGet,
     FoveationStatus,
     FoveationAppliedQuality,

@@ -1,7 +1,7 @@
 import { truss, truss_span } from "./truss.mms"
 import { gaussian_glow_material, glow_point } from "./materials/glow_splat.mms"
 
-export fn radio_tower_layout() {
+export fn radio_tower_layout(morning) {
     let ring = [
         { x = 22.0 z = 0.0 size = 10.0 top = 4.0 depth = 8.0 hollow = true },
         { x = 11.0 z = -19.0 size = 9.0 top = 2.4 depth = 8.0 },
@@ -15,7 +15,16 @@ export fn radio_tower_layout() {
         { x = -13.5 z = 7.5 size = 4.5 top = 5.0 depth = 13.0 approach = 4 },
         { x = -12.5 z = 0.0 size = 3.5 top = 4.8 depth = 12.8 approach = 3 },
     ]
-    return { ring = ring towers = towers passage_floor = 0.9 }
+    let layout = { ring = ring towers = towers passage_floor = 0.9 }
+    if morning {
+        layout.center_size = [20.0, 12.0, 1.15]
+        layout.cabinets_near = true
+        ring[0] = { x = 18.0 z = 0.0 size = 10.0 top = 3.6 depth = 4.6 hollow = true }
+        ring[1] = { x = 12.0 z = -14.0 size = 11.0 top = 1.0 depth = 1.85 }
+        ring[3] = { x = -17.0 z = 0.0 size = 11.0 top = 2.0 depth = 2.4 }
+        ring[5] = { x = 14.0 z = 20.0 size = 11.0 top = 1.25 depth = 1.9 }
+    }
+    return layout
 }
 
 // The shell and collision are always available, including the open west

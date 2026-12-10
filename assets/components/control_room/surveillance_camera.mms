@@ -470,6 +470,7 @@ export fn surveillance_camera(options) {
         }
         // Before removing it: stop firing and the turret's ticking.
         dispose = fn() {
+            if damage { damage.dispose() }
             hold_fire(false)
             if gun.fire_end { gun.fire_end() }
             tick.alive = false

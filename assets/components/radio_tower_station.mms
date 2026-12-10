@@ -4,6 +4,7 @@ import { subway_control_state } from "./towns/subway_control_state.mms"
 import { subway_interior } from "./towns/subway_interior.mms"
 import { subway_loop_layout } from "./towns/subway_loop_layout.mms"
 import { subway_dark_surface } from "./towns/subway_loop_terrain.mms"
+import { radio_morning_road } from "./radio_morning_road.mms"
 
 export fn radio_tower_station(options) {
     let lower_y = 2.5
@@ -21,6 +22,12 @@ export fn radio_tower_station(options) {
     }
     frame
     fn local_point(point) { return [-point[0], point[1] - lower_y, -point[2]] }
+    fn world_point(point) { return [-point[0], point[1] + lower_y, -point[2]] }
+    let road = null
+    if options["morning"] {
+        road = radio_morning_road(lower_y + layout.ballast_top, -fit.west_end, lower_z, lower_y + layout.platform.top)
+        options.exterior.attach(road.root)
+    }
 
     let line_start = -100.0
     let lower = radio_tower_line({ at = [line_start, lower_y, lower_z] length = 200.0
@@ -32,8 +39,10 @@ export fn radio_tower_station(options) {
         at = [upper_x, lower_y + layout.upper.floor, -layout.upper.min_z] length = 100.0 yaw = 0.0 run_train = false })
     upper.root
 
+    let max_mittens = 0
+    if road { max_mittens = 4 }
     let control = subway_control_state({ socket = options.socket host = options.host
-        doors = [{ timed = false }, { timed = false }] cameras = 3 monitors = 3 max_mittens = 0 })
+        doors = [{ timed = false }, { timed = false }] cameras = 3 monitors = 3 max_mittens = max_mittens })
     control.root
     let hall = layout.hall
     let cameras = [
@@ -54,7 +63,8 @@ export fn radio_tower_station(options) {
             ["radio_tower_lower_east_entrance", fit.east_end, hall.min_x, -0.3, layout.tunnel.height, -lower_z - 3.0, -lower_z + 3.0],
         ] }
         rooms = [{ id = "outside" zones = [] }]
-        security = { camera_specs = cameras mitten_spawner = false on_local_shot = options["on_local_shot"] }
+        security = { camera_specs = cameras mitten_spawner = road != null on_local_shot = options["on_local_shot"]
+            extra_targets = options["raider_targets"] on_turret_hit_ray = options["on_turret_hit_ray"] }
         map = { name = "radio_tower_station_map" title = "Radio Tower Station" width = 6.4 height = 1.8 }
     })
     inside.graph.on_loaded(fn(id, loaded) {
@@ -106,6 +116,10 @@ export fn radio_tower_station(options) {
     })
     return {
         contains = inside_shell
+        train = lower.train layout = layout control = control road = road
+        march_frame = { local_point = local_point world_point = world_point approach = [] }
+        consoles = fn() { return inside.security.room.console_approaches }
+        headset = inside.security.room.headset
         indoors = fn() { return gate.inside }
         connect = fn(group, address) {
             lower.train.connect(group, address)

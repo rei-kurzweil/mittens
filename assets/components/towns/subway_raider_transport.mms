@@ -47,8 +47,9 @@ fn road_to_platform(layout) {
 // The practice NPC owns feet, seats and driver claims. This controls one trip
 // at a time, including the transition from the truck to the walking patrol.
 // remote_head: fn() returning the other player's head position, or null.
-export fn subway_raider_transport(layout, fleet, truck_index, root, slots, remote_head) {
-    let route = road_to_platform(layout)
+export fn subway_raider_transport(layout, fleet, truck_index, root, slots, remote_head, road) {
+    let route = []
+    if road { route = road.points } else { route = road_to_platform(layout) }
     let state = { trip = null elapsed = 0.0 }
 
     fn assign(slot, vehicle, driving) {
@@ -57,6 +58,7 @@ export fn subway_raider_transport(layout, fleet, truck_index, root, slots, remot
         slot.ride.chassis = vehicle.chassis
         slot.ride.claim_driver = driving
         slot.ride.board_enabled = true
+        if road { slot.ride.ground_y = route[nearest_waypoint(vehicle.truck.world_trs().translation).index][1] }
         slot.ride.seat = [0.33, 0.20, 0.30]
         slot.ride.door = [1.95, 0.0, -0.25]
         if driving {
@@ -105,6 +107,7 @@ export fn subway_raider_transport(layout, fleet, truck_index, root, slots, remot
         let side_z = 2.0 * (q[0] * q[2] - q[3] * q[1])
         let y = at[1] + 0.5
         if Math.abs(at[1] - layout.terrace.y) < 3.0 { y = layout.terrace.y }
+        if road { y = route[nearest_waypoint(at).index][1] }
         return [at[0] - offset * side_x, y, at[2] - offset * side_z]
     }
     fn squad_pickup() {
@@ -120,7 +123,7 @@ export fn subway_raider_transport(layout, fleet, truck_index, root, slots, remot
     fn begin_drive(slot, pickup, near) {
         let start = driver_approach(pickup, 2.35)
         state.trip = { pickup = pickup driver = slot passenger = null phase = "board" elapsed = 0.0
-            waypoint = near.index best = null stalled = 0.0 jumps = [] start = start }
+            waypoint = near.index best = null stalled = 0.0 jumps = [] start = start previous = null }
         assign(slot, pickup, true)
         print("[raider_transport] raider approaching the driver door for route point " + near.index + " of " + len(route))
         return start
@@ -166,6 +169,7 @@ export fn subway_raider_transport(layout, fleet, truck_index, root, slots, remot
         let at = pickup.truck.world_trs().translation
         let near = nearest_waypoint(at)
         if parked_at_platform(near) {
+            if road { return road.disembark(at, 0.0) }
             let platform = layout.platform
             let x = Math.clamp(at[0], platform.min_x + 1.0, platform.max_x - 1.0)
             return [x, platform.top, platform.edge_z - 1.2]
@@ -237,6 +241,10 @@ export fn subway_raider_transport(layout, fleet, truck_index, root, slots, remot
         let x = Math.clamp(position[0] + offset, platform.min_x + 1.0, platform.max_x - 1.0)
         let start = [x, position[1] + 0.60, position[2] - 0.60]
         let landing = [x, platform.top, platform.edge_z - 1.2]
+        if road {
+            start = [position[0] + offset, position[1] + 0.60, position[2] + 0.60]
+            landing = road.disembark(position, offset)
+        }
         let npc = slot.current.npc
         slot.ride.board_enabled = false
         slot.current.leave_vehicle()
@@ -301,6 +309,11 @@ export fn subway_raider_transport(layout, fleet, truck_index, root, slots, remot
         if !trip.driver.current.seated() { end("driver left the seat") return }
         let pose = truck.world_trs()
         let here = pose.translation
+        let speed = 0.0
+        if road {
+            if trip.previous && dt > 0.0 { speed = Math.sqrt(flat_squared(here, trip.previous)) / dt }
+            trip.previous = here
+        }
         let goal = route[trip.waypoint]
         let dx = goal[0] - here[0]
         let dz = goal[2] - here[2]
@@ -308,6 +321,7 @@ export fn subway_raider_transport(layout, fleet, truck_index, root, slots, remot
         let final = trip.waypoint == len(route) - 1
         let reach = 3.2
         if trip.waypoint >= 2 && trip.waypoint < 2 + CROSSING_TURN_POINTS { reach = 1.1 }
+        if road { reach = 1.35 }
         if final { reach = 2.0 }
         if distance < reach {
             if final {
@@ -341,7 +355,16 @@ export fn subway_raider_transport(layout, fleet, truck_index, root, slots, remot
         let angle = Math.atan2(fx * dz - fz * dx, fx * dx + fz * dz)
         let throttle = 0.65
         if Math.abs(angle) > 0.35 || final { throttle = 0.32 }
-        truck.set_control_input({ throttle = throttle steering = Math.clamp(angle / 0.5, -1.0, 1.0) brake = false })
+        let braking = false
+        if road {
+            // Limit speed on the lofted road so momentum does not carry the
+            // pickup outside the curve before its chassis has turned.
+            throttle = 0.65
+            let limit = 3.0
+            if Math.abs(angle) > 0.26 || final { limit = 1.9 }
+            braking = speed > limit
+        }
+        truck.set_control_input({ throttle = throttle steering = Math.clamp(angle / 0.5, -1.0, 1.0) brake = braking })
     }
     fn removing(slot) {
         let trip = state.trip

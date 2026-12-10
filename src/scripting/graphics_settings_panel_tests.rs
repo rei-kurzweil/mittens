@@ -74,6 +74,13 @@ fn foveation_builtin_and_shared_panels_sync_through_minimize_restore() {
     assert_eq!(readout(&scene, a), "High");
     assert_eq!(readout(&scene, b), "High");
 
+    let detail = named(&scene, Some(a), "graphics_destruction_detail_toggle");
+    scene.systems.rx.push_event(detail, EventSignal::ToggleChanged { toggle: detail, value: true });
+    update(&mut scene);
+    assert!(scene.systems.graphics_settings.detailed_destruction());
+    let other = named(&scene, Some(b), "graphics_destruction_detail_readout");
+    assert_eq!(scene.world.get_component_by_id_as::<TextComponent>(other).unwrap().text, "High");
+
     let eye_control = named(&scene, Some(a), "graphics_foveation_eye_tracking_control");
     assert!(!scene.world.children_of(eye_control).iter().any(|&id| {
         scene

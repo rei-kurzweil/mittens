@@ -28,7 +28,7 @@ import { xr_controller_model } from "../xr_controller_model.mms"
 // head (the player's head transform), or head_target() (a function
 // returning it: a rig's head changes when its avatar does); left, right (the
 // player's controller transforms, for the controllers shown in the view);
-// player_view (the player's CameraXR, made active again on the way out);
+// player_view() (resolves the player's current CameraXR when leaving);
 // camera_view (optional: { enabled() }, the player's third-person view: on,
 // head tracking moves the view about the lens; off, it stays at the lens);
 // rider (the player's Rider: walking is off inside a unit); control
@@ -263,12 +263,17 @@ export fn remote_headset(options) {
         state.viewing = false
         let unit = state.unit
         let camera = unit.camera
+        camera.view.set_enabled(false)
+        let player_view = options.player_view()
+        if player_view {
+            player_view.set_enabled(true)
+            player_view.make_active_camera()
+        }
+        if options["rider"] { options.rider.set_locomotion_enabled(state.locomotion) }
         state.triggers = false
         if state.firing { camera.fire_end() }
         state.firing = false
         if unit["drive"] { unit.drive({ throttle = 0.0 steering = 0.0 brake = true }) }
-        options.player_view.make_active_camera()
-        camera.view.set_enabled(false)
         camera.set_manual(false)
         parking.attach(shown.left)
         parking.attach(shown.right)
@@ -279,7 +284,7 @@ export fn remote_headset(options) {
         }
         if options["on_view"] { options.on_view(-1) }
         print("[remote_headset] back to your own eyes")
-        if options["rider"] { options.rider.set_locomotion_enabled(state.locomotion) }
+        state.unit = null
     }
 
     fn show_status() {
@@ -378,12 +383,12 @@ export fn remote_headset(options) {
     // Each frame: the cord (when an end moved), and while inside a unit,
     // its controls.
     let tick = on(world, "FrameTick", fn(event) {
-        update_cord()
-        if !state.viewing { return }
         if state.leave_requested {
             leave()
             return
         }
+        update_cord()
+        if !state.viewing { return }
         let dt = event.dt_sec
         let current = state.unit
         if current["alive"] && !current.alive() {

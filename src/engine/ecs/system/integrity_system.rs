@@ -35,6 +35,10 @@ pub(crate) fn apply_damage(
             .get_component_by_id_as::<IntegrityComponent>(part)
             .map(|integrity| integrity.reach)
             .unwrap_or(0.0);
+        let previous = world
+            .get_component_by_id_as::<IntegrityComponent>(part)
+            .unwrap()
+            .fraction();
         let mut crossed = Vec::new();
         for impact in impacts {
             let distance = (0..3)
@@ -48,6 +52,16 @@ pub(crate) fn apply_damage(
             {
                 crossed.extend(integrity.damage(impact.amount));
             }
+        }
+        let fraction = world
+            .get_component_by_id_as::<IntegrityComponent>(part)
+            .unwrap()
+            .fraction();
+        if fraction < previous {
+            emit.push_event(
+                part,
+                EventSignal::DataEvent { name: "IntegrityDamaged".into(), payload: None },
+            );
         }
         for name in crossed {
             emit.push_event(part, EventSignal::DataEvent { name, payload: None });
@@ -106,6 +120,6 @@ mod tests {
                 _ => None,
             })
             .collect();
-        assert_eq!(names, vec!["smoking".to_string(), "wrecked".to_string()]);
+        assert_eq!(names, ["IntegrityDamaged", "smoking", "IntegrityDamaged", "wrecked"]);
     }
 }

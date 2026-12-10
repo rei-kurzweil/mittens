@@ -2,7 +2,28 @@
 
 Date: 2026-12-02
 
-Status: proposed. Part of [the Subway Station map](subway-station-map.md).
+Part of [the Subway Station map](subway-station-map.md).
+
+## Current work
+
+Keep the main station routes walkable through ordinary firefights while
+letting players carve cover. The two halls, stairwell and upper approach
+now use 24 damage per cell for floors, platforms and landings, 2 for walls
+and pillars, and 3 for ceilings. The lower ceiling and upper floor use
+separate layers where they cross. Radio Tower and Radio Morning share this
+station builder.
+
+The machine pistol needed an explicitly raycastable collider on each
+pillar in the combined draw batch. The destruction-system change handles
+publication after a successful cut by removing the intact source from
+the retained draw batch.
+
+Five targeted tests passed. They check pistol dents, wall, pillar and
+ceiling cuts, a floor holding at 23 damage and carving at 24, and loading
+Subway Station and both radio scenes. The next playtest is to shoot the
+hall surfaces in XR and walk the platform and stairs after the cuts.
+These changes are in the working tree. The earlier geometry and radio
+scene baseline is on `origin/main` at `5d5ca519`.
 
 ## Outcome
 
@@ -30,6 +51,14 @@ Status: proposed. Part of [the Subway Station map](subway-station-map.md).
 - Imported rigid meshes: geometry-only worker cuts (slice 4a of
   geometry-aware-runtime-destruction).
 
+## Follow-up organization
+
+Separate hall architecture and stair geometry in `subway_loop_stations.mms`
+while retaining one initial render batch per surface group. Keep the damage
+fixtures together if `subway_station_tests.rs` is split. Verify portal and
+stair openings, undamaged draw counts, and collision after async cut
+publication.
+
 ## Plan
 
 1. **Destroyable walls (MMS).** The station, tunnel and security-wing
@@ -37,7 +66,7 @@ Status: proposed. Part of [the Subway Station map](subway-station-map.md).
    separate tree; Destroyable needs them together. Rebuild them as sections
    (a Destroyable marker per wall run, cube and collider per piece,
    `CombineMesh.keep_transforms`), and make the tunnels' walls thicker pieces
-   (about 1 m, shorter runs) as asked earlier. Floors stay solid.
+   (about 1 m, shorter runs) as asked earlier. Floors use a higher threshold.
 2. **Doors.** Ordinary doors: Destroyable like walls. Blast doors: a high
    threshold plus dents (3).
 3. **Dents (engine).** A Destroyable option such as

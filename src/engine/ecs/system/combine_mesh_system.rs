@@ -3,6 +3,7 @@ use std::hash::{Hash, Hasher};
 
 use crate::engine::ecs::ComponentId;
 use crate::engine::ecs::World;
+use crate::engine::ecs::component::destroyable::DestroyedSourceComponent;
 use crate::engine::ecs::component::{
     ColorComponent, CombineMeshComponent, EmissiveComponent, MeshComponent, RenderableComponent,
     TransformGizmoComponent, UVComponent,
@@ -13,7 +14,7 @@ use crate::engine::ecs::system::{
 use crate::engine::graphics::bounds::Aabb;
 use crate::engine::graphics::mesh::CpuMesh;
 use crate::engine::graphics::primitives::{
-    GpuRenderable, InstanceHandle, MaterialHandle, Transform,
+    CpuMeshHandle, GpuRenderable, InstanceHandle, MaterialHandle, Transform,
 };
 use crate::engine::graphics::{MeshUploader, RenderAssets, VisualWorld};
 use crate::utils::math::{mat4_inverse, mat4_mul, mat4_mul_vec4, vec3_normalize};
@@ -27,12 +28,14 @@ pub struct CombineMeshSystem {
     outputs: HashMap<ComponentId, CombinedOutput>,
     // Runtime only: damage unpacks retained sources without editing authored state.
     unpacked: HashSet<ComponentId>,
+    cut_batches: HashSet<ComponentId>,
     occlusion: CombinedOcclusion,
 }
 
 #[derive(Debug)]
 struct CombinedOutput {
     handle: InstanceHandle,
+    transient_mesh: Option<CpuMeshHandle>,
     fingerprint: u64,
     root_model: [[f32; 4]; 4],
     collapsed: bool,
@@ -40,6 +43,20 @@ struct CombinedOutput {
     occlusion: Option<u64>,
     /// Its AO bake, while it runs on a worker (drawn without AO meanwhile).
     baking: Option<u64>,
+}
+
+impl CombinedOutput {
+    fn retire(
+        self,
+        visuals: &mut VisualWorld,
+        assets: &mut RenderAssets,
+        uploader: &mut dyn MeshUploader,
+    ) {
+        visuals.remove(self.handle);
+        if let Some(mesh) = self.transient_mesh {
+            assets.release_transient_mesh(uploader, mesh);
+        }
+    }
 }
 
 impl CombineMeshSystem {
@@ -84,6 +101,7 @@ impl CombineMeshSystem {
         let mut collapse_roots = Vec::new();
         let roots: Vec<_> = world.ids_of::<CombineMeshComponent>().collect();
         let live: std::collections::HashSet<_> = roots.iter().copied().collect();
+        self.cut_batches.retain(|root| live.contains(root));
         let removed_roots: Vec<_> = self
             .outputs
             .keys()
@@ -92,7 +110,7 @@ impl CombineMeshSystem {
             .collect();
         for root in removed_roots {
             if let Some(output) = self.outputs.remove(&root) {
-                visuals.remove(output.handle);
+                output.retire(visuals, assets, uploader);
             }
             mesh_bounds.remove(root);
         }
@@ -160,7 +178,7 @@ impl CombineMeshSystem {
                     continue;
                 }
                 if let Some(old) = self.outputs.remove(&root) {
-                    visuals.remove(old.handle);
+                    old.retire(visuals, assets, uploader);
                 }
                 mesh_bounds.remove(root);
                 continue;
@@ -199,12 +217,20 @@ impl CombineMeshSystem {
             let Some(local_bounds) = local_bounds(&mesh) else {
                 continue;
             };
-            let cpu_mesh = assets.register_combined_mesh(mesh);
+            let transient = self.cut_batches.contains(&root);
+            let cpu_mesh = if transient {
+                assets.register_transient_mesh(mesh)
+            } else {
+                assets.register_combined_mesh(mesh)
+            };
             let Ok(gpu_mesh) = assets.gpu_mesh_handle(uploader, cpu_mesh) else {
+                if transient {
+                    assets.release_transient_mesh(uploader, cpu_mesh);
+                }
                 continue;
             };
             if let Some(old) = self.outputs.remove(&root) {
-                visuals.remove(old.handle);
+                old.retire(visuals, assets, uploader);
             }
             mesh_bounds.register_or_update(
                 root,
@@ -235,6 +261,7 @@ impl CombineMeshSystem {
             );
             let output = CombinedOutput {
                 handle,
+                transient_mesh: transient.then_some(cpu_mesh),
                 fingerprint,
                 root_model,
                 collapsed: !keep_transforms,
@@ -286,17 +313,31 @@ impl CombineMeshSystem {
             let Some(mesh) = occlusion.baked_mesh(key) else {
                 continue;
             };
-            let cpu_mesh = assets.register_combined_mesh(mesh.clone());
+            let transient = output.transient_mesh.is_some();
+            let cpu_mesh = if transient {
+                assets.register_transient_mesh(mesh.clone())
+            } else {
+                assets.register_combined_mesh(mesh.clone())
+            };
             let Ok(gpu_mesh) = assets.gpu_mesh_handle(uploader, cpu_mesh) else {
+                if transient {
+                    assets.release_transient_mesh(uploader, cpu_mesh);
+                }
                 continue;
             };
             let Some(instance) = visuals.instance(output.handle) else {
+                if transient {
+                    assets.release_transient_mesh(uploader, cpu_mesh);
+                }
                 continue;
             };
             let mut renderable = instance.renderable;
             let transform = instance.transform;
             renderable.mesh = gpu_mesh;
             visuals.update(output.handle, renderable, transform);
+            if transient && let Some(old) = output.transient_mesh.replace(cpu_mesh) {
+                assets.release_transient_mesh(uploader, old);
+            }
             output.occlusion = Some(key);
             occlusion.bind_when_uploaded(output.handle, key);
         }
@@ -317,12 +358,20 @@ impl CombineMeshSystem {
         root: ComponentId,
         visuals: &mut VisualWorld,
         mesh_bounds: &mut MeshBoundsSystem,
+        assets: &mut RenderAssets,
+        uploader: &mut dyn MeshUploader,
     ) {
         self.unpacked.insert(root);
         if let Some(output) = self.outputs.remove(&root) {
-            visuals.remove(output.handle);
+            output.retire(visuals, assets, uploader);
         }
         mesh_bounds.remove(root);
+    }
+
+    pub(crate) fn note_committed_cut(&mut self, world: &World, source: ComponentId) {
+        if let Some(root) = self.owner_of(world, source) {
+            self.cut_batches.insert(root);
+        }
     }
 
     /// The baked texture only matches the combined mesh's atlas UVs.
@@ -388,6 +437,10 @@ impl CombineMeshSystem {
             if world
                 .get_component_by_id_as::<RenderableComponent>(node)
                 .is_some()
+                && !world.children_of(node).iter().any(|&id| {
+                    world.get_component_by_id_as::<DestroyedSourceComponent>(id)
+                        .is_some_and(|source| source.cut_committed)
+                })
             {
                 out.push(node);
             }

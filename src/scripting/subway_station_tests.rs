@@ -2,7 +2,78 @@ use crate::engine::ecs::World;
 use crate::engine::ecs::component::DamageComponent;
 
 #[test]
-fn subway_train_sections_lose_collision_and_keep_the_opaque_batch() {
+fn subway_station_floors_take_more_damage_than_walls_pillars_and_ceilings() {
+    use super::rocket_motion_tests::Uploader;
+    use crate::engine::Universe;
+    use crate::engine::ecs::component::DestroyableComponent;
+    use crate::engine::ecs::system::world_raycast::raycast;
+    use std::time::{Duration, Instant};
+
+    let mut scene = Universe::new(World::default());
+    scene.load_mms_source_at_path(
+        r#"
+        import { subway_loop_stations } from "../assets/components/towns/subway_loop_stations.mms"
+        import { subway_loop_layout } from "../assets/components/towns/subway_loop_layout.mms"
+        import { subway_dark_surface } from "../assets/components/towns/subway_loop_terrain.mms"
+        let station = subway_loop_stations(subway_loop_layout(), subway_dark_surface())
+        station.root
+        "#,
+        "examples/_subway_station_surface_damage.mms",
+    ).unwrap();
+    let mut uploader = Uploader::default();
+    let mut tick = |scene: &mut Universe| {
+        scene.update(1.0 / 60.0, &Default::default());
+        scene.systems.prepare_render(
+            &mut scene.world, &mut scene.visuals, &mut scene.render_assets,
+            &mut uploader, &mut scene.command_queue,
+        );
+    };
+    tick(&mut scene);
+    let world = &scene.world;
+    for (name, threshold) in [
+        ("subway_lower_walls", 2.0), ("subway_upper_walls", 2.0), ("subway_lower_pillars", 2.0),
+        ("subway_lower_ceiling_slab", 3.0), ("subway_upper_ceiling", 3.0),
+        ("subway_lower_platform", 24.0), ("subway_upper_platform", 24.0),
+        ("subway_upper_tunnel_floors", 24.0), ("subway_stairwell_landing", 24.0),
+    ] {
+        let root = world.all_components().find(|&id| world.component_label(id) == Some(name)).unwrap();
+        let marker = world.children_of(root).iter().find_map(|&id| world.get_component_by_id_as::<DestroyableComponent>(id)).unwrap();
+        assert_eq!(marker.threshold, threshold, "{name}");
+    }
+
+    let wall = |world: &World| raycast(world, [-12.0, 3.0, -27.2], [0., 0., 1.], 1.4);
+    let pillar = |world: &World| raycast(world, [0.0, 3.0, -35.5], [0., 0., -1.], 1.6);
+    let ceiling = |world: &World| raycast(world, [-15.0, 5.4, -31.0], [0., 1., 0.], 0.9);
+    let floor = |world: &World| raycast(world, [-14.0, 2.1, -34.0], [0., -1., 0.], 1.0);
+    assert!(wall(world).is_some() && pillar(world).is_some() && ceiling(world).is_some());
+    let intact_floor = floor(world).unwrap();
+    let impact = |scene: &mut Universe, position, amount| {
+        scene.world.add_component(DamageComponent {
+            position, radius: 0.65, amount, blast: None, dent: None,
+        });
+    };
+    impact(&mut scene, [-12.0, 3.0, -26.4], 2.0);
+    impact(&mut scene, [0.0, 3.0, -36.2], 2.0);
+    impact(&mut scene, [-15.0, 6.0, -31.0], 3.0);
+    impact(&mut scene, [-14.0, 1.51, -34.0], 23.0);
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while wall(&scene.world).is_some() || pillar(&scene.world).is_some() || ceiling(&scene.world).is_some() {
+        assert!(Instant::now() < deadline, "a wall, pillar, or ceiling did not carve");
+        tick(&mut scene);
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    assert_eq!(floor(&scene.world), Some(intact_floor));
+    impact(&mut scene, [-14.0, 1.51, -34.0], 1.0);
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while floor(&scene.world).is_some_and(|distance| distance < intact_floor + 0.1) {
+        assert!(Instant::now() < deadline, "the floor did not carve at its higher threshold");
+        tick(&mut scene);
+        std::thread::sleep(Duration::from_millis(1));
+    }
+}
+
+#[test]
+fn subway_train_panels_carve_and_windows_break_away() {
     use super::rocket_motion_tests::Uploader;
     use crate::engine::Universe;
     use crate::engine::ecs::system::world_raycast::raycast;
@@ -37,7 +108,7 @@ fn subway_train_sections_lose_collision_and_keep_the_opaque_batch() {
         .unwrap();
     let original_batch = scene.visuals.instance_handle_for_component(shell).unwrap();
     let window = |world: &World| raycast(world, [2.0, 2.275, 6.55], [-1., 0., 0.], 0.8);
-    let wall = |world: &World| raycast(world, [2.0, 1.45, 0.0], [-1., 0., 0.], 0.8);
+    let wall = |world: &World| raycast(world, [2.0, 1.10, 0.45], [-1., 0., 0.], 0.8);
     let roof = |world: &World| raycast(world, [0., 4., 1.25], [0., -1., 0.], 0.8);
     assert!(window(&scene.world).is_some());
     assert!(wall(&scene.world).is_some());
@@ -45,7 +116,7 @@ fn subway_train_sections_lose_collision_and_keep_the_opaque_batch() {
 
     for (position, amount) in [
         ([1.46, 2.275, 6.55], 3.0),
-        ([1.46, 1.45, 0.0], 3.0),
+        ([1.46, 1.10, 0.45], 3.0),
         ([0., 3.475, 1.25], 6.0),
     ] {
         scene.world.add_component(DamageComponent {
@@ -60,22 +131,32 @@ fn subway_train_sections_lose_collision_and_keep_the_opaque_batch() {
     tick(&mut scene);
     assert!(window(&scene.world).is_none());
     assert!(wall(&scene.world).is_some());
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(3);
+    while roof(&scene.world).is_some() && std::time::Instant::now() < deadline {
+        tick(&mut scene);
+        std::thread::sleep(std::time::Duration::from_millis(1));
+    }
     assert!(roof(&scene.world).is_none());
-    assert_eq!(scene.visuals.instance_count(), intact_count - 1);
+    assert!(raycast(&scene.world, [0.45, 4.0, 1.25], [0., -1., 0.], 0.8).is_some());
     let updated_batch = scene.visuals.instance_handle_for_component(shell).unwrap();
     assert_ne!(updated_batch, original_batch);
 
     scene.world.add_component(DamageComponent {
-        position: [1.46, 1.45, 0.0],
+        position: [1.46, 1.10, 0.45],
         radius: 0.12,
         amount: 3.0,
         blast: None,
         dent: None,
     });
-    tick(&mut scene);
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(3);
+    while wall(&scene.world).is_some() && std::time::Instant::now() < deadline {
+        tick(&mut scene);
+        std::thread::sleep(std::time::Duration::from_millis(1));
+    }
     assert!(wall(&scene.world).is_none());
     assert!(scene.visuals.instance_handle_for_component(shell).is_some());
-    assert_eq!(scene.visuals.instance_count(), intact_count - 1);
+    // The two carved surfaces each add one mesh and up to three pieces of debris.
+    assert!(scene.visuals.instance_count() <= intact_count + 7);
     assert!(raycast(&scene.world, [0., 1.2, 0.], [0., -1., 0.], 0.5).is_some());
 }
 
@@ -445,6 +526,7 @@ fn subway_turrets_stun_explode_and_invalidate_monitor_feeds() {
         on(events, "DataEvent", fn(event) {
             if event == "capture" { room.monitors[0].captured(0) }
             if event == "shield" { plasma.hit_hull(5.0) }
+            if event == "light_hull" { plasma.hit_hull(7.0) }
             if event == "stun" { plasma.hit_hull(20.01) }
             if event == "break" { plasma.hit_hull(65.0) }
             if event == "switch" { control.select(0, 1) control.select(0, 0) }
@@ -489,6 +571,10 @@ fn subway_turrets_stun_explode_and_invalidate_monitor_feeds() {
         );
     };
     tick(&mut scene);
+    let health_bar = named(&scene, "test_plasma_health_bar").unwrap();
+    let shield = named(&scene, "test_plasma_shield").unwrap();
+    assert!(scene.world.render_hidden_under(health_bar));
+    assert!(scene.world.render_hidden_under(shield));
     action(&mut scene, "capture");
     tick(&mut scene);
     assert_eq!(read(&scene), "");
@@ -497,11 +583,14 @@ fn subway_turrets_stun_explode_and_invalidate_monitor_feeds() {
         tick(&mut scene);
     }
     assert_eq!(read(&scene), "", "shield absorbs five world damage");
+    assert!(scene.world.render_hidden_under(health_bar));
+    assert!(!scene.world.render_hidden_under(shield));
     action(&mut scene, "stun");
     for _ in 0..3 {
         tick(&mut scene);
     }
     assert_eq!(read(&scene), "NO SIGNAL");
+    assert!(!scene.world.render_hidden_under(health_bar));
     assert!(named(&scene, "test_plasma_hull_hitbox").is_some());
     for _ in 0..65 {
         advance(&mut scene, &clock);
@@ -509,6 +598,13 @@ fn subway_turrets_stun_explode_and_invalidate_monitor_feeds() {
     action(&mut scene, "capture");
     tick(&mut scene);
     assert_eq!(read(&scene), "", "stunned turret can recover");
+    action(&mut scene, "light_hull");
+    for _ in 0..3 { tick(&mut scene); }
+    assert!(!scene.world.render_hidden_under(health_bar));
+    for _ in 0..9 { scene.update(0.5, &Default::default()); }
+    assert!(!scene.world.render_hidden_under(health_bar));
+    scene.update(0.6, &Default::default());
+    assert!(scene.world.render_hidden_under(health_bar));
     action(&mut scene, "break");
     for _ in 0..3 {
         tick(&mut scene);

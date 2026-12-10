@@ -85,9 +85,10 @@ export fn subway_mitten_raiders(options) {
         [east[0] - 22.0, platform_top, east[1] - 3.6],
         [west[0] + 22.0, platform_top, west[1] - 3.6],
     ]
+    if options["spawn_spots"] { spots = options.spawn_spots }
     let train = options["train"]
     let platform = layout.platform
-    let march = march_route(layout)
+    let march = march_route(layout, options["march_frame"])
     let consoles = null
     if options["console_approaches"] { consoles = mitten_control_room(control, options.console_approaches, march.in_room) }
     let root = T { name = "subway_mitten_raiders" }
@@ -127,7 +128,7 @@ export fn subway_mitten_raiders(options) {
         slots.push(slot)
     }
     let transport = subway_raider_transport(layout, options["pickups"], options["mitten_truck"], root, slots,
-        options["remote_head"])
+        options["remote_head"], options["road"])
     // On the train: two to a car, either side of the aisle, a few metres apart.
     fn train_spot(i) {
         let cars = train.cars()
@@ -175,7 +176,7 @@ export fn subway_mitten_raiders(options) {
                 return !slot.target["alive"] || slot.target.alive()
             }
         }
-        if walking {
+        if walking || options["spawn_spots"] {
             settings.physics = true
         }
         // Train riders patrol after leaving the train, including when recruited
@@ -477,7 +478,7 @@ export fn subway_mitten_raiders(options) {
 // stairwell's hole to the corridor, along it and down its stairs to the door.
 // plan(here, goal) is the route from the point nearest ahead of here to the
 // end inside the security room, through its doorway.
-fn march_route(layout) {
+fn march_route(layout, frame) {
     let platform = layout.platform
     let well = layout.stairwell
     let upper = layout.upper
@@ -501,6 +502,12 @@ fn march_route(layout) {
         [door_x + 1.2, 0.0, corridor_z],
         [wing.room.x, 0.0, corridor_z],
     ]
+    if frame {
+        let transformed = []
+        for point in frame.approach { transformed.push(point) }
+        for point in points { transformed.push(frame.world_point(point)) }
+        points = transformed
+    }
     let door = points[len(points) - 1]
     fn flat(a, b) {
         let dx = a[0] - b[0]
@@ -560,6 +567,7 @@ fn march_route(layout) {
         return mitten_route(here, route)
     }
     fn in_room(p) {
+        if frame { p = frame.local_point(p) }
         let room = wing.room
         return p[0] > room.x - room.depth / 2.0 && p[0] < door_x - 0.35
             && Math.abs(p[2] - room.z) < room.width / 2.0 && p[1] >= -0.1 && p[1] <= room.height

@@ -23,6 +23,130 @@ fn update(scene: &mut Universe, frames: usize) {
 }
 
 #[test]
+fn subway_headset_releases_to_the_current_player_xr_camera_on_b_and_y() {
+    use crate::engine::ecs::component::{CameraXRComponent, ControllerHand, XrButtonControl};
+    let mut scene = load(r#"
+        import { remote_headset } from "../assets/components/control_room/remote_headset.mms"
+        let avatar = CXR.on() { name = "test_avatar_xr" }
+        let replacement = CXR.off() { name = "test_replacement_xr" }
+        let turret = CXR.off() { name = "test_turret_xr" }
+        let eye = T.position(10.0, 3.0, 0.0) { turret }
+        T { avatar replacement eye }
+        let state = { head = null camera = avatar }
+        let scope = remote_headset({ name = "test_scope" head_target = fn() { return state.head }
+            player_view = fn() { return state.camera }
+            unit_for = fn(index) { return { label = "Turret" feed_index = index camera = {
+                view = turret eye = eye set_manual = fn(active) {} fire_start = fn() {} fire_end = fn() {}
+            } } }
+        })
+        state.head = scope.headset
+        let socket = scope.socket(0)
+        let root = scope.root
+        T { root socket }
+        let event_source = T { name = "test_switch_avatar_xr" }
+        event_source
+        on(event_source, "DataEvent", fn(event) { state.camera = replacement })
+        "#, "examples/_subway_headset_release_test.mms");
+    update(&mut scene, 3);
+    let avatar = named(&scene, "test_avatar_xr");
+    let replacement = named(&scene, "test_replacement_xr");
+    let turret = named(&scene, "test_turret_xr");
+    let headset = named(&scene, "test_scope_headset");
+    let plug = named(&scene, "test_scope_plug");
+    let socket = named(&scene, "test_scope_socket_0");
+    scene.command_queue.push_event(socket, EventSignal::ZoneDropped {
+        zone: socket, other_zone: None, pointer: plug, target: plug,
+    });
+    for (button, expected) in [(XrButtonControl::ButtonB, avatar), (XrButtonControl::ButtonY, replacement)] {
+        scene.command_queue.push_event(headset, EventSignal::DataEvent {
+            name: "EquipmentAdded:equipment_head".into(), payload: None,
+        });
+        update(&mut scene, 4);
+        assert_eq!(scene.visuals.active_xr_camera(), Some(turret));
+        if expected == replacement {
+            scene.command_queue.push_event(named(&scene, "test_switch_avatar_xr"), EventSignal::DataEvent {
+                name: "Switch".into(), payload: None,
+            });
+            update(&mut scene, 2);
+        }
+        scene.command_queue.push_event(headset, EventSignal::XrButtonDown {
+            source_component: headset, hand: ControllerHand::Right, control: button, value: 1.0,
+        });
+        update(&mut scene, 4);
+        assert_eq!(scene.visuals.active_xr_camera(), Some(expected));
+        assert!(!scene.world.get_component_by_id_as::<CameraXRComponent>(turret).unwrap().enabled);
+    }
+}
+
+#[test]
+fn subway_train_front_strikes_the_track_and_spares_the_roof() {
+    use crate::engine::ecs::component::TextComponent;
+    let mut scene = load(r#"
+        import { subway_loop_train } from "../assets/components/trains/subway_loop_train.mms"
+        let train = subway_loop_train({ name = "test_train" cars = 1 dwell = 0.0
+            line = { length = 80.0 station = 15.0 rail_y = 0.0 point = fn(s) { return [0.0, s, 0.0] } } })
+        train.root
+        let track = Text { name = "track_strike" "clear" }
+        let roof = Text { name = "roof_strike" "clear" }
+        let side = Text { name = "side_strike" "clear" }
+        T { track roof side }
+        train.on_front_strike(fn() { return [0.0, 0.0, 23.0] }, fn() { track.set_text("hit") })
+        train.on_front_strike(fn() { return [0.0, 3.55, 23.0] }, fn() { roof.set_text("hit") })
+        train.on_front_strike(fn() { return [2.0, 0.0, 23.0] }, fn() { side.set_text("hit") })
+        "#, "examples/_subway_train_front_test.mms");
+    update(&mut scene, 100);
+    let read = |name| &scene.world.get_component_by_id_as::<TextComponent>(named(&scene, name)).unwrap().text;
+    assert_eq!(read("track_strike"), "hit");
+    assert_eq!(read("roof_strike"), "clear");
+    assert_eq!(read("side_strike"), "clear");
+}
+
+#[test]
+fn subway_machine_pistol_ray_carves_a_pillar_in_a_combined_batch() {
+    use crate::engine::ecs::system::world_raycast::raycast;
+    let mut scene = load(r#"
+        import { destroyable_boxes } from "../assets/components/destroyable_boxes.mms"
+        import { laser } from "../assets/components/laser.mms"
+        import { apply_machine_pistol_impact, machine_pistol_facing } from "../assets/components/weapons/ship_machine_pistol.mms"
+        destroyable_boxes("pillars", [
+            { position = [0.0, 0.0, -3.0] size = [0.5, 2.0, 0.5] },
+            { position = [2.0, 0.0, -3.0] size = [0.5, 2.0, 0.5] },
+        ], [0.42, 0.43, 0.45], null, null, 1.0)
+        let beam = laser({ length = 8.0 })
+        beam.root
+        let events = T { name = "test_pistol_shot" }
+        events
+        on(events, "DataEvent", fn(event) {
+            beam.launch({ pose = events.world_trs() damage = 3.0 on_hit = fn(hit) {
+                apply_machine_pistol_impact(hit.hit_point, hit.damage, machine_pistol_facing(hit))
+            } })
+        })
+        "#, "examples/_subway_pillar_pistol_test.mms");
+    let mut uploader = super::rocket_motion_tests::Uploader::default();
+    let mut tick = |scene: &mut Universe| {
+        update(scene, 1);
+        scene.systems.prepare_render(
+            &mut scene.world, &mut scene.visuals, &mut scene.render_assets, &mut uploader, &mut scene.command_queue,
+        );
+    };
+    for _ in 0..3 { tick(&mut scene); }
+    let cast = |world: &World, x| raycast(world, [x, 0.03, 0.0], [0.0, 0.0, -1.0], 6.0).unwrap();
+    assert!(cast(&scene.world, 0.0) < 2.76);
+    let events = named(&scene, "test_pistol_shot");
+    for _ in 0..3 {
+        scene.command_queue.push_event(events, EventSignal::DataEvent { name: "Fire".into(), payload: None });
+        for _ in 0..5 { tick(&mut scene); }
+    }
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(3);
+    while cast(&scene.world, 0.0) < 2.78 && std::time::Instant::now() < deadline {
+        tick(&mut scene);
+        std::thread::sleep(std::time::Duration::from_millis(1));
+    }
+    assert!(cast(&scene.world, 0.0) >= 2.78, "pistol hits should indent the pillar face");
+    assert!(cast(&scene.world, 2.0) < 2.76, "the adjacent pillar should stay intact");
+}
+
+#[test]
 fn wrist_inventory_restores_scale_after_native_grab_and_frees_the_cell() {
     let mut scene = load(
         r#"

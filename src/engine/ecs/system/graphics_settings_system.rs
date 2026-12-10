@@ -66,6 +66,7 @@ pub struct GraphicsSettingsSystem {
     mirrors_enabled: bool,
     bloom_enabled: bool,
     bloom_layers: u32,
+    detailed_destruction: bool,
     mirror_quality_override: Option<i32>,
     secondary_motion_enabled: bool,
     secondary_motion_paused: bool,
@@ -79,6 +80,7 @@ impl Default for GraphicsSettingsSystem {
             mirrors_enabled: true,
             bloom_enabled: true,
             bloom_layers: 1,
+            detailed_destruction: false,
             mirror_quality_override: None,
             secondary_motion_enabled: true,
             secondary_motion_paused: false,
@@ -89,6 +91,17 @@ impl Default for GraphicsSettingsSystem {
 }
 
 impl GraphicsSettingsSystem {
+    pub fn detailed_destruction(&self) -> bool {
+        self.detailed_destruction
+    }
+
+    pub fn set_detailed_destruction(&mut self, enabled: bool, emit: &mut dyn SignalEmitter) {
+        if self.detailed_destruction != enabled {
+            self.detailed_destruction = enabled;
+            Self::notify_changed(emit);
+        }
+    }
+
     pub fn foveation_quality(&self) -> XrFoveationQuality {
         self.foveation_quality
     }

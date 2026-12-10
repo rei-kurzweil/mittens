@@ -20,8 +20,8 @@ import { subway_train_handle } from "./subway_train_handle.mms"
 // CollisionContext: floor, walls, end walls and benches); walking out of a
 // doorway and away leaves it.
 //
-// The walls, window panes and roof panels break away as sections. Their
-// colliders are in the carry deck, so the openings remain traversable.
+// The walls and roof take carving damage and heavily cut chunks disappear.
+// Window panes break away. Their colliders stay in the carry deck.
 //
 // Level of detail: from FAR_BOXES metres the car draws as a few boxes (body,
 // window band, running gear) and from GONE nothing; its light goes with the
@@ -56,16 +56,12 @@ fn part(position, size, color, material) {
 }
 // Keep the renderable and collider under one fixture so the same impact
 // retires both. Opaque pieces remain in the shell batch after damage.
-fn breakable(position, size, color, material, stripe) {
-    let panel = T.position(position[0], position[1], position[2]).scale(size[0], size[1], size[2]) {
-        Destroyable.breakaway().threshold(6.0)
+fn breakable(position, size, color, material) {
+    return T.position(position[0], position[1], position[2]).scale(size[0], size[1], size[2]) {
+        Destroyable.threshold(6.0).chunk_size(0.65).remove_below(0.25)
         R.cube() { material C.rgba(color[0], color[1], color[2], 1.0) }
-        Zone.cube([0.5, 0.5, 0.5]) { Collidable.static().friction(0.85) {} }
+        Zone.cube([0.5, 0.5, 0.5]) { Collidable.static().friction(0.85) {} Raycastable.enabled() }
     }
-    if stripe {
-        panel.attach(stripe)
-    }
-    return panel
 }
 
 fn window_pane(position, size, material) {
@@ -77,7 +73,7 @@ fn window_pane(position, size, material) {
             C.rgba(0.92, 0.96, 1.0, 1.0)
             Opacity.opacity(0.42)
         }
-        Zone.cube([0.5, 0.5, 0.5]) { Collidable.static().friction(0.85) {} }
+        Zone.cube([0.5, 0.5, 0.5]) { Collidable.static().friction(0.85) {} Raycastable.enabled() }
     }
 }
 
@@ -135,6 +131,7 @@ export fn subway_car(options) {
 
     let shell = CombineMesh.keep_transforms() {
         name = name + "_shell"
+        Raycastable.disabled()
         material
         // Running gear, floor and roof.
         part([0.0, 0.5, 0.0], [WIDTH - 0.5, 0.6, LENGTH - 1.4], [0.22, 0.23, 0.25], material)
@@ -145,7 +142,7 @@ export fn subway_car(options) {
         let roof_length = (LENGTH + 0.04) / 6.0
         for i in range(6) {
             breakable([0.0, (CEILING + ROOF_TOP) / 2.0, (i - 2.5) * roof_length],
-                [WIDTH + 0.06, ROOF_TOP - CEILING, roof_length], trim, material, null)
+                [WIDTH + 0.06, ROOF_TOP - CEILING, roof_length], trim, material)
         }
         for side in [-1.0, 1.0] {
             let x = side * side_x
@@ -154,24 +151,23 @@ export fn subway_car(options) {
                 let length = (span[1] - span[0]) / count
                 for i in range(count) {
                     let mid = span[0] + (i + 0.5) * length
-                    // Below and above the windows. The stripe moves and
-                    // disappears with the lower panel.
-                    let lower_height = WINDOW_BOTTOM - SKIRT
-                    let stripe = part([side * (0.5 + 0.004 / WALL), 0.5 - 0.12 / lower_height, 0.0],
-                        [0.01 / WALL, 0.12 / lower_height, 1.0], trim, material)
-                    breakable([x, (SKIRT + WINDOW_BOTTOM) / 2.0, mid], [WALL, lower_height, length], body, material, stripe)
-                    breakable([x, (WINDOW_TOP + CEILING) / 2.0, mid], [WALL, CEILING - WINDOW_TOP, length], body, material, null)
+                    let stripe_bottom = WINDOW_BOTTOM - 0.18
+                    let stripe_top = WINDOW_BOTTOM - 0.06
+                    breakable([x, (SKIRT + stripe_bottom) / 2.0, mid], [WALL, stripe_bottom - SKIRT, length], body, material)
+                    breakable([x, (stripe_bottom + stripe_top) / 2.0, mid], [WALL, stripe_top - stripe_bottom, length], trim, material)
+                    breakable([x, (stripe_top + WINDOW_BOTTOM) / 2.0, mid], [WALL, WINDOW_BOTTOM - stripe_top, length], body, material)
+                    breakable([x, (WINDOW_TOP + CEILING) / 2.0, mid], [WALL, CEILING - WINDOW_TOP, length], body, material)
                 }
             }
             // Pillars between the windows.
             for pillar in pillars {
                 breakable([x, (WINDOW_BOTTOM + WINDOW_TOP) / 2.0, (pillar[0] + pillar[1]) / 2.0],
-                    [WALL, WINDOW_TOP - WINDOW_BOTTOM, pillar[1] - pillar[0]], body, material, null)
+                    [WALL, WINDOW_TOP - WINDOW_BOTTOM, pillar[1] - pillar[0]], body, material)
             }
             // Each doorway: the skirt under its sill and the lintel over it.
             for door_z in [-DOOR_Z, DOOR_Z] {
-                breakable([x, (SKIRT + FLOOR_TOP) / 2.0, door_z], [WALL, FLOOR_TOP - SKIRT, DOOR_WIDTH], trim, material, null)
-                breakable([x, (DOOR_TOP + CEILING) / 2.0, door_z], [WALL, CEILING - DOOR_TOP, DOOR_WIDTH], body, material, null)
+                breakable([x, (SKIRT + FLOOR_TOP) / 2.0, door_z], [WALL, FLOOR_TOP - SKIRT, DOOR_WIDTH], trim, material)
+                breakable([x, (DOOR_TOP + CEILING) / 2.0, door_z], [WALL, CEILING - DOOR_TOP, DOOR_WIDTH], body, material)
             }
         }
         // End walls, each round a central window.
@@ -179,10 +175,10 @@ export fn subway_car(options) {
             let z = end * end_z
             for s in [-1.0, 1.0] {
                 breakable([s * (WIDTH / 2.0 + WINDOW_WIDTH / 2.0) / 2.0, (SKIRT + CEILING) / 2.0, z],
-                    [WIDTH / 2.0 - WINDOW_WIDTH / 2.0, CEILING - SKIRT, WALL], body, material, null)
+                    [WIDTH / 2.0 - WINDOW_WIDTH / 2.0, CEILING - SKIRT, WALL], body, material)
             }
-            breakable([0.0, (SKIRT + WINDOW_BOTTOM) / 2.0, z], [WINDOW_WIDTH, WINDOW_BOTTOM - SKIRT, WALL], body, material, null)
-            breakable([0.0, (WINDOW_TOP + CEILING) / 2.0, z], [WINDOW_WIDTH, CEILING - WINDOW_TOP, WALL], body, material, null)
+            breakable([0.0, (SKIRT + WINDOW_BOTTOM) / 2.0, z], [WINDOW_WIDTH, WINDOW_BOTTOM - SKIRT, WALL], body, material)
+            breakable([0.0, (WINDOW_TOP + CEILING) / 2.0, z], [WINDOW_WIDTH, CEILING - WINDOW_TOP, WALL], body, material)
         }
     }
 
@@ -292,7 +288,8 @@ export fn subway_car(options) {
         Raycastable.disabled()
         CombineMesh {
             material
-            part([0.0, (SKIRT + ROOF_TOP) / 2.0, 0.0], [WIDTH, ROOF_TOP - SKIRT, LENGTH], body, material)
+            part([0.0, (SKIRT + ROOF_TOP) / 2.0, 0.0], [WIDTH, ROOF_TOP - SKIRT, LENGTH],
+                [body[0] * 0.62, body[1] * 0.65, body[2] * 0.70], material)
             part([0.0, (WINDOW_BOTTOM + WINDOW_TOP) / 2.0, 0.0], [WIDTH + 0.02, WINDOW_TOP - WINDOW_BOTTOM, LENGTH - 0.6],
                 [0.30, 0.36, 0.42], material)
             part([0.0, 0.5, 0.0], [WIDTH - 0.5, 0.6, LENGTH - 1.4], [0.22, 0.23, 0.25], material)
@@ -318,5 +315,5 @@ export fn subway_car(options) {
         stay
         carry
     }
-    return { root = root length = LENGTH width = WIDTH floor_top = FLOOR_TOP }
+    return { root = root length = LENGTH width = WIDTH floor_top = FLOOR_TOP roof_top = ROOF_TOP }
 }

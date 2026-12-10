@@ -6,7 +6,7 @@ import { bullet_magazine } from "./weapons/bullet_magazine.mms"
 import { plasma_rifle_ammo } from "./weapons/plasma_rifle_ammo.mms"
 import { sta_rocket_ammo, share_sta_round_arming } from "./projectiles/sta_rocket_ammo.mms"
 
-export fn radio_tower_armory(layout, socket, rank, stock, health, on_rocket) {
+export fn radio_tower_armory(layout, socket, rank, stock, health, on_rocket, raiders) {
     let material = anime_surface()
     let guns = []
     let pistols = []
@@ -58,12 +58,18 @@ export fn radio_tower_armory(layout, socket, rank, stock, health, on_rocket) {
             T.position(0.0, 1.04, 0.14) { launcher.root }
             for i in range(2) {
                 let rifle_options = weapon_options(name + "_plasma_" + i)
-                rifle_options.on_hit = health.plasma_hit
+                rifle_options.on_hit = fn(hit) {
+                    health.plasma_hit(hit)
+                    if raiders.group { raiders.group.plasma_hit(hit) }
+                }
                 let rifle = plasma_rifle(name + "_plasma_" + i, rifle_options)
                 guns.push(rifle)
                 grips.push(rifle.grip)
                 let pistol_options = weapon_options(name + "_pistol_" + i)
-                pistol_options.on_hit = health.pistol_hit
+                pistol_options.on_hit = fn(hit) {
+                    health.pistol_hit(hit)
+                    if raiders.group { raiders.group.pistol_hit(hit) }
+                }
                 let pistol = ship_machine_pistol(name + "_pistol_" + i, pistol_options)
                 guns.push(pistol)
                 pistols.push(pistol)
@@ -101,6 +107,10 @@ export fn radio_tower_armory(layout, socket, rank, stock, health, on_rocket) {
             let yaw = Math.pi / 2.0
             let x = platform.x + 1.25
             if i == 3 { side = "west" yaw = -yaw x = platform.x - 1.25 }
+            if layout["cabinets_near"] {
+                x = platform.x - 2.0
+                if i == 3 { x = platform.x + 2.0 }
+            }
             T.position(x, platform.top, -0.85).rotation(0.0, yaw, 0.0) { weapons(side) }
             T.position(x, platform.top, 1.25).rotation(0.0, yaw, 0.0) { ammo(side) }
         }

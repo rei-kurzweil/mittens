@@ -16,6 +16,7 @@ pub struct MeshCutJob {
     pub mesh: Arc<CpuMesh>,
     pub cutter: Solid,
     pub remove_below: f64,
+    pub detailed_debris: Option<[f32; 3]>,
 }
 
 #[derive(Debug)]
@@ -38,6 +39,7 @@ pub struct CutJob {
     /// intact cells this job leaves uncut are drawn as `intact_blocks`.
     pub intact: Vec<bool>,
     pub min_volume: f64,
+    pub detailed_debris: Option<[f32; 3]>,
 }
 #[derive(Debug)]
 pub struct CutCell {
@@ -93,6 +95,7 @@ impl Default for CsgSystem {
                                     grid: None,
                                     intact: Vec::new(),
                                     min_volume,
+                                    detailed_debris: job.detailed_debris,
                                 }
                             }
                         };
@@ -122,10 +125,20 @@ impl Default for CsgSystem {
                                 None => piece,
                             });
                         }
-                        let debris = match removed {
-                            Some(solid) => solid.fragments()?.iter().map(Solid::mesh).collect(),
-                            None => Vec::new(),
-                        };
+                        let mut debris = Vec::new();
+                        if let Some(solid) = removed {
+                            let scale = job.detailed_debris.unwrap_or([1.; 3]);
+                            for fragment in solid.fragments_at_scale(scale)? {
+                                if job.detailed_debris.is_some()
+                                    && let Ok(shards) = fragment.fragments_at_scale(scale)
+                                    && shards.len() > 1
+                                {
+                                    debris.extend(shards.iter().map(Solid::mesh));
+                                } else {
+                                    debris.push(fragment.mesh());
+                                }
+                            }
+                        }
                         let render_mesh = (!cells.is_empty()).then(|| {
                             batch_render_mesh(job.render_cells, &cells, job.grid, &job.intact)
                         });

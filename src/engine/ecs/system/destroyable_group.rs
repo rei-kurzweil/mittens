@@ -220,7 +220,7 @@ impl DestroyableGroups {
         for combine in combines {
             systems
                 .combine_mesh
-                .unpack(combine, visuals, &mut systems.mesh_bounds);
+                .unpack(combine, visuals, &mut systems.mesh_bounds, assets, uploader);
         }
         state.active = true;
         true

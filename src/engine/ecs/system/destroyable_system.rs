@@ -5,6 +5,7 @@ use super::{
     triangle_collision::TriangleMesh,
 };
 use crate::engine::ecs::component::*;
+use crate::engine::ecs::component::destroyable::DestroyedSourceComponent;
 use crate::engine::ecs::{ComponentId, World};
 use crate::engine::graphics::{
     RenderAssets, RenderUploader, VisualWorld,
@@ -59,7 +60,7 @@ struct Surface {
     /// Box colliders, each over a block of intact grid cells.
     intact_zones: Vec<ComponentId>,
     damage: HashMap<[i32; 3], f32>,
-    pending: VecDeque<DamageComponent>,
+    pending: VecDeque<QueuedImpact>,
     busy: bool,
     revision: u64,
     clear: Vec<[i32; 3]>,
@@ -69,6 +70,29 @@ struct Surface {
     /// The world-space impact behind the cut in flight, so its debris can be
     /// launched by that impact's blast.
     cut_impact: Option<DamageComponent>,
+}
+#[derive(Debug, Clone, Copy)]
+struct QueuedImpact {
+    event: DamageComponent,
+    source_model: TransformMatrix,
+}
+
+impl QueuedImpact {
+    fn at_pose(self, model: TransformMatrix) -> Option<DamageComponent> {
+        let mut event = self.event;
+        if model != self.source_model {
+            let delta = mat4_mul(model, mat4_inverse(self.source_model)?);
+            event.position = point(delta, event.position);
+            if let Some(dent) = &mut event.dent {
+                let inverse = mat4_inverse(delta)?;
+                let normal = dent.normal;
+                dent.normal = crate::utils::math::vec3_normalize(std::array::from_fn(|i| {
+                    (0..3).map(|j| inverse[i][j] * normal[j]).sum()
+                }));
+            }
+        }
+        Some(event)
+    }
 }
 #[derive(Debug)]
 struct SurfaceView {
@@ -403,6 +427,12 @@ impl DestroyableSystem {
             systems
                 .renderable
                 .suppress_renderable(world, visuals, surface.source);
+            if let Some(marker) = surface.suppression.and_then(|id| {
+                world.get_component_by_id_as_mut::<DestroyedSourceComponent>(id)
+            }) {
+                marker.cut_committed = true;
+            }
+            systems.combine_mesh.note_committed_cut(world, surface.source);
             if let Some(view) = surface.view.take() {
                 retire(
                     systems,
@@ -605,14 +635,10 @@ impl DestroyableSystem {
                         continue;
                     }
                     if surface.pending.len() < 32 {
-                        let mut queued = event;
-                        if surface.imported {
-                            let Some(inverse) = mat4_inverse(model) else {
-                                continue;
-                            };
-                            queued.position = point(inverse, event.position);
-                        }
-                        surface.pending.push_back(queued);
+                        surface.pending.push_back(QueuedImpact {
+                            event,
+                            source_model: model,
+                        });
                     }
                 }
             }
@@ -637,10 +663,9 @@ impl DestroyableSystem {
                 continue;
             };
             let model = TransformSystem::world_model(world, surface.frame).unwrap();
-            let mut event = queued_event;
-            if surface.imported {
-                event.position = point(model, queued_event.position);
-            }
+            let Some(event) = queued_event.at_pose(model) else {
+                continue;
+            };
             let Some(inverse) = mat4_inverse(model) else {
                 continue;
             };
@@ -757,6 +782,9 @@ impl DestroyableSystem {
             }
             surface.revision += 1;
             surface.cut_impact = Some(event);
+            let detailed_debris = (event.blast.is_some()
+                && systems.graphics_settings.detailed_destruction())
+            .then_some(scale);
             let job = CutJob {
                 owner,
                 revision: surface.revision,
@@ -779,6 +807,7 @@ impl DestroyableSystem {
                     })
                     .collect(),
                 grid: surface.grid,
+                detailed_debris,
                 min_volume: if surface.imported {
                     surface.min_volume
                 } else {
@@ -799,6 +828,7 @@ impl DestroyableSystem {
                         revision: surface.revision,
                         mesh: mesh.clone(),
                         remove_below: f64::from(config.remove_below),
+                        detailed_debris,
                         cutter: cutter(&event, inverse),
                     })
                     .is_ok()
@@ -999,14 +1029,14 @@ fn partition(
     let suppression = attach(
         world,
         surface.source,
-        crate::engine::ecs::component::destroyable::DestroyedSourceComponent,
+        DestroyedSourceComponent::default(),
     );
     attach(world, suppression, SerializeComponent::off());
     surface.suppression = Some(suppression);
     let suppression = attach(
         world,
         surface.zone,
-        crate::engine::ecs::component::destroyable::DestroyedSourceComponent,
+        DestroyedSourceComponent::default(),
     );
     attach(world, suppression, SerializeComponent::off());
     surface.zone_suppression = Some(suppression);

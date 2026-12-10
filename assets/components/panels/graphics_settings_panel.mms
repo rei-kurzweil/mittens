@@ -19,6 +19,11 @@ fn enabled_text(enabled) {
     return "Off"
 }
 
+fn destruction_text(detailed) {
+    if detailed { return "High" }
+    return "Standard"
+}
+
 fn foveation_status_text() {
     let status = GraphicsSettings.foveation.status()
     let applied = GraphicsSettings.foveation.applied_quality()
@@ -47,6 +52,7 @@ fn read_settings(state) {
     state.enabled = GraphicsSettings.mirrors.enabled()
     state.motion_enabled = GraphicsSettings.secondary_motion.enabled()
     state.motion_paused = GraphicsSettings.secondary_motion.paused()
+    state.detailed_destruction = GraphicsSettings.destruction.detailed()
     state.quality = GraphicsSettings.mirrors.quality_override()
     state.quality_index = 3
     if state.quality != null {
@@ -253,6 +259,14 @@ fn settings_content(state, foveation_only) {
         pause_readout.set_text(enabled_text(state.motion_paused))
     })
 
+    let destruction_toggle = setting_toggle(state.detailed_destruction, "graphics_destruction_detail_toggle")
+    let destruction_control = toggle_control(destruction_toggle, "Toggle", "graphics_destruction_detail_control")
+    let destruction_readout = Text.sdf(true) { name = "graphics_destruction_detail_readout" destruction_text(state.detailed_destruction) }
+    on(destruction_toggle, "ToggleChanged", fn(event) {
+        GraphicsSettings.destruction.set_detailed(event.value)
+        state.detailed_destruction = GraphicsSettings.destruction.detailed()
+        destruction_readout.set_text(destruction_text(state.detailed_destruction))
+    })
     return T {
         name = "graphics_settings_content"
         Style { display("flex") flex_direction("column") width(100%) row_gap(0.25) }
@@ -266,6 +280,8 @@ fn settings_content(state, foveation_only) {
         section_heading("Secondary motion", "graphics_secondary_motion_heading")
         setting_row("Toggle secondary motion", motion_control, motion_readout)
         setting_row("Pause (keep pose)", pause_control, pause_readout)
+        section_heading("Destruction", "graphics_destruction_heading")
+        setting_row("Debris detail", destruction_control, destruction_readout)
     }
 }
 
@@ -344,6 +360,10 @@ export fn graphics_settings_panel(options) {
                 let pause_readout = current_panel.query("#graphics_secondary_motion_pause_readout")
                 if pause_toggle { pause_toggle.sync_value(state.motion_paused) }
                 if pause_readout { pause_readout.set_text(enabled_text(state.motion_paused)) }
+                let destruction_toggle = current_panel.query("#graphics_destruction_detail_toggle")
+                let destruction_readout = current_panel.query("#graphics_destruction_detail_readout")
+                if destruction_toggle { destruction_toggle.sync_value(state.detailed_destruction) }
+                if destruction_readout { destruction_readout.set_text(destruction_text(state.detailed_destruction)) }
             }
         }
     })

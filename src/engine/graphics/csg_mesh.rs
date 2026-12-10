@@ -99,6 +99,7 @@ impl Solid {
     pub fn volume(&self) -> f64 {
         self.0.volume()
     }
+
     pub fn empty(&self) -> bool {
         self.0.is_empty()
     }
@@ -119,18 +120,17 @@ impl Solid {
         Ok((remainder, removed.fragments()?))
     }
     pub fn fragments(&self) -> Result<Vec<Self>, String> {
-        let removed = self;
-        // Slice the actual removed solid into three closed volumes. A thin or
-        // disconnected intersection can legitimately yield fewer pieces.
-        let bounds = removed.0.bounding_box();
+        self.fragments_at_scale([1.; 3])
+    }
+    pub(crate) fn fragments_at_scale(&self, scale: [f32; 3]) -> Result<Vec<Self>, String> {
+        // Slice the actual removed solid into three closed volumes along
+        // the longest axis at its drawn scale.
+        let bounds = self.0.bounding_box();
         let size = bounds.size();
-        let axis = if size.x >= size.y && size.x >= size.z {
-            0
-        } else if size.y >= size.z {
-            1
-        } else {
-            2
-        };
+        let lengths = [size.x, size.y, size.z];
+        let axis = (0..3).rev().max_by(|&a, &b| {
+            (lengths[a] * f64::from(scale[a])).total_cmp(&(lengths[b] * f64::from(scale[b])))
+        }).unwrap();
         let low = [bounds.min.x, bounds.min.y, bounds.min.z][axis];
         let length = [size.x, size.y, size.z][axis];
         let normal = [
@@ -138,7 +138,7 @@ impl Solid {
             Vec3::new(0., 1., 0.),
             Vec3::new(0., 0., 1.),
         ][axis];
-        let (rest, first) = removed.0.split_by_plane(normal, low + length / 3.);
+        let (rest, first) = self.0.split_by_plane(normal, low + length / 3.);
         let (third, second) = rest.split_by_plane(normal, low + 2. * length / 3.);
         let mut pieces = Vec::new();
         for part in [first, second, third] {

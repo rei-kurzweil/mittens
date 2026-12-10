@@ -60,6 +60,12 @@ also come from the shared interior.
 
 ## Follow-up split
 
+Keep Radio Morning's road deck, spawn positions, and pickup waypoints in
+one asset. Keep geometry batched by LOD, with collision present at all
+distances. When extracting the shared scene's multiplayer wiring, keep
+vehicle replication and its visibility tick together. Validate the road
+grade and turning clearance with the full-size pickup and three raiders.
+
 Give terrain batching and truss layout in `dreams_of_fountains_world.mms`
 their own module, leaving pond geometry, wave inputs
 and the reflection probe in the pond builder. Keep shared material batches,

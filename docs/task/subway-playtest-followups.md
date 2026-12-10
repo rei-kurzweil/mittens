@@ -43,6 +43,12 @@ Verify the shield rim's alpha in the main view and monitor capture. Check
 that turret line-of-sight ignores its own equipment and still respects station
 cover and closed doors.
 
+Keep headset camera ownership and release together if the remote headset is
+split. Keep the button path event-driven and verify B and Y, feed switching,
+room unload, and avatar swaps. Move train strike effects and replication out
+of the Subway Station example when approved. Preserve host-only vehicle
+impacts and test fast front contact, side entry, and landing on the roof.
+
 When splitting `transform_system.rs`, keep operator refresh and propagation
 together. Reuse the retained fit result and refresh just the operator subtree
 when bounds change. Verify a stored item shrinks under a static anchor and

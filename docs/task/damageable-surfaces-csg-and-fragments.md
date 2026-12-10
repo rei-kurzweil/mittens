@@ -1,5 +1,12 @@
 # Task: Damageable surfaces, CSG cuts and fragments
 
+The graphics panel's **Debris detail** control selects Standard or High.
+`GraphicsSettings.destruction.detailed()` reads it and
+`GraphicsSettings.destruction.set_detailed(true)` selects High in MMS.
+High subdivides a blast's three removed pieces once more on the CSG worker,
+using the drawn dimensions to select the split axis. This can yield up to
+nine pieces per cut within the existing scene debris limit.
+
 Date: 2026-10-26
 Status: original proposal; static-box runtime slice implemented 2026-10-31.
 See [current behavior, limits and validation](sakura-runtime-destruction.md).

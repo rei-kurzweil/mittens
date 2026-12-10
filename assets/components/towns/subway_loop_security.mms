@@ -401,7 +401,7 @@ export fn subway_loop_security(layout, dark, player, options) {
     let view = player.xr_camera()
     let rider = query("#local_xr_rider")
     if view {
-        scope = { head = player.head head_target = player.head_target left = player.left right = player.right player_view = view rider = rider
+        scope = { head = player.head head_target = player.head_target left = player.left right = player.right player_view = player.xr_camera rider = rider
             camera_view = player.camera_view on_view = options["on_scope_view"] }
     }
     // Two blast doors, shut from the map's buttons, each staying shut until

@@ -164,8 +164,10 @@ component!(
 );
 
 /// Runtime suppression keeps the original zone's authored enabled state intact.
-#[derive(Debug, Clone, Copy)]
-pub struct DestroyedSourceComponent;
+#[derive(Debug, Clone, Copy, Default)]
+pub struct DestroyedSourceComponent {
+    pub(crate) cut_committed: bool,
+}
 component!(
     DestroyedSourceComponent,
     "destroyed_source",

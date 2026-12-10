@@ -43,6 +43,10 @@ boiler room. None of the interior loads until the player enters the station.
 - [x] Switch off the sky, skyline, outdoor platforms, and exposed trestles
   while the local player is inside. Short tunnels at the lower portals
   keep the approach enclosed. The exterior returns beyond the openings.
+- [x] Radio Morning adds a wider spawn deck, shallower side platforms and
+  a lowered approach to the rocket cabinet. The security room's paw controls
+  spawn raiders on the pickup deck just south of the pool. The third raider
+  takes the truck along the ramp and through the west rail portal.
 
 ## Proposed approach
 
@@ -110,7 +114,8 @@ boiler room. None of the interior loads until the player enters the station.
   10 m up. Its southern part stays inside the cube; it leaves the cube's
   north wall (z = 77) on its own trestle, away from the ring. The first
   stretch is 100 m, with no train at first.
-- **Raiders stay in the Subway Station** for now.
+- **Raiders are opt-in** through the security room's paw buttons in Subway
+  Station and Radio Morning.
 
 ## Open questions
 
@@ -133,10 +138,8 @@ boiler room. None of the interior loads until the player enters the station.
 - **Getting to the trains:** from the ring to the lower line's station
   (stairs or a ladder at a truss support), and the station's own
   platforms.
-- **One pickup truck:** beige-yellow, with a plasma cannon turret in the
-  bed (the Subway Station's `mitten_truck_cargo`). Open question: where it
-  drives, since Radio Tower has no ground (the station's floor, the ring
-  platforms, or a road deck).
+- **Pickup cargo:** add the Subway Station's `mitten_truck_cargo` plasma
+  turret to the Radio Morning truck if the extra firepower is wanted.
 - **The distant train stop:** a cabinet of rockets at the line's far end.
 
 ## Validation

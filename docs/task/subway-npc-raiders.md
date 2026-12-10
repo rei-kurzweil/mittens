@@ -210,3 +210,9 @@ Keep occupancy retries on the existing slow tick and vehicle controls on
 the current frame tick. Validate one driver assignment on the transition
 from two to three, waiting for an occupied truck, and brake and release at
 the platform. Compare the raider tick with the same number of active NPCs.
+## Follow-up organization
+
+Extract map-specific spawn positions and on-foot route authoring from
+`subway_mitten_raiders.mms` when approved. Keep replication, four-per-second
+retargeting, transport callbacks and per-slot state together. Validate the paw
+controls, respawns, and the third raider mounting the truck on both maps.
