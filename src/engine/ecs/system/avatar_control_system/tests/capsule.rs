@@ -838,6 +838,56 @@ fn generated_capsule_uses_height_once_and_routes_desktop_movement() {
 }
 
 #[test]
+fn read_only_rig_without_xr_takes_capsule_height_from_its_movement_target() {
+    // Another player's copy: the replicated root at the feet moves the rig,
+    // and the model root drops below it as the body crouches.
+    let mut world = World::default();
+    let assets = RenderAssets::new();
+    let root = world.add_component(TransformComponent::new().with_position(0.0, 2.0, 0.0));
+    let mut component = AvatarControlComponent::new();
+    component.collision_response = CollisionResponse::ReadOnly;
+    component.movement_target = Some(ComponentRef::Guid(world.get_component_record(root).unwrap().guid));
+    let avc = world.add_component(component);
+    let model = world.add_component(TransformComponent::new().with_position(0.0, -0.6, 0.0));
+    let mesh_t = world.add_component(
+        TransformComponent::new()
+            .with_position(0.0, 0.8, 0.0)
+            .with_scale(0.4, 1.6, 0.4),
+    );
+    let renderable = world.add_component(RenderableComponent::cube());
+    attach(&mut world, root, avc);
+    attach(&mut world, avc, model);
+    attach(&mut world, model, mesh_t);
+    attach(&mut world, mesh_t, renderable);
+    let mut queue = CommandQueue::new();
+    try_init_or_route_capsule(avc, &mut world, &assets, &mut queue);
+    try_init_or_route_capsule(avc, &mut world, &assets, &mut queue);
+    let state = world.get_component_by_id_as::<AvatarControlComponent>(avc).unwrap();
+    assert!(state.capsule_sample_id.is_some(), "read-only rig should sample its capsule height");
+    assert_eq!(state.capsule_vertical_source, Some(root));
+
+    // A sliding (local desktop) rig keeps following its model root.
+    let mut world = World::default();
+    let driven = world.add_component(TransformComponent::new());
+    let avc = world.add_component(AvatarControlComponent::new());
+    let model = world.add_component(TransformComponent::new());
+    let mesh_t = world.add_component(
+        TransformComponent::new()
+            .with_position(0.0, 0.8, 0.0)
+            .with_scale(0.4, 1.6, 0.4),
+    );
+    let renderable = world.add_component(RenderableComponent::cube());
+    attach(&mut world, driven, avc);
+    attach(&mut world, avc, model);
+    attach(&mut world, model, mesh_t);
+    attach(&mut world, mesh_t, renderable);
+    try_init_or_route_capsule(avc, &mut world, &assets, &mut queue);
+    let state = world.get_component_by_id_as::<AvatarControlComponent>(avc).unwrap();
+    assert!(state.capsule_collidable_id.is_some());
+    assert!(state.capsule_sample_id.is_none());
+}
+
+#[test]
 fn generated_desktop_capsule_follows_a_scaled_rig() {
     let mut world = World::default();
     let assets = RenderAssets::new();

@@ -23,8 +23,7 @@ pub(super) fn refresh_capsule_routing(avc_id: ComponentId, world: &mut World) {
         .get_component_by_id_as::<CollidableComponent>(collidable)
         .and_then(|component| component.movement_target_id);
     let target = automatic_avc_movement_target(world, avc_id);
-    let source = owning_input_xr(world, avc_id)
-        .and_then(|input| xr_locomotion_target_transform(world, input));
+    let source = capsule_height_source(world, avc_id, response, target);
     let source = source.filter(|source| {
         response == CollisionResponse::ReadOnly
             || target.is_some_and(|target| ancestor_or_self(world, target, *source))
@@ -57,6 +56,25 @@ pub(super) fn refresh_capsule_routing(avc_id: ComponentId, world: &mut World) {
             || previous_response != Some(response);
     }
     super::detail_collision::sync_detail_spheres(avc_id, world, None, false);
+}
+
+/// Where the capsule takes its height from (its sample's source): the XR
+/// locomotion root, which stays at floor level while the head moves. A
+/// read-only avatar without one (another player's copy, a scripted NPC)
+/// follows its movement target, the replicated root at the feet. Without
+/// that its capsule followed the body down when crouching, the floor search
+/// under the capsule found nothing and the legs stopped solving, through
+/// the floor (docs/task/body-solver-horizontal-mode.md).
+fn capsule_height_source(
+    world: &World,
+    avc_id: ComponentId,
+    response: CollisionResponse,
+    movement_target: Option<ComponentId>,
+) -> Option<ComponentId> {
+    match owning_input_xr(world, avc_id) {
+        Some(input) => xr_locomotion_target_transform(world, input),
+        None => movement_target.filter(|_| response == CollisionResponse::ReadOnly),
+    }
 }
 
 pub(super) fn capsule_contact_valid(
@@ -146,7 +164,8 @@ pub(super) fn try_init_or_route_capsule(
     };
     let movement_target = automatic_avc_movement_target(world, avc_id);
     let xr = owning_input_xr(world, avc_id);
-    let vertical_source = xr.and_then(|input| xr_locomotion_target_transform(world, input));
+    let vertical_source =
+        capsule_height_source(world, avc_id, avc.collision_response, movement_target);
     if xr.is_some()
         && vertical_source.is_none_or(|source| {
             avc.collision_response == CollisionResponse::Slide
