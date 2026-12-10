@@ -124,8 +124,8 @@ Fix (2026-12-09, unbuilt here): a read-only avatar without an XR input now
 takes its capsule's height from its movement target, the replicated root at
 the feet, the same way an XR capsule follows the locomotion root
 (`capsule_height_source` in `avatar_control_system/capsule.rs`). Local
-sliding rigs are unchanged. To check, crouch in Radio Morning with two
-players and watch the other player's legs on a platform.
+sliding rigs are unchanged. Two-player test:
+[remote-avatar-crouch-support.md](remote-avatar-crouch-support.md).
 
 ### Collision detail
 
