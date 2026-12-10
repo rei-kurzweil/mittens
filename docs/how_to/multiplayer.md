@@ -54,11 +54,12 @@ terminal shows what the session is doing:
   `joining host at <ip>:7010`, at startup.
 - `joined host at …` (client) and `'dan' joined (peer 2, <ip>)` /
   `'dan' left` as peers come and go.
-- Every 10 s while nobody is connected, a reminder of what to check. A host
-  is told how the other player joins. A client is told to check that the
-  host is running and hosting, that the address is its IP, that UDP 7010 and
-  the scene's ports are allowed both ways, and that both are on the same
-  commit.
+- While nobody is connected, a reminder of what to check. A host gets it
+  once, 10 s into each wait, with how the other player joins. A client gets
+  it after 10 s, then 20 s, 40 s and so on, at most every 2 minutes. It
+  says to check that the host is running and hosting, that the address is
+  its IP, that UDP 7010 and the scene's ports are allowed both ways, and
+  that both are on the same commit.
 - Bind and session errors.
 
 Scenes use their own UDP ports for gameplay besides the session's 7010.

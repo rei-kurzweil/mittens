@@ -33,11 +33,15 @@ struct SessionRuntime {
     joined: bool,
     peers: usize,
     quiet_sec: f32,
+    /// "Still waiting" notices printed since the last connection.
+    notices: u32,
 }
 
-/// Seconds between "still waiting" notices while a client has no reply or
-/// a host has no peer.
+/// Seconds before the first "still waiting" notice. A host prints it once
+/// per wait; a client repeats it, each time twice as long after, up to
+/// MAX_WAITING_NOTICE_SEC.
 const WAITING_NOTICE_SEC: f32 = 10.0;
+const MAX_WAITING_NOTICE_SEC: f32 = 120.0;
 
 #[derive(Debug, Default)]
 pub struct MultiplayerSystem {
@@ -128,6 +132,7 @@ impl MultiplayerSystem {
                     joined: false,
                     peers: 0,
                     quiet_sec: 0.0,
+                    notices: 0,
                 });
             }
             Err(message) => {
@@ -261,18 +266,25 @@ fn log_event(session: &mut SessionRuntime, event: &MultiplayerEvent, is_host: bo
     }
 }
 
-/// Every WAITING_NOTICE_SEC while nobody is connected: what to check.
+/// While nobody is connected, what to check: once for a host, and with
+/// growing gaps for a client.
 fn waiting_notice(session: &mut SessionRuntime, is_host: bool, dt_sec: f32) {
     let waiting = if is_host { session.peers == 0 } else { !session.joined };
     if !waiting {
         session.quiet_sec = 0.0;
+        session.notices = 0;
+        return;
+    }
+    if is_host && session.notices > 0 {
         return;
     }
     session.quiet_sec += dt_sec.max(0.0);
-    if session.quiet_sec < WAITING_NOTICE_SEC {
+    let wait = (WAITING_NOTICE_SEC * 2f32.powi(session.notices.min(8) as i32)).min(MAX_WAITING_NOTICE_SEC);
+    if session.quiet_sec < wait {
         return;
     }
     session.quiet_sec = 0.0;
+    session.notices += 1;
     let port = session.addr.rsplit(':').next().unwrap_or("?");
     if is_host {
         eprintln!(
