@@ -157,6 +157,13 @@ export fn subway_mitten_raiders(options) {
         let dz = a[2] - b[2]
         return Math.sqrt(dx * dx + dz * dz)
     }
+    // On the halt's platform: near any raider's spot there, at its height.
+    fn on_halt_platform(here) {
+        for wait in halt.waits {
+            if flat_distance(here, wait) < 3.0 && Math.abs(here[1] - wait[1]) < 0.8 { return true }
+        }
+        return false
+    }
     // Outside the station: on along halt.approach from the point nearest
     // ahead of here (as march_route plans), to this raider's spot on the
     // platform. Null once there: it waits.
@@ -237,6 +244,9 @@ export fn subway_mitten_raiders(options) {
         if walking || (options["spawn_spots"] && !ride) {
             settings.physics = true
         }
+        // The truck's gunner lands its turret's shots through these.
+        slot.player_hit = settings.on_player_hit
+        slot.target_alive = settings.player_alive
         // Train riders patrol after leaving the train, including when recruited
         // into the pickup. Riders built without gravity follow the route height.
         fn plan_route(plan, here, goal) {
@@ -423,7 +433,8 @@ export fn subway_mitten_raiders(options) {
             transport.dispatch_driver(due)
         }
         if halt && !due.aboard && due.current.alive() && train.stopped_at() == "West"
-            && flat_distance(due.current.root.world_trs().translation, halt.waits[turn]) < 2.5 {
+            && on_halt_platform(due.current.root.world_trs().translation) {
+            print("[raiders] raider " + turn + " boards the train at the halt")
             board(turn)
             return
         }
@@ -437,9 +448,32 @@ export fn subway_mitten_raiders(options) {
     ticking.handle.bypass(true)
     if train {
         on(train.root, "DataEvent", fn(event) {
-            if event != "TrainArrived_Central_Station" || !options.host { return }
-            for i in range(MAX) {
-                if slots[i].current && slots[i].current.alive() && slots[i].aboard { disembark(i) }
+            if !options.host { return }
+            if event == "TrainArrived_Central_Station" {
+                for i in range(MAX) {
+                    if slots[i].current && slots[i].current.alive() && slots[i].aboard { disembark(i) }
+                }
+            }
+            // At the halt every raider on the platform boards at once; the
+            // rest say where they are (the truck's riders should be here).
+            if halt && event == "TrainArrived_West_Station" {
+                for i in range(MAX) {
+                    let slot = slots[i]
+                    if !slot.current || !slot.current.alive() || slot.aboard { continue }
+                    let here = slot.current.root.world_trs().translation
+                    if on_halt_platform(here) {
+                        print("[raiders] raider " + i + " boards the train at the halt")
+                        board(i)
+                    } else {
+                        let wait = halt.waits[i]
+                        let state = "walking"
+                        if slot.truck_deployment { state = "the truck's driver" }
+                        else if slot.ride.chassis { state = "riding or boarding the truck" }
+                        print("[raiders] train at the halt; raider " + i + " (" + state + ") is " + Math.round(flat_distance(here, wait))
+                            + " m from its spot, " + Math.round((here[1] - wait[1]) * 10.0) / 10.0 + " m above it, at "
+                            + Math.round(here[0]) + ", " + Math.round(here[1]) + ", " + Math.round(here[2]))
+                    }
+                }
             }
         })
     }

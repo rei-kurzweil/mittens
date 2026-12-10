@@ -2,6 +2,24 @@ import { subway_line_point, subway_line_station } from "./subway_loop_layout.mms
 
 let CROSSING_X = 120.0
 let BOARD_TIMEOUT = 90.0
+// A seated driver waits this long for its gunner and passenger, then goes
+// without whoever isn't in; a rider seated this long with no driver in
+// moves over and drives.
+let RIDER_WAIT = 5.0
+let DRIVER_WAIT = 5.0
+// The gunner works the bed's machine-gun turret (cargo.turret_npc): on the
+// bed floor in front of it (chassis space; the turret stands at (0, 0.60,
+// 2.02) facing the tailgate), boarding from beside the bed. It fires in
+// strings at its target (within the turret's swing), TURRET_POINTS for each
+// shot that would land: 1.5 times a raider's own full-auto pistol shot
+// (target_combat's AUTO_POINTS, 0.5), as the turret's hits are a pistol's.
+let GUNNER_SEAT = [0.0, 0.65, 1.62]
+let GUNNER_DOOR = [1.95, 0.0, 1.60]
+let TURRET_BURST = 1.2
+let TURRET_PAUSE = 1.6
+let TURRET_POINTS = 0.75
+let TURRET_HALF_WIDTH = 0.6
+let TURRET_COVER_MARGIN = 1.0
 let STALL_TIMEOUT = 12.0
 let JUMP_SECONDS = 0.65
 let CROSSING_TURN_POINTS = 5
@@ -18,6 +36,12 @@ fn flat_squared(a, b) {
     let x = a[0] - b[0]
     let z = a[2] - b[2]
     return x * x + z * z
+}
+
+// The direction a pose fires along (its -Z).
+fn forward(q) {
+    return [-2.0 * (q[0] * q[2] + q[3] * q[1]), -2.0 * (q[1] * q[2] - q[3] * q[0]),
+        -(1.0 - 2.0 * (q[0] * q[0] + q[1] * q[1]))]
 }
 
 fn road_to_platform(layout) {
@@ -46,13 +70,17 @@ fn road_to_platform(layout) {
 
 // The practice NPC owns feet, seats and driver claims. This controls one trip
 // at a time, including the transition from the truck to the walking patrol.
+// A trip's riders: its driver, a gunner on the bed's turret (when the truck
+// has one; filled before the passenger seat) and a passenger.
 // remote_head: fn() returning the other player's head position, or null.
 export fn subway_raider_transport(layout, fleet, truck_index, root, slots, remote_head, road) {
     let route = []
     if road { route = road.points } else { route = road_to_platform(layout) }
     let state = { trip = null elapsed = 0.0 }
 
-    fn assign(slot, vehicle, driving) {
+    // role: "driver", "gunner" or "passenger".
+    fn assign(slot, vehicle, role) {
+        let driving = role == "driver"
         slot.ride.truck = null
         if driving { slot.ride.truck = vehicle.truck }
         slot.ride.chassis = vehicle.chassis
@@ -65,6 +93,14 @@ export fn subway_raider_transport(layout, fleet, truck_index, root, slots, remot
             slot.ride.seat = [-0.33, 0.20, 0.30]
             slot.ride.door = [-1.95, 0.0, -0.25]
         }
+        if role == "gunner" {
+            slot.ride.seat = GUNNER_SEAT
+            slot.ride.door = GUNNER_DOOR
+        }
+    }
+    fn turret_of(pickup) {
+        if pickup && pickup["cargo"] && pickup.cargo["turret_npc"] { return pickup.cargo.turret_npc }
+        return null
     }
     // A player aboard (driving, in the passenger seat or in the bed): no trip
     // starts, and one under way stops, so a raider never drives a player off.
@@ -122,9 +158,10 @@ export fn subway_raider_transport(layout, fleet, truck_index, root, slots, remot
     }
     fn begin_drive(slot, pickup, near) {
         let start = driver_approach(pickup, 2.35)
-        state.trip = { pickup = pickup driver = slot passenger = null phase = "board" elapsed = 0.0
-            waypoint = near.index best = null stalled = 0.0 jumps = [] start = start previous = null }
-        assign(slot, pickup, true)
+        state.trip = { pickup = pickup driver = slot passenger = null gunner = null phase = "board" elapsed = 0.0
+            waited = 0.0 idle = 0.0 burst = 0.0 waypoint = near.index best = null stalled = 0.0 jumps = [] start = start
+            previous = null }
+        assign(slot, pickup, "driver")
         print("[raider_transport] raider approaching the driver door for route point " + near.index + " of " + len(route))
         return start
     }
@@ -147,6 +184,7 @@ export fn subway_raider_transport(layout, fleet, truck_index, root, slots, remot
             slot.truck_deployment = false
         } else if !occupied(pickup.truck) {
             begin_drive(slot, pickup, near)
+            recruit(slot)
         }
     }
 
@@ -176,9 +214,9 @@ export fn subway_raider_transport(layout, fleet, truck_index, root, slots, remot
         }
         let trip = state.trip
         if trip {
-            if trip.phase != "board" || trip.passenger != null || trip.pickup.truck != pickup.truck { return null }
-            trip.passenger = slot
-            assign(slot, trip.pickup, false)
+            let role = open_role(trip)
+            if trip.phase != "board" || role == null || trip.pickup.truck != pickup.truck { return null }
+            take_role(trip, slot, role)
             return trip.start
         }
         if occupied(pickup.truck) {
@@ -188,26 +226,42 @@ export fn subway_raider_transport(layout, fleet, truck_index, root, slots, remot
         return begin_drive(slot, pickup, near)
     }
 
-    // A new driver brings the nearest raider out (within 100 m) as its passenger.
+    // The seat a trip still has open: the turret first, then the passenger's.
+    fn open_role(trip) {
+        if !trip.gunner && turret_of(trip.pickup) { return "gunner" }
+        if !trip.passenger { return "passenger" }
+        return null
+    }
+    fn take_role(trip, slot, role) {
+        if role == "gunner" { trip.gunner = slot } else { trip.passenger = slot }
+        assign(slot, trip.pickup, role)
+    }
+    fn riding(trip, slot) { return slot == trip.driver || slot == trip.passenger || slot == trip.gunner }
+
+    // A new driver brings the nearest raiders out (within 100 m): one to the
+    // turret, one to the passenger seat.
     fn recruit(driver) {
         let trip = state.trip
-        if !trip || trip.driver != driver || trip.passenger != null { return }
-        let best = 100.0 * 100.0
-        let passenger = null
-        for slot in slots {
-            if slot == trip.driver || slot.truck_deployment || !slot.current || !slot.current.alive() || slot.replace { continue }
-            let distance = distance_squared(slot.current.center(), trip.start)
-            if distance <= best { best = distance passenger = slot }
+        if !trip || trip.driver != driver { return }
+        for pick in range(2) {
+            let role = open_role(trip)
+            if role == null { return }
+            let best = 100.0 * 100.0
+            let rider = null
+            for slot in slots {
+                if riding(trip, slot) || slot.truck_deployment || !slot.current || !slot.current.alive() || slot.replace { continue }
+                let distance = distance_squared(slot.current.center(), trip.start)
+                if distance <= best { best = distance rider = slot }
+            }
+            if !rider { return }
+            if rider.aboard {
+                let pose = rider.current.root.world_trs()
+                root.attach(rider.current.root)
+                rider.current.root.world_trs(pose)
+                rider.aboard = false
+            }
+            take_role(trip, rider, role)
         }
-        if !passenger { return }
-        if passenger.aboard {
-            let pose = passenger.current.root.world_trs()
-            root.attach(passenger.current.root)
-            passenger.current.root.world_trs(pose)
-            passenger.aboard = false
-        }
-        trip.passenger = passenger
-        assign(passenger, trip.pickup, false)
     }
 
     fn leave(slot) {
@@ -216,6 +270,16 @@ export fn subway_raider_transport(layout, fleet, truck_index, root, slots, remot
         slot.ride.board_enabled = false
         slot.ride.chassis = null
         slot.ride.truck = null
+    }
+    // The gunner lets go of the turret (while the truck still stands).
+    fn release_turret(trip) {
+        let turret = turret_of(trip.pickup)
+        if turret && trip.pickup.truck.is_alive() { turret.take(false) }
+    }
+    fn drop_gunner(trip) {
+        release_turret(trip)
+        leave(trip.gunner)
+        trip.gunner = null
     }
     fn brake(truck) {
         if truck.is_alive() && truck.script_driver_active() {
@@ -229,9 +293,62 @@ export fn subway_raider_transport(layout, fleet, truck_index, root, slots, remot
         let trip = state.trip
         print("[raider_transport] trip ended (" + reason + ") in " + trip.phase + " at route point " + trip.waypoint + " of " + len(route))
         brake(trip.pickup.truck)
+        release_turret(trip)
         leave(trip.passenger)
+        leave(trip.gunner)
         leave(trip.driver)
         state.trip = null
+    }
+    // No driver in for DRIVER_WAIT: a seated rider climbs out and goes round
+    // to the driver's door; the driver who never got in takes its place.
+    fn take_over(trip, rider) {
+        let role = "passenger"
+        if rider == trip.gunner { role = "gunner" release_turret(trip) }
+        print("[raider_transport] no driver in for " + DRIVER_WAIT + " s: the " + role + " moves over to drive")
+        let old = trip.driver
+        rider.current.leave_vehicle()
+        if role == "gunner" { trip.gunner = null } else { trip.passenger = null }
+        trip.driver = rider
+        rider.truck_deployment = old.truck_deployment
+        old.truck_deployment = false
+        assign(rider, trip.pickup, "driver")
+        if alive(old) { take_role(trip, old, role) } else { leave(old) }
+        trip.elapsed = 0.0
+        trip.idle = 0.0
+    }
+    // A seated gunner keeps the turret on its target, firing in strings.
+    fn work_turret(trip, dt) {
+        let turret = turret_of(trip.pickup)
+        if !turret { return }
+        let gunner = trip.gunner
+        let manning = alive(gunner) && gunner.current.seated()
+        if manning && !turret.taken() { turret.on_shot(gunner_shot) }
+        turret.take(manning)
+        if !manning { return }
+        let target = gunner.target
+        let live = target != null && (!gunner["target_alive"] || gunner.target_alive())
+        let aimed = live && turret.aim(target.point)
+        trip.burst = trip.burst + dt
+        if trip.burst >= TURRET_BURST + TURRET_PAUSE { trip.burst = trip.burst - TURRET_BURST - TURRET_PAUSE }
+        turret.trigger(aimed && trip.burst < TURRET_BURST)
+    }
+    // One turret shot: it lands if it passes close to the target with no
+    // cover in between (as the raiders' own shots).
+    fn gunner_shot(pose) {
+        let trip = state.trip
+        if !trip || !alive(trip.gunner) || !trip.gunner.target || !trip.gunner["player_hit"] { return }
+        let s = pose.translation
+        let p = trip.gunner.target.point
+        let f = forward(pose.rotation_quat_xyzw)
+        let d = [p[0] - s[0], p[1] - s[1], p[2] - s[2]]
+        let along = d[0] * f[0] + d[1] * f[1] + d[2] * f[2]
+        if along <= 0.0 { return }
+        let off = [d[0] - f[0] * along, d[1] - f[1] * along, d[2] - f[2] * along]
+        if off[0] * off[0] + off[1] * off[1] + off[2] * off[2] >= TURRET_HALF_WIDTH * TURRET_HALF_WIDTH { return }
+        let distance = Math.sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2])
+        let hit = Physics.raycast(s, d, distance)
+        if hit && hit.distance <= distance - TURRET_COVER_MARGIN { return }
+        trip.gunner.player_hit(TURRET_POINTS)
     }
     fn alive(slot) { return slot && slot.current && slot.current.alive() }
 
@@ -287,22 +404,40 @@ export fn subway_raider_transport(layout, fleet, truck_index, root, slots, remot
         if !truck.is_alive() { end("truck wrecked") return }
         if player_aboard(truck) { end("player aboard") return }
         if trip.passenger && !alive(trip.passenger) { leave(trip.passenger) trip.passenger = null }
+        if trip.gunner && !alive(trip.gunner) { drop_gunner(trip) }
+        work_turret(trip, dt)
         if trip.phase == "board" {
             trip.elapsed = trip.elapsed + dt
             if trip.driver.current.seated() {
                 if !truck.script_driver_active() { end("driver seated without the driver claim") return }
-                if !trip.passenger || trip.passenger.current.seated() || trip.elapsed >= BOARD_TIMEOUT {
-                    if trip.passenger && !trip.passenger.current.seated() {
+                trip.idle = 0.0
+                trip.waited = trip.waited + dt
+                let passenger_in = !trip.passenger || trip.passenger.current.seated()
+                let gunner_in = !trip.gunner || trip.gunner.current.seated()
+                if (passenger_in && gunner_in) || trip.waited >= RIDER_WAIT {
+                    if !passenger_in {
                         leave(trip.passenger)
                         trip.passenger = null
                     }
+                    if !gunner_in { drop_gunner(trip) }
                     truck.set_powered(true)
                     trip.phase = "drive"
                     let with = "alone"
-                    if trip.passenger { with = "with a passenger" }
+                    if trip.gunner && trip.passenger { with = "with a gunner and a passenger" }
+                    else if trip.gunner { with = "with a gunner" }
+                    else if trip.passenger { with = "with a passenger" }
                     print("[raider_transport] driving " + with + " from route point " + trip.waypoint + " of " + len(route))
                 }
-            } else if trip.elapsed >= BOARD_TIMEOUT { end("driver never got in") }
+            } else {
+                trip.waited = 0.0
+                // Prefer the passenger moving over; the gunner keeps the turret.
+                let rider = null
+                if trip.passenger && trip.passenger.current.seated() { rider = trip.passenger }
+                else if trip.gunner && trip.gunner.current.seated() { rider = trip.gunner }
+                if rider { trip.idle = trip.idle + dt } else { trip.idle = 0.0 }
+                if rider && trip.idle >= DRIVER_WAIT { take_over(trip, rider) }
+                else if trip.elapsed >= BOARD_TIMEOUT { end("driver never got in") }
+            }
             return
         }
         if !truck.script_driver_active() { end("driver claim lost") return }
@@ -326,7 +461,9 @@ export fn subway_raider_transport(layout, fleet, truck_index, root, slots, remot
         if distance < reach {
             if final {
                 brake(truck)
+                release_turret(trip)
                 leap(trip, trip.passenger, -0.65, here)
+                leap(trip, trip.gunner, 0.0, here)
                 leap(trip, trip.driver, 0.65, here)
                 trip.phase = "jump"
                 trip.elapsed = 0.0
@@ -371,6 +508,7 @@ export fn subway_raider_transport(layout, fleet, truck_index, root, slots, remot
         if !trip { return }
         if trip.driver == slot && trip.phase != "jump" { end("driver removed") }
         else if trip.passenger == slot { leave(slot) trip.passenger = null }
+        else if trip.gunner == slot && trip.phase != "jump" { drop_gunner(trip) }
     }
     return { stage_driver = stage_driver dispatch_driver = dispatch_driver respawn_at = respawn_at recruit = recruit tick = tick removing = removing }
 }

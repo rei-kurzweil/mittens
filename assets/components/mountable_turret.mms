@@ -53,9 +53,27 @@ let PLASMA_SCALE = 1.6
 let MACHINE_SCALE = 0.085 * 1.8
 let MACHINE_AXIS = 1.048425
 let MACHINE_MUZZLE = 3.342659
-let MACHINE_SHOTS_PER_SECOND = 10.0
+// 10 until 2026-12-10, then 10% faster.
+let MACHINE_SHOTS_PER_SECOND = 11.0
+// How far ahead of the muzzle each shot's ray starts.
+let MACHINE_RAY_START = 0.25
+// Each hit lands this many times as hard as a pistol's: on walls, health
+// and shields (the hit's damage_scale, see laser_damage_scale).
+export let MACHINE_DAMAGE_SCALE: f32 = 1.5
 let MACHINE_SOUND = "assets/audio/tool/machine_pistol.wav"
 let MACHINE_SAMPLE_SECONDS = 0.414
+
+// v turned by the inverse of the unit quaternion q ([x, y, z, w]).
+fn unrotate(q: vec4, v: vec3): vec3 {
+    let x = -q[0]
+    let y = -q[1]
+    let z = -q[2]
+    let w = q[3]
+    let tx = 2.0 * (y * v[2] - z * v[1])
+    let ty = 2.0 * (z * v[0] - x * v[2])
+    let tz = 2.0 * (x * v[1] - y * v[0])
+    return [v[0] + w * tx + (y * tz - z * ty), v[1] + w * ty + (z * tx - x * tz), v[2] + w * tz + (x * ty - y * tx)]
+}
 
 fn part(position: vec3, size: vec3, color: vec3): any {
     return T.position(position[0], position[1], position[2]).scale(size[0], size[1], size[2]) {
@@ -100,8 +118,14 @@ export fn turret_footing(label: str): any {
 // vent_seconds; the cannon's own by default),
 // left_pointer, right_pointer, user (selectors),
 // separate_footing (true: the caller attaches turret.footing itself).
-// Returns { root, footing, ship_input, connect, disconnect, tune(options) }
+// Returns { root, footing, ship_input, connect, disconnect, tune(options), npc }
 // (tune: the plasma cannon's firing and heat later; nothing on a launcher).
+// npc (machine gun only, else null) lets an NPC gunner work it, on the
+// machine running the NPC: take(true) holds both hinges as a hand would (so
+// their poses publish to the peer), aim(point) turns them toward a world
+// point (false when that's past their limits), trigger(down) fires, and
+// on_shot(fn(pose)) hears each shot. While taken the turret ignores
+// options.can_fire and options.on_hit: the NPC's caller decides its hits.
 export fn mountable_turret(label: str, options: any): any {
     let turret_tune = { tune = null }
     let socket = options["socket"]
@@ -111,6 +135,7 @@ export fn mountable_turret(label: str, options: any): any {
     let machine = options["gun"] == "machine"
     // Only the launcher has a breech to load.
     let rocket = !plasma && !machine
+    let gunner = { active = false firing = false on_shot = null }
     let tool = null
     let gun = null
     if machine {
@@ -120,16 +145,23 @@ export fn mountable_turret(label: str, options: any): any {
             impacts = shared_impact({ socket = socket name = weapon_id apply = apply_machine_pistol_impact oriented = true })
         }
         fn impact(hit: any) {
+            hit.damage_scale = MACHINE_DAMAGE_SCALE
             let facing = machine_pistol_facing(hit)
-            if impacts { impacts.hit(hit.hit_point, hit.damage, facing) }
-            else { apply_machine_pistol_impact(hit.hit_point, hit.damage, facing) }
-            if options["on_hit"] { options.on_hit(hit) }
+            let amount = hit.damage * MACHINE_DAMAGE_SCALE
+            if impacts { impacts.hit(hit.hit_point, amount, facing) }
+            else { apply_machine_pistol_impact(hit.hit_point, amount, facing) }
+            if options["on_hit"] && !gunner.active { options.on_hit(hit) }
         }
         let laser = machine_pistol({
             name = label + "_machine_gun" mode = "auto" auto_interval = 1.0 / MACHINE_SHOTS_PER_SECOND
-            length = 80.0 flash_size = 0.35 beam_radius = 0.016 ray_origin_offset = 0.0
+            // The ray starts past the muzzle (as the hand-held pistol's), so
+            // it never hits the gun itself: that set off an impact's sphere
+            // at the muzzle with every shot.
+            length = 80.0 flash_size = 0.35 beam_radius = 0.016 ray_origin_offset = MACHINE_RAY_START
             shot_sound = MACHINE_SOUND sample_seconds = MACHINE_SAMPLE_SECONDS
-            socket = socket weapon_id = weapon_id can_fire = options["can_fire"] on_hit = impact
+            socket = socket weapon_id = weapon_id on_hit = impact
+            can_fire = fn(user) { return gunner.active || !options["can_fire"] || options.can_fire(user) }
+            on_shot = fn(pose, mode) { if gunner.active && gunner.on_shot { gunner.on_shot(pose) } }
         })
         tool = { root = laser.root use_start = laser.use_start use_end = laser.use_end
             network = { connect = fn(group: any, address: str) {
@@ -145,6 +177,7 @@ export fn mountable_turret(label: str, options: any): any {
             name = label + "_gun"
             T.position(0.0, 0.0, -MACHINE_MUZZLE * MACHINE_SCALE) { laser_root }
             T.position(0.0, -MACHINE_AXIS * MACHINE_SCALE, 0.0).rotation(0.0, Math.pi, 0.0).scale(MACHINE_SCALE, MACHINE_SCALE, MACHINE_SCALE) {
+                Raycastable.disabled()
                 GLTF.new("assets/models/sakura-machine-pistol.glb") { name = label + "_machine_gun_model" ship_environment_material(null) }
             }
         }
@@ -210,6 +243,7 @@ export fn mountable_turret(label: str, options: any): any {
         }
         T.position(0.0, pitch_height, 0.0) { pitch }
     }
+    let yaw_base = T.position(0.0, 0.05, 0.0) { yaw }
     let footing = turret_footing(label)
     let root = T {
         name = label
@@ -218,7 +252,7 @@ export fn mountable_turret(label: str, options: any): any {
         T.position(0.0, disc_thickness + post_height, -post_offset) {
             name = label + "_mount"
             cylinder([0.0, 0.0, 0.0], 0.085, 0.05, dark_steel)
-            T.position(0.0, 0.05, 0.0) { yaw }
+            yaw_base
         }
         if options["separate_footing"] != true { footing }
     }
@@ -295,6 +329,44 @@ export fn mountable_turret(label: str, options: any): any {
         }
     }
 
+    // The NPC gunner (see npc above).
+    fn npc_trigger(down: any) {
+        if down == gunner.firing { return }
+        gunner.firing = down
+        if down { tool.use_start({ user = gun }) } else { tool.use_end() }
+    }
+    fn npc_take(active: any) {
+        if gunner.active == active { return }
+        if !active { npc_trigger(false) }
+        gunner.active = active
+        let step = 1
+        if !active { step = -1 }
+        for axis in [axes[0], axes[1]] {
+            axis.held = Math.max(0, axis.held + step)
+            update_bindings(axis)
+        }
+    }
+    fn npc_aim(point: vec3): any {
+        // Into the yaw hinge's unturned frame, from the pitch axis.
+        let base = yaw_base.world_trs()
+        let q = base.rotation_quat_xyzw
+        let up = unrotate([-q[0], -q[1], -q[2], q[3]], [0.0, pitch_height, 0.0])
+        let pivot = [base.translation[0] + up[0], base.translation[1] + up[1], base.translation[2] + up[2]]
+        let d = unrotate(q, [point[0] - pivot[0], point[1] - pivot[1], point[2] - pivot[2]])
+        // The gun fires along -Z: yaw turns it about +Y, pitch lifts it about +X.
+        let yaw_angle = Math.atan2(-d[0], -d[2])
+        let pitch_angle = Math.atan2(d[1], Math.sqrt(d[0] * d[0] + d[2] * d[2]))
+        yaw.set_angle(Math.clamp(yaw_angle, -2.0, 2.0))
+        pitch.set_angle(Math.clamp(pitch_angle, -0.30, 0.70))
+        return Math.abs(yaw_angle) <= 2.0 && pitch_angle >= -0.30 && pitch_angle <= 0.70
+    }
+    let npc = null
+    if machine {
+        npc = { take = npc_take aim = npc_aim trigger = npc_trigger
+            on_shot = fn(listener: any) { gunner.on_shot = listener }
+            taken = fn(): any { return gunner.active } }
+    }
+
     fn connect(group: any, address: str) {
         if !socket { return }
         tool.network.connect(group, address)
@@ -316,7 +388,7 @@ export fn mountable_turret(label: str, options: any): any {
         }
     }
     return { root = root footing = footing ship_input = ship_input connect = connect disconnect = disconnect
-        tune = fn(changes) { if turret_tune.tune { turret_tune.tune(changes) } } }
+        tune = fn(changes) { if turret_tune.tune { turret_tune.tune(changes) } } npc = npc }
 }
 
 // Loose STA rounds lying side by side along Z, stacked in a pyramid (rows of

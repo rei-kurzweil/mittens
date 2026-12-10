@@ -271,7 +271,7 @@ export fn sakura_pickup_fleet(socket, rank, mounts, ground_y, single_pickup, par
     fn truck_at(index) {
         let slot = slots[index]
         if slot.stage || !slot.motion || !slot.truck || !slot.truck.is_alive() { return null }
-        return { truck = slot.truck chassis = slot.motion.query("#pickup_chassis_frame") }
+        return { truck = slot.truck chassis = slot.motion.query("#pickup_chassis_frame") cargo = slot.cargo }
     }
     fn available_trucks() {
         let trucks = []
