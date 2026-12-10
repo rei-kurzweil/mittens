@@ -47,6 +47,29 @@ boiler room. None of the interior loads until the player enters the station.
   a lowered approach to the rocket cabinet. The security room's paw controls
   spawn raiders on the pickup deck just south of the pool. The third raider
   takes the truck along the ramp and through the west rail portal.
+- [ ] Radio Morning's outdoor halt (2026-12-09, unbuilt here):
+  - **Line:** the lower line now starts at x -66, so its west end stop is
+    a halt beside the track. That stop is a 29 m platform at the car floor's
+    height, with a yellow caution line. The line leaves out its support
+    tower there (`clear`).
+  - **Lot and lights:** a parking lot sits 0.36 m below the platform on the
+    south side, with a step and two bays. Concrete cylinders carry four tall
+    street lights. From 70 m away it is two boxes (`far_stand_in`).
+  - **Road:** from the pickup deck it runs west along z 12, climbs to the
+    lot's height, then turns north to the lot, at right angles to the track.
+    It no longer goes onto the rail bed (`radio_morning_halt.mms`,
+    `radio_morning_road.mms`).
+  - **Raiders:** they drive or walk to the halt and wait at their spot on
+    the platform. They board when the train stands at the halt, and step off
+    at the station as the Subway Station's train riders do (`halt` and
+    `train` in `subway_mitten_raiders`).
+  - **Playtest:**
+    - drive the truck to the lot;
+    - add three raiders and watch them board;
+    - check that the platform lines up with the stopped train;
+    - check the street lights and the far boxes.
+  - **Later:** remove platforms where that makes the way to the armory and
+    the truck clearer.
 - [ ] Radio Morning raiders fetch leg rockets first (2026-12-09, unbuilt
   here). The road's west stretch now runs at z 12, 4.4 m wide. That puts it
   between the north tower (face at z 9.75), which the pickup used to scrape,

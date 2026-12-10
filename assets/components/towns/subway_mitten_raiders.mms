@@ -67,6 +67,10 @@ import { PLASMA_HEALTH, PLASMA_SHIELD, launch_plasma_bolt, show_plasma_impact } 
 // the driver sets off in the truck only once it has them,
 // platforms (optional: radio_tower_paths): a raider on another deck than
 // the march's start walks there over the platforms first.
+// halt (optional, with train: { approach, waits, inside(point) }): walkers
+// outside the station (inside false) walk approach to their spot in waits
+// (by slot) and board the train when it stands at its west end stop; they
+// step off at the station as train riders do.
 // Returns { root, positions() ([[x, y, z]] of those out, puppets on the
 // other player's side), connect, disconnect, ... }.
 let MAX = 4
@@ -122,7 +126,7 @@ export fn subway_mitten_raiders(options) {
         root.attach(marker)
         let ride = { truck = null chassis = null priority = true manual_drive = true
             board_enabled = false ground_y = layout.terrace.y }
-        let slot = { weapon = weapon current = null spawns = 0 aboard = false replace = false marker = marker kind = null
+        let slot = { weapon = weapon boarding = false current = null spawns = 0 aboard = false replace = false marker = marker kind = null
             target = null walk_from = null truck_deployment = false drawn = true ride = ride link = null linked = false puppet = null }
         // linked (host): whether the link has this raider spawned. A raider
         // replaced in place (off the train, a respawn) is a new life on the
@@ -147,6 +151,38 @@ export fn subway_mitten_raiders(options) {
         root.attach(slot.link.root)
         slots.push(slot)
     }
+    // options.halt: an outdoor stop where walkers wait for the train, board
+    // it when it stands there and ride it in (Radio Morning).
+    let halt = options["halt"]
+    fn flat_distance(a, b) {
+        let dx = a[0] - b[0]
+        let dz = a[2] - b[2]
+        return Math.sqrt(dx * dx + dz * dz)
+    }
+    // Outside the station: on along halt.approach from the point nearest
+    // ahead of here (as march_route plans), to this raider's spot on the
+    // platform. Null once there: it waits.
+    fn halt_route(here, i) {
+        let wait = halt.waits[i]
+        if flat_distance(here, wait) < 0.5 && Math.abs(here[1] - wait[1]) < 0.5 { return null }
+        let points = halt.approach
+        let start = 0
+        let best = -1.0
+        for k in range(len(points)) {
+            let score = flat_distance(here, points[k]) + Math.abs(here[1] - points[k][1]) * 4.0
+            if best < 0.0 || score < best {
+                best = score
+                start = k
+            }
+        }
+        if start + 1 < len(points) && flat_distance(here, points[start + 1]) < flat_distance(points[start], points[start + 1]) {
+            start = start + 1
+        }
+        let route = []
+        for k in range(len(points) - start) { route.push(points[start + k]) }
+        route.push(wait)
+        return mitten_route(here, route)
+    }
     let transport = subway_raider_transport(layout, options["pickups"], options["mitten_truck"], root, slots,
         options["remote_head"], options["road"])
     // On the train: two to a car, either side of the aisle, a few metres apart.
@@ -165,10 +201,13 @@ export fn subway_mitten_raiders(options) {
         let name = "subway_mitten_" + i
         let position = spots[i]
         let ride = null
-        // A walker steps off where the rider stood; otherwise ride the train.
+        // A walker steps off where the rider stood; otherwise ride the train
+        // (with spawn spots, only when boarding it at the halt).
         let walking = slot.walk_from != null
+        let boarding = slot.boarding
+        slot.boarding = false
         if walking { position = slot.walk_from }
-        else if train {
+        else if train && (boarding || !options["spawn_spots"]) {
             ride = train_spot(i)
             position = ride.position
         }
@@ -197,7 +236,7 @@ export fn subway_mitten_raiders(options) {
                 return !slot.target["alive"] || slot.target.alive()
             }
         }
-        if walking || options["spawn_spots"] {
+        if walking || (options["spawn_spots"] && !ride) {
             settings.physics = true
         }
         // Train riders patrol after leaving the train, including when recruited
@@ -207,16 +246,21 @@ export fn subway_mitten_raiders(options) {
             let destination = null
             if consoles { destination = consoles.destination(slot) }
             let route = null
-            if destination { route = mitten_route(here, [destination]) } else { route = plan(here, goal) }
+            let outside = halt && !halt.inside(here)
+            if destination { route = mitten_route(here, [destination]) }
+            else if outside { route = halt_route(here, i) }
+            else { route = plan(here, goal) }
             if route && !walking { route.follow_height = true }
             // Off on another deck (back from a rocket cabinet): over the
             // platforms to the march's start, then along it.
             let platforms = options["platforms"]
             if route && platforms && !destination {
                 let start = march.points[0]
+                if halt { start = halt.approach[0] }
                 let lead = platforms.lead(here, start)
                 if lead {
-                    let rest = plan(start, goal)
+                    let rest = null
+                    if halt { rest = halt_route(start, i) } else { rest = plan(start, goal) }
                     let points = []
                     for k in range(lead.count) { points.push(lead.point(k)) }
                     if rest { for k in range(rest.count) { points.push(rest.point(k)) } }
@@ -300,7 +344,20 @@ export fn subway_mitten_raiders(options) {
     fn disembark(i) {
         let at = slots[i].current.root.world_trs().translation
         remove(i)
-        slots[i].walk_from = [at[0], platform.top, platform.edge_z - 1.2]
+        let frame = options["march_frame"]
+        if frame {
+            let local = frame.local_point(at)
+            slots[i].walk_from = frame.world_point([local[0], platform.top, platform.edge_z - 1.2])
+        } else {
+            slots[i].walk_from = [at[0], platform.top, platform.edge_z - 1.2]
+        }
+        spawn(i)
+    }
+    // At the halt: aboard the train standing there (its west end stop).
+    fn board(i) {
+        remove(i)
+        slots[i].walk_from = null
+        slots[i].boarding = true
         spawn(i)
     }
 
@@ -383,6 +440,11 @@ export fn subway_mitten_raiders(options) {
         due.decided = clock.now
         if turn == DRIVER_SLOT && due.truck_deployment && due.current.alive() && !due.current.wants_leg_rockets() {
             transport.dispatch_driver(due)
+        }
+        if halt && !due.aboard && due.current.alive() && train.stopped_at() == "West"
+            && flat_distance(due.current.root.world_trs().translation, halt.waits[turn]) < 2.5 {
+            board(turn)
+            return
         }
         Profile.begin("raiders.retarget")
         retarget(due, hostiles())

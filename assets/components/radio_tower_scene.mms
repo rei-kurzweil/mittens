@@ -230,7 +230,6 @@ export fn radio_tower_scene(options) {
         })
         fleet.root
         train_impacts = train_vehicle_impact(station.train, fleet, socket, "radio.train")
-        station.march_frame.approach = road.approach
         fn remote_head() {
             if visibility.remote_head { return visibility.remote_head.world_trs().translation }
             return null
@@ -242,6 +241,8 @@ export fn radio_tower_scene(options) {
         raiders.group = subway_mitten_raiders({ layout = station.layout control = station.control player = local host = host
             socket = socket spawn_spots = road.spawns march_frame = station.march_frame road = road pickups = fleet mitten_truck = 0
             platforms = platforms rocket_supply = rocket_supply
+            // They walk (or drive) to the outdoor halt and ride the train in.
+            train = station.train halt = { approach = road.approach waits = road.waits inside = station.contains }
             console_approaches = station.consoles visible_at = visible_at remote_head = remote_head respawn_seconds = 30.0
             hostiles = fn() {
                 let targets = [{ point = local.head_target().world_trs().translation kind = "local" alive = health.alive }]

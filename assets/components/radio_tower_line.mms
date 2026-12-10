@@ -24,6 +24,8 @@ import { radio_tower_beacon } from "./radio_tower_skyline.mms"
 // train's, for two players). yaw can turn the line, and run_train = false
 // builds only the trestle. A station supplies a stop and an inside interval
 // [start, end] along the line. Its station_track can be hidden independently.
+// clear ([start, end] along the line) leaves out the support towers there
+// (beside an outdoor platform).
 // Returns { root, train, station_track }. Attach and tick train.root if present.
 let SUPPORT = 50.0
 let GIRDER = 25.0
@@ -66,6 +68,8 @@ export fn radio_tower_line(options) {
     for k in range(supports) {
         let s = (k + 0.5) * SUPPORT
         if inside && s >= inside[0] && s <= inside[1] { continue }
+        let clear = options["clear"]
+        if clear && s >= clear[0] && s <= clear[1] { continue }
         // Alternate sides, starting on the north (-Z).
         let side = 1.0
         if k % 2 == 1 { side = -1.0 }

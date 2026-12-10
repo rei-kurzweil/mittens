@@ -153,9 +153,11 @@ fn radio_morning_hides_the_sky_and_exterior_until_the_station_exit() {
     for i in 0..3 {
         assert!(named(&scene, &format!("radio_security_pistol_{i}_grip")).is_some(), "missing pistol {i}");
     }
-    for point in [[7.0, 1.0, 10.5], [-21.0, 3.0, 10.5], [-31.0, 3.6, 30.0]] {
+    // The deck, the climb, the parking lot and the halt's platform.
+    for point in [[7.0, 1.0, 10.5], [-21.0, 2.5, 12.0], [-50.5, 4.5, 20.0], [-50.0, 5.0, 27.0]] {
         assert!(raycast(&scene.world, point, [0.0, -1.0, 0.0], 2.0).is_some(), "road gap at {point:?}");
     }
+    assert!(named(&scene, "radio_morning_halt_platform").is_some());
     scene.systems.lod.tick(&mut scene.world, Some([80.0, 3.0, 0.0]));
     assert!(scene.world.render_hidden_under(markings));
     assert!(!scene.world.render_hidden_under(road));
@@ -193,7 +195,7 @@ fn radio_morning_hides_the_sky_and_exterior_until_the_station_exit() {
 }
 
 #[test]
-fn radio_morning_pickup_can_follow_the_road_into_the_station() {
+fn radio_morning_pickup_can_follow_the_road_to_the_halt() {
     use crate::engine::ecs::system::TransformSystem;
     let mut scene = load(r#"
         import { radio_morning_road } from "../assets/components/radio_morning_road.mms"
@@ -202,7 +204,7 @@ fn radio_morning_pickup_can_follow_the_road_into_the_station() {
         import { subway_mitten_raiders } from "../assets/components/towns/subway_mitten_raiders.mms"
         import { sakura_pickup_fleet } from "../assets/components/vehicles/sakura_pickup_fleet.mms"
         import { radio_tower_layout } from "../assets/components/radio_tower_platforms.mms"
-        let road = radio_morning_road(2.8, -29.42, 30.0, 4.01)
+        let road = radio_morning_road({ track_z = 30.0 platform_top = 4.01 halt_x0 = -65.0 halt_x1 = -36.0 })
         road.root
         // The road passes between the north tower and the ring block beyond
         // it (Morning leaves out the trusses that crossed it).
@@ -215,8 +217,6 @@ fn radio_morning_pickup_can_follow_the_road_into_the_station() {
         T.position(block.x, block.top - block.depth / 2.0, block.z) {
             Zone.cube([block.size / 2.0, block.depth / 2.0, block.size / 2.0]) { Collidable.static() }
         }
-        T.position(-18.0, 2.6, 30.0) { Zone.cube([12.0, 0.2, 1.6]) { Collidable.static() } }
-        T.position(-18.0, 3.81, 35.0) { Zone.cube([12.0, 0.2, 3.4]) { Collidable.static() } }
         let socket = UdpSocket.bind("127.0.0.1:0") {}
         socket
         let fleet = sakura_pickup_fleet(socket, 1, null, 0.0, true, null, {
@@ -240,11 +240,12 @@ fn radio_morning_pickup_can_follow_the_road_into_the_station() {
         scene.update(1.0 / 30.0, &Default::default());
         position = TransformSystem::world_position(&scene.world, truck).unwrap();
         assert!(position[1] > -1.0, "the pickup left the road at {position:?}");
-        if position[0] > -26.0 && position[1] > 2.5 && (position[2] - 30.0).abs() < 1.5 {
+        // Parked in the halt's lot, by the platform.
+        if position[0] < -46.0 && position[1] > 3.0 && position[2] > 18.0 {
             return;
         }
     }
-    panic!("the pickup failed to reach the inner rail bed: {position:?}");
+    panic!("the pickup failed to reach the halt's lot: {position:?}");
 }
 
 #[test]
@@ -273,16 +274,19 @@ fn radio_morning_platform_paths_reach_the_west_rocket_cabinet() {
         if !paths.lead([5.0, 0.0, 12.0], [7.0, 0.0, 10.5]) { T { name = "no_lead_on_the_deck" } }
         if !paths.plan([-31.0, 2.8, 30.0], [-15.9, 2.0, 1.25]) { T { name = "off_the_decks" } }
         // No truss crosses the pickup road (west of the deck, z 9.8 to 14.2,
-        // climbing from x -12 to -34) with its underside (1.44 m below the
-        // walking surface) under 2.4 m above the road.
+        // climbing from x -12 to -43.5, then north at x -50.5 to the lot)
+        // with its underside (1.44 m below the walking surface) under 2.4 m
+        // above the road.
         for walk in layout.walkways {
             for k in range(41) {
                 let t = k / 40.0
                 let x = walk.a[0] + (walk.b[0] - walk.a[0]) * t
                 let y = walk.a[1] + (walk.b[1] - walk.a[1]) * t
                 let z = walk.a[2] + (walk.b[2] - walk.a[2]) * t
-                let road_y = Math.clamp((-12.0 - x) / 22.0, 0.0, 1.0) * 2.8
-                if x < 2.0 && x > -34.0 && z > 9.8 - 0.72 && z < 14.2 + 0.72 && y - 1.44 < road_y + 2.4 {
+                let road_y = Math.clamp((-12.0 - x) / 31.5, 0.0, 1.0) * 3.65
+                let west = x < 2.0 && x > -44.0 && z > 9.8 - 0.72 && z < 14.2 + 0.72
+                let north = x < -46.0 && x > -55.0 && z > 9.8 && z < 26.0
+                if (west || north) && y - 1.44 < road_y + 2.4 {
                     T { name = "truss_over_road" }
                 }
             }
@@ -691,6 +695,32 @@ fn radio_tower_line_alternates_its_supports_and_runs_the_train_end_to_end() {
     let later = position(&scene, "radio_tower_train_car_0");
     assert!(later[0] > start[0] + 5.0, "{start:?} -> {later:?}");
     assert!((later[1] - start[1]).abs() < 1e-3 && (later[2] - 30.0).abs() < 1e-3);
+}
+
+#[test]
+fn radio_morning_train_stops_beside_the_halt_with_no_support_in_the_lot() {
+    use crate::engine::ecs::system::transform_system::TransformSystem;
+
+    // Radio Morning's lower line: from the halt at x -66, clear of supports
+    // along it (radio_tower_station.mms). With no station the train starts
+    // standing at its west end stop.
+    let mut scene = load(
+        r#"
+        import { radio_tower_line } from "../assets/components/radio_tower_line.mms"
+        let line = radio_tower_line({ at = [-66.0, 2.5, 30.0] length = 166.0 clear = [0.0, 41.0] })
+        line.root
+        line.train.root
+        "#,
+        "examples/_radio_morning_halt_line_test.mms",
+    );
+    scene.update(1.0 / 60.0, &Default::default());
+    assert!(named(&scene, "radio_tower_beacon_line_0").is_none(), "a support stands by the halt");
+    assert!(named(&scene, "radio_tower_beacon_line_1").is_some());
+    // Both cars stand along the halt's platform (x -65 to -36).
+    for car in ["radio_tower_train_car_0", "radio_tower_train_car_1"] {
+        let p = TransformSystem::world_position(&scene.world, named(&scene, car).unwrap()).unwrap();
+        assert!(p[0] > -60.0 && p[0] < -40.0, "{car}: {p:?}");
+    }
 }
 
 #[test]

@@ -23,15 +23,24 @@ export fn radio_tower_station(options) {
     frame
     fn local_point(point) { return [-point[0], point[1] - lower_y, -point[2]] }
     fn world_point(point) { return [-point[0], point[1] + lower_y, -point[2]] }
+    // In Morning the lower line starts at an outdoor halt west of the
+    // station, long enough for the stopped train (its west end stop), with
+    // the pickup road ending at its parking lot.
+    let line_start = -100.0
+    let line_end = 100.0
+    let halt = null
     let road = null
     if options["morning"] {
-        road = radio_morning_road(lower_y + layout.ballast_top, -fit.west_end, lower_z, lower_y + layout.platform.top)
+        line_start = -66.0
+        halt = [line_start + 1.0, line_start + 30.0]
+        road = radio_morning_road({ track_z = lower_z platform_top = lower_y + layout.platform.top
+            halt_x0 = halt[0] halt_x1 = halt[1] })
         options.exterior.attach(road.root)
     }
-
-    let line_start = -100.0
-    let lower = radio_tower_line({ at = [line_start, lower_y, lower_z] length = 200.0
-        station = -line_start inside = [-fit.west_end - line_start, -fit.east_end - line_start]
+    let clear = null
+    if halt { clear = [0.0, halt[1] - line_start + 6.0] }
+    let lower = radio_tower_line({ at = [line_start, lower_y, lower_z] length = line_end - line_start
+        station = -line_start inside = [-fit.west_end - line_start, -fit.east_end - line_start] clear = clear
         socket = options.socket host = options.host })
     lower.root
     lower.train.root
