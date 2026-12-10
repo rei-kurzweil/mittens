@@ -49,6 +49,10 @@ let RAY_NEAR = 0.9
 let RAY_SPREAD = [0.05, 0.04]
 let RAY_ALPHA = 0.22
 let RAY_FADE = 0.45
+// 0: even rays fanning cleanly by where they start; 1: scattered.
+let RAY_RANDOMNESS = 1.0
+// Share of rays starting on the pane's edge rather than across it.
+let RAY_OUTLINE = 0.0
 // Beam lights: their range ends BEAM_GAP short of the door wall.
 let BEAM_INTENSITY = 8.0
 let BEAM_GAP = 0.2
@@ -158,7 +162,8 @@ export fn puppy_room_windows(layout, material) {
             T.rotation(a.pitch, 0.0, 0.0) {
                 sun_rays({ width = pane.width * 0.9 height = pane.height * 0.9 count = RAYS
                     spread = RAY_SPREAD near = RAY_NEAR far = a.distance - RAY_NEAR length = RAY_LENGTH
-                    aspect = 10.0 color = GOLD alpha = RAY_ALPHA fade = RAY_FADE seed = index })
+                    aspect = 10.0 color = GOLD alpha = RAY_ALPHA fade = RAY_FADE
+                    randomness = RAY_RANDOMNESS outline = RAY_OUTLINE seed = index })
             }
         }
     }

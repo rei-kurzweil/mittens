@@ -38,6 +38,11 @@ Changes from the plan below, after the maintainer's notes:
     (0.22) toward the wall.
   - `sun_rays` takes any rectangle, count, angular range, length and
     aspect, with a seed so the same spec gives the same rays.
+  - `randomness` (0–1): 0 lays rays out evenly (a grid, or even steps round
+    the edge), each tilted within the spread in proportion to where it starts
+    so the shaft fans cleanly; 1 scatters them. `outline` (0–1) is the share
+    of rays starting on the rectangle's edge. The room uses 1 and 0
+    (`RAY_RANDOMNESS`, `RAY_OUTLINE`).
 - **One spot light per window** (`puppy_room_window_beam_i`) along the same
   path, wide (0.17 rad, penumbra 0.7, intensity 8), for whatever stands in
   the beam. Its reach ends 0.2 m short of the door wall, so it leaves no round
