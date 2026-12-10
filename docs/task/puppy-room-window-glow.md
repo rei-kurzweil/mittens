@@ -1,7 +1,35 @@
 # Puppy room: layered window glow and the view beyond
 
 Date: 2026-12-10
-Status: proposed. Part of the [puppy room](puppy-room-scene.md), slice 1.
+Status: built 2026-12-10, unbuilt and unrun here (`rooms/puppy_room/windows.mms`,
+`outside.mms`). Part of the [puppy room](puppy-room-scene.md), slice 1.
+
+## As built (2026-12-10)
+
+Changes from the plan below, after the maintainer's notes:
+
+- **A plus of wood in each window** makes four panes. Each pane gets its own
+  five-layer god ray, so there are 3 × 4 × 5 = 60 halos in one draw: four
+  rounded-square rays fanning out of each window. Layer 0 sits in the wall
+  behind the plus, so the bars cut it cleanly. Layers 1–4 step into the room
+  (0.22 m apart), each larger, 5 cm lower and fainter (alpha 0.85, 0.47,
+  0.26, 0.14, 0.08). There's no emissive pane: the openings are open, and the
+  glow washes out the view.
+- **Golden patches on the wall across the room** (the door wall), four per
+  window, use spot lights rather than Gaussians or a directional light. There
+  are 12: one per pane, aimed across the room a little lower and fanned
+  outward, with a narrow cone (0.085 rad) and a soft edge (penumbra 0.6).
+  - A directional light has no position and casts no shadows here. It would
+    light the whole wall evenly, and the hall too, not four patches per
+    window.
+  - The spot lights' reach (6.6 m) ends past the door wall and short of the
+    hall's far wall, so nothing shows through in the hall.
+  - Their intensity (26) is set to land at about 1.0 at the wall, because the
+    anime shader clamps lighting there. Tune it by eye.
+- Each window also has a short warm fill (a point light, 2.8 m).
+- The view beyond is a street with houses
+  ([puppy room](puppy-room-scene.md#built-2026-12-10-unbuilt-here)), drawn
+  only near the windows.
 
 ## Outcome
 

@@ -1,7 +1,8 @@
 # Puppy room: a pink princess bedroom demo
 
 Date: 2026-12-10
-Status: proposed, built up slowly. Epic: [tactile deformation](epic/tactile-deformation.md).
+Status: slice 1 (room, hall, windows, door, street) and a rigid bed built
+2026-12-10, unbuilt and unrun here (see **Built** below). Built up slowly. Epic: [tactile deformation](epic/tactile-deformation.md).
 
 ## Outcome
 
@@ -36,6 +37,53 @@ is switched on per item as the engine work lands.
   The fairy lights are a glow cluster along a line
   ([glow splats](glow-splat-material-base.md), `glow_line` or `glow_point`
   per bulb, with a gentle twinkle from animated intensity).
+
+## Built (2026-12-10, unbuilt here)
+
+`examples/puppy-room.mms`, from `assets/components/rooms/puppy_room/`:
+
+| Module | What |
+| --- | --- |
+| `puppy_room.mms` | The layout and assembly. Built with the windows facing -z and the hall at +z, then turned a quarter so the hall spawn faces the door (players spawn facing -x). |
+| `shell.mms` | The room: 6 × 5.5 m, 2.7 m high, light pink walls, white baseboards and ceiling. Floor: golden planks 1.2 × 0.14 m, each row offset half a plank like bricks, 4 mm seams over a dark underlay, about a third stained darker (fixed noise). The hall: beige, 1.4 m wide, with one ceiling light (a point light reaching 7 m) fading to near black both ways. Left of the door it runs 3 m (4.4 m to its end wall), then turns left, away from the room, for 7.5 m. Right of the door it runs 14 m. Its two ends are plain dark walls. Also `puppy_surface(rim)`: anime shading with a gradual ramp (0.05 to 1.3) and a 0.35 rim; the hall uses a 0.12 rim so its ends stay dark. |
+| `windows.mms` | Three windows (1.1 × 1.35 m), each with a wooden plus making four panes, white casings and a sill. Glow and lights per [the window glow](puppy-room-window-glow.md). A collider fills each opening. |
+| `door.mms` | The door at the hall: hinged at its left jamb, swinging into the room, starting 0.3 rad open, grabbable. Its light in the hall: an annular-sector glow on the floor plus a Gaussian patch on the hall's far wall, both reshaped from the hinge angle. They're hidden when the door is shut. Synced over multiplayer on `puppy_room.door` (below). |
+| `bed.mms` | The princess bed, on the left as you enter, its headboard against the left wall. It has an arched white headboard with a pink tufted panel, four posts with ball finials, white sheets, a pink blanket over the foot two thirds with the sheet folded back, and five pillows against the headboard (three large, two small pink ones in front). Pillows are ellipsoids for now. It has a collider for sitting. |
+| `outside.mms` | One storey down: a sky (the twilight sky's material, from gold at the horizon to light pink) and golden-green ground, always drawn. Then a suburban street across the front, two houses across it, and the street turning right to the left, running away, then right again behind the left house. Three more houses stand along that bend, and five cherry trees. All unlit flat colours, so the room's lights don't need to reach outside. |
+
+**Outside level of detail:** the street, houses and trees are drawn
+(`set_rendered`) only while the local player's movement root is in a zone
+1.5 m deep along the window wall, inside the room. The windows are all in one
+line, so one zone covers them. Drawing is switched, not loading: they're
+built at start.
+
+**The door's light:** the fan's source is 1.6 m inside the room, behind the
+door. The fan runs from the ray past the door's free edge to the far jamb. Its
+inner radius starts just past the doorway, and the far wall hides the outer
+part.
+- While someone here holds the door (GrabStart to GrabEnd), the frame tick
+  reads the hinge angle and reshapes the light when it changes. It sends the
+  angle at up to 20 Hz, then 5 more times after release.
+- A received angle sets the hinge and reshapes the light, unless this side
+  is holding the door. Each side sends its angle 5 times when a peer joins.
+- There's no hinge-changed event in the engine (`hinge_grab` turns the hinge
+  without one), so the held-door tick is the listener. Unheld, the tick
+  returns at once.
+
+**Multiplayer:** no flags hosts, as in the other scenes. Gameplay ports are
+7051 (host) and 7052 (client). `peer_players` handles the other player; the
+door connects through its `on_connect` hook.
+
+**Test:** `src/scripting/puppy_room_tests.rs` (headless, desktop) checks:
+- the parts and the 12 patch lights are built;
+- the door's light is shown while the door is ajar;
+- the outside detail is hidden at start;
+- the floor is under the room's middle;
+- the ajar door blocks the doorway's middle from the spawn.
+
+Not yet checked by eye: the plank look, the glow's strength, the patch
+lights' brightness, the hall's falloff, the house layout seen from the
+windows, and which way players face at spawn.
 
 ## Player
 

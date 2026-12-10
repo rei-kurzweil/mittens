@@ -169,6 +169,8 @@ mod radio_tower_tests;
 #[cfg(test)]
 mod npc_combat_tests;
 #[cfg(test)]
+mod puppy_room_tests;
+#[cfg(test)]
 mod geometry_bake_tests;
 #[cfg(test)]
 mod target_practice_tests;
