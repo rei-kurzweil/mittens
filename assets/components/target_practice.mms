@@ -218,9 +218,10 @@ export fn practice_health(bar, center, options) {
 //               With none to collect it rides its vehicle until one turns up, or
 //               without a vehicle walks up to the player and takes theirs.
 //   retreat(here, player) optional route to cover after a shield or body hit.
-//   rocket_supply an optional mitten_rocket_supply. With empty thigh slots the
-//               NPC leaves its patrol (not cover or rearming) for the nearest
-//               cabinet with rounds. A round on each leg runs faster and flies
+//   rocket_supply an optional mitten_rocket_supply (or
+//               mitten_stock_rocket_supply). With empty thigh slots the NPC
+//               leaves its patrol (not cover, rearming or a fight with someone
+//               in view) for the nearest cabinet with rounds. A round on each leg runs faster and flies
 //               up when attacked.
 //   starter_leg_rockets equips silver rounds when the rig is ready.
 //   on_player_hit(points)  called for each shot that lands on the player
@@ -336,7 +337,8 @@ export fn practice_target(options) {
         state.shield = shield
     }
     let hooks = { death = null respawn = null set_chassis = null remove_ground = null eject = null approach = null
-        refresh_motion = null resume_motion = null attacked = null evade = null resupply = null fly = null home = null }
+        refresh_motion = null resume_motion = null attacked = null evade = null resupply = null fly = null home = null
+        wants_rockets = null }
     // Each fall alternates lying on the back and curling on the side. The
     // body lies down a moment after going down, once a vehicle has let go.
     let fall = { count = 0 kind = null }
@@ -1067,6 +1069,11 @@ export fn practice_target(options) {
             }
             return true
         }
+        // Missing a round, with a cabinet in reach that has some.
+        hooks.wants_rockets = fn() {
+            if !rocket_supply || !health.alive() || legs.missing() == 0 { return false }
+            return resupply.route != null || rocket_supply.nearest(npc.root.world_trs().translation) != null
+        }
         on(events, "DataEvent", fn(event) { if event == "FlightReady" { flight.ready = true } })
         let previous_death = hooks.death
         hooks.death = fn() {
@@ -1308,9 +1315,11 @@ export fn practice_target(options) {
             return
         }
         if alive && ammo.wanted && !cover.hold && seek_ammo(dt) { return }
-        if alive && hooks.resupply && !cover.hold && hooks.resupply(dt) { return }
+        // Fight whoever is in view (a player or a turret) before walking off
+        // for leg rockets; a walk already under way resumes afterwards.
+        let visible = alive && patrol_options && !cover.hold && player_alive() && can_attack()
+        if alive && hooks.resupply && !cover.hold && !visible && hooks.resupply(dt) { return }
         if alive && patrol_options && !cover.hold {
-            let visible = player_alive() && can_attack()
             if visible {
                 patrol.route = null
                 patrol.hunting = false
@@ -1491,6 +1500,8 @@ export fn practice_target(options) {
         lying = fn() { return fall.kind }
         armed = fn() { return combat.gun != null && combat.gun.ready() }
         seated = fn() { return state.seated }
+        // Still on its way to (or about to set off for) leg rockets.
+        wants_leg_rockets = fn() { return hooks.wants_rockets != null && hooks.wants_rockets() }
         leave_vehicle = fn() { if hooks.eject { hooks.eject() refresh_motion() } }
         set_vehicle_chassis = fn(chassis) { if hooks.set_chassis { hooks.set_chassis(chassis) } }
         center = fn() { return npc.shield_mount.world_trs().translation }

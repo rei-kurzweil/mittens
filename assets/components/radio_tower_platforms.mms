@@ -15,7 +15,7 @@ export fn radio_tower_layout(morning) {
         { x = -13.5 z = 7.5 size = 4.5 top = 5.0 depth = 13.0 approach = 4 },
         { x = -12.5 z = 0.0 size = 3.5 top = 4.8 depth = 12.8 approach = 3 },
     ]
-    let layout = { ring = ring towers = towers passage_floor = 0.9 }
+    let layout = { ring = ring towers = towers passage_floor = 0.9 center_size = [16.0, 8.0, 1.6] }
     if morning {
         layout.center_size = [20.0, 12.0, 1.15]
         layout.cabinets_near = true
@@ -24,7 +24,55 @@ export fn radio_tower_layout(morning) {
         ring[3] = { x = -17.0 z = 0.0 size = 11.0 top = 2.0 depth = 2.4 }
         ring[5] = { x = 14.0 z = 20.0 size = 11.0 top = 1.25 depth = 1.9 }
     }
+    layout.walkways = radio_tower_walkways(layout, morning)
     return layout
+}
+
+// Where the line from a square platform's centre toward (x, z) leaves it.
+fn edge_toward(platform, x, z) {
+    let dx = x - platform.x
+    let dz = z - platform.z
+    let length = Math.sqrt(dx * dx + dz * dz)
+    let ux = dx / length
+    let uz = dz / length
+    let reach = platform.size / 2.0 / Math.max(Math.abs(ux), Math.abs(uz))
+    return [platform.x + ux * reach, platform.z + uz * reach]
+}
+
+// Deck to deck: from a's top edge facing b to b's top edge facing a.
+fn deck_span(a, b) {
+    let from = edge_toward(a, b.x, b.z)
+    let to = edge_toward(b, a.x, a.z)
+    return { a = [from[0], a.top, from[1]] b = [to[0], b.top, to[1]] }
+}
+
+// The walkable trusses ({ a, b }: the deck surface at each end): the
+// centre's +x end to the east block's passage, the centre's -z side onto
+// the roofs, ring neighbours, and each tower to its ring block. The truss
+// builder (dreams_of_fountains_world.mms) and the raiders' platform graph
+// (radio_tower_paths.mms) both read these.
+fn radio_tower_walkways(layout, morning) {
+    let ring = layout.ring
+    let center = layout.center_size
+    let landing = ring[0]
+    let roofs = edge_toward(ring[1], 5.5, -center[1] / 2.0)
+    let spans = [
+        { a = [center[0] / 2.0, 0.0, 0.0] b = [landing.x - landing.size / 2.0, layout.passage_floor, landing.z] },
+        { a = [5.5, 0.0, -center[1] / 2.0] b = [roofs[0], ring[1].top, roofs[1]] },
+    ]
+    for i in range(len(ring)) {
+        let next = ring[(i + 1) % len(ring)]
+        if morning && i == 2 {
+            // Its straight line runs through the south-west tower: start at
+            // the block's north-west corner and land west of the tower.
+            spans.push({ a = [ring[2].x - 4.0, ring[2].top, ring[2].z + ring[2].size / 2.0]
+                b = [next.x - 3.0, next.top, next.z - next.size / 2.0] })
+        } else {
+            spans.push(deck_span(ring[i], next))
+        }
+    }
+    for tower in layout.towers { spans.push(deck_span(tower, ring[tower.approach])) }
+    return spans
 }
 
 // The shell and collision are always available, including the open west

@@ -59,7 +59,13 @@ import { PLASMA_HEALTH, PLASMA_SHIELD, launch_plasma_bolt, show_plasma_impact } 
 // aimed at the other player), on_damage(cue) (optional: the puppets' hit
 // cues),
 // remote_head() (optional: the other player's head position or null, so a
-// raider doesn't drive the truck off with them aboard).
+// raider doesn't drive the truck off with them aboard),
+// rocket_supply (optional: a mitten_stock_rocket_supply or
+// mitten_rocket_supply): raiders then start without leg rockets and fetch
+// a pair first (and again whenever they're missing one and not fighting);
+// the driver sets off in the truck only once it has them,
+// platforms (optional: radio_tower_paths): a raider on another deck than
+// the march's start walks there over the platforms first.
 // Returns { root, positions() ([[x, y, z]] of those out, puppets on the
 // other player's side), connect, disconnect, ... }.
 let MAX = 4
@@ -162,7 +168,8 @@ export fn subway_mitten_raiders(options) {
             on_shot = fn(pose, mode) { slot.link.shot(pose, mode) }
             on_lie_down = fn(kind) { slot.link.down(kind) }
             combat = mitten_antagonist player = slot.marker
-            starter_leg_rockets = true
+            starter_leg_rockets = options["rocket_supply"] == null
+            rocket_supply = options["rocket_supply"]
             weapon = "plasma" weapon_name = name + "_plasma_" + slot.spawns
             // A landing shot hurts whoever it was aimed at: either player or
             // a turret.
@@ -188,6 +195,21 @@ export fn subway_mitten_raiders(options) {
             let route = null
             if destination { route = mitten_route(here, [destination]) } else { route = plan(here, goal) }
             if route && !walking { route.follow_height = true }
+            // Off on another deck (back from a rocket cabinet): over the
+            // platforms to the march's start, then along it.
+            let platforms = options["platforms"]
+            if route && platforms && !destination {
+                let start = march.points[0]
+                let lead = platforms.lead(here, start)
+                if lead {
+                    let rest = plan(start, goal)
+                    let points = []
+                    for k in range(lead.count) { points.push(lead.point(k)) }
+                    if rest { for k in range(rest.count) { points.push(rest.point(k)) } }
+                    route = mitten_route(here, points)
+                    route.follow_height = true
+                }
+            }
             return route
         }
         settings.patrol = {
@@ -242,7 +264,9 @@ export fn subway_mitten_raiders(options) {
                 if i == DRIVER_SLOT && !slot.current {
                     slot.walk_from = transport.stage_driver()
                     slot.truck_deployment = slot.walk_from != null
-                    if slot.truck_deployment { transport.dispatch_driver(slot) }
+                    // With a rocket supply the driver fetches leg rockets
+                    // first; the frame tick dispatches it after.
+                    if slot.truck_deployment && !options["rocket_supply"] { transport.dispatch_driver(slot) }
                 }
                 spawn(i)
             } else {
@@ -345,7 +369,7 @@ export fn subway_mitten_raiders(options) {
         if clock.wait > 0.0 { return }
         clock.wait = 0.25
         let driver = slots[DRIVER_SLOT]
-        if driver.truck_deployment && driver.current && driver.current.alive() {
+        if driver.truck_deployment && driver.current && driver.current.alive() && !driver.current.wants_leg_rockets() {
             transport.dispatch_driver(driver)
         }
         Profile.begin("raiders.retarget")

@@ -357,24 +357,19 @@ fn platforms_and_trusses(look, radio) {
     // Every truss's ends: up from the central platform's +x end onto the
     // landing, then ring neighbours, then each tower to its nearest ring
     // platform.
+    // Radio Tower lays its walkways out with its layout (deck surfaces at
+    // each end; the truss's centre line is TRUSS_HALF below).
     let landing = ring[0]
-    let landing_height = landing.top
-    if radio { landing_height = radio.passage_floor }
-    let spans = [{
-        a = [center_size[0] / 2.0, -TRUSS_HALF, 0.0]
-        b = [landing.x - landing.size / 2.0, landing_height - TRUSS_HALF, landing.z]
-    }]
+    let spans = []
     if radio {
-        let landing_on_roofs = edge_toward(ring[1], 5.5, -center_size[1] / 2.0)
-        spans.push({ a = [5.5, -TRUSS_HALF, -center_size[1] / 2.0]
-            b = [landing_on_roofs[0], ring[1].top - TRUSS_HALF, landing_on_roofs[1]] })
-        for i in range(len(ring)) { spans.push(deck_span(ring[i], ring[(i + 1) % len(ring)])) }
+        for walk in radio.walkways {
+            spans.push({ a = [walk.a[0], walk.a[1] - TRUSS_HALF, walk.a[2]] b = [walk.b[0], walk.b[1] - TRUSS_HALF, walk.b[2]] })
+        }
     } else {
+        spans.push({ a = [center_size[0] / 2.0, -TRUSS_HALF, 0.0]
+            b = [landing.x - landing.size / 2.0, landing.top - TRUSS_HALF, landing.z] })
         for i in range(RING_COUNT) { spans.push(level_span(ring[i], ring[(i + 1) % RING_COUNT])) }
-    }
-    for tower in high {
-        if radio { spans.push(deck_span(tower, ring[tower.approach])) }
-        else { spans.push(level_span(tower, nearest(ring, tower.x, tower.z))) }
+        for tower in high { spans.push(level_span(tower, nearest(ring, tower.x, tower.z))) }
     }
     // The towers' tops, joined through the middle one: golden in the sun.
     let gold_glow = gaussian_glow_material(1.0)

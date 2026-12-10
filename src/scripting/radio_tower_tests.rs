@@ -194,8 +194,31 @@ fn radio_morning_pickup_can_follow_the_road_into_the_station() {
         import { subway_control_state } from "../assets/components/towns/subway_control_state.mms"
         import { subway_mitten_raiders } from "../assets/components/towns/subway_mitten_raiders.mms"
         import { sakura_pickup_fleet } from "../assets/components/vehicles/sakura_pickup_fleet.mms"
+        import { radio_tower_layout } from "../assets/components/radio_tower_platforms.mms"
         let road = radio_morning_road(2.8, -29.42, 30.0, 4.01)
         road.root
+        // The road passes between the north tower and the ring block beyond
+        // it, under the truss joining them.
+        let platforms = radio_tower_layout(true)
+        let tower = platforms.towers[1]
+        let block = platforms.ring[4]
+        T.position(tower.x, tower.top - tower.depth / 2.0, tower.z) {
+            Zone.cube([tower.size / 2.0, tower.depth / 2.0, tower.size / 2.0]) { Collidable.static() }
+        }
+        T.position(block.x, block.top - block.depth / 2.0, block.z) {
+            Zone.cube([block.size / 2.0, block.depth / 2.0, block.size / 2.0]) { Collidable.static() }
+        }
+        let walk = platforms.walkways[len(platforms.walkways) - 2]
+        let dx = walk.b[0] - walk.a[0]
+        let dy = walk.b[1] - walk.a[1]
+        let dz = walk.b[2] - walk.a[2]
+        let across = Math.sqrt(dx * dx + dz * dz)
+        T.position((walk.a[0] + walk.b[0]) / 2.0, (walk.a[1] + walk.b[1]) / 2.0 - 0.72, (walk.a[2] + walk.b[2]) / 2.0)
+            .rotation(0.0, Math.atan2(-dz, dx), 0.0) {
+            T.rotation(0.0, 0.0, Math.atan2(dy, across)) {
+                Zone.cube([Math.sqrt(across * across + dy * dy) / 2.0, 0.72, 0.72]) { Collidable.static() }
+            }
+        }
         T.position(-18.0, 2.6, 30.0) { Zone.cube([12.0, 0.2, 1.6]) { Collidable.static() } }
         T.position(-18.0, 3.81, 35.0) { Zone.cube([12.0, 0.2, 3.4]) { Collidable.static() } }
         let socket = UdpSocket.bind("127.0.0.1:0") {}
@@ -226,6 +249,109 @@ fn radio_morning_pickup_can_follow_the_road_into_the_station() {
         }
     }
     panic!("the pickup failed to reach the inner rail bed: {position:?}");
+}
+
+#[test]
+fn radio_morning_platform_paths_reach_the_west_rocket_cabinet() {
+    use crate::engine::ecs::system::TransformSystem;
+    let mut scene = load(
+        r#"
+        import { radio_tower_layout } from "../assets/components/radio_tower_platforms.mms"
+        import { radio_tower_paths } from "../assets/components/radio_tower_paths.mms"
+        let layout = radio_tower_layout(true)
+        let paths = radio_tower_paths(layout, [[2.0, 12.0, 5.9, 17.1]])
+        let west = paths.plan([3.5, 0.0, 13.5], [-15.9, 2.0, 1.25])
+        if west {
+            for k in range(west.count) {
+                let p = west.point(k)
+                T.position(p[0], p[1], p[2]) { name = "west_route_" + k }
+            }
+        }
+        // The east cabinet's roof has no walkable way up.
+        if !paths.plan([3.5, 0.0, 13.5], [16.9, 3.6, 1.25]) { T { name = "east_unreachable" } }
+        let back = paths.lead([-15.9, 2.0, 1.25], [7.0, 0.0, 10.5])
+        if back && back.follow_height {
+            let end = back.point(back.count - 1)
+            if end[2] == 10.5 { T { name = "lead_back_to_the_deck" } }
+        }
+        if !paths.lead([5.0, 0.0, 12.0], [7.0, 0.0, 10.5]) { T { name = "no_lead_on_the_deck" } }
+        if !paths.plan([-31.0, 2.8, 30.0], [-15.9, 2.0, 1.25]) { T { name = "off_the_decks" } }
+        "#,
+        "examples/_radio_morning_paths_test.mms",
+    );
+    scene.update(1.0 / 60.0, &Default::default());
+    for label in ["east_unreachable", "lead_back_to_the_deck", "no_lead_on_the_deck", "off_the_decks"] {
+        assert!(named(&scene, label).is_some(), "missing {label}");
+    }
+    let route: Vec<[f32; 3]> = (0..)
+        .map_while(|k| named(&scene, &format!("west_route_{k}")))
+        .map(|id| TransformSystem::world_position(&scene.world, id).unwrap())
+        .collect();
+    assert!(route.len() >= 6, "west route too short: {route:?}");
+    // Over the roofs (top 1.0), the south-west block (3.0) and onto the west
+    // block (2.0), ending at the cabinet.
+    for top in [1.0, 3.0] {
+        assert!(route.iter().any(|p| (p[1] - top).abs() < 1e-3), "no waypoint at {top}: {route:?}");
+    }
+    let last = route.last().unwrap();
+    assert!((last[0] + 15.9).abs() < 1e-3 && (last[1] - 2.0).abs() < 1e-3 && (last[2] - 1.25).abs() < 1e-3);
+    // Clear of the south-west tower's footprint (x -16.5..-11.5, z -9.5..-4.5).
+    for pair in route.windows(2) {
+        for k in 0..=20 {
+            let t = k as f32 / 20.0;
+            let x = pair[0][0] + (pair[1][0] - pair[0][0]) * t;
+            let z = pair[0][2] + (pair[1][2] - pair[0][2]) * t;
+            assert!(!(x > -16.5 && x < -11.5 && z > -9.5 && z < -4.5), "route through the tower at {x}, {z}");
+        }
+    }
+}
+
+#[test]
+fn radio_tower_stock_hands_shelved_rounds_to_npcs_and_restocks() {
+    let mut scene = load(
+        r##"
+        import { shared_ammo_stock } from "../assets/components/network/shared_ammo_stock.mms"
+        Clock.bpm(120.0)
+        let stock = shared_ammo_stock(null, true, 1.0, 2.0)
+        let shelf = T {
+            T.position(1.0, 0.0, 0.0) { stock.add("npc_round", fn(name) { return T { name = name } }) }
+            T.position(2.0, 0.0, 0.0) { stock.add("carried_round", fn(name) { return T { name = name } }) }
+        }
+        shelf
+        let hand = T.position(20.0, 0.0, 0.0) {}
+        hand
+        let events = T { name = "stock_events" }
+        events
+        on(events, "DataEvent", fn(action) {
+            if action == "Carry" { hand.attach(shelf.query("#carried_round")) }
+            if action != "Take" { return }
+            if stock.shelved("npc_round") { T { name = "was_shelved" } }
+            let round = stock.take("npc_round")
+            if round {
+                hand.attach(round)
+                T { name = "taken" }
+            }
+            if !stock.shelved("npc_round") && !stock.take("npc_round") { T { name = "slot_empty" } }
+            if !stock.shelved("carried_round") && !stock.take("carried_round") { T { name = "carried_skipped" } }
+        })
+        "##,
+        "examples/_radio_tower_npc_stock_test.mms",
+    );
+    let clock = Arc::new(TestClock::default());
+    scene.systems.clock.set_driver(clock.clone());
+    advance(&mut scene, &clock);
+    signal(&mut scene, "Carry");
+    advance(&mut scene, &clock);
+    signal(&mut scene, "Take");
+    advance(&mut scene, &clock);
+    for label in ["was_shelved", "taken", "slot_empty", "carried_skipped"] {
+        assert!(named(&scene, label).is_some(), "missing {label}");
+    }
+    for _ in 0..140 {
+        advance(&mut scene, &clock);
+    }
+    assert!(named(&scene, "npc_round_restock_1").is_some());
+    assert!(named(&scene, "carried_round_restock_1").is_none());
 }
 
 #[test]

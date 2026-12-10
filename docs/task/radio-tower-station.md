@@ -47,6 +47,25 @@ boiler room. None of the interior loads until the player enters the station.
   a lowered approach to the rocket cabinet. The security room's paw controls
   spawn raiders on the pickup deck just south of the pool. The third raider
   takes the truck along the ramp and through the west rail portal.
+- [ ] Radio Morning raiders fetch leg rockets first (2026-12-09, unbuilt
+  here). The road's west stretch now runs at z 12, 4.4 m wide. That puts it
+  between the north tower (face at z 9.75), which the pickup used to scrape,
+  and the ring block beyond (from z 14.5), and under their truss.
+  `radio_tower_layout` now owns the walkable trusses (`walkways`). In Morning
+  the south-west block's truss to the west block starts at its north-west
+  corner and lands west of the south-west tower, which it used to run
+  through. `radio_tower_paths.mms` builds a waypoint graph from the walkways,
+  limited to 20 degrees and kept clear of blocks. The raiders spawn without
+  rockets and walk deck, centre, roofs, south-west block and west block to
+  the west ammo cabinet. They take two rounds through the shared stock, which
+  empties the slots for both players and restocks. Then they come back over
+  the platforms to the road. The driver sets off only once it has its pair.
+  Any NPC with a rocket supply now fetches rockets only while nobody is in
+  view, and resumes the walk after the fight. The east cabinet's roof has no
+  walkable way up, so it is skipped. Client puppets still show starter
+  rockets (the link doesn't carry leg equipment yet). Playtest: spawn three
+  raiders, watch the cabinet run and the truck's trip past the tower, and
+  check that the shelf empties and restocks on the client.
 
 ## Proposed approach
 
@@ -124,7 +143,9 @@ boiler room. None of the interior loads until the player enters the station.
 
 ## Requested next (not started)
 
-- **Mitten raiders in Radio Tower, with navigation:** NPC Mittens spawned
+- **Mitten raiders in Radio Tower, with navigation** (the platform graph
+  is in for Radio Morning, above; still to do: steps or a ladder to the
+  east roof, and the ring blocks north of the road): NPC Mittens spawned
   from the security room's paw buttons, as in the Subway Station. The
   raiders there follow hand-written point routes (`march_route`); here they
   need a waypoint graph of the platforms (a node per platform top and truss

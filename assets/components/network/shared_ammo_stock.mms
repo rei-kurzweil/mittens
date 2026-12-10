@@ -61,6 +61,31 @@ export fn shared_ammo_stock(socket, host, seconds, beats_per_second) {
         ensure_pickup(slot)
         return anchor
     }
+    // For NPCs on the host: whether a slot's item still sits on its shelf
+    // (not carried off by a player), and taking it, which empties the slot
+    // and starts its restock as consuming it would.
+    fn find(name) {
+        for slot in slots { if slot.name == name { return slot } }
+        return null
+    }
+    fn shelved(name) {
+        let slot = find(name)
+        if !slot || !slot.item || !slot.item.is_alive() { return false }
+        let p = slot.item.world_trs().translation
+        let q = slot.anchor.world_trs().translation
+        let d = [p[0] - q[0], p[1] - q[1], p[2] - q[2]]
+        return d[0] * d[0] + d[1] * d[1] + d[2] * d[2] < 0.0025
+    }
+    fn take(name) {
+        if !host || !shelved(name) { return null }
+        let slot = find(name)
+        let item = slot.item
+        slot.item = null
+        slot.version = slot.version + 1
+        slot.timer.start()
+        state.dt = 1.0
+        return item
+    }
     fn field(index) { return "slots_" + Math.floor(index / 4.0) }
     fn packet(requests) {
         let value = {}
@@ -145,5 +170,5 @@ export fn shared_ammo_stock(socket, host, seconds, beats_per_second) {
             if request { state.requests.write(request) }
         }
     }
-    return { add = add connect = connect disconnect = disconnect tick = tick }
+    return { add = add connect = connect disconnect = disconnect tick = tick shelved = shelved take = take }
 }

@@ -225,7 +225,9 @@ order.
   it grew by the arrival drop, the aim spring, the ground probe and gravity
   walking with fall checks; on 2026-12-02 by the walk to loose ammo
   (`seek_ammo`, its search in `mitten_ammo_supply.mms`), respawning at the
-  spawn point (`hooks.home`) and aiming while walking). Proposed split by
+  spawn point (`hooks.home`) and aiming while walking; on 2026-12-09 by
+  holding the rocket walk while a target is in view and `wants_leg_rockets`).
+  Proposed split by
   responsibility:
   - `practice_health` and the shield rules;
   - NPC movement (routes, patrol, cover, rearm, chase, the ammo walk, the

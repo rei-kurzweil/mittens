@@ -99,21 +99,35 @@ export fn radio_tower_armory(layout, socket, rank, stock, health, on_rocket, rai
         }
         return cabinet(name + "_cabinet", 1.42, [0.40, 0.76, 1.04], contents)
     }
+    // One weapon cabinet and one ammo cabinet on the east and west blocks.
+    let placements = []
+    for i in [0, 3] {
+        let platform = layout.ring[i]
+        let side = "east"
+        let yaw = Math.pi / 2.0
+        let x = platform.x + 1.25
+        if i == 3 { side = "west" yaw = -yaw x = platform.x - 1.25 }
+        if layout["cabinets_near"] {
+            x = platform.x - 2.0
+            if i == 3 { x = platform.x + 2.0 }
+        }
+        placements.push({ side = side yaw = yaw x = x y = platform.top })
+    }
     let root = T {
         name = "radio_tower_armories"
-        for i in [0, 3] {
-            let platform = layout.ring[i]
-            let side = "east"
-            let yaw = Math.pi / 2.0
-            let x = platform.x + 1.25
-            if i == 3 { side = "west" yaw = -yaw x = platform.x - 1.25 }
-            if layout["cabinets_near"] {
-                x = platform.x - 2.0
-                if i == 3 { x = platform.x + 2.0 }
-            }
-            T.position(x, platform.top, -0.85).rotation(0.0, yaw, 0.0) { weapons(side) }
-            T.position(x, platform.top, 1.25).rotation(0.0, yaw, 0.0) { ammo(side) }
+        for spot in placements {
+            T.position(spot.x, spot.y, -0.85).rotation(0.0, spot.yaw, 0.0) { weapons(spot.side) }
+            T.position(spot.x, spot.y, 1.25).rotation(0.0, spot.yaw, 0.0) { ammo(spot.side) }
         }
+    }
+    // The ammo cabinets' STA rounds and where to stand at each (0.9 m in
+    // front of its open side), for NPCs (mitten_stock_rocket_supply).
+    let rocket_cabinets = []
+    for spot in placements {
+        let rounds = []
+        for k in range(6) { rounds.push("radio_" + spot.side + "_ammo_rocket_" + k) }
+        rocket_cabinets.push({ rounds = rounds
+            approach = [spot.x + Math.sin(spot.yaw) * 0.9, spot.y, 1.25 + Math.cos(spot.yaw) * 0.9] })
     }
     fn bind_pointer(pointer) {
         for gun in guns { gun.bind_pointer(pointer) }
@@ -129,7 +143,7 @@ export fn radio_tower_armory(layout, socket, rank, stock, health, on_rocket, rai
         round_arming.disconnect()
     }
     return { root = root bind_pointer = bind_pointer connect = connect disconnect = disconnect
-        grips = grips pistols = pistols
+        grips = grips pistols = pistols rocket_cabinets = rocket_cabinets
         set_cabinets_visible = fn(visible) { for view in cabinet_views { view.set_rendered(visible) } }
     }
 }
