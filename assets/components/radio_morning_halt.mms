@@ -16,7 +16,8 @@ import { far_stand_in } from "./far_stand_in.mms"
 // Returns { root, lot_top, lot (x0, x1, z0, z1), entry ([x, y, z] where
 // the road meets the lot), park ([x, y, z] where the truck stops, facing
 // the platform), steps ([x, y, z] on the step), waits ([[x, y, z]] on the
-// platform, one per raider), alight(offset) (a point on the lot beside the
+// platform, one per raider), spot (the platform's middle, at the back),
+// alight(offset) (a point on the lot beside the
 // parked truck) }.
 let EDGE = 1.6
 let DEPTH = 3.0
@@ -104,6 +105,6 @@ export fn radio_morning_halt(options) {
     for k in range(4) { waits.push([x0 + 4.0 + k * ((x1 - x0) - 8.0) / 3.0, top, edge_z - 1.4]) }
     return { root = root lot_top = lot_top lot = [lot_x0, lot_x1, lot_z0, back_z]
         entry = [mid_x, lot_top, lot_z0] park = [mid_x, lot_top, back_z - 3.4]
-        steps = [mid_x, (lot_top + top) / 2.0, back_z - 0.22] waits = waits
+        steps = [mid_x, (lot_top + top) / 2.0, back_z - 0.22] waits = waits spot = [mid_x, top, back_z + 0.8]
         alight = fn(offset) { return [mid_x + 2.2 + offset, lot_top, back_z - 1.2] } }
 }

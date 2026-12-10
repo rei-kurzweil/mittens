@@ -158,6 +158,16 @@ fn radio_morning_hides_the_sky_and_exterior_until_the_station_exit() {
         assert!(raycast(&scene.world, point, [0.0, -1.0, 0.0], 2.0).is_some(), "road gap at {point:?}");
     }
     assert!(named(&scene, "radio_morning_halt_platform").is_some());
+    // Silver rounds by the spawn, and five shield power-ups: spawn, both
+    // armories, the halt and the roofs block.
+    let cabinet = named(&scene, "radio_spawn_rocket_cabinet").unwrap();
+    let at = crate::engine::ecs::system::TransformSystem::world_position(&scene.world, cabinet).unwrap();
+    assert!(at[0].abs() < 6.0 && at[2].abs() < 6.0, "spawn cabinet at {at:?}");
+    assert!(named(&scene, "radio_spawn_sta_silver_round_0_0").is_some());
+    for i in 0..5 {
+        assert!(named(&scene, &format!("arena_power_up_holder_{i}")).is_some(), "missing shield power-up {i}");
+    }
+    assert!(named(&scene, "arena_power_up_holder_5").is_none());
     scene.systems.lod.tick(&mut scene.world, Some([80.0, 3.0, 0.0]));
     assert!(scene.world.render_hidden_under(markings));
     assert!(!scene.world.render_hidden_under(road));

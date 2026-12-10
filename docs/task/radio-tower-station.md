@@ -47,6 +47,16 @@ boiler room. None of the interior loads until the player enters the station.
   a lowered approach to the rocket cabinet. The security room's paw controls
   spawn raiders on the pickup deck just south of the pool. The third raider
   takes the truck along the ramp and through the west rail portal.
+- [ ] Spawn rockets and shields (2026-12-09, unbuilt here). Both Radio
+  scenes now have the following:
+  - **Spawn cabinet:** a cabinet of silver STA rounds (15, restocking, no
+    weapons) at the centre's south edge, facing the spawn.
+  - **Raiders:** they use that cabinet before the armories', since it's
+    nearest (`combined_rocket_supply`).
+  - **Shield power-ups:** the Subway Station's shared arena power-ups. Blue
+    ones sit by the spawn, by each armory and, in Morning, at the halt. A
+    yellow one sits on the roofs block.
+  - **Indoors:** both hide with the exterior.
 - [ ] Radio Morning's outdoor halt (2026-12-09, unbuilt here):
   - **Line:** the lower line now starts at x -120, about 100 m west of the
     spawn, so its west end stop is a halt beside the track. That stop is a 29 m platform at the car floor's

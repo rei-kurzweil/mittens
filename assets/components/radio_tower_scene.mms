@@ -22,7 +22,10 @@ import { subway_mitten_raiders } from "./towns/subway_mitten_raiders.mms"
 import { sakura_pickup_fleet } from "./vehicles/sakura_pickup_fleet.mms"
 import { train_vehicle_impact } from "./trains/train_vehicle_impact.mms"
 import { radio_tower_paths } from "./radio_tower_paths.mms"
-import { mitten_stock_rocket_supply } from "./characters/mitten_leg_rockets.mms"
+import { mitten_stock_rocket_supply, mitten_rocket_supply, combined_rocket_supply } from "./characters/mitten_leg_rockets.mms"
+import { sta_ammo_cabinet } from "./sta_ammo_cabinet.mms"
+import { shared_mounts } from "./network/shared_mounts.mms"
+import { arena_shields } from "./network/arena_shields.mms"
 
 export fn radio_tower_scene(options) {
     let use_xr = true
@@ -183,6 +186,16 @@ export fn radio_tower_scene(options) {
     let stock = shared_ammo_stock(socket, host, 300.0, 2.0)
     let armory = radio_tower_armory(layout, socket, rank, stock, health, rocket_splash, raiders)
     armory.root
+    // By the spawn, at the centre's south edge facing it: a cabinet of
+    // silver rounds only (one on each thigh to fly), restocking.
+    let spawn_cabinet_at = [-3.0, 0.0, -layout.center_size[1] / 2.0 + 0.4]
+    let spawn_cabinet = sta_ammo_cabinet("radio_spawn_sta_silver", { shelves = 3 fast = true
+        restock_seconds = 300.0 beats_per_second = 2.0 })
+    let spawn_rockets = T.position(spawn_cabinet_at[0], spawn_cabinet_at[1], spawn_cabinet_at[2]) {
+        name = "radio_spawn_rocket_cabinet"
+        spawn_cabinet
+    }
+    exterior.attach(spawn_rockets)
     if use_desktop { armory.bind_pointer(query("[name='local_desktop_pointer']")) }
     if use_xr {
         armory.bind_pointer(query("#local_left_pointer"))
@@ -211,6 +224,28 @@ export fn radio_tower_scene(options) {
         }
     })
     station.security_room_extras.attach(armory.security_rack)
+    // Shield power-ups (as the Subway Station's): blue by the spawn, by each
+    // armory and at the outdoor halt, yellow on the roofs block; click one to
+    // use it. The other player sees it and their copy of your shield follows.
+    let ring = layout.ring
+    let shield_spots = [
+        [1.5, 0.24, -layout.center_size[1] / 2.0 + 0.8],
+        [ring[3].x - 2.5, ring[3].top + 0.24, -3.0],
+        [ring[0].x + 2.5, ring[0].top + 0.24, 3.5],
+    ]
+    if station.road {
+        let spot = station.road.halt_spot
+        shield_spots.push([spot[0], spot[1] + 0.24, spot[2]])
+    }
+    shield_spots.push([ring[1].x, ring[1].top + 0.24, ring[1].z])
+    let shield_mounts = shared_mounts()
+    let remote_shield_anchor = T { name = "radio_remote_shield_anchor" }
+    let remote_shield_parking = T { name = "radio_remote_shield_parking" remote_shield_anchor }
+    remote_shield_parking
+    let shields = arena_shields(socket, rank, shield_mounts, local,
+        { root = remote_shield_anchor shield_mount = remote_shield_anchor }, shield_spots, health.can_fire)
+    exterior.attach(shields.root)
+    health.bind_shields(shields)
     station.train.on_front_strike(fn() { return local.root.world_trs().translation }, health.kill_local)
     if use_xr {
         on_global("XrButtonDown", fn(event) {
@@ -237,7 +272,12 @@ export fn radio_tower_scene(options) {
         // Raiders walk the platforms to the armory's rocket cabinets for
         // leg rockets before they set off.
         let platforms = radio_tower_paths(layout, [road.deck])
-        let rocket_supply = mitten_stock_rocket_supply(stock, armory.rocket_cabinets, platforms)
+        // The spawn's silver cabinet first (it's nearest), else the armories'.
+        let rocket_supply = combined_rocket_supply([
+            mitten_rocket_supply([{ root = spawn_cabinet label = "radio_spawn_sta_silver"
+                approach = [spawn_cabinet_at[0], 0.0, spawn_cabinet_at[2] + 0.9] }], platforms),
+            mitten_stock_rocket_supply(stock, armory.rocket_cabinets, platforms),
+        ])
         raiders.group = subway_mitten_raiders({ layout = station.layout control = station.control player = local host = host
             socket = socket spawn_spots = road.spawns march_frame = station.march_frame road = road pickups = fleet mitten_truck = 0
             platforms = platforms rocket_supply = rocket_supply
@@ -258,15 +298,19 @@ export fn radio_tower_scene(options) {
     for grip in armory.grips { grip_drawn.push(true) }
     let players = peer_players({
         net = net socket = socket remote_port = remote_port local = local use_xr = use_xr use_desktop = use_desktop
-        remote_avatar = "mitten" remote_spawn = peer_spawn blend_root = true
+        remote_avatar = "mitten" remote_spawn = peer_spawn blend_root = true remote_shield_mount = true
         on_status = fn(text) { print("[" + scene_name + "] " + text) }
         on_remote = fn(remote) {
             health.bind(local.health, remote.health, remote.hit_zone)
+            remote.shield_mount.attach(remote_shield_anchor)
+            remote_shield_anchor.trs({ translation = [0.0, 0.0, 0.0] rotation_quat_xyzw = [0.0, 0.0, 0.0, 1.0] scale = [1.0, 1.0, 1.0] })
             visibility.remote = remote.root
             visibility.remote_head = remote.head
             visibility.remote_drawn = true
         }
         on_remote_removed = fn() {
+            // Keep the anchor: worn shields hold it.
+            remote_shield_parking.attach(remote_shield_anchor)
             health.bind(local.health, blank, null)
             visibility.remote = null
             visibility.remote_head = null
@@ -274,6 +318,7 @@ export fn radio_tower_scene(options) {
         on_connect = fn(group, address) {
             health.connect(group, address)
             armory.connect(group, address)
+            shields.connect(group, address)
             station.connect(group, address)
             if fleet {
                 fleet.connect(group, address)
@@ -284,6 +329,7 @@ export fn radio_tower_scene(options) {
         on_disconnect = fn() {
             health.disconnect()
             armory.disconnect()
+            shields.disconnect()
             station.disconnect()
             if fleet {
                 fleet.disconnect()

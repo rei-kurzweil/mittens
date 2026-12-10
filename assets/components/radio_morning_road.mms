@@ -14,7 +14,8 @@ import { radio_morning_halt } from "./radio_morning_halt.mms"
 // LOD distance scale moves both.
 // Returns { root, points (the truck's route), approach (on foot: the route,
 // the step and onto the platform), waits (a spot per raider on the
-// platform), parking, deck, spawns, disembark(p, offset) }.
+// platform), halt_spot (the halt platform's middle), parking, deck, spawns,
+// disembark(p, offset) }.
 let CHUNK = 50.0
 let HIDE = 220.0
 
@@ -147,7 +148,7 @@ export fn radio_morning_road(options) {
     for p in points { approach.push(p) }
     approach.push(halt.steps)
     approach.push([halt.steps[0], options.platform_top, halt.steps[2] + 0.9])
-    return { root = root points = points approach = approach waits = halt.waits parking = parking
+    return { root = root points = points approach = approach waits = halt.waits halt_spot = halt.spot parking = parking
         deck = [pickup_deck.at[0] - pickup_deck.size[0] / 2.0, pickup_deck.at[0] + pickup_deck.size[0] / 2.0,
             pickup_deck.at[1] - pickup_deck.size[1] / 2.0, pickup_deck.at[1] + pickup_deck.size[1] / 2.0]
         spawns = [[3.5, 0.0, 8.3], [3.5, 0.0, 13.5], [6.0, 0.0, 15.0], [4.5, 0.0, 16.4]]

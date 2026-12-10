@@ -110,6 +110,22 @@ export fn mitten_stock_rocket_supply(stock, cabinets, paths) {
     return { nearest = nearest take = take }
 }
 
+// Several supplies as one: the nearest cabinet with rounds across them all.
+export fn combined_rocket_supply(supplies) {
+    fn nearest(here) {
+        let best = null
+        for supply in supplies {
+            let found = supply.nearest(here)
+            if found && (!best || found.route.length < best.route.length) {
+                best = { cabinet = { supply = supply inner = found.cabinet } route = found.route }
+            }
+        }
+        return best
+    }
+    fn take(cabinet, count) { return cabinet.supply.take(cabinet.inner, count) }
+    return { nearest = nearest take = take }
+}
+
 // model: the NPC's GLTF root holding the equipment slots.
 export fn mitten_leg_rockets(model) {
     let state = { mode = null }
