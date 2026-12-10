@@ -1,5 +1,6 @@
 import { f32 } from "types"
 import { PLASMA_HEALTH, PLASMA_SHIELD } from "../projectiles/plasma_bolt.mms"
+import { laser_damage_scale, machine_pistol_shield_damage } from "../weapons/ship_machine_pistol.mms"
 
 let full = 10.0
 let health_sample = {
@@ -102,10 +103,10 @@ export fn shared_player_health(socket) {
     fn pistol_hit(hit) {
         let shield = hit.renderable.energy_shield
         if shield && state.shields && shield == state.shields.remote_equipped() {
-            record_shield_hit(shield, 10.0)
+            record_shield_hit(shield, machine_pistol_shield_damage(hit))
             return
         }
-        record_hit(hit.renderable.player_hit_zone, 1.0)
+        record_hit(hit.renderable.player_hit_zone, laser_damage_scale(hit))
     }
     // A hit on the peer's player decided on this machine, such as this
     // host's NPC shooting them: a charged worn shield takes it (10 per

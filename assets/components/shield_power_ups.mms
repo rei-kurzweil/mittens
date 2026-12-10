@@ -1,4 +1,5 @@
-import { energy_shield, shield_device } from "./energy_sheild.mms"
+import { shield_device } from "./energy_sheild.mms"
+import { splat_shield } from "./splat_shield.mms"
 import { shield_recharge } from "./shield_recharge.mms"
 import { npc_action_window } from "./network/npc_replication.mms"
 
@@ -54,7 +55,7 @@ export fn shield_power_ups(options) {
     let state = { connected = false mount = null }
     // The peer's shield as seen here: parked (not blocking shots) until a
     // peer connects.
-    let remote_shield = energy_shield(prefix + "_peer_shield", BEATS_PER_SECOND, { worn = true })
+    let remote_shield = splat_shield(prefix + "_peer_shield", BEATS_PER_SECOND, { worn = true observed = true })
     let parking = T { name = prefix + "_peer_shield_parking" remote_shield }
     remote_shield.set_worn(true, false)
     let events = T {}

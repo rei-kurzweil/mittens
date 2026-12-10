@@ -8,6 +8,7 @@ import { weapon_restock } from "./weapon_restock.mms"
 import { claim_bullet_magazine } from "./bullet_magazine.mms"
 import { plasma_rifle_overheated } from "./plasma_rifle_overheated.mms"
 import { gaussian_glow_material, glow_line, keep_shared } from "../materials/glow_splat.mms"
+import { PLASMA_SHIELD } from "../projectiles/plasma_bolt.mms"
 
 // Where a magazine's top enters the handle, in the grip's frame (the hand at
 // the origin, +Y up, the barrel along -Z). Tune with the magazine model.
@@ -70,6 +71,25 @@ export fn machine_pistol_facing(hit) {
     if dl < 0.000001 || nl < 0.000001 { return [0.0, 0.0, 0.0, 0.0] }
     let square = Math.abs(d[0] * n[0] + d[1] * n[1] + d[2] * n[2]) / (dl * nl)
     return [n[0] / nl, n[1] / nl, n[2] / nl, square]
+}
+
+// How much harder than a pistol's this laser hit lands: its damage_scale
+// (the turret's machine gun sets 1.5), else 1.
+export fn laser_damage_scale(hit) {
+    if hit["damage_scale"] != null { return hit.damage_scale }
+    return 1.0
+}
+
+// Shield damage from one hit (any machine pistol's or the turret's laser):
+// a steep hit, within STEEP_SHIELD_ANGLE of square-on to the shield's
+// surface, takes as much as a plasma bolt (PLASMA_SHIELD); a shallower one,
+// or a hit with no normal, half that. Both times laser_damage_scale.
+let STEEP_SHIELD_ANGLE = Math.pi / 4.0
+export fn machine_pistol_shield_damage(hit) {
+    let square = machine_pistol_facing(hit)[3]
+    let amount = PLASMA_SHIELD * 0.5
+    if square >= Math.cos(STEEP_SHIELD_ANGLE) { amount = PLASMA_SHIELD }
+    return amount * laser_damage_scale(hit)
 }
 
 // The full-auto version (options.full_auto): fires AUTO_SHOTS_PER_SECOND

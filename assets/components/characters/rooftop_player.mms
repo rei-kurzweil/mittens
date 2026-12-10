@@ -15,7 +15,7 @@ import { detach_avatar_equipment, install_vroid_equipment } from "./avatar_equip
 import { miku_humanoid_bone_map } from "../humanoid_bone_maps/tda_miku.mms"
 import { health_bar } from "../health_bar.mms"
 import { shield_hud } from "../shield_hud.mms"
-import { energy_shield } from "../energy_sheild.mms"
+import { splat_shield } from "../splat_shield.mms"
 import { hud } from "../hud.mms"
 import { player_hitbox } from "./player_hitbox.mms"
 import { xr_controller_model } from "../xr_controller_model.mms"
@@ -486,7 +486,7 @@ export fn make_rooftop_player(options) {
     // it. Others' players and NPCs bring their own (peer copies, NPC shields).
     let shield = null
     if local_player && shield_mount {
-        shield = energy_shield(prefix + "_shield", 2.0, { worn = true })
+        shield = splat_shield(prefix + "_shield", 2.0, { worn = true })
         shield_mount.attach(shield)
         let meter = shield_meter
         let listener = null

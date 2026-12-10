@@ -4,9 +4,9 @@ import { make_rooftop_player } from "../characters/rooftop_player.mms"
 import { lie_down, get_up } from "../characters/downed.mms"
 import { mitten_right_wrist_basis, pistol_grip } from "../poses/bisket/pistol_grip.mms"
 import { seated_lower_body_pose } from "../poses/mitten/floor-seated.pose.mms"
-import { energy_shield } from "../energy_sheild.mms"
+import { splat_shield } from "../splat_shield.mms"
 import { player_death } from "../player_death.mms"
-import { ship_machine_pistol } from "../weapons/ship_machine_pistol.mms"
+import { ship_machine_pistol, laser_damage_scale, machine_pistol_shield_damage } from "../weapons/ship_machine_pistol.mms"
 import { laser } from "../laser.mms"
 import { muzzle_flash } from "../muzzle-flash.mms"
 import { secondary_motion_visibility } from "../characters/secondary_motion_visibility.mms"
@@ -25,8 +25,6 @@ import { secondary_motion_visibility } from "../characters/secondary_motion_visi
 let ONE = [1.0, 1.0, 1.0]
 let IDENTITY = [0.0, 0.0, 0.0, 1.0]
 let FULL = 10.0
-// A pistol point's worth of shield, as in target_practice.mms.
-let SHIELD_PER_POINT = 10.0
 // Action kinds; a shot's argument is its fire mode, a fall's its lying kind.
 let SPAWN = 1.0
 let REMOVE = 2.0
@@ -312,7 +310,7 @@ export fn shared_npc(options) {
     // holding a pistol that never fires.
     fn wear_shield(puppet) {
         if puppet.shield { puppet.shield.remove_subtree() }
-        let shield = energy_shield(options.prefix + "_puppet_shield", 2.0, { worn = true })
+        let shield = splat_shield(options.prefix + "_puppet_shield", 2.0, { worn = true observed = true })
         puppet.player.shield_mount.attach(shield)
         shield.set_worn(true, true)
         puppet.shield = shield
@@ -674,11 +672,12 @@ export fn shared_npc(options) {
         let shield = hit.renderable.energy_shield
         let cue = 0.0
         if shield && shield == puppet.shield {
-            shield.take_damage(SHIELD_PER_POINT)
-            link.shield_sent = link.shield_sent + SHIELD_PER_POINT
+            let amount = machine_pistol_shield_damage(hit)
+            shield.take_damage(amount)
+            link.shield_sent = link.shield_sent + amount
             cue = 2.0
         } else if hit.renderable.player_hit_zone == puppet.player.hit_zone {
-            link.points_sent = link.points_sent + 1.0
+            link.points_sent = link.points_sent + laser_damage_scale(hit)
             cue = 1.0
         }
         if cue == 0.0 { return }

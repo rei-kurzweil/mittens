@@ -1,7 +1,7 @@
 import { make_rooftop_player } from "./characters/rooftop_player.mms"
-import { energy_shield } from "./energy_sheild.mms"
+import { splat_shield } from "./splat_shield.mms"
 import { player_death } from "./player_death.mms"
-import { ship_machine_pistol } from "./weapons/ship_machine_pistol.mms"
+import { ship_machine_pistol, laser_damage_scale, machine_pistol_shield_damage } from "./weapons/ship_machine_pistol.mms"
 import { plasma_rifle } from "./weapons/plasma_rifle.mms"
 import { PLASMA_HEALTH, PLASMA_SHIELD } from "./projectiles/plasma_bolt.mms"
 import { burn_rocket_fuel, rocket_fuel_bar } from "./characters/rocket_fuel.mms"
@@ -331,7 +331,7 @@ export fn practice_target(options) {
     }
     fn wear_shield() {
         drop_shield()
-        let shield = energy_shield(options.prefix + "_shield", 2.0, { worn = true })
+        let shield = splat_shield(options.prefix + "_shield", 2.0, { worn = true observed = true })
         npc.shield_mount.attach(shield)
         shield.set_worn(true, true)
         state.shield = shield
@@ -394,14 +394,14 @@ export fn practice_target(options) {
         if !health.alive() { return }
         let shield = hit.renderable.energy_shield
         if shield && shield == state.shield {
-            shield.take_damage(10.0)
+            shield.take_damage(machine_pistol_shield_damage(hit))
             if on_damage { on_damage(2.0) }
             seek_cover()
             if hooks.attacked { hooks.attacked() }
             return
         }
         if hit.renderable.player_hit_zone == npc.hit_zone {
-            health.damage(1.0, 1.0)
+            health.damage(laser_damage_scale(hit), 1.0)
             seek_cover()
             if hooks.attacked { hooks.attacked() }
         }

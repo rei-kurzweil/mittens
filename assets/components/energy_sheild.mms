@@ -77,7 +77,11 @@ export fn shield_device(name, color, beats_per_second, click) {
 // integrity in every layer opens the bullet path. integrity() is the total.
 // options (optional): { worn = true } for a shield worn from the start (a
 // player's built-in shield, an NPC's), which skips building the loose
-// pickup only to remove it.
+// pickup only to remove it; shell (fn(layer, observed) returning the hit
+// flash's drawing in place of the textured capsule: layer is the outermost
+// left, "yellow", "red" or "blue"; observed is true when someone else is
+// looking at it, as options.observed or worn as an opponent's;
+// splat_shield.mms); observed.
 // set_worn's listener is called as listener(total, show): show is true on
 // damage and on a power-up (time to show the meter), false on recovery
 // and reset; read layers() for each layer.
@@ -163,6 +167,14 @@ export fn energy_shield(name, beats_per_second, options) {
         if total() <= 0.0 {
             hide_shell()
             return true
+        }
+        if !state.visual && options && options["shell"] {
+            let layer = "blue"
+            if state.red > 0.0 { layer = "red" }
+            if state.yellow > 0.0 { layer = "yellow" }
+            let custom = options.shell(layer, state.opponent || options["observed"] == true)
+            worn_geometry.attach(custom)
+            state.visual = custom
         }
         if !state.visual {
             // Tinted by the outermost layer left: yellow, red, or as is.
