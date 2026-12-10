@@ -69,7 +69,14 @@ impl MultiplayerSessionComponent {
     /// `MITTENS_MULTIPLAYER_NAME` (player name).
     pub fn from_env() -> Result<Self, String> {
         let role = match std::env::var("MITTENS_MULTIPLAYER_ROLE").as_deref() {
-            Ok("host") | Err(_) => MultiplayerRole::Host,
+            Ok("host") => MultiplayerRole::Host,
+            Err(_) => {
+                eprintln!(
+                    "[multiplayer] MITTENS_MULTIPLAYER_ROLE not set: hosting. To join a host instead, set \
+                     MITTENS_MULTIPLAYER_ROLE=client MITTENS_MULTIPLAYER_ADDR=<host-ip>:{MULTIPLAYER_DEFAULT_PORT}"
+                );
+                MultiplayerRole::Host
+            }
             Ok("client" | "join") => MultiplayerRole::Client,
             Ok(other) => {
                 return Err(format!(

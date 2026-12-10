@@ -26,7 +26,18 @@ struct SessionRuntime {
     send_interval_sec: f32,
     send_accumulator_sec: f32,
     tick: u64,
+    /// CLI diagnostics: the configured address, whether a client has its
+    /// host's welcome, how many peers are in, and time since the last
+    /// "still waiting" notice.
+    addr: String,
+    joined: bool,
+    peers: usize,
+    quiet_sec: f32,
 }
+
+/// Seconds between "still waiting" notices while a client has no reply or
+/// a host has no peer.
+const WAITING_NOTICE_SEC: f32 = 10.0;
 
 #[derive(Debug, Default)]
 pub struct MultiplayerSystem {
@@ -104,21 +115,31 @@ impl MultiplayerSystem {
                         config.player_name
                     );
                 }
+                if !endpoint.is_host() {
+                    eprintln!("[multiplayer] joining host at {}", config.addr);
+                }
                 self.session = Some(SessionRuntime {
                     component,
                     endpoint,
                     send_interval_sec: 1.0 / tick_hz,
                     send_accumulator_sec: 0.0,
                     tick: 0,
+                    addr: config.addr.clone(),
+                    joined: false,
+                    peers: 0,
+                    quiet_sec: 0.0,
                 });
             }
-            Err(message) => emit.push_event(
-                component,
-                EventSignal::MultiplayerError {
-                    phase: "bind".into(),
-                    message,
-                },
-            ),
+            Err(message) => {
+                eprintln!("[multiplayer] could not bind {}: {message}", config.addr);
+                emit.push_event(
+                    component,
+                    EventSignal::MultiplayerError {
+                        phase: "bind".into(),
+                        message,
+                    },
+                )
+            }
         }
     }
 
@@ -181,6 +202,7 @@ impl MultiplayerSystem {
         }
 
         for event in session.endpoint.take_events() {
+            log_event(session, &event, is_host);
             if let MultiplayerEvent::PeerJoined { peer_id, .. } = &event {
                 if let Some(ip) = session.endpoint.peer_ip(*peer_id) {
                     if let Some(c) =
@@ -201,6 +223,7 @@ impl MultiplayerSystem {
             emit.push_event(scope, to_signal(event, is_host));
         }
 
+        waiting_notice(session, is_host, dt_sec);
         session.send_accumulator_sec += dt_sec.max(0.0);
         if session.send_accumulator_sec < session.send_interval_sec {
             return;
@@ -209,6 +232,63 @@ impl MultiplayerSystem {
         session.send_accumulator_sec %= session.send_interval_sec;
         session.tick += 1;
         session.endpoint.publish(session.tick);
+    }
+}
+
+/// One CLI line per session event, so a failed join is visible from the
+/// terminal (the scene sees the same events as signals).
+fn log_event(session: &mut SessionRuntime, event: &MultiplayerEvent, is_host: bool) {
+    match event {
+        MultiplayerEvent::Connected { peer_id } => {
+            if !is_host {
+                session.joined = true;
+                eprintln!("[multiplayer] joined host at {} as peer {peer_id}", session.addr);
+            }
+        }
+        MultiplayerEvent::PeerJoined { peer_id, name } => {
+            session.peers += 1;
+            let from = session.endpoint.peer_ip(*peer_id).unwrap_or_else(|| "?".into());
+            eprintln!("[multiplayer] '{name}' joined (peer {peer_id}, {from})");
+        }
+        MultiplayerEvent::PeerLeft { peer_id, name } => {
+            session.peers = session.peers.saturating_sub(1);
+            eprintln!("[multiplayer] '{name}' left (peer {peer_id})");
+        }
+        MultiplayerEvent::Error { phase, message } => {
+            eprintln!("[multiplayer] {phase} error: {message}");
+        }
+        MultiplayerEvent::App { .. } => {}
+    }
+}
+
+/// Every WAITING_NOTICE_SEC while nobody is connected: what to check.
+fn waiting_notice(session: &mut SessionRuntime, is_host: bool, dt_sec: f32) {
+    let waiting = if is_host { session.peers == 0 } else { !session.joined };
+    if !waiting {
+        session.quiet_sec = 0.0;
+        return;
+    }
+    session.quiet_sec += dt_sec.max(0.0);
+    if session.quiet_sec < WAITING_NOTICE_SEC {
+        return;
+    }
+    session.quiet_sec = 0.0;
+    let port = session.addr.rsplit(':').next().unwrap_or("?");
+    if is_host {
+        eprintln!(
+            "[multiplayer] hosting on {}, no one has joined yet. The other player runs the same \
+             scene with MITTENS_MULTIPLAYER_ROLE=client MITTENS_MULTIPLAYER_ADDR=<this machine's IP>:{port}; \
+             UDP {port} (and the scene's own ports) must reach this machine.",
+            session.addr
+        );
+    } else {
+        eprintln!(
+            "[multiplayer] no reply from the host at {} yet. Check: the host is running the same \
+             scene and hosting (MITTENS_MULTIPLAYER_ROLE unset or host, not client); the address is \
+             its IP (e.g. its Tailscale IP); UDP {port} and the scene's own ports are allowed both \
+             ways (firewall, tailnet rules); both are on the same commit.",
+            session.addr
+        );
     }
 }
 

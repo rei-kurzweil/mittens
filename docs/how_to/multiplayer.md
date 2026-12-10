@@ -43,6 +43,27 @@ Tailscale handles connectivity between the machines, including relayed paths
 when direct connectivity is unavailable; see its
 [connection types](https://tailscale.com/docs/reference/connection-types).
 This two-computer workflow has not been verified by the local loopback tests.
+
+### When you can't see each other
+
+Without `MITTENS_MULTIPLAYER_ROLE` a scene hosts, and it says so on startup.
+Two players who both leave it unset are both hosting, so neither joins. The
+terminal shows what the session is doing:
+
+- `[multiplayer] host 'rei' bound 0.0.0.0:7010`, or
+  `joining host at <ip>:7010`, at startup.
+- `joined host at …` (client) and `'dan' joined (peer 2, <ip>)` /
+  `'dan' left` as peers come and go.
+- Every 10 s while nobody is connected, a reminder of what to check. A host
+  is told how the other player joins. A client is told to check that the
+  host is running and hosting, that the address is its IP, that UDP 7010 and
+  the scene's ports are allowed both ways, and that both are on the same
+  commit.
+- Bind and session errors.
+
+Scenes use their own UDP ports for gameplay besides the session's 7010.
+Radio Morning uses 7041 on the host and 7042 on the client, and Radio Tower
+7031 and 7032. Both directions must be allowed.
 The channel-based migration must preserve it alongside the two-window local
 workflow; the demo uses MultiplayerSession for control and typed channels for telemetry.
 
