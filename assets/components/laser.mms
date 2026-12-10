@@ -2,11 +2,12 @@ import { emissive_surface } from "./materials/emissive_surface.mms"
 
 // Independent hitscan projectile slot. The caller owns muzzle, sound and cadence.
 // launch({ pose, source_tool, source_user, on_hit, follow? }) takes copied world TRS.
-// follow (the aim transform the pose came from) carries the visible beam with
-// the gun, so a shooter on the move doesn't leave it behind (see show). Only
-// the beam moves there: the raycaster stays in this independent root, since a
-// raycaster under a held gun is classified by the player's input rig above it
-// (cursor or pointer rays) instead of casting from the muzzle.
+// follow (the aim transform the pose came from) starts the visible beam at
+// where the muzzle is when the ray answers, so a shooter on the move doesn't
+// leave it behind (see show); the beam then stays put in the world, running
+// to where the shot landed. The raycaster stays in this independent root,
+// since a raycaster under a held gun is classified by the player's input rig
+// above it (cursor or pointer rays) instead of casting from the muzzle.
 // Reuse a slot after its short animation finishes; concurrent shots need separate slots.
 // The beam waits for the raycast (about a frame), then runs from the muzzle to
 // the hit, or its full length on a miss, so it never shows through cover.
@@ -58,27 +59,54 @@ export fn laser(options) {
     root
     // waiting: a shot whose raycast hasn't answered yet. pending_hit: that
     // shot is a local one, so a hit reaches on_hit.
-    let flight_state = { pending_hit = false waiting = false context = null follow = null }
+    let flight_state = { pending_hit = false waiting = false context = null follow = null pose = null }
 
+    // The rotation turning -Z onto the unit direction d.
+    fn facing(d) {
+        let w = 1.0 - d[2]
+        if w < 0.000001 { return [0.0, 1.0, 0.0, 0.0] }
+        let n = Math.sqrt(d[1] * d[1] + d[0] * d[0] + w * w)
+        return [d[1] / n, -d[0] / n, 0.0, w / n]
+    }
     // The beam from the muzzle, `distance` long. The ray answers about a frame
-    // after the shot; with follow, the beam then rides the aim transform from
-    // where the muzzle is now, instead of staying where it was fired from. The
-    // beam's local pose is the same in either holder (the root takes the aim's
-    // pose at the shot).
-    fn show(distance) {
-        let holder = root
-        if flight_state.follow { holder = flight_state.follow }
-        holder.attach(beam)
+    // after the shot; with follow, the root moves once, to where the muzzle is
+    // now, turned toward end (where the shot landed, or its full length's
+    // end on a miss), and the beam stays there in the world.
+    fn show(distance, end) {
+        let follow = flight_state.follow
+        if follow && end {
+            let pose = flight_state.pose
+            let s = follow.world_trs().translation
+            let d = [end[0] - s[0], end[1] - s[1], end[2] - s[2]]
+            let span = Math.sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2])
+            if span > origin_offset + 0.01 {
+                root.world_trs({ translation = s rotation_quat_xyzw = facing([d[0] / span, d[1] / span, d[2] / span])
+                    scale = pose.scale })
+                distance = span - origin_offset
+            }
+        }
+        root.attach(beam)
         beam.update_transform([0.0, 0.0, -origin_offset - distance / 2.0], [0.0, 0.0, 0.0],
             [1.0, 1.0, distance / length])
         emission.set_intensity(12.0)
         animation.play()
     }
+    // Where a miss's full length ends, from the shot's pose.
+    fn miss_end() {
+        let pose = flight_state.pose
+        if !pose { return null }
+        let q = pose.rotation_quat_xyzw
+        let f = [-2.0 * (q[0] * q[2] + q[3] * q[1]), -2.0 * (q[1] * q[2] - q[3] * q[0]),
+            -(1.0 - 2.0 * (q[0] * q[0] + q[1] * q[1]))]
+        let reach = origin_offset + length
+        let p = pose.translation
+        return [p[0] + f[0] * reach, p[1] + f[1] * reach, p[2] + f[2] * reach]
+    }
 
     on(raycaster, "RayIntersected", fn(event) {
         if event.raycaster != raycaster || !flight_state.waiting { return }
         flight_state.waiting = false
-        show(event.distance)
+        show(event.distance, event.hit_point)
         if flight_state.pending_hit {
             flight_state.pending_hit = false
             let context = flight_state.context
@@ -95,7 +123,7 @@ export fn laser(options) {
         if !flight_state.waiting { return }
         flight_state.waiting = false
         flight_state.pending_hit = false
-        show(length)
+        show(length, miss_end())
     })
 
     fn launch(spec) {
@@ -106,6 +134,7 @@ export fn laser(options) {
         flight_state.pending_hit = true
         flight_state.waiting = true
         flight_state.follow = spec["follow"]
+        flight_state.pose = spec.pose
         root.world_trs(spec.pose)
         raycaster.request_raycast()
     }
