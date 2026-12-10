@@ -44,7 +44,10 @@ fn metal_cylinder(position, radius, height, material) {
 // reflection water, e.g. pool_cube_water(...) from pool_cube_water.mms: it is
 // called with the basin in the pool's frame, { position, width, length,
 // hall_min, hall_max }, and returns { root, material }; the pool attaches
-// root and sets material's time_seconds each frame).
+// root and sets material's time_seconds each frame), roof (true: false
+// leaves it open to the sky), slide (true: false leaves out the helix slide),
+// back_doorway (false: true opens the far end wall with the same doorway as
+// the entrance, for another hall behind).
 export fn indoor_pool_with_window_lights(origin, width, length, basin_width, basin_length, water_enabled, left_light_color, right_light_color, destructible, options) {
     let sky_windows = options && options["sky_windows"] == true
     // options.destructible_floors: the deck and the basin's floor too
@@ -84,6 +87,11 @@ export fn indoor_pool_with_window_lights(origin, width, length, basin_width, bas
     let half_width = width / 2.0
     let hall_height = 8.91
     if options && options["hall_height"] != null { hall_height = options.hall_height }
+    let roof = !(options && options["roof"] == false)
+    let show_slide = !(options && options["slide"] == false)
+    let back_doorway = options && options["back_doorway"] == true
+    let doorway_walls = [-0.08]
+    if back_doorway { doorway_walls.push(length + 0.08) }
     // options.water: someone else's water in the basin (null: the planar one).
     let custom_water = null
     if water_enabled && options && options["water"] != null {
@@ -141,16 +149,19 @@ export fn indoor_pool_with_window_lights(origin, width, length, basin_width, bas
         tile_box([center_x, -0.70, end_deck - 0.06], [basin_width, 1.4, 0.12], tiles, destructible)
         tile_box([center_x, -0.70, basin_end_z + 0.06], [basin_width, 1.4, 0.12], tiles, destructible)
 
-        // White ceiling and end walls; the near wall has the same 2.5 m doorway.
-        tile_box([center_x, hall_height + 0.08, length / 2.0], [width + 0.32, 0.16, length + 0.32], tiles, destructible)
-        tile_box([center_x, hall_height / 2.0, length + 0.08], [width + 0.32, hall_height, 0.16], tiles, destructible)
-        for side in [-1.0, 1.0] {
-            let room_edge = center_x + side * half_width
-            let doorway_edge = side * 1.25
-            tile_box([(room_edge + doorway_edge) / 2.0, hall_height / 2.0, -0.08],
-                [side * (room_edge - doorway_edge), hall_height, 0.16], tiles, destructible)
+        // White ceiling and end walls; the near wall has a 2.5 m doorway,
+        // and the far one too with back_doorway.
+        if roof { tile_box([center_x, hall_height + 0.08, length / 2.0], [width + 0.32, 0.16, length + 0.32], tiles, destructible) }
+        if !back_doorway { tile_box([center_x, hall_height / 2.0, length + 0.08], [width + 0.32, hall_height, 0.16], tiles, destructible) }
+        for wall_z in doorway_walls {
+            for side in [-1.0, 1.0] {
+                let room_edge = center_x + side * half_width
+                let doorway_edge = side * 1.25
+                tile_box([(room_edge + doorway_edge) / 2.0, hall_height / 2.0, wall_z],
+                    [side * (room_edge - doorway_edge), hall_height, 0.16], tiles, destructible)
+            }
+            tile_box([0.0, (hall_height + 2.4) / 2.0, wall_z], [2.5, hall_height - 2.4, 0.16], tiles, destructible)
         }
-        tile_box([0.0, (hall_height + 2.4) / 2.0, -0.08], [2.5, hall_height - 2.4, 0.16], tiles, destructible)
 
         // Each side wall is built around three actual rectangular holes.
         for side in [-1.0, 1.0] {
@@ -282,7 +293,7 @@ export fn indoor_pool_with_window_lights(origin, width, length, basin_width, bas
         // mouth now exits toward -Z, down the pool toward its access ladder.
         // This lateral offset keeps the exit capsule inside the basin while
         // the tube and collars remain clear of the left wall.
-        T.position(-0.70, 0.0, slide_z) {
+        if show_slide { T.position(-0.70, 0.0, slide_z) {
             name = "pool_slide_assembly"
             if destructible {
                 Destroyable.breakaway().threshold(6.0)
@@ -415,7 +426,7 @@ export fn indoor_pool_with_window_lights(origin, width, length, basin_width, bas
                     }
                 }
             }
-        }
+        } }
     }
     if custom_water { root.attach(custom_water.root) }
     root.stop_water = fn() {

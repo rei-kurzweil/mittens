@@ -68,3 +68,29 @@ fn puppy_room_builds_the_room_hall_windows_and_ajar_door() {
     assert!(raycast(&scene.world, [-2.75, 1.0, 0.0], [0.0, -1.0, 0.0], 1.1).is_some());
     assert!(raycast(&scene.world, [0.5, 1.0, 0.0], [-1.0, 0.0, 0.0], 0.8).is_some());
 }
+
+#[test]
+fn puppy_room_graph_starts_in_the_hall_with_the_pools_unbuilt() {
+    let scene = load_desktop();
+    // From the hall, its neighbours draw (the room, the leg to the pools and
+    // the pool entrance); the pool halls are neither drawn nor built yet.
+    for label in [
+        "puppy_room_room_view",
+        "puppy_room_hall_view",
+        "puppy_room_right_hall_view",
+        "puppy_room_pool_entrance",
+        "puppy_room_pool_glow",
+    ] {
+        let id = named(&scene, label).unwrap_or_else(|| panic!("{label}"));
+        assert!(!scene.world.render_hidden_under(id), "{label} drawn");
+    }
+    for label in ["puppy_room_pool_front", "puppy_room_pool_back"] {
+        let id = named(&scene, label).unwrap_or_else(|| panic!("{label}"));
+        assert!(scene.world.render_hidden_under(id), "{label} not drawn");
+    }
+    assert!(named(&scene, "indoor_pool").is_none());
+    // The leg to the pools has a floor along it (local (9.3, 7) is world
+    // (7, -9.3)), and its far end is open between the collar's sides.
+    assert!(raycast(&scene.world, [7.0, 1.0, -9.3], [0.0, -1.0, 0.0], 1.1).is_some());
+    assert!(raycast(&scene.world, [12.6, 1.0, -9.3], [1.0, 0.0, 0.0], 1.0).is_none());
+}

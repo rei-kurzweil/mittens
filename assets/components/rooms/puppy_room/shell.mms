@@ -7,9 +7,14 @@ import { gaussian_glow_material, glow_point } from "../../materials/glow_splat.m
 // some stained darker) and a beige hallway lit by one ceiling light that
 // fades to near black both ways. Leaving the door, the hall runs left to a
 // corner and turns away from the room; to the right it runs on into the
-// dark. Windows and door are their own modules; this leaves their holes.
+// dark, then turns away from the room too, into a long leg that lightens
+// toward the pool rooms at its end (a warm light by that end; its glow is
+// pool_wing.mms). Windows and door are their own modules; this leaves their
+// holes.
 //
-// layout: see puppy_room.mms. Returns { root }.
+// layout: see puppy_room.mms. Returns { root, room, hall, right_hall } (the
+// last three: what each room draws, for the room graph; the colliders stay
+// under root).
 
 let PINK = [0.98, 0.84, 0.89]
 let TRIM = [0.98, 0.95, 0.93]
@@ -128,11 +133,17 @@ export fn puppy_room_shell(layout) {
     hall_walls.push([[hall.x_left, 0.0, front_z], [r[0], h, hall_side]])
     hall_walls.push([[r[1], 0.0, front_z], [hall.x_right, h, hall_side]])
     // Across the hall, its two dark ends and the leg that turns away.
-    hall_walls.push([[hall.turn_x, 0.0, hall.z1], [hall.x_right, h, hall.z1 + w]])
+    hall_walls.push([[hall.turn_x, 0.0, hall.z1], [hall.right_turn_x, h, hall.z1 + w]])
     hall_walls.push([[hall.x_left - w, 0.0, front_z], [hall.x_left, h, hall.turn_z]])
     hall_walls.push([[hall.turn_x, 0.0, hall.z1], [hall.turn_x + w, h, hall.turn_z]])
     hall_walls.push([[hall.x_left, 0.0, hall.turn_z], [hall.turn_x, h, hall.turn_z + w]])
-    hall_walls.push([[hall.x_right, 0.0, hall_side], [hall.x_right + w, h, hall.z1]])
+    // The right end, and the leg turning away there, open at its far end.
+    let right_walls = [
+        [[hall.x_right, 0.0, hall_side], [hall.x_right + w, h, hall.right_turn_z]],
+        [[hall.right_turn_x - w, 0.0, hall.z1], [hall.right_turn_x, h, hall.right_turn_z]],
+    ]
+    let right_floor = [[hall.right_turn_x, -0.1, hall.z1], [hall.x_right, 0.0, hall.right_turn_z]]
+    let right_ceiling = [[hall.right_turn_x - w, h, hall.z1 + w], [hall.x_right + w, h + 0.1, hall.right_turn_z]]
     let hall_floors = [
         [[hall.x_left, -0.1, hall_side], [hall.x_right, 0.0, hall.z1]],
         [[hall.x_left, -0.1, hall.z1], [hall.turn_x, 0.0, hall.turn_z]],
@@ -157,11 +168,14 @@ export fn puppy_room_shell(layout) {
     for piece in room_walls { solids.push(piece) }
     for piece in hall_walls { solids.push(piece) }
     for piece in hall_floors { solids.push(piece) }
+    for piece in right_walls { solids.push(piece) }
+    solids.push(right_floor)
     solids.push([[r[0], -0.1, r[2]], [r[1], 0.0, r[3]]])
     solids.push([[door.x0, -0.1, front_z], [door.x1, 0.0, hall_side]])
     let light = layout.hall_light
-    let root = T {
-        name = "puppy_room_shell"
+    let leg_x = (hall.right_turn_x + hall.x_right) / 2.0
+    let room_view = T {
+        name = "puppy_room_room_view"
         CombineMesh {
             name = "puppy_room_surfaces"
             room_material
@@ -173,6 +187,12 @@ export fn puppy_room_shell(layout) {
             // The threshold under the door.
             box_mesh([door.x0, -0.04, front_z], [door.x1, 0.0, hall_side], PLANK_TONES[1])
         }
+        T.position((r[0] + r[1]) / 2.0, h - 0.35, (r[2] + r[3]) / 2.0) {
+            PL.color(1.0, 0.92, 0.88).intensity(1.8).distance(5.0) { name = "puppy_room_fill" }
+        }
+    }
+    let hall_view = T {
+        name = "puppy_room_hall_view"
         CombineMesh {
             name = "puppy_room_hall_surfaces"
             hall_material
@@ -180,11 +200,7 @@ export fn puppy_room_shell(layout) {
             for piece in hall_floors { box_mesh(piece[0], piece[1], CARPET) }
             for piece in hall_ceilings { box_mesh(piece[0], piece[1], CEILING) }
         }
-        T {
-            name = "puppy_room_solids"
-            for piece in solids { box_solid(piece[0], piece[1]) }
-        }
-        // The hall's ceiling light, and the room's own soft fill.
+        // The hall's ceiling light.
         T.position(light[0], h - 0.03, light[2]) {
             name = "puppy_room_hall_light"
             T.scale(0.34, 0.06, 0.34) { lamp R.sphere() { C.rgba(1.0, 0.93, 0.80, 1.0) } }
@@ -193,9 +209,32 @@ export fn puppy_room_shell(layout) {
                 PL.color(1.0, 0.90, 0.74).intensity(2.4).distance(layout.hall_light_reach) { name = "puppy_room_hall_lamp" }
             }
         }
-        T.position((r[0] + r[1]) / 2.0, h - 0.35, (r[2] + r[3]) / 2.0) {
-            PL.color(1.0, 0.92, 0.88).intensity(1.8).distance(5.0) { name = "puppy_room_fill" }
+    }
+    let right_hall = T {
+        name = "puppy_room_right_hall_view"
+        CombineMesh {
+            name = "puppy_room_right_hall_surfaces"
+            hall_material
+            for piece in right_walls { box_mesh(piece[0], piece[1], BEIGE) }
+            box_mesh(right_floor[0], right_floor[1], CARPET)
+            box_mesh(right_ceiling[0], right_ceiling[1], CEILING)
+        }
+        // Daylight from the pool rooms, fading back up the leg.
+        T.position(leg_x, h - 0.6, hall.right_turn_z - 0.8) {
+            PL.color(1.0, 0.88, 0.62).intensity(layout.leg_light_intensity).distance(layout.leg_light_reach) {
+                name = "puppy_room_right_hall_daylight"
+            }
         }
     }
-    return { root = root }
+    let root = T {
+        name = "puppy_room_shell"
+        room_view
+        hall_view
+        right_hall
+        T {
+            name = "puppy_room_solids"
+            for piece in solids { box_solid(piece[0], piece[1]) }
+        }
+    }
+    return { root = root room = room_view hall = hall_view right_hall = right_hall }
 }

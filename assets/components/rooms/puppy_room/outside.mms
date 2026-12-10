@@ -1,4 +1,5 @@
-import { kawaii_twilight_sky } from "../../backgrounds/kawaii-twilight-sky.mms"
+import { kawaii_twilight_sky_with_material } from "../../backgrounds/kawaii-twilight-sky.mms"
+import { kawaii_twilight_sky_material } from "../../materials/kawaii-twilight-sky.mms"
 import { ui_unlit_material } from "../../materials/ui_unlit.mms"
 import { sakura_tree_custom } from "../../plants/sakura_tree.mms"
 import { box_mesh, box_solid } from "./shell.mms"
@@ -18,8 +19,12 @@ import { box_mesh, box_solid } from "./shell.mms"
 // Unlit flat colours (ui_unlit): the room's lights stay indoors, and side
 // faces are drawn a little darker to keep the shapes readable.
 //
+// The sky has two looks: the bedroom's pink and gold evening, and the pool
+// rooms' bright golden day (set_golden(on); the scene switches it by room,
+// since no window shows both).
+//
 // layout: see puppy_room.mms. player: the local player's movement root.
-// Returns { root, sky }.
+// Returns { root, sky, set_golden(on) }.
 
 let NEAR = 1.5
 let GROUND = [0.70, 0.78, 0.38]
@@ -31,6 +36,10 @@ let DOOR = [0.62, 0.40, 0.36]
 let STREET_WIDTH = 6.0
 let SIDEWALK_WIDTH = 8.4
 let HOUSE = [8.0, 5.6, 7.0]
+let EVENING = { low_color = [1.0, 0.86, 0.56] middle_color = [1.0, 0.84, 0.76] high_color = [0.99, 0.80, 0.88]
+    cloud_color = [1.0, 0.95, 0.92] }
+let GOLDEN = { low_color = [1.0, 0.90, 0.58] middle_color = [1.0, 0.92, 0.66] high_color = [1.0, 0.96, 0.80]
+    cloud_color = [1.0, 1.0, 0.96] }
 
 fn shade(color, amount) { return [color[0] * amount, color[1] * amount, color[2] * amount] }
 
@@ -111,13 +120,19 @@ export fn puppy_room_outside(layout, player) {
     let unlit = ui_unlit_material()
     let wood = ui_unlit_material()
     let blossoms = ui_unlit_material()
-    let sky = kawaii_twilight_sky({
-        low_color = [1.0, 0.86, 0.56] low_point = -0.1
-        middle_color = [1.0, 0.84, 0.76] middle_point = 0.18
-        high_color = [0.99, 0.80, 0.88] high_point = 0.9
-        cloud_color = [1.0, 0.95, 0.92] cloud_strength = 0.25
+    let sky_material = kawaii_twilight_sky_material({
+        low_color = EVENING.low_color low_point = -0.1
+        middle_color = EVENING.middle_color middle_point = 0.18
+        high_color = EVENING.high_color high_point = 0.9
+        cloud_color = EVENING.cloud_color cloud_strength = 0.25
         moon_strength = 0.0 moon_radius = 0.0 glow_strength = 0.0
     })
+    let sky = kawaii_twilight_sky_with_material(sky_material)
+    fn set_golden(on) {
+        let look = EVENING
+        if on { look = GOLDEN }
+        for field in ["low_color", "middle_color", "high_color", "cloud_color"] { sky_material.set_input(field, look[field]) }
+    }
     let points = street_points()
     let houses = [
         { spot = [-6.0, y, -24.0] yaw = 0.0 siding = [0.72, 0.88, 0.80] roof = [0.52, 0.36, 0.40] },
@@ -162,5 +177,5 @@ export fn puppy_room_outside(layout, player) {
         detail
         T.position((r[0] + r[1]) / 2.0, layout.height / 2.0, r[2] + NEAR / 2.0) { near }
     }
-    return { root = root sky = sky }
+    return { root = root sky = sky set_golden = set_golden }
 }

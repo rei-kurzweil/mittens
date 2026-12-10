@@ -45,12 +45,13 @@ is switched on per item as the engine work lands.
 | Module | What |
 | --- | --- |
 | `puppy_room.mms` | The layout and assembly. Built with the windows facing -z and the hall at +z, then turned a quarter so the hall spawn faces the door (players spawn facing -x). |
-| `shell.mms` | The room: 6 × 5.5 m, 2.7 m high, light pink walls, white baseboards and ceiling. Floor: golden planks 1.2 × 0.14 m, each row offset half a plank like bricks, 4 mm seams over a dark underlay, about a third stained darker (fixed noise). The hall: beige, 1.4 m wide, with one ceiling light (a point light reaching 7 m) fading to near black both ways. Left of the door it runs 3 m (4.4 m to its end wall), then turns left, away from the room, for 7.5 m. Right of the door it runs 14 m. Its two ends are plain dark walls. Also `puppy_surface(rim)`: anime shading with a gradual ramp (0.05 to 1.3) and a 0.35 rim; the hall uses a 0.12 rim so its ends stay dark. |
+| `shell.mms` | The room: 6 × 5.5 m, 2.7 m high, light pink walls, white baseboards and ceiling. Floor: golden planks 1.2 × 0.14 m, each row offset half a plank like bricks, 4 mm seams over a dark underlay, about a third stained darker (fixed noise). The hall: beige, 1.4 m wide, with one ceiling light (a point light reaching 7 m) fading to near black both ways. Left of the door it runs 3 m (4.4 m to its end wall), then turns left, away from the room, for 7.5 m. Right of the door it runs 10 m, then turns right, away from the room, into a 12 m leg that lightens toward the pool rooms at its end (a warm point light 0.8 m from the end, reaching 10 m). The left end is a plain dark wall. Also `puppy_surface(rim)`: anime shading with a gradual ramp (0.05 to 1.3) and a 0.35 rim; the hall uses a 0.12 rim so its ends stay dark. |
 | `windows.mms` | Three windows (1.1 × 1.35 m), each with a wooden plus making four panes, white casings and a sill. Glow and lights per [the window glow](puppy-room-window-glow.md). A collider fills each opening. |
 | `door.mms` | The door at the hall: hinged at its left jamb, swinging into the room, starting 0.3 rad open, grabbable. Its light in the hall: an annular-sector glow on the floor plus a Gaussian patch on the hall's far wall, both reshaped from the hinge angle. They're hidden when the door is shut. Synced over multiplayer on `puppy_room.door` (below). |
 | `bed.mms` | The princess bed, on the left as you enter, its headboard against the left wall. It has an arched white headboard with a pink tufted panel, four posts with ball finials, white sheets, a pink blanket over the foot two thirds with the sheet folded back, and five pillows against the headboard (three large, two small pink ones in front). Pillows are ellipsoids for now. It has a collider for sitting. |
 | `bears.mms` | Three teddy bears (`assets/models/teddy_bear.glb`, tinted on load since the model has no materials, sharing one material: the room's anime ramp with a full-strength rim) sitting against the door wall in the window light: a white 0.5 m and a dark brown 0.42 m pair under the right window's patches, turned toward each other, and a mid brown 1 m bear under the left window's. Leaning back 0.12 rad. No colliders yet. |
 | `outside.mms` | One storey down: a sky (the twilight sky's material, from gold at the horizon to light pink) and golden-green ground, always drawn. Then a suburban street across the front, two houses across it, and the street turning right to the left, running away, then right again behind the left house. Three more houses stand along that bend, and five cherry trees. All unlit flat colours, so the room's lights don't need to reach outside. |
+| `pool_wing.mms` | Two pool halls (`rooms/indoor-pool.mms` with `roof = false`, `slide = false`, the front one with `back_doorway`), 8.2 × 17 m with 6 m walls, back to back at the right leg's end, built the first time each loads (so the water's cube reflection bakes once drawn). A golden spot light 4 m over each open top stands for the sun, and the sky turns bright gold (`outside.set_golden`) from the leg on. The leg's end shows the pools as glow splats in three bloom-like layers: 16 × 16 across the opening, 8 × 8 0.5 m into the leg, 4 × 4 1.2 m in, each larger and fainter, coloured as a sketch of the view. They're drawn only from the halls, brighter the closer you are (1.6 at the opening down to 0.25 at 14 m). Boxes fill the pool doorway's sides around the narrower leg. |
 
 **Outside level of detail:** the street, houses and trees are drawn
 (`set_rendered`) only while the local player's movement root is in a zone
@@ -85,6 +86,18 @@ door connects through its `on_connect` hook.
 Not yet checked by eye: the plank look, the glow's strength, the wall
 patches' brightness, the hall's falloff, the house layout seen from the
 windows, and which way players face at spawn.
+
+### Room graph
+
+`puppy_room.mms` builds a room graph (`assets/components/room_graph.mms`,
+load distance 1): `puppy_room` – `hall` (the door's hall and its left leg) –
+`hall_right` (the leg to the pools) – `pool_front` – `pool_back`. Each draws
+its own parts; the door draws with the room and the hall, the pool collar
+with the leg and the front pool. Collision stays everywhere. It starts in
+`hall`. The outside's houses join later as their own room; for now they keep
+the window-strip zone.
+
+Next for the pools: the armory crates and the player dock (avatar panels).
 
 ## Player
 

@@ -3,7 +3,9 @@
 // The puppy room (docs/task/puppy-room-scene.md): a pink princess bedroom,
 // entered from a dim beige hallway. Its door is a little open: grip it to
 // swing it, and the light it lets into the hall follows. Built up slowly;
-// for now the shell, windows, door, bed and the street outside.
+// for now the shell, windows, door, bed, bears and the street outside, and
+// down the hall to the right, two open-air pool rooms. A room graph draws
+// your room and its neighbours.
 //
 // View flags: XR by default; MITTENS_VIEW=desktop (or flat) for a desktop
 // window (WASD, Shift runs, mouse look; Escape frees the pointer, a click
@@ -91,4 +93,5 @@ players.root
 on_global("FrameTick", fn(event) {
     players.tick(event.dt_sec)
     room.door.tick(event.dt_sec)
+    room.tick(event.dt_sec)
 })
