@@ -14,8 +14,16 @@ weapons on their thighs and take them back off, switching between them.
 
 | Raider | In hand | Holstered | Legs |
 | --- | --- | --- | --- |
-| Third (slot 2, the truck's driver) | full-auto machine pistol (heat sink, 192 rounds) | machine pistol in burst mode, left thigh | leg rockets |
-| The others | plasma rifle, or a machine pistol | none | leg rockets |
+| First, fourth | plasma rifle | none | leg rockets |
+| Second | full-auto machine pistol (heat sink, 192 rounds) | none | leg rockets |
+| Third (the truck's driver) | STA rocket launcher | machine pistol in burst mode, left thigh | leg rockets |
+
+The hand weapons cycle plasma rifle, machine gun, rocket launcher
+(2026-12-09). They're in `subway_mitten_raiders`'s `default_weapon`, for
+both the Subway Station and Radio Morning (unbuilt here). The launcher slot
+carries a burst machine pistol until NPC launchers exist
+([mitten-rocket-launcher-equipment.md](mitten-rocket-launcher-equipment.md)).
+The holstered pistol needs slice 1 below.
 
 The holstered pistol and the left leg rocket share the left thigh: a thigh
 slot takes one item of each `equipment_kind` ("weapon", "rocket",
@@ -97,13 +105,16 @@ slot takes one item of each `equipment_kind` ("weapon", "rocket",
 
    Tied to [the npc_replication split](npc-replication-module-split.md).
    Client puppets also still show starter leg rockets.
-7. **Loadout per slot.** `subway_mitten_raiders` gives every raider
-   `weapon = "plasma"`. It needs a per-slot loadout table, re-applied on
-   respawn, including a respawn in place on the same puppet.
-8. **Damage per weapon.** Landing shots reach players through
+7. ~~Loadout per slot~~, hand weapon only: `default_weapon(i)` is applied
+   on every spawn, so respawns keep it. Each link replays its raider's shots
+   as plasma bolts or pistol beams. The holstered weapon is still to do.
+8. **NPC rocket launchers.** They aren't built, so the third raider holds a
+   burst pistol in their place. See
+   [mitten-rocket-launcher-equipment.md](mitten-rocket-launcher-equipment.md).
+9. **Damage per weapon.** Landing shots reach players through
    `on_player_hit(points)`. Check that the points match the weapon (plasma,
    burst, auto) and that turret hits still count.
-9. **File size.** `target_practice.mms` is about 1,500 lines. Its split is
+10. **File size.** `target_practice.mms` is about 1,500 lines. Its split is
    proposed in [npc-mitten-squads.md](npc-mitten-squads.md). The loadout and
    switching belong in the proposed NPC equipment module, with movement left
    alone. Do the split first, or with slice 1.

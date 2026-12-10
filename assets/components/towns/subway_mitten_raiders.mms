@@ -9,7 +9,8 @@ import { PLASMA_HEALTH, PLASMA_SHIELD, launch_plasma_bolt, show_plasma_impact } 
 
 // NPC Mitten raiders for the Subway Station (docs/task/subway-npc-raiders.md):
 // as many as the control state's count (the security room's paw buttons),
-// up to four, each with a plasma rifle and silver leg rockets.
+// up to four, each with its slot's weapon (default_weapon: plasma rifle,
+// full-auto machine pistol, rocket launcher, in turn) and leg rockets.
 //
 // With a train they ride it: each starts standing in a car (riding it by
 // being attached to the car), fighting whoever they see through the
@@ -74,6 +75,20 @@ let DRIVER_SLOT = 2
 // A plasma bolt's hit on a puppet reaches this far (sakura_mitten_squad's).
 let PLASMA_RADIUS = 0.8
 
+// Each slot's weapon (practice_target's weapon option), in turn: a plasma
+// rifle, the full-auto machine pistol (fired in strings), a rocket
+// launcher, and round again. NPCs can't use launchers yet
+// (docs/task/mitten-rocket-launcher-equipment.md), so that slot carries
+// a machine pistol (single shots and bursts) until they can.
+// options.weapons replaces the list. Pistol shots show on the other
+// player's side as the machine pistol's beams, plasma as bolts.
+let WEAPON_CYCLE = ["plasma", "auto_pistol", "launcher"]
+fn default_weapon(i) {
+    let weapon = WEAPON_CYCLE[i % len(WEAPON_CYCLE)]
+    if weapon == "launcher" { return "pistol" }
+    return weapon
+}
+
 // Raiders' marching speed (m/s); target_practice runs routes at 1.94.
 let RAIDER_SPEED = 1.2
 
@@ -100,12 +115,14 @@ export fn subway_mitten_raiders(options) {
     let root = T { name = "subway_mitten_raiders" }
     let slots = []
     for i in range(MAX) {
+        let weapon = default_weapon(i)
+        if options["weapons"] { weapon = options.weapons[i] }
         // A marker the raider aims at, moved to its target (or out of sight).
         let marker = T.position(0.0, -100.0, 0.0) { name = "subway_mitten_" + i + "_target" }
         root.attach(marker)
         let ride = { truck = null chassis = null priority = true manual_drive = true
             board_enabled = false ground_y = layout.terrace.y }
-        let slot = { current = null spawns = 0 aboard = false replace = false marker = marker kind = null
+        let slot = { weapon = weapon current = null spawns = 0 aboard = false replace = false marker = marker kind = null
             target = null walk_from = null truck_deployment = false drawn = true ride = ride link = null linked = false puppet = null }
         // linked (host): whether the link has this raider spawned. A raider
         // replaced in place (off the train, a respawn) is a new life on the
@@ -123,12 +140,9 @@ export fn subway_mitten_raiders(options) {
                 slot.drawn = true
             }
             on_present = fn(present) { if !present { slot.puppet = null } }
-            // Their plasma rifles' bolts, shown only: the host decides hits.
-            shot_effect = fn(position, rotation, mode) {
-                if !slot.drawn { return }
-                launch_plasma_bolt({ pose = { translation = position rotation_quat_xyzw = rotation }
-                    impact = fn(point, damage, splash) { show_plasma_impact(point, splash) } })
-            }
+            // A plasma rifle's bolts, shown only: the host decides hits.
+            // Pistols use the link's own beams (no shot_effect).
+            shot_effect = plasma_shots(slot, weapon)
         })
         root.attach(slot.link.root)
         slots.push(slot)
@@ -170,7 +184,7 @@ export fn subway_mitten_raiders(options) {
             combat = mitten_antagonist player = slot.marker
             starter_leg_rockets = options["rocket_supply"] == null
             rocket_supply = options["rocket_supply"]
-            weapon = "plasma" weapon_name = name + "_plasma_" + slot.spawns
+            weapon = slot.weapon weapon_name = name + "_" + slot.weapon + "_" + slot.spawns
             // A landing shot hurts whoever it was aimed at: either player or
             // a turret.
             on_player_hit = fn(points) {
@@ -491,6 +505,16 @@ export fn subway_mitten_raiders(options) {
     }
     return { root = root positions = positions targets = targets connect = connect disconnect = disconnect
         pistol_hit = pistol_hit plasma_hit = plasma_hit rocket_splash = rocket_splash }
+}
+
+// A plasma raider's shot replay on the other player's side, or null.
+fn plasma_shots(slot, weapon) {
+    if weapon != "plasma" { return null }
+    return fn(position, rotation, mode) {
+        if !slot.drawn { return }
+        launch_plasma_bolt({ pose = { translation = position rotation_quat_xyzw = rotation }
+            impact = fn(point, damage, splash) { show_plasma_impact(point, splash) } })
+    }
 }
 
 // The way from the central platform to the security room's door, as points
