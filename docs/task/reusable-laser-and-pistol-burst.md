@@ -190,3 +190,17 @@ Deferred audio work: add reverb and compression audio units before shaping the
 last automatic shot's ring-out. The desired effect is that the final shot's
 reverb/tail becomes audible as the firing stops driving the compressor. Keep
 this separate from the current B/C recording selection; no effects are added yet.
+
+## Full-auto heat (ship_machine_pistol)
+
+The full-auto pistol (`full_auto = true`) heats: each shot adds 1/30, it
+cools 0.12 a second, so holding the trigger from cold overheats it in about
+7 s (some 50 shots). Overheated, it stops and can't fire for 2.5 s while the
+heat sink vents grey and white smoke (`plasma_rifle_overheated` with
+`colors`), cooling 2.5 times faster. The sink is an unshaded hot-orange tube
+times an emission of 3 × heat^1.5: black cold, orange about halfway, blooming
+at full heat; past 0.4 heat a subtle yellow-orange gaussian halo swells round
+it. Cooling steps 4 times a second on a looping clip that runs only while the
+sink is warm, and `Transition`s (emission, the halo's scale) ease between
+steps and shots: no frame tick. Heat is local: a peer sees neither the glow
+nor the smoke yet.

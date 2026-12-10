@@ -6,6 +6,8 @@ import { shared_grabbable } from "../network/shared_grabbable.mms"
 import { shared_impact } from "../network/shared_impact.mms"
 import { weapon_restock } from "./weapon_restock.mms"
 import { claim_bullet_magazine } from "./bullet_magazine.mms"
+import { plasma_rifle_overheated } from "./plasma_rifle_overheated.mms"
+import { gaussian_glow_material, glow_line, keep_shared } from "../materials/glow_splat.mms"
 
 // Where a magazine's top enters the handle, in the grip's frame (the hand at
 // the origin, +Y up, the barrel along -Z). Tune with the magazine model.
@@ -77,12 +79,57 @@ export fn machine_pistol_facing(hit) {
 let AUTO_SHOTS_PER_SECOND = 8.0
 let FULL_AUTO_ROUNDS = 192
 
+// Heat (full auto): each shot adds HEAT_PER_SHOT of the way to overheating;
+// it cools COOL_PER_SECOND, stepped COOL_STEPS times a second by a looping
+// clip that runs only while the sink is warm (no frame tick). At full heat
+// it overheats: no firing for VENT_SECONDS while the sink vents grey and
+// white smoke (plasma_rifle_overheated's puffs), cooling VENT_COOLING times
+// faster. Holding the trigger from cold overheats it in about 7 s.
+let HEAT_PER_SHOT = 1.0 / 30.0
+let COOL_PER_SECOND = 0.12
+let COOL_STEPS = 4.0
+let VENT_SECONDS = 2.5
+let VENT_COOLING = 2.5
+// The sink glows hot orange, brighter with heat: emission HOT_EMISSION *
+// heat^1.5 (black cold, orange about halfway, blooming at full heat),
+// eased between cooling steps and shots by a Transition. Past HALO_FROM heat
+// a subtle yellow-orange gaussian halo swells round it.
+let HOT_ORANGE = [1.0, 0.36, 0.05]
+let HOT_EMISSION = 3.0
+let HALO_FROM = 0.4
+let HALO_COLOR = [1.0, 0.62, 0.18, 0.3]
+let SMOKE_COLORS = [[0.55, 0.56, 0.58], [1.0, 1.0, 1.0]]
+// The sink's frame: its back end at SINK_Z, SINK_LENGTH long toward -Z,
+// SINK_RADIUS round, its axis SINK_Y up.
+let SINK_Y = 0.089
+let SINK_Z = -0.20
+let SINK_RADIUS = 0.022
+let SINK_LENGTH = 4.5 * 0.022
+// Smoke vents round the sink's upper half, each pointing out from its axis.
+let SINK_VENTS = [
+    { position = [Math.cos(1.0) * 0.022, 0.089 + Math.sin(1.0) * 0.022, -0.225] angle = 1.0 phase = 0.0 },
+    { position = [Math.cos(2.14) * 0.022, 0.089 + Math.sin(2.14) * 0.022, -0.225] angle = 2.14 phase = 0.5 },
+    { position = [Math.cos(2.14) * 0.022, 0.089 + Math.sin(2.14) * 0.022, -0.275] angle = 2.14 phase = 0.62 },
+    { position = [Math.cos(1.0) * 0.022, 0.089 + Math.sin(1.0) * 0.022, -0.275] angle = 1.0 phase = 0.12 },
+]
+
+let shared_heat = { sink = null halo = null }
+fn sink_material() {
+    if !shared_heat.sink { shared_heat.sink = keep_shared(emissive_surface()) }
+    return shared_heat.sink
+}
+fn halo_material() {
+    if !shared_heat.halo { shared_heat.halo = keep_shared(gaussian_glow_material(1.0)) }
+    return shared_heat.halo
+}
+
 // The heat sink: one shared perforated tube (cut once by the solid kernel),
 // built at unit size and scaled into the grip's frame round the barrel's
-// front, pointing along -Z.
-fn heat_sink(material) {
-    return T.position(0.0, 0.089, -0.20).rotation(-Math.pi / 2.0, 0.0, 0.0).scale(0.022, 0.022, 0.022) {
-        R.perforated_tube(1.0, 0.18, 4.5, 4, 8, 0.2) { material C.rgba(0.30, 0.31, 0.34, 1.0) }
+// front, pointing along -Z. Unshaded hot orange times emission (black when
+// cold).
+fn heat_sink(emission) {
+    return T.position(0.0, SINK_Y, SINK_Z).rotation(-Math.pi / 2.0, 0.0, 0.0).scale(SINK_RADIUS, SINK_RADIUS, SINK_RADIUS) {
+        R.perforated_tube(1.0, 0.18, 4.5, 4, 8, 0.2) { sink_material() C.rgba(HOT_ORANGE[0], HOT_ORANGE[1], HOT_ORANGE[2], 1.0) emission }
     }
 }
 // Four times the first box's volume, its width half its height and length,
@@ -130,8 +177,10 @@ export fn ship_machine_pistol(label, options) {
         if options["user"] { user = options.user }
     }
     fn locally_owned() { return !sharing.grab || sharing.grab.state.owner == options.rank }
+    // Heat: see HEAT_PER_SHOT (full auto only).
+    let heat = { value = 0.0 venting = false vent_left = 0.0 cooling = false }
     fn can_fire(user) {
-        return locally_owned() && (!fire_gate || fire_gate(user)) &&
+        return locally_owned() && !heat.venting && (!fire_gate || fire_gate(user)) &&
             (user != null || !script.can_fire || script.can_fire())
     }
     let own_impacts = sharing.socket && !impacts
@@ -153,6 +202,58 @@ export fn ship_machine_pistol(label, options) {
         auto_selector = full_auto auto_interval = 1.0 / AUTO_SHOTS_PER_SECOND
     })
     if full_auto { tool.set_mode("auto") }
+    let cool_step = 1.0 / COOL_STEPS
+    let heat_emission = Emissive.on().intensity(0.0) {
+        Transition { duration_beats(cool_step * 2.0) linear() replace_same_target() }
+    }
+    let heat_halo = T.position(0.0, SINK_Y, SINK_Z - SINK_LENGTH / 2.0).scale(0.0, 0.0, 0.0) {
+        Transition { duration_beats(cool_step * 2.0) linear() replace_same_target() }
+        T.rotation(0.0, Math.pi / 2.0, 0.0) { glow_line(SINK_LENGTH, SINK_RADIUS * 2.5, HALO_COLOR) }
+    }
+    let smoke = plasma_rifle_overheated({ name = label + "_heat_sink" vents = SINK_VENTS colors = SMOKE_COLORS })
+    fn show_heat() {
+        heat_emission.set_intensity(HOT_EMISSION * heat.value * Math.sqrt(heat.value))
+        let halo = Math.clamp((heat.value - HALO_FROM) / (1.0 - HALO_FROM), 0.0, 1.0)
+        heat_halo.update_transform([0.0, SINK_Y, SINK_Z - SINK_LENGTH / 2.0], [0.0, 0.0, 0.0], [halo, halo, halo])
+    }
+    // Every cool_step seconds while warm (the clip is made below).
+    let cooling = { clip = null }
+    fn cool() {
+        let rate = COOL_PER_SECOND
+        if heat.venting {
+            rate = rate * VENT_COOLING
+            heat.vent_left = heat.vent_left - cool_step
+            if heat.vent_left <= 0.0 {
+                heat.venting = false
+                smoke.stop()
+            }
+        }
+        heat.value = Math.max(heat.value - rate * cool_step, 0.0)
+        show_heat()
+        if heat.value <= 0.0 && !heat.venting {
+            heat.cooling = false
+            cooling.clip.pause()
+        }
+    }
+    let cooling_clip = Animation.paused().length(cool_step * 2.0) {
+        name = label + "_heat_cooling"
+        Keyframe.at(0.0) { cool() }
+    }
+    cooling.clip = cooling_clip
+    fn add_heat() {
+        heat.value = Math.min(heat.value + HEAT_PER_SHOT, 1.0)
+        if heat.value >= 1.0 && !heat.venting {
+            heat.venting = true
+            heat.vent_left = VENT_SECONDS
+            tool.use_end()
+            smoke.start()
+        }
+        show_heat()
+        if !heat.cooling {
+            heat.cooling = true
+            cooling_clip.loop_anim()
+        }
+    }
     let ammo_count = Text {
         name = label + "_ammo_count"
         "" + ammunition
@@ -180,6 +281,7 @@ export fn ship_machine_pistol(label, options) {
             show_ammo(tool.device_state.ammunition)
             ammo_display.pending = false
         }
+        if event == "ShotFired" && full_auto { add_heat() }
         if event == "ShotFired" && restock.timer {
             let amount = tool.device_state.ammunition
             sharing.grab.set_ammo(amount)
@@ -243,7 +345,17 @@ export fn ship_machine_pistol(label, options) {
         T.position(0.0, 0.0, hand_offset).rotation(0.0, Math.pi, 0.0).scale(scale, scale, scale) {
             GLTF.new("assets/models/sakura-machine-pistol.glb") { name = label material }
         }
-        if full_auto { heat_sink(material) ammo_box(material) }
+        if full_auto {
+            heat_sink(heat_emission)
+            ammo_box(material)
+            T {
+                Raycastable.disabled()
+                halo_material()
+                heat_halo
+            }
+            smoke.root
+            cooling_clip
+        }
     }
     fn player_grab(pointer) {
         held.active = true

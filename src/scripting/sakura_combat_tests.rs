@@ -384,6 +384,61 @@ fn full_auto_machine_pistol_holds_192_with_auto_and_a_shared_heat_sink() {
 }
 
 #[test]
+fn full_auto_machine_pistol_overheats_vents_and_fires_again() {
+    let mut scene = Universe::new(World::default());
+    let clock = Arc::new(TestClock::default());
+    scene
+        .load_mms_source_at_path(
+            r#"
+            import { ship_machine_pistol } from "../assets/components/weapons/ship_machine_pistol.mms"
+            let events = T { name = "combat_test_events" }
+            events
+            let gun = ship_machine_pistol("hot", { full_auto = true })
+            gun
+            let report = Text { name = "auto_shot_report" "" }
+            report
+            on(events, "DataEvent", fn(event) {
+                if event == "Press" { gun.fire_start() }
+                if event == "Release" { gun.fire_end() }
+                if event == "Report" { report.set_text("" + (192 - gun.rounds())) }
+            })
+            "#,
+            "examples/_hot_pistol_test.mms",
+        )
+        .unwrap();
+    scene.systems.audio = Default::default();
+    scene.systems.clock.set_driver(clock.clone());
+    let tick = |scene: &mut Universe, frames| {
+        for _ in 0..frames {
+            advance(scene, &clock);
+        }
+    };
+    let shots = |scene: &mut Universe| {
+        event(scene, "Report");
+        tick(scene, 1);
+        let report = scene
+            .world
+            .get_component_by_id_as::<TextComponent>(named(scene, "auto_shot_report"))
+            .unwrap();
+        report.text.parse::<usize>().unwrap()
+    };
+    event(&mut scene, "Press");
+    // Held from cold it overheats after about 7 s (some 50 shots at 8 a
+    // second, cooling as it goes) and stops, though still held.
+    tick(&mut scene, 120 * 10);
+    let hot = shots(&mut scene);
+    assert!((35..=75).contains(&hot), "{hot} shots before overheating");
+    tick(&mut scene, 120);
+    assert_eq!(shots(&mut scene), hot, "no shots while venting");
+    event(&mut scene, "Release");
+    // Vented, it fires again.
+    tick(&mut scene, 120 * 3);
+    event(&mut scene, "Press");
+    tick(&mut scene, 120);
+    assert!(shots(&mut scene) > hot, "fires again after venting");
+}
+
+#[test]
 fn machine_pistol_auto_fires_six_a_second_until_released() {
     let mut scene = Universe::new(World::default());
     let clock = Arc::new(TestClock::default());

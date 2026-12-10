@@ -1,14 +1,17 @@
-// Overheat venting for the plasma rifle (and, scaled, a plasma cannon):
-// four vents, diagonally up and down on both sides of the gun, puff gaussian
-// streaks that fly out, lengthen and fade. Each vent cycles its puffs through
-// blue, white and pink, and the vents run out of sync: the up-left and
-// down-right pair alternate with the other pair, each nudged off the beat.
+// Overheat venting for the plasma rifle (and, scaled, a plasma cannon; the
+// full-auto machine pistol's heat sink vents grey and white smoke through it
+// too): four vents, diagonally up and down on both sides of the gun, puff
+// wide gaussian streaks that fly out, lengthen and fade. Each vent cycles its
+// puffs through blue, white and pink, and the vents run out of sync: the
+// up-left and down-right pair alternate with the other pair, each nudged off
+// the beat.
 //
 // plasma_rifle_overheated(options) builds it hidden; start() loops it and
 // stop() hides it. Options (all optional): name, scale (1), period (seconds
 // per puff cycle, 0.48), vents ([{ position, angle }] in the gun frame,
 // forward -Z: position [x, y, z] and angle about Z, 0 pointing +X; by default
-// four round a rifle's top cover), beats_per_second (2).
+// four round a rifle's top cover), beats_per_second (2), colors (the puffs'
+// [r, g, b] cycle, blue, white and pink).
 // Returns { root, start, stop }.
 import { f32, str } from "types"
 import { gaussian_glow_material, glow_line, keep_shared } from "../materials/glow_splat.mms"
@@ -20,12 +23,14 @@ let COLORS = [BLUE, WHITE, PINK]
 let PUFFS = 3
 let STEPS = 12
 // Where a puff starts and ends along its vent (m at scale 1), its length at
-// the start and the end, and its radius.
+// the start and the end, and its radius (wide, soft splats). A puff is gone
+// by FADE_END of the way out.
 let START = 0.0
 let TRAVEL = 0.11
 let LENGTH = 0.03
 let GROW = 2.5
-let RADIUS = 0.012
+let RADIUS = 0.03
+let FADE_END = 0.8
 let QUARTER = 0.7853981634
 
 let DEFAULT_VENTS = [
@@ -52,6 +57,7 @@ export fn plasma_rifle_overheated(options: any): any {
     let period = option(options, "period", 0.48)
     let vents = option(options, "vents", DEFAULT_VENTS)
     let bps = option(options, "beats_per_second", 2.0)
+    let colors = option(options, "colors", COLORS)
     let material = vent_material()
 
     // puffs[i]: { reach (moves out along the vent's X), parts, phase, color }
@@ -71,7 +77,7 @@ export fn plasma_rifle_overheated(options: any): any {
                     let phase = 0.0
                     if vent["phase"] != null { phase = vent.phase }
                     puffs.push({ reach = reach parts = reach.query_all("renderable")
-                        phase = phase + k / PUFFS color = COLORS[(v + k) % 3] })
+                        phase = phase + k / PUFFS color = colors[(v + k) % len(colors)] })
                 }
             }
         }
@@ -85,7 +91,7 @@ export fn plasma_rifle_overheated(options: any): any {
             let distance = (START + TRAVEL * u) * size
             let grow = 1.0 + (GROW - 1.0) * u
             // Quick to brighten, slow to fade.
-            let alpha = (1.0 - u) * 0.9
+            let alpha = Math.max(1.0 - u / FADE_END, 0.0) * 0.9
             if u < 0.15 { alpha = u / 0.15 * 0.9 }
             puff.reach.update_transform([distance, 0.0, 0.0], [0.0, 0.0, 0.0], [grow, 1.0, 1.0])
             for part in puff.parts { part.set_color([puff.color[0], puff.color[1], puff.color[2], alpha]) }
