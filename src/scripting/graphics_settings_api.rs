@@ -23,6 +23,18 @@ pub(crate) fn register(builder: &mut mms::RuntimeSpecBuilder<MittensBinding>) {
                 MittensBinding::Api(MittensApi::DestructionDetailSet),
             );
         });
+        namespace.namespace("lod", |lod| {
+            lod.api(
+                "distance_scale",
+                mms::ValueSignature::new([], mms::ValueType::F32),
+                MittensBinding::Api(MittensApi::LodDistanceScaleGet),
+            );
+            lod.api(
+                "set_distance_scale",
+                mms::ValueSignature::new([mms::ValueType::F32], mms::ValueType::Null),
+                MittensBinding::Api(MittensApi::LodDistanceScaleSet),
+            );
+        });
         namespace.namespace("foveation", |foveation| {
             foveation.api(
                 "status",
@@ -138,6 +150,8 @@ pub(crate) fn supports(api: MittensApi) -> bool {
             | MittensApi::FoveationQualitySet
             | MittensApi::DestructionDetailGet
             | MittensApi::DestructionDetailSet
+            | MittensApi::LodDistanceScaleGet
+            | MittensApi::LodDistanceScaleSet
             | MittensApi::FoveationQualityGet
             | MittensApi::FoveationStatus
             | MittensApi::FoveationAppliedQuality
@@ -168,6 +182,24 @@ impl MittensHost<'_, '_> {
                         Ok(S::Unit)
                     }
                     _ => Err(mms::HostError::failure(operation, "detailed() or set_detailed(boolean) expected")),
+                }
+            }
+            MittensBinding::Api(api @ (MittensApi::LodDistanceScaleGet | MittensApi::LodDistanceScaleSet)) => {
+                let operation = "GraphicsSettings.lod";
+                let settings = self.graphics_settings.as_deref_mut().ok_or_else(|| {
+                    mms::HostError::unavailable(operation, "graphics settings service is unavailable")
+                })?;
+                match (api, args.as_slice()) {
+                    (MittensApi::LodDistanceScaleGet, []) => Ok(S::Transport(
+                        mms::TransportValue::Number(settings.lod_distance_scale() as f64),
+                    )),
+                    (MittensApi::LodDistanceScaleSet, [mms::TransportValue::Number(value)]) if value.is_finite() => {
+                        if self.deferred_callback_phase != Some(DeferredCallbackHostPhase::Audio) {
+                            settings.set_lod_distance_scale(*value as f32, self.emit);
+                        }
+                        Ok(S::Unit)
+                    }
+                    _ => Err(mms::HostError::failure(operation, "distance_scale() or set_distance_scale(number) expected")),
                 }
             }
             MittensBinding::Api(

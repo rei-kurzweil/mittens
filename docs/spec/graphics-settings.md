@@ -6,6 +6,18 @@ Sakura drone conversion and other examples import the same factory. Its controls
 use the `GraphicsSettings` built-in table; they do not own independent applied
 settings.
 
+## Level of detail distance
+
+`GraphicsSettings.lod.distance_scale()` and `set_distance_scale(scale)`
+multiply every `LOD.level` boundary in the scene, along with its
+hysteresis. Above 1, detail drops farther away; below 1, nearer and
+cheaper. The scale is clamped to 0.25 to 4. The LOD system reads it each
+frame, so changes apply on the next tick without rebuilding anything.
+
+The panel's **Detail distance** slider offers x0.5, x0.75, x1, x1.25,
+x1.5, x2 and x3. Tests: `lod_system.rs`
+(`the_distance_scale_moves_every_boundary`) and the panel test.
+
 ## XR foveation
 
 ```mms parse-only

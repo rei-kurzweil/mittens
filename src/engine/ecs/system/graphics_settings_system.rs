@@ -60,6 +60,9 @@ pub struct XrFoveationFeedback {
     pub applied: Option<XrFoveationQuality>,
 }
 
+pub const MIN_LOD_DISTANCE_SCALE: f32 = 0.25;
+pub const MAX_LOD_DISTANCE_SCALE: f32 = 4.0;
+
 /// Authoritative runtime graphics settings, independent of scene UI.
 #[derive(Debug, Clone)]
 pub struct GraphicsSettingsSystem {
@@ -67,6 +70,9 @@ pub struct GraphicsSettingsSystem {
     bloom_enabled: bool,
     bloom_layers: u32,
     detailed_destruction: bool,
+    /// Multiplies every LOD threshold: above 1 levels switch farther away
+    /// (more detail), below 1 nearer (cheaper).
+    lod_distance_scale: f32,
     mirror_quality_override: Option<i32>,
     secondary_motion_enabled: bool,
     secondary_motion_paused: bool,
@@ -81,6 +87,7 @@ impl Default for GraphicsSettingsSystem {
             bloom_enabled: true,
             bloom_layers: 1,
             detailed_destruction: false,
+            lod_distance_scale: 1.0,
             mirror_quality_override: None,
             secondary_motion_enabled: true,
             secondary_motion_paused: false,
@@ -98,6 +105,19 @@ impl GraphicsSettingsSystem {
     pub fn set_detailed_destruction(&mut self, enabled: bool, emit: &mut dyn SignalEmitter) {
         if self.detailed_destruction != enabled {
             self.detailed_destruction = enabled;
+            Self::notify_changed(emit);
+        }
+    }
+
+    pub fn lod_distance_scale(&self) -> f32 {
+        self.lod_distance_scale
+    }
+
+    /// Clamped to [MIN_LOD_DISTANCE_SCALE, MAX_LOD_DISTANCE_SCALE].
+    pub fn set_lod_distance_scale(&mut self, scale: f32, emit: &mut dyn SignalEmitter) {
+        let scale = scale.clamp(MIN_LOD_DISTANCE_SCALE, MAX_LOD_DISTANCE_SCALE);
+        if self.lod_distance_scale != scale {
+            self.lod_distance_scale = scale;
             Self::notify_changed(emit);
         }
     }

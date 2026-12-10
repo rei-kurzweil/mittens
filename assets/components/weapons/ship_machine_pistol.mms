@@ -81,12 +81,14 @@ let FULL_AUTO_ROUNDS = 192
 // built at unit size and scaled into the grip's frame round the barrel's
 // front, pointing along -Z.
 fn heat_sink(material) {
-    return T.position(0.0, 0.089, -0.16).rotation(-Math.pi / 2.0, 0.0, 0.0).scale(0.022, 0.022, 0.022) {
+    return T.position(0.0, 0.089, -0.20).rotation(-Math.pi / 2.0, 0.0, 0.0).scale(0.022, 0.022, 0.022) {
         R.perforated_tube(1.0, 0.18, 4.5, 4, 8, 0.2) { material C.rgba(0.30, 0.31, 0.34, 1.0) }
     }
 }
+// Four times the first box's volume, its width half its height and length,
+// its inner face where the first one's was.
 fn ammo_box(material) {
-    return T.position(0.034, 0.035, -0.07).scale(0.028, 0.05, 0.075) {
+    return T.position(0.044, 0.035, -0.07).scale(0.047, 0.094, 0.094) {
         R.cube() { material C.rgba(0.80, 0.81, 0.82, 1.0) }
     }
 }

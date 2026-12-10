@@ -52,6 +52,8 @@ pub enum MittensApi {
     FoveationQualitySet,
     DestructionDetailGet,
     DestructionDetailSet,
+    LodDistanceScaleGet,
+    LodDistanceScaleSet,
     FoveationQualityGet,
     FoveationStatus,
     FoveationAppliedQuality,

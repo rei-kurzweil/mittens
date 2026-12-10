@@ -8,9 +8,16 @@ import { radio_morning_halt } from "./radio_morning_halt.mms"
 // train stops at the west end of its line.
 // options: track_z, platform_top (the car floor's height), halt_x0,
 // halt_x1 (the halt platform's ends along the line).
+// The road is drawn in chunks of about CHUNK m, each with its own LOD: the
+// deck and its markings (those from 28 m off they are dropped), nothing
+// from HIDE m. Collision stays at every distance. The graphics settings'
+// LOD distance scale moves both.
 // Returns { root, points (the truck's route), approach (on foot: the route,
 // the step and onto the platform), waits (a spot per raider on the
 // platform), parking, deck, spawns, disembark(p, offset) }.
+let CHUNK = 50.0
+let HIDE = 220.0
+
 export fn radio_morning_road(options) {
     let material = anime_surface()
     let paint = [0.28, 0.30, 0.33, 1.0]
@@ -27,7 +34,14 @@ export fn radio_morning_road(options) {
     let narrow = 4.4
     // The pickup deck beside the centre, at its height: [x, z] centre and size.
     let pickup_deck = { at = [7.0, 11.5] size = [10.0, 11.2] }
-    let route = [parking, [-12.0, 0.0, road_z], [turn_x, lot_top, road_z]]
+    let route = [parking, [-12.0, 0.0, road_z]]
+    // The long climb west, in pieces of at most CHUNK m.
+    let climb = -12.0 - turn_x
+    let pieces = Math.max(1, Math.ceil(climb / CHUNK))
+    for k in range(1, pieces + 1) {
+        let t = k / pieces
+        route.push([-12.0 - climb * t, lot_top * t, road_z])
+    }
     for i in range(1, 7) {
         let angle = i * Math.pi / 12.0
         route.push([turn_x - radius * Math.sin(angle), lot_top, road_z + radius * (1.0 - Math.cos(angle))])
@@ -45,7 +59,8 @@ export fn radio_morning_road(options) {
         let dz = b[2] - a[2]
         let run = Math.sqrt(dx * dx + dz * dz)
         let deck_width = width
-        if i < 2 { deck_width = narrow }
+        // Narrow past the north tower (x -11.25 to -15.75).
+        if a[0] > -20.0 && b[2] == road_z { deck_width = narrow }
         spans.push({ center = [(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0, (a[2] + b[2]) / 2.0] width = deck_width
             yaw = Math.atan2(-dz, dx) pitch = Math.atan2(dy, run) length = Math.sqrt(run * run + dy * dy) })
     }
@@ -79,19 +94,53 @@ export fn radio_morning_road(options) {
             }
         }
     }
+    // Consecutive spans grouped into chunks of about CHUNK m.
+    let chunks = []
+    let current = { spans = [] length = 0.0 }
+    for span in spans {
+        current.spans.push(span)
+        current.length = current.length + span.length
+        if current.length >= CHUNK * 0.9 {
+            chunks.push(current)
+            current = { spans = [] length = 0.0 }
+        }
+    }
+    if len(current.spans) > 0 { chunks.push(current) }
+    fn chunk_lod(chunk) {
+        let c = [0.0, 0.0, 0.0]
+        for span in chunk.spans { for k in range(3) { c[k] = c[k] + span.center[k] / len(chunk.spans) } }
+        let radius = 0.0
+        for span in chunk.spans {
+            let dx = span.center[0] - c[0]
+            let dz = span.center[2] - c[2]
+            radius = Math.max(radius, Math.sqrt(dx * dx + dz * dz) + span.length / 2.0)
+        }
+        return T.position(c[0], c[1], c[2]) {
+            LOD.radius(radius) {
+                T.position(-c[0], -c[1], -c[2]) {
+                    CombineMesh.keep_transforms() {
+                        name = "radio_morning_road_deck"
+                        material
+                        for span in chunk.spans { deck(span) }
+                    }
+                    for span in chunk.spans { markings(span) }
+                }
+                LOD.level(HIDE) {}
+            }
+        }
+    }
     let root = T {
         name = "radio_morning_road"
         Raycastable.disabled()
         CombineMesh.keep_transforms() {
-            name = "radio_morning_road_deck"
+            name = "radio_morning_pickup_deck"
             material
             T.position(pickup_deck.at[0], -0.18, pickup_deck.at[1]).scale(pickup_deck.size[0], 0.36, pickup_deck.size[1]) {
                 R.cube() { C.rgba(paint[0], paint[1], paint[2], paint[3]) }
                 Zone.cube([0.5, 0.5, 0.5]) { Collidable.static().friction(0.25) {} }
             }
-            for span in spans { deck(span) }
         }
-        for span in spans { markings(span) }
+        for chunk in chunks { chunk_lod(chunk) }
         halt.root
     }
     let approach = []

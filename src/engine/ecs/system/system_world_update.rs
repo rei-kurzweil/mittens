@@ -661,6 +661,7 @@ impl SystemWorld {
             .active_xr_camera_component()
             .or_else(|| self.camera.active_window_camera_component())
             .and_then(|camera| TransformSystem::world_position(world, camera));
+        self.lod.set_distance_scale(self.graphics_settings.lod_distance_scale());
         self.lod.tick(world, viewer);
         cpu_profile.mark(Phase::Lod);
         self.renderable.tick(world, visuals, input, dt_sec);

@@ -2,6 +2,9 @@
 import { info_panel, info_panel_body } from "../ui/info_panel.mms"
 
 let QUALITY_STEPS = [64, 128, 256, 512, 1024, 1440, 2048]
+// The LOD distance multiplier's choices: below 1 detail drops nearer
+// (cheaper), above 1 farther away.
+let LOD_SCALES = [0.5, 0.75, 1.0, 1.25, 1.5, 2.0, 3.0]
 let FOVEATION_LEVELS = ["off", "low", "medium", "high"]
 let FOVEATION_LABELS = ["Off", "Low", "Medium", "High"]
 let UNIT_SCALE = 0.08
@@ -18,6 +21,16 @@ fn enabled_text(enabled) {
     if enabled { return "On" }
     return "Off"
 }
+
+fn lod_index(scale) {
+    let found = 2
+    for index in range(len(LOD_SCALES)) {
+        if Math.abs(LOD_SCALES[index] - scale) < Math.abs(LOD_SCALES[found] - scale) { found = index }
+    }
+    return found
+}
+
+fn lod_text(scale) { return "x" + (Math.round(scale * 100.0) / 100.0) }
 
 fn destruction_text(detailed) {
     if detailed { return "High" }
@@ -53,6 +66,7 @@ fn read_settings(state) {
     state.motion_enabled = GraphicsSettings.secondary_motion.enabled()
     state.motion_paused = GraphicsSettings.secondary_motion.paused()
     state.detailed_destruction = GraphicsSettings.destruction.detailed()
+    state.lod_scale = GraphicsSettings.lod.distance_scale()
     state.quality = GraphicsSettings.mirrors.quality_override()
     state.quality_index = 3
     if state.quality != null {
@@ -267,6 +281,20 @@ fn settings_content(state, foveation_only) {
         state.detailed_destruction = GraphicsSettings.destruction.detailed()
         destruction_readout.set_text(destruction_text(state.detailed_destruction))
     })
+    let lod_track = T.scale(TRACK_WIDTH * 0.5, 0.025, 0.10) {
+        R.cube() { C.rgba(0.73, 0.65, 0.50, 1.0) Raycastable.enabled() { interaction_priority(120.0) } }
+    }
+    let lod_thumb = T.scale(THUMB_RADIUS, 0.14, 0.14) {
+        R.sphere() { C.rgba(ACCENT_COLOR[0], ACCENT_COLOR[1], ACCENT_COLOR[2], ACCENT_COLOR[3]) Raycastable.enabled() { interaction_priority(120.0) } }
+    }
+    let lod_slider = Slider.range(0.0, 6.0).step(1.0).value(lod_index(state.lod_scale)).width(SLIDER_WIDTH)
+        .track(lod_track).thumb(lod_thumb) { name = "graphics_lod_distance_slider" }
+    let lod_readout = Text.sdf(true) { name = "graphics_lod_distance_readout" lod_text(state.lod_scale) }
+    on(lod_slider, "SliderChanged", fn(event) {
+        GraphicsSettings.lod.set_distance_scale(LOD_SCALES[event.value])
+        state.lod_scale = GraphicsSettings.lod.distance_scale()
+        lod_readout.set_text(lod_text(state.lod_scale))
+    })
     return T {
         name = "graphics_settings_content"
         Style { display("flex") flex_direction("column") width(100%) row_gap(0.25) }
@@ -282,6 +310,8 @@ fn settings_content(state, foveation_only) {
         setting_row("Pause (keep pose)", pause_control, pause_readout)
         section_heading("Destruction", "graphics_destruction_heading")
         setting_row("Debris detail", destruction_control, destruction_readout)
+        section_heading("Level of detail", "graphics_lod_heading")
+        setting_row("Detail distance", lod_slider, lod_readout)
     }
 }
 
@@ -291,7 +321,7 @@ fn settings_content(state, foveation_only) {
 export fn graphics_settings_panel(options) {
     let title = "Graphics settings"
     if options["title"] != null { title = options.title }
-    let state = { bloom = true bloom_layers = 1 enabled = true motion_enabled = true motion_paused = false quality = null quality_index = 3 foveation = "off" foveation_index = 0 }
+    let state = { bloom = true bloom_layers = 1 enabled = true motion_enabled = true motion_paused = false quality = null quality_index = 3 foveation = "off" foveation_index = 0 lod_scale = 1.0 }
     let panel = info_panel({
         sdf = true
         root_name = options.root_name
@@ -364,6 +394,10 @@ export fn graphics_settings_panel(options) {
                 let destruction_readout = current_panel.query("#graphics_destruction_detail_readout")
                 if destruction_toggle { destruction_toggle.sync_value(state.detailed_destruction) }
                 if destruction_readout { destruction_readout.set_text(destruction_text(state.detailed_destruction)) }
+                let lod_slider = current_panel.query("#graphics_lod_distance_slider")
+                let lod_readout = current_panel.query("#graphics_lod_distance_readout")
+                if lod_slider { lod_slider.sync_value(lod_index(state.lod_scale)) }
+                if lod_readout { lod_readout.set_text(lod_text(state.lod_scale)) }
             }
         }
     })

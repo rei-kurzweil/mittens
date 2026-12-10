@@ -81,6 +81,14 @@ fn foveation_builtin_and_shared_panels_sync_through_minimize_restore() {
     let other = named(&scene, Some(b), "graphics_destruction_detail_readout");
     assert_eq!(scene.world.get_component_by_id_as::<TextComponent>(other).unwrap().text, "High");
 
+    // Detail distance: the slider's sixth step doubles every LOD threshold.
+    let lod = named(&scene, Some(a), "graphics_lod_distance_slider");
+    scene.systems.rx.push_event(lod, EventSignal::SliderChanged { slider: lod, value: 5.0 });
+    update(&mut scene);
+    assert_eq!(scene.systems.graphics_settings.lod_distance_scale(), 2.0);
+    let other = named(&scene, Some(b), "graphics_lod_distance_readout");
+    assert_eq!(scene.world.get_component_by_id_as::<TextComponent>(other).unwrap().text, "x2");
+
     let eye_control = named(&scene, Some(a), "graphics_foveation_eye_tracking_control");
     assert!(!scene.world.children_of(eye_control).iter().any(|&id| {
         scene

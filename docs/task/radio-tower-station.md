@@ -48,8 +48,8 @@ boiler room. None of the interior loads until the player enters the station.
   spawn raiders on the pickup deck just south of the pool. The third raider
   takes the truck along the ramp and through the west rail portal.
 - [ ] Radio Morning's outdoor halt (2026-12-09, unbuilt here):
-  - **Line:** the lower line now starts at x -66, so its west end stop is
-    a halt beside the track. That stop is a 29 m platform at the car floor's
+  - **Line:** the lower line now starts at x -120, about 100 m west of the
+    spawn, so its west end stop is a halt beside the track. That stop is a 29 m platform at the car floor's
     height, with a yellow caution line. The line leaves out its support
     tower there (`clear`).
   - **Lot and lights:** a parking lot sits 0.36 m below the platform on the
@@ -57,6 +57,8 @@ boiler room. None of the interior loads until the player enters the station.
     street lights. From 70 m away it is two boxes (`far_stand_in`).
   - **Road:** from the pickup deck it runs west along z 12, climbs to the
     lot's height, then turns north to the lot, at right angles to the track.
+    It is drawn in chunks of about 50 m, each with its own LOD: deck and
+    markings near, nothing from 220 m. Collision stays at every distance.
     It no longer goes onto the rail bed (`radio_morning_halt.mms`,
     `radio_morning_road.mms`).
   - **Raiders:** they drive or walk to the halt and wait at their spot on

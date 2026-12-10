@@ -4,6 +4,9 @@
 //! the LOD's children other than its `LOD.level(d)` children; level k is
 //! its k-th nearest `LOD.level` child, drawn from that distance on.
 //!
+//! The graphics settings' LOD distance scale multiplies every boundary
+//! (set_distance_scale): above 1 levels switch farther away.
+//!
 //! A level changes only once the viewer is past its boundary by the LOD's
 //! hysteresis, either way, so standing on a boundary doesn't flicker.
 //! LODs are evaluated outermost first, and one under a switched-off
@@ -24,6 +27,8 @@ pub struct LodSystem {
     /// The world's query revision `order` was built for.
     revision: Option<u64>,
     warned: HashSet<ComponentId>,
+    /// Multiplies every boundary; None is 1.
+    distance_scale: Option<f32>,
 }
 
 /// An LOD's levels: its body (level 0) and its `LOD.level` children,
@@ -79,6 +84,12 @@ pub(crate) fn pick_level(
 }
 
 impl LodSystem {
+    /// Every boundary times `scale` (the graphics settings' LOD distance
+    /// scale). Applies from the next tick.
+    pub fn set_distance_scale(&mut self, scale: f32) {
+        self.distance_scale = (scale.is_finite() && scale > 0.0 && scale != 1.0).then_some(scale);
+    }
+
     /// `viewer`: the viewer's world position (the XR or window camera), or
     /// None, which leaves every LOD at its current level (new ones at 0).
     pub fn tick(&mut self, world: &mut World, viewer: Option<[f32; 3]>) {
@@ -103,7 +114,9 @@ impl LodSystem {
                 .map(|i| (position[i] - viewer[i]).powi(2))
                 .sum::<f32>()
                 .sqrt();
-            let distance = (distance - config.radius).max(0.0);
+            // Measured against boundaries scaled up: the same as the
+            // distance scaled down.
+            let distance = (distance - config.radius).max(0.0) / self.distance_scale.unwrap_or(1.0);
             let levels = levels_of(world, lod);
             let distances: Vec<f32> = levels.levels.iter().map(|level| level.1).collect();
             let current = self.shown.get(&lod).copied();
@@ -254,6 +267,37 @@ mod tests {
         assert!(!hidden(&world, inner_full) && hidden(&world, inner_far));
         lods.tick(&mut world, Some([0.0, 0.0, 200.0]));
         assert!(hidden(&world, full) && hidden(&world, far));
+    }
+
+    #[test]
+    fn the_distance_scale_moves_every_boundary() {
+        let source = r#"
+            T {
+                LOD.hysteresis(0.0) {
+                    T { name = "near" }
+                    LOD.level(40.0) { T { name = "far" } }
+                }
+            }
+        "#;
+        let mut world = World::default();
+        let mut rx = RxWorld::default();
+        let mut queue = CommandQueue::new();
+        RuntimeSpecSession::start_at_path(source, "examples/lod-scale-test.mms", &mut world, &mut rx, None, &mut queue)
+            .unwrap();
+        let far = named(&world, "far");
+        let mut lods = LodSystem::default();
+        lods.tick(&mut world, Some([0.0, 0.0, 60.0]));
+        assert!(!world.render_hidden_under(far));
+        // Doubled: full detail out to 80 m.
+        lods.set_distance_scale(2.0);
+        lods.tick(&mut world, Some([0.0, 0.0, 60.0]));
+        assert!(world.render_hidden_under(far));
+        lods.tick(&mut world, Some([0.0, 0.0, 85.0]));
+        assert!(!world.render_hidden_under(far));
+        // Halved: the far level from 20 m.
+        lods.set_distance_scale(0.5);
+        lods.tick(&mut world, Some([0.0, 0.0, 25.0]));
+        assert!(!world.render_hidden_under(far));
     }
 
     #[test]
