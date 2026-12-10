@@ -156,14 +156,18 @@ export fn plasma_rifle(label: str, options: any): any {
     let bolts = null
     // sending: this machine's own shot going out (its real bolt is already flying).
     let echo = { sending = false }
+    // The peer's shot: its flash and sound on this copy (set once they're built).
+    let remote = { shot = null }
     if options["socket"] {
         // Oriented: each hit carries its splash frame to the peer.
         impacts = shared_impact({ socket = options.socket name = options.weapon_id + ".plasma" apply = apply_plasma_impact
             oriented = true })
-        // Shots in order, each its muzzle pose: the peer's bolt only shows.
+        // Shots in order, each its muzzle pose: the peer's bolt only shows
+        // (its flash and sound play on this copy of the rifle).
         bolts = shared_impact({ socket = options.socket name = options.weapon_id + ".bolts" oriented = true
             apply = fn(position, amount, rotation) {
                 if echo.sending { return }
+                if remote.shot { remote.shot() }
                 launch_plasma_bolt({ pose = { translation = position rotation_quat_xyzw = rotation }
                     impact = fn(point, damage, splash) {} })
             } })
@@ -176,6 +180,12 @@ export fn plasma_rifle(label: str, options: any): any {
         name = label + "_shot_sound" AudioGain.new(SHOT_GAIN)
     }
     let muzzle = T.position(MUZZLE[0], MUZZLE[1], MUZZLE[2]) { name = label + "_muzzle" flash_root AudioOutput { shot_sound } }
+    // The peer's rifle is this one, carried by their hand (shared grab), so
+    // its own muzzle is where their shot leaves.
+    remote.shot = fn() {
+        flash.play()
+        shot_sound.play()
+    }
     let vents = plasma_rifle_overheated({ name = label })
     let vents_root = vents.root
     let tool = T {

@@ -144,7 +144,7 @@ export fn subway_mitten_raiders(options) {
             on_present = fn(present) { if !present { slot.puppet = null } }
             // A plasma rifle's bolts, shown only: the host decides hits.
             // Pistols use the link's own beams (no shot_effect).
-            shot_effect = plasma_shots(slot, weapon)
+            shot_effect = plasma_shots(slot, weapon, root, i)
         })
         root.attach(slot.link.root)
         slots.push(slot)
@@ -551,10 +551,18 @@ export fn subway_mitten_raiders(options) {
 }
 
 // A plasma raider's shot replay on the other player's side, or null.
-fn plasma_shots(slot, weapon) {
+fn plasma_shots(slot, weapon, root, index) {
     if weapon != "plasma" { return null }
+    // The rifle's shot sound (plasma_rifle.mms), from where each shot leaves.
+    let voice = AudioClip.wav("assets/audio/tool/laser_machine_pistol_A.0.wav") {
+        name = "subway_mitten_" + index + "_plasma_sound" AudioGain.new(0.3)
+    }
+    let speaker = T { name = "subway_mitten_" + index + "_plasma_speaker" AudioOutput { voice } }
+    root.attach(speaker)
     return fn(position, rotation, mode) {
         if !slot.drawn { return }
+        speaker.world_trs({ translation = position rotation_quat_xyzw = rotation scale = [1.0, 1.0, 1.0] })
+        voice.play()
         launch_plasma_bolt({ pose = { translation = position rotation_quat_xyzw = rotation }
             impact = fn(point, damage, splash) { show_plasma_impact(point, splash) } })
     }
