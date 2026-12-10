@@ -35,7 +35,10 @@ import { subway_pool_footprint } from "./subway_loop_layout.mms"
 // (optional, target entries with point, kind and alive()), socket (optional:
 // the stall doors and faucet valves sync
 // between players through connect and disconnect), room_vent (optional:
-// control_room's vent, an opening at the floor of its back wall).
+// control_room's vent, an opening at the floor of its back wall),
+// room_side_door (optional: control_room's right_door), extra_doors
+// (optional: more blast door specs, { label, rooms, position, yaw, width,
+// height, side }, after the two in the control state's doors).
 // Returns { root, map_slot (a spot on the security room's right-hand wall
 // for a map), rooms and links (for the scene's room_graph: corridor,
 // security_room, tiled_hall, washroom, pool; the cameras and doors round the
@@ -458,6 +461,9 @@ export fn subway_loop_security(layout, dark, player, options) {
         { label = "Security" rooms = ["corridor", "security_room"] timed = false position = [room_door_x + 0.15, 1.2, room_spec.z]
             yaw = Math.pi / 2.0 width = 1.4 height = 2.4 side = 1.0 },
     ]
+    // More doors from the scene (the silo's), after these two in the
+    // control state's doors.
+    if options["extra_doors"] { for spec in options.extra_doors { door_specs.push(spec) } }
     let doors = []
     let door_spots = T { name = "subway_blast_doors" }
     let map_doors = []
@@ -511,7 +517,7 @@ export fn subway_loop_security(layout, dark, player, options) {
         height = room_spec.height material = dark scope = scope on_capture = options["on_capture"]
         surface = concrete wall_color = WALL ceiling_color = CEILING floor_color = WALL
         mitten_spawner = options["mitten_spawner"] != false monitor_static = options["monitor_static"]
-        left_wall = map_slot control = control vent = options["room_vent"]
+        left_wall = map_slot control = control vent = options["room_vent"] right_door = options["room_side_door"]
     })
     capture_ref.room = room
     let room_spot = T.position(room_spec.x, floor_y, room_spec.z).rotation(0.0, Math.pi / 2.0, 0.0) { room.root }

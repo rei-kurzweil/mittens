@@ -118,6 +118,12 @@ export fn subway_loop_layout() {
             pool = { x = -30.0 z = -71.2 width = 8.2 length = 17.0 basin_width = 3.5 basin_length = 9.0
                 hall_height = 19.5 }
         }
+        // The rocket silo (subway_loop_silo, built only where a scene asks
+        // for it): behind the security room's back wall, its axis at x, z,
+        // radius to the inside of its wall, from floor to its mouth at top;
+        // ring floors at rings' heights. The vent's branch to it leaves the
+        // vent's run at vent_z.
+        silo = { x = -57.0 z = -51.0 radius = 5.5 floor = 0.0 top = 18.0 rings = [4.5, 9.0, 13.5] vent_z = -47.2 }
     }
 }
 

@@ -23,7 +23,7 @@ import { f32 } from "types"
 // change). Whoever looks through a camera with the scope sends its aim.
 // Alone, a player is its own host.
 //
-// options: socket, host, doors ([{ timed }]), cameras (count), monitors
+// options: socket, host, doors ([{ timed, shut (optional: starts shut) }]), cameras (count), monitors
 // (count), door_seconds (30), max_mittens (4), repair_seconds (30).
 // Returns { root (attach it), state, press_door(i), toggle_armed(c),
 // toggle_scanning(c), select(m, c), capture(c), add_mitten(),
@@ -52,7 +52,7 @@ export fn subway_control_state(options) {
     if options["repair_seconds"] != null { repair_seconds = options.repair_seconds }
     let state = { doors = [] turrets = [] monitors = [] captures = [] mittens = 0 max_mittens = max_mittens
         covers = [] }
-    for spec in door_specs { state.doors.push({ shut = false waiting = false timed = spec.timed }) }
+    for spec in door_specs { state.doors.push({ shut = spec["shut"] == true waiting = false timed = spec.timed }) }
     for c in range(options.cameras) {
         state.turrets.push({ armed = false scanning = false manual = false yaw = 0.0 pitch = 0.0
             offline = false broken = false ammo_destroyed = false attack_players = false attack_raiders = true })

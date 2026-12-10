@@ -209,7 +209,6 @@ export fn radio_tower_scene(options) {
         if turret_state.current { turret_state.current.ship_input(kind, event) }
     })
     let xr_gamepad = query("#local_xr_locomotion")
-    if xr_gamepad { require_leg_rockets_for_flight(local.root, xr_gamepad, local.health) }
 
     let station = radio_tower_station({ player = local socket = socket host = host rank = rank morning = morning exterior = exterior
         raider_targets = fn() { if raiders.group { return raiders.group.targets() } return [] }
@@ -230,6 +229,9 @@ export fn radio_tower_scene(options) {
         }
     })
     station.security_room_extras.attach(armory.security_rack)
+    // Flying over either train line (between its teal chevron strips)
+    // refills the leg rockets.
+    if xr_gamepad { require_leg_rockets_for_flight(local.root, xr_gamepad, local.health, station.rail_recharge) }
     // Shield power-ups (as the Subway Station's): blue by the spawn, by each
     // armory and at the outdoor halt, yellow on the roofs block; click one to
     // use it. The other player sees it and their copy of your shield follows.
@@ -288,11 +290,18 @@ export fn radio_tower_scene(options) {
                 T.position(0.0, -0.04, 0.52).rotation(0.0, Math.pi, 0.0) { turret_root }
             }
             let footing = T.position(0.0, -0.04, 0.52).rotation(0.0, Math.pi, 0.0) { turret_footing }
-            return { root = cargo footing = footing connect = turret.connect disconnect = turret.disconnect }
+            return { root = cargo footing = footing connect = turret.connect disconnect = turret.disconnect turret_npc = turret.npc }
+        }
+        // MITTENS_TRUCK_TURRET=0 leaves the turret off (to tell whether it's
+        // behind a truck or bed problem).
+        let cargo_builder = truck_cargo
+        if Env.get("MITTENS_TRUCK_TURRET") == "0" {
+            cargo_builder = null
+            print("[" + scene_name + "] MITTENS_TRUCK_TURRET=0: the truck has no turret")
         }
         fleet = sakura_pickup_fleet(socket, rank, null, park[1], true, null, {
             slots = [{ x = park[0] y = park[1] z = park[2] yaw = Math.pi / 2.0 color = [0.87, 0.76, 0.51] }]
-            bed_cargo = truck_cargo
+            bed_cargo = cargo_builder
         })
         fleet.root
         train_impacts = train_vehicle_impact(station.train, fleet, socket, "radio.train")

@@ -1,5 +1,5 @@
 import { radio_tower_line } from "./radio_tower_line.mms"
-import { radio_tower_station_bounds, radio_tower_station_shell } from "./radio_tower_station_shell.mms"
+import { radio_tower_station_add_silo, radio_tower_station_bounds, radio_tower_station_shell } from "./radio_tower_station_shell.mms"
 import { subway_control_state } from "./towns/subway_control_state.mms"
 import { subway_interior } from "./towns/subway_interior.mms"
 import { subway_loop_layout } from "./towns/subway_loop_layout.mms"
@@ -14,7 +14,9 @@ export fn radio_tower_station(options) {
     layout.upper.min_z = -77.0
     layout.upper.max_z = -35.0
     let upper_x = -layout.upper.x
-    let fit = radio_tower_station_bounds(layout)
+    // The rocket silo behind the security room (subway_loop_silo) joins the
+    // building's masses, its mouth open in the roof.
+    let fit = radio_tower_station_add_silo(radio_tower_station_bounds(layout), layout)
     let shell = radio_tower_station_shell(fit, layout)
     let frame = T.position(0.0, lower_y, 0.0).rotation(0.0, Math.pi, 0.0) {
         name = "radio_tower_station_interior_frame"
@@ -41,17 +43,19 @@ export fn radio_tower_station(options) {
     if halt { clear = [0.0, halt[1] - line_start + 6.0] }
     let lower = radio_tower_line({ at = [line_start, lower_y, lower_z] length = line_end - line_start
         station = -line_start inside = [-fit.west_end - line_start, -fit.east_end - line_start] clear = clear
-        socket = options.socket host = options.host })
+        socket = options.socket host = options.host recharge = true })
     lower.root
     lower.train.root
     let upper = radio_tower_line({ name = "radio_tower_upper_line"
-        at = [upper_x, lower_y + layout.upper.floor, -layout.upper.min_z] length = 100.0 yaw = 0.0 run_train = false })
+        at = [upper_x, lower_y + layout.upper.floor, -layout.upper.min_z] length = 100.0 yaw = 0.0 run_train = false recharge = true })
     upper.root
 
     let max_mittens = 0
     if road { max_mittens = 4 }
     let control = subway_control_state({ socket = options.socket host = options.host
-        doors = [{ timed = false }, { timed = false }] cameras = 3 monitors = 3 max_mittens = max_mittens })
+        // The stairwell's, the security room's, and the silo hall's (locked
+        // until opened from the wall map).
+        doors = [{ timed = false }, { timed = false }, { timed = false shut = true }] cameras = 3 monitors = 3 max_mittens = max_mittens })
     control.root
     let hall = layout.hall
     let cameras = [
@@ -62,6 +66,9 @@ export fn radio_tower_station(options) {
         { label = "Upper platform" position = [layout.upper.hall.min_x + 2.0, layout.upper.ceiling, layout.upper.hall.min_z + 2.0]
             yaw = -2.68 pitch = -0.4 gun = "pistol" },
     ]
+    // The sky the silo's mouth glows with until you reach its top.
+    let sky_glow = [0.55, 0.50, 0.85]
+    if options["morning"] { sky_glow = [0.82, 0.89, 1.0] }
     let inside = subway_interior({
         layout = layout dark = subway_dark_surface() player = options.player control = control
         frame = frame local_point = local_point
@@ -75,6 +82,7 @@ export fn radio_tower_station(options) {
         security = { camera_specs = cameras mitten_spawner = road != null on_local_shot = options["on_local_shot"]
             extra_targets = options["raider_targets"] on_turret_hit_ray = options["on_turret_hit_ray"] }
         map = { name = "radio_tower_station_map" title = "Radio Tower Station" width = 6.4 height = 1.8 }
+        silo = { sky = sky_glow }
     })
     inside.graph.on_loaded(fn(id, loaded) {
         if id == "pool" { shell.set_pool_visible(!loaded) }
@@ -90,17 +98,21 @@ export fn radio_tower_station(options) {
         }
         return false
     }
-    let gate = { inside = false }
+    // inside: in the building; shut_in: the outside unloaded (inside, except
+    // at the silo's top, open to the sky).
+    let gate = { inside = false shut_in = false }
     let car_drawn = []
     for car in lower.train.cars() { car_drawn.push(true) }
     on_global("FrameTick", fn(event) {
         let at = options.player.root.world_trs().translation
         let enclosed = inside_shell(at)
-        if enclosed != gate.inside {
-            gate.inside = enclosed
-            lower.root.query("#radio_tower_line_drawn").set_rendered(!enclosed)
-            upper.root.set_rendered(!enclosed)
-            if options["exterior_visible"] { options.exterior_visible(!enclosed) }
+        gate.inside = enclosed
+        let shut_in = enclosed && inside.graph.current() != "silo_top"
+        if shut_in != gate.shut_in {
+            gate.shut_in = shut_in
+            lower.root.query("#radio_tower_line_drawn").set_rendered(!shut_in)
+            upper.root.set_rendered(!shut_in)
+            if options["exterior_visible"] { options.exterior_visible(!shut_in) }
         }
         if enclosed {
             if inside.graph.current() == "outside" {
@@ -114,7 +126,7 @@ export fn radio_tower_station(options) {
         for i in range(len(cars)) {
             let car = cars[i]
             let draw = true
-            if enclosed {
+            if shut_in {
                 let x = car.root.world_trs().translation[0]
                 draw = x + car.length / 2.0 >= -fit.west_end && x - car.length / 2.0 <= -fit.east_end
             }
@@ -132,6 +144,8 @@ export fn radio_tower_station(options) {
         // A node drawn with the security room, in the station frame's coordinates.
         security_room_extras = inside.security.room_extras
         indoors = fn() { return gate.inside }
+        // Over either open line: leg rockets refill there, even moving.
+        rail_recharge = fn(point) { return lower.in_recharge(point) || upper.in_recharge(point) }
         connect = fn(group, address) {
             lower.train.connect(group, address)
             control.connect(group, address)

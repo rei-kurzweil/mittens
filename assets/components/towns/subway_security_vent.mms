@@ -15,6 +15,11 @@ import { room_box } from "../room_graph.mms"
 // The duct is a room of the room graph ("vent"): link it to the security
 // room and the boiler room, so crawling in loads the boiler room.
 //
+// With a silo plan (subway_loop_silo's subway_silo_plan), a branch leaves
+// the run north's west side at the plan's branch (z0..z1) for the silo:
+// the silo module builds the branch itself; here the side is left open
+// and the branch's floor joins the room's zones.
+//
 // Returns { root (the duct, its collision and the zones; attach once),
 // grates ([security end, boiler end]: world-placed, not attached; the
 // scene shares them, e.g. shared_grabbable), room
@@ -43,7 +48,7 @@ fn solid(part) {
     }
 }
 
-export fn subway_security_vent(layout) {
+export fn subway_security_vent(layout, silo_plan) {
     let spec = layout.security.room
     let boiler = layout.boiler.room
     let metal = anime_surface()
@@ -78,6 +83,13 @@ export fn subway_security_vent(layout) {
         box_span(x0, end_x, 0.0, HEIGHT, z1, z1 + SKIN),
         box_span(x1, end_x, 0.0, HEIGHT, z0 - SKIN, z0),
     ]
+    // Open the run's west side where the silo's branch leaves.
+    let branch = null
+    if silo_plan { branch = silo_plan.branch }
+    if branch {
+        walls[0] = box_span(x0 - SKIN, x0, 0.0, HEIGHT, za - SKIN, branch.z0 - SKIN)
+        walls.push(box_span(x0 - SKIN, x0, 0.0, HEIGHT, branch.z1 + SKIN, z1 + SKIN))
+    }
     let ceilings = [
         box_span(x0 - SKIN, x1 + SKIN, HEIGHT, HEIGHT + SKIN, za - SKIN, z1 + SKIN),
         box_span(x1 + SKIN, end_x, HEIGHT, HEIGHT + SKIN, z0 - SKIN, z1 + SKIN),
@@ -152,6 +164,7 @@ export fn subway_security_vent(layout) {
         vent_zone("subway_vent_north_zone", x0, x1, za, z1),
         vent_zone("subway_vent_east_zone", x1, end_x, z0, z1),
     ]
+    if branch { room_zones.push(vent_zone("subway_vent_silo_zone", branch.end_x, x0, branch.z0, branch.z1)) }
     let root = T {
         name = "subway_security_vent"
         view

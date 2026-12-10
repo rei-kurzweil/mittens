@@ -5,6 +5,7 @@ import { subway_loop_stations } from "./subway_loop_stations.mms"
 import { subway_loop_security } from "./subway_loop_security.mms"
 import { subway_loop_boiler_room } from "./subway_loop_boiler_room.mms"
 import { subway_security_vent } from "./subway_security_vent.mms"
+import { subway_loop_silo, subway_silo_plan } from "./subway_loop_silo.mms"
 
 // The Subway Station's inside, as one piece for any scene: the lower and
 // upper stations with the stairwell between them (subway_loop_stations),
@@ -38,12 +39,18 @@ import { subway_security_vent } from "./subway_security_vent.mms"
 //   inner (optional): more drawing under the interior's root (its tunnels);
 //   map (optional): the security room's map, room_graph_map's options
 //     without doors (labels, colors, plan, plan_lines, areas, lines, name,
-//     width, height, title, tracked).
+//     width, height, title, tracked);
+//   silo (optional: { sky }): the rocket silo behind the security room
+//     (subway_loop_silo), in through a branch of the vent or a hall from
+//     the security room behind a third blast door (the control state needs
+//     it: a third door, { timed = false shut = true } to start locked).
+//     Its top room is "silo_top"; the graph tells the silo when you're
+//     there (its sky glow shows until then).
 // Zones are [name, x0, x1, y0, y1, z0, z1] boxes.
 // The scene starts the graph (graph.start(id)) once it's ready.
 // Returns { root (the drawing: switch it with set_rendered), stations,
-// security, boiler, vent, vent_grates, graph, links (to connect and
-// disconnect with the peer), room_map, camera_rooms }.
+// security, boiler, vent, vent_grates, silo (or null), graph, links (to
+// connect and disconnect with the peer), room_map, camera_rooms }.
 let CAPTURE_HOLD = 5.0
 
 export fn subway_interior(options) {
@@ -67,7 +74,9 @@ export fn subway_interior(options) {
 
     // The vent; its grates move for both players: whoever grabs one streams
     // its pose.
-    let vent = subway_security_vent(layout)
+    let silo_plan = null
+    if options["silo"] { silo_plan = subway_silo_plan(layout) }
+    let vent = subway_security_vent(layout, silo_plan)
     vent.root
     if frame { frame.attach(vent.root) }
     let vent_grates = []
@@ -91,6 +100,10 @@ export fn subway_interior(options) {
     security_options.socket = options.socket
     security_options.on_scope_view = scope_view
     security_options.room_vent = vent.room_opening
+    if silo_plan {
+        security_options.room_side_door = silo_plan.room_door
+        security_options.extra_doors = [silo_plan.door_spec]
+    }
     security_options.camera_rooms = camera_rooms
     security_options.locate = fn(point) {
         if !rooms_ref.graph { return null }
@@ -121,6 +134,11 @@ export fn subway_interior(options) {
     let boiler_root = boiler.root
     let inner = options["inner"]
     if inner == null { inner = [] }
+    let silo = null
+    if silo_plan {
+        silo = subway_loop_silo(layout, options.silo)
+        inner.push(silo.root)
+    }
     let interior = T {
         name = "subway_interior"
         for part in inner { part }
@@ -184,6 +202,11 @@ export fn subway_interior(options) {
     }
     for pair in security.links { graph.link(pair[0], pair[1]) }
     for pair in boiler.links { graph.link(pair[0], pair[1]) }
+    if silo {
+        for spec in silo.rooms { graph.room(spec) }
+        for pair in silo.links { graph.link(pair[0], pair[1]) }
+        graph.on_change(fn(current) { silo.set_sky_glow(current != "silo_top") })
+    }
     // What stands between two rooms draws while either is loaded: the blast
     // doors, and the vent's grates (the security end in the security room's
     // back wall, the boiler end in the boiler room's west wall).
@@ -219,6 +242,6 @@ export fn subway_interior(options) {
         follow_security_room(graph.current())
     }
 
-    return { root = interior stations = stations security = security boiler = boiler vent = vent vent_grates = vent_grates
+    return { root = interior stations = stations security = security boiler = boiler vent = vent vent_grates = vent_grates silo = silo
         graph = graph links = links room_map = room_map camera_rooms = camera_rooms }
 }

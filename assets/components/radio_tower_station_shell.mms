@@ -1,6 +1,7 @@
 import { cartoon_grass } from "./materials/cartoon_grass.mms"
 import { pool_tile_material } from "./materials/pool_tiles.mms"
 import { subway_pool_footprint } from "./towns/subway_loop_layout.mms"
+import { subway_silo_plan } from "./towns/subway_loop_silo.mms"
 
 let MARGIN = 0.42
 let AO_WIDTH = 1.1
@@ -75,6 +76,17 @@ export fn radio_tower_station_bounds(layout) {
     ] }
 }
 
+// The rocket silo's masses (its shaft, the hall from the security room and
+// the vent's branch) added to a fit, and its mouth: an opening in the
+// shaft's top for the shell (the silo's collar covers it to an octagon).
+export fn radio_tower_station_add_silo(fit, layout) {
+    let plan = subway_silo_plan(layout)
+    for v in plan.volumes { fit.volumes.push(bounds(v[0], v[1], v[2], v[3], v[4], v[5])) }
+    let m = plan.mouth.rect
+    fit.openings = [{ axis = 1 plane = plan.mouth.y rect = [m[2], m[3], m[0], m[1]] }]
+    return fit
+}
+
 export fn radio_tower_station_shell(fit, layout) {
     let tile = pool_tile_material("middle", 0.4, 0.45, 0.0, 0.55)
     let grass = cartoon_grass("middle", {
@@ -106,6 +118,7 @@ export fn radio_tower_station_shell(fit, layout) {
         { axis = 2 plane = fit.tunnel.min[2] rect = [layout.upper.tunnel_min_x, layout.upper.tunnel_max_x,
             layout.upper.floor, layout.upper.ceiling] },
     ]
+    if fit["openings"] { for opening in fit.openings { openings.push(opening) } }
     let tint = [0.78, 0.85, 0.90, 1.0]
     let surfaces = {}
     surfaces[walls] = { material = tile texture = TILES color = tint uv_x = true }
