@@ -28,6 +28,7 @@ Changes from the plan below, after the maintainer's notes:
     out: that light leaves through the door (the hall spill, door.mms).
 - **Shafts of light from each pane to its patch**: `sun_rays`
   (`assets/components/sun_rays.mms`), 8 rays per pane, 96 in one draw.
+  Off by default: set `SHOW_RAYS = true` in `windows.mms`.
   - Each ray is one Gaussian ellipse, 10 times longer than wide, that turns
     about its axis to face the viewer (`glow_ray` under
     `glow_ray_material`, `assets/shaders/splat-ray.frag`).
