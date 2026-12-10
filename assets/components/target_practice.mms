@@ -219,8 +219,7 @@ export fn practice_health(bar, center, options) {
 //               With none to collect it rides its vehicle until one turns up, or
 //               without a vehicle walks up to the player and takes theirs.
 //   retreat(here, player) optional route to cover after a shield or body hit.
-//   rocket_supply an optional mitten_rocket_supply (or
-//               mitten_stock_rocket_supply). With empty thigh slots the NPC
+//   rocket_supply an optional mitten_rocket_supply. With empty thigh slots the NPC
 //               leaves its patrol (not cover, rearming or a fight with someone
 //               in view) for the nearest cabinet with rounds. A round on each leg runs faster and flies
 //               up when attacked.

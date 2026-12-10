@@ -22,7 +22,7 @@ import { subway_mitten_raiders } from "./towns/subway_mitten_raiders.mms"
 import { sakura_pickup_fleet } from "./vehicles/sakura_pickup_fleet.mms"
 import { train_vehicle_impact } from "./trains/train_vehicle_impact.mms"
 import { radio_tower_paths } from "./radio_tower_paths.mms"
-import { mitten_stock_rocket_supply, mitten_rocket_supply, combined_rocket_supply } from "./characters/mitten_leg_rockets.mms"
+import { mitten_rocket_supply } from "./characters/mitten_leg_rockets.mms"
 import { sta_ammo_cabinet } from "./sta_ammo_cabinet.mms"
 import { shared_mounts } from "./network/shared_mounts.mms"
 import { arena_shields } from "./network/arena_shields.mms"
@@ -269,18 +269,20 @@ export fn radio_tower_scene(options) {
             if visibility.remote_head { return visibility.remote_head.world_trs().translation }
             return null
         }
-        // Raiders walk the platforms to the armory's rocket cabinets for
-        // leg rockets before they set off.
-        let platforms = radio_tower_paths(layout, [road.deck])
-        // The spawn's silver cabinet first (it's nearest), else the armories'.
-        let rocket_supply = combined_rocket_supply([
-            mitten_rocket_supply([{ root = spawn_cabinet label = "radio_spawn_sta_silver"
-                approach = [spawn_cabinet_at[0], 0.0, spawn_cabinet_at[2] + 0.9] }], platforms),
-            mitten_stock_rocket_supply(stock, armory.rocket_cabinets, platforms),
-        ])
+        // Outside, raiders walk flat ground only: the centre and the pickup
+        // deck, where they spawn, the silver cabinet by the spawn and the
+        // road's start are. The ring blocks' sloped trusses are for players.
+        let center = [-layout.center_size[0] / 2.0, layout.center_size[0] / 2.0,
+            -layout.center_size[1] / 2.0, layout.center_size[1] / 2.0]
+        // Where the pickup deck meets the centre: the middle of their shared edge.
+        let joint = [(Math.max(center[0], road.deck[0]) + Math.min(center[1], road.deck[1])) / 2.0, 0.0,
+            (center[3] + road.deck[2]) / 2.0]
+        let ground = radio_tower_paths([center, road.deck], 0.0, [joint])
+        let rocket_supply = mitten_rocket_supply([{ root = spawn_cabinet label = "radio_spawn_sta_silver"
+            approach = [spawn_cabinet_at[0], 0.0, spawn_cabinet_at[2] + 0.9] }], ground)
         raiders.group = subway_mitten_raiders({ layout = station.layout control = station.control player = local host = host
             socket = socket spawn_spots = road.spawns march_frame = station.march_frame road = road pickups = fleet mitten_truck = 0
-            platforms = platforms rocket_supply = rocket_supply
+            rocket_supply = rocket_supply
             // They walk (or drive) to the outdoor halt and ride the train in.
             train = station.train halt = { approach = road.approach waits = road.waits inside = station.contains }
             console_approaches = station.consoles visible_at = visible_at remote_head = remote_head respawn_seconds = 30.0

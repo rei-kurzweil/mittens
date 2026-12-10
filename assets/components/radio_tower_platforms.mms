@@ -52,8 +52,7 @@ fn deck_span(a, b) {
 // the pickup road runs west between the west block and the north-west
 // block, so the trusses that would cross it low (west block to north-west
 // block, north tower to north-west block) are left out. The truss
-// builder (dreams_of_fountains_world.mms) and the raiders' platform graph
-// (radio_tower_paths.mms) both read these.
+// builder (dreams_of_fountains_world.mms) reads these.
 fn radio_tower_walkways(layout, morning) {
     let ring = layout.ring
     let center = layout.center_size

@@ -150,15 +150,6 @@ export fn radio_tower_armory(layout, socket, rank, stock, health, on_rocket, rai
             T.position(spot.x, spot.y, 1.25).rotation(0.0, spot.yaw, 0.0) { ammo(spot.side) }
         }
     }
-    // The ammo cabinets' STA rounds and where to stand at each (0.9 m in
-    // front of its open side), for NPCs (mitten_stock_rocket_supply).
-    let rocket_cabinets = []
-    for spot in placements {
-        let rounds = []
-        for k in range(6) { rounds.push("radio_" + spot.side + "_ammo_rocket_" + k) }
-        rocket_cabinets.push({ rounds = rounds
-            approach = [spot.x + Math.sin(spot.yaw) * 0.9, spot.y, 1.25 + Math.cos(spot.yaw) * 0.9] })
-    }
     fn bind_pointer(pointer) {
         for gun in guns { gun.bind_pointer(pointer) }
     }
@@ -173,7 +164,7 @@ export fn radio_tower_armory(layout, socket, rank, stock, health, on_rocket, rai
         round_arming.disconnect()
     }
     return { root = root bind_pointer = bind_pointer connect = connect disconnect = disconnect
-        grips = grips pistols = pistols rocket_cabinets = rocket_cabinets security_rack = security_rack
+        grips = grips pistols = pistols security_rack = security_rack
         set_cabinets_visible = fn(visible) { for view in cabinet_views { view.set_rendered(visible) } }
     }
 }

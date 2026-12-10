@@ -51,8 +51,8 @@ boiler room. None of the interior loads until the player enters the station.
   scenes now have the following:
   - **Spawn cabinet:** a cabinet of silver STA rounds (15, restocking, no
     weapons) at the centre's south edge, facing the spawn.
-  - **Raiders:** they use that cabinet before the armories', since it's
-    nearest (`combined_rocket_supply`).
+  - **Raiders:** they get their leg rockets only from that cabinet, which
+    is on flat ground with their spawn.
   - **Shield power-ups:** the Subway Station's shared arena power-ups. Blue
     ones sit by the spawn, by each armory and, in Morning, at the halt. A
     yellow one sits on the roofs block.
@@ -89,12 +89,13 @@ boiler room. None of the interior loads until the player enters the station.
   `radio_tower_layout` now owns the walkable trusses (`walkways`). In Morning
   the south-west block's truss to the west block starts at its north-west
   corner and lands west of the south-west tower, which it used to run
-  through. `radio_tower_paths.mms` builds a waypoint graph from the walkways,
-  limited to 20 degrees and kept clear of blocks. The raiders spawn without
-  rockets and walk deck, centre, roofs, south-west block and west block to
-  the west ammo cabinet. They take two rounds through the shared stock, which
-  empties the slots for both players and restocks. Then they come back over
-  the platforms to the road. The driver sets off only once it has its pair.
+  through. The raiders spawn without rockets and walk to the silver cabinet
+  by the spawn. Outdoors they walk only on flat ground: the centre and the
+  pickup deck. `radio_tower_paths.mms` plans a straight walk, or one that
+  turns where the deck meets the centre. An earlier 3D graph over the decks
+  and sloped trusses to the west armory was removed (2026-12-09). The
+  sloped trusses are optional, for players. The station interior keeps its
+  march route with stairs. The driver sets off only once it has its pair.
   Any NPC with a rocket supply now fetches rockets only while nobody is in
   view, and resumes the walk after the fight. The east cabinet's roof has no
   walkable way up, so it is skipped. Client puppets still show starter
@@ -178,9 +179,9 @@ boiler room. None of the interior loads until the player enters the station.
 
 ## Requested next (not started)
 
-- **Mitten raiders in Radio Tower, with navigation** (the platform graph
-  is in for Radio Morning, above; still to do: steps or a ladder to the
-  east roof, and the ring blocks north of the road): NPC Mittens spawned
+- **Mitten raiders in Radio Tower, with navigation.** Superseded: outdoors
+  the raiders keep to flat ground (above), so no platform graph is needed.
+  The original request: NPC Mittens spawned
   from the security room's paw buttons, as in the Subway Station. The
   raiders there follow hand-written point routes (`march_route`); here they
   need a waypoint graph of the platforms (a node per platform top and truss

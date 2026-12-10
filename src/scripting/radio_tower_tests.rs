@@ -259,30 +259,24 @@ fn radio_morning_pickup_can_follow_the_road_to_the_halt() {
 }
 
 #[test]
-fn radio_morning_platform_paths_reach_the_west_rocket_cabinet() {
-    use crate::engine::ecs::system::TransformSystem;
-    let mut scene = load(
+fn radio_morning_npc_routes_stay_on_flat_ground_and_trusses_clear_the_road() {
+    let scene = load(
         r#"
         import { radio_tower_layout } from "../assets/components/radio_tower_platforms.mms"
         import { radio_tower_paths } from "../assets/components/radio_tower_paths.mms"
         let layout = radio_tower_layout(true)
-        let paths = radio_tower_paths(layout, [[2.0, 12.0, 5.9, 17.1]])
-        let west = paths.plan([3.5, 0.0, 13.5], [-15.9, 2.0, 1.25])
-        if west {
-            for k in range(west.count) {
-                let p = west.point(k)
-                T.position(p[0], p[1], p[2]) { name = "west_route_" + k }
-            }
-        }
-        // The east cabinet's roof has no walkable way up.
-        if !paths.plan([3.5, 0.0, 13.5], [16.9, 3.6, 1.25]) { T { name = "east_unreachable" } }
-        let back = paths.lead([-15.9, 2.0, 1.25], [7.0, 0.0, 10.5])
-        if back && back.follow_height {
-            let end = back.point(back.count - 1)
-            if end[2] == 10.5 { T { name = "lead_back_to_the_deck" } }
-        }
-        if !paths.lead([5.0, 0.0, 12.0], [7.0, 0.0, 10.5]) { T { name = "no_lead_on_the_deck" } }
-        if !paths.plan([-31.0, 2.8, 30.0], [-15.9, 2.0, 1.25]) { T { name = "off_the_decks" } }
+        // The centre and the pickup deck beside it, at y 0.
+        let ground = radio_tower_paths([[-10.0, 10.0, -6.0, 6.0], [2.0, 12.0, 5.9, 17.1]], 0.0, [[6.0, 0.0, 5.95]])
+        // Pickup deck to the silver cabinet by the spawn: across the deck,
+        // turning where it meets the centre.
+        let cabinet = ground.plan([3.5, 0.0, 13.5], [-3.0, 0.0, -4.7])
+        if cabinet && cabinet.count == 2 && cabinet.follow_height { T { name = "flat_to_cabinet" } }
+        // On the centre: straight.
+        let straight = ground.plan([4.5, 0.0, 0.7], [-3.0, 0.0, -4.7])
+        if straight && straight.count == 1 { T { name = "straight_on_the_centre" } }
+        // Up on the west block (its armory), or off the edge: no route.
+        if !ground.plan([3.5, 0.0, 13.5], [-15.9, 2.0, 1.25]) { T { name = "no_raised_route" } }
+        if !ground.plan([3.5, 0.0, 13.5], [-3.0, 0.0, 12.0]) { T { name = "no_route_off_the_edge" } }
         // No truss crosses the pickup road (west of the deck, z 9.8 to 14.2,
         // climbing from x -12 to -97.5, then north at x -104.5 to the lot)
         // with its underside (1.44 m below the walking surface) under 2.4 m
@@ -304,32 +298,10 @@ fn radio_morning_platform_paths_reach_the_west_rocket_cabinet() {
         "#,
         "examples/_radio_morning_paths_test.mms",
     );
-    scene.update(1.0 / 60.0, &Default::default());
-    for label in ["east_unreachable", "lead_back_to_the_deck", "no_lead_on_the_deck", "off_the_decks"] {
+    for label in ["flat_to_cabinet", "straight_on_the_centre", "no_raised_route", "no_route_off_the_edge"] {
         assert!(named(&scene, label).is_some(), "missing {label}");
     }
     assert!(named(&scene, "truss_over_road").is_none(), "a truss crosses the pickup road too low");
-    let route: Vec<[f32; 3]> = (0..)
-        .map_while(|k| named(&scene, &format!("west_route_{k}")))
-        .map(|id| TransformSystem::world_position(&scene.world, id).unwrap())
-        .collect();
-    assert!(route.len() >= 6, "west route too short: {route:?}");
-    // Over the roofs (top 1.0), the south-west block (3.0) and onto the west
-    // block (2.0), ending at the cabinet.
-    for top in [1.0, 3.0] {
-        assert!(route.iter().any(|p| (p[1] - top).abs() < 1e-3), "no waypoint at {top}: {route:?}");
-    }
-    let last = route.last().unwrap();
-    assert!((last[0] + 15.9).abs() < 1e-3 && (last[1] - 2.0).abs() < 1e-3 && (last[2] - 1.25).abs() < 1e-3);
-    // Clear of the south-west tower's footprint (x -16.5..-11.5, z -9.5..-4.5).
-    for pair in route.windows(2) {
-        for k in 0..=20 {
-            let t = k as f32 / 20.0;
-            let x = pair[0][0] + (pair[1][0] - pair[0][0]) * t;
-            let z = pair[0][2] + (pair[1][2] - pair[0][2]) * t;
-            assert!(!(x > -16.5 && x < -11.5 && z > -9.5 && z < -4.5), "route through the tower at {x}, {z}");
-        }
-    }
 }
 
 #[test]

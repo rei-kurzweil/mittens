@@ -75,57 +75,6 @@ export fn mitten_rocket_supply(cabinets, paths) {
     return { nearest = nearest near = near take = take }
 }
 
-// The same for cabinets stocked by a shared_ammo_stock (Radio Tower's):
-// cabinets are [{ rounds, approach }], rounds the names of its STA slots in
-// the stock. Taking a round empties its slot and starts the restock, so
-// the other player's shelf empties too.
-export fn mitten_stock_rocket_supply(stock, cabinets, paths) {
-    fn shelved(cabinet) {
-        let names = []
-        for name in cabinet.rounds { if stock.shelved(name) { names.push(name) } }
-        return names
-    }
-    fn nearest(here) {
-        let best = null
-        for cabinet in cabinets {
-            if len(shelved(cabinet)) > 0 {
-                let route = paths.plan(here, cabinet.approach)
-                if route && (!best || route.length < best.route.length) {
-                    best = { cabinet = cabinet route = route }
-                }
-            }
-        }
-        return best
-    }
-    fn take(cabinet, count) {
-        let taken = []
-        for name in shelved(cabinet) {
-            if len(taken) < count {
-                let round = stock.take(name)
-                if round { taken.push(round) }
-            }
-        }
-        return taken
-    }
-    return { nearest = nearest take = take }
-}
-
-// Several supplies as one: the nearest cabinet with rounds across them all.
-export fn combined_rocket_supply(supplies) {
-    fn nearest(here) {
-        let best = null
-        for supply in supplies {
-            let found = supply.nearest(here)
-            if found && (!best || found.route.length < best.route.length) {
-                best = { cabinet = { supply = supply inner = found.cabinet } route = found.route }
-            }
-        }
-        return best
-    }
-    fn take(cabinet, count) { return cabinet.supply.take(cabinet.inner, count) }
-    return { nearest = nearest take = take }
-}
-
 // model: the NPC's GLTF root holding the equipment slots.
 export fn mitten_leg_rockets(model) {
     let state = { mode = null }

@@ -65,8 +65,6 @@ import { PLASMA_HEALTH, PLASMA_SHIELD, launch_plasma_bolt, show_plasma_impact } 
 // mitten_rocket_supply): raiders then start without leg rockets and fetch
 // a pair first (and again whenever they're missing one and not fighting);
 // the driver sets off in the truck only once it has them,
-// platforms (optional: radio_tower_paths): a raider on another deck than
-// the march's start walks there over the platforms first.
 // halt (optional, with train: { approach, waits, inside(point) }): walkers
 // outside the station (inside false) walk approach to their spot in waits
 // (by slot) and board the train when it stands at its west end stop; they
@@ -251,23 +249,6 @@ export fn subway_mitten_raiders(options) {
             else if outside { route = halt_route(here, i) }
             else { route = plan(here, goal) }
             if route && !walking { route.follow_height = true }
-            // Off on another deck (back from a rocket cabinet): over the
-            // platforms to the march's start, then along it.
-            let platforms = options["platforms"]
-            if route && platforms && !destination {
-                let start = march.points[0]
-                if halt { start = halt.approach[0] }
-                let lead = platforms.lead(here, start)
-                if lead {
-                    let rest = null
-                    if halt { rest = halt_route(start, i) } else { rest = plan(start, goal) }
-                    let points = []
-                    for k in range(lead.count) { points.push(lead.point(k)) }
-                    if rest { for k in range(rest.count) { points.push(rest.point(k)) } }
-                    route = mitten_route(here, points)
-                    route.follow_height = true
-                }
-            }
             return route
         }
         settings.patrol = {
