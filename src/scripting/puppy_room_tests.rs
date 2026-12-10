@@ -39,6 +39,7 @@ fn puppy_room_builds_the_room_hall_windows_and_ajar_door() {
         "puppy_room_hall_lamp",
         "puppy_room_window_frames",
         "puppy_room_god_rays",
+        "puppy_room_window_patches",
         "puppy_room_door_hinge",
         "puppy_room_door_panel",
         "puppy_room_bed_frame",
@@ -46,12 +47,12 @@ fn puppy_room_builds_the_room_hall_windows_and_ajar_door() {
     ] {
         assert!(named(&scene, label).is_some(), "{label}");
     }
-    // Four panes per window, three windows: a patch light each.
-    for i in 0..12 {
-        let label = format!("puppy_room_window_patch_{i}");
+    // One beam light per window.
+    for i in 0..3 {
+        let label = format!("puppy_room_window_beam_{i}");
         assert!(named(&scene, &label).is_some(), "{label}");
     }
-    assert!(named(&scene, "puppy_room_window_patch_12").is_none());
+    assert!(named(&scene, "puppy_room_window_beam_3").is_none());
     // The door starts ajar, so its light is in the hall.
     let spill = named(&scene, "puppy_room_door_spill").unwrap();
     assert!(!scene.world.render_hidden_under(spill));

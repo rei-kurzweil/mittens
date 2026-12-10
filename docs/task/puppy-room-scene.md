@@ -75,14 +75,14 @@ part.
 door connects through its `on_connect` hook.
 
 **Test:** `src/scripting/puppy_room_tests.rs` (headless, desktop) checks:
-- the parts and the 12 patch lights are built;
+- the parts, the wall patches and the 3 beam lights are built;
 - the door's light is shown while the door is ajar;
 - the outside detail is hidden at start;
 - the floor is under the room's middle;
 - the ajar door blocks the doorway's middle from the spawn.
 
-Not yet checked by eye: the plank look, the glow's strength, the patch
-lights' brightness, the hall's falloff, the house layout seen from the
+Not yet checked by eye: the plank look, the glow's strength, the wall
+patches' brightness, the hall's falloff, the house layout seen from the
 windows, and which way players face at spawn.
 
 ## Player

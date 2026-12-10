@@ -16,16 +16,20 @@ Changes from the plan below, after the maintainer's notes:
   0.26, 0.14, 0.08). There's no emissive pane: the openings are open, and the
   glow washes out the view.
 - **Golden patches on the wall across the room** (the door wall), four per
-  window, use spot lights rather than Gaussians or a directional light. There
-  are 12: one per pane, aimed across the room a little lower and fanned
-  outward, with a narrow cone (0.085 rad) and a soft edge (penumbra 0.6).
-  - A directional light has no position and casts no shadows here. It would
-    light the whole wall evenly, and the hall too, not four patches per
-    window.
-  - The spot lights' reach (6.6 m) ends past the door wall and short of the
-    hall's far wall, so nothing shows through in the hall.
-  - Their intensity (26) is set to land at about 1.0 at the wall, because the
-    anime shader clamps lighting there. Tune it by eye.
+  window: flat Gaussian rounded rectangles on the wall, one per pane, each
+  the pane scaled 1.15× outward from the wall's middle and 0.35 m lower,
+  with a 0.14 m soft edge (alpha 0.42, one shared material).
+  - The first build used 12 narrow spot lights instead. They looked good, but
+    a spot cone is round (the shaders test only the angle from its axis), so
+    a rounded-rectangle patch would need a second axis and a shape packed
+    into every lit shader's light struct. With no shadows, nothing would
+    split a window's light by the plus either.
+  - The middle window's patches would hang in the doorway, so they're left
+    out: that light leaves through the door (the hall spill, door.mms).
+- **One spot light per window** (`puppy_room_window_beam_i`) along the same
+  path, wide (0.17 rad, penumbra 0.7, intensity 8), for whatever stands in
+  the beam. Its reach ends 0.2 m short of the door wall, so it leaves no round
+  patch there and nothing reaches the hall.
 - Each window also has a short warm fill (a point light, 2.8 m).
 - The view beyond is a street with houses
   ([puppy room](puppy-room-scene.md#built-2026-12-10-unbuilt-here)), drawn

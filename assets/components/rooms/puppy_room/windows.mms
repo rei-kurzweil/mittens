@@ -8,9 +8,15 @@ import { box_mesh, box_solid } from "./shell.mms"
 //   rectangles, the first behind the wooden plus (so the plus cuts it) and
 //   each further one further in, larger, lower and fainter. 3 windows x 4
 //   panes x 5 layers = 60 halos sharing one material: one instanced draw.
-// - Each pane also has a narrow spot light aimed across the room at the
-//   door wall, which leaves a soft golden patch there (12 in all), and each
-//   window a short warm fill for the floor and sill in front of it.
+// - The light lands on the door wall across the room as four soft golden
+//   rectangles per window, one per pane, fanned a little outward and lower
+//   (Gaussian halos flat on the wall: spot cones are round, and with no
+//   shadows nothing else would split them by the plus). The middle window's
+//   fall in the doorway: that light leaves through the door (door.mms).
+// - Each window has one spot light along the same path, for whatever stands
+//   in the beam; its reach ends just short of the door wall, so it leaves no
+//   round patch there and nothing reaches the hall. And a short warm fill
+//   for the floor and sill in front of it.
 //
 // The openings stay open (the glow washes out the view); a collider fills
 // each. layout: see puppy_room.mms. Returns { root }.
@@ -24,12 +30,17 @@ let BAR = 0.06
 let FRAME = 0.035
 let GOLD = [1.0, 0.84, 0.52]
 let PEACH = [1.0, 0.78, 0.60]
-// Patch lights: their range ends just past the door wall, short of the
-// hall's far wall, so nothing lights the hall through the wall.
-let PATCH_INTENSITY = 26.0
-let PATCH_REACH = 6.6
-let PATCH_ANGLE = 0.085
-let PATCH_SOFTNESS = 0.6
+// Wall patches: a pane's patch is the pane scaled by PATCH_SPREAD about the
+// wall's centre line, PATCH_DROP lower, its edge PATCH_SOFTNESS m soft.
+let PATCH_SPREAD = 1.15
+let PATCH_DROP = 0.35
+let PATCH_SOFTNESS = 0.14
+let PATCH_ALPHA = 0.42
+// Beam lights: their range ends BEAM_GAP short of the door wall.
+let BEAM_INTENSITY = 8.0
+let BEAM_GAP = 0.2
+let BEAM_ANGLE = 0.17
+let BEAM_SOFTNESS = 0.7
 
 export fn puppy_room_windows(layout, material) {
     let glow = gaussian_glow_material(1.6)
@@ -92,21 +103,33 @@ export fn puppy_room_windows(layout, material) {
             }
         }
     }
-    // A spot light from the pane, aimed at the door wall a little lower and
-    // spread outward, so the 12 patches fan out like the rays.
-    fn patch_light(pane, index) {
-        let from = [pane.x, pane.y, inner_z + 0.05]
-        let to = [pane.x * 1.15, pane.y - 0.35, r[3]]
+    // Each pane's patch on the door wall, skipping any that would hang in
+    // the doorway.
+    let door = layout.door
+    let patches = []
+    for pane in panes {
+        let x = pane.x * PATCH_SPREAD
+        let y = pane.y - PATCH_DROP
+        let w = pane.width * PATCH_SPREAD
+        let h = pane.height * PATCH_SPREAD
+        let in_doorway = x + w / 2.0 > door.x0 && x - w / 2.0 < door.x1 && y - h / 2.0 < door.height
+        if !in_doorway { patches.push({ x = x y = y width = w height = h }) }
+    }
+    // One spot light per window, from its middle toward its patches.
+    fn beam_light(x, index) {
+        let from = [x, mid, inner_z + 0.05]
+        let to = [x * PATCH_SPREAD, mid - PATCH_DROP, r[3]]
         let dx = to[0] - from[0]
         let dy = to[1] - from[1]
         let dz = to[2] - from[2]
         let yaw = Math.atan2(dx, dz)
         let pitch = Math.atan2(-dy, Math.sqrt(dx * dx + dz * dz))
+        let reach = Math.sqrt(dx * dx + dy * dy + dz * dz) - BEAM_GAP
         // Spot lights shine along their local +Z.
         return T.position(from[0], from[1], from[2]).rotation(0.0, yaw, 0.0) {
             T.rotation(pitch, 0.0, 0.0) {
-                SL.color(GOLD[0], GOLD[1], GOLD[2]).intensity(PATCH_INTENSITY).distance(PATCH_REACH)
-                    .angle(PATCH_ANGLE).penumbra(PATCH_SOFTNESS) { name = "puppy_room_window_patch_" + index }
+                SL.color(GOLD[0], GOLD[1], GOLD[2]).intensity(BEAM_INTENSITY).distance(reach)
+                    .angle(BEAM_ANGLE).penumbra(BEAM_SOFTNESS) { name = "puppy_room_window_beam_" + index }
             }
         }
     }
@@ -128,7 +151,17 @@ export fn puppy_room_windows(layout, material) {
             glow
             for pane in panes { god_ray(pane) }
         }
-        for i in range(len(panes)) { patch_light(panes[i], i) }
+        T {
+            name = "puppy_room_window_patches"
+            Raycastable.disabled()
+            gaussian_glow_material(1.0)
+            for patch in patches {
+                T.position(patch.x, patch.y, r[3] - 0.004).scale(patch.width, patch.height, PATCH_SOFTNESS) {
+                    R.octagon() { C.rgba(GOLD[0], GOLD[1], GOLD[2], PATCH_ALPHA) }
+                }
+            }
+        }
+        for i in range(len(layout.windows)) { beam_light(layout.windows[i], i) }
         for x in layout.windows {
             T.position(x, 1.5, inner_z + 0.6) {
                 PL.color(1.0, 0.86, 0.62).intensity(1.0).distance(2.8) { name = "puppy_room_window_fill" }
