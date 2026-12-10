@@ -98,3 +98,22 @@ export fn glow_cone(length: f32, radius: f32, color: any): any {
         halo(length, flat, radius, color)
     }
 }
+
+// Gaussian ray splats (assets/shaders/splat-ray.frag): one elongated gaussian
+// ellipse per halo, for shafts of light (sun_rays.mms).
+let ray_definition = MaterialDefinition(MaterialBase.splat())
+    .fragment("assets/shaders/splat-ray.frag")
+    .inputs({ intensity: f32 })
+
+export fn glow_ray_material(intensity: f32): any {
+    if intensity == null { intensity = 1.0 }
+    return Material(ray_definition).inputs({ intensity = intensity })
+}
+
+// A ray along local X centred on the origin, length long and length / aspect
+// wide, under a glow_ray_material(). It turns about its axis to face each
+// view, so seen straight down the axis it shrinks to a round spot.
+export fn glow_ray(length: f32, aspect: f32, color: any): any {
+    let radius = length / (2.0 * aspect)
+    return halo(Math.max(length - 2.0 * radius, 0.002), flat, radius, color)
+}

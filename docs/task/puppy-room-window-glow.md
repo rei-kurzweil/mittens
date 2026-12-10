@@ -26,6 +26,18 @@ Changes from the plan below, after the maintainer's notes:
     split a window's light by the plus either.
   - The middle window's patches would hang in the doorway, so they're left
     out: that light leaves through the door (the hall spill, door.mms).
+- **Shafts of light from each pane to its patch**: `sun_rays`
+  (`assets/components/sun_rays.mms`), 8 rays per pane, 96 in one draw.
+  - Each ray is one Gaussian ellipse, 10 times longer than wide, that turns
+    about its axis to face the viewer (`glow_ray` under
+    `glow_ray_material`, `assets/shaders/splat-ray.frag`).
+  - Rays start from random points on the pane and head within a small angle
+    (±0.05 rad across, ±0.04 up) of the pane's aim at its patch, so the shaft
+    widens as it goes. They're 1.8 m long (±20%), centred anywhere from
+    0.9 m out to 0.9 m short of the wall, and fade to 0.45 of their alpha
+    (0.22) toward the wall.
+  - `sun_rays` takes any rectangle, count, angular range, length and
+    aspect, with a seed so the same spec gives the same rays.
 - **One spot light per window** (`puppy_room_window_beam_i`) along the same
   path, wide (0.17 rad, penumbra 0.7, intensity 8), for whatever stands in
   the beam. Its reach ends 0.2 m short of the door wall, so it leaves no round

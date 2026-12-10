@@ -1,4 +1,5 @@
-import { gaussian_glow_material } from "../../materials/glow_splat.mms"
+import { gaussian_glow_material, glow_ray_material } from "../../materials/glow_splat.mms"
+import { sun_rays } from "../../sun_rays.mms"
 import { box_mesh, box_solid } from "./shell.mms"
 
 // The puppy room's three windows in the far wall: white casings and sills,
@@ -13,6 +14,10 @@ import { box_mesh, box_solid } from "./shell.mms"
 //   (Gaussian halos flat on the wall: spot cones are round, and with no
 //   shadows nothing else would split them by the plus). The middle window's
 //   fall in the doorway: that light leaves through the door (door.mms).
+// - Shafts from each pane to its patch: RAYS gaussian rays (sun_rays.mms,
+//   10 times longer than wide) from random points on the pane, spreading a
+//   little as they cross the room and dimming toward the wall. 3 x 4 x RAYS
+//   share one material: one more instanced draw.
 // - Each window has one spot light along the same path, for whatever stands
 //   in the beam; its reach ends just short of the door wall, so it leaves no
 //   round patch there and nothing reaches the hall. And a short warm fill
@@ -36,6 +41,14 @@ let PATCH_SPREAD = 1.15
 let PATCH_DROP = 0.35
 let PATCH_SOFTNESS = 0.14
 let PATCH_ALPHA = 0.42
+// Shafts: per pane, rays RAY_LENGTH long, centred from RAY_NEAR m out to
+// RAY_NEAR short of the wall, within RAY_SPREAD radians of the pane's aim.
+let RAYS = 8
+let RAY_LENGTH = 1.8
+let RAY_NEAR = 0.9
+let RAY_SPREAD = [0.05, 0.04]
+let RAY_ALPHA = 0.22
+let RAY_FADE = 0.45
 // Beam lights: their range ends BEAM_GAP short of the door wall.
 let BEAM_INTENSITY = 8.0
 let BEAM_GAP = 0.2
@@ -115,21 +128,37 @@ export fn puppy_room_windows(layout, material) {
         let in_doorway = x + w / 2.0 > door.x0 && x - w / 2.0 < door.x1 && y - h / 2.0 < door.height
         if !in_doorway { patches.push({ x = x y = y width = w height = h }) }
     }
-    // One spot light per window, from its middle toward its patches.
-    fn beam_light(x, index) {
-        let from = [x, mid, inner_z + 0.05]
-        let to = [x * PATCH_SPREAD, mid - PATCH_DROP, r[3]]
+    // The turn about +Y (yaw), then about the turned X (pitch), that points
+    // local +Z from one point to another, and the distance between them.
+    fn aim(from, to) {
         let dx = to[0] - from[0]
         let dy = to[1] - from[1]
         let dz = to[2] - from[2]
-        let yaw = Math.atan2(dx, dz)
-        let pitch = Math.atan2(-dy, Math.sqrt(dx * dx + dz * dz))
-        let reach = Math.sqrt(dx * dx + dy * dy + dz * dz) - BEAM_GAP
+        return { yaw = Math.atan2(dx, dz) pitch = Math.atan2(-dy, Math.sqrt(dx * dx + dz * dz))
+            distance = Math.sqrt(dx * dx + dy * dy + dz * dz) }
+    }
+    // One spot light per window, from its middle toward its patches.
+    fn beam_light(x, index) {
+        let from = [x, mid, inner_z + 0.05]
+        let a = aim(from, [x * PATCH_SPREAD, mid - PATCH_DROP, r[3]])
         // Spot lights shine along their local +Z.
-        return T.position(from[0], from[1], from[2]).rotation(0.0, yaw, 0.0) {
-            T.rotation(pitch, 0.0, 0.0) {
-                SL.color(GOLD[0], GOLD[1], GOLD[2]).intensity(BEAM_INTENSITY).distance(reach)
+        return T.position(from[0], from[1], from[2]).rotation(0.0, a.yaw, 0.0) {
+            T.rotation(a.pitch, 0.0, 0.0) {
+                SL.color(GOLD[0], GOLD[1], GOLD[2]).intensity(BEAM_INTENSITY).distance(a.distance - BEAM_GAP)
                     .angle(BEAM_ANGLE).penumbra(BEAM_SOFTNESS) { name = "puppy_room_window_beam_" + index }
+            }
+        }
+    }
+    // A pane's shaft, aimed at its patch (the middle window's included: its
+    // shafts head out the door).
+    fn shaft(pane, index) {
+        let from = [pane.x, pane.y, inner_z + 0.02]
+        let a = aim(from, [pane.x * PATCH_SPREAD, pane.y - PATCH_DROP, r[3]])
+        return T.position(from[0], from[1], from[2]).rotation(0.0, a.yaw, 0.0) {
+            T.rotation(a.pitch, 0.0, 0.0) {
+                sun_rays({ width = pane.width * 0.9 height = pane.height * 0.9 count = RAYS
+                    spread = RAY_SPREAD near = RAY_NEAR far = a.distance - RAY_NEAR length = RAY_LENGTH
+                    aspect = 10.0 color = GOLD alpha = RAY_ALPHA fade = RAY_FADE seed = index })
             }
         }
     }
@@ -160,6 +189,12 @@ export fn puppy_room_windows(layout, material) {
                     R.octagon() { C.rgba(GOLD[0], GOLD[1], GOLD[2], PATCH_ALPHA) }
                 }
             }
+        }
+        T {
+            name = "puppy_room_sun_rays"
+            Raycastable.disabled()
+            glow_ray_material(1.0)
+            for i in range(len(panes)) { shaft(panes[i], i) }
         }
         for i in range(len(layout.windows)) { beam_light(layout.windows[i], i) }
         for x in layout.windows {
