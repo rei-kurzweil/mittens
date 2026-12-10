@@ -19,6 +19,9 @@ export fn fall_respawn(name, area, floor_y, depth) {
     }
     on(sensor, "ZoneEntered", fn(event) {
         let target = event.movement_target
+        // Something removed as it fell (debris, an old truck's parts).
+        if !target || !target.is_alive() { return }
+        print("[fall_respawn] caught a fall below " + floor_y + ": back up")
         state.respawns = state.respawns + 1
         let step = state.respawns * 2.0
         let x = area.min_x + (area.max_x - area.min_x) * noise(step)

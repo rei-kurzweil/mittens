@@ -134,6 +134,7 @@ export fn sakura_pickup_fleet(socket, rank, mounts, ground_y, single_pickup, par
         if slot.stage || !slot.motion || !slot.motion.owns_motion() { return }
         let y = slot.truck.world_trs().translation[1]
         if y <= lower || y >= upper {
+            print("[pickup] slot " + slot.id + " out of bounds at y " + y + ": replacing it")
             queue_respawn(slot, slot.generation + 1, true)
             state.repeats = 4
         }

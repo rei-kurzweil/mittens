@@ -16,6 +16,7 @@ export fn pickup_replication(options) {
             if state.occupied { return false }
             state.owner = options.rank
             state.revision = state.revision + 1
+            print("[pickup] " + options.name + ": claimed by rank " + options.rank + " (now simulating here)")
             options.follow_peer(false, false)
         }
         return true
@@ -60,6 +61,9 @@ export fn pickup_replication(options) {
             let already_following = !owns()
             let occupied = value.occupied > 0.5
             if !already_following || occupied != state.occupied {
+                if !already_following {
+                    print("[pickup] " + options.name + ": rank " + value.owner + " owns it (following its pose here)")
+                }
                 options.follow_peer(true, occupied)
             }
             state.revision = value.revision
