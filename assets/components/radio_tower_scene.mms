@@ -210,6 +210,7 @@ export fn radio_tower_scene(options) {
             }
         }
     })
+    station.security_room_extras.attach(armory.security_rack)
     station.train.on_front_strike(fn() { return local.root.world_trs().translation }, health.kill_local)
     if use_xr {
         on_global("XrButtonDown", fn(event) {

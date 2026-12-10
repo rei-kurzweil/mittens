@@ -146,6 +146,13 @@ fn radio_morning_hides_the_sky_and_exterior_until_the_station_exit() {
     let player = named(&scene, "local_root").unwrap();
     let road = named(&scene, "radio_morning_road_deck").unwrap();
     let markings = named(&scene, "radio_morning_road_markings").unwrap();
+    // Three full-auto pistols on a rack drawn with the security room.
+    let extras = named(&scene, "subway_security_room_extras").unwrap();
+    let rack = named(&scene, "radio_security_pistol_rack").unwrap();
+    assert_eq!(scene.world.parent_of(rack), Some(extras));
+    for i in 0..3 {
+        assert!(named(&scene, &format!("radio_security_pistol_{i}_grip")).is_some(), "missing pistol {i}");
+    }
     for point in [[7.0, 1.0, 10.5], [-21.0, 3.0, 10.5], [-31.0, 3.6, 30.0]] {
         assert!(raycast(&scene.world, point, [0.0, -1.0, 0.0], 2.0).is_some(), "road gap at {point:?}");
     }

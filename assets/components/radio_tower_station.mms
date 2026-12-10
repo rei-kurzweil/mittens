@@ -120,6 +120,8 @@ export fn radio_tower_station(options) {
         march_frame = { local_point = local_point world_point = world_point approach = [] }
         consoles = fn() { return inside.security.room.console_approaches }
         headset = inside.security.room.headset
+        // A node drawn with the security room, in the station frame's coordinates.
+        security_room_extras = inside.security.room_extras
         indoors = fn() { return gate.inside }
         connect = fn(group, address) {
             lower.train.connect(group, address)

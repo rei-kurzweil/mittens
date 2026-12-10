@@ -3,6 +3,7 @@ import { ship_machine_pistol } from "./weapons/ship_machine_pistol.mms"
 import { shared_sta_launcher } from "./weapons/shared_sta_launcher.mms"
 import { plasma_rifle } from "./weapons/plasma_rifle.mms"
 import { bullet_magazine } from "./weapons/bullet_magazine.mms"
+import { ammo_restock_slot } from "./weapons/weapon_restock.mms"
 import { plasma_rifle_ammo } from "./weapons/plasma_rifle_ammo.mms"
 import { sta_rocket_ammo, share_sta_round_arming } from "./projectiles/sta_rocket_ammo.mms"
 
@@ -99,6 +100,35 @@ export fn radio_tower_armory(layout, socket, rank, stock, health, on_rocket, rai
         }
         return cabinet(name + "_cabinet", 1.42, [0.40, 0.76, 1.04], contents)
     }
+    // The security room's rack: three full-auto machine pistols with a spare
+    // magazine each, where the Subway Station's two stand (in the station's
+    // own coordinates). The scene attaches it to the room's extras so it
+    // draws with the room. Check the wider rack against the doorway in XR.
+    let security_rack = T.position(-42.4, 0.0, -47.85).rotation(0.0, -Math.pi / 2.0, 0.0) {
+        name = "radio_security_pistol_rack"
+        T.position(0.0, 0.48, 0.0).scale(1.92, 0.96, 0.6) {
+            R.cube() { material C.rgba(0.46, 0.48, 0.52, 1.0) }
+            Zone.cube([0.5, 0.5, 0.5]) { Collidable.static().friction(0.85) {} }
+        }
+    }
+    for i in range(3) {
+        let rack_options = weapon_options("security_pistol_" + i)
+        rack_options.full_auto = true
+        rack_options.on_hit = fn(hit) {
+            health.pistol_hit(hit)
+            if raiders.group { raiders.group.pistol_hit(hit) }
+        }
+        let pistol = ship_machine_pistol("radio_security_pistol_" + i, rack_options)
+        guns.push(pistol)
+        pistols.push(pistol)
+        let x = (i - 1.0) * 0.56
+        let pistol_spot = T.position(x, 1.04, 0.0) { pistol }
+        let magazine = T.position(x + 0.2, 1.02, 0.18) {
+            ammo_restock_slot("radio_security_magazine_" + i, 300.0, 2.0, bullet_magazine)
+        }
+        security_rack.attach(pistol_spot)
+        security_rack.attach(magazine)
+    }
     // One weapon cabinet and one ammo cabinet on the east and west blocks.
     let placements = []
     for i in [0, 3] {
@@ -143,7 +173,7 @@ export fn radio_tower_armory(layout, socket, rank, stock, health, on_rocket, rai
         round_arming.disconnect()
     }
     return { root = root bind_pointer = bind_pointer connect = connect disconnect = disconnect
-        grips = grips pistols = pistols rocket_cabinets = rocket_cabinets
+        grips = grips pistols = pistols rocket_cabinets = rocket_cabinets security_rack = security_rack
         set_cabinets_visible = fn(visible) { for view in cabinet_views { view.set_rendered(visible) } }
     }
 }

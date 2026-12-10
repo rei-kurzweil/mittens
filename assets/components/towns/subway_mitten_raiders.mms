@@ -298,54 +298,50 @@ export fn subway_mitten_raiders(options) {
         if alive && !alive() { return [] }
         return [{ point = options.player.head.world_trs().translation kind = "local" alive = alive }]
     }
-    fn retarget() {
-        let list = hostiles()
-        for slot in slots {
-            if slot.current && slot.current.alive() {
-                let here = slot.current.center()
-                let best = null
-                let best_distance = RANGE
-                let operating = consoles && consoles.destination(slot)
-                for hostile in list {
-                    if operating { break }
-                    let d = [hostile.point[0] - here[0], hostile.point[1] - here[1], hostile.point[2] - here[2]]
-                    let distance = Math.sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2])
-                    if distance < best_distance {
-                        best = hostile
-                        best_distance = distance
-                    }
-                }
-                if best {
-                    slot.marker.update_transform(best.point, [0.0, 0.0, 0.0], [1.0, 1.0, 1.0])
-                    slot.kind = best.kind
-                    slot.target = best
-                } else if slot.kind != null {
-                    // Nobody in range: the marker goes far underground, out of sight.
-                    slot.marker.update_transform([here[0], -100.0, here[2]], [0.0, 0.0, 0.0], [1.0, 1.0, 1.0])
-                    slot.kind = null
-                    slot.target = null
-                }
+    fn retarget(slot, list) {
+        if !slot.current || !slot.current.alive() { return }
+        let here = slot.current.center()
+        let best = null
+        let best_distance = RANGE
+        let operating = consoles && consoles.destination(slot)
+        for hostile in list {
+            if operating { break }
+            let d = [hostile.point[0] - here[0], hostile.point[1] - here[1], hostile.point[2] - here[2]]
+            let distance = Math.sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2])
+            if distance < best_distance {
+                best = hostile
+                best_distance = distance
             }
         }
-    }
-    // Each raider drawn only where options.visible_at says (switched only
-    // when that changes).
-    fn update_drawn() {
-        if !options["visible_at"] { return }
-        for slot in slots {
-            if slot.current {
-                let drawn = options.visible_at(slot.current.center())
-                if drawn != slot.drawn {
-                    slot.drawn = drawn
-                    slot.current.root.set_rendered(drawn)
-                    slot.current.set_presented(drawn)
-                }
-            }
+        if best {
+            slot.marker.update_transform(best.point, [0.0, 0.0, 0.0], [1.0, 1.0, 1.0])
+            slot.kind = best.kind
+            slot.target = best
+        } else if slot.kind != null {
+            // Nobody in range: the marker goes far underground, out of sight.
+            slot.marker.update_transform([here[0], -100.0, here[2]], [0.0, 0.0, 0.0], [1.0, 1.0, 1.0])
+            slot.kind = null
+            slot.target = null
         }
     }
-    // One listener for every raider: respawn swaps each frame, targets four
-    // times a second; off (bypassed) while none are out.
-    let clock = { wait = 0.0 }
+    // Drawn only where options.visible_at says (switched only when that
+    // changes).
+    fn update_drawn(slot) {
+        if !options["visible_at"] || !slot.current { return }
+        let drawn = options.visible_at(slot.current.center())
+        if drawn != slot.drawn {
+            slot.drawn = drawn
+            slot.current.root.set_rendered(drawn)
+            slot.current.set_presented(drawn)
+        }
+    }
+    // One listener for every raider: respawn swaps each frame; then one
+    // raider per frame in turn gets its targets, drawing and (the driver)
+    // dispatch, each at most four times a second. The work is spread over
+    // frames rather than all four landing on one. Off (bypassed) while
+    // none are out.
+    let clock = { now = 0.0 turn = 0 }
+    for slot in slots { slot.decided = -1.0 }
     ticking.handle = on(world, "FrameTick", fn(event) {
         if !options.host { return }
         for i in range(MAX) {
@@ -365,18 +361,20 @@ export fn subway_mitten_raiders(options) {
         transport.tick(event.dt_sec)
         if consoles { consoles.tick(slots, event.dt_sec) }
         Profile.end("raiders.transport")
-        clock.wait = clock.wait - event.dt_sec
-        if clock.wait > 0.0 { return }
-        clock.wait = 0.25
-        let driver = slots[DRIVER_SLOT]
-        if driver.truck_deployment && driver.current && driver.current.alive() && !driver.current.wants_leg_rockets() {
-            transport.dispatch_driver(driver)
+        clock.now = clock.now + event.dt_sec
+        let turn = clock.turn
+        clock.turn = (clock.turn + 1) % MAX
+        let due = slots[turn]
+        if !due.current || clock.now - due.decided < 0.25 { return }
+        due.decided = clock.now
+        if turn == DRIVER_SLOT && due.truck_deployment && due.current.alive() && !due.current.wants_leg_rockets() {
+            transport.dispatch_driver(due)
         }
         Profile.begin("raiders.retarget")
-        retarget()
+        retarget(due, hostiles())
         Profile.end("raiders.retarget")
         Profile.begin("raiders.visibility")
-        update_drawn()
+        update_drawn(due)
         Profile.end("raiders.visibility")
     })
     ticking.handle.bypass(true)
