@@ -47,7 +47,7 @@ export fn puppy_room(player) {
     let windows = puppy_room_windows(layout, material)
     let door = puppy_room_door(layout, material)
     let bed = puppy_room_bed(layout.room[0], -2.9, material)
-    let bears = puppy_room_bears(layout, material)
+    let bears = puppy_room_bears(layout)
     let outside = puppy_room_outside(layout, player)
     let root = T.rotation(0.0, Math.pi / 2.0, 0.0) {
         name = "puppy_room"
