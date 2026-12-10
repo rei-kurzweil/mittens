@@ -40,7 +40,6 @@ fn puppy_room_builds_the_room_hall_windows_and_ajar_door() {
         "puppy_room_window_frames",
         "puppy_room_god_rays",
         "puppy_room_window_patches",
-        "puppy_room_sun_rays",
         "puppy_room_door_hinge",
         "puppy_room_door_panel",
         "puppy_room_bed_frame",

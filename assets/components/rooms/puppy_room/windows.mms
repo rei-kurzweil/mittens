@@ -17,7 +17,7 @@ import { box_mesh, box_solid } from "./shell.mms"
 // - Shafts from each pane to its patch: RAYS gaussian rays (sun_rays.mms,
 //   10 times longer than wide) from random points on the pane, spreading a
 //   little as they cross the room and dimming toward the wall. 3 x 4 x RAYS
-//   share one material: one more instanced draw.
+//   share one material: one more instanced draw. Off unless SHOW_RAYS.
 // - Each window has one spot light along the same path, for whatever stands
 //   in the beam; its reach ends just short of the door wall, so it leaves no
 //   round patch there and nothing reaches the hall. And a short warm fill
@@ -43,6 +43,8 @@ let PATCH_SOFTNESS = 0.14
 let PATCH_ALPHA = 0.42
 // Shafts: per pane, rays RAY_LENGTH long, centred from RAY_NEAR m out to
 // RAY_NEAR short of the wall, within RAY_SPREAD radians of the pane's aim.
+// Set true to draw the shafts.
+let SHOW_RAYS = false
 let RAYS = 8
 let RAY_LENGTH = 1.8
 let RAY_NEAR = 0.9
@@ -195,11 +197,13 @@ export fn puppy_room_windows(layout, material) {
                 }
             }
         }
-        T {
-            name = "puppy_room_sun_rays"
-            Raycastable.disabled()
-            glow_ray_material(1.0)
-            for i in range(len(panes)) { shaft(panes[i], i) }
+        if SHOW_RAYS {
+            T {
+                name = "puppy_room_sun_rays"
+                Raycastable.disabled()
+                glow_ray_material(1.0)
+                for i in range(len(panes)) { shaft(panes[i], i) }
+            }
         }
         for i in range(len(layout.windows)) { beam_light(layout.windows[i], i) }
         for x in layout.windows {
