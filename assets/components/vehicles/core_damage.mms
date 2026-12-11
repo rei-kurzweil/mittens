@@ -40,6 +40,15 @@ export fn core_damage(options) {
     let source = T.position(0.0, 0.35, 0.0) { name = prefix + "_smoke_source" }
     let part = T.position(p[0], p[1], p[2]) { name = prefix integrity source }
 
+    fn stop_smoke() {
+        if state.tick { state.tick.remove() }
+        state.tick = null
+        if state.smoke {
+            state.smoke.stop()
+            state.smoke.root.remove_subtree()
+        }
+        state.smoke = null
+    }
     fn start_smoke() {
         if state.smoke { return }
         let effect = smoke({
@@ -51,7 +60,15 @@ export fn core_damage(options) {
         source.attach(effect.source)
         effect.start()
         state.smoke = effect
-        state.tick = on(world, "FrameTick", fn(event) { effect.update(event.dt_sec) })
+        // The vehicle (and the source with it) can be removed while it
+        // smokes, e.g. a wreck cleared away: then the pool goes too.
+        state.tick = on(world, "FrameTick", fn(event) {
+            if !source.is_alive() {
+                stop_smoke()
+                return
+            }
+            effect.update(event.dt_sec)
+        })
     }
     fn start_fire() {
         if state.fire { return }
@@ -74,13 +91,7 @@ export fn core_damage(options) {
     fn repair() {
         integrity.repair()
         state.wrecked = false
-        if state.tick { state.tick.remove() }
-        state.tick = null
-        if state.smoke {
-            state.smoke.stop()
-            state.smoke.root.remove_subtree()
-        }
-        state.smoke = null
+        stop_smoke()
         if state.fire { state.fire.remove_subtree() }
         state.fire = null
     }

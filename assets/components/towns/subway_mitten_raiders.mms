@@ -93,6 +93,9 @@ fn default_weapon(i) {
 
 // Raiders' marching speed (m/s); target_practice runs routes at 1.94.
 let RAIDER_SPEED = 1.2
+// Below this a raider has fallen out of the world (fall_respawn's catch
+// volume starts at -25): it starts a new life, as after a death.
+let LOST_Y = -20.0
 
 export fn subway_mitten_raiders(options) {
     let layout = options.layout
@@ -413,6 +416,15 @@ export fn subway_mitten_raiders(options) {
         let due = slots[turn]
         if !due.current || clock.now - due.decided < 0.25 { return }
         due.decided = clock.now
+        // Gone with a truck it rode (removed under it) or fallen off the map:
+        // nothing else would ever respawn it.
+        let lost = !due.current.root.is_alive()
+        if !lost { lost = due.current.root.world_trs().translation[1] < LOST_Y }
+        if lost {
+            print("[raiders] raider " + turn + " lost (removed or fallen off the map): respawning")
+            due.replace = true
+            return
+        }
         if halt && !due.aboard && due.current.alive() && train.stopped_at() == "West"
             && on_halt_platform(due.current.root.world_trs().translation) {
             print("[raiders] raider " + turn + " boards the train at the halt")

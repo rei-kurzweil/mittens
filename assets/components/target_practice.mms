@@ -1488,7 +1488,8 @@ export fn practice_target(options) {
             if state.seated && vehicle["on_seated"] { vehicle.on_seated(false) }
             if combat.gun { combat.gun.dispose() }
             npc.dispose()
-            frame.remove_subtree()
+            // Already gone if it was removed with a vehicle it rode.
+            if frame.is_alive() { frame.remove_subtree() }
             if hooks.remove_ground { hooks.remove_ground() }
         }
         // Whether anyone can see this NPC: off, its shots skip their effects
