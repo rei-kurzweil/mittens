@@ -68,8 +68,19 @@ export fn puppy_room_layout() {
     }
 }
 
-export fn puppy_room(player) {
+export fn puppy_room(player, options) {
+    // options (optional): pools (true: the right leg leads to the two pool
+    // rooms; false ends it in a wall), mobile (lamps unlit instead of
+    // emissive, for renderers without the emissive base, e.g. Android).
+    let pools = true
+    let mobile = false
+    if options {
+        if options["pools"] != null { pools = options.pools }
+        if options["mobile"] != null { mobile = options.mobile }
+    }
     let layout = puppy_room_layout()
+    layout.pools = pools
+    layout.mobile = mobile
     let material = puppy_surface(0.35)
     let shell = puppy_room_shell(layout)
     let windows = puppy_room_windows(layout, material)
@@ -77,7 +88,8 @@ export fn puppy_room(player) {
     let bed = puppy_room_bed(layout.room[0], -2.9, material)
     let bears = puppy_room_bears(layout)
     let outside = puppy_room_outside(layout, player)
-    let wing = puppy_room_pool_wing(layout)
+    let wing = null
+    if pools { wing = puppy_room_pool_wing(layout) }
 
     // Room zones, from a little under each floor to its ceiling.
     let r = layout.room
@@ -87,11 +99,17 @@ export fn puppy_room(player) {
     let hall_zone = room_box("puppy_room_hall_zone", hall.x_left, hall.x_right, -0.5, h, r[3], hall.z1)
     let left_leg_zone = room_box("puppy_room_left_leg_zone", hall.x_left, hall.turn_x, -0.5, h, hall.z1, hall.turn_z)
     let right_leg_zone = room_box("puppy_room_right_leg_zone", hall.right_turn_x, hall.x_right, -0.5, h, hall.z1, hall.right_turn_z)
-    let f = wing.front_box
-    let front_zone = room_box("puppy_room_pool_front_zone", f[0], f[1], f[2], f[3], f[4], f[5])
-    let b = wing.back_box
-    let back_zone = room_box("puppy_room_pool_back_zone", b[0], b[1], b[2], b[3], b[4], b[5])
-    let zones = [room_zone, hall_zone, left_leg_zone, right_leg_zone, front_zone, back_zone]
+    let zones = [room_zone, hall_zone, left_leg_zone, right_leg_zone]
+    let front_zone = null
+    let back_zone = null
+    if pools {
+        let f = wing.front_box
+        front_zone = room_box("puppy_room_pool_front_zone", f[0], f[1], f[2], f[3], f[4], f[5])
+        let b = wing.back_box
+        back_zone = room_box("puppy_room_pool_back_zone", b[0], b[1], b[2], b[3], b[4], b[5])
+        zones.push(front_zone)
+        zones.push(back_zone)
+    }
 
     let root = T.rotation(0.0, Math.pi / 2.0, 0.0) {
         name = "puppy_room"
@@ -101,9 +119,9 @@ export fn puppy_room(player) {
         bed.root
         bears.root
         outside.root
-        wing.root
         for zone in zones { zone.spot }
     }
+    if pools { root.attach(wing.root) }
     // The quarter turn takes local (x, y, z) to world (z, y, -x), and back.
     fn to_world(p) { return [p[2], p[1], -p[0]] }
     fn to_local(p) { return [-p[2], p[1], p[0]] }
@@ -113,22 +131,24 @@ export fn puppy_room(player) {
         views = [shell.room, windows.root, bed.root, bears.root, outside.root] })
     graph.room({ id = "hall" label = "Hall" zones = [hall_zone.zone, left_leg_zone.zone] views = [shell.hall] })
     graph.room({ id = "hall_right" label = "Hall to the pools" zones = [right_leg_zone.zone] views = [shell.right_hall] })
-    graph.room({ id = "pool_front" label = "Pool" zones = [front_zone.zone] views = [wing.front]
-        on_load = wing.build_front })
-    graph.room({ id = "pool_back" label = "Back pool" zones = [back_zone.zone] views = [wing.back]
-        on_load = wing.build_back })
     graph.link("puppy_room", "hall")
     graph.link("hall", "hall_right")
-    graph.link("hall_right", "pool_front")
-    graph.link("pool_front", "pool_back")
     graph.draw_with(door.root, ["puppy_room", "hall"])
-    graph.draw_with(wing.entrance, ["hall_right", "pool_front"])
+    if pools {
+        graph.room({ id = "pool_front" label = "Pool" zones = [front_zone.zone] views = [wing.front]
+            on_load = wing.build_front })
+        graph.room({ id = "pool_back" label = "Back pool" zones = [back_zone.zone] views = [wing.back]
+            on_load = wing.build_back })
+        graph.link("hall_right", "pool_front")
+        graph.link("pool_front", "pool_back")
+        graph.draw_with(wing.entrance, ["hall_right", "pool_front"])
+    }
 
     // The glow is the pools seen from the dark: drawn from the halls only.
     let glow = { on = false strength = -1.0 }
     fn set_glow(on) {
-        glow.on = on
-        wing.glow.set_rendered(on)
+        glow.on = on && pools
+        if pools { wing.glow.set_rendered(on) }
     }
     graph.on_change(fn(current) {
         set_glow(current == "hall" || current == "hall_right")

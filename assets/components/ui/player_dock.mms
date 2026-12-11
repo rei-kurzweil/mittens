@@ -20,7 +20,9 @@ import { dock, dock_dropzone } from "./dock.mms"
 //   prefix (names), at, yaw, local (make_rooftop_player's local player),
 //   use_xr, use_desktop, choices ([{ id, label }], the avatars to offer),
 //   on_avatar_selected(choice) (optional: e.g. to reset health; the dock
-//   already asks the player to switch)
+//   already asks the player to switch), panels (optional: the ids to offer,
+//   of "avatar", "mirror", "input", "humanoid", "graphics", "network";
+//   all by default; e.g. leave out the mirror where mirrors don't render)
 // Returns { root (attach it), report(message) (the picker's status line) }.
 export fn player_dock(options) {
     let prefix = options.prefix
@@ -91,10 +93,27 @@ export fn player_dock(options) {
             position = [2.8, 2.3, -3.4]
             build = fn() { return network_settings_panel({ root_name = prefix + "_network_settings" }) } }
     }
+    // The dock's two groups, keeping only the panels asked for.
+    fn offered_groups() {
+        let all = [[items.avatar, items.mirror], [items.input, items.humanoid, items.graphics, items.network]]
+        let wanted = options["panels"]
+        if !wanted { return all }
+        let out = []
+        for group in all {
+            let kept = []
+            for item in group {
+                let keep = false
+                for id in wanted { if id == item.id { keep = true } }
+                if keep { kept.push(item) }
+            }
+            if len(kept) > 0 { out.push(kept) }
+        }
+        return out
+    }
     let dock_root = dock({
         root_name = prefix + "_dock"
         mount = panels
-        groups = [[items.avatar, items.mirror], [items.input, items.humanoid, items.graphics, items.network]]
+        groups = offered_groups()
     })
     let root = T.position(at[0], at[1], at[2]).rotation(0.0, yaw, 0.0) {
         name = prefix + "_dock_frame"

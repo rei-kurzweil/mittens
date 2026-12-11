@@ -53,7 +53,7 @@ let local = make_rooftop_player({
 })
 local.label.set_text(net.local_name())
 
-let room = puppy_room(local.root)
+let room = puppy_room(local.root, null)
 room.sky
 room.root
 

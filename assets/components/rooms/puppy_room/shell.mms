@@ -1,5 +1,6 @@
 import { anime_surface_definition } from "../../materials/anime_surface.mms"
 import { emissive_surface } from "../../materials/emissive_surface.mms"
+import { ui_unlit_material } from "../../materials/ui_unlit.mms"
 import { gaussian_glow_material, glow_point } from "../../materials/glow_splat.mms"
 
 // The puppy room's walls, floors and ceilings, and the hallway outside its
@@ -111,7 +112,9 @@ export fn puppy_room_shell(layout) {
     let room_material = puppy_surface(0.35)
     let hall_material = puppy_surface(0.12)
     let glow = gaussian_glow_material(1.4)
-    let lamp = emissive_surface()
+    // Unlit where the renderer has no emissive base (layout.mobile).
+    let lamp = null
+    if layout["mobile"] == true { lamp = ui_unlit_material() } else { lamp = emissive_surface() }
     let r = layout.room
     let h = layout.height
     let w = layout.wall
@@ -147,6 +150,10 @@ export fn puppy_room_shell(layout) {
         [[hall.x_right, 0.0, hall_side], [hall.x_right + w, h, hall.right_turn_z]],
         [[hall.right_turn_x - w, 0.0, hall.z1], [hall.right_turn_x, h, hall.right_turn_z]],
     ]
+    // Without the pool rooms (layout.pools false) the leg ends in a wall.
+    if layout["pools"] == false {
+        right_walls.push([[hall.right_turn_x - w, 0.0, hall.right_turn_z], [hall.x_right + w, h, hall.right_turn_z + w]])
+    }
     let right_floor = [[hall.right_turn_x, -0.1, hall.z1], [hall.x_right, 0.0, hall.right_turn_z]]
     let right_ceiling = [[hall.right_turn_x - w, h, hall.z1 + w], [hall.x_right + w, h + 0.1, hall.right_turn_z]]
     let hall_floors = [
