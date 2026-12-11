@@ -27,8 +27,12 @@ import { box_mesh, box_solid } from "./shell.mms"
 // each. layout: see puppy_room.mms. Returns { root }.
 
 let LAYERS = 5
-// Each layer 0.55 times as bright as the one before it.
-let LAYER_ALPHA = [0.85, 0.47, 0.26, 0.14, 0.08]
+// Each layer 0.55 times as bright as the one before it, all at 75% (from
+// 0.85 at the first until 2026-12-10).
+let LAYER_ALPHA = [0.64, 0.35, 0.20, 0.11, 0.06]
+// How far apart the layers in the room stand along the ray (0.22 until
+// 2026-12-10).
+let LAYER_STEP = 0.11
 let WOOD = [0.78, 0.56, 0.34]
 let TRIM = [0.98, 0.95, 0.93]
 let BAR = 0.06
@@ -107,7 +111,7 @@ export fn puppy_room_windows(layout, material) {
             let f = k / (LAYERS - 1.0)
             // Layer 0 sits behind the plus (outer_z + 0.02), the rest in the room.
             let z = outer_z + 0.02
-            if k > 0 { z = inner_z + 0.04 + 0.22 * k }
+            if k > 0 { z = inner_z + 0.04 + LAYER_STEP * k }
             layers.push({ position = [pane.x, pane.y - 0.05 * k, z]
                 size = [pane.width * (1.0 + 0.18 * k), pane.height * (1.0 + 0.14 * k), 0.05 + 0.05 * k]
                 color = [GOLD[0] + (PEACH[0] - GOLD[0]) * f, GOLD[1] + (PEACH[1] - GOLD[1]) * f,
