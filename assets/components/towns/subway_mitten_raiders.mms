@@ -444,7 +444,9 @@ export fn subway_mitten_raiders(options) {
                 }
             }
         }
+        Profile.begin("raiders.decide")
         decide(event.dt_sec)
+        Profile.end("raiders.decide")
         // Last, so an error in a trip (a truck part gone, say) can't stop
         // the raiders boarding the train or fighting.
         Profile.begin("raiders.transport")

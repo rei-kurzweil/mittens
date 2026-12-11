@@ -4,7 +4,8 @@
 //! largest total first. Off unless `MITTENS_PROFILE=1`: then each call only
 //! checks a flag and returns, so instrumented scripts cost one host call per
 //! mark until the marks are taken out. Nested sections are timed
-//! separately (an outer section includes its inner ones).
+//! separately (an outer section includes its inner ones). The last window
+//! is also kept as one line (`last_report`) for performance recordings.
 use super::MittensHost;
 use crate::scripting::runtime_config::{MittensApi, MittensBinding};
 use meow_meow_script as mms;
@@ -57,6 +58,13 @@ struct Sections {
 
 thread_local! {
     static SECTIONS: RefCell<Sections> = RefCell::new(Sections::default());
+    static LAST: RefCell<String> = const { RefCell::new(String::new()) };
+}
+
+/// The last second's sections as "label ms/s xcalls worst, ...", largest
+/// total first (empty until a window has closed, or with profiling off).
+pub(crate) fn last_report() -> String {
+    LAST.with_borrow(|last| last.clone())
 }
 
 impl Sections {
@@ -84,7 +92,14 @@ impl Sections {
         let mut rows: Vec<_> = self.done.drain().collect();
         rows.sort_by(|a, b| b.1.total.cmp(&a.1.total));
         let seconds = window.as_secs_f64().max(1e-6);
+        let mut line = Vec::with_capacity(rows.len());
         for (label, section) in rows {
+            line.push(format!(
+                "{label} {:.3} x{} worst {:.3}",
+                section.total.as_secs_f64() * 1000.0 / seconds,
+                section.calls,
+                section.worst.as_secs_f64() * 1000.0
+            ));
             eprintln!(
                 "[Profile] {label}: {:.3} ms/s over {} calls (worst {:.3} ms)",
                 section.total.as_secs_f64() * 1000.0 / seconds,
@@ -92,6 +107,7 @@ impl Sections {
                 section.worst.as_secs_f64() * 1000.0
             );
         }
+        LAST.with_borrow_mut(|last| *last = line.join(", "));
         self.since = Some(Instant::now());
     }
 }

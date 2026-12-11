@@ -144,6 +144,8 @@ export fn radio_tower_station(options) {
         // A node drawn with the security room, in the station frame's coordinates.
         security_room_extras = inside.security.room_extras
         indoors = fn() { return gate.inside }
+        // The room graph's current room ("outside" out of the building).
+        room = fn() { return inside.graph.current() }
         // Over either open line: leg rockets refill there, even moving.
         rail_recharge = fn(point) { return lower.in_recharge(point) || upper.in_recharge(point) }
         connect = fn(group, address) {

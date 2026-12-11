@@ -27,6 +27,7 @@ import { mitten_rocket_supply } from "./characters/mitten_leg_rockets.mms"
 import { sta_ammo_cabinet } from "./sta_ammo_cabinet.mms"
 import { shared_mounts } from "./network/shared_mounts.mms"
 import { arena_shields } from "./network/arena_shields.mms"
+import { radio_tower_benchmark } from "./radio_tower_benchmark.mms"
 
 export fn radio_tower_scene(options) {
     let use_xr = true
@@ -335,6 +336,13 @@ export fn radio_tower_scene(options) {
             on_player_hit = health.local_hit on_remote_hit = health.remote_hit })
         let raider_root = raiders.group.root
         raider_root
+        // MITTENS_PROFILE=1: benchmarks/perf-<time>.mms around 3 coming out.
+        radio_tower_benchmark({
+            raiders = fn() { return len(raiders.group.positions()) }
+            room = station.room
+            viewing = fn() { return station.headset != null && station.headset.viewing() }
+            position = fn() { return local.head_target().world_trs().translation }
+        })
     }
     let grip_drawn = []
     for grip in armory.grips { grip_drawn.push(true) }

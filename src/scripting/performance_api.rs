@@ -41,10 +41,23 @@ pub(super) fn supports(api: MittensApi) -> bool {
 /// count and ms per frame), zone_sensors, zone_movers, zone_pairs and
 /// zone_overlaps (zone observation per frame), physics_steps (per frame),
 /// step_bodies, step_resting and step_moved (per physics step: enabled
-/// bodies, grounded and still ones, moved ones) }.
+/// bodies, grounded and still ones, moved ones), xr_ms and window_ms (each
+/// output's whole render, record and wait included), between_ms (the frame
+/// left over: event loop and anything outside update, prep and the
+/// renders), raycasts (Physics.raycast calls per frame), phases (every
+/// update phase over 0.05 ms, "name ms, ...", most first) and profile (the
+/// last second's Profile sections, "label ms/s xcalls worst ms, ...";
+/// empty unless MITTENS_PROFILE=1) }.
 fn timings_table(t: crate::engine::frame_timings::FrameTimings) -> mms::TransportValue {
     let number = mms::TransportValue::Number;
     let top = t.top_phases(6);
+    let phases = t
+        .top_phases(crate::engine::update_phases::COUNT)
+        .iter()
+        .filter(|(_, ms)| *ms >= 0.05)
+        .map(|(name, ms)| format!("{name} {ms:.2}"))
+        .collect::<Vec<_>>()
+        .join(", ");
     mms::TransportValue::Table(vec![
         ("fps".into(), number(t.fps)),
         ("frame_ms".into(), number(t.frame_ms)),
@@ -90,6 +103,12 @@ fn timings_table(t: crate::engine::frame_timings::FrameTimings) -> mms::Transpor
         ("step_bodies".into(), number(t.step_bodies)),
         ("step_resting".into(), number(t.step_resting)),
         ("step_moved".into(), number(t.step_moved)),
+        ("xr_ms".into(), number(t.xr_ms)),
+        ("window_ms".into(), number(t.window_ms)),
+        ("between_ms".into(), number(t.between_ms)),
+        ("raycasts".into(), number(t.raycasts)),
+        ("phases".into(), mms::TransportValue::String(phases)),
+        ("profile".into(), mms::TransportValue::String(super::profile_api::last_report())),
     ])
 }
 

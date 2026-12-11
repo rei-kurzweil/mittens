@@ -98,6 +98,13 @@ pub struct FrameTimings {
     /// Blocked on the XR runtime: its frame wait (the pacing it asks for)
     /// and the swapchain image wait.
     pub wait_ms: f64,
+    /// The XR views' whole render (frame wait, recording, submit) and the
+    /// window's (recording, present); Record and Wait are inside these.
+    pub xr_ms: f64,
+    pub window_ms: f64,
+    /// The rest of the frame, in no part: the event loop and whatever runs
+    /// between one frame's render and the next update.
+    pub between_ms: f64,
     /// GPU busy time over every view; None until timestamps arrive.
     pub gpu_ms: Option<f64>,
     /// Views (eyes, captures, window) per frame.
@@ -138,6 +145,8 @@ pub struct FrameTimings {
     pub step_bodies: f64,
     pub step_resting: f64,
     pub step_moved: f64,
+    /// Physics.raycast calls per frame (scripts' line-of-sight checks).
+    pub raycasts: f64,
     /// The update's phases (update_phases::NAMES), ms per frame: where the
     /// systems' time goes. Zero in test builds (the test profile has them).
     pub phases_ms: PhaseTimes,
@@ -189,13 +198,16 @@ pub enum Part {
     Prep,
     Record,
     Wait,
+    Xr,
+    Window,
 }
+const PARTS: usize = 7;
 
 #[derive(Default)]
 struct Window {
     started: Option<Instant>,
     frames: u32,
-    parts: [Duration; 5],
+    parts: [Duration; PARTS],
     gpu_ms: f64,
     gpu_samples: u32,
     views: u32,
@@ -206,6 +218,7 @@ struct Window {
     signals: Vec<(SignalKey, u64, Duration)>,
     zones: [u64; 4],
     velocity: [u64; 4],
+    raycasts: u64,
 }
 
 struct State {
@@ -217,12 +230,12 @@ struct State {
 }
 
 static STATE: Mutex<State> = Mutex::new(State {
-    window: Window { started: None, frames: 0, parts: [Duration::ZERO; 5], gpu_ms: 0.0, gpu_samples: 0, views: 0, worst: Duration::ZERO, skins: 0, joints: 0,
-        phases: PhaseSums([Duration::ZERO; PHASES]), signals: Vec::new(), zones: [0; 4], velocity: [0; 4] },
-    latest: FrameTimings { fps: 0.0, frame_ms: 0.0, worst_frame_ms: 0.0, update_ms: 0.0, script_ms: 0.0, prep_ms: 0.0, record_ms: 0.0, wait_ms: 0.0, gpu_ms: None, views: 0.0, components: 0, renderables: 0, drawn: 0,
+    window: Window { started: None, frames: 0, parts: [Duration::ZERO; PARTS], gpu_ms: 0.0, gpu_samples: 0, views: 0, worst: Duration::ZERO, skins: 0, joints: 0,
+        phases: PhaseSums([Duration::ZERO; PHASES]), signals: Vec::new(), zones: [0; 4], velocity: [0; 4], raycasts: 0 },
+    latest: FrameTimings { fps: 0.0, frame_ms: 0.0, worst_frame_ms: 0.0, update_ms: 0.0, script_ms: 0.0, prep_ms: 0.0, record_ms: 0.0, wait_ms: 0.0, xr_ms: 0.0, window_ms: 0.0, between_ms: 0.0, gpu_ms: None, views: 0.0, components: 0, renderables: 0, drawn: 0,
         lights: 0, drawn_lights: 0, skinned: 0, drawn_skinned: 0, skins_updated: 0.0, joints_updated: 0.0,
         signals: 0.0, signals_top: [None; SIGNALS_TOP], zone_sensors: 0.0, zone_movers: 0.0, zone_pairs: 0.0, zone_overlaps: 0.0,
-        physics_steps: 0.0, step_bodies: 0.0, step_resting: 0.0, step_moved: 0.0,
+        physics_steps: 0.0, step_bodies: 0.0, step_resting: 0.0, step_moved: 0.0, raycasts: 0.0,
         phases_ms: PhaseTimes([0.0; PHASES]) },
     asked: None,
     last_frame: None,
@@ -318,6 +331,13 @@ pub fn add_phases(sums: &[Duration; PHASES]) {
     }
 }
 
+/// One Physics.raycast call.
+pub fn add_raycast() {
+    if let Ok(mut state) = STATE.lock() {
+        state.window.raycasts += 1;
+    }
+}
+
 pub fn add_view() {
     if let Ok(mut state) = STATE.lock() {
         state.window.views += 1;
@@ -360,8 +380,8 @@ pub fn end_frame(counts: impl FnOnce() -> WorldCounts) {
         let gpu = latest.gpu_ms.map_or("--".to_string(), |ms| format!("{ms:.2}"));
         let top: Vec<String> = latest.top_phases(6).iter().map(|(name, ms)| format!("{name} {ms:.2}")).collect();
         eprintln!(
-            "[Frame] {:.1} fps {:.2} ms (worst {:.1}) | update {:.2} (scripts {:.2}) | prep {:.2} | record {:.2} | wait {:.2} | gpu {gpu} over {:.1} views | {} components, {} of {} renderables drawn | lights {} of {} | skinned {} of {}, {:.0} rigs {:.0} joints posed",
-            latest.fps, latest.frame_ms, latest.worst_frame_ms, latest.update_ms, latest.script_ms, latest.prep_ms, latest.record_ms, latest.wait_ms, latest.views,
+            "[Frame] {:.1} fps {:.2} ms (worst {:.1}) | update {:.2} (scripts {:.2}) | prep {:.2} | record {:.2} | wait {:.2} | xr {:.2} | window {:.2} | between {:.2} | gpu {gpu} over {:.1} views | {} components, {} of {} renderables drawn | lights {} of {} | skinned {} of {}, {:.0} rigs {:.0} joints posed",
+            latest.fps, latest.frame_ms, latest.worst_frame_ms, latest.update_ms, latest.script_ms, latest.prep_ms, latest.record_ms, latest.wait_ms, latest.xr_ms, latest.window_ms, latest.between_ms, latest.views,
             latest.components, latest.drawn, latest.renderables, latest.drawn_lights, latest.lights,
             latest.drawn_skinned, latest.skinned, latest.skins_updated, latest.joints_updated
         );
@@ -373,8 +393,8 @@ pub fn end_frame(counts: impl FnOnce() -> WorldCounts) {
             latest.signals, signals.join(" | "), latest.zone_sensors, latest.zone_movers, latest.zone_pairs, latest.zone_overlaps
         );
         eprintln!(
-            "[Frame] physics {:.1} steps/frame, per step {:.0} bodies, {:.0} resting, {:.0} moved",
-            latest.physics_steps, latest.step_bodies, latest.step_resting, latest.step_moved
+            "[Frame] physics {:.1} steps/frame, per step {:.0} bodies, {:.0} resting, {:.0} moved | {:.1} raycasts/frame",
+            latest.physics_steps, latest.step_bodies, latest.step_resting, latest.step_moved, latest.raycasts
         );
     }
 }
@@ -401,6 +421,14 @@ fn summarize(window: &Window, seconds: f64, previous_gpu: Option<f64>, gpu_on: b
         prep_ms: per_frame(window.parts[Part::Prep as usize]),
         record_ms: per_frame(window.parts[Part::Record as usize]),
         wait_ms: per_frame(window.parts[Part::Wait as usize]),
+        xr_ms: per_frame(window.parts[Part::Xr as usize]),
+        window_ms: per_frame(window.parts[Part::Window as usize]),
+        between_ms: (seconds * 1000.0 / frames
+            - per_frame(window.parts[Part::Update as usize])
+            - per_frame(window.parts[Part::Prep as usize])
+            - per_frame(window.parts[Part::Xr as usize])
+            - per_frame(window.parts[Part::Window as usize]))
+        .max(0.0),
         gpu_ms,
         views,
         skins_updated: window.skins as f64 / frames,
@@ -426,6 +454,7 @@ fn summarize(window: &Window, seconds: f64, previous_gpu: Option<f64>, gpu_on: b
         step_bodies: window.velocity[1] as f64 / window.velocity[0].max(1) as f64,
         step_resting: window.velocity[2] as f64 / window.velocity[0].max(1) as f64,
         step_moved: window.velocity[3] as f64 / window.velocity[0].max(1) as f64,
+        raycasts: window.raycasts as f64 / frames,
         ..FrameTimings::default()
     }
 }

@@ -653,9 +653,12 @@ impl Universe {
         log_startup_progress(StartupCheckpoint::RenderPrepared);
 
         // Render XR (if enabled) before the window present.
-        self.systems
-            .xr
-            .render_xr(&self.world, &mut self.visuals, &mut self.renderer);
+        {
+            let _xr_timing = crate::engine::frame_timings::scope(crate::engine::frame_timings::Part::Xr);
+            self.systems
+                .xr
+                .render_xr(&self.world, &mut self.visuals, &mut self.renderer);
+        }
         log_startup_progress(StartupCheckpoint::XrRenderCompleted);
 
         // XR-only startup has no window output. Windowed startup also skips
@@ -663,6 +666,7 @@ impl Universe {
         #[cfg(feature = "desktop")]
         if self.renderer.has_window_output() && self.systems.camera.has_active_window_camera() {
             // TODO: rebuild inspector around component graph instead of entities.
+            let _window_timing = crate::engine::frame_timings::scope(crate::engine::frame_timings::Part::Window);
             self.renderer
                 .render_visual_world(&mut self.visuals)
                 .expect("render failed");

@@ -50,6 +50,7 @@ impl MittensHost<'_, '_> {
                 "expected origin [x,y,z], direction [x,y,z] and a max distance",
             ));
         };
+        crate::engine::frame_timings::add_raycast();
         let distance = if let Some(V::Component(handle) | V::TypedComponent { handle, .. }) =
             args.get(3)
         {
