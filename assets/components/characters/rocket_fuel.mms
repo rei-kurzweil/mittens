@@ -1,6 +1,6 @@
 // Rocket fuel for leg-rocket flight, shared by the player's worn-rocket
 // controller (rocket_flight_equipment.mms) and NPC Mittens' flights
-// (target_practice.mms). Each worn round carries its own fuel (round.fuel,
+// (characters/npc_mitten/rockets.mms). Each worn round carries its own fuel (round.fuel,
 // 0..1, full when first worn), so a fresh round brings a full tank. Moving
 // in flight burns both rounds; hovering (or, for players, drifting at under
 // half stick) burns none and refills them.

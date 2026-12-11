@@ -1,7 +1,7 @@
 import { sakura_rooftop_paths } from "../buildings/sakura_rooftop_link.mms"
 import { mitten_antagonist } from "../characters/target_combat.mms"
 import { npc_target_switch, shared_npc } from "../network/npc_replication.mms"
-import { practice_target } from "../target_practice.mms"
+import { npc_mitten } from "../characters/npc_mitten/npc_mitten.mms"
 import { PLASMA_HEALTH, PLASMA_SHIELD } from "../projectiles/plasma_bolt.mms"
 
 let MAX_MITTENS = 4
@@ -61,7 +61,7 @@ export fn sakura_mitten_squad(options) {
             target_options.patrol = paths.bridge
             if slot.index == 3 { target_options.patrol = paths.ramp }
         }
-        let target = practice_target(target_options)
+        let target = npc_mitten(target_options)
         target.root
         slot.current = target
         slot.aim.start()

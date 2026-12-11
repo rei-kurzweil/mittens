@@ -10,7 +10,7 @@ let obstacles = [
 
 let HOLE_HALF = 0.6
 
-// A PathGraph result as a route target_practice can follow.
+// A PathGraph result as a route npc_mitten can follow.
 fn as_route(found) {
     if !found { return null }
     let points = found.points

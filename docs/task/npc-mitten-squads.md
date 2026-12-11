@@ -221,24 +221,19 @@ order.
 - **Avatar cost.** Four NPCs on the host, or four puppets on the client, at
   current avatar cost (see compact-transform-tree.md). Each spawn is a full
   avatar load.
-- **target_practice.mms is 1413 lines** (AGENTS.md split rule; on 2026-12-01
-  it grew by the arrival drop, the aim spring, the ground probe and gravity
-  walking with fall checks; on 2026-12-02 by the walk to loose ammo
-  (`seek_ammo`, its search in `mitten_ammo_supply.mms`), respawning at the
-  spawn point (`hooks.home`) and aiming while walking; on 2026-12-09 by
-  holding the rocket walk while a target is in view and `wants_leg_rockets`).
-  Proposed split by
-  responsibility:
-  - `practice_health` and the shield rules;
-  - NPC movement (routes, patrol, cover, rearm, chase, the ammo walk, the
-    arrival drop, the ground probe and gravity walking);
-  - aiming (the aim spring and its error, `aim_at_player`, `shot_lands`);
-  - NPC rockets (legs, flight);
-  - vehicle riding;
-  - the strategy runner (slice 6).
-  Each keeps the single activity `FrameTick` with `bypass`, so there are no
-  per-frame callbacks per module. Do the split as part of slice 6 if
-  approved, or separately.
+- **Split done (2026-12-11).** `target_practice.mms` (1,514 lines, nearly
+  all one closure) is now `assets/components/characters/npc_mitten/`:
+  `npc_mitten.mms` (entry, `npc_mitten(options)`, was `practice_target`;
+  the shared context `c`, the one gated activity `FrameTick`, the returned
+  API), `health.mms` (`local_health`, was `practice_health`, plus the NPC's
+  shield and hits), `aim.mms`, `combat.mms`, `movement.mms`, `rearm.mms`,
+  `vehicle.mms`, `rockets.mms`, `arrival.mms` and `util.mms`. Modules add
+  their functions to `c` and call each other through it; there is still a
+  single per-NPC frame callback. `set_presented(false)` (aim.mms) now also
+  moves the head target and hand only in 0.1 rad steps, pauses secondary
+  motion and judges shots from the shoulder and aim angles. Verify with
+  `tests/mitten_activity.rs`, `target_practice_tests.rs` and
+  `subway_station_tests.rs`, then the Radio Morning raiders in VR.
 - Split `npc_replication.mms` into the action window, puppet presentation,
   and host/peer lifecycle when expanding it further. Keep the existing
   shared 20 Hz pose tick and bypassed action resend pumps. Verify late joins,

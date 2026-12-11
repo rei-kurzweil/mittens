@@ -12,7 +12,7 @@ import { muzzle_flash } from "../muzzle-flash.mms"
 import { secondary_motion_visibility } from "../characters/secondary_motion_visibility.mms"
 
 // A host-authoritative NPC shared with one peer. The host runs the NPC
-// (practice_target) and the client shows a puppet of it:
+// (npc_mitten) and the client shows a puppet of it:
 //   <name>.pose     host -> client, latest value: root (world), head and
 //                   hands (local) plus small state, 20 Hz while spawned
 //   <name>.actions  host -> client, each event once and in order
@@ -174,7 +174,7 @@ export fn npc_action_window(options) {
 
 // Which of several players an NPC aims at: the nearest living one, switching
 // only when another is clearly closer. root follows the chosen player's mount,
-// for practice_target's player option; alive() and hit(points) go to the
+// for npc_mitten's player option; alive() and hit(points) go to the
 // chosen player. players: [{ mount, alive(), hit(points) }]. origin() is the
 // NPC's position, or null while there is none. The caller pulses active switches.
 export fn npc_target_switch(name, players, origin) {
@@ -273,7 +273,7 @@ fn npc_shot_effects(label) {
 //   machine that runs the NPC), prefix (the NPC's; the puppet adds
 //   "_puppet"), avatar, position (the puppet's spawn point before the
 //   first pose), health_view, on_damage(cue) (the client's hit cues)
-//   host only: current() the live practice_target or null; spawn() and
+//   host only: current() the live npc_mitten or null; spawn() and
 //   remove() for the client's requests; choose_avatar(avatar) for the
 //   client's avatar requests (optional)
 //   client only (optional): on_present(present) when the host's NPC appears
@@ -359,7 +359,7 @@ export fn shared_npc(options) {
         player.label.set_text(options.prefix)
         player.left_driver.set_pose_valid(false)
         player.right_driver.set_pose_valid(true)
-        // Held as practice_target holds it; the label stays unique per spawn.
+        // Held as npc_mitten holds it; the label stays unique per spawn.
         let wrist_basis = null
         if link.avatar == "mitten" { wrist_basis = mitten_right_wrist_basis() }
         let gun = ship_machine_pistol(prefix + "_pistol_" + link.serial, { opaque_bucket = "near" world_damage = false })

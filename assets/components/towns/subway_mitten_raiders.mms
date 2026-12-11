@@ -1,4 +1,4 @@
-import { practice_target } from "../target_practice.mms"
+import { npc_mitten } from "../characters/npc_mitten/npc_mitten.mms"
 import { mitten_antagonist } from "../characters/target_combat.mms"
 import { subway_line_segments } from "./subway_loop_layout.mms"
 import { mitten_route } from "../characters/mitten_equipment.mms"
@@ -77,7 +77,7 @@ let DRIVER_SLOT = 2
 // A plasma bolt's hit on a puppet reaches this far (sakura_mitten_squad's).
 let PLASMA_RADIUS = 0.8
 
-// Each slot's weapon (practice_target's weapon option), in turn: a plasma
+// Each slot's weapon (npc_mitten's weapon option), in turn: a plasma
 // rifle, the full-auto machine pistol (fired in strings), a rocket
 // launcher, and round again. NPCs can't use launchers yet
 // (docs/task/mitten-rocket-launcher-equipment.md), so that slot carries
@@ -91,7 +91,7 @@ fn default_weapon(i) {
     return weapon
 }
 
-// Raiders' marching speed (m/s); target_practice runs routes at 1.94.
+// Raiders' marching speed (m/s); npc_mitten runs routes at 1.94.
 let RAIDER_SPEED = 1.2
 // Below this a raider has fallen out of the world (fall_respawn's catch
 // volume starts at -25): it starts a new life, as after a death.
@@ -270,7 +270,7 @@ export fn subway_mitten_raiders(options) {
             points = [march.door]
         }
         settings.travel_speed = RAIDER_SPEED
-        let target = practice_target(settings)
+        let target = npc_mitten(settings)
         if ride {
             ride.car.root.attach(target.root)
             slot.aboard = true

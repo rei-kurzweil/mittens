@@ -1,7 +1,8 @@
 import { tripod_light } from "../tripod_light.mms"
 import { button } from "../button.mms"
 import { arena_audio } from "../arena_audio.mms"
-import { practice_health, practice_target } from "../target_practice.mms"
+import { local_health } from "../characters/npc_mitten/health.mms"
+import { npc_mitten } from "../characters/npc_mitten/npc_mitten.mms"
 import { mitten_antagonist } from "../characters/target_combat.mms"
 import { mitten_armory } from "../characters/mitten_equipment.mms"
 import { player_down_hooks } from "../characters/downed.mms"
@@ -68,7 +69,7 @@ export fn interceptor_range(local, socket, rank, roof_y, spawn_x, spawn_z, mater
     // damage, so NPC combat runs the whole capture, and the pedestals ignore
     // clicks, so a swept laser cannot add or remove NPCs.
     let benchmark = { enabled = false }
-    let player = practice_health(local.health, local.shield_mount, {
+    let player = local_health(local.health, local.shield_mount, {
         on_damage = sounds.damage on_respawn = player_down.up
         on_death = fn() {
             shields.put_back()
@@ -191,7 +192,7 @@ export fn interceptor_range(local, socket, rank, roof_y, spawn_x, spawn_z, mater
         if state.spawns > 0 { weapon_name = weapon_name + "_" + state.spawns }
         state.spawns = state.spawns + 1
         add_actor(state)
-        let target = practice_target({
+        let target = npc_mitten({
             prefix = "interceptor_mitten_" + index avatar = state.avatar use_xr = true use_desktop = false
             position = placement.position yaw = placement.yaw strafe = 0.0
             arrival = { from = placement.from wait_seconds = ARRIVAL_WAIT_SECONDS }

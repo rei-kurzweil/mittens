@@ -1,4 +1,4 @@
-import { practice_target } from "../target_practice.mms"
+import { npc_mitten } from "./npc_mitten/npc_mitten.mms"
 import { avatar_model_uri } from "./rooftop_player.mms"
 
 // A friendly NPC who walks to a fleet truck, takes the driver's seat (as a
@@ -165,7 +165,7 @@ export fn truck_loop_driver(points) {
 //   position, yaw where the NPC appears (on the ground near that truck)
 //   ground_y      the ground's height under the truck (its door)
 //   loop          [x, y, z] corners to drive around, in order
-//   health_view   optional, as for practice_target
+//   health_view   optional, as for npc_mitten
 //   on_status(text) optional: "Loading miku…", "miku is driving" and so on
 // Returns { root, spawn(), remove(), present() }.
 export fn friendly_driver(options) {
@@ -202,7 +202,7 @@ export fn friendly_driver(options) {
     })
     fn build(choice) {
         state.spawns = state.spawns + 1
-        let target = practice_target({
+        let target = npc_mitten({
             prefix = prefix + "_" + state.spawns avatar = choice use_xr = true use_desktop = false
             position = options.position yaw = options.yaw strafe = 0.0 vehicle = ride
             health_view = options["health_view"]

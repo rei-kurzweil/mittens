@@ -6,7 +6,8 @@ let start_in_third_person = false
 
 import { make_rooftop_player } from "../assets/components/characters/rooftop_player.mms"
 import { require_leg_rockets_for_flight } from "../assets/components/characters/rocket_flight_equipment.mms"
-import { practice_health, practice_target } from "../assets/components/target_practice.mms"
+import { local_health } from "../assets/components/characters/npc_mitten/health.mms"
+import { npc_mitten } from "../assets/components/characters/npc_mitten/npc_mitten.mms"
 import { player_down_hooks } from "../assets/components/characters/downed.mms"
 import { shield_pickups } from "../assets/components/shield_pickups.mms"
 import { mitten_antagonist } from "../assets/components/characters/target_combat.mms"
@@ -211,7 +212,7 @@ let shields = shield_pickups("demo", [[-2.2, 0.0, -1.0], [2.2, 0.0, -1.0]], loca
 shields.root
 // Downed for 30 s: lying on the ground, unable to move.
 let player_down = player_down_hooks(local, fn() { return { desktop = query("#local_desktop_locomotion") } })
-let player = practice_health(local.health, local.shield_mount, {
+let player = local_health(local.health, local.shield_mount, {
     on_damage = sounds.damage
     on_death = fn() {
         kills.npc = kills.npc + 1
@@ -242,7 +243,7 @@ armory.root
 // Seated in the driver's seat (chassis space): the head lands near the
 // driver's eye point. The script drives; Mitten only aims and fires, and
 // climbs back in after going down.
-let target = practice_target({
+let target = npc_mitten({
     prefix = "npc" avatar = "mitten" use_xr = use_xr use_desktop = use_desktop
     position = [-0.33, 0.20, 0.30] yaw = 0.0 strafe = 0.0 seated = true
     // Shot down, she's thrown out beside the driver's door; once back up she

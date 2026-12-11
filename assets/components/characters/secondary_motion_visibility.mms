@@ -1,7 +1,16 @@
 // Locally pause each secondary-motion root when solid cover blocks the
 // observer's view. This only affects the supplied avatar's model.
+// Returns { remove(), hold(on) }: hold(true) keeps it paused whatever the
+// cover (e.g. while the NPC isn't drawn at all), hold(false) lets the cover
+// check decide again.
 export fn secondary_motion_visibility(model, center, observer) {
-    let state = { elapsed = 1.0 paused = false }
+    let state = { elapsed = 1.0 paused = false blocked = false held = false }
+    fn apply() {
+        let paused = state.blocked || state.held
+        if paused == state.paused { return }
+        state.paused = paused
+        for motion in model.query_all("secondary_motion") { motion.set_paused(paused) }
+    }
     let tick = on_global("FrameTick", fn(event) {
         state.elapsed = state.elapsed + event.dt_sec
         if state.elapsed < 1.0 { return }
@@ -17,10 +26,14 @@ export fn secondary_motion_visibility(model, center, observer) {
             let hit = Physics.raycast(start, d, distance - 0.6)
             blocked = hit != null && hit.distance < distance - 1.2
         }
-        if blocked != state.paused {
-            state.paused = blocked
-            for motion in model.query_all("secondary_motion") { motion.set_paused(blocked) }
-        }
+        state.blocked = blocked
+        apply()
     })
-    return { remove = fn() { tick.remove() } }
+    return {
+        remove = fn() { tick.remove() }
+        hold = fn(on) {
+            state.held = on
+            apply()
+        }
+    }
 }

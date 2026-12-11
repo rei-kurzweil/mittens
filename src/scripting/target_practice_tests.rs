@@ -82,10 +82,10 @@ fn report(scene: &Universe) -> String {
 #[test]
 fn practice_target_shield_takes_pistol_hits_and_splash_takes_health() {
     let source = r#"
-        import { practice_target } from "../assets/components/target_practice.mms"
+        import { npc_mitten } from "../assets/components/characters/npc_mitten/npc_mitten.mms"
         import { laser } from "../assets/components/laser.mms"
         import { apply_machine_pistol_impact } from "../assets/components/weapons/ship_machine_pistol.mms"
-        let target = practice_target({ prefix = "npc" avatar = "mitten" use_xr = false use_desktop = false
+        let target = npc_mitten({ prefix = "npc" avatar = "mitten" use_xr = false use_desktop = false
             position = [0.0, 0.0, -3.0] yaw = 0.0 strafe = 0.0 })
         target.root
         let report = Text { name = "practice_report" "" }
@@ -203,14 +203,14 @@ fn target_practice_scene_loads_and_the_npc_wanders() {
 #[test]
 fn practice_target_turns_to_the_player_and_fires() {
     let source = r#"
-        import { practice_target } from "../assets/components/target_practice.mms"
+        import { npc_mitten } from "../assets/components/characters/npc_mitten/npc_mitten.mms"
         let me = T.position(0.0, 1.0, 0.0) { name = "practice_player" }
         me
         let report = Text { name = "practice_report" "0" }
         report
         let hits = { count = 0 }
         // Starts facing away (-Z) from the player at +Z.
-        let target = practice_target({ prefix = "npc" avatar = "mitten" use_xr = false use_desktop = false
+        let target = npc_mitten({ prefix = "npc" avatar = "mitten" use_xr = false use_desktop = false
             position = [0.0, 0.0, -3.0] yaw = 0.0 strafe = 0.0 player = me
             on_player_hit = fn(points) {
                 hits.count = hits.count + 1

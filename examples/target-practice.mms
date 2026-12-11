@@ -6,7 +6,8 @@ let start_in_third_person = false
 
 import { make_rooftop_player } from "../assets/components/characters/rooftop_player.mms"
 import { require_leg_rockets_for_flight } from "../assets/components/characters/rocket_flight_equipment.mms"
-import { practice_health, practice_target } from "../assets/components/target_practice.mms"
+import { local_health } from "../assets/components/characters/npc_mitten/health.mms"
+import { npc_mitten } from "../assets/components/characters/npc_mitten/npc_mitten.mms"
 import { arena_audio } from "../assets/components/arena_audio.mms"
 import { avatar_picker_panel } from "../assets/components/panels/avatar_picker_panel.mms"
 import { avatar_settings_panel } from "../assets/components/panels/avatar_settings_panel.mms"
@@ -121,7 +122,7 @@ T.position(-17.0, 3.2, -8.0).rotation(0.0, Math.pi / 2.0, 0.0) {
     T.position(-2.6, 0.55, 0.02).scale(0.5, 0.5, 0.5) { player_kills }
     T.position(0.6, 0.55, 0.02).scale(0.5, 0.5, 0.5) { npc_kills }
 }
-let player = practice_health(local.health, local.shield_mount, {
+let player = local_health(local.health, local.shield_mount, {
     on_damage = sounds.damage
     on_death = fn() {
         kills.npc = kills.npc + 1
@@ -134,7 +135,7 @@ let player = practice_health(local.health, local.shield_mount, {
 player.wear_shields(fn() { return local["shield"] })
 fn can_fire(user) { return player.alive() }
 
-let target = practice_target({
+let target = npc_mitten({
     prefix = "npc" avatar = "mitten" use_xr = use_xr use_desktop = use_desktop
     position = [0.0, 0.0, -8.0] yaw = Math.pi health_view = local.health_view
     on_damage = sounds.damage physics = true

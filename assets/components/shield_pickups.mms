@@ -1,6 +1,6 @@
 import { shield_power_ups } from "./shield_power_ups.mms"
 
-// Shield power-ups on short stands for practice scenes (practice_health).
+// Shield power-ups on short stands for practice scenes (local_health).
 // The player wears its built-in shield from the start (rooftop_player's
 // player.shield); a click on a power-up refills it (blue) or adds red and
 // yellow layers (yellow: the last of two or more), with feedback round the

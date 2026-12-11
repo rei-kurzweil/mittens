@@ -5,7 +5,7 @@ import { after_seconds } from "./target_combat.mms"
 // putting one there (docs/task/npc-mitten-weapon-loadouts.md).
 //
 // Works on a hand target moved by trs (an NPC's IK hand, such as
-// practice_target's npc.right). The motion is computed at play time, not
+// npc_mitten's npc.right). The motion is computed at play time, not
 // baked into a clip: an Animation's keyframes fix their actions when the
 // clip is built, so "to this point and back" is two trs changes tweened by
 // a Transition. The Transition is attached only during the reach, so aiming

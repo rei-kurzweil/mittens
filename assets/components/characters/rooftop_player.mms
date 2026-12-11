@@ -482,7 +482,7 @@ export fn make_rooftop_player(options) {
     // The local player's built-in shield: worn from the start on the shield
     // mount, blue, recovering by itself (energy_sheild.mms). Power-ups
     // (shield_power_ups.mms) refill it or add red and yellow layers; the
-    // scene's health (practice_health, shared_player_health) routes hits to
+    // scene's health (local_health, shared_player_health) routes hits to
     // it. Others' players and NPCs bring their own (peer copies, NPC shields).
     let shield = null
     if local_player && shield_mount {

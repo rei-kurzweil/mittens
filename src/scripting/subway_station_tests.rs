@@ -253,14 +253,14 @@ fn subway_raider_flies_on_silver_rockets_and_fires_back_after_damage() {
     scene
         .load_mms_source_at_path(
             r#"
-            import { practice_target } from "../assets/components/target_practice.mms"
+            import { npc_mitten } from "../assets/components/characters/npc_mitten/npc_mitten.mms"
             import { mitten_antagonist } from "../assets/components/characters/target_combat.mms"
             Clock.bpm(120)
             let aim = T.position(0.0, 2.7, 10.0) { name = "raider_test_target" }
             aim
             let muzzle_report = T { name = "raider_airborne_shot" }
             muzzle_report
-            let raider = practice_target({
+            let raider = npc_mitten({
                 prefix = "test_raider" avatar = "mitten" use_xr = true use_desktop = false
                 position = [0.0, 1.0, 0.0] yaw = Math.pi strafe = 0.0
                 starter_leg_rockets = true

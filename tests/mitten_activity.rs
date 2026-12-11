@@ -49,13 +49,13 @@ fn mitten_enables_frame_callbacks_only_for_active_behaviors() {
     scene
         .load_mms_source_at_path(
             r#"
-            import { practice_target } from "../assets/components/target_practice.mms"
+            import { npc_mitten } from "../assets/components/characters/npc_mitten/npc_mitten.mms"
             import { mitten_antagonist } from "../assets/components/characters/target_combat.mms"
             import { mitten_route } from "../assets/components/characters/mitten_equipment.mms"
             Clock.bpm(120.0)
             let player = T.position(0.0, 1.0, -20.0) {}
             player
-            let target = practice_target({
+            let target = npc_mitten({
                 prefix = "fixture" avatar = "mitten" use_xr = false use_desktop = false
                 position = [0.0, 0.0, 0.0] yaw = 0.0 strafe = 0.0 player = player
                 combat = mitten_antagonist
@@ -147,12 +147,12 @@ fn mitten_restores_the_seated_pose_each_time_she_boards() {
     scene
         .load_mms_source_at_path(
             r#"
-            import { practice_target } from "../assets/components/target_practice.mms"
+            import { npc_mitten } from "../assets/components/characters/npc_mitten/npc_mitten.mms"
             Clock.bpm(120.0)
             T.position(0.0, -0.5, 0.0) { Zone.cube([20.0, 0.5, 20.0]) { Collidable.static() {} } }
             let chassis = T { name = "fixture_chassis" }
             chassis
-            let target = practice_target({
+            let target = npc_mitten({
                 prefix = "fixture" avatar = "mitten" use_xr = false use_desktop = false
                 position = [-0.33, 0.20, 0.30] yaw = 0.0 strafe = 0.0 seated = true
                 vehicle = { chassis = chassis seat = [-0.33, 0.20, 0.30] door = [-1.95, 0.0, -0.25] }

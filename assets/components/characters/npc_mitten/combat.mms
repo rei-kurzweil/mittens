@@ -1,0 +1,160 @@
+import { ship_machine_pistol } from "../../weapons/ship_machine_pistol.mms"
+import { plasma_rifle } from "../../weapons/plasma_rifle.mms"
+import { practice_combat } from "../target_combat.mms"
+import { mitten_weapon_slot } from "../mitten_equipment.mms"
+import { pistol_grip } from "../../poses/bisket/pistol_grip.mms"
+import { secondary_motion_visibility } from "../secondary_motion_visibility.mms"
+import { COVER_MARGIN, SHOULDER } from "./aim.mms"
+
+// The NPC's gun and fighting, on npc_mitten's shared context c: line of
+// sight (c.can_attack()), the gun in its right hand (c.combat.gun, with a
+// player to aim at), its combat controller (c.combat.controller, from
+// options.combat or practice_combat) and what it does on going down and
+// getting up; c.discard_empty_gun() drops an empty armory gun. Also the
+// optional cover check on its secondary motion (c.motion_visibility, with
+// options.secondary_motion_observer).
+export fn npc_combat(c) {
+    let options = c.options
+    let npc = c.npc
+    let state = c.state
+    let hooks = c.hooks
+    let combat = c.combat
+    let rearm = c.rearm
+    let cover = c.cover
+    let ammo = c.ammo
+    let events = c.events
+    let health = c.health
+    let armory = c.armory
+    let player = c.player
+    fn shot(pose, mode) {
+        if options["on_shot"] { options.on_shot(pose, mode) }
+        if combat.controller && combat.controller["shot"] { combat.controller.shot(pose, mode) }
+        if armory && !combat.gun.has_ammo() { emit_data(events, "GunEmpty") }
+        if !ammo.wanted && !c.vehicle && combat.gun.low_on_ammo() {
+            ammo.wanted = true
+            ammo.retry = 0.0
+            hooks.refresh_motion()
+        }
+    }
+    fn disarmed() {
+        if c.driver { c.driver.stop() }
+        if hooks.eject { hooks.eject() }
+        if combat.controller { combat.controller.stop() }
+        npc.right_driver.set_pose_valid(false)
+        rearm.phase = "seek"
+        rearm.pickup = null
+        rearm.route = null
+        rearm.waypoint = 0
+        rearm.chase = false
+        cover.route = null
+        cover.hold = false
+        if c.cover_hold { c.cover_hold.pause() }
+        hooks.refresh_motion()
+        emit_data(events, "FindWeapon")
+    }
+    let sight = { elapsed = 2.0 visible = false }
+    let motion_visibility = options["secondary_motion_observer"]
+    if motion_visibility { c.motion_visibility = secondary_motion_visibility(npc.model, npc.shield_mount, motion_visibility) }
+    c.sight_tick = on_global("FrameTick", fn(event) { sight.elapsed = sight.elapsed + event.dt_sec })
+    fn can_attack() {
+        if c.arrival.phase || !health.alive() || !combat.gun.has_ammo() || rearm.phase { return false }
+        if (cover.route || cover.hold) && health.fraction() <= 0.5 { return false }
+        if player && sight.elapsed >= 2.0 {
+            sight.elapsed = 0.0
+            let h = npc.head.world_trs().translation
+            let origin = [h[0], h[1] + SHOULDER[1], h[2]]
+            let p = player.world_trs().translation
+            let d = [p[0] - origin[0], p[1] - origin[1], p[2] - origin[2]]
+            let distance = Math.sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2])
+            let hit = Physics.raycast(origin, d, distance)
+            sight.visible = hit == null || hit.distance > distance - COVER_MARGIN
+        }
+        if player && !sight.visible { return false }
+        return !state.seated || !c.driver || c.driver.can_fire()
+    }
+    c.can_attack = can_attack
+    fn discard_empty_gun() {
+        if health.alive() && combat.gun.ready() && !combat.gun.has_ammo() {
+            combat.gun.discard(npc.root.world_trs().translation[1])
+        }
+    }
+    c.discard_empty_gun = discard_empty_gun
+    if !player { return }
+
+    let wrist_basis = c.wrist_basis
+    npc.left_driver.set_pose_valid(false)
+    npc.right_driver.set_pose_valid(true)
+    c.aim_hand(0.0)
+    let weapon_name = options["weapon_name"]
+    if !weapon_name { weapon_name = options.prefix + "_pistol" }
+    let weapon = null
+    if options["weapon"] == "plasma" {
+        let rifle = plasma_rifle(weapon_name, {
+            npc = true opaque_bucket = "near" world_damage = options["world_damage"]
+            left_pointer = "#local_left_pointer" right_pointer = "#local_right_pointer" user = "#local_avatar"
+        })
+        weapon = rifle.assembly
+        combat.set_effects = rifle.set_effects
+    } else {
+        weapon = ship_machine_pistol(weapon_name, {
+            opaque_bucket = "near" ammunition = 128 full_auto = options["weapon"] == "auto_pistol"
+            on_hit = fn(hit) { if hit.source_user != null { c.pistol_hit(hit) } }
+            world_damage = options["world_damage"]
+            shared_impacts = options["shared_impacts"]
+            left_pointer = "#local_left_pointer" right_pointer = "#local_right_pointer" user = "#local_avatar"
+        })
+    }
+    if !armory {
+        for grab in weapon.grip.query_all("grabbable") { grab.remove_subtree() }
+    }
+    let grip_offset = [0.0, 0.0, -0.105]
+    if wrist_basis { grip_offset = [-0.018, 0.0, -0.105] }
+    let gun_mount = T.position(grip_offset[0], grip_offset[1], grip_offset[2]) {
+        name = options.prefix + "_gun_mount"
+    }
+    let mount = gun_mount
+    if wrist_basis {
+        // Cancel the bone basis for the prop, and follow the solved wrist.
+        let q = wrist_basis
+        mount = T.rotation_quat(-q[0], -q[1], -q[2], q[3]) { gun_mount }
+    }
+    npc.right.attach(mount)
+    on(npc.model, "GLTFInitialized", fn(event) {
+        pistol_grip(event.gltf, "Right")
+        if wrist_basis {
+            let wrist = event.gltf.query("#J_Bip_R_Hand")
+            if wrist { wrist.attach(mount) }
+        }
+    })
+    combat.gun = mitten_weapon_slot(gun_mount, armory, can_attack, shot, disarmed, wrist_basis != null)
+    combat.gun.equip(weapon, false)
+
+    let controller = options["combat"]
+    if !controller { controller = practice_combat }
+    combat.controller = controller({
+        name = options.prefix gun = combat.gun aim = c.aim_at_player shot_lands = c.shot_lands
+        on_player_hit = options["on_player_hit"] player_alive = options["player_alive"]
+        can_attack = can_attack
+        aiming = fn(active) { c.set_activity("attacking_target", active) }
+    })
+    if combat.controller["attacked"] {
+        hooks.attacked = fn() {
+            sight.elapsed = 2.0
+            combat.controller.attacked()
+        }
+    }
+    hooks.death = fn() {
+        combat.controller.stop()
+        cover.route = null
+        cover.hold = false
+        if c.cover_hold { c.cover_hold.pause() }
+    }
+    hooks.respawn = fn() {
+        // Back up with a full weapon (an armory's weapons keep their count).
+        ammo.wanted = false
+        ammo.pickup = null
+        ammo.route = null
+        if !armory { combat.gun.refill() }
+        if !rearm.phase { combat.controller.start() }
+    }
+}
