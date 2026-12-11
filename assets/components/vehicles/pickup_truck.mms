@@ -248,6 +248,15 @@ fn make_pickup(color, cargo, gravity_enabled, options) {
     let bed=pickup_bed_deck(body, truck)
     body.attach(bed.frames)
     truck.attach(bed.mountable)
+    // Whether this machine's player rides it anywhere: the driver's seat
+    // (drive_status), the passenger seat or the bed. A seated or carried
+    // rider isn't put under the truck, so a query for them finds nothing.
+    let aboard={passenger=false bed=false}
+    on(passenger.mountable,"MountStarted",fn(event) {aboard.passenger=true})
+    on(passenger.mountable,"MountEnded",fn(event) {aboard.passenger=false})
+    on(bed.mountable,"MountStarted",fn(event) {aboard.bed=true})
+    on(bed.mountable,"MountEnded",fn(event) {aboard.bed=false})
+    truck.riders_aboard=fn() {return aboard.passenger || aboard.bed || truck.drive_status().mounted}
     body.attach(bed.context)
     // Solid parts of the cargo (a turret's disc), in the cargo mount's frame,
     // so bed riders can stand on them.

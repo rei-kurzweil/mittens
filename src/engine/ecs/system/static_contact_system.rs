@@ -412,7 +412,16 @@ impl StaticContactSystem {
                 self.body_offsets.get(&target).copied().unwrap_or([0.0; 3])
             };
             let center = std::array::from_fn(|i| cached_center[i] + offset[i]);
-            self.add_overlays(&mut spaces, center);
+            // Overlays are avatars' limb spheres, there for other avatars to
+            // meet. Only avatar movers (a query owner) take them: a seated
+            // rider's legs inside a pickup's slide spheres would otherwise
+            // shove the pickup every substep (it rolled and left the map).
+            let avatar_mover = world
+                .get_component_by_id_as::<CollidableComponent>(collidable_id)
+                .is_some_and(|c| c.query_owner.is_some());
+            if avatar_mover {
+                self.add_overlays(&mut spaces, center);
+            }
             let carried = self.riders.get(&target).cloned();
             let carried = carried.as_deref();
             // The previous center was stored relative to the outbound space, so

@@ -404,6 +404,31 @@ export fn subway_mitten_raiders(options) {
     // none are out.
     let clock = { now = 0.0 turn = 0 }
     for slot in slots { slot.decided = -1.0 }
+    // One raider's turn (at most four times a second each): the driver's
+    // dispatch, boarding at the halt, targets and drawing.
+    fn decide(dt) {
+        clock.now = clock.now + dt
+        let turn = clock.turn
+        clock.turn = (clock.turn + 1) % MAX
+        let due = slots[turn]
+        if !due.current || clock.now - due.decided < 0.25 { return }
+        due.decided = clock.now
+        if halt && !due.aboard && due.current.alive() && train.stopped_at() == "West"
+            && on_halt_platform(due.current.root.world_trs().translation) {
+            print("[raiders] raider " + turn + " boards the train at the halt")
+            board(turn)
+            return
+        }
+        if turn == DRIVER_SLOT && due.truck_deployment && due.current.alive() && !due.current.wants_leg_rockets() {
+            transport.dispatch_driver(due)
+        }
+        Profile.begin("raiders.retarget")
+        retarget(due, hostiles())
+        Profile.end("raiders.retarget")
+        Profile.begin("raiders.visibility")
+        update_drawn(due)
+        Profile.end("raiders.visibility")
+    }
     ticking.handle = on(world, "FrameTick", fn(event) {
         if !options.host { return }
         for i in range(MAX) {
@@ -419,31 +444,13 @@ export fn subway_mitten_raiders(options) {
                 }
             }
         }
+        decide(event.dt_sec)
+        // Last, so an error in a trip (a truck part gone, say) can't stop
+        // the raiders boarding the train or fighting.
         Profile.begin("raiders.transport")
         transport.tick(event.dt_sec)
         if consoles { consoles.tick(slots, event.dt_sec) }
         Profile.end("raiders.transport")
-        clock.now = clock.now + event.dt_sec
-        let turn = clock.turn
-        clock.turn = (clock.turn + 1) % MAX
-        let due = slots[turn]
-        if !due.current || clock.now - due.decided < 0.25 { return }
-        due.decided = clock.now
-        if turn == DRIVER_SLOT && due.truck_deployment && due.current.alive() && !due.current.wants_leg_rockets() {
-            transport.dispatch_driver(due)
-        }
-        if halt && !due.aboard && due.current.alive() && train.stopped_at() == "West"
-            && on_halt_platform(due.current.root.world_trs().translation) {
-            print("[raiders] raider " + turn + " boards the train at the halt")
-            board(turn)
-            return
-        }
-        Profile.begin("raiders.retarget")
-        retarget(due, hostiles())
-        Profile.end("raiders.retarget")
-        Profile.begin("raiders.visibility")
-        update_drawn(due)
-        Profile.end("raiders.visibility")
     })
     ticking.handle.bypass(true)
     if train {

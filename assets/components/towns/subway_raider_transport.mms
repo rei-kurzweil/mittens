@@ -104,11 +104,12 @@ export fn subway_raider_transport(layout, fleet, truck_index, root, slots, remot
     }
     // A player aboard (driving, in the passenger seat or in the bed): no trip
     // starts, and one under way stops, so a raider never drives a player off.
-    // The local player rides attached under the truck; the other player's
-    // avatar isn't, so on the host a head over the truck counts (within
-    // 3.5 m across, from 1 m below its origin to 4 m above).
+    // This machine's player: the truck's riders_aboard (pickup_truck); the
+    // other player's avatar isn't mounted here, so on the host a head over
+    // the truck counts (within 3.5 m across, from 1 m below its origin to
+    // 4 m above).
     fn player_aboard(truck) {
-        if truck.query("#local_root") != null { return true }
+        if truck["riders_aboard"] && truck.riders_aboard() { return true }
         if !remote_head { return false }
         let head = remote_head()
         if !head { return false }
@@ -392,6 +393,25 @@ export fn subway_raider_transport(layout, fleet, truck_index, root, slots, remot
             trip.driver.truck_deployment = false
             end("arrived")
         }
+    }
+
+    // When the fleet retires the truck (wrecked, fallen out of bounds), end
+    // the trip at once: its riders' frames ride the chassis, which the fleet
+    // removes a few frames later, and a raider left on it would keep using
+    // removed parts every frame.
+    if fleet && truck_index != null && fleet["bind_riders_at"] {
+        fleet.bind_riders_at(truck_index, {
+            spawn = fn(truck, chassis) {}
+            retire = fn() {
+                let trip = state.trip
+                if !trip { return }
+                // Mid-jump to the platform: give them their feet back.
+                for jump in trip.jumps {
+                    if jump.slot.current == jump.target && jump.target.npc.velocity { jump.target.npc.locomotion.set_enabled(true) }
+                }
+                end("truck retired")
+            }
+        })
     }
 
     fn tick(dt) {

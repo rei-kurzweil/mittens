@@ -650,7 +650,11 @@ impl mms::Host for MittensHost<'_, '_> {
                             .is_some(),
                     )));
                 }
-                let id = self.existing_id(component, "invoke_component_method")?;
+                // Name the method, so a stale handle's error says which call it was.
+                let id = self.existing_id(
+                    component,
+                    &format!("invoke_component_method {component_type}.{method}"),
+                )?;
                 if *component_type == "Transform"
                     && matches!(*method, "set_translation" | "set_rotation_quat")
                 {
@@ -963,7 +967,11 @@ impl mms::Host for MittensHost<'_, '_> {
                     return Ok(S::Value(mms::Value::Null));
                 }
                 self.legacy_method_fallbacks += 1;
-                let id = self.existing_id(component, "invoke_component_method")?;
+                // Name the method, so a stale handle's error says which call it was.
+                let id = self.existing_id(
+                    component,
+                    &format!("invoke_component_method {component_type}.{method}"),
+                )?;
                 let args = args
                     .into_iter()
                     .map(external_value_to_legacy)
