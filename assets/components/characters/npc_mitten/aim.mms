@@ -182,8 +182,22 @@ export fn npc_aim(c) {
         // Hair and cloth rest while unseen (a cover check, when there is
         // one, takes over again once seen).
         if c.motion_visibility { c.motion_visibility.hold(!on) }
-        else { for motion in npc.model.query_all("secondary_motion") { motion.set_paused(!on) } }
+        else { rest_motion() }
     }
+    fn rest_motion() {
+        for motion in npc.model.query_all("secondary_motion") { motion.set_paused(!look.presented) }
+    }
+    // A raider is often hidden as it spawns, before its model has loaded:
+    // pause the springs it brings once it's in, and again a moment later
+    // for any added after (the cover check refreshes its own).
+    on(npc.model, "GLTFInitialized", fn(event) {
+        if look.presented || c.motion_visibility { return }
+        rest_motion()
+        emit_data(c.events, "RestMotion")
+    })
+    on(c.events, "DataEvent", fn(event) {
+        if event == "RestMotion" && !look.presented && !c.motion_visibility { rest_motion() }
+    })
     c.wrist_basis = wrist_basis
     c.face = face
     c.aim_hand = aim_hand

@@ -2,7 +2,8 @@
 // observer's view. This only affects the supplied avatar's model.
 // Returns { remove(), hold(on) }: hold(true) keeps it paused whatever the
 // cover (e.g. while the NPC isn't drawn at all), hold(false) lets the cover
-// check decide again.
+// check decide again. Springs that arrive with the model (after it loads)
+// get the current state too.
 export fn secondary_motion_visibility(model, center, observer) {
     let state = { elapsed = 1.0 paused = false blocked = false held = false }
     fn apply() {
@@ -11,6 +12,9 @@ export fn secondary_motion_visibility(model, center, observer) {
         state.paused = paused
         for motion in model.query_all("secondary_motion") { motion.set_paused(paused) }
     }
+    on(model, "GLTFInitialized", fn(event) {
+        for motion in model.query_all("secondary_motion") { motion.set_paused(state.paused) }
+    })
     let tick = on_global("FrameTick", fn(event) {
         state.elapsed = state.elapsed + event.dt_sec
         if state.elapsed < 1.0 { return }
