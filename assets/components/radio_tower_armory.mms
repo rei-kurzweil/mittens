@@ -7,6 +7,11 @@ import { ammo_restock_slot } from "./weapons/weapon_restock.mms"
 import { plasma_rifle_ammo } from "./weapons/plasma_rifle_ammo.mms"
 import { sta_rocket_ammo, share_sta_round_arming } from "./projectiles/sta_rocket_ammo.mms"
 
+// Cabinets by the spawn stop drawing this far away (their colliders stay),
+// so they're gone before the platforms turn to boxes (PLATFORM_LOD). The
+// guns aren't switched: a dropped one can stay parented to its cabinet.
+export let EQUIPMENT_HIDE = 40.0
+
 export fn radio_tower_armory(layout, socket, rank, stock, health, on_rocket, raiders) {
     let material = anime_surface()
     let guns = []
@@ -36,9 +41,14 @@ export fn radio_tower_armory(layout, socket, rank, stock, health, on_rocket, rai
             for y in shelves { section([0.0, y - 0.045, 0.0], [width, 0.09, depth], shelf_color) }
         }
         cabinet_views.push(view)
+        let far_off = LOD.hysteresis(1.0) {
+            name = label + "_lod"
+            view
+            LOD.level(EQUIPMENT_HIDE) {}
+        }
         return T {
             name = label
-            view
+            far_off
             contents
         }
     }

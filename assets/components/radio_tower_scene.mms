@@ -10,7 +10,7 @@ import { shared_player_health } from "./network/shared_player_health.mms"
 import { shared_ammo_stock } from "./network/shared_ammo_stock.mms"
 import { radio_tower_layout } from "./radio_tower_platforms.mms"
 import { radio_tower_skyline } from "./radio_tower_skyline.mms"
-import { radio_tower_armory } from "./radio_tower_armory.mms"
+import { radio_tower_armory, EQUIPMENT_HIDE } from "./radio_tower_armory.mms"
 import { radio_tower_station } from "./radio_tower_station.mms"
 import { ship_input_controller } from "./ship_input_controller.mms"
 import { player_down_hooks } from "./characters/downed.mms"
@@ -195,7 +195,10 @@ export fn radio_tower_scene(options) {
         restock_seconds = 300.0 beats_per_second = 2.0 })
     let spawn_rockets = T.position(spawn_cabinet_at[0], spawn_cabinet_at[1], spawn_cabinet_at[2]) {
         name = "radio_spawn_rocket_cabinet"
-        spawn_cabinet
+        LOD.hysteresis(1.0) {
+            spawn_cabinet
+            LOD.level(EQUIPMENT_HIDE) {}
+        }
     }
     exterior.attach(spawn_rockets)
     if use_desktop { armory.bind_pointer(query("[name='local_desktop_pointer']")) }

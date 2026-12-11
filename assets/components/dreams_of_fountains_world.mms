@@ -103,6 +103,13 @@ let WALKWAY = 1.6
 // A truss's half section (truss.mms: rails 0.65 out, 0.13 thick): its centre
 // sits this far under the deck it joins, so its top is flush with the deck.
 let TRUSS_HALF = 0.72
+// Levels of detail for the platforms and trusses, from a sphere of radius
+// round the centre: in full near it, as plain boxes (light grey blocks,
+// silver trusses) from boxes metres past it, and not at all from nothing.
+// Colliders never switch. Equipment nearby should be gone by the boxes.
+export let PLATFORM_LOD = { radius = 28.0 boxes = 30.0 nothing = 150.0 }
+let BLOCK_GREY = [0.70, 0.71, 0.73]
+let TRUSS_SILVER = [0.80, 0.82, 0.86]
 // Three tall blocks behind the fountain from where you start ([x, z, size,
 // top]), reaching from TOWER_BOTTOM well above the ring, so the pond shows
 // them in its reflection. Each is joined by a truss to its nearest ring
@@ -207,20 +214,51 @@ fn edge_toward(platform, x, z) {
     return [platform.x + ux * reach, platform.z + uz * reach]
 }
 
-// A truss from a to b ([x, y, z], the ends of its centre line): yawed, then
-// pitched, stretched a little so whole bays span it exactly, and solid.
-// surface: the bars' material. glow (optional, { material color radius
-// faces }) adds an analytic glow along every bar of those faces (truss_glow);
-// faces null means the truss's side facing light (the look's key light).
-fn truss_between(a, b, surface, glow, light) {
+// Where a truss from a to b ([x, y, z], the ends of its centre line) sits:
+// its middle, yaw, then pitch, its length and the whole bays spanning it.
+fn truss_frame(a, b) {
     let dx = b[0] - a[0]
     let dy = b[1] - a[1]
     let dz = b[2] - a[2]
     let across = Math.sqrt(dx * dx + dz * dz)
     let length = Math.sqrt(across * across + dy * dy)
     let bays = Math.max(1, Math.round(length / truss_span(1)))
+    return { mid = [(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0, (a[2] + b[2]) / 2.0]
+        yaw = Math.atan2(-dz, dx) pitch = Math.atan2(dy, across) length = length bays = bays }
+}
+
+// A truss's collider (kept out of the LOD, so it never switches).
+fn truss_solid(a, b) {
+    let f = truss_frame(a, b)
+    return T.position(f.mid[0], f.mid[1], f.mid[2]) {
+        name = "fountain_truss_solid"
+        T.rotation(0.0, f.yaw, 0.0) {
+            T.rotation(0.0, 0.0, f.pitch) {
+                Zone.cube([f.length / 2.0, TRUSS_HALF, TRUSS_HALF]) { Collidable.static().friction(0.85) {} }
+            }
+        }
+    }
+}
+
+// A truss's far stand-in: one box its size (for a CombineMesh).
+fn truss_box(a, b) {
+    let f = truss_frame(a, b)
+    return T.position(f.mid[0], f.mid[1], f.mid[2]).rotation(0.0, f.yaw, 0.0) {
+        T.rotation(0.0, 0.0, f.pitch).scale(f.length, 2.0 * TRUSS_HALF, 2.0 * TRUSS_HALF) { R.cube() {} }
+    }
+}
+
+// A truss's bars from a to b, stretched a little so whole bays span it
+// exactly (its collider is truss_solid). surface: the bars' material. glow
+// (optional, { material color radius faces }) adds an analytic glow along
+// every bar of those faces (truss_glow); faces null means the truss's side
+// facing light (the look's key light).
+fn truss_between(a, b, surface, glow, light) {
+    let f = truss_frame(a, b)
+    let length = f.length
+    let bays = f.bays
     let stretch = length / truss_span(bays)
-    let yaw = Math.atan2(-dz, dx)
+    let yaw = f.yaw
     // The truss's local +Z after the yaw is (sin yaw, 0, cos yaw); the pitch
     // turns about Z, so it doesn't move it.
     let face = "front"
@@ -233,11 +271,10 @@ fn truss_between(a, b, surface, glow, light) {
         glow_material = glow.material
         if glow.faces { glow_faces = glow.faces }
     }
-    return T.position((a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0, (a[2] + b[2]) / 2.0) {
+    return T.position(f.mid[0], f.mid[1], f.mid[2]) {
         name = "fountain_truss"
         T.rotation(0.0, yaw, 0.0) {
-            T.rotation(0.0, 0.0, Math.atan2(dy, across)) {
-                Zone.cube([length / 2.0, TRUSS_HALF, TRUSS_HALF]) { Collidable.static().friction(0.85) {} }
+            T.rotation(0.0, 0.0, f.pitch) {
                 T.scale(stretch, 1.0, 1.0) {
                     truss(bays, false, surface)
                     if glow { T { glow_material truss_glow(bays, glow_faces, glow.radius, glow.color) } }
@@ -377,13 +414,51 @@ fn platforms_and_trusses(look, radio) {
     let gold_tops = { material = gold_glow color = look.glow_color radius = TOP_GLOW_RADIUS faces = ["top"] }
     let upper = [deck_span(high[2], high[0]), deck_span(high[2], high[1])]
 
-    let root = T {
-        name = "fountain_platforms"
-        Raycastable.disabled()
+    // Far off: plain boxes, one mesh each for the blocks and the trusses.
+    let plain = Material(anime_surface_definition("middle")).inputs({
+        shade_color = [0.55, 0.58, 0.67] shade_strength = 0.5 shade_threshold = 0.1 lit_threshold = 1.4
+        rim_color = [0.9, 0.91, 0.95] rim_strength = 0.08 rim_power = 4.0
+    })
+    let far = T {
+        name = "fountain_platforms_far"
+        CombineMesh {
+            name = "fountain_platform_boxes"
+            plain
+            C.rgba(BLOCK_GREY[0], BLOCK_GREY[1], BLOCK_GREY[2], 1.0)
+            T.position(0.0, -center_size[2] / 2.0, 0.0).scale(center_size[0], center_size[2], center_size[1]) { R.cube() {} }
+            for platform in blocks {
+                if !platform["hollow"] {
+                    T.position(platform.x, platform.top - platform.depth / 2.0, platform.z)
+                        .scale(platform.size, platform.depth, platform.size) { R.cube() {} }
+                }
+            }
+        }
+        CombineMesh {
+            name = "fountain_truss_boxes"
+            plain
+            C.rgba(TRUSS_SILVER[0], TRUSS_SILVER[1], TRUSS_SILVER[2], 1.0)
+            for span in spans { truss_box(span.a, span.b) }
+            for span in upper { truss_box(span.a, span.b) }
+        }
+    }
+    let detail = LOD.radius(PLATFORM_LOD.radius) {
+        name = "fountain_platforms_lod"
         tiles
         grass
         dirt_sides
+        for span in spans { truss_between(span.a, span.b, steel, gold_tops, look.light) }
+        for span in upper { truss_between(span.a, span.b, steel, gold, look.light) }
+        LOD.level(PLATFORM_LOD.boxes) { far }
+        LOD.level(PLATFORM_LOD.nothing) {}
+    }
+
+    let root = T {
+        name = "fountain_platforms"
+        Raycastable.disabled()
+        detail
         solids
+        for span in spans { truss_solid(span.a, span.b) }
+        for span in upper { truss_solid(span.a, span.b) }
         if radio {
             let tile = pool_tile_material(null, null, null, 1.0)
             let concrete = Material(anime_surface_definition("middle")).inputs({
@@ -392,8 +467,6 @@ fn platforms_and_trusses(look, radio) {
             })
             radio_tower_passage(landing, radio.passage_floor, tile, concrete, steel, radio.viewer)
         }
-        for span in spans { truss_between(span.a, span.b, steel, gold_tops, look.light) }
-        for span in upper { truss_between(span.a, span.b, steel, gold, look.light) }
     }
     return root
 }
