@@ -27,6 +27,10 @@ let PLANK_LENGTH = 1.2
 let PLANK_WIDTH = 0.14
 let SEAM = 0.004
 let PLANK_THICKNESS = 0.012
+// The palette, for rooms built in the puppy room's style elsewhere
+// (buildings/puppy_apartment_unit.mms).
+export let PUPPY_COLORS = { pink = PINK trim = TRIM beige = BEIGE carpet = CARPET ceiling = CEILING
+    seam = SEAM_COLOR planks = PLANK_TONES plank_thickness = PLANK_THICKNESS }
 
 // Anime shading for the room: a gradual light ramp and a moderate rim.
 // The hall passes a weaker rim, so its far ends stay dark.
@@ -77,8 +81,9 @@ fn noise(i, j) {
 }
 
 // Planks along x in rows across z, every other row offset by half a plank,
-// over a dark underlay that shows in the seams. Top at y = 0.
-fn plank_boxes(x0, x1, z0, z1) {
+// over a dark underlay that shows in the seams. Top at y = 0. Returns
+// [{ a, b, color }].
+export fn plank_boxes(x0, x1, z0, z1) {
     let pieces = []
     let rows = Math.ceil((z1 - z0) / PLANK_WIDTH)
     for r in range(rows) {

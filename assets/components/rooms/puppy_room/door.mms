@@ -20,7 +20,9 @@ import { gaussian_glow_material } from "../../materials/glow_splat.mms"
 // each side sends its angle REPEATS times. A received angle is applied
 // unless this side is holding the door.
 //
-// layout: see puppy_room.mms. Returns { root, tick(dt) (call every frame;
+// layout: see puppy_room.mms. label (optional, "puppy_room"): the start of
+// its names and of its channel ("<label>.door"), so several can coexist.
+// Returns { root, tick(dt) (call every frame;
 // returns at once unless the door is held or has angles to send),
 // connect(socket, group, address), disconnect() }.
 
@@ -36,13 +38,14 @@ let OUTER = 3.6
 let SHUT_GAP = 0.03
 let SEND_INTERVAL = 0.05
 let REPEATS = 5
-let CHANNEL = "puppy_room.door"
+let CHANNEL = ".door"
 
 let sector_definition = MaterialDefinition(MaterialBase.splat())
     .fragment("assets/shaders/splat-annular-sector.frag")
     .inputs({ inner_ratio: f32, half_sweep: f32 })
 
-export fn puppy_room_door(layout, material) {
+export fn puppy_room_door(layout, material, label) {
+    if label == null { label = "puppy_room" }
     let door = layout.door
     let width = door.x1 - door.x0
     let panel_width = width - 0.02
@@ -54,9 +57,9 @@ export fn puppy_room_door(layout, material) {
     let state = { holder = null last = -1.0 clock = 0.0 repeats = 0 outgoing = null incoming = null }
 
     // About +Y: the free (+X) edge swings toward -Z, into the room.
-    let hinge = TOP.hinge([0.0, 1.0, 0.0]).limits(0.0, OPEN_LIMIT) { name = "puppy_room_door_hinge" }
+    let hinge = TOP.hinge([0.0, 1.0, 0.0]).limits(0.0, OPEN_LIMIT) { name = label + "_door_hinge" }
     let panel = T.position(0.01 + panel_width / 2.0, door.height / 2.0, 0.0) {
-        name = "puppy_room_door_panel"
+        name = label + "_door_panel"
         Grabbable {}
         T.scale(panel_width, door.height - 0.01, THICKNESS) {
             R.cube() { material C.rgba(PANEL[0], PANEL[1], PANEL[2], 1.0) }
@@ -79,7 +82,7 @@ export fn puppy_room_door(layout, material) {
     let spill_material = Material(sector_definition).inputs({ inner_ratio = 0.5 half_sweep = 0.1 })
     // Laid flat: local Y turned to -Z, the halo's face up.
     let spill = T.position(source[0], 0.006, source[1]) {
-        name = "puppy_room_door_spill"
+        name = label + "_door_spill"
         Raycastable.disabled()
         spill_material
         T.rotation(-Math.pi / 2.0, 0.0, 0.0).scale(2.0 * OUTER, 2.0 * OUTER, 0.10) {
@@ -93,13 +96,13 @@ export fn puppy_room_door(layout, material) {
         R.octagon() { C.rgba(1.0, 0.80, 0.52, 0.30) }
     }
     let wall_light = T {
-        name = "puppy_room_door_wall_light"
+        name = label + "_door_wall_light"
         Raycastable.disabled()
         gaussian_glow_material(1.0)
         wall_patch
     }
     let root = T {
-        name = "puppy_room_door"
+        name = label + "_door"
         T.position(door.x0, 0.0, hinge_z) { hinge }
         spill
         wall_light
@@ -166,8 +169,8 @@ export fn puppy_room_door(layout, material) {
         }
     }
     fn connect(socket, group, address) {
-        let outgoing = socket.publish(CHANNEL).to(address).type(f32)
-        let incoming = socket.subscribe(CHANNEL).from(address).type(f32)
+        let outgoing = socket.publish(label + CHANNEL).to(address).type(f32)
+        let incoming = socket.subscribe(label + CHANNEL).from(address).type(f32)
         group.attach(outgoing)
         group.attach(incoming)
         state.outgoing = outgoing

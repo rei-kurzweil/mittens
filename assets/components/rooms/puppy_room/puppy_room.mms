@@ -73,7 +73,7 @@ export fn puppy_room(player) {
     let material = puppy_surface(0.35)
     let shell = puppy_room_shell(layout)
     let windows = puppy_room_windows(layout, material)
-    let door = puppy_room_door(layout, material)
+    let door = puppy_room_door(layout, material, "puppy_room")
     let bed = puppy_room_bed(layout.room[0], -2.9, material)
     let bears = puppy_room_bears(layout)
     let outside = puppy_room_outside(layout, player)

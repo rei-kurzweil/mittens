@@ -33,15 +33,16 @@ export fn radio_tower_station(options) {
     let line_end = 100.0
     let halt = null
     let road = null
+    let side_street = null
     if options["morning"] {
         line_start = -120.0
         halt = [line_start + 1.0, line_start + 30.0]
         road = radio_morning_road({ track_z = lower_z platform_top = lower_y + layout.platform.top
             halt_x0 = halt[0] halt_x1 = halt[1] })
         options.exterior.attach(road.root)
-        // Two low-rise apartment buildings on a street across from the lot.
-        let side_street = radio_morning_side_street({ junction = road.side_street.junction
-            road_half = road.side_street.road_half player = options.player.root })
+        // Two apartment blocks on a street across from the lot.
+        side_street = radio_morning_side_street({ junction = road.side_street.junction
+            road_half = road.side_street.road_half player = options.player.root socket = options.socket })
         options.exterior.attach(side_street.root)
     }
     let clear = null
@@ -157,11 +158,13 @@ export fn radio_tower_station(options) {
             lower.train.connect(group, address)
             control.connect(group, address)
             for link in inside.links { link.connect(group, address) }
+            if side_street { side_street.connect(group, address) }
         }
         disconnect = fn() {
             lower.train.disconnect()
             control.disconnect()
             for link in inside.links { link.disconnect() }
+            if side_street { side_street.disconnect() }
         }
     }
 }
