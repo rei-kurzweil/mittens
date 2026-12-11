@@ -5,6 +5,7 @@ import { subway_interior } from "./towns/subway_interior.mms"
 import { subway_loop_layout } from "./towns/subway_loop_layout.mms"
 import { subway_dark_surface } from "./towns/subway_loop_terrain.mms"
 import { radio_morning_road } from "./radio_morning_road.mms"
+import { radio_morning_side_street } from "./radio_morning_side_street.mms"
 
 export fn radio_tower_station(options) {
     let lower_y = 2.5
@@ -38,6 +39,10 @@ export fn radio_tower_station(options) {
         road = radio_morning_road({ track_z = lower_z platform_top = lower_y + layout.platform.top
             halt_x0 = halt[0] halt_x1 = halt[1] })
         options.exterior.attach(road.root)
+        // Two low-rise apartment buildings on a street across from the lot.
+        let side_street = radio_morning_side_street({ junction = road.side_street.junction
+            road_half = road.side_street.road_half player = options.player.root })
+        options.exterior.attach(side_street.root)
     }
     let clear = null
     if halt { clear = [0.0, halt[1] - line_start + 6.0] }

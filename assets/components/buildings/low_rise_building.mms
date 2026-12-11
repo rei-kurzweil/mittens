@@ -2,6 +2,7 @@ import { anime_surface } from "../materials/anime_surface.mms"
 import { ground_surface } from "../materials/ground_surfaces.mms"
 import { span, draw, solid, glide_solid, tread_solid, wall_pieces, gable_roof } from "./house_parts.mms"
 import { apartment_floors } from "./apartment_floors.mms"
+import { keep_shared } from "../materials/glow_splat.mms"
 
 // A low-rise apartment building: a few storeys, clusters of windows on
 // every floor, front (+Z) balconies on the upper floors reached through a
@@ -17,6 +18,49 @@ import { apartment_floors } from "./apartment_floors.mms"
 // apartment_floors.mms).
 // The root has show_grids(on) on it with apartments (the floors' alignment
 // grids, off by default).
+//
+// low_rise_building_lod(name, origin, yaw, options, lod) is the same
+// building with levels of detail, measured from a sphere round it: in full
+// up close (windows, stair, furnished floors on their own room graph), its
+// basic shape from lod.shape metres (the mass, door, window bands,
+// balconies and roof), a box from lod.box, nothing from lod.hide. Only the
+// full level collides, at every distance. lod is optional
+// (LOW_RISE_LOD).
+export let LOW_RISE_LOD = { shape = 30.0 box = 80.0 hide = 220.0 }
+
+// Settings shared by both builders, from options.
+fn low_rise_spec(options) {
+    let spec = { width = 16.0 depth = 10.0 floors = 3 storey = 3.0 color = [0.90, 0.88, 0.82]
+        trim = [0.50, 0.52, 0.56] roof = [0.40, 0.44, 0.52] rise = 2.2 slab = 0.2 }
+    if options {
+        for key in ["width", "depth", "floors", "storey", "color", "trim", "roof", "rise"] {
+            if options[key] != null { spec[key] = options[key] }
+        }
+    }
+    return spec
+}
+
+// A balcony off each upper floor's balcony door: floor slab, front rail and
+// two side rails.
+fn balcony_spans(spec) {
+    let hd = spec.depth / 2.0
+    let out = []
+    for floor in range(1, spec.floors) {
+        let fy = floor * spec.storey
+        out.push(span(-1.6, 1.6, fy, fy + spec.slab, hd, hd + 1.4))
+        out.push(span(-1.6, 1.6, fy + spec.slab, fy + 1.1, hd + 1.32, hd + 1.4))
+        out.push(span(-1.6, -1.52, fy + spec.slab, fy + 1.1, hd, hd + 1.4))
+        out.push(span(1.52, 1.6, fy + spec.slab, fy + 1.1, hd, hd + 1.4))
+    }
+    return out
+}
+
+// The stand-in levels' one material, shared by every building.
+let shared = { material = null }
+fn stand_in_material() {
+    if !shared.material { shared.material = keep_shared(anime_surface()) }
+    return shared.material
+}
 export fn low_rise_building(name, origin, yaw, options) {
     let width = 16.0
     let depth = 10.0
@@ -88,11 +132,6 @@ export fn low_rise_building(name, origin, yaw, options) {
             slabs.push(span(-hw, hw, fy, fy + slab, hole[3], hd))
             slabs.push(span(-hw, hole[0], fy, fy + slab, -hd, hole[3]))
             slabs.push(span(hole[1], hw, fy, fy + slab, -hd, hole[3]))
-            // A balcony off the balcony door.
-            balconies.push(span(-1.6, 1.6, fy, fy + slab, hd, hd + 1.4))
-            balconies.push(span(-1.6, 1.6, fy + slab, fy + 1.1, hd + 1.32, hd + 1.4))
-            balconies.push(span(-1.6, -1.52, fy + slab, fy + 1.1, hd, hd + 1.4))
-            balconies.push(span(1.52, 1.6, fy + slab, fy + 1.1, hd, hd + 1.4))
         }
         // The stair up from this floor to the next (not from the top one).
         if floor < floors - 1 {
@@ -107,6 +146,7 @@ export fn low_rise_building(name, origin, yaw, options) {
             }
         }
     }
+    for part in balcony_spans({ depth = depth floors = floors storey = storey slab = slab }) { balconies.push(part) }
     let ceiling = span(-hw, hw, top, top + slab, -hd, hd)
     let roof_part = gable_roof(name + "_roof", width, depth, top + slab, rise, 0.5, roof, roof_surface.material, roof_surface.uri)
     let building = T.position(origin[0], origin[1], origin[2]).rotation(0.0, yaw, 0.0) {
@@ -139,4 +179,53 @@ export fn low_rise_building(name, origin, yaw, options) {
         building.show_grids = interiors.show_grids
     }
     return building
+}
+
+export fn low_rise_building_lod(name, origin, yaw, options, lod) {
+    if !lod { lod = LOW_RISE_LOD }
+    let spec = low_rise_spec(options)
+    let m = stand_in_material()
+    let hw = spec.width / 2.0
+    let hd = spec.depth / 2.0
+    let top = spec.floors * spec.storey + spec.slab
+    let dark = [0.22, 0.24, 0.28]
+    let full = low_rise_building(name, [0.0, 0.0, 0.0], 0.0, options)
+    // The basic shape: the mass, the entrance, a window band along front
+    // and back on every floor, the balconies and the roof.
+    let bands = []
+    for floor in range(spec.floors) {
+        let y0 = floor * spec.storey + spec.slab
+        bands.push(span(-hw + 1.2, hw - 1.2, y0 + 0.9, y0 + 2.2, hd, hd + 0.02))
+        bands.push(span(-hw + 1.2, hw - 1.2, y0 + 0.9, y0 + 2.2, -hd - 0.02, -hd))
+    }
+    let shape = T {
+        name = name + "_shape"
+        Raycastable.disabled()
+        CombineMesh {
+            m
+            draw(span(-hw, hw, 0.0, top, -hd, hd), spec.color)
+            draw(span(-0.6, 0.6, spec.slab, spec.slab + 2.2, hd, hd + 0.03), dark)
+            for part in bands { draw(part, dark) }
+            for part in balcony_spans(spec) { draw(part, spec.trim) }
+        }
+        gable_roof(name + "_shape_roof", spec.width, spec.depth, top, spec.rise, 0.5, spec.roof, m, null)
+    }
+    let block = T {
+        name = name + "_box"
+        Raycastable.disabled()
+        CombineMesh {
+            m
+            draw(span(-hw, hw, 0.0, top, -hd, hd), spec.color)
+            draw(span(-hw - 0.2, hw + 0.2, top, top + spec.rise * 0.6, -hd - 0.2, hd + 0.2), spec.roof)
+        }
+    }
+    return T.position(origin[0], origin[1], origin[2]).rotation(0.0, yaw, 0.0) {
+        name = name + "_lod"
+        LOD.radius(Math.max(hw, hd + 1.4)) {
+            full
+            LOD.level(lod.shape) { shape }
+            LOD.level(lod.box) { block }
+            LOD.level(lod.hide) {}
+        }
+    }
 }

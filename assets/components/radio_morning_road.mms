@@ -15,7 +15,9 @@ import { radio_morning_halt } from "./radio_morning_halt.mms"
 // Returns { root, points (the truck's route), approach (on foot: the route,
 // the step and onto the platform), waits (a spot per raider on the
 // platform), halt_spot (the halt platform's middle), parking, deck, spawns,
-// disembark(p, offset) }.
+// disembark(p, offset), side_street ({ junction, road_half }: where a
+// street can leave the road's south side across from the lot, for
+// radio_morning_side_street) }.
 let CHUNK = 50.0
 let HIDE = 220.0
 
@@ -152,5 +154,8 @@ export fn radio_morning_road(options) {
         deck = [pickup_deck.at[0] - pickup_deck.size[0] / 2.0, pickup_deck.at[0] + pickup_deck.size[0] / 2.0,
             pickup_deck.at[1] - pickup_deck.size[1] / 2.0, pickup_deck.at[1] + pickup_deck.size[1] / 2.0]
         spawns = [[3.5, 0.0, 8.3], [3.5, 0.0, 13.5], [6.0, 0.0, 15.0], [4.5, 0.0, 16.4]]
-        disembark = fn(p, offset) { return halt.alight(offset) } }
+        disembark = fn(p, offset) { return halt.alight(offset) }
+        // Its east edge flush with the straight road's end, where the turn
+        // into the lot begins.
+        side_street = { junction = [turn_x - width / 2.0, lot_top, road_z] road_half = width / 2.0 } }
 }

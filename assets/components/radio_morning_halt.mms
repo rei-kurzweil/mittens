@@ -50,13 +50,13 @@ export fn radio_morning_halt(options) {
         }
     }
     // A concrete cylinder carrying a pole, an arm out over (+x) and a lamp.
+    // R.cylinder runs from its origin up +Y: the base stands on y, the pole
+    // on the base.
     fn street_light(x, y, z, yaw) {
         return T.position(x, y, z).rotation(0.0, yaw, 0.0) {
-            T.position(0.0, 0.45, 0.0) {
-                R.cylinder(0.34, 0.9, 16) { C.rgba(CONCRETE[0], CONCRETE[1], CONCRETE[2], 1.0) }
-                Zone.cube([0.34, 0.45, 0.34]) { Collidable.static().friction(0.85) {} }
-            }
-            T.position(0.0, 3.9, 0.0) { R.cylinder(0.07, 6.0, 10) { C.rgba(0.36, 0.38, 0.42, 1.0) } }
+            R.cylinder(0.34, 0.9, 16) { C.rgba(CONCRETE[0], CONCRETE[1], CONCRETE[2], 1.0) }
+            T.position(0.0, 0.45, 0.0) { Zone.cube([0.34, 0.45, 0.34]) { Collidable.static().friction(0.85) {} } }
+            T.position(0.0, 0.9, 0.0) { R.cylinder(0.07, 6.0, 10) { C.rgba(0.36, 0.38, 0.42, 1.0) } }
             T.position(0.55, 6.85, 0.0).scale(1.2, 0.08, 0.08) { R.cube() { C.rgba(0.36, 0.38, 0.42, 1.0) } }
             T.position(1.1, 6.78, 0.0).scale(0.42, 0.10, 0.22) { R.cube() { C.rgba(0.95, 0.93, 0.84, 1.0) } }
         }
