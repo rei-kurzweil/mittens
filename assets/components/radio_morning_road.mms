@@ -15,7 +15,8 @@ import { radio_morning_halt } from "./radio_morning_halt.mms"
 // LOD distance scale moves both.
 // Returns { root, points (the truck's route), approach (on foot: the route,
 // the step and onto the platform), waits (a spot per raider on the
-// platform), halt_spot (the halt platform's middle), parking, deck, spawns,
+// platform), halt_spot (the halt platform's middle), parking, deck, apron
+// (between the spawn platform and the road: [x0, x1, z0, z1]), spawns,
 // disembark(p, offset), side_street ({ junction, road_half }: where a
 // street can leave the road's south side across from the lot, for
 // radio_morning_side_street) }.
@@ -38,6 +39,10 @@ export fn radio_morning_road(options) {
     let narrow = 4.4
     // The pickup deck beside the centre, at its height: [x, z] centre and size.
     let pickup_deck = { at = [7.0, 11.5] size = [10.0, 11.2] }
+    // The spawn platform (the centre, x -10 to 10, its north edge at z 6)
+    // joins the road directly: an apron from its north edge to the road's
+    // south edge, west of the pickup deck. [x0, x1, z0, z1].
+    let apron = [-10.0, pickup_deck.at[0] - pickup_deck.size[0] / 2.0, 6.0, road_z - narrow / 2.0]
     let route = [parking, [-12.0, 0.0, road_z]]
     // The long climb west, in pieces of at most CHUNK m.
     let climb = -12.0 - turn_x
@@ -149,6 +154,10 @@ export fn radio_morning_road(options) {
                 R.cube() { C.rgba(paint[0], paint[1], paint[2], paint[3]) }
                 Zone.cube([0.5, 0.5, 0.5]) { Collidable.static().friction(0.25) {} }
             }
+            T.position((apron[0] + apron[1]) / 2.0, -0.18, (apron[2] + apron[3]) / 2.0).scale(apron[1] - apron[0], 0.36, apron[3] - apron[2]) {
+                R.cube() { C.rgba(paint[0], paint[1], paint[2], paint[3]) }
+                Zone.cube([0.5, 0.5, 0.5]) { Collidable.static().friction(0.25) {} }
+            }
         }
         for chunk in chunks { chunk_lod(chunk) }
         halt.root
@@ -160,6 +169,7 @@ export fn radio_morning_road(options) {
     return { root = root points = points approach = approach waits = halt.waits halt_spot = halt.spot parking = parking
         deck = [pickup_deck.at[0] - pickup_deck.size[0] / 2.0, pickup_deck.at[0] + pickup_deck.size[0] / 2.0,
             pickup_deck.at[1] - pickup_deck.size[1] / 2.0, pickup_deck.at[1] + pickup_deck.size[1] / 2.0]
+        apron = apron
         spawns = [[3.5, 0.0, 8.3], [3.5, 0.0, 13.5], [6.0, 0.0, 15.0], [4.5, 0.0, 16.4]]
         disembark = fn(p, offset) { return halt.alight(offset) }
         // In line with the link north into the lot, across the road.

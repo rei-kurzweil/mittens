@@ -313,15 +313,15 @@ export fn radio_tower_scene(options) {
             if visibility.remote_head { return visibility.remote_head.world_trs().translation }
             return null
         }
-        // Outside, raiders walk flat ground only: the centre and the pickup
-        // deck, where they spawn, the silver cabinet by the spawn and the
+        // Outside, raiders walk flat ground only: the centre, the apron to
+        // the road and the pickup deck, where they spawn, the silver cabinet by the spawn and the
         // road's start are. The ring blocks' sloped trusses are for players.
         let center = [-layout.center_size[0] / 2.0, layout.center_size[0] / 2.0,
             -layout.center_size[1] / 2.0, layout.center_size[1] / 2.0]
         // Where the pickup deck meets the centre: the middle of their shared edge.
         let joint = [(Math.max(center[0], road.deck[0]) + Math.min(center[1], road.deck[1])) / 2.0, 0.0,
             (center[3] + road.deck[2]) / 2.0]
-        let ground = radio_tower_paths([center, road.deck], 0.0, [joint])
+        let ground = radio_tower_paths([center, road.deck, road.apron], 0.0, [joint])
         let rocket_supply = mitten_rocket_supply([{ root = spawn_cabinet label = "radio_spawn_sta_silver"
             approach = [spawn_cabinet_at[0], 0.0, spawn_cabinet_at[2] + 0.9] }], ground)
         raiders.group = subway_mitten_raiders({ layout = station.layout control = station.control player = local host = host
