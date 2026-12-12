@@ -222,13 +222,12 @@ deferred because the current font atlas supports ASCII. Left-stick headset
 locomotion works. Aim at a headset title bar and hold the controller grip to grab
 that window; release the grip to place it.
 
-The shell requests `RendererSettings { preferred_xr_refresh_rate(75) }` on
-Android. This is a session-start preference in Hz, not a simulation frame cap.
-The host enables `XR_FB_display_refresh_rate` when advertised, logs the supported
-and current rates, and requests the preference after starting the session.
-Unsupported rates or a missing extension keep the runtime default and are
-reported explicitly in `files/xr-vulkan-probe.txt`; a successful request does not
-prove that the app meets its frame budget. Build the headset test with
+The shell's scene default is `RendererSettings { preferred_xr_refresh_rate(75) }`.
+Change **Refresh rate** in the Android graphics panel to request another rate
+while the OpenXR session is running. The host uses `XR_FB_display_refresh_rate`
+and reports the actual display rate separately. `XR_FRAME_CADENCE` reports the
+display rate and measured application submission cadence in
+`files/xr-vulkan-probe.txt` and logcat. Build the headset test with
 `CARGO_PROFILE_DEV_OPT_LEVEL=3 android/packaging/build-apk.sh --features shell-demo`
 for optimized frame measurements with the existing development signing key.
 The `--release` variant requires a configured release keystore.

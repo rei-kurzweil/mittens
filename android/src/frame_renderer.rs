@@ -4,6 +4,8 @@ use crate::{
     xr_host::{Report, Result},
 };
 use ash::vk;
+use mittens_engine::engine::ecs::system::graphics_settings_system::XrRefreshRateFeedback;
+use mittens_engine::engine::graphics::xr_resolution::XrResolutionInfo;
 use std::{path::Path, sync::Arc};
 
 pub(crate) enum FrameRenderer {
@@ -17,7 +19,7 @@ pub(crate) struct FrameSetup {
     scene: crate::scene_runtime::PreparedScene,
 }
 impl FrameSetup {
-    pub fn new(directory: Option<&Path>) -> Result<Self> {
+    pub fn new(directory: Option<&Path>, resolution: XrResolutionInfo) -> Result<Self> {
         #[cfg(feature = "mobile-renderer")]
         {
             let scene = if cfg!(feature = "launcher") {
@@ -39,12 +41,13 @@ impl FrameSetup {
                 scene: crate::scene_runtime::PreparedScene::load(
                     directory.ok_or("Android files directory is required for the mobile scene")?,
                     scene,
+                    Some(resolution),
                 )?,
             })
         }
         #[cfg(not(feature = "mobile-renderer"))]
         {
-            let _ = directory;
+            let _ = (directory, resolution);
             Ok(Self {})
         }
     }
@@ -58,18 +61,33 @@ impl FrameSetup {
             Some([1024, 1024])
         }
     }
-    pub fn preferred_xr_refresh_rate(&self) -> Option<f32> {
-        #[cfg(feature = "mobile-renderer")]
-        {
-            self.scene.preferred_xr_refresh_rate()
-        }
-        #[cfg(not(feature = "mobile-renderer"))]
-        {
-            None
-        }
-    }
 }
 impl FrameRenderer {
+    pub fn scene_generation(&self) -> u64 {
+        match self {
+            #[cfg(feature = "mobile-renderer")]
+            Self::Scene(scene) => scene.scene_generation(),
+            #[cfg(not(feature = "mobile-renderer"))]
+            Self::Triangle(_) => 0,
+        }
+    }
+
+    pub fn preferred_xr_refresh_rate(&self) -> Option<f32> {
+        match self {
+            #[cfg(feature = "mobile-renderer")]
+            Self::Scene(scene) => scene.preferred_xr_refresh_rate(),
+            #[cfg(not(feature = "mobile-renderer"))]
+            Self::Triangle(_) => None,
+        }
+    }
+
+    pub fn set_refresh_rate_feedback(&mut self, _feedback: &XrRefreshRateFeedback) {
+        #[cfg(feature = "mobile-renderer")]
+        match self {
+            Self::Scene(scene) => scene.set_refresh_rate_feedback(_feedback),
+        }
+    }
+
     #[cfg(feature = "mobile-renderer")]
     pub fn set_external_frame(
         &mut self,

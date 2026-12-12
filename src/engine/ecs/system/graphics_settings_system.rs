@@ -1,5 +1,7 @@
 use crate::engine::ecs::{ComponentId, EventSignal, SignalEmitter};
 use crate::engine::graphics::VisualWorld;
+use crate::engine::graphics::deformation::SkinningInfluences;
+use crate::engine::graphics::xr_resolution::XrResolutionInfo;
 
 /// Requested amount of fixed XR foveation. This does not imply backend support.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -60,6 +62,14 @@ pub struct XrFoveationFeedback {
     pub applied: Option<XrFoveationQuality>,
 }
 
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct XrRefreshRateFeedback {
+    pub supported_hz: Vec<f32>,
+    pub requested_hz: Option<f32>,
+    pub current_hz: Option<f32>,
+    pub rejected: bool,
+}
+
 pub const MIN_LOD_DISTANCE_SCALE: f32 = 0.25;
 pub const MAX_LOD_DISTANCE_SCALE: f32 = 4.0;
 
@@ -73,11 +83,15 @@ pub struct GraphicsSettingsSystem {
     /// Multiplies every LOD threshold: above 1 levels switch farther away
     /// (more detail), below 1 nearer (cheaper).
     lod_distance_scale: f32,
+    skinning_influences: SkinningInfluences,
     mirror_quality_override: Option<i32>,
     secondary_motion_enabled: bool,
     secondary_motion_paused: bool,
     foveation_quality: XrFoveationQuality,
     foveation_feedback: XrFoveationFeedback,
+    xr_refresh_override_hz: Option<f32>,
+    xr_refresh_feedback: XrRefreshRateFeedback,
+    xr_resolution_info: Option<XrResolutionInfo>,
 }
 
 impl Default for GraphicsSettingsSystem {
@@ -88,16 +102,85 @@ impl Default for GraphicsSettingsSystem {
             bloom_layers: 1,
             detailed_destruction: false,
             lod_distance_scale: 1.0,
+            skinning_influences: SkinningInfluences::default(),
             mirror_quality_override: None,
             secondary_motion_enabled: true,
             secondary_motion_paused: false,
             foveation_quality: XrFoveationQuality::Off,
             foveation_feedback: XrFoveationFeedback::default(),
+            xr_refresh_override_hz: None,
+            xr_refresh_feedback: XrRefreshRateFeedback::default(),
+            xr_resolution_info: None,
         }
     }
 }
 
 impl GraphicsSettingsSystem {
+    pub fn xr_resolution_info(&self) -> Option<XrResolutionInfo> {
+        self.xr_resolution_info
+    }
+
+    pub fn set_xr_resolution_info(
+        &mut self,
+        info: Option<XrResolutionInfo>,
+        emit: &mut dyn SignalEmitter,
+    ) {
+        if self.xr_resolution_info != info {
+            self.xr_resolution_info = info;
+            Self::notify_changed(emit);
+        }
+    }
+
+    pub fn xr_refresh_override_hz(&self) -> Option<f32> {
+        self.xr_refresh_override_hz
+    }
+
+    pub fn set_xr_refresh_override_hz(
+        &mut self,
+        hz: f32,
+        emit: &mut dyn SignalEmitter,
+    ) -> Result<(), &'static str> {
+        if !hz.is_finite() || hz < 0.0 {
+            return Err("refresh rate must be positive Hz or 0 for the scene default");
+        }
+        let requested = (hz > 0.0).then_some(hz);
+        if self.xr_refresh_override_hz != requested {
+            self.xr_refresh_override_hz = requested;
+            Self::notify_changed(emit);
+        }
+        Ok(())
+    }
+
+    pub fn xr_refresh_feedback(&self) -> &XrRefreshRateFeedback {
+        &self.xr_refresh_feedback
+    }
+
+    pub fn set_xr_refresh_feedback(
+        &mut self,
+        feedback: &XrRefreshRateFeedback,
+        emit: &mut dyn SignalEmitter,
+    ) {
+        if &self.xr_refresh_feedback != feedback {
+            self.xr_refresh_feedback = feedback.clone();
+            Self::notify_changed(emit);
+        }
+    }
+
+    pub fn skinning_influences(&self) -> SkinningInfluences {
+        self.skinning_influences
+    }
+
+    pub fn set_skinning_influences(
+        &mut self,
+        value: SkinningInfluences,
+        emit: &mut dyn SignalEmitter,
+    ) {
+        if self.skinning_influences != value {
+            self.skinning_influences = value;
+            Self::notify_changed(emit);
+        }
+    }
+
     pub fn detailed_destruction(&self) -> bool {
         self.detailed_destruction
     }
@@ -253,12 +336,16 @@ impl GraphicsSettingsSystem {
 
     pub fn publish(&self, visuals: &mut VisualWorld) {
         visuals.set_bloom_settings(self.bloom_enabled, self.bloom_layers);
+        visuals.set_skinning_influences(self.skinning_influences);
         visuals.set_mirror_captures_enabled(self.mirrors_enabled);
         visuals.set_mirror_quality_override(self.mirror_quality_override);
     }
 
     /// Scene/session replacement enables captures/motion and clears quality override.
     pub fn reset(&mut self) {
-        *self = Self::default();
+        *self = Self {
+            xr_resolution_info: self.xr_resolution_info,
+            ..Self::default()
+        };
     }
 }

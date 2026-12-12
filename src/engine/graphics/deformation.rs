@@ -12,6 +12,14 @@ pub const DEFORMATION_LOCAL_SIZE_X: u32 = 64;
 pub const ZERO_NORMAL_SENTINEL: u32 = 0x8000_8000;
 pub const OCT_NORMAL_MAX_ANGULAR_ERROR_RADIANS: f32 = 0.0001;
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[repr(u32)]
+pub enum SkinningInfluences {
+    Two = 2,
+    #[default]
+    Four = 4,
+}
+
 #[derive(BufferContents, Clone, Copy, Debug, Default, PartialEq)]
 #[repr(C, align(16))]
 pub struct GpuBaseDeformationVertex {
@@ -24,6 +32,19 @@ pub struct GpuBaseDeformationVertex {
 pub struct GpuDeformationSkinVertex {
     pub joints: [u32; 4],
     pub weights: [f32; 4],
+}
+
+impl GpuDeformationSkinVertex {
+    /// Order influences at mesh upload so the two-influence shader can read
+    /// the strongest pair directly. Keep all four weights for full skinning.
+    pub fn from_influences(joints: [u16; 4], weights: [f32; 4]) -> Self {
+        let mut order = [0, 1, 2, 3];
+        order.sort_by(|&a, &b| weights[b].total_cmp(&weights[a]));
+        Self {
+            joints: order.map(|i| u32::from(joints[i])),
+            weights: order.map(|i| weights[i]),
+        }
+    }
 }
 
 #[derive(BufferContents, Clone, Copy, Debug, Default, PartialEq)]

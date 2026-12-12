@@ -165,7 +165,7 @@ impl Deformation {
                 .api("deformation descriptor layout")?;
             let push = [vk::PushConstantRange::default()
                 .stage_flags(vk::ShaderStageFlags::COMPUTE)
-                .size(4)];
+                .size(8)];
             deformation.layout = device
                 .create_pipeline_layout(
                     &vk::PipelineLayoutCreateInfo::default()
@@ -265,11 +265,12 @@ impl Deformation {
                 position: [vertex.pos[0], vertex.pos[1], vertex.pos[2], 1.0],
                 normal: [vertex.normal[0], vertex.normal[1], vertex.normal[2], 0.0],
             });
+            let skin = GpuDeformationSkinVertex::from_influences(*joints, *weights);
             if self.packed_skin {
-                let joint = |i: usize| u32::from(joints[i]);
-                // Round to unorm16; the shader renormalises nothing, and
-                // rounding keeps the four weights summing within 2/65535.
-                let weight = |i: usize| (weights[i].clamp(0.0, 1.0) * 65535.0).round() as u32;
+                let joint = |i: usize| skin.joints[i];
+                // Round to unorm16, keeping the four weights summing within
+                // 2/65535 for normalized inputs.
+                let weight = |i: usize| (skin.weights[i].clamp(0.0, 1.0) * 65535.0).round() as u32;
                 self.skin_packed_cpu.push([
                     joint(0) | (joint(1) << 16),
                     joint(2) | (joint(3) << 16),
@@ -277,10 +278,7 @@ impl Deformation {
                     weight(2) | (weight(3) << 16),
                 ]);
             } else {
-                self.skin_cpu.push(GpuDeformationSkinVertex {
-                    joints: joints.map(u32::from),
-                    weights: *weights,
-                });
+                self.skin_cpu.push(skin);
             }
         }
         let morph_delta = if mesh.morph_targets.is_empty() {
@@ -472,7 +470,7 @@ impl Deformation {
 
     /// Records the dispatch, if any, before the eye passes, and makes its
     /// output visible to their vertex shaders.
-    pub fn record(&self, command: vk::CommandBuffer) {
+    pub fn record(&self, command: vk::CommandBuffer, skinning_influences: u32) {
         if self.pending_workgroups == 0 {
             return;
         }
@@ -490,12 +488,13 @@ impl Deformation {
             let mut first = 0;
             while first < self.pending_workgroups {
                 let count = (self.pending_workgroups - first).min(self.max_dispatch);
+                let push = [first, skinning_influences];
                 device.cmd_push_constants(
                     command,
                     self.layout,
                     vk::ShaderStageFlags::COMPUTE,
                     0,
-                    &first.to_ne_bytes(),
+                    bytes(&push),
                 );
                 device.cmd_dispatch(command, count, 1, 1);
                 first += count;

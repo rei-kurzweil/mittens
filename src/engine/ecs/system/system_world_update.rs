@@ -336,6 +336,7 @@ impl SystemWorld {
         let phase_started = profile_systems.then(Instant::now);
         self.xr
             .tick_with_queue(world, visuals, input, queue, dt_sec);
+        self.xr.publish_resolution_info(&mut self.graphics_settings, queue);
         if let Some(started) = phase_started {
             self.phase_profile.xr += started.elapsed();
         }

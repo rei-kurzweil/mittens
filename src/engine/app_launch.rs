@@ -84,6 +84,9 @@ struct LauncherPin {
     x: f32,
     y: f32,
     strength: f32,
+    /// A removed starter pin. Older files contain only visible pins.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    hidden: bool,
 }
 
 const MAX_PINS_BYTES: u64 = 32_768;
@@ -102,7 +105,8 @@ fn validated_pins(source: &str) -> Result<Vec<LauncherPin>, String> {
         return Err("launcher pin file exceeds its size limit".into());
     }
     let pins: Vec<LauncherPin> = serde_json::from_str(source).map_err(|e| e.to_string())?;
-    if pins.len() > 24
+    if pins.len() > 48
+        || pins.iter().filter(|pin| !pin.hidden).count() > 24
         || pins.iter().any(|p| {
             p.path.len() > 512
                 || p.name.len() > 255

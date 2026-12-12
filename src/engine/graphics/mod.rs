@@ -28,6 +28,7 @@ pub mod vulkano_renderer;
 #[cfg(feature = "desktop")]
 pub(crate) mod vulkano_swapchain;
 pub mod xr_renderer;
+pub mod xr_resolution;
 pub mod xr_swapchain;
 
 pub use mesh::{CpuMesh, CpuVertex, MeshFactory};

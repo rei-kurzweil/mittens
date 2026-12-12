@@ -229,41 +229,30 @@ are released; the launcher rebuilds the renderer per scene.
 Desktop GPU check: `cargo run --release --manifest-path android/validation/renderer-smoke/Cargo.toml -- --skinned`
 loads `assets/models/mitten.glb` with one custom material, requires dispatches
 on the first drawn frames, and requires a changed image after turning a joint.
-Packed 16-bit skin inputs and the Focus 3 kernel timing remain open.
+Focus 3 kernel timing remains open.
 
 ### Packed skinning inputs
 
-Evaluate packing each vertex's four joint indices and four weights into 16-bit
-values for the mobile deformation path. The engine's CPU mesh already stores
-indices as `u16` but stores weights as `f32`; the current desktop compute
-record expands these to four `u32` indices and four `f32` weights (32 bytes per
-vertex). Four `u16` indices and four normalized `u16` weights would occupy 16
-bytes per vertex in a tightly packed GPU record. This reduces the input size,
-but actual bandwidth and frame-time improvements on XR2 must be measured.
+`adb shell setprop debug.mittens.skin_bits 16` selects packed skin inputs on the
+next renderer launch. Set the property to `32` for the default layout. The
+startup `SKINNING` line reports the selected mode. Packing each vertex's four
+joint indices and weights at upload halves the GPU skin record from 32 to 16
+bytes. The compute shader decodes the UNORM16 weights to floats and uses 32-bit
+bone matrices and arithmetic.
 
-Quantization can happen once during asset preparation or once when a mesh is
-loaded/uploaded; it does not require an offline asset conversion step. An
-ahead-of-time conversion may still reduce asset storage and load-time work.
-glTF can already carry unsigned-short joint indices and normalized
-unsigned-short weights, so preserve or convert those values as appropriate.
-Normalize weights, handle zero or invalid totals explicitly, and ensure the
-quantized weights sum to 65535; validate joint indices against the skin palette.
-Decode to floats for blending and initially retain 32-bit bone matrices and
-arithmetic. Keep morph-target support compatible with the packed input format.
-
-This changes the compute shader's existing `GpuDeformationSkinVertex` contract:
-update the CPU packing, GPU buffer layout and shader decoding together rather
-than assuming that a 16-bit source asset automatically produces packed GPU
-data. Compare representative poses and morphs against the current 32-bit path,
-then measure upload size, deformation GPU time, bandwidth and frame time on
-the Focus 3 before making the packed format the default.
+In `android/examples/mitten-first-person.mms`, open **Graphics** in the dock
+and switch **Bones per vertex** between 4 and 2. This applies during the scene
+with either input layout. Compare four settings by holding the same pose and
+view across both influence limits and both input layouts. `FRAME_PROFILE` tags
+the samples with `skin_bits`, `skinning_influences`, and `deformation_jobs`.
+Changing the influence limit restarts the warmup and sample window.
 
 ## Verification and next device run
 
 The instrumented scene reports `FRAME_PROFILE` after 90 warmup frames, then
 every 120 rendered frames. It records the predicted presentation interval,
 CPU scene update, asset preparation, renderer preparation and command recording,
-CPU submit/fence-wait time, and GPU timestamps spanning the two eye passes.
+CPU submit/fence-wait time, and GPU timestamps spanning deformation and both eye passes.
 GPU timestamps can be unavailable if the queue lacks timestamp support. Fence
 wait includes queue scheduling and submission; it is not itself a GPU timer.
 These are debug builds unless `--release` is passed to the build script.
@@ -303,9 +292,16 @@ on the tested Focus 3). An explicit request can be made through
 once before creating the XR swapchain and clamps the request to the runtime's
 reported limits. With no request, the mobile scene uses the runtime recommendation;
 changing it after session creation does not resize the existing swapchain.
+MMS can read the recommendation, limits, and active size through
+`GraphicsSettings.resolution.info()`. The Android graphics panel shows the active
+per-eye size.
 The desktop OpenXR path does not yet use this setting. Performance comparisons
 must use release builds and verify native cadence in the runtime, not infer it
 from application timing alone.
+
+In Mitten First Person and Puppy Room, left Y switches the camera between first
+and third person. Hold left Menu to return to the launcher. The stock XR emote
+wheel uses desktop materials and is disabled in these two scenes.
 
 On the tested Focus 3, the runtime reported a 1712×1712 system swapchain maximum
 and a 3440×3440 maximum view rectangle. An opt-in diagnostic

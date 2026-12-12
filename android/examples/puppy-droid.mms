@@ -26,6 +26,8 @@ XrSettings.floor.set_correction_meters(XrSettings.floor.correction_meters({file 
 let local = make_rooftop_player({
     prefix = "local" local_player = true avatar = "mitten" use_xr = true use_desktop = false camera_far = 60.0
     pointer_material = shell_ui_material()
+    // The engine's emote wheel uses desktop material components.
+    emote_wheel = false
 })
 local.label.set_text("You")
 
@@ -36,6 +38,9 @@ room.root
 
 local.root.update_transform(room.spawn)
 local.locomotion
+on_global("XrButtonDown", fn(event) {
+    if event.control == "ButtonY" { local.toggle_camera_view() }
+})
 
 fall_respawn("puppy_droid_fall_respawn", { min_x = room.spawn[0] - 0.3 max_x = room.spawn[0] + 0.3
     min_z = room.spawn[2] - 0.3 max_z = room.spawn[2] + 0.3 }, 0.0, 25.0)

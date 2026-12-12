@@ -1,12 +1,13 @@
 use crate::engine::{
     Universe,
     ecs::system::graphics_settings_system::{
-        XrFoveationFeedback, XrFoveationQuality, XrFoveationStatus,
+        XrFoveationFeedback, XrFoveationQuality, XrFoveationStatus, XrRefreshRateFeedback,
     },
     ecs::{
         ComponentId, EventSignal, World,
         component::{RaycastableComponent, SliderComponent, TextComponent, ToggleComponent},
     },
+    graphics::deformation::SkinningInfluences,
 };
 
 fn named(scene: &Universe, root: Option<ComponentId>, name: &str) -> ComponentId {
@@ -45,6 +46,80 @@ fn readout(scene: &Universe, panel: ComponentId) -> &str {
         .get_component_by_id_as::<TextComponent>(id)
         .unwrap()
         .text
+}
+
+#[test]
+fn android_refresh_panel_cycles_runtime_rates_and_reports_actual_display_hz() {
+    let mut scene = Universe::new(World::default());
+    scene.load_mms_source_at_path(r#"
+        import { graphics_settings_panel } from "../assets/components/panels/graphics_settings_panel.mms"
+        graphics_settings_panel({root_name="launcher_refresh" foveation_only=true refresh_rate=true})
+        graphics_settings_panel({root_name="mobile_refresh" mobile=true})
+    "#, "examples/graphics-settings.mms").unwrap();
+    let mut feedback = XrRefreshRateFeedback {
+        supported_hz: vec![75.0, 90.0],
+        current_hz: Some(90.0),
+        ..Default::default()
+    };
+    scene.systems.graphics_settings.set_xr_refresh_feedback(&feedback, &mut scene.command_queue);
+    update(&mut scene);
+    let launcher = named(&scene, None, "launcher_refresh");
+    let mobile = named(&scene, None, "mobile_refresh");
+    let next = named(&scene, Some(launcher), "graphics_refresh_rate_next");
+    let readout = named(&scene, Some(mobile), "graphics_refresh_rate_readout");
+    let status = named(&scene, Some(mobile), "graphics_refresh_rate_status");
+
+    click(&mut scene, next);
+    assert_eq!(scene.systems.graphics_settings.xr_refresh_override_hz(), Some(75.0));
+    assert_eq!(scene.world.get_component_by_id_as::<TextComponent>(readout).unwrap().text, "75 Hz");
+    feedback.requested_hz = Some(75.0);
+    scene.systems.graphics_settings.set_xr_refresh_feedback(&feedback, &mut scene.command_queue);
+    update(&mut scene);
+    assert_eq!(scene.world.get_component_by_id_as::<TextComponent>(status).unwrap().text, "Display 90 Hz (requested 75 Hz)");
+    feedback.current_hz = Some(75.0);
+    scene.systems.graphics_settings.set_xr_refresh_feedback(&feedback, &mut scene.command_queue);
+    update(&mut scene);
+    assert_eq!(scene.world.get_component_by_id_as::<TextComponent>(status).unwrap().text, "Display 75 Hz");
+    click(&mut scene, next);
+    assert_eq!(scene.systems.graphics_settings.xr_refresh_override_hz(), Some(90.0));
+    click(&mut scene, next);
+    assert_eq!(scene.systems.graphics_settings.xr_refresh_override_hz(), None);
+}
+
+#[test]
+fn skinning_influences_sync_between_full_and_mobile_panels() {
+    let mut scene = Universe::new(World::default());
+    scene.load_mms_source_at_path(r#"
+        import { graphics_settings_panel } from "../assets/components/panels/graphics_settings_panel.mms"
+        GraphicsSettings.skinning.set_influences(2)
+        graphics_settings_panel({root_name="full_graphics"})
+        graphics_settings_panel({root_name="mobile_graphics" mobile=true})
+    "#, "examples/graphics-settings.mms").unwrap();
+    update(&mut scene);
+    assert_eq!(scene.visuals.skinning_influences(), SkinningInfluences::Two);
+
+    let full = named(&scene, None, "full_graphics");
+    let mobile = named(&scene, None, "mobile_graphics");
+    let toggle = named(&scene, Some(mobile), "graphics_skinning_influences_toggle");
+    let full_readout = named(&scene, Some(full), "graphics_skinning_influences_readout");
+    let mobile_readout = named(&scene, Some(mobile), "graphics_skinning_influences_readout");
+    for id in [full_readout, mobile_readout] {
+        assert_eq!(scene.world.get_component_by_id_as::<TextComponent>(id).unwrap().text, "2");
+    }
+
+    scene.systems.rx.push_event(toggle, EventSignal::ToggleChanged { toggle, value: false });
+    update(&mut scene);
+    assert_eq!(scene.systems.graphics_settings.skinning_influences(), SkinningInfluences::Four);
+    assert_eq!(scene.visuals.skinning_influences(), SkinningInfluences::Four);
+    for id in [full_readout, mobile_readout] {
+        assert_eq!(scene.world.get_component_by_id_as::<TextComponent>(id).unwrap().text, "4");
+    }
+
+    let error = scene.load_mms_source_at_path(
+        "GraphicsSettings.skinning.set_influences(3)",
+        "examples/graphics-settings.mms",
+    ).unwrap_err();
+    assert!(error.contains("expects 2 or 4 influences"), "{error}");
 }
 
 #[test]

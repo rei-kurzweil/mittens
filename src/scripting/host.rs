@@ -18,6 +18,8 @@ pub(super) mod network_settings_api;
 pub(super) mod physics_api;
 #[path = "geometry_api.rs"]
 pub(super) mod geometry_api;
+#[path = "ui_api.rs"]
+pub(super) mod ui_api;
 
 use std::collections::HashMap;
 use std::sync::atomic::AtomicBool;
@@ -431,6 +433,9 @@ impl mms::Host for MittensHost<'_, '_> {
                         if super::file_browser::supports(*api) =>
                     {
                         super::file_browser::invoke(self, *api, args)
+                    }
+                    super::runtime_config::MittensBinding::Api(api) if ui_api::supports(*api) => {
+                        ui_api::invoke(self, *api, args)
                     }
                     binding => Err(mms::HostError {
                         kind: mms::HostErrorKind::InvalidRequest,

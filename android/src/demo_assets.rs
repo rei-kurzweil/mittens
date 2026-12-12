@@ -90,7 +90,7 @@ const NOISE_BENCH_FILES: &[(&str, &[u8])] = bundle![
 #[cfg(feature = "launcher")]
 pub(crate) const LAUNCHER_FILES: &[(&str, &[u8])] = bundle![
     "android/examples/launcher.mms",
-    "assets/components/mitten_droid/filename_pinboard.mms",
+    "assets/components/mitten_droid/launcher_pins_panel.mms",
     "assets/components/mitten_droid/launcher_shortcuts.mms",
     "assets/components/mitten_droid/launcher_environment.mms",
     "assets/components/mitten_droid/launcher_clouds.mms",

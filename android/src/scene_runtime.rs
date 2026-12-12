@@ -8,7 +8,11 @@ use crate::{
 use ash::vk;
 use mittens_engine::engine::{
     Universe,
-    ecs::{World, component::RendererSettingsComponent},
+    ecs::{
+        World, component::RendererSettingsComponent,
+        system::graphics_settings_system::XrRefreshRateFeedback,
+    },
+    graphics::xr_resolution::XrResolutionInfo,
     user_input::udp_text::UdpTerminalHost,
 };
 use std::{path::Path, sync::Arc};
@@ -19,6 +23,8 @@ pub(crate) struct SceneRuntime {
     last_time: Option<i64>,
     announced: bool,
     profile: crate::frame_profile::FrameProfile,
+    authored_refresh_hz: Option<f32>,
+    scene_generation: u64,
     terminal: Option<UdpTerminalHost>,
     /// Kept to rebuild the renderer, and so drop the previous scene's GPU
     /// resources, whenever the launcher switches scenes.
@@ -56,8 +62,9 @@ pub(crate) struct PreparedScene {
     launcher: Option<crate::launcher::Launcher>,
 }
 /// A scene whose XR input comes from the host; the scene creates no XR session.
-fn new_universe(source: &str, path: &Path) -> Result<Universe> {
+fn new_universe(source: &str, path: &Path, resolution: Option<XrResolutionInfo>) -> Result<Universe> {
     let mut universe = Universe::new(World::default());
+    universe.systems.graphics_settings.set_xr_resolution_info(resolution, &mut universe.command_queue);
     // Input settings carry over between scenes (the launcher sets the config
     // directory before any scene loads).
     universe.use_user_preferences();
@@ -73,8 +80,11 @@ fn new_universe(source: &str, path: &Path) -> Result<Universe> {
 /// The pushed launcher, or the APK's bundled copy when the pushed one fails
 /// to load (for example after syncing a broken edit). Returns the loaded path.
 #[cfg(feature = "launcher")]
-fn load_home(launcher: &crate::launcher::Launcher) -> Result<(Universe, std::path::PathBuf)> {
-    match load_universe(launcher.home()) {
+fn load_home(
+    launcher: &crate::launcher::Launcher,
+    resolution: Option<XrResolutionInfo>,
+) -> Result<(Universe, std::path::PathBuf)> {
+    match load_universe(launcher.home(), resolution) {
         Ok(universe) => Ok((universe, launcher.home().to_path_buf())),
         Err(error) => {
             log::warn!("LAUNCH pushed launcher failed: {error}");
@@ -82,23 +92,23 @@ fn load_home(launcher: &crate::launcher::Launcher) -> Result<(Universe, std::pat
                 "pushed launcher.mms failed ({error}); showing the APK's bundled launcher"
             ));
             let bundled = launcher.bundled_home()?;
-            Ok((load_universe(&bundled)?, bundled))
+            Ok((load_universe(&bundled, resolution)?, bundled))
         }
     }
 }
 
 #[cfg(feature = "launcher")]
-fn load_universe(path: &Path) -> Result<Universe> {
+fn load_universe(path: &Path, resolution: Option<XrResolutionInfo>) -> Result<Universe> {
     let source =
         std::fs::read_to_string(path).map_err(|e| format!("read {}: {e}", path.display()))?;
-    new_universe(&source, path)
+    new_universe(&source, path, resolution)
 }
 impl PreparedScene {
-    pub fn load(directory: &Path, scene: DemoScene) -> Result<Self> {
+    pub fn load(directory: &Path, scene: DemoScene, resolution: Option<XrResolutionInfo>) -> Result<Self> {
         #[cfg(feature = "launcher")]
         if matches!(scene, DemoScene::Launcher) {
             let launcher = crate::launcher::Launcher::prepare(directory)?;
-            let (universe, _) = load_home(&launcher)?;
+            let (universe, _) = load_home(&launcher, resolution)?;
             return Ok(Self {
                 universe,
                 label: "launcher",
@@ -109,7 +119,7 @@ impl PreparedScene {
         let source = demo_assets::install(directory, scene)?;
         #[cfg(target_os = "android")]
         mittens_engine::engine::runtime_assets::set_root(&directory.join("mittens-demo"))?;
-        let mut universe = new_universe(&source.source, &source.path)?;
+        let mut universe = new_universe(&source.source, &source.path, resolution)?;
         if matches!(scene, DemoScene::SakuraLean) {
             let colliders: Vec<_> = universe.world.all_components().filter(|&id| universe.world
                 .get_component_by_id_as::<mittens_engine::engine::ecs::component::CollidableComponent>(id).is_some()).collect();
@@ -151,20 +161,32 @@ impl PreparedScene {
             .and_then(|settings| settings.desired_xr_resolution)
     }
 
-    pub fn preferred_xr_refresh_rate(&self) -> Option<f32> {
-        self.universe
-            .world
-            .all_components()
-            .filter_map(|id| {
-                self.universe
-                    .world
-                    .get_component_by_id_as::<RendererSettingsComponent>(id)
-            })
-            .last()
-            .and_then(|settings| settings.preferred_xr_refresh_rate)
-    }
 }
+
+fn authored_refresh_hz(universe: &Universe) -> Option<f32> {
+    universe
+        .world
+        .all_components()
+        .filter_map(|id| universe.world.get_component_by_id_as::<RendererSettingsComponent>(id))
+        .last()
+        .and_then(|settings| settings.preferred_xr_refresh_rate)
+}
+
 impl SceneRuntime {
+    pub fn scene_generation(&self) -> u64 {
+        self.scene_generation
+    }
+
+    pub fn preferred_xr_refresh_rate(&self) -> Option<f32> {
+        self.universe.systems.graphics_settings.xr_refresh_override_hz()
+            .or(self.authored_refresh_hz)
+    }
+
+    pub fn set_refresh_rate_feedback(&mut self, feedback: &XrRefreshRateFeedback) {
+        self.universe.systems.graphics_settings
+            .set_xr_refresh_feedback(feedback, &mut self.universe.command_queue);
+    }
+
     pub fn foveation_quality(
         &self,
     ) -> mittens_engine::engine::ecs::system::graphics_settings_system::XrFoveationQuality {
@@ -202,7 +224,7 @@ impl SceneRuntime {
         format: vk::Format,
         extent: vk::Extent2D,
         images: Vec<u64>,
-        scene: PreparedScene,
+        mut scene: PreparedScene,
         report: &mut Report,
     ) -> Result<Self> {
         let target = RenderTarget {
@@ -212,9 +234,16 @@ impl SceneRuntime {
             images,
         };
         let renderer = target.renderer()?;
+        let settings = &mut scene.universe.systems.graphics_settings;
+        if let Some(mut info) = settings.xr_resolution_info() {
+            info.active = Some([extent.width, extent.height]);
+            settings.set_xr_resolution_info(Some(info), &mut scene.universe.command_queue);
+        }
         report.line(renderer.attachment_policy());
         report.line(format!("mobile scene loaded: {}; custom opaque materials, ambient/directional/point/spot lights, plain sky; no legacy pipelines", scene.label));
         Ok(Self {
+            authored_refresh_hz: authored_refresh_hz(&scene.universe),
+            scene_generation: 0,
             universe: scene.universe,
             terminal: scene.terminal,
             renderer,
@@ -251,12 +280,13 @@ impl SceneRuntime {
         let Some(mut path) = next else {
             return Ok(());
         };
-        let universe = if path == launcher.home() {
-            let (universe, home) = load_home(launcher)?;
+        let resolution = self.universe.systems.graphics_settings.xr_resolution_info();
+        let mut universe = if path == launcher.home() {
+            let (universe, home) = load_home(launcher, resolution)?;
             path = home;
             universe
         } else {
-            match load_universe(&path) {
+            match load_universe(&path, resolution) {
                 Ok(universe) => {
                     app_launch::set_last_error("");
                     universe
@@ -265,16 +295,22 @@ impl SceneRuntime {
                     let shown = launcher.display(&path);
                     report.line(format!("LAUNCH failed scene={shown} error={error}"));
                     app_launch::set_last_error(format!("{shown}: {error}"));
-                    let (universe, home) = load_home(launcher)?;
+                    let (universe, home) = load_home(launcher, resolution)?;
                     path = home;
                     universe
                 }
             }
         };
+        let graphics = &mut universe.systems.graphics_settings;
+        if let Some(hz) = self.universe.systems.graphics_settings.xr_refresh_override_hz() {
+            graphics.set_xr_refresh_override_hz(hz, &mut universe.command_queue)?;
+        }
+        self.authored_refresh_hz = authored_refresh_hz(&universe);
         // Engine mesh/texture handles belong to one renderer instance, so the
         // previous scene's GPU resources go with it.
         self.renderer = self.target.renderer()?;
         self.universe = universe;
+        self.scene_generation += 1;
         self.terminal = None;
         self.announced = false;
         self.profile = crate::frame_profile::FrameProfile::default();
@@ -387,7 +423,7 @@ mod tests {
     #[test]
     fn lean_scene_disables_all_colliders_and_uses_left_stick() {
         let dir = std::env::temp_dir().join(format!("mittens-lean-test-{}", std::process::id()));
-        let scene = PreparedScene::load(&dir, DemoScene::SakuraLean).unwrap();
+        let scene = PreparedScene::load(&dir, DemoScene::SakuraLean, None).unwrap();
         let components = scene.universe.world.all_components().collect::<Vec<_>>();
         let colliders: Vec<_> = components
             .iter()

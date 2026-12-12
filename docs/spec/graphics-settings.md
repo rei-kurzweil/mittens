@@ -18,6 +18,65 @@ The panel's **Detail distance** slider offers x0.5, x0.75, x1, x1.25,
 x1.5, x2 and x3. Tests: `lod_system.rs`
 (`the_distance_scale_moves_every_boundary`) and the panel test.
 
+## Skinning influences
+
+**Bones per vertex** switches between 4 (default) and 2 in the shared graphics
+panel and the Android first-person Mitten graphics panel. Both renderers apply
+the choice live and recompute cached skinning even for stationary poses. Two
+uses the strongest two weights and renormalizes them before blending. The
+scene starts with four unless its MMS sets a different value.
+
+```mms parse-only
+GraphicsSettings.skinning.set_influences(2)
+let influences = GraphicsSettings.skinning.influences()
+```
+
+## Android XR display refresh
+
+**Refresh rate** in the Android graphics panel cycles through the rates OpenXR
+advertises. **Scene default** uses the active scene's `RendererSettings`
+preference if present. A panel choice lasts across scene loads in the current
+app run. The host requests the value on the running OpenXR session and reports
+the runtime's current display rate separately.
+
+```mms parse-only
+GraphicsSettings.refresh_rate.set_hz(75)
+let display = GraphicsSettings.refresh_rate.info()
+```
+
+`set_hz(0)` restores the scene default. Android logs `XR_FRAME_CADENCE` with
+the requested display Hz, current display Hz and successful projection
+submissions per second. This distinguishes a 75 Hz display with approximately
+37.5 app FPS from a 90 Hz display with approximately 45 app FPS.
+
+## XR eye resolution
+
+`GraphicsSettings.resolution.info()` returns the per-eye dimensions in pixels.
+`recommended` combines the runtime recommendations for the two views.
+`view_maximum` is the shared image-rectangle limit across both views.
+`swapchain_maximum` is the runtime's system-wide image limit. `maximum` uses
+the tighter bound on each axis. `active` is the allocated size. `suggested`
+contains aspect-preserving sizes derived from the recommendation and limits.
+
+The result is `null` until XR resolution data is available. Android exposes
+the limits during MMS startup and fills `active` after creating the swapchain.
+Scenes opened from the Android launcher can read the existing swapchain size
+immediately. On PC the result becomes available after the desktop XR swapchain
+is created. `GraphicsSettingsChanged` is emitted when the data changes.
+
+```mms parse-only
+let eye = GraphicsSettings.resolution.info()
+if eye != null {
+    print(eye.recommended, eye.maximum, eye.active, eye.suggested)
+}
+```
+
+On Android, the startup scene can use `RendererSettings.desired_xr_resolution`
+to choose a size when the host creates the XR swapchain. The default uses the
+runtime recommendation within the reported limits. The graphics panel shows the
+active eye size. The desktop renderer creates its images at the OpenXR runtime's
+recommendation.
+
 ## XR foveation
 
 ```mms parse-only

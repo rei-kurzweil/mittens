@@ -14,7 +14,7 @@ RendererSettings { preferred_xr_refresh_rate(75) }
 // Runtime capability selection applies this preference; start with Off for A/B.
 GraphicsSettings.foveation.quality("off")
 T.position(-3.2, 2.6, -1.8).scale(0.65, 0.65, 0.65) {
-    graphics_settings_panel({ root_name = "headset_graphics_settings" material = shell_ui_material() foveation_only = true })
+    graphics_settings_panel({ root_name = "headset_graphics_settings" material = shell_ui_material() foveation_only = true refresh_rate = true })
 }
 sakura_sky(true)
 shell_garden(1.89,0.0,-2.6,0)

@@ -5,6 +5,9 @@ unrelated API families in large files. Move component configuration and
 application for GLTF and other cohesive families into their own modules.
 Keep service registration and dispatch with each service, following the XR
 settings API. Keep the central files responsible for wiring the modules.
+Keep native UI factories and grid placement together in the UI API. Reuse
+card geometry and styles across browser and launcher callers, with no file I/O
+or frame-by-frame layout work in the UI service.
 
 Preserve direct operation-ID dispatch and component application without extra
 lookups or allocations. Keep settings services idle between edits. Validate

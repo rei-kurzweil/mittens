@@ -112,6 +112,7 @@ impl Launcher {
         }
         if self.menu_held >= HOME_HOLD_SECONDS && !self.menu_latched {
             self.menu_latched = true;
+            log::info!("LAUNCH return requested by left Menu hold");
             app_launch::set_last_error("");
             return Some(self.home.clone());
         }

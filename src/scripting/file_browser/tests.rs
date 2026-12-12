@@ -351,6 +351,15 @@ fn launcher_launches_the_selected_script_through_the_host() {
         }
         scene
     };
+    let config = std::env::temp_dir().join(format!("mittens-launcher-pins-{}.json", std::process::id()));
+    app_launch::set_pins_file(config.clone());
+    app_launch::save_pins_json(r#"[{"path":"android/examples/noise-bench.mms","name":"Noise bench","x":0.0,"y":0.0,"strength":1.0}]"#).unwrap();
+    let cards = |scene: &Universe| {
+        let panel = named(scene, "launcher_pins_panel");
+        scene.world.children_of(panel).iter().copied()
+            .filter(|&id| scene.world.component_label(id) == Some("launcher_filename_card"))
+            .collect::<Vec<_>>()
+    };
     let mut scene = load();
     for id in scene.world.all_components().filter(|&id| {
         scene
@@ -369,21 +378,30 @@ fn launcher_launches_the_selected_script_through_the_host() {
             "launcher geometry {id:?} must use a generic custom material for Android"
         );
     }
-    for (label, path) in [
-        ("Dreams of Fountains", "android/examples/dreams-of-fountains-droid.mms"),
-        ("Puppy Room", "android/examples/puppy-droid.mms"),
-        ("Mitten First Person", "android/examples/mitten-first-person.mms"),
-        ("Sakura Lean", "android/examples/sakura-stage-lean.mms"),
-        ("Sakura Collision", "android/examples/sakura-stage-collision.mms"),
-        ("LAN Shell", "android/examples/shell-server.mms"),
-    ] {
-        let pin = labeled_button(&scene, label);
-        assert!(
-            scene.world.children_of(pin).iter().any(|&child| {
-                scene.world.component_label(child) == Some("__bg")
-            }),
-            "shortcut {label} needs a visible button"
-        );
+    let initial_cards = cards(&scene);
+    assert_eq!(initial_cards.len(), 7);
+    let position = |scene: &Universe, id| {
+        scene.world.get_component_by_id_as::<crate::engine::ecs::component::TransformComponent>(id)
+            .unwrap().transform.translation
+    };
+    let first = position(&scene, initial_cards[0]);
+    let fourth = position(&scene, initial_cards[3]);
+    let fifth = position(&scene, initial_cards[4]);
+    assert!(fourth[0] > first[0] && fourth[1] == first[1]);
+    assert!(fifth[0] == first[0] && fifth[1] < first[1]);
+    for (pin, path) in initial_cards.iter().copied().zip([
+        "android/examples/dreams-of-fountains-droid.mms",
+        "android/examples/puppy-droid.mms",
+        "android/examples/mitten-first-person.mms",
+        "android/examples/sakura-stage-lean.mms",
+        "android/examples/sakura-stage-collision.mms",
+        "android/examples/shell-server.mms",
+        "android/examples/noise-bench.mms",
+    ]) {
+        assert!(scene.world.all_components().any(|id| {
+            scene.world.component_label(id) == Some("browser_page_icon")
+                && std::iter::successors(Some(id), |&child| scene.world.parent_of(child)).any(|id| id == pin)
+        }), "pin {path} needs the native file icon");
         scene.systems.rx.push_event(pin, EventSignal::Click {
             raycaster: pin, renderable: pin, hit_point: [0.0; 3], screen_pos_px: None,
         });
@@ -415,14 +433,28 @@ fn launcher_launches_the_selected_script_through_the_host() {
         Some(LaunchRequest::Scene("android/examples/dreams-of-fountains-droid.mms".into()))
     );
 
-    let config = std::env::temp_dir().join(format!("mittens-launcher-pins-{}.json", std::process::id()));
-    app_launch::set_pins_file(config.clone());
+    let first_pin = cards(&scene)[0];
+    let tack = scene.world.children_of(first_pin).iter().copied().find(|&id| {
+        scene.world.component_label(id) == Some("thumbtack")
+    }).unwrap();
+    let frame = named(&scene, "launcher_left_pointer_frame");
+    let pointer = named(&scene, "launcher_left_pointer");
+    scene.world.set_parent(tack, Some(frame)).unwrap();
+    scene.systems.rx.push_event(pointer, EventSignal::PointerGrabbed { pointer, target: tack });
+    for _ in 0..3 { scene.update(0.01, &Default::default()); }
+    assert_eq!(cards(&scene).len(), 6);
+    let saved: serde_json::Value = serde_json::from_str(&app_launch::pins_json()).unwrap();
+    assert!(saved.as_array().unwrap().iter().any(|record| {
+        record["path"] == "android/examples/dreams-of-fountains-droid.mms" && record["hidden"] == true
+    }));
+    let mut scene = load();
+    assert_eq!(cards(&scene).len(), 6);
     let tile = named(&scene, "browser_tile_0");
     let pointer = named(&scene, "launcher_left_pointer");
     let frame = named(&scene, "launcher_left_pointer_frame");
-    let board = named(&scene, "launcher_pinboard");
+    let panel = named(&scene, "launcher_pins_panel");
     scene.command_queue.push_intent_now(frame, IntentValue::UpdateTransform {
-        component_id: frame, translation: [-2.4, 1.60, -3.24],
+        component_id: frame, translation: [-3.3, 1.835, -4.26],
         rotation_quat_xyzw: [0.0, 0.0, 0.0, 1.0], scale: [1.0; 3],
     });
     scene.systems.rx.push_event(tile, EventSignal::HoverStart {
@@ -436,9 +468,10 @@ fn launcher_launches_the_selected_script_through_the_host() {
     for _ in 0..3 {
         scene.update(0.01, &Default::default());
     }
-    let card = named(&scene, "launcher_filename_card");
-    let tack = named(&scene, "thumbtack");
-    assert_eq!(scene.world.parent_of(card), Some(board));
+    let card = *cards(&scene).last().unwrap();
+    let tack = scene.world.children_of(panel).iter().copied().find(|&id| {
+        scene.world.component_label(id) == Some("thumbtack")
+    }).unwrap();
     let angle = std::f32::consts::FRAC_PI_4;
     scene.command_queue.push_intent_now(tack, IntentValue::UpdateTransform {
         component_id: tack, translation: [0.0, 0.020, 0.014],
@@ -446,22 +479,20 @@ fn launcher_launches_the_selected_script_through_the_host() {
     });
     scene.update(0.01, &Default::default());
     scene.systems.rx.push_event(pointer, EventSignal::PointerReleased { pointer, target: tack });
-    for _ in 0..3 {
-        scene.update(0.01, &Default::default());
-    }
+    for _ in 0..3 { scene.update(0.01, &Default::default()); }
     assert_eq!(scene.world.parent_of(tack), Some(card));
     let saved: serde_json::Value = serde_json::from_str(&app_launch::pins_json()).unwrap();
-    assert_eq!(saved[0]["path"], "android/examples/dreams-of-fountains-droid.mms");
+    assert_eq!(saved.as_array().unwrap().len(), 1);
+    assert_eq!(saved[0]["path"], "android/examples/noise-bench.mms");
     assert_eq!(saved[0]["strength"], 1.0);
     assert!(app_launch::save_pins_json(&app_launch::pins_json().replace("android/examples/", "../")).is_err());
     let mut reopened = load();
-    let restored = named(&reopened, "launcher_filename_card");
+    let restored = cards(&reopened)[0];
+    assert_eq!(cards(&reopened).len(), 7);
     reopened.systems.rx.push_event(restored, EventSignal::Click {
         raycaster: restored, renderable: restored, hit_point: [0.0; 3], screen_pos_px: None,
     });
-    for _ in 0..3 {
-        reopened.update(0.01, &Default::default());
-    }
+    for _ in 0..3 { reopened.update(0.01, &Default::default()); }
     assert_eq!(app_launch::take(), request);
     app_launch::set_enabled(false);
     app_launch::clear_pins_file();

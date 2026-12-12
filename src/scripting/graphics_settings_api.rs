@@ -3,6 +3,7 @@
 #[path = "graphics_settings_panel_tests.rs"]
 mod tests;
 use super::MittensHost;
+use crate::engine::graphics::deformation::SkinningInfluences;
 use crate::scripting::{
     DeferredCallbackHostPhase,
     runtime_config::{MittensApi, MittensBinding},
@@ -33,6 +34,37 @@ pub(crate) fn register(builder: &mut mms::RuntimeSpecBuilder<MittensBinding>) {
                 "set_distance_scale",
                 mms::ValueSignature::new([mms::ValueType::F32], mms::ValueType::Null),
                 MittensBinding::Api(MittensApi::LodDistanceScaleSet),
+            );
+        });
+        namespace.namespace("skinning", |skinning| {
+            skinning.api(
+                "influences",
+                mms::ValueSignature::new([], mms::ValueType::I32),
+                MittensBinding::Api(MittensApi::SkinningInfluencesGet),
+            );
+            skinning.api(
+                "set_influences",
+                mms::ValueSignature::new([mms::ValueType::I32], mms::ValueType::Null),
+                MittensBinding::Api(MittensApi::SkinningInfluencesSet),
+            );
+        });
+        namespace.namespace("refresh_rate", |rate| {
+            rate.api(
+                "info",
+                mms::ValueSignature::new([], mms::ValueType::Table),
+                MittensBinding::Api(MittensApi::XrRefreshRateInfo),
+            );
+            rate.api(
+                "set_hz",
+                mms::ValueSignature::new([mms::ValueType::F32], mms::ValueType::Null),
+                MittensBinding::Api(MittensApi::XrRefreshRateSet),
+            );
+        });
+        namespace.namespace("resolution", |resolution| {
+            resolution.api(
+                "info",
+                mms::ValueSignature::new([], mms::ValueType::Any),
+                MittensBinding::Api(MittensApi::XrResolutionInfo),
             );
         });
         namespace.namespace("foveation", |foveation| {
@@ -152,6 +184,11 @@ pub(crate) fn supports(api: MittensApi) -> bool {
             | MittensApi::DestructionDetailSet
             | MittensApi::LodDistanceScaleGet
             | MittensApi::LodDistanceScaleSet
+            | MittensApi::SkinningInfluencesGet
+            | MittensApi::SkinningInfluencesSet
+            | MittensApi::XrRefreshRateInfo
+            | MittensApi::XrRefreshRateSet
+            | MittensApi::XrResolutionInfo
             | MittensApi::FoveationQualityGet
             | MittensApi::FoveationStatus
             | MittensApi::FoveationAppliedQuality
@@ -166,6 +203,81 @@ impl MittensHost<'_, '_> {
     ) -> Result<mms::HostResponse, mms::HostError> {
         use mms::HostResponse as S;
         match &MittensBinding::Api(api) {
+            MittensBinding::Api(MittensApi::XrResolutionInfo) => {
+                use mms::TransportValue as V;
+                let operation = "GraphicsSettings.resolution.info";
+                if !args.is_empty() {
+                    return Err(mms::HostError::failure(operation, "expects no arguments"));
+                }
+                let settings = self.graphics_settings.as_deref().ok_or_else(|| {
+                    mms::HostError::unavailable(operation, "graphics settings service is unavailable")
+                })?;
+                let Some(info) = settings.xr_resolution_info() else {
+                    return Ok(S::Transport(V::Null));
+                };
+                let size = |extent: [u32; 2]| V::Array(extent.map(|px| V::Number(f64::from(px))).into());
+                Ok(S::Transport(V::Table(vec![
+                    ("recommended".into(), size(info.recommended)),
+                    ("maximum".into(), size(info.maximum())),
+                    ("view_maximum".into(), size(info.view_maximum)),
+                    ("swapchain_maximum".into(), size(info.swapchain_maximum)),
+                    ("active".into(), info.active.map_or(V::Null, size)),
+                    ("suggested".into(), V::Array(info.suggestions().into_iter().map(size).collect())),
+                ])))
+            }
+            MittensBinding::Api(api @ (MittensApi::XrRefreshRateInfo | MittensApi::XrRefreshRateSet)) => {
+                use mms::TransportValue as V;
+                let operation = "GraphicsSettings.refresh_rate";
+                let settings = self.graphics_settings.as_deref_mut().ok_or_else(|| {
+                    mms::HostError::unavailable(operation, "graphics settings service is unavailable")
+                })?;
+                match (api, args.as_slice()) {
+                    (MittensApi::XrRefreshRateInfo, []) => {
+                        let feedback = settings.xr_refresh_feedback();
+                        let hz = |value: Option<f32>| value.map_or(V::Null, |x| V::Number(f64::from(x)));
+                        Ok(S::Transport(V::Table(vec![
+                            ("override_hz".into(), hz(settings.xr_refresh_override_hz())),
+                            ("requested_hz".into(), hz(feedback.requested_hz)),
+                            ("current_hz".into(), hz(feedback.current_hz)),
+                            ("supported_hz".into(), V::Array(feedback.supported_hz.iter().map(|&x| V::Number(f64::from(x))).collect())),
+                            ("rejected".into(), V::Bool(feedback.rejected)),
+                        ])))
+                    }
+                    (MittensApi::XrRefreshRateSet, [V::Number(value)]) => {
+                        if self.deferred_callback_phase != Some(DeferredCallbackHostPhase::Audio) {
+                            settings.set_xr_refresh_override_hz(*value as f32, self.emit)
+                                .map_err(|error| mms::HostError::failure(operation, error))?;
+                        }
+                        Ok(S::Unit)
+                    }
+                    _ => Err(mms::HostError::failure(operation, "info() or set_hz(number) expected")),
+                }
+            }
+            MittensBinding::Api(
+                api @ (MittensApi::SkinningInfluencesGet | MittensApi::SkinningInfluencesSet),
+            ) => {
+                let operation = "GraphicsSettings.skinning";
+                let settings = self.graphics_settings.as_deref_mut().ok_or_else(|| {
+                    mms::HostError::unavailable(operation, "graphics settings service is unavailable")
+                })?;
+                match (api, args.as_slice()) {
+                    (MittensApi::SkinningInfluencesGet, []) => Ok(S::Transport(
+                        mms::TransportValue::Number(settings.skinning_influences() as u32 as f64),
+                    )),
+                    (MittensApi::SkinningInfluencesSet, [mms::TransportValue::Number(value)]) => {
+                        let influences = match *value {
+                            2.0 => SkinningInfluences::Two,
+                            4.0 => SkinningInfluences::Four,
+                            _ => return Err(mms::HostError::failure(operation, "expects 2 or 4 influences")),
+                        };
+                        if self.deferred_callback_phase != Some(DeferredCallbackHostPhase::Audio) {
+                            settings.set_skinning_influences(influences, self.emit);
+                        }
+                        Ok(S::Unit)
+                    }
+                    _ => Err(mms::HostError::failure(operation, "influences() or set_influences(2 or 4) expected")),
+                }
+            }
             MittensBinding::Api(api @ (MittensApi::DestructionDetailGet | MittensApi::DestructionDetailSet)) => {
                 let operation = "GraphicsSettings.destruction";
                 let settings = self.graphics_settings.as_deref_mut().ok_or_else(|| {

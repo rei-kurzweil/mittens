@@ -18,7 +18,9 @@ with one call from `drive_head_pose`, following that pattern.
 
 - Keep `OpenXRSystem` and its per-frame entry points in place.
 - Move by responsibility, not per function:
-  - session, instance and swapchain negotiation;
+  - session, instance and swapchain negotiation, including publication of cached
+    resolution limits and active extent to graphics settings. Keep native
+    queries off the frame path and test initial and replacement sessions;
   - pose driving (`drive_head_pose`, hand driving, floor correction, tracking
     frames) together with `xr_head_lock.rs`;
   - eye camera publication with `camera_projection`;

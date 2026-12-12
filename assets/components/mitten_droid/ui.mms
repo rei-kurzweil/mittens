@@ -45,13 +45,11 @@ fn title_bar(title, gold_material, grabbable) {
 }
 fn window_body(content, window_width, background, foreground) {
     return T {
-        Style { display("flex") flex_direction("row") column_gap(0.65) height(49.5) }
-        T { Style { width(0.45) height(49.5) background_color([0.93, 0.60, 0.12, 1]) } }
-        T {
-            Style { width(window_width - 2.2) margin_top(0.8) padding(0.9) height(48.7) background_color(background) color(foreground) }
-            content
+        Style {
+            width(window_width - 2.2) margin_left(1.1) margin_top(0.8)
+            padding(0.9) height(48.7) background_color(background) color(foreground)
         }
-        T { Style { width(0.45) height(49.5) background_color([0.93, 0.60, 0.12, 1]) } }
+        content
     }
 }
 fn window(title, content, window_width, dark, gold_definition, ui_definition, grabbable, collapsible) {
@@ -92,7 +90,6 @@ fn window(title, content, window_width, dark, gold_definition, ui_definition, gr
     return T {
         Material(ui_definition).inputs({ brightness = 1.0 })
         Style { position("relative") width(window_width) }
-        // Solid amber title. The narrow rails continue its two outer edges.
         title_bar(title, gold_material, grabbable)
         window_body(content, window_width, background, foreground)
     }

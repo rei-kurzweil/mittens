@@ -128,6 +128,8 @@ T.position(0,0,-3).scale(2,2,0.1) {{R.cube() {{Material(definition).inputs({{tin
             position: [0., 0., -1.94],
             radius: 0.28,
             amount: 1.,
+            blast: None,
+            dent: None,
         });
         prepare(&mut scene, &mut renderer);
     }

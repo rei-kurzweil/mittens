@@ -13,24 +13,22 @@ still exists separately).
 
 ## Authored pins
 
-Home loads `assets/components/mitten_droid/launcher_shortcuts.mms` from the
-project folder each time it opens. The file lists Dreams of Fountains, Puppy
-Room, Mitten First Person, Sakura Lean, Sakura Collision, and LAN
-Shell. A shortcut opens its Android entry script and appears only while that
-script is present. Edit the MMS file to change the list or order.
+**Pinned Files** sits beside the file browser. It starts with Dreams of Fountains,
+Puppy Room, Mitten First Person, Sakura Lean, Sakura Collision, and LAN Shell
+when their scripts are present. Click a card to launch it. Edit
+`assets/components/mitten_droid/launcher_shortcuts.mms` to change the starter
+list or order.
 
-Grip a filename to lift a card. Hold the card against the board to the left of
-the Files panel and release a thumbtack through both faces to pin it. Pull the
-thumbtack out to remove the pin. The board uses the Android renderer's built-in
-SDF font. The Files panel is twice as wide and tall as the original.
+Grip a filename to lift a card. Hold it against the panel and release a tack
+through both faces to pin it in the next grid slot. Pull the tack out to remove
+the pin. Home restores personal pins and remembers starter pins you remove.
+Legacy saved pins are read from `.config/mittens/launcher-pins.json` in the
+app-specific project folder and reflow into the grid.
 
-Grip pickup and pinboard placement run in MMS. Native file browser lookup
-resolves one visible tile at a time, preserving the twenty-cell pool.
-Keep that lookup with the file-browser interaction tests when splitting them.
-Verify grip pickup on both hands, a tack crossing both faces, and persistence
-after reopening Home. The launcher saves file names, relative paths, board-local
-placement, and bond strength to `.config/mittens/launcher-pins.json` in its
-app-specific project folder.
+Grip pickup and tack placement run in MMS. `UI.file_card` and
+`UI.file_card_grid` provide the native card and wrapping geometry. The browser
+reuses the card geometry in its twenty-cell pool. Both use the same page icon
+meshes, font sizing and label wrapping.
 
 ## Theme
 
@@ -40,9 +38,11 @@ Each theme supplies a sky, ambient light and directional light. The cloud banks
 share one custom surface material and octagon mesh on the existing alpha path.
 
 When splitting launcher coverage out of the file-browser tests, retain the
-end-to-end checks for the shortcut buttons, the pinboard, and changing theme
-from the dock. Check that switching themes keeps the cloud geometry in place
-and leaves the inactive sky out of the draw lists.
+end-to-end checks for the pinned file panel, persistence, and changing theme
+from the dock. Reuse the browser's file tile for a pin. Keep mesh keys shared,
+leave browser pagination unchanged, and check wrapping, drop, removal and
+restoration without rebuilding the grid per frame. Check that switching themes
+keeps the cloud geometry in place and leaves the inactive sky out of the draw lists.
 
 When splitting the fountain world asset, keep pond water and reflection
 setup separate from platform layout and batching. Validate the same platform
@@ -60,7 +60,7 @@ verify that avatar swaps continue to preserve the tracked head and hands.
 | `App.launch(path)`, `App.home()`, `App.last_error()` | `src/scripting/app_api.rs`, request slot in `src/engine/app_launch.rs`. Hosts that don't enable it (desktop) report the API as unavailable. |
 | `FileBrowser.selection(b).path`, `FileBrowser.entry_at(b, hit)` | Root-relative path of the selected file, or the name and path of the local MMS file under a pointer. The lookup is available on all hosts that use the engine's MMS runtime. |
 | `App.launcher_pins()`, `App.save_launcher_pins(json)` | Shared MMS bindings. The Android launcher configures the file path. A host without a configured path reads an empty list and skips the write. |
-| Launcher scene | `android/examples/launcher.mms`: a browser-only shell (no terminal pane) with Launch/Refresh, the selected path and status above FILES, and a dock with the Graphics panel. |
+| Launcher scene | `android/examples/launcher.mms`: file browser, Pinned Files, Launch/Refresh, the selected path, status, and the settings dock. |
 | Project root and Home | `android/src/launcher.rs`: project folder, bundled fallback, menu-hold Home. |
 | Scene switching | `android/src/scene_runtime.rs` (`switch_scene`): new `Universe` and a new renderer per launch. |
 | Sync | `android/packaging/sync-project.sh [--launch]`. |
@@ -102,6 +102,8 @@ adb logcat -v threadtime 'mitten-droid:I' '*:S' | grep -E 'launcher|LAUNCH|FAILE
 - [ ] Browser lists `examples/`; Up stops at the project root; right stick scrolls.
 - [ ] Selecting an MMS file shows its path above FILES; Launch (gold, top row) opens it.
       Try `android/examples/sakura-stage-lean.mms` first (known to render).
+- [ ] Pinned Files fills each row before wrapping. A starter card opens its
+      Android scene. Add a pin, remove a starter pin, and reopen Home to check both.
 - [ ] Holding the left menu button returns home; the log shows `LAUNCH scene=android/examples/launcher.mms`.
 - [ ] Launching a desktop-only example (for example one with bloom) returns
       home with the rejection reason shown.

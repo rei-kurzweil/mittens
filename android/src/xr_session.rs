@@ -3,7 +3,9 @@
 use crate::frame_renderer::{FrameRenderer, FrameSetup};
 use crate::graphics_device::Gpu;
 use crate::xr_host::{ApiResult, Report, Result};
+use crate::xr_refresh_rate::{FrameCadence, RefreshRate};
 use ash::{vk, vk::Handle};
+use mittens_engine::engine::graphics::xr_resolution::XrResolutionInfo;
 use openxr as xr;
 use std::{
     sync::{
@@ -34,52 +36,11 @@ pub(super) struct XrSession {
     blend: xr::EnvironmentBlendMode,
     running: bool,
     rendered: u64,
-    preferred_refresh_rate: Option<f32>,
+    refresh_rate: RefreshRate,
+    cadence: FrameCadence,
 }
 
 impl XrSession {
-    fn configure_refresh_rate(&self, instance: &xr::Instance, report: &mut Report) {
-        if instance.exts().fb_display_refresh_rate.is_none() {
-            report.line(format!(
-                "XR refresh preference={:?} Hz; extension unavailable, keeping runtime default",
-                self.preferred_refresh_rate
-            ));
-            return;
-        }
-        let rates = match self.session.enumerate_display_refresh_rates() {
-            Ok(rates) => rates,
-            Err(error) => {
-                report.line(format!(
-                    "XR refresh enumeration failed: {error:?}; keeping runtime default"
-                ));
-                return;
-            }
-        };
-        report.line(format!(
-            "XR refresh supported={rates:?} current={:?} preferred={:?} Hz",
-            self.session.get_display_refresh_rate(),
-            self.preferred_refresh_rate
-        ));
-        let Some(preferred) = self.preferred_refresh_rate else {
-            return;
-        };
-        let Some(&supported) = rates.iter().find(|&&rate| (rate - preferred).abs() < 0.01) else {
-            report.line(format!(
-                "XR refresh {preferred} Hz unsupported; keeping runtime default"
-            ));
-            return;
-        };
-        match self.session.request_display_refresh_rate(supported) {
-            Ok(()) => report.line(format!(
-                "XR refresh requested={supported} Hz current={:?}",
-                self.session.get_display_refresh_rate()
-            )),
-            Err(error) => report.line(format!(
-                "XR refresh request={supported} Hz failed: {error:?}; keeping runtime default"
-            )),
-        }
-    }
-
     pub(super) fn new(
         instance: &xr::Instance,
         system: xr::SystemId,
@@ -171,41 +132,15 @@ impl XrSession {
         if views.len() != 2 {
             return Err(format!("expected 2 stereo views, found {}", views.len()));
         }
-        let setup = FrameSetup::new(directory)?;
-        let preferred_refresh_rate = setup.preferred_xr_refresh_rate();
-        let requested = setup.desired_xr_resolution();
-        let recommended_width = views
-            .iter()
-            .map(|v| v.recommended_image_rect_width)
-            .max()
-            .unwrap();
-        let recommended_height = views
-            .iter()
-            .map(|v| v.recommended_image_rect_height)
-            .max()
-            .unwrap();
         let system_limits = instance
             .system_properties(system)
             .api("xrGetSystemProperties")?
             .graphics_properties;
-        let [width, height] = crate::xr_resolution::select(
-            requested,
-            [recommended_width, recommended_height],
-            [
-                views
-                    .iter()
-                    .map(|v| v.max_image_rect_width)
-                    .min()
-                    .unwrap()
-                    .min(system_limits.max_swapchain_image_width),
-                views
-                    .iter()
-                    .map(|v| v.max_image_rect_height)
-                    .min()
-                    .unwrap()
-                    .min(system_limits.max_swapchain_image_height),
-            ],
-        )?;
+        let resolution = XrResolutionInfo::from_views(&views, system_limits)
+            .ok_or("OpenXR reported invalid stereo resolution limits")?;
+        let setup = FrameSetup::new(directory, resolution)?;
+        let requested = setup.desired_xr_resolution();
+        let [width, height] = resolution.select(requested)?;
         #[cfg(feature = "resolution-render-probe")]
         let [width, height] = {
             let _ = (width, height);
@@ -214,7 +149,8 @@ impl XrSession {
             );
             [2448, 2448]
         };
-        report.line(format!("XR eye resolution requested={requested:?} recommended={recommended_width}x{recommended_height} selected={width}x{height}"));
+        let [recommended_width, recommended_height] = resolution.recommended;
+        report.line(format!("XR eye resolution requested={requested:?} recommended={recommended_width}x{recommended_height} view_maximum={:?} swapchain_maximum={:?} selected={width}x{height}", resolution.view_maximum, resolution.swapchain_maximum));
         let swapchain = session
             .create_swapchain(&xr::SwapchainCreateInfo {
                 create_flags: xr::SwapchainCreateFlags::EMPTY,
@@ -272,7 +208,8 @@ impl XrSession {
             blend,
             running: false,
             rendered: 0,
-            preferred_refresh_rate,
+            refresh_rate: RefreshRate::default(),
+            cadence: FrameCadence::default(),
         })
     }
 
@@ -296,7 +233,8 @@ impl XrSession {
                         match event.state() {
                             xr::SessionState::READY if !stop.load(Ordering::Acquire) => {
                                 self.session.begin(VIEW).api("xrBeginSession(stereo)")?;
-                                self.configure_refresh_rate(instance, report);
+                                self.refresh_rate.start(&self.session, report);
+                                self.cadence = FrameCadence::default();
                                 self.running = true;
                                 exit_requested = false;
                             }
@@ -313,6 +251,8 @@ impl XrSession {
                         }
                     }
                     xr::Event::DisplayRefreshRateChangedFB(event) => {
+                        self.refresh_rate.feedback.current_hz = Some(event.to_display_refresh_rate());
+                        self.cadence = FrameCadence::default();
                         report.line(format!(
                             "XR display refresh changed {} -> {} Hz",
                             event.from_display_refresh_rate(),
@@ -346,6 +286,13 @@ impl XrSession {
                 std::thread::sleep(Duration::from_millis(10));
                 continue;
             }
+            if !stopping {
+                let preferred = self.renderer.preferred_xr_refresh_rate();
+                if self.refresh_rate.request(&self.session, preferred, report) {
+                    self.cadence = FrameCadence::default();
+                }
+                self.renderer.set_refresh_rate_feedback(&self.refresh_rate.feedback);
+            }
             self.frame(!stopping && resumed.load(Ordering::Acquire), report)?;
         }
     }
@@ -353,11 +300,15 @@ impl XrSession {
     fn frame(&mut self, active: bool, report: &mut Report) -> Result<()> {
         let state = self.waiter.wait().api("xrWaitFrame")?;
         self.frames.begin().api("xrBeginFrame")?;
+        let generation = self.renderer.scene_generation();
         let result = self.render_frame(
             state.predicted_display_time,
             active && state.should_render,
             report,
         );
+        if !active || self.renderer.scene_generation() != generation {
+            self.cadence = FrameCadence::default();
+        }
         // A failed frame must still be paired with xrEndFrame before teardown.
         match result {
             Ok(Some(views)) => {
@@ -384,6 +335,7 @@ impl XrSession {
                             .views(&projection_views)],
                     )
                     .api("xrEndFrame(projection)")?;
+                self.cadence.record_submission(state, &self.refresh_rate.feedback, report);
             }
             Ok(None) => self
                 .frames

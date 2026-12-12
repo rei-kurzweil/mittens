@@ -4,6 +4,23 @@
 use super::*;
 
 impl VisualWorld {
+    pub fn skinning_influences(&self) -> SkinningInfluences {
+        self.skinning_influences
+    }
+
+    pub fn set_skinning_influences(&mut self, value: SkinningInfluences) {
+        if self.skinning_influences == value {
+            return;
+        }
+        self.skinning_influences = value;
+        // Even a stationary rig needs a fresh output when its blend changes.
+        for instance in &mut self.instances {
+            if instance.deformed_count != 0 && instance.bones_count != 0 {
+                instance.deformation_dirty = true;
+            }
+        }
+    }
+
     /// Let go of one instance's use of a bones range; the range is freed with
     /// its last user.
     pub(super) fn bones_release(&mut self, base: u32, count: u32) {

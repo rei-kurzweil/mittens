@@ -67,6 +67,7 @@ fn read_settings(state) {
     state.motion_paused = GraphicsSettings.secondary_motion.paused()
     state.detailed_destruction = GraphicsSettings.destruction.detailed()
     state.lod_scale = GraphicsSettings.lod.distance_scale()
+    state.skinning_influences = GraphicsSettings.skinning.influences()
     state.quality = GraphicsSettings.mirrors.quality_override()
     state.quality_index = 3
     if state.quality != null {
@@ -189,10 +190,107 @@ fn foveation_content(state) {
     }
 }
 
-fn settings_content(state, foveation_only) {
+fn refresh_selection(info) {
+    if info.override_hz == null { return "Scene default" }
+    return "" + info.override_hz + " Hz"
+}
+
+fn refresh_status(info) {
+    if len(info.supported_hz) == 0 { return "Display refresh control unavailable." }
+    let status = "Display rate pending"
+    if info.current_hz != null { status = "Display " + info.current_hz + " Hz" }
+    if info.rejected { return status + " (request rejected)" }
+    if info.requested_hz != null && info.current_hz != null && Math.abs(info.requested_hz - info.current_hz) >= 0.01 {
+        return status + " (requested " + info.requested_hz + " Hz)"
+    }
+    return status
+}
+
+fn xr_resolution_text() {
+    let info = GraphicsSettings.resolution.info()
+    if info == null || info.active == null { return "Eye resolution pending" }
+    return "Per eye " + info.active[0] + " x " + info.active[1] + " px"
+}
+
+fn refresh_rate_content() {
+    let info = GraphicsSettings.refresh_rate.info()
+    let next = T {
+        name = "graphics_refresh_rate_next"
+        Raycastable.click_only() { interaction_priority(120.0) }
+        Style {
+            display("flex") width(5.0) height(2.1) align_items("center") justify_content("center")
+            font_size(0.65) color(TEXT_COLOR) background_color([0.88, 0.81, 0.66, 1.0])
+            background_z(0.01)
+        }
+        T.position(0, 0, 0.03) { Text.sdf(true) { "Next" } }
+    }
+    on(next, "Click", fn(event) {
+        let current = GraphicsSettings.refresh_rate.info()
+        let rates = current.supported_hz
+        if len(rates) > 0 {
+            let chosen = rates[0]
+            for index in range(len(rates)) {
+                if rates[index] == current.override_hz {
+                    chosen = 0
+                    if index + 1 < len(rates) { chosen = rates[index + 1] }
+                }
+            }
+            GraphicsSettings.refresh_rate.set_hz(chosen)
+        }
+    })
+    return T {
+        Style { display("flex") flex_direction("column") width(100%) row_gap(0.25) }
+        section_heading("XR display", "graphics_refresh_rate_heading")
+        setting_row("Refresh rate", next, Text.sdf(true) { name = "graphics_refresh_rate_readout" refresh_selection(info) })
+        T {
+            Style { width(100%) font_size(0.55) padding_xy(0.35, 0.15) }
+            Text.sdf(true) { name = "graphics_refresh_rate_status" refresh_status(info) }
+        }
+        T {
+            Style { width(100%) font_size(0.55) padding_xy(0.35, 0.15) }
+            Text.sdf(true) { name = "graphics_xr_resolution" xr_resolution_text() }
+        }
+    }
+}
+
+fn skinning_content(state) {
+    let toggle = setting_toggle(state.skinning_influences == 2, "graphics_skinning_influences_toggle")
+    let control = toggle_control(toggle, "Toggle", "graphics_skinning_influences_control")
+    let readout = Text.sdf(true) { name = "graphics_skinning_influences_readout" "" + state.skinning_influences }
+    on(toggle, "ToggleChanged", fn(event) {
+        let count = 4
+        if event.value { count = 2 }
+        GraphicsSettings.skinning.set_influences(count)
+        state.skinning_influences = GraphicsSettings.skinning.influences()
+        readout.set_text("" + state.skinning_influences)
+    })
+    return T {
+        Style { display("flex") flex_direction("column") width(100%) row_gap(0.25) }
+        section_heading("Skinning", "graphics_skinning_heading")
+        setting_row("Bones per vertex", control, readout)
+    }
+}
+
+fn settings_content(state, options) {
     read_settings(state)
     let foveation = foveation_content(state)
-    if foveation_only { return foveation }
+    if options["foveation_only"] == true {
+        if options["refresh_rate"] != true { return foveation }
+        return T {
+            Style { display("flex") flex_direction("column") width(100%) row_gap(0.25) }
+            refresh_rate_content()
+            foveation
+        }
+    }
+    let skinning = skinning_content(state)
+    if options["mobile"] == true {
+        return T {
+            Style { display("flex") flex_direction("column") width(100%) row_gap(0.25) }
+            refresh_rate_content()
+            foveation
+            skinning
+        }
+    }
     let bloom_toggle = setting_toggle(state.bloom, "graphics_bloom_toggle")
     let bloom_control = toggle_control(bloom_toggle, "Toggle", "graphics_bloom_toggle_control")
     let bloom_readout = Text.sdf(true) { name = "graphics_bloom_readout" enabled_text(state.bloom) }
@@ -299,6 +397,7 @@ fn settings_content(state, foveation_only) {
         name = "graphics_settings_content"
         Style { display("flex") flex_direction("column") width(100%) row_gap(0.25) }
         foveation
+        skinning
         section_heading("Bloom", "graphics_bloom_heading")
         setting_row("Toggle bloom", bloom_control, bloom_readout)
         setting_row("Pyramid levels", bloom_layers, bloom_layers_readout)
@@ -316,12 +415,14 @@ fn settings_content(state, foveation_only) {
 }
 
 // Required: root_name. Optional: title (string or complete title-bar component).
-// Optional: foveation_only limits this panel to XR controls; material supplies a custom surface.
+// Optional: mobile shows refresh rate, foveation and skinning.
+// foveation_only shows just foveation unless refresh_rate is also enabled.
+// Material supplies a custom surface.
 // The caller owns world placement; custom title bars own layout/movement markers.
 export fn graphics_settings_panel(options) {
     let title = "Graphics settings"
     if options["title"] != null { title = options.title }
-    let state = { bloom = true bloom_layers = 1 enabled = true motion_enabled = true motion_paused = false quality = null quality_index = 3 foveation = "off" foveation_index = 0 lod_scale = 1.0 }
+    let state = { bloom = true bloom_layers = 1 enabled = true motion_enabled = true motion_paused = false quality = null quality_index = 3 foveation = "off" foveation_index = 0 lod_scale = 1.0 skinning_influences = 4 }
     let panel = info_panel({
         sdf = true
         root_name = options.root_name
@@ -336,7 +437,7 @@ export fn graphics_settings_panel(options) {
         toggle_icon_glow_intensity = 0.0
         body_background_color = BODY_COLOR
         body_text_color = TEXT_COLOR
-        content = settings_content(state, options["foveation_only"] == true)
+        content = settings_content(state, options)
     })
     // Grip grabbing reparents the inner panel root away from its layout slot.
     // Keep selection exclusion and restore delivery on that moving root.
@@ -347,7 +448,7 @@ export fn graphics_settings_panel(options) {
     on(panel_root, "DataEvent", fn(event) {
         if event == "AccordionRestoreRequested" {
             body_mount.attach(info_panel_body({
-                content = settings_content(state, options["foveation_only"] == true)
+                content = settings_content(state, options)
                 body_background_color = BODY_COLOR
                 body_text_color = TEXT_COLOR
             }))
@@ -360,6 +461,13 @@ export fn graphics_settings_panel(options) {
             read_settings(state)
             let current_panel = query("#" + options.root_name)
             if current_panel {
+                let refresh_readout = current_panel.query("#graphics_refresh_rate_readout")
+                if refresh_readout {
+                    let info = GraphicsSettings.refresh_rate.info()
+                    refresh_readout.set_text(refresh_selection(info))
+                    current_panel.query("#graphics_refresh_rate_status").set_text(refresh_status(info))
+                    current_panel.query("#graphics_xr_resolution").set_text(xr_resolution_text())
+                }
                 let foveation_slider = current_panel.query("#graphics_foveation_quality_slider")
                 let foveation_readout = current_panel.query("#graphics_foveation_quality_readout")
                 if foveation_slider { foveation_slider.sync_value(state.foveation_index) }
@@ -398,6 +506,10 @@ export fn graphics_settings_panel(options) {
                 let lod_readout = current_panel.query("#graphics_lod_distance_readout")
                 if lod_slider { lod_slider.sync_value(lod_index(state.lod_scale)) }
                 if lod_readout { lod_readout.set_text(lod_text(state.lod_scale)) }
+                let skinning_toggle = current_panel.query("#graphics_skinning_influences_toggle")
+                let skinning_readout = current_panel.query("#graphics_skinning_influences_readout")
+                if skinning_toggle { skinning_toggle.sync_value(state.skinning_influences == 2) }
+                if skinning_readout { skinning_readout.set_text("" + state.skinning_influences) }
             }
         }
     })

@@ -11,7 +11,7 @@ import { dock } from "../../assets/components/ui/dock.mms"
 import { button } from "../../assets/components/button.mms"
 import { avatar_settings_panel } from "../../assets/components/panels/avatar_settings_panel.mms"
 import { launcher_theme_panel } from "../../assets/components/panels/launcher_theme_panel.mms"
-import { filename_pinboard } from "../../assets/components/mitten_droid/filename_pinboard.mms"
+import { launcher_pins_panel } from "../../assets/components/mitten_droid/launcher_pins_panel.mms"
 import { launcher_shortcuts } from "../../assets/components/mitten_droid/launcher_shortcuts.mms"
 import { launcher_environment } from "../../assets/components/mitten_droid/launcher_environment.mms"
 
@@ -88,27 +88,20 @@ fn launch_path(path) {
     App.launch(path)
 }
 
-let pinboard = filename_pinboard({
+let android_files = {}
+for entry in File.list_dir("android/examples") { android_files[entry.name] = true }
+let starter_pins = []
+for demo in launcher_shortcuts {
+    if android_files[demo.file] {
+        starter_pins.push({ name = demo.label path = "android/examples/" + demo.file })
+    }
+}
+let pins = launcher_pins_panel({
     Left = { pointer = query("#launcher_left_pointer") frame = query("#launcher_left_pointer_frame") }
     Right = { pointer = query("#launcher_right_pointer") frame = query("#launcher_right_pointer_frame") }
-}, launch_path)
-let pinboard_root = pinboard.root
-T.position(-2.40, 1.68, -3.6) { pinboard_root }
-
-fn pinned_button(demo) {
-    let shortcut = button(demo.label, button_colors)
-    on(shortcut, "Click", fn(event) { launch_path("android/examples/" + demo.file) })
-    return shortcut
-}
-let action_rows = [[launch, refresh]]
-for index in range(len(launcher_shortcuts)) {
-    let row = []
-    if index == 0 { row = action_rows[0] }
-    for demo in launcher_shortcuts[index] {
-        if has_entry("android/examples", demo.file) { row.push(pinned_button(demo)) }
-    }
-    if index != 0 && len(row) > 0 { action_rows.push(row) }
-}
+}, launch_path, starter_pins)
+let pins_root = pins.root
+T.position(-3.30, 1.91, -4.6) { pins_root }
 
 fn show_selection() {
     let selected = FileBrowser.selection(state.browser)
@@ -119,25 +112,24 @@ fn build_browser() {
     let browser = FileBrowser.local(".", start)
     state.browser = browser
     on(browser, "DataEvent", fn(event) { show_selection() })
-    pinboard.bind_browser(browser)
+    pins.bind_browser(browser)
     return browser
 }
-fn close_browser() { state.browser = null pinboard.clear_browser() }
+fn close_browser() { state.browser = null pins.clear_browser() }
 // Browser-only shell: the selected path and Launch sit directly above FILES.
 let selection = Text.sdf(true) { name = "launcher_selection" "" chrome_ink() }
 let footer = Text.sdf(true) {
-    "Grip a file to lift a card. Tack it to the board.\nA opens the selection. Right stick scrolls."
+    "Grip a file to lift it, then tack it to Pinned Files.\nA opens the selection. Right stick scrolls."
     chrome_ink()
 }
 state.selection_view = selection
 T.position(-1.84, 4.24, -4.6).scale(0.060, 0.060, 0.060) {
     shell("mittens / launcher", "Select an .mms file, then press Launch", T {
         Style { display("flex") flex_direction("column") width(61) row_gap(0.5) }
-        for row in action_rows {
-            T {
-                Style { display("flex") flex_direction("row") align_items("center") column_gap(0.7) }
-                for action in row { action }
-            }
+        T {
+            Style { display("flex") flex_direction("row") align_items("center") column_gap(0.7) }
+            launch
+            refresh
         }
         T { Style { height(2) } selection }
         T { Style { height(3) font_size(0.85) } status }
@@ -190,7 +182,7 @@ T.position(1.5, 2.2, -1.9).rotation(0.0, -0.55, 0.0) {
                 position = [1.2, 2.6, -2.4] rotation = [0.0, -0.45, 0.0]
                 build = fn() {
                     return T.scale(0.65, 0.65, 0.65) {
-                        graphics_settings_panel({ root_name = "launcher_graphics_settings" material = shell_ui_material() foveation_only = true })
+                        graphics_settings_panel({ root_name = "launcher_graphics_settings" material = shell_ui_material() foveation_only = true refresh_rate = true })
                     }
                 } },
             { id = "humanoid" label = "Humanoid" root_name = "launcher_humanoid_settings"

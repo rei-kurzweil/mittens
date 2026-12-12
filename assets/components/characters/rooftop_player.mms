@@ -167,6 +167,7 @@ export fn make_rooftop_player(options) {
         name = prefix + "_left_target"
         if track_hands {
             Pointer { name = "local_left_pointer" click_max_ray_angle_deg(12.0) click_max_origin_distance(0.16) }
+            if pointer_material { pointer_beam() }
         }
         T {
             name = prefix + "_left_hand_ik"
@@ -178,6 +179,7 @@ export fn make_rooftop_player(options) {
         name = prefix + "_right_target"
         if track_hands {
             Pointer { name = "local_right_pointer" click_max_ray_angle_deg(12.0) click_max_origin_distance(0.16) }
+            if pointer_material { pointer_beam() }
         }
         // Untracked (desktop), the right hand reaches for what the mouse
         // pointer holds or points at among grabbable things.
@@ -230,19 +232,17 @@ export fn make_rooftop_player(options) {
     // The local player's legs then follow the camera under its XR-driven hips.
     let mediapipe_legs = null
     if local_player { mediapipe_legs = options["mediapipe_legs"] }
+    // XRHand drives its first Transform child. Keep decorative beams under
+    // that tracked frame so their mesh scale cannot reach the hand IK.
     let left_driver = XRHand(true, "Left", "GripAim").external(external_hands) {
         name = prefix + "_left_xr_hand"
-        if track_hands {
-            if pointer_material { pointer_beam() } else { laser() }
-        }
+        if track_hands && !pointer_material { laser() }
         if peer_hands { external_pose("GripAim") }
         left
     }
     let right_driver = XRHand(true, "Right", "GripAim").external(external_hands) {
         name = prefix + "_right_xr_hand"
-        if track_hands {
-            if pointer_material { pointer_beam() } else { laser() }
-        }
+        if track_hands && !pointer_material { laser() }
         if peer_hands { external_pose("GripAim") }
         right
     }

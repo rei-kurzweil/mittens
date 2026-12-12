@@ -55,6 +55,7 @@ pub(crate) struct Stats {
     pub deformation_jobs: usize,
     /// 16 or 32: the skin input precision this run uses.
     pub skin_bits: u32,
+    pub skinning_influences: u32,
 }
 pub(crate) struct SceneRenderer {
     gpu: Arc<Gpu>,
@@ -344,7 +345,8 @@ impl SceneRenderer {
             if let Some(timing) = &self.gpu_timing {
                 timing.start(self.command);
             }
-            self.deformation.record(self.command);
+            self.deformation
+                .record(self.command, visuals.skinning_influences() as u32);
             for eye in 0..2 {
                 pass.begin(self.command, index, eye, visuals.clear_color());
                 for (background, transparent, batch, base) in batches(visuals) {
@@ -445,6 +447,7 @@ impl SceneRenderer {
         stats.lights = visuals.lights().len();
         stats.deformation_jobs = self.deformation.jobs_last_frame;
         stats.skin_bits = if self.deformation.packed_skin { 16 } else { 32 };
+        stats.skinning_influences = visuals.skinning_influences() as u32;
         Ok(stats)
     }
     /// A batch of a skinned mesh draws from the deformation output once every

@@ -1,6 +1,6 @@
 use super::*;
 use crate::engine::ecs::ComponentId;
-use crate::engine::graphics::deformation::oct_decode_normal;
+use crate::engine::graphics::deformation::{SkinningInfluences, oct_decode_normal};
 use crate::engine::graphics::mesh::CpuMorphTarget;
 use crate::engine::graphics::primitives::InstanceHandle;
 use crate::engine::graphics::{GpuRenderable, MaterialHandle, MeshFactory, Transform};
@@ -124,6 +124,42 @@ fn assert_vertices(
             );
         }
     }
+}
+
+#[test]
+#[ignore = "requires Vulkan deformation readback"]
+fn skinning_influence_limit_reblends_cached_vertices() -> Result<(), Box<dyn std::error::Error>> {
+    let context = RendererContext::new(None, None, None)?;
+    let queue = context.graphics_queue().clone();
+    let mut renderer = VulkanoState::new(
+        context,
+        RendererOutput::Xr(Format::B8G8R8A8_UNORM),
+        MsaaMode::Off,
+    )?;
+    let mesh = MeshFactory::quad_2d();
+    let count = mesh.vertices.len();
+    let handle = MeshHandle(0);
+    renderer.upload_mesh(
+        handle,
+        &mesh.with_skinning(vec![[0, 1, 2, 3]; count], vec![[0.05, 0.5, 0.15, 0.3]; count]),
+    )?;
+    let mut components = slotmap::SlotMap::<ComponentId, ()>::with_key();
+    let mut visuals = VisualWorld::new();
+    let skinned = instance(&mut visuals, components.insert(()), handle, [0.0; 3], vec![]);
+    assert!(visuals.set_skin_matrices(skinned, &[1.0, 8.0, 4.0, 20.0].map(|x| pose([x, 0.0, 0.0]))));
+
+    for (mode, expected_x) in [
+        (SkinningInfluences::Four, 10.65),
+        (SkinningInfluences::Two, 12.5),
+        (SkinningInfluences::Four, 10.65),
+    ] {
+        visuals.set_skinning_influences(mode);
+        let (commands, pixels) = record(&mut renderer, &mut visuals)?;
+        commands.execute(queue.clone())?.then_signal_fence_and_flush()?.wait(None)?;
+        assert_vertices(&pixels, &visuals, skinned, [expected_x, 0.0, 0.0], [0.0, 0.0, 1.0]);
+        assert!(!visuals.instance(skinned).unwrap().deformation_dirty);
+    }
+    Ok(())
 }
 
 #[test]

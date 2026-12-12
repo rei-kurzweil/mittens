@@ -2229,6 +2229,19 @@ impl OpenXRSystem {
         Some(self.state.as_ref()?.session.as_ref()?.xr_swapchain.format())
     }
 
+    pub(crate) fn publish_resolution_info(
+        &self,
+        settings: &mut super::GraphicsSettingsSystem,
+        emit: &mut dyn crate::engine::ecs::SignalEmitter,
+    ) {
+        // The Android host publishes its own swapchain information.
+        if self.external_frame.is_none() {
+            let info = self.state.as_ref().and_then(|state| state.session.as_ref())
+                .and_then(|session| session.xr_swapchain.resolution_info());
+            settings.set_xr_resolution_info(info, emit);
+        }
+    }
+
     /// Whether the XR-only host should keep driving frames. STOPPING is not
     /// terminal: the runtime can subsequently send READY and restart a session.
     pub fn runtime_exit_requested(&self) -> bool {

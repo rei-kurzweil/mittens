@@ -7,6 +7,7 @@ use vulkano::format::Format;
 use vulkano::image::{ImageCreateInfo, ImageType, ImageUsage, SampleCount};
 
 use super::xr_renderer::XrSwapchainImage;
+use super::xr_resolution::XrResolutionInfo;
 
 /// OpenXR Vulkan swapchain and cached, non-owning render views.
 ///
@@ -20,6 +21,7 @@ pub struct XRSwapchain {
     device: vk::Device,
     images: Vec<vk::Image>,
     extent: openxr::Extent2Di,
+    resolution_info: Option<XrResolutionInfo>,
     view_count: u32,
     format: u32,
     acquired_image: Option<u32>,
@@ -90,6 +92,10 @@ impl XRSwapchain {
 
     pub fn extent(&self) -> openxr::Extent2Di {
         self.extent
+    }
+
+    pub(crate) fn resolution_info(&self) -> Option<XrResolutionInfo> {
+        self.resolution_info
     }
 
     pub fn view_count(&self) -> u32 {
@@ -168,6 +174,11 @@ impl XRSwapchain {
             width: views[0].recommended_image_rect_width as i32,
             height: views[0].recommended_image_rect_height as i32,
         };
+        let resolution_info = instance.system_properties(system).ok().and_then(|properties| {
+            let mut info = XrResolutionInfo::from_views(&views, properties.graphics_properties)?;
+            info.active = Some([extent.width as u32, extent.height as u32]);
+            Some(info)
+        });
 
         let formats = session
             .enumerate_swapchain_formats()
@@ -222,6 +233,7 @@ impl XRSwapchain {
             device,
             images,
             extent,
+            resolution_info,
             view_count,
             format,
             acquired_image: None,

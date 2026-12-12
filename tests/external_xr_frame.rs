@@ -2,7 +2,7 @@ use mittens_engine::engine::{
     Universe,
     ecs::{
         World,
-        component::{ControllerXRComponent, InputXRComponent, TransformComponent},
+        component::{AvatarControlComponent, ControllerXRComponent, InputXRComponent, TransformComponent},
         system::{
             XrGamepadState, XrHandGamepadState, XrInputState, external_xr_frame::ExternalXrFrame,
         },
@@ -235,4 +235,46 @@ fn explicit_left_stick_ignores_right_stick() {
         position[0] > 0.15,
         "left stick did not move player: {position:?}"
     );
+}
+
+#[test]
+fn mitten_first_person_only_y_switches_camera() {
+    use mittens_engine::engine::app_launch;
+
+    let mut universe = Universe::new(World::default());
+    let view = xr::View {
+        pose: pose([0.0, 1.6, 0.0]),
+        fov: xr::Fovf { angle_left: -0.7, angle_right: 0.7, angle_up: 0.7, angle_down: -0.7 },
+    };
+    let mut frame = ExternalXrFrame {
+        views: Some([view; 2]),
+        gamepad: XrGamepadState { active: true, ..Default::default() },
+        ..Default::default()
+    };
+    universe.systems.xr.set_external_frame(Some(frame));
+    app_launch::set_enabled(true);
+    universe.load_mms_source_at_path(
+        include_str!("../android/examples/mitten-first-person.mms"),
+        "android/examples/mitten-first-person.mms",
+    ).unwrap();
+    let avatar = universe.world.all_components().find(|&id| {
+        universe.world.component_label(id) == Some("mitten_fp_avatar_control")
+    }).unwrap();
+    for (a, b, x, y, expected) in [
+        (true, true, true, false, false),
+        (false, false, false, true, true),
+        (true, true, true, true, true),
+        (false, false, false, false, true),
+        (false, false, false, true, false),
+    ] {
+        let state = |down| Some((down, if down { 1.0 } else { 0.0 }));
+        frame.gamepad.hands[0].button_x = state(x);
+        frame.gamepad.hands[0].button_y = state(y);
+        frame.gamepad.hands[1].button_a = state(a);
+        frame.gamepad.hands[1].button_b = state(b);
+        universe.systems.xr.set_external_frame(Some(frame));
+        universe.update(1.0 / 90.0, &InputState::default());
+        assert_eq!(universe.world.get_component_by_id_as::<AvatarControlComponent>(avatar).unwrap().third_person, expected);
+        assert_eq!(app_launch::take(), None);
+    }
 }

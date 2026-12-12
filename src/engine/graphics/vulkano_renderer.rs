@@ -3787,10 +3787,7 @@ mod vulkano_backend {
                             position: [vertex.pos[0], vertex.pos[1], vertex.pos[2], 1.0],
                             normal: [vertex.normal[0], vertex.normal[1], vertex.normal[2], 0.0],
                         });
-                        skin.push(GpuDeformationSkinVertex {
-                            joints: joints.map(u32::from),
-                            weights: *weights,
-                        });
+                        skin.push(GpuDeformationSkinVertex::from_influences(*joints, *weights));
                     }
                     Some((base, skin))
                 }

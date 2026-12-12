@@ -81,6 +81,9 @@ ankle from the reachable knee, and checks planted support at the solved knee.
   Keep per-rig spring and equipment placement with the avatar presets.
   Check crown attachment and release when the head bone is spliced out
   of the model hierarchy during avatar control.
+- Keep controller visuals below the single tracked transform for each hand.
+  Preserve the pointer pose and unit-scale IK driver across avatar swaps.
+  Validate with synthetic XR aim and grip samples and a hinged grab.
 
 Keep per-frame work limited to the active view. Avoid scanning the component
 tree, adding collision queries, changing render passes, or introducing new

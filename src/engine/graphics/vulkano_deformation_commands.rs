@@ -402,6 +402,7 @@ impl VulkanoState {
                 0,
                 mesh_deformation_cs::PushConstants {
                     workgroup_base: first as u32,
+                    skinning_influences: visual_world.skinning_influences() as u32,
                 },
             )?;
             unsafe { cbb.dispatch([count as u32, 1, 1])? };

@@ -80,6 +80,7 @@ layout(std430, set = 0, binding = 7) writeonly buffer OutputVertices {
 
 layout(push_constant) uniform PushConstants {
     uint workgroup_base;
+    uint skinning_influences;
 } push_constants;
 
 const uint ZERO_NORMAL_SENTINEL = 0x80008000u;
@@ -128,24 +129,42 @@ void main() {
     // Morph-only meshes deliberately have no meaningful skin-vertex range.
     // Do not read it unless this job actually has a skin.
     if (job.bones_count > 0u) {
-        SkinVertex skin_vertex = skin_vertices.vertices[job.skin_vertex + local_vertex];
+        uint vertex = job.skin_vertex + local_vertex;
 #ifdef PACKED_SKIN
-        uvec4 joints = uvec4(
-            skin_vertex.joints.x & 0xffffu, skin_vertex.joints.x >> 16,
-            skin_vertex.joints.y & 0xffffu, skin_vertex.joints.y >> 16);
-        vec4 weights = vec4(
-            unpackUnorm2x16(skin_vertex.weights.x), unpackUnorm2x16(skin_vertex.weights.y));
+        uint packed_joints = skin_vertices.vertices[vertex].joints.x;
+        uvec2 joints = uvec2(packed_joints & 0xffffu, packed_joints >> 16);
+        vec2 weights = unpackUnorm2x16(skin_vertices.vertices[vertex].weights.x);
 #else
-        uvec4 joints = skin_vertex.joints;
-        vec4 weights = skin_vertex.weights;
+        uvec2 joints = skin_vertices.vertices[vertex].joints.xy;
+        vec2 weights = skin_vertices.vertices[vertex].weights.xy;
 #endif
-        float weight_sum = weights.x + weights.y + weights.z + weights.w;
-        if (weight_sum > 0.0) {
-            skin =
-                bones.matrices[job.bones_base + joints.x] * weights.x +
-                bones.matrices[job.bones_base + joints.y] * weights.y +
-                bones.matrices[job.bones_base + joints.z] * weights.z +
-                bones.matrices[job.bones_base + joints.w] * weights.w;
+        // Upload orders each vertex by weight, so the first pair is the strongest.
+        if (push_constants.skinning_influences == 2u) {
+            weights = max(weights, vec2(0.0));
+            float weight_sum = weights.x + weights.y;
+            if (weight_sum > 0.0) {
+                weights /= weight_sum;
+                skin =
+                    bones.matrices[job.bones_base + joints.x] * weights.x +
+                    bones.matrices[job.bones_base + joints.y] * weights.y;
+            }
+        } else {
+#ifdef PACKED_SKIN
+            uint remaining_packed_joints = skin_vertices.vertices[vertex].joints.y;
+            uvec2 remaining_joints = uvec2(remaining_packed_joints & 0xffffu, remaining_packed_joints >> 16);
+            vec2 remaining_weights = unpackUnorm2x16(skin_vertices.vertices[vertex].weights.y);
+#else
+            uvec2 remaining_joints = skin_vertices.vertices[vertex].joints.zw;
+            vec2 remaining_weights = skin_vertices.vertices[vertex].weights.zw;
+#endif
+            float weight_sum = weights.x + weights.y + remaining_weights.x + remaining_weights.y;
+            if (weight_sum > 0.0) {
+                skin =
+                    bones.matrices[job.bones_base + joints.x] * weights.x +
+                    bones.matrices[job.bones_base + joints.y] * weights.y +
+                    bones.matrices[job.bones_base + remaining_joints.x] * remaining_weights.x +
+                    bones.matrices[job.bones_base + remaining_joints.y] * remaining_weights.y;
+            }
         }
     }
 

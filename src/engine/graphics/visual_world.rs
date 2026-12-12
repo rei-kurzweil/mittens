@@ -6,7 +6,9 @@ use crate::engine::ecs::ComponentId;
 use crate::engine::ecs::Transform;
 use crate::engine::graphics::GpuRenderable;
 use crate::engine::graphics::MsaaMode;
-use crate::engine::graphics::deformation::{DeformationRange, DeformationRangeAllocator};
+use crate::engine::graphics::deformation::{
+    DeformationRange, DeformationRangeAllocator, SkinningInfluences,
+};
 use crate::engine::graphics::post_processing::PostProcessingConfig;
 use crate::engine::graphics::primitives::InstanceHandle;
 use crate::engine::graphics::primitives::TransformMatrix;
@@ -257,6 +259,7 @@ pub struct VisualWorld {
     bones_shared_refs: HashMap<u32, u32>,
     dirty_bones_ranges: Vec<DeformationRange>,
     deformation_ranges: DeformationRangeAllocator,
+    skinning_influences: SkinningInfluences,
 
     // Shared skin definitions (glTF skins), keyed by (uri, skin_index).
     skins: SlotMap<SkinId, Skin>,
@@ -562,6 +565,7 @@ impl Default for VisualWorld {
                 vertex_count: 1,
             }],
             deformation_ranges: DeformationRangeAllocator::default(),
+            skinning_influences: SkinningInfluences::default(),
 
             skins: SlotMap::with_key(),
             skin_id_by_key: std::collections::HashMap::new(),

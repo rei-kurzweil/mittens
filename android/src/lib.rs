@@ -36,7 +36,7 @@ mod xr_eyes;
 #[cfg(all(target_os = "android", feature = "xr-probe"))]
 mod xr_host;
 #[cfg(all(target_os = "android", feature = "vulkan-probe"))]
-mod xr_resolution;
+mod xr_refresh_rate;
 #[cfg(all(target_os = "android", feature = "vulkan-probe"))]
 mod xr_session;
 #[cfg(all(target_os = "android", feature = "resolution-probe"))]

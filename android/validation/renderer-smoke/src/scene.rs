@@ -344,7 +344,7 @@ T.position(0.0, 0.0, -3.0).scale(0.65, 0.65, 0.65) {{ R.cube() {{ Material(defin
         vk::Format::R8G8B8A8_UNORM,
         target.extent,
         vec![target.handle()],
-        crate::scene_runtime::PreparedScene::load(&directory, crate::demo_assets::DemoScene::Cubes)
+        crate::scene_runtime::PreparedScene::load(&directory, crate::demo_assets::DemoScene::Cubes, None)
             .unwrap(),
         &mut crate::xr_host::Report,
     )
@@ -381,6 +381,7 @@ T.position(0.0, 0.0, -3.0).scale(0.65, 0.65, 0.65) {{ R.cube() {{ Material(defin
     let configured_stage = crate::scene_runtime::PreparedScene::load(
         &directory,
         crate::demo_assets::DemoScene::SakuraStage,
+        None,
     )
     .unwrap();
     assert_eq!(configured_stage.desired_xr_resolution(), None);
@@ -395,6 +396,7 @@ T.position(0.0, 0.0, -3.0).scale(0.65, 0.65, 0.65) {{ R.cube() {{ Material(defin
     let prepared_lean = crate::scene_runtime::PreparedScene::load(
         &directory,
         crate::demo_assets::DemoScene::SakuraLean,
+        None,
     )
     .unwrap();
     assert_eq!(prepared_lean.desired_xr_resolution(), None);

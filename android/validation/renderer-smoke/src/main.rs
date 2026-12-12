@@ -15,8 +15,6 @@ mod scene_runtime;
 mod shell;
 mod skinned;
 mod target;
-#[path = "../../../src/xr_resolution.rs"]
-mod xr_resolution;
 mod xr_host {
     pub type Result<T> = std::result::Result<T, String>;
     pub trait ApiResult<T> {
@@ -362,6 +360,10 @@ fn main() {
     }
     if std::env::args().nth(1).as_deref() == Some("--skinned") {
         skinned::run();
+        return;
+    }
+    if std::env::args().nth(1).as_deref() == Some("--puppy") {
+        skinned::run_puppy();
         return;
     }
     if std::env::args().nth(1).as_deref() == Some("--shell-preview") {

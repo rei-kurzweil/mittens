@@ -9,6 +9,7 @@ import { mitten_model } from "../../assets/components/characters/mitten.mms"
 import { shell_ui_material } from "../../assets/components/mitten_droid/ui.mms"
 import { dock } from "../../assets/components/ui/dock.mms"
 import { avatar_settings_panel } from "../../assets/components/panels/avatar_settings_panel.mms"
+import { graphics_settings_panel } from "../../assets/components/panels/graphics_settings_panel.mms"
 
 BGC.rgba(1.0, 0.80, 0.86, 1.0)
 AL.rgb(0.38, 0.31, 0.39)
@@ -55,7 +56,7 @@ let player_motion = Velocity {
         InputXR.on() {
             InputXRGamepad { hand("left") locomotion() speed(1.5) }
             // Right-hand buttons (B jumps); button events are per-hand.
-            InputXRGamepad { hand("right") locomotion(false) }
+            InputXRGamepad { hand("right") locomotion(false) emote_wheel(false) }
             T {
                 name = "mitten_fp_driver"
                 // No OpenXR hand tracking on the Focus 3 host; controllers drive the arms.
@@ -94,14 +95,26 @@ let player_motion = Velocity {
     }
 }
 Gravity.enabled(false) { name = "mitten_fp_gravity" player_motion }
+let avatar_control = query("[name='mitten_fp_avatar_control']")
+let view = { third_person = false }
+let camera_view = {
+    enabled = fn() { return view.third_person }
+    set = fn(enabled) {
+        if view.third_person != enabled {
+            view.third_person = enabled
+            avatar_control.set_third_person(enabled)
+            emit_data(avatar_control, "AvatarCameraViewChanged")
+        }
+    }
+}
 on_global("XrButtonDown", fn(event) {
     if event.control == "ButtonB" && player_motion.grounded() {
         player_motion.translate_world([0.0, 4.5, 0.0])
     }
+    if event.control == "ButtonY" { camera_view.set(!view.third_person) }
 })
 
 // Enable falling only when AVC's generated slide capsule is ready.
-let avatar_control = query("[name='mitten_fp_avatar_control']")
 on(avatar_control, "DataEvent", fn(event) {
     if event == "CapsuleReady" { query("[name='mitten_fp_gravity']").set_enabled(true) }
 })
@@ -122,7 +135,16 @@ T.position(0.9, 1.3, 0.3).rotation(0.0, -0.6, 0.0) {
                 build = fn() {
                     return T.scale(0.65, 0.65, 0.65) {
                         avatar_settings_panel({ root_name = "mitten_fp_humanoid_settings"
-                            material = shell_ui_material() calibration_file = xr_calibration_file })
+                            material = shell_ui_material() calibration_file = xr_calibration_file
+                            camera_view = camera_view })
+                    }
+                } },
+            { id = "graphics" label = "Graphics" root_name = "mitten_fp_graphics_settings"
+                position = [-1.3, 1.6, -0.5] rotation = [0.0, 0.6, 0.0]
+                build = fn() {
+                    return T.scale(0.65, 0.65, 0.65) {
+                        graphics_settings_panel({ root_name = "mitten_fp_graphics_settings"
+                            material = shell_ui_material() mobile = true })
                     }
                 } },
         ]]
