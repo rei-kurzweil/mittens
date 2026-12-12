@@ -1,10 +1,11 @@
 //! Editor scene patches (docs/task/editor-scene-overrides-save.md, Part B).
 //!
 //! The editor records which nodes a gizmo moved (or the editor removed)
-//! since it opened. Saving writes `<scene>.patch.mms` beside the scene: plain
-//! MMS that finds each node by selector and match index and calls its
-//! methods (`update_transform`, `remove_subtree`). Loading the scene runs the
-//! patch after the script has built it.
+//! since it opened. Saving rewrites a marked region at the end of the scene
+//! file itself (added the first time): plain MMS that, on the scene's first
+//! frame, finds each node by selector and match index and calls its methods
+//! (`update_transform`, `remove_subtree`), then drops its frame handler. The
+//! scene is otherwise untouched, and nothing changes in how it loads.
 //!
 //! A node's path is anchored at its nearest ancestor (or itself) with a name
 //! no other component has, then descends by child steps (`Type#name`, or
@@ -12,7 +13,7 @@
 //! also match runtime-spawned nodes (NPCs, shots), whose order shifts between
 //! runs; a unique anchor keeps the match index stable.
 
-use std::cell::RefCell;
+use std::sync::Mutex;
 use std::path::{Path, PathBuf};
 
 use crate::engine::ecs::component::TransformComponent;
@@ -49,14 +50,14 @@ pub struct SceneEdits {
     pub entries: Vec<SceneEdit>,
 }
 
-thread_local! {
-    static EDITS: RefCell<SceneEdits> = RefCell::new(SceneEdits::default());
-}
+static EDITS: Mutex<SceneEdits> = Mutex::new(SceneEdits {
+    entries: Vec::new(),
+});
 
-/// Runs `f` on this thread's recorded edits (the world lives on the main
-/// thread; tests get one set per test thread).
+/// Runs `f` on the recorded edits (one set for the process: one world, one
+/// editor).
 pub fn with_scene_edits<R>(f: impl FnOnce(&mut SceneEdits) -> R) -> R {
-    EDITS.with(|edits| f(&mut edits.borrow_mut()))
+    f(&mut EDITS.lock().unwrap_or_else(|poisoned| poisoned.into_inner()))
 }
 
 impl SceneEdits {
@@ -124,14 +125,25 @@ impl SceneEdits {
     }
 }
 
-/// `examples/radio-morning.mms` -> `examples/radio-morning.patch.mms`.
-pub fn patch_path_for_scene(scene: &Path) -> PathBuf {
-    let stem = scene
-        .file_stem()
-        .map(|s| s.to_string_lossy().into_owned())
-        .unwrap_or_default();
-    scene.with_file_name(format!("{stem}.patch.mms"))
+static SCENE_PATH: Mutex<Option<PathBuf>> = Mutex::new(None);
+
+/// The scene file loaded from the command line (`load <file>`), which Save
+/// patch rewrites.
+pub fn set_scene_path(path: impl Into<PathBuf>) {
+    *SCENE_PATH.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(path.into());
 }
+
+pub fn scene_path() -> Option<PathBuf> {
+    SCENE_PATH
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .clone()
+}
+
+/// The region's first and last lines; everything between them (and them) is
+/// replaced on each save.
+pub const PATCH_BEGIN: &str = "// ---- editor patch: written by the editor's Save patch; this region is replaced on each save ----";
+pub const PATCH_END: &str = "// ---- end editor patch ----";
 
 fn ident_safe(name: &str) -> bool {
     let mut chars = name.chars();
@@ -253,31 +265,31 @@ fn string_literal(text: &str) -> String {
     format!("\"{}\"", text.replace('\\', "\\\\").replace('"', "\\\""))
 }
 
-/// The patch file's MMS source for `edits` against `scene_name` (for its
-/// header comment). Hand edits to an older file are not kept: saving
-/// rewrites it from the recorded set.
-pub fn patch_source(scene_name: &str, edits: &SceneEdits) -> String {
+/// The patch region's MMS source for `edits`, from PATCH_BEGIN to PATCH_END.
+/// Hand edits inside an older region are not kept: saving rewrites it from
+/// the recorded set.
+pub fn patch_region(edits: &SceneEdits) -> String {
     let mut out = String::new();
-    out.push_str(&format!(
-        "// Editor changes to {scene_name}, applied after it loads (docs/task/editor-scene-overrides-save.md).\n\
-         // Written by the editor's Save patch; delete this file to drop them.\n\
-         // patch_node(selector, index, count): the index-th of query_all(selector), which had\n\
+    out.push_str(PATCH_BEGIN);
+    out.push_str(
+        "\n// Moves made in the editor, applied on the first frame. Delete the region to drop them.\n\
+         // editor_patch_node(selector, index, count): the index-th of query_all(selector), which had\n\
          // count matches when saved. A different count means the scene changed shape.\n\
-         fn patch_node(selector, index, count) {{\n\
+         fn editor_patch_node(selector, index, count) {\n\
          \x20   let found = query_all(selector)\n\
-         \x20   if len(found) != count {{ print(\"[patch] \" + selector + \": \" + len(found) + \" matches, saved with \" + count) }}\n\
-         \x20   if index >= len(found) {{\n\
-         \x20       print(\"[patch] \" + selector + \": no match \" + index + \", skipped\")\n\
+         \x20   if len(found) != count { print(\"[editor patch] \" + selector + \": \" + len(found) + \" matches, saved with \" + count) }\n\
+         \x20   if index >= len(found) {\n\
+         \x20       print(\"[editor patch] \" + selector + \": no match \" + index + \", skipped\")\n\
          \x20       return null\n\
-         \x20   }}\n\
+         \x20   }\n\
          \x20   return found[index]\n\
-         }}\n\n\
-         export fn apply_patch() {{\n"
-    ));
+         }\n\
+         fn editor_apply_patch() {\n",
+    );
     for (i, edit) in edits.entries.iter().enumerate() {
         let path = &edit.path;
         out.push_str(&format!(
-            "    let n{i} = patch_node({}, {}, {})\n",
+            "    let n{i} = editor_patch_node({}, {}, {})\n",
             string_literal(&path.selector),
             path.index,
             path.count
@@ -294,24 +306,75 @@ pub fn patch_source(scene_name: &str, edits: &SceneEdits) -> String {
             }
         }
     }
-    out.push_str("}\n");
+    out.push_str(
+        "}\n\
+         let editor_patch = { handle = null }\n\
+         editor_patch.handle = on_global(\"FrameTick\", fn(event) {\n\
+         \x20   editor_patch.handle.remove()\n\
+         \x20   editor_apply_patch()\n\
+         })\n",
+    );
+    out.push_str(PATCH_END);
+    out.push('\n');
     out
 }
 
-/// Writes `<scene>.patch.mms` from the recorded edits (refreshed from the
-/// world first). Returns the path written.
-pub fn save_scene_patch(world: &World, scene: &Path) -> std::io::Result<PathBuf> {
-    let path = patch_path_for_scene(scene);
-    let scene_name = scene
-        .file_name()
-        .map(|s| s.to_string_lossy().into_owned())
-        .unwrap_or_default();
-    let source = with_scene_edits(|edits| {
+/// `scene` with its patch region replaced by `region` (or `region` appended
+/// after a blank line when it has none). An empty edit set removes the
+/// region.
+pub fn with_patch_region(scene: &str, region: Option<&str>) -> String {
+    let (before, after) = match (scene.find(PATCH_BEGIN), scene.find(PATCH_END)) {
+        (Some(begin), Some(end)) if end > begin => {
+            let mut after = &scene[end + PATCH_END.len()..];
+            after = after.strip_prefix('\n').unwrap_or(after);
+            (&scene[..begin], after)
+        }
+        _ => (scene, ""),
+    };
+    let mut out = before.trim_end_matches('\n').to_owned();
+    out.push('\n');
+    if let Some(region) = region {
+        out.push('\n');
+        out.push_str(region);
+    }
+    out.push_str(after);
+    out
+}
+
+/// Rewrites the scene file's patch region from the recorded edits
+/// (refreshed from the world first). Returns how many edits it wrote.
+pub fn save_scene_patch(world: &World, scene: &Path) -> std::io::Result<usize> {
+    let source = std::fs::read_to_string(scene)?;
+    let (region, count) = with_scene_edits(|edits| {
         edits.refresh(world);
-        patch_source(&scene_name, edits)
+        let region = (!edits.is_empty()).then(|| patch_region(edits));
+        (region, edits.entries.len())
     });
-    std::fs::write(&path, source)?;
-    Ok(path)
+    std::fs::write(scene, with_patch_region(&source, region.as_deref()))?;
+    Ok(count)
+}
+
+/// Save patch, from the editor settings panel: the loaded scene's file.
+pub fn save_loaded_scene_patch(world: &World) {
+    let Some(scene) = scene_path() else {
+        eprintln!("[editor patch] no scene file was loaded (`load <file>`): nothing to save to");
+        return;
+    };
+    match save_scene_patch(world, &scene) {
+        Ok(count) => println!("[editor patch] saved {count} change(s) to {}", scene.display()),
+        Err(error) => eprintln!("[editor patch] can't save to {}: {error}", scene.display()),
+    }
+}
+
+/// Clear changes, from the editor settings panel. The scene file keeps its
+/// last saved region until the next save.
+pub fn clear_scene_edits() {
+    let count = with_scene_edits(|edits| {
+        let count = edits.entries.len();
+        edits.clear();
+        count
+    });
+    println!("[editor patch] cleared {count} recorded change(s)");
 }
 
 #[cfg(test)]

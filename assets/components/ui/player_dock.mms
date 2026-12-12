@@ -24,6 +24,7 @@ import { dock, dock_dropzone } from "./dock.mms"
 //   of "avatar", "mirror", "input", "humanoid", "graphics", "network";
 //   all by default; e.g. leave out the mirror where mirrors don't render)
 //   material (optional UI material for the dock and its panels)
+//   extra_items (optional: one more group of dock items, e.g. an Editor item)
 // Returns { root (attach it), report(message) (the picker's status line) }.
 export fn player_dock(options) {
     let prefix = options.prefix
@@ -105,6 +106,8 @@ export fn player_dock(options) {
     // The dock's two groups, keeping only the panels asked for.
     fn offered_groups() {
         let all = [[items.avatar, items.mirror], [items.input, items.humanoid, items.graphics, items.network]]
+        // options.extra_items: one more group of dock items from the scene.
+        if options["extra_items"] { all.push(options.extra_items) }
         let wanted = options["panels"]
         if !wanted { return all }
         let out = []

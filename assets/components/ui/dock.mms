@@ -11,6 +11,8 @@
 //       it, so closing removes it by name as well as through its slot.
 //     position/rotation: the panel's placement in mount space.
 //     build: zero-argument function returning a fresh panel subtree.
+//     close (optional): called after the panel is removed, to undo what
+//       build set up outside it.
 // Optional: material, a custom material retained on the dock's movable root
 //   (the Android renderer needs one on every surface; default is unlit).
 // Clicking an item opens its panel; clicking it again closes it.
@@ -50,6 +52,7 @@ fn dock_button(item, mount) {
             if panel { panel.remove_subtree() }
             item.frame.remove_subtree()
             item.frame = null
+            if item["close"] { item.close() }
             label.set_text(item_text(item, false))
             return
         }

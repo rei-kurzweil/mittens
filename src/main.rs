@@ -309,6 +309,8 @@ fn main() {
         match universe.load_mms_source_at_path(&source, filename) {
             Ok(out) => {
                 println!("[CLI] Scene loaded ({} intents queued).", out.intents.len());
+                // The editor's Save patch rewrites this file's patch region.
+                engine::ecs::system::editor::scene_patch::set_scene_path(filename);
             }
             Err(error) => {
                 eprintln!("[CLI] {error}");

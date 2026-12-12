@@ -553,6 +553,14 @@ pub(crate) fn handle_editor_settings_panel_click(
             sync_editor_settings_panel_selection(world, emit, panel_query_root, &context);
             return true;
         }
+        if row_kind == "ScenePatchSave" {
+            super::scene_patch::save_loaded_scene_patch(world);
+            return true;
+        }
+        if row_kind == "ScenePatchClear" {
+            super::scene_patch::clear_scene_edits();
+            return true;
+        }
         if row_kind == "EditorMode" {
             let Some(option) = data_text(payload, "mode_value")
                 .as_deref()

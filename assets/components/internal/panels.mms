@@ -241,6 +241,23 @@ fn editor_settings_bvh_refresh_row() {
     }
 }
 
+// Save patch / Clear changes: the gizmo moves recorded since the editor
+// opened, written into the loaded scene file's editor patch region
+// (src/engine/ecs/system/editor/scene_patch.rs), or forgotten.
+fn editor_settings_patch_row(name, label, kind) {
+    return T {
+        name = name
+        Data { name = "editor_settings_payload" row_kind = kind interactive = true }
+        Raycastable.click_only()
+        Style {
+            display("block") width(100%) margin_xy(0.25, 0.20) padding_xy(0.55, 0.45)
+            color([0.15, 0.06, 0.01, 1.0]) background_color([1.0, 0.66, 0.28, 1.0])
+            background_z(-0.01) text_align("left") vertical_align("middle")
+        }
+        Text { label }
+    }
+}
+
 export fn editor_settings_panel_body(config) {
     return accordion_body(T {
             name = "content_slot"
@@ -261,6 +278,8 @@ export fn editor_settings_panel_body(config) {
                 editor_settings_mode_row("editor_settings_mode_select_cursor", "Select + Cursor", "select_cursor")
                 editor_settings_mode_row("editor_settings_mode_paint", "Paint", "paint")
             }
+            editor_settings_patch_row("editor_settings_patch_save", "Save patch", "ScenePatchSave")
+            editor_settings_patch_row("editor_settings_patch_clear", "Clear changes", "ScenePatchClear")
             if config.show_armature { editor_settings_armature_row() }
             if config.show_bounds { editor_settings_bounds_row() }
             if config.show_cameras { editor_settings_camera_row() }

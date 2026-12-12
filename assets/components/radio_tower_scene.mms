@@ -28,6 +28,7 @@ import { sta_ammo_cabinet } from "./sta_ammo_cabinet.mms"
 import { shared_mounts } from "./network/shared_mounts.mms"
 import { arena_shields } from "./network/arena_shields.mms"
 import { radio_tower_benchmark } from "./radio_tower_benchmark.mms"
+import { set_group_editing } from "./editor_groups.mms"
 
 export fn radio_tower_scene(options) {
     let use_xr = true
@@ -416,8 +417,36 @@ export fn radio_tower_scene(options) {
         visibility.indoors = indoors
     })
 
+    // The dock's Editor item: the editor settings panel and an active editor
+    // only while open. Then the platforms, trusses, pond basin and truck frame
+    // get click targets (editor_groups.mms); a gizmo move on one is recorded
+    // for the editor's scene patch. Closing removes all of it.
+    let edit_groups = pond.groups
+    let edit_state = { truck = false }
+    let editor_item = { id = "editor" label = "Editor" root_name = "radio_tower_editor"
+        position = [0.6, 2.3, -2.2]
+        build = fn() {
+            // The parked truck's slot frame (moving it moves where it spawns).
+            let truck = query("#sakura_twilight_pickup")
+            if truck && !edit_state.truck {
+                edit_state.truck = true
+                edit_groups.push({ root = truck marker = true edit_box = [[0.0, 1.0, 0.0], [2.1, 1.9, 5.0]] })
+            }
+            set_group_editing(edit_groups, true)
+            let ui = EditorUI.panels([{ panel = "settings" }])
+            let editor = Editor.active()
+            return T { name = "radio_tower_editor" ui editor }
+        }
+        close = fn() {
+            set_group_editing(edit_groups, false)
+            // The editor's shared gizmo stays on the last selection otherwise;
+            // the next open makes a new one.
+            let gizmo = query("#editor_transform_gizmo")
+            if gizmo { gizmo.remove_subtree() }
+        } }
     let panels = player_dock({
         prefix = "radio_tower" at = spawn yaw = Math.pi / 2.0 local = local use_xr = use_xr use_desktop = use_desktop
+        extra_items = [editor_item]
         choices = [{ id = "mitten" label = "Mitten" }, { id = "lumae" label = "Lumae" },
             { id = "miku" label = "Miku" }, { id = "succubus" label = "Succubus" }]
     })

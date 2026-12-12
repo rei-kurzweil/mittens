@@ -122,6 +122,11 @@ impl EditorSystem {
                 let Some(EventSignal::Click { renderable, .. }) = env.event.as_ref() else {
                     return;
                 };
+                // The editor was removed (closed from a dock): this handler
+                // stays registered but selects nothing.
+                if world.get_component_record(editor_root).is_none() {
+                    return;
+                }
 
                 let Some(scene_hit) = resolve_world_scene_hit(world, *renderable) else {
                     return;

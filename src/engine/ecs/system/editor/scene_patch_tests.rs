@@ -27,7 +27,7 @@ fn a_loop_built_node_resolves_to_the_same_place_in_a_second_build() {
     let mut first = World::default();
     let parts = build(&mut first, 4);
     let path = node_path(&first, parts[2]).unwrap();
-    assert_eq!(path.selector, "Transform#map_root > Transform#ring_block > Transform > Transform#deck");
+    assert_eq!(path.selector, "transform#map_root > transform#ring_block > transform > transform#deck");
     assert_eq!((path.index, path.count), (2, 4));
 
     let mut second = World::default();
@@ -45,7 +45,7 @@ fn a_uniquely_named_node_is_its_own_anchor() {
     let root = node(&mut world, None, "map_root");
     let truck = node(&mut world, Some(root), "pickup_truck_0");
     let path = node_path(&world, truck).unwrap();
-    assert_eq!(path.selector, "Transform#pickup_truck_0");
+    assert_eq!(path.selector, "transform#pickup_truck_0");
     assert_eq!((path.index, path.count), (0, 1));
 }
 
@@ -55,7 +55,7 @@ fn names_mmq_cannot_write_after_hash_use_an_attribute() {
     let root = node(&mut world, None, "map_root");
     let odd = node(&mut world, Some(root), "deck 2");
     let path = node_path(&world, odd).unwrap();
-    assert_eq!(path.selector, "Transform#map_root > Transform[name='deck 2']");
+    assert_eq!(path.selector, "transform#map_root > transform[name='deck 2']");
     assert_eq!(query_all_matches(&world, &path.selector), vec![odd]);
 }
 
@@ -104,7 +104,7 @@ fn recording_keeps_one_entry_per_node_and_the_latest_transform() {
 }
 
 #[test]
-fn the_patch_source_finds_each_node_and_calls_its_methods() {
+fn the_patch_region_finds_each_node_and_calls_its_methods() {
     let mut world = World::default();
     let parts = build(&mut world, 3);
     world
@@ -115,28 +115,34 @@ fn the_patch_source_finds_each_node_and_calls_its_methods() {
     let mut edits = SceneEdits::default();
     edits.record_transform(&world, parts[0]);
     edits.record_removed(&world, parts[2]);
-    let source = patch_source("map.mms", &edits);
-    assert!(source.contains("export fn apply_patch() {"));
-    assert!(source.contains(
-        "let n0 = patch_node(\"Transform#map_root > Transform#ring_block > Transform > Transform#deck\", 0, 3)"
+    let region = patch_region(&edits);
+    assert!(region.starts_with(PATCH_BEGIN));
+    assert!(region.trim_end().ends_with(PATCH_END));
+    assert!(region.contains(
+        "let n0 = editor_patch_node(\"transform#map_root > transform#ring_block > transform > transform#deck\", 0, 3)"
     ));
-    assert!(source.contains("if n0 { n0.update_transform([18.0, 0.0, -1.5], [0.0, 0.0, 0.0], [1.0, 1.0, 1.0]) }"));
-    assert!(source.contains("if n1 { n1.remove_subtree() }"));
-    let tokens = crate::scripting::tokenizer::MeowMeowTokenizer::new(&source)
+    assert!(region.contains("if n0 { n0.update_transform([18.0, 0.0, -1.5], [0.0, 0.0, 0.0], [1.0, 1.0, 1.0]) }"));
+    assert!(region.contains("if n1 { n1.remove_subtree() }"));
+    let tokens = crate::scripting::tokenizer::MeowMeowTokenizer::new(&region)
         .tokenize()
-        .expect("the patch tokenizes");
+        .expect("the region tokenizes");
     assert!(
         crate::scripting::parser::MeowMeowParser::new(tokens)
             .parse_program()
             .is_ok(),
-        "{source}"
+        "{region}"
     );
 }
 
 #[test]
-fn the_patch_file_sits_beside_the_scene() {
-    assert_eq!(
-        patch_path_for_scene(Path::new("examples/radio-morning.mms")),
-        PathBuf::from("examples/radio-morning.patch.mms")
-    );
+fn saving_replaces_the_region_and_keeps_the_rest_of_the_scene() {
+    let scene = "// A scene\nradio_tower_scene({ morning = true })\n";
+    let first = with_patch_region(scene, Some("REGION_A\n"));
+    assert_eq!(first, "// A scene\nradio_tower_scene({ morning = true })\n\nREGION_A\n");
+    let region = |body: &str| format!("{PATCH_BEGIN}\n{body}\n{PATCH_END}\n");
+    let saved = with_patch_region(scene, Some(&region("one")));
+    let again = with_patch_region(&saved, Some(&region("two")));
+    assert_eq!(again, format!("{}\n{}", scene, region("two")));
+    // An empty edit set takes the region out again.
+    assert_eq!(with_patch_region(&again, None), scene);
 }
