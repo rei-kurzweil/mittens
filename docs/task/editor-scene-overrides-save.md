@@ -1,4 +1,4 @@
-# Editor saves: tests for the world save, and a scene overrides file for gizmo edits
+# Editor saves: world save tests, an imperative patch (A) and source-linked literals (C)
 
 Status: proposal, 2026-12-12. Related: `serialize-component-and-armature-viz-save-plan.md`
 (Stage 4.1 leak, Stage 5 not done), `docs/bugs/mms-save-includes-editor-ui-and-omits-gltf-uri.md`,
@@ -65,58 +65,107 @@ normalized tree: kinds, names, transforms and key fields.
 8. Save timing on a dense scene: the freeze bug's repro as a `#[ignore]`
    bench.
 
-### Part B: a scene overrides file (the workflow for script-built maps)
-Don't write the generated tree back. Record what the gizmo changed, and
-reapply it after the script builds the scene.
+### Part B: approach A, an imperative patch (do first)
+Compared with the other approaches in `docs/editor-save-approaches.svg`.
 
-- **Edit log:** on `on_drag_end`, the gizmo system records
-  `{ path, position, rotation_quat, scale }` for the dragged node, the final
-  local TRS, in an `EditorOverrides` resource. The latest value per path wins.
-- **Node path:** a stable key built from names, `name[i]` for the i-th sibling
-  with that name, or `Kind#i` for unnamed nodes, e.g.
-  `radio_tower_exterior/radio_tower_passage[2]`. It relies on the script
-  building the same tree in the same order each run, which holds for these
-  maps; a seeded `noise()` helps.
-  - Warn when a path doesn't resolve on load, and keep the entry so it isn't
-    silently dropped.
-  - Name the things you plan to move. Unnamed `T.position` wrappers make
-    fragile keys, so give platforms and decks a `name`.
-- **File:** the scene's own `.overrides.mms` beside it. For example,
-  `examples/radio-morning.overrides.mms`:
-  ```
-  // Editor overrides for radio-morning.mms (local TRS by node path).
-  Overrides.set("radio_tower_exterior/radio_tower_passage[2]", {
-      position = [18.0, 0.0, 1.5] rotation_quat = [0.0, 0.0, 0.0, 1.0] scale = [1.0, 1.0, 1.0] })
-  ```
-  Plain MMS calls keep it diffable and hand-editable. A save rewrites the
-  whole file from the resource.
-- **Apply:** the loader runs the scene script, then the overrides file if it
-  exists. `Overrides.set` resolves the path and writes the transform. Paths
-  that resolve later (nodes built in `on_load`, or room views) are retried
-  when the subtree registers, then dropped with a warning after a timeout.
-- **Editing a scene without wrapping it:** a `--edit` CLI flag (or
-  `MITTENS_EDIT=1`) mounts the editor UI over any loaded scene, as `ED`
-  does, so `radio-morning.mms` needs no source change to edit.
-- **Saving:** a world panel "Save overrides" button, and a REPL command,
-  `overrides save`, write `<scene>.overrides.mms`. The existing Save stays
-  for hand-built `ED` scenes.
-- **Folding into source (later):** a tool reports each override next to the
-  call that built the node. That needs source spans on components, so it is
-  out of scope here; the overrides file is the minimum.
+The editor keeps a clearable set of tracked modifications since it started.
+Saving writes `<scene>.patch.mms` beside the scene: one plain MMS function that
+queries each node and calls its methods. It needs no new syntax.
+```
+// radio-morning.patch.mms (written by the editor; safe to edit by hand)
+export fn apply_patch() {
+    let passage = patch_node("T#radio_tower_exterior > T > T#radio_tower_passage", 2, 6)
+    if passage { passage.update_transform([18.0, 0.0, 1.5], [0.0, 0.0, 0.0], [1.0, 1.0, 1.0]) }
+    let deck = patch_node("T#radio_tower_exterior > T#radio_morning_road > CombineMesh#radio_morning_pickup_deck", 0, 1)
+    if deck { deck.remove_subtree() }
+}
+```
+- **Selectors:** MMQ already has `Type#name`, `>` (child) and descendant
+  matching (`crates/mittens-query/src/mmq/parser.rs`), and MMS has
+  `query`/`query_all`. There is no nth-match.
+  - The path is the chain from the world root: `Type#name` where a node has a
+    name, `Type` where it doesn't, joined with `>`.
+  - The patch adds the node's index among `query_all(path)` matches, and the
+    match count when it was recorded.
+  - `patch_node(path, index, count)`, a small MMS helper, warns when the count
+    differs (the script changed shape), and returns null when the index is out
+    of range. A miss is logged, never applied to the wrong node.
+- **Modification set:** an `EditorModifications` world resource of
+  `{ component_id -> Transform | Removed }`, plus the path, index and count
+  captured when the edit is recorded (the node may be gone at save).
+  - Recorded in `GizmoSystem::on_drag_end` (`gizmo_system.rs`), for the
+    dragged target's transform. The final local TRS is read at save, so
+    repeated drags collapse into one entry.
+  - An editor delete records `Removed`.
+  - The editor panel gets "Save patch" and "Clear changes" buttons, and the
+    REPL gets `patch save` / `patch clear`.
+- **Loading:** `mittens-engine load examples/x.mms` runs `examples/x.patch.mms`
+  after the scene's first frame, if it exists, and calls its `apply_patch()`.
+  Nodes built later (room views built in `on_load`) are a known gap: the
+  helper can retry misses for a few seconds. `--no-patch` skips it.
+- **Editing any scene:** `load --edit` mounts the editor UI over the loaded
+  scene, as `ED` does, so Radio Morning needs no source change to edit.
+- **Slices:**
+  1. Path and index computation, with tests: the same node resolves across
+     two builds of a loop-built scene; repeated names get indices; unnamed
+     nodes use their type.
+  2. `EditorModifications`, recorded on drag end. Test with a simulated
+     drag.
+  3. The writer for `<scene>.patch.mms`, and the `patch_node` helper.
+     Test: write, parse back, apply to a fresh build, and the transforms
+     match.
+  4. Loading the patch after the scene, and `--no-patch`.
+  5. `--edit`, plus the Save patch and Clear changes buttons; delete recorded
+     as `Removed`. Then try it on Radio Morning.
 
-### Slices
-1. Part A tests 1 to 3, and fix the `BackgroundColor` overlay leak.
-2. Part A tests 4 to 7: unsupported kinds skip with a warning, and one bad
-   node no longer aborts the save.
-3. The node path function, with tests: a path resolves to the same node
-   across two builds of a loop-built scene; repeated names get indices.
-4. The edit log on `on_drag_end`, the `Overrides` script API, and the
-   overrides file writer and loader. Test: drag (simulated), save, load the
-   scene fresh, and the transform matches.
-5. The `--edit` mount and the "Save overrides" button, then try it on Radio
-   Morning: move the halt or a ring block, save, restart.
-6. Later: override other fields (color, set_rendered) and an undo stack on
-   the same log.
+### Part C: approach C, source-linked literals
+Where a transform was written with literal numbers, say
+`T.position(7.0, 0.0, 10.5)`, an editor move rewrites those numbers in the
+script file itself. The engine has to know how the transform was authored.
+
+- **Parser:** `ConstructorCall` gets per-argument spans (`arg_spans`,
+  ignored by equality, as `StatementSpans` is), so `T.position(...)`,
+  `.rotation(...)` and `.scale(...)` know the source bytes of each argument.
+  Today only statements carry spans (`crates/meow-meow-script/src/ast.rs`).
+- **Evaluator:** when a component expression's constructor or chained call is
+  `position`/`rotation`/`scale`, and every argument is a numeric literal
+  (`Number`, or unary minus on one), it attaches
+  `source: Option<SourceRef { source_id, method, spans }>` to that
+  `MaterializedOperation`.
+  - The tree-walking evaluator runs scenes by default. The VM
+    (`MMS_VM=1`, `vm/compile.rs`) follows in a later slice; until then it
+    records no links.
+  - Arguments that aren't literals (`T.position(p[0], y, z)`) get no link.
+- **Engine:** when a CE spawns a `TransformComponent`, its links are stored in
+  an `AuthoredTransforms` resource: `component_id -> [{ file, method,
+  spans }]`, plus how many live nodes share each link.
+  - A literal inside a loop or a function called several times builds many
+    nodes from one link. The editor sees count > 1 and doesn't rewrite it
+    (moving one copy would move all of them). It falls back to the patch and
+    says why.
+- **Editor, on drag end:** if the target has a link for the field that changed,
+  it is the only node built from that link, and the file's hash matches the
+  hash at load:
+  - The new local value is in the literal's own space: `T.position` is the
+    local translation; `T.rotation` gets Euler angles in the engine's order,
+    converted from the quaternion; `T.scale` is the scale.
+  - It formats each number (keeping a trailing `.0`), splices those bytes and
+    writes the file, then shifts the other stored spans in that file by the
+    length change.
+  - Otherwise it records the edit in the patch (Part B), so nothing is lost.
+  - A transform with no `position` call (`T { ... }`, or `T.scale(...)` only)
+    can't take a position edit from source; it goes to the patch.
+- **Slices:**
+  1. Parser `arg_spans`, with tests: spans cover exactly each argument's text,
+     including `-1.5`.
+  2. Evaluator `SourceRef` on literal-only transform calls, with tests: a
+     literal call is linked; a variable argument and a call in a loop are
+     handled.
+  3. The engine's `AuthoredTransforms` side table, filled at CE spawn.
+  4. The splice writer: number formatting, hash check, span shifting. Test:
+     move twice and the file has both edits with formatting kept.
+  5. The editor tries C first on drag end, then falls back to A.
+  6. The VM path.
 
 ## Constraints
 - Recording happens only on drag end: no per-frame work, no allocations in
