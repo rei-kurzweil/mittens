@@ -1,4 +1,5 @@
 import { gaussian_glow_material, glow_ray_material } from "../../materials/glow_splat.mms"
+import { glow_stack } from "../../materials/glow_stack.mms"
 import { sun_rays } from "../../sun_rays.mms"
 import { box_mesh, box_solid } from "./shell.mms"
 
@@ -9,6 +10,8 @@ import { box_mesh, box_solid } from "./shell.mms"
 //   rectangles, the first behind the wooden plus (so the plus cuts it) and
 //   each further one further in, larger, lower and fainter. 3 windows x 4
 //   panes x 5 layers = 60 halos sharing one material: one instanced draw.
+//   Each ray is a glow_stack, so the graphics settings' glow layer scale
+//   draws fewer, brighter layers or more, fainter ones (glow_stack.mms).
 // - The light lands on the door wall across the room as four soft golden
 //   rectangles per window, one per pane, fanned a little outward and lower
 //   (Gaussian halos flat on the wall: spot cones are round, and with no
@@ -117,14 +120,7 @@ export fn puppy_room_windows(layout, material) {
                 color = [GOLD[0] + (PEACH[0] - GOLD[0]) * f, GOLD[1] + (PEACH[1] - GOLD[1]) * f,
                     GOLD[2] + (PEACH[2] - GOLD[2]) * f, LAYER_ALPHA[k]] })
         }
-        return T {
-            for layer in layers {
-                T.position(layer.position[0], layer.position[1], layer.position[2])
-                    .scale(layer.size[0], layer.size[1], layer.size[2]) {
-                    R.octagon() { C.rgba(layer.color[0], layer.color[1], layer.color[2], layer.color[3]) }
-                }
-            }
-        }
+        return glow_stack(layers)
     }
     // Each pane's patch on the door wall, skipping any that would hang in
     // the doorway.

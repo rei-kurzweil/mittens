@@ -72,6 +72,8 @@ pub struct XrRefreshRateFeedback {
 
 pub const MIN_LOD_DISTANCE_SCALE: f32 = 0.25;
 pub const MAX_LOD_DISTANCE_SCALE: f32 = 4.0;
+pub const MIN_GLOW_LAYER_SCALE: f32 = 0.2;
+pub const MAX_GLOW_LAYER_SCALE: f32 = 2.0;
 
 /// Authoritative runtime graphics settings, independent of scene UI.
 #[derive(Debug, Clone)]
@@ -83,6 +85,9 @@ pub struct GraphicsSettingsSystem {
     /// Multiplies every LOD threshold: above 1 levels switch farther away
     /// (more detail), below 1 nearer (cheaper).
     lod_distance_scale: f32,
+    /// Multiplies the layer count of MMS glow stacks (glow_stack.mms):
+    /// below 1 fewer, brighter layers (less fill), above 1 more, fainter ones.
+    glow_layer_scale: f32,
     skinning_influences: SkinningInfluences,
     mirror_quality_override: Option<i32>,
     secondary_motion_enabled: bool,
@@ -102,6 +107,7 @@ impl Default for GraphicsSettingsSystem {
             bloom_layers: 1,
             detailed_destruction: false,
             lod_distance_scale: 1.0,
+            glow_layer_scale: 1.0,
             skinning_influences: SkinningInfluences::default(),
             mirror_quality_override: None,
             secondary_motion_enabled: true,
@@ -201,6 +207,19 @@ impl GraphicsSettingsSystem {
         let scale = scale.clamp(MIN_LOD_DISTANCE_SCALE, MAX_LOD_DISTANCE_SCALE);
         if self.lod_distance_scale != scale {
             self.lod_distance_scale = scale;
+            Self::notify_changed(emit);
+        }
+    }
+
+    pub fn glow_layer_scale(&self) -> f32 {
+        self.glow_layer_scale
+    }
+
+    /// Clamped to [MIN_GLOW_LAYER_SCALE, MAX_GLOW_LAYER_SCALE].
+    pub fn set_glow_layer_scale(&mut self, scale: f32, emit: &mut dyn SignalEmitter) {
+        let scale = scale.clamp(MIN_GLOW_LAYER_SCALE, MAX_GLOW_LAYER_SCALE);
+        if self.glow_layer_scale != scale {
+            self.glow_layer_scale = scale;
             Self::notify_changed(emit);
         }
     }

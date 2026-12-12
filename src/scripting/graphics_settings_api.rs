@@ -36,6 +36,18 @@ pub(crate) fn register(builder: &mut mms::RuntimeSpecBuilder<MittensBinding>) {
                 MittensBinding::Api(MittensApi::LodDistanceScaleSet),
             );
         });
+        namespace.namespace("glow", |glow| {
+            glow.api(
+                "layer_scale",
+                mms::ValueSignature::new([], mms::ValueType::F32),
+                MittensBinding::Api(MittensApi::GlowLayerScaleGet),
+            );
+            glow.api(
+                "set_layer_scale",
+                mms::ValueSignature::new([mms::ValueType::F32], mms::ValueType::Null),
+                MittensBinding::Api(MittensApi::GlowLayerScaleSet),
+            );
+        });
         namespace.namespace("skinning", |skinning| {
             skinning.api(
                 "influences",
@@ -184,6 +196,8 @@ pub(crate) fn supports(api: MittensApi) -> bool {
             | MittensApi::DestructionDetailSet
             | MittensApi::LodDistanceScaleGet
             | MittensApi::LodDistanceScaleSet
+            | MittensApi::GlowLayerScaleGet
+            | MittensApi::GlowLayerScaleSet
             | MittensApi::SkinningInfluencesGet
             | MittensApi::SkinningInfluencesSet
             | MittensApi::XrRefreshRateInfo
@@ -312,6 +326,24 @@ impl MittensHost<'_, '_> {
                         Ok(S::Unit)
                     }
                     _ => Err(mms::HostError::failure(operation, "distance_scale() or set_distance_scale(number) expected")),
+                }
+            }
+            MittensBinding::Api(api @ (MittensApi::GlowLayerScaleGet | MittensApi::GlowLayerScaleSet)) => {
+                let operation = "GraphicsSettings.glow";
+                let settings = self.graphics_settings.as_deref_mut().ok_or_else(|| {
+                    mms::HostError::unavailable(operation, "graphics settings service is unavailable")
+                })?;
+                match (api, args.as_slice()) {
+                    (MittensApi::GlowLayerScaleGet, []) => Ok(S::Transport(
+                        mms::TransportValue::Number(settings.glow_layer_scale() as f64),
+                    )),
+                    (MittensApi::GlowLayerScaleSet, [mms::TransportValue::Number(value)]) if value.is_finite() => {
+                        if self.deferred_callback_phase != Some(DeferredCallbackHostPhase::Audio) {
+                            settings.set_glow_layer_scale(*value as f32, self.emit);
+                        }
+                        Ok(S::Unit)
+                    }
+                    _ => Err(mms::HostError::failure(operation, "layer_scale() or set_layer_scale(number) expected")),
                 }
             }
             MittensBinding::Api(

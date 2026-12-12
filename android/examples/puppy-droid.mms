@@ -52,7 +52,7 @@ let panels = player_dock({
         { id = "miku" label = "Miku" }, { id = "succubus" label = "Succubus" }]
     panels = ["avatar", "input", "humanoid", "graphics"]
     material = shell_ui_material()
-    foveation_only = true
+    mobile = true
 })
 panels.root
 

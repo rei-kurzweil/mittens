@@ -5,6 +5,9 @@ let QUALITY_STEPS = [64, 128, 256, 512, 1024, 1440, 2048]
 // The LOD distance multiplier's choices: below 1 detail drops nearer
 // (cheaper), above 1 farther away.
 let LOD_SCALES = [0.5, 0.75, 1.0, 1.25, 1.5, 2.0, 3.0]
+// Glow stack layer multiplier's choices (glow_stack.mms): below 1 fewer,
+// brighter layers (less overdraw), above 1 more, fainter ones.
+let GLOW_SCALES = [0.2, 0.4, 0.6, 1.0, 1.5, 2.0]
 let FOVEATION_LEVELS = ["off", "low", "medium", "high"]
 let FOVEATION_LABELS = ["Off", "Low", "Medium", "High"]
 let UNIT_SCALE = 0.08
@@ -31,6 +34,14 @@ fn lod_index(scale) {
 }
 
 fn lod_text(scale) { return "x" + (Math.round(scale * 100.0) / 100.0) }
+
+fn glow_index(scale) {
+    let found = 3
+    for index in range(len(GLOW_SCALES)) {
+        if Math.abs(GLOW_SCALES[index] - scale) < Math.abs(GLOW_SCALES[found] - scale) { found = index }
+    }
+    return found
+}
 
 fn destruction_text(detailed) {
     if detailed { return "High" }
@@ -68,6 +79,7 @@ fn read_settings(state) {
     state.detailed_destruction = GraphicsSettings.destruction.detailed()
     state.lod_scale = GraphicsSettings.lod.distance_scale()
     state.skinning_influences = GraphicsSettings.skinning.influences()
+    state.glow_scale = GraphicsSettings.glow.layer_scale()
     state.quality = GraphicsSettings.mirrors.quality_override()
     state.quality_index = 3
     if state.quality != null {
@@ -271,6 +283,28 @@ fn skinning_content(state) {
     }
 }
 
+fn glow_content(state) {
+    let track = T.scale(TRACK_WIDTH * 0.5, 0.025, 0.10) {
+        R.cube() { C.rgba(0.73, 0.65, 0.50, 1.0) Raycastable.enabled() { interaction_priority(120.0) } }
+    }
+    let thumb = T.scale(THUMB_RADIUS, 0.14, 0.14) {
+        R.sphere() { C.rgba(ACCENT_COLOR[0], ACCENT_COLOR[1], ACCENT_COLOR[2], ACCENT_COLOR[3]) Raycastable.enabled() { interaction_priority(120.0) } }
+    }
+    let slider = Slider.range(0.0, len(GLOW_SCALES) - 1.0).step(1.0).value(glow_index(state.glow_scale)).width(SLIDER_WIDTH)
+        .track(track).thumb(thumb) { name = "graphics_glow_layers_slider" }
+    let readout = Text.sdf(true) { name = "graphics_glow_layers_readout" lod_text(state.glow_scale) }
+    on(slider, "SliderChanged", fn(event) {
+        GraphicsSettings.glow.set_layer_scale(GLOW_SCALES[event.value])
+        state.glow_scale = GraphicsSettings.glow.layer_scale()
+        readout.set_text(lod_text(state.glow_scale))
+    })
+    return T {
+        Style { display("flex") flex_direction("column") width(100%) row_gap(0.25) }
+        section_heading("Glow", "graphics_glow_heading")
+        setting_row("Glow layers", slider, readout)
+    }
+}
+
 fn settings_content(state, options) {
     read_settings(state)
     let foveation = foveation_content(state)
@@ -283,12 +317,14 @@ fn settings_content(state, options) {
         }
     }
     let skinning = skinning_content(state)
+    let glow = glow_content(state)
     if options["mobile"] == true {
         return T {
             Style { display("flex") flex_direction("column") width(100%) row_gap(0.25) }
             refresh_rate_content()
             foveation
             skinning
+            glow
         }
     }
     let bloom_toggle = setting_toggle(state.bloom, "graphics_bloom_toggle")
@@ -398,6 +434,7 @@ fn settings_content(state, options) {
         Style { display("flex") flex_direction("column") width(100%) row_gap(0.25) }
         foveation
         skinning
+        glow
         section_heading("Bloom", "graphics_bloom_heading")
         setting_row("Toggle bloom", bloom_control, bloom_readout)
         setting_row("Pyramid levels", bloom_layers, bloom_layers_readout)
@@ -415,14 +452,14 @@ fn settings_content(state, options) {
 }
 
 // Required: root_name. Optional: title (string or complete title-bar component).
-// Optional: mobile shows refresh rate, foveation and skinning.
+// Optional: mobile shows refresh rate, foveation, skinning and glow.
 // foveation_only shows just foveation unless refresh_rate is also enabled.
 // Material supplies a custom surface.
 // The caller owns world placement; custom title bars own layout/movement markers.
 export fn graphics_settings_panel(options) {
     let title = "Graphics settings"
     if options["title"] != null { title = options.title }
-    let state = { bloom = true bloom_layers = 1 enabled = true motion_enabled = true motion_paused = false quality = null quality_index = 3 foveation = "off" foveation_index = 0 lod_scale = 1.0 skinning_influences = 4 }
+    let state = { bloom = true bloom_layers = 1 enabled = true motion_enabled = true motion_paused = false quality = null quality_index = 3 foveation = "off" foveation_index = 0 lod_scale = 1.0 skinning_influences = 4 glow_scale = 1.0 }
     let panel = info_panel({
         sdf = true
         root_name = options.root_name
@@ -510,6 +547,10 @@ export fn graphics_settings_panel(options) {
                 let skinning_readout = current_panel.query("#graphics_skinning_influences_readout")
                 if skinning_toggle { skinning_toggle.sync_value(state.skinning_influences == 2) }
                 if skinning_readout { skinning_readout.set_text("" + state.skinning_influences) }
+                let glow_slider = current_panel.query("#graphics_glow_layers_slider")
+                let glow_readout = current_panel.query("#graphics_glow_layers_readout")
+                if glow_slider { glow_slider.sync_value(glow_index(state.glow_scale)) }
+                if glow_readout { glow_readout.set_text(lod_text(state.glow_scale)) }
             }
         }
     })

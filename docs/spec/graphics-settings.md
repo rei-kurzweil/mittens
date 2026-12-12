@@ -31,6 +31,27 @@ GraphicsSettings.skinning.set_influences(2)
 let influences = GraphicsSettings.skinning.influences()
 ```
 
+## Glow layers
+
+**Glow layers** scales how many layers each glow stack draws (x0.2, x0.4,
+x0.6, x1, x1.5, x2) in the shared graphics panel and the Android mobile panel.
+A stack authored with five layers draws 1, 2, 3, 5, 8 or 10. Fewer layers are
+each brighter and more layers each fainter, so the stack's total brightness
+stays the same: each drawn layer takes the authored alpha of an equal slice of
+the run and sits at that slice's alpha-weighted middle. At x1 the authored
+layers draw exactly. Changing it rebuilds only stacks whose count changes; it
+resets to x1 on scene load, like the other settings.
+
+```mms parse-only
+GraphicsSettings.glow.set_layer_scale(0.4)
+let scale = GraphicsSettings.glow.layer_scale()
+```
+
+Author stacks with `glow_stack(layers)`
+(`assets/components/materials/glow_stack.mms`) under a glow material. The
+puppy room's window god rays use it. Test:
+`glow_stacks_follow_the_layer_scale_and_keep_their_total_alpha`.
+
 ## Android XR display refresh
 
 **Refresh rate** in the Android graphics panel cycles through the rates OpenXR

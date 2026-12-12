@@ -54,6 +54,8 @@ pub enum MittensApi {
     DestructionDetailSet,
     LodDistanceScaleGet,
     LodDistanceScaleSet,
+    GlowLayerScaleGet,
+    GlowLayerScaleSet,
     SkinningInfluencesGet,
     SkinningInfluencesSet,
     XrRefreshRateInfo,

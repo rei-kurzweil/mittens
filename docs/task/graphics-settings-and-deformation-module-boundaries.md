@@ -4,7 +4,7 @@ Proposed follow-up for the graphics settings host and panel, and the Android
 deformation renderer. Implement when approved.
 
 - Group the desktop-oriented controls in the shared graphics settings panel
-  separately from the XR and skinning controls used by the mobile panel. Keep
+  separately from the XR, skinning and glow controls used by the mobile panel. Keep
   state readback and the panel's change subscription shared. Group host API
   registration and dispatch by graphics feature so their signatures and
   validation stay together.

@@ -5,7 +5,9 @@ use crate::engine::{
     },
     ecs::{
         ComponentId, EventSignal, World,
-        component::{RaycastableComponent, SliderComponent, TextComponent, ToggleComponent},
+        component::{
+            ColorComponent, RaycastableComponent, SliderComponent, TextComponent, ToggleComponent,
+        },
     },
     graphics::deformation::SkinningInfluences,
 };
@@ -120,6 +122,76 @@ fn skinning_influences_sync_between_full_and_mobile_panels() {
         "examples/graphics-settings.mms",
     ).unwrap_err();
     assert!(error.contains("expects 2 or 4 influences"), "{error}");
+}
+
+/// Every C.rgba alpha under a node, in tree order.
+fn alphas_under(scene: &Universe, root: ComponentId) -> Vec<f32> {
+    let mut alphas = Vec::new();
+    let mut nodes = vec![root];
+    while let Some(id) = nodes.pop() {
+        if let Some(color) = scene.world.get_component_by_id_as::<ColorComponent>(id) {
+            alphas.push(color.rgba[3]);
+        }
+        nodes.extend(scene.world.children_of(id));
+    }
+    alphas
+}
+
+#[test]
+fn glow_stacks_follow_the_layer_scale_and_keep_their_total_alpha() {
+    let mut scene = Universe::new(World::default());
+    scene.load_mms_source_at_path(r#"
+        import { graphics_settings_panel } from "../assets/components/panels/graphics_settings_panel.mms"
+        import { gaussian_glow_material } from "../assets/components/materials/glow_splat.mms"
+        import { glow_stack } from "../assets/components/materials/glow_stack.mms"
+        let alphas = [0.64, 0.35, 0.20, 0.11, 0.06]
+        let layers = []
+        for k in range(5) {
+            layers.push({ position = [0.0, 1.5 - 0.05 * k, 0.2 * k] size = [0.4 + 0.1 * k, 0.5, 0.05 + 0.05 * k]
+                color = [1.0, 0.84, 0.52, alphas[k]] })
+        }
+        T {
+            name = "glow_test_rays"
+            gaussian_glow_material(1.6)
+            T { name = "glow_test_stack" glow_stack(layers) }
+        }
+        graphics_settings_panel({root_name="full_graphics"})
+        graphics_settings_panel({root_name="mobile_graphics" mobile=true})
+    "#, "examples/graphics-settings.mms").unwrap();
+    update(&mut scene);
+    let stack = named(&scene, None, "glow_test_stack");
+    let authored = [0.64, 0.35, 0.20, 0.11, 0.06];
+    let total: f32 = authored.iter().sum();
+    let mut at_one = alphas_under(&scene, stack);
+    at_one.sort_by(|a, b| b.total_cmp(a));
+    assert_eq!(at_one.len(), 5);
+    for (got, want) in at_one.iter().zip(authored) {
+        assert!((got - want).abs() < 1e-5, "{at_one:?}");
+    }
+
+    for (scale, count) in [(0.2, 1), (0.4, 2), (0.6, 3), (2.0, 10), (1.0, 5)] {
+        scene.systems.graphics_settings.set_glow_layer_scale(scale, &mut scene.command_queue);
+        update(&mut scene);
+        let alphas = alphas_under(&scene, stack);
+        assert_eq!(alphas.len(), count, "scale {scale}: {alphas:?}");
+        let sum: f32 = alphas.iter().sum();
+        assert!((sum - total).abs() < 1e-4, "scale {scale}: {alphas:?}");
+    }
+
+    let mobile = named(&scene, None, "mobile_graphics");
+    let full = named(&scene, None, "full_graphics");
+    let slider = named(&scene, Some(mobile), "graphics_glow_layers_slider");
+    scene.systems.rx.push_event(slider, EventSignal::SliderChanged { slider, value: 1.0 });
+    update(&mut scene);
+    assert_eq!(scene.systems.graphics_settings.glow_layer_scale(), 0.4);
+    assert_eq!(alphas_under(&scene, stack).len(), 2);
+    for panel in [full, mobile] {
+        let readout = named(&scene, Some(panel), "graphics_glow_layers_readout");
+        assert_eq!(scene.world.get_component_by_id_as::<TextComponent>(readout).unwrap().text, "x0.4");
+    }
+
+    scene.systems.graphics_settings.set_glow_layer_scale(9.0, &mut scene.command_queue);
+    assert_eq!(scene.systems.graphics_settings.glow_layer_scale(), 2.0);
 }
 
 #[test]

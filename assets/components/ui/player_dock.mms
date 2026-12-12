@@ -25,6 +25,8 @@ import { dock, dock_dropzone } from "./dock.mms"
 //   all by default; e.g. leave out the mirror where mirrors don't render)
 //   material (optional UI material for the dock and its panels)
 //   extra_items (optional: one more group of dock items, e.g. an Editor item)
+//   foveation_only, mobile (optional: passed to the graphics panel; mobile
+//   for the Android renderer's refresh, foveation, skinning and glow rows)
 // Returns { root (attach it), report(message) (the picker's status line) }.
 export fn player_dock(options) {
     let prefix = options.prefix
@@ -98,6 +100,7 @@ export fn player_dock(options) {
             build = fn() { return graphics_settings_panel({
                 root_name = prefix + "_graphics_settings" material = material
                 foveation_only = options["foveation_only"] == true
+                mobile = options["mobile"] == true
             }) } }
         network = { id = "network" label = "Network" root_name = prefix + "_network_settings"
             position = [2.8, 2.3, -3.4]
