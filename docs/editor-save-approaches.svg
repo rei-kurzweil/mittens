@@ -1,0 +1,201 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1500" height="1310" viewBox="0 0 1500 1310">
+<rect x="0" y="0" width="1500" height="1310" rx="0" fill="#f6f7f9" stroke="none" stroke-width="1"/>
+<text x="40" y="58" font-family="system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="30" font-weight="bold" fill="#1f2328" text-anchor="start" >Saving editor changes to a script-built scene: three approaches</text>
+<text x="40" y="88" font-family="system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" font-weight="normal" fill="#57606a" text-anchor="start" >Use case: open examples/radio-morning.mms, move platforms with the gizmos, and keep the result.  See docs/task/editor-scene-overrides-save.md</text>
+<rect x="40" y="116" width="460" height="860" rx="10" fill="#ffffff" stroke="#d0d7de" stroke-width="1"/>
+<path d="M40 126 a10 10 0 0 1 10 -10 h440 a10 10 0 0 1 10 10 v54 h-460 z" fill="#2f6fdf"/>
+<text x="60" y="150" font-family="system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="22" font-weight="bold" fill="#ffffff" text-anchor="start" >A. Imperative patch</text>
+<text x="60" y="171" font-family="system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14" font-weight="normal" fill="#ffffff" text-anchor="start" >Selectors + method calls in a .patch.mms</text>
+<text x="60" y="208" font-family="system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14.5" font-weight="normal" fill="#1f2328" text-anchor="start" >The editor keeps a clearable set of tracked</text>
+<text x="60" y="228" font-family="system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14.5" font-weight="normal" fill="#1f2328" text-anchor="start" >modifications (transforms, removals). Saving writes an</text>
+<text x="60" y="248" font-family="system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14.5" font-weight="normal" fill="#1f2328" text-anchor="start" >MMS function that queries each node and calls its</text>
+<text x="60" y="268" font-family="system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14.5" font-weight="normal" fill="#1f2328" text-anchor="start" >methods.</text>
+<rect x="56" y="294" width="428" height="172" rx="8" fill="#1f2430" stroke="none" stroke-width="1"/>
+<text x="70" y="318" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13.5" font-weight="normal" fill="#8b949e" text-anchor="start" xml:space="preserve">// radio-morning.patch.mms</text>
+<text x="70" y="340" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13.5" font-weight="normal" fill="#e6edf3" text-anchor="start" xml:space="preserve">export fn apply_patch(root) {</text>
+<text x="70" y="362" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13.5" font-weight="normal" fill="#e6edf3" text-anchor="start" xml:space="preserve">  root.query_all(&quot;#radio_tower_passage&quot;)[2]</text>
+<text x="70" y="384" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13.5" font-weight="normal" fill="#e6edf3" text-anchor="start" xml:space="preserve">    .update_transform([18.0, 0.0, 1.5])</text>
+<text x="70" y="406" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13.5" font-weight="normal" fill="#e6edf3" text-anchor="start" xml:space="preserve">  root.query(&quot;#pickup_deck&quot;)</text>
+<text x="70" y="428" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13.5" font-weight="normal" fill="#e6edf3" text-anchor="start" xml:space="preserve">    .remove_subtree()</text>
+<text x="70" y="450" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13.5" font-weight="normal" fill="#e6edf3" text-anchor="start" xml:space="preserve">}</text>
+<text x="60" y="490" font-family="system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="bold" fill="#1a7f37" text-anchor="start" >PROS</text>
+<circle cx="67" cy="507" r="4" fill="#1a7f37"/>
+<text x="80" y="512" font-family="system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14.5" font-weight="normal" fill="#1f2328" text-anchor="start" >Plain MMS: no new syntax to design</text>
+<circle cx="67" cy="531" r="4" fill="#1a7f37"/>
+<text x="80" y="536" font-family="system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14.5" font-weight="normal" fill="#1f2328" text-anchor="start" >Nodes keep their identity: script handles, handlers</text>
+<text x="80" y="555" font-family="system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14.5" font-weight="normal" fill="#1f2328" text-anchor="start" >and room views keep working</text>
+<circle cx="67" cy="574" r="4" fill="#1a7f37"/>
+<text x="80" y="579" font-family="system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14.5" font-weight="normal" fill="#1f2328" text-anchor="start" >Works on any node, computed or not</text>
+<circle cx="67" cy="598" r="4" fill="#1a7f37"/>
+<text x="80" y="603" font-family="system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14.5" font-weight="normal" fill="#1f2328" text-anchor="start" >Tiny files; easy to read, review and clear</text>
+<circle cx="67" cy="622" r="4" fill="#1a7f37"/>
+<text x="80" y="627" font-family="system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14.5" font-weight="normal" fill="#1f2328" text-anchor="start" >No serializer involved for transforms</text>
+<text x="60" y="661" font-family="system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="bold" fill="#cf222e" text-anchor="start" >CONS</text>
+<rect x="63" y="674" width="8" height="8" fill="#cf222e"/>
+<text x="80" y="683" font-family="system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14.5" font-weight="normal" fill="#1f2328" text-anchor="start" >The base script still says the old thing; edits live</text>
+<text x="80" y="702" font-family="system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14.5" font-weight="normal" fill="#1f2328" text-anchor="start" >beside it</text>
+<rect x="63" y="717" width="8" height="8" fill="#cf222e"/>
+<text x="80" y="726" font-family="system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14.5" font-weight="normal" fill="#1f2328" text-anchor="start" >Selectors break if the script reorders or renames</text>
+<text x="80" y="745" font-family="system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14.5" font-weight="normal" fill="#1f2328" text-anchor="start" >nodes (must report misses)</text>
+<rect x="63" y="760" width="8" height="8" fill="#cf222e"/>
+<text x="80" y="769" font-family="system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14.5" font-weight="normal" fill="#1f2328" text-anchor="start" >Only covers the methods we track (TRS, remove,</text>
+<text x="80" y="788" font-family="system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14.5" font-weight="normal" fill="#1f2328" text-anchor="start" >visibility)</text>
+<rect x="63" y="803" width="8" height="8" fill="#cf222e"/>
+<text x="80" y="812" font-family="system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14.5" font-weight="normal" fill="#1f2328" text-anchor="start" >Adding new content needs a second mechanism</text>
+<rect x="56" y="914" width="428" height="46" rx="8" fill="#e8f0fd" stroke="none" stroke-width="1"/>
+<text x="70" y="942" font-family="system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14.5" font-weight="bold" fill="#2f6fdf" text-anchor="start" >Best for:</text>
+<text x="145" y="942" font-family="system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14.5" font-weight="normal" fill="#1f2328" text-anchor="start" >Moving, hiding or deleting anything, quickly</text>
+<rect x="520" y="116" width="460" height="860" rx="10" fill="#ffffff" stroke="#d0d7de" stroke-width="1"/>
+<path d="M520 126 a10 10 0 0 1 10 -10 h440 a10 10 0 0 1 10 10 v54 h-460 z" fill="#8a4fd8"/>
+<text x="540" y="150" font-family="system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="22" font-weight="bold" fill="#ffffff" text-anchor="start" >B. Subtree factories</text>
+<text x="540" y="171" font-family="system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14" font-weight="normal" fill="#ffffff" text-anchor="start" >Dirtied trees copied into the patch</text>
+<text x="540" y="208" font-family="system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14.5" font-weight="normal" fill="#1f2328" text-anchor="start" >Each dirtied component tree is serialized as a factory</text>
+<text x="540" y="228" font-family="system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14.5" font-weight="normal" fill="#1f2328" text-anchor="start" >function. The patch (or a later tool) replaces the</text>
+<text x="540" y="248" font-family="system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14.5" font-weight="normal" fill="#1f2328" text-anchor="start" >original creation with a call to it.</text>
+<rect x="536" y="274" width="428" height="172" rx="8" fill="#1f2430" stroke="none" stroke-width="1"/>
+<text x="550" y="298" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13.5" font-weight="normal" fill="#8b949e" text-anchor="start" xml:space="preserve">// radio-morning.patch.mms</text>
+<text x="550" y="320" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13.5" font-weight="normal" fill="#e6edf3" text-anchor="start" xml:space="preserve">export fn radio_tower_passage_2() {</text>
+<text x="550" y="342" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13.5" font-weight="normal" fill="#e6edf3" text-anchor="start" xml:space="preserve">  return T.position(18.0, 0.0, 1.5) {</text>
+<text x="550" y="364" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13.5" font-weight="normal" fill="#e6edf3" text-anchor="start" xml:space="preserve">    name = &quot;radio_tower_passage&quot; ...</text>
+<text x="550" y="386" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13.5" font-weight="normal" fill="#e6edf3" text-anchor="start" xml:space="preserve">  }</text>
+<text x="550" y="408" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13.5" font-weight="normal" fill="#e6edf3" text-anchor="start" xml:space="preserve">}</text>
+<text x="550" y="430" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13.5" font-weight="normal" fill="#8b949e" text-anchor="start" xml:space="preserve">// at load: query(...).replace_with(...)</text>
+<text x="540" y="470" font-family="system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="bold" fill="#1a7f37" text-anchor="start" >PROS</text>
+<circle cx="547" cy="487" r="4" fill="#1a7f37"/>
+<text x="560" y="492" font-family="system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14.5" font-weight="normal" fill="#1f2328" text-anchor="start" >Captures any change inside a subtree, not just TRS</text>
+<circle cx="547" cy="511" r="4" fill="#1a7f37"/>
+<text x="560" y="516" font-family="system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14.5" font-weight="normal" fill="#1f2328" text-anchor="start" >Natural way to add new content made in the editor</text>
+<circle cx="547" cy="535" r="4" fill="#1a7f37"/>
+<text x="560" y="540" font-family="system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14.5" font-weight="normal" fill="#1f2328" text-anchor="start" >The saved tree is plain, editable MMS</text>
+<circle cx="547" cy="559" r="4" fill="#1a7f37"/>
+<text x="560" y="564" font-family="system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14.5" font-weight="normal" fill="#1f2328" text-anchor="start" >Can later be folded into source by swapping the call</text>
+<text x="540" y="598" font-family="system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="bold" fill="#cf222e" text-anchor="start" >CONS</text>
+<rect x="543" y="611" width="8" height="8" fill="#cf222e"/>
+<text x="560" y="620" font-family="system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14.5" font-weight="normal" fill="#1f2328" text-anchor="start" >Replaced nodes are new objects: script refs,</text>
+<text x="560" y="639" font-family="system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14.5" font-weight="normal" fill="#1f2328" text-anchor="start" >handlers and LOD/CombineMesh bookkeeping go stale</text>
+<rect x="543" y="654" width="8" height="8" fill="#cf222e"/>
+<text x="560" y="663" font-family="system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14.5" font-weight="normal" fill="#1f2328" text-anchor="start" >Goes through the serializer: materials abort, some</text>
+<text x="560" y="682" font-family="system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14.5" font-weight="normal" fill="#1f2328" text-anchor="start" >kinds write a bare name {}, untracked refs lost</text>
+<rect x="543" y="697" width="8" height="8" fill="#cf222e"/>
+<text x="560" y="706" font-family="system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14.5" font-weight="normal" fill="#1f2328" text-anchor="start" >Bakes procedural output to literals</text>
+<rect x="543" y="721" width="8" height="8" fill="#cf222e"/>
+<text x="560" y="730" font-family="system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14.5" font-weight="normal" fill="#1f2328" text-anchor="start" >Swapping the original call out of the script needs</text>
+<text x="560" y="749" font-family="system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14.5" font-weight="normal" fill="#1f2328" text-anchor="start" >source locations</text>
+<rect x="536" y="914" width="428" height="46" rx="8" fill="#f1eafc" stroke="none" stroke-width="1"/>
+<text x="550" y="942" font-family="system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14.5" font-weight="bold" fill="#8a4fd8" text-anchor="start" >Best for:</text>
+<text x="625" y="942" font-family="system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14.5" font-weight="normal" fill="#1f2328" text-anchor="start" >New or reshaped static geometry</text>
+<rect x="1000" y="116" width="460" height="860" rx="10" fill="#ffffff" stroke="#d0d7de" stroke-width="1"/>
+<path d="M1000 126 a10 10 0 0 1 10 -10 h440 a10 10 0 0 1 10 10 v54 h-460 z" fill="#1a8f5a"/>
+<text x="1020" y="150" font-family="system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="22" font-weight="bold" fill="#ffffff" text-anchor="start" >C. Source-linked edits</text>
+<text x="1020" y="171" font-family="system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14" font-weight="normal" fill="#ffffff" text-anchor="start" >The running script rewrites its own literals</text>
+<text x="1020" y="208" font-family="system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14.5" font-weight="normal" fill="#1f2328" text-anchor="start" >Values marked editable remember where their literal is</text>
+<text x="1020" y="228" font-family="system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14.5" font-weight="normal" fill="#1f2328" text-anchor="start" >in the source. A gizmo move splices new numbers into</text>
+<text x="1020" y="248" font-family="system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14.5" font-weight="normal" fill="#1f2328" text-anchor="start" >exactly those bytes. No patch file.</text>
+<rect x="1016" y="274" width="428" height="172" rx="8" fill="#1f2430" stroke="none" stroke-width="1"/>
+<text x="1030" y="298" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13.5" font-weight="normal" fill="#8b949e" text-anchor="start" xml:space="preserve">// radio_morning_road.mms</text>
+<text x="1030" y="320" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13.5" font-weight="normal" fill="#e6edf3" text-anchor="start" xml:space="preserve">let parking = Edit.value(&quot;parking&quot;,</text>
+<text x="1030" y="342" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13.5" font-weight="normal" fill="#e6edf3" text-anchor="start" xml:space="preserve">    [7.0, 0.0, 10.5])</text>
+<text x="1030" y="364" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13.5" font-weight="normal" fill="#e6edf3" text-anchor="start" xml:space="preserve"></text>
+<text x="1030" y="386" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13.5" font-weight="normal" fill="#8b949e" text-anchor="start" xml:space="preserve">// after a gizmo move, the file reads:</text>
+<text x="1030" y="408" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13.5" font-weight="normal" fill="#e6edf3" text-anchor="start" xml:space="preserve">let parking = Edit.value(&quot;parking&quot;,</text>
+<text x="1030" y="430" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13.5" font-weight="normal" fill="#e6edf3" text-anchor="start" xml:space="preserve">    [6.2, 0.0, 11.0])</text>
+<text x="1020" y="470" font-family="system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="bold" fill="#1a7f37" text-anchor="start" >PROS</text>
+<circle cx="1027" cy="487" r="4" fill="#1a7f37"/>
+<text x="1040" y="492" font-family="system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14.5" font-weight="normal" fill="#1f2328" text-anchor="start" >The source is the truth: no patch, no drift</text>
+<circle cx="1027" cy="511" r="4" fill="#1a7f37"/>
+<text x="1040" y="516" font-family="system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14.5" font-weight="normal" fill="#1f2328" text-anchor="start" >Comments and formatting kept; only the literal&#x27;s</text>
+<text x="1040" y="535" font-family="system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14.5" font-weight="normal" fill="#1f2328" text-anchor="start" >bytes change</text>
+<circle cx="1027" cy="554" r="4" fill="#1a7f37"/>
+<text x="1040" y="559" font-family="system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14.5" font-weight="normal" fill="#1f2328" text-anchor="start" >No serializer; nodes keep their identity</text>
+<circle cx="1027" cy="578" r="4" fill="#1a7f37"/>
+<text x="1040" y="583" font-family="system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14.5" font-weight="normal" fill="#1f2328" text-anchor="start" >Fits Radio Tower: layouts are already literal tables</text>
+<text x="1040" y="602" font-family="system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14.5" font-weight="normal" fill="#1f2328" text-anchor="start" >(ring, spawns, parking)</text>
+<text x="1020" y="636" font-family="system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="bold" fill="#cf222e" text-anchor="start" >CONS</text>
+<rect x="1023" y="649" width="8" height="8" fill="#cf222e"/>
+<text x="1040" y="658" font-family="system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14.5" font-weight="normal" fill="#1f2328" text-anchor="start" >Only for literals marked editable; computed values</text>
+<text x="1040" y="677" font-family="system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14.5" font-weight="normal" fill="#1f2328" text-anchor="start" >must refuse</text>
+<rect x="1023" y="692" width="8" height="8" fill="#cf222e"/>
+<text x="1040" y="701" font-family="system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14.5" font-weight="normal" fill="#1f2328" text-anchor="start" >One literal in a loop moves every copy (author a</text>
+<text x="1040" y="720" font-family="system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14.5" font-weight="normal" fill="#1f2328" text-anchor="start" >table per element)</text>
+<rect x="1023" y="735" width="8" height="8" fill="#cf222e"/>
+<text x="1040" y="744" font-family="system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14.5" font-weight="normal" fill="#1f2328" text-anchor="start" >Must map the world-space move into the literal&#x27;s</text>
+<text x="1040" y="763" font-family="system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14.5" font-weight="normal" fill="#1f2328" text-anchor="start" >space (parent, offsets)</text>
+<rect x="1023" y="778" width="8" height="8" fill="#cf222e"/>
+<text x="1040" y="787" font-family="system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14.5" font-weight="normal" fill="#1f2328" text-anchor="start" >Needs engine work: parser spans on literal values,</text>
+<text x="1040" y="806" font-family="system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14.5" font-weight="normal" fill="#1f2328" text-anchor="start" >Edit.value, file splice and hash check</text>
+<rect x="1016" y="914" width="428" height="46" rx="8" fill="#e6f5ed" stroke="none" stroke-width="1"/>
+<text x="1030" y="942" font-family="system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14.5" font-weight="bold" fill="#1a8f5a" text-anchor="start" >Best for:</text>
+<text x="1105" y="942" font-family="system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14.5" font-weight="normal" fill="#1f2328" text-anchor="start" >Layout tuning of a hand-written map</text>
+<rect x="40" y="1006" width="1420" height="274" rx="10" fill="#ffffff" stroke="#d0d7de" stroke-width="1"/>
+<text x="60" y="1040" font-family="system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="20" font-weight="bold" fill="#1f2328" text-anchor="start" >At a glance</text>
+<text x="800" y="1040" font-family="system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" font-weight="bold" fill="#2f6fdf" text-anchor="middle" >A. Imperative patch</text>
+<text x="1020" y="1040" font-family="system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" font-weight="bold" fill="#8a4fd8" text-anchor="middle" >B. Subtree factories</text>
+<text x="1240" y="1040" font-family="system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" font-weight="bold" fill="#1a8f5a" text-anchor="middle" >C. Source-linked edits</text>
+<line x1="60" y1="1052" x2="1440" y2="1052" stroke="#eaeef2"/>
+<text x="60" y="1072" font-family="system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" font-weight="normal" fill="#1f2328" text-anchor="start" >Script references and handlers keep working</text>
+<circle cx="780" cy="1067" r="7" fill="#2f6fdf"/>
+<circle cx="800" cy="1067" r="7" fill="#2f6fdf"/>
+<circle cx="820" cy="1067" r="7" fill="#2f6fdf"/>
+<circle cx="1000" cy="1067" r="7" fill="#8a4fd8"/>
+<circle cx="1020" cy="1067" r="7" fill="#e1e4e8"/>
+<circle cx="1040" cy="1067" r="7" fill="#e1e4e8"/>
+<circle cx="1220" cy="1067" r="7" fill="#1a8f5a"/>
+<circle cx="1240" cy="1067" r="7" fill="#1a8f5a"/>
+<circle cx="1260" cy="1067" r="7" fill="#1a8f5a"/>
+<line x1="60" y1="1082" x2="1440" y2="1082" stroke="#eaeef2"/>
+<text x="60" y="1102" font-family="system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" font-weight="normal" fill="#1f2328" text-anchor="start" >Copes with procedural / loop-built nodes</text>
+<circle cx="780" cy="1097" r="7" fill="#2f6fdf"/>
+<circle cx="800" cy="1097" r="7" fill="#2f6fdf"/>
+<circle cx="820" cy="1097" r="7" fill="#e1e4e8"/>
+<circle cx="1000" cy="1097" r="7" fill="#8a4fd8"/>
+<circle cx="1020" cy="1097" r="7" fill="#8a4fd8"/>
+<circle cx="1040" cy="1097" r="7" fill="#e1e4e8"/>
+<circle cx="1220" cy="1097" r="7" fill="#1a8f5a"/>
+<circle cx="1240" cy="1097" r="7" fill="#e1e4e8"/>
+<circle cx="1260" cy="1097" r="7" fill="#e1e4e8"/>
+<line x1="60" y1="1112" x2="1440" y2="1112" stroke="#eaeef2"/>
+<text x="60" y="1132" font-family="system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" font-weight="normal" fill="#1f2328" text-anchor="start" >Covers add and remove</text>
+<circle cx="780" cy="1127" r="7" fill="#2f6fdf"/>
+<circle cx="800" cy="1127" r="7" fill="#2f6fdf"/>
+<circle cx="820" cy="1127" r="7" fill="#e1e4e8"/>
+<circle cx="1000" cy="1127" r="7" fill="#8a4fd8"/>
+<circle cx="1020" cy="1127" r="7" fill="#8a4fd8"/>
+<circle cx="1040" cy="1127" r="7" fill="#8a4fd8"/>
+<circle cx="1220" cy="1127" r="7" fill="#1a8f5a"/>
+<circle cx="1240" cy="1127" r="7" fill="#e1e4e8"/>
+<circle cx="1260" cy="1127" r="7" fill="#e1e4e8"/>
+<line x1="60" y1="1142" x2="1440" y2="1142" stroke="#eaeef2"/>
+<text x="60" y="1162" font-family="system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" font-weight="normal" fill="#1f2328" text-anchor="start" >Free of serializer problems</text>
+<circle cx="780" cy="1157" r="7" fill="#2f6fdf"/>
+<circle cx="800" cy="1157" r="7" fill="#2f6fdf"/>
+<circle cx="820" cy="1157" r="7" fill="#2f6fdf"/>
+<circle cx="1000" cy="1157" r="7" fill="#8a4fd8"/>
+<circle cx="1020" cy="1157" r="7" fill="#e1e4e8"/>
+<circle cx="1040" cy="1157" r="7" fill="#e1e4e8"/>
+<circle cx="1220" cy="1157" r="7" fill="#1a8f5a"/>
+<circle cx="1240" cy="1157" r="7" fill="#1a8f5a"/>
+<circle cx="1260" cy="1157" r="7" fill="#1a8f5a"/>
+<line x1="60" y1="1172" x2="1440" y2="1172" stroke="#eaeef2"/>
+<text x="60" y="1192" font-family="system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" font-weight="normal" fill="#1f2328" text-anchor="start" >Edits survive script changes</text>
+<circle cx="780" cy="1187" r="7" fill="#2f6fdf"/>
+<circle cx="800" cy="1187" r="7" fill="#e1e4e8"/>
+<circle cx="820" cy="1187" r="7" fill="#e1e4e8"/>
+<circle cx="1000" cy="1187" r="7" fill="#8a4fd8"/>
+<circle cx="1020" cy="1187" r="7" fill="#e1e4e8"/>
+<circle cx="1040" cy="1187" r="7" fill="#e1e4e8"/>
+<circle cx="1220" cy="1187" r="7" fill="#1a8f5a"/>
+<circle cx="1240" cy="1187" r="7" fill="#1a8f5a"/>
+<circle cx="1260" cy="1187" r="7" fill="#1a8f5a"/>
+<line x1="60" y1="1202" x2="1440" y2="1202" stroke="#eaeef2"/>
+<text x="60" y="1222" font-family="system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" font-weight="normal" fill="#1f2328" text-anchor="start" >Little engine work needed</text>
+<circle cx="780" cy="1217" r="7" fill="#2f6fdf"/>
+<circle cx="800" cy="1217" r="7" fill="#2f6fdf"/>
+<circle cx="820" cy="1217" r="7" fill="#2f6fdf"/>
+<circle cx="1000" cy="1217" r="7" fill="#8a4fd8"/>
+<circle cx="1020" cy="1217" r="7" fill="#8a4fd8"/>
+<circle cx="1040" cy="1217" r="7" fill="#e1e4e8"/>
+<circle cx="1220" cy="1217" r="7" fill="#1a8f5a"/>
+<circle cx="1240" cy="1217" r="7" fill="#e1e4e8"/>
+<circle cx="1260" cy="1217" r="7" fill="#e1e4e8"/>
+<text x="60" y="1260" font-family="system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" font-weight="bold" fill="#57606a" text-anchor="start" >Suggested mix: C for marked layout values, A for moving/removing anything else, B only for new content.</text>
+</svg>
