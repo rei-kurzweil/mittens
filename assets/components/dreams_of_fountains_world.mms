@@ -342,53 +342,112 @@ fn platforms_and_trusses(look, radio) {
     for platform in ring { blocks.push(platform) }
     for tower in high { blocks.push(tower) }
 
-    // Every top quad ({ rect, y }), and every body below a tiled top.
-    let tile_tops = []
-    let grass_tops = []
-    for rect in center.tiles { tile_tops.push({ rect = rect y = 0.0 }) }
-    for rect in center.grass { grass_tops.push({ rect = rect y = 0.0 }) }
-    for platform in blocks {
-        if platform["hollow"] { continue }
-        let top = ring_top(platform)
-        for rect in top.tiles { tile_tops.push({ rect = rect y = platform.top }) }
-        for rect in top.grass { grass_tops.push({ rect = rect y = platform.top }) }
+    // Shared by every group's meshes (a material's first parent owns it,
+    // later ones share it).
+    let tile_material = pool_tile_material(null, null, null, 1.0)
+    let grass_material = cartoon_grass("middle", { albedo = look.grass_albedo shade_color = look.grass_shade lit_threshold = 1.2 light_tint = 1.0 })
+    // Far off: plain boxes, every group's one shared cube mesh (one instanced draw).
+    let plain = Material(anime_surface_definition("middle")).inputs({
+        shade_color = [0.55, 0.58, 0.67] shade_strength = 0.5 shade_threshold = 0.1 lit_threshold = 1.4
+        rim_color = [0.9, 0.91, 0.95] rim_strength = 0.08 rim_power = 4.0
+    })
+    // Each block and truss is a group: one named transform holding its
+    // meshes, its far box and its collider, marked with Group {}: a click on
+    // any part selects that transform, so the editor moves the group whole.
+    // edit_box ([centre, size], local) is the invisible proxy the scene adds
+    // while the editor is open (set_group_editing).
+    let groups = []
+    fn group_lod(radius, detail, far) {
+        // Detail from about the same distance as when the platforms shared
+        // one LOD of radius PLATFORM_LOD.radius.
+        return LOD.radius(radius) {
+            detail
+            LOD.level(PLATFORM_LOD.boxes + PLATFORM_LOD.radius - radius) { far }
+            LOD.level(PLATFORM_LOD.nothing) {}
+        }
     }
+    fn tile_mesh(name, quads, bodies) {
+        return CombineMesh {
+            name = name
+            // Lit faces take the sun's gold (light_tint 1).
+            tile_material
+            C.rgba(look.tile_color[0], look.tile_color[1], look.tile_color[2], 1.0)
+            Texture.with_uri(TILE_TEXTURE)
+            TextureFiltering.linear()
+            for quad in quads { top_quad(quad, quad[4]) }
+            for body in bodies { body_quads(0.0, 0.0, body[0], body[1], body[2], body[3]) }
+        }
+    }
+    fn grass_mesh(name, quads) {
+        return CombineMesh {
+            name = name
+            grass_material
+            C.rgba(1.0, 1.0, 1.0, 1.0)
+            Texture.with_uri(GRASS_TEXTURE)
+            TextureFiltering.linear()
+            for quad in quads { top_quad(quad, quad[4]) }
+        }
+    }
+    fn far_box(size, top, depth) {
+        return T.position(0.0, top - depth / 2.0, 0.0).scale(size[0], depth, size[1]) {
+            R.cube() { plain C.rgba(BLOCK_GREY[0], BLOCK_GREY[1], BLOCK_GREY[2], 1.0) }
+        }
+    }
+    // A rect [x0, x1, z0, z1] at height y, as [x0, x1, z0, z1, y].
+    fn at(rect, y) { return [rect[0], rect[1], rect[2], rect[3], y] }
 
-    // One CombineMesh per material, its quads built inline.
-    let tiles = CombineMesh {
-        name = "fountain_platform_tiles"
-        // Lit faces take the sun's gold (light_tint 1).
-        pool_tile_material(null, null, null, 1.0)
-        C.rgba(look.tile_color[0], look.tile_color[1], look.tile_color[2], 1.0)
-        Texture.with_uri(TILE_TEXTURE)
-        TextureFiltering.linear()
-        for quad in tile_tops { top_quad(quad.rect, quad.y) }
-        for platform in blocks {
-            if !platform["hollow"] { body_quads(platform.x, platform.z, platform.size, platform.size, platform.top, platform.depth) }
-        }
-    }
-    let grass = CombineMesh {
-        name = "fountain_platform_grass"
-        cartoon_grass("middle", { albedo = look.grass_albedo shade_color = look.grass_shade lit_threshold = 1.2 light_tint = 1.0 })
-        C.rgba(1.0, 1.0, 1.0, 1.0)
-        Texture.with_uri(GRASS_TEXTURE)
-        TextureFiltering.linear()
-        for quad in grass_tops { top_quad(quad.rect, quad.y) }
-    }
-    let dirt_sides = CombineMesh {
-        name = "fountain_platform_dirt"
-        dirt.material
-        C.rgba(1.0, 1.0, 1.0, 1.0)
-        Texture.with_uri(dirt.uri)
-        TextureFiltering.linear()
-        body_quads(0.0, 0.0, center_size[0], center_size[1], 0.0, center_size[2])
-    }
-    let solids = T {
-        name = "fountain_platform_colliders"
+    // The central platform, at the origin: tiled apron and walkway, grass,
+    // dirt sides.
+    let center_tiles = []
+    let center_grass = []
+    for rect in center.tiles { center_tiles.push(at(rect, 0.0)) }
+    for rect in center.grass { center_grass.push(at(rect, 0.0)) }
+    let center_radius = Math.sqrt(center_size[0] * center_size[0] + center_size[1] * center_size[1]) / 2.0
+    let center_group = T {
+        name = "fountain_center"
+        Group {}
+        group_lod(center_radius, T {
+            tile_mesh("fountain_platform_tiles", center_tiles, [])
+            grass_mesh("fountain_platform_grass", center_grass)
+            CombineMesh {
+                name = "fountain_platform_dirt"
+                dirt.material
+                C.rgba(1.0, 1.0, 1.0, 1.0)
+                Texture.with_uri(dirt.uri)
+                TextureFiltering.linear()
+                body_quads(0.0, 0.0, center_size[0], center_size[1], 0.0, center_size[2])
+            }
+        }, far_box([center_size[0], center_size[1]], 0.0, center_size[2]))
         solid(0.0, 0.0, center_size[0], center_size[1], 0.0, center_size[2])
-        for platform in blocks {
-            if !platform["hollow"] { solid(platform.x, platform.z, platform.size, platform.size, platform.top, platform.depth) }
+    }
+    groups.push({ root = center_group edit_box = [[0.0, -center_size[2] / 2.0, 0.0], [center_size[0], center_size[2], center_size[1]]] })
+
+    // The blocks, each at its own centre (its parts in its local space).
+    let block_names = []
+    for i in range(len(ring)) { block_names.push("fountain_ring_" + i) }
+    for i in range(len(high)) { block_names.push("fountain_tower_" + i) }
+    let block_groups = []
+    for i in range(len(blocks)) {
+        let platform = blocks[i]
+        if platform["hollow"] { continue }
+        let top = ring_top({ x = 0.0 z = 0.0 size = platform.size })
+        let tiles = []
+        let grass = []
+        for rect in top.tiles { tiles.push(at(rect, platform.top)) }
+        for rect in top.grass { grass.push(at(rect, platform.top)) }
+        let radius = platform.size * 0.71
+        let group = T.position(platform.x, 0.0, platform.z) {
+            name = block_names[i]
+            Group {}
+            group_lod(radius, T {
+                tile_mesh(block_names[i] + "_tiles", tiles, [[platform.size, platform.size, platform.top, platform.depth]])
+                grass_mesh(block_names[i] + "_grass", grass)
+            }, far_box([platform.size, platform.size], platform.top, platform.depth))
+            solid(0.0, 0.0, platform.size, platform.size, platform.top, platform.depth)
         }
+        block_groups.push(group)
+        groups.push({ root = group edit_box = [[0.0, platform.top - platform.depth / 2.0, 0.0],
+            [platform.size, platform.depth, platform.size]] })
     }
 
     // Every truss's ends: up from the central platform's +x end onto the
@@ -412,53 +471,43 @@ fn platforms_and_trusses(look, radio) {
     let gold_glow = gaussian_glow_material(1.0)
     let gold = { material = gold_glow color = look.glow_color radius = GOLD_RADIUS faces = null }
     let gold_tops = { material = gold_glow color = look.glow_color radius = TOP_GLOW_RADIUS faces = ["top"] }
-    let upper = [deck_span(high[2], high[0]), deck_span(high[2], high[1])]
-
-    // Far off: plain boxes, one mesh each for the blocks and the trusses.
-    let plain = Material(anime_surface_definition("middle")).inputs({
-        shade_color = [0.55, 0.58, 0.67] shade_strength = 0.5 shade_threshold = 0.1 lit_threshold = 1.4
-        rim_color = [0.9, 0.91, 0.95] rim_strength = 0.08 rim_power = 4.0
-    })
-    let far = T {
-        name = "fountain_platforms_far"
-        CombineMesh {
-            name = "fountain_platform_boxes"
-            plain
-            C.rgba(BLOCK_GREY[0], BLOCK_GREY[1], BLOCK_GREY[2], 1.0)
-            T.position(0.0, -center_size[2] / 2.0, 0.0).scale(center_size[0], center_size[2], center_size[1]) { R.cube() {} }
-            for platform in blocks {
-                if !platform["hollow"] {
-                    T.position(platform.x, platform.top - platform.depth / 2.0, platform.z)
-                        .scale(platform.size, platform.depth, platform.size) { R.cube() {} }
-                }
+    let truss_specs = []
+    for span in spans { truss_specs.push({ a = span.a b = span.b glow = gold_tops }) }
+    truss_specs.push({ a = deck_span(high[2], high[0]).a b = deck_span(high[2], high[0]).b glow = gold })
+    truss_specs.push({ a = deck_span(high[2], high[1]).a b = deck_span(high[2], high[1]).b glow = gold })
+    let truss_groups = []
+    for i in range(len(truss_specs)) {
+        let spec = truss_specs[i]
+        let f = truss_frame(spec.a, spec.b)
+        // The truss's parts are built round its middle, then shifted back
+        // so the group's origin is that middle.
+        let back = [-f.mid[0], -f.mid[1], -f.mid[2]]
+        let group = T.position(f.mid[0], f.mid[1], f.mid[2]) {
+            name = "fountain_truss_" + i
+            Group {}
+            T.position(back[0], back[1], back[2]) {
+                group_lod(f.length / 2.0, truss_between(spec.a, spec.b, steel, spec.glow, look.light), T {
+                    T.position(f.mid[0], f.mid[1], f.mid[2]).rotation(0.0, f.yaw, 0.0) {
+                        T.rotation(0.0, 0.0, f.pitch).scale(f.length, 2.0 * TRUSS_HALF, 2.0 * TRUSS_HALF) {
+                            R.cube() { plain C.rgba(TRUSS_SILVER[0], TRUSS_SILVER[1], TRUSS_SILVER[2], 1.0) }
+                        }
+                    }
+                })
+                truss_solid(spec.a, spec.b)
             }
         }
-        CombineMesh {
-            name = "fountain_truss_boxes"
-            plain
-            C.rgba(TRUSS_SILVER[0], TRUSS_SILVER[1], TRUSS_SILVER[2], 1.0)
-            for span in spans { truss_box(span.a, span.b) }
-            for span in upper { truss_box(span.a, span.b) }
-        }
-    }
-    let detail = LOD.radius(PLATFORM_LOD.radius) {
-        name = "fountain_platforms_lod"
-        tiles
-        grass
-        dirt_sides
-        for span in spans { truss_between(span.a, span.b, steel, gold_tops, look.light) }
-        for span in upper { truss_between(span.a, span.b, steel, gold, look.light) }
-        LOD.level(PLATFORM_LOD.boxes) { far }
-        LOD.level(PLATFORM_LOD.nothing) {}
+        truss_groups.push(group)
+        // The proxy box is turned with the truss (yaw, then pitch).
+        groups.push({ root = group edit_box = [[0.0, 0.0, 0.0], [f.length, 2.0 * TRUSS_HALF, 2.0 * TRUSS_HALF]]
+            yaw = f.yaw pitch = f.pitch })
     }
 
     let root = T {
         name = "fountain_platforms"
         Raycastable.disabled()
-        detail
-        solids
-        for span in spans { truss_solid(span.a, span.b) }
-        for span in upper { truss_solid(span.a, span.b) }
+        center_group
+        for group in block_groups { group }
+        for group in truss_groups { group }
         if radio {
             let tile = pool_tile_material(null, null, null, 1.0)
             let concrete = Material(anime_surface_definition("middle")).inputs({
@@ -468,7 +517,7 @@ fn platforms_and_trusses(look, radio) {
             radio_tower_passage(landing, radio.passage_floor, tile, concrete, steel, radio.viewer)
         }
     }
-    return root
+    return { root = root groups = groups }
 }
 
 // A flat profile walked in toward the centre (faces up), in rings, so the
@@ -533,10 +582,13 @@ fn reflected_water(look, water) {
 
 // The platforms, trusses, towers, fountain and pond. Pass a water material
 // to use the pond mesh without its default reflection capture. Returns
-// { root, probe }; probe is null when a water material was supplied.
+// { root, probe, groups }; probe is null when a water material was
+// supplied; groups are the platforms' and trusses' editable groups
+// ({ root, edit_box, yaw?, pitch? }, see set_group_editing).
 export fn fountain_pond(look, radio, water_material) {
     if !look { look = fountain_dawn_look([0.7, 0.24, -0.7]) }
-    let water = T.position(FOUNTAIN_X, WATER_Y, 0.0) { name = "pond_water" }
+    // In the basin group, which stands at FOUNTAIN_X.
+    let water = T.position(0.0, WATER_Y, 0.0) { name = "pond_water" }
     let probe = null
     if !water_material {
         let reflected = reflected_water(look, water)
@@ -551,20 +603,26 @@ export fn fountain_pond(look, radio, water_material) {
     let surface = R.lathe(disc(WATER_RADIUS, 24), 64) { water_material C.rgba(1.0, 1.0, 1.0, 1.0) }
     water.attach(surface)
 
-    let root = T {
-        name = "fountain_pond"
-        platforms_and_trusses(look, radio)
-        T.position(FOUNTAIN_X, 0.0, 0.0) {
-            rim_collider(3.1, 24)
-            R.lathe(RIM, 64) { stone C.rgba(look.pond_rim_color[0], look.pond_rim_color[1], look.pond_rim_color[2], 1.0) }
-            if !radio || !radio.omit_fountain {
-                R.lathe(FOUNTAIN, 48) { stone C.rgba(look.fountain_color[0], look.fountain_color[1], look.fountain_color[2], 1.0) }
-            }
+    let platforms = platforms_and_trusses(look, radio)
+    // The rim, fountain and water: one editable group.
+    let basin = T.position(FOUNTAIN_X, 0.0, 0.0) {
+        name = "fountain_pond_basin"
+        Group {}
+        rim_collider(3.1, 24)
+        R.lathe(RIM, 64) { stone C.rgba(look.pond_rim_color[0], look.pond_rim_color[1], look.pond_rim_color[2], 1.0) }
+        if !radio || !radio.omit_fountain {
+            R.lathe(FOUNTAIN, 48) { stone C.rgba(look.fountain_color[0], look.fountain_color[1], look.fountain_color[2], 1.0) }
         }
         water
+    }
+    platforms.groups.push({ root = basin edit_box = [[0.0, 0.25, 0.0], [6.4, 0.5, 6.4]] })
+    let root = T {
+        name = "fountain_pond"
+        platforms.root
+        basin
         if probe { T.position(PROBE[0], PROBE[1], PROBE[2]) { probe } }
     }
 
-    return { root = root probe = probe }
+    return { root = root probe = probe groups = platforms.groups }
 }
 
