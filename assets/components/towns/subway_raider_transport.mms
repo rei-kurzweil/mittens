@@ -167,23 +167,31 @@ export fn subway_raider_transport(layout, fleet, truck_index, root, slots, remot
         return start
     }
 
-    // On deployment the driver starts a short walk from the door and waits
-    // there if a player has the truck.
+    // On deployment the driver starts a short walk from the door. With no
+    // truck (wrecked or being replaced) it spawns as the others do and
+    // walks to the station.
     fn stage_driver() {
         if state.trip || !fleet || truck_index == null { return null }
         let pickup = squad_pickup()
-        if !pickup { return [route[0][0], layout.terrace.y, route[0][2]] }
+        if !pickup { return null }
         if parked_at_platform(nearest_waypoint(pickup.truck.world_trs().translation)) { return null }
         return driver_approach(pickup, 5.5)
     }
+    // A truck that's gone, parked at the platform or taken (a player
+    // aboard, someone driving) sends the driver walking to the station
+    // instead: waiting by it, it stood there for good.
     fn dispatch_driver(slot) {
         if state.trip { return }
         let pickup = squad_pickup()
-        if !pickup { return }
-        let near = nearest_waypoint(pickup.truck.world_trs().translation)
-        if parked_at_platform(near) {
+        if !pickup {
             slot.truck_deployment = false
-        } else if !occupied(pickup.truck) {
+            return
+        }
+        let near = nearest_waypoint(pickup.truck.world_trs().translation)
+        if parked_at_platform(near) || occupied(pickup.truck) {
+            if occupied(pickup.truck) { print("[raider_transport] the truck is taken: the driver walks to the station") }
+            slot.truck_deployment = false
+        } else {
             begin_drive(slot, pickup, near)
             recruit(slot)
         }

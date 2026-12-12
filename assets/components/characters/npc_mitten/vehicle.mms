@@ -34,6 +34,15 @@ export fn npc_vehicle(c, ride) {
             if state.seated { emit_data(events, "ApplySeatPose") }
         })
     }
+    // A gravity walker's capsule and gravity stay off while seated: left on,
+    // they pulled the body down through the moving chassis and the capsule
+    // was pushed out of the seat or bed, so a "seated" rider (the turret's
+    // gunner) stood or crouched beside the truck.
+    fn set_riding_physics(riding) {
+        if !npc.velocity { return }
+        npc.velocity.reset()
+        npc.locomotion.set_enabled(!riding)
+    }
     fn chassis_point(local) {
         let pose = ride.chassis.world_trs()
         let r = rotate(pose.rotation_quat_xyzw, local)
@@ -60,6 +69,7 @@ export fn npc_vehicle(c, ride) {
         else if driver { ride.truck.set_remote_occupied(false) }
         place_at_door()
         npc.set_legs_enabled(true)
+        set_riding_physics(false)
     }
     // It spawned in the vehicle: it gets up at the door and boards.
     let home = hooks.home
@@ -74,6 +84,7 @@ export fn npc_vehicle(c, ride) {
         ride.chassis.attach(state.frame)
         state.frame.update_transform(ride.seat, [0.0, 0.0, 0.0], [1.0, 1.0, 1.0])
         npc.root.update_transform([0.0, 0.0, 0.0])
+        set_riding_physics(true)
         npc.set_legs_enabled(false)
         // Apply after the leg solver has released its walking pose.
         if seat_pose { emit_data(events, "ApplySeatPose") }
