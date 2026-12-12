@@ -115,7 +115,7 @@ fn the_patch_region_finds_each_node_and_calls_its_methods() {
     let mut edits = SceneEdits::default();
     edits.record_transform(&world, parts[0]);
     edits.record_removed(&world, parts[2]);
-    let region = patch_region(&edits);
+    let region = patch_region(&merged_entries(&[], &edits));
     assert!(region.starts_with(PATCH_BEGIN));
     assert!(region.trim_end().ends_with(PATCH_END));
     assert!(region.contains(
@@ -145,4 +145,61 @@ fn saving_replaces_the_region_and_keeps_the_rest_of_the_scene() {
     assert_eq!(again, format!("{}\n{}", scene, region("two")));
     // An empty edit set takes the region out again.
     assert_eq!(with_patch_region(&again, None), scene);
+}
+
+fn entry(selector: &str, index: usize, action: &str) -> RegionEntry {
+    RegionEntry {
+        selector: selector.to_owned(),
+        index,
+        count: 4,
+        action: action.to_owned(),
+    }
+}
+
+#[test]
+fn a_written_region_reads_back_as_the_same_entries() {
+    let entries = vec![
+        entry("transform#fountain_ring_3", 0, "update_transform([1.0, 0.0, -2.5], [0.0, 0.3, 0.0], [1.0, 1.0, 1.0])"),
+        entry("transform#map_root > transform[name='deck 2']", 2, "remove_subtree()"),
+    ];
+    assert_eq!(parse_region_entries(&patch_region(&entries)), entries);
+}
+
+#[test]
+fn saving_keeps_earlier_runs_moves_and_replaces_those_moved_again() {
+    let mut world = World::default();
+    let parts = build(&mut world, 3);
+    world
+        .get_component_by_id_as_mut::<TransformComponent>(parts[1])
+        .unwrap()
+        .transform
+        .translation = [5.0, 0.0, 0.0];
+    let mut edits = SceneEdits::default();
+    edits.record_transform(&world, parts[1]);
+    let moved_again = node_path(&world, parts[1]).unwrap();
+    let existing = vec![
+        entry("transform#fountain_truss_7", 0, "update_transform([2.0, 1.0, 0.0], [0.0, 0.0, 0.0], [1.0, 1.0, 1.0])"),
+        entry(&moved_again.selector, moved_again.index, "update_transform([9.0, 9.0, 9.0], [0.0, 0.0, 0.0], [1.0, 1.0, 1.0])"),
+    ];
+    let merged = merged_entries(&existing, &edits);
+    assert_eq!(merged.len(), 2);
+    assert_eq!(merged[0], existing[0]);
+    assert_eq!(merged[1].selector, moved_again.selector);
+    assert!(merged[1].action.starts_with("update_transform([5.0, 0.0, 0.0]"));
+}
+
+#[test]
+fn saving_twice_without_changes_writes_the_same_file() {
+    let mut world = World::default();
+    let parts = build(&mut world, 2);
+    let mut edits = SceneEdits::default();
+    edits.record_transform(&world, parts[0]);
+    let scene = "radio_tower_scene({ morning = true })\n";
+    let save = |source: &str| {
+        let existing = existing_region(source).map(parse_region_entries).unwrap_or_default();
+        let entries = merged_entries(&existing, &edits);
+        with_patch_region(source, Some(&patch_region(&entries)))
+    };
+    let once = save(scene);
+    assert_eq!(save(&once), once);
 }

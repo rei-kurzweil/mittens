@@ -265,10 +265,114 @@ fn string_literal(text: &str) -> String {
     format!("\"{}\"", text.replace('\\', "\\\\").replace('"', "\\\""))
 }
 
-/// The patch region's MMS source for `edits`, from PATCH_BEGIN to PATCH_END.
-/// Hand edits inside an older region are not kept: saving rewrites it from
-/// the recorded set.
-pub fn patch_region(edits: &SceneEdits) -> String {
+/// One node's change in a patch region: how to find it and the method call
+/// made on it (`update_transform([..], [..], [..])`, `remove_subtree()`).
+#[derive(Debug, Clone, PartialEq)]
+pub struct RegionEntry {
+    pub selector: String,
+    pub index: usize,
+    pub count: usize,
+    pub action: String,
+}
+
+impl RegionEntry {
+    fn from_edit(edit: &SceneEdit) -> Self {
+        let action = match &edit.kind {
+            SceneEditKind::Transform(trs) => format!(
+                "update_transform({}, {}, {})",
+                vec3(trs.translation),
+                vec3(quat_to_euler_xyz(trs.rotation_quat_xyzw)),
+                vec3(trs.scale)
+            ),
+            SceneEditKind::Removed => "remove_subtree()".to_owned(),
+        };
+        Self {
+            selector: edit.path.selector.clone(),
+            index: edit.path.index,
+            count: edit.path.count,
+            action,
+        }
+    }
+}
+
+/// Reads a string literal as `string_literal` writes it; returns it and the
+/// rest of the text after its closing quote.
+fn read_string_literal(text: &str) -> Option<(String, &str)> {
+    let mut chars = text.strip_prefix('"')?.char_indices();
+    let mut out = String::new();
+    while let Some((at, c)) = chars.next() {
+        match c {
+            '\\' => out.push(chars.next()?.1),
+            '"' => return Some((out, &text[at + 2..])),
+            other => out.push(other),
+        }
+    }
+    None
+}
+
+/// The entries in a patch region (as `patch_region` writes them); lines it
+/// doesn't recognise are skipped.
+pub fn parse_region_entries(region: &str) -> Vec<RegionEntry> {
+    let mut entries = Vec::new();
+    let mut lines = region.lines().map(str::trim);
+    while let Some(line) = lines.next() {
+        let Some(rest) = line.strip_prefix("let n") else {
+            continue;
+        };
+        let Some((variable, rest)) = rest.split_once(" = editor_patch_node(") else {
+            continue;
+        };
+        let Some((selector, rest)) = read_string_literal(rest) else {
+            continue;
+        };
+        let mut numbers = rest
+            .trim_start_matches(',')
+            .trim_end_matches(')')
+            .split(',')
+            .map(|n| n.trim().parse::<usize>());
+        let (Some(Ok(index)), Some(Ok(count))) = (numbers.next(), numbers.next()) else {
+            continue;
+        };
+        let Some(call) = lines.next() else { break };
+        let prefix = format!("if n{variable} {{ n{variable}.");
+        let Some(action) = call
+            .strip_prefix(prefix.as_str())
+            .and_then(|a| a.strip_suffix(" }"))
+        else {
+            continue;
+        };
+        entries.push(RegionEntry {
+            selector,
+            index,
+            count,
+            action: action.to_owned(),
+        });
+    }
+    entries
+}
+
+/// The entries to save: those in the file's current region for nodes not
+/// changed this session (moves saved in an earlier run), then this session's
+/// edits, which replace any for the same node.
+pub fn merged_entries(existing: &[RegionEntry], edits: &SceneEdits) -> Vec<RegionEntry> {
+    let fresh: Vec<RegionEntry> = edits.entries.iter().map(RegionEntry::from_edit).collect();
+    let mut out: Vec<RegionEntry> = existing
+        .iter()
+        .filter(|old| {
+            !fresh
+                .iter()
+                .any(|new| new.selector == old.selector && new.index == old.index)
+        })
+        .cloned()
+        .collect();
+    out.extend(fresh);
+    out
+}
+
+/// The patch region's MMS source for `entries`, from PATCH_BEGIN to
+/// PATCH_END. Hand edits inside an older region are kept only as far as
+/// `parse_region_entries` reads them.
+pub fn patch_region(entries: &[RegionEntry]) -> String {
     let mut out = String::new();
     out.push_str(PATCH_BEGIN);
     out.push_str(
@@ -286,25 +390,14 @@ pub fn patch_region(edits: &SceneEdits) -> String {
          }\n\
          fn editor_apply_patch() {\n",
     );
-    for (i, edit) in edits.entries.iter().enumerate() {
-        let path = &edit.path;
+    for (i, entry) in entries.iter().enumerate() {
         out.push_str(&format!(
             "    let n{i} = editor_patch_node({}, {}, {})\n",
-            string_literal(&path.selector),
-            path.index,
-            path.count
+            string_literal(&entry.selector),
+            entry.index,
+            entry.count
         ));
-        match &edit.kind {
-            SceneEditKind::Transform(trs) => out.push_str(&format!(
-                "    if n{i} {{ n{i}.update_transform({}, {}, {}) }}\n",
-                vec3(trs.translation),
-                vec3(quat_to_euler_xyz(trs.rotation_quat_xyzw)),
-                vec3(trs.scale)
-            )),
-            SceneEditKind::Removed => {
-                out.push_str(&format!("    if n{i} {{ n{i}.remove_subtree() }}\n"))
-            }
-        }
+        out.push_str(&format!("    if n{i} {{ n{i}.{} }}\n", entry.action));
     }
     out.push_str(
         "}\n\
@@ -317,6 +410,13 @@ pub fn patch_region(edits: &SceneEdits) -> String {
     out.push_str(PATCH_END);
     out.push('\n');
     out
+}
+
+/// The scene's current patch region, if it has one.
+pub fn existing_region(scene: &str) -> Option<&str> {
+    let begin = scene.find(PATCH_BEGIN)?;
+    let end = scene.find(PATCH_END)?;
+    (end > begin).then(|| &scene[begin..end + PATCH_END.len()])
 }
 
 /// `scene` with its patch region replaced by `region` (or `region` appended
@@ -341,15 +441,21 @@ pub fn with_patch_region(scene: &str, region: Option<&str>) -> String {
     out
 }
 
-/// Rewrites the scene file's patch region from the recorded edits
-/// (refreshed from the world first). Returns how many edits it wrote.
+/// Rewrites the scene file's patch region: its entries for nodes not
+/// changed this session, then the recorded edits (refreshed from the world
+/// first). Saving again without changes writes the same file. Returns how
+/// many entries it wrote.
 pub fn save_scene_patch(world: &World, scene: &Path) -> std::io::Result<usize> {
     let source = std::fs::read_to_string(scene)?;
-    let (region, count) = with_scene_edits(|edits| {
+    let existing = existing_region(&source)
+        .map(parse_region_entries)
+        .unwrap_or_default();
+    let entries = with_scene_edits(|edits| {
         edits.refresh(world);
-        let region = (!edits.is_empty()).then(|| patch_region(edits));
-        (region, edits.entries.len())
+        merged_entries(&existing, edits)
     });
+    let count = entries.len();
+    let region = (!entries.is_empty()).then(|| patch_region(&entries));
     std::fs::write(scene, with_patch_region(&source, region.as_deref()))?;
     Ok(count)
 }
@@ -366,8 +472,9 @@ pub fn save_loaded_scene_patch(world: &World) {
     }
 }
 
-/// Clear changes, from the editor settings panel. The scene file keeps its
-/// last saved region until the next save.
+/// Clear changes, from the editor settings panel: forgets this session's
+/// moves. Moves already saved stay in the file (delete its region to drop
+/// them).
 pub fn clear_scene_edits() {
     let count = with_scene_edits(|edits| {
         let count = edits.entries.len();
