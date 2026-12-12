@@ -6,6 +6,8 @@ import { subway_loop_layout } from "./towns/subway_loop_layout.mms"
 import { subway_dark_surface } from "./towns/subway_loop_terrain.mms"
 import { radio_morning_road } from "./radio_morning_road.mms"
 import { radio_morning_side_street } from "./radio_morning_side_street.mms"
+import { emissive_surface } from "./materials/emissive_surface.mms"
+import { gaussian_glow_material, glow_rect } from "./materials/glow_splat.mms"
 
 export fn radio_tower_station(options) {
     let lower_y = 2.5
@@ -19,9 +21,50 @@ export fn radio_tower_station(options) {
     // building's masses, its mouth open in the roof.
     let fit = radio_tower_station_add_silo(radio_tower_station_bounds(layout), layout)
     let shell = radio_tower_station_shell(fit, layout)
+    // While the outside is unloaded, the openings out of the building (the
+    // lower platform's tunnel mouths, the upper tunnel's end) show a white
+    // card a little beyond them, as the outside is brighter than inside,
+    // not the black clear colour, and a slightly blue rectangular glow
+    // (glow_rect) just inside, round the opening.
+    let exit_material = emissive_surface()
+    let exit_glow = gaussian_glow_material(1.0)
+    let EXIT_GLOW = [0.78, 0.87, 1.0, 0.8]
+    let EXIT_GLOW_RADIUS = 1.2
+    // center: the opening's middle; inward: the unit axis into the building;
+    // width, height: the opening's size across it (width along local X
+    // once turned by yaw so local Z points inward).
+    fn exit_card(center, inward, yaw, width, height) {
+        let card = [center[0] - inward[0] * 0.5, center[1], center[2] - inward[2] * 0.5]
+        let glow = [center[0] + inward[0] * 0.3, center[1], center[2] + inward[2] * 0.3]
+        return T {
+            T.position(card[0], card[1], card[2]).rotation(0.0, yaw, 0.0).scale(width, height, 0.02) {
+                R.cube() { exit_material Raycastable.disabled() C.rgba(1.0, 1.0, 1.0, 1.0) }
+            }
+            T.position(glow[0], glow[1], glow[2]).rotation(0.0, yaw, 0.0) {
+                exit_glow
+                Raycastable.disabled()
+                glow_rect(width, height, EXIT_GLOW_RADIUS, EXIT_GLOW)
+            }
+        }
+    }
+    let tunnel_width = layout.tunnel.half_width * 2.0
+    let upper_width = layout.upper.tunnel_max_x - layout.upper.tunnel_min_x
+    let upper_height = layout.upper.ceiling - layout.upper.floor
+    let exit_cards = T {
+        name = "radio_tower_station_exit_cards"
+        exit_card([fit.east_end, layout.tunnel.height / 2.0, layout.straight_z], [1.0, 0.0, 0.0],
+            Math.pi / 2.0, tunnel_width, layout.tunnel.height)
+        exit_card([fit.west_end, layout.tunnel.height / 2.0, layout.straight_z], [-1.0, 0.0, 0.0],
+            Math.pi / 2.0, tunnel_width, layout.tunnel.height)
+        exit_card([(layout.upper.tunnel_min_x + layout.upper.tunnel_max_x) / 2.0,
+            (layout.upper.floor + layout.upper.ceiling) / 2.0, fit.tunnel.min[2]], [0.0, 0.0, 1.0],
+            0.0, upper_width, upper_height)
+    }
+    exit_cards.set_rendered(false)
     let frame = T.position(0.0, lower_y, 0.0).rotation(0.0, Math.pi, 0.0) {
         name = "radio_tower_station_interior_frame"
         shell.root
+        exit_cards
     }
     frame
     fn local_point(point) { return [-point[0], point[1] - lower_y, -point[2]] }
@@ -118,6 +161,7 @@ export fn radio_tower_station(options) {
             gate.shut_in = shut_in
             lower.root.query("#radio_tower_line_drawn").set_rendered(!shut_in)
             upper.root.set_rendered(!shut_in)
+            exit_cards.set_rendered(shut_in)
             if options["exterior_visible"] { options.exterior_visible(!shut_in) }
         }
         if enclosed {
