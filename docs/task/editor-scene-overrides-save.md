@@ -118,53 +118,46 @@ export fn apply_patch() {
   5. `--edit`, plus the Save patch and Clear changes buttons; delete recorded
      as `Removed`. Then try it on Radio Morning.
 
-### Part C: approach C, source-linked literals
+### Part C: approach C, source-edit-friendly transforms (after A)
 Where a transform was written with literal numbers, say
 `T.position(7.0, 0.0, 10.5)`, an editor move rewrites those numbers in the
-script file itself. The engine has to know how the transform was authored.
+script file itself. The parser decides most of this ahead of time.
 
-- **Parser:** `ConstructorCall` gets per-argument spans (`arg_spans`,
-  ignored by equality, as `StatementSpans` is), so `T.position(...)`,
-  `.rotation(...)` and `.scale(...)` know the source bytes of each argument.
-  Today only statements carry spans (`crates/meow-meow-script/src/ast.rs`).
-- **Evaluator:** when a component expression's constructor or chained call is
-  `position`/`rotation`/`scale`, and every argument is a numeric literal
-  (`Number`, or unary minus on one), it attaches
-  `source: Option<SourceRef { source_id, method, spans }>` to that
-  `MaterializedOperation`.
-  - The tree-walking evaluator runs scenes by default. The VM
-    (`MMS_VM=1`, `vm/compile.rs`) follows in a later slice; until then it
-    records no links.
-  - Arguments that aren't literals (`T.position(p[0], y, z)`) get no link.
-- **Engine:** when a CE spawns a `TransformComponent`, its links are stored in
-  an `AuthoredTransforms` resource: `component_id -> [{ file, method,
-  spans }]`, plus how many live nodes share each link.
-  - A literal inside a loop or a function called several times builds many
-    nodes from one link. The editor sees count > 1 and doesn't rewrite it
-    (moving one copy would move all of them). It falls back to the patch and
-    says why.
-- **Editor, on drag end:** if the target has a link for the field that changed,
-  it is the only node built from that link, and the file's hash matches the
-  hash at load:
-  - The new local value is in the literal's own space: `T.position` is the
-    local translation; `T.rotation` gets Euler angles in the engine's order,
-    converted from the quaternion; `T.scale` is the scale.
-  - It formats each number (keeping a trailing `.0`), splices those bytes and
-    writes the file, then shifts the other stored spans in that file by the
-    length change.
-  - Otherwise it records the edit in the patch (Part B), so nothing is lost.
-  - A transform with no `position` call (`T { ... }`, or `T.scale(...)` only)
-    can't take a position edit from source; it goes to the patch.
+- **Parser flag:** a component expression is *source-edit-friendly* when:
+  - its `position`, `rotation` and `scale` calls (constructor or chained)
+    have only numeric literal arguments (`Number`, or unary minus on one), and
+  - it isn't inside a `for` or `while` body.
+
+  The parser stores each argument's source location on those calls only
+  (`arg_spans`, ignored by equality, as `StatementSpans` is). Today only
+  statements carry spans (`crates/meow-meow-script/src/ast.rs`).
+- **Runtime count:** the parser can't know how many times a function runs,
+  and most of a map is built inside functions. So each friendly expression
+  gets a counter of the live nodes it has spawned, bumped at spawn and
+  dropped at removal. The side table `AuthoredTransforms` holds
+  `component_id -> { source_id, file, method spans, expression id }`.
+- **Editor, on drag end:**
+  - **Rewrite the source** when the expression's count is 1 and the file's
+    hash matches the one at load:
+    - Write the new local TRS: translation as is, rotation converted from the
+      quaternion to Euler angles in the engine's order, scale as is.
+    - Format the numbers, keeping a trailing `.0`, and splice their bytes.
+    - Shift the other stored spans in that file by the length change.
+  - **Otherwise record it in the patch (Part B).** That covers a count above
+    1, a changed file, a missing `position` call, and an expression that
+    isn't friendly.
+- The tree-walking evaluator runs scenes by default. The VM (`MMS_VM=1`)
+  records no links until a later slice.
 - **Slices:**
-  1. Parser `arg_spans`, with tests: spans cover exactly each argument's text,
-     including `-1.5`.
-  2. Evaluator `SourceRef` on literal-only transform calls, with tests: a
-     literal call is linked; a variable argument and a call in a loop are
-     handled.
-  3. The engine's `AuthoredTransforms` side table, filled at CE spawn.
+  1. The parser flag and `arg_spans`, with tests: spans cover exactly each
+     argument's text, including `-1.5`; a loop body isn't friendly; a
+     variable argument isn't friendly.
+  2. The evaluator passes the expression id and spans through
+     `MaterializedOperation`, and the spawn counter.
+  3. The `AuthoredTransforms` side table, filled at CE spawn.
   4. The splice writer: number formatting, hash check, span shifting. Test:
      move twice and the file has both edits with formatting kept.
-  5. The editor tries C first on drag end, then falls back to A.
+  5. The editor tries C on drag end, then falls back to A.
   6. The VM path.
 
 ## Constraints
