@@ -3,9 +3,10 @@ import { radio_morning_halt } from "./radio_morning_halt.mms"
 
 // Radio Morning's pickup road: from the pickup deck by the spawn, west
 // between the north tower and the north-west block, climbing as it goes,
-// then a turn north, at right angles to the lower line, into the
-// parking lot of the outdoor halt (radio_morning_halt.mms), where the
-// train stops at the west end of its line.
+// to a straight crossing: north, at right angles to the lower line, into
+// the parking lot of the outdoor halt (radio_morning_halt.mms), where the
+// train stops at the west end of its line, and south down the side street
+// (radio_morning_side_street.mms), in line with it.
 // options: track_z, platform_top (the car floor's height), halt_x0,
 // halt_x1 (the halt platform's ends along the line).
 // The road is drawn in chunks of about CHUNK m, each with its own LOD: the
@@ -49,14 +50,20 @@ export fn radio_morning_road(options) {
         let angle = i * Math.pi / 12.0
         route.push([turn_x - radius * Math.sin(angle), lot_top, road_z + radius * (1.0 - Math.cos(angle))])
     }
-    // The road's drawn end: the rest of the way is the lot.
-    let drawn = len(route)
+    // The truck's turn stays a curve within the crossing; the drawn road
+    // is straight: on west through the crossing, and a straight link north
+    // from it to the lot (the rest of the way is the lot).
+    let crossing_x = halt.park[0]
+    let drawn = []
+    for i in range(len(route) - 7) { drawn.push([route[i], route[i + 1]]) }
+    drawn.push([route[len(route) - 7], [crossing_x - width / 2.0, lot_top, road_z]])
+    drawn.push([[crossing_x, lot_top, road_z + width / 2.0], [crossing_x, lot_top, road_z + radius]])
     route.push(halt.park)
     let points = route
     let spans = []
-    for i in range(drawn - 1) {
-        let a = route[i]
-        let b = route[i + 1]
+    for pair in drawn {
+        let a = pair[0]
+        let b = pair[1]
         let dx = b[0] - a[0]
         let dy = b[1] - a[1]
         let dz = b[2] - a[2]
@@ -155,7 +162,6 @@ export fn radio_morning_road(options) {
             pickup_deck.at[1] - pickup_deck.size[1] / 2.0, pickup_deck.at[1] + pickup_deck.size[1] / 2.0]
         spawns = [[3.5, 0.0, 8.3], [3.5, 0.0, 13.5], [6.0, 0.0, 15.0], [4.5, 0.0, 16.4]]
         disembark = fn(p, offset) { return halt.alight(offset) }
-        // Its east edge flush with the straight road's end, where the turn
-        // into the lot begins.
-        side_street = { junction = [turn_x - width / 2.0, lot_top, road_z] road_half = width / 2.0 } }
+        // In line with the link north into the lot, across the road.
+        side_street = { junction = [crossing_x, lot_top, road_z] road_half = width / 2.0 } }
 }
