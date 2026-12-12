@@ -66,6 +66,24 @@ normalized tree: kinds, names, transforms and key fields.
    bench.
 
 ### Part B: approach A, an imperative patch (do first)
+
+**Status, 2026-12-12 (unbuilt):** the first version is in, with these changes
+from the plan below:
+- The patch is written into a marked region at the end of the loaded scene
+  file itself (`scene_patch.rs`: `PATCH_BEGIN` / `PATCH_END`), not a
+  separate `.patch.mms`. The region applies its moves on the scene's first
+  frame and removes its frame handler. Loading is unchanged.
+- Units are `Group {}` transforms (`group.rs`). The fountain platforms,
+  trusses and pond basin are built as groups, and `editor_groups.mms` adds
+  invisible click targets only while the editor is open.
+- Radio Morning has an Editor dock item, with Save patch and Clear changes
+  in the settings panel.
+- Paths are anchored at the nearest uniquely named ancestor.
+
+Not done yet: an editor delete recorded as `Removed`; `--edit`; the REPL
+commands; and fully unregistering the editor's global click handler on
+close (it now ignores clicks once its editor is gone).
+
 Compared with the other approaches in `docs/editor-save-approaches.svg`.
 
 The editor keeps a clearable set of tracked modifications since it started.
