@@ -2,17 +2,17 @@
 // (docs/task/room-system-distance-streaming.md), so a map can be split into
 // rooms now and moved onto the native one later.
 //
-// A room is a graph vertex with an id, the parts it draws (views), the
-// zones that cover it (whole-area occupancy: entering one makes it your
-// room; leaving the last one switches you to another room you're still in,
-// or leaves you where you were, so gaps between zones don't unload
-// anything) and callbacks. Links are architectural connections, undirected.
+// A room has an id, views, zones and callbacks. Entering a zone makes its
+// room current. Leaving the room's last occupied zone switches you to
+// another room you still occupy. With no occupied zones, the graph keeps
+// the current room or switches to the configured fallback. Links are undirected.
 // The rooms within load_distance links of yours are loaded: their views
 // drawn (T.set_rendered), the rest not drawn. Rooms keep their state and
 // collision either way: this switches drawing, not existence.
 //
 // room_graph(options): options.player (the movement root whose zone events
-// count), load_distance (1), local_point(world_point) for a placed graph.
+// count), load_distance (1), local_point(world_point) for a placed graph,
+// fallback_room (optional room id to use when the player leaves every zone).
 // graph.room({ id, views ([T]), zones ([Zone]), with ([ids] also loaded
 //   while this is your room), on_load(), on_unload() (each time it becomes
 //   loaded or not; build lazily in on_load), on_enter(), on_exit() (each
@@ -51,6 +51,7 @@ export fn room_box(name, x0, x1, y0, y1, z0, z1) {
 export fn room_graph(options) {
     let player = options.player
     let local_point = options["local_point"]
+    let fallback_room = options["fallback_room"]
     let load_distance = 1
     if options["load_distance"] != null { load_distance = options.load_distance }
     // rooms[i]: { id, spec, links ([indices]), loaded, occupied (zones you're
@@ -158,6 +159,10 @@ export fn room_graph(options) {
             if rooms[j].occupied > 0 && (best < 0 || rooms[j].entered > rooms[best].entered) { best = j }
         }
         if best >= 0 { switch_to(best) }
+        else if fallback_room != null {
+            let fallback = find(fallback_room)
+            if fallback != null { switch_to(fallback) }
+        }
     }
     // Holds keep a room loaded wherever you are, until a time on the
     // graph's own clock, which runs (on FrameTick) only while a hold does.

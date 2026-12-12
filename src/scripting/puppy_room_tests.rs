@@ -1,6 +1,8 @@
 use crate::engine::Universe;
+use crate::engine::ecs::system::TransformSystem;
 use crate::engine::ecs::system::world_raycast::raycast;
-use crate::engine::ecs::{ComponentId, World};
+use crate::engine::ecs::{ComponentId, IntentValue, SignalEmitter, World};
+use crate::engine::transform::TransformSpace;
 use std::time::{Duration, Instant};
 
 fn named(scene: &Universe, name: &str) -> Option<ComponentId> {
@@ -94,4 +96,75 @@ fn puppy_room_graph_starts_in_the_hall_with_the_pools_unbuilt() {
     // (7, -9.3)), and its far end is open between the collar's sides.
     assert!(raycast(&scene.world, [7.0, 1.0, -9.3], [0.0, -1.0, 0.0], 1.1).is_some());
     assert!(raycast(&scene.world, [12.6, 1.0, -9.3], [1.0, 0.0, 0.0], 1.0).is_none());
+}
+
+#[test]
+fn puppy_apartment_returns_to_the_outside_room_without_an_outside_sensor() {
+    let source = r#"
+        import { puppy_apartment_block } from "../assets/components/buildings/puppy_apartment_block.mms"
+        let player = T.position(0.0, 0.8, 12.0) {
+            name = "apartment_test_player"
+            Zone.cube([0.21, 0.5, 0.21]) { Collidable.sensor() {} }
+        }
+        player
+        let apartment = puppy_apartment_block("test_apartment", [0.0, 0.0, 0.0], 0.0, {
+            floors = 2 player = player
+        })
+        let root = apartment.root
+        root
+    "#;
+    let mut scene = Universe::new(World::default());
+    scene
+        .load_mms_source_at_path(source, "examples/_puppy_apartment_test.mms")
+        .unwrap();
+    scene.update(1.0 / 60.0, &Default::default());
+    let component = |label| named(&scene, label).unwrap_or_else(|| panic!("missing {label}"));
+    let player = component("apartment_test_player");
+    let lobby = component("test_apartment_lobby_view");
+    let stairs = component("test_apartment_stair_view");
+    let hall = component("test_apartment_hall_1");
+    let bedroom = component("test_apartment_u1f_bed_view");
+    let zone_center =
+        |label| TransformSystem::world_position(&scene.world, component(label)).unwrap();
+    let lobby_center = zone_center("test_apartment_lobby_zone");
+    let stairs_center = zone_center("test_apartment_stair_zone");
+    let hall_center = zone_center("test_apartment_hall_1_zone");
+    let main_center = zone_center("test_apartment_u1f_main_zone_0");
+    let outdoors = [0.0, 0.8, 12.0];
+    assert!(named(&scene, "test_apartment_outside_zone").is_none());
+    assert!(!scene.world.render_hidden_under(lobby));
+    assert!(scene.world.render_hidden_under(stairs));
+
+    let move_player = |scene: &mut Universe, translation| {
+        scene.command_queue.push_intent_now(
+            player,
+            IntentValue::PatchTransformTrs {
+                component_id: player,
+                space: TransformSpace::World,
+                translation: Some(translation),
+                rotation: None,
+            },
+        );
+        scene.update(1.0 / 60.0, &Default::default());
+    };
+    move_player(&mut scene, lobby_center);
+    assert!(!scene.world.render_hidden_under(stairs));
+    move_player(&mut scene, stairs_center);
+    assert!(!scene.world.render_hidden_under(hall));
+    move_player(&mut scene, hall_center);
+    assert!(scene.world.render_hidden_under(bedroom));
+    move_player(&mut scene, main_center);
+    assert!(!scene.world.render_hidden_under(bedroom));
+
+    move_player(&mut scene, hall_center);
+    assert!(scene.world.render_hidden_under(bedroom));
+    move_player(&mut scene, stairs_center);
+    move_player(&mut scene, lobby_center);
+    move_player(&mut scene, outdoors);
+    assert!(!scene.world.render_hidden_under(lobby));
+    assert!(scene.world.render_hidden_under(stairs));
+    assert!(scene.world.render_hidden_under(hall));
+
+    move_player(&mut scene, lobby_center);
+    assert!(!scene.world.render_hidden_under(stairs));
 }

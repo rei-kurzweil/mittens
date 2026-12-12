@@ -17,7 +17,7 @@ import { puppy_apartment_unit, UNIT_WIDTH, UNIT_DEPTH } from "./puppy_apartment_
 // X). The origin is the middle of the footprint on the ground; yaw turns
 // it about Y. Every wall, slab and step collides whatever is drawn.
 //
-// Rooms (room_graph, load_distance 1): outside (a big box round it), the
+// Rooms (room_graph, load_distance 1): outside (the fallback room), the
 // lobby, the stair, a hallway per floor, and each unit's main room,
 // bedroom, bathroom and balcony. Outside loads only the lobby; a hallway
 // loads its units' main rooms; a main room its bedroom, bathroom and
@@ -42,7 +42,6 @@ let RISE = 2.6
 let TOWER = { width = 2.9 z0 = -1.2 z1 = 4.6 wall = 0.2 lane = 1.2 }
 let STAIR_DOOR = { z0 = -0.45 z1 = 0.45 height = 2.1 }
 let ENTRANCE = { x0 = -0.8 x1 = 0.8 height = 2.4 }
-let FAR = 150.0
 let PLASTER = [0.93, 0.91, 0.87]
 let TRIM = [0.50, 0.52, 0.56]
 
@@ -314,7 +313,7 @@ export fn puppy_apartment_block(name, origin, yaw, options) {
     }
 
     // Rooms and their zones (in the building's frame).
-    let graph = room_graph({ player = player load_distance = 1 })
+    let graph = room_graph({ player = player load_distance = 1 fallback_room = "outside" })
     let zones_root = T { name = name + "_zones" }
     fn zone(id, b) {
         let made = room_box(name + "_" + id + "_zone", b[0], b[1], b[2], b[3], b[4], b[5])
@@ -322,7 +321,7 @@ export fn puppy_apartment_block(name, origin, yaw, options) {
         return made.zone
     }
     let views_root = T { name = name + "_views" lobby_view stair_view }
-    graph.room({ id = "outside" zones = [zone("outside", [-FAR, FAR, -60.0, 120.0, -FAR, FAR])] views = [] })
+    graph.room({ id = "outside" views = [] })
     graph.room({ id = "lobby" zones = [zone("lobby", [-inner_x, inner_x, -0.3, STOREY, hall_z0, inner_z])] views = [lobby_view] })
     graph.room({ id = "stair" zones = [zone("stair", [tx0, tx1, -0.3, top, TOWER.z0, TOWER.z1])] views = [stair_view] })
     graph.link("outside", "lobby")
