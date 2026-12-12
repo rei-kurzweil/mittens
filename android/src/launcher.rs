@@ -56,6 +56,8 @@ impl Launcher {
         )?;
         std::env::set_current_dir(&root).map_err(|e| format!("project working dir: {e}"))?;
         app_launch::set_enabled(true);
+        app_launch::set_pins_file(root.join(".config/mittens/launcher-pins.json"));
+        app_launch::set_settings_file(root.join(".config/mittens/launcher-settings.json"));
         log::info!("launcher project_root={}", root.display());
         let home = root.join(HOME);
         Ok(Self {

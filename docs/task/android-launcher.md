@@ -1,7 +1,9 @@
 # Android launcher (headset home screen)
 
-Status: implemented on branch `android-skinning-mirrors`, not yet built or run
-on the Focus 3. Written without a Rust toolchain on the authoring machine.
+Status: the launcher runs on the Focus 3. The headset report confirmed that
+the renderer returned to the launcher after rejecting `examples/puppy-room.mms`
+because a surface had no custom material. Open the Android entry via the
+Puppy Room pin.
 
 A launcher build of Mittens Host opens a home scene with a file browser over
 MMS files pushed to the headset. Launching a file replaces the running scene;
@@ -9,12 +11,55 @@ holding the left menu button returns home from any scene. No PC connection is
 needed (the LAN shell in [mitten-droid shell](../how_to/mitten-droid-shell.md)
 still exists separately).
 
+## Authored pins
+
+Home loads `assets/components/mitten_droid/launcher_shortcuts.mms` from the
+project folder each time it opens. The file lists Dreams of Fountains, Puppy
+Room, Mitten First Person, Sakura Lean, Sakura Collision, and LAN
+Shell. A shortcut opens its Android entry script and appears only while that
+script is present. Edit the MMS file to change the list or order.
+
+Grip a filename to lift a card. Hold the card against the board to the left of
+the Files panel and release a thumbtack through both faces to pin it. Pull the
+thumbtack out to remove the pin. The board uses the Android renderer's built-in
+SDF font. The Files panel is twice as wide and tall as the original.
+
+Grip pickup and pinboard placement run in MMS. Native file browser lookup
+resolves one visible tile at a time, preserving the twenty-cell pool.
+Keep that lookup with the file-browser interaction tests when splitting them.
+Verify grip pickup on both hands, a tack crossing both faces, and persistence
+after reopening Home. The launcher saves file names, relative paths, board-local
+placement, and bond strength to `.config/mittens/launcher-pins.json` in its
+app-specific project folder.
+
+## Theme
+
+Open **Theme** in the launcher dock to choose Light or Dark. Home saves the
+choice in `.config/mittens/launcher-settings.json` and defaults to Light.
+Each theme supplies a sky, ambient light and directional light. The cloud banks
+share one custom surface material and octagon mesh on the existing alpha path.
+
+When splitting launcher coverage out of the file-browser tests, retain the
+end-to-end checks for the shortcut buttons, the pinboard, and changing theme
+from the dock. Check that switching themes keeps the cloud geometry in place
+and leaves the inactive sky out of the draw lists.
+
+When splitting the fountain world asset, keep pond water and reflection
+setup separate from platform layout and batching. Validate the same platform
+and truss draw batches on desktop and the Android pond's single wave-grid
+draw with zero capture passes. When splitting the sunrise asset, keep the
+sky factory, its inputs and disc together apart from the plateau and ranges.
+Split the rooftop player along the avatar factories, local input rig, and
+body mounting lifecycle. Keep the desktop and XR update paths intact, and
+verify that avatar swaps continue to preserve the tracked head and hands.
+
 ## Pieces
 
 | Piece | Where |
 |---|---|
 | `App.launch(path)`, `App.home()`, `App.last_error()` | `src/scripting/app_api.rs`, request slot in `src/engine/app_launch.rs`. Hosts that don't enable it (desktop) report the API as unavailable. |
-| `FileBrowser.selection(b).path` | Root-relative path of the selected file (`src/scripting/file_browser/model.rs`). |
+| `FileBrowser.selection(b).path`, `FileBrowser.entry_at(b, hit)` | Root-relative path of the selected file, or the name and path of the local MMS file under a pointer. The lookup is available on all hosts that use the engine's MMS runtime. |
+| `App.launcher_pins()`, `App.save_launcher_pins(json)` | Shared MMS bindings. The Android launcher configures the file path. A host without a configured path reads an empty list and skips the write. |
 | Launcher scene | `android/examples/launcher.mms`: a browser-only shell (no terminal pane) with Launch/Refresh, the selected path and status above FILES, and a dock with the Graphics panel. |
 | Project root and Home | `android/src/launcher.rs`: project folder, bundled fallback, menu-hold Home. |
 | Scene switching | `android/src/scene_runtime.rs` (`switch_scene`): new `Universe` and a new renderer per launch. |
@@ -61,7 +106,8 @@ adb logcat -v threadtime 'mitten-droid:I' '*:S' | grep -E 'launcher|LAUNCH|FAILE
 - [ ] Launching a desktop-only example (for example one with bloom) returns
       home with the rejection reason shown.
 - [ ] Repeated launch/home cycles don't grow memory (`adb shell dumpsys meminfo org.mittens.engine.dev`).
-- [ ] Dock: Graphics opens and closes its panel; foveation can be changed.
+- [ ] Dock: Theme switches Light/Dark and restores the choice after reopening
+      Home. Graphics opens and closes its panel; foveation can be changed.
 - [ ] Without a pushed project (`adb shell rm -r .../files/project`), the
       launcher still starts and shows the push hint.
 
@@ -92,7 +138,7 @@ adb logcat -v threadtime 'mitten-droid:I' '*:S' | grep -E 'launcher|LAUNCH|FAILE
 
 ## Next
 
-- The avatar picker in the dock (Mitten, and Miku when its model is in the
-  project), once Android skinning and avatar materials exist.
+- Load and switch the Home avatar while retaining the launcher controller
+  targets for the file browser and pinboard.
 - A per-file compatibility hint, so desktop-only scenes are marked before launch.
 - Optional: make the launcher the default APK scene.

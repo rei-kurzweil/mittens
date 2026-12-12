@@ -495,14 +495,7 @@ fn rim_collider(radius, count) {
     }
 }
 
-// The whole world: platforms, trusses, towers, the fountain and its pond.
-// look: fountain_dawn_look(light) or fountain_night_look(light), or a table
-// with the same fields. Returns { root, probe }: add root to the scene once;
-// probe is the pond's CubeCamera (bake it again if the scene changes).
-export fn fountain_pond(look, radio) {
-    if !look { look = fountain_dawn_look([0.7, 0.24, -0.7]) }
-    let water = T.position(FOUNTAIN_X, WATER_Y, 0.0) { name = "pond_water" }
-
+fn reflected_water(look, water) {
     // Five faces: seen from above, the water never reflects downward.
     let probe = CubeCamera.size(256).faces("+x -x +y +z -z").near(0.05).far(100.0).exclude(water)
 
@@ -512,10 +505,6 @@ export fn fountain_pond(look, radio) {
         ripple_height: f32, ripple_length: f32, reflection_strength: f32, reflection_floor: f32,
         water_color: vec3, probe_position: vec3, box_min: vec3, box_max: vec3,
         environment: cube
-    })
-    let stone = Material(anime_surface_definition("middle")).inputs({
-        shade_color = look.stone_shade shade_strength = 0.6 shade_threshold = 0.0 lit_threshold = 1.2
-        rim_color = look.stone_rim rim_strength = 0.25 rim_power = 3.0
     })
     let water_material = Material(definition).inputs({
         // Long, slow swells (four times the wavelength they had), twice the
@@ -528,6 +517,35 @@ export fn fountain_pond(look, radio) {
         water_color = look.water_color
         probe_position = PROBE box_min = BOX_MIN box_max = BOX_MAX
         environment = probe
+    })
+    let state = { time = 0.0 baked = false }
+    on_global("FrameTick", fn(event) {
+        state.time = state.time + event.dt_sec
+        water_material.set_input("time_seconds", state.time)
+        if !state.baked && state.time > 0.5 {
+            state.baked = true
+            probe.bake()
+        }
+    })
+    on(probe, "CaptureReady", fn(event) { print("[fountain] cube baked") })
+    return { material = water_material probe = probe }
+}
+
+// The platforms, trusses, towers, fountain and pond. Pass a water material
+// to use the pond mesh without its default reflection capture. Returns
+// { root, probe }; probe is null when a water material was supplied.
+export fn fountain_pond(look, radio, water_material) {
+    if !look { look = fountain_dawn_look([0.7, 0.24, -0.7]) }
+    let water = T.position(FOUNTAIN_X, WATER_Y, 0.0) { name = "pond_water" }
+    let probe = null
+    if !water_material {
+        let reflected = reflected_water(look, water)
+        probe = reflected.probe
+        water_material = reflected.material
+    }
+    let stone = Material(anime_surface_definition("middle")).inputs({
+        shade_color = look.stone_shade shade_strength = 0.6 shade_threshold = 0.0 lit_threshold = 1.2
+        rim_color = look.stone_rim rim_strength = 0.25 rim_power = 3.0
     })
     // Bound with let before attach (an inline node isn't built until bound).
     let surface = R.lathe(disc(WATER_RADIUS, 24), 64) { water_material C.rgba(1.0, 1.0, 1.0, 1.0) }
@@ -544,22 +562,9 @@ export fn fountain_pond(look, radio) {
             }
         }
         water
-        T.position(PROBE[0], PROBE[1], PROBE[2]) { probe }
+        if probe { T.position(PROBE[0], PROBE[1], PROBE[2]) { probe } }
     }
 
-    // The waves move (one input write a frame). The cube bakes once, a
-    // moment after load so every mesh has reached the GPU; bake again
-    // whenever the scene changes.
-    let state = { time = 0.0 baked = false }
-    on_global("FrameTick", fn(event) {
-        state.time = state.time + event.dt_sec
-        water_material.set_input("time_seconds", state.time)
-        if !state.baked && state.time > 0.5 {
-            state.baked = true
-            probe.bake()
-        }
-    })
-    on(probe, "CaptureReady", fn(event) { print("[fountain] cube baked") })
     return { root = root probe = probe }
 }
 

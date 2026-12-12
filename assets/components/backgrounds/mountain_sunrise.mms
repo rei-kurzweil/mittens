@@ -366,6 +366,7 @@ export fn mountain_sunrise(options) {
 // Just the sunrise sky and its sun disc (no plateau, ranges or lights), for a
 // scene with its own world and lights. sun: the direction to the sun (it
 // need not be normalised); sky (optional): overrides for the SKY table above.
+// with_sun_disc=false omits the emissive disc for the mobile renderer.
 export fn sunrise_sky(sun, sky) {
     let length = Math.sqrt(sun[0] * sun[0] + sun[1] * sun[1] + sun[2] * sun[2])
     let direction = [sun[0] / length, sun[1] / length, sun[2] / length]
@@ -389,15 +390,16 @@ export fn sunrise_sky(sun, sky) {
             // Radius 80 m stays inside a 100 m far plane.
             T.scale(160.0, 160.0, 160.0) { R.sphere() { name = "sunrise_sky_surface" material } }
         }
-        BG.occlusion_and_lighting() {
-            name = "sunrise_sky_sun"
-            // Emissive, so it blooms (a generic unshaded emitter, no
-            // legacy toon).
-            T.position(direction[0] * distance, direction[1] * distance, direction[2] * distance).scale(size, size, size) {
-                R.sphere() {
-                    sun_material
-                    C.rgba(1.0, 0.86, 0.55, 1.0)
-                    EM.on().intensity(2.2)
+        if sky == null || sky["with_sun_disc"] != false {
+            BG.occlusion_and_lighting() {
+                name = "sunrise_sky_sun"
+                // Emissive, so it blooms.
+                T.position(direction[0] * distance, direction[1] * distance, direction[2] * distance).scale(size, size, size) {
+                    R.sphere() {
+                        sun_material
+                        C.rgba(1.0, 0.86, 0.55, 1.0)
+                        EM.on().intensity(2.2)
+                    }
                 }
             }
         }

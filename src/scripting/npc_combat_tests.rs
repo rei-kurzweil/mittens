@@ -3,7 +3,7 @@
 use super::rocket_motion_tests::{TestClock, advance};
 use crate::engine::Universe;
 use crate::engine::ecs::system::TransformSystem;
-use crate::engine::ecs::{ComponentId, EventSignal, World};
+use crate::engine::ecs::{ComponentId, EventSignal, SignalEmitter, World};
 use std::sync::Arc;
 
 fn named(scene: &Universe, name: &str) -> Option<ComponentId> {

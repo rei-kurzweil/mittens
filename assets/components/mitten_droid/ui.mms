@@ -97,17 +97,25 @@ fn window(title, content, window_width, dark, gold_definition, ui_definition, gr
         window_body(content, window_width, background, foreground)
     }
 }
-export fn shell(title, subtitle, connection, browser, terminal, footer, grabbable, collapsible) {
+export fn shell(title, subtitle, connection, browser, terminal, footer, grabbable, collapsible, chrome) {
     let ui_definition = shell_ui_definition()
     let material = Material(ui_definition).inputs({ brightness = 1.0 })
     let definition = MaterialDefinition(MaterialBase()).fragment("assets/shaders/mitten-droid-gold.frag").inputs({ brightness: f32 })
+    let text_color = [0.20, 0.09, 0.16, 1.0]
+    if chrome { text_color = chrome.color }
+    let title_ink = C.rgba(text_color[0], text_color[1], text_color[2], 1.0) {}
+    let subtitle_ink = C.rgba(text_color[0], text_color[1], text_color[2], 1.0) {}
+    if chrome {
+        chrome.colors.push(title_ink)
+        chrome.colors.push(subtitle_ink)
+    }
     return LayoutRoot {
         name = "shell_layout"
         available_width(126) available_height(66)
         material
         Style { width(126) font_size(1.05) color([1.0, 0.75, 0.25, 1.0]) }
-        T { Style { margin_bottom(0.5) font_size(1.3) color([0.20, 0.09, 0.16, 1]) } Text { title } }
-        T { Style { margin_bottom(1) font_size(0.9) color([0.20, 0.09, 0.16, 1]) } Text { subtitle } }
+        T { Style { margin_bottom(0.5) font_size(1.3) } Text { title title_ink } }
+        T { Style { margin_bottom(1) font_size(0.9) } Text { subtitle subtitle_ink } }
         T { Style { margin_bottom(1) color([0.20, 0.09, 0.16, 1]) } connection }
         T {
             Style { display("flex") flex_direction("row") column_gap(2.0) }

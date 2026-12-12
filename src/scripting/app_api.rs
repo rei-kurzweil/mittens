@@ -20,6 +20,26 @@ pub(super) fn register(builder: &mut mms::RuntimeSpecBuilder<MittensBinding>) {
             mms::ValueSignature::new(Vec::new(), mms::ValueType::String),
             MittensBinding::Api(MittensApi::AppLastError),
         );
+        namespace.api(
+            "launcher_pins",
+            mms::ValueSignature::new([], mms::ValueType::String),
+            MittensBinding::Api(MittensApi::AppLauncherPins),
+        );
+        namespace.api(
+            "save_launcher_pins",
+            mms::ValueSignature::new([mms::ValueType::String], mms::ValueType::Null),
+            MittensBinding::Api(MittensApi::AppSaveLauncherPins),
+        );
+        namespace.api(
+            "launcher_theme",
+            mms::ValueSignature::new([], mms::ValueType::String),
+            MittensBinding::Api(MittensApi::AppLauncherTheme),
+        );
+        namespace.api(
+            "save_launcher_theme",
+            mms::ValueSignature::new([mms::ValueType::String], mms::ValueType::Null),
+            MittensBinding::Api(MittensApi::AppSaveLauncherTheme),
+        );
     });
     // Launch options: Env.get("MITTENS_VIEW") is that environment variable,
     // or "" when unset. Only MITTENS_* variables are readable, so a scene
@@ -36,7 +56,14 @@ pub(super) fn register(builder: &mut mms::RuntimeSpecBuilder<MittensBinding>) {
 pub(super) fn supports(api: MittensApi) -> bool {
     matches!(
         api,
-        MittensApi::AppLaunch | MittensApi::AppHome | MittensApi::AppLastError | MittensApi::EnvGet
+        MittensApi::AppLaunch
+            | MittensApi::AppHome
+            | MittensApi::AppLastError
+            | MittensApi::EnvGet
+            | MittensApi::AppLauncherPins
+            | MittensApi::AppSaveLauncherPins
+            | MittensApi::AppLauncherTheme
+            | MittensApi::AppSaveLauncherTheme
     )
 }
 
@@ -60,12 +87,35 @@ pub(super) fn invoke(
             return Ok(mms::HostResponse::Transport(V::String(launch_option(name))));
         }
         (MittensApi::EnvGet, _) => {
-            return Err(mms::HostError::failure("Env.get", "expected one string name"));
+            return Err(mms::HostError::failure(
+                "Env.get",
+                "expected one string name",
+            ));
         }
         (MittensApi::AppLastError, []) => {
             return Ok(mms::HostResponse::Transport(V::String(
                 app_launch::last_error(),
             )));
+        }
+        (MittensApi::AppLauncherPins, []) => {
+            return Ok(mms::HostResponse::Transport(V::String(
+                app_launch::pins_json(),
+            )));
+        }
+        (MittensApi::AppSaveLauncherPins, [V::String(source)]) => {
+            app_launch::save_pins_json(source)
+                .map_err(|e| mms::HostError::failure("App.save_launcher_pins", e))?;
+            return Ok(mms::HostResponse::Unit);
+        }
+        (MittensApi::AppLauncherTheme, []) => {
+            return Ok(mms::HostResponse::Transport(V::String(
+                app_launch::launcher_theme(),
+            )));
+        }
+        (MittensApi::AppSaveLauncherTheme, [V::String(theme)]) => {
+            app_launch::save_launcher_theme(theme)
+                .map_err(|error| mms::HostError::failure("App.save_launcher_theme", error))?;
+            return Ok(mms::HostResponse::Unit);
         }
         (api, _) => {
             return Err(mms::HostError::failure(
@@ -74,8 +124,7 @@ pub(super) fn invoke(
             ));
         }
     };
-    app_launch::request(request)
-        .map_err(|error| mms::HostError::unavailable(operation, error))?;
+    app_launch::request(request).map_err(|error| mms::HostError::unavailable(operation, error))?;
     Ok(mms::HostResponse::Unit)
 }
 

@@ -332,23 +332,26 @@ fn pointer_selection_uses_selection_component_and_scroll_reuses_the_grid() {
 #[test]
 fn launcher_launches_the_selected_script_through_the_host() {
     use crate::engine::app_launch::{self, LaunchRequest};
+    use crate::engine::ecs::{IntentValue, component::{ControllerHand, XrButtonControl}};
     let _lock = app_launch::TEST_LOCK
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner());
     app_launch::set_enabled(true);
     let _ = app_launch::take();
-    let mut scene = Universe::new(World::default());
     // Browse the bundled folder so the first tile is a known MMS file.
-    scene
-        .load_mms_source_at_path(
-            &include_str!("../../../android/examples/launcher.mms")
-                .replace("if pushed { start = \"examples\" }", ""),
-            "android/examples/launcher.mms",
-        )
-        .unwrap();
-    for _ in 0..3 {
-        scene.update(0.01, &Default::default());
-    }
+    let source = include_str!("../../../android/examples/launcher.mms")
+        .replace("if pushed { start = \"examples\" }", "");
+    let load = || {
+        let mut scene = Universe::new(World::default());
+        scene
+            .load_mms_source_at_path(&source, "android/examples/launcher.mms")
+            .unwrap();
+        for _ in 0..3 {
+            scene.update(0.01, &Default::default());
+        }
+        scene
+    };
+    let mut scene = load();
     for id in scene.world.all_components().filter(|&id| {
         scene
             .world
@@ -365,6 +368,29 @@ fn launcher_launches_the_selected_script_through_the_host() {
             ),
             "launcher geometry {id:?} must use a generic custom material for Android"
         );
+    }
+    for (label, path) in [
+        ("Dreams of Fountains", "android/examples/dreams-of-fountains-droid.mms"),
+        ("Puppy Room", "android/examples/puppy-droid.mms"),
+        ("Mitten First Person", "android/examples/mitten-first-person.mms"),
+        ("Sakura Lean", "android/examples/sakura-stage-lean.mms"),
+        ("Sakura Collision", "android/examples/sakura-stage-collision.mms"),
+        ("LAN Shell", "android/examples/shell-server.mms"),
+    ] {
+        let pin = labeled_button(&scene, label);
+        assert!(
+            scene.world.children_of(pin).iter().any(|&child| {
+                scene.world.component_label(child) == Some("__bg")
+            }),
+            "shortcut {label} needs a visible button"
+        );
+        scene.systems.rx.push_event(pin, EventSignal::Click {
+            raycaster: pin, renderable: pin, hit_point: [0.0; 3], screen_pos_px: None,
+        });
+        for _ in 0..3 {
+            scene.update(0.01, &Default::default());
+        }
+        assert_eq!(app_launch::take(), Some(LaunchRequest::Scene(path.into())));
     }
     pointer_select(&mut scene, 0);
     for _ in 0..3 {
@@ -384,11 +410,132 @@ fn launcher_launches_the_selected_script_through_the_host() {
         scene.update(0.01, &Default::default());
     }
     let request = app_launch::take();
-    app_launch::set_enabled(false);
     assert_eq!(
         request,
-        Some(LaunchRequest::Scene("android/examples/launcher.mms".into()))
+        Some(LaunchRequest::Scene("android/examples/dreams-of-fountains-droid.mms".into()))
     );
+
+    let config = std::env::temp_dir().join(format!("mittens-launcher-pins-{}.json", std::process::id()));
+    app_launch::set_pins_file(config.clone());
+    let tile = named(&scene, "browser_tile_0");
+    let pointer = named(&scene, "launcher_left_pointer");
+    let frame = named(&scene, "launcher_left_pointer_frame");
+    let board = named(&scene, "launcher_pinboard");
+    scene.command_queue.push_intent_now(frame, IntentValue::UpdateTransform {
+        component_id: frame, translation: [-2.4, 1.60, -3.24],
+        rotation_quat_xyzw: [0.0, 0.0, 0.0, 1.0], scale: [1.0; 3],
+    });
+    scene.systems.rx.push_event(tile, EventSignal::HoverStart {
+        pointer, raycaster: pointer, renderable: tile, hit_point: [0.0; 3],
+    });
+    scene.update(0.01, &Default::default());
+    scene.systems.rx.push_event(pointer, EventSignal::XrButtonDown {
+        source_component: pointer, hand: ControllerHand::Left,
+        control: XrButtonControl::LeftGrip, value: 1.0,
+    });
+    for _ in 0..3 {
+        scene.update(0.01, &Default::default());
+    }
+    let card = named(&scene, "launcher_filename_card");
+    let tack = named(&scene, "thumbtack");
+    assert_eq!(scene.world.parent_of(card), Some(board));
+    let angle = std::f32::consts::FRAC_PI_4;
+    scene.command_queue.push_intent_now(tack, IntentValue::UpdateTransform {
+        component_id: tack, translation: [0.0, 0.020, 0.014],
+        rotation_quat_xyzw: [angle.sin(), 0.0, 0.0, angle.cos()], scale: [3.0; 3],
+    });
+    scene.update(0.01, &Default::default());
+    scene.systems.rx.push_event(pointer, EventSignal::PointerReleased { pointer, target: tack });
+    for _ in 0..3 {
+        scene.update(0.01, &Default::default());
+    }
+    assert_eq!(scene.world.parent_of(tack), Some(card));
+    let saved: serde_json::Value = serde_json::from_str(&app_launch::pins_json()).unwrap();
+    assert_eq!(saved[0]["path"], "android/examples/dreams-of-fountains-droid.mms");
+    assert_eq!(saved[0]["strength"], 1.0);
+    assert!(app_launch::save_pins_json(&app_launch::pins_json().replace("android/examples/", "../")).is_err());
+    let mut reopened = load();
+    let restored = named(&reopened, "launcher_filename_card");
+    reopened.systems.rx.push_event(restored, EventSignal::Click {
+        raycaster: restored, renderable: restored, hit_point: [0.0; 3], screen_pos_px: None,
+    });
+    for _ in 0..3 {
+        reopened.update(0.01, &Default::default());
+    }
+    assert_eq!(app_launch::take(), request);
+    app_launch::set_enabled(false);
+    app_launch::clear_pins_file();
+    std::fs::remove_file(config).unwrap();
+}
+
+#[test]
+fn launcher_theme_switches_lights_and_restores_choice_from_disk() {
+    use crate::engine::app_launch;
+    use crate::engine::ecs::component::{AmbientLightComponent, DirectionalLightComponent};
+
+    let _lock = app_launch::TEST_LOCK
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    let config = std::env::temp_dir().join(format!("mittens-launcher-theme-{}.json", std::process::id()));
+    app_launch::set_settings_file(config.clone());
+    app_launch::save_launcher_theme("light").unwrap();
+
+    let load = || {
+        let mut scene = Universe::new(World::default());
+        scene
+            .load_mms_source_at_path(
+                include_str!("../../../android/examples/launcher.mms"),
+                "android/examples/launcher.mms",
+            )
+            .unwrap();
+        for _ in 0..4 {
+            scene.update(0.01, &Default::default());
+        }
+        scene
+    };
+    let click = |scene: &mut Universe, name| {
+        let target = named(scene, name);
+        scene.systems.rx.push_event(
+            target,
+            EventSignal::Click {
+                raycaster: target,
+                renderable: target,
+                hit_point: [0.0; 3],
+                screen_pos_px: None,
+            },
+        );
+        for _ in 0..4 {
+            scene.update(0.01, &Default::default());
+        }
+    };
+    let light_colors = |scene: &Universe| {
+        let ambient = named(scene, "launcher_ambient_light");
+        let key = named(scene, "launcher_key_light");
+        (
+            scene.world.get_component_by_id_as::<AmbientLightComponent>(ambient).unwrap().rgb,
+            scene.world.get_component_by_id_as::<DirectionalLightComponent>(key).unwrap().color,
+        )
+    };
+
+    let mut scene = load();
+    let clouds = named(&scene, "launcher_cloud_banks");
+    let dawn = named(&scene, "launcher_sky_light");
+    assert_eq!(light_colors(&scene), ([0.40, 0.34, 0.38], [1.0, 0.88, 0.67]));
+    click(&mut scene, "dock_theme");
+    click(&mut scene, "launcher_theme_option_dark");
+    assert_eq!(light_colors(&scene), ([0.16, 0.17, 0.32], [0.59, 0.70, 1.0]));
+    assert!(scene.world.render_hidden_roots().any(|id| id == dawn));
+    assert_eq!(named(&scene, "launcher_cloud_banks"), clouds);
+    assert_eq!(app_launch::launcher_theme(), "dark");
+    assert_eq!(light_colors(&load()), light_colors(&scene));
+
+    click(&mut scene, "launcher_theme_option_light");
+    let night = named(&scene, "launcher_sky_dark");
+    assert!(scene.world.render_hidden_roots().any(|id| id == night));
+    assert!(!scene.world.render_hidden_roots().any(|id| id == dawn));
+    assert_eq!(app_launch::launcher_theme(), "light");
+    std::fs::remove_file(config).unwrap();
+    app_launch::clear_settings_file();
 }
 
 /// The Launch button must lay out a visible, hittable background quad: on the

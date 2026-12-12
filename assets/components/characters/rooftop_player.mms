@@ -116,6 +116,7 @@ export fn make_rooftop_player(options) {
     let voice_level = options["voice_level"]
     let mouth_tuning = options["mouth_tuning"]
     let track_hands = local_player && use_xr
+    let pointer_material = options["pointer_material"]
     // A non-local player that walks under its own gravity and slides against
     // the world (an NPC), instead of following a peer's replicated root.
     let physical = !local_player && options["physics"] == true
@@ -152,6 +153,11 @@ export fn make_rooftop_player(options) {
             T.position(0.0, 0.025, 0.0).scale(0.012, 0.04, 0.012) {
                 R.cube() { material C.rgba(1.0, 1.0, 1.0, 1.0) }
             }
+        }
+    }
+    fn pointer_beam() {
+        return T.position(0.0, 0.0, -1.25).scale(0.0015, 0.0015, 2.5) {
+            R.cube() { pointer_material Raycastable.disabled() C.rgba(1.0, 0.76, 0.25, 1.0) }
         }
     }
     // The arms chase these hand targets (AVC.left_hand_target), each riding
@@ -226,13 +232,17 @@ export fn make_rooftop_player(options) {
     if local_player { mediapipe_legs = options["mediapipe_legs"] }
     let left_driver = XRHand(true, "Left", "GripAim").external(external_hands) {
         name = prefix + "_left_xr_hand"
-        if track_hands { laser() }
+        if track_hands {
+            if pointer_material { pointer_beam() } else { laser() }
+        }
         if peer_hands { external_pose("GripAim") }
         left
     }
     let right_driver = XRHand(true, "Right", "GripAim").external(external_hands) {
         name = prefix + "_right_xr_hand"
-        if track_hands { laser() }
+        if track_hands {
+            if pointer_material { pointer_beam() } else { laser() }
+        }
         if peer_hands { external_pose("GripAim") }
         right
     }
@@ -290,7 +300,7 @@ export fn make_rooftop_player(options) {
                 } else { step_scale(1.3) }
             }
             if !local_player && !physical { collision_response("read_only") }
-            if local_player && choice != "miku" {
+            if local_player && choice != "miku" && voice_level && mouth_tuning {
                 mouth_open_from_amplitude(voice_level)
                 mouth_open_rms_center_range(mouth_tuning.center_rms, mouth_tuning.range_rms)
                 mouth_open_amount(mouth_tuning.amount)
@@ -495,6 +505,7 @@ export fn make_rooftop_player(options) {
     }
     let root = T {
         name = root_name
+        if pointer_material { pointer_material }
         // Voice capture belongs to the player across body replacements.
         if local_player { voice_level }
         if local_player && use_xr {

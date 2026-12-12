@@ -23,12 +23,14 @@ import { dock, dock_dropzone } from "./dock.mms"
 //   already asks the player to switch), panels (optional: the ids to offer,
 //   of "avatar", "mirror", "input", "humanoid", "graphics", "network";
 //   all by default; e.g. leave out the mirror where mirrors don't render)
+//   material (optional UI material for the dock and its panels)
 // Returns { root (attach it), report(message) (the picker's status line) }.
 export fn player_dock(options) {
     let prefix = options.prefix
     let local = options.local
     let use_xr = options.use_xr
     let use_desktop = options.use_desktop
+    let material = options["material"]
     let yaw = 0.0
     if options["yaw"] != null { yaw = options.yaw }
     let at = options.at
@@ -56,7 +58,10 @@ export fn player_dock(options) {
         if event == "AvatarSettingsChanged" { apply_height() }
     })
 
-    let panels = T { name = prefix + "_dock_panels" }
+    let panels = T {
+        name = prefix + "_dock_panels"
+        if material { material }
+    }
     let items = {
         avatar = { id = "avatar" label = "Avatar" root_name = prefix + "_avatar_picker"
             position = [0.0, 2.0, -2.2]
@@ -82,13 +87,17 @@ export fn player_dock(options) {
                     root_name = prefix + "_avatar_settings"
                     show_xr = use_xr
                     calibration_file = calibration.file
+                    material = material
                     on_height_recommitted = apply_height
                     camera_view = local.camera_view
                 })
             } }
         graphics = { id = "graphics" label = "Graphics" root_name = prefix + "_graphics_settings"
             position = [-3.0, 2.3, -3.4]
-            build = fn() { return graphics_settings_panel({ root_name = prefix + "_graphics_settings" }) } }
+            build = fn() { return graphics_settings_panel({
+                root_name = prefix + "_graphics_settings" material = material
+                foveation_only = options["foveation_only"] == true
+            }) } }
         network = { id = "network" label = "Network" root_name = prefix + "_network_settings"
             position = [2.8, 2.3, -3.4]
             build = fn() { return network_settings_panel({ root_name = prefix + "_network_settings" }) } }
@@ -112,6 +121,7 @@ export fn player_dock(options) {
     }
     let dock_root = dock({
         root_name = prefix + "_dock"
+        material = material
         mount = panels
         groups = offered_groups()
     })

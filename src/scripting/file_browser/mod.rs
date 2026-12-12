@@ -71,6 +71,7 @@ pub(super) fn register(builder: &mut mms::RuntimeSpecBuilder<MittensBinding>) {
                 vec![T::Component],
                 T::Any,
             ),
+            ("entry_at", Api::BrowserEntryAt, vec![T::Component, T::Component], T::Any),
             ("action", Api::BrowserAction, vec![T::Component], T::Any),
             (
                 "set_listing",
@@ -109,6 +110,7 @@ pub(super) fn supports(api: Api) -> bool {
             | Api::BrowserDemo
             | Api::BrowserSnapshot
             | Api::BrowserSelection
+            | Api::BrowserEntryAt
             | Api::BrowserAction
             | Api::BrowserSetListing
             | Api::BrowserValidateListing
@@ -257,6 +259,23 @@ pub(super) fn invoke(
         let model = &mut browser.model;
         match api {
             Api::BrowserSnapshot => R::Transport(model.snapshot()),
+            Api::BrowserEntryAt => {
+                let hit = match args.get(1) {
+                    Some(V::Component(handle) | V::TypedComponent { handle, .. }) => MittensHost::component_id(*handle),
+                    _ => return R::Transport(V::Null),
+                };
+                if !std::iter::successors(Some(hit), |&id| world.parent_of(id)).any(|id| id == root) {
+                    return R::Transport(V::Null);
+                }
+                let Some(Control::Entry(slot)) = control(world, root, hit) else {
+                    return R::Transport(V::Null);
+                };
+                let Some(entry) = model.entries.get(model.page * 5 + slot).filter(|e| e.kind == "mms") else {
+                    return R::Transport(V::Null);
+                };
+                let Some(path) = model.entry_root_path(entry) else { return R::Transport(V::Null) };
+                R::Transport(V::Table(vec![("name".into(), V::String(entry.name.clone())), ("path".into(), V::String(path))]))
+            }
             Api::BrowserSelection => R::Transport(V::Table(Vec::from([
                 ("name".into(), V::String(model.selected_name.clone())),
                 ("source".into(), V::String(model.preview.clone())),

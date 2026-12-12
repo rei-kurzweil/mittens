@@ -13,6 +13,7 @@ import { make_rooftop_player } from "../../assets/components/characters/rooftop_
 import { fall_respawn } from "../../assets/components/fall_respawn.mms"
 import { puppy_room } from "../../assets/components/rooms/puppy_room/puppy_room.mms"
 import { player_dock } from "../../assets/components/ui/player_dock.mms"
+import { shell_ui_material } from "../../assets/components/mitten_droid/ui.mms"
 
 BGC.rgba(0.02, 0.02, 0.03, 1.0)
 AL.rgb(0.035, 0.03, 0.04)
@@ -24,6 +25,7 @@ XrSettings.floor.set_correction_meters(XrSettings.floor.correction_meters({file 
 
 let local = make_rooftop_player({
     prefix = "local" local_player = true avatar = "mitten" use_xr = true use_desktop = false camera_far = 60.0
+    pointer_material = shell_ui_material()
 })
 local.label.set_text("You")
 
@@ -44,6 +46,8 @@ let panels = player_dock({
     choices = [{ id = "mitten" label = "Mitten" }, { id = "lumae" label = "Lumae" },
         { id = "miku" label = "Miku" }, { id = "succubus" label = "Succubus" }]
     panels = ["avatar", "input", "humanoid", "graphics"]
+    material = shell_ui_material()
+    foveation_only = true
 })
 panels.root
 

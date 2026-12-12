@@ -97,6 +97,9 @@ pub(super) fn spawn(
 ) -> std::io::Result<JoinHandle<()>> {
     thread::Builder::new()
         .name("mittens-xr".into())
+        // This worker also evaluates nested MMS scene factories. The default
+        // Android thread stack can overflow during unoptimized scene loads.
+        .stack_size(16 * 1024 * 1024)
         .spawn(move || {
             let mut report = Report::new(directory.clone());
             let result = (|| {

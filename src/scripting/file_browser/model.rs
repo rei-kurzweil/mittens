@@ -123,13 +123,14 @@ impl Model {
     /// The selected local file as a `/`-separated path under the browser
     /// root, or empty when nothing in the current directory is selected.
     pub fn selected_root_path(&self) -> String {
-        let Some(root) = &self.root else {
-            return String::new();
-        };
         self.entries
             .iter()
             .find(|entry| !self.selected_id.is_empty() && entry.id == self.selected_id)
-            .and_then(|entry| entry.path.as_ref()?.strip_prefix(root).ok())
+            .and_then(|entry| self.entry_root_path(entry))
+            .unwrap_or_default()
+    }
+    pub(super) fn entry_root_path(&self, entry: &Entry) -> Option<String> {
+        entry.path.as_ref()?.strip_prefix(self.root.as_ref()?).ok()
             .map(|relative| {
                 relative
                     .components()
@@ -137,7 +138,6 @@ impl Model {
                     .collect::<Vec<_>>()
                     .join("/")
             })
-            .unwrap_or_default()
     }
     pub fn local(root: &str, relative: &str) -> Result<Self, String> {
         let root = Path::new(root).canonicalize().map_err(|e| e.to_string())?;
