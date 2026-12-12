@@ -30,6 +30,14 @@ Carries fit bounds state used when that engine feature is present in a component
 FitBounds {}
 ```
 
+### `GroupComponent`
+<!-- catalog:component source="GroupComponent" mms="direct" names="Group" -->
+Marks its parent transform as one clickable unit for the editor. A click on any renderable under a transform with a `Group {}` child selects that transform (the nearest such ancestor) instead of the clicked part's own transform, so a platform's meshes, far box and collider move together under the gizmo. It does no transforming itself.
+**Directly constructible** as `Group`. Sources: [Rust implementation](../../../src/engine/ecs/component/group.rs) and [MMS registry](../../../src/scripting/component_registry.rs).
+```mms parse-only
+T.position(4.0, 0.0, 2.0) { name = "ring_block_3" Group {} R.cube() {} }
+```
+
 ### `TransformApplyInverseLocalComponent`
 <!-- catalog:component source="TransformApplyInverseLocalComponent" mms="direct" names="TransformApplyInverseLocal" -->
 Reads the authored local matrix of an explicitly referenced transform and applies its complete

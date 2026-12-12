@@ -1,5 +1,5 @@
 use crate::engine::ecs::component::{
-    EditorComponent, SelectableComponent, TransformComponent, TransformGizmoComponent,
+    EditorComponent, GroupComponent, SelectableComponent, TransformComponent, TransformGizmoComponent,
 };
 use crate::engine::ecs::{ComponentId, World};
 use std::sync::OnceLock;
@@ -93,6 +93,15 @@ fn preferred_scene_selection_transform(world: &World, start: ComponentId) -> Opt
         if world.component_label(node) == Some("painted_asset_root") {
             return Some(node);
         }
+        // A transform with a Group {} child is one unit: select it whole.
+        if world.get_component_by_id_as::<TransformComponent>(node).is_some()
+            && world
+                .children_of(node)
+                .iter()
+                .any(|&child| world.get_component_by_id_as::<GroupComponent>(child).is_some())
+        {
+            return Some(node);
+        }
         cur = world.parent_of(node);
     }
     None
@@ -173,8 +182,26 @@ mod tests {
     use super::resolve_world_scene_hit;
     use crate::engine::ecs::World;
     use crate::engine::ecs::component::{
-        EditorComponent, RenderableComponent, SelectableComponent, TransformComponent,
+        EditorComponent, GroupComponent, RenderableComponent, SelectableComponent,
+        TransformComponent,
     };
+
+    #[test]
+    fn a_hit_inside_a_group_selects_the_group_transform() {
+        let mut world = World::default();
+        let group = world.add_component(TransformComponent::new());
+        let marker = world.add_component(GroupComponent::new());
+        let lod_part = world.add_component(TransformComponent::new());
+        let quad = world.add_component(TransformComponent::new());
+        let renderable = world.add_component(RenderableComponent::cube());
+        world.add_child(group, marker).expect("attach marker");
+        world.add_child(group, lod_part).expect("attach part");
+        world.add_child(lod_part, quad).expect("attach quad");
+        world.add_child(quad, renderable).expect("attach renderable");
+
+        let hit = resolve_world_scene_hit(&world, renderable).expect("scene hit");
+        assert_eq!(hit.target_transform, group);
+    }
 
     #[test]
     fn runtime_editor_ui_is_not_a_world_scene_hit() {

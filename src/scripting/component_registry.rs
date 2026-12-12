@@ -49,7 +49,7 @@ use crate::engine::ecs::component::{
     RenderGraphComponent, RenderableComponent, RendererSettingsComponent, RendererStatsComponent,
     RestAttachmentComponent, ReturnToRestWhenStillComponent, RiderComponent,
     RoughTransmissionComponent, RouterComponent, ScrollingComponent, SecondaryMotionComponent,
-    SelectableComponent, SelectionComponent, SerializeComponent, SettingsPanelConfig,
+    GroupComponent, SelectableComponent, SelectionComponent, SerializeComponent, SettingsPanelConfig,
     SignalObserverRouterComponent, SignalRouteUpwardComponent, SizeDimension, SliderComponent,
     SpotLightComponent, SpringBoneComponent, SpringColliderComponent, SpringCollidersComponent,
     SpringJointComponent, StencilClipComponent, StyleComponent, TextAlign, TextComponent,
@@ -164,6 +164,7 @@ pub const SUPPORTED_COMPONENT_NAMES: &[&str] = &[
     "ProjectileImpact",
     "Grabbable",
     "Grid",
+    "Group",
     "GridBinding",
     "HtmlElement",
     "HttpClient",
@@ -2178,6 +2179,7 @@ fn create_component(
             }
             Ok(id)
         }
+        "Group" => add!(GroupComponent::new()),
         "Selectable" => match ctor {
             Some("off") => add!(SelectableComponent::off()),
             _ => add!(SelectableComponent::on()),

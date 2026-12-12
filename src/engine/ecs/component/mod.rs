@@ -54,6 +54,7 @@ pub mod gltf;
 pub mod grabbable;
 pub mod gravity;
 pub mod grid;
+pub mod group;
 pub mod grid_binding;
 pub mod hand_proxy;
 pub mod hand_tracking;
@@ -303,6 +304,7 @@ pub use gizmo::{
 };
 pub use grabbable::GrabbableComponent;
 pub use gravity::{GravityComponent, GravityMode};
+pub use group::GroupComponent;
 pub use grid::{GridComponent, GridVisualSpace};
 pub use grid_binding::GridBindingComponent;
 pub use hand_proxy::HandProxyComponent;
