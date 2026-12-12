@@ -5,6 +5,7 @@ pub mod paint_panel;
 pub mod panel_bootstrap;
 pub mod panel_ui;
 pub mod pose_panel;
+pub mod scene_patch;
 pub mod settings_panel;
 pub mod workspace;
 pub mod world_panel;

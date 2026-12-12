@@ -1335,6 +1335,17 @@ impl TransformGizmoSystem {
             return;
         };
 
+        // The finished move goes into the editor's scene patch
+        // (editor/scene_patch.rs), saved as <scene>.patch.mms.
+        let target_transform = world
+            .get_component_by_id_as::<TransformGizmoComponent>(gizmo_cid)
+            .and_then(|g| g.target_transform);
+        if let Some(target) = target_transform {
+            super::editor::scene_patch::with_scene_edits(|edits| {
+                edits.record_transform(world, target)
+            });
+        }
+
         if let Some(g) = world.get_component_by_id_as_mut::<TransformGizmoComponent>(gizmo_cid) {
             if g.active_raycaster == Some(*raycaster) {
                 g.active_raycaster = None;
