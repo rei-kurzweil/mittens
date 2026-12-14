@@ -68,6 +68,13 @@ export fn npc_combat(c) {
             let distance = Math.sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2])
             let hit = Physics.raycast(origin, d, distance)
             sight.visible = hit == null || hit.distance > distance - COVER_MARGIN
+            // Diagnostic (raiders not seeing a player behind them): what
+            // blocked the look, for a target in range (not the parked marker).
+            if !sight.visible && p[1] > -50.0 && distance < 40.0 {
+                print("[npc] " + options.prefix + " sight blocked " + Math.round(hit.distance * 100.0) / 100.0 + " m along "
+                    + Math.round(distance * 10.0) / 10.0 + " m, at " + Math.round(hit.point[0] * 10.0) / 10.0 + ", "
+                    + Math.round(hit.point[1] * 10.0) / 10.0 + ", " + Math.round(hit.point[2] * 10.0) / 10.0)
+            }
         }
         if player && !sight.visible { return false }
         return !state.seated || !c.driver || c.driver.can_fire()

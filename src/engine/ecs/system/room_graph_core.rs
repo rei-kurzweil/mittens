@@ -123,6 +123,19 @@ impl<K: Copy + Eq + Hash> RoomGraphCore<K> {
         Ok(true)
     }
 
+    /// Add a room with no links (a room only set current or held, like an
+    /// "outside" that unloads everything else). False when already there.
+    pub(crate) fn add_room(&mut self, room: K) -> Result<bool, RoomGraphError> {
+        if self.index.contains_key(&room) {
+            return Ok(false);
+        }
+        if self.live.count_ones() as usize >= MAX_ROOMS {
+            return Err(RoomGraphError::TooManyRooms);
+        }
+        self.slot_for(room);
+        Ok(true)
+    }
+
     /// Remove the link between two rooms. The rooms stay in the graph.
     /// False when they weren't linked.
     pub(crate) fn unlink(&mut self, a: K, b: K) -> bool {
@@ -667,6 +680,23 @@ mod tests {
         // Its slot is reused.
         graph.link(1, 4).unwrap();
         assert!(graph.contains(&4));
+    }
+
+    #[test]
+    fn an_unlinked_current_room_unloads_the_rest() {
+        let mut graph = tower();
+        enter(&mut graph, &[1]);
+        graph.update();
+        assert_eq!(loaded(&graph), vec![1, 2]);
+        assert_eq!(graph.add_room(7), Ok(true));
+        assert_eq!(graph.add_room(7), Ok(false));
+        assert_eq!(graph.set_current(7), Some((Some(1), 7)));
+        graph.update();
+        assert_eq!(loaded(&graph), vec![7]);
+        // Leaving every region keeps it current.
+        enter(&mut graph, &[]);
+        graph.update();
+        assert_eq!(graph.current(), Some(7));
     }
 
     #[test]

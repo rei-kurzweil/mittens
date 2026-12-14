@@ -38,7 +38,7 @@ export fn radio_tower_station(options) {
         let glow = [center[0] + inward[0] * 0.3, center[1], center[2] + inward[2] * 0.3]
         return T {
             T.position(card[0], card[1], card[2]).rotation(0.0, yaw, 0.0).scale(width, height, 0.02) {
-                R.cube() { exit_material Raycastable.disabled() C.rgba(1.0, 1.0, 1.0, 1.0) }
+                R.cube() { exit_material Raycastable.disabled() C.rgba(1.0, 1.0, 1.0, 1.0) Emissive.on() }
             }
             T.position(glow[0], glow[1], glow[2]).rotation(0.0, yaw, 0.0) {
                 exit_glow

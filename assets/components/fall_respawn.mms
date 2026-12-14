@@ -21,6 +21,11 @@ export fn fall_respawn(name, area, floor_y, depth) {
         let target = event.movement_target
         // Something removed as it fell (debris, an old truck's parts).
         if !target || !target.is_alive() { return }
+        // Worn equipment (a round in a thigh slot) has its own sensor but
+        // rides its wearer, who is caught on their own. Moving it too would
+        // shift it off the bone: the parent-origin guess below assumes an
+        // upright, unscaled parent, which a bone isn't.
+        if target.worn_slot { return }
         print("[fall_respawn] caught a fall below " + floor_y + ": back up")
         state.respawns = state.respawns + 1
         let step = state.respawns * 2.0

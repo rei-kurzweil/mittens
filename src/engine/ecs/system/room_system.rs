@@ -187,14 +187,18 @@ impl RoomSystem {
                 }
             }
             let load_distance = graph.load_distance;
-            let linked: HashSet<ComponentId> = pairs.iter().flat_map(|&(a, b)| [a, b]).collect();
 
             let Some(graph) = world.get_component_by_id_as_mut::<RoomGraphComponent>(graph_id)
             else {
                 continue;
             };
             let core = &mut graph.runtime.core;
-            let gone: Vec<ComponentId> = core.rooms().filter(|room| !linked.contains(room)).collect();
+            // Rooms without links (added by set_current or hold) stay; only
+            // removed Room components leave.
+            let gone: Vec<ComponentId> = core
+                .rooms()
+                .filter(|room| !rooms.contains(room))
+                .collect();
             for room in gone {
                 core.remove_room(room);
             }
@@ -204,10 +208,8 @@ impl RoomSystem {
                     eprintln!("[RoomSystem] RoomGraph.link: {error:?}");
                 }
             }
-            for room in &linked {
-                if let Some(with) = withs.get(room) {
-                    core.set_with(*room, with);
-                }
+            for (room, with) in &withs {
+                core.set_with(*room, with);
             }
             core.set_load_distance(load_distance);
             graph.runtime.parts = parts;

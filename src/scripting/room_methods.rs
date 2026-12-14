@@ -170,10 +170,28 @@ fn graph_method(
         _ => {}
     }
 
+    // set_current, hold and view_from take any Room: one not linked yet
+    // joins the graph on its own (an "outside" that unloads the rest).
+    let joining = match method {
+        "set_current" | "hold" | "view_from" => room_arg(args, 0, method)?,
+        _ => None,
+    };
+    if let Some(room) = joining {
+        if world.get_component_by_id_as::<RoomComponent>(room).is_none() {
+            return Err(format!("RoomGraph.{method}: expected a Room"));
+        }
+    }
+
     let graph = world
         .get_component_by_id_as_mut::<RoomGraphComponent>(id)
         .expect("checked room graph");
     let runtime = &mut graph.runtime;
+    if let Some(room) = joining {
+        runtime
+            .core
+            .add_room(room)
+            .map_err(|error| format!("RoomGraph.{method}: {error:?}"))?;
+    }
     match method {
         "current" => Ok(runtime.core.current().map_or(Value::Null, room_value)),
         "loaded" => {

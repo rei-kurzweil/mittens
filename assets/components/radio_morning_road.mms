@@ -162,10 +162,17 @@ export fn radio_morning_road(options) {
         for chunk in chunks { chunk_lod(chunk) }
         halt.root
     }
+    // On foot: the road as far as the turn's middle, then up the lot beside
+    // the parking bays (not through the truck's spot, where a parked truck
+    // stood in the way and walkers stalled behind it), up the step and onto
+    // the platform.
     let approach = []
-    for p in points { approach.push(p) }
-    approach.push(halt.steps)
-    approach.push([halt.steps[0], options.platform_top, halt.steps[2] + 0.9])
+    for i in range(len(points) - 3) { approach.push(points[i]) }
+    let lane_x = halt.park[0] + 4.5
+    approach.push([lane_x, lot_top, halt.park[2] - 4.0])
+    approach.push([lane_x, lot_top, halt.steps[2] - 0.8])
+    approach.push([lane_x, halt.steps[1], halt.steps[2]])
+    approach.push([lane_x, options.platform_top, halt.steps[2] + 0.9])
     return { root = root points = points approach = approach waits = halt.waits halt_spot = halt.spot parking = parking
         deck = [pickup_deck.at[0] - pickup_deck.size[0] / 2.0, pickup_deck.at[0] + pickup_deck.size[0] / 2.0,
             pickup_deck.at[1] - pickup_deck.size[1] / 2.0, pickup_deck.at[1] + pickup_deck.size[1] / 2.0]

@@ -53,19 +53,25 @@ fn place_in_slot(anchor, holder, target, slot, fitted) {
         pose = { translation = at rotation_quat_xyzw = rest.rotation_quat_xyzw scale = pose.scale }
     }
     if fitted {
-        if !holder.grid.place(target, pose.scale, fn() { emit_data(target, "EquipmentRemoved:" + slot) }) {
+        if !holder.grid.place(target, pose.scale, fn() {
+            target.worn_slot = null
+            emit_data(target, "EquipmentRemoved:" + slot)
+        }) {
             return false
         }
     } else {
         holder.attach(target)
         target.world_trs(pose)
     }
+    // Worn: it rides its wearer (fall_respawn leaves it alone).
+    target.worn_slot = slot
     if target.arm { target.arm() }
     emit_data(target, "EquipmentAdded:" + slot)
     if !fitted {
         let watch = { listener = null }
         watch.listener = on(target, "GrabStart", fn(event) {
             if event.target != target { return }
+            target.worn_slot = null
             emit_data(target, "EquipmentRemoved:" + slot)
             watch.listener.remove()
         })
@@ -210,6 +216,7 @@ export fn detach_avatar_equipment(root) {
         for item in items {
             let pose = item.world_trs()
             item.detach()
+            item.worn_slot = null
             item.world_trs(pose)
         }
         // Wrist items get their own size back as they come off.
@@ -218,6 +225,7 @@ export fn detach_avatar_equipment(root) {
             for item in holder.grid.items() {
                 let pose = item.world_trs()
                 item.detach()
+                item.worn_slot = null
                 if item.leave_inventory { item.leave_inventory(pose) } else { item.world_trs(pose) }
             }
         }

@@ -164,7 +164,7 @@ export fn radio_tower_scene(options) {
     let down = player_down_hooks(local, null)
     let respawn_events = T { name = "radio_tower_respawn_events" }
     respawn_events
-    let respawn = after_seconds(respawn_events, 30.0, "Respawn")
+    let respawn = after_seconds(respawn_events, 15.0, "Respawn")
     respawn_events.attach(respawn)
     on(respawn_events, "DataEvent", fn(event) {
         if event != "Respawn" { return }
