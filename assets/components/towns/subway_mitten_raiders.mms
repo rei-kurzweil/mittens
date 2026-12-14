@@ -172,7 +172,16 @@ export fn subway_mitten_raiders(options) {
     // platform. Null once there: it waits.
     fn halt_route(here, i) {
         let wait = halt.waits[i]
-        if flat_distance(here, wait) < 0.5 && Math.abs(here[1] - wait[1]) < 0.5 { return null }
+        if flat_distance(here, wait) < 0.5 && Math.abs(here[1] - wait[1]) < 0.5 {
+            // Diagnostic (raiders not boarding): once per arrival at its spot.
+            if !slots[i].at_halt {
+                slots[i].at_halt = true
+                print("[raiders] raider " + i + " waits at the halt, at " + Math.round(here[0] * 10.0) / 10.0 + ", "
+                    + Math.round(here[1] * 10.0) / 10.0 + ", " + Math.round(here[2] * 10.0) / 10.0)
+            }
+            return null
+        }
+        slots[i].at_halt = false
         let points = halt.approach
         let start = 0
         let best = -1.0
@@ -482,6 +491,9 @@ export fn subway_mitten_raiders(options) {
             // At the halt every raider on the platform boards at once; the
             // rest say where they are (the truck's riders should be here).
             if halt && event == "TrainArrived_West_Station" {
+                let stopped = train.stopped_at()
+                if stopped == null { stopped = "null" }
+                print("[raiders] train arrived at the halt (stopped_at " + stopped + ")")
                 for i in range(MAX) {
                     let slot = slots[i]
                     if !slot.current || !slot.current.alive() || slot.aboard { continue }

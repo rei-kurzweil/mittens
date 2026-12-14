@@ -4,7 +4,7 @@ import { gaussian_glow_material } from "./materials/glow_splat.mms"
 import { railroad_track_lod } from "./trains/railroad_lod.mms"
 import { subway_loop_train } from "./trains/subway_loop_train.mms"
 import { subway_loop_layout } from "./towns/subway_loop_layout.mms"
-import { truss_geometry, truss_span } from "./truss.mms"
+import { truss_geometry, truss_rails, truss_span } from "./truss.mms"
 import { radio_tower_beacon } from "./radio_tower_skyline.mms"
 import { chevron_strip } from "./chevron_strip.mms"
 
@@ -17,8 +17,12 @@ import { chevron_strip } from "./chevron_strip.mms"
 //
 // The rails switch their own detail (railroad_lod: rails only from 40 m, a
 // strip from 120 m), the cars theirs (subway_car: boxes from 30 m, nothing
-// from 100 m); the steel and the bed are drawn whole, one batch each. The
-// bed is solid; the trusses aren't.
+// from 100 m). The steel switches too, in shorter pieces (each girder
+// STEEL_PIECE m, each tower): whole trusses near, only their long rails
+// from STEEL_LOD.rails_only (a little past the track's sleepers, so the
+// near trestle stays detailed under rails-only track), nothing from
+// STEEL_LOD.nothing (with the track's strip). The bed is drawn whole, one
+// batch. The bed is solid; the trusses aren't.
 //
 // options: at ([x, y, z]: the west end, at the bottom of the bed; the line
 // runs east along +X by default), length (m, 200), socket and host (the
@@ -35,6 +39,9 @@ import { chevron_strip } from "./chevron_strip.mms"
 // train.root if present.
 let SUPPORT = 50.0
 let GIRDER = 25.0
+// Girders are drawn in pieces this long, each switching its own detail.
+let STEEL_PIECE = 12.5
+let STEEL_LOD = { rails_only = 60.0 nothing = 300.0 }
 let GIRDER_HALF = 0.65
 let BED_WIDTH = 3.2
 // Vertical trusses: their axis this far from the track's, from TOWER_BELOW
@@ -50,9 +57,11 @@ let RECHARGE_COLOR = [0.12, 0.92, 0.86, 1.0]
 let RECHARGE_STRIP = 0.30
 let RECHARGE_PITCH = 1.6
 
-// truss_geometry along local X, stretched to exactly `length`.
-fn truss_run(length) {
+// truss_geometry along local X, stretched to exactly `length`; with
+// rails_only, just its long rails (truss_rails).
+fn truss_run(length, rails_only) {
     let bays = Math.max(1, Math.round(length / truss_span(1)))
+    if rails_only { return T.scale(length / truss_span(bays), 1.0, 1.0) { truss_rails(bays) } }
     return T.scale(length / truss_span(bays), 1.0, 1.0) { truss_geometry(bays) }
 }
 
@@ -74,6 +83,22 @@ export fn radio_tower_line(options) {
         rim_color = [0.9, 0.92, 1.0] rim_strength = 0.2 rim_power = 3.0
     })
     let glow = gaussian_glow_material(3.2)
+    // One piece of steel round its middle (radius: half its length), as a
+    // batch per level: build(rails_only) makes the bars.
+    fn steel_batch(bars) {
+        return CombineMesh {
+            metal
+            C.rgba(STEEL[0], STEEL[1], STEEL[2], 1.0)
+            bars
+        }
+    }
+    fn steel_lod(radius, build) {
+        return LOD.radius(radius) {
+            steel_batch(build(false))
+            LOD.level(STEEL_LOD.rails_only) { steel_batch(build(true)) }
+            LOD.level(STEEL_LOD.nothing) {}
+        }
+    }
     let girder_y = -GIRDER_HALF
     let supports = Math.max(1, Math.floor(length / SUPPORT))
     let towers = []
@@ -139,30 +164,32 @@ export fn radio_tower_line(options) {
                 for part in outside { bed(part) }
             }
             for i in range(len(outside)) { rails(outside[i], name + "_track_" + i) }
-            CombineMesh {
-                name = name + "_steel"
-                metal
-                C.rgba(STEEL[0], STEEL[1], STEEL[2], 1.0)
-                // The girders, end to end under the bed (truss X turned onto +Z).
-                for part in outside {
-                    let girders = Math.max(1, Math.round((part[1] - part[0]) / GIRDER))
-                    let girder_length = (part[1] - part[0]) / girders
-                    for i in range(girders) {
-                        T.position(0.0, girder_y, part[0] + (i + 0.5) * girder_length).rotation(0.0, Math.pi / 2.0, 0.0) {
-                            truss_run(girder_length)
-                        }
+            // The girders, end to end under the bed (truss X turned onto +Z).
+            for part in outside {
+                let pieces = Math.max(1, Math.round((part[1] - part[0]) / STEEL_PIECE))
+                let piece_length = (part[1] - part[0]) / pieces
+                for i in range(pieces) {
+                    T.position(0.0, girder_y, part[0] + (i + 0.5) * piece_length) {
+                        steel_lod(piece_length / 2.0, fn(rails_only) {
+                            return T.rotation(0.0, Math.pi / 2.0, 0.0) { truss_run(piece_length, rails_only) }
+                        })
                     }
                 }
-                for tower in towers {
-                    let x = tower.side * TOWER_OFFSET
-                    // Upright: truss X turned onto +Y.
-                    T.position(x, (TOWER_ABOVE - TOWER_BELOW) / 2.0, tower.s).rotation(0.0, 0.0, Math.pi / 2.0) {
-                        truss_run(TOWER_ABOVE + TOWER_BELOW)
-                    }
-                    // The arm across, from the upright's face to the girder's.
-                    T.position(tower.side * TOWER_OFFSET / 2.0, girder_y, tower.s) {
-                        truss_run(TOWER_OFFSET - 2.0 * GIRDER_HALF)
-                    }
+            }
+            for tower in towers {
+                let x = tower.side * TOWER_OFFSET
+                // Round the upright's middle: the upright (truss X turned
+                // onto +Y), and the arm across from its face to the girder's.
+                let middle = (TOWER_ABOVE - TOWER_BELOW) / 2.0
+                T.position(x, middle, tower.s) {
+                    steel_lod((TOWER_ABOVE + TOWER_BELOW) / 2.0, fn(rails_only) {
+                        return T {
+                            T.rotation(0.0, 0.0, Math.pi / 2.0) { truss_run(TOWER_ABOVE + TOWER_BELOW, rails_only) }
+                            T.position(-tower.side * TOWER_OFFSET / 2.0, girder_y - middle, 0.0) {
+                                truss_run(TOWER_OFFSET - 2.0 * GIRDER_HALF, rails_only)
+                            }
+                        }
+                    })
                 }
             }
             if options["recharge"] == true {
