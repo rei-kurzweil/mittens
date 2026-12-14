@@ -29,7 +29,7 @@ fn rooms_load_by_links_from_the_current_room() {
     // Rooms far from the origin, so no default camera stands in a region.
     scene
         .load_mms_source_at_path(
-            r#"
+            r##"
             let zones = T.position(500.0, 0.0, 500.0) {}
             zones
             fn zone(x) {
@@ -71,7 +71,7 @@ fn rooms_load_by_links_from_the_current_room() {
                     }
                 }
             })
-            "#,
+            "##,
             "examples/_room_graph_test.mms",
         )
         .unwrap();
