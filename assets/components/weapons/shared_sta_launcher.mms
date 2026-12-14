@@ -1,4 +1,5 @@
 import { weapon_smoke } from "./weapon_smoke.mms"
+import { weapon_lod } from "./weapon_lod.mms"
 import { sta_rocket_launcher } from "../sta-rocket-launcher.mms"
 import { shared_grabbable } from "../network/shared_grabbable.mms"
 import { weapon_restock } from "./weapon_restock.mms"
@@ -41,7 +42,8 @@ export fn shared_sta_launcher(label, options) {
             Zone.cube([0.5, 0.5, 0.5]) { Raycastable.enabled() }
         }
         tool.root
-        tool.model
+        // Hidden beyond options.hide_beyond (weapon_lod).
+        weapon_lod(options["hide_beyond"], tool.model)
     }
     // One weapon fits on each thigh slot (avatar_equipment.mms).
     grip.equipment_kind = "weapon"

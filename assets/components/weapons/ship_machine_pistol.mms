@@ -8,6 +8,7 @@ import { weapon_restock } from "./weapon_restock.mms"
 import { claim_bullet_magazine } from "./bullet_magazine.mms"
 import { plasma_rifle_overheated } from "./plasma_rifle_overheated.mms"
 import { weapon_smoke } from "./weapon_smoke.mms"
+import { weapon_lod } from "./weapon_lod.mms"
 import { gaussian_glow_material, glow_line, keep_shared } from "../materials/glow_splat.mms"
 import { PLASMA_SHIELD } from "../projectiles/plasma_bolt.mms"
 
@@ -366,19 +367,17 @@ export fn ship_machine_pistol(label, options) {
         magazine.remove_subtree()
         reload(rounds)
     })
-    let grip = T.rotation_quat(0.5, -0.5, -0.5, 0.5) {
-        name = label + "_grip"
-        Selectable.off()
-        Grabbable.to_hand(true).hand_offset([0.0, 0.0, -0.105]).tool(true) {}
+    // What draws (hidden beyond options.hide_beyond, weapon_lod).
+    let hide_beyond = null
+    if options { hide_beyond = options["hide_beyond"] }
+    let visuals = T {
+        name = label + "_visuals"
         // Above the scope, facing back toward the person holding the weapon.
         T.position(-0.018,0.185,0.060).scale(0.018,0.018,0.018) {
             Raycastable.disabled()
             ammo_count
         }
-        ammo_refresh
-        T.position(magazine_well_position[0], magazine_well_position[1], magazine_well_position[2]) { magazine_well }
         T.position(0.028, 0.085, 0.0402).rotation(0.0, Math.pi / 2.0, 0.0) { tool.mode_selector }
-        T.position(0.0, 1.048425 * scale, hand_offset - 3.342659 * scale - 0.015) { tool.root }
         T.position(0.0, 0.0, hand_offset).rotation(0.0, Math.pi, 0.0).scale(scale, scale, scale) {
             GLTF.new("assets/models/sakura-machine-pistol.glb") { name = label material }
         }
@@ -390,6 +389,17 @@ export fn ship_machine_pistol(label, options) {
                 halo_material()
                 heat_halo
             }
+        }
+    }
+    let grip = T.rotation_quat(0.5, -0.5, -0.5, 0.5) {
+        name = label + "_grip"
+        Selectable.off()
+        Grabbable.to_hand(true).hand_offset([0.0, 0.0, -0.105]).tool(true) {}
+        ammo_refresh
+        T.position(magazine_well_position[0], magazine_well_position[1], magazine_well_position[2]) { magazine_well }
+        T.position(0.0, 1.048425 * scale, hand_offset - 3.342659 * scale - 0.015) { tool.root }
+        weapon_lod(hide_beyond, visuals)
+        if full_auto {
             smoke.root
             trail_anchor
             cooling_clip

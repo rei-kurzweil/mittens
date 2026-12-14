@@ -9,7 +9,8 @@ import { sta_rocket_ammo, share_sta_round_arming } from "./projectiles/sta_rocke
 
 // Cabinets by the spawn stop drawing this far away (their colliders stay),
 // so they're gone before the platforms turn to boxes (PLATFORM_LOD). The
-// guns aren't switched: a dropped one can stay parented to its cabinet.
+// guns hide at the same distance by their own LODs (weapon_lod), which move
+// with them: a dropped one can stay parented to its cabinet.
 export let EQUIPMENT_HIDE = 40.0
 
 export fn radio_tower_armory(layout, socket, rank, stock, health, on_rocket, raiders) {
@@ -56,7 +57,9 @@ export fn radio_tower_armory(layout, socket, rank, stock, health, on_rocket, rai
         return { socket = socket rank = rank weapon_id = "radio." + id
             left_pointer = "#local_left_pointer" right_pointer = "#local_right_pointer" user = "#local_avatar"
             restock_beats_per_second = 2.0 restock_seconds = 300.0 return_when_taken = true
-            can_fire = health.can_fire }
+            can_fire = health.can_fire
+            // Each gun hides by its own distance, wherever it is (weapon_lod).
+            hide_beyond = EQUIPMENT_HIDE }
     }
     fn weapons(side) {
         let name = "radio_" + side

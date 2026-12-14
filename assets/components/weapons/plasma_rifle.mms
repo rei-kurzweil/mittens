@@ -24,6 +24,7 @@
 // shots (turrets, cameras) aren't sent: each machine runs those itself.
 // Forward triggers with ship_input(kind, event) from ship_input_controller,
 // as for the other weapons.
+import { weapon_lod } from "./weapon_lod.mms"
 import { f32, str, vec3 } from "types"
 import { launch_plasma_bolt, apply_plasma_impact, show_plasma_impact } from "../projectiles/plasma_bolt.mms"
 import { shared_grabbable } from "../network/shared_grabbable.mms"
@@ -403,7 +404,8 @@ export fn plasma_rifle(label: str, options: any): any {
             Zone.cube([0.5, 0.5, 0.5]) { Raycastable.enabled() }
         }
         tool
-        model
+        // Hidden beyond options.hide_beyond (weapon_lod).
+        weapon_lod(options["hide_beyond"], model)
         T.position(CELL_WELL[0], CELL_WELL[1], CELL_WELL[2]) { cell_well }
         // The charge left, on the back of the top cover facing the holder.
         if !unlimited {
