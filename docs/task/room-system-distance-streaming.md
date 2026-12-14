@@ -1,8 +1,9 @@
 # RoomSystem: load contents by distance in the active room graph
 
-Status: proposal only for the native system. Do not implement new
-components/host calls or migrate the ship until the graph, syntax and
-lifetime rules have been reviewed.
+Status: proposal, revised 2026-12-13. The [first version](#revision-2026-12-13-room-state-first)
+(room state, presentation and the consumers that read it) is proposed for
+approval. Content streaming (factories, shells, unloading, the ship migration)
+stays proposal only until its lifetime rules are reviewed.
 
 An MMS mock exists (2026-12-02): `assets/components/room_graph.mms`, used by
 the Subway Station. Whole-area occupancy zones only (no doorway arrival
@@ -14,6 +15,207 @@ on_load/on_unload, on_enter/on_exit; link, start, hold, release,
 distance, rooms, links) is a candidate shape for the native one. Hidden
 rooms' lights drop out of the light buffer with their drawing, so a room
 transition is where lights come and go (nothing per frame).
+
+## Revision 2026-12-13: room state first
+
+### Why native, and what it won't speed up
+
+The MMS graph is not slow. It is event-driven: zone events report enter and
+exit, a room change runs one BFS and switches the views that changed, and it
+listens to `FrameTick` only while a hold is running. Running the graph natively
+won't make the graph itself faster. A room change still rebuilds the draw
+cache, which is native already.
+
+Two things move it into the engine:
+
+1. **Rooms own what is inside them** through the component tree rather than
+   a `views` list each script maintains, so scenes get room culling without
+   writing scripts.
+2. **Engine systems can read room state with a bit test.** Today, hiding a
+   room stops only its draws. `draw_cache.rs` skips hidden components, but a
+   hidden NPC still has its skeleton posed and its bone palette built
+   (`SkinnedMeshSystem` is dirty-driven only), its bones uploaded, and a GPU
+   deformation job queued (`vulkano_deformation_commands.rs` checks
+   `deformation_dirty`, not visibility). The Sakura profile measured this:
+   hiding two moving NPCs' draws recovered about 1.2 ms, with skinning and
+   deformation left running
+   ([Sakura rooftop profile](sakura-rooftop-cpu-profile.md)). The NPC
+   script's `set_presented(false)` (`npc_mitten/aim.mms`) cuts some of this by
+   moving the body in coarse steps and pausing secondary motion, but each step
+   still dirties the skin.
+
+### Rooms, links and the graph
+
+A `Room` is authored where its contents are, and its subtree is its contents.
+`RoomGraph` holds only the links, which take room refs (live handles or
+selectors, as `Draggable.target(panel)` does), not string IDs. A graph's rooms
+are the rooms its links reference. A lobby between two entrances is two links,
+and each room still has one place in the tree:
+
+```mms
+let lobby = Room.region(lobby_zone) {
+    // lobby props: its contents
+}
+let north = Room.region(north_zone) { ... }
+let south = Room.region(south_zone) { ... }
+
+RoomGraph.load_distance(1) {
+    RoomLink.between(north, lobby)
+    RoomLink.between(south, lobby)
+}
+```
+
+Rooms never nest: a `Room` inside another `Room`'s subtree is reported as an
+error. A space inside a space (a building in a town) is a separate graph.
+This keeps "N links away" well defined.
+
+### Topology for contents, zones for transitions
+
+- **Contents are the Room's subtree.** Lights under a room follow it too. There
+  is no bounds math, and nothing is recomputed unless the tree changes.
+- **Region zones decide where the viewer is.** `Room.region(zone)` takes
+  existing Zone shapes, with several regions per room allowed.
+- **Things outside every Room always present** (sky, terrain, the city
+  outside). A prop someone forgot to put under its room draws everywhere, as
+  the Subway's stray roots do today. Make that visible rather than automatic:
+  a perf readout count of drawn instances outside any room, and an editor hint.
+  This replaces the bounds rule proposed in
+  [room culling by bounds](room-culling-by-bounds.md).
+
+### The viewer
+
+There is no `RoomAgent` component in the first version. The viewer is the
+active rendering camera (the desktop camera, or the XR head), and each frame
+`RoomSystem` tests its position against the region boxes (at most 64 per
+graph, a flat loop rather than a BVH query). Using the head rather than the
+body is right for visibility: a head through a doorway sees the next room.
+Mounting, teleports and free-camera mode need nothing extra, and hands or
+projectiles can't change rooms because they're never tested.
+
+Capture cameras that are rendering (security monitors, the Subway portals)
+count as viewers too, and the rooms near them load while they render. That
+replaces most uses of the mock's holds. An explicit viewer override can come
+later if a viewpoint that isn't a camera needs one.
+
+The [agent sections below](#registering-the-moving-agent) apply to the
+streaming phase, if a body-based agent is still wanted there.
+
+### First version API
+
+Components (leaf components take no braces):
+
+- `Room.region(zone) { contents }`
+- `RoomGraph.load_distance(n) { links }`
+- `RoomLink.between(room, room)`
+
+Signals, on the graph's scope:
+
+- `RoomChanged { from, to }`: the viewer's current room changed.
+- `RoomLoaded { room, loaded }`: a room became loaded or unloaded. The NPC
+  script's `set_presented` can follow this instead of each scene wiring it.
+
+Methods, immediate mode with no events (each loops over the graph's region
+boxes only, never the general zone BVH):
+
+- `graph.current()`, `graph.loaded(room)`, `graph.distance(room)`,
+  `graph.rooms()`, `graph.links()`
+- `graph.locate(node_or_point)`: the room whose region holds the position, or `null`.
+- `graph.rooms_touching(node)`: every room whose regions the node's bounds
+  intersect, for things spanning a doorway or wall (name to review).
+- `room.contains(node_or_point)`
+- `room.add(node)`: reparent a node under the room, so it becomes contents.
+- `graph.hold(room)` / `graph.release(room, after_seconds)`: only if lingering
+  after a capture stops is still needed.
+
+A script placing an object (a spawner, crafting) puts it in its room with:
+
+```mms
+let room = graph.locate(item)
+if room != null { room.add(item) }
+```
+
+Detection uses whole-area regions only, with the mock's rule: a room left
+with no replacement stays current, so gaps between zones unload nothing.
+Doorway arrival mode and the "leave the graph" rule come later. Output is a
+loaded bitmask per graph (up to 64 rooms to start). Loading switches
+presentation, not existence; factories, shells and unloading are the later
+streaming slices.
+
+### Open questions
+
+1. **Moving actors.** NPCs are the main reason for this work, and an NPC
+   spawned under the armory room that walks into the lobby would still belong
+   to the armory. Options:
+   - (a) **Locate by position:** a marked actor root gets its room from a
+     point test of its position against the region boxes, on frames it moves,
+     and stays where it is in the tree. Recommended. Undecided: a marker
+     component (for example `RoomMember.by_position()`) or automatic for
+     `Armature` / NPC roots.
+   - (b) **Reparent on transition:** the engine moves the actor's subtree
+     under the new Room. This keeps topology pure, but reparenting live actors
+     (weapons in hand, mounts, replication) is risky.
+   - (c) **Actors outside rooms always present.** Simplest, but gives up the
+     skinning savings.
+2. **Passive events from immediate-mode queries** (an overlap query telling the
+   zones it hit, so a zone notices objects without checking every frame). This
+   is a separate engine feature: opt-in per zone, overlap queries only (never
+   rays), deferred to the next event dispatch, deduplicated per frame, and a
+   distinct signal rather than a fake enter, since a query can't report exits.
+   Rooms don't depend on it.
+
+### Placed objects settle into rooms
+
+The viewer never settles: its room comes from its position every frame.
+Objects people move (carried, dropped, thrown, knocked over) do settle, and
+that is when their room is decided, once, instead of on every frame they move:
+
+- **Settling** means the object is released from the hand and still, or, if it
+  was thrown or knocked, has come to rest. On settling, `RoomSystem` runs
+  `graph.locate(object)` and `room.add(object)`, reparenting it under the room
+  its position is in (or out of every room, if it is outside all regions).
+  From then on it is ordinary contents by topology.
+- **While carried** it belongs to whoever holds it, so it presents with the
+  carrier, not with any room.
+- **Detecting rest** needs a rule, because the engine has no sleeping-body
+  system yet (see the physics section below): for example, speed below a
+  threshold for a short time. A release with no velocity settles at once.
+- Check what the grab system reparents a released object to today, and make
+  settling reuse that reparent rather than adding a second one.
+- Scripts that place objects without the grab system (spawners, crafting) use
+  the same two calls themselves, as shown above.
+
+NPCs walking between rooms are the moving-actor question above, not settling:
+they don't come to rest for long.
+
+### Consumers of the loaded mask
+
+Each consumer does one AND per instance, and only when masks or the loaded set
+change. There are no per-draw or per-frame room lookups.
+
+1. **Draw cache:** an instance is hidden if `set_rendered` hides it or none of
+   its rooms is loaded. A room change rebuilds the cache, as `set_rendered` does now.
+2. **Lights:** they follow the same rule by position and range, so a room's
+   lights leave the 64-light buffer with it.
+3. **GPU deformation:** no deformation job and no bone palette upload for
+   unpresented skinned instances. `deformation_dirty` stays set, so an instance
+   deforms on its first frame back, before it draws.
+4. **Skinning:** joint world matrices keep updating. Aiming, IK, muzzle poses,
+   and [posed raycasts](../spec/skinned-mesh-raycasting.md) need joints, not
+   deformed vertices. Building the bone palette can be skipped for unpresented
+   skeletons, marking it dirty for when they return.
+5. **Secondary motion:** paused while unpresented. The NPC script's
+   `set_presented` can then follow `RoomLoaded` instead of each scene wiring it.
+6. **Later:** AI think rate and audio.
+
+Counters: palettes skipped and deformation jobs skipped per frame, next to the
+existing `skinned` / `drawn_skinned` counts.
+
+### Measure
+
+Use two and four NPCs in an unloaded room (Subway raiders, or Sakura's squad
+slots), with and without gating. Record `skin_ms`, bindings updated,
+`gpu_deform_ms`, bone upload bytes, `drawn`, `lights`, frame-time tails, and
+the frame on which a room comes back (catch-up deformation spike).
 
 ## Intended behavior
 
@@ -120,6 +322,11 @@ that room's arrival latch: otherwise the latch would incorrectly keep an exited
 occupancy-mode room current forever.
 
 ## Proposed MMS syntax
+
+Superseded for the first version by the
+[revision above](#revision-2026-12-13-room-state-first): room refs instead of
+string IDs, links-only graphs, and the camera as viewer instead of `RoomAgent`.
+Kept for the streaming phase's factories, doorway arrival and agent rules.
 
 These APIs are **proposed, not available yet**. `RoomGraph`, `Room`, `RoomLink`
 and `RoomAgent` would be ordinary components backed by native `RoomSystem`.
@@ -344,6 +551,26 @@ only shells needed by active bodies and wake/support dependencies.
 
 ## Implementation slices after review
 
+First version (room state), each one commit and testable on its own:
+
+1. **Graph core:** a pure loaded-set calculation (BFS to `load_distance`),
+   stable IDs, link validation, current-room transitions and holds, with unit
+   tests. Nothing presents or hides anything yet.
+2. **Native components:** `Room`, `RoomGraph`, `RoomLink` and `RoomSystem`,
+   whole-area regions, the camera and capture cameras as viewers, the loaded
+   mask, `RoomChanged` / `RoomLoaded` signals and the immediate-mode methods.
+3. **Membership and presentation:** room subtrees as contents, the nested-room
+   error, the draw cache and light consumers, and the count of drawn instances
+   outside any room.
+4. **Skinning consumers:** skip deformation jobs, bone uploads and palette
+   builds for unpresented instances, pause secondary motion, add the counters,
+   and measure as above. Moving actors per the open question's answer.
+5. **Settling:** released and thrown objects join the room they come to rest in.
+6. **Port the Subway Station** from `room_graph.mms` to the native components,
+   then retire the mock.
+
+Streaming, after its lifetime rules are reviewed:
+
 1. **Inventory and measurements:** define abstract rooms/groups, doorway versus
    occupancy detection, actual native agent zones/movement targets and links; record
    per-room entities, render instances, lights, mirrors, script bindings, physics
@@ -370,8 +597,14 @@ lookup, per-frame scene reconstruction or new material/pipeline per room check.
 
 ## Acceptance cases
 
-- At orchard/radius 1, exactly orchard and cafeteria contents remain loaded;
-  bridge, hallway, barracks and washroom contents are absent, not merely hidden.
+- First version: an NPC in an unloaded room keeps aiming, firing and being hit,
+  with zero deformation jobs and bone uploads. It is fully posed and deformed
+  on the first frame its room loads, with no stale pose visible.
+- First version: a prop dropped or thrown into another room joins that room
+  once it comes to rest, and hides with it; a carried prop presents with its
+  carrier. Things outside every room always draw and are counted.
+- Streaming: at orchard/radius 1, exactly orchard and cafeteria contents remain
+  loaded; bridge, hallway, barracks and washroom contents are absent, not merely hidden.
 - Crossing a doorway arrival zone sets its destination room once. Leaving the
   small trigger does not clear that room. Multiple entrances and duplicate events
   do not duplicate content; paired triggers do not produce boundary flicker.

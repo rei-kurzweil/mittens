@@ -4,6 +4,13 @@ Status: proposal (2026-12-04). Builds on the MMS room graph
 (`assets/components/room_graph.mms`) and the native plan in
 `room-system-distance-streaming.md`.
 
+Update 2026-12-14: the native room state's
+[first version](room-system-distance-streaming.md#revision-2026-12-13-room-state-first)
+decides membership by component topology (a Room's subtree is its contents),
+not by bounds. Moved objects join a room when they come to rest. Strays
+outside every room are counted and shown rather than culled automatically.
+The problem statement and validation walk below still apply.
+
 ## Problem
 
 A room hides only what a script lists in its `views`. Everything else
@@ -69,7 +76,9 @@ Native room culling in the renderer, fed by the room graphs:
   one mesh per ring.
 - **Simulation.** It only stops drawing. Scripts and animation under
   culled rooms keep running; pausing those is the "presented" switch
-  hidden mittens already use.
+  hidden mittens already use. The native room state's
+  [first version](room-system-distance-streaming.md#revision-2026-12-13-room-state-first)
+  adds engine consumers (GPU deformation, bone uploads, secondary motion).
 
 ## Quick fixes meanwhile (scripts only)
 
