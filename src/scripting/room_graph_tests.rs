@@ -41,10 +41,12 @@ fn rooms_load_by_links_from_the_current_room() {
             let a = Room.region(zone(0.0)) { name = "room_a" T { name = "a_prop" } }
             let b = Room.region([zone(10.0), zone(12.0)]) { name = "room_b" T { name = "b_prop" } }
             let c = Room.label("Outside") { name = "room_c" T { name = "c_prop" } }
-            let elsewhere = T.position(3.0, 0.0, 0.0) { name = "elsewhere" }
-            let far_view = T { name = "far_view" }
-            elsewhere.attach(far_view)
-            c.adopt(far_view)
+            let elsewhere = T.position(3.0, 0.0, 0.0) {
+                name = "elsewhere"
+                T { name = "far_view" }
+            }
+            elsewhere
+            c.adopt(elsewhere.query("#far_view"))
             let door = T { name = "door" }
             let graph = RoomGraph.load_distance(1) { name = "graph" }
             graph.link(a, b, door)
@@ -83,8 +85,18 @@ fn rooms_load_by_links_from_the_current_room() {
     assert!(!world.render_hidden_under(named(world, "door")));
     // adopt: c took far_view's place, far_view kept its parent frame.
     let c = named(world, "room_c");
-    assert_eq!(world.parent_of(named(world, "far_view")), Some(c));
-    assert_eq!(world.parent_of(c), Some(named(world, "elsewhere")));
+    let label = |id: Option<crate::engine::ecs::ComponentId>| {
+        id.and_then(|id| world.component_label(id).map(str::to_owned))
+    };
+    let far_parent = world.parent_of(named(world, "far_view"));
+    assert_eq!(far_parent, Some(c), "far_view under {:?}", label(far_parent));
+    let room_parent = world.parent_of(c);
+    assert_eq!(
+        room_parent,
+        Some(named(world, "elsewhere")),
+        "room_c under {:?}",
+        label(room_parent)
+    );
     assert!(world.render_hidden_under(named(world, "far_view")));
 
     for name in ["to_c", "check"] {
