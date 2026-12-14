@@ -3777,6 +3777,13 @@ fn apply_call(
                 let fraction = arg_f32(args, 1)?.clamp(0.0, 1.0);
                 integrity.thresholds.push((name, fraction, false));
             }
+            // burns_below(fraction, rate): rate is the fraction of max lost per
+            // second below it; see IntegrityComponent::burn.
+            "burns_below" => {
+                let fraction = arg_f32(args, 0)?.clamp(0.0, 1.0);
+                let rate = arg_f32(args, 1)?.max(0.0);
+                integrity.burn = Some((fraction, rate));
+            }
             "enabled" => integrity.enabled = arg_bool(args, 0)?,
             _ => return Err(format!("Integrity: unknown builder '{method}'")),
         }

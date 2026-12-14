@@ -148,7 +148,7 @@ pub(crate) fn legacy_supports_component_method(component_type: &str, method: &st
         ))
         || (matches!(component_type, "PoseInput" | "pose_input") && matches!(method, "set_flying" | "set_desktop_head"))
         || (matches!(component_type, "Integrity" | "integrity")
-            && matches!(method, "fraction" | "repair"))
+            && matches!(method, "fraction" | "repair" | "burning"))
         || (matches!(component_type, "Rider" | "rider")
             && matches!(method, "set_locomotion_enabled" | "locomotion_enabled" | "set_enabled"))
         || (matches!(component_type, "AvatarControl" | "AVC" | "avatar_control")
@@ -841,6 +841,12 @@ pub(crate) fn invoke_component_method(
                 .get_component_by_id_as::<crate::engine::ecs::component::IntegrityComponent>(id)
                 .ok_or_else(|| format!("{method}(): not an Integrity"))?;
             Ok(Value::Number(integrity.fraction() as f64))
+        }
+        ("Integrity" | "integrity", "burning") => {
+            let integrity = world
+                .get_component_by_id_as::<crate::engine::ecs::component::IntegrityComponent>(id)
+                .ok_or_else(|| format!("{method}(): not an Integrity"))?;
+            Ok(Value::Bool(integrity.burning()))
         }
         ("Integrity" | "integrity", "repair") => {
             if let Some(integrity) = world

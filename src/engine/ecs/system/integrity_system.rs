@@ -1,7 +1,9 @@
 //! Applies the frame's damage impacts to Integrity components: any part, cut
 //! or not, loses integrity when an impact sphere reaches it, and each crossed
 //! threshold emits one DataEvent on the component. Runs only on frames with
-//! impacts, after the destruction system has drained them.
+//! impacts, after the destruction system has drained them. `burn` runs each
+//! frame: parts below their burn line (Integrity.burns_below) keep losing
+//! integrity until they reach 0, crossing the rest of their thresholds.
 use crate::engine::ecs::component::{DamageComponent, IntegrityComponent};
 use crate::engine::ecs::system::TransformSystem;
 use crate::engine::ecs::system::pointer_system::nearest_ancestor_transform;
@@ -69,6 +71,31 @@ pub(crate) fn apply_damage(
     }
 }
 
+/// Burn down every part below its burn line by `dt_sec` of its rate.
+pub(crate) fn burn(world: &mut World, dt_sec: f32, emit: &mut dyn SignalEmitter) {
+    if !(dt_sec > 0.0) {
+        return;
+    }
+    let burning: Vec<_> = world
+        .ids_of::<IntegrityComponent>()
+        .filter(|&id| {
+            world
+                .get_component_by_id_as::<IntegrityComponent>(id)
+                .is_some_and(IntegrityComponent::burning)
+        })
+        .collect();
+    for part in burning {
+        let Some(integrity) = world.get_component_by_id_as_mut::<IntegrityComponent>(part) else {
+            continue;
+        };
+        let Some((_, rate)) = integrity.burn else { continue };
+        let crossed = integrity.damage(rate * integrity.max * dt_sec);
+        for name in crossed {
+            emit.push_event(part, EventSignal::DataEvent { name, payload: None });
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -121,5 +148,52 @@ mod tests {
             })
             .collect();
         assert_eq!(names, ["IntegrityDamaged", "smoking", "IntegrityDamaged", "wrecked"]);
+    }
+
+    #[test]
+    fn a_part_below_its_burn_line_burns_down_until_repaired() {
+        let mut world = World::default();
+        let mut integrity = IntegrityComponent::new();
+        integrity.max = 100.0;
+        integrity.current = 100.0;
+        integrity.burn = Some((0.3, 0.1));
+        integrity.thresholds = vec![("burning".into(), 0.3, false), ("wrecked".into(), 0.0, false)];
+        let part = world.add_component(integrity);
+        let fraction = |world: &World| {
+            world
+                .get_component_by_id_as::<IntegrityComponent>(part)
+                .unwrap()
+                .fraction()
+        };
+        let mut emit = CommandQueue::new();
+        // Above the line nothing burns.
+        burn(&mut world, 1.0, &mut emit);
+        assert_eq!(fraction(&world), 1.0);
+        let crossed = world
+            .get_component_by_id_as_mut::<IntegrityComponent>(part)
+            .unwrap()
+            .damage(75.0);
+        assert_eq!(crossed, ["burning"]);
+        // 10% of max a second: 25 left, gone in 2.5 s.
+        burn(&mut world, 1.0, &mut emit);
+        assert!((fraction(&world) - 0.15).abs() < 1e-6);
+        burn(&mut world, 2.0, &mut emit);
+        assert_eq!(fraction(&world), 0.0);
+        assert!(!world.get_component_by_id_as::<IntegrityComponent>(part).unwrap().burning());
+        let mut rx = crate::engine::ecs::RxWorld::default();
+        emit.drain_into_rx(&mut rx);
+        let names: Vec<String> = rx
+            .drain_ready_events()
+            .into_iter()
+            .filter_map(|signal| match signal.event {
+                Some(EventSignal::DataEvent { name, .. }) => Some(name),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(names, ["wrecked"]);
+        // Repaired, it stops burning.
+        let integrity = world.get_component_by_id_as_mut::<IntegrityComponent>(part).unwrap();
+        integrity.repair();
+        assert!(!integrity.burning());
     }
 }

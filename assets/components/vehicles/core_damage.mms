@@ -2,14 +2,20 @@ import { smoke } from "../smoke.mms"
 import { player_death } from "../player_death.mms"
 
 // A vehicle's vital part (an engine block, a mech's core) by damage
-// received: smoking at 50%, burning at 25% (a glowing flame and light),
-// wrecked at 0 (the death burst, then the owner's on_wrecked hook). The
+// received: smoking at 50%, burning at 30% (a glowing flame and light),
+// wrecked at 0 (the death burst, then the owner's on_wrecked hook). Once
+// burning it burns down on its own (Integrity.burns_below, BURN_RATE of
+// its integrity a second: 10 s from 30% to wrecked) unless repaired, so a
+// fire never runs forever. The
 // smoke pool stays in the world so the trail streams behind a moving
 // vehicle; it updates per frame only while smoking.
 // options: prefix (names), position (vehicle space), max, reach,
 //          smoke_size, flame_scale (size of the burning glow)
 // Returns { part (attach to the vehicle frame), integrity, wrecked(),
 //           repair(), set_on_wrecked(callback) }.
+let BURN_AT = 0.3
+let BURN_RATE = 0.03
+
 fn flame(prefix, scale) {
     return T.position(0.0, 0.15, 0.0) {
         name = prefix + "_fire"
@@ -34,7 +40,8 @@ export fn core_damage(options) {
     if options["flame_scale"] != null { flame_scale = options.flame_scale }
     let state = { wrecked = false smoke = null tick = null fire = null on_wrecked = null }
     let integrity = Integrity.max(options.max).reach(options.reach)
-        .threshold("smoking", 0.5).threshold("burning", 0.25).threshold("wrecked", 0.0) {
+        .threshold("smoking", 0.5).threshold("burning", BURN_AT).threshold("wrecked", 0.0)
+        .burns_below(BURN_AT, BURN_RATE) {
         name = prefix + "_integrity"
     }
     let source = T.position(0.0, 0.35, 0.0) { name = prefix + "_smoke_source" }

@@ -56,6 +56,7 @@ pub(crate) enum Phase {
     RenderablesAndText,
     ZoneObservation,
     Rooms,
+    Burning,
     PublishSignals,
     LightsAndCameras,
     DeferredTransformVisuals,
@@ -65,7 +66,7 @@ pub(crate) enum Phase {
     StaticContact,
     ContactPropagation,
 }
-pub(crate) const COUNT: usize = 56;
+pub(crate) const COUNT: usize = 57;
 pub(crate) const NAMES: [&str; COUNT] = [
     "universe_start",
     "systems_tick_total",
@@ -115,6 +116,7 @@ pub(crate) const NAMES: [&str; COUNT] = [
     "renderables_particles_text",
     "zone_observation",
     "rooms",
+    "burning",
     "publish_signals",
     "lights_and_cameras",
     "physics_visuals_once",

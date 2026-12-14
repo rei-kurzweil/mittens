@@ -2,7 +2,8 @@ import { core_damage } from "./core_damage.mms"
 
 // The pickup's damage state: it owns operability, read from its parts'
 // Integrity (damage received, whether or not the part can be cut).
-//   engine block: smoking at 50%, burning at 25%, wrecked at 0 (explodes,
+//   engine block: smoking at 50%, burning at 30% (then burns down to a
+//                 wreck in 10 s unless repaired), wrecked at 0 (explodes,
 //                 stops driving); see core_damage. ENGINE_HP, 4.5 times a
 //                 door's, and it reaches over the whole hood and grille, so
 //                 any hit on the front counts

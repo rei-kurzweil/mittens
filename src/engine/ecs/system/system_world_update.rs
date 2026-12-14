@@ -681,6 +681,9 @@ impl SystemWorld {
         // Rooms follow the same viewer as levels of detail.
         self.rooms.tick(world, viewer, dt_sec, &mut self.rx);
         cpu_profile.mark(Phase::Rooms);
+        // Parts below their burn line lose integrity over time.
+        crate::engine::ecs::system::integrity_system::burn(world, dt_sec, &mut self.rx);
+        cpu_profile.mark(Phase::Burning);
         // Deliver observer events before the runtime services this frame's callbacks.
         let _ = self.process_signals(world, visuals, render_assets, queue, 100_000);
         cpu_profile.mark(Phase::PublishSignals);

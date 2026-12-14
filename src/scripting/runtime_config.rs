@@ -1049,8 +1049,10 @@ pub fn build_mittens_runtime() -> Result<MittensRuntime, mms::RuntimeSpecError> 
                         .builder_call("max", floats(1))
                         .builder_call("reach", floats(1))
                         .builder_call("threshold", any(2))
+                        .builder_call("burns_below", floats(2))
                         .builder_call("enabled", booleans(1));
                     host_method(component, canonical, "fraction", method(vec![], mms::ValueType::F32));
+                    host_method(component, canonical, "burning", method(vec![], mms::ValueType::Bool));
                     host_method(component, canonical, "repair", method(vec![], mms::ValueType::Null));
                 }
                 "CollisionContext" => {

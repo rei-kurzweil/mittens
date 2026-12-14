@@ -7,6 +7,11 @@ use super::Component;
 /// the first time integrity falls to it; `repair` restores full integrity
 /// and re-arms them. What a threshold means (smoke, a dead wheel, a wreck)
 /// is the owner's decision, not the engine's.
+///
+/// `burn`: (fraction, rate). Once integrity falls to the fraction it keeps
+/// losing `rate` of `max` per second (a fire) until it reaches 0
+/// or is repaired, so a badly damaged part burns down on a timer instead of
+/// burning forever.
 #[derive(Debug, Clone, PartialEq)]
 pub struct IntegrityComponent {
     pub max: f32,
@@ -14,6 +19,7 @@ pub struct IntegrityComponent {
     pub reach: f32,
     /// (name, fraction of max, already crossed)
     pub thresholds: Vec<(String, f32, bool)>,
+    pub burn: Option<(f32, f32)>,
     pub enabled: bool,
 }
 
@@ -30,6 +36,7 @@ impl IntegrityComponent {
             current: 100.0,
             reach: 0.5,
             thresholds: Vec::new(),
+            burn: None,
             enabled: true,
         }
     }
@@ -56,6 +63,13 @@ impl IntegrityComponent {
             }
         }
         crossed
+    }
+
+    /// Whether it is below its burn line and still burning down.
+    pub fn burning(&self) -> bool {
+        self.enabled
+            && self.current > 0.0
+            && self.burn.is_some_and(|(at, rate)| rate > 0.0 && self.fraction() <= at)
     }
 
     pub fn repair(&mut self) {
@@ -89,6 +103,9 @@ impl Component for IntegrityComponent {
             .with_call("reach", nums([self.reach as f64]));
         for (name, at, _) in &self.thresholds {
             expression = expression.with_call("threshold", vec![s(name), num(*at as f64)]);
+        }
+        if let Some((at, rate)) = self.burn {
+            expression = expression.with_call("burns_below", nums([at as f64, rate as f64]));
         }
         if !self.enabled {
             expression = expression.with_call("enabled", vec![b(false)]);

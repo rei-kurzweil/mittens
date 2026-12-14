@@ -153,6 +153,16 @@ with whatever uses the part, not in the destruction system:
   that exists.
 - More hits while burning bring "wrecked" sooner; that is just integrity
   continuing to fall.
+- Burning down (done): `Integrity.burns_below(fraction, rate)`. Below the
+  fraction the part loses `rate` of its max integrity per second, natively
+  (integrity_system::burn, its own `burning` update phase; only parts below
+  their line do work), until it reaches 0 and crosses its remaining
+  thresholds ("wrecked"). `repair()` lifts it above the line and the burn
+  stops; `integrity.burning()` reads it. Like StarCraft's damaged Terran
+  buildings, a fire is a timer, so it never keeps costing smoke and flame
+  forever. `core_damage.mms` (the pickup's engine block, the display car)
+  burns at 30% and burns down in 10 s (BURN_RATE 0.03); fuel tanks can use
+  the same, faster.
 
 ## Plan
 
