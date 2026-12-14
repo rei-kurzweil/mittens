@@ -54,6 +54,67 @@ What the numbers decide:
 - `unpresented` vs `room_hidden`: what `set_presented` already saves, and
   whether rooms should drive it.
 
+### Results, 2026-12-14 (i5-10400, release, 480 frames)
+
+Update ms per frame (avg), and the phases that move:
+
+| Case | NPCs | update | avatar_ik_and_flush | secondary_motion | spring_propagation | static + velocity contacts | both skinning passes |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| none | - | 0.008 | 0.001 | 0.000 | - | 0.000 | 0.000 |
+| visible | 4 | 2.185 | 0.715 | 0.354 | 0.141 | 0.272 | 0.090 |
+| room_hidden | 4 | 1.745 | 0.690 | 0.112 | - | 0.269 | 0.087 |
+| script_hidden | 4 | 2.144 | 0.695 | 0.348 | 0.138 | 0.267 | 0.088 |
+| unpresented | 4 | 1.768 | 0.705 | 0.097 | - | 0.276 | 0.089 |
+| visible | 8 | 4.777 | 1.510 | 0.759 | 0.317 | 0.580 | 0.197 |
+| room_hidden | 8 | 3.757 | 1.460 | 0.237 | - | 0.564 | 0.189 |
+| script_hidden | 8 | 4.514 | 1.440 | 0.730 | 0.301 | 0.559 | 0.185 |
+| unpresented | 8 | 3.894 | 1.495 | 0.211 | - | 0.578 | 0.205 |
+
+(`-`: not in the top ten.) Rigs posed: 2 per NPC per frame; palette
+matrices 284 per NPC per frame (about 18 KB of bone data each).
+
+What it says:
+
+- A visible NPC costs about 0.55 to 0.6 ms of CPU update per frame, and it
+  scales linearly: 8 NPCs are a third of a 72 Hz frame on this CPU.
+- **Avatar IK is the largest part, about 0.18 ms per NPC, and hiding
+  saves none of it.** Next are springs (secondary motion and their
+  propagation, about 0.12 ms per NPC visible) and contacts (about 0.07
+  ms per NPC, though these NPCs don't use physics).
+- Room hiding saves about 20% (0.44 ms for 4), all of it from springs
+  pausing. `set_presented(false)` adds nothing on top.
+- **`set_rendered(false)` saves almost nothing**: springs pause only under
+  unloaded rooms (`room_hidden_under`), not under script hiding.
+- The palette itself is small on the CPU: both skinning passes are about
+  0.022 ms per NPC, so the palette skip saves at most that plus the bone
+  upload (18 KB per NPC per frame), which matters more on the XR2.
+
+Probe limits found: `skinned` / `drawn_skinned` / `drawn` and
+`deforming` read 0 here, because the draw cache and deformation flags are
+the renderer's (not built in a CPU-only run). Count hidden skinned
+instances directly if those are needed.
+
+## Order from the numbers
+
+Superseded by docs/task/avatar-update-tiers.md (tiers selected by the LOD
+system, spread updates); kept for the reasoning.
+
+1. **IK for hidden NPCs** (the biggest share, untouched by hiding): an
+   NPC nobody sees doesn't need its legs walked, hands placed or torso
+   solved every frame. Its shots are judged by the aim, not the muzzle,
+   while unpresented (`npc_mitten/aim.mms` `shot_lands`); bone-attached
+   hit zones need a plausible pose, not a per-frame one. Skip the body
+   and limb IK for hidden NPCs, or run it at a low rate (5 to 10 Hz),
+   and snap back to full rate when shown. Needs a look at what reads the
+   solved pose while hidden (hit zones, muzzle, held items).
+2. **Pause springs under `set_rendered(false)` too** (the secondary motion
+   system's check is `room_hidden_under` only): a small change that
+   gives script-hidden NPCs the room-hidden saving.
+3. **Contacts for non-physics NPCs** (`static_contact`,
+   `velocity_contacts`): find what they test for an NPC without physics.
+4. **Palette skip** (below): small on the CPU, worth it for the XR2's bone
+   upload; cheap to do alongside.
+
 ## 2. Skip palettes for hidden skeletons (next slice)
 
 What a hidden NPC still needs is its joints: aiming, IK, muzzle poses and

@@ -29,6 +29,11 @@ pub(crate) enum Phase {
     CameraXr,
     XrInputContact,
     RayGestureInput,
+    IkAvatarControl,
+    IkBodyAndTorso,
+    IkHeadNeck,
+    IkLegs,
+    IkHandTargets,
     AvatarIk,
     HandTracking,
     SecondaryMotion,
@@ -66,7 +71,7 @@ pub(crate) enum Phase {
     StaticContact,
     ContactPropagation,
 }
-pub(crate) const COUNT: usize = 57;
+pub(crate) const COUNT: usize = 62;
 pub(crate) const NAMES: [&str; COUNT] = [
     "universe_start",
     "systems_tick_total",
@@ -91,6 +96,12 @@ pub(crate) const NAMES: [&str; COUNT] = [
     "camera_xr",
     "xr_input_and_contact",
     "ray_gesture_input",
+    "ik_avatar_control",
+    "ik_body_and_torso",
+    "ik_head_neck",
+    "ik_legs",
+    "ik_hand_targets",
+    // The arm chains (IkSystem) and the final flush.
     "avatar_ik_and_flush",
     "hand_tracking",
     "secondary_motion",

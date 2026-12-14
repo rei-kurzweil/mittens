@@ -195,6 +195,21 @@ fn main() -> Result<(), Box<dyn Error>> {
         timings.joints_updated,
         deforming as f64 / frames as f64,
     );
+    // Where the update goes: scripts (runtime callbacks, outside the
+    // system phases), the IK phase's parts (each includes the flush that
+    // applies and propagates its transforms), and what no phase covers.
+    let phases_total: f64 = timings.phases_ms.0.iter().sum();
+    println!(
+        "SPLIT case={case} npcs={npcs} script_ms={:.4} ik_avatar_control_ms={:.4} ik_body_and_torso_ms={:.4} ik_head_neck_ms={:.4} ik_legs_ms={:.4} ik_hand_targets_ms={:.4} ik_arms_and_flush_ms={:.4} phases_total_ms={phases_total:.4} unphased_ms={:.4}",
+        timings.script_ms,
+        phase("ik_avatar_control"),
+        phase("ik_body_and_torso"),
+        phase("ik_head_neck"),
+        phase("ik_legs"),
+        phase("ik_hand_targets"),
+        phase("avatar_ik_and_flush"),
+        update_avg - phases_total,
+    );
     let top: Vec<String> = timings
         .top_phases(10)
         .iter()

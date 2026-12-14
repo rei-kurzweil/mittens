@@ -473,6 +473,7 @@ impl SystemWorld {
         self.upper_body_ik
             .prepare_bindings(world, &self.humanoid_bone_map, queue);
         queue.flush(world, self, visuals, render_assets);
+        cpu_profile.mark(Phase::IkAvatarControl);
         // Avatar swaps and reparenting can change membership between mount events.
         self.attachment.sync_mounted_avatars(world);
         // The body solver picks each avatar's mode and torso pitch; the upper
@@ -501,12 +502,14 @@ impl SystemWorld {
         self.lower_body_ik.sync_modes(&self.body_solver);
         queue.flush(world, self, visuals, render_assets);
         self.tick_transition_runtime(world, visuals);
+        cpu_profile.mark(Phase::IkBodyAndTorso);
         // Native head/neck/body geometry replaces legacy follow for eligible
         // rigs. Publish the coordinated root/neck/head pose before arm IK reads
         // shoulder worlds; unsupported rigs use the mutually exclusive fallback.
         self.head_neck_body_constraint
             .tick(world, queue, &self.attachment);
         queue.flush(world, self, visuals, render_assets);
+        cpu_profile.mark(Phase::IkHeadNeck);
         self.lower_body_ik
             .sync_tracking(world, &self.mediapipe_tracking);
         self.lower_body_ik.tick(
@@ -533,6 +536,7 @@ impl SystemWorld {
             );
         }
         self.lower_body_ik.draw_walking_debug(world, visuals, queue, dt_sec);
+        cpu_profile.mark(Phase::IkLegs);
         // Untracked hands' targets (shoulders are placed by now), then arm IK.
         self.hand_pose_simulation.tick(
             world,
@@ -545,6 +549,7 @@ impl SystemWorld {
             dt_sec,
         );
         queue.flush(world, self, visuals, render_assets);
+        cpu_profile.mark(Phase::IkHandTargets);
         self.ik.tick(world, queue, dt_sec);
         if let Some(started) = phase_started {
             self.phase_profile.avatar_ik += started.elapsed();
