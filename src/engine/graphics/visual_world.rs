@@ -2440,8 +2440,6 @@ impl VisualWorld {
     pub fn reflections_enabled(&self) -> bool {
         self.reflections_enabled
     }
-        flags
-    }
 
     /// Replace the set of components whose instances don't draw; rebuilds the
     /// draw streams only when it changed.
