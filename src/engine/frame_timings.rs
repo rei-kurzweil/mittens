@@ -177,6 +177,14 @@ impl FrameTimings {
         all.truncate(count);
         all
     }
+
+    /// One phase's ms per frame by its update_phases name (0 if unknown).
+    pub fn phase_ms(&self, name: &str) -> f64 {
+        PHASE_NAMES
+            .iter()
+            .position(|&phase| phase == name)
+            .map_or(0.0, |i| self.phases_ms.0[i])
+    }
 }
 
 /// What `end_frame` counts once a second.
@@ -457,6 +465,21 @@ fn summarize(window: &Window, seconds: f64, previous_gpu: Option<f64>, gpu_on: b
         raycasts: window.raycasts as f64 / frames,
         ..FrameTimings::default()
     }
+}
+
+/// For probes that drive frames themselves (examples/profile-*.rs): the
+/// figures gathered since the last drain, averaged over `frames` frames,
+/// and a fresh window. Unlike end_frame it doesn't wait for a second of
+/// wall time or count frames itself.
+pub fn drain(frames: u32) -> FrameTimings {
+    let Ok(mut state) = STATE.lock() else {
+        return FrameTimings::default();
+    };
+    state.window.frames = frames.max(1);
+    let seconds = state.window.started.map_or(1.0, |at| at.elapsed().as_secs_f64().max(1e-6));
+    let drained = summarize(&state.window, seconds, None, false);
+    state.window = Window { started: Some(Instant::now()), ..Window::default() };
+    drained
 }
 
 /// The last second's timings; asking keeps GPU timing on for GPU_LAPSE.

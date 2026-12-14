@@ -2623,7 +2623,7 @@ impl VisualWorld {
 
     /// Components in the world, renderables and those drawn, for
     /// Performance.get_timings_per_frame(): stored counts, nothing walked.
-    pub(crate) fn world_counts(&self, world: &crate::engine::ecs::World) -> crate::engine::frame_timings::WorldCounts {
+    pub fn world_counts(&self, world: &crate::engine::ecs::World) -> crate::engine::frame_timings::WorldCounts {
         crate::engine::frame_timings::WorldCounts {
             components: world.component_count(),
             renderables: self.instances.len(),
