@@ -29,6 +29,7 @@ import { shared_mounts } from "./network/shared_mounts.mms"
 import { arena_shields } from "./network/arena_shields.mms"
 import { radio_tower_benchmark } from "./radio_tower_benchmark.mms"
 import { set_group_editing } from "./editor_groups.mms"
+import { xr_fps_readout } from "./xr_fps_readout.mms"
 
 export fn radio_tower_scene(options) {
     let use_xr = true
@@ -124,6 +125,8 @@ export fn radio_tower_scene(options) {
     let local = make_rooftop_player({
         prefix = "local" local_player = true avatar = "mitten" use_xr = use_xr use_desktop = use_desktop
         camera_far = 120.0 show_health = true voice_level = voice_level
+        // The fps number beside the health bar (click it for the stats panel).
+        hud_extra = xr_fps_readout([0.24, 0.0215, 0.0])
         mouth_tuning = { center_rms = 0.0475 range_rms = 0.085 amount = 1.0 }
     })
     local.label.set_text(net.local_name())

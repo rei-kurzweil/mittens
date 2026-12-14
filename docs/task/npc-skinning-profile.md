@@ -94,6 +94,40 @@ Probe limits found: `skinned` / `drawn_skinned` / `drawn` and
 the renderer's (not built in a CPU-only run). Count hidden skinned
 instances directly if those are needed.
 
+### Split, 2026-12-14 (4 NPCs, visible / room_hidden)
+
+The avatar IK phase split into its parts (each with the flush that
+applies and propagates its transforms), script time, and what no phase
+covers. ms per frame for 4 NPCs:
+
+| Part | visible | room_hidden | per NPC |
+| --- | ---: | ---: | ---: |
+| arm chains + final flush (`avatar_ik_and_flush`) | 0.309 | 0.318 | 0.077 |
+| head and neck (`ik_head_neck`) | 0.192 | 0.195 | 0.048 |
+| legs (`ik_legs`) | 0.120 | 0.123 | 0.030 |
+| hand targets (`ik_hand_targets`) | 0.051 | 0.052 | 0.013 |
+| avatar control + bindings (`ik_avatar_control`) | 0.034 | 0.031 | 0.009 |
+| body solver + torso (`ik_body_and_torso`) | 0.004 | 0.003 | 0.001 |
+| springs (`secondary_motion` + `spring_propagation`) | 0.502 | 0.115 | 0.125 visible |
+| contacts (`static_contact` + `velocity_contacts`) | 0.271 | 0.275 | 0.068 |
+| `xr_input_and_contact` + `camera_xr` | 0.129 | 0.127 | 0.032 |
+| skinning (both passes) | 0.090 | 0.094 | 0.023 |
+| scripts (`script_ms`) | 0.157 | 0.152 | 0.039 |
+| update outside every phase | 0.385 | 0.390 | 0.096 |
+| **update** | **2.202** | **1.830** | |
+
+So a visible NPC's ~0.55 ms is spread out: IK about 0.18 (mostly arms
+and head/neck), springs about 0.125, contacts and XR-input contact about
+0.10, scripts about 0.04, skinning about 0.02, and about 0.1 outside the
+phases (it includes the scripts' callbacks; the rest is unattributed).
+Hiding by room removes only the springs.
+
+Worth a look on their own, apart from tiers: two arm chains plus a flush
+costing 0.077 ms per NPC and head/neck 0.048 look high for what they solve,
+which suggests the flushes (bone transform changes propagated through the
+skeleton, fingers included) more than the solves; and contacts plus
+XR-input contact at about 0.1 ms per NPC for NPCs without physics.
+
 ## Order from the numbers
 
 Superseded by docs/task/avatar-update-tiers.md (tiers selected by the LOD
