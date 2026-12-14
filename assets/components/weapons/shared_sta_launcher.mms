@@ -1,3 +1,4 @@
+import { weapon_smoke } from "./weapon_smoke.mms"
 import { sta_rocket_launcher } from "../sta-rocket-launcher.mms"
 import { shared_grabbable } from "../network/shared_grabbable.mms"
 import { weapon_restock } from "./weapon_restock.mms"
@@ -5,9 +6,13 @@ import { vec3, vec4 } from "types"
 
 let pose_type = { translation: vec3, rotation_quat_xyzw: vec4, scale: vec3 }
 
+// How long the barrel smokes after a shot (weapon_smoke).
+let LAUNCH_SMOKE_SECONDS = 2.0
+
 // The grip and impacts share the scene's peer lifecycle. Only the holder
 // creates a rocket; its final contact is replicated by the launcher device.
 export fn shared_sta_launcher(label, options) {
+    let barrel_smoke = { trail = null }
     let restock_rate = options["restock_beats_per_second"]
     // The one-chamber stock value also carries the round variant.
     let default_ammo = 1
@@ -23,7 +28,10 @@ export fn shared_sta_launcher(label, options) {
         name = label socket = options["socket"] weapon_id = options.weapon_id
         can_fire = options["can_fire"] on_hit = options["on_hit"] on_explosion = options["on_explosion"]
         on_ammo = on_ammo can_reload = can_reload fast_rocket = options["fast_rocket"]
+        // The barrel smokes a moment after each shot.
+        on_launch = fn(launch) { if barrel_smoke.trail { barrel_smoke.trail.puff(LAUNCH_SMOKE_SECONDS) } }
     })
+    barrel_smoke.trail = weapon_smoke(label, tool.muzzle)
     let grip = T.rotation_quat(0.5, -0.5, -0.5, 0.5) {
         name = label + "_grip"
         Selectable.off()

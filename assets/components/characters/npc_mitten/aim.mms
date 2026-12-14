@@ -20,8 +20,9 @@ let HAND_YAW = Math.pi / 2.0
 let AIM_FREQUENCY = 14.0
 // Below 1 overshoots: about 25% at 0.4, first peak in about a quarter second.
 let AIM_DAMPING = 0.4
-let AIM_ERROR_YAW = 0.05
-let AIM_ERROR_PITCH = 0.03
+// 20% tighter than the first 0.05 / 0.03.
+let AIM_ERROR_YAW = 0.04
+let AIM_ERROR_PITCH = 0.024
 let AIM_ERROR_SECONDS = 0.5
 // Unseen (set_presented(false)), the aim keeps running but the body and arm
 // are only moved once it has turned this far (radians) from where they were

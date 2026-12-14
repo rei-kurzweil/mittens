@@ -35,6 +35,7 @@ pub(crate) enum Phase {
     IkLegs,
     IkHandTargets,
     AvatarIk,
+    IkDeferredVisuals,
     HandTracking,
     SecondaryMotion,
     SpringPropagation,
@@ -71,7 +72,7 @@ pub(crate) enum Phase {
     StaticContact,
     ContactPropagation,
 }
-pub(crate) const COUNT: usize = 62;
+pub(crate) const COUNT: usize = 63;
 pub(crate) const NAMES: [&str; COUNT] = [
     "universe_start",
     "systems_tick_total",
@@ -103,6 +104,8 @@ pub(crate) const NAMES: [&str; COUNT] = [
     "ik_hand_targets",
     // The arm chains (IkSystem) and the final flush.
     "avatar_ik_and_flush",
+    // The IK writes' visual side, applied once after the phase.
+    "ik_deferred_visuals",
     "hand_tracking",
     "secondary_motion",
     "spring_propagation",

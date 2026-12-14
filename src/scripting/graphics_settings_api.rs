@@ -123,6 +123,18 @@ pub(crate) fn register(builder: &mut mms::RuntimeSpecBuilder<MittensBinding>) {
                 MittensBinding::Api(MittensApi::BloomLayerCount),
             );
         });
+        namespace.namespace("reflections", |reflections| {
+            reflections.api(
+                "toggle",
+                mms::ValueSignature::new(vec![mms::ValueType::Bool], mms::ValueType::Null),
+                MittensBinding::Api(MittensApi::ReflectionsToggle),
+            );
+            reflections.api(
+                "enabled",
+                mms::ValueSignature::new(vec![], mms::ValueType::Bool),
+                MittensBinding::Api(MittensApi::ReflectionsEnabled),
+            );
+        });
         namespace.namespace("mirrors", |mirrors| {
             mirrors.api(
                 "toggle",
@@ -183,6 +195,8 @@ pub(crate) fn supports(api: MittensApi) -> bool {
             | MittensApi::MirrorsQuality
             | MittensApi::MirrorsQualityOverride
             | MittensApi::MirrorsResetQuality
+            | MittensApi::ReflectionsToggle
+            | MittensApi::ReflectionsEnabled
             | MittensApi::BloomToggle
             | MittensApi::BloomEnabled
             | MittensApi::BloomLayers
@@ -369,6 +383,41 @@ impl MittensHost<'_, '_> {
                         .unwrap_or(mms::TransportValue::Null)
                 };
                 Ok(S::Transport(value))
+            }
+            MittensBinding::Api(MittensApi::ReflectionsToggle) => {
+                let [mms::TransportValue::Bool(enabled)] = args.as_slice() else {
+                    return Err(mms::HostError::failure(
+                        "GraphicsSettings.reflections.toggle",
+                        "expects one boolean",
+                    ));
+                };
+                let settings = self.graphics_settings.as_deref_mut().ok_or_else(|| {
+                    mms::HostError::unavailable(
+                        "GraphicsSettings.reflections.toggle",
+                        "graphics settings service is unavailable",
+                    )
+                })?;
+                if self.deferred_callback_phase != Some(DeferredCallbackHostPhase::Audio) {
+                    settings.set_reflections_enabled(*enabled, self.emit);
+                }
+                Ok(S::Unit)
+            }
+            MittensBinding::Api(MittensApi::ReflectionsEnabled) => {
+                if !args.is_empty() {
+                    return Err(mms::HostError::failure(
+                        "GraphicsSettings.reflections.enabled",
+                        "expects no arguments",
+                    ));
+                }
+                let settings = self.graphics_settings.as_deref().ok_or_else(|| {
+                    mms::HostError::unavailable(
+                        "GraphicsSettings.reflections.enabled",
+                        "graphics settings service is unavailable",
+                    )
+                })?;
+                Ok(S::Transport(mms::TransportValue::Bool(
+                    settings.reflections_enabled(),
+                )))
             }
             MittensBinding::Api(MittensApi::MirrorsToggle) => {
                 let [mms::TransportValue::Bool(enabled)] = args.as_slice() else {

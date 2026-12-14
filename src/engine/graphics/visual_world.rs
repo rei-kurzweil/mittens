@@ -224,6 +224,9 @@ pub struct VisualWorld {
     mirrors: Vec<VisualMirror>,
     mirror_captures_enabled: bool,
     mirror_quality_override: Option<i32>,
+    /// Graphics settings' reflections: off, materials that declare a
+    /// reflections-off variant draw with it (docs/task/reflection-quality-settings.md).
+    reflections_enabled: bool,
     // On-demand captures from capture-target Camera3Ds: queued by the camera
     // system, rendered (and drained) by the renderer, which reports them done
     // for the camera system's CaptureReady events.
@@ -547,6 +550,7 @@ impl Default for VisualWorld {
             mirrors: Vec::new(),
             mirror_captures_enabled: true,
             mirror_quality_override: None,
+            reflections_enabled: true,
             camera_captures: Vec::new(),
             completed_camera_captures: Vec::new(),
             hidden_components: std::collections::HashSet::new(),
@@ -2427,6 +2431,16 @@ impl VisualWorld {
 
     pub fn mirror_captures_enabled(&self) -> bool {
         self.mirror_captures_enabled
+    }
+
+    pub fn set_reflections_enabled(&mut self, enabled: bool) {
+        self.reflections_enabled = enabled;
+    }
+
+    pub fn reflections_enabled(&self) -> bool {
+        self.reflections_enabled
+    }
+        flags
     }
 
     /// Replace the set of components whose instances don't draw; rebuilds the

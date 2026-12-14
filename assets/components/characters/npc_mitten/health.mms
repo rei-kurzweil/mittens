@@ -1,6 +1,6 @@
 import { player_death } from "../../player_death.mms"
 import { splat_shield } from "../../splat_shield.mms"
-import { laser_damage_scale, machine_pistol_shield_damage } from "../../weapons/ship_machine_pistol.mms"
+import { laser_damage_scale, machine_pistol_shield_damage, MACHINE_PISTOL_HEALTH } from "../../weapons/ship_machine_pistol.mms"
 import { PLASMA_HEALTH, PLASMA_SHIELD } from "../../projectiles/plasma_bolt.mms"
 import { after_seconds } from "../target_combat.mms"
 import { get_up } from "../downed.mms"
@@ -192,7 +192,7 @@ export fn npc_health(c) {
             return
         }
         if hit.renderable.player_hit_zone == npc.hit_zone {
-            health.damage(laser_damage_scale(hit), 1.0)
+            health.damage(laser_damage_scale(hit) * MACHINE_PISTOL_HEALTH, 1.0)
             seek_cover()
             if hooks.attacked { hooks.attacked() }
         }

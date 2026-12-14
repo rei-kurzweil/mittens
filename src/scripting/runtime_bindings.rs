@@ -69,6 +69,8 @@ pub enum MittensApi {
     MirrorsQuality,
     MirrorsQualityOverride,
     MirrorsResetQuality,
+    ReflectionsToggle,
+    ReflectionsEnabled,
     SecondaryMotionToggle,
     SecondaryMotionEnabled,
     SecondaryMotionPause,

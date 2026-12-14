@@ -18,6 +18,12 @@
 //! skinning, IK and script costs are real; GPU deformation isn't run, and
 //! "deforming" counts the instances that would get a deformation job.
 //! Warmup is 240 frames at 75 Hz.
+//!
+//! MITTENS_DEFER_IK_VISUALS=1 defers the IK phase's visual side (without
+//! it, each bone write re-propagates renderables, skinning marks and BVH
+//! refits under it): run both to compare. SPLIT shows the IK parts either
+//! way, and with it on the IK phase's transform writes and distinct
+//! transforms per frame.
 
 use mittens_engine::engine::{
     Universe,
@@ -200,7 +206,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     // applies and propagates its transforms), and what no phase covers.
     let phases_total: f64 = timings.phases_ms.0.iter().sum();
     println!(
-        "SPLIT case={case} npcs={npcs} script_ms={:.4} ik_avatar_control_ms={:.4} ik_body_and_torso_ms={:.4} ik_head_neck_ms={:.4} ik_legs_ms={:.4} ik_hand_targets_ms={:.4} ik_arms_and_flush_ms={:.4} phases_total_ms={phases_total:.4} unphased_ms={:.4}",
+        "SPLIT case={case} npcs={npcs} script_ms={:.4} ik_avatar_control_ms={:.4} ik_body_and_torso_ms={:.4} ik_head_neck_ms={:.4} ik_legs_ms={:.4} ik_hand_targets_ms={:.4} ik_arms_and_flush_ms={:.4} ik_deferred_visuals_ms={:.4} ik_writes={:.1} ik_transforms={:.1} ik_deferral={} phases_total_ms={phases_total:.4} unphased_ms={:.4}",
         timings.script_ms,
         phase("ik_avatar_control"),
         phase("ik_body_and_torso"),
@@ -208,6 +214,10 @@ fn main() -> Result<(), Box<dyn Error>> {
         phase("ik_legs"),
         phase("ik_hand_targets"),
         phase("avatar_ik_and_flush"),
+        phase("ik_deferred_visuals"),
+        timings.ik_transform_writes,
+        timings.ik_transforms_written,
+        std::env::var("MITTENS_DEFER_IK_VISUALS").is_ok_and(|v| v == "1"),
         update_avg - phases_total,
     );
     let top: Vec<String> = timings

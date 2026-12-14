@@ -191,5 +191,11 @@ export fn mitten_weapon_slot(mount, armory, can_fire, on_shot, on_disarmed, upri
         muzzle_pose = fn() { return state.weapon.muzzle_pose() }
         set_mode = fn(mode) { state.mode = mode if state.weapon { state.weapon.set_mode(mode) } }
         full_auto = fn() { return state.weapon != null && state.weapon["full_auto"] == true }
+        // How much the weapon's hits count on health (a machine pistol's
+        // MACHINE_PISTOL_HEALTH), else 1.
+        health_scale = fn() {
+            if state.weapon != null && state.weapon["health_scale"] != null { return state.weapon.health_scale }
+            return 1.0
+        }
     }
 }

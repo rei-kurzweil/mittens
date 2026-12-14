@@ -81,13 +81,13 @@ let PLASMA_RADIUS = 0.8
 // rifle, the full-auto machine pistol (fired in strings), a rocket
 // launcher, and round again. NPCs can't use launchers yet
 // (docs/task/mitten-rocket-launcher-equipment.md), so that slot carries
-// a machine pistol (single shots and bursts) until they can.
+// the full-auto machine pistol too until they can.
 // options.weapons replaces the list. Pistol shots show on the other
 // player's side as the machine pistol's beams, plasma as bolts.
 let WEAPON_CYCLE = ["plasma", "auto_pistol", "launcher"]
 fn default_weapon(i) {
     let weapon = WEAPON_CYCLE[i % len(WEAPON_CYCLE)]
-    if weapon == "launcher" { return "pistol" }
+    if weapon == "launcher" { return "auto_pistol" }
     return weapon
 }
 
@@ -96,6 +96,13 @@ let RAIDER_SPEED = 1.2
 // Below this a raider has fallen out of the world (fall_respawn's catch
 // volume starts at -25): it starts a new life, as after a death.
 let LOST_Y = -20.0
+// A raider this close to its spot at the halt (flat, m) boards.
+let BOARD_REACH = 4.0
+// Outside the station a walker that hasn't got STUCK_RADIUS m from where it
+// was in STUCK_SECONDS (not fighting, riding or waiting at the halt) is
+// stuck (beside the raised road, off the map): it starts a new life.
+let STUCK_RADIUS = 1.0
+let STUCK_SECONDS = 20.0
 
 export fn subway_mitten_raiders(options) {
     let layout = options.layout
@@ -163,7 +170,7 @@ export fn subway_mitten_raiders(options) {
     // On the halt's platform: near any raider's spot there, at its height.
     fn on_halt_platform(here) {
         for wait in halt.waits {
-            if flat_distance(here, wait) < 3.0 && Math.abs(here[1] - wait[1]) < 0.8 { return true }
+            if flat_distance(here, wait) < BOARD_REACH && Math.abs(here[1] - wait[1]) < 0.8 { return true }
         }
         return false
     }
@@ -416,6 +423,26 @@ export fn subway_mitten_raiders(options) {
     // none are out.
     let clock = { now = 0.0 turn = 0 }
     for slot in slots { slot.decided = -1.0 }
+    // See STUCK_SECONDS. Kept to walkers outside the station: inside, a
+    // raider holds at the end of its march.
+    fn stuck_outside(slot) {
+        let here = slot.current.root.world_trs().translation
+        let busy = !slot.current.alive() || slot.aboard || slot.truck_deployment || slot.kind != null
+            || !halt || slot["at_halt"] == true || on_halt_platform(here) || (slot.ride && slot.ride["chassis"]) || halt.inside(here)
+            || (consoles && consoles.destination(slot))
+        if busy {
+            slot.still_at = null
+            return false
+        }
+        if !slot["still_at"] || flat_distance(here, slot.still_at) > STUCK_RADIUS {
+            slot.still_at = here
+            slot.still_since = clock.now
+            return false
+        }
+        if clock.now - slot.still_since < STUCK_SECONDS { return false }
+        slot.still_at = null
+        return true
+    }
     // One raider's turn (at most four times a second each): the driver's
     // dispatch, boarding at the halt, targets and drawing.
     fn decide(dt) {
@@ -429,6 +456,11 @@ export fn subway_mitten_raiders(options) {
             && on_halt_platform(due.current.root.world_trs().translation) {
             print("[raiders] raider " + turn + " boards the train at the halt")
             board(turn)
+            return
+        }
+        if stuck_outside(due) {
+            print("[raiders] raider " + turn + " stuck outside the station for " + STUCK_SECONDS + " s: respawning")
+            due.replace = true
             return
         }
         if turn == DRIVER_SLOT && due.truck_deployment && due.current.alive() && !due.current.wants_leg_rockets() {

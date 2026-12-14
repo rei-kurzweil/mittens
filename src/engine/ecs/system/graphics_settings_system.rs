@@ -79,6 +79,9 @@ pub const MAX_GLOW_LAYER_SCALE: f32 = 2.0;
 #[derive(Debug, Clone)]
 pub struct GraphicsSettingsSystem {
     mirrors_enabled: bool,
+    /// Reflections (cube probes) on, or each reflective surface's
+    /// view-independent stand-in (renderer flag, see VisualWorld).
+    reflections_enabled: bool,
     bloom_enabled: bool,
     bloom_layers: u32,
     detailed_destruction: bool,
@@ -103,6 +106,7 @@ impl Default for GraphicsSettingsSystem {
     fn default() -> Self {
         Self {
             mirrors_enabled: true,
+            reflections_enabled: true,
             bloom_enabled: true,
             bloom_layers: 1,
             detailed_destruction: false,
@@ -298,6 +302,18 @@ impl GraphicsSettingsSystem {
         Self::notify_changed(emit);
     }
 
+    pub fn reflections_enabled(&self) -> bool {
+        self.reflections_enabled
+    }
+
+    pub fn set_reflections_enabled(&mut self, enabled: bool, emit: &mut dyn SignalEmitter) {
+        if self.reflections_enabled == enabled {
+            return;
+        }
+        self.reflections_enabled = enabled;
+        Self::notify_changed(emit);
+    }
+
     pub fn mirror_quality_override(&self) -> Option<i32> {
         self.mirror_quality_override
     }
@@ -357,6 +373,7 @@ impl GraphicsSettingsSystem {
         visuals.set_bloom_settings(self.bloom_enabled, self.bloom_layers);
         visuals.set_skinning_influences(self.skinning_influences);
         visuals.set_mirror_captures_enabled(self.mirrors_enabled);
+        visuals.set_reflections_enabled(self.reflections_enabled);
         visuals.set_mirror_quality_override(self.mirror_quality_override);
     }
 

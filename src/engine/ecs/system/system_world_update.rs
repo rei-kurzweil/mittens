@@ -474,6 +474,14 @@ impl SystemWorld {
             .prepare_bindings(world, &self.humanoid_bone_map, queue);
         queue.flush(world, self, visuals, render_assets);
         cpu_profile.mark(Phase::IkAvatarControl);
+        // The solvers below write bones one after another and read only world
+        // matrices: their renderables, cameras, lights, skinning marks and BVH
+        // refits follow once, batched, after the arm chains
+        // (transform_deferral.rs). Opt-in while measured.
+        let defer_ik = crate::engine::ecs::system::transform_deferral::ik_deferral_enabled();
+        if defer_ik {
+            crate::engine::ecs::system::transform_deferral::defer_visuals();
+        }
         // Avatar swaps and reparenting can change membership between mount events.
         self.attachment.sync_mounted_avatars(world);
         // The body solver picks each avatar's mode and torso pitch; the upper
@@ -558,6 +566,18 @@ impl SystemWorld {
         self.tick_transition_runtime(world, visuals);
 
         cpu_profile.mark(Phase::AvatarIk);
+        if defer_ik {
+            let (written, writes) =
+                crate::engine::ecs::system::transform_deferral::finish_counted();
+            let written: Vec<_> = written
+                .into_iter()
+                .filter(|&id| world.get_component_record(id).is_some())
+                .collect();
+            crate::engine::frame_timings::add_ik_transforms(writes, written.len());
+            self.transform_changed_batch(world, visuals, written);
+            queue.flush(world, self, visuals, render_assets);
+        }
+        cpu_profile.mark(Phase::IkDeferredVisuals);
         self.hand_tracking
             .set_openxr_frame(self.xr.hand_tracking_frame());
         self.hand_tracking.tick(

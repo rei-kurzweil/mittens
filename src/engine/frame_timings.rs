@@ -127,6 +127,10 @@ pub struct FrameTimings {
     /// posing doesn't look at drawing).
     pub skins_updated: f64,
     pub joints_updated: f64,
+    /// Transform writes in the avatar IK phase per frame, and the distinct
+    /// transforms they touched (with IK deferral on; both 0 when it's off).
+    pub ik_transform_writes: f64,
+    pub ik_transforms_written: f64,
     /// Signals dispatched per frame (events and intents, every
     /// process_signals call), and the kinds that took the most time.
     pub signals: f64,
@@ -222,6 +226,8 @@ struct Window {
     worst: Duration,
     skins: u64,
     joints: u64,
+    ik_writes: u64,
+    ik_written: u64,
     phases: PhaseSums,
     signals: Vec<(SignalKey, u64, Duration)>,
     zones: [u64; 4],
@@ -238,10 +244,10 @@ struct State {
 }
 
 static STATE: Mutex<State> = Mutex::new(State {
-    window: Window { started: None, frames: 0, parts: [Duration::ZERO; PARTS], gpu_ms: 0.0, gpu_samples: 0, views: 0, worst: Duration::ZERO, skins: 0, joints: 0,
+    window: Window { started: None, frames: 0, parts: [Duration::ZERO; PARTS], gpu_ms: 0.0, gpu_samples: 0, views: 0, worst: Duration::ZERO, skins: 0, joints: 0, ik_writes: 0, ik_written: 0,
         phases: PhaseSums([Duration::ZERO; PHASES]), signals: Vec::new(), zones: [0; 4], velocity: [0; 4], raycasts: 0 },
     latest: FrameTimings { fps: 0.0, frame_ms: 0.0, worst_frame_ms: 0.0, update_ms: 0.0, script_ms: 0.0, prep_ms: 0.0, record_ms: 0.0, wait_ms: 0.0, xr_ms: 0.0, window_ms: 0.0, between_ms: 0.0, gpu_ms: None, views: 0.0, components: 0, renderables: 0, drawn: 0,
-        lights: 0, drawn_lights: 0, skinned: 0, drawn_skinned: 0, skins_updated: 0.0, joints_updated: 0.0,
+        lights: 0, drawn_lights: 0, skinned: 0, drawn_skinned: 0, skins_updated: 0.0, joints_updated: 0.0, ik_transform_writes: 0.0, ik_transforms_written: 0.0,
         signals: 0.0, signals_top: [None; SIGNALS_TOP], zone_sensors: 0.0, zone_movers: 0.0, zone_pairs: 0.0, zone_overlaps: 0.0,
         physics_steps: 0.0, step_bodies: 0.0, step_resting: 0.0, step_moved: 0.0, raycasts: 0.0,
         phases_ms: PhaseTimes([0.0; PHASES]) },
@@ -301,6 +307,14 @@ pub fn add_skinning(skins: u32, joints: u32) {
     if let Ok(mut state) = STATE.lock() {
         state.window.skins += u64::from(skins);
         state.window.joints += u64::from(joints);
+    }
+}
+
+/// One avatar IK phase's transform writes and the distinct transforms.
+pub fn add_ik_transforms(writes: usize, distinct: usize) {
+    if let Ok(mut state) = STATE.lock() {
+        state.window.ik_writes += writes as u64;
+        state.window.ik_written += distinct as u64;
     }
 }
 
@@ -441,6 +455,8 @@ fn summarize(window: &Window, seconds: f64, previous_gpu: Option<f64>, gpu_on: b
         views,
         skins_updated: window.skins as f64 / frames,
         joints_updated: window.joints as f64 / frames,
+        ik_transform_writes: window.ik_writes as f64 / frames,
+        ik_transforms_written: window.ik_written as f64 / frames,
         phases_ms: PhaseTimes(std::array::from_fn(|i| window.phases.0[i].as_secs_f64() * 1000.0 / frames)),
         signals: window.signals.iter().map(|&(_, count, _)| count).sum::<u64>() as f64 / frames,
         signals_top: {

@@ -7,6 +7,7 @@ import { shared_impact } from "../network/shared_impact.mms"
 import { weapon_restock } from "./weapon_restock.mms"
 import { claim_bullet_magazine } from "./bullet_magazine.mms"
 import { plasma_rifle_overheated } from "./plasma_rifle_overheated.mms"
+import { weapon_smoke } from "./weapon_smoke.mms"
 import { gaussian_glow_material, glow_line, keep_shared } from "../materials/glow_splat.mms"
 import { PLASMA_SHIELD } from "../projectiles/plasma_bolt.mms"
 
@@ -73,6 +74,11 @@ export fn machine_pistol_facing(hit) {
     return [n[0] / nl, n[1] / nl, n[2] / nl, square]
 }
 
+// A machine pistol's hits on health count this much (1.2: 20% more than
+// a plain point a hit): an NPC's body hits (npc_mitten/health.mms), and an
+// NPC's shots that land on a player (target_combat's points).
+export let MACHINE_PISTOL_HEALTH = 1.2
+
 // How much harder than a pistol's this laser hit lands: its damage_scale
 // (the turret's machine gun sets 1.5), else 1.
 export fn laser_damage_scale(hit) {
@@ -96,7 +102,7 @@ export fn machine_pistol_shield_damage(hit) {
 // while the trigger is held (its selector offers Auto instead of Burst),
 // holds FULL_AUTO_ROUNDS by default, and wears a perforated heat sink round
 // the front of the barrel and a light-grey ammo box on its right side.
-let AUTO_SHOTS_PER_SECOND = 8.0
+let AUTO_SHOTS_PER_SECOND = 9.6
 let FULL_AUTO_ROUNDS = 192
 
 // Heat (full auto): each shot adds HEAT_PER_SHOT of the way to overheating;
@@ -104,8 +110,13 @@ let FULL_AUTO_ROUNDS = 192
 // clip that runs only while the sink is warm (no frame tick). At full heat
 // it overheats: no firing for VENT_SECONDS while the sink vents grey and
 // white smoke (plasma_rifle_overheated's puffs), cooling VENT_COOLING times
-// faster. Holding the trigger from cold overheats it in about 7 s.
+// faster. Holding the trigger from cold overheats it in about 6 s.
 let HEAT_PER_SHOT = 1.0 / 30.0
+// A smoke trail from the barrel's end (weapon_smoke): for VENT_SECONDS
+// after an overheat, and TRAIL_SECONDS after each shot from the
+// TRAIL_AFTER_SHOTS-th of one trigger press on.
+let TRAIL_AFTER_SHOTS = 5
+let TRAIL_SECONDS = 0.8
 let COOL_PER_SECOND = 0.12
 let COOL_STEPS = 4.0
 let VENT_SECONDS = 2.5
@@ -231,6 +242,8 @@ export fn ship_machine_pistol(label, options) {
         T.rotation(0.0, Math.pi / 2.0, 0.0) { glow_line(SINK_LENGTH, SINK_RADIUS * 2.5, HALO_COLOR) }
     }
     let smoke = plasma_rifle_overheated({ name = label + "_heat_sink" vents = SINK_VENTS colors = SMOKE_COLORS })
+    let trail_anchor = T.position(0.0, SINK_Y, SINK_Z - SINK_LENGTH) { name = label + "_trail_anchor" }
+    let trail = weapon_smoke(label, trail_anchor)
     fn show_heat() {
         heat_emission.set_intensity(HOT_EMISSION * heat.value * Math.sqrt(heat.value))
         let halo = Math.clamp((heat.value - HALO_FROM) / (1.0 - HALO_FROM), 0.0, 1.0)
@@ -267,6 +280,7 @@ export fn ship_machine_pistol(label, options) {
             heat.vent_left = VENT_SECONDS
             tool.use_end()
             smoke.start()
+            trail.puff(VENT_SECONDS)
         }
         show_heat()
         if !heat.cooling {
@@ -301,7 +315,10 @@ export fn ship_machine_pistol(label, options) {
             show_ammo(tool.device_state.ammunition)
             ammo_display.pending = false
         }
-        if event == "ShotFired" && full_auto { add_heat() }
+        if event == "ShotFired" && full_auto {
+            add_heat()
+            if tool.device_state.auto_shots >= TRAIL_AFTER_SHOTS { trail.puff(TRAIL_SECONDS) }
+        }
         if event == "ShotFired" && restock.timer {
             let amount = tool.device_state.ammunition
             sharing.grab.set_ammo(amount)
@@ -374,6 +391,7 @@ export fn ship_machine_pistol(label, options) {
                 heat_halo
             }
             smoke.root
+            trail_anchor
             cooling_clip
         }
     }
@@ -460,6 +478,7 @@ export fn ship_machine_pistol(label, options) {
     assembly.set_mode = fn(mode) { tool.set_mode(mode) }
     // Its selector offers Auto in place of Burst.
     assembly.full_auto = full_auto
+    assembly.health_scale = MACHINE_PISTOL_HEALTH
     assembly.muzzle_pose = fn() { return tool.root.world_trs() }
     if sharing.socket {
         assembly.bind_pointer = sharing.grab.bind_pointer

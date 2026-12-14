@@ -1,7 +1,7 @@
 import { gaussian_clouds } from "./backgrounds/gaussian_clouds.mms"
 import { anime_surface_definition } from "./materials/anime_surface.mms"
 import { gaussian_glow_material } from "./materials/glow_splat.mms"
-import { truss_geometry, truss_span } from "./truss.mms"
+import { truss_geometry, truss_span, truss_box, TRUSS_BOX_COLOR } from "./truss.mms"
 
 // A red beacon at `at`: its halo (under glow, a gaussian_glow_material
 // shared by an ancestor) and point light flash on together at beat `phase`
@@ -49,6 +49,18 @@ export fn radio_tower_beacon(id, at, glow, phase) {
     return root
 }
 
+// The towers turn to boxes from here (about where the trestle's did).
+let SKYLINE_BOX_DISTANCE = 60.0
+let STEEL_COLOR = [0.62, 0.66, 0.78]
+
+fn skyline_batch(material, color, bars) {
+    return CombineMesh {
+        material
+        C.rgba(color[0], color[1], color[2], 1.0)
+        bars
+    }
+}
+
 export fn radio_tower_skyline(light_direction, cloud_options) {
     let base = -1.0
     let towers = [
@@ -78,16 +90,23 @@ export fn radio_tower_skyline(light_direction, cloud_options) {
         name = "radio_tower_skyline"
         Raycastable.disabled()
         glow
-        CombineMesh {
-            name = "radio_tower_skyline_steel"
-            steel
-            C.rgba(0.62, 0.66, 0.78, 1.0)
-            for tower in towers {
-                T.position(tower.x, (base + tower.top) / 2.0, tower.z).rotation(0.0, 0.0, Math.pi / 2.0) {
-                    truss_geometry(tower.bays)
+        // Each tower (and the gantry between) switches on its own: whole
+        // truss near, a tall light grey box from SKYLINE_BOX_DISTANCE; the
+        // beacons stay either way.
+        for tower in towers {
+            let height = tower.top - base
+            T.position(tower.x, (base + tower.top) / 2.0, tower.z).rotation(0.0, 0.0, Math.pi / 2.0) {
+                LOD.radius(height / 2.0) {
+                    skyline_batch(steel, STEEL_COLOR, truss_geometry(tower.bays))
+                    LOD.level(SKYLINE_BOX_DISTANCE) { skyline_batch(steel, TRUSS_BOX_COLOR, truss_box(truss_span(tower.bays))) }
                 }
             }
-            T.position(-20.0, 9.0, -58.0) { truss_geometry(32) }
+        }
+        T.position(-20.0, 9.0, -58.0) {
+            LOD.radius(truss_span(32) / 2.0) {
+                skyline_batch(steel, STEEL_COLOR, truss_geometry(32))
+                LOD.level(SKYLINE_BOX_DISTANCE) { skyline_batch(steel, TRUSS_BOX_COLOR, truss_box(truss_span(32))) }
+            }
         }
         CombineMesh {
             name = "radio_tower_skyline_concrete"

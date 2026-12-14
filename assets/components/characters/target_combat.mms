@@ -302,6 +302,8 @@ export fn mitten_antagonist(options) {
         let points = SEMI_POINTS
         if mode == "burst" { points = BURST_POINTS }
         if mode == "auto" { points = AUTO_POINTS }
+        // A machine pistol's hits count MACHINE_PISTOL_HEALTH.
+        if gun["health_scale"] != null { points = points * gun.health_scale() }
         options.on_player_hit(points)
     }
     fn attacked() {

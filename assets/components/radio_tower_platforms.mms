@@ -1,5 +1,8 @@
-import { truss, truss_span } from "./truss.mms"
+import { truss, truss_span, truss_box, TRUSS_BOX_COLOR } from "./truss.mms"
 import { gaussian_glow_material, glow_point } from "./materials/glow_splat.mms"
+
+// Platform masts turn to boxes from here (as the skyline towers do).
+let MAST_BOX_DISTANCE = 60.0
 
 export fn radio_tower_layout(morning) {
     let ring = [
@@ -158,7 +161,15 @@ export fn radio_tower_passage(platform, floor, tile, concrete, steel, viewer) {
     let mast_height = truss_span(mast_bays)
     let mast = T.position(platform.x + 1.25, platform.top, platform.z + 2.8) {
         name = "radio_tower_mast"
-        T.position(0.0, mast_height / 2.0, 0.0).rotation(0.0, 0.0, Math.pi / 2.0) { truss(mast_bays, false, steel) }
+        // A light grey box from MAST_BOX_DISTANCE; the glow stays.
+        T.position(0.0, mast_height / 2.0, 0.0).rotation(0.0, 0.0, Math.pi / 2.0) {
+            LOD.radius(mast_height / 2.0) {
+                truss(mast_bays, false, steel)
+                LOD.level(MAST_BOX_DISTANCE) {
+                    CombineMesh { steel C.rgba(TRUSS_BOX_COLOR[0], TRUSS_BOX_COLOR[1], TRUSS_BOX_COLOR[2], 1.0) truss_box(mast_height) }
+                }
+            }
+        }
         T.position(0.0, mast_height, 0.0) { red glow_point(0.22, [1.0, 0.14, 0.04, 0.9]) }
     }
     return T { shell mast }

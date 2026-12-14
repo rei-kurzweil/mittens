@@ -23,6 +23,9 @@ let EDGE = 1.6
 let DEPTH = 3.0
 let LOT_DEPTH = 9.4
 let LOT_DROP = 0.36
+// The unseen ramp over the step: this long (lot to platform), this thick.
+let RAMP_LENGTH = 2.0
+let RAMP_THICK = 0.1
 let LOD_DISTANCE = 70.0
 let CONCRETE = [0.70, 0.71, 0.70]
 let TILE = [0.86, 0.87, 0.86]
@@ -74,6 +77,14 @@ export fn radio_morning_halt(options) {
             slab("radio_morning_halt_step", [lot_x0 + 1.0, lot_top, back_z - 0.45], [lot_x1 - 1.0, (lot_top + top) / 2.0, back_z], CONCRETE)
             slab("radio_morning_halt_lot", [lot_x0, lot_top - 0.36, lot_z0], [lot_x1, lot_top, back_z], ASPHALT)
             for light in lights { street_light(light[0], light[1], light[2], light[3]) }
+        }
+        // An unseen ramp over the step, lot to platform: the raiders walk
+        // under gravity and can't climb its two risers.
+        T.position((lot_x0 + lot_x1) / 2.0, (lot_top + top) / 2.0 - RAMP_THICK / 2.0, back_z - RAMP_LENGTH / 2.0 + 0.4)
+            .rotation(-Math.atan2(top - lot_top, RAMP_LENGTH), 0.0, 0.0)
+            .scale(lot_x1 - lot_x0 - 2.0, RAMP_THICK, RAMP_LENGTH) {
+            name = "radio_morning_halt_ramp"
+            Zone.cube([0.5, 0.5, 0.5]) { Collidable.static().friction(0.85) {} }
         }
         // The caution line, 0.45 m in from the edge.
         CombineMesh {

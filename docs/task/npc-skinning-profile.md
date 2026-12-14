@@ -128,6 +128,38 @@ which suggests the flushes (bone transform changes propagated through the
 skeleton, fingers included) more than the solves; and contacts plus
 XR-input contact at about 0.1 ms per NPC for NPCs without physics.
 
+### IK breakdown: deferred visuals (in progress)
+
+Why the IK parts cost what they do: every bone a solver writes
+(`IntentValue::UpdateTransform`, e.g. `ik_system.rs` writes upper arm,
+forearm, then hand) is applied on its own by the flush
+(`SystemWorld::transform_changed`): the whole subtree under it gets its
+world matrices, renderable instance transforms, cameras and lights
+updated, its skin bindings marked and its BVH refits queued. The forearm
+and hand subtrees include the fingers and the held gun (many renderables),
+so an arm chain walks them three times, and head/neck the same for the
+upper body, before the arms do it again.
+
+Physics substeps already avoid this (`transform_deferral.rs`: matrices
+only during the steps, then one batched full change that skips any
+component whose ancestor is in the batch). The IK solvers read only world
+matrices, so the IK phase can do the same: `MITTENS_DEFER_IK_VISUALS=1`
+wraps the body solver through the arm chains in that deferral and applies
+the visual side once in a new phase, `ik_deferred_visuals`. Opt-in while
+measured. `frame_timings` counts the IK phase's transform writes and the
+distinct transforms written (`ik_transform_writes`,
+`ik_transforms_written`), shown on the probe's SPLIT line.
+
+Run both and compare the IK parts plus `ik_deferred_visuals`:
+
+```
+for d in 0 1; do MITTENS_DEFER_IK_VISUALS=$d cargo run --release --example profile-npc-skinning -- visible 480 4 2>&1 | grep -E "SPLIT|rror"; done
+```
+
+To check before turning it on by default: what reads visuals inside the
+phase (hand pose simulation raycasts against the BVH, which would see the
+avatar's own parts one phase stale), and the full test suite.
+
 ## Order from the numbers
 
 Superseded by docs/task/avatar-update-tiers.md (tiers selected by the LOD

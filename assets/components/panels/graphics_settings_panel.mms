@@ -74,6 +74,7 @@ fn read_settings(state) {
     state.bloom = GraphicsSettings.bloom.enabled()
     state.bloom_layers = GraphicsSettings.bloom.layer_count()
     state.enabled = GraphicsSettings.mirrors.enabled()
+    state.reflections = GraphicsSettings.reflections.enabled()
     state.motion_enabled = GraphicsSettings.secondary_motion.enabled()
     state.motion_paused = GraphicsSettings.secondary_motion.paused()
     state.detailed_destruction = GraphicsSettings.destruction.detailed()
@@ -349,6 +350,19 @@ fn settings_content(state, options) {
         state.bloom_layers = GraphicsSettings.bloom.layer_count()
         bloom_layers_readout.set_text("" + state.bloom_layers)
     })
+    // Reflections: cube probes on, or each reflective surface's
+    // view-independent stand-in (the pond shows its probe's sky flat).
+    let reflections_toggle = setting_toggle(state.reflections, "graphics_reflections_toggle")
+    let reflections_control = toggle_control(reflections_toggle, "Toggle", "graphics_reflections_toggle_control")
+    let reflections_readout = Text.sdf(true) {
+        name = "graphics_reflections_readout"
+        enabled_text(state.reflections)
+    }
+    on(reflections_toggle, "ToggleChanged", fn(event) {
+        GraphicsSettings.reflections.toggle(event.value)
+        state.reflections = GraphicsSettings.reflections.enabled()
+        reflections_readout.set_text(enabled_text(state.reflections))
+    })
     let mirror_toggle = setting_toggle(state.enabled, "graphics_mirrors_toggle")
     let mirror_control = toggle_control(mirror_toggle, "Toggle", "graphics_mirrors_toggle_control")
     let toggle_readout = Text.sdf(true) {
@@ -438,6 +452,8 @@ fn settings_content(state, options) {
         section_heading("Bloom", "graphics_bloom_heading")
         setting_row("Toggle bloom", bloom_control, bloom_readout)
         setting_row("Pyramid levels", bloom_layers, bloom_layers_readout)
+        section_heading("Reflections", "graphics_reflections_heading")
+        setting_row("Toggle reflections", reflections_control, reflections_readout)
         section_heading("Mirrors", "graphics_mirrors_heading")
         setting_row("Toggle mirrors", mirror_control, toggle_readout)
         setting_row("Mirror resolution", quality_slider, quality_readout)
@@ -459,7 +475,7 @@ fn settings_content(state, options) {
 export fn graphics_settings_panel(options) {
     let title = "Graphics settings"
     if options["title"] != null { title = options.title }
-    let state = { bloom = true bloom_layers = 1 enabled = true motion_enabled = true motion_paused = false quality = null quality_index = 3 foveation = "off" foveation_index = 0 lod_scale = 1.0 skinning_influences = 4 glow_scale = 1.0 }
+    let state = { bloom = true bloom_layers = 1 enabled = true reflections = true motion_enabled = true motion_paused = false quality = null quality_index = 3 foveation = "off" foveation_index = 0 lod_scale = 1.0 skinning_influences = 4 glow_scale = 1.0 }
     let panel = info_panel({
         sdf = true
         root_name = options.root_name
@@ -519,6 +535,10 @@ export fn graphics_settings_panel(options) {
                 if bloom_readout { bloom_readout.set_text(enabled_text(state.bloom)) }
                 if bloom_layers { bloom_layers.sync_value(state.bloom_layers) }
                 if bloom_layers_readout { bloom_layers_readout.set_text("" + state.bloom_layers) }
+                let reflections_toggle = current_panel.query("#graphics_reflections_toggle")
+                let reflections_readout = current_panel.query("#graphics_reflections_readout")
+                if reflections_toggle { reflections_toggle.sync_value(state.reflections) }
+                if reflections_readout { reflections_readout.set_text(enabled_text(state.reflections)) }
                 let toggle = current_panel.query("#graphics_mirrors_toggle")
                 let readout = current_panel.query("#graphics_mirrors_enabled_readout")
                 if toggle { toggle.sync_value(state.enabled) }

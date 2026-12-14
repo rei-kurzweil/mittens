@@ -69,18 +69,14 @@ export fn truss_geometry(segment_count) {
     }
 }
 
-// Only truss_geometry's four long rails, for a truss seen from afar (its
-// short braces dropped).
-export fn truss_rails(segment_count) {
-    if segment_count == null { segment_count = 8 }
-    let length = truss_span(segment_count)
-    let half_width = 0.65
-    return T {
-        rail(0.0,  half_width,  half_width, length, 0.13)
-        rail(0.0,  half_width, -half_width, length, 0.13)
-        rail(0.0, -half_width,  half_width, length, 0.13)
-        rail(0.0, -half_width, -half_width, length, 0.13)
-    }
+// A truss seen from afar: one solid box over its outer rails, `length`
+// along local X (from a distance, and at a shallow angle, a truss reads as
+// mostly solid). Colour it with TRUSS_BOX_COLOR, a light grey nearer the
+// see-through steel's overall tone than the bars' own colour.
+export let TRUSS_WIDTH = 1.43
+export let TRUSS_BOX_COLOR = [0.72, 0.73, 0.76]
+export fn truss_box(length) {
+    return T.scale(length, TRUSS_WIDTH, TRUSS_WIDTH) { R.cube() {} }
 }
 
 // material and texture_uri (both optional) dress the batch: they go inside

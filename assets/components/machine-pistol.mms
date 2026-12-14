@@ -17,6 +17,13 @@ let SAMPLE_SECONDS = 0.490
 // full-auto pistol passes its own options.auto_interval). The selector
 // offers Burst, or Auto in its place with options.auto_selector.
 let AUTO_INTERVAL = 1.0 / 6.0
+// Every shot's aim offset is scaled by this (0.8: 20% tighter).
+let SPREAD = 0.8
+// Full auto opens up: the first shot of a press goes straight, the rest
+// take the recoil offsets in turn (never the straight one again), each
+// AUTO_BLOOM_PER_SHOT wider than the last, up to AUTO_BLOOM_MAX times.
+let AUTO_BLOOM_PER_SHOT = 0.12
+let AUTO_BLOOM_MAX = 2.0
 
 // Safe blocks firing. Semi-auto fires once and Burst fires three shots per
 // press; Auto (set_mode("auto") or options.mode) fires until released.
@@ -62,9 +69,13 @@ export fn machine_pistol(options) {
     }
     let completion = T { name = label + "_completion" }
     // The burst's shots, each with its own beam and a fixed aim offset
-    // (pitch, yaw) climbing like recoil; offsets are 80% of the old spread.
+    // (pitch, yaw) climbing like recoil; offsets are 80% of the old spread,
+    // then SPREAD of that.
     let shot_names = ["first", "second", "third", "fourth", "fifth", "sixth"]
-    let aim_offsets = [[0.0, 0.0], [0.0072, 0.0096], [0.0144, -0.02], [0.0192, 0.016], [0.0096, -0.024], [0.024, 0.004]]
+    let aim_offsets = []
+    for offset in [[0.0, 0.0], [0.0072, 0.0096], [0.0144, -0.02], [0.0192, 0.016], [0.0096, -0.024], [0.024, 0.004]] {
+        aim_offsets.push([offset[0] * SPREAD, offset[1] * SPREAD])
+    }
     let aims = []
     let lasers = []
     for index in range(len(shot_names)) {
@@ -141,10 +152,26 @@ export fn machine_pistol(options) {
     // One auto shot per run, through the six slots in turn (their aim
     // offsets make the spray); AutoCycle runs it again while held.
     fn auto_shot() {
-        let index = device_state.auto_shots % 6
-        device_state.auto_shots = device_state.auto_shots + 1
+        let shot = device_state.auto_shots
+        let index = shot % 6
+        device_state.auto_shots = shot + 1
+        // The press's first shot is straight; the rest cycle the recoil
+        // offsets, widening (AUTO_BLOOM_PER_SHOT).
+        let offset = [0.0, 0.0]
+        if shot > 0 {
+            let pattern = aim_offsets[1 + (shot - 1) % 5]
+            let bloom = Math.min(AUTO_BLOOM_MAX, 1.0 + AUTO_BLOOM_PER_SHOT * (shot - 1))
+            offset = [pattern[0] * bloom, pattern[1] * bloom]
+        }
+        aims[index].update_transform([0.0, 0.0, 0.0], [offset[0], offset[1], 0.0], [1.0, 1.0, 1.0])
         shot_sound(index, 2.0)
         request_shot(lasers[index], aims[index], "Fire" + index)
+    }
+    // Back to the fixed offsets (bursts use them) after a widened spray.
+    fn reset_aims() {
+        for i in range(len(aims)) {
+            aims[i].update_transform([0.0, 0.0, 0.0], [aim_offsets[i][0], aim_offsets[i][1], 0.0], [1.0, 1.0, 1.0])
+        }
     }
     let auto = Animation.paused().length(auto_interval * beats_per_second) {
         name = label + "_auto"
@@ -159,8 +186,15 @@ export fn machine_pistol(options) {
         device_state.cancelled = false
         device_state.burst_mode = device_state.mode
         device_state.bursts_fired = device_state.bursts_fired + 1
-        if device_state.mode == "burst" { burst.play() }
-        else if device_state.mode == "auto" { auto.play() }
+        if device_state.mode == "burst" {
+            if device_state.auto_shots > 0 { reset_aims() }
+            device_state.auto_shots = 0
+            burst.play()
+        }
+        else if device_state.mode == "auto" {
+            device_state.auto_shots = 0
+            auto.play()
+        }
         else { semi.play() }
     }
     on(completion, "DataEvent", fn(event) {
