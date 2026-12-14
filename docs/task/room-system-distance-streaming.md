@@ -47,10 +47,12 @@ Two things move it into the engine:
 ### Rooms, links and the graph
 
 A `Room` is authored where its contents are, and its subtree is its contents.
-`RoomGraph` holds only the links, which take room refs (live handles or
-selectors, as `Draggable.target(panel)` does), not string IDs. A graph's rooms
-are the rooms its links reference. A lobby between two entrances is two links,
-and each room still has one place in the tree:
+`RoomGraph` holds only the links, chained as `.link(a, b)` calls rather than
+separate link components. Links take room refs (live handles or selectors, as
+`Draggable.target(panel)` does), not string IDs, and serialize as a list of
+ref pairs on the graph. A graph's rooms are the rooms its links reference. A
+lobby between two entrances is two links, and each room still has one place
+in the tree:
 
 ```mms
 let lobby = Room.region(lobby_zone) {
@@ -59,11 +61,15 @@ let lobby = Room.region(lobby_zone) {
 let north = Room.region(north_zone) { ... }
 let south = Room.region(south_zone) { ... }
 
-RoomGraph.load_distance(1) {
-    RoomLink.between(north, lobby)
-    RoomLink.between(south, lobby)
-}
+RoomGraph.load_distance(1)
+    .link(north, lobby)
+    .link(south, lobby)
 ```
+
+An optional third argument is a data table for per-link settings, unused in
+the first version. It is where doorway arrival zones (streaming phase) and
+one-way links would go, for example
+`.link(hall, cafe, { enter = [cafe_door_zone] })`.
 
 Rooms never nest: a `Room` inside another `Room`'s subtree is reported as an
 error. A space inside a space (a building in a town) is a separate graph.
@@ -105,8 +111,7 @@ streaming phase, if a body-based agent is still wanted there.
 Components (leaf components take no braces):
 
 - `Room.region(zone) { contents }`
-- `RoomGraph.load_distance(n) { links }`
-- `RoomLink.between(room, room)`
+- `RoomGraph.load_distance(n).link(room, room, data?)`, chained once per link
 
 Signals, on the graph's scope:
 
@@ -119,6 +124,8 @@ boxes only, never the general zone BVH):
 
 - `graph.current()`, `graph.loaded(room)`, `graph.distance(room)`,
   `graph.rooms()`, `graph.links()`
+- `graph.link(a, b, data?)` / `graph.unlink(a, b)`: graph edits at runtime
+  (a wall blown open), recomputing the loaded set once.
 - `graph.locate(node_or_point)`: the room whose region holds the position, or `null`.
 - `graph.rooms_touching(node)`: every room whose regions the node's bounds
   intersect, for things spanning a doorway or wall (name to review).
@@ -325,7 +332,7 @@ occupancy-mode room current forever.
 
 Superseded for the first version by the
 [revision above](#revision-2026-12-13-room-state-first): room refs instead of
-string IDs, links-only graphs, and the camera as viewer instead of `RoomAgent`.
+string IDs, chained `.link` calls instead of `RoomLink`, and the camera as viewer instead of `RoomAgent`.
 Kept for the streaming phase's factories, doorway arrival and agent rules.
 
 These APIs are **proposed, not available yet**. `RoomGraph`, `Room`, `RoomLink`
@@ -556,7 +563,7 @@ First version (room state), each one commit and testable on its own:
 1. **Graph core:** a pure loaded-set calculation (BFS to `load_distance`),
    stable IDs, link validation, current-room transitions and holds, with unit
    tests. Nothing presents or hides anything yet.
-2. **Native components:** `Room`, `RoomGraph`, `RoomLink` and `RoomSystem`,
+2. **Native components:** `Room`, `RoomGraph` (with chained links) and `RoomSystem`,
    whole-area regions, the camera and capture cameras as viewers, the loaded
    mask, `RoomChanged` / `RoomLoaded` signals and the immediate-mode methods.
 3. **Membership and presentation:** room subtrees as contents, the nested-room
