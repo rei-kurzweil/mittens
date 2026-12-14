@@ -40,9 +40,10 @@ import { subway_pool_footprint } from "./subway_loop_layout.mms"
 // (optional: more blast door specs, { label, rooms, position, yaw, width,
 // height, side }, after the two in the control state's doors).
 // Returns { root, map_slot (a spot on the security room's right-hand wall
-// for a map), rooms and links (for the scene's room_graph: corridor,
-// security_room, tiled_hall, washroom, pool; the cameras and doors round the
-// stations stay out of them), room (the control room), cameras, pool_cap (attach it outside the interior, so it draws from
+// for a map), rooms ({ corridor, security_room, tiled_hall, washroom, pool }:
+// native Rooms) and links ([[room, room]]) for the scene's RoomGraph (the
+// cameras and doors round the stations stay out of them), room_changed(from,
+// to) (call it from the graph's RoomChanged), room (the control room), cameras, pool_cap (attach it outside the interior, so it draws from
 // outside), room_extras (a world-space node drawn with the security room),
 // connect(group, address), disconnect(), dispose() }
 // (dispose before removing root).
@@ -693,33 +694,55 @@ export fn subway_loop_security(layout, dark, player, options) {
         return one.zone
     }
     let pool_box = box("subway_pool_room_zone", pool_out.x0, pool_out.x1, corridor_y[0], top + 8.0, pool_out.z0, pool_out.z1)
-    let rooms = [
-        { id = "corridor" views = [corridor_view] zones = [
-            box("subway_corridor_room_zone", corridor_x[0], corridor_x[1], corridor_y[0], corridor_y[1], z0, z1),
-            box("subway_security_stairs_room_zone", room_x[1], corridor_x[0], -1.0, corridor_y[1], z0, z1),
-        ] },
-        { id = "security_room" views = [room_spot, room_extras] zones = [
-            box("subway_security_room_zone", room_x[0], room_x[1], -1.0, room_spec.height,
-                room_spec.z - room_spec.width / 2.0, room_spec.z + room_spec.width / 2.0),
-        ] },
-        { id = "tiled_hall" views = [tiled_view] zones = [
-            box("subway_tiled_link_room_zone", branch.max_x, east_x, corridor_y[0], corridor_y[1], link.min_z, link.max_z),
-            box("subway_tiled_leg_room_zone", branch.min_x, branch.max_x, corridor_y[0], corridor_y[1], branch.min_z, branch.max_z),
-            box("subway_tiled_bend_room_zone", bend.min_x, branch.min_x, corridor_y[0], corridor_y[1], bend.min_z, bend.max_z),
-        ] },
-        { id = "washroom" views = [washroom_holder] on_load = build_washroom
-            on_enter = fn() { set_mirror(true) } on_exit = fn() { set_mirror(false) } zones = [
-            box("subway_washroom_room_zone", washroom_spec.x - washroom_spec.depth / 2.0, washroom_spec.x + washroom_spec.depth / 2.0,
-                corridor_y[0], corridor_y[1], washroom_spec.z - washroom_spec.width / 2.0, washroom_spec.z + washroom_spec.width / 2.0),
-        ] },
-        { id = "pool" views = [pool_holder] zones = [pool_box]
-            on_load = fn() {
-                build_pool()
-                pool_cap.set_rendered(false)
-            }
-            on_unload = fn() { pool_cap.set_rendered(true) } },
-    ]
-    let links = [["corridor", "security_room"], ["tiled_hall", "washroom"], ["tiled_hall", "pool"]]
+    // Native Rooms: each holds its views (moved under it from root).
+    let corridor_room = Room.region([
+        box("subway_corridor_room_zone", corridor_x[0], corridor_x[1], corridor_y[0], corridor_y[1], z0, z1),
+        box("subway_security_stairs_room_zone", room_x[1], corridor_x[0], -1.0, corridor_y[1], z0, z1),
+    ]) {
+        name = "corridor"
+        corridor_view
+    }
+    let security_room = Room.region(
+        box("subway_security_room_zone", room_x[0], room_x[1], -1.0, room_spec.height,
+            room_spec.z - room_spec.width / 2.0, room_spec.z + room_spec.width / 2.0)
+    ) {
+        name = "security_room"
+        room_spot
+        room_extras
+    }
+    let tiled_room = Room.region([
+        box("subway_tiled_link_room_zone", branch.max_x, east_x, corridor_y[0], corridor_y[1], link.min_z, link.max_z),
+        box("subway_tiled_leg_room_zone", branch.min_x, branch.max_x, corridor_y[0], corridor_y[1], branch.min_z, branch.max_z),
+        box("subway_tiled_bend_room_zone", bend.min_x, branch.min_x, corridor_y[0], corridor_y[1], bend.min_z, bend.max_z),
+    ]) {
+        name = "tiled_hall"
+        tiled_view
+    }
+    let washroom_room = Room.region(
+        box("subway_washroom_room_zone", washroom_spec.x - washroom_spec.depth / 2.0, washroom_spec.x + washroom_spec.depth / 2.0,
+            corridor_y[0], corridor_y[1], washroom_spec.z - washroom_spec.width / 2.0, washroom_spec.z + washroom_spec.width / 2.0)
+    ) {
+        name = "washroom"
+        washroom_holder
+    }
+    let pool_room = Room.region(pool_box) {
+        name = "pool"
+        pool_holder
+    }
+    on(washroom_room, "RoomLoaded", fn(event) { if event.loaded { build_washroom() } })
+    on(pool_room, "RoomLoaded", fn(event) {
+        if event.loaded { build_pool() }
+        pool_cap.set_rendered(!event.loaded)
+    })
+    // The washroom's mirror and taps run only while it's your room; the
+    // scene calls this from its graph's RoomChanged.
+    fn room_changed(from, to) {
+        if to == washroom_room { set_mirror(true) }
+        else if from == washroom_room { set_mirror(false) }
+    }
+    let rooms = { corridor = corridor_room security_room = security_room tiled_hall = tiled_room washroom = washroom_room pool = pool_room }
+    let links = [[corridor_room, security_room], [tiled_room, washroom_room], [tiled_room, pool_room]]
+    for room in [corridor_room, security_room, tiled_room, washroom_room, pool_room] { root.attach(room) }
     root.attach(zones)
     fn unload_pool() { if state.stop_water { state.stop_water() } }
     // Before removing the wing: stop the scope and the guns.
@@ -744,7 +767,7 @@ export fn subway_loop_security(layout, dark, player, options) {
         state.address = null
         if state.washroom { for part in state.washroom.synced { part.disconnect() } }
     }
-    return { root = root rooms = rooms links = links room = room cameras = cameras dispose = dispose
+    return { root = root rooms = rooms links = links room_changed = room_changed room = room cameras = cameras dispose = dispose
         connect = connect disconnect = disconnect pool_cap = pool_cap map_slot = map_slot camera_spots = camera_spots
         map_doors = map_doors attach_door_map = attach_door_map door_parts = door_parts room_extras = room_extras }
 }

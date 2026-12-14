@@ -29,7 +29,10 @@ import { room_box } from "../room_graph.mms"
 // shell's opening) }.
 // subway_loop_silo(layout, options): options.sky (the glow's colour,
 // [r, g, b]). Returns { root (collision, zones and the mouth's collar:
-// always there), view (the room's drawing), rooms, links, set_sky_glow(on) }.
+// always there), view (the room's drawing), rooms ({ silo_hall, silo,
+// silo_top }: native Rooms), links ([[room, room]]), joins ([{ to, room }]:
+// links to the scene's rooms by name, "security_room" and "vent"),
+// set_sky_glow(on) }.
 let WALL = 0.3
 let HALL_WIDTH = 1.3
 let HALL_HEIGHT = 2.7
@@ -427,24 +430,29 @@ export fn subway_loop_silo(layout, options) {
         return one.zone
     }
     let split = silo.top - TOP_ROOM
-    let rooms = [
-        { id = "silo_hall" label = "Silo hall" views = [] zones = [
-            zone("subway_silo_hall_zone", hall.start_x, hall.end_x, -1.0, HALL_HEIGHT, hall.z0, hall.z1),
-        ] },
-        { id = "silo" label = "Silo" views = [view] zones = [
-            zone("subway_silo_zone", silo.x - r, silo.x + r, -1.0, split, silo.z - r, silo.z + r),
-        ] },
-        { id = "silo_top" label = "Silo top" views = [] with = ["silo"] zones = [
-            zone("subway_silo_top_zone", silo.x - r, silo.x + r, split, silo.top + 1.0, silo.z - r, silo.z + r),
-        ] },
-    ]
+    let hall_room = Room.region(
+        zone("subway_silo_hall_zone", hall.start_x, hall.end_x, -1.0, HALL_HEIGHT, hall.z0, hall.z1)
+    ).label("Silo hall") { name = "silo_hall" }
+    let silo_room = Room.region(
+        zone("subway_silo_zone", silo.x - r, silo.x + r, -1.0, split, silo.z - r, silo.z + r)
+    ).label("Silo") {
+        name = "silo"
+        view
+    }
+    let top_room = Room.region(
+        zone("subway_silo_top_zone", silo.x - r, silo.x + r, split, silo.top + 1.0, silo.z - r, silo.z + r)
+    ).with(silo_room).label("Silo top") { name = "silo_top" }
+    let rooms = { silo_hall = hall_room silo = silo_room silo_top = top_room }
     // The hall draws with the silo's view, so it's in it; it loads from
-    // either side.
-    let links = [["security_room", "silo_hall"], ["silo_hall", "silo"], ["vent", "silo"], ["silo", "silo_top"]]
+    // either side. joins: links to the scene's rooms, by name.
+    let links = [[hall_room, silo_room], [silo_room, top_room]]
+    let joins = [{ to = "security_room" room = hall_room }, { to = "vent" room = silo_room }]
 
     let root = T {
         name = "subway_silo"
-        view
+        hall_room
+        silo_room
+        top_room
         zones
         mouth
         for seg in low { panel_solid(seg.theta, seg.bottom, HALL_HEIGHT) }
@@ -455,5 +463,5 @@ export fn subway_loop_silo(layout, options) {
     }
     for part in collar_solids { root.attach(solid(part)) }
     fn set_sky_glow(on) { glow.set_rendered(on) }
-    return { root = root view = view rooms = rooms links = links set_sky_glow = set_sky_glow plan = plan }
+    return { root = root view = view rooms = rooms links = links joins = joins set_sky_glow = set_sky_glow plan = plan }
 }

@@ -123,7 +123,8 @@ export fn radio_tower_station(options) {
         frame = frame local_point = local_point
         socket = options.socket rank = options.rank bind_item = options["bind_item"]
         camera_rooms = ["lower", "lower", "upper"]
-        lower = { views = [lower.station_track] zones = [
+        // The indoor track stays under the line (in its frame) and always draws.
+        lower = { zones = [
             ["radio_tower_lower_west_entrance", hall.max_x, fit.west_end, -0.3, layout.tunnel.height, -lower_z - 3.0, -lower_z + 3.0],
             ["radio_tower_lower_east_entrance", fit.east_end, hall.min_x, -0.3, layout.tunnel.height, -lower_z - 3.0, -lower_z + 3.0],
         ] }
@@ -133,10 +134,9 @@ export fn radio_tower_station(options) {
         map = { name = "radio_tower_station_map" title = "Radio Tower Station" width = 6.4 height = 1.8 }
         silo = { sky = sky_glow }
     })
-    inside.graph.on_loaded(fn(id, loaded) {
-        if id == "pool" { shell.set_pool_visible(!loaded) }
-    })
-    inside.graph.start("outside")
+    let rooms = inside.rooms
+    on(rooms["pool"], "RoomLoaded", fn(event) { shell.set_pool_visible(!event.loaded) })
+    inside.graph.set_current(rooms["outside"])
 
     fn inside_shell(world_point) {
         let point = local_point(world_point)
@@ -156,7 +156,8 @@ export fn radio_tower_station(options) {
         let at = options.player.root.world_trs().translation
         let enclosed = inside_shell(at)
         gate.inside = enclosed
-        let shut_in = enclosed && inside.graph.current() != "silo_top"
+        let current = inside.graph.current()
+        let shut_in = enclosed && current != rooms["silo_top"]
         if shut_in != gate.shut_in {
             gate.shut_in = shut_in
             lower.root.query("#radio_tower_line_drawn").set_rendered(!shut_in)
@@ -164,13 +165,16 @@ export fn radio_tower_station(options) {
             exit_cards.set_rendered(shut_in)
             if options["exterior_visible"] { options.exterior_visible(!shut_in) }
         }
+        // In from outside: the room you're in (the camera's region picks it
+        // too, but not if you were already inside a region when it went
+        // outside). Out of the building: "outside", which unloads the inside.
         if enclosed {
-            if inside.graph.current() == "outside" {
+            if current == rooms["outside"] {
                 let room = inside.graph.locate(at)
-                if room { inside.graph.start(room) }
+                if room { inside.graph.set_current(room) }
             }
-        } else if inside.graph.current() != "outside" {
-            inside.graph.start("outside")
+        } else if current != rooms["outside"] {
+            inside.graph.set_current(rooms["outside"])
         }
         let cars = lower.train.cars()
         for i in range(len(cars)) {
@@ -194,8 +198,8 @@ export fn radio_tower_station(options) {
         // A node drawn with the security room, in the station frame's coordinates.
         security_room_extras = inside.security.room_extras
         indoors = fn() { return gate.inside }
-        // The room graph's current room ("outside" out of the building).
-        room = fn() { return inside.graph.current() }
+        // The room graph's current room's name ("outside" out of the building).
+        room = fn() { return inside.name_of(inside.graph.current()) }
         // Over either open line: leg rockets refill there, even moving.
         rail_recharge = fn(point) { return lower.in_recharge(point) || upper.in_recharge(point) }
         connect = fn(group, address) {

@@ -610,6 +610,24 @@ on(feed, "CaptureReady", fn(event) { print("captured") })
 feed
 ```
 
+#### `RoomChanged`
+<!-- catalog:signal source="RoomChanged" kind="event" mms="observable-payload" -->
+**Event.** The viewer's current room in a `RoomGraph` changed: they walked into another room's region, or a script called `set_current`. Scoped to the graph. The payload contains the live `graph`, the room left (`from`, `null` before the first room) and the room entered (`to`).
+```mms parse-only
+let rooms = RoomGraph.load_distance(1) {}
+on(rooms, "RoomChanged", fn(event) { print(event.to) })
+rooms
+```
+
+#### `RoomLoaded`
+<!-- catalog:signal source="RoomLoaded" kind="event" mms="observable-payload" -->
+**Event.** A `Room` became loaded (drawn, `loaded` true) or unloaded in its graph. Rooms start unloaded and emit nothing until their first change. Scoped to the room. The payload contains the live `graph` and `room`, and `loaded`.
+```mms parse-only
+let lobby = Room {}
+on(lobby, "RoomLoaded", fn(event) { print(event.loaded) })
+lobby
+```
+
 #### `SliderChanged`
 <!-- catalog:signal source="SliderChanged" kind="event" mms="observable-payload" -->
 **Event.** A `Slider` received a user or emitting programmatic value change. The payload contains the live slider component and its normalized numeric `value`.

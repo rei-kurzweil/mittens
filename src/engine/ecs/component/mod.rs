@@ -122,6 +122,8 @@ pub mod renderer_settings;
 pub mod renderer_stats;
 pub mod rest_attachment;
 pub mod rider;
+pub mod room;
+pub mod room_graph;
 pub mod slider;
 pub mod spot_light;
 pub mod text;
@@ -366,6 +368,8 @@ pub use renderer_stats::RendererStatsComponent;
 pub use rest_attachment::RestAttachmentComponent;
 pub use return_to_rest_when_still::ReturnToRestWhenStillComponent;
 pub use rider::RiderComponent;
+pub use room::RoomComponent;
+pub use room_graph::{RoomGraphComponent, RoomLinkSpec};
 pub use router::RouterComponent;
 pub use scrolling::ScrollingComponent;
 pub use secondary_motion::{

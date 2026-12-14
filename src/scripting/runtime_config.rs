@@ -1062,6 +1062,62 @@ pub fn build_mittens_runtime() -> Result<MittensRuntime, mms::RuntimeSpecError> 
                         .builder_call("overlay", booleans(1))
                         .builder_call("exclude", any(1));
                 }
+                "Room" => {
+                    component
+                        .constructor("region", any(1))
+                        .constructor("with", any(1))
+                        .constructor("label", strings(1))
+                        .builder_call("region", any(1))
+                        .builder_call("with", any(1))
+                        .builder_call("label", strings(1));
+                    host_method(component, canonical, "loaded", method(vec![], mms::ValueType::Bool));
+                    // adopt(node): take node's place in the tree, node under the room.
+                    host_method(component, canonical, "adopt", method(vec![mms::ValueType::Any], mms::ValueType::Null));
+                }
+                "RoomGraph" => {
+                    // link(a, b, part?, data?): data is reserved, not read yet.
+                    let link = || {
+                        mms::ValueSignature::with_optional(
+                            vec![mms::ValueType::Any; 4],
+                            2,
+                            mms::ValueType::Component,
+                        )
+                    };
+                    component
+                        .constructor("load_distance", unsigned(1))
+                        .constructor("link", link())
+                        .builder_call("load_distance", unsigned(1))
+                        .builder_call("link", link());
+                    let any_arg = |result| method(vec![mms::ValueType::Any], result);
+                    host_method(component, canonical, "current", method(vec![], mms::ValueType::Any));
+                    host_method(component, canonical, "loaded", any_arg(mms::ValueType::Bool));
+                    host_method(component, canonical, "distance", any_arg(mms::ValueType::F32));
+                    host_method(component, canonical, "rooms", method(vec![], mms::ValueType::Array));
+                    host_method(component, canonical, "links", method(vec![], mms::ValueType::Array));
+                    host_method(component, canonical, "locate", method(vec![mms::ValueType::Array], mms::ValueType::Any));
+                    host_method(component, canonical, "set_current", any_arg(mms::ValueType::Null));
+                    host_method(component, canonical, "view_from", any_arg(mms::ValueType::Null));
+                    host_method(
+                        component,
+                        canonical,
+                        "link",
+                        mms::ValueSignature::with_optional(vec![mms::ValueType::Any; 4], 2, mms::ValueType::Null),
+                    );
+                    host_method(
+                        component,
+                        canonical,
+                        "unlink",
+                        method(vec![mms::ValueType::Any; 2], mms::ValueType::Null),
+                    );
+                    for name in ["hold", "release"] {
+                        host_method(
+                            component,
+                            canonical,
+                            name,
+                            method(vec![mms::ValueType::Any, mms::ValueType::F32], mms::ValueType::Null),
+                        );
+                    }
+                }
                 "Mountable" => {
                     component
                         .constructor("entry_zone", any(1))
@@ -1581,6 +1637,8 @@ pub fn build_mittens_runtime() -> Result<MittensRuntime, mms::RuntimeSpecError> 
         "ActorsChanged",
         "ToggleChanged",
         "CaptureReady",
+        "RoomChanged",
+        "RoomLoaded",
         "SliderChanged",
         "SliderCommitted",
         "DataEvent",

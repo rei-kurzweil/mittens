@@ -1,7 +1,7 @@
 import { ui_unlit_material } from "./materials/ui_unlit.mms"
 import { gaussian_glow_material, glow_rect, keep_shared } from "./materials/glow_splat.mms"
 
-// A picture of a room graph's topology (room_graph.mms): each room a pastel
+// A picture of a native RoomGraph's topology: each room a pastel
 // box with its name in black, each link a dark green line, on an off-white
 // board. Not a floor plan: rooms are laid out in columns by how many links
 // they are from the root room (left to right), each column in the order
@@ -10,7 +10,8 @@ import { gaussian_glow_material, glow_rect, keep_shared } from "./materials/glow
 // Any size: a wall chart or a card to hold (grabbable). The board lies in
 // its local XY plane facing +Z, centred on its origin, width by height
 // metres. Built once from graph.rooms() and graph.links(), so make it after
-// the graph's rooms and links.
+// the graph's links. Rooms are named by their names (Room { name = ... });
+// ids below are those names.
 //
 // options: width (1.0), height (0.6), root (the room on the left; the
 // first room otherwise), title (optional, across the top), labels
@@ -19,7 +20,7 @@ import { gaussian_glow_material, glow_rect, keep_shared } from "./materials/glow
 // (false: true makes it a small held card, attachment_index -1; on a wrist
 // slot it lies face up, as panels do), face_up (false: the board in the XZ
 // plane facing +Y instead of facing +Z), highlight_current (false: frame your room, following
-// graph.on_change), tracked (optional: fn() returning [{ point, kind }],
+// its RoomChanged), tracked (optional: fn() returning [{ point, kind }],
 // kind "player", "remote" or "npc": markers in the rooms they're in,
 // placed by graph.locate ten times a second while the map is active),
 // name.
@@ -109,7 +110,20 @@ export fn room_graph_map(graph, options) {
     if options["width"] != null { width = options.width }
     if options["height"] != null { height = options.height }
     if options["name"] != null { name = options.name }
-    let rooms = graph.rooms()
+    // The graph's rooms as { id (the room's name), label, links (names),
+    // loaded, boxes, room }.
+    let records = graph.rooms()
+    fn name_of(room) {
+        if room == null { return null }
+        for record in records { if record.room == room { return record.name } }
+        return null
+    }
+    let rooms = []
+    for record in records {
+        let names = []
+        for other in record.links { names.push(name_of(other)) }
+        rooms.push({ id = record.name label = record.label links = names loaded = record.loaded boxes = record.boxes room = record.room })
+    }
     let state = { active = false tick = null wait = 0.0 }
     if len(rooms) == 0 { return T { name = name } }
 
@@ -413,8 +427,8 @@ export fn room_graph_map(graph, options) {
     let line = box_h * 0.06
     if plan { line = height * 0.006 }
     for pair in graph.links() {
-        let a = at[pair[0]]
-        let b = at[pair[1]]
+        let a = at[name_of(pair[0])]
+        let b = at[name_of(pair[1])]
         if a && b && !plan {
             let dx = b[0] - a[0]
             let dy = b[1] - a[1]
@@ -540,11 +554,14 @@ export fn room_graph_map(graph, options) {
             light(room.id, room.loaded == true)
         }
         count()
-        graph.on_loaded(fn(id, on) {
-            loaded[id] = on
-            light(id, on)
-            count()
-        })
+        fn watch_loaded(id, room) {
+            on(room, "RoomLoaded", fn(event) {
+                loaded[id] = event.loaded
+                light(id, event.loaded)
+                count()
+            })
+        }
+        for room in rooms { watch_loaded(room.id, room.room) }
     }
 
     // Your room framed, moved when it changes.
@@ -563,8 +580,8 @@ export fn room_graph_map(graph, options) {
                 frame.set_rendered(true)
             } else { frame.set_rendered(false) }
         }
-        show_current(graph.current())
-        graph.on_change(show_current)
+        show_current(name_of(graph.current()))
+        on(graph, "RoomChanged", fn(event) { show_current(name_of(event.to)) })
     }
 
     // Presence: a pool of markers placed in their rooms' boxes, along the
@@ -586,7 +603,7 @@ export fn room_graph_map(graph, options) {
             let used = 0
             for item in tracked() {
                 if used < MARKERS {
-                    let id = graph.locate(item.point)
+                    let id = name_of(graph.locate(item.point))
                     let marker = markers[used]
                     if id != null && at[id] {
                         let slot = 0

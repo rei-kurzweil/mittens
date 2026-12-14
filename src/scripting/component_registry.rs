@@ -90,6 +90,8 @@ pub(super) mod mediapipe_tracking_registry;
 pub(super) mod actor_registry;
 #[path = "registries/xr_gamepad_registry.rs"]
 mod xr_gamepad_registry;
+#[path = "registries/room_registry.rs"]
+mod room_registry;
 use editor_ui_registry::parse_editor_ui_panel_specs;
 #[path = "registries/interaction_registry.rs"]
 mod interaction_registry;
@@ -212,6 +214,8 @@ pub const SUPPORTED_COMPONENT_NAMES: &[&str] = &[
     "Mesh",
     "Mirror",
     "Mountable",
+    "Room",
+    "RoomGraph",
     "CollisionContext",
     "Integrity",
     "MusicNote",
@@ -578,6 +582,33 @@ fn collect_filtered_root_ids(world: &World, node: ComponentId, out: &mut Vec<Com
     }
 }
 
+/// The components a Room or RoomGraph refers to (regions, `with` rooms,
+/// linked rooms and link parts), so a saved subtree keeps them.
+fn collect_room_guids(
+    world: &World,
+    node: ComponentId,
+    out: &mut std::collections::HashSet<uuid::Uuid>,
+) {
+    use crate::engine::ecs::component::{ComponentRef, RoomComponent, RoomGraphComponent};
+    let mut add = |source: &ComponentRef| {
+        if let ComponentRef::Guid(guid) = source {
+            out.insert(*guid);
+        }
+    };
+    if let Some(room) = world.get_component_by_id_as::<RoomComponent>(node) {
+        room.regions.iter().chain(room.with.iter()).for_each(&mut add);
+    }
+    if let Some(graph) = world.get_component_by_id_as::<RoomGraphComponent>(node) {
+        for link in &graph.links {
+            add(&link.a);
+            add(&link.b);
+            if let Some(part) = &link.part {
+                add(part);
+            }
+        }
+    }
+}
+
 fn collect_referenced_guids_filtered(
     world: &World,
     node: ComponentId,
@@ -661,6 +692,7 @@ fn collect_referenced_guids_filtered(
                 }
             }
         }
+        collect_room_guids(world, node, out);
         if let Some(mountable) = world.get_component_by_id_as::<MountableComponent>(node) {
             for source in [
                 mountable.entry_zone.as_ref(),
@@ -862,6 +894,7 @@ fn collect_referenced_guids_limited(
             }
         }
     }
+    collect_room_guids(world, node, out);
     if let Some(mountable) = world.get_component_by_id_as::<MountableComponent>(node) {
         for source in [
             mountable.entry_zone.as_ref(),
@@ -2277,6 +2310,8 @@ fn create_component(
             ),
             _ => add!(crate::engine::ecs::component::CollisionContextComponent::new()),
         },
+        "Room" => room_registry::create_room(world, ctor, args),
+        "RoomGraph" => room_registry::create_graph(world, ctor, args),
         "Mountable" => match ctor {
             Some("entry_zone") => add!(MountableComponent::new().entry_zone(arg_component_ref(
                 world, args, 0
@@ -4088,6 +4123,24 @@ fn apply_call(
         world.get_component_by_id_as_mut::<crate::engine::ecs::component::WalkingIkComponent>(id)
     {
         return walking_ik_registry::apply(config, method, args);
+    }
+    if let Some(room) =
+        world.get_component_by_id_as::<crate::engine::ecs::component::RoomComponent>(id)
+    {
+        let updated = room_registry::apply_room(world, room.clone(), method, args)?;
+        *world
+            .get_component_by_id_as_mut::<crate::engine::ecs::component::RoomComponent>(id)
+            .expect("checked room") = updated;
+        return Ok(());
+    }
+    if let Some(graph) =
+        world.get_component_by_id_as::<crate::engine::ecs::component::RoomGraphComponent>(id)
+    {
+        let updated = room_registry::apply_graph(world, graph.clone(), method, args)?;
+        *world
+            .get_component_by_id_as_mut::<crate::engine::ecs::component::RoomGraphComponent>(id)
+            .expect("checked room graph") = updated;
+        return Ok(());
     }
     if let Some(ts) = world.get_component_by_id_as_mut::<TextShadowComponent>(id) {
         match method {

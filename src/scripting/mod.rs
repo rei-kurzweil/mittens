@@ -7,6 +7,7 @@ pub mod block_effect_analyzer {
 #[path = "component_bindings/camera_xr.rs"]
 mod camera_xr_binding;
 pub mod component_method_registry;
+mod room_methods;
 pub mod component_registry;
 mod app_api;
 mod configured_registry;
@@ -162,6 +163,9 @@ mod mms_scene_bench;
 mod sakura_combat_tests;
 #[cfg(test)]
 mod subway_station_tests;
+
+#[cfg(test)]
+mod room_graph_tests;
 #[cfg(test)]
 mod subway_playtest_tests;
 #[cfg(test)]

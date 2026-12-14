@@ -2589,9 +2589,23 @@ impl VisualWorld {
         self.deformation_ranges.live_vertices()
     }
 
+    /// Whether `instance` should be deformed this frame: dirty, deformable,
+    /// and drawn. A hidden instance (unloaded room, `set_rendered(false)`)
+    /// waits, still dirty, until it is drawn again.
+    pub fn deforms_now(&self, instance: &VisualInstance) -> bool {
+        instance.deformation_dirty
+            && instance.deformed_count != 0
+            && !self.is_component_hidden(instance.component)
+    }
+
+    /// Clear the dirty flags of the instances deformed this frame; hidden
+    /// ones stay dirty so they deform when drawn again.
     pub fn mark_deformations_clean(&mut self) {
+        let hidden = &self.hidden_components;
         for instance in &mut self.instances {
-            instance.deformation_dirty = false;
+            if !hidden.contains(&instance.component) {
+                instance.deformation_dirty = false;
+            }
         }
     }
 

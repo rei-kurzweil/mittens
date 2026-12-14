@@ -174,7 +174,7 @@ impl VulkanoState {
         let mut jobs = Vec::new();
         let mut active_morphs = Vec::new();
         for (instance_index, instance) in visual_world.instances().iter().enumerate() {
-            if !instance.deformation_dirty || instance.deformed_count == 0 {
+            if !visual_world.deforms_now(instance) {
                 continue;
             }
             let Some(mesh) = self.meshes.get(&instance.renderable.mesh) else {

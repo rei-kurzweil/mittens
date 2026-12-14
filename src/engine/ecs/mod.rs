@@ -122,6 +122,10 @@ pub struct World {
     /// their components stay (state, collision, scripts) but nothing under
     /// them draws. The revision changes with every switch.
     render_hidden_roots: std::collections::HashSet<ComponentId>,
+    /// Subtrees hidden because their room is unloaded (RoomSystem), kept
+    /// apart from script switches so neither overrides the other. Shares
+    /// `render_hidden_revision`.
+    room_hidden_roots: std::collections::HashSet<ComponentId>,
     render_hidden_revision: u64,
     destroyable_ids: std::collections::HashSet<ComponentId>,
     lod_ids: std::collections::HashSet<ComponentId>,
@@ -330,7 +334,31 @@ impl World {
         }
     }
     pub(crate) fn render_hidden_roots(&self) -> impl Iterator<Item = ComponentId> + '_ {
-        self.render_hidden_roots.iter().copied()
+        self.render_hidden_roots
+            .iter()
+            .chain(self.room_hidden_roots.iter())
+            .copied()
+    }
+    /// Replace the subtrees hidden by unloaded rooms.
+    pub(crate) fn set_room_hidden_roots(&mut self, roots: std::collections::HashSet<ComponentId>) {
+        if roots != self.room_hidden_roots {
+            self.room_hidden_roots = roots;
+            self.render_hidden_revision = self.render_hidden_revision.wrapping_add(1);
+        }
+    }
+    /// Whether `id` or any ancestor is hidden by an unloaded room.
+    pub(crate) fn room_hidden_under(&self, id: ComponentId) -> bool {
+        if self.room_hidden_roots.is_empty() {
+            return false;
+        }
+        let mut node = Some(id);
+        while let Some(current) = node {
+            if self.room_hidden_roots.contains(&current) {
+                return true;
+            }
+            node = self.parent_of(current);
+        }
+        false
     }
     pub(crate) fn render_hidden_revision(&self) -> u64 {
         self.render_hidden_revision
@@ -350,7 +378,9 @@ impl World {
     pub(crate) fn render_hidden_under(&self, id: ComponentId) -> bool {
         let mut node = Some(id);
         while let Some(current) = node {
-            if self.render_hidden_roots.contains(&current) {
+            if self.render_hidden_roots.contains(&current)
+                || self.room_hidden_roots.contains(&current)
+            {
                 return true;
             }
             node = self.parent_of(current);
@@ -1056,6 +1086,7 @@ impl World {
         self.lod_ids.remove(&c);
         self.view_follow_ids.remove(&c);
         self.render_hidden_roots.remove(&c);
+        self.room_hidden_roots.remove(&c);
         self.armature_ids.remove(&c);
         self.editor_ui_ids.remove(&c);
         self.transform_operator_ids.remove(&c);

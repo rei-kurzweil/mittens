@@ -593,6 +593,39 @@ Rider
     .input("[name='pedestrian_input']") {}
 ```
 
+### `RoomComponent`
+<!-- catalog:component source="RoomComponent" mms="direct" names="Room" -->
+
+`Room.region(zone) { contents }` is a room in a `RoomGraph`: everything in its subtree is drawn
+only while the room is loaded, and keeps its state, scripts and collision while not. Its region
+zones (`.region(zone)`, any number) decide when the viewer is in it; a room with none (an
+"outside") becomes current only through the graph's `set_current`. `.with(room)` also loads
+another room while this one is current, one way. `.label("...")` names it on maps. `loaded()`
+answers whether it's loaded now; it emits `RoomLoaded` on itself when that changes.
+`adopt(node)` moves the room into `node`'s place in the tree and `node` under it, so a view built
+elsewhere (in another frame) becomes the room's contents without moving.
+**Directly constructible** as `Room`. Sources: [Rust implementation](../../../src/engine/ecs/component/room.rs) and [MMS registry](../../../src/scripting/registries/room_registry.rs).
+
+```mms parse-only
+let lobby_zone = Zone.cube([4.0, 2.0, 4.0]) {}
+let lobby = Room.region(lobby_zone) {}
+lobby
+```
+
+### `RoomGraphComponent`
+<!-- catalog:component source="RoomGraphComponent" mms="direct" names="RoomGraph" -->
+
+`RoomGraph.load_distance(n).link(a, b, part?)` joins rooms: the rooms within `n` links of the
+viewer's room are loaded, the rest hidden. The viewer is the active camera (the XR head in VR),
+tested against the rooms' regions each frame; leaving every region keeps the current room. A
+link's optional `part` (a door, a grate between the rooms) is drawn while either room is loaded;
+a fourth argument is reserved for per-link data. Methods: `current()`, `loaded(room)`,
+`distance(room)` (links from the current room, -1 if unreachable), `rooms()` (records of `room`,
+`name`, `label`, `links`, `loaded`, `boxes`: region boxes in world space), `links()`,
+`locate(point)`, `set_current(room)`, `hold(room, seconds)`, `release(room, after_seconds)` and
+`view_from(room or null)` (a second viewpoint's room). Emits `RoomChanged` on itself.
+**Directly constructible** as `RoomGraph`. Sources: [Rust implementation](../../../src/engine/ecs/component/room_graph.rs), [system](../../../src/engine/ecs/system/room_system.rs) and [MMS registry](../../../src/scripting/registries/room_registry.rs).
+
 ### `MountableComponent`
 <!-- catalog:component source="MountableComponent" mms="direct" names="Mountable" -->
 

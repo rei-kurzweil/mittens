@@ -88,6 +88,13 @@ pub(crate) fn legacy_supports_component_method(component_type: &str, method: &st
         || (matches!(component_type, "CubeCamera" | "cube_camera") && method == "bake")
         || (matches!(component_type, "CameraXR" | "camera_xr") && matches!(method, "set_enabled" | "set_lens" | "make_active_camera"))
         || (matches!(component_type, "SecondaryMotion" | "secondary_motion") && method == "set_paused")
+        || (matches!(component_type, "Room" | "room") && matches!(method, "loaded" | "adopt"))
+        || (matches!(component_type, "RoomGraph" | "room_graph")
+            && matches!(
+                method,
+                "current" | "loaded" | "distance" | "rooms" | "links" | "locate" | "set_current"
+                    | "hold" | "release" | "view_from" | "link" | "unlink"
+            ))
         || (matches!(component_type, "Gravity" | "gravity") && matches!(method, "set_enabled" | "on" | "off" | "auto"))
         || (matches!(component_type, "PointerLock" | "pointer_lock") && matches!(method, "set_enabled" | "locked"))
         || (matches!(component_type, "Velocity" | "velocity")
@@ -182,6 +189,11 @@ pub(crate) fn invoke_component_method(
     args: &[Value],
     mut emit_intent: impl FnMut(IntentValue),
 ) -> Result<Value, String> {
+    if let Some(result) =
+        crate::scripting::room_methods::invoke(world, id, component_type, method, args)
+    {
+        return result;
+    }
     match (component_type, method) {
         ("T" | "Transform" | "transform", "set_rendered") => {
             let [Value::Bool(rendered)] = args else {

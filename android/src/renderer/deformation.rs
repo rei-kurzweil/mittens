@@ -380,7 +380,7 @@ impl Deformation {
         self.jobs_cpu.clear();
         self.active_cpu.clear();
         for (index, instance) in visuals.instances().iter().enumerate() {
-            if !instance.deformation_dirty || instance.deformed_count == 0 {
+            if !visuals.deforms_now(instance) {
                 continue;
             }
             let Some(mesh) = self.meshes.get(&instance.renderable.mesh) else {

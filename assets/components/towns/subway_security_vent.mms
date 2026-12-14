@@ -23,7 +23,7 @@ import { room_box } from "../room_graph.mms"
 // Returns { root (the duct, its collision and the zones; attach once),
 // grates ([security end, boiler end]: world-placed, not attached; the
 // scene shares them, e.g. shared_grabbable), room
-// (the room graph spec: id "vent", views, zones, label), room_opening ({
+// (the vent's Room, named "vent", labelled "Vent"), room_opening ({
 // x, width, height }: the opening in the control room's back wall, in its
 // own frame, for control_room's vent option), boiler_opening ({ z0, z1,
 // top }: the opening in the boiler room's west wall, world) }.
@@ -165,9 +165,14 @@ export fn subway_security_vent(layout, silo_plan) {
         vent_zone("subway_vent_east_zone", x1, end_x, z0, z1),
     ]
     if branch { room_zones.push(vent_zone("subway_vent_silo_zone", branch.end_x, x0, branch.z0, branch.z1)) }
+    // The vent's room (a native Room): its view is its contents.
+    let room = Room.region(room_zones).label("Vent") {
+        name = "vent"
+        view
+    }
     let root = T {
         name = "subway_security_vent"
-        view
+        room
         zones
         for part in walls { solid(part) }
         for part in ceilings { solid(part) }
@@ -175,7 +180,7 @@ export fn subway_security_vent(layout, silo_plan) {
     return {
         root = root
         grates = grates
-        room = { id = "vent" label = "Vent" views = [view] zones = room_zones }
+        room = room
         room_opening = { x = local_x width = INNER height = HEIGHT }
         boiler_opening = { z0 = z0 z1 = z1 top = HEIGHT }
     }

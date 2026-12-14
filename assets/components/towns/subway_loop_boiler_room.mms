@@ -16,9 +16,9 @@ import { destroyable_boxes } from "../destroyable_boxes.mms"
 // then split, one to the top of each tank; more pipes run along the
 // ceiling.
 //
-// Returns { root (attach it; collision stays with it), rooms and links
-// (for the scene's room_graph: "boiler_hall", "boiler"; the hall's link to
-// the security corridor is the scene's) }.
+// Returns { root (attach it; collision stays with it), rooms ({ boiler_hall,
+// boiler }: native Rooms) and links ([[room, room]]) for the scene's
+// RoomGraph (the hall's link to the security corridor is the scene's) }.
 let WALL = [0.40, 0.40, 0.41]
 let CEILING = [0.16, 0.17, 0.18]
 let TANK = [0.30, 0.32, 0.34]
@@ -275,22 +275,26 @@ export fn subway_loop_boiler_room(layout, options) {
         zones.attach(one.spot)
         return one.zone
     }
-    let rooms = [
-        // The hall's zone starts 0.6 m in from the corridor, so walking past
-        // its opening (a capsule brushing the corridor's side) doesn't make
-        // it your room and load the boiler room beyond it.
-        { id = "boiler_hall" views = [hall_view] zones = [
-            box("subway_boiler_hall_south_zone", hall.min_x, hall.max_x, top - 1.5, ceiling, corridor_z + 0.6, hall.max_z),
-            box("subway_boiler_hall_west_zone", room.max_x + t, hall.min_x, top - 1.5, ceiling, hall.min_z, hall.max_z),
-        ] },
-        { id = "boiler" views = [room_view] zones = [
-            box("subway_boiler_room_zone", room.min_x, room.max_x, floor_y - 1.0, height, room.min_z, room.max_z),
-        ] },
-    ]
+    // The hall's zone starts 0.6 m in from the corridor, so walking past
+    // its opening (a capsule brushing the corridor's side) doesn't make it
+    // your room and load the boiler room beyond it.
+    let hall_room = Room.region([
+        box("subway_boiler_hall_south_zone", hall.min_x, hall.max_x, top - 1.5, ceiling, corridor_z + 0.6, hall.max_z),
+        box("subway_boiler_hall_west_zone", room.max_x + t, hall.min_x, top - 1.5, ceiling, hall.min_z, hall.max_z),
+    ]) {
+        name = "boiler_hall"
+        hall_view
+    }
+    let boiler_room = Room.region(
+        box("subway_boiler_room_zone", room.min_x, room.max_x, floor_y - 1.0, height, room.min_z, room.max_z)
+    ) {
+        name = "boiler"
+        room_view
+    }
     let root = T {
         name = "subway_loop_boiler_room"
-        hall_view
-        room_view
+        hall_room
+        boiler_room
         zones
         for part in hall_walls { solid(part) }
         for part in hall_ceilings { solid(part) }
@@ -298,5 +302,5 @@ export fn subway_loop_boiler_room(layout, options) {
         solid(room_ceiling)
         for part in railings { solid(part) }
     }
-    return { root = root rooms = rooms links = [["boiler_hall", "boiler"]] }
+    return { root = root rooms = { boiler_hall = hall_room boiler = boiler_room } links = [[hall_room, boiler_room]] }
 }

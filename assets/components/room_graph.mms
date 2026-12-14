@@ -1,6 +1,7 @@
-// A room graph in MMS: a mock of the planned native RoomGraph
-// (docs/task/room-system-distance-streaming.md), so a map can be split into
-// rooms now and moved onto the native one later.
+// A room graph in MMS: the mock the native Room / RoomGraph components
+// replaced (docs/task/room-system-distance-streaming.md). The Subway Station
+// and Radio Tower use the native ones; the puppy room still uses this.
+// room_box below is shared by both.
 //
 // A room has an id, views, zones and callbacks. Entering a zone makes its
 // room current. Leaving the room's last occupied zone switches you to

@@ -747,6 +747,44 @@ pub(crate) fn event_arg_value(signal: &crate::engine::ecs::Signal) -> Value {
                 },
             )]))
         }
+        Some(crate::engine::ecs::EventSignal::RoomChanged { graph, from, to }) => {
+            let room = |id: ComponentId| Value::ComponentObject {
+                id,
+                component_type: "Room".into(),
+            };
+            Value::Map(HashMap::from([
+                (
+                    "graph".into(),
+                    Value::ComponentObject {
+                        id: *graph,
+                        component_type: "RoomGraph".into(),
+                    },
+                ),
+                ("from".into(), from.map_or(Value::Null, room)),
+                ("to".into(), room(*to)),
+            ]))
+        }
+        Some(crate::engine::ecs::EventSignal::RoomLoaded {
+            graph,
+            room,
+            loaded,
+        }) => Value::Map(HashMap::from([
+            (
+                "graph".into(),
+                Value::ComponentObject {
+                    id: *graph,
+                    component_type: "RoomGraph".into(),
+                },
+            ),
+            (
+                "room".into(),
+                Value::ComponentObject {
+                    id: *room,
+                    component_type: "Room".into(),
+                },
+            ),
+            ("loaded".into(), Value::Bool(*loaded)),
+        ])),
         Some(crate::engine::ecs::EventSignal::CaptureReady { camera }) => {
             Value::Map(HashMap::from([(
                 "camera".into(),

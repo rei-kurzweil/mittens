@@ -869,8 +869,10 @@ impl SecondaryMotionSystem {
                 state.accumulator = 0.0;
                 continue;
             }
+            // Paused by script, or under a room that isn't loaded (nobody sees it).
             if runtime.root.and_then(|root| world.get_component_by_id_as::<SecondaryMotionComponent>(root))
                 .is_some_and(|root| root.paused)
+                || runtime.root.is_some_and(|root| world.room_hidden_under(root))
             {
                 runtime.locally_paused = true;
                 continue;

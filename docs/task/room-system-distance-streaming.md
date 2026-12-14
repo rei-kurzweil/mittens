@@ -565,6 +565,11 @@ First version (room state), each one commit and testable on its own:
 1. **Graph core:** a pure loaded-set calculation (BFS to `load_distance`),
    stable IDs, link validation, current-room transitions and holds, with unit
    tests. Nothing presents or hides anything yet.
+   Source (2026-12-14, unbuilt): `src/engine/ecs/system/room_graph.rs`,
+   `RoomGraphCore<K>` with inline tests. The current room is kept while the
+   viewer is still in its region; otherwise a newly entered room wins, then
+   any occupied room (lowest slot breaks ties). Rooms removed with their
+   component free their slot without an unload.
 2. **Native components:** `Room`, `RoomGraph` (with chained links) and `RoomSystem`,
    whole-area regions, the camera and capture cameras as viewers, the loaded
    mask, `RoomChanged` / `RoomLoaded` signals and the immediate-mode methods.
@@ -577,6 +582,44 @@ First version (room state), each one commit and testable on its own:
 5. **Settling:** released and thrown objects join the room they come to rest in.
 6. **Port the Subway Station** from `room_graph.mms` to the native components,
    then retire the mock.
+
+Status (2026-12-14, unbuilt; needs `cargo test` and a VR check):
+
+- Slices 2, 3 and 4 and the Subway Station / Radio Tower port (6) are in
+  source. Settling (5) is not started. The puppy room still uses the MMS mock.
+- Components: `src/engine/ecs/component/room.rs`, `room_graph.rs`; bindings
+  `src/scripting/registries/room_registry.rs`; methods
+  `src/scripting/room_methods.rs`; system `src/engine/ecs/system/room_system.rs`
+  (runs after zone observation, phase `rooms`); test
+  `src/scripting/room_graph_tests.rs`.
+- What the port added to the API above:
+  - `Room.region(...)` and `.with(...)` take one zone/room or an array.
+  - `room.adopt(node)`: the room takes `node`'s place under its parent and
+    `node` moves under it, so a view built in another frame (the Subway
+    Station's portal entrances) becomes contents without moving.
+  - `graph.link(a, b, part?, data?)` and `graph.unlink(a, b)` at runtime.
+    `link` also links the core immediately, so `rooms()`, `set_current` and
+    a map built right after work before RoomSystem's first tick.
+  - `graph.set_current(room)` stays current until the camera newly enters
+    another room's region (a room that was set while the camera stood in
+    another region doesn't snap back).
+  - `graph.view_from(room or null)` (the scope looking through a camera) and
+    `graph.hold(room, seconds)` (extends, never shortens) replace the mock's.
+  - `graph.rooms()` returns `{ room, name, label, links, loaded, boxes }`;
+    rooms are found by their `name`, boxes are world-space region boxes.
+- Hiding: a separate room-hidden root set on World, merged into the existing
+  hidden-subtree sync, so script `set_rendered` and rooms don't override each
+  other. Unloaded rooms' lights leave the light buffer (desktop only; Android
+  still uploads every light).
+- Skinning: hidden instances get no GPU deformation job (desktop and Android)
+  and stay dirty until drawn again. Bone palettes are still built and
+  uploaded for them; skipping those is a follow-up.
+- Secondary motion pauses under unloaded rooms.
+- Rooms start unloaded and signal only changes; nothing is loaded before the
+  first current room.
+- Radio Tower: the indoor station track stays under the line and always
+  draws (it can't move under the lower room without leaving the line's
+  frame).
 
 Streaming, after its lifetime rules are reviewed:
 

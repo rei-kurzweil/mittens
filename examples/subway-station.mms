@@ -585,8 +585,8 @@ panels.root
 //   deep: well inside the mountain, past both entrances;
 //   east, west: round each portal, from inside its curve out onto the
 //     terrace;
-// Inside, a room graph (room_graph.mms) draws only your room and the rooms
-// next to it (see below).
+// Inside, a native RoomGraph draws only your room and the rooms next to it
+// (see below).
 // Inside draws while you're deep or at either entrance; outside draws while
 // you're not deep. The entrances themselves (the tunnel and track from
 // halfway round each curve to the end of the turn outside) always draw.
@@ -680,7 +680,7 @@ fn station_map_options() {
 let inside = subway_interior({
     layout = layout dark = terrain.dark player = local control = control socket = socket rank = grab_rank
     bind_item = bind_local_item camera_rooms = CAMERA_ROOMS inner = [inner]
-    lower = { views = [inner] zones = [
+    lower = { contents = [inner] zones = [
         ["subway_lower_west_tunnel_zone", -ring_reach, hall.min_x, -1.0, layout.tunnel.height, ring_near_z, ring_far_z],
         ["subway_lower_east_tunnel_zone", hall.max_x, ring_reach, -1.0, layout.tunnel.height, ring_near_z, ring_far_z],
     ] }
@@ -798,10 +798,10 @@ apply_loading()
 
 // Inside, the room graph (subway_interior) draws your room and the rooms
 // next to it; it starts once the outside's loading is set up.
-graph.on_change(fn(id) { print("[subway-station] room: " + id) })
+on(graph, "RoomChanged", fn(event) { print("[subway-station] room: " + inside.name_of(event.to)) })
 raider_view.visible_at = fn(point) {
-    let id = graph.locate(point)
-    if id != null { return graph.loaded(id) }
+    let room = graph.locate(point)
+    if room != null { return graph.loaded(room) }
     if loaded.exterior != true { return false }
     let head = local.head.world_trs().translation
     let d = [point[0] - head[0], point[1] - head[1], point[2] - head[2]]
@@ -811,8 +811,8 @@ raider_view.visible_at = fn(point) {
 // draw where they can be seen: in a loaded room, or outside every room
 // while the outside is drawn. Checked four times a second.
 fn seen_at(point) {
-    let id = graph.locate(point)
-    if id != null { return graph.loaded(id) }
+    let room = graph.locate(point)
+    if room != null { return graph.loaded(room) }
     return loaded.exterior == true
 }
 let movers = []
@@ -833,7 +833,11 @@ on_global("FrameTick", fn(event) {
     }
     Profile.end("subway.movers")
 })
-if !LOAD_EVERYTHING { graph.start("lower") }
+// You start in the lower station. With everything loaded (the portal bake),
+// every room is held loaded instead.
+if LOAD_EVERYTHING {
+    for entry in graph.rooms() { graph.hold(entry.room, 1000000000.0) }
+} else { graph.set_current(inside.rooms["lower"]) }
 
 // From outside, a dark film just inside each portal keeps the tunnel looking
 // dark: one transparent black sheet per portal, easing out over the last

@@ -678,6 +678,9 @@ impl SystemWorld {
         self.zone_observation
             .tick(world, &self.attachment, &mut self.rx);
         cpu_profile.mark(Phase::ZoneObservation);
+        // Rooms follow the same viewer as levels of detail.
+        self.rooms.tick(world, viewer, dt_sec, &mut self.rx);
+        cpu_profile.mark(Phase::Rooms);
         // Deliver observer events before the runtime services this frame's callbacks.
         let _ = self.process_signals(world, visuals, render_assets, queue, 100_000);
         cpu_profile.mark(Phase::PublishSignals);

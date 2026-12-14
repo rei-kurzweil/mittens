@@ -338,6 +338,20 @@ pub enum EventSignal {
         camera: ComponentId,
     },
 
+    /// The viewer's current room in a RoomGraph changed. Scoped to the graph.
+    RoomChanged {
+        graph: ComponentId,
+        from: Option<ComponentId>,
+        to: ComponentId,
+    },
+
+    /// A Room became loaded (drawn) or unloaded in its graph. Scoped to the room.
+    RoomLoaded {
+        graph: ComponentId,
+        room: ComponentId,
+        loaded: bool,
+    },
+
     SliderChanged {
         slider: ComponentId,
         value: f32,
@@ -561,6 +575,8 @@ impl EventSignal {
             EventSignal::ActorsChanged { .. } => SignalKind::ActorsChanged,
             EventSignal::ToggleChanged { .. } => SignalKind::ToggleChanged,
             EventSignal::CaptureReady { .. } => SignalKind::CaptureReady,
+            EventSignal::RoomChanged { .. } => SignalKind::RoomChanged,
+            EventSignal::RoomLoaded { .. } => SignalKind::RoomLoaded,
             EventSignal::SliderChanged { .. } => SignalKind::SliderChanged,
             EventSignal::SliderCommitted { .. } => SignalKind::SliderCommitted,
             EventSignal::SelectionChanged { .. } => SignalKind::SelectionChanged,
@@ -1468,6 +1484,8 @@ pub enum SignalKind {
     ActorsChanged,
     ToggleChanged,
     CaptureReady,
+    RoomChanged,
+    RoomLoaded,
     SliderChanged,
     SliderCommitted,
     SelectionChanged,

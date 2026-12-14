@@ -305,6 +305,8 @@ fn event_exposure_classifications_match_mms_conversion() {
         "ActorChanged",
         "ToggleChanged",
         "CaptureReady",
+        "RoomChanged",
+        "RoomLoaded",
         "SliderChanged",
         "SliderCommitted",
         "ZoneEntered",

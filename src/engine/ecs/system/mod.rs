@@ -99,7 +99,11 @@ pub mod render_to_texture_system;
 pub mod renderable_system;
 pub mod renderer_stats_system;
 pub mod rest_attachment;
+// The room graph core; RoomSystem drives it.
+#[allow(dead_code)]
+pub(crate) mod room_graph_core;
 pub mod rigging_system;
+pub mod room_system;
 pub mod router_system;
 pub mod scroll_system;
 pub mod secondary_motion_constraint_system;

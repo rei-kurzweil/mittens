@@ -31,6 +31,7 @@ pub struct SystemWorld {
     pub static_contact: StaticContactSystem,
     pub zone_observation:
         crate::engine::ecs::system::zone_observation_system::ZoneObservationSystem,
+    pub rooms: crate::engine::ecs::system::room_system::RoomSystem,
     pub skinned_mesh: SkinnedMeshSystem,
     pub rigging: crate::engine::ecs::system::RiggingSystem,
     pub combine_mesh: CombineMeshSystem,
