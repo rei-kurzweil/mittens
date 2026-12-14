@@ -150,9 +150,10 @@ streaming slices.
 
 ### Open questions
 
-1. **Moving actors.** NPCs are the main reason for this work, and an NPC
-   spawned under the armory room that walks into the lobby would still belong
-   to the armory. Options:
+1. **Moving actors**, tracked separately in
+   [which room a walking NPC belongs to](room-npc-membership.md). NPCs are
+   the main reason for this work, and an NPC spawned under the armory room
+   that walks into the lobby would still belong to the armory. Options:
    - (a) **Locate by position:** a marked actor root gets its room from a
      point test of its position against the region boxes, on frames it moves,
      and stays where it is in the tree. Recommended. Undecided: a marker
@@ -163,7 +164,8 @@ streaming slices.
      (weapons in hand, mounts, replication) is risky.
    - (c) **Actors outside rooms always present.** Simplest, but gives up the
      skinning savings.
-2. **Passive events from immediate-mode queries** (an overlap query telling the
+2. **Passive events from immediate-mode queries**
+   ([separate idea ticket](passive-query-collision-events.md)) (an overlap query telling the
    zones it hit, so a zone notices objects without checking every frame). This
    is a separate engine feature: opt-in per zone, overlap queries only (never
    rays), deferred to the next event dispatch, deduplicated per frame, and a
