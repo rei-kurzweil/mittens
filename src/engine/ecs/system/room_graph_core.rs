@@ -481,6 +481,14 @@ mod tests {
         rooms
     }
 
+    /// Rooms the next update unloads, sorted.
+    fn update_unloaded(graph: &mut RoomGraphCore<u32>) -> Vec<u32> {
+        let update = graph.update();
+        let mut rooms: Vec<u32> = graph.rooms_in(update.unloaded).collect();
+        rooms.sort();
+        rooms
+    }
+
     fn enter(graph: &mut RoomGraphCore<u32>, rooms: &[u32]) -> Option<(Option<u32>, u32)> {
         let mask = rooms.iter().fold(0, |m, r| m | graph.mask_of(r));
         graph.set_viewer_rooms(mask)
@@ -603,7 +611,7 @@ mod tests {
         assert!(graph.update().is_empty());
         graph.advance(0.6);
         assert!(!graph.needs_tick());
-        assert_eq!(graph.rooms_in(graph.update().unloaded).collect::<Vec<_>>(), vec![2]);
+        assert_eq!(update_unloaded(&mut graph), vec![2]);
     }
 
     #[test]
@@ -613,7 +621,7 @@ mod tests {
         graph.hold(2);
         graph.update();
         graph.release(2, 0.0);
-        assert_eq!(graph.rooms_in(graph.update().unloaded).collect::<Vec<_>>(), vec![2]);
+        assert_eq!(update_unloaded(&mut graph), vec![2]);
         assert!(!graph.hold(7));
     }
 
@@ -648,7 +656,7 @@ mod tests {
         graph.update();
         assert!(graph.unlink(2, 3));
         assert!(!graph.unlink(2, 3));
-        assert_eq!(graph.rooms_in(graph.update().unloaded).collect::<Vec<_>>(), vec![3]);
+        assert_eq!(update_unloaded(&mut graph), vec![3]);
 
         assert!(graph.remove_room(2));
         assert_eq!(graph.current(), None);
@@ -699,7 +707,7 @@ mod tests {
         graph.advance(2.0);
         assert!(graph.update().is_empty());
         graph.advance(3.5);
-        assert_eq!(graph.rooms_in(graph.update().unloaded).collect::<Vec<_>>(), vec![2]);
+        assert_eq!(update_unloaded(&mut graph), vec![2]);
     }
 
     #[test]
