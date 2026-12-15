@@ -13,10 +13,16 @@ use crate::engine::ecs::{EventSignal, IntentValue};
 use crate::engine::graphics::TextureFiltering;
 use crate::engine::graphics::VisualWorld;
 #[derive(Debug, Default)]
-pub struct TextSystem;
+pub struct TextSystem {
+    /// The SDF font material every whole-text run shares (through its
+    /// renderable's material scope): one material instance for all default
+    /// SDF text, so equal texts' runs batch. Made on first use.
+    shared_sdf: Option<ComponentId>,
+}
 
 pub(crate) const OWNED_TEXT_BLOCK_LABEL: &str = "__text_block";
 pub(crate) const SDF_MATERIAL_LABEL: &str = "__sdf_font_material";
+const SHARED_SDF_LABEL: &str = "__sdf_font_material_shared";
 
 impl TextSystem {
     /// Return the stable, generated transform which owns this Text's glyph roots.
@@ -405,7 +411,6 @@ impl TextSystem {
             text_comp.mark_built();
         }
         let text_block = Self::ensure_owned_text_block(world, component);
-        configure_sdf_material(world, text_block, sdf);
         let text_input_root = {
             let mut cur = world.parent_of(component);
             let mut found = None;
@@ -425,6 +430,9 @@ impl TextSystem {
         // (separate_glyphs, text inputs) or the deprecated shadow asks for
         // per-glyph copies.
         if !separate_glyphs && text_input_root.is_none() && shadow.is_none() {
+            // No material of its own: SDF runs share one (material_scope).
+            configure_sdf_material(world, text_block, false);
+            let material_scope = sdf.then(|| self.shared_sdf_material(world));
             return Self::spawn_glyph_run(
                 world,
                 text_block,
@@ -438,10 +446,12 @@ impl TextSystem {
                 inherited_filtering,
                 inherited_emissive,
                 inherited_raycastable,
+                material_scope,
             )
             .into_iter()
             .collect();
         }
+        configure_sdf_material(world, text_block, sdf);
         let mut spawned = Vec::new();
         let is_text_input = text_input_root.is_some();
         let _ = Self::walk_text_layout(
@@ -564,6 +574,24 @@ impl TextSystem {
         );
         spawned
     }
+    /// The SDF font material shared by every whole-text run: one engine-made
+    /// holder (not saved with the scene), made again if a scene reset took it.
+    fn shared_sdf_material(&mut self, world: &mut World) -> ComponentId {
+        if let Some(holder) = self
+            .shared_sdf
+            .filter(|&holder| world.component_label(holder) == Some(SHARED_SDF_LABEL))
+        {
+            return holder;
+        }
+        let holder =
+            world.add_component_boxed_named(SHARED_SDF_LABEL, Box::new(TransformComponent::new()));
+        let serialize = world.add_component(SerializeComponent::off());
+        let _ = world.add_child(holder, serialize);
+        configure_sdf_material(world, holder, true);
+        self.shared_sdf = Some(holder);
+        holder
+    }
+
     /// The whole text as one renderable drawing a shared glyph-run mesh
     /// (graphics/glyph_runs.rs): the glyphs laid out as for separate glyphs,
     /// in unit space under a transform scaled by the font size, so equal
@@ -582,6 +610,7 @@ impl TextSystem {
         filtering: Option<TextureFiltering>,
         emissive: Option<bool>,
         raycastable: Option<RaycastableComponent>,
+        material_scope: Option<ComponentId>,
     ) -> Option<SpawnedGlyph> {
         use crate::engine::ecs::component::MeshComponent;
         use crate::engine::graphics::glyph_runs::{self, GlyphQuad};
@@ -610,7 +639,9 @@ impl TextSystem {
         let _ = world.add_child(text_block, t_id);
         let t_serialize = world.add_component(SerializeComponent::off());
         let _ = world.add_child(t_id, t_serialize);
-        let r_id = world.add_component(RenderableComponent::square());
+        let mut renderable = RenderableComponent::square();
+        renderable.material_scope = material_scope;
+        let r_id = world.add_component(renderable);
         let _ = world.add_child(t_id, r_id);
         let mesh_id = world.add_component(MeshComponent::new(key));
         let _ = world.add_child(r_id, mesh_id);

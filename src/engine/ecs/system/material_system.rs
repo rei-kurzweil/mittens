@@ -76,12 +76,25 @@ impl MaterialSystem {
                 "opaque_bucket requires a Surface or VertexLambert definition".into(),
             );
         }
+        // An equal definition already registered (another text block's font
+        // material, a definition built in a loop): share its compile and program.
+        let key = crate::engine::graphics::materials::custom_definition_key(
+            &authored.fragment_uri,
+            &authored.fields,
+            base,
+            authored.opaque_bucket,
+        );
+        if let Some(id) = visuals.materials.share_custom_definition(source, &key) {
+            return Ok(id);
+        }
         let custom = CustomMaterialDefinition::prepare(
             authored.fragment_uri.clone(),
             authored.fields.clone(),
             base,
         )?;
-        let id = visuals.materials.register_custom_definition(source, custom);
+        let id = visuals
+            .materials
+            .register_shared_custom_definition(source, custom, key);
         if let Some(bucket) = authored.opaque_bucket {
             visuals.set_surface_opaque_bucket(id, bucket)?;
         }

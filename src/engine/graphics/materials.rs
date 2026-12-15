@@ -321,12 +321,29 @@ pub struct MaterialInstance {
     pub environment: Option<std::sync::Arc<str>>,
 }
 
+/// What makes two custom definitions the same registration: the fragment
+/// shader, its fields, its base and its opaque bucket. Equal keys share one
+/// compile and program (MaterialRegistry::share_custom_definition).
+pub fn custom_definition_key(
+    fragment_uri: &str,
+    fields: &[MaterialInputField],
+    base: MaterialBaseKind,
+    opaque_bucket: Option<OpaqueBucket>,
+) -> String {
+    format!("{fragment_uri}|{base:?}|{fields:?}|{opaque_bucket:?}")
+}
+
 pub struct MaterialRegistry {
     bases: SlotMap<MaterialBaseId, MaterialBase>,
     definitions: SlotMap<MaterialDefinitionId, MaterialDefinition>,
     instances: SlotMap<MaterialInstanceId, MaterialInstance>,
     sources: SecondaryMap<ComponentId, MaterialInstanceId>,
     definition_sources: SecondaryMap<ComponentId, MaterialDefinitionId>,
+    /// Equal custom definitions share one registration (one compile, one
+    /// program): keyed by `custom_definition_key`, with how many sources use
+    /// each, so it's retired with its last source.
+    custom_by_key: std::collections::HashMap<String, MaterialDefinitionId>,
+    custom_users: SecondaryMap<MaterialDefinitionId, u32>,
     next_custom_program: u32,
     pub surface_base: MaterialBaseId,
     pub extracted_emissive_base: MaterialBaseId,
@@ -427,6 +444,8 @@ impl Default for MaterialRegistry {
             instances: SlotMap::with_key(),
             sources: SecondaryMap::new(),
             definition_sources: SecondaryMap::new(),
+            custom_by_key: std::collections::HashMap::new(),
+            custom_users: SecondaryMap::new(),
             next_custom_program: 1024,
             surface_base,
             extracted_emissive_base,
@@ -549,6 +568,8 @@ impl MaterialRegistry {
         let toon = self.toon_definition;
         self.definitions.retain(|id, _| id == anime || id == toon);
         self.definition_sources.clear();
+        self.custom_by_key.clear();
+        self.custom_users.clear();
     }
 
     pub fn upsert_source(
@@ -619,6 +640,15 @@ impl MaterialRegistry {
         let Some(definition) = self.definition_sources.remove(source) else {
             return Vec::new();
         };
+        // A shared custom definition stays while other sources use it.
+        if let Some(users) = self.custom_users.get_mut(definition) {
+            *users = users.saturating_sub(1);
+            if *users > 0 {
+                return Vec::new();
+            }
+            self.custom_users.remove(definition);
+            self.custom_by_key.retain(|_, id| *id != definition);
+        }
         let sources = self
             .instances
             .iter()
@@ -630,6 +660,41 @@ impl MaterialRegistry {
 
     pub fn source_definition(&self, source: ComponentId) -> Option<MaterialDefinitionId> {
         self.definition_sources.get(source).copied()
+    }
+
+    /// `source` uses an already registered definition equal to `key`
+    /// (custom_definition_key), if there is one: no compile, no new program.
+    pub fn share_custom_definition(
+        &mut self,
+        source: ComponentId,
+        key: &str,
+    ) -> Option<MaterialDefinitionId> {
+        if let Some(id) = self.source_definition(source) {
+            return Some(id);
+        }
+        let id = *self.custom_by_key.get(key)?;
+        if !self.definitions.contains_key(id) {
+            self.custom_by_key.remove(key);
+            return None;
+        }
+        self.definition_sources.insert(source, id);
+        *self.custom_users.entry(id)?.or_insert(0) += 1;
+        Some(id)
+    }
+
+    /// `register_custom_definition`, then shared by later equal ones under `key`.
+    pub fn register_shared_custom_definition(
+        &mut self,
+        source: ComponentId,
+        custom: std::sync::Arc<super::custom_material::CustomMaterialDefinition>,
+        key: String,
+    ) -> MaterialDefinitionId {
+        let id = self.register_custom_definition(source, custom);
+        self.custom_by_key.insert(key, id);
+        if let Some(users) = self.custom_users.entry(id) {
+            *users.or_insert(0) += 1;
+        }
+        id
     }
 
     pub fn register_custom_definition(
@@ -701,6 +766,33 @@ mod tests {
     use crate::engine::ecs::World;
     use crate::engine::ecs::component::{ShadingModel, material::MaterialComponent};
     use crate::engine::graphics::visual_world::AnimeShadingParams;
+
+    #[test]
+    fn equal_custom_definitions_share_one_program_until_their_last_source_goes() {
+        let mut world = World::default();
+        let [a, b, c] = [(); 3].map(|_| world.add_component(crate::engine::ecs::component::TransformComponent::new()));
+        let mut registry = MaterialRegistry::default();
+        let fields: Vec<MaterialInputField> = vec!["threshold".into()];
+        let key = custom_definition_key("font.frag", &fields, MaterialBaseKind::Surface, None);
+        assert_eq!(registry.share_custom_definition(a, &key), None, "nothing to share yet");
+        let custom = std::sync::Arc::new(super::super::custom_material::CustomMaterialDefinition {
+            base: MaterialBaseKind::Surface,
+            fields: fields.clone(),
+            fragment_uri: "font.frag".into(),
+            compiled: std::sync::OnceLock::new(),
+        });
+        let first = registry.register_shared_custom_definition(a, custom, key.clone());
+        assert_eq!(registry.share_custom_definition(b, &key), Some(first));
+        let other = custom_definition_key("other.frag", &fields, MaterialBaseKind::Surface, None);
+        assert_eq!(registry.share_custom_definition(c, &other), None);
+        // a goes: b still uses it.
+        assert!(registry.remove_definition_source(a).is_empty());
+        assert!(registry.definition(first).is_some());
+        // b goes: retired, and the key no longer shares.
+        registry.remove_definition_source(b);
+        assert!(registry.definition(first).is_none());
+        assert_eq!(registry.share_custom_definition(c, &key), None);
+    }
 
     #[test]
     fn resolved_material_capabilities_override_legacy_program_feature_guesses() {

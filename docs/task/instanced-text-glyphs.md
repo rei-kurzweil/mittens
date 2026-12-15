@@ -89,9 +89,20 @@ cargo run --release --example profile-text -- combined 480 100 10
 prepare times, components, renderer instances, meshes registered and
 uploaded. Draw calls come from the in-headset census.
 
-Still to do: share equal material definitions (each block still compiles
-its own font-sdf.frag and gets its own program), and equal instances, so
-the shared meshes batch across blocks.
+## Done: shared material definitions, one SDF material for runs
+
+- Equal custom definitions share one registration (one compile, one
+  program): `custom_definition_key` (fragment, fields, base, opaque bucket),
+  `MaterialRegistry::share_custom_definition` checked by `MaterialSystem`
+  before compiling; retired with the last source that uses it. Engine-wide.
+- Material instances aren't merged in general: `VisualWorld` tracks consumers
+  per instance and unbinds them all when a source goes
+  (`remove_material_source`), so sharing one instance between sources needs
+  per-source consumer tracking first. Text doesn't need it: a run's
+  renderable resolves its material through `material_scope` to one shared
+  SDF font material (`TextSystem::shared_sdf_material`), so every default
+  SDF run uses one instance; equal texts' runs (same mesh, material,
+  texture) can batch into one instanced draw.
 
 ## Benchmark before choosing
 
