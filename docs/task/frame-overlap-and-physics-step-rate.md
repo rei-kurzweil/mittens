@@ -96,6 +96,16 @@ Experiments (`MITTENS_PHYSICS_HZ`, `MITTENS_PHYSICS_MAX_STEPS`):
 - Compare `physics_steps`, `velocity_contacts`, `velocity_command_flush`,
   `static_contact` and fps at the same spots.
 
+Results: at 90 Hz (2026-12-15) no visible breakage over ~20 minutes in
+radio-morning; stutter only in the first tens of seconds at the spawn,
+while the frame rate was still settling.
+
+Physics steps are now counted from the XR display time step
+(`OpenXRSystem::display_dt_sec`: the difference of predicted display
+times, whole display periods) instead of the wall clock, so a steady 45
+fps at 90 Hz physics runs exactly 2 steps every frame; without a session,
+the wall clock.
+
 Directions after measuring: run at the display rate (or a divisor) with
 render interpolation for the rest; skip per-step work for bodies at rest;
 make the per-step flush and contact check cheaper (a probe that counts

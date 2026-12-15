@@ -1013,6 +1013,11 @@ pub struct OpenXRSystem {
     // Best-effort XR frame timing diagnostics.
     last_render_instant: Option<Instant>,
     last_render_dt_sec: Option<f32>,
+    /// The last frame's predicted display time, and the step from the one
+    /// before (whole display periods, so steady pacing gives steady physics
+    /// steps; see display_dt_sec).
+    last_display_time_ns: Option<i64>,
+    display_dt_sec: Option<f32>,
     render_profile: XrRenderProfile,
     vr_perf: Option<VrPerfCollector>,
     vr_perf_exit_requested: bool,
@@ -1622,6 +1627,8 @@ impl Default for OpenXRSystem {
 
             last_render_instant: None,
             last_render_dt_sec: None,
+            last_display_time_ns: None,
+            display_dt_sec: None,
             render_profile: XrRenderProfile::default(),
             vr_perf: None,
             vr_perf_exit_requested: false,
@@ -3770,6 +3777,16 @@ impl OpenXRSystem {
         self.last_render_dt_sec
     }
 
+    /// Time between the last two frames' predicted display times, while an
+    /// XR session is pacing frames. Unlike the wall clock it comes in whole
+    /// display periods (22.2 ms every frame at a steady 45 fps on a 90 Hz
+    /// headset), so the fixed physics steps per frame stay even. None
+    /// without a running session, or after a gap (session start or a stall
+    /// over 0.25 s), where the wall clock is used.
+    pub fn display_dt_sec(&self) -> Option<f32> {
+        self.display_dt_sec
+    }
+
     /// Locate this presentation frame before InputXR, controllers, AVC, and IK run.
     pub fn prepare_frame(
         &mut self,
@@ -3777,6 +3794,8 @@ impl OpenXRSystem {
         visuals: &mut VisualWorld,
         floor_correction_meters: f32,
     ) {
+        // Set again below once this frame's display time is known.
+        self.display_dt_sec = None;
         if let Some(frame) = self.external_frame {
             self.floor_correction_meters = floor_correction_meters;
             self.xr_input_state = frame.input;
@@ -3853,6 +3872,13 @@ impl OpenXRSystem {
             }
         };
         drop(wait_timing);
+        let display_ns = frame_state.predicted_display_time.as_nanos();
+        self.display_dt_sec = self
+            .last_display_time_ns
+            .map(|previous| (display_ns - previous) as f64 * 1e-9)
+            .filter(|&dt| dt > 0.0 && dt < 0.25)
+            .map(|dt| dt as f32);
+        self.last_display_time_ns = Some(display_ns);
         if let Some(started) = stage_started {
             let elapsed = started.elapsed();
             perf_wait_frame = elapsed;
