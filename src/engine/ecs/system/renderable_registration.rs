@@ -23,6 +23,9 @@ impl RenderableSystem {
         component: ComponentId,
     ) {
         self.renderables.remove(&component);
+        if let Some(key) = self.glyph_run_users.remove(&component) {
+            crate::engine::graphics::glyph_runs::release(&key);
+        }
         self.morph_bindings
             .retain(|binding| binding.renderable != component);
 
@@ -112,6 +115,15 @@ impl RenderableSystem {
                     .get_component_by_id_as::<MeshComponent>(cid)
                     .map(|m| m.key.clone())
             });
+        if let Some(key) = mesh_key
+            .as_deref()
+            .filter(|key| crate::engine::graphics::glyph_runs::is_key(key))
+        {
+            if !self.glyph_run_users.contains_key(&component) {
+                crate::engine::graphics::glyph_runs::acquire(key);
+                self.glyph_run_users.insert(component, key.to_string());
+            }
+        }
 
         self.pending.insert(
             component,

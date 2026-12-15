@@ -107,15 +107,26 @@ fn panel_backgrounds_and_generated_glyphs_share_non_bloom_ui_material() {
 #[test]
 fn text_unlit_marker_reaches_generated_glyphs() {
     let mut world = World::default();
-    let text = world.add_component(TextComponent::new("ABC"));
-    let marker = world.add_component(UnlitComponent);
-    world.add_child(text, marker).unwrap();
-    let glyphs = crate::engine::ecs::system::TextSystem::default().register_text(
+    // Separate glyphs and the default one-mesh run both reach the marker.
+    let text = world.add_component(TextComponent::new("ABC").with_separate_glyphs(true));
+    let run = world.add_component(TextComponent::new("ABC"));
+    for owner in [text, run] {
+        let marker = world.add_component(UnlitComponent);
+        world.add_child(owner, marker).unwrap();
+    }
+    let mut glyphs = crate::engine::ecs::system::TextSystem::default().register_text(
         &mut world,
         &mut Default::default(),
         text,
     );
     assert_eq!(glyphs.len(), 3);
+    let runs = crate::engine::ecs::system::TextSystem::default().register_text(
+        &mut world,
+        &mut Default::default(),
+        run,
+    );
+    assert_eq!(runs.len(), 1);
+    glyphs.extend(runs);
     for glyph in glyphs {
         let renderable = world
             .children_of(glyph.transform)

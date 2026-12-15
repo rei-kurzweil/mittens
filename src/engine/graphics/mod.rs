@@ -5,6 +5,7 @@ pub mod csg_mesh;
 pub mod custom_material;
 pub mod deformation;
 pub mod draw_census;
+pub(crate) mod glyph_runs;
 #[cfg(test)]
 pub(crate) mod deformation_reference;
 pub(crate) mod implicit_mesh;

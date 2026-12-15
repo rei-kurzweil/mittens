@@ -202,6 +202,7 @@ enum TextLayoutEvent {
 pub struct SpawnedGlyph {
     pub transform: ComponentId,
     pub renderable: ComponentId,
+    /// The glyph's UVComponent; for a whole-text run, its MeshComponent.
     pub uv: ComponentId,
     pub texture: ComponentId,
 }
@@ -355,6 +356,7 @@ impl TextSystem {
             return Vec::new();
         }
         let text = text_comp.text.clone();
+        let separate_glyphs = text_comp.separate_glyphs;
         let wrap_at = text_comp.wrap_at;
         let font_size = text_comp.font_size;
         let word_wrap = text_comp.word_wrap;
@@ -419,6 +421,27 @@ impl TextSystem {
             }
             found
         };
+        // One mesh for the whole text unless glyphs are wanted one by one
+        // (separate_glyphs, text inputs) or the deprecated shadow asks for
+        // per-glyph copies.
+        if !separate_glyphs && text_input_root.is_none() && shadow.is_none() {
+            return Self::spawn_glyph_run(
+                world,
+                text_block,
+                &text,
+                wrap_at,
+                word_wrap,
+                &word_wrap_tokens,
+                font_size,
+                sdf,
+                &inherited_font_texture_uri,
+                inherited_filtering,
+                inherited_emissive,
+                inherited_raycastable,
+            )
+            .into_iter()
+            .collect();
+        }
         let mut spawned = Vec::new();
         let is_text_input = text_input_root.is_some();
         let _ = Self::walk_text_layout(
@@ -541,6 +564,78 @@ impl TextSystem {
         );
         spawned
     }
+    /// The whole text as one renderable drawing a shared glyph-run mesh
+    /// (graphics/glyph_runs.rs): the glyphs laid out as for separate glyphs,
+    /// in unit space under a transform scaled by the font size, so equal
+    /// texts at any size share the mesh. None for text with no visible glyph.
+    #[allow(clippy::too_many_arguments)]
+    fn spawn_glyph_run(
+        world: &mut World,
+        text_block: ComponentId,
+        text: &str,
+        wrap_at: usize,
+        word_wrap: bool,
+        word_wrap_tokens: &[String],
+        font_size: f32,
+        sdf: bool,
+        texture_uri: &str,
+        filtering: Option<TextureFiltering>,
+        emissive: Option<bool>,
+        raycastable: Option<RaycastableComponent>,
+    ) -> Option<SpawnedGlyph> {
+        use crate::engine::ecs::component::MeshComponent;
+        use crate::engine::graphics::glyph_runs::{self, GlyphQuad};
+        let scale = if font_size.abs() > f32::EPSILON { font_size } else { 1.0 };
+        let mut quads = Vec::new();
+        let _ = Self::walk_text_layout(text, wrap_at, word_wrap, word_wrap_tokens, font_size, |event| {
+            let TextLayoutEvent::BeforeChar { ch, state, .. } = event;
+            if ch == ' ' || ch == '\t' || ch == '\n' {
+                return true;
+            }
+            let (x, y) = state.cursor_pos();
+            let uvs = uvs_for_glyph(ch, sdf);
+            quads.push(GlyphQuad {
+                center: [x / scale, y / scale],
+                uvs: [uvs[0], uvs[1], uvs[2], uvs[3]],
+            });
+            true
+        });
+        if quads.is_empty() {
+            return None;
+        }
+        let key = glyph_runs::key_for(texture_uri, &quads);
+        glyph_runs::submit(key.clone(), quads);
+
+        let t_id = world.add_component(TransformComponent::new().with_scale(scale, scale, 1.0));
+        let _ = world.add_child(text_block, t_id);
+        let t_serialize = world.add_component(SerializeComponent::off());
+        let _ = world.add_child(t_id, t_serialize);
+        let r_id = world.add_component(RenderableComponent::square());
+        let _ = world.add_child(t_id, r_id);
+        let mesh_id = world.add_component(MeshComponent::new(key));
+        let _ = world.add_child(r_id, mesh_id);
+        if let Some(rc) = raycastable {
+            let rc_id = world.add_component(rc);
+            let _ = world.add_child(r_id, rc_id);
+        }
+        let tex_id = world.add_component(TextureComponent::with_uri(texture_uri.to_string()));
+        let _ = world.add_child(r_id, tex_id);
+        if let Some(filtering) = filtering {
+            let f_id = world.add_component(TextureFilteringComponent::new(filtering));
+            let _ = world.add_child(r_id, f_id);
+        }
+        if let Some(enabled) = emissive {
+            let e_id = world.add_component(EmissiveComponent::new(if enabled { 1.0 } else { 0.0 }));
+            let _ = world.add_child(r_id, e_id);
+        }
+        Some(SpawnedGlyph {
+            transform: t_id,
+            renderable: r_id,
+            uv: mesh_id,
+            texture: tex_id,
+        })
+    }
+
     /// Pure text measurement — runs wrap logic without spawning any glyphs.
     ///
     /// Returns `(width_gu, height_gu)` in glyph units after applying font size.
@@ -819,7 +914,7 @@ mod tests {
 
         let mut world = World::default();
         let mut visuals = VisualWorld::new();
-        let text = world.add_component(TextComponent::new("AB").with_sdf(true));
+        let text = world.add_component(TextComponent::new("AB").with_sdf(true).with_separate_glyphs(true));
         let texture = world.add_component(TextureComponent::new("assets/textures/font_system"));
         world.add_child(text, texture).unwrap();
 
@@ -877,7 +972,7 @@ mod tests {
     fn register_text_owns_glyphs_under_one_private_stable_block() {
         let mut world = World::default();
         let mut visuals = VisualWorld::new();
-        let text = world.add_component(TextComponent::new("cat"));
+        let text = world.add_component(TextComponent::new("cat").with_separate_glyphs(true));
         let mut text_system = TextSystem::default();
 
         let spawned = text_system.register_text(&mut world, &mut visuals, text);
@@ -909,6 +1004,35 @@ mod tests {
                 .is_empty()
         );
         assert_eq!(TextSystem::owned_text_block(&world, text), Some(block));
+    }
+
+    #[test]
+    fn text_is_one_shared_run_mesh_by_default() {
+        use crate::engine::ecs::component::MeshComponent;
+        let mut world = World::default();
+        let mut visuals = VisualWorld::new();
+        let mut text_system = TextSystem::default();
+        let mesh_key = |world: &World, glyph: &super::SpawnedGlyph| {
+            world
+                .get_component_by_id_as::<MeshComponent>(glyph.uv)
+                .map(|mesh| mesh.key.clone())
+                .expect("a run's mesh key")
+        };
+        let a = world.add_component(TextComponent::new("cat nap"));
+        let spawned_a = text_system.register_text(&mut world, &mut visuals, a);
+        assert_eq!(spawned_a.len(), 1, "one renderable for the whole text");
+        let key = mesh_key(&world, &spawned_a[0]);
+        assert!(key.starts_with("text_run:"));
+        // The same text at another size shares the mesh (the run's transform scales it).
+        let b = world.add_component(TextComponent::new("cat nap").with_font_size(2.0));
+        let spawned_b = text_system.register_text(&mut world, &mut visuals, b);
+        assert_eq!(mesh_key(&world, &spawned_b[0]), key);
+        let c = world.add_component(TextComponent::new("cat map"));
+        let spawned_c = text_system.register_text(&mut world, &mut visuals, c);
+        assert_ne!(mesh_key(&world, &spawned_c[0]), key);
+        // Nothing visible: no renderable.
+        let blank = world.add_component(TextComponent::new("  "));
+        assert!(text_system.register_text(&mut world, &mut visuals, blank).is_empty());
     }
     fn register_text_scales_spawned_glyphs_by_font_size() {
         let mut world = World::default();

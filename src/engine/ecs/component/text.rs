@@ -3,7 +3,9 @@ use crate::engine::ecs::component::Component;
 
 /// Text component.
 ///
-/// On registration, `TextSystem` expands this into per-glyph component trees.
+/// On registration, `TextSystem` lays it out as one mesh of glyph quads, shared
+/// by equal texts (graphics/glyph_runs.rs), or with `separate_glyphs` (and in
+/// text inputs) as a component tree per glyph.
 #[derive(Debug, Clone)]
 pub struct TextComponent {
     pub text: String,
@@ -12,6 +14,11 @@ pub struct TextComponent {
     /// authored; `None` (the default) uses it when the font has an SDF atlas
     /// (`<font>.sdf.dds` or `.png`, as the built-in font does).
     pub sdf: Option<bool>,
+
+    /// One renderable per glyph instead of one mesh for the whole text: for
+    /// text whose glyphs are handled one at a time. Text inputs always get
+    /// separate glyphs (caret placement and glyph hits use them). Default false.
+    pub separate_glyphs: bool,
 
     /// Effective visual scale applied to spawned glyph quads.
     ///
@@ -81,6 +88,7 @@ impl TextComponent {
         Self {
             text: text.into(),
             sdf: None,
+            separate_glyphs: false,
             font_size: Self::DEFAULT_FONT_SIZE,
             authored_font_size: Self::DEFAULT_FONT_SIZE,
             wrap_at: Self::DEFAULT_WRAP_AT,
@@ -108,6 +116,7 @@ impl TextComponent {
         Self {
             text: text.into(),
             sdf: None,
+            separate_glyphs: false,
             font_size: Self::DEFAULT_FONT_SIZE,
             authored_font_size: Self::DEFAULT_FONT_SIZE,
             wrap_at,
@@ -135,6 +144,7 @@ impl TextComponent {
         Self {
             text: text.into(),
             sdf: None,
+            separate_glyphs: false,
             font_size: Self::DEFAULT_FONT_SIZE,
             authored_font_size: Self::DEFAULT_FONT_SIZE,
             wrap_at,
@@ -176,6 +186,7 @@ impl TextComponent {
         Self {
             text: text.into(),
             sdf: None,
+            separate_glyphs: false,
             font_size: Self::DEFAULT_FONT_SIZE,
             authored_font_size: Self::DEFAULT_FONT_SIZE,
             wrap_at,
@@ -203,6 +214,11 @@ impl TextComponent {
 
     pub fn with_sdf(mut self, enabled: bool) -> Self {
         self.sdf = Some(enabled);
+        self
+    }
+
+    pub fn with_separate_glyphs(mut self, separate: bool) -> Self {
+        self.separate_glyphs = separate;
         self
     }
 
@@ -268,6 +284,9 @@ impl Component for TextComponent {
         }
         if let Some(sdf) = self.sdf {
             node = node.with_call("sdf", vec![Expression::Bool(sdf)]);
+        }
+        if self.separate_glyphs {
+            node = node.with_call("separate_glyphs", vec![Expression::Bool(true)]);
         }
         node
     }

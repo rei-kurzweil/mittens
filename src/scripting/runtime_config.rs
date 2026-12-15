@@ -777,6 +777,7 @@ pub fn build_mittens_runtime() -> Result<MittensRuntime, mms::RuntimeSpecError> 
                     component.positional(mms::ValueType::String);
                     component.builder_call("font_size", floats(1));
                     constructor_and_builder(component, "sdf", booleans(1));
+                    constructor_and_builder(component, "separate_glyphs", booleans(1));
                     host_method(
                         component,
                         canonical,

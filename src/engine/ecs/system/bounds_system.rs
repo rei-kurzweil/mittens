@@ -76,7 +76,12 @@ impl BoundsSystem {
                         .map(|mesh| mesh.key.as_str())
                 });
                 let mesh_handle = if let Some(mesh_key) = mesh_override {
-                    let Some(handle) = render_assets.imported_mesh(mesh_key) else {
+                    let resolved = if crate::engine::graphics::glyph_runs::is_key(mesh_key) {
+                        crate::engine::graphics::glyph_runs::built(mesh_key)
+                    } else {
+                        render_assets.imported_mesh(mesh_key)
+                    };
+                    let Some(handle) = resolved else {
                         return Err(());
                     };
                     handle

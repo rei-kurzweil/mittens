@@ -64,6 +64,35 @@ renderables would still split runs.
 Combining text into meshes (per line, so editable text or partial updates
 rebuild one line) is the fallback if instancing can't get there.
 
+## Done: one shared mesh per text (default)
+
+`TextComponent::separate_glyphs` (MMS `Text.separate_glyphs(bool)`),
+default false. By default the text system lays a block out as glyph quads in
+unit space and spawns one renderable with a `MeshComponent` keyed
+`text_run:<hash of atlas and quads>` under a transform scaled by the font
+size (`TextSystem::spawn_glyph_run`). `graphics/glyph_runs.rs` builds that
+mesh when the renderable system first resolves the key (as imported meshes
+are), shares it between every block with the same content (each its own
+instance: equal labels can batch), and frees it (a transient mesh) once the
+last renderable drawing it is removed, so changing text doesn't pile up
+meshes. Text inputs, `separate_glyphs(true)` and the deprecated
+TextShadow keep one renderable per glyph.
+
+`examples/profile-text.rs` compares the two:
+
+```
+cargo run --release --example profile-text -- separate 480 100 10
+cargo run --release --example profile-text -- combined 480 100 10
+```
+
+(case, frames, text blocks, blocks changing every frame): update and
+prepare times, components, renderer instances, meshes registered and
+uploaded. Draw calls come from the in-headset census.
+
+Still to do: share equal material definitions (each block still compiles
+its own font-sdf.frag and gets its own program), and equal instances, so
+the shared meshes batch across blocks.
+
 ## Benchmark before choosing
 
 Instanced glyphs give the fewest draws but keep every glyph an entity (a

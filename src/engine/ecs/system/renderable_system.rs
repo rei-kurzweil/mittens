@@ -45,6 +45,9 @@ pub struct RenderableSystem {
     /// Per-vertex UV overrides for a renderable.
     ///
     /// Keyed by the RenderableComponent's ComponentId.
+    /// Renderables drawing a text run's shared mesh (glyph_runs.rs), by
+    /// its key: acquired at registration, released at removal.
+    glyph_run_users: HashMap<ComponentId, String>,
     pending_uv: HashMap<ComponentId, Vec<[f32; 2]>>,
 
     /// Cache of CPU meshes with baked UV overrides.
@@ -1339,6 +1342,8 @@ impl RenderableSystem {
         queue: &mut crate::engine::ecs::CommandQueue,
     ) -> bool {
         self.refresh_material_topology(world, visuals);
+        // Text runs whose last renderable went since the last flush.
+        crate::engine::graphics::glyph_runs::free_unused(render_assets, uploader);
         let parse_bool_env = |name: &str| {
             std::env::var(name)
                 .ok()
@@ -1374,7 +1379,13 @@ impl RenderableSystem {
 
             // If a MeshComponent override exists, don't flush until the imported mesh resolves.
             if let Some(mesh_key) = p.mesh_key.as_deref() {
-                let Some(imported) = render_assets.imported_mesh(mesh_key) else {
+                // A text run's mesh is built here on first use (glyph_runs.rs).
+                let resolved = if crate::engine::graphics::glyph_runs::is_key(mesh_key) {
+                    crate::engine::graphics::glyph_runs::mesh(render_assets, mesh_key)
+                } else {
+                    render_assets.imported_mesh(mesh_key)
+                };
+                let Some(imported) = resolved else {
                     continue;
                 };
                 cpu_mesh = imported;

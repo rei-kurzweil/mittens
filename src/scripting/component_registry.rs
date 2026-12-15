@@ -2162,6 +2162,9 @@ fn create_component(
             if ctor == Some("sdf") {
                 text = text.with_sdf(arg_bool(args, 0)?);
             }
+            if ctor == Some("separate_glyphs") {
+                text = text.with_separate_glyphs(arg_bool(args, 0)?);
+            }
             add!(text)
         }
         "TextInput" => add!(TextInputComponent::new("")),
@@ -4181,6 +4184,7 @@ fn apply_call(
         match method {
             "font_size" => text.set_font_size(arg_f32(args, 0)?),
             "sdf" => text.sdf = Some(arg_bool(args, 0)?),
+            "separate_glyphs" => text.separate_glyphs = arg_bool(args, 0)?,
             _ => {}
         }
         return Ok(());

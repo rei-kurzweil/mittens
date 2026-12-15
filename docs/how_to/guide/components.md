@@ -1020,6 +1020,7 @@ Style {}
 ### `TextComponent`
 <!-- catalog:component source="TextComponent" mms="direct" names="Text" -->
 Carries text state used when that engine feature is present in a component tree. Use it when a tree needs this state or behavior. The Text engine subsystem; its component lifecycle is processed at signal drain points.
+A text draws as one mesh of its glyphs, shared by every text with the same content (each its own instance, so equal labels batch); `separate_glyphs(true)` (constructor or builder) makes one renderable per glyph instead, for text handled a glyph at a time. Text inputs always use separate glyphs.
 **Directly constructible** as `Text`. Sources: [Rust implementation](../../../src/engine/ecs/component/text.rs) and [MMS registry](../../../src/scripting/component_registry.rs).
 ```mms parse-only
 Text {}
