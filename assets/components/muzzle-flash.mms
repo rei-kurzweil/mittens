@@ -31,18 +31,14 @@ let HALO_RADIUS = 0.24
 let HALO_INTENSITY = 2.4
 
 fn glow_flash(label, glow, beats_per_second, frame_seconds, ray_sets) {
-    // Shown by scale: at zero a halo has no area and draws nothing. The root
-    // is turned to face back down the muzzle, so turn the cone forward.
+    // Hidden (not drawn) between shots, shown for its moment. The root is
+    // turned to face back down the muzzle, so turn the cone forward.
     let cone_glow = cone_material()
-    let cone = T.rotation(0.0, Math.pi, 0.0).scale(0.0, 0.0, 0.0) {
+    let cone = T.rotation(0.0, Math.pi, 0.0) {
         name = label + "_muzzle_glow"
         T { cone_glow glow_cone(glow.length, glow.radius, glow.color) }
     }
-    fn show_cone(shown) {
-        let s = 0.0
-        if shown { s = 1.0 }
-        cone.update_transform([0.0, 0.0, 0.0], [0.0, Math.pi, 0.0], [s, s, s])
-    }
+    fn show_cone(shown) { cone.set_rendered(shown) }
     let cone_seconds = 2.0 * frame_seconds
     // The rays lie in the plane across the barrel, just ahead of the muzzle
     // (forward is -Z here), starting as the cone goes out.
@@ -59,17 +55,22 @@ fn glow_flash(label, glow, beats_per_second, frame_seconds, ray_sets) {
         ray_bursts.push(rays)
         rays_root.attach(rays.root)
     }
-    // The halo: shown by scale, faded through its colour's alpha.
+    // The halo: hidden between shots, swelling and fading through its
+    // colour's alpha while shown.
     let halo_glow = halo_material()
-    let halo = T.scale(0.0, 0.0, 0.0) {
+    let halo = T {
         name = label + "_muzzle_halo"
         halo_glow
         glow_point(HALO_RADIUS, [glow.color[0], glow.color[1], glow.color[2], 1.0])
     }
     let halo_parts = halo.query_all("renderable")
     fn halo_at(progress) {
+        if progress >= 1.0 {
+            halo.set_rendered(false)
+            return
+        }
         let s = 0.7 + 0.5 * progress
-        if progress >= 1.0 { s = 0.0 }
+        halo.set_rendered(true)
         halo.update_transform([0.0, 0.0, 0.0], [0.0, 0.0, 0.0], [s, s, s])
         for part in halo_parts { part.set_color([glow.color[0], glow.color[1], glow.color[2], 1.0 - progress]) }
     }
@@ -90,6 +91,8 @@ fn glow_flash(label, glow, beats_per_second, frame_seconds, ray_sets) {
         T.position(0.0, 0.0, -0.02) { rays_root }
         animation
     }
+    cone.set_rendered(false)
+    halo.set_rendered(false)
     fn play_shot(index) {
         ray_bursts[index % ray_sets].play()
         animation.play()

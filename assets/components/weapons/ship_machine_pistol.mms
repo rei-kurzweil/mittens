@@ -238,7 +238,8 @@ export fn ship_machine_pistol(label, options) {
     let heat_emission = Emissive.on().intensity(0.0) {
         Transition { duration_beats(cool_step * 2.0) linear() replace_same_target() }
     }
-    let heat_halo = T.position(0.0, SINK_Y, SINK_Z - SINK_LENGTH / 2.0).scale(0.0, 0.0, 0.0) {
+    // Hidden while the sink is below HALO_FROM heat (not drawn at all).
+    let heat_halo = T.position(0.0, SINK_Y, SINK_Z - SINK_LENGTH / 2.0) {
         Transition { duration_beats(cool_step * 2.0) linear() replace_same_target() }
         T.rotation(0.0, Math.pi / 2.0, 0.0) { glow_line(SINK_LENGTH, SINK_RADIUS * 2.5, HALO_COLOR) }
     }
@@ -248,7 +249,8 @@ export fn ship_machine_pistol(label, options) {
     fn show_heat() {
         heat_emission.set_intensity(HOT_EMISSION * heat.value * Math.sqrt(heat.value))
         let halo = Math.clamp((heat.value - HALO_FROM) / (1.0 - HALO_FROM), 0.0, 1.0)
-        heat_halo.update_transform([0.0, SINK_Y, SINK_Z - SINK_LENGTH / 2.0], [0.0, 0.0, 0.0], [halo, halo, halo])
+        heat_halo.set_rendered(halo > 0.0)
+        if halo > 0.0 { heat_halo.update_transform([0.0, SINK_Y, SINK_Z - SINK_LENGTH / 2.0], [0.0, 0.0, 0.0], [halo, halo, halo]) }
     }
     // Every cool_step seconds while warm (the clip is made below).
     let cooling = { clip = null }
@@ -437,6 +439,7 @@ export fn ship_machine_pistol(label, options) {
             else {tool.use_end()}
         }
     }
+    if full_auto { heat_halo.set_rendered(false) }
     // One weapon fits on each thigh slot (avatar_equipment.mms).
     grip.equipment_kind = "weapon"
     let grip_mount = grip

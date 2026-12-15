@@ -12,7 +12,8 @@
 //! such as `cube`, `gltf <file>` for imported geometry, `text`, or `combined`
 //! for a CombineMesh batch), its material (a custom definition's fragment
 //! file, else the built-in definition's name) and its owner (the nearest
-//! named ancestor, trailing numbers dropped so a row of copies groups).
+//! named ancestor, past engine-made "__" nodes such as a Text's glyph block,
+//! trailing numbers dropped so a row of copies groups).
 use std::collections::HashMap;
 use std::fmt::Write as _;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -174,7 +175,11 @@ fn owner_label(world: &World, component: ComponentId) -> String {
     let mut node = Some(component);
     for _ in 0..12 {
         let Some(id) = node else { break };
-        if let Some(label) = world.component_label(id).filter(|label| !label.is_empty()) {
+        // Engine-made nodes ("__text_block", "__bg") name no owner: look past them.
+        if let Some(label) = world
+            .component_label(id)
+            .filter(|label| !label.is_empty() && !label.starts_with("__"))
+        {
             // "radio_left_pistol_0" and "_1" group as "radio_left_pistol".
             let trimmed = label.trim_end_matches(|c: char| c.is_ascii_digit() || c == '_');
             return if trimmed.is_empty() { label.to_string() } else { trimmed.to_string() };

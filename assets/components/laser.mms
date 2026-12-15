@@ -29,7 +29,9 @@ export fn laser(options) {
         name = label + "_raycaster"
     }
 
-    let beam = T.position(0.0, 0.0, -origin_offset - length / 2.0).scale(0.0, 0.0, 0.0) {
+    // Hidden (not drawn at all) between shots; show() reveals it, the shot's
+    // end hides it again. A zero-scaled beam would still cost a draw.
+    let beam = T.position(0.0, 0.0, -origin_offset - length / 2.0) {
         name = beam_name
         T.position(0.0, 0.0, length / 2.0).rotation(-1.57079633, 0.0, 0.0) {
             R.cylinder(radius, length, 8) {
@@ -44,7 +46,7 @@ export fn laser(options) {
         name = label + "_shot"
         Keyframe.at(0.0) {}
         Keyframe.at(0.04 * beats_per_second) {
-            beam.update_transform([0.0, 0.0, -origin_offset - length / 2.0], [0.0, 0.0, 0.0], [0.0, 0.0, 0.0])
+            beam.set_rendered(false)
             emission.off()
         }
     }
@@ -57,6 +59,7 @@ export fn laser(options) {
         animation
     }
     root
+    beam.set_rendered(false)
     // waiting: a shot whose raycast hasn't answered yet. pending_hit: that
     // shot is a local one, so a hit reaches on_hit.
     let flight_state = { pending_hit = false waiting = false context = null follow = null pose = null }
@@ -88,6 +91,7 @@ export fn laser(options) {
         root.attach(beam)
         beam.update_transform([0.0, 0.0, -origin_offset - distance / 2.0], [0.0, 0.0, 0.0],
             [1.0, 1.0, distance / length])
+        beam.set_rendered(true)
         emission.set_intensity(12.0)
         animation.play()
     }
