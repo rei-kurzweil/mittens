@@ -4,6 +4,7 @@ pub(crate) mod box_shell;
 pub mod csg_mesh;
 pub mod custom_material;
 pub mod deformation;
+pub mod draw_census;
 #[cfg(test)]
 pub(crate) mod deformation_reference;
 pub(crate) mod implicit_mesh;

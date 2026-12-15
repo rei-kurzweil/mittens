@@ -118,5 +118,14 @@ impl SystemWorld {
 
         // Must run after renderables are flushed so instance handles exist.
         self.texture.flush_pending(world, visuals, uploader);
+
+        // Asked for from MMS (Performance.request_draw_census): this frame's
+        // draws, once.
+        if crate::engine::graphics::draw_census::take_request() {
+            match crate::engine::graphics::draw_census::write(world, visuals) {
+                Ok(path) => eprintln!("[perf] draw census saved to {path}"),
+                Err(error) => eprintln!("[perf] draw census failed: {error}"),
+            }
+        }
     }
 }

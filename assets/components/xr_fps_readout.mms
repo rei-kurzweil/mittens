@@ -12,6 +12,9 @@
 // are its controls, clicked with a pointer:
 //   - "1 s" / "1 min" (radio options): the last second's figures, refreshed
 //     every second, or the last minute's average, refreshed every minute;
+//   - "draws": a one-off draw census of the next frame (draw calls and
+//     instances by phase, shape and material, owner) written to
+//     benchmarks/draws-<unix time>.mms; the log names the file;
 //   - "close": folds the panel away, leaving the fps number. Folded (as it
 //     starts), it asks for nothing, so GPU timing stops too (it lapses 2.5 s
 //     after the last ask) and no text is rebuilt, unless it is recording.
@@ -208,6 +211,10 @@ export fn xr_fps_readout(position) {
     let per_second = control("xr_timings_every_second", "1 s", true)
     let per_minute = control("xr_timings_every_minute", "1 min", true)
     let hide = control("xr_timings_hide", "close", false)
+    // A one-off count of this frame's draw calls by phase, shape and
+    // material, and owner (Performance.request_draw_census; the file is
+    // logged).
+    let census = control("xr_timings_draw_census", "draws", false)
     let body = T {
         name = "xr_fps_readout_body"
         // Only the title bar and controls take the pointer (their own
@@ -375,6 +382,7 @@ export fn xr_fps_readout(position) {
                 Style { display("block") width(100%) margin_top(0.2) }
                 per_second
                 per_minute
+                census
                 hide
             }
         }
@@ -390,6 +398,11 @@ export fn xr_fps_readout(position) {
         panel.set_rendered(open)
     }
     on(hide, "Click", fn(event) { set_open(false) })
+    on(census, "Click", fn(event) {
+        Performance.request_draw_census()
+        title_text.set_text("Draws saved, see log")
+        state.saved_title = SAVED_TITLE_SECONDS
+    })
     on(root.query("#xr_fps_number_box"), "Click", fn(event) { set_open(!state.open) })
     // Looping: play() would run it once.
     clock.loop_anim()

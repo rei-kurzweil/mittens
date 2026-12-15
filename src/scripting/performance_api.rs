@@ -8,6 +8,11 @@
 //! tables (numbers, strings, null) to `benchmarks/perf-<UTC time>.mms` as an
 //! MMS module (`export let snapshots = [...]`) and returns its path. The host
 //! names the file; scripts only supply the data.
+//!
+//! `Performance.request_draw_census()`: at the end of the next frame's render
+//! preparation, a one-off count of its draw calls and instances by phase, by
+//! shape and material, and by owner, written to `benchmarks/draws-<unix
+//! time>.mms` (src/engine/graphics/draw_census.rs; the path is logged).
 use super::MittensHost;
 use crate::scripting::runtime_config::{MittensApi, MittensBinding};
 use meow_meow_script as mms;
@@ -20,6 +25,11 @@ pub(crate) fn register(builder: &mut mms::RuntimeSpecBuilder<MittensBinding>) {
             MittensBinding::Api(MittensApi::PerformanceTimingsPerFrame),
         );
         namespace.api(
+            "request_draw_census",
+            mms::ValueSignature::new(vec![], mms::ValueType::Null),
+            MittensBinding::Api(MittensApi::PerformanceRequestDrawCensus),
+        );
+        namespace.api(
             "save_benchmark",
             mms::ValueSignature::new(vec![mms::ValueType::Array], mms::ValueType::String),
             MittensBinding::Api(MittensApi::PerformanceSaveBenchmark),
@@ -28,7 +38,12 @@ pub(crate) fn register(builder: &mut mms::RuntimeSpecBuilder<MittensBinding>) {
 }
 
 pub(super) fn supports(api: MittensApi) -> bool {
-    matches!(api, MittensApi::PerformanceTimingsPerFrame | MittensApi::PerformanceSaveBenchmark)
+    matches!(
+        api,
+        MittensApi::PerformanceTimingsPerFrame
+            | MittensApi::PerformanceSaveBenchmark
+            | MittensApi::PerformanceRequestDrawCensus
+    )
 }
 
 /// { fps, frame_ms, worst_frame_ms, update_ms, script_ms, systems_ms (update less scripts),
@@ -216,6 +231,10 @@ impl MittensHost<'_, '_> {
         api: MittensApi,
         args: Vec<mms::TransportValue>,
     ) -> Result<mms::HostResponse, mms::HostError> {
+        if api == MittensApi::PerformanceRequestDrawCensus {
+            crate::engine::graphics::draw_census::request();
+            return Ok(mms::HostResponse::Unit);
+        }
         if api == MittensApi::PerformanceSaveBenchmark {
             let path = save_benchmark(&args)?;
             return Ok(mms::HostResponse::Transport(mms::TransportValue::String(path)));
