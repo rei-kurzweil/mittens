@@ -27,6 +27,10 @@ it only when approved.
   blends, and their command flushes in a network update phase. Preserve
   the order relative to physics, cameras, and avatar IK. Compare per-phase
   timing and run motion blending and peer avatar replay tests.
+- Keep [voice lifecycle hooks](voice-chat-system.md) at session and source
+  registration and teardown boundaries. Codec, packet, and PCM processing
+  runs on the workers and audio callbacks. Measure frame update time with
+  several active voice streams alongside the existing telemetry.
 - Keep XR graphics feedback with the camera and XR phase. Publish the cached
   resolution only on change and verify the phase introduces no runtime queries.
 

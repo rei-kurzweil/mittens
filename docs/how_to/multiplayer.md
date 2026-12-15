@@ -133,6 +133,10 @@ MMS explicitly decides which received channels affect transforms, morphs or phys
 Session app messages flow client → host or host → clients. Typed channel addresses
 are configured independently; the session does not automatically relay telemetry.
 
+The [PC VR voice plan](../task/voice-chat-system.md) uses the session roster
+for discovery. The first voice slice has the playing host and joining client
+exchange voice directly over a dedicated UDP socket on each machine.
+
 ## MMS surface
 
 ```mms parse-only

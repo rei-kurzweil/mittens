@@ -141,10 +141,10 @@ arena to local handles; never transmit ComponentId as cross-process identity.
 Before adding to oversized source files, update the relevant responsibility-split
 tickets under docs/task; scoped implementation does not authorize those splits.
 
-Automatic publication beyond transforms is deferred. AudioStream, writable
-Rust producer handles, subscription audio binding, nested AudioSourceKind and voice chat are
-phase 2, after basic channels and whole/property transform bindings. See the
-design draft for that scope.
+Automatic publication beyond transforms is deferred. The [PC VR voice
+task](voice-chat-system.md) tracks the initial `AudioStream` and voice
+workers. Generic MMS byte payloads, subscription audio binding, and the
+proposed `AudioSourceKind` classification remain design follow-ups.
 
 ## Scene adapter boundaries
 
@@ -157,20 +157,14 @@ registration, lifecycle, transform, morph, and hinge loopback tests, and compare
 steady-state update cost with multiple active numeric bindings before and after
 the split.
 
-## Intermediate milestone after local avatar testing: compressed audio
+## Compressed audio
 
-Before full phase 2 voice-chat implementation, evaluate compressed-audio payloads
-and codecs (working label: phase 1.5). Send encoded byte buffers with negotiated
-format and media timing, then decode to PCM for AudioStream. Evaluate latency,
-CPU/bitrate/frame-size/loss tradeoffs on desktop and XR targets. Investigate a
-dedicated encoding worker with bounded capture queues and explicit lifecycle,
-after reviewing existing audio workers; no codec work in the real-time callback.
-See the draft's intermediate milestone for details. This does not interrupt the
-current MMS/transform/morph/demo implementation.
+The planned PC voice path uses Opus and a dedicated voice socket driven by
+separate send and receive workers. It can reuse the shared UDP transport and
+multiplayer peer discovery. Voice frames use a buffered delivery path with
+sequence, stream identity, and media timestamps. The current typed-channel
+wire format continues to describe latest-value telemetry.
 
-Opus is the leading audio candidate; the draft records sourced rationale and
-proposed benchmark settings. No audio codec or worker implementation belongs
-to the current avatar/channel slice.
-
-Voice transmission policy (push-to-talk, RMS activation and mute) is tracked
-separately in [VoiceChatSystem](voice-chat-system.md).
+See the [PC VR voice task](voice-chat-system.md) for implementation slices and
+the [voice transport draft](../draft/typed-telemetry-mms-bindings.md#planned-voice-transport)
+for packet timing and framing.

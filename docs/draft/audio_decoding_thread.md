@@ -7,6 +7,13 @@ Action-authoring note: the `ActionComponent` example below is historical. In
 `mittens-engine` 0.7, timed audio is authored inside executable
 `Keyframe.at(...) { ... }` blocks.
 
+Symphonia reads compressed input packet by packet. The current worker
+converts and delivers a complete PCM clip in one completion. The long-music
+chunks below describe a proposed extension.
+[Live voice](../task/voice-chat-system.md) uses a dedicated receive worker and
+the planned [AudioStream](../spec/audio-sources.md#51-streaming-pcm-proposed)
+playback source.
+
 ## Overview
 
 To support PCM audio playback (SFX, voice lines, and BGM) alongside synthesized audio, we introduce an **Audio Decoding Thread**, an **AudioAssets** registry, and a unified **Audio Source** model.

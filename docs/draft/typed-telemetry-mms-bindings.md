@@ -326,54 +326,40 @@ and direct/batched application paths.
 The source now implements this native/MMS slice and migrates the multiplayer
 demo. The old automatic replication component has been removed. Future declarative property bindings can reuse these primitives.
 
-## Intermediate milestone: compressed audio transport investigation
+## Planned voice transport
 
-After local testing of the typed channels, transforms and morph bindings, and
-before implementing the full phase 2 voice-chat feature, investigate compressed
-audio transport (working milestone name: phase 1.5). This is deferred research,
-not a codec or threading choice to implement during the current avatar slice.
+The [PC VR voice task](../task/voice-chat-system.md) describes ownership and
+implementation order. A dedicated voice socket can reuse `UdpSystem` and the
+multiplayer roster. Separate send and receive workers handle media without
+waiting on the frame-polled typed-channel endpoint.
 
-Encoded audio frames are bounded byte buffers, not f32 sample arrays. The
-codec turns PCM input into bytes; a receiving decoder turns those bytes back
-into PCM frames for AudioStream. Plan a language-owned byte/buffer type or tag
-and a corresponding channel payload rather than packing bytes into float
-vectors or introducing a network-only type system. Framing needs negotiated
-codec/configuration, stream epoch, sequence and media timestamps/duration;
-channel registration should carry stable format information rather than
-repeating it in every packet.
+Agree on codec and stable format parameters at stream setup. Media datagrams
+carry a stream identity scoped to its lifetime, a datagram sequence, a media
+timestamp for the first encoded sample, and bounded Opus payload bytes. The
+sequence tracks delivery and the timestamp tracks where audio belongs in
+playback. Use distinct stream identities after restart or reconfiguration.
+The receiver deduplicates and reorders packets within a bounded jitter buffer
+and releases audio at its playout deadline. Define stale-packet handling and
+queue limits together so loss or overload cannot grow playback latency
+indefinitely. Check capture and playback clock drift over longer streams.
 
-Compare candidate speech codecs on actual desktop and XR hardware for total
-capture-to-playback latency, encode/decode CPU, bitrate, frame duration,
-packet-size bounds, loss recovery and jitter-buffer requirements. Include
-algorithmic/lookahead delay and queueing, not just encode time. Opus is the leading candidate to measure first. VRChat explicitly documents
-its Opus voice pipeline in its [May 2026 developer update](https://ask.vrchat.com/t/developer-update-21-may-2026/48458).
-Initial benchmark parameters proposed for us: mono, 48 kHz input, 20 ms frames,
-24–32 kbit/s and moderate encoder complexity. These are our test settings, not
-claims about VRChat's exact configuration. Compare 10 ms frames and complexity
-levels on desktop/XR2 before settling defaults. Use raw encoded packet bytes
-with our stream metadata, not PCM float arrays or an Ogg file container per
-packet. See [Opus encoder controls](https://www.opus-codec.org/docs/opus_api-1.3.1/group__opus__encoderctls.html)
-and [frame-size tradeoffs](https://opus-codec.org/docs/opus-tools/opusenc.html).
-Codec selection remains open until those measurements.
+Start experiments with mono Opus at 48 kHz and 20 ms frames. One Opus frame
+per datagram yields 50 sends per second during continuous speech. An optional
+45 Hz send schedule can group complete encoded frames into a single datagram.
+In steady state a datagram usually carries one frame. It carries two when both
+complete between send ticks. Give grouped frames explicit boundaries
+and preserve their media timing. Compare this workload with immediate sends
+and longer packet durations under loss. Use the audio timeline for media
+timestamps and an independent send clock for batching. The display refresh
+rate has no role in either clock. [Opus RTP packetization](https://www.rfc-editor.org/rfc/rfc7587.html#section-4)
+documents supported frame durations and the 48 kHz timestamp convention.
 
-Investigate a dedicated audio encoding worker, following a review of the
-existing audio worker responsibilities. Feed it through bounded queues from
-capture; keep encoding, networking and decoding off the real-time audio
-callback. Define overflow/backpressure, shutdown and stream reconfiguration,
-and measure worker load and queue latency. A separate thread does not make
-codec CPU cost or accumulated latency irrelevant. Coordinate the decoding and
-network I/O ownership with the existing workers rather than automatically
-creating a thread for every channel or peer. Audio packet I/O and playback
-must continue through rendering/asset-loading hitches; an encoding worker alone
-is insufficient if transmission still waits for the scene frame loop. The
-current frame-polled telemetry endpoint is not yet that audio transport.
+Measure capture-to-playback latency, encode and decode CPU, bitrate, packet
+size, and sensitivity to loss and jitter. The concrete voice header and
+batch layout are open until the prototype. Document the selected wire format
+when it ships.
 
-## Phase 2 / v2 investigation: network audio and voice chat
-
-After the typed-channel basics, whole-transform receive binding, and bindings
-for individual transform properties (translation, rotation and scale) are
-working, investigate streaming audio channels and voice chat. This is future
-scope, not a requirement for the initial telemetry implementation.
+## AudioStream and generic MMS binding
 
 Use `AudioStream` as the proposed name for a continuously fed audio source,
 alongside AudioClip, AudioInput and AudioOscillator. AudioSource remains the
@@ -382,8 +368,8 @@ UDP: custom Rust producers, decoders and other transports can feed it.
 
 ### Compiled graph source classification
 
-For phase 2, extract source variants from AudioGraphNodeKind into a dedicated
-AudioSourceKind enum, nested through AudioGraphNodeKind::Source. Define source
+One follow-up proposal extracts source variants from AudioGraphNodeKind into a
+dedicated AudioSourceKind enum, nested through AudioGraphNodeKind::Source. Define source
 variants once so source-specific APIs can accept AudioSourceKind while the
 compiled graph continues to represent both sources and effects:
 
@@ -419,9 +405,9 @@ Separate three responsibilities:
   audio graph, effects and output routing like other sources.
 - A Rust writer handle lets arbitrary producer code enqueue frames through a
   bounded buffer, with explicit format, overflow and lifetime semantics.
-- An audio subscription binding owns the network receive/decode/timing path
-  that feeds a chosen AudioStream. Encoded network frames do not go directly
-  into the PCM source without decoding and format validation.
+- The initial `VoiceReceiveSystem` binds decoded, format-checked PCM to the
+  chosen AudioStream. A generic MMS audio subscription could expose that
+  binding later.
 
 ```ts
 // Phase 2 sketch only; audio_frame_type and these APIs are not implemented.
@@ -450,13 +436,9 @@ avoid blocking locks and allocation. A UdpAudioSource convenience component
 could be considered later, but should build on AudioStream and subscription
 binding rather than introduce a separate UDP-specific playback implementation.
 
-Investigate microphone capture, audio-frame/codec negotiation, timestamps and
-clock drift, bounded jitter buffering, loss handling, playback scheduling,
-mute/push-to-talk, and per-peer lifecycle. Audio frames need their own delivery
-and buffering policy; do not assume telemetry latest-value coalescing or
-transform interpolation is appropriate for audio. Keep capture, decoding and
-playback work off blocking scene-update paths. Codec and audio-source binding
-APIs should be designed after the basic channel and transform paths are proven.
+If MMS gains a generic binary payload, use a bounded byte buffer with explicit
+ownership and lifetime. The first voice transport can pass encoded bytes
+directly between the codec and UDP workers.
 
 Open design choices: schema declaration syntax; channels as first-class
 future declarative property methods, richer language tags, codec evolution,

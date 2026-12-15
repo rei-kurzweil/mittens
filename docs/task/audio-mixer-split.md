@@ -26,7 +26,10 @@ all in (4).
 - `audio_rt_protocol.rs`: queue items, ops, transport and gate state.
 - `audio_rt_graph.rs`: the effect graph and its node processing.
 - `audio_rt_mixer.rs`: `render_buffer` and source mixing, with spatial
-  gains (already in `audio_spatial.rs`) applied there.
+  gains (already in `audio_spatial.rs`) applied there. This module is a
+  subsystem of `AudioSystem` and is the planned home for
+  [playback category gains](audio-settings.md) and
+  [streamed PCM mixing](../spec/audio-sources.md#51-streaming-pcm-proposed).
 - `fundsp_backend` stays where it is or moves to `audio_fundsp_backend.rs`.
 
 ## Performance constraints
@@ -37,6 +40,9 @@ all in (4).
   enable/disable messages: idle sources then cost nothing per sample, which
   matters on the XR2.
 - Keep the per-source effect chain as today (precompiled node arrays).
+- Resolve playback categories with source state and keep category gain reads
+  in real-time storage. Pull stream PCM from bounded queues and preserve the
+  existing batched buffer render path.
 
 ## Validation
 
@@ -46,3 +52,5 @@ all in (4).
   `minimal-town.mms` with two peers.
 - Compare audio-callback time before and after with many registered but
   idle clips (one per pistol and rifle in the town).
+- Exercise overlapping vehicle, weapon, and streamed voice sources. Check
+  callback time and underruns while category gains change and sources move.

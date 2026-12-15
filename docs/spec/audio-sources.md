@@ -27,6 +27,7 @@ Supersedes the source-naming portion of:
 | `AudioOscillator` | Procedural synthesized source | ECS + MMS |
 | `AudioClip` | PCM-backed playable source | ECS + MMS |
 | `AudioInput` | Live host/device PCM source | ECS + MMS |
+| `AudioStream` | Planned continuous source fed with PCM chunks | ECS + audio runtime |
 | `AudioOutput` | Sink / root output node | ECS + MMS |
 | `AudioEffect` | Signal-processing node in the graph | ECS + MMS |
 | `AudioClipAsset` | Decoded PCM data in `AudioAssets` registry | engine-internal |
@@ -119,6 +120,28 @@ Authored components and compiled runtime nodes are allowed to diverge.
 
 `AudioGraphCompiler` owns the lowering. Authored components are scene
 vocabulary; runtime structs are chosen for DSP efficiency.
+
+### 5.1 Streaming PCM (proposed)
+
+`AudioStream` is a continuous source in `AudioSystem`. A producer pushes
+interleaved PCM in a declared channel layout and sample rate through a bounded
+queue. The audio callback pulls device-ready frames directly from the queue
+and renders silence on underrun. Format conversion takes place outside the
+callback. Apply the same source effects, category gain, and spatial routing
+used by the rest of the playback mixer.
+
+The stream has one producer for its lifetime. Removing or replacing a source
+retires its queue so an old producer cannot write into a replacement stream.
+Queue capacity is measured in frames, with a finite latency budget and
+observable underruns and overruns. The producer uses nonblocking writes, and
+the receive path discards stale audio after overload so playback resumes at
+the current playout position.
+
+The current Symphonia worker decodes compressed input packet by packet and
+delivers the entire converted clip as one completion. The planned
+[`VoiceReceiveSystem`](../task/voice-chat-system.md) decodes Opus on its own
+worker and feeds PCM as chunks become ready. The same PCM source can support
+future producers such as streamed music.
 
 ---
 
