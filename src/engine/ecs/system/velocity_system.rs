@@ -10,8 +10,29 @@ use crate::engine::graphics::{CameraTarget, VisualWorld};
 use crate::utils::math;
 
 pub(crate) const STEP_SEC: f64 = 1.0 / 120.0;
+
+/// The fixed step in use: 1 / MITTENS_PHYSICS_HZ (30 to 240) if set, else
+/// STEP_SEC. For measuring what the step rate costs (velocity, carries and
+/// contacts run once per step, see system_world_update.rs); springs,
+/// contacts and drives are tuned at 120 Hz, so other rates are experiments.
+pub(crate) fn step_sec() -> f64 {
+    static STEP: std::sync::OnceLock<f64> = std::sync::OnceLock::new();
+    *STEP.get_or_init(|| {
+        let hz = std::env::var("MITTENS_PHYSICS_HZ")
+            .ok()
+            .and_then(|value| value.trim().parse::<f64>().ok())
+            .filter(|hz| (30.0..=240.0).contains(hz));
+        match hz {
+            Some(hz) => {
+                eprintln!("[velocity_system] MITTENS_PHYSICS_HZ={hz}: fixed step {:.2} ms", 1000.0 / hz);
+                1.0 / hz
+            }
+            None => STEP_SEC,
+        }
+    })
+}
 /// Fixed steps one frame may run (MITTENS_PHYSICS_MAX_STEPS overrides it).
-/// Below 120 / MAX_STEPS fps (30 at 4) the rest of the frame's time is
+/// Below the step rate / MAX_STEPS fps (30 at 4 and 120 Hz) the rest of the frame's time is
 /// dropped: physics runs slower than real time rather than a slow frame
 /// buying more steps, which slow the next frame further.
 const MAX_STEPS: usize = 4;
@@ -801,11 +822,12 @@ impl VelocitySystem {
             return 0;
         }
         self.accumulator_sec += dt_sec as f64;
-        let steps = ((self.accumulator_sec / STEP_SEC).floor() as usize).min(max_steps());
-        self.accumulator_sec -= steps as f64 * STEP_SEC;
-        if self.accumulator_sec >= STEP_SEC {
+        let step = step_sec();
+        let steps = ((self.accumulator_sec / step).floor() as usize).min(max_steps());
+        self.accumulator_sec -= steps as f64 * step;
+        if self.accumulator_sec >= step {
             self.dropped_since_report_sec += self.accumulator_sec;
-            // Expected below 120 / max_steps() fps; say so now and then.
+            // Expected below the step rate / max_steps() fps; say so now and then.
             if self.dropped_since_report_sec >= 10.0 {
                 eprintln!(
                     "[velocity_system] dropped {:.1} s of accumulated time since last report (frames slower than the step cap)",
@@ -819,7 +841,7 @@ impl VelocitySystem {
     }
 
     pub(crate) fn step(&mut self, world: &mut World, emit: &mut dyn SignalEmitter) {
-        let elapsed = STEP_SEC as f32;
+        let elapsed = step_sec() as f32;
         let ids: Vec<_> = world.ids_of::<VelocityComponent>().collect();
         // For the frame timings: enabled bodies, those grounded and still as
         // the step starts (sleep candidates), and those it moved.

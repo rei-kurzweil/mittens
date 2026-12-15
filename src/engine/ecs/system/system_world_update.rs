@@ -277,7 +277,7 @@ impl SystemWorld {
             cpu_profile.mark(Phase::VelocityFlush);
             // Riders on a moving deck follow this step's deck motion before
             // contacts resolve against the deck (see attachment_carry.rs).
-            let step_sec = crate::engine::ecs::system::velocity_system::STEP_SEC as f32;
+            let step_sec = crate::engine::ecs::system::velocity_system::step_sec() as f32;
             let roots = self.attachment.step_carries(world, queue, step_sec);
             self.transform_changed_batch(world, visuals, roots);
             for change in self.attachment.take_carry_contacts() {
