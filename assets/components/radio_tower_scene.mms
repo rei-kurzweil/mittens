@@ -37,8 +37,18 @@ export fn radio_tower_scene(options) {
     let requested_view = options["view"]
     if requested_view == null { requested_view = Env.get("MITTENS_VIEW") }
     let morning = options["morning"] == true
+    // Radio Morning Simple: fewer platforms by the spawn (the centre and the
+    // east block's passage), no tall blocks, the skyline's radio towers
+    // further west along the road, and one weapon cabinet by the spawn and
+    // one by the low-rises (plus the security room's rack).
+    let simple = morning && options["simple"] == true
     let scene_name = "radio-tower"
     if morning { scene_name = "radio-morning" }
+    if simple { scene_name = "radio-morning-simple" }
+    // How far west the skyline stands (simple: toward the low-rises, still
+    // south of the road).
+    let skyline_shift = 0.0
+    if simple { skyline_shift = -55.0 }
     if requested_view == "desktop" || requested_view == "flat" {
         use_xr = false
         use_desktop = true
@@ -90,7 +100,7 @@ export fn radio_tower_scene(options) {
                 light_direction = sun light_color = [1.0, 0.93, 0.82] ambient_color = [0.96, 0.97, 1.0]
                 ambient = 0.76 opacity = 0.44 splats_per_bank = 54.0 horizontal_scale = 2.0 falloff = 3.0
                 directional_gain = 0.85 point_gain = 0.8 seed = 32.0
-            })
+            }, skyline_shift)
         } else {
             lilac_night_sky({ moon_direction = moon })
             kawaii_stars_glow({}).root
@@ -151,7 +161,15 @@ export fn radio_tower_scene(options) {
         on_global("KeyUp", fn(event) { if event.code == "KeyV" { local.toggle_camera_view() } })
         PointerLock.new() { name = "radio_tower_pointer_lock" }
     }
-    let layout = radio_tower_layout(morning)
+    let layout = radio_tower_layout(morning, simple)
+    if simple {
+        // A weapon cabinet on the spawn platform, west of the silver one,
+        // facing in; the low-rises' is placed once the road exists.
+        layout.armory_spots = [
+            { side = "spawn" x = -6.5 y = 0.0 z = -layout.center_size[1] / 2.0 + 0.4 yaw = 0.0 },
+            { side = "lowrise" x = 0.0 y = 0.0 z = 0.0 yaw = Math.pi / 2.0 },
+        ]
+    }
     layout.viewer = fn() { return local.head.world_trs().translation }
     layout.omit_fountain = true
     let look = fountain_night_look(moon)
@@ -244,16 +262,26 @@ export fn radio_tower_scene(options) {
     // armory and at the outdoor halt, yellow on the roofs block; click one to
     // use it. The other player sees it and their copy of your shield follows.
     let ring = layout.ring
-    let shield_spots = [
-        [1.5, 0.24, -layout.center_size[1] / 2.0 + 0.8],
-        [ring[3].x - 2.5, ring[3].top + 0.24, -3.0],
-        [ring[0].x + 2.5, ring[0].top + 0.24, 3.5],
-    ]
+    let shield_spots = [[1.5, 0.24, -layout.center_size[1] / 2.0 + 0.8]]
+    if !simple { shield_spots.push([ring[3].x - 2.5, ring[3].top + 0.24, -3.0]) }
+    shield_spots.push([ring[0].x + 2.5, ring[0].top + 0.24, 3.5])
     if station.road {
         let spot = station.road.halt_spot
         shield_spots.push([spot[0], spot[1] + 0.24, spot[2]])
     }
-    shield_spots.push([ring[1].x, ring[1].top + 0.24, ring[1].z])
+    if !simple { shield_spots.push([ring[1].x, ring[1].top + 0.24, ring[1].z]) }
+    if simple && station.road {
+        // The low-rises' weapon cabinet: on the side street's plot at its
+        // north end by the main road, between the street and the first
+        // block's front, facing the street (+x).
+        let street = station.road.side_street
+        let j = street.junction
+        for spot in armory.spots {
+            if spot.side == "lowrise" {
+                spot.root.update_transform([j[0] - 4.3, j[1], j[2] - street.road_half - 1.5])
+            }
+        }
+    }
     let shield_mounts = shared_mounts()
     let remote_shield_anchor = T { name = "radio_remote_shield_anchor" }
     let remote_shield_parking = T { name = "radio_remote_shield_parking" remote_shield_anchor }

@@ -142,25 +142,39 @@ export fn radio_tower_armory(layout, socket, rank, stock, health, on_rocket, rai
         security_rack.attach(pistol_spot)
         security_rack.attach(magazine)
     }
-    // One weapon cabinet and one ammo cabinet on the east and west blocks.
+    // One weapon cabinet and one ammo cabinet on the east and west blocks,
+    // or the layout's own armory_spots ({ side, x, y, z, yaw, ammo_z }: a
+    // weapon cabinet, and an ammo cabinet at ammo_z if it has one). Each
+    // weapon cabinet stands under its own transform (spots, by side), which
+    // a scene can move once it knows where it goes.
     let placements = []
-    for i in [0, 3] {
-        let platform = layout.ring[i]
-        let side = "east"
-        let yaw = Math.pi / 2.0
-        let x = platform.x + 1.25
-        if i == 3 { side = "west" yaw = -yaw x = platform.x - 1.25 }
-        if layout["cabinets_near"] {
-            x = platform.x - 2.0
-            if i == 3 { x = platform.x + 2.0 }
+    if layout["armory_spots"] { placements = layout.armory_spots }
+    if !layout["armory_spots"] {
+        for i in [0, 3] {
+            let platform = layout.ring[i]
+            let side = "east"
+            let yaw = Math.pi / 2.0
+            let x = platform.x + 1.25
+            if i == 3 { side = "west" yaw = -yaw x = platform.x - 1.25 }
+            if layout["cabinets_near"] {
+                x = platform.x - 2.0
+                if i == 3 { x = platform.x + 2.0 }
+            }
+            placements.push({ side = side yaw = yaw x = x y = platform.top z = -0.85 ammo_z = 1.25 })
         }
-        placements.push({ side = side yaw = yaw x = x y = platform.top })
     }
-    let root = T {
-        name = "radio_tower_armories"
-        for spot in placements {
-            T.position(spot.x, spot.y, -0.85).rotation(0.0, spot.yaw, 0.0) { weapons(spot.side) }
-            T.position(spot.x, spot.y, 1.25).rotation(0.0, spot.yaw, 0.0) { ammo(spot.side) }
+    let root = T { name = "radio_tower_armories" }
+    let spots = []
+    for spot in placements {
+        let weapon_spot = T.position(spot.x, spot.y, spot.z).rotation(0.0, spot.yaw, 0.0) {
+            name = "radio_armory_" + spot.side
+            weapons(spot.side)
+        }
+        root.attach(weapon_spot)
+        spots.push({ side = spot.side root = weapon_spot })
+        if spot["ammo_z"] != null {
+            let ammo_spot = T.position(spot.x, spot.y, spot.ammo_z).rotation(0.0, spot.yaw, 0.0) { ammo(spot.side) }
+            root.attach(ammo_spot)
         }
     }
     fn bind_pointer(pointer) {
@@ -177,7 +191,7 @@ export fn radio_tower_armory(layout, socket, rank, stock, health, on_rocket, rai
         round_arming.disconnect()
     }
     return { root = root bind_pointer = bind_pointer connect = connect disconnect = disconnect
-        grips = grips pistols = pistols security_rack = security_rack
+        grips = grips pistols = pistols security_rack = security_rack spots = spots
         set_cabinets_visible = fn(visible) { for view in cabinet_views { view.set_rendered(visible) } }
     }
 }

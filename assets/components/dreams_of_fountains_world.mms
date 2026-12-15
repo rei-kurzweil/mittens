@@ -473,8 +473,10 @@ fn platforms_and_trusses(look, radio) {
     let gold_tops = { material = gold_glow color = look.glow_color radius = TOP_GLOW_RADIUS faces = ["top"] }
     let truss_specs = []
     for span in spans { truss_specs.push({ a = span.a b = span.b glow = gold_tops }) }
-    truss_specs.push({ a = deck_span(high[2], high[0]).a b = deck_span(high[2], high[0]).b glow = gold })
-    truss_specs.push({ a = deck_span(high[2], high[1]).a b = deck_span(high[2], high[1]).b glow = gold })
+    if len(high) >= 3 {
+        truss_specs.push({ a = deck_span(high[2], high[0]).a b = deck_span(high[2], high[0]).b glow = gold })
+        truss_specs.push({ a = deck_span(high[2], high[1]).a b = deck_span(high[2], high[1]).b glow = gold })
+    }
     let truss_groups = []
     for i in range(len(truss_specs)) {
         let spec = truss_specs[i]

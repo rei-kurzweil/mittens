@@ -32,6 +32,19 @@ with softer opacity and brighter base colors. Nearby beacon point lights
 still feed the live splat shader. Both variants hide the sky and exterior
 while the local player is inside the station.
 
+[Radio Morning Simple](../../examples/radio-morning-simple.mms)
+(`radio_tower_scene({ morning = true simple = true })`) is the morning
+variant with less by the spawn, for performance comparisons: only the
+centre platform, the east block's passage and the truss between them (no
+tall blocks or other ring blocks), the skyline's radio towers 55 m further
+west along the road (still south of it), one weapon cabinet on the spawn
+platform and one on the side street's plot by the low-rises (no ammo
+cabinets; the silver rounds and the security room's rack stay), and three
+shield power-ups. No editor patch.
+
+- [ ] Check in XR: the low-rise cabinet's footing and facing, the skyline's
+  framing from the spawn (it is near the 120 m far plane), raiders' routes.
+
 ## Train lines and station
 
 `assets/components/radio_tower_line.mms`: the Subway Station's track (gravel

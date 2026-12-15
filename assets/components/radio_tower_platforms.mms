@@ -4,7 +4,9 @@ import { gaussian_glow_material, glow_point } from "./materials/glow_splat.mms"
 // Platform masts turn to boxes from here (as the skyline towers do).
 let MAST_BOX_DISTANCE = 60.0
 
-export fn radio_tower_layout(morning) {
+// simple (Radio Morning Simple): only the centre and the east block's
+// passage, no towers; the one truss joins them.
+export fn radio_tower_layout(morning, simple) {
     let ring = [
         { x = 22.0 z = 0.0 size = 10.0 top = 4.0 depth = 8.0 hollow = true },
         { x = 11.0 z = -19.0 size = 9.0 top = 2.4 depth = 8.0 },
@@ -26,6 +28,14 @@ export fn radio_tower_layout(morning) {
         ring[1] = { x = 12.0 z = -14.0 size = 11.0 top = 1.0 depth = 1.85 }
         ring[3] = { x = -17.0 z = 0.0 size = 11.0 top = 2.0 depth = 2.4 }
         ring[5] = { x = 14.0 z = 20.0 size = 11.0 top = 1.25 depth = 1.9 }
+    }
+    if simple {
+        let landing = ring[0]
+        layout.ring = [landing]
+        layout.towers = []
+        layout.walkways = [{ a = [layout.center_size[0] / 2.0, 0.0, 0.0]
+            b = [landing.x - landing.size / 2.0, layout.passage_floor, landing.z] }]
+        return layout
     }
     layout.walkways = radio_tower_walkways(layout, morning)
     return layout

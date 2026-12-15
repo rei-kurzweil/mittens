@@ -61,11 +61,14 @@ fn skyline_batch(material, color, bars) {
     }
 }
 
-export fn radio_tower_skyline(light_direction, cloud_options) {
+// shift_x moves the whole skyline (towers, gantry, blocks, clouds) along x.
+export fn radio_tower_skyline(light_direction, cloud_options, shift_x) {
     let base = -1.0
+    let dx = 0.0
+    if shift_x { dx = shift_x }
     let towers = [
-        { id = "near" x = -15.0 z = -45.0 bays = 23 },
-        { id = "far" x = -26.0 z = -52.0 bays = 25 },
+        { id = "near" x = -15.0 + dx z = -45.0 bays = 23 },
+        { id = "far" x = -26.0 + dx z = -52.0 bays = 25 },
     ]
     let banks = []
     for tower in towers {
@@ -102,7 +105,7 @@ export fn radio_tower_skyline(light_direction, cloud_options) {
                 }
             }
         }
-        T.position(-20.0, 9.0, -58.0) {
+        T.position(-20.0 + dx, 9.0, -58.0) {
             LOD.radius(truss_span(32) / 2.0) {
                 skyline_batch(steel, STEEL_COLOR, truss_geometry(32))
                 LOD.level(SKYLINE_BOX_DISTANCE) { skyline_batch(steel, TRUSS_BOX_COLOR, truss_box(truss_span(32))) }
@@ -113,7 +116,7 @@ export fn radio_tower_skyline(light_direction, cloud_options) {
             steel
             C.rgba(0.58, 0.59, 0.66, 1.0)
             for x in [-34.0, -20.0, -6.0] {
-                T.position(x, 10.2, -58.0).scale(6.0, 1.0, 10.0) { R.cube() {} }
+                T.position(x + dx, 10.2, -58.0).scale(6.0, 1.0, 10.0) { R.cube() {} }
             }
         }
         for i in range(len(towers)) {

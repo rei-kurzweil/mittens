@@ -207,6 +207,54 @@ fn radio_morning_hides_the_sky_and_exterior_until_the_station_exit() {
 }
 
 #[test]
+fn radio_morning_simple_has_less_by_the_spawn() {
+    let mut scene = load(
+        &include_str!("../../examples/radio-morning-simple.mms").replace("simple = true", "simple = true view = \"desktop\""),
+        "examples/radio-morning-simple.mms",
+    );
+    wait_for(&mut scene, "radio_tower_pool_facade");
+    let position = |scene: &Universe, name: &str| {
+        let id = named(scene, name).unwrap_or_else(|| panic!("missing {name}"));
+        crate::engine::ecs::system::TransformSystem::world_position(&scene.world, id).unwrap()
+    };
+    // The centre, the east block's passage and the one truss between them:
+    // no tall blocks, no other ring blocks or trusses.
+    assert!(named(&scene, "fountain_center").is_some());
+    assert!(named(&scene, "radio_tower_mast").is_some());
+    assert!(named(&scene, "fountain_truss_0").is_some());
+    assert!(named(&scene, "fountain_truss_1").is_none());
+    for i in 0..3 {
+        assert!(named(&scene, &format!("fountain_tower_{i}")).is_none(), "tower {i} is still there");
+    }
+    for i in 1..6 {
+        assert!(named(&scene, &format!("fountain_ring_{i}")).is_none(), "ring block {i} is still there");
+    }
+    // One weapon cabinet on the spawn platform, one by the low-rises (on
+    // the side street's plot by the road), none on the blocks; the silver
+    // rounds and the security room's rack stay.
+    let spawn = position(&scene, "radio_spawn_weapon_cabinet");
+    assert!(spawn[0].abs() < 10.0 && spawn[2].abs() < 6.0 && spawn[1].abs() < 0.1, "spawn cabinet at {spawn:?}");
+    let lowrise = position(&scene, "radio_lowrise_weapon_cabinet");
+    assert!(lowrise[0] < -105.0 && lowrise[0] > -112.0 && lowrise[2] > 4.0 && lowrise[2] < 9.0 && lowrise[1] > 3.0,
+        "low-rise cabinet at {lowrise:?}");
+    assert!(raycast(&scene.world, [lowrise[0] + 0.6, lowrise[1] + 0.5, lowrise[2]], [0.0, -1.0, 0.0], 1.0).is_some(),
+        "nothing under the low-rise cabinet");
+    for gone in ["radio_east_weapon_cabinet", "radio_west_weapon_cabinet", "radio_east_ammo_cabinet", "radio_west_ammo_cabinet"] {
+        assert!(named(&scene, gone).is_none(), "{gone} is still there");
+    }
+    assert!(named(&scene, "radio_spawn_rocket_cabinet").is_some());
+    assert!(named(&scene, "radio_security_pistol_rack").is_some());
+    // Shield power-ups: spawn, the passage block and the halt.
+    for i in 0..3 {
+        assert!(named(&scene, &format!("arena_power_up_holder_{i}")).is_some(), "missing shield power-up {i}");
+    }
+    assert!(named(&scene, "arena_power_up_holder_3").is_none());
+    // The radio towers' beacons, moved west along the road, still south of it.
+    let beacon = position(&scene, "radio_tower_beacon_near");
+    assert!(beacon[0] < -60.0 && beacon[2] < -40.0, "near beacon at {beacon:?}");
+}
+
+#[test]
 fn radio_morning_pickup_can_follow_the_road_to_the_halt() {
     use crate::engine::ecs::system::TransformSystem;
     let mut scene = load(r#"
