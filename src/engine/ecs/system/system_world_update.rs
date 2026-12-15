@@ -259,7 +259,10 @@ impl SystemWorld {
         cpu_profile.mark(Phase::ContactPropagation);
         self.grabbable.prepare_climbing_velocity(world);
         cpu_profile.mark(Phase::ContactBeforeVelocity);
-        let velocity_steps = self.velocity.take_steps(dt_sec);
+        // In XR, the display time step (whole display periods) rather than
+        // the wall clock's, so a steady frame rate runs the same number of
+        // fixed steps every frame (no uneven motion); the wall clock without.
+        let velocity_steps = self.velocity.take_steps(self.xr.display_dt_sec().unwrap_or(dt_sec));
         self.velocity.set_swept_zone_listeners(
             self.rx
                 .listener_gate(crate::engine::ecs::SignalKind::ZoneContact),
