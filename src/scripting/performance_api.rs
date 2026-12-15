@@ -57,7 +57,9 @@ pub(super) fn supports(api: MittensApi) -> bool {
 /// zone_overlaps (zone observation per frame), physics_steps (per frame),
 /// step_bodies, step_resting and step_moved (per physics step: enabled
 /// bodies, grounded and still ones, moved ones), xr_ms and window_ms (each
-/// output's whole render, record and wait included), between_ms (the frame
+/// output's whole render, record and wait included), gpu_done_ms and
+/// end_frame_ms (inside xr_ms: blocked until the GPU finished the views, and
+/// the runtime's end of frame), between_ms (the frame
 /// left over: event loop and anything outside update, prep and the
 /// renders), raycasts (Physics.raycast calls per frame), phases (every
 /// update phase over 0.05 ms, "name ms, ...", most first) and profile (the
@@ -119,6 +121,8 @@ fn timings_table(t: crate::engine::frame_timings::FrameTimings) -> mms::Transpor
         ("step_resting".into(), number(t.step_resting)),
         ("step_moved".into(), number(t.step_moved)),
         ("xr_ms".into(), number(t.xr_ms)),
+        ("gpu_done_ms".into(), number(t.gpu_done_ms)),
+        ("end_frame_ms".into(), number(t.end_frame_ms)),
         ("window_ms".into(), number(t.window_ms)),
         ("between_ms".into(), number(t.between_ms)),
         ("raycasts".into(), number(t.raycasts)),

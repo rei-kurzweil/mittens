@@ -4591,6 +4591,8 @@ impl OpenXRSystem {
                     }
                 } else {
                     let completion_started = (profile || perf_enabled).then(Instant::now);
+                    let gpu_done_timing =
+                        crate::engine::frame_timings::scope(crate::engine::frame_timings::Part::GpuDone);
                     if let Err(e) = renderer
                         .with_xr_graphics_queue_lock(|| {
                             // SAFETY: the queue guard provides synchronization;
@@ -4648,6 +4650,7 @@ impl OpenXRSystem {
                             *slot = true;
                         }
                     }
+                    drop(gpu_done_timing);
                     if let Some(started) = completion_started {
                         let elapsed = started.elapsed();
                         perf_completion_wait = elapsed;
@@ -4708,6 +4711,8 @@ impl OpenXRSystem {
                 .views(&projection_views);
 
             let submit_started = (profile || perf_enabled).then(Instant::now);
+            let end_frame_timing =
+                crate::engine::frame_timings::scope(crate::engine::frame_timings::Part::EndFrame);
             let projection_submitted = match sess.frame_stream.end(
                 frame_state.predicted_display_time,
                 state.blend_mode,
@@ -4719,6 +4724,7 @@ impl OpenXRSystem {
                     false
                 }
             };
+            drop(end_frame_timing);
             drop(projection_swapchain);
             let submit_elapsed = submit_started.map_or(Duration::ZERO, |started| started.elapsed());
             if profile {

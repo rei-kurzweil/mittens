@@ -101,6 +101,10 @@ pub struct FrameTimings {
     /// The XR views' whole render (frame wait, recording, submit) and the
     /// window's (recording, present); Record and Wait are inside these.
     pub xr_ms: f64,
+    /// Inside xr_ms: blocked until the GPU finished the views (the CPU and
+    /// GPU don't overlap while it waits), and the runtime's end of frame.
+    pub gpu_done_ms: f64,
+    pub end_frame_ms: f64,
     pub window_ms: f64,
     /// The rest of the frame, in no part: the event loop and whatever runs
     /// between one frame's render and the next update.
@@ -212,8 +216,12 @@ pub enum Part {
     Wait,
     Xr,
     Window,
+    /// Blocked until the GPU finished the XR views (the completion fence).
+    GpuDone,
+    /// The XR runtime's end of frame (submitting the projection layer).
+    EndFrame,
 }
-const PARTS: usize = 7;
+const PARTS: usize = 9;
 
 #[derive(Default)]
 struct Window {
@@ -246,7 +254,7 @@ struct State {
 static STATE: Mutex<State> = Mutex::new(State {
     window: Window { started: None, frames: 0, parts: [Duration::ZERO; PARTS], gpu_ms: 0.0, gpu_samples: 0, views: 0, worst: Duration::ZERO, skins: 0, joints: 0, ik_writes: 0, ik_written: 0,
         phases: PhaseSums([Duration::ZERO; PHASES]), signals: Vec::new(), zones: [0; 4], velocity: [0; 4], raycasts: 0 },
-    latest: FrameTimings { fps: 0.0, frame_ms: 0.0, worst_frame_ms: 0.0, update_ms: 0.0, script_ms: 0.0, prep_ms: 0.0, record_ms: 0.0, wait_ms: 0.0, xr_ms: 0.0, window_ms: 0.0, between_ms: 0.0, gpu_ms: None, views: 0.0, components: 0, renderables: 0, drawn: 0,
+    latest: FrameTimings { fps: 0.0, frame_ms: 0.0, worst_frame_ms: 0.0, update_ms: 0.0, script_ms: 0.0, prep_ms: 0.0, record_ms: 0.0, wait_ms: 0.0, xr_ms: 0.0, gpu_done_ms: 0.0, end_frame_ms: 0.0, window_ms: 0.0, between_ms: 0.0, gpu_ms: None, views: 0.0, components: 0, renderables: 0, drawn: 0,
         lights: 0, drawn_lights: 0, skinned: 0, drawn_skinned: 0, skins_updated: 0.0, joints_updated: 0.0, ik_transform_writes: 0.0, ik_transforms_written: 0.0,
         signals: 0.0, signals_top: [None; SIGNALS_TOP], zone_sensors: 0.0, zone_movers: 0.0, zone_pairs: 0.0, zone_overlaps: 0.0,
         physics_steps: 0.0, step_bodies: 0.0, step_resting: 0.0, step_moved: 0.0, raycasts: 0.0,
@@ -444,6 +452,8 @@ fn summarize(window: &Window, seconds: f64, previous_gpu: Option<f64>, gpu_on: b
         record_ms: per_frame(window.parts[Part::Record as usize]),
         wait_ms: per_frame(window.parts[Part::Wait as usize]),
         xr_ms: per_frame(window.parts[Part::Xr as usize]),
+        gpu_done_ms: per_frame(window.parts[Part::GpuDone as usize]),
+        end_frame_ms: per_frame(window.parts[Part::EndFrame as usize]),
         window_ms: per_frame(window.parts[Part::Window as usize]),
         between_ms: (seconds * 1000.0 / frames
             - per_frame(window.parts[Part::Update as usize])
