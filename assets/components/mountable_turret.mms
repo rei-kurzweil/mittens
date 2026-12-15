@@ -159,7 +159,7 @@ export fn mountable_turret(label: str, options: any): any {
             // at the muzzle with every shot.
             length = 80.0 flash_size = 0.35 beam_radius = 0.016 ray_origin_offset = MACHINE_RAY_START
             shot_sound = MACHINE_SOUND sample_seconds = MACHINE_SAMPLE_SECONDS
-            socket = socket weapon_id = weapon_id on_hit = impact
+            socket = socket weapon_id = weapon_id on_hit = impact selector_hidden = true
             can_fire = fn(user) { return gunner.active || !options["can_fire"] || options.can_fire(user) }
             on_shot = fn(pose, mode) { if gunner.active && gunner.on_shot { gunner.on_shot(pose) } }
         })

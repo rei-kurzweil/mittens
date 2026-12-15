@@ -305,5 +305,11 @@ export fn machine_pistol(options) {
         }
     }
     if options["mode"] != null { set_mode(options.mode) }
-    return { root = root completion = completion projectiles = projectiles animation = burst semi_animation = semi device_state = device_state use_start = use_start use_end = use_end flash = flash mode_selector = mode_selector set_mode = set_mode network = network }
+    // options.selector_hidden: the selector starts hidden (not drawn). A
+    // hand-held gun shows it while held (show_selector); a gun that never
+    // places it (a turret's, a camera's) keeps it hidden, as an unplaced
+    // selector still draws.
+    if options["selector_hidden"] == true { mode_selector.set_rendered(false) }
+    fn show_selector(shown) { mode_selector.set_rendered(shown) }
+    return { root = root completion = completion projectiles = projectiles animation = burst semi_animation = semi device_state = device_state use_start = use_start use_end = use_end flash = flash mode_selector = mode_selector set_mode = set_mode network = network show_selector = show_selector }
 }

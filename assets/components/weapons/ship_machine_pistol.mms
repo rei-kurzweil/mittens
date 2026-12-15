@@ -232,6 +232,8 @@ export fn ship_machine_pistol(label, options) {
         on_shot = fn(pose, mode) { if script.shot { script.shot(pose, mode) } }
         socket = sharing.socket weapon_id = sharing.id can_fire = can_fire
         auto_selector = full_auto auto_interval = 1.0 / AUTO_SHOTS_PER_SECOND
+        // Shown only while a player holds it (player_grab, GrabEnd).
+        selector_hidden = true
     })
     if full_auto { tool.set_mode("auto") }
     let cool_step = 1.0 / COOL_STEPS
@@ -414,6 +416,7 @@ export fn ship_machine_pistol(label, options) {
         if pointer == query(left_pointer) { held.hand = "Left" }
         if pointer == query(right_pointer) { held.hand = "Right" }
         show_ammo(tool.device_state.ammunition)
+        tool.show_selector(true)
     }
     on(grip, "GrabStart", fn(event) {
         if event.target == grip { player_grab(event.pointer) }
@@ -423,6 +426,7 @@ export fn ship_machine_pistol(label, options) {
             held.active = false
             held.pointer = null
             tool.use_end()
+            tool.show_selector(false)
         }
     })
     // Input is forwarded by the ship controller, never globally subscribed here.
@@ -472,6 +476,7 @@ export fn ship_machine_pistol(label, options) {
         held.active = false
         held.pointer = null
         tool.use_end()
+        tool.show_selector(false)
         assembly.attach(grip)
         grip.trs(grip_rest)
         return true

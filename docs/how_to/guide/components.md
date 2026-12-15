@@ -1027,7 +1027,7 @@ Text {}
 
 ### `TextShadowComponent`
 <!-- catalog:component source="TextShadowComponent" mms="direct" names="TextShadow" -->
-Carries text shadow state used when that engine feature is present in a component tree. Use it when a tree needs this state or behavior. The Text Shadow engine subsystem; its component lifecycle is processed at signal drain points.
+**Deprecated**: to be removed; don't use it in new content. Carries text shadow state used when that engine feature is present in a component tree. The Text Shadow engine subsystem; its component lifecycle is processed at signal drain points.
 **Directly constructible** as `TextShadow`. Sources: [Rust implementation](../../../src/engine/ecs/component/text_shadow.rs) and [MMS registry](../../../src/scripting/component_registry.rs).
 ```mms parse-only
 TextShadow {}

@@ -11,46 +11,75 @@ most of them.
 
 ## Why glyphs don't batch
 
-A draw batches instances that share mesh, material instance and texture.
-Glyphs break two of those:
+A draw batches instances that share program (`MaterialHandle`), material
+instance, mesh and texture. Glyphs differ in three of those:
 
-1. **A glyph's letter is in its mesh.** `text_system.rs` makes each glyph a
-   `RenderableComponent::square()` with a `UVComponent` (its atlas rectangle);
-   `RenderableSystem` bakes those UVs into a cloned mesh, cached per distinct
-   UV set (`uv_mesh_cache`). Every distinct letter is a different mesh, so
-   only repeats of one letter can share a draw.
-2. **Each text block has its own SDF material instance.**
-   `configure_sdf_material` adds a fresh `MaterialComponent` (font-sdf.frag,
-   threshold, smooth_edges) under every text block, so glyphs of different
-   blocks never share a material instance, even with equal values.
+1. **Every text block has its own material definition, and definitions
+   aren't shared.** `configure_sdf_material` (`text_system.rs`) adds a fresh
+   `MaterialDefinitionComponent` (font-sdf.frag; threshold, smooth_edges)
+   under each text block. `MaterialSystem` calls
+   `CustomMaterialDefinition::prepare` for each one (a background compile of
+   font-sdf.frag every time), and `MaterialRegistry::register_custom_definition`
+   gives each its own program handle, for which the renderer builds its own
+   pipeline (`prepare_custom_programs`). About 100 text blocks: about 100
+   compiles and pipelines of the same shader, and glyphs of different blocks
+   never share a program.
+2. **Each text block has its own material instance** (its own
+   `MaterialComponent`), so even with one definition, blocks wouldn't share
+   an instance. Within a block all glyphs do share one (the test
+   `sdf_glyphs_share_a_custom_material_and_use_the_sdf_atlas`).
+3. **A glyph's letter is in its mesh.** Each glyph is a
+   `RenderableComponent::square()` with a `UVComponent`; `RenderableSystem`
+   bakes those UVs into a cloned mesh, cached per distinct UV set
+   (`uv_mesh_cache`). Every distinct letter is a different mesh.
 
-A third limit to check while fixing these: the opaque stream forms batches
+So a glyph batches only with repeats of its letter in its own block: about
+one draw per glyph. A fourth limit to check: the opaque stream forms batches
 from runs of matching instances in its order; glyphs interleaved with other
-renderables in that order would still split runs.
+renderables would still split runs.
 
 ## Plan
 
-1. **Per-instance glyph rectangle.** All glyphs share the one unit-quad mesh;
-   each instance carries its atlas rectangle (UV offset and scale) in the
-   per-instance data, which the text material's vertex stage applies. The
-   UV bake (`clone_mesh_with_uv_overrides`) stays for authored UV overrides,
-   not glyphs. This touches the instance data layout and the vertex stage
-   the SDF material uses; it must not add per-draw work for other materials
-   (keep the field in the existing instance record if there's room, else a
-   text-only instance stream).
-2. **One shared SDF material instance** per distinct (threshold,
-   smooth_edges, atlas) instead of one per text block: the text system keeps
-   a small cache of material sources and points blocks at them.
-3. **Check the batch order** so a text block's glyphs (and equal blocks)
-   form runs: sort keys in the opaque/cutout stream, clip regions excepted.
-4. **Then measure** with the census and a recording: expected text draws
-   from ~600 to a handful (one per atlas, material and phase, plus clip
-   regions), and CPU draw recording down accordingly.
+1. **Share equal custom definitions** (engine-wide, not just text):
+   `MaterialRegistry` interns custom definitions by (fragment URI, fields,
+   base), and `MaterialSystem` reuses a prepared `CustomMaterialDefinition`
+   for an equal key instead of compiling again. Every text block then shares
+   one definition, program and pipeline; any scene that builds equal
+   definitions in a loop benefits too.
+2. **Share equal material instances**: instances interned by (definition,
+   values, environment), copy-on-write when a source's values change
+   (`set_input` on one source moves just that source to its own instance).
+   Text blocks with equal settings then share one instance: glyph draws fall
+   to about one per distinct letter in view (dozens, not hundreds).
+3. **Per-instance glyph rectangle**: all glyphs share the unit-quad mesh, each
+   instance carrying its atlas rectangle (UV offset and scale) in the
+   per-instance data, applied by the text material's vertex stage; the UV
+   bake stays for authored UV overrides. Text then draws in a handful of
+   calls (one per atlas, program and phase, plus clip regions). Must not add
+   per-draw work for other materials.
+4. **Check the batch order** keeps glyph runs together (clip regions
+   excepted), then **measure** with the census and a recording after each
+   step.
 
 Combining text into meshes (per line, so editable text or partial updates
-rebuild one line) is the fallback if instancing can't get there; instancing
-keeps glyphs individually updatable at no mesh-rebuild cost, so it comes
-first.
+rebuild one line) is the fallback if instancing can't get there.
+
+## Benchmark before choosing
+
+Instanced glyphs give the fewest draws but keep every glyph an entity (a
+renderable, transform and children, and a renderer instance); a combined mesh
+per text block is one draw and one instance per block but rebuilds on text
+change. Measure both on one scene (about 100 blocks of about 8 glyphs, some
+static, some changing every frame): today's per-letter meshes; equal
+definitions and instances shared, glyphs separate; one combined mesh per
+block (the default, with `separate_glyphs(true)` keeping individual glyphs,
+which text inputs need for caret and glyph hits); per-instance UVs once they
+exist. A CPU probe (update, prepare, components, instances) and the Vulkan
+profile harness (draw recording, GPU time, draw calls), since recording is
+where text costs us.
+
+`TextShadowComponent` is deprecated and will be removed; no text path needs
+to keep it working.
 
 ## Also from the census
 

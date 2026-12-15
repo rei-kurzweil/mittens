@@ -1,7 +1,9 @@
 use crate::engine::ecs::ComponentId;
 use crate::engine::ecs::component::Component;
 
-/// Text shadow styling.
+/// Text shadow styling. **Deprecated**: to be removed; don't use it in new
+/// content, and text changes needn't keep it working
+/// (docs/task/instanced-text-glyphs.md).
 ///
 /// If a `TextShadowComponent` is parented to a `TextComponent`, `TextSystem` will spawn additional
 /// shadow renderables for every glyph.
