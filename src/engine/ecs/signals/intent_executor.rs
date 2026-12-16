@@ -791,6 +791,12 @@ fn handle_intent_signal(
                     }
                 }
             }
+            use crate::engine::ecs::system::audio_clip_lod::{lod_child, variant_owner};
+            for source in &mut source_cids {
+                if let Some(owner) = variant_owner(world, *source) {
+                    *source = owner;
+                }
+            }
             source_cids.sort();
             source_cids.dedup();
 
@@ -855,6 +861,12 @@ fn handle_intent_signal(
                 } else if let Some(clip) =
                     world.get_component_by_id_as::<AudioClipComponent>(src_cid)
                 {
+                    if clip.requires_lod() && lod_child(world, src_cid).is_none() {
+                        eprintln!(
+                            "[AudioSchedulePlay] bare AudioClip {src_cid:?} requires an LOD child"
+                        );
+                        continue;
+                    }
                     match &clip.load_state {
                         AudioClipLoadState::Failed(reason) => {
                             eprintln!(

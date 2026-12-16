@@ -57,6 +57,8 @@ impl Default for AudioClipLoadState {
 #[derive(Debug, Clone)]
 pub struct AudioClipComponent {
     pub uri: String,
+    /// A bare `AudioClip` gets its recording from a child LOD.
+    requires_lod: bool,
     pub trigger_mode: AudioTriggerMode,
     pub load_state: AudioClipLoadState,
     /// When `Some`, this clip is an instance of another `AudioClipComponent`
@@ -76,6 +78,7 @@ impl AudioClipComponent {
     pub fn new(uri: impl Into<String>) -> Self {
         Self {
             uri: uri.into(),
+            requires_lod: false,
             trigger_mode: AudioTriggerMode::Retrigger,
             load_state: AudioClipLoadState::Pending,
             source_component: None,
@@ -83,6 +86,17 @@ impl AudioClipComponent {
             stop_beat: None,
             component: None,
         }
+    }
+
+    pub fn from_lod() -> Self {
+        Self {
+            requires_lod: true,
+            ..Self::new("")
+        }
+    }
+
+    pub fn requires_lod(&self) -> bool {
+        self.requires_lod
     }
 
     /// Build a clip that shares another clip's decoded buffer. The URI
@@ -93,6 +107,7 @@ impl AudioClipComponent {
     pub fn instance_of(source: &AudioClipComponent) -> Self {
         Self {
             uri: source.uri.clone(),
+            requires_lod: source.requires_lod,
             trigger_mode: AudioTriggerMode::Retrigger,
             load_state: AudioClipLoadState::Pending,
             source_component: source.component,
@@ -184,7 +199,11 @@ impl Component for AudioClipComponent {
             Some("flac") => "flac",
             _ => "new",
         };
-        let mut c = ce_call("AudioClip", ctor, vec![s(&self.uri)]);
+        let mut c = if self.requires_lod {
+            ce("AudioClip")
+        } else {
+            ce_call("AudioClip", ctor, vec![s(&self.uri)])
+        };
         match self.trigger_mode {
             AudioTriggerMode::Retrigger => {}
             AudioTriggerMode::OneShot => c = c.with_call("one_shot", vec![]),

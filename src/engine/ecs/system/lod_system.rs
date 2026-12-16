@@ -33,12 +33,12 @@ pub struct LodSystem {
 
 /// An LOD's levels: its body (level 0) and its `LOD.level` children,
 /// nearest first, with their distances.
-struct Levels {
-    body: Vec<ComponentId>,
-    levels: Vec<(ComponentId, f32)>,
+pub(super) struct Levels {
+    pub body: Vec<ComponentId>,
+    pub levels: Vec<(ComponentId, f32)>,
 }
 
-fn levels_of(world: &World, lod: ComponentId) -> Levels {
+pub(super) fn levels_of(world: &World, lod: ComponentId) -> Levels {
     let mut body = Vec::new();
     let mut levels = Vec::new();
     for &child in world.children_of(lod) {

@@ -51,6 +51,27 @@ compiled DSP graph. Detached sources stay silent. A detached `AudioInput` may
 remain active while an explicit non-graph consumer such as `Visemes` references
 it; that does not make it audible.
 
+### Distance-selected recordings
+
+A bare `AudioClip` takes its recordings from a direct `LOD` child. Callers
+play the parent clip as usual. The clip directly in the LOD body supplies the
+near recording, and each `LOD.level(distance)` may supply one replacement.
+
+```mms
+let sound = AudioClip {
+    LOD {
+        AudioClip.wav("assets/audio/impact-near.wav")
+        LOD.level(15) { AudioClip.wav("assets/audio/impact-far.wav") }
+    }
+};
+```
+
+Selection uses the spatial output's distance from the active `AudioObserver`
+and the LOD's hysteresis. Flat outputs and outputs without a listener use the
+near level. A file on the parent supplies a default when the near level is
+empty. An empty distance level leaves a play request silent. Each play keeps
+the recording selected at onset as the spatial gain continues to update.
+
 The input component is itself the authored source. There is no separate
 `AudioInputSource` wrapper. See
 [audio input and visemes](audio-input-and-visemes.md) for capture, analysis,

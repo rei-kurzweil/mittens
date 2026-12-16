@@ -8,6 +8,7 @@ pub(crate) mod armature_scope;
 pub mod armature_visualization_system;
 pub mod asset_system;
 pub mod attachment_system;
+pub(crate) mod audio_clip_lod;
 pub mod audio_decode;
 pub mod audio_decode_thread;
 pub mod audio_graph_compiler;

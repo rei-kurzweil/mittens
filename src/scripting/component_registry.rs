@@ -2647,7 +2647,10 @@ fn create_component(
             // documentation — codec is detected from the file by the
             // decode pipeline. `latched`/`one_shot` flip the trigger mode.
             let uri = arg_str(args, 0).unwrap_or("").to_string();
-            let mut c = AudioClipComponent::new(uri);
+            let mut c = match ctor {
+                None => AudioClipComponent::from_lod(),
+                Some(_) => AudioClipComponent::new(uri),
+            };
             match ctor {
                 Some("one_shot") => c = c.with_trigger_mode(AudioTriggerMode::OneShot),
                 Some("latched") => c = c.with_trigger_mode(AudioTriggerMode::Latched),

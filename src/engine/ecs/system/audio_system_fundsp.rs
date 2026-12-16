@@ -420,16 +420,17 @@ pub(crate) struct RtClipAsset {
 }
 
 /// Per-clip playback state on the audio thread. One per registered
-/// `AudioClipComponent`, keyed by `component_ffi`. The asset it reads
-/// is looked up via `SynthRtState::clip_asset_for_instance` so multiple
-/// instances can share a single decoded buffer (clone-of-clip).
+/// playable `AudioClipComponent`, keyed by `component_ffi`.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct RtClipInstance {
     /// Sample-frame cursor. f64 for sub-sample rate playback later;
     /// phase 5 advances at 1.0/frame because clips are resampled to the
     /// engine sample rate at load time.
     pub cursor: f64,
-    pub playing: bool,
+    /// Recording to use at the next trigger.
+    pub selected_asset: Option<u64>,
+    /// Recording latched by the current play, if any.
+    pub active_asset: Option<u64>,
     /// Initial cursor offset in beats, applied on `SetEnabled(true)`.
     /// Authored via `AudioClipComponent::start_beat`.
     pub start_beat: f64,
@@ -452,9 +453,6 @@ pub(crate) struct SynthRtState {
     pub(crate) clip_assets: HashMap<u64, RtClipAsset>,
     /// Per-voice playback state keyed by `component_ffi`.
     pub(crate) clip_instances: HashMap<u64, RtClipInstance>,
-    /// Maps `component_ffi` → `asset_key` so render can find the
-    /// shared asset for any instance.
-    pub(crate) clip_asset_for_instance: HashMap<u64, u64>,
     /// Spatial ear gains per source `component_ffi`; sources without one
     /// play flat (1:1 into both ears).
     pub(crate) spatial: HashMap<u64, StereoGain>,
@@ -660,7 +658,7 @@ pub enum AudioQueueItem {
     /// `RtClipInstance` keyed by `component_ffi`.
     RegisterClipInstance {
         component_ffi: u64,
-        asset_key: u64,
+        asset_key: Option<u64>,
         start_beat: f64,
         stop_beat: Option<f64>,
     },
@@ -668,6 +666,11 @@ pub enum AudioQueueItem {
     /// asset.
     DropClipInstance {
         component_ffi: u64,
+    },
+    /// Select a recording for future triggers of a clip voice.
+    SetClipAsset {
+        component_ffi: u64,
+        asset_key: Option<u64>,
     },
     /// Spatial ear gains for one source (glided to), or `None` to play it
     /// flat again.
@@ -984,7 +987,6 @@ fn render_sample_from_map_unclamped(
 fn render_sample_from_clips(
     clip_instances: &mut HashMap<u64, RtClipInstance>,
     clip_assets: &HashMap<u64, RtClipAsset>,
-    clip_asset_for_instance: &HashMap<u64, u64>,
     gains: &HashMap<u64, f32>,
     gates: &mut HashMap<u64, ComponentGate>,
     graphs: &mut HashMap<u64, RtAudioGraph>,
@@ -994,20 +996,16 @@ fn render_sample_from_clips(
 ) -> (f32, f32) {
     let mut out = (0.0f32, 0.0f32);
     for (&cid_ffi, voice) in clip_instances.iter_mut() {
-        if !voice.playing {
+        let Some(asset_key) = voice.active_asset else {
             continue;
-        }
-        let asset_key = clip_asset_for_instance
-            .get(&cid_ffi)
-            .copied()
-            .unwrap_or(cid_ffi);
+        };
         let Some(asset) = clip_assets.get(&asset_key) else {
             continue;
         };
         let ch = asset.channels.max(1) as usize;
         let frame_count = asset.samples.len() / ch;
         if frame_count == 0 {
-            voice.playing = false;
+            voice.active_asset = None;
             continue;
         }
 
@@ -1028,7 +1026,7 @@ fn render_sample_from_clips(
         // clips don't suddenly skip ahead when re-enabled mid-stream.
         let frame_idx = voice.cursor as usize;
         if frame_idx >= frame_count {
-            voice.playing = false;
+            voice.active_asset = None;
             continue;
         }
         let base_offset = frame_idx * ch;
@@ -1164,17 +1162,22 @@ pub(crate) fn render_buffer<T: Copy>(
                 start_beat,
                 stop_beat,
             } => {
-                synth_state
-                    .clip_asset_for_instance
-                    .insert(component_ffi, asset_key);
                 let voice = synth_state.clip_instances.entry(component_ffi).or_default();
+                voice.selected_asset = asset_key;
                 voice.start_beat = start_beat;
                 voice.stop_beat = stop_beat;
             }
             AudioQueueItem::DropClipInstance { component_ffi } => {
                 synth_state.clip_instances.remove(&component_ffi);
-                synth_state.clip_asset_for_instance.remove(&component_ffi);
                 synth_state.spatial.remove(&component_ffi);
+            }
+            AudioQueueItem::SetClipAsset {
+                component_ffi,
+                asset_key,
+            } => {
+                if let Some(voice) = synth_state.clip_instances.get_mut(&component_ffi) {
+                    voice.selected_asset = asset_key;
+                }
             }
             AudioQueueItem::SetSpatialGain {
                 component_ffi,
@@ -1276,7 +1279,6 @@ pub(crate) fn render_buffer<T: Copy>(
     let fundsp = &mut synth_state.fundsp;
     let clip_assets = &synth_state.clip_assets;
     let clip_instances = &mut synth_state.clip_instances;
-    let clip_asset_for_instance = &synth_state.clip_asset_for_instance;
     let spatial = &mut synth_state.spatial;
     let glide = glide_rate(sample_rate_hz);
 
@@ -1456,21 +1458,22 @@ pub(crate) fn render_buffer<T: Copy>(
                                 // cursor from authored `start_beat` (beats →
                                 // frames via current bpm + asset SR). Defaults
                                 // to 0 when start_beat is 0 / asset missing.
-                                let frames_per_beat = clip_asset_for_instance
-                                    .get(&target)
-                                    .and_then(|k| clip_assets.get(k))
-                                    .map(|a| (a.sample_rate as f64) * 60.0 / bpm.max(1.0))
-                                    .unwrap_or(0.0);
-                                voice.cursor = (voice.start_beat * frames_per_beat).max(0.0);
-                                voice.playing = true;
-                                let gate = gates.entry(target).or_default();
-                                gate.current = 0.0;
-                                gate.ramp_to(1.0, enable_ramp_samples.max(1), false);
+                                if let Some(asset_key) = voice.selected_asset {
+                                    let frames_per_beat = clip_assets
+                                        .get(&asset_key)
+                                        .map(|a| (a.sample_rate as f64) * 60.0 / bpm.max(1.0))
+                                        .unwrap_or(0.0);
+                                    voice.cursor = (voice.start_beat * frames_per_beat).max(0.0);
+                                    voice.active_asset = Some(asset_key);
+                                    let gate = gates.entry(target).or_default();
+                                    gate.current = 0.0;
+                                    gate.ramp_to(1.0, enable_ramp_samples.max(1), false);
+                                }
                             }
                             AudioOp::SetEnabled(false) => {
                                 let gate = gates.entry(target).or_default();
                                 gate.ramp_to(0.0, disable_ramp_samples.max(1), true);
-                                voice.playing = false;
+                                voice.active_asset = None;
                             }
                             AudioOp::SetGain(g) => {
                                 let g = if g.is_finite() { g.max(0.0) } else { 1.0 };
@@ -1497,7 +1500,6 @@ pub(crate) fn render_buffer<T: Copy>(
         let clip_part = render_sample_from_clips(
             clip_instances,
             clip_assets,
-            clip_asset_for_instance,
             &*gains,
             gates,
             graphs,

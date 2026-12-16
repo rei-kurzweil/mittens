@@ -233,3 +233,9 @@ If `graphics_settings_api.rs` grows further, group argument validation and
 setting dispatch by feature while retaining the single settings service. Keep
 an MMS getter synchronous with its setter and preserve the changed event
 that keeps multiple panels in sync. Test scene reset and panel rebuilds.
+
+## Audio clip construction
+
+Group file-backed and LOD-backed `AudioClip` construction and serialization
+with the audio registry family. Keep constructor dispatch direct. Validate
+MMS round trips and the existing clip and animation scheduling tests.

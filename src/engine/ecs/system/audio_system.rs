@@ -5,6 +5,8 @@ use slotmap::Key;
 
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 
+use super::audio_clip_lod::{ClipLod, clip_asset_key, variant_owner};
+
 use crate::engine::ecs::component::AudioBufferSizeComponent;
 use crate::engine::ecs::component::AudioOscillator;
 use crate::engine::ecs::component::AudioOscillatorComponent;
@@ -16,6 +18,7 @@ use crate::engine::ecs::system::System;
 use crate::engine::ecs::system::clock_system::ClockDriver;
 use crate::engine::ecs::{ComponentId, World};
 use crate::engine::graphics::VisualWorld;
+use crate::engine::transform::TransformMatrix;
 use crate::engine::user_input::InputState;
 
 use crate::engine::ecs::system::audio_system_fundsp::AudioClockState;
@@ -89,6 +92,8 @@ pub struct AudioSystem {
 
     /// Latest compiled graphs per output (debug/inspection for now).
     compiled_graphs_by_output: std::collections::HashMap<ComponentId, Vec<CompiledAudioGraph>>,
+    /// Recording selection for authored clip LODs under each output.
+    clip_lods_by_output: std::collections::HashMap<ComponentId, Vec<(ComponentId, ClipLod)>>,
 
     /// Last transport snapshot received from the main clock (used for scheduling immediate RT swaps).
     last_transport: Option<(f64, f64)>,
@@ -124,6 +129,8 @@ pub struct AudioSystem {
     /// Voice registrations buffered until the RT producer is ready.
     /// Flushed on `register_audio_output` after asset uploads.
     pending_clip_instance_registrations: Vec<AudioQueueItem>,
+    /// Recordings registered without a voice while attached under a clip LOD.
+    clip_variants: std::collections::HashSet<ComponentId>,
     /// Spatial audio (audio_spatial.rs): registered observers (the last
     /// enabled one is the ears), every registered output, and the ear gains
     /// last sent per source (`None`: flat).
@@ -154,6 +161,7 @@ impl Default for AudioSystem {
 
             dirty_audio_outputs: std::collections::BTreeSet::new(),
             compiled_graphs_by_output: std::collections::HashMap::new(),
+            clip_lods_by_output: std::collections::HashMap::new(),
 
             last_transport: None,
 
@@ -166,6 +174,7 @@ impl Default for AudioSystem {
             asset_subscribers: std::collections::HashMap::new(),
             pending_clip_uploads: Vec::new(),
             pending_clip_instance_registrations: Vec::new(),
+            clip_variants: std::collections::HashSet::new(),
             observers: Vec::new(),
             outputs: Vec::new(),
             spatial_sent: std::collections::HashMap::new(),
@@ -582,17 +591,8 @@ impl AudioSystem {
     ///
     /// `component` can be any node in a subtree under an AudioOutputComponent.
     pub fn mark_audio_graph_dirty(&mut self, world: &World, component: ComponentId) {
-        // Walk up parent chain until we find an AudioOutputComponent.
-        let mut cur = Some(component);
-        while let Some(cid) = cur {
-            if world
-                .get_component_by_id_as::<AudioOutputComponent>(cid)
-                .is_some()
-            {
-                self.dirty_audio_outputs.insert(cid);
-                return;
-            }
-            cur = world.parent_of(cid);
+        if let Some(output) = audio_output_for(world, component) {
+            self.dirty_audio_outputs.insert(output);
         }
     }
 
@@ -611,6 +611,9 @@ impl AudioSystem {
 
             let mut compiled = Vec::new();
             for &src in sources.iter() {
+                if self.clip_variants.remove(&src) {
+                    self.register_clip_voice(world, src);
+                }
                 if let Ok(g) = AudioGraphCompiler::compile(world, src) {
                     compiled.push(g);
                 }
@@ -618,6 +621,7 @@ impl AudioSystem {
 
             // Deterministic order (ComponentId sort already used in collector, but keep stable).
             self.compiled_graphs_by_output.insert(output, compiled);
+            self.rebuild_clip_lods(world, output, &sources);
 
             // Schedule an RT graph swap for each source immediately (beat-timed). This is the
             // "best effort" path for init/live edits; keyframe-driven topology should call
@@ -637,6 +641,49 @@ impl AudioSystem {
             }
         }
     }
+
+    fn rebuild_clip_lods(&mut self, world: &World, output: ComponentId, sources: &[ComponentId]) {
+        use crate::engine::ecs::component::AudioClipComponent;
+
+        let previous = self.clip_lods_by_output.remove(&output).unwrap_or_default();
+        let mut levels = Vec::new();
+        for &source in sources {
+            if let Some(mut lod) = ClipLod::compile(world, source) {
+                if let Some((_, old)) = previous.iter().find(|(id, _)| *id == source) {
+                    lod.retain_selection(old);
+                }
+                levels.push((source, lod));
+            } else if previous.iter().any(|(id, _)| *id == source) {
+                let default = world
+                    .get_component_by_id_as::<AudioClipComponent>(source)
+                    .filter(|clip| !clip.uri.is_empty())
+                    .map(|clip| clip_asset_key(&clip.uri));
+                if let Some(tx) = self.audio_tx.as_mut() {
+                    let _ = tx.push(AudioQueueItem::SetClipAsset {
+                        component_ffi: source.data().as_ffi(),
+                        asset_key: default,
+                    });
+                }
+            }
+        }
+        if !levels.is_empty() {
+            self.clip_lods_by_output.insert(output, levels);
+        }
+    }
+}
+
+fn audio_output_for(world: &World, component: ComponentId) -> Option<ComponentId> {
+    let mut current = Some(component);
+    while let Some(id) = current {
+        if world
+            .get_component_by_id_as::<AudioOutputComponent>(id)
+            .is_some()
+        {
+            return Some(id);
+        }
+        current = world.parent_of(id);
+    }
+    None
 }
 
 fn rt_graph_from_compiled(
@@ -832,6 +879,27 @@ const SPATIAL_GAIN_STEP: f32 = 0.005;
 /// Spatial messages per frame at most, leaving room in the audio queue.
 const MAX_SPATIAL_MESSAGES_PER_FRAME: usize = 256;
 
+fn audio_listener(world: &World, observers: &[ComponentId]) -> Option<TransformMatrix> {
+    let &observer = observers.iter().rev().find(|&&id| {
+        world
+            .get_component_by_id_as::<AudioObserverComponent>(id)
+            .is_some_and(|observer| observer.enabled)
+    })?;
+    TransformSystem::world_model(world, observer)
+}
+
+fn audio_distance(
+    world: &World,
+    output: ComponentId,
+    listener: &TransformMatrix,
+) -> Option<f32> {
+    let at = TransformSystem::world_position(world, output)?;
+    let distance_squared = (0..3)
+        .map(|i| (at[i] - listener[3][i]).powi(2))
+        .sum::<f32>();
+    Some(distance_squared.sqrt())
+}
+
 impl AudioSystem {
     /// Sends each output's sources their ear gains for this frame: from the
     /// output's nearest transform relative to the enabled `AudioObserver`,
@@ -845,6 +913,7 @@ impl AudioSystem {
             observers,
             outputs,
             compiled_graphs_by_output,
+            clip_lods_by_output,
             spatial_sent,
             ..
         } = self;
@@ -856,19 +925,35 @@ impl AudioSystem {
                 .get_component_by_id_as::<AudioObserverComponent>(id)
                 .is_some()
         });
-        let listener = observers
-            .iter()
-            .rev()
-            .find(|&&id| {
-                world
-                    .get_component_by_id_as::<AudioObserverComponent>(id)
-                    .is_some_and(|observer| observer.enabled)
-            })
-            .and_then(|&id| TransformSystem::world_model(world, id));
+        let listener = audio_listener(world, observers);
         outputs.retain(|&id| {
             world
                 .get_component_by_id_as::<AudioOutputComponent>(id)
                 .is_some()
+        });
+        clip_lods_by_output.retain(|&output, clips| {
+            let Some(settings) = world.get_component_by_id_as::<AudioOutputComponent>(output)
+            else {
+                return false;
+            };
+            let distance = listener
+                .as_ref()
+                .filter(|_| settings.spatial)
+                .and_then(|ears| audio_distance(world, output, ears));
+            for (source, lod) in clips {
+                let asset_key = lod.select(distance);
+                if lod.sent == Some(asset_key) {
+                    continue;
+                }
+                let item = AudioQueueItem::SetClipAsset {
+                    component_ffi: source.data().as_ffi(),
+                    asset_key,
+                };
+                if tx.push(item).is_ok() {
+                    lod.sent = Some(asset_key);
+                }
+            }
+            true
         });
         if spatial_sent.is_empty() && listener.is_none() {
             return;
@@ -1032,18 +1117,20 @@ impl AudioSystem {
         use super::audio_decode_thread::{LoadClipRequest, spawn_decode_thread};
         use super::audio_sample_format_convert::PlaybackFormat;
         use crate::engine::ecs::component::{AudioClipComponent, AudioClipLoadState};
-        use slotmap::Key;
-        use std::collections::hash_map::DefaultHasher;
-        use std::hash::{Hash, Hasher};
 
         // Clones copy the URI in at construction (see
         // `AudioClipComponent::instance_of`), so this is just a
         // straight read.
-        let (uri, start_beat, stop_beat) = {
+        let uri = {
             let Some(clip) = world.get_component_by_id_as::<AudioClipComponent>(component) else {
                 return;
             };
-            (clip.uri.clone(), clip.start_beat, clip.stop_beat)
+            if clip.requires_lod() {
+                self.register_clip_voice(world, component);
+                self.mark_audio_graph_dirty(world, component);
+                return;
+            }
+            clip.uri.clone()
         };
 
         if uri.is_empty() {
@@ -1055,14 +1142,7 @@ impl AudioSystem {
 
         self.clip_uris.insert(component, uri.clone());
 
-        // Compute the asset key (URI hash). DefaultHasher is per-process
-        // but the value never escapes this process — only the RT thread
-        // sees it via the audio queue.
-        let asset_key = {
-            let mut h = DefaultHasher::new();
-            uri.hash(&mut h);
-            h.finish()
-        };
+        let asset_key = clip_asset_key(&uri);
 
         // Ensure the decode thread + completion channel exist.
         if self.decode_thread.is_none() {
@@ -1112,22 +1192,44 @@ impl AudioSystem {
             }
         }
 
-        // Register the voice on the RT thread (or buffer it until the
-        // stream is up).
+        if variant_owner(world, component).is_some() {
+            self.clip_variants.insert(component);
+        } else {
+            self.register_clip_voice(world, component);
+        }
+        self.mark_audio_graph_dirty(world, component);
+    }
+
+    fn register_clip_voice(&mut self, world: &World, component: ComponentId) {
+        use crate::engine::ecs::component::AudioClipComponent;
+
+        let Some(clip) = world.get_component_by_id_as::<AudioClipComponent>(component) else {
+            return;
+        };
+        let asset_key = if let Some(mut lod) = ClipLod::compile(world, component) {
+            let distance = audio_output_for(world, component).and_then(|output| {
+                let settings = world.get_component_by_id_as::<AudioOutputComponent>(output)?;
+                let listener = audio_listener(world, &self.observers).filter(|_| settings.spatial)?;
+                audio_distance(world, output, &listener)
+            });
+            lod.select(distance)
+        } else {
+            (!clip.uri.is_empty()).then(|| clip_asset_key(&clip.uri))
+        };
         let register = AudioQueueItem::RegisterClipInstance {
             component_ffi: component.data().as_ffi(),
             asset_key,
-            start_beat,
-            stop_beat,
+            start_beat: clip.start_beat,
+            stop_beat: clip.stop_beat,
         };
         if let Some(tx) = self.audio_tx.as_mut() {
             let _ = tx.push(register);
         } else {
             self.pending_clip_instance_registrations.push(register);
         }
-
-        // Touch graph dirtiness so the clip becomes a node in the
-        // compiled audio graph.
-        self.mark_audio_graph_dirty(world, component);
     }
 }
+
+#[cfg(test)]
+#[path = "audio_clip_lod_tests.rs"]
+mod audio_clip_lod_tests;

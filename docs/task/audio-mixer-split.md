@@ -54,3 +54,16 @@ all in (4).
   idle clips (one per pistol and rifle in the town).
 - Exercise overlapping vehicle, weapon, and streamed voice sources. Check
   callback time and underruns while category gains change and sources move.
+
+## Clip LOD integration
+
+Split clip asset registration and decode delivery from output graph and spatial
+routing in `audio_system.rs`. Keep the selected recording for the next trigger
+and the active recording together on the real-time clip voice. Resolve LOD
+thresholds on the main thread so the callback can fetch PCM directly without
+walking the ECS or allocating a new voice at trigger time.
+
+Move playable source resolution out of `intent_executor.rs` alongside audio
+intent translation. Preserve scoped targeting and animation lookahead timing.
+Validate file-backed and LOD-backed clips, scheduled starts, changes during
+playback, and callback time with many dormant variants.
