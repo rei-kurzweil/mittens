@@ -268,12 +268,12 @@ mod tests {
     fn snapshots_become_one_mms_table_a_line() {
         use mms::TransportValue as V;
         let snapshot = V::Table(vec![
-            ("t".into(), V::Number(3.0)),
+            ("second".into(), V::Number(3.0)),
             ("gpu_ms".into(), V::Null),
             ("script_ms".into(), V::Number(12.345)),
         ]);
         let text = benchmark_module(&[snapshot], "2026-12-04 21:03:11 UTC").unwrap();
-        assert!(text.contains("export let snapshots = [\n    { t = 3 gpu_ms = null script_ms = 12.35 },\n]\n"), "{text}");
+        assert!(text.contains("export let snapshots = [\n    { second = 3 gpu_ms = null script_ms = 12.35 },\n]\n"), "{text}");
         assert!(benchmark_module(&[V::Number(1.0)], "x").is_err());
     }
 

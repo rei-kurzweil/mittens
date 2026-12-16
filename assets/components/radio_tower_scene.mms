@@ -134,7 +134,7 @@ export fn radio_tower_scene(options) {
     let voice_level = Amplitude.rolling_window(0.080).highpass(120.0).highpass_resonance(0.707).from(microphone) {}
     let local = make_rooftop_player({
         prefix = "local" local_player = true avatar = "mitten" use_xr = use_xr use_desktop = use_desktop
-        camera_far = 120.0 show_health = true voice_level = voice_level
+        camera_far = 180.0 show_health = true voice_level = voice_level
         // The fps number beside the health bar (click it for the stats panel).
         hud_extra = xr_fps_readout([0.24, 0.0215, 0.0])
         mouth_tuning = { center_rms = 0.0475 range_rms = 0.085 amount = 1.0 }
