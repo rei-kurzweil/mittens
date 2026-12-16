@@ -85,9 +85,12 @@ impl SystemWorld {
         // GPU mesh upload, and VisualWorld insertion.
         self.gltf.flush_mesh_imports_only(render_assets);
 
+        cpu_profile.mark(Phase::GltfImports);
         // Flush queued registrations/transform updates *before* systems that need current
-        // world matrices / acceleration structures (e.g. raycasting).
+        // world matrices / acceleration structures (e.g. raycasting). Whatever
+        // scripts built last frame (rockets, effects, pools) registers here.
         queue.flush(world, self, visuals, render_assets);
+        cpu_profile.mark(Phase::SpawnFlush);
 
         // Capture authored bind poses before FrameTick/animation can pose joints.
         self.rigging.reconcile(
@@ -101,7 +104,7 @@ impl SystemWorld {
             self.secondary_motion.armature_initialized(world, owner);
         }
 
-        cpu_profile.mark(Phase::GltfImports);
+        cpu_profile.mark(Phase::RiggingReconcile);
         // Grid hit surfaces participate in raycasting only while Paint owns scene input.
         // Run this every frame so mode transitions and grid create/delete/visibility changes
         // are reflected before the BVH is built and the next pointer activation is sampled.

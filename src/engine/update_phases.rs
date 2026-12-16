@@ -13,6 +13,8 @@ pub(crate) enum Phase {
     UniverseTail,
     SystemInput,
     GltfImports,
+    SpawnFlush,
+    RiggingReconcile,
     PreFrameFlush,
     FrameDispatch,
     VisualsAudioClock,
@@ -72,7 +74,7 @@ pub(crate) enum Phase {
     StaticContact,
     ContactPropagation,
 }
-pub(crate) const COUNT: usize = 63;
+pub(crate) const COUNT: usize = 65;
 pub(crate) const NAMES: [&str; COUNT] = [
     "universe_start",
     "systems_tick_total",
@@ -80,7 +82,9 @@ pub(crate) const NAMES: [&str; COUNT] = [
     "final_commands",
     "universe_tail",
     "input_and_signals",
-    "gltf_imports_and_flush",
+    "gltf_imports",
+    "spawn_flush",
+    "rigging_reconcile",
     "pre_frame_flush",
     "frame_tick_dispatch",
     "visualization_audio_clock",
