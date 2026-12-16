@@ -632,6 +632,22 @@ impl TextSystem {
         if quads.is_empty() {
             return None;
         }
+        // Each quad is a unit square around its center at z 0, so the run's
+        // bounds are known now. The mesh is built only when rendering flushes,
+        // and until then anything caching bounds (raycastable registration)
+        // would take the placeholder square's instead.
+        let mut min = [f32::MAX; 2];
+        let mut max = [f32::MIN; 2];
+        for quad in &quads {
+            for axis in 0..2 {
+                min[axis] = min[axis].min(quad.center[axis] - 0.5);
+                max[axis] = max[axis].max(quad.center[axis] + 0.5);
+            }
+        }
+        let local = crate::engine::graphics::bounds::Aabb {
+            min: [min[0], min[1], 0.0],
+            max: [max[0], max[1], 0.0],
+        };
         let key = glyph_runs::key_for(texture_uri, &quads);
         glyph_runs::submit(key.clone(), quads);
 
@@ -645,6 +661,8 @@ impl TextSystem {
         let _ = world.add_child(t_id, r_id);
         let mesh_id = world.add_component(MeshComponent::new(key));
         let _ = world.add_child(r_id, mesh_id);
+        let bounds_id = world.add_component(crate::engine::ecs::component::BoundsComponent::new(local));
+        let _ = world.add_child(r_id, bounds_id);
         if let Some(rc) = raycastable {
             let rc_id = world.add_component(rc);
             let _ = world.add_child(r_id, rc_id);
