@@ -22,7 +22,8 @@ pub(super) fn refresh_capsule_routing(avc_id: ComponentId, world: &mut World) {
     let previous_target = world
         .get_component_by_id_as::<CollidableComponent>(collidable)
         .and_then(|component| component.movement_target_id);
-    let target = automatic_avc_movement_target(world, avc_id);
+    let target = cached_avc_movement_target(world, avatar)
+        .or_else(|| automatic_avc_movement_target(world, avc_id));
     let source = capsule_height_source(world, avc_id, response, target);
     let source = source.filter(|source| {
         response == CollisionResponse::ReadOnly
@@ -33,14 +34,24 @@ pub(super) fn refresh_capsule_routing(avc_id: ComponentId, world: &mut World) {
         let reference = source
             .and_then(|source| world.get_component_record(source))
             .map(|node| super::super::super::component::ComponentRef::Guid(node.guid));
-        if let Some(settings) = world
-            .get_component_by_id_as_mut::<TransformOperatorComponent>(sample)
-            .and_then(|operator| operator.sample_translation_settings_mut())
+        // Mutable borrows bump the operator revision and mark the collider
+        // changed for the contact index, so write only on a difference.
+        let stale = world
+            .get_component_by_id_as::<TransformOperatorComponent>(sample)
+            .and_then(|operator| operator.sample_translation_settings())
+            .is_some_and(|settings| settings.source != reference);
+        if stale
+            && let Some(settings) = world
+                .get_component_by_id_as_mut::<TransformOperatorComponent>(sample)
+                .and_then(|operator| operator.sample_translation_settings_mut())
         {
             settings.source = reference;
         }
     }
-    if let Some(component) = world.get_component_by_id_as_mut::<CollidableComponent>(collidable) {
+    let stale = world
+        .get_component_by_id_as::<CollidableComponent>(collidable)
+        .is_some_and(|c| (c.movement_target_id, c.movement_target_required, c.response) != (target, true, response));
+    if stale && let Some(component) = world.get_component_by_id_as_mut::<CollidableComponent>(collidable) {
         component.movement_target_id = target;
         component.movement_target_required = true;
         component.response = response;
@@ -50,6 +61,7 @@ pub(super) fn refresh_capsule_routing(avc_id: ComponentId, world: &mut World) {
         avatar.capsule_vertical_source = source;
         avatar.capsule_routing_revision = revision;
         avatar.capsule_route_ref = authored_target;
+        avatar.capsule_route_target = target;
         avatar.capsule_route_response = Some(response);
         avatar.capsule_reset_contact_history |= previous_source != source
             || previous_target != target
@@ -485,6 +497,31 @@ pub(super) fn log_settled_capsule_diagnostics(avc_id: ComponentId, world: &World
     eprintln!(
         "[AVC][capsule][settled] avc={avc_id:?} capsule_transform={capsule_transform:?} zone={zone:?} local_center_y={local_center_y:?} world_center={world_center:?} radius={radius:.6} half_segment={half_segment:.6} world_bottom_top={world_extents:?}"
     );
+}
+
+/// The previously resolved movement target, while the authored reference is
+/// unchanged and the target is still a Transform that matches it. The query
+/// revision moves on any add, reparent, rename or removal anywhere (every
+/// rocket and effect in a battle), and a world-root selector search scans the
+/// whole world, so each avatar would repeat it several times a frame.
+fn cached_avc_movement_target(world: &World, avatar: &AvatarControlComponent) -> Option<ComponentId> {
+    let target = avatar.capsule_route_target?;
+    let authored = avatar.movement_target.as_ref()?;
+    if avatar.capsule_route_ref.as_ref() != Some(authored)
+        || world.get_component_by_id_as::<TransformComponent>(target).is_none()
+    {
+        return None;
+    }
+    let still_matches = match authored {
+        crate::engine::ecs::component::ComponentRef::Guid(guid) => world.get_component_record(target).is_some_and(|node| node.guid == *guid),
+        crate::engine::ecs::component::ComponentRef::Query(query) => {
+            let selector = crate::engine::ecs::component::parse_scoped_query(query).selector.trim();
+            !selector.is_empty()
+                && !selector.starts_with('>')
+                && world.component_matches_selector(target, selector)
+        }
+    };
+    still_matches.then_some(target)
 }
 
 pub(super) fn automatic_avc_movement_target(

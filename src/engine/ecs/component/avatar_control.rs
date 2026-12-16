@@ -392,6 +392,9 @@ pub struct AvatarControlComponent {
     pub(crate) capsule_vertical_source: Option<ComponentId>,
     pub(crate) capsule_routing_revision: u64,
     pub(crate) capsule_route_ref: Option<ComponentRef>,
+    /// The movement target `capsule_route_ref` last resolved to, reused while
+    /// it still matches (see `refresh_capsule_routing`).
+    pub(crate) capsule_route_target: Option<ComponentId>,
     pub(crate) capsule_route_response: Option<CollisionResponse>,
     pub(crate) capsule_world_scale: f32,
     pub(crate) capsule_reset_contact_history: bool,
@@ -812,6 +815,7 @@ impl Default for AvatarControlComponent {
             capsule_vertical_source: None,
             capsule_routing_revision: 0,
             capsule_route_ref: None,
+            capsule_route_target: None,
             capsule_route_response: None,
             capsule_world_scale: 1.0,
             capsule_reset_contact_history: false,

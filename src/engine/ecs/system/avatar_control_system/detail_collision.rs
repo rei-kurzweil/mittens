@@ -126,8 +126,13 @@ pub(super) fn sync_detail_spheres(
             }
         }
     }
+    // A mutable borrow marks the collider changed for the contact index, so
+    // write only spheres that differ.
     for sphere in spheres {
-        if let Some(collider) = world.get_component_by_id_as_mut::<CollidableComponent>(sphere) {
+        let differs = world
+            .get_component_by_id_as::<CollidableComponent>(sphere)
+            .is_some_and(|c| (c.movement_target_id, c.response, c.enabled) != (target, response, enabled));
+        if differs && let Some(collider) = world.get_component_by_id_as_mut::<CollidableComponent>(sphere) {
             collider.movement_target_id = target;
             collider.response = response;
             collider.enabled = enabled;
@@ -260,9 +265,10 @@ pub(super) fn sync_limb_obstacles(id: ComponentId, world: &mut World) {
         return;
     };
     for limb in limbs {
-        if let Some(collider) = world.get_component_by_id_as_mut::<CollidableComponent>(limb)
-            && collider.enabled != enabled
-        {
+        let differs = world
+            .get_component_by_id_as::<CollidableComponent>(limb)
+            .is_some_and(|c| c.enabled != enabled);
+        if differs && let Some(collider) = world.get_component_by_id_as_mut::<CollidableComponent>(limb) {
             collider.enabled = enabled;
         }
     }
