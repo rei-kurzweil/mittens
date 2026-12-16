@@ -6,9 +6,10 @@
 //! (each its own instance, with its own transform, colour and visibility, so
 //! equal texts can draw as one instanced batch), and it's freed once no
 //! renderable uses it, so changing text (counters, the fps number) doesn't
-//! pile up meshes. Quads are in the block's unit space (font size 1): the
-//! run's transform scales them, so one string at different sizes shares a
-//! mesh too. The update runs on one thread, so the registry is thread-local.
+//! pile up meshes. A built mesh remembers which RenderAssets it lives in and
+//! is rebuilt for another (a scene reload, or each test's own registry).
+//! Quads are in the block's unit space (font size 1): the run's transform
+//! scales them, so one string at different sizes shares a mesh too. The update runs on one thread, so the registry is thread-local.
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::collections::hash_map::DefaultHasher;
@@ -17,7 +18,7 @@ use std::hash::{Hash, Hasher};
 use super::MeshUploader;
 use super::mesh::{CpuMesh, CpuVertex};
 use super::primitives::CpuMeshHandle;
-use super::render_assets::RenderAssets;
+use super::render_assets::{RenderAssets, RenderAssetsInstance};
 
 pub(crate) const KEY_PREFIX: &str = "text_run:";
 
@@ -32,10 +33,18 @@ pub(crate) struct GlyphQuad {
 
 #[derive(Default)]
 struct Run {
-    /// Waiting to be built (emptied once the mesh exists).
+    /// Kept after building, to rebuild in another RenderAssets.
     quads: Vec<GlyphQuad>,
-    mesh: Option<CpuMeshHandle>,
+    mesh: Option<(RenderAssetsInstance, CpuMeshHandle)>,
     users: u32,
+}
+
+impl Run {
+    fn mesh_in(&self, render_assets: &RenderAssets) -> Option<CpuMeshHandle> {
+        self.mesh
+            .filter(|(instance, _)| *instance == render_assets.instance())
+            .map(|(_, mesh)| mesh)
+    }
 }
 
 #[derive(Default)]
@@ -69,7 +78,7 @@ pub(crate) fn key_for(atlas: &str, quads: &[GlyphQuad]) -> String {
 pub(crate) fn submit(key: String, quads: Vec<GlyphQuad>) {
     REGISTRY.with_borrow_mut(|registry| {
         let run = registry.runs.entry(key).or_default();
-        if run.mesh.is_none() {
+        if run.quads.is_empty() {
             run.quads = quads;
         }
     });
@@ -98,22 +107,22 @@ pub(crate) fn release(key: &str) {
 pub(crate) fn mesh(render_assets: &mut RenderAssets, key: &str) -> Option<CpuMeshHandle> {
     REGISTRY.with_borrow_mut(|registry| {
         let run = registry.runs.get_mut(key)?;
-        if let Some(mesh) = run.mesh {
+        if let Some(mesh) = run.mesh_in(render_assets) {
             return Some(mesh);
         }
         if run.quads.is_empty() {
             return None;
         }
         let mesh = render_assets.register_transient_mesh(build(&run.quads));
-        run.mesh = Some(mesh);
-        run.quads = Vec::new();
+        run.mesh = Some((render_assets.instance(), mesh));
         Some(mesh)
     })
 }
 
-/// The run's mesh if it's built (bounds and other readers that can't build).
-pub(crate) fn built(key: &str) -> Option<CpuMeshHandle> {
-    REGISTRY.with_borrow(|registry| registry.runs.get(key).and_then(|run| run.mesh))
+/// The run's mesh if it's built in `render_assets` (bounds and other
+/// readers that can't build).
+pub(crate) fn built(render_assets: &RenderAssets, key: &str) -> Option<CpuMeshHandle> {
+    REGISTRY.with_borrow(|registry| registry.runs.get(key).and_then(|run| run.mesh_in(render_assets)))
 }
 
 /// Free the meshes no renderable uses any more.
@@ -126,7 +135,7 @@ pub(crate) fn free_unused(render_assets: &mut RenderAssets, uploader: &mut dyn M
                 if !unused {
                     return None;
                 }
-                registry.runs.remove(&key).and_then(|run| run.mesh)
+                registry.runs.remove(&key).and_then(|run| run.mesh_in(render_assets))
             })
             .collect()
     });
@@ -179,7 +188,11 @@ mod tests {
         assert_eq!(cpu.indices_u32.len(), 12);
         assert_eq!(cpu.vertices[4].pos, [0.5, -0.5, 0.0]);
         release(&key);
-        assert_eq!(built(&key), Some(mesh), "one user left");
+        assert_eq!(built(&assets, &key), Some(mesh), "one user left");
+        // Another registry (a reloaded scene) gets its own mesh.
+        let mut other = RenderAssets::default();
+        assert_eq!(built(&other, &key), None);
+        assert!(super::mesh(&mut other, &key).is_some());
         release(&key);
         // Test threads are reused, so other tests' keys may be listed too.
         REGISTRY.with_borrow(|registry| assert!(registry.unused.contains(&key)));

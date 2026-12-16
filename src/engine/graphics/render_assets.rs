@@ -61,9 +61,27 @@ pub struct RenderAssets {
     /// Authored polygons have globally unique keys within this asset registry.
     /// Keep keys namespaced and versioned (for example `ui/accordion/chevron/v1`).
     polygon_meshes: HashMap<String, (Vec<[f32; 2]>, CpuMeshHandle)>,
+    /// Tells this registry's mesh handles apart from another's (a scene
+    /// reload or a test gets a new one), for caches kept outside it.
+    instance: RenderAssetsInstance,
+}
+
+/// A process-unique id for each `RenderAssets`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct RenderAssetsInstance(u64);
+
+impl Default for RenderAssetsInstance {
+    fn default() -> Self {
+        static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+        Self(NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed))
+    }
 }
 
 impl RenderAssets {
+    pub(crate) fn instance(&self) -> RenderAssetsInstance {
+        self.instance
+    }
+
     pub fn new() -> Self {
         let mut s = Self::default();
         s.register_builtin_meshes();
