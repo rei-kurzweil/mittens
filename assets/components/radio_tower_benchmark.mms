@@ -28,7 +28,8 @@ export fn radio_tower_benchmark(options) {
             fps = t.fps frame_ms = t.frame_ms worst_frame_ms = t.worst_frame_ms
             update_ms = t.update_ms script_ms = t.script_ms systems_ms = t.systems_ms
             prep_ms = t.prep_ms record_ms = t.record_ms wait_ms = t.wait_ms
-            xr_ms = t.xr_ms window_ms = t.window_ms between_ms = t.between_ms
+            xr_ms = t.xr_ms gpu_done_ms = t.gpu_done_ms end_frame_ms = t.end_frame_ms
+            window_ms = t.window_ms between_ms = t.between_ms
             gpu_ms = t["gpu_ms"] views = t.views
             components = t.components drawn = t.drawn renderables = t.renderables
             lights = t.lights drawn_lights = t.drawn_lights skinned = t.skinned drawn_skinned = t.drawn_skinned
