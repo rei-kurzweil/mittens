@@ -99,8 +99,28 @@ impl Default for RemovalEpoch {
     }
 }
 
-/// More noted tree changes than this and the transform tree rebuilds in full.
-const TREE_CHANGE_LIMIT: usize = 8192;
+/// Entries the topology log keeps; past this its older half is dropped and
+/// readers still behind it rebuild in full.
+const TOPOLOGY_LOG_LIMIT: usize = 32_768;
+/// Changes a contact feed holds before it gives up and asks its reader for
+/// a full refresh.
+const CONTACT_CHANGE_LIMIT: usize = 65_536;
+
+/// Note `id` in every contact feed (`World::contact_changes`). A function
+/// of the field so typed writes can call it while holding their component.
+fn note_contact_change(
+    feeds: &mut [Option<std::collections::HashSet<ComponentId>>],
+    id: ComponentId,
+) {
+    for feed in feeds.iter_mut() {
+        if let Some(changes) = feed
+            && changes.insert(id)
+            && changes.len() > CONTACT_CHANGE_LIMIT
+        {
+            *feed = None;
+        }
+    }
+}
 
 /// World: owns all global components.
 #[derive(Default)]
@@ -138,14 +158,20 @@ pub struct World {
     /// Every component by its concrete type, in id order (`ids_of`), so a
     /// system finds its few components without walking the whole world.
     ids_by_type: HashMap<std::any::TypeId, std::collections::BTreeSet<ComponentId>>,
-    /// Consumed by the simulation's StaticContactSystem after pose propagation.
-    contact_changes: RefCell<std::collections::HashSet<ComponentId>>,
+    /// Components a collision index must re-resolve (`CollidableBvh::sync`),
+    /// one set per index (`contact_feed`), so each sees every change however
+    /// often the others sync. `None` once a set overflowed
+    /// (`CONTACT_CHANGE_LIMIT`): that index then refreshes in full.
+    contact_changes: RefCell<Vec<Option<std::collections::HashSet<ComponentId>>>>,
     /// Components whose record changed (added, reparented, children or
-    /// label/GUID edited) or that were removed, since the transform tree
-    /// last took them (`take_tree_changes`), so it rebuilds only the world
-    /// roots they are under. `None` once more than `TREE_CHANGE_LIMIT`
-    /// piled up (a scene load): the tree then rebuilds in full.
-    tree_changes: RefCell<Option<Vec<ComponentId>>>,
+    /// label/GUID edited) or that were removed, in order with repeats, for
+    /// the caches that patch themselves per change instead of rebuilding on
+    /// every `query_revision` (transform tree, ancestor indexes, collision
+    /// indexes). Each reader keeps a cursor (`topology_cursor`) and reads
+    /// what came after it (`topology_changes_since`).
+    topology_log: Vec<ComponentId>,
+    /// Cursor of `topology_log[0]`; moves as old entries are dropped.
+    topology_log_start: u64,
     /// The last REMOVED_MEMORY removed components, described (type, label and
     /// nearest labelled ancestor), so a stale script handle can say what it was.
     recently_removed: std::collections::VecDeque<(ComponentId, String)>,
@@ -463,7 +489,7 @@ impl World {
         {
             self.spring_collider_ids.insert(id);
         }
-        self.contact_changes.get_mut().insert(id);
+        note_contact_change(self.contact_changes.get_mut(), id);
     }
 
     /// Every component of type `T`, in id order (the order
@@ -511,8 +537,35 @@ impl World {
         self.drop_zone_ids.iter().copied()
     }
 
-    pub(crate) fn take_contact_changes(&self) -> std::collections::HashSet<ComponentId> {
-        std::mem::take(&mut *self.contact_changes.borrow_mut())
+    /// A new reader of contact changes, starting from now; see
+    /// `take_contact_changes`.
+    pub(crate) fn contact_feed(&self) -> usize {
+        let mut feeds = self.contact_changes.borrow_mut();
+        feeds.push(Some(std::collections::HashSet::new()));
+        feeds.len() - 1
+    }
+
+    /// Swap `feed`'s changes since its last take into `out` (whose capacity
+    /// the feed keeps for the next ones). False when the feed overflowed or
+    /// is unknown: the reader should refresh everything.
+    pub(crate) fn take_contact_changes(
+        &self,
+        feed: usize,
+        out: &mut std::collections::HashSet<ComponentId>,
+    ) -> bool {
+        out.clear();
+        let mut feeds = self.contact_changes.borrow_mut();
+        match feeds.get_mut(feed) {
+            Some(Some(changes)) => {
+                std::mem::swap(changes, out);
+                true
+            }
+            Some(slot) => {
+                *slot = Some(std::mem::take(out));
+                false
+            }
+            None => false,
+        }
     }
 
     pub fn get_component_record_mut(
@@ -522,26 +575,32 @@ impl World {
         // Raw record access can change selector metadata or topology. Ordinary
         // typed component writes bypass this conservative invalidation.
         self.query_revision = self.query_revision.wrapping_add(1);
-        self.contact_changes.get_mut().insert(id);
-        self.note_tree_change(id);
+        note_contact_change(self.contact_changes.get_mut(), id);
+        self.note_topology_change(id);
         self.components.get_mut(id)
     }
 
-    fn note_tree_change(&mut self, id: ComponentId) {
-        let changes = self.tree_changes.get_mut();
-        if let Some(list) = changes {
-            if list.len() < TREE_CHANGE_LIMIT {
-                list.push(id);
-            } else {
-                *changes = None;
-            }
+    fn note_topology_change(&mut self, id: ComponentId) {
+        if self.topology_log.len() >= TOPOLOGY_LOG_LIMIT {
+            let dropped = TOPOLOGY_LOG_LIMIT / 2;
+            self.topology_log.drain(..dropped);
+            self.topology_log_start += dropped as u64;
         }
+        self.topology_log.push(id);
     }
 
-    /// The components noted since the last call (see `tree_changes`), with
-    /// repeats; `None` when too many piled up to be worth patching.
-    pub(crate) fn take_tree_changes(&self) -> Option<Vec<ComponentId>> {
-        self.tree_changes.replace(Some(Vec::new()))
+    /// The topology log's end: a reader that took this has seen every change
+    /// so far.
+    pub(crate) fn topology_cursor(&self) -> u64 {
+        self.topology_log_start + self.topology_log.len() as u64
+    }
+
+    /// The components noted since `cursor` (see `topology_log`), with
+    /// repeats; `None` when some were already dropped, so the reader must
+    /// rebuild in full.
+    pub(crate) fn topology_changes_since(&self, cursor: u64) -> Option<&[ComponentId]> {
+        let offset = cursor.checked_sub(self.topology_log_start)?;
+        self.topology_log.get(usize::try_from(offset).ok()?..)
     }
 
     /// Returns the engine type identifier for this component (e.g. `"transform"`).
@@ -726,7 +785,7 @@ impl World {
             || kind == std::any::TypeId::of::<component::ZoneComponent>()
             || kind == std::any::TypeId::of::<component::CollidableComponent>()
         {
-            self.contact_changes.get_mut().insert(c);
+            note_contact_change(self.contact_changes.get_mut(), c);
         }
         if kind == std::any::TypeId::of::<component::TransformOperatorComponent>() {
             self.transform_operator_revision = self.transform_operator_revision.wrapping_add(1);
@@ -1118,8 +1177,8 @@ impl World {
         self.editor_ui_ids.remove(&c);
         self.transform_operator_ids.remove(&c);
         self.spring_collider_ids.remove(&c);
-        self.contact_changes.get_mut().insert(c);
-        self.note_tree_change(c);
+        note_contact_change(self.contact_changes.get_mut(), c);
+        self.note_topology_change(c);
         self.query_revision = self.query_revision.wrapping_add(1);
         const REMOVED_MEMORY: usize = 512;
         if self.recently_removed.len() == REMOVED_MEMORY {

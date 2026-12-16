@@ -255,7 +255,7 @@ mod tests {
         lights.transform_changed(&mut world, &mut visuals, root);
         assert_eq!(position(&visuals), [1.0, 2.0, 3.0]);
 
-        // A reparent changes query_revision, so the index follows it.
+        // A reparent goes into the topology log, which the index patches from.
         world.set_parent(holder, Some(other)).unwrap();
         set_world_translation(&mut world, holder, [4.0, 5.0, 6.0]);
         lights.transform_changed(&mut world, &mut visuals, root);

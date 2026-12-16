@@ -131,9 +131,9 @@ pub(crate) struct TreeRange<'a> {
 pub(crate) struct TransformTree {
     segments: HashMap<ComponentId, Segment>,
     index: HashMap<ComponentId, Entry>,
-    /// Noted changes not yet applied; `None` asks for a full rebuild (also
-    /// before the first build).
-    pending: Option<Vec<ComponentId>>,
+    /// Where in the world's topology log the tree is current to; `None`
+    /// asks for a full rebuild (also before the first build).
+    cursor: Option<u64>,
     built_at: Option<u64>,
     rebuilt_this_frame: bool,
     /// World components walked by patches this frame.
@@ -204,19 +204,10 @@ impl TransformTree {
         if self.built_at == Some(world.query_revision()) {
             return true;
         }
-        self.pending = match (world.take_tree_changes(), self.pending.take()) {
-            (Some(changes), Some(mut pending)) if pending.len() + changes.len() <= PENDING_LIMIT => {
-                pending.extend(changes);
-                Some(pending)
-            }
-            _ => None,
-        };
-        let patched = match self.pending.take() {
-            Some(changes) if self.patched_this_frame >= PATCH_BUDGET => {
-                self.pending = Some(changes);
-                return false;
-            }
-            Some(changes) => self.patch(world, &changes),
+        let patched = match self.cursor.and_then(|cursor| world.topology_changes_since(cursor)) {
+            Some(changes) if changes.len() > PENDING_LIMIT => false,
+            Some(_) if self.patched_this_frame >= PATCH_BUDGET => return false,
+            Some(changes) => self.patch(world, changes),
             None => false,
         };
         if !patched {
@@ -226,7 +217,7 @@ impl TransformTree {
             self.rebuild(world);
             self.rebuilt_this_frame = true;
         }
-        self.pending = Some(Vec::new());
+        self.cursor = Some(world.topology_cursor());
         self.built_at = Some(world.query_revision());
         true
     }

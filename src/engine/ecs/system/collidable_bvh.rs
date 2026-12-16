@@ -422,13 +422,53 @@ pub(crate) struct CollidableBvh {
     dependencies: HashMap<ComponentId, Vec<ComponentId>>,
     dependents: HashMap<ComponentId, HashSet<ComponentId>>,
     pub movers: BTreeMap<ComponentId, ComponentId>,
-    revision: Option<u64>,
+    /// This index's contact feed in the world (`World::contact_feed`),
+    /// taken at the first sync.
+    feed: Option<usize>,
+    /// The world's topology log position this index is current to; `None`
+    /// refreshes every collidable.
+    cursor: Option<u64>,
+    /// The last sync's contact changes, kept for the set's capacity.
+    changes: HashSet<ComponentId>,
+    /// Collidables whose zone names its frame (`frame_source`): a rename or
+    /// add anywhere may resolve it elsewhere, so any topology change
+    /// re-resolves them.
+    ref_framed: HashSet<ComponentId>,
     pub rebuilds: u64,
     pub refits: u64,
     pub refreshed: u64,
-    /// Syncs that re-resolved every collidable because the world's query
-    /// revision changed (any removal or raw record write since the last).
+    /// Syncs that re-resolved every collidable: the first, and any after the
+    /// topology log or the contact feed outran the index.
     pub full_refreshes: u64,
+}
+
+/// Topology changes a sync follows (re-resolving the collidables below each
+/// changed node); more refresh every collidable instead.
+const TOPOLOGY_PATCH_LIMIT: usize = 4096;
+
+/// Add the collidables at or below each live node of `nodes` to `out`,
+/// walking each subtree once.
+fn collidables_below(world: &World, nodes: &[ComponentId], out: &mut HashSet<ComponentId>) {
+    let mut visited = HashSet::new();
+    let mut stack = Vec::new();
+    for &node in nodes {
+        if world.get_component_record(node).is_none() {
+            continue;
+        }
+        stack.push(node);
+        while let Some(id) = stack.pop() {
+            if !visited.insert(id) {
+                continue;
+            }
+            if world
+                .get_component_by_id_as::<CollidableComponent>(id)
+                .is_some()
+            {
+                out.insert(id);
+            }
+            stack.extend_from_slice(world.children_of(id));
+        }
+    }
 }
 impl CollidableBvh {
     /// An index that keeps CollisionContext surfaces in their own local sets
@@ -466,16 +506,22 @@ impl CollidableBvh {
     pub fn surface(&self, index: usize) -> &Surface {
         &self.surfaces[index]
     }
+    /// Re-resolve the collidables that may have changed since the last sync:
+    /// those depending on a component with contact changes (itself, its
+    /// zone, its zone's frame), those below a node whose topology changed
+    /// (their zone frame, context or suppression may resolve differently),
+    /// and on any topology change those with a named frame.
     pub fn sync(&mut self, world: &World) {
-        let dirty = world.take_contact_changes();
+        let feed = *self.feed.get_or_insert_with(|| world.contact_feed());
+        let mut dirty = std::mem::take(&mut self.changes);
+        let fed = world.take_contact_changes(feed, &mut dirty);
+        let topology = self
+            .cursor
+            .and_then(|cursor| world.topology_changes_since(cursor))
+            .filter(|changes| fed && changes.len() <= TOPOLOGY_PATCH_LIMIT);
         let mut affected = HashSet::new();
-        if self.revision != Some(world.query_revision()) {
-            self.full_refreshes += 1;
-            affected.extend(world.collidable_ids());
-            affected.extend(self.dependencies.keys().copied());
-            self.revision = Some(world.query_revision());
-        } else {
-            for id in dirty {
+        if let Some(topology) = topology {
+            for &id in &dirty {
                 if let Some(dependents) = self.dependents.get(&id) {
                     affected.extend(dependents);
                 }
@@ -486,7 +532,17 @@ impl CollidableBvh {
                     affected.insert(id);
                 }
             }
+            if !topology.is_empty() {
+                collidables_below(world, topology, &mut affected);
+                affected.extend(self.ref_framed.iter().copied());
+            }
+        } else {
+            self.full_refreshes += 1;
+            affected.extend(world.collidable_ids());
+            affected.extend(self.dependencies.keys().copied());
         }
+        self.cursor = Some(world.topology_cursor());
+        self.changes = dirty;
         let mut rebuild = false;
         let mut changed = HashSet::new();
         // Stable insertion/order independent of hash iteration.
@@ -504,6 +560,15 @@ impl CollidableBvh {
                 }
             }
             self.movers.remove(&id);
+            if world
+                .parent_of(id)
+                .and_then(|zone| world.get_component_by_id_as::<ZoneComponent>(zone))
+                .is_some_and(|zone| zone.frame_source.is_some())
+            {
+                self.ref_framed.insert(id);
+            } else {
+                self.ref_framed.remove(&id);
+            }
             let mut dependencies = vec![id];
             let resolved = world
                 .get_component_by_id_as::<CollidableComponent>(id)
@@ -1046,6 +1111,45 @@ mod tests {
             .frame_source = None;
         index.sync(&world);
         assert_eq!(neighborhood(&index, 20.0), vec![zone]);
+    }
+    #[test]
+    fn churn_elsewhere_refreshes_only_its_subtree_and_every_index_sees_changes() {
+        let mut world = World::default();
+        let (frame, zone, _) = surface(&mut world, 0.0);
+        let mut contact = CollidableBvh::default();
+        let mut projectiles = CollidableBvh::default();
+        contact.sync(&world);
+        projectiles.sync(&world);
+        let refreshed = contact.refreshed;
+
+        // A rocket with its own collider comes and goes elsewhere.
+        let (rocket, rocket_zone, _) = surface(&mut world, 5.0);
+        contact.sync(&world);
+        assert_eq!(neighborhood(&contact, 5.0), vec![rocket_zone]);
+        world.remove_component_subtree(rocket).unwrap();
+        contact.sync(&world);
+        assert!(neighborhood(&contact, 5.0).is_empty());
+        assert_eq!(contact.full_refreshes, 1);
+        assert_eq!(
+            contact.refreshed,
+            refreshed + 2,
+            "only the rocket's collider re-resolved, once per sync"
+        );
+
+        // A reparent moves a collider by its ancestors alone.
+        let carrier = world.add_component(TransformComponent::new().with_position(30.0, 0.0, 0.0));
+        propagate(&mut world, carrier);
+        world.add_child(carrier, frame).unwrap();
+        propagate(&mut world, carrier);
+        contact.sync(&world);
+        assert_eq!(neighborhood(&contact, 30.0), vec![zone]);
+
+        // The other index didn't sync meanwhile and still sees all of it.
+        projectiles.sync(&world);
+        assert_eq!(neighborhood(&projectiles, 30.0), vec![zone]);
+        assert!(neighborhood(&projectiles, 0.0).is_empty());
+        assert!(neighborhood(&projectiles, 5.0).is_empty());
+        assert_eq!(projectiles.full_refreshes, 1);
     }
     #[test]
     fn neighborhood_matches_brute_force_with_large_and_rotated_bounds() {

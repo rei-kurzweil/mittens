@@ -4,8 +4,16 @@ Date: 2026-12-16
 
 Status: in progress. Capsule routing fixed (fd18890a, measured: 2.3 ms →
 0.01 ms in battle); animation runtime leak fixed (69b12260); transform tree
-patches per world root instead of rebuilding (unbuilt, proposal step 1 for
-the tree; the ancestor indexes and CollidableBvh are still open).
+patches per world root instead of rebuilding (measured: tree_rebuilds 0 in
+battle). The ancestor indexes and CollidableBvh now follow the world's
+topology log too (unbuilt): `World` keeps one ordered log of record changes
+and removals that each cache reads from its own cursor
+(`topology_changes_since`), and one contact-change set per collision index
+(`contact_feed`) so the projectile index no longer takes the contact
+index's changes. The ancestor indexes re-climb only the keys at or below a
+changed node; CollidableBvh re-resolves the collidables below changed nodes
+(plus named-frame zones) instead of all of them, and refreshes in full only
+when the log or its feed outran it.
 
 Related: [compact-transform-tree](compact-transform-tree.md),
 [damage-impacts-without-ecs-churn](damage-impacts-without-ecs-churn.md),
