@@ -1,5 +1,6 @@
 import { emissive_surface } from "../materials/emissive_surface.mms"
 import { glow_burst } from "../materials/glow_burst.mms"
+import { explosion_sound } from "../explosion_sound.mms"
 
 let burst_duration = 0.5
 let outer_delay = 0.4
@@ -107,6 +108,7 @@ export fn scaled_rocket_explosion(position, rotation, scale) {
     // The pool grows on first use, in order, up to POOL_SIZE.
     if index >= len(pool.instances) { pool.instances.push(explosion_instance(index)) }
     pool.instances[index].play(position, rotation, scale)
+    explosion_sound(position)
 }
 
 // An STA round's damage: by flight, or when a loose or worn round is shot.

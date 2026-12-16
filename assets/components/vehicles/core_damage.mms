@@ -1,9 +1,11 @@
 import { smoke } from "../smoke.mms"
 import { player_death } from "../player_death.mms"
+import { explosion_sound } from "../explosion_sound.mms"
 
 // A vehicle's vital part (an engine block, a mech's core) by damage
 // received: smoking at 50%, burning at 30% (a glowing flame and light),
-// wrecked at 0 (the death burst, then the owner's on_wrecked hook). Once
+// wrecked at 0 (the death burst and explosion sound, then the owner's
+// on_wrecked hook). Once
 // burning it burns down on its own (Integrity.burns_below, BURN_RATE of
 // its integrity a second: 10 s from 30% to wrecked) unless repaired, so a
 // fire never runs forever. The
@@ -91,7 +93,9 @@ export fn core_damage(options) {
         }
         if event == "wrecked" {
             state.wrecked = true
-            player_death(part.world_trs().translation, 2.0)
+            let at = part.world_trs().translation
+            player_death(at, 2.0)
+            explosion_sound(at)
             if state.on_wrecked { state.on_wrecked() }
         }
     })
