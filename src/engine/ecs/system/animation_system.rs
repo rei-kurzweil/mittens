@@ -49,6 +49,13 @@ impl AnimationSystem {
         Self::default()
     }
 
+    /// Forget a removed Animation's runtime. Without this every removed clip
+    /// (each rocket, laser, explosion, hit number) stayed in `animations` and
+    /// was visited every frame for the rest of the session.
+    pub fn component_removed(&mut self, component: ComponentId) {
+        self.animations.remove(&component);
+    }
+
     pub fn register_animation(&mut self, world: &mut World, component: ComponentId) {
         if world
             .get_component_by_id_as::<AnimationComponent>(component)

@@ -1515,6 +1515,7 @@ impl SystemWorld {
 
         for &node in &nodes {
             self.transform_operator.component_removed(node);
+            self.animation.component_removed(node);
         }
         let _ = world.remove_component_subtree(root);
 

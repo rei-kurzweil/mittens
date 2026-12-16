@@ -34,6 +34,13 @@ it only when approved.
 - Keep XR graphics feedback with the camera and XR phase. Publish the cached
   resolution only on change and verify the phase introduces no runtime queries.
 
+- Subtree removal (`remove_subtree_immediate`): the per-node fan-out to
+  each system's removal hook (transform operators, animation runtimes,
+  multiplayer, HTTP, transitions) is its own concern and grows with every
+  system that keeps per-component state; it belongs in a removal module with
+  one documented list of hooks, so a system can't be forgotten (animation
+  runtimes leaked until 2026-12-16 for that reason).
+
 ## Constraints
 
 - These are `impl SystemWorld` blocks in child modules; no new traits,
