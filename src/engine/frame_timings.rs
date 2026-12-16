@@ -155,6 +155,12 @@ pub struct FrameTimings {
     pub step_moved: f64,
     /// Physics.raycast calls per frame (scripts' line-of-sight checks).
     pub raycasts: f64,
+    /// Transform tree upkeep per frame: full rebuilds, patches (only the
+    /// world roots that changed rebuilt) and world components their walks
+    /// visited.
+    pub tree_rebuilds: f64,
+    pub tree_patches: f64,
+    pub tree_nodes: f64,
     /// The update's phases (update_phases::NAMES), ms per frame: where the
     /// systems' time goes. Zero in test builds (the test profile has them).
     pub phases_ms: PhaseTimes,
@@ -241,6 +247,7 @@ struct Window {
     zones: [u64; 4],
     velocity: [u64; 4],
     raycasts: u64,
+    tree: [u64; 3],
 }
 
 struct State {
@@ -253,11 +260,12 @@ struct State {
 
 static STATE: Mutex<State> = Mutex::new(State {
     window: Window { started: None, frames: 0, parts: [Duration::ZERO; PARTS], gpu_ms: 0.0, gpu_samples: 0, views: 0, worst: Duration::ZERO, skins: 0, joints: 0, ik_writes: 0, ik_written: 0,
-        phases: PhaseSums([Duration::ZERO; PHASES]), signals: Vec::new(), zones: [0; 4], velocity: [0; 4], raycasts: 0 },
+        phases: PhaseSums([Duration::ZERO; PHASES]), signals: Vec::new(), zones: [0; 4], velocity: [0; 4], raycasts: 0, tree: [0; 3] },
     latest: FrameTimings { fps: 0.0, frame_ms: 0.0, worst_frame_ms: 0.0, update_ms: 0.0, script_ms: 0.0, prep_ms: 0.0, record_ms: 0.0, wait_ms: 0.0, xr_ms: 0.0, gpu_done_ms: 0.0, end_frame_ms: 0.0, window_ms: 0.0, between_ms: 0.0, gpu_ms: None, views: 0.0, components: 0, renderables: 0, drawn: 0,
         lights: 0, drawn_lights: 0, skinned: 0, drawn_skinned: 0, skins_updated: 0.0, joints_updated: 0.0, ik_transform_writes: 0.0, ik_transforms_written: 0.0,
         signals: 0.0, signals_top: [None; SIGNALS_TOP], zone_sensors: 0.0, zone_movers: 0.0, zone_pairs: 0.0, zone_overlaps: 0.0,
         physics_steps: 0.0, step_bodies: 0.0, step_resting: 0.0, step_moved: 0.0, raycasts: 0.0,
+        tree_rebuilds: 0.0, tree_patches: 0.0, tree_nodes: 0.0,
         phases_ms: PhaseTimes([0.0; PHASES]) },
     asked: None,
     last_frame: None,
@@ -362,6 +370,15 @@ pub fn add_phases(sums: &[Duration; PHASES]) {
 }
 
 /// One Physics.raycast call.
+/// One frame's transform tree upkeep: full rebuilds, patches, components visited.
+pub fn add_transform_tree(rebuilds: usize, patches: usize, nodes: usize) {
+    if let Ok(mut state) = STATE.lock() {
+        for (total, add) in state.window.tree.iter_mut().zip([rebuilds, patches, nodes]) {
+            *total += add as u64;
+        }
+    }
+}
+
 pub fn add_raycast() {
     if let Ok(mut state) = STATE.lock() {
         state.window.raycasts += 1;
@@ -489,6 +506,9 @@ fn summarize(window: &Window, seconds: f64, previous_gpu: Option<f64>, gpu_on: b
         step_resting: window.velocity[2] as f64 / window.velocity[0].max(1) as f64,
         step_moved: window.velocity[3] as f64 / window.velocity[0].max(1) as f64,
         raycasts: window.raycasts as f64 / frames,
+        tree_rebuilds: window.tree[0] as f64 / frames,
+        tree_patches: window.tree[1] as f64 / frames,
+        tree_nodes: window.tree[2] as f64 / frames,
         ..FrameTimings::default()
     }
 }

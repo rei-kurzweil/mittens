@@ -19,11 +19,19 @@
 //! the BVH refit queue reads it instead of walking the world below a moved
 //! node. Zones are listed but are not nodes: propagation does not act on them.
 //!
-//! The tree is rebuilt when `World::query_revision` changes, at most once
-//! per frame; while it is stale after that rebuild, `range` returns `None`
-//! and the caller walks the world instead.
+//! The tree is kept as one segment per world root, each with its own node,
+//! event and target arrays; a node's subtree never leaves its root's segment.
+//! `World` notes every component whose record changed (added, reparented,
+//! children or label/GUID edited) or that was removed; on the next request
+//! the tree rebuilds only the segments of the roots above those components
+//! (a patch), so a rocket or effect spawned in a fight rebuilds its own few
+//! nodes, not the whole scene. It rebuilds in full when too many changes
+//! piled up (a scene load) or a changed node was shared between segments.
+//! Patches stop once `PATCH_BUDGET` components were walked in a frame and a
+//! full rebuild runs at most once a frame; past either, `range` returns
+//! `None` until the next frame and the caller walks the world instead.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 
 use crate::engine::ecs::component::{
@@ -39,6 +47,11 @@ pub(crate) const NO_PARENT: u32 = u32::MAX;
 const SHARED: u32 = u32::MAX;
 /// Marks an event as the pop of a special node rather than a visit.
 pub(crate) const POP: u32 = 1 << 31;
+/// World components patches may walk in one frame before the tree waits for
+/// the next frame (the world walk serves meanwhile).
+const PATCH_BUDGET: usize = 16_384;
+/// Changes waiting past this many are dropped for a full rebuild.
+const PENDING_LIMIT: usize = 8192;
 
 pub(crate) mod flag {
     /// A `TransformComponent`.
@@ -65,7 +78,8 @@ pub(crate) mod flag {
 #[derive(Debug, Clone)]
 pub(crate) struct TreeNode {
     pub(crate) id: ComponentId,
-    /// Index of the nearest included ancestor, or `NO_PARENT`.
+    /// Index of the nearest included ancestor (in the same segment), or
+    /// `NO_PARENT`.
     pub(crate) parent: u32,
     /// World-tree parent, as the walk names it to camera updates.
     pub(crate) world_parent: Option<ComponentId>,
@@ -84,52 +98,86 @@ impl TreeNode {
     }
 }
 
+/// One world root's part of the tree. Indices in it are its own.
 #[derive(Debug, Default)]
-pub(crate) struct TransformTree {
+struct Segment {
     nodes: Vec<TreeNode>,
     /// Walk order: a node index for each visit, `index | POP` for each pop
     /// of a special node.
     events: Vec<u32>,
     /// Renderables and zones in walk order.
     bvh_targets: Vec<ComponentId>,
-    index: HashMap<ComponentId, u32>,
+}
+
+/// Where the walk reached a component: its segment's root and its index
+/// there (`SHARED` if reached more than once).
+#[derive(Debug, Clone, Copy)]
+struct Entry {
+    root: ComponentId,
+    index: u32,
+}
+
+/// What `range` serves: the segment holding `root`, `root`'s index in it,
+/// the index range of its descendants and the range of their events.
+pub(crate) struct TreeRange<'a> {
+    pub(crate) nodes: &'a [TreeNode],
+    pub(crate) events: &'a [u32],
+    pub(crate) root: usize,
+    pub(crate) descendants: Range<usize>,
+    pub(crate) event_range: Range<usize>,
+}
+
+#[derive(Debug, Default)]
+pub(crate) struct TransformTree {
+    segments: HashMap<ComponentId, Segment>,
+    index: HashMap<ComponentId, Entry>,
+    /// Noted changes not yet applied; `None` asks for a full rebuild (also
+    /// before the first build).
+    pending: Option<Vec<ComponentId>>,
     built_at: Option<u64>,
     rebuilt_this_frame: bool,
+    /// World components walked by patches this frame.
+    patched_this_frame: usize,
+    /// This frame's upkeep for the frame timings: rebuilds, patches, nodes.
+    upkeep: [usize; 3],
 }
 
 impl TransformTree {
-    /// Allow one rebuild in the new frame.
+    /// Report the last frame's upkeep and allow a rebuild and the patch
+    /// budget in the new frame.
     pub(crate) fn begin_frame(&mut self) {
+        if self.upkeep != [0; 3] {
+            let [rebuilds, patches, nodes] = self.upkeep;
+            crate::engine::frame_timings::add_transform_tree(rebuilds, patches, nodes);
+            self.upkeep = [0; 3];
+        }
         self.rebuilt_this_frame = false;
+        self.patched_this_frame = 0;
     }
 
-    pub(crate) fn nodes(&self) -> &[TreeNode] {
-        &self.nodes
+    #[cfg(test)]
+    pub(crate) fn is_empty(&self) -> bool {
+        self.segments.values().all(|segment| segment.nodes.is_empty())
     }
 
-    pub(crate) fn events(&self) -> &[u32] {
-        &self.events
-    }
-
-    /// Index of `root`, the index range of its descendants and the range of
-    /// their events, if the tree can serve it: current, or rebuilt now (once
-    /// per frame), and `root` is reached exactly once by the walk.
-    pub(crate) fn range(
-        &mut self,
-        world: &World,
-        root: ComponentId,
-    ) -> Option<(usize, Range<usize>, Range<usize>)> {
+    /// `root`'s segment, its index there and the ranges of its descendants
+    /// and their events, if the tree can serve it: current, or brought up to
+    /// date now (see the module docs), and `root` is reached exactly once by
+    /// the walk.
+    pub(crate) fn range(&mut self, world: &World, root: ComponentId) -> Option<TreeRange<'_>> {
         if !self.current(world) {
             transform_count(TransformCount::TreeFallbacks, 1);
             return None;
         }
-        let index = self.node_index(root)?;
-        let node = &self.nodes[index];
-        Some((
-            index as usize,
-            node.descendants.start as usize..node.descendants.end as usize,
-            node.events.start as usize..node.events.end as usize,
-        ))
+        let (segment, index) = self.node(root)?;
+        let node = &segment.nodes[index];
+        Some(TreeRange {
+            nodes: &segment.nodes,
+            events: &segment.events,
+            root: index,
+            descendants: node.descendants.start as usize..node.descendants.end as usize,
+            event_range: node.events.start as usize..node.events.end as usize,
+        })
     }
 
     /// The BVH targets (renderables and zones) at or below `root` (`root`
@@ -143,122 +191,223 @@ impl TransformTree {
         if !self.current(world) {
             return None;
         }
-        let node = &self.nodes[self.node_index(root)?];
+        let (segment, index) = self.node(root)?;
+        let node = &segment.nodes[index];
         let own = node.has(flag::RENDERABLE).then_some(node.id);
         let below = node.bvh_targets.start as usize..node.bvh_targets.end as usize;
-        Some((own, &self.bvh_targets[below]))
+        Some((own, &segment.bvh_targets[below]))
     }
 
-    /// True when the tree matches `world`, rebuilding it if this frame's
-    /// rebuild is not spent.
+    /// True when the tree matches `world`, patching or rebuilding it if this
+    /// frame's allowance isn't spent.
     fn current(&mut self, world: &World) -> bool {
         if self.built_at == Some(world.query_revision()) {
             return true;
         }
-        if self.rebuilt_this_frame {
-            return false;
+        self.pending = match (world.take_tree_changes(), self.pending.take()) {
+            (Some(changes), Some(mut pending)) if pending.len() + changes.len() <= PENDING_LIMIT => {
+                pending.extend(changes);
+                Some(pending)
+            }
+            _ => None,
+        };
+        let patched = match self.pending.take() {
+            Some(changes) if self.patched_this_frame >= PATCH_BUDGET => {
+                self.pending = Some(changes);
+                return false;
+            }
+            Some(changes) => self.patch(world, &changes),
+            None => false,
+        };
+        if !patched {
+            if self.rebuilt_this_frame {
+                return false;
+            }
+            self.rebuild(world);
+            self.rebuilt_this_frame = true;
         }
-        self.rebuild(world);
-        self.rebuilt_this_frame = true;
+        self.pending = Some(Vec::new());
+        self.built_at = Some(world.query_revision());
         true
     }
 
-    /// `root`'s index if the walk reaches it exactly once.
-    fn node_index(&self, root: ComponentId) -> Option<usize> {
-        let index = *self.index.get(&root)?;
-        (index != SHARED).then_some(index as usize)
+    /// `root`'s segment and index there if the walk reaches it exactly once.
+    fn node(&self, root: ComponentId) -> Option<(&Segment, usize)> {
+        let entry = self.index.get(&root)?;
+        if entry.index == SHARED {
+            return None;
+        }
+        Some((self.segments.get(&entry.root)?, entry.index as usize))
     }
 
+    /// Rebuild every segment.
     fn rebuild(&mut self, world: &World) {
+        self.segments.clear();
+        self.index.clear();
+        let mut visited = 0;
+        for root in world.world_roots() {
+            let segment = Segment::build(world, root, &mut self.index, &mut visited);
+            self.segments.insert(root, segment);
+        }
+        self.upkeep[0] += 1;
+        self.upkeep[2] += visited;
+        transform_count(TransformCount::TreeRebuilds, 1);
+    }
+
+    /// Rebuild the segments of the world roots above `changes` (and drop
+    /// those of roots that were removed or gained a parent). False when that
+    /// can't be done locally: a node of a dropped segment was shared with
+    /// another, so the caller rebuilds everything.
+    fn patch(&mut self, world: &World, changes: &[ComponentId]) -> bool {
+        let mut dirty = HashSet::new();
+        let mut climbed = HashSet::new();
+        let mut stack = Vec::new();
+        for &id in changes {
+            let alive = world.get_component_record(id).is_some();
+            if self.segments.contains_key(&id) && (!alive || world.parents_of(id).next().is_some()) {
+                dirty.insert(id);
+            }
+            if !alive {
+                continue;
+            }
+            // Every root above `id` (a shared declaration has several).
+            stack.push(id);
+            while let Some(node) = stack.pop() {
+                if !climbed.insert(node) {
+                    continue;
+                }
+                let before = stack.len();
+                stack.extend(world.parents_of(node));
+                if stack.len() == before {
+                    dirty.insert(node);
+                }
+            }
+        }
+        for root in &dirty {
+            let Some(segment) = self.segments.remove(root) else {
+                continue;
+            };
+            for node in &segment.nodes {
+                match self.index.get(&node.id) {
+                    Some(entry) if entry.index == SHARED => return false,
+                    Some(entry) if entry.root == *root => {
+                        self.index.remove(&node.id);
+                    }
+                    _ => {}
+                }
+            }
+        }
+        let mut visited = 0;
+        for root in dirty {
+            if world.get_component_record(root).is_none() || world.parents_of(root).next().is_some() {
+                continue;
+            }
+            let segment = Segment::build(world, root, &mut self.index, &mut visited);
+            self.segments.insert(root, segment);
+        }
+        self.patched_this_frame += visited.max(1);
+        self.upkeep[1] += 1;
+        self.upkeep[2] += visited;
+        transform_count(TransformCount::TreePatches, 1);
+        true
+    }
+}
+
+impl Segment {
+    /// The segment of world root `root`, in the world walk's order, adding
+    /// its nodes to `index` and the components it walks to `visited`.
+    fn build(
+        world: &World,
+        root: ComponentId,
+        index: &mut HashMap<ComponentId, Entry>,
+        visited: &mut usize,
+    ) -> Self {
         enum Step {
             /// Visit `node`'s children, then their subtrees.
             Pop {
                 node: ComponentId,
-                /// Tree index of `node` if it is included, else of its
+                /// Segment index of `node` if it is included, else of its
                 /// nearest included ancestor.
                 parent: u32,
-                /// Tree index of `node` itself if it is included.
+                /// Segment index of `node` itself if it is included.
                 own: Option<u32>,
                 may_trace: bool,
             },
             /// `node`'s subtree is done.
             Close(u32),
         }
-        self.nodes.clear();
-        self.events.clear();
-        self.bvh_targets.clear();
-        self.index.clear();
+        let mut segment = Segment::default();
         let mut stack = Vec::new();
-        for root in world.world_roots() {
-            let (own, may_trace) = match self.include(world, root, None, NO_PARENT, false) {
-                Some(index) => (Some(index), self.nodes[index as usize].has(flag::MAY_TRACE)),
-                None => (None, false),
+        let mut pending = Vec::new();
+        *visited += 1;
+        let (own, may_trace) = match segment.include(world, index, root, root, None, NO_PARENT, false) {
+            Some(own) => (Some(own), segment.nodes[own as usize].has(flag::MAY_TRACE)),
+            None => (None, false),
+        };
+        stack.push(Step::Pop {
+            node: root,
+            parent: own.unwrap_or(NO_PARENT),
+            own,
+            may_trace,
+        });
+        while let Some(step) = stack.pop() {
+            let (node, parent, own, may_trace) = match step {
+                Step::Close(at) => {
+                    let ends = segment.ends();
+                    let node = &mut segment.nodes[at as usize];
+                    node.descendants.end = ends.0;
+                    node.events.end = ends.1;
+                    node.bvh_targets.end = ends.2;
+                    continue;
+                }
+                Step::Pop {
+                    node,
+                    parent,
+                    own,
+                    may_trace,
+                } => (node, parent, own, may_trace),
             };
-            stack.push(Step::Pop {
-                node: root,
-                parent: own.unwrap_or(NO_PARENT),
-                own,
-                may_trace,
-            });
-            while let Some(step) = stack.pop() {
-                let (node, parent, own, may_trace) = match step {
-                    Step::Close(index) => {
-                        let ends = self.ends();
-                        let node = &mut self.nodes[index as usize];
-                        node.descendants.end = ends.0;
-                        node.events.end = ends.1;
-                        node.bvh_targets.end = ends.2;
-                        continue;
-                    }
-                    Step::Pop {
-                        node,
-                        parent,
-                        own,
-                        may_trace,
-                    } => (node, parent, own, may_trace),
-                };
-                if let Some(index) = own {
-                    if self.nodes[index as usize].has(flag::SPECIAL) {
-                        self.events.push(index | POP);
-                    }
-                    let starts = self.ends();
-                    let node = &mut self.nodes[index as usize];
-                    node.descendants.start = starts.0;
-                    node.events.start = starts.1;
-                    node.bvh_targets.start = starts.2;
-                    stack.push(Step::Close(index));
+            if let Some(at) = own {
+                if segment.nodes[at as usize].has(flag::SPECIAL) {
+                    segment.events.push(at | POP);
                 }
-                let child_may_trace = may_trace || is_visual_root(world, node);
-                let children = world.children_of(node);
-                let mut pending = Vec::with_capacity(children.len());
-                for &child in children {
-                    let own = self.include(world, child, Some(node), parent, child_may_trace);
-                    // As in the walk: a leaf that is not an operator is done.
-                    if world.children_of(child).is_empty() && !is_operator(world, child) {
-                        if let Some(index) = own {
-                            let ends = self.ends();
-                            let node = &mut self.nodes[index as usize];
-                            node.descendants = ends.0..ends.0;
-                            node.events = ends.1..ends.1;
-                            node.bvh_targets = ends.2..ends.2;
-                        }
-                        continue;
-                    }
-                    pending.push(Step::Pop {
-                        node: child,
-                        parent: own.unwrap_or(parent),
-                        own,
-                        may_trace: child_may_trace,
-                    });
-                }
-                stack.extend(pending);
+                let starts = segment.ends();
+                let node = &mut segment.nodes[at as usize];
+                node.descendants.start = starts.0;
+                node.events.start = starts.1;
+                node.bvh_targets.start = starts.2;
+                stack.push(Step::Close(at));
             }
+            let child_may_trace = may_trace || is_visual_root(world, node);
+            let children = world.children_of(node);
+            *visited += children.len();
+            pending.clear();
+            for &child in children {
+                let own = segment.include(world, index, root, child, Some(node), parent, child_may_trace);
+                // As in the walk: a leaf that is not an operator is done.
+                if world.children_of(child).is_empty() && !is_operator(world, child) {
+                    if let Some(at) = own {
+                        let ends = segment.ends();
+                        let node = &mut segment.nodes[at as usize];
+                        node.descendants = ends.0..ends.0;
+                        node.events = ends.1..ends.1;
+                        node.bvh_targets = ends.2..ends.2;
+                    }
+                    continue;
+                }
+                pending.push(Step::Pop {
+                    node: child,
+                    parent: own.unwrap_or(parent),
+                    own,
+                    may_trace: child_may_trace,
+                });
+            }
+            stack.append(&mut pending);
         }
-        self.built_at = Some(world.query_revision());
-        transform_count(TransformCount::TreeRebuilds, 1);
+        segment
     }
 
-    /// Current lengths of the node, event and renderable arrays.
+    /// Current lengths of the node, event and target arrays.
     fn ends(&self) -> (u32, u32, u32) {
         (
             self.nodes.len() as u32,
@@ -268,9 +417,12 @@ impl TransformTree {
     }
 
     /// Append `node` if propagation acts on it; returns its index.
+    #[allow(clippy::too_many_arguments)]
     fn include(
         &mut self,
         world: &World,
+        index: &mut HashMap<ComponentId, Entry>,
+        root: ComponentId,
         node: ComponentId,
         world_parent: Option<ComponentId>,
         parent: u32,
@@ -310,25 +462,25 @@ impl TransformTree {
         set(follower, flag::FOLLOWER);
         set(camera, flag::CAMERA);
         set(renderable, flag::RENDERABLE);
-        let (index, event, targets) = self.ends();
+        let (at, event, targets) = self.ends();
         self.nodes.push(TreeNode {
             id: node,
             parent,
             world_parent,
             flags,
-            descendants: index..index,
+            descendants: at..at,
             events: event..event,
             bvh_targets: targets..targets,
         });
-        self.events.push(index);
+        self.events.push(at);
         if renderable {
             self.bvh_targets.push(node);
         }
-        self.index
+        index
             .entry(node)
-            .and_modify(|existing| *existing = SHARED)
-            .or_insert(index);
-        Some(index)
+            .and_modify(|existing| existing.index = SHARED)
+            .or_insert(Entry { root, index: at });
+        Some(at)
     }
 }
 
@@ -362,8 +514,8 @@ fn is_visual_root(world: &World, node: ComponentId) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::TransformTree;
-    use crate::engine::ecs::World;
+    use super::{NO_PARENT, POP, TransformTree};
+    use crate::engine::ecs::{ComponentId, World};
     use crate::engine::ecs::component::{
         PointLightComponent, RenderableComponent, TransformComponent, TransformOperatorComponent,
         ZoneComponent,
@@ -417,5 +569,119 @@ mod tests {
             assert_eq!(listed, walk(from), "BVH targets at or below {from:?}");
         }
         assert_eq!(walk(arm).len(), 5);
+    }
+
+    /// Each descendant with its tree parent and flags, the events, and the
+    /// BVH targets: what the tree serves for `id`, by component ids, so trees
+    /// built differently compare.
+    type Served = (Vec<(ComponentId, Option<ComponentId>, u8)>, Vec<(ComponentId, bool)>, Vec<ComponentId>);
+
+    fn served(tree: &mut TransformTree, world: &World, id: ComponentId) -> Option<Served> {
+        let range = tree.range(world, id)?;
+        let nodes = range.nodes;
+        let parent = |at: u32| (at != NO_PARENT).then(|| nodes[at as usize].id);
+        let below = nodes[range.descendants.clone()]
+            .iter()
+            .map(|node| (node.id, parent(node.parent), node.flags))
+            .collect();
+        let events = range.events[range.event_range.clone()]
+            .iter()
+            .map(|&event| (nodes[(event & !POP) as usize].id, event & POP != 0))
+            .collect();
+        let (own, targets) = tree.bvh_targets_at_or_below(world, id)?;
+        let targets = own.into_iter().chain(targets.iter().copied()).collect();
+        Some((below, events, targets))
+    }
+
+    /// `tree` (patched) serves every component exactly as a fresh full
+    /// rebuild does. `tree` is asked first so it takes the noted changes.
+    fn assert_matches_rebuild(tree: &mut TransformTree, world: &World) {
+        let ids: Vec<_> = world.all_components().collect();
+        for id in ids {
+            let patched = served(tree, world, id);
+            let fresh = served(&mut TransformTree::default(), world, id);
+            assert_eq!(patched, fresh, "patched tree differs from a rebuild at {id:?}");
+        }
+    }
+
+    /// A transform under `parent` with a renderable child; returns the transform.
+    fn limb(world: &mut World, parent: ComponentId) -> ComponentId {
+        let t = world.add_component(TransformComponent::new());
+        let r = world.add_component(RenderableComponent::cube());
+        world.add_child(parent, t).unwrap();
+        world.add_child(t, r).unwrap();
+        t
+    }
+
+    #[test]
+    fn patches_serve_what_a_full_rebuild_does() {
+        let mut world = World::default();
+        let scene = world.add_component(TransformComponent::new());
+        let other = world.add_component(TransformComponent::new());
+        let mut arms = Vec::new();
+        for _ in 0..4 {
+            let arm = limb(&mut world, scene);
+            limb(&mut world, arm);
+            arms.push(arm);
+        }
+        let hinge = world.add_component(TransformOperatorComponent::fork_trs());
+        world.add_child(arms[0], hinge).unwrap();
+        limb(&mut world, hinge);
+        let moved = limb(&mut world, other);
+        limb(&mut world, moved);
+        let zone = world.add_component(ZoneComponent::cube([0.5, 0.5, 0.5]));
+        world.add_child(other, zone).unwrap();
+
+        let mut tree = TransformTree::default();
+        assert_matches_rebuild(&mut tree, &world);
+        assert_eq!(tree.upkeep[0], 1, "the first build is a full one");
+
+        // A spawned effect: a new root with a few nodes.
+        let effect = world.add_component(TransformComponent::new());
+        limb(&mut world, effect);
+        assert_matches_rebuild(&mut tree, &world);
+        // Spawned under the scene, deep in an arm.
+        limb(&mut world, arms[2]);
+        assert_matches_rebuild(&mut tree, &world);
+        // Moved from one root to another, and a root that gains a parent.
+        world.add_child(arms[1], moved).unwrap();
+        world.add_child(scene, effect).unwrap();
+        assert_matches_rebuild(&mut tree, &world);
+        // Removed: a subtree in the middle and a whole root.
+        world.remove_component_subtree(arms[3]).unwrap();
+        world.remove_component_subtree(other).unwrap();
+        assert_matches_rebuild(&mut tree, &world);
+        // A label that makes a layout visual root.
+        world.get_component_record_mut(arms[0]).unwrap().name = "__bg".into();
+        assert_matches_rebuild(&mut tree, &world);
+        // Detached into its own root.
+        world.set_parent(moved, None).unwrap();
+        assert_matches_rebuild(&mut tree, &world);
+
+        assert_eq!(tree.upkeep[0], 1, "every later change was a patch");
+        assert!(tree.upkeep[1] >= 6);
+    }
+
+    #[test]
+    fn a_new_root_walks_only_its_own_nodes() {
+        let mut world = World::default();
+        let scene = world.add_component(TransformComponent::new());
+        for _ in 0..50 {
+            let arm = limb(&mut world, scene);
+            limb(&mut world, arm);
+        }
+        let mut tree = TransformTree::default();
+        assert!(tree.range(&world, scene).is_some());
+        let built = tree.upkeep[2];
+        assert!(built > 200);
+
+        let effect = world.add_component(TransformComponent::new());
+        limb(&mut world, effect);
+        assert!(tree.range(&world, effect).is_some());
+        assert_eq!(tree.upkeep[1], 1);
+        assert!(tree.upkeep[2] - built <= 3, "walked {} for a 3-node root", tree.upkeep[2] - built);
+        // The scene's segment was left alone and still serves.
+        assert!(tree.range(&world, scene).is_some());
+        assert_eq!(tree.upkeep[1], 1);
     }
 }

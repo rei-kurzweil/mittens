@@ -37,7 +37,8 @@ export fn radio_tower_benchmark(options) {
             signals = t.signals signals_top = t.signals_top
             zone_sensors = t.zone_sensors zone_movers = t.zone_movers zone_pairs = t.zone_pairs zone_overlaps = t.zone_overlaps
             physics_steps = t.physics_steps step_bodies = t.step_bodies step_resting = t.step_resting step_moved = t.step_moved
-            raycasts = t.raycasts phases = t.phases profile = t.profile
+            raycasts = t.raycasts tree_rebuilds = t.tree_rebuilds tree_patches = t.tree_patches tree_nodes = t.tree_nodes
+            phases = t.phases profile = t.profile
         }
     }
     fn save() {

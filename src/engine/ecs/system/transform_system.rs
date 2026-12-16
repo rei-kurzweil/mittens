@@ -7,7 +7,7 @@ use crate::engine::ecs::component::{
 use crate::engine::ecs::system::System;
 use crate::engine::ecs::system::TransformOperatorSystem;
 use crate::engine::ecs::system::bounds_system::BoundsSystem;
-use crate::engine::ecs::system::transform_tree::{POP, TransformTree, TreeNode, flag};
+use crate::engine::ecs::system::transform_tree::{POP, TransformTree, TreeNode, TreeRange, flag};
 use crate::engine::graphics::VisualWorld;
 use crate::engine::graphics::primitives::InstanceHandle;
 use crate::engine::transform::{TransformMatrix, TransformTrs, TransformTrsError};
@@ -241,8 +241,15 @@ impl TransformSystem {
         let use_tree = !self.world_walk_only;
         #[cfg(not(test))]
         let use_tree = true;
-        let range = use_tree.then(|| self.tree.range(world, root_node)).flatten();
-        let Some((root, descendants, events)) = range else {
+        let range = if use_tree { self.tree.range(world, root_node) } else { None };
+        let Some(TreeRange {
+            nodes,
+            events: tree_events,
+            root,
+            descendants,
+            event_range,
+        }) = range
+        else {
             Self::propagate_subtree_walk(
                 world,
                 visuals,
@@ -254,7 +261,6 @@ impl TransformSystem {
             return;
         };
 
-        let nodes = self.tree.nodes();
         let root_world = if nodes[root].has(flag::SPECIAL) {
             match Self::evaluate_special(world, transform_operator, root_node, inherited_world) {
                 Ok(world_for_children) => world_for_children,
@@ -282,7 +288,7 @@ impl TransformSystem {
         let base = descendants.start;
         let mut passed = vec![Passed::None; descendants.len()];
         let mut visited = 0;
-        for &event in &self.tree.events()[events] {
+        for &event in &tree_events[event_range] {
             let index = (event & !POP) as usize;
             if event & POP != 0 {
                 if let Passed::Pending(next_world) = passed[index - base] {
@@ -1281,7 +1287,7 @@ mod tests {
                 .transform
                 .recompute_model();
             systems.transform_changed(&mut world, &mut visuals, root);
-            assert_eq!(!systems.transform.tree.nodes().is_empty(), !world_walk_only);
+            assert_eq!(!systems.transform.tree.is_empty(), !world_walk_only);
             [a, d, b, c, e, f, g].map(|id| TransformSystem::transform_world(&world, id).unwrap())
         };
         let (tree, walk) = (run(false), run(true));

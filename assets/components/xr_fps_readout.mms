@@ -200,7 +200,8 @@ export fn xr_fps_readout(position) {
             physics_steps = t.physics_steps step_bodies = t.step_bodies step_resting = t.step_resting step_moved = t.step_moved
             update_ms = t.update_ms xr_ms = t.xr_ms gpu_done_ms = t.gpu_done_ms end_frame_ms = t.end_frame_ms
             window_ms = t.window_ms between_ms = t.between_ms
-            raycasts = t.raycasts phases = t.phases profile = t.profile
+            raycasts = t.raycasts tree_rebuilds = t.tree_rebuilds tree_patches = t.tree_patches tree_nodes = t.tree_nodes
+            phases = t.phases profile = t.profile
         })
     }
     fn clear_minute() {

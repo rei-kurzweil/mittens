@@ -2,8 +2,10 @@
 
 Date: 2026-12-16
 
-Status: proposed. Two quick fixes landed unbuilt (fd18890a, 69b12260); the
-shared cause below is open.
+Status: in progress. Capsule routing fixed (fd18890a, measured: 2.3 ms →
+0.01 ms in battle); animation runtime leak fixed (69b12260); transform tree
+patches per world root instead of rebuilding (unbuilt, proposal step 1 for
+the tree; the ancestor indexes and CollidableBvh are still open).
 
 Related: [compact-transform-tree](compact-transform-tree.md),
 [damage-impacts-without-ecs-churn](damage-impacts-without-ecs-churn.md),

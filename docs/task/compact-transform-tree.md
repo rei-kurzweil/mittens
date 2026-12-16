@@ -63,11 +63,18 @@ to the existing world walk, which keeps operator semantics exactly).
 
 ### Staleness
 
-The tree is rebuilt when `World::query_revision` changes (every add,
-remove, attach, detach, reparent, rename), at most once per frame. While it
-is stale after that rebuild, propagation uses the existing world walk, so
-results never depend on the tree being current. Incremental patching can
-replace rebuilds if they show up in profiles.
+The tree is one segment per world root. `World` notes each component whose
+record changes (add, attach, detach, reparent, rename) or that is removed
+(`take_tree_changes`); the tree then rebuilds only the segments of the roots
+above those components (a patch, 2026-12-16). Battle recordings showed the
+whole-tree rebuild on every `query_revision` change costing ~2 ms a frame
+inside animation_signals (see battle-cost-query-revision.md). A full rebuild
+still runs on a scene load (more than 8192 noted changes) or when a changed
+node was shared between segments, at most once per frame; patches stop at
+16k components walked per frame. While the tree is stale past either,
+propagation uses the existing world walk, so results never depend on the
+tree being current. `tree_rebuilds`, `tree_patches` and `tree_nodes` in
+the frame timings show the upkeep per frame.
 
 ## Plan
 

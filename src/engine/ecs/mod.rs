@@ -99,6 +99,9 @@ impl Default for RemovalEpoch {
     }
 }
 
+/// More noted tree changes than this and the transform tree rebuilds in full.
+const TREE_CHANGE_LIMIT: usize = 8192;
+
 /// World: owns all global components.
 #[derive(Default)]
 pub struct World {
@@ -137,6 +140,12 @@ pub struct World {
     ids_by_type: HashMap<std::any::TypeId, std::collections::BTreeSet<ComponentId>>,
     /// Consumed by the simulation's StaticContactSystem after pose propagation.
     contact_changes: RefCell<std::collections::HashSet<ComponentId>>,
+    /// Components whose record changed (added, reparented, children or
+    /// label/GUID edited) or that were removed, since the transform tree
+    /// last took them (`take_tree_changes`), so it rebuilds only the world
+    /// roots they are under. `None` once more than `TREE_CHANGE_LIMIT`
+    /// piled up (a scene load): the tree then rebuilds in full.
+    tree_changes: RefCell<Option<Vec<ComponentId>>>,
     /// The last REMOVED_MEMORY removed components, described (type, label and
     /// nearest labelled ancestor), so a stale script handle can say what it was.
     recently_removed: std::collections::VecDeque<(ComponentId, String)>,
@@ -514,7 +523,25 @@ impl World {
         // typed component writes bypass this conservative invalidation.
         self.query_revision = self.query_revision.wrapping_add(1);
         self.contact_changes.get_mut().insert(id);
+        self.note_tree_change(id);
         self.components.get_mut(id)
+    }
+
+    fn note_tree_change(&mut self, id: ComponentId) {
+        let changes = self.tree_changes.get_mut();
+        if let Some(list) = changes {
+            if list.len() < TREE_CHANGE_LIMIT {
+                list.push(id);
+            } else {
+                *changes = None;
+            }
+        }
+    }
+
+    /// The components noted since the last call (see `tree_changes`), with
+    /// repeats; `None` when too many piled up to be worth patching.
+    pub(crate) fn take_tree_changes(&self) -> Option<Vec<ComponentId>> {
+        self.tree_changes.replace(Some(Vec::new()))
     }
 
     /// Returns the engine type identifier for this component (e.g. `"transform"`).
@@ -1092,6 +1119,7 @@ impl World {
         self.transform_operator_ids.remove(&c);
         self.spring_collider_ids.remove(&c);
         self.contact_changes.get_mut().insert(c);
+        self.note_tree_change(c);
         self.query_revision = self.query_revision.wrapping_add(1);
         const REMOVED_MEMORY: usize = 512;
         if self.recently_removed.len() == REMOVED_MEMORY {

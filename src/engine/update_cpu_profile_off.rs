@@ -41,6 +41,7 @@ pub(crate) enum TransformCount {
     IndexFallbackWalks,
     TreeRebuilds,
     TreeFallbacks,
+    TreePatches,
 }
 
 #[inline(always)]

@@ -61,7 +61,9 @@ pub(super) fn supports(api: MittensApi) -> bool {
 /// end_frame_ms (inside xr_ms: blocked until the GPU finished the views, and
 /// the runtime's end of frame), between_ms (the frame
 /// left over: event loop and anything outside update, prep and the
-/// renders), raycasts (Physics.raycast calls per frame), phases (every
+/// renders), raycasts (Physics.raycast calls per frame), tree_rebuilds,
+/// tree_patches and tree_nodes (transform tree upkeep per frame: full
+/// rebuilds, per-root patches, components walked), phases (every
 /// update phase over 0.05 ms, "name ms, ...", most first) and profile (the
 /// last second's Profile sections, "label ms/s xcalls worst ms, ...";
 /// empty unless MITTENS_PROFILE=1) }.
@@ -126,6 +128,9 @@ fn timings_table(t: crate::engine::frame_timings::FrameTimings) -> mms::Transpor
         ("window_ms".into(), number(t.window_ms)),
         ("between_ms".into(), number(t.between_ms)),
         ("raycasts".into(), number(t.raycasts)),
+        ("tree_rebuilds".into(), number(t.tree_rebuilds)),
+        ("tree_patches".into(), number(t.tree_patches)),
+        ("tree_nodes".into(), number(t.tree_nodes)),
         ("phases".into(), mms::TransportValue::String(phases)),
         ("profile".into(), mms::TransportValue::String(super::profile_api::last_report())),
     ])
