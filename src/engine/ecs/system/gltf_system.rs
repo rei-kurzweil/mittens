@@ -22,9 +22,19 @@ pub struct GLTFSystem {
     resources_by_uri: HashMap<String, LoadedGltf>,
 }
 
+/// The parsed document and its buffers, kept from the first load so each
+/// instance spawns its node tree without reading the file again (a fresh
+/// import decodes every image too: tens of ms per mitten, per rocket).
+#[derive(Debug)]
+struct GltfSource {
+    document: gltf::Document,
+    buffers: Vec<gltf::buffer::Data>,
+}
+
 #[derive(Debug)]
 struct LoadedGltf {
     gltf_name: String,
+    source: std::sync::Arc<GltfSource>,
     meshes: Vec<ImportedMesh>,
     texture_keys: Vec<String>,
     textures: Vec<ImportedTexture>,
@@ -375,12 +385,10 @@ impl GLTFSystem {
             };
             let import_scale = loaded.import_scale;
 
-            // Import to walk the node tree.
-            // Heavy mesh/texture data is cached in `resources_by_uri`.
-            let Ok((_, doc, buffers, _images)) = Self::import_with_fallback(&uri) else {
-                self.spawned_components.insert(cid);
-                continue;
-            };
+            // The node tree comes from the document kept at the first load;
+            // heavy mesh/texture data is cached in `resources_by_uri` too.
+            let source = std::sync::Arc::clone(&loaded.source);
+            let (doc, buffers) = (&source.document, &source.buffers);
             let scene = doc.default_scene().or_else(|| doc.scenes().next());
             let Some(scene) = scene else {
                 self.spawned_components.insert(cid);
@@ -388,7 +396,7 @@ impl GLTFSystem {
             };
 
             if Self::debug_enabled() {
-                Self::debug_dump_document(&uri, &doc, loaded);
+                Self::debug_dump_document(&uri, doc, loaded);
             }
 
             // Per-instance mapping from glTF node indices -> spawned TransformComponent ids.
@@ -411,7 +419,7 @@ impl GLTFSystem {
                     world,
                     cid,
                     anchor_transform,
-                    &buffers,
+                    buffers,
                     loaded,
                     node,
                     &mut node_index_to_component,
@@ -1124,6 +1132,7 @@ impl GLTFSystem {
 
         Ok(LoadedGltf {
             gltf_name,
+            source: std::sync::Arc::new(GltfSource { document: doc, buffers }),
             meshes,
             texture_keys,
             textures,
@@ -1372,7 +1381,8 @@ impl LoadedGltf {
                     + skin.inverse_bind_matrices.capacity() * std::mem::size_of::<TransformMatrix>()
             })
             .sum();
-        self.gltf_name.capacity() + mesh_bytes + texture_key_bytes + texture_bytes + skin_bytes
+        let buffer_bytes: usize = self.source.buffers.iter().map(|buffer| buffer.0.capacity()).sum();
+        self.gltf_name.capacity() + mesh_bytes + texture_key_bytes + texture_bytes + skin_bytes + buffer_bytes
     }
 }
 

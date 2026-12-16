@@ -26,3 +26,13 @@ measurement on the opt-in import path and reuse the decoded CPU meshes and
 skin matrices without adding work at spawn or per frame. Validate using the
 existing GLTF system tests and a scene load of a skinned avatar on the twilight
 rooftop, with identical mesh and texture cache counts before and after.
+
+## Note (2026-12-16)
+
+Instances now spawn from a `GltfSource` (parsed document and buffers) kept in
+`LoadedGltf` from the first load, instead of `gltf::import` per instance,
+which re-read the file and decoded every image each time (the 5-60 ms
+battle hitches when mittens, rockets or smoke sections spawned). A split
+should keep loading (`load_gltf_resources`, the source cache) apart from
+per-instance spawning (`spawn_node_recursive`), so spawning can't reach for
+the file again.
