@@ -9,12 +9,18 @@ use crate::engine::ecs::{ComponentId, IntentValue, SignalEmitter, World};
 use crate::engine::graphics::{CameraTarget, VisualWorld};
 use crate::utils::math;
 
+/// The default fixed step: 90 Hz, the headsets' display rate, so a frame
+/// that keeps up runs one step (at 120 Hz every frame ran one or two more,
+/// and velocity, carries and contacts run once per step, see
+/// system_world_update.rs). Test builds keep 120 Hz, which their expected
+/// motion, springs and contacts were written against.
+#[cfg(not(test))]
+pub(crate) const STEP_SEC: f64 = 1.0 / 90.0;
+#[cfg(test)]
 pub(crate) const STEP_SEC: f64 = 1.0 / 120.0;
 
 /// The fixed step in use: 1 / MITTENS_PHYSICS_HZ (30 to 240) if set, else
-/// STEP_SEC. For measuring what the step rate costs (velocity, carries and
-/// contacts run once per step, see system_world_update.rs); springs,
-/// contacts and drives are tuned at 120 Hz, so other rates are experiments.
+/// STEP_SEC.
 pub(crate) fn step_sec() -> f64 {
     static STEP: std::sync::OnceLock<f64> = std::sync::OnceLock::new();
     *STEP.get_or_init(|| {
@@ -32,7 +38,7 @@ pub(crate) fn step_sec() -> f64 {
     })
 }
 /// Fixed steps one frame may run (MITTENS_PHYSICS_MAX_STEPS overrides it).
-/// Below the step rate / MAX_STEPS fps (30 at 4 and 120 Hz) the rest of the frame's time is
+/// Below the step rate / MAX_STEPS fps (22.5 at 4 and 90 Hz) the rest of the frame's time is
 /// dropped: physics runs slower than real time rather than a slow frame
 /// buying more steps, which slow the next frame further.
 const MAX_STEPS: usize = 4;
