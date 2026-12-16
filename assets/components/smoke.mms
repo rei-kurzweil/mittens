@@ -270,3 +270,29 @@ export fn smoke(options) {
         update = update clear = clear dispose = dispose stats = stats reset_source = reset_source
     }
 }
+
+// A pool built ahead for an owner (a weapon's muzzle, an engine's smoke
+// source), so the first puff in a fight doesn't build `capacity` models
+// mid-frame. It goes when its owner does: nothing tells a script that a node
+// was removed, so one shared listener checks every SWEEP_SECONDS and
+// disposes the pools of removed owners. Attach root and source as for smoke.
+let SWEEP_SECONDS = 2.0
+let owned = { pools = [] tick = null elapsed = 0.0 }
+
+export fn smoke_for(owner, options) {
+    let effect = smoke(options)
+    owned.pools.push({ owner = owner effect = effect })
+    if owned.tick == null {
+        owned.tick = on(world, "FrameTick", fn(event) {
+            owned.elapsed = owned.elapsed + event.dt_sec
+            if owned.elapsed < SWEEP_SECONDS { return }
+            owned.elapsed = 0.0
+            let kept = []
+            for entry in owned.pools {
+                if entry.owner.is_alive() { kept.push(entry) } else { entry.effect.dispose() }
+            }
+            owned.pools = kept
+        })
+    }
+    return effect
+}

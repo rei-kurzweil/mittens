@@ -305,11 +305,13 @@ fn engine_damage_smokes_then_wrecks_the_truck_and_stops_its_drive() {
             .unwrap()
             .fraction()
     };
+    // The smoke pool is built with the truck, so the first smoking hit
+    // builds nothing mid-fight.
+    assert!(has(&scene, "pickup_engine_smoke_pool"), "the smoke pool is built with the truck");
     // A hit creates no Damage component and lowers the engine's integrity.
     hit(&mut scene);
     assert_eq!(scene.world.damage_ids().count(), 0);
     assert!((fraction(&scene) - (25.0 / 60.0)).abs() < 1e-4);
-    assert!(has(&scene, "pickup_engine_smoke_pool"), "the engine smokes past half");
 
     // The next hit wrecks it: the truck's own input leaves only the brake.
     hit(&mut scene);
