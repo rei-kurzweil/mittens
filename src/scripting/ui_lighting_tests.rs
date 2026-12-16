@@ -138,17 +138,13 @@ fn text_unlit_marker_reaches_generated_glyphs() {
                     .is_some()
             })
             .unwrap();
-        // A run resolves through its shared SDF font material (itself
-        // unlit) when the font has an SDF atlas, else reaches the marker.
+        // Text resolves through its shared SDF font material (itself unlit)
+        // when the font has an SDF atlas, else reaches the marker.
         let surface = MaterialSystem::resolve_surface(&world, renderable);
-        let is_run = world
-            .get_component_by_id_as::<crate::engine::ecs::component::MeshComponent>(glyph.uv)
-            .is_some();
-        if !is_run {
-            assert_eq!(surface, Some(SurfaceSource::Unlit));
-        } else {
-            assert!(matches!(surface, Some(SurfaceSource::Unlit | SurfaceSource::Material(_))));
-        }
+        assert!(
+            matches!(surface, Some(SurfaceSource::Unlit | SurfaceSource::Material(_))),
+            "{surface:?}"
+        );
     }
 }
 

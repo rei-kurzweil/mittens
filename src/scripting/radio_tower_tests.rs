@@ -474,7 +474,12 @@ fn radio_tower_skyline_batches_geometry_and_pulses_light_and_halo_together() {
         &mut Uploader::default(),
         &mut scene.command_queue,
     );
-    for label in ["radio_tower_skyline_steel", "radio_tower_skyline_concrete"] {
+    for label in [
+        "radio_tower_skyline_steel_near",
+        "radio_tower_skyline_steel_far",
+        "radio_tower_skyline_steel_gantry",
+        "radio_tower_skyline_concrete",
+    ] {
         let batch = named(&scene, label).unwrap();
         assert!(scene.visuals.instance_handle_for_component(batch).is_some());
         assert!(scene.world.children_of(batch).iter().all(|&child| {

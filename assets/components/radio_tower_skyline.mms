@@ -53,8 +53,9 @@ export fn radio_tower_beacon(id, at, glow, phase) {
 let SKYLINE_BOX_DISTANCE = 60.0
 let STEEL_COLOR = [0.62, 0.66, 0.78]
 
-fn skyline_batch(material, color, bars) {
+fn skyline_batch(material, color, bars, label) {
     return CombineMesh {
+        name = label
         material
         C.rgba(color[0], color[1], color[2], 1.0)
         bars
@@ -100,15 +101,15 @@ export fn radio_tower_skyline(light_direction, cloud_options, shift_x) {
             let height = tower.top - base
             T.position(tower.x, (base + tower.top) / 2.0, tower.z).rotation(0.0, 0.0, Math.pi / 2.0) {
                 LOD.radius(height / 2.0) {
-                    skyline_batch(steel, STEEL_COLOR, truss_geometry(tower.bays))
-                    LOD.level(SKYLINE_BOX_DISTANCE) { skyline_batch(steel, TRUSS_BOX_COLOR, truss_box(truss_span(tower.bays))) }
+                    skyline_batch(steel, STEEL_COLOR, truss_geometry(tower.bays), "radio_tower_skyline_steel_" + tower.id)
+                    LOD.level(SKYLINE_BOX_DISTANCE) { skyline_batch(steel, TRUSS_BOX_COLOR, truss_box(truss_span(tower.bays)), "radio_tower_skyline_box_" + tower.id) }
                 }
             }
         }
         T.position(-20.0 + dx, 9.0, -58.0) {
             LOD.radius(truss_span(32) / 2.0) {
-                skyline_batch(steel, STEEL_COLOR, truss_geometry(32))
-                LOD.level(SKYLINE_BOX_DISTANCE) { skyline_batch(steel, TRUSS_BOX_COLOR, truss_box(truss_span(32))) }
+                skyline_batch(steel, STEEL_COLOR, truss_geometry(32), "radio_tower_skyline_steel_gantry")
+                LOD.level(SKYLINE_BOX_DISTANCE) { skyline_batch(steel, TRUSS_BOX_COLOR, truss_box(truss_span(32)), "radio_tower_skyline_box_gantry") }
             }
         }
         CombineMesh {
