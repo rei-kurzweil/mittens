@@ -633,7 +633,7 @@ impl StaticContactSystem {
             if self.profile_passes == 120 {
                 let times = self.profile_times.map(|t| t.as_secs_f64() * 1000.0 / 120.0);
                 let line = format!(
-                    "[spatial-profile][contact] passes=120 surfaces={} movers={} avg_ms maintenance={:.4} query={:.4} exact={:.4} total={:.4} nodes={} candidates={} exact_tests={} rebuilds={} refits={} full_refreshes={} worst_maintenance_ms={:.3}",
+                    "[spatial-profile][contact] passes=120 surfaces={} movers={} avg_ms maintenance={:.4} query={:.4} exact={:.4} total={:.4} nodes={} candidates={} exact_tests={} rebuilds={} refits={} full_refreshes={} refreshed={} posed={} worst_maintenance_ms={:.3}",
                     self.broad_phase.len(),
                     self.broad_phase.movers.len(),
                     times[0],
@@ -646,6 +646,8 @@ impl StaticContactSystem {
                     self.broad_phase.rebuilds,
                     self.broad_phase.refits,
                     self.broad_phase.full_refreshes,
+                    self.broad_phase.refreshed,
+                    self.broad_phase.posed,
                     self.profile_worst_maintenance.as_secs_f64() * 1000.0
                 );
                 eprintln!("{line}");

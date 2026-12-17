@@ -96,8 +96,7 @@ pub fn contact_zones(
             collision_geometry::axis_aligned_world_shape(overlap.a_shape, overlap.a_frame)
                 .ok_or(ZoneQueryError::UnsupportedContactFrame(a))?;
         let separation =
-            mesh.world(overlap.b_frame)
-                .translation(center, shape)
+            mesh.translation_at(overlap.b_frame, center, shape)
                 .map(|displacement| {
                     let depth = displacement.iter().map(|v| v * v).sum::<f32>().sqrt();
                     ZoneSeparation {
@@ -162,13 +161,32 @@ pub fn sweep_capsule_floor(
     {
         return Err(ZoneQueryError::InvalidSweepStart(moving));
     }
-    let (moving_shape, moving_frame) = zone_shape_frame(world, moving)?;
-    let (floor_shape, floor_frame) = zone_shape_frame(world, surface)?;
+    sweep_capsule_floor_with(
+        world,
+        moving,
+        zone_shape_frame(world, moving)?,
+        surface,
+        zone_shape_frame(world, surface)?,
+        previous_center,
+    )
+}
+
+/// `sweep_capsule_floor` with both zones' shapes and world frames already
+/// resolved (`zone_shape_frame`); `previous_center` must be finite.
+pub(crate) fn sweep_capsule_floor_with(
+    world: &World,
+    moving: ComponentId,
+    (moving_shape, moving_frame): (CollisionShape, [[f32; 4]; 4]),
+    surface: ComponentId,
+    (floor_shape, floor_frame): (CollisionShape, [[f32; 4]; 4]),
+    previous_center: [f32; 3],
+) -> Result<Option<ZoneSweepHit>, ZoneQueryError> {
     let (end, moving_shape) =
         collision_geometry::axis_aligned_world_shape(moving_shape, moving_frame)
             .ok_or(ZoneQueryError::UnsupportedContactFrame(moving))?;
     if let Some(mesh) = super::triangle_collision::on(world, surface) {
-        return Ok(mesh.world(floor_frame).sweep(
+        return Ok(mesh.sweep_at(
+            floor_frame,
             moving,
             surface,
             end,
@@ -243,8 +261,18 @@ pub fn overlap_zones(
     a: ComponentId,
     b: ComponentId,
 ) -> Result<ZoneOverlap, ZoneQueryError> {
-    let (a_shape, a_frame) = zone_shape_frame(world, a)?;
-    let (b_shape, b_frame) = zone_shape_frame(world, b)?;
+    overlap_zones_with(world, a, zone_shape_frame(world, a)?, b, zone_shape_frame(world, b)?)
+}
+
+/// `overlap_zones` with both zones' shapes and world frames already resolved
+/// (`zone_shape_frame`).
+pub(crate) fn overlap_zones_with(
+    world: &World,
+    a: ComponentId,
+    (a_shape, a_frame): (CollisionShape, [[f32; 4]; 4]),
+    b: ComponentId,
+    (b_shape, b_frame): (CollisionShape, [[f32; 4]; 4]),
+) -> Result<ZoneOverlap, ZoneQueryError> {
     let (a_min, a_max) = collision_geometry::transformed_aabb(a_shape, a_frame);
     let (b_min, b_max) = collision_geometry::transformed_aabb(b_shape, b_frame);
     let candidate = (0..3).all(|axis| a_min[axis] <= b_max[axis] && b_min[axis] <= a_max[axis]);
@@ -252,11 +280,11 @@ pub fn overlap_zones(
         if let Some(mesh) = super::triangle_collision::on(world, b) {
             let (center, shape) = collision_geometry::axis_aligned_world_shape(a_shape, a_frame)
                 .ok_or(ZoneQueryError::UnsupportedContactFrame(a))?;
-            mesh.world(b_frame).translation(center, shape).is_some()
+            mesh.translation_at(b_frame, center, shape).is_some()
         } else if let Some(mesh) = super::triangle_collision::on(world, a) {
             let (center, shape) = collision_geometry::axis_aligned_world_shape(b_shape, b_frame)
                 .ok_or(ZoneQueryError::UnsupportedContactFrame(b))?;
-            mesh.world(a_frame).translation(center, shape).is_some()
+            mesh.translation_at(a_frame, center, shape).is_some()
         } else {
             match (
                 collision_geometry::axis_aligned_world_shape(a_shape, a_frame),
@@ -322,7 +350,7 @@ pub fn classify_point(
             resolved: frame,
         })?;
     if let Some(mesh) = super::triangle_collision::on(world, zone_id) {
-        return Ok(if mesh.world(world_matrix).contains(point_world) {
+        return Ok(if mesh.contains_at(world_matrix, point_world) {
             ZoneRelation::Inside
         } else {
             ZoneRelation::Outside

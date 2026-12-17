@@ -3,7 +3,9 @@ use std::time::{Duration, Instant};
 
 use super::static_contact_system::movement_target;
 use super::{AttachmentSystem, zone_query};
-use crate::engine::ecs::component::{CollidableComponent, CollidableMode, ZoneComponent};
+use crate::engine::ecs::component::{
+    CollidableComponent, CollidableMode, CollisionShape, ZoneComponent,
+};
 use crate::engine::ecs::{ComponentId, EventSignal, SignalEmitter, World};
 
 /// Opt-in overlap observation with downward capsule/box crossing detection. Sensors never apply contact response.
@@ -65,6 +67,14 @@ impl PairProfile {
 }
 
 /// The nearest labelled ancestor's name (a zone is rarely labelled itself).
+/// A zone's shape and world frame (`zone_query::zone_shape_frame`) with
+/// its world bounds, resolved once per tick.
+#[derive(Clone, Copy)]
+struct ZoneGeometry {
+    shape_frame: (CollisionShape, [[f32; 4]; 4]),
+    bounds: ([f32; 3], [f32; 3]),
+}
+
 fn named(world: &World, id: ComponentId) -> String {
     let mut at = Some(id);
     for _ in 0..8 {
@@ -134,21 +144,24 @@ impl ZoneObservationSystem {
                 centers.insert(zone, center);
             }
         }
-        // World bounds, once per zone: a pair is tested only when the sensor's
-        // bounds meet the mover's, swept from where it was last tick. Zones
-        // without bounds (disabled, unresolved frames) fail both tests anyway.
-        let mut bounds: HashMap<ComponentId, Option<([f32; 3], [f32; 3])>> = HashMap::new();
-        let mut bounds_of = |zone: ComponentId| {
-            *bounds.entry(zone).or_insert_with(|| {
-                zone_query::zone_shape_frame(world, zone)
-                    .ok()
-                    .map(|(shape, frame)| super::collision_geometry::transformed_aabb(shape, frame))
-            })
-        };
+        // Shape, world frame and bounds, resolved once per zone for every
+        // test this tick: a pair is tested only when the sensor's bounds
+        // meet the mover's, swept from where it was last tick. Zones
+        // without them (disabled, unresolved frames) fail both tests anyway.
+        let mut geometry: HashMap<ComponentId, Option<ZoneGeometry>> = HashMap::new();
+        for zone in sensors.iter().copied().chain(movers.iter().map(|&(_, zone, _)| zone)) {
+            geometry.entry(zone).or_insert_with(|| {
+                zone_query::zone_shape_frame(world, zone).ok().map(|(shape, frame)| ZoneGeometry {
+                    shape_frame: (shape, frame),
+                    bounds: super::collision_geometry::transformed_aabb(shape, frame),
+                })
+            });
+        }
+        let geometry_of = |zone: ComponentId| geometry.get(&zone).copied().flatten();
         let mover_bounds: Vec<_> = movers
             .iter()
             .map(|&(_, zone, _)| {
-                let (mut min, mut max) = bounds_of(zone)?;
+                let (mut min, mut max) = geometry_of(zone)?.bounds;
                 if let (Some(previous), Some(now)) =
                     (self.previous_centers.get(&zone), centers.get(&zone))
                 {
@@ -167,9 +180,10 @@ impl ZoneObservationSystem {
         let mut pairs = 0usize;
         let profiling = crate::engine::frame_timings::profile_printing();
         for sensor in sensors {
-            let Some((sensor_min, sensor_max)) = bounds_of(sensor) else {
+            let Some(sensor_geometry) = geometry_of(sensor) else {
                 continue;
             };
+            let (sensor_min, sensor_max) = sensor_geometry.bounds;
             for (&(collidable, other_zone, movement_target), mover) in movers.iter().zip(&mover_bounds) {
                 if sensor == other_zone {
                     continue;
@@ -182,25 +196,38 @@ impl ZoneObservationSystem {
                 }
                 pairs += 1;
                 let started = profiling.then(Instant::now);
-                let overlaps = zone_query::overlap_zones(world, sensor, other_zone)
-                    .is_ok_and(|overlap| overlap.intersects);
+                let Some(mover_geometry) = geometry_of(other_zone) else {
+                    continue;
+                };
+                let overlaps = zone_query::overlap_zones_with(
+                    world,
+                    sensor,
+                    sensor_geometry.shape_frame,
+                    other_zone,
+                    mover_geometry.shape_frame,
+                )
+                .is_ok_and(|overlap| overlap.intersects);
                 let crossed = self
                     .previous_centers
                     .get(&other_zone)
+                    .filter(|previous| previous.iter().all(|v| v.is_finite()))
                     .is_some_and(|previous| {
-                        zone_query::sweep_capsule_floor(world, other_zone, sensor, *previous)
-                            .is_ok_and(|hit| hit.is_some())
+                        zone_query::sweep_capsule_floor_with(
+                            world,
+                            other_zone,
+                            mover_geometry.shape_frame,
+                            sensor,
+                            sensor_geometry.shape_frame,
+                            *previous,
+                        )
+                        .is_ok_and(|hit| hit.is_some())
                     });
                 if let Some(started) = started {
                     self.profile.add(sensor, other_zone, started.elapsed());
                 }
                 if overlaps || crossed {
                     let key = (sensor, other_zone);
-                    let Some(center) = world
-                        .get_component_by_id_as::<ZoneComponent>(other_zone)
-                        .and_then(|z| zone_query::resolve_zone_frame(world, other_zone, z).ok())
-                        .and_then(|frame| super::TransformSystem::world_position(world, frame))
-                    else {
+                    let Some(&center) = centers.get(&other_zone) else {
                         continue;
                     };
                     let Some(target) = world.get_component_by_id_as::<crate::engine::ecs::component::TransformComponent>(movement_target) else { continue; };

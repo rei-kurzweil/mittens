@@ -2,7 +2,7 @@
 use super::{TransformSystem, collision_geometry, spatial_bvh, zone_query};
 use crate::engine::ecs::component::{
     CollidableComponent, CollidableMode, CollidableRole, CollisionContextComponent, CollisionResponse,
-    CollisionShape, ZoneComponent,
+    CollisionShape, TransformComponent, ZoneComponent,
 };
 use crate::engine::ecs::{ComponentId, World};
 use crate::utils::math::{mat4_inverse, mat4_mul};
@@ -437,6 +437,9 @@ pub(crate) struct CollidableBvh {
     pub rebuilds: u64,
     pub refits: u64,
     pub refreshed: u64,
+    /// Collidables whose surface followed a moved frame without being
+    /// re-resolved (`follow_pose`).
+    pub posed: u64,
     /// Syncs that re-resolved every collidable: the first, and any after the
     /// topology log or the contact feed outran the index.
     pub full_refreshes: u64,
@@ -520,10 +523,21 @@ impl CollidableBvh {
             .and_then(|cursor| world.topology_changes_since(cursor))
             .filter(|changes| fed && changes.len() <= TOPOLOGY_PATCH_LIMIT);
         let mut affected = HashSet::new();
+        let mut moved = HashSet::new();
         if let Some(topology) = topology {
+            let structural: HashSet<ComponentId> = topology.iter().copied().collect();
             for &id in &dirty {
+                // A transform write with no topology change only moves the
+                // frames it is: the collidables on them keep their zone,
+                // frame, context and mesh, so their surfaces just follow.
+                let pose = !structural.contains(&id)
+                    && world.get_component_by_id_as::<TransformComponent>(id).is_some();
                 if let Some(dependents) = self.dependents.get(&id) {
-                    affected.extend(dependents);
+                    if pose {
+                        moved.extend(dependents);
+                    } else {
+                        affected.extend(dependents);
+                    }
                 }
                 if world
                     .get_component_by_id_as::<CollidableComponent>(id)
@@ -545,6 +559,15 @@ impl CollidableBvh {
         self.changes = dirty;
         let mut rebuild = false;
         let mut changed = HashSet::new();
+        let mut moved: Vec<_> = moved.difference(&affected).copied().collect();
+        moved.sort();
+        for id in moved {
+            if self.follow_pose(world, id, &mut changed) {
+                self.posed += 1;
+            } else {
+                affected.insert(id);
+            }
+        }
         // Stable insertion/order independent of hash iteration.
         let mut affected: Vec<_> = affected.into_iter().collect();
         affected.sort();
@@ -718,6 +741,88 @@ impl CollidableBvh {
             self.refits += 1;
         }
     }
+    /// Move `id`'s stored surface to its frame's current pose, keeping
+    /// everything else it resolved to. True when that was all it needed
+    /// (including a mover with no surface); false when it must be
+    /// re-resolved: it has no surface, or its frame lost its transform or
+    /// became singular.
+    fn follow_pose(
+        &mut self,
+        world: &World,
+        id: ComponentId,
+        changed: &mut HashSet<usize>,
+    ) -> bool {
+        let world_frame = |frame_id| {
+            TransformSystem::world_model(world, frame_id).filter(|m| mat4_inverse(*m).is_some())
+        };
+        if let Some(&index) = self.indices.get(&id) {
+            let s = &self.surfaces[index];
+            let Some(frame) = world_frame(s.frame_id) else {
+                return false;
+            };
+            if frame == s.frame {
+                return true;
+            }
+            let Some(surface) = build_surface(
+                id,
+                s.zone,
+                s.frame_id,
+                s.shape,
+                frame,
+                s.friction,
+                s.motion,
+                s.response,
+                s.role,
+                s.local_mesh.clone(),
+                s.node,
+            ) else {
+                return false;
+            };
+            self.surfaces[index] = surface;
+            changed.insert(index);
+            return true;
+        }
+        if let Some(&context) = self.context_of.get(&id) {
+            let Some(tree) = self.contexts.get_mut(&context) else {
+                return false;
+            };
+            let Some(&index) = tree.indices.get(&id) else {
+                return false;
+            };
+            let s = &tree.surfaces[index];
+            let Some(local_frame) = world_frame(s.frame_id).and_then(|frame| {
+                let inverse = mat4_inverse(TransformSystem::world_model(world, tree.frame)?)?;
+                Some(mat4_mul(inverse, frame))
+            }) else {
+                return false;
+            };
+            // A vehicle moving carries its surfaces: equal local poses
+            // within float noise leave the context untouched.
+            if frames_match(&s.frame, &local_frame) {
+                return true;
+            }
+            let Some(surface) = build_surface(
+                id,
+                s.zone,
+                s.frame_id,
+                s.shape,
+                local_frame,
+                s.friction,
+                s.motion,
+                s.response,
+                s.role,
+                s.local_mesh.clone(),
+                0,
+            ) else {
+                return false;
+            };
+            tree.surfaces[index] = surface;
+            tree.dirty = true;
+            return true;
+        }
+        self.movers.contains_key(&id)
+    }
+
     #[allow(clippy::type_complexity)]
     fn upsert_context_surface(
         &mut self,
@@ -1022,6 +1127,11 @@ mod tests {
         assert_eq!(neighborhood(&index, 10.0), vec![zone]);
         assert_eq!(index.rebuilds, rebuilds);
         assert_eq!(index.refits, 1);
+        assert_eq!(
+            (index.posed, index.refreshed),
+            (1, refreshed),
+            "a moved frame carries its surface without re-resolving it"
+        );
         world
             .get_component_by_id_as_mut::<ZoneComponent>(zone)
             .unwrap()

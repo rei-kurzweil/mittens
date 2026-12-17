@@ -245,46 +245,13 @@ impl TriangleMesh {
         self.triangles.get(index).copied()
     }
     pub fn translation(&self, center: [f32; 3], shape: CollisionShape) -> Option<[f32; 3]> {
-        let (lo, hi) = shape.aabb_local();
-        let bounds = Aabb {
-            min: add(center, lo),
-            max: add(center, hi),
-        };
-        let mut best = None;
-        let mut deepest = 0.;
-        self.query(bounds, |tri| {
-            let delta = match shape {
-                CollisionShape::Cube { half_extents } => box_triangle(center, half_extents, tri),
-                _ => {
-                    let (radius, half) = capsule(shape);
-                    let (a, b) = segment_triangle(
-                        sub(center, [0., half, 0.]),
-                        add(center, [0., half, 0.]),
-                        tri,
-                    );
-                    let diff = sub(a, b);
-                    let distance = dot(diff, diff).sqrt();
-                    (distance < radius).then(|| {
-                        scale(
-                            if distance > 1e-7 {
-                                scale(diff, 1. / distance)
-                            } else {
-                                unit(cross(sub(tri[1], tri[0]), sub(tri[2], tri[0])))
-                            },
-                            radius - distance,
-                        )
-                    })
-                }
-            };
-            if let Some(d) = delta {
-                let depth = dot(d, d);
-                if depth > deepest {
-                    deepest = depth;
-                    best = Some(d);
-                }
+        match shape {
+            CollisionShape::Cube { half_extents } => self.box_translation(center, half_extents),
+            _ => {
+                let (radius, half) = capsule(shape);
+                self.capsule_translation(center, [0., half, 0.], radius)
             }
-        });
-        best
+        }
     }
     pub fn sweep(
         &self,
@@ -294,30 +261,163 @@ impl TriangleMesh {
         shape: CollisionShape,
         start: [f32; 3],
     ) -> Option<ZoneSweepHit> {
+        let (radius, half) = capsule(shape);
+        self.capsule_sweep(moving, surface, start, end, [0., half, 0.], radius)
+    }
+
+    /// `translation` against this mesh placed at `frame`, tested in the
+    /// mesh's own space (the query mapped in, the push mapped out) when the
+    /// frame is a rotation, translation and uniform scale, and for boxes
+    /// unrotated; otherwise against the world-space copy (`world`). A mesh
+    /// that moves then costs no copy and BVH rebuild per pose.
+    pub fn translation_at(
+        &self,
+        frame: TransformMatrix,
+        center: [f32; 3],
+        shape: CollisionShape,
+    ) -> Option<[f32; 3]> {
+        let Some(placement) = Placement::of(frame) else {
+            return self.world(frame).translation(center, shape);
+        };
+        let local_center = placement.point_in(center);
+        let push = match shape {
+            CollisionShape::Cube { half_extents } => {
+                if !placement.unrotated() {
+                    return self.world(frame).translation(center, shape);
+                }
+                self.box_translation(local_center, half_extents.map(|e| e / placement.scale))
+            }
+            _ => {
+                let (radius, half) = capsule(shape);
+                self.capsule_translation(
+                    local_center,
+                    placement.vector_in([0., half, 0.]),
+                    radius / placement.scale,
+                )
+            }
+        };
+        push.map(|push| placement.vector_out(push))
+    }
+
+    /// `sweep` against this mesh placed at `frame`, in the mesh's own space
+    /// when the frame allows it (see `translation_at`).
+    pub fn sweep_at(
+        &self,
+        frame: TransformMatrix,
+        moving: ComponentId,
+        surface: ComponentId,
+        end: [f32; 3],
+        shape: CollisionShape,
+        start: [f32; 3],
+    ) -> Option<ZoneSweepHit> {
+        let Some(placement) = Placement::of(frame) else {
+            return self.world(frame).sweep(moving, surface, end, shape, start);
+        };
+        let (radius, half) = capsule(shape);
+        let hit = self.capsule_sweep(
+            moving,
+            surface,
+            placement.point_in(start),
+            placement.point_in(end),
+            placement.vector_in([0., half, 0.]),
+            radius / placement.scale,
+        )?;
+        Some(ZoneSweepHit {
+            point: placement.point_out(hit.point),
+            normal: unit(placement.vector_out(hit.normal)),
+            ..hit
+        })
+    }
+
+    /// `contains` for this mesh placed at `frame`: the point is mapped into
+    /// the mesh's space (crossings keep their parity under any affine map).
+    pub fn contains_at(&self, frame: TransformMatrix, point: [f32; 3]) -> bool {
+        match crate::utils::math::mat4_inverse(frame) {
+            Some(inverse) => {
+                let q = mat4_mul_vec4(inverse, [point[0], point[1], point[2], 1.]);
+                self.contains([q[0], q[1], q[2]])
+            }
+            None => self.world(frame).contains(point),
+        }
+    }
+
+    /// The deepest push out of the triangles meeting `bounds`, by `push`.
+    fn deepest(
+        &self,
+        bounds: Aabb,
+        mut push: impl FnMut([[f32; 3]; 3]) -> Option<[f32; 3]>,
+    ) -> Option<[f32; 3]> {
+        let mut best = None;
+        let mut deepest = 0.;
+        self.query(bounds, |tri| {
+            if let Some(d) = push(tri) {
+                let depth = dot(d, d);
+                if depth > deepest {
+                    deepest = depth;
+                    best = Some(d);
+                }
+            }
+        });
+        best
+    }
+    fn box_translation(&self, center: [f32; 3], half_extents: [f32; 3]) -> Option<[f32; 3]> {
+        let bounds = Aabb {
+            min: sub(center, half_extents),
+            max: add(center, half_extents),
+        };
+        self.deepest(bounds, |tri| box_triangle(center, half_extents, tri))
+    }
+    /// The capsule from `center - axis` to `center + axis`, any direction.
+    fn capsule_translation(&self, center: [f32; 3], axis: [f32; 3], radius: f32) -> Option<[f32; 3]> {
+        let reach = axis.map(|a| a.abs() + radius);
+        let bounds = Aabb {
+            min: sub(center, reach),
+            max: add(center, reach),
+        };
+        self.deepest(bounds, |tri| {
+            let (a, b) = segment_triangle(sub(center, axis), add(center, axis), tri);
+            let diff = sub(a, b);
+            let distance = dot(diff, diff).sqrt();
+            (distance < radius).then(|| {
+                scale(
+                    if distance > 1e-7 {
+                        scale(diff, 1. / distance)
+                    } else {
+                        unit(cross(sub(tri[1], tri[0]), sub(tri[2], tri[0])))
+                    },
+                    radius - distance,
+                )
+            })
+        })
+    }
+    fn capsule_sweep(
+        &self,
+        moving: ComponentId,
+        surface: ComponentId,
+        start: [f32; 3],
+        end: [f32; 3],
+        axis: [f32; 3],
+        radius: f32,
+    ) -> Option<ZoneSweepHit> {
         let motion = sub(end, start);
         let speed = dot(motion, motion).sqrt();
         if speed < 1e-7 {
             return None;
         }
-        let (radius, half) = capsule(shape);
         if radius <= 0. {
             return None;
         }
-        let (lo, hi) = shape.aabb_local();
+        let reach = axis.map(|a| a.abs() + radius + 1e-5);
         let bounds = Aabb {
-            min: std::array::from_fn(|i| start[i].min(end[i]) + lo[i] - 1e-5),
-            max: std::array::from_fn(|i| start[i].max(end[i]) + hi[i] + 1e-5),
+            min: std::array::from_fn(|i| start[i].min(end[i]) - reach[i]),
+            max: std::array::from_fn(|i| start[i].max(end[i]) + reach[i]),
         };
         let mut result: Option<ZoneSweepHit> = None;
         self.query(bounds, |tri| {
             let mut t = 0.;
             for _ in 0..48 {
                 let center = add(start, scale(motion, t));
-                let (a, b) = segment_triangle(
-                    sub(center, [0., half, 0.]),
-                    add(center, [0., half, 0.]),
-                    tri,
-                );
+                let (a, b) = segment_triangle(sub(center, axis), add(center, axis), tri);
                 let diff = sub(a, b);
                 let distance = dot(diff, diff).sqrt();
                 let gap = distance - radius;
@@ -346,6 +446,73 @@ impl TriangleMesh {
             }
         });
         result
+    }
+}
+
+/// A mesh frame that is a rotation, translation and uniform scale, so a
+/// query can be mapped into the mesh's own space and its answer back, with
+/// lengths divided by `scale` on the way in.
+struct Placement {
+    frame: TransformMatrix,
+    inverse: TransformMatrix,
+    scale: f32,
+}
+impl Placement {
+    fn of(frame: TransformMatrix) -> Option<Self> {
+        let columns: [[f32; 3]; 3] = std::array::from_fn(|i| [frame[i][0], frame[i][1], frame[i][2]]);
+        let squared = dot(columns[0], columns[0]);
+        if !(squared.is_finite() && squared > 1e-12)
+            || frame[0][3] != 0.
+            || frame[1][3] != 0.
+            || frame[2][3] != 0.
+            || frame[3][3] != 1.
+        {
+            return None;
+        }
+        let tolerance = 1e-4 * squared;
+        let uniform = columns
+            .iter()
+            .all(|c| (dot(*c, *c) - squared).abs() <= tolerance);
+        let orthogonal = [(0, 1), (0, 2), (1, 2)]
+            .iter()
+            .all(|&(i, j)| dot(columns[i], columns[j]).abs() <= tolerance);
+        if !(uniform && orthogonal) {
+            return None;
+        }
+        Some(Self {
+            frame,
+            inverse: crate::utils::math::mat4_inverse(frame)?,
+            scale: squared.sqrt(),
+        })
+    }
+    /// No rotation (or reflection): an axis-aligned box stays one.
+    fn unrotated(&self) -> bool {
+        (0..3).all(|i| {
+            (0..3).all(|j| {
+                let value = self.frame[i][j];
+                if i == j {
+                    value > 0.
+                } else {
+                    value.abs() <= 1e-4 * self.scale
+                }
+            })
+        })
+    }
+    fn point_in(&self, p: [f32; 3]) -> [f32; 3] {
+        let q = mat4_mul_vec4(self.inverse, [p[0], p[1], p[2], 1.]);
+        [q[0], q[1], q[2]]
+    }
+    fn vector_in(&self, v: [f32; 3]) -> [f32; 3] {
+        let q = mat4_mul_vec4(self.inverse, [v[0], v[1], v[2], 0.]);
+        [q[0], q[1], q[2]]
+    }
+    fn point_out(&self, p: [f32; 3]) -> [f32; 3] {
+        let q = mat4_mul_vec4(self.frame, [p[0], p[1], p[2], 1.]);
+        [q[0], q[1], q[2]]
+    }
+    fn vector_out(&self, v: [f32; 3]) -> [f32; 3] {
+        let q = mat4_mul_vec4(self.frame, [v[0], v[1], v[2], 0.]);
+        [q[0], q[1], q[2]]
     }
 }
 pub fn on(world: &World, owner: ComponentId) -> Option<std::sync::Arc<TriangleMesh>> {
@@ -571,6 +738,65 @@ mod tests {
             .unwrap();
         assert!((hit.fraction - 0.375).abs() < 1e-3);
         assert!(hit.normal[1] > 0.99);
+    }
+    #[test]
+    fn placed_queries_match_the_world_copy_without_building_it() {
+        use crate::utils::math::mat4_mul;
+        let floor = floor();
+        let uniform = |k: f32, at: [f32; 3]| {
+            [[k, 0., 0., 0.], [0., k, 0., 0.], [0., 0., k, 0.], [at[0], at[1], at[2], 1.]]
+        };
+        let (c, s) = (0.7f32.cos(), 0.7f32.sin());
+        let yaw = [[c, 0., -s, 0.], [0., 1., 0., 0.], [s, 0., c, 0.], [0., 0., 0., 1.]];
+        let (c, s) = (0.3f32.cos(), 0.3f32.sin());
+        let tilt = [[1., 0., 0., 0.], [0., c, s, 0.], [0., -s, c, 0.], [0., 0., 0., 1.]];
+        // Rotated (the capsule's axis tilts in the mesh's space), scaled, moved.
+        let mut rotated = mat4_mul(mat4_mul(yaw, tilt), uniform(1.5, [0.; 3]));
+        rotated[3] = [3., 1., -2., 1.];
+        let scaled = uniform(1.5, [-1., 0.5, 4.]);
+        let place = |frame: TransformMatrix, p: [f32; 3]| {
+            let q = mat4_mul_vec4(frame, [p[0], p[1], p[2], 1.]);
+            [q[0], q[1], q[2]]
+        };
+        let near = |a: Option<[f32; 3]>, b: Option<[f32; 3]>| match (a, b) {
+            (Some(a), Some(b)) => (0..3).all(|i| (a[i] - b[i]).abs() < 1e-3),
+            (None, None) => true,
+            _ => false,
+        };
+        let capsule = CollisionShape::capsule_y(0.1, 0.4);
+        let cube = CollisionShape::cube_half_extents([0.1; 3]);
+        let id = ComponentId::default();
+        // In the mesh's space: in the hole, just off its rim, resting a
+        // little into the floor, well clear of it. Shallow from above, so
+        // every triangle that pushes agrees (deeper probes tie between
+        // opposite faces, settled by BVH order, which the copy doesn't share).
+        let capsule_probes = [[0., 0., 0.], [0.66, 0.3, 0.], [1., 0.3, 0.3], [1.5, 1.5, -1.]];
+        let cube_probes = [[0., 0., 0.], [0.68, 0.04, 0.], [1., 0.04, 0.3], [1.5, 1.5, -1.]];
+        for (frame, shape, probes) in [
+            (rotated, capsule, capsule_probes),
+            (scaled, capsule, capsule_probes),
+            (scaled, cube, cube_probes),
+        ] {
+            let probes = probes.map(|p| place(frame, p));
+            let placed = probes.map(|p| floor.translation_at(frame, p, shape));
+            let (start, end) = (place(frame, [1., 2., 0.]), place(frame, [1., -2., 0.]));
+            let swept = floor.sweep_at(frame, id, id, end, capsule, start).unwrap();
+            let solid = place(frame, [1., -0.1, 1.]);
+            assert!(floor.contains_at(frame, solid));
+            assert!(floor.cache.lock().unwrap().is_none(), "no world-space copy built");
+
+            let copy = floor.world(frame);
+            assert!(placed[1].is_some(), "the rim pushes");
+            for (p, placed) in probes.into_iter().zip(placed) {
+                assert!(near(placed, copy.translation(p, shape)), "{shape:?} at {p:?}");
+            }
+            let expected = copy.sweep(id, id, end, capsule, start).unwrap();
+            assert!((swept.fraction - expected.fraction).abs() < 1e-3);
+            assert!(near(Some(swept.normal), Some(expected.normal)));
+            assert!(near(Some(swept.point), Some(expected.point)));
+            assert!(copy.contains(solid));
+            *floor.cache.lock().unwrap() = None;
+        }
     }
     #[test]
     fn fast_capsule_hits_wall_and_box_contacts_work() {

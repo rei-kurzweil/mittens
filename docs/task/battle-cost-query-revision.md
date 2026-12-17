@@ -13,7 +13,14 @@ and removals that each cache reads from its own cursor
 index's changes. The ancestor indexes re-climb only the keys at or below a
 changed node; CollidableBvh re-resolves the collidables below changed nodes
 (plus named-frame zones) instead of all of them, and refreshes in full only
-when the log or its feed outran it.
+when the log or its feed outran it. A collidable whose frame only moved
+(a transform write, no topology change) now follows it without being
+re-resolved (`CollidableBvh::follow_pose`; `posed` in the contact profile).
+Zone queries test cut meshes in the mesh's own space when its frame is
+rigid with uniform scale (`TriangleMesh::translation_at`, `sweep_at`,
+`contains_at`), so moving cut meshes no longer rebuild a world-space copy
+per pose, and zone observation resolves each zone's shape and frame once
+per tick instead of per test (unbuilt).
 
 Related: [compact-transform-tree](compact-transform-tree.md),
 [damage-impacts-without-ecs-churn](damage-impacts-without-ecs-churn.md),
