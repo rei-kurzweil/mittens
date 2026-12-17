@@ -30,7 +30,8 @@ let DENT_DEPTH = 0.10
 // What a bolt does to a player or a Mitten, from any plasma gun (the
 // hand-held rifle and the mounted cannon alike): mostly shield. While a
 // shield is charged it takes PLASMA_SHIELD integrity (of 100; a pistol hit
-// is 10); otherwise health takes PLASMA_HEALTH (of 10; a pistol hit is 1).
+// is 7 to 14, see machine_pistol_shield_damage); otherwise health takes
+// PLASMA_HEALTH (of 10; a pistol hit is 1.3 to 1.56, see LASER_HEALTH).
 export let PLASMA_HEALTH: f32 = 0.5
 export let PLASMA_SHIELD: f32 = 20.0
 let TRAIL_STEP = 0.05

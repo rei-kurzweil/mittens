@@ -1,6 +1,6 @@
 import { f32 } from "types"
 import { PLASMA_HEALTH, PLASMA_SHIELD } from "../projectiles/plasma_bolt.mms"
-import { laser_damage_scale, machine_pistol_shield_damage } from "../weapons/ship_machine_pistol.mms"
+import { laser_damage_scale, machine_pistol_shield_damage, LASER_HEALTH } from "../weapons/ship_machine_pistol.mms"
 
 let full = 10.0
 let health_sample = {
@@ -106,7 +106,7 @@ export fn shared_player_health(socket) {
             record_shield_hit(shield, machine_pistol_shield_damage(hit))
             return
         }
-        record_hit(hit.renderable.player_hit_zone, laser_damage_scale(hit))
+        record_hit(hit.renderable.player_hit_zone, laser_damage_scale(hit) * LASER_HEALTH)
     }
     // A hit on the peer's player decided on this machine, such as this
     // host's NPC shooting them: a charged worn shield takes it (10 per

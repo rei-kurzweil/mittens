@@ -6,7 +6,7 @@ import { mitten_right_wrist_basis, pistol_grip } from "../poses/bisket/pistol_gr
 import { seated_lower_body_pose } from "../poses/mitten/floor-seated.pose.mms"
 import { splat_shield } from "../splat_shield.mms"
 import { player_death } from "../player_death.mms"
-import { ship_machine_pistol, laser_damage_scale, machine_pistol_shield_damage } from "../weapons/ship_machine_pistol.mms"
+import { ship_machine_pistol, laser_damage_scale, machine_pistol_shield_damage, MACHINE_PISTOL_HEALTH } from "../weapons/ship_machine_pistol.mms"
 import { laser } from "../laser.mms"
 import { muzzle_flash } from "../muzzle-flash.mms"
 import { secondary_motion_visibility } from "../characters/secondary_motion_visibility.mms"
@@ -677,7 +677,8 @@ export fn shared_npc(options) {
             link.shield_sent = link.shield_sent + amount
             cue = 2.0
         } else if hit.renderable.player_hit_zone == puppet.player.hit_zone {
-            link.points_sent = link.points_sent + laser_damage_scale(hit)
+            // As the host's own NPC counts a body hit (npc_mitten/health.mms).
+            link.points_sent = link.points_sent + laser_damage_scale(hit) * MACHINE_PISTOL_HEALTH
             cue = 1.0
         }
         if cue == 0.0 { return }

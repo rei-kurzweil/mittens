@@ -75,10 +75,17 @@ export fn machine_pistol_facing(hit) {
     return [n[0] / nl, n[1] / nl, n[2] / nl, square]
 }
 
-// A machine pistol's hits on health count this much (1.2: 20% more than
-// a plain point a hit): an NPC's body hits (npc_mitten/health.mms), and an
-// NPC's shots that land on a player (target_combat's points).
-export let MACHINE_PISTOL_HEALTH = 1.2
+// Laser hits' health and shield damage against their base values: 30% more
+// on health, 30% less on shields (tuned 2026-12-16). LASER_HEALTH alone is
+// a player's hit on another player.
+export let LASER_HEALTH = 1.3
+let LASER_SHIELD = 0.7
+
+// A machine pistol's hits on health count this much (1.2 points a hit,
+// times LASER_HEALTH): an NPC's body hits (npc_mitten/health.mms and its
+// replicated puppet), and an NPC's shots that land on a player
+// (target_combat's points).
+export let MACHINE_PISTOL_HEALTH = 1.2 * LASER_HEALTH
 
 // How much harder than a pistol's this laser hit lands: its damage_scale
 // (the turret's machine gun sets 1.5), else 1.
@@ -90,13 +97,14 @@ export fn laser_damage_scale(hit) {
 // Shield damage from one hit (any machine pistol's or the turret's laser):
 // a steep hit, within STEEP_SHIELD_ANGLE of square-on to the shield's
 // surface, takes as much as a plasma bolt (PLASMA_SHIELD); a shallower one,
-// or a hit with no normal, half that. Both times laser_damage_scale.
+// or a hit with no normal, half that. Both times laser_damage_scale and
+// LASER_SHIELD.
 let STEEP_SHIELD_ANGLE = Math.pi / 4.0
 export fn machine_pistol_shield_damage(hit) {
     let square = machine_pistol_facing(hit)[3]
     let amount = PLASMA_SHIELD * 0.5
     if square >= Math.cos(STEEP_SHIELD_ANGLE) { amount = PLASMA_SHIELD }
-    return amount * laser_damage_scale(hit)
+    return amount * laser_damage_scale(hit) * LASER_SHIELD
 }
 
 // The full-auto version (options.full_auto): fires AUTO_SHOTS_PER_SECOND

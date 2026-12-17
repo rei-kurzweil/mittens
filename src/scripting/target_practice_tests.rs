@@ -129,7 +129,8 @@ fn practice_target_shield_takes_pistol_hits_and_splash_takes_health() {
     assert!(has_label(&scene, "mini_explosion"), "the pistol hit effect should play");
     event(&mut scene, "Report");
     step(&mut scene, &clock, 2);
-    assert_eq!(report(&scene), "90");
+    // A shallow laser hit: half a plasma bolt's 20 shield, times LASER_SHIELD.
+    assert_eq!(report(&scene), "93");
     assert!((fill(&scene, "npc_health_overhead") - 1.0).abs() < 1e-5);
 
     // Beyond 12 m nothing happens. The outer ring takes 30 shield only.
@@ -138,9 +139,9 @@ fn practice_target_shield_takes_pistol_hits_and_splash_takes_health() {
     event(&mut scene, "Report");
     step(&mut scene, &clock, 2);
     assert!((fill(&scene, "npc_health_overhead") - 1.0).abs() < 1e-5);
-    assert_eq!(report(&scene), "60");
+    assert_eq!(report(&scene), "63");
 
-    // The inner ring takes 58.8% health and breaks the remaining 60 shield.
+    // The inner ring takes 58.8% health and breaks the remaining 63 shield.
     event(&mut scene, "Splash");
     event(&mut scene, "Report");
     step(&mut scene, &clock, 2);

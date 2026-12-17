@@ -33,7 +33,8 @@ fn make_pickup(color, cargo, gravity_enabled, options) {
     let bindings=pickup_model_suspension_bindings()
     let drive=null
     if options && options["acceleration_drive"] {
-        drive=Acceleration.drive() {name="pickup_drive_acceleration"}
+        // Top speed 6.5 m/s (the drive default is 5).
+        drive=Acceleration.drive().max_speed(6.5) {name="pickup_drive_acceleration"}
     }
     let damage=pickup_damage({})
     let batch=CombineMesh.keep_transforms() {

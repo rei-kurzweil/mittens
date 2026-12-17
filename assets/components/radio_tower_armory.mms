@@ -80,6 +80,9 @@ export fn radio_tower_armory(layout, socket, rank, stock, health, on_rocket, rai
                 guns.push(rifle)
                 grips.push(rifle.grip)
                 let pistol_options = weapon_options(name + "_pistol_" + i)
+                // The spawn cabinet's first pistol is the full-auto machine
+                // gun, as on the security room's rack.
+                if side == "spawn" && i == 0 { pistol_options.full_auto = true }
                 pistol_options.on_hit = fn(hit) {
                     health.pistol_hit(hit)
                     if raiders.group { raiders.group.pistol_hit(hit) }
