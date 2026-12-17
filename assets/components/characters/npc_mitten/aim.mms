@@ -24,6 +24,16 @@ let AIM_DAMPING = 0.4
 let AIM_ERROR_YAW = 0.04
 let AIM_ERROR_PITCH = 0.024
 let AIM_ERROR_SECONDS = 0.5
+// Seated (in a vehicle, state.seated): the legs are held in the seat, and
+// the body only turns once the head target is more than 45 degrees off it
+// (AVC's body yaw threshold), so the head turns at most SEATED_HEAD_YAW off
+// the seat's forward (ride.seat_yaw, else the frame's -Z) and the right arm
+// aims the rest: out to the right up to SEATED_ARM_OUT and across the body
+// up to SEATED_ARM_ACROSS. Beyond those the hand stops at its limit and
+// shots don't land.
+let SEATED_HEAD_YAW = 0.7
+let SEATED_ARM_OUT = 1.4
+let SEATED_ARM_ACROSS = 0.9
 // Unseen (set_presented(false)), the aim keeps running but the body and arm
 // are only moved once it has turned this far (radians) from where they were
 // last put, and hair and cloth rest.
@@ -43,20 +53,46 @@ export fn npc_aim(c) {
     let options = c.options
     let npc = c.npc
     let state = c.state
-    let look = { presented = true yaw = null pitch = null }
+    let look = { presented = true yaw = null pitch = null arm_yaw = null }
+    state.arm_yaw = 0.0
+    state.head_off = 0.0
+    state.out_of_arc = false
 
     // Turning: the head target carries the whole rig (body, both arms and
     // the pistol). One update_transform per aim; the Transition tweens it.
     let turn = Transition { duration_beats(AIM_TURN_SECONDS * 2.0) ease_in_out_sine() replace_same_target() }
     if !options["combat"] { npc.head.attach(turn) }
+    // The seat's forward heading in the frame (seated only).
+    fn seat_yaw() {
+        let ride = options["vehicle"]
+        if ride && ride["seat_yaw"] != null { return ride.seat_yaw }
+        return 0.0
+    }
     fn face(yaw) {
         // Take the short way round from the current heading.
         if yaw - state.yaw > Math.pi { yaw = yaw - 2.0 * Math.pi }
         if state.yaw - yaw > Math.pi { yaw = yaw + 2.0 * Math.pi }
         state.yaw = yaw
-        if !look.presented && look.yaw != null && Math.abs(yaw - look.yaw) < HIDDEN_STEP { return }
-        look.yaw = yaw
-        npc.head.update_transform(npc.head.trs().translation, [0.0, yaw, 0.0], [1.0, 1.0, 1.0])
+        // Seated, the head stops short of turning the body; the arm takes
+        // the rest (aim_hand reads state.arm_yaw).
+        let head_yaw = yaw
+        state.arm_yaw = 0.0
+        state.head_off = 0.0
+        state.out_of_arc = false
+        if state["seated"] {
+            let forward = seat_yaw()
+            let off = yaw - forward
+            off = Math.atan2(Math.sin(off), Math.cos(off))
+            let head_off = Math.clamp(off, -SEATED_HEAD_YAW, SEATED_HEAD_YAW)
+            let arm = off - head_off
+            state.arm_yaw = Math.clamp(arm, -SEATED_ARM_OUT, SEATED_ARM_ACROSS)
+            state.out_of_arc = state.arm_yaw != arm
+            state.head_off = head_off
+            head_yaw = forward + head_off
+        }
+        if !look.presented && look.yaw != null && Math.abs(head_yaw - look.yaw) < HIDDEN_STEP { return }
+        look.yaw = head_yaw
+        npc.head.update_transform(npc.head.trs().translation, [0.0, head_yaw, 0.0], [1.0, 1.0, 1.0])
     }
     face(options.yaw)
     // Up/down aim: the right hand swings on the shoulder by `pitch` (positive
@@ -67,12 +103,26 @@ export fn npc_aim(c) {
     if options.avatar == "mitten" { wrist_basis = mitten_right_wrist_basis() }
     fn aim_hand(pitch) {
         state.pitch = pitch
-        if !look.presented && look.pitch != null && Math.abs(pitch - look.pitch) < HIDDEN_STEP { return }
+        let yaw = state.arm_yaw
+        let still = look.pitch != null && Math.abs(pitch - look.pitch) < HIDDEN_STEP
+        if !look.presented && still && Math.abs(yaw - look.arm_yaw) < HIDDEN_STEP { return }
         look.pitch = pitch
+        look.arm_yaw = yaw
+        // The hand on a sphere about the shoulder, pitched and (seated) yawed
+        // off the head's forward. The shoulder stays with the body, which
+        // doesn't turn with a seated head: in head space it turns back by
+        // the head's own turn off the seat.
+        let shoulder = SHOULDER
+        if state.head_off != 0.0 {
+            let back = -state.head_off
+            shoulder = [SHOULDER[0] * Math.cos(back) + SHOULDER[2] * Math.sin(back), SHOULDER[1],
+                SHOULDER[2] * Math.cos(back) - SHOULDER[0] * Math.sin(back)]
+        }
+        let cp = Math.cos(pitch)
         let translation = [
-            SHOULDER[0],
-            SHOULDER[1] + Math.sin(pitch) * HAND_REACH - HAND_DROP,
-            SHOULDER[2] - Math.cos(pitch) * HAND_REACH,
+            shoulder[0] - Math.sin(yaw) * cp * HAND_REACH,
+            shoulder[1] + Math.sin(pitch) * HAND_REACH - HAND_DROP,
+            shoulder[2] - Math.cos(yaw) * cp * HAND_REACH,
         ]
         let sa = Math.sin(pitch / 2.0)
         let ca = Math.cos(pitch / 2.0)
@@ -82,6 +132,12 @@ export fn npc_aim(c) {
         if wrist_basis {
             let q = wrist_basis
             rotation = [ca * q[0] + sa * q[3], ca * q[1] - sa * q[2], ca * q[2] + sa * q[1], ca * q[3] - sa * q[0]]
+        }
+        if yaw != 0.0 {
+            let sy = Math.sin(yaw / 2.0)
+            let cy = Math.cos(yaw / 2.0)
+            let r = rotation
+            rotation = [cy * r[0] + sy * r[2], cy * r[1] + sy * r[3], cy * r[2] - sy * r[0], cy * r[3] - sy * r[1]]
         }
         npc.right.trs({
             translation = translation
@@ -145,6 +201,8 @@ export fn npc_aim(c) {
         aim_hand(pitch)
     }
     fn shot_lands(pose) {
+        // Seated, past what the arm can reach: the gun isn't on them.
+        if state.out_of_arc { return false }
         // Unseen, the muzzle lags the aim: judge by the aim itself.
         if !look.presented { pose = null }
         let player = c.player
