@@ -3,8 +3,8 @@
 //! so a run's output can be read or sent afterwards. The terminal still
 //! gets it all, each stream on its own descriptor as before.
 //!
-//! `MITTENS_RUN_LOG` names the file (default `docs/.debug/last-run.log`,
-//! which git ignores); `MITTENS_RUN_LOG=off` turns it off. Unix only:
+//! Off unless asked for: `MITTENS_RUN_LOG=1` writes `docs/.debug/last-run.log`
+//! (which git ignores), any other value names the file. Unix only:
 //! elsewhere output goes to the terminal alone.
 
 const DEFAULT_PATH: &str = "docs/.debug/last-run.log";
@@ -22,10 +22,13 @@ mod unix {
     use std::sync::{Arc, Mutex};
 
     pub(super) fn tee_output() {
-        let path = std::env::var("MITTENS_RUN_LOG").unwrap_or_else(|_| super::DEFAULT_PATH.into());
+        let Ok(path) = std::env::var("MITTENS_RUN_LOG") else {
+            return;
+        };
         if path.is_empty() || path == "off" || path == "0" {
             return;
         }
+        let path = if path == "1" { super::DEFAULT_PATH.to_string() } else { path };
         let path = std::path::PathBuf::from(path);
         if let Some(directory) = path.parent() {
             let _ = std::fs::create_dir_all(directory);
