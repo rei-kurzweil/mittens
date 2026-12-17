@@ -30,6 +30,7 @@ import { arena_shields } from "./network/arena_shields.mms"
 import { radio_tower_benchmark } from "./radio_tower_benchmark.mms"
 import { set_group_editing } from "./editor_groups.mms"
 import { xr_fps_readout } from "./xr_fps_readout.mms"
+import { graduation_cap } from "./accessories/graduation_cap.mms"
 
 export fn radio_tower_scene(options) {
     let use_xr = true
@@ -224,6 +225,13 @@ export fn radio_tower_scene(options) {
         }
     }
     exterior.attach(spawn_rockets)
+    // A graduation cap on top of that cabinet, to wear on the head's slot
+    // (local only for now: worn items don't sync to the other player).
+    let cap_spot = T.position(spawn_cabinet_at[0] + 0.25, spawn_cabinet_at[1] + 1.54, spawn_cabinet_at[2]) {
+        name = "radio_spawn_graduation_cap"
+        graduation_cap("radio_graduation_cap")
+    }
+    exterior.attach(cap_spot)
     if use_desktop { armory.bind_pointer(query("[name='local_desktop_pointer']")) }
     if use_xr {
         armory.bind_pointer(query("#local_left_pointer"))
