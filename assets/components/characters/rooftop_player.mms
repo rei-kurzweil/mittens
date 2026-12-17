@@ -11,7 +11,7 @@ import { pose as bisket_relaxed_pose } from "../poses/bisket/000-relaxed.pose.mm
 import { relaxed_hands } from "../poses/relaxed_hands.mms"
 import { pose as mitten_seated_pose } from "../poses/mitten/floor-seated.pose.mms"
 import { miku_twintails, miku_hand_colliders, prepare_miku_arms, install_miku_equipment } from "./tda_miku_rig.mms"
-import { detach_avatar_equipment, install_vroid_equipment } from "./avatar_equipment.mms"
+import { detach_avatar_equipment, install_vroid_equipment, share_equipment_slots } from "./avatar_equipment.mms"
 import { miku_humanoid_bone_map } from "../humanoid_bone_maps/tda_miku.mms"
 import { health_bar } from "../health_bar.mms"
 import { shield_hud } from "../shield_hud.mms"
@@ -557,7 +557,7 @@ export fn make_rooftop_player(options) {
     enable_gravity_when_ready(avatar)
     // The table returned at the end, for the swap to update (see rig).
     let exported = { rig = null }
-    let state = { head = head avatar = avatar model = initial.model choice = options.avatar height = null pending = null avatar_timeout = null changed = null capsule = null remote_height = null }
+    let state = { head = head avatar = avatar model = initial.model choice = options.avatar height = null pending = null avatar_timeout = null changed = null capsule = null remote_height = null equipment_share = null }
     let held = { left = false right = false desktop = false mounted = false }
     fn holding_item() { return held.left || held.right || held.desktop }
     fn can_swap(report) {
@@ -614,6 +614,8 @@ export fn make_rooftop_player(options) {
         }
         let factory = factories[choice]
         let spec = factory(prefix + "_model", track_hands, bucket, model_meters, relaxed_pose)
+        let share = state.equipment_share
+        if share { share_equipment_slots(spec.model, share.mounts, share.base) }
         let probe = spec.model
         let staging = T.position(0.0, -10000.0, 0.0) { probe }
         spec.staging = staging
@@ -742,6 +744,12 @@ export fn make_rooftop_player(options) {
         apply_desired_height = apply_desired_height toggle_camera_view = toggle_camera_view
         desired_height = desired_height set_remote_height = set_remote_height
         set_riding_enabled = set_riding_enabled
+        // Share this avatar's equipment slots (avatar_equipment's
+        // share_equipment_slots), now and for every avatar swapped in.
+        share_equipment = fn(mounts, base) {
+            state.equipment_share = { mounts = mounts base = base }
+            share_equipment_slots(state.model, mounts, base)
+        }
         // false holds the legs in their authored pose (seated); true walks.
         set_legs_enabled = fn(enabled) { state.avatar.set_legs_enabled(enabled) }
         // For downed.mms: the current body, head target and model, the lay

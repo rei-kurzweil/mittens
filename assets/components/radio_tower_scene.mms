@@ -31,6 +31,7 @@ import { radio_tower_benchmark } from "./radio_tower_benchmark.mms"
 import { set_group_editing } from "./editor_groups.mms"
 import { xr_fps_readout } from "./xr_fps_readout.mms"
 import { graduation_cap } from "./accessories/graduation_cap.mms"
+import { shared_grabbable } from "./network/shared_grabbable.mms"
 
 export fn radio_tower_scene(options) {
     let use_xr = true
@@ -210,7 +211,15 @@ export fn radio_tower_scene(options) {
         if raiders.group { raiders.group.rocket_splash(point) }
     }
     let stock = shared_ammo_stock(socket, host, 300.0, 2.0)
-    let armory = radio_tower_armory(layout, socket, rank, stock, health, rocket_splash, raiders)
+    // Shared attachment frames: truck beds' and both players' equipment
+    // slots. Each player's slots register as SLOT_IDS + 10 * rank + slot,
+    // on both peers (this one's for the local player, the peer's copy for
+    // the remote one), so a gun or cap worn by one rides the same slot on
+    // the other's machine.
+    let mounts = shared_mounts()
+    let SLOT_IDS = 1000
+    local.share_equipment(mounts, SLOT_IDS + 10 * rank)
+    let armory = radio_tower_armory(layout, socket, rank, stock, health, rocket_splash, raiders, mounts)
     armory.root
     // By the spawn, at the centre's south edge facing it: a cabinet of
     // silver rounds only (one on each thigh to fly), restocking.
@@ -225,17 +234,24 @@ export fn radio_tower_scene(options) {
         }
     }
     exterior.attach(spawn_rockets)
-    // A graduation cap on top of that cabinet, to wear on the head's slot
-    // (local only for now: worn items don't sync to the other player).
+    // A graduation cap on top of that cabinet, to wear on the head's slot;
+    // shared, so the other player sees it carried and worn.
+    let cap_grab = shared_grabbable({ socket = socket name = "radio.graduation_cap.grip"
+        target = graduation_cap("radio_graduation_cap") rank = rank mounts = mounts })
     let cap_spot = T.position(spawn_cabinet_at[0] + 0.25, spawn_cabinet_at[1] + 1.54, spawn_cabinet_at[2]) {
         name = "radio_spawn_graduation_cap"
-        graduation_cap("radio_graduation_cap")
+        cap_grab.root
     }
     exterior.attach(cap_spot)
-    if use_desktop { armory.bind_pointer(query("[name='local_desktop_pointer']")) }
+    let pointers = []
+    if use_desktop { pointers.push(query("[name='local_desktop_pointer']")) }
     if use_xr {
-        armory.bind_pointer(query("#local_left_pointer"))
-        armory.bind_pointer(query("#local_right_pointer"))
+        pointers.push(query("#local_left_pointer"))
+        pointers.push(query("#local_right_pointer"))
+    }
+    for pointer in pointers {
+        armory.bind_pointer(pointer)
+        cap_grab.bind_pointer(pointer)
     }
     // The truck's machine gun, while one is on its bed: triggers (Space on
     // desktop) reach it from a hand on its handles.
@@ -291,11 +307,10 @@ export fn radio_tower_scene(options) {
             }
         }
     }
-    let shield_mounts = shared_mounts()
     let remote_shield_anchor = T { name = "radio_remote_shield_anchor" }
     let remote_shield_parking = T { name = "radio_remote_shield_parking" remote_shield_anchor }
     remote_shield_parking
-    let shields = arena_shields(socket, rank, shield_mounts, local,
+    let shields = arena_shields(socket, rank, mounts, local,
         { root = remote_shield_anchor shield_mount = remote_shield_anchor }, shield_spots, health.can_fire)
     exterior.attach(shields.root)
     health.bind_shields(shields)
@@ -395,6 +410,7 @@ export fn radio_tower_scene(options) {
         remote_avatar = "mitten" remote_spawn = peer_spawn blend_root = true remote_shield_mount = true
         on_status = fn(text) { print("[" + scene_name + "] " + text) }
         on_remote = fn(remote) {
+            remote.share_equipment(mounts, SLOT_IDS + 10 * (3 - rank))
             health.bind(local.health, remote.health, remote.hit_zone)
             remote.shield_mount.attach(remote_shield_anchor)
             remote_shield_anchor.trs({ translation = [0.0, 0.0, 0.0] rotation_quat_xyzw = [0.0, 0.0, 0.0, 1.0] scale = [1.0, 1.0, 1.0] })
@@ -412,6 +428,7 @@ export fn radio_tower_scene(options) {
         on_connect = fn(group, address) {
             health.connect(group, address)
             armory.connect(group, address)
+            cap_grab.connect(group, address)
             shields.connect(group, address)
             station.connect(group, address)
             if fleet {
@@ -423,6 +440,7 @@ export fn radio_tower_scene(options) {
         on_disconnect = fn() {
             health.disconnect()
             armory.disconnect()
+            cap_grab.disconnect()
             shields.disconnect()
             station.disconnect()
             if fleet {

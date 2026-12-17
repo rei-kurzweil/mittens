@@ -1,11 +1,29 @@
 // Shared attachment frames addressed by authored numeric ids. Each peer
-// registers its own copy of a frame (a truck bed) under the same id, so a
-// shared item is mounted with one event and then rides that frame locally.
+// registers its own copy of a frame (a truck bed, an avatar's equipment
+// slot) under the same id, so a shared item is mounted with one event and
+// then rides that frame locally. A frame may register late (an avatar's
+// slots appear once its model loads, and again after a swap): wait(id, fn)
+// calls fn once it is (at once if it already is).
 export fn shared_mounts() {
     let frames = {}
-    fn register(id, frame) { frames["" + id] = frame }
+    let waiting = {}
+    fn register(id, frame) {
+        let key = "" + id
+        frames[key] = frame
+        let pending = waiting[key]
+        if pending {
+            waiting[key] = null
+            for callback in pending { callback() }
+        }
+    }
     fn frame(id) { return frames["" + id] }
-    return { register = register frame = frame }
+    fn wait(id, callback) {
+        let key = "" + id
+        if frames[key] { return callback() }
+        if !waiting[key] { waiting[key] = [] }
+        waiting[key].push(callback)
+    }
+    return { register = register frame = frame wait = wait }
 }
 
 // Releases into `zone` attach the item there at its release pose, with no

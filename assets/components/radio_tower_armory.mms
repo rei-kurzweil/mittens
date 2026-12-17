@@ -13,7 +13,9 @@ import { sta_rocket_ammo, share_sta_round_arming } from "./projectiles/sta_rocke
 // with them: a dropped one can stay parented to its cabinet.
 export let EQUIPMENT_HIDE = 40.0
 
-export fn radio_tower_armory(layout, socket, rank, stock, health, on_rocket, raiders) {
+// mounts (optional): the scene's shared_mounts(), so a gun worn in an
+// equipment slot (share_equipment_slots) rides it on the peer too.
+export fn radio_tower_armory(layout, socket, rank, stock, health, on_rocket, raiders, mounts) {
     let material = anime_surface()
     let guns = []
     let pistols = []
@@ -54,7 +56,7 @@ export fn radio_tower_armory(layout, socket, rank, stock, health, on_rocket, rai
         }
     }
     fn weapon_options(id) {
-        return { socket = socket rank = rank weapon_id = "radio." + id
+        return { socket = socket rank = rank weapon_id = "radio." + id mounts = mounts
             left_pointer = "#local_left_pointer" right_pointer = "#local_right_pointer" user = "#local_avatar"
             restock_beats_per_second = 2.0 restock_seconds = 300.0 return_when_taken = true
             can_fire = health.can_fire

@@ -67,16 +67,49 @@ fn place_in_slot(anchor, holder, target, slot, fitted) {
     target.worn_slot = slot
     if target.arm { target.arm() }
     emit_data(target, "EquipmentAdded:" + slot)
+    // A shared item on a shared slot (share_equipment_slots) tells its peer,
+    // which puts it on its copy of this slot at the same local pose.
+    if !fitted && holder.shared_mount_id != null && target.shared_mount_changed {
+        target.shared_mount_changed(holder.shared_mount_id)
+    }
     if !fitted {
         let watch = { listener = null }
         watch.listener = on(target, "GrabStart", fn(event) {
             if event.target != target { return }
+            // Already taken off (a shared item clears it as it's grabbed).
+            if target.worn_slot != slot {
+                watch.listener.remove()
+                return
+            }
             target.worn_slot = null
             emit_data(target, "EquipmentRemoved:" + slot)
             watch.listener.remove()
         })
     }
     return true
+}
+
+// Equipment slots as shared mounts (network/shared_mounts.mms): this model's
+// slot i registers as base + i, now if it's loaded and whenever its slots
+// are built (on load). Each peer shares its own player's slots and its copy
+// of the other player's under the same ids, so a shared item worn in a
+// slot (shared_grabbable) rides the same slot on the peer's copy of that
+// avatar at the same local pose: the angle it was put on at, or the slot's
+// rest pose for items that align to it. Wrist slots (fitted rows) aren't
+// shared.
+export fn share_equipment_slots(model, mounts, base) {
+    let share = { mounts = mounts base = base }
+    model.equipment_share = share
+    // The body slots (thighs, back, head), not the wrists.
+    for i in range(4) {
+        let zone = model.query("[name='" + slot_names[i] + "']")
+        if zone { register_slot(zone, share, i) }
+    }
+}
+fn register_slot(zone, share, i) {
+    let id = share.base + i
+    zone.shared_mount_id = id
+    share.mounts.register(id, zone)
 }
 
 // Each placement is [bone name, local center, local radius, round pitch] in
@@ -100,6 +133,8 @@ export fn install_avatar_equipment(model, placements) {
                     zone
                 }
                 bone.attach(anchor)
+                zone.equipment_slot = slot_names[i]
+                if model.equipment_share { register_slot(zone, model.equipment_share, i) }
                 on(zone, "ZoneDropped", fn(drop) { place_in_slot(anchor, zone, drop.target, slot_names[i], false) })
             }
         }

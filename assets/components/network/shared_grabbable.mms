@@ -95,6 +95,19 @@ export fn shared_grabbable(options) {
         state.repeats = event_repeats
         sync_pump()
     }
+    // On this peer's copy of an avatar's equipment slot (a mount frame
+    // with an equipment_slot), the item is worn as a local placement would
+    // wear it: worn_slot set and EquipmentAdded / EquipmentRemoved sent, so
+    // its own handlers (a cap's fit) follow on both peers.
+    fn worn_on(frame) {
+        let slot = null
+        if frame { slot = frame.equipment_slot }
+        let was = target.worn_slot
+        if slot == was { return }
+        target.worn_slot = slot
+        if was { emit_data(target, "EquipmentRemoved:" + was) }
+        if slot { emit_data(target, "EquipmentAdded:" + slot) }
+    }
     // A restock that comes due while the weapon is held waits for release.
     fn restock() {
         if !stock { return }
@@ -103,6 +116,7 @@ export fn shared_grabbable(options) {
             return
         }
         state.restock_due = false
+        worn_on(null)
         state.restocks = state.restocks + 1
         state.revision = state.revision + 1
         state.owner = options.rank
@@ -125,6 +139,8 @@ export fn shared_grabbable(options) {
         state.held = true
         mark_mount(world_mount)
         state.pointer = event.pointer
+        // Taken off a slot (here, or the peer's copy of one).
+        worn_on(null)
         if stock && stock["on_taken"] { stock.on_taken() }
         announce()
     }
@@ -165,9 +181,8 @@ export fn shared_grabbable(options) {
         group.attach(outgoing)
         group.attach(incoming)
         state.outgoing = outgoing
-        on(incoming, "UdpSample", fn(event) {
+        fn receive(value) {
             if generation != state.generation { return }
-            let value = event.value
             // Only the other participant may publish its own ownership record.
             if value.owner != 3 - options.rank { return }
             let restocked = stock && value.restocks > state.restocks
@@ -177,8 +192,13 @@ export fn shared_grabbable(options) {
                 if value.revision == state.revision && value.owner < state.owner { return }
             }
             let frame = mount_frame(value.mount)
-            // An unknown mount leaves the revision unconsumed for a later repeat.
-            if value.mount != world_mount && !frame { return }
+            // An unknown mount leaves the revision unconsumed: a later repeat
+            // or (a slot whose avatar is still loading) its registration
+            // applies it, if nothing newer came in first.
+            if value.mount != world_mount && !frame {
+                if options.mounts { options.mounts.wait(value.mount, fn() { receive(value) }) }
+                return
+            }
             if own() && state.held {
                 // Stop local following before applying the winning remote pose.
                 // PointerReleased from native cleanup must not claim it again.
@@ -200,6 +220,7 @@ export fn shared_grabbable(options) {
             mark_mount(value.mount)
             state.repeats = 0
             apply_pose(value)
+            worn_on(frame)
             if restocked { state.restock_due = false }
             if stock && (restocked || value.ammo != state.ammo) {
                 state.restocks = value.restocks
@@ -207,7 +228,8 @@ export fn shared_grabbable(options) {
                 stock.apply(state.ammo, restocked)
             }
             sync_pump()
-        })
+        }
+        on(incoming, "UdpSample", fn(event) { receive(event.value) })
         // A newly connected peer learns the current state once.
         announce()
     }
