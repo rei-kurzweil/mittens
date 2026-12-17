@@ -56,9 +56,11 @@ export fn npc_rockets(c) {
         let t = npc.root.trs().translation
         npc.root.update_transform([t[0], flight.base + value, t[2]])
     }
-    fn end_flight() {
+    // falling: downed mid-air, so it drops from where it is (walking
+    // locomotion's gravity) instead of snapping down to its takeoff height.
+    fn end_flight(falling) {
         flight.phase = null
-        set_altitude(0.0)
+        if falling { flight.altitude = 0.0 } else { set_altitude(0.0) }
         if c.gravity_walker { npc.locomotion.set_enabled(true) }
         c.set_activity("flying", false)
         if fuel_bar { fuel_bar.hide() }
@@ -151,7 +153,7 @@ export fn npc_rockets(c) {
     let previous_death = hooks.death
     hooks.death = fn() {
         if previous_death { previous_death() }
-        if flight.phase { end_flight() }
+        if flight.phase { end_flight(true) }
         resupply.route = null
         update_rockets()
     }

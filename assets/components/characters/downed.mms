@@ -11,7 +11,10 @@
 //   4. bends the limbs. Only legs and arms: the head follows the head target,
 //      and bending the spine would pull the neck away from it.
 // The local XR player's view is held at the head (InputXR.lock_head), with a
-// quarter of their head's turn let through. Stick and desktop movement stop.
+// quarter of their head's turn let through; the marker it's held at rides
+// the player's root, so a body downed in the air falls with its view. Stick
+// and desktop movement stop. A body downed in the air keeps its velocity and
+// falls; one on the ground stops.
 // Getting up puts every touched bone back as it was, unpauses AVC and
 // returns the view.
 //
@@ -115,9 +118,14 @@ export fn lie_down(player, kind, controls) {
     let state = { standing = pose marker = null bones = [] controls = null }
     let xr = player.xr_input()
     if xr {
+        // Under the root, at the landed pose in its frame (as the desktop
+        // head target is), so the view falls with the body.
+        let root = player.root.world_trs()
+        let unturn = qconj(root.rotation_quat_xyzw)
         let marker = T { name = "downed_view" }
-        marker
-        marker.world_trs({ translation = landed rotation_quat_xyzw = landed_rotation scale = [1.0, 1.0, 1.0] })
+        player.root.attach(marker)
+        marker.trs({ translation = qrot(unturn, sub(landed, root.translation))
+            rotation_quat_xyzw = qmul(unturn, landed_rotation) scale = [1.0, 1.0, 1.0] })
         xr.lock_head(marker, VIEW_TRANSLATION_FOLLOW, VIEW_ROTATION_FOLLOW)
         state.marker = marker
     } else {
@@ -126,7 +134,7 @@ export fn lie_down(player, kind, controls) {
     if player.gamepad { player.gamepad.disable() }
     if controls && controls["desktop"] { controls.desktop.disable() }
     state.controls = controls
-    if player.velocity { player.velocity.reset() }
+    if player.velocity && player.velocity.grounded() { player.velocity.reset() }
 
     let model = player.current_model()
     for entry in POSES[kind] {

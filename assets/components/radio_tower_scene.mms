@@ -182,7 +182,8 @@ export fn radio_tower_scene(options) {
     health.root
     let blank = { set_health = fn(value) {} }
     health.bind(local.health, blank, null)
-    let down = player_down_hooks(local, null)
+    // A downed desktop player can't walk (null in XR: the stick stops anyway).
+    let down = player_down_hooks(local, fn() { return { desktop = query("#local_desktop_locomotion") } })
     let respawn_events = T { name = "radio_tower_respawn_events" }
     respawn_events
     let respawn = after_seconds(respawn_events, 15.0, "Respawn")

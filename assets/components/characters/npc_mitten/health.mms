@@ -138,7 +138,9 @@ export fn npc_health(c) {
         on_death = fn() {
             drop_shield()
             if hooks.death { hooks.death() }
-            if c.physics {
+            // On the ground it stops; in the air it keeps its momentum and
+            // falls (lie_down leaves an airborne body's velocity alone too).
+            if c.physics && npc.velocity.grounded() {
                 let linear = npc.velocity.linear()
                 npc.velocity.translate([-linear[0], 0.0, -linear[2]])
             }

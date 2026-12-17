@@ -311,8 +311,11 @@ export fn npc_movement(c) {
                 vz = state.walk_z
             }
             // translate adds velocity: steer toward the walk, leave Y to gravity.
-            let linear = npc.velocity.linear()
-            npc.velocity.translate([vx - linear[0], 0.0, vz - linear[2]])
+            // A downed NPC in the air keeps its momentum until it lands.
+            if alive || npc.velocity.grounded() {
+                let linear = npc.velocity.linear()
+                npc.velocity.translate([vx - linear[0], 0.0, vz - linear[2]])
+            }
         } else if alive && !vehicle && c.strafe != 0.0 {
             // Strafe back and forth along X.
             state.time = state.time + dt
