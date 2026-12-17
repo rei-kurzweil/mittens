@@ -49,6 +49,8 @@ let RING_SWEEP = 4.71238898
 let RING_SLAB = 0.15
 let RAIL_HEIGHT = 1.0
 let POST_SPACING = 1.5
+// How far a ladder stands off its ring's open end (metres, round the shaft).
+let LADDER_GAP = 0.25
 // The top part ("silo_top") starts this far below the mouth.
 let TOP_ROOM = 5.5
 let SEGMENTS = 40
@@ -227,8 +229,14 @@ export fn subway_loop_silo(plan, options) {
         }
         return posts
     }
+    // A ladder up to the ring from the level below, standing just off the
+    // ring's starting edge (its open end), rails across the ring's depth:
+    // climb it facing the ring and step forward onto it at the top. Every
+    // level below spans that angle (each ring is turned a third further),
+    // so its foot stands on one; the rails reach RAIL_HEIGHT over the ring.
     fn ladder(ring) {
-        let theta = ring.start + 0.25
+        let mid = (inner_r + r) / 2.0
+        let theta = ring.start - LADDER_GAP / mid
         let height = ring.y + RAIL_HEIGHT - ring.below
         let rungs = Math.floor((ring.y - ring.below) / 0.3)
         let content = T {
@@ -250,9 +258,10 @@ export fn subway_loop_silo(plan, options) {
                 }
             }
         }
-        // By the wall, its rails either side along the wall.
-        return T.position(silo.x + (r - 0.3) * Math.cos(theta), ring.below, silo.z + (r - 0.3) * Math.sin(theta))
-            .rotation(0.0, -theta - Math.pi / 2.0, 0.0) { content }
+        // Local X out from the axis (the rails either side across the
+        // ring's depth), local +Z round toward the ring.
+        return T.position(silo.x + mid * Math.cos(theta), ring.below, silo.z + mid * Math.sin(theta))
+            .rotation(0.0, -theta, 0.0) { content }
     }
 
     // The mouth: a collar over the top, a square (the shell's opening) with
@@ -335,28 +344,13 @@ export fn subway_loop_silo(plan, options) {
         }
     }
 
-    // The sky glowing in the mouth, while the outside isn't loaded: two
-    // layers of splats across the octagon, the lower one fainter.
-    let splats = []
-    for layer in [{ y = -0.2 spacing = 1.2 radius = 1.0 alpha = 0.55 }, { y = -1.4 spacing = 2.0 radius = 1.6 alpha = 0.25 }] {
-        let n = Math.ceil(2.0 * apothem / layer.spacing)
-        for i in range(n) {
-            for j in range(n) {
-                let x = -apothem + (i + 0.5) * 2.0 * apothem / n
-                let z = -apothem + (j + 0.5) * 2.0 * apothem / n
-                if Math.abs(x) + Math.abs(z) <= apothem * 1.30 && Math.abs(x) <= apothem && Math.abs(z) <= apothem {
-                    splats.push({ position = [x, layer.y, z] radius = layer.radius color = [sky[0], sky[1], sky[2], layer.alpha] })
-                }
-            }
-        }
-    }
-    let glow = T.position(silo.x, silo.top, silo.z) {
+    // The sky glowing in the mouth, while the outside isn't loaded: one big
+    // splat filling the octagon, a little under its top.
+    let glow = T.position(silo.x, silo.top - 0.6, silo.z) {
         name = "subway_silo_sky_glow"
         Raycastable.disabled()
         gaussian_glow_material(1.4)
-        for splat in splats {
-            T.position(splat.position[0], splat.position[1], splat.position[2]) { glow_point(splat.radius, splat.color) }
-        }
+        glow_point(apothem * 0.95, [sky[0], sky[1], sky[2], 0.6])
     }
 
     let view = T {
