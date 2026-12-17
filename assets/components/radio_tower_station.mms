@@ -61,10 +61,62 @@ export fn radio_tower_station(options) {
             0.0, upper_width, upper_height)
     }
     exit_cards.set_rendered(false)
+    // From outside, a dark film just inside each opening (the tunnel mouths,
+    // the upper tunnel's end) and under the silo's mouth keeps the inside
+    // looking dark, as subway-station.mms does: transparent black sheets
+    // easing out within FILM_FADE metres of the nearest opening (so you see
+    // in once you're at it), and hidden while you're inside.
+    let FILM_ALPHA = 0.8
+    let FILM_FADE = 20.0
+    let film_openings = []
+    fn film(center, inward, yaw, width, height) {
+        film_openings.push(center)
+        let at = [center[0] + inward[0] * 1.3, center[1], center[2] + inward[2] * 1.3]
+        return T.position(at[0], at[1], at[2]).rotation(0.0, yaw, 0.0).scale(width, height, 0.02) {
+            R.cube() { Raycastable.disabled() C.rgba(0.0, 0.0, 0.0, FILM_ALPHA) }
+        }
+    }
+    let silo = layout.silo
+    let silo_half = silo.radius + 0.42
+    film_openings.push([silo.x, silo.top, silo.z])
+    let films = T {
+        name = "radio_tower_station_films"
+        film([fit.east_end, layout.tunnel.height / 2.0, layout.straight_z], [1.0, 0.0, 0.0],
+            Math.pi / 2.0, tunnel_width, layout.tunnel.height)
+        film([fit.west_end, layout.tunnel.height / 2.0, layout.straight_z], [-1.0, 0.0, 0.0],
+            Math.pi / 2.0, tunnel_width, layout.tunnel.height)
+        film([(layout.upper.tunnel_min_x + layout.upper.tunnel_max_x) / 2.0,
+            (layout.upper.floor + layout.upper.ceiling) / 2.0, fit.tunnel.min[2]], [0.0, 0.0, 1.0],
+            0.0, upper_width, upper_height)
+        // Under the collar (0.3 thick), over the whole mouth.
+        T.position(silo.x, silo.top - 0.35, silo.z).scale(2.0 * silo_half, 0.02, 2.0 * silo_half) {
+            R.cube() { Raycastable.disabled() C.rgba(0.0, 0.0, 0.0, FILM_ALPHA) }
+        }
+    }
+    let film_sheets = films.query_all("renderable")
+    let film_state = { alpha = -1.0 }
+    // point: the viewer, in this frame's coordinates; inside: in the building.
+    fn update_films(point, inside) {
+        let alpha = 0.0
+        if !inside {
+            let nearest = 1000.0
+            for opening in film_openings {
+                let d = [point[0] - opening[0], point[1] - opening[1], point[2] - opening[2]]
+                nearest = Math.min(nearest, Math.sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]))
+            }
+            let t = Math.clamp((nearest - 2.0) / (FILM_FADE - 2.0), 0.0, 1.0)
+            alpha = Math.floor(FILM_ALPHA * t * t * (3.0 - 2.0 * t) * 20.0 + 0.5) / 20.0
+        }
+        if alpha == film_state.alpha { return }
+        if (alpha > 0.0) != (film_state.alpha > 0.0) || film_state.alpha < 0.0 { films.set_rendered(alpha > 0.0) }
+        film_state.alpha = alpha
+        for sheet in film_sheets { sheet.set_color([0.0, 0.0, 0.0, alpha]) }
+    }
     let frame = T.position(0.0, lower_y, 0.0).rotation(0.0, Math.pi, 0.0) {
         name = "radio_tower_station_interior_frame"
         shell.root
         exit_cards
+        films
     }
     frame
     fn local_point(point) { return [-point[0], point[1] - lower_y, -point[2]] }
@@ -157,6 +209,7 @@ export fn radio_tower_station(options) {
         let point = local_point(at)
         let enclosed = in_volumes(point, fit.volumes, 0.0)
         gate.inside = enclosed
+        update_films(point, enclosed)
         if options["morning"] {
             // Overlap the envelope past the walls and roof so a missed room
             // region at an edge doesn't flash the inward faces into view.
