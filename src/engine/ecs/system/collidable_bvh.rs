@@ -430,6 +430,9 @@ pub(crate) struct CollidableBvh {
     cursor: Option<u64>,
     /// The last sync's contact changes, kept for the set's capacity.
     changes: HashSet<ComponentId>,
+    /// The query revision of the last full refresh, with
+    /// MITTENS_COLLIDER_FULL_REFRESH (`legacy_full_refresh`).
+    legacy_revision: Option<u64>,
     /// Collidables whose zone names its frame (`frame_source`): a rename or
     /// add anywhere may resolve it elsewhere, so any topology change
     /// re-resolves them.
@@ -443,6 +446,11 @@ pub(crate) struct CollidableBvh {
     /// Syncs that re-resolved every collidable: the first, and any after the
     /// topology log or the contact feed outran the index.
     pub full_refreshes: u64,
+}
+
+fn legacy_full_refresh() -> bool {
+    static LEGACY: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *LEGACY.get_or_init(|| std::env::var("MITTENS_COLLIDER_FULL_REFRESH").is_ok_and(|v| v == "1"))
 }
 
 /// Topology changes a sync follows (re-resolving the collidables below each
@@ -518,10 +526,18 @@ impl CollidableBvh {
         let feed = *self.feed.get_or_insert_with(|| world.contact_feed());
         let mut dirty = std::mem::take(&mut self.changes);
         let fed = world.take_contact_changes(feed, &mut dirty);
-        let topology = self
+        let mut topology = self
             .cursor
             .and_then(|cursor| world.topology_changes_since(cursor))
             .filter(|changes| fed && changes.len() <= TOPOLOGY_PATCH_LIMIT);
+        // MITTENS_COLLIDER_FULL_REFRESH=1: the behaviour before incremental
+        // syncs, for comparison: every collidable re-resolved whenever the
+        // world's query revision moved, no pose-only path.
+        let legacy = legacy_full_refresh();
+        if legacy && self.legacy_revision != Some(world.query_revision()) {
+            self.legacy_revision = Some(world.query_revision());
+            topology = None;
+        }
         let mut affected = HashSet::new();
         let mut moved = HashSet::new();
         if let Some(topology) = topology {
@@ -530,7 +546,8 @@ impl CollidableBvh {
                 // A transform write with no topology change only moves the
                 // frames it is: the collidables on them keep their zone,
                 // frame, context and mesh, so their surfaces just follow.
-                let pose = !structural.contains(&id)
+                let pose = !legacy
+                    && !structural.contains(&id)
                     && world.get_component_by_id_as::<TransformComponent>(id).is_some();
                 if let Some(dependents) = self.dependents.get(&id) {
                     if pose {
@@ -601,7 +618,12 @@ impl CollidableBvh {
                     dependencies.push(zone_id);
                     let z = world.get_component_by_id_as::<ZoneComponent>(zone_id)?;
                     let frame_id = zone_query::resolve_zone_frame(world, zone_id, z).ok();
-                    if let Some(frame) = frame_id {
+                    // Depend on the frame even when it doesn't resolve yet
+                    // (a singular world matrix): its first good pose then
+                    // re-resolves this collidable.
+                    if let Some(frame) =
+                        frame_id.or_else(|| zone_query::zone_frame_candidate(world, zone_id, z))
+                    {
                         dependencies.push(frame);
                     }
                     if !c.enabled

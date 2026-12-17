@@ -434,6 +434,26 @@ pub fn resolve_zone_frame(
     Ok(frame)
 }
 
+/// The transform a zone's frame resolves to, without `resolve_zone_frame`'s
+/// checks on its world matrix (it may not be invertible yet), so an index
+/// can depend on it and re-resolve the zone once it is.
+pub(crate) fn zone_frame_candidate(
+    world: &World,
+    zone_id: ComponentId,
+    zone: &ZoneComponent,
+) -> Option<ComponentId> {
+    let resolved = match &zone.frame_source {
+        Some(source) => resolve_component_ref(
+            world,
+            source,
+            Some(zone_id),
+            QueryRootMode::ParentScope { levels_up: 1 },
+        )?,
+        None => world.parent_of(zone_id)?,
+    };
+    nearest_transform(world, resolved)
+}
+
 fn nearest_transform(world: &World, start: ComponentId) -> Option<ComponentId> {
     let mut current = Some(start);
     while let Some(component) = current {

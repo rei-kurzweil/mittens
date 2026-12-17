@@ -239,8 +239,13 @@ impl TransformSystem {
     ) {
         #[cfg(test)]
         let use_tree = !self.world_walk_only;
+        // MITTENS_TRANSFORM_WALK=1 propagates by walking the world instead of
+        // the compact tree, for comparison.
         #[cfg(not(test))]
-        let use_tree = true;
+        let use_tree = {
+            static WALK: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+            !*WALK.get_or_init(|| std::env::var("MITTENS_TRANSFORM_WALK").is_ok_and(|v| v == "1"))
+        };
         let range = if use_tree { self.tree.range(world, root_node) } else { None };
         let Some(TreeRange {
             nodes,
