@@ -1,5 +1,6 @@
 import { anime_surface } from "../materials/anime_surface.mms"
 import { room_box } from "../room_graph.mms"
+import { subway_vent_grate } from "./subway_vent_grate.mms"
 
 // A ventilation duct from the Subway Station's security room to its boiler
 // room (subway_loop_layout's security.room and boiler.room), small enough
@@ -15,11 +16,6 @@ import { room_box } from "../room_graph.mms"
 // The duct is a room of the room graph ("vent"): link it to the security
 // room and the boiler room, so crawling in loads the boiler room.
 //
-// With a silo plan (subway_loop_silo's subway_silo_plan), a branch leaves
-// the run north's west side at the plan's branch (z0..z1) for the silo:
-// the silo module builds the branch itself; here the side is left open
-// and the branch's floor joins the room's zones.
-//
 // Returns { root (the duct, its collision and the zones; attach once),
 // grates ([security end, boiler end]: world-placed, not attached; the
 // scene shares them, e.g. shared_grabbable), room
@@ -32,7 +28,6 @@ let HEIGHT = 0.7
 let SKIN = 0.1
 let METAL = [0.46, 0.48, 0.50]
 let METAL_DARK = [0.30, 0.31, 0.33]
-let GRATE = [0.62, 0.64, 0.66]
 
 fn box_span(x0, x1, y0, y1, z0, z1) {
     return { position = [(x0 + x1) / 2.0, (y0 + y1) / 2.0, (z0 + z1) / 2.0] size = [x1 - x0, y1 - y0, z1 - z0] }
@@ -48,7 +43,7 @@ fn solid(part) {
     }
 }
 
-export fn subway_security_vent(layout, silo_plan) {
+export fn subway_security_vent(layout) {
     let spec = layout.security.room
     let boiler = layout.boiler.room
     let metal = anime_surface()
@@ -83,13 +78,6 @@ export fn subway_security_vent(layout, silo_plan) {
         box_span(x0, end_x, 0.0, HEIGHT, z1, z1 + SKIN),
         box_span(x1, end_x, 0.0, HEIGHT, z0 - SKIN, z0),
     ]
-    // Open the run's west side where the silo's branch leaves.
-    let branch = null
-    if silo_plan { branch = silo_plan.branch }
-    if branch {
-        walls[0] = box_span(x0 - SKIN, x0, 0.0, HEIGHT, za - SKIN, branch.z0 - SKIN)
-        walls.push(box_span(x0 - SKIN, x0, 0.0, HEIGHT, branch.z1 + SKIN, z1 + SKIN))
-    }
     let ceilings = [
         box_span(x0 - SKIN, x1 + SKIN, HEIGHT, HEIGHT + SKIN, za - SKIN, z1 + SKIN),
         box_span(x1 + SKIN, end_x, HEIGHT, HEIGHT + SKIN, z0 - SKIN, z1 + SKIN),
@@ -115,43 +103,11 @@ export fn subway_security_vent(layout, silo_plan) {
         }
     }
 
-    // The grates: a frame and bars across each end's opening, against the
-    // room's side of its wall, facing into the room.
-    // No taller than the opening: the security room's desk top is just above.
-    let grate_w = INNER + 0.08
-    let grate_h = HEIGHT
-    let bar = 0.035
-    let bars = 6
-    fn grate(name, position, yaw) {
-        return T.position(position[0], position[1], position[2]).rotation(0.0, yaw, 0.0) {
-            name = name
-            Grabbable {}
-            CombineMesh {
-                name = name + "_bars"
-                metal
-                // The frame.
-                T.position(0.0, grate_h / 2.0 - bar / 2.0, 0.0).scale(grate_w, bar, 0.03) { R.cube() { C.rgba(GRATE[0], GRATE[1], GRATE[2], 1.0) } }
-                T.position(0.0, -grate_h / 2.0 + bar / 2.0, 0.0).scale(grate_w, bar, 0.03) { R.cube() { C.rgba(GRATE[0], GRATE[1], GRATE[2], 1.0) } }
-                T.position(-grate_w / 2.0 + bar / 2.0, 0.0, 0.0).scale(bar, grate_h, 0.03) { R.cube() { C.rgba(GRATE[0], GRATE[1], GRATE[2], 1.0) } }
-                T.position(grate_w / 2.0 - bar / 2.0, 0.0, 0.0).scale(bar, grate_h, 0.03) { R.cube() { C.rgba(GRATE[0], GRATE[1], GRATE[2], 1.0) } }
-                // The bars between.
-                for i in range(bars) {
-                    let x = -grate_w / 2.0 + (i + 1) * grate_w / (bars + 1)
-                    T.position(x, 0.0, 0.0).scale(bar * 0.6, grate_h - 2.0 * bar, 0.02) { R.cube() { C.rgba(GRATE[0], GRATE[1], GRATE[2], 1.0) } }
-                }
-            }
-            // What you grab, and what stops you while it's in place.
-            T.scale(grate_w, grate_h, 0.05) {
-                R.cube() { C.rgba(0.0, 0.0, 0.0, 1.0) Opacity.opacity(0.0) Raycastable.enabled() }
-                Zone.cube([0.5, 0.5, 0.5]) { Collidable.static().friction(0.6) {} }
-            }
-        }
-    }
     // Security end: the back wall's inner face (facing +X); boiler end: the
     // west wall's inner face (facing +X too).
     let grates = [
-        grate("subway_vent_grate_security", [back_x + 0.3 + 0.025, grate_h / 2.0, mid_z], Math.pi / 2.0),
-        grate("subway_vent_grate_boiler", [boiler.min_x + 0.025, grate_h / 2.0, (z0 + z1) / 2.0], Math.pi / 2.0),
+        subway_vent_grate("subway_vent_grate_security", [back_x + 0.3 + 0.025, HEIGHT / 2.0, mid_z], Math.pi / 2.0),
+        subway_vent_grate("subway_vent_grate_boiler", [boiler.min_x + 0.025, HEIGHT / 2.0, (z0 + z1) / 2.0], Math.pi / 2.0),
     ]
 
     let zones = T { name = "subway_vent_zones" }
@@ -164,7 +120,6 @@ export fn subway_security_vent(layout, silo_plan) {
         vent_zone("subway_vent_north_zone", x0, x1, za, z1),
         vent_zone("subway_vent_east_zone", x1, end_x, z0, z1),
     ]
-    if branch { room_zones.push(vent_zone("subway_vent_silo_zone", branch.end_x, x0, branch.z0, branch.z1)) }
     // The vent's room (a native Room): its view is its contents.
     let room = Room.region(room_zones).label("Vent") {
         name = "vent"

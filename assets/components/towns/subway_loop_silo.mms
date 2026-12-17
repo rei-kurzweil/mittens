@@ -3,6 +3,7 @@ import { ground_surface } from "../materials/ground_surfaces.mms"
 import { matcap_metal } from "../materials/matcap_metal.mms"
 import { gaussian_glow_material, glow_point } from "../materials/glow_splat.mms"
 import { room_box } from "../room_graph.mms"
+import { subway_silo_vent_plan } from "./subway_silo_vent.mms"
 
 // The rocket silo behind the security room (subway_loop_layout's silo): a
 // tall concrete cylinder, seen from inside, floor on the ground under the
@@ -12,7 +13,7 @@ import { room_box } from "../room_graph.mms"
 // edges and a two-rail ladder up from the level below (all Climbable:
 // grip a rail to pull yourself along).
 //
-// Two ways in, both at the bottom: a branch of the security vent (its
+// Two ways in, both at the bottom: a separate vent from the boiler room (its
 // opening low in the wall), and a hall from the security room's right-hand
 // wall (a blast door, locked until it's opened from the wall map; the
 // security wing builds the door from door_spec) running along the outside
@@ -22,8 +23,8 @@ import { room_box } from "../room_graph.mms"
 // "silo_top" (the top of it: the scene loads the outside there). Until
 // you reach the top the mouth shows a glow of the sky (set_sky_glow).
 //
-// subway_silo_plan(layout) is the shared geometry: { silo, branch (the
-// vent's: z0, z1, end_x), room_door (control_room's right_door), door_spec
+// subway_silo_plan(layout) is the shared geometry: { silo, vent (the
+// duct plan), room_door (control_room's right_door), door_spec
 // (a blast door spec for the security wing), volumes ([[x0, x1, y0, y1,
 // z0, z1]] for a building shell), mouth ([x0, x1, z0, z1] and y: the
 // shell's opening) }.
@@ -31,7 +32,7 @@ import { room_box } from "../room_graph.mms"
 // [r, g, b]). Returns { root (collision, zones and the mouth's collar:
 // always there), view (the room's drawing), rooms ({ silo_hall, silo,
 // silo_top }: native Rooms), links ([[room, room]]), joins ([{ to, room }]:
-// links to the scene's rooms by name, "security_room" and "vent"),
+// links to the scene's rooms by name, "security_room"),
 // set_sky_glow(on) }.
 let WALL = 0.3
 let HALL_WIDTH = 1.3
@@ -41,9 +42,6 @@ let HALL_HEIGHT = 2.7
 let DOOR_LOCAL_Z = -2.0
 let DOOR_WIDTH = 1.1
 let DOOR_HEIGHT = 2.3
-// The vent branch: as the security vent's duct (subway_security_vent).
-let VENT_INNER = 0.8
-let VENT_HEIGHT = 0.7
 // Ring floors: how far in from the wall, how much of the way round, and
 // their slab's thickness.
 let RING_DEPTH = 1.8
@@ -105,32 +103,30 @@ export fn subway_silo_plan(layout) {
         let dz = z - silo.z
         return Math.atan2(dz, Math.sqrt(Math.max(0.0, r * r - dz * dz)))
     }
-    // The vent: its run behind the security room's back wall (outer face
-    // back_x), x0 its west side.
-    let back_x = room.x - room.depth / 2.0 - 0.3
-    let vent_x0 = back_x - VENT_INNER
-    let branch = { z0 = silo.vent_z - VENT_INNER / 2.0 z1 = silo.vent_z + VENT_INNER / 2.0 end_x = east_x(silo.vent_z) }
+    let vent = subway_silo_vent_plan(layout)
+    let opening = vent.silo_opening
     // The security room is turned a quarter round (its local x is world
     // -z, local z world x), centred at room.x, room.z: its right-hand wall
     // is its -z side.
     let wall_inner = room.z - room.width / 2.0
     let wall_outer = wall_inner - WALL
     let door_x = room.x + DOOR_LOCAL_Z
+    let back_x = room.x - room.depth / 2.0 - WALL
     let hall = { z0 = wall_outer - HALL_WIDTH z1 = wall_outer wall_inner = wall_inner back_x = back_x
         // East past the door's pocket (blast_door slides +x into the wall).
         end_x = door_x + 2.3 start_x = east_x(wall_outer - HALL_WIDTH) }
     let gaps = [
-        { a0 = east_angle(branch.z0 - 0.1) a1 = east_angle(branch.z1 + 0.1) top = VENT_HEIGHT + 0.2 },
+        { a0 = east_angle(opening.z0 - 0.1) a1 = east_angle(opening.z1 + 0.1) top = opening.top + 0.2 },
         { a0 = east_angle(hall.z0 - WALL) a1 = east_angle(wall_inner) top = HALL_HEIGHT },
     ]
     let outer = r + WALL + 0.12
     let volumes = [
         [silo.x - outer, silo.x + outer, silo.floor, silo.top, silo.z - outer, silo.z + outer],
         [hall.start_x - 0.6, hall.end_x + WALL + 0.12, 0.0, HALL_HEIGHT + WALL + 0.12, hall.z0 - WALL - 0.12, wall_inner + 0.12],
-        [silo.x + r - 0.2, vent_x0 + 0.05, 0.0, 0.95, branch.z0 - 0.55, branch.z1 + 0.55],
     ]
+    for volume in vent.volumes { volumes.push(volume) }
     return {
-        silo = silo branch = branch hall = hall gaps = gaps vent_x0 = vent_x0 volumes = volumes
+        silo = silo vent = vent hall = hall gaps = gaps volumes = volumes
         mouth = { rect = [silo.x - outer, silo.x + outer, silo.z - outer, silo.z + outer] y = silo.top half = outer }
         room_door = { z = DOOR_LOCAL_Z width = DOOR_WIDTH height = DOOR_HEIGHT }
         door_spec = { label = "Silo" rooms = ["security_room", "silo_hall"] position = [door_x, DOOR_HEIGHT / 2.0, wall_inner - WALL / 2.0]
@@ -138,8 +134,7 @@ export fn subway_silo_plan(layout) {
     }
 }
 
-export fn subway_loop_silo(layout, options) {
-    let plan = subway_silo_plan(layout)
+export fn subway_loop_silo(plan, options) {
     let silo = plan.silo
     let r = silo.radius
     let concrete = ground_surface("concrete", "middle")
@@ -176,15 +171,6 @@ export fn subway_loop_silo(layout, options) {
         box_span(hall.end_x, hall.end_x + WALL, 0.0, HALL_HEIGHT, hall.z0, hall.z1),
         box_span(hall.start_x - 0.6, hall.end_x + WALL, HALL_HEIGHT, HALL_HEIGHT + WALL, hall.z0 - WALL, hall.wall_inner),
     ]
-    // The vent branch: west from the vent's run into the bottom of the wall.
-    let b = plan.branch
-    let skin = 0.1
-    let branch_walls = [
-        box_span(b.end_x, plan.vent_x0 - skin, 0.0, VENT_HEIGHT, b.z0 - skin, b.z0),
-        box_span(b.end_x, plan.vent_x0 - skin, 0.0, VENT_HEIGHT, b.z1, b.z1 + skin),
-        box_span(b.end_x, plan.vent_x0 - skin, VENT_HEIGHT, VENT_HEIGHT + skin, b.z0 - skin, b.z1 + skin),
-    ]
-
     // Ring floors, railings and ladders. Each ring covers RING_SWEEP of the
     // way round from its start (theta, from +X toward +Z).
     let inner_r = r - RING_DEPTH
@@ -394,11 +380,6 @@ export fn subway_loop_silo(layout, options) {
             R.lathe([[r, silo.top], [r, HALL_HEIGHT]], 64) { concrete.material Texture.with_uri(concrete.uri) TextureFiltering.linear()
                 C.rgba(CONCRETE[0], CONCRETE[1], CONCRETE[2], 1.0) }
         }
-        CombineMesh {
-            name = "subway_silo_branch"
-            grating
-            for part in branch_walls { cube(part, [0.46, 0.48, 0.50]) }
-        }
         for k in range(len(rings)) { ring_view(rings[k], k) }
         CombineMesh {
             name = "subway_silo_posts"
@@ -446,7 +427,7 @@ export fn subway_loop_silo(layout, options) {
     // The hall draws with the silo's view, so it's in it; it loads from
     // either side. joins: links to the scene's rooms, by name.
     let links = [[hall_room, silo_room], [silo_room, top_room]]
-    let joins = [{ to = "security_room" room = hall_room }, { to = "vent" room = silo_room }]
+    let joins = [{ to = "security_room" room = hall_room }]
 
     let root = T {
         name = "subway_silo"
@@ -458,7 +439,6 @@ export fn subway_loop_silo(layout, options) {
         for seg in low { panel_solid(seg.theta, seg.bottom, HALL_HEIGHT) }
         for i in range(SEGMENTS) { panel_solid(i * step - Math.pi + step / 2.0, HALL_HEIGHT, silo.top) }
         for part in hall_walls { solid(part) }
-        for part in branch_walls { solid(part) }
         for ring in rings { for part in ring_solids(ring) { part } }
     }
     for part in collar_solids { root.attach(solid(part)) }

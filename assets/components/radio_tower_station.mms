@@ -138,24 +138,34 @@ export fn radio_tower_station(options) {
     on(rooms["pool"], "RoomLoaded", fn(event) { shell.set_pool_visible(!event.loaded) })
     inside.graph.set_current(rooms["outside"])
 
-    fn inside_shell(world_point) {
-        let point = local_point(world_point)
-        for bounds in fit.volumes {
-            if point[0] >= bounds.min[0] && point[0] <= bounds.max[0]
-                && point[1] >= bounds.min[1] - 0.25 && point[1] < bounds.max[1]
-                && point[2] >= bounds.min[2] && point[2] <= bounds.max[2] { return true }
+    fn in_volumes(point, volumes, margin) {
+        for bounds in volumes {
+            if point[0] >= bounds.min[0] - margin && point[0] <= bounds.max[0] + margin
+                && point[1] >= bounds.min[1] - 0.25 - margin && point[1] < bounds.max[1] + margin
+                && point[2] >= bounds.min[2] - margin && point[2] <= bounds.max[2] + margin { return true }
         }
         return false
     }
+    fn inside_shell(world_point) { return in_volumes(local_point(world_point), fit.volumes, 0.0) }
     // inside: in the building; shut_in: the outside unloaded (inside, except
     // at the silo's top, open to the sky).
-    let gate = { inside = false shut_in = false }
+    let gate = { inside = false shut_in = false shell_visible = true }
     let car_drawn = []
     for car in lower.train.cars() { car_drawn.push(true) }
     on_global("FrameTick", fn(event) {
         let at = options.player.root.world_trs().translation
-        let enclosed = inside_shell(at)
+        let point = local_point(at)
+        let enclosed = in_volumes(point, fit.volumes, 0.0)
         gate.inside = enclosed
+        if options["morning"] {
+            // Overlap the envelope past the walls and roof so a missed room
+            // region at an edge doesn't flash the inward faces into view.
+            let shell_visible = in_volumes(point, fit.entrances, 0.0) || !in_volumes(point, fit.volumes, 0.5)
+            if shell_visible != gate.shell_visible {
+                gate.shell_visible = shell_visible
+                shell.root.set_rendered(shell_visible)
+            }
+        }
         let current = inside.graph.current()
         let shut_in = enclosed && current != rooms["silo_top"]
         if shut_in != gate.shut_in {

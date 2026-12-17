@@ -46,7 +46,7 @@ export fn radio_tower_station_bounds(layout) {
         track_z - rail_half, track_z + rail_half)
     let east_tunnel = bounds(east_end, lower.min[0] + 0.18, 0.0, layout.tunnel.height + 0.4,
         track_z - rail_half, track_z + rail_half)
-    return { lower = lower tunnel = tunnel west_end = west_end east_end = east_end volumes = [
+    return { lower = lower tunnel = tunnel west_end = west_end east_end = east_end entrances = [west_tunnel, east_tunnel] volumes = [
         lower, west_tunnel, east_tunnel,
         bounds(stairs.min_x - MARGIN, stairs.max_x + MARGIN, 0.0, upper.floor + 0.18, stairs.min_z - MARGIN, stairs.max_z + MARGIN),
         bounds(upper.hall.min_x - MARGIN, upper.hall.max_x + MARGIN, upper_base, upper.ceiling + 1.12,
@@ -77,7 +77,7 @@ export fn radio_tower_station_bounds(layout) {
 }
 
 // The rocket silo's masses (its shaft, the hall from the security room and
-// the vent's branch) added to a fit, and its mouth: an opening in the
+// the vent to the boiler) added to a fit, and its mouth: an opening in the
 // shaft's top for the shell (the silo's collar covers it to an octagon).
 export fn radio_tower_station_add_silo(fit, layout) {
     let plan = subway_silo_plan(layout)

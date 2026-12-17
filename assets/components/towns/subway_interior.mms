@@ -5,6 +5,7 @@ import { subway_loop_stations } from "./subway_loop_stations.mms"
 import { subway_loop_security } from "./subway_loop_security.mms"
 import { subway_loop_boiler_room } from "./subway_loop_boiler_room.mms"
 import { subway_security_vent } from "./subway_security_vent.mms"
+import { subway_silo_vent } from "./subway_silo_vent.mms"
 import { subway_loop_silo, subway_silo_plan } from "./subway_loop_silo.mms"
 
 // The Subway Station's inside, as one piece for any scene: the lower and
@@ -83,21 +84,32 @@ export fn subway_interior(options) {
         graph.view_from(camera_room(index))
     }
 
-    // The vent; its grates move for both players: whoever grabs one streams
-    // its pose.
+    // The grates move for both players: whoever grabs one streams its pose.
     let silo_plan = null
     if options["silo"] { silo_plan = subway_silo_plan(layout) }
-    let vent = subway_security_vent(layout, silo_plan)
-    vent.root
-    if frame { frame.attach(vent.root) }
-    let vent_grates = []
-    for i in range(len(vent.grates)) {
-        let grate = shared_grabbable({ socket = options.socket rank = options.rank name = "subway.vent.grate." + i target = vent.grates[i] })
-        grate.root
-        if frame { frame.attach(grate.root) }
-        if options["bind_item"] { options.bind_item(grate) }
-        links.push(grate)
-        vent_grates.push(grate)
+    fn attach_vent(duct, name) {
+        duct.root
+        if frame { frame.attach(duct.root) }
+        let grates = []
+        for i in range(len(duct.grates)) {
+            let grate = shared_grabbable({ socket = options.socket rank = options.rank name = name + i target = duct.grates[i] })
+            grate.root
+            if frame { frame.attach(grate.root) }
+            if options["bind_item"] { options.bind_item(grate) }
+            links.push(grate)
+            grates.push(grate)
+        }
+        return grates
+    }
+    let vent = subway_security_vent(layout)
+    let vent_grates = attach_vent(vent, "subway.vent.grate.")
+    let silo_vent = null
+    let silo_grates = []
+    let boiler_options = { west_vent = vent.boiler_opening }
+    if silo_plan {
+        silo_vent = subway_silo_vent(silo_plan.vent)
+        silo_grates = attach_vent(silo_vent, "subway.silo.vent.grate.")
+        boiler_options.north_vent = silo_plan.vent.boiler_opening
     }
 
     let security_options = {}
@@ -143,13 +155,13 @@ export fn subway_interior(options) {
 
     let stations_root = stations.root
     let security_root = security.root
-    let boiler = subway_loop_boiler_room(layout, { west_vent = vent.boiler_opening })
+    let boiler = subway_loop_boiler_room(layout, boiler_options)
     let boiler_root = boiler.root
     let inner = options["inner"]
     if inner == null { inner = [] }
     let silo = null
     if silo_plan {
-        silo = subway_loop_silo(layout, options.silo)
+        silo = subway_loop_silo(silo_plan, options.silo)
         inner.push(silo.root)
     }
     let interior = T {
@@ -240,6 +252,7 @@ export fn subway_interior(options) {
     for name in ["boiler_hall", "boiler"] { add_room(name, boiler.rooms[name]) }
     add_room("vent", vent.room)
     if silo {
+        add_room("silo_vent", silo_vent.room)
         for name in ["silo_hall", "silo", "silo_top"] { add_room(name, silo.rooms[name]) }
     }
     fn link_names(a, b) {
@@ -256,6 +269,8 @@ export fn subway_interior(options) {
     if silo {
         for pair in silo.links { graph.link(pair[0], pair[1]) }
         for join in silo.joins { graph.link(by_name[join.to], join.room) }
+        graph.link(by_name["silo"], silo_vent.room, silo_grates[0].root)
+        graph.link(by_name["boiler"], silo_vent.room, silo_grates[1].root)
         let silo_top = by_name["silo_top"]
         on(graph, "RoomChanged", fn(event) { silo.set_sky_glow(event.to != silo_top) })
     }
@@ -269,8 +284,8 @@ export fn subway_interior(options) {
         let b = by_name[part.rooms[1]]
         if a && b { graph.link(a, b, part.node) }
     }
-    if len(vent_grates) > 0 { graph.link(by_name["security_room"], vent.room, vent_grates[0].root) }
-    if len(vent_grates) > 1 { graph.link(by_name["boiler"], vent.room, vent_grates[1].root) }
+    graph.link(by_name["security_room"], vent.room, vent_grates[0].root)
+    graph.link(by_name["boiler"], vent.room, vent_grates[1].root)
     // A capture from a camera keeps its station drawn a little while.
     control.listen(fn(kind, index) {
         if kind != "capture" { return }
