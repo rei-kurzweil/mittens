@@ -1,3 +1,5 @@
+mod skin_palette;
+
 use crate::engine::ecs::component::{
     ColorComponent, EmissiveComponent, GLTFComponent, MeshComponent,
     MorphTargetBindingComponent, RenderableComponent, SerializeComponent, TextureComponent,
@@ -48,6 +50,7 @@ struct LoadedGltf {
 
 #[derive(Debug)]
 struct ImportedMesh {
+    source_mesh_index: usize,
     key: String,
     mesh: Option<CpuMesh>,
 }
@@ -408,10 +411,11 @@ impl GLTFSystem {
                 ComponentId,
                 MorphTargetBindingComponent,
             )> = Vec::new();
-            let joint_node_indices: HashSet<usize> = loaded
-                .skins
-                .iter()
-                .flat_map(|skin| skin.joints.iter().copied())
+            // Rig consumers need the authored joints, including spring tips
+            // and attachment nodes that use no render-palette slot.
+            let joint_node_indices: HashSet<_> = doc
+                .skins()
+                .flat_map(|skin| skin.joints().map(|joint| joint.index()))
                 .collect();
 
             for node in scene.nodes() {
@@ -929,6 +933,7 @@ impl GLTFSystem {
                     indices.insert((mesh_index, prim_index), meshes.len());
                 }
                 meshes.push(ImportedMesh {
+                    source_mesh_index: mesh_index,
                     key,
                     mesh: Some({
                         let mesh =
@@ -1129,6 +1134,8 @@ impl GLTFSystem {
                 gltf_name = scaled_name;
             }
         }
+
+        skin_palette::compact(&doc, &mut meshes, &mut skins)?;
 
         Ok(LoadedGltf {
             gltf_name,

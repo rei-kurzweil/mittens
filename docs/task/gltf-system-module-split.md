@@ -36,3 +36,15 @@ battle hitches when mittens, rockets or smoke sections spawned). A split
 should keep loading (`load_gltf_resources`, the source cache) apart from
 per-instance spawning (`spawn_node_recursive`), so spawning can't reach for
 the file again.
+
+## Render skin palettes (2026-12-16)
+
+The proposed import module should own render-palette compaction and its tests.
+The compaction runs once per cache key after rest-height measurement, using the
+decoded mesh weights and preserving the authored node hierarchy. Meshes shared
+by multiple skins need consistent vertex joint indices.
+
+Validate the boundary with a generated glTF that has shared meshes, unused
+rig joints and zero-weight indices. Verify mesh and texture cache counts stay
+stable and confirm Miku's imported palette shrinks while its attachment and
+secondary-motion joints still resolve.
