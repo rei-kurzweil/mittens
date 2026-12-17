@@ -168,7 +168,9 @@ so the cost is the propagation, not skinning.
 ## Progress
 
 - 2026-11-29, step 1: `ancestor_index.rs` (node → tracked keys below it,
-  rebuilt when `query_revision` changes). `LightSystem` keeps its registered
+  rebuilt when `query_revision` changes; since 2026-12-16 patched per
+  change from `World::topology_changes_since`, re-climbing only the keys at
+  or below a changed node). `LightSystem` keeps its registered
   lights and updates only those below the changed node, with no subtree
   walk. Unregistered lights are no longer picked up by a transform change;
   `register_light` covers them. `SkinnedMeshSystem::transform_subtree_changed`
