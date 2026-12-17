@@ -106,7 +106,6 @@ export fn subway_silo_plan(layout) {
         return Math.atan2(dz, Math.sqrt(Math.max(0.0, r * r - dz * dz)))
     }
     let vent = subway_silo_vent_plan(layout)
-    let opening = vent.silo_opening
     // The security room is turned a quarter round (its local x is world
     // -z, local z world x), centred at room.x, room.z: its right-hand wall
     // is its -z side.
@@ -117,8 +116,9 @@ export fn subway_silo_plan(layout) {
     let hall = { z0 = wall_outer - HALL_WIDTH z1 = wall_outer wall_inner = wall_inner back_x = back_x
         // East past the door's pocket (blast_door slides +x into the wall).
         end_x = door_x + 2.3 start_x = east_x(wall_outer - HALL_WIDTH) }
+    // The hall's gap in the round wall; the vent comes in through a flat
+    // face of its own (vent.silo_face).
     let gaps = [
-        { a0 = east_angle(opening.z0 - 0.1) a1 = east_angle(opening.z1 + 0.1) top = opening.top + 0.2 },
         { a0 = east_angle(hall.z0 - WALL) a1 = east_angle(wall_inner) top = HALL_HEIGHT },
     ]
     let outer = r + WALL + 0.12
@@ -128,7 +128,7 @@ export fn subway_silo_plan(layout) {
     ]
     for volume in vent.volumes { volumes.push(volume) }
     return {
-        silo = silo vent = vent hall = hall gaps = gaps volumes = volumes
+        silo = silo vent = vent hall = hall gaps = gaps volumes = volumes face = vent.silo_face
         mouth = { rect = [silo.x - outer, silo.x + outer, silo.z - outer, silo.z + outer] y = silo.top half = outer }
         room_door = { z = DOOR_LOCAL_Z width = DOOR_WIDTH height = DOOR_HEIGHT }
         door_spec = { label = "Silo" rooms = ["security_room", "silo_hall"] position = [door_x, DOOR_HEIGHT / 2.0, wall_inner - WALL / 2.0]
@@ -150,15 +150,51 @@ export fn subway_loop_silo(plan, options) {
     // each gap's top); above them one lathe from there to the mouth.
     let step = 2.0 * Math.pi / SEGMENTS
     let chord = 2.0 * (r + WALL) * Math.tan(step / 2.0) + 0.04
+    let face = plan.face
     let low = []
     for i in range(SEGMENTS) {
         let a0 = i * step - Math.pi
         let a1 = a0 + step
+        // The vent's flat face replaces the panels it spans.
+        let off = (a0 + a1) / 2.0 - face.theta
+        if Math.abs(Math.atan2(Math.sin(off), Math.cos(off))) < face.half_angle { continue }
         let bottom = 0.0
         for gap in plan.gaps {
             if a1 > gap.a0 && a0 < gap.a1 { bottom = Math.max(bottom, gap.top) }
         }
         if bottom < HALL_HEIGHT { low.push({ theta = (a0 + a1) / 2.0 bottom = bottom }) }
+    }
+    // The flat face: a chord of the inner circle, with the vent's opening
+    // in its middle (left and right of it full height, a lintel over it),
+    // and a cap over the sliver between its top and the round wall above.
+    let face_n = [Math.cos(face.theta), Math.sin(face.theta)]
+    let face_t = [-face_n[1], face_n[0]]
+    let face_half = r * Math.sin(face.half_angle) + 0.02
+    fn face_piece(u0, u1, y0, y1, radius, depth, kind) {
+        let u = (u0 + u1) / 2.0
+        let x = silo.x + face_n[0] * radius + face_t[0] * u
+        let z = silo.z + face_n[1] * radius + face_t[1] * u
+        let size = [u1 - u0, y1 - y0, depth]
+        let turn = -face.theta - Math.pi / 2.0
+        if kind == "panel" {
+            return T.position(x, (y0 + y1) / 2.0, z).rotation(0.0, turn, 0.0) {
+                T.scale(size[0], size[1], size[2]) { R.cube() { C.rgba(CONCRETE[0], CONCRETE[1], CONCRETE[2], 1.0) } }
+            }
+        }
+        return T.position(x, (y0 + y1) / 2.0, z).rotation(0.0, turn, 0.0) {
+            T.scale(size[0], size[1], size[2]) { Zone.cube([0.5, 0.5, 0.5]) { Collidable.static().friction(0.85) {} } }
+        }
+    }
+    fn face_pieces(kind) {
+        let w = face.width / 2.0
+        let mid = face.apothem + WALL / 2.0
+        let cap_depth = r + WALL - face.apothem
+        return [
+            face_piece(-face_half, -w, 0.0, HALL_HEIGHT, mid, WALL, kind),
+            face_piece(w, face_half, 0.0, HALL_HEIGHT, mid, WALL, kind),
+            face_piece(-w, w, face.top, HALL_HEIGHT, mid, WALL, kind),
+            face_piece(-face_half, face_half, HALL_HEIGHT, HALL_HEIGHT + 0.05, face.apothem + cap_depth / 2.0, cap_depth, kind),
+        ]
     }
     fn panel(theta, y0, y1) { return around(silo, theta, r + WALL / 2.0, (y0 + y1) / 2.0, [chord, y1 - y0, WALL], "panel") }
     fn panel_solid(theta, y0, y1) { return around(silo, theta, r + WALL / 2.0, (y0 + y1) / 2.0, [chord, y1 - y0, WALL], "solid") }
@@ -361,6 +397,7 @@ export fn subway_loop_silo(plan, options) {
             Texture.with_uri(concrete.uri)
             TextureFiltering.linear()
             for seg in low { panel(seg.theta, seg.bottom, HALL_HEIGHT) }
+            for piece in face_pieces("panel") { piece }
             for part in hall_walls { cube(part, CONCRETE) }
             // The floor, 1 cm over the ground the silo stands on.
             T.position(silo.x, silo.floor, silo.z) { R.cylinder(r, 0.01, 48) { C.rgba(CONCRETE[0] * 0.8, CONCRETE[1] * 0.8, CONCRETE[2] * 0.8, 1.0) } }
@@ -431,6 +468,7 @@ export fn subway_loop_silo(plan, options) {
         zones
         mouth
         for seg in low { panel_solid(seg.theta, seg.bottom, HALL_HEIGHT) }
+        for piece in face_pieces("solid") { piece }
         for i in range(SEGMENTS) { panel_solid(i * step - Math.pi + step / 2.0, HALL_HEIGHT, silo.top) }
         for part in hall_walls { solid(part) }
         for ring in rings { for part in ring_solids(ring) { part } }
