@@ -103,6 +103,10 @@ bvh = "0.7"
 # glTF 2.0 import (used by GLTFSystem to load .glb models and embedded images)
 gltf = { version = "1", features = ["import", "extras"] }
 
+# The run log copies stdout/stderr through pipes (utils/logger.rs).
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
 [dev-dependencies]
 # Offline texture generators can read Noto Color Emoji's embedded PNG glyphs.
 ttf-parser = "0.25"
