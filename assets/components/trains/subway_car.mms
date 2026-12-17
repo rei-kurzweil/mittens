@@ -44,6 +44,10 @@ let WINDOW_TOP = 2.8
 let WINDOW_WIDTH = 1.0
 // How far under the floor boarding starts (see the carry deck).
 let BOARD_BELOW = 0.7
+// How far above the roof a rider boards it, and how high they can jump off
+// it and still ride.
+let ROOF_BOARD = 1.0
+let ROOF_STAY = 2.2
 // Window centres along one side (the same on both).
 let WINDOWS = [-6.55, -5.25, -1.95, -0.65, 0.65, 1.95, 5.25, 6.55]
 let FAR_BOXES = 30.0
@@ -281,6 +285,26 @@ export fn subway_car(options) {
     let carry = Mountable.carry().entry_zone(stay).auto_mount_zone(board).context(deck) {
         name = name + "_carry"
     }
+    // The roof carries too, on the same deck (the roof slabs are in the
+    // shell). Its board box starts just under the roof's top and reaches
+    // ROOF_BOARD above it, over the roof's footprint, so a rider dropping
+    // onto it boards before their feet reach the slab (falling 20 m/s is
+    // about 0.2 m a step); its stay box lets them jump on the roof and still
+    // ride, and walk a little past its edges and ends before they're off.
+    let roof_low = ROOF_TOP - 0.1
+    let roof_board_frame = T.position(0.0, roof_low + ROOF_BOARD / 2.0, 0.0) { name = name + "_roof_board_frame" }
+    let roof_board = Zone.cube([WIDTH / 2.0 + 0.03, ROOF_BOARD / 2.0, half - WALL]).at(roof_board_frame) {
+        name = name + "_roof_board_zone"
+    }
+    let roof_stay_low = CEILING - 0.2
+    let roof_stay_frame = T.position(0.0, (roof_stay_low + ROOF_TOP + ROOF_STAY) / 2.0, 0.0) {
+        name = name + "_roof_stay_frame"
+    }
+    let roof_stay_half = [WIDTH / 2.0 + 0.45, (ROOF_TOP + ROOF_STAY - roof_stay_low) / 2.0, half + 0.3]
+    let roof_stay = Zone.cube(roof_stay_half).at(roof_stay_frame) { name = name + "_roof_stay_zone" }
+    let roof_carry = Mountable.carry().entry_zone(roof_stay).auto_mount_zone(roof_board).context(deck) {
+        name = name + "_roof_carry"
+    }
 
     // Seen from afar: the body, its window band and the running gear.
     let far = T {
@@ -314,6 +338,11 @@ export fn subway_car(options) {
         stay_frame
         stay
         carry
+        roof_board_frame
+        roof_board
+        roof_stay_frame
+        roof_stay
+        roof_carry
     }
     return { root = root length = LENGTH width = WIDTH floor_top = FLOOR_TOP roof_top = ROOF_TOP }
 }

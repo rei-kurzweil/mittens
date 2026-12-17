@@ -149,3 +149,55 @@ fn a_rider_follows_a_moving_deck_and_leaves_with_its_speed() {
         "stepping off levels the rider: {rotation:?}"
     );
 }
+
+#[test]
+fn a_rider_dropping_onto_a_subway_car_roof_rides_it() {
+    let source = r#"
+        import { subway_car } from "../assets/components/trains/subway_car.mms"
+        let car = subway_car({ light = false })
+        let car_motion = Velocity { name = "carry_test_car_velocity" car.root }
+        car_motion
+
+        let rider_root = T.position(0.5, 5.0, 2.0) {
+            name = "carry_test_rider"
+            Zone.sphere(0.3) { Collidable.slide() {} }
+        }
+        let rider_velocity = Velocity { rider_root }
+        let rider_gravity = Gravity { rider_velocity }
+        rider_gravity
+        let rider = Rider.anchor(rider_root).movement_root(rider_root) {}
+        rider_root.attach(rider)
+
+        let events = T { name = "carry_test_events" }
+        events
+        on(events, "DataEvent", fn(event) {
+            if event == "Go" { car_motion.translate([0.0, 0.0, 3.0]) }
+        })
+    "#;
+    let clock = Arc::new(TestClock::default());
+    let mut scene = Universe::new(World::default());
+    scene.systems.clock.set_driver(clock.clone());
+    scene
+        .load_mms_source_at_path(source, "examples/_subway_roof_carry_test.mms")
+        .unwrap();
+
+    // The roof exists only in the car's deck; its roof board catches the
+    // rider above it, so they land on the roof instead of dropping inside.
+    step(&mut scene, &clock, 120);
+    let rider = named(&scene, "carry_test_rider");
+    let deck = named(&scene, "subway_car_deck_context");
+    assert_eq!(scene.systems.static_contact.outbound_context(rider), Some(deck));
+    let landed = position(&scene, "carry_test_rider");
+    assert!((landed[1] - 3.85).abs() < 0.05, "standing on the roof: {landed:?}");
+
+    // Two seconds at 3 m/s along the car: the rider keeps its spot on top.
+    event(&mut scene, "Go");
+    step(&mut scene, &clock, 240);
+    let car = position(&scene, "subway_car");
+    let carried = position(&scene, "carry_test_rider");
+    assert!((car[2] - 6.0).abs() < 0.15, "the car moved: {car:?}");
+    assert!(
+        (carried[2] - car[2] - 2.0).abs() < 0.05 && (carried[1] - 3.85).abs() < 0.05,
+        "rider kept its spot on the roof: {carried:?} on {car:?}"
+    );
+}
