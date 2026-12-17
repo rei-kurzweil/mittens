@@ -13,7 +13,8 @@ let event_repeats = 4
 
 // options: { socket, name, target, rank, mounts? } where mounts comes from
 // shared_mounts() and is shared by every item and mount in the scene.
-// Weapons can also pass stock: { capacity, apply(amount, restocked) }.
+// Weapons can also pass stock: { capacity, apply(amount, restocked) } and
+// optionally on_taken() and on_released(due) (see `released`).
 export fn shared_grabbable(options) {
     let target = options.target
     // Identity mount: incoming world poses are also local here. Reattaching a
@@ -131,6 +132,13 @@ export fn shared_grabbable(options) {
         if event.target != target || event.pointer != state.pointer { return }
         state.pointer = null
         if !own() { return }
+        // Put down: the weapon restarts its restock countdown, including one
+        // that came due while held, instead of returning home now.
+        if stock && stock["on_released"] {
+            let due = state.restock_due
+            state.restock_due = false
+            stock.on_released(due)
+        }
         state.revision = state.revision + 1
         state.held = false
         mark_mount(world_mount)

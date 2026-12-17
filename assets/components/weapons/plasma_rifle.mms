@@ -506,6 +506,8 @@ export fn plasma_rifle(label: str, options: any): any {
     if !unlimited {
         stock = { capacity = shots on_taken = fn() {
             if restock.timer && options["return_when_taken"] { restock.timer.start() }
+        } on_released = fn(due) {
+            if restock.timer { restock.timer.restart(due) }
         } apply = fn(amount, returned) {
             if returned {
                 use_end()

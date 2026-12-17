@@ -1,6 +1,7 @@
 // Animation time is relative to the first keyframe. The clip stays idle
 // visually and runs only after stock is used. Shared weapons defer a
-// ready restock while held.
+// ready restock while held, and putting one down restarts its countdown
+// (`restart`), so it never vanishes right after it's dropped.
 let RESTOCK_SECONDS = 60.0
 
 export fn weapon_restock(name, beats_per_second, restore, seconds) {
@@ -29,8 +30,16 @@ export fn weapon_restock(name, beats_per_second, restore, seconds) {
         state.pending = false
         timer.pause()
     }
+    // Count the full time again from now: a running countdown starts over
+    // (play() restarts the clip), and one that came due while held (`due`)
+    // runs once more instead of restoring at once.
+    fn restart(due) {
+        if !state.pending && !due { return }
+        state.pending = true
+        timer.play()
+    }
     let root = T { timer events }
-    return { root = root start = start cancel = cancel }
+    return { root = root start = start cancel = cancel restart = restart }
 }
 
 // A pickup's stand stays put while its ammo can travel to a weapon or an

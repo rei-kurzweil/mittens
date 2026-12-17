@@ -402,7 +402,7 @@ fn turret_sight_ignores_its_own_collision_and_prefers_visible_targets() {
 }
 
 #[test]
-fn all_three_armory_weapons_return_after_their_timer_and_release() {
+fn all_three_armory_weapons_return_a_full_timer_after_release() {
     use super::rocket_motion_tests::{TestClock, advance};
     use std::sync::Arc;
 
@@ -473,7 +473,15 @@ fn all_three_armory_weapons_return_after_their_timer_and_release() {
             },
         );
     }
+    // The timer came due while held; putting them down restarts it rather
+    // than sending them home under the player's hand.
     for _ in 0..3 {
+        advance(&mut scene, &clock);
+    }
+    for item in items {
+        assert_eq!(scene.world.parent_of(item), holder);
+    }
+    for _ in 0..180 {
         advance(&mut scene, &clock);
     }
     assert_eq!(items.map(|item| scene.world.parent_of(item)), parents);

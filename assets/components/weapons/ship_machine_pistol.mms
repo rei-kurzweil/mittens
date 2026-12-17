@@ -452,6 +452,8 @@ export fn ship_machine_pistol(label, options) {
         let restock_rate = options["restock_beats_per_second"]
         if restock_rate != null { stock = { capacity = ammunition apply = apply_ammo on_taken = fn() {
             if restock.timer && options["return_when_taken"] { restock.timer.start() }
+        } on_released = fn(due) {
+            if restock.timer { restock.timer.restart(due) }
         } } }
         let grab = shared_grabbable({ socket = sharing.socket name = sharing.id + ".grip" target = grip rank = options.rank mounts = options["mounts"] stock = stock })
         sharing.grab = grab
