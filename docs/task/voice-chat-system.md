@@ -49,6 +49,86 @@ while each listener decodes and spatializes locally.
    The dock controls and category gains are tracked in
    [Audio settings](audio-settings.md).
 
+## Slice 1 status (2026-12-18, unbuilt on the authoring machine)
+
+Implemented behind the `voice` cargo feature (on with `desktop`; `opus` 0.4
+builds libopus 1.6 from source with cmake):
+
+- `src/engine/ecs/system/voice/`: `codec.rs` (mono 48 kHz, 20 ms, 24 kbit/s
+  VoIP Opus, fixed-size `VoicePacket` with stream id, sequence and 48 kHz
+  timestamp, streaming linear resampler), `send.rs` (`VoiceSendSystem`, its
+  worker and `Framer`), `receive.rs` (`VoiceReceiveSystem`, its worker and the
+  per-stream `Speaker`: decoder reset on a new stream id, concealment of up to
+  5 lost frames, late and duplicate drops, a 120 ms playback bound), and
+  `mod.rs` (`VoiceChatSystem`). The send and receive systems each run one
+  worker thread; they wake every 5 ms. In slice 1 a packet ring buffer joins
+  them in place of the socket.
+- `AudioInputSystem::set_pcm_tap` / `take_pcm_tap`: the capture callback
+  pushes mono PCM at the device rate into a 0.5 s queue next to its amplitude
+  work. A tap-only capture counts frames to show it is alive.
+- `AudioStream` (component, `StreamSource` graph node, mixer source); see
+  [streaming PCM](../spec/audio-sources.md#51-streaming-pcm-proposed).
+- `AudioStream.voice_loopback(input)` in MMS starts the loopback;
+  `voice_loopback = true` in `examples/dreams-of-fountains.mms` turns it on.
+  While it runs the console prints a `[Voice] loopback:` line every 2 s with
+  packets/s, kbit/s, encode and decode time per frame (mean and worst), lost
+  and late packets, drops (mic, outlet, latency), playback queue and
+  underruns.
+- Tests in `voice/tests.rs`: Opus round trip on a voiced signal, concealment,
+  resampler rates, the speaker's gap/late/latency handling, framer numbering,
+  and both workers end to end. `prerecorded_speech_round_trip` (ignored; set
+  `MITTENS_VOICE_WAV`) measures a real recording and writes
+  `docs/.debug/voice-loopback.wav`.
+
+Still open in slice 1: run it, record the numbers here, and listen for
+quality. Mouth-to-ear latency is not measured yet (capture block, a 5 ms
+send poll, 20 ms framing, 60 ms prime).
+
+## Slices 2 and 3 status (2026-12-18, unbuilt on the authoring machine)
+
+- `VoiceChat.from(input)` (`src/engine/ecs/component/voice_chat.rs`) turns
+  voice on for the session. `VoiceChatSystem` (`voice/mod.rs`) reconciles
+  each frame: it starts the workers only while a loopback stream exists or
+  the session has peers, taps the microphone only while the send worker
+  runs, binds the voice socket (host 7015, clients 7016, `.ports`) and
+  keeps it across worker restarts and peer id changes, and hands each
+  `AudioStream.voice(peer_id)` producer to the receive worker.
+  `MultiplayerSystem::media_peers` supplies the roster with addresses.
+- Wire (`codec.rs`): 20-byte header (magic `MV`, version 1, flags, then
+  sender peer id, stream id, sequence, 48 kHz timestamp as little-endian
+  u32) and the Opus payload; one frame per datagram, sent as it is encoded.
+  The 45 Hz batch comparison is still open.
+- Timeline: the sequence counts sent packets, so a gap is loss; the
+  timestamp advances for every captured frame, sent or not, so a pause in
+  speech is a timestamp jump with no gap. A receiver doesn't conceal a
+  pause; the playback queue runs dry and re-primes (60 ms) at the next
+  word.
+- Send gate (`send.rs`, `VoiceGate` atomics shared with the component):
+  open, push-to-talk (`set_talking`), voice activation (opens at
+  `threshold` RMS, default 0.02; closes below 60% of it), a release
+  (`release_ms`, default 300) after speech or the key stops, mute over
+  everything, and a 40 ms pre-roll sent when sending starts. Held frames
+  aren't encoded.
+- Receive (`receive.rs`): one `Speaker` per peer, created when a stream
+  plays that peer (otherwise packets aren't decoded); a 3-packet reorder
+  window that waits at most 40 ms for a missing packet before concealing
+  it; up to 5 concealed frames per gap, larger gaps restart the decoder;
+  late and duplicate drops; 120 ms playback bound. The socket read blocks
+  up to 5 ms, so a datagram is handled as it arrives. The host relays each
+  client's datagrams to the other clients; only roster addresses are
+  accepted.
+- Scene: `examples/fountain-night-multiplayer.mms` (M mutes on desktop) with
+  `peer_players({ voice = true })`.
+- Tests: wire round trip, activation modes, pre-roll and held frames,
+  reordering, gap concealment, stale flush, voice over localhost UDP between
+  two peers, host relay and roster filtering.
+
+Still open: measure on the PC host and client and over ALVR (latency,
+CPU, loss), the batch comparison, clock drift over long sessions, a
+band-limited resampler, waking the send worker on capture rather than
+polling, per-category gain ([audio settings](audio-settings.md)), Opus DTX
+and in-band FEC, and Android capture and playback.
+
 ## Validation
 
 - Measure encode and decode CPU time, datagrams per second, queue age,

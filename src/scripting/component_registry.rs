@@ -24,7 +24,8 @@ use crate::engine::ecs::component::{
     AlignItems, AmbientLightComponent, AmplitudeComponent, AnimationComponent, AnimationState,
     ArmTwoBoneIkConfig, AudioBandPassFilterComponent, AudioClipComponent,
     AudioGainComponent, AudioInputComponent, AudioLimiterComponent, AudioOscillator,
-    AudioObserverComponent, AudioOscillatorComponent, AudioOutputComponent, AudioTriggerMode, AvatarBodyYawComponent,
+    AudioObserverComponent, AudioOscillatorComponent, AudioOutputComponent, AudioStreamComponent,
+    AudioTriggerMode, AvatarBodyYawComponent, VoiceChatComponent, VoiceMode,
     AvatarControlComponent, BackgroundColorComponent, BackgroundComponent, BloomComponent,
     BlurPassComponent, BoundsComponent, BoxSizing, Camera2DComponent, Camera3DComponent,
     CameraXRComponent, ClockComponent, CollidableComponent, ColorComponent, CombineMeshComponent,
@@ -121,6 +122,7 @@ pub const SUPPORTED_COMPONENT_NAMES: &[&str] = &[
     "AmbientOcclusion",
     "Amplitude",
     "VolumeNormalization",
+    "VoiceChat",
     "ToonOutline",
     "Animation",
     "AssetPayload",
@@ -132,6 +134,7 @@ pub const SUPPORTED_COMPONENT_NAMES: &[&str] = &[
     "AudioObserver",
     "AudioOscillator",
     "AudioOutput",
+    "AudioStream",
     "AvatarBodyYaw",
     "AvatarControl",
     "WalkingIK",
@@ -2584,6 +2587,48 @@ fn create_component(
             }
             Some(other) => Err(format!("unknown AudioInput constructor '.{other}'")),
         },
+        "AudioStream" => match ctor {
+            None | Some("default") => add!(AudioStreamComponent::new()),
+            Some("voice_loopback") => {
+                let input = arg_component_ref(world, args, 0)?;
+                if let Some(input_id) = resolve_component_ref(world, &input) {
+                    if world
+                        .get_component_by_id_as::<AudioInputComponent>(input_id)
+                        .is_none()
+                    {
+                        return Err(
+                            "AudioStream.voice_loopback(input) requires an AudioInput component"
+                                .into(),
+                        );
+                    }
+                }
+                add!(AudioStreamComponent::voice_loopback(input))
+            }
+            Some("voice") => {
+                let peer = arg_f32(args, 0)?;
+                if !peer.is_finite() || peer < 1.0 || peer.fract() != 0.0 {
+                    return Err("AudioStream.voice(peer_id) requires a session peer id (1 or more)".into());
+                }
+                add!(AudioStreamComponent::voice(peer as u32))
+            }
+            Some(other) => Err(format!("unknown AudioStream constructor '.{other}'")),
+        },
+        "VoiceChat" => match ctor {
+            Some("from") => {
+                let input = arg_component_ref(world, args, 0)?;
+                if let Some(input_id) = resolve_component_ref(world, &input) {
+                    if world
+                        .get_component_by_id_as::<AudioInputComponent>(input_id)
+                        .is_none()
+                    {
+                        return Err("VoiceChat.from(input) requires an AudioInput component".into());
+                    }
+                }
+                add!(VoiceChatComponent::from(input))
+            }
+            None | Some("default") => Err("VoiceChat requires .from(audio_input)".into()),
+            Some(other) => Err(format!("unknown VoiceChat constructor '.{other}'")),
+        },
         "Amplitude" => match ctor {
             Some("rolling_window") => add!(AmplitudeComponent::rolling_window(arg_f32(args, 0)?)?),
             None | Some("default") => add!(AmplitudeComponent::default()),
@@ -4469,6 +4514,32 @@ fn apply_call(
         *world
             .get_component_by_id_as_mut::<MorphTargetMapComponent>(id)
             .unwrap() = updated;
+        return Ok(());
+    }
+    if let Some(chat) = world.get_component_by_id_as_mut::<VoiceChatComponent>(id) {
+        match method {
+            "mode" => chat.gate.set_mode(VoiceMode::parse(arg_str(args, 0)?)?),
+            "threshold" => chat.set_threshold(arg_f32(args, 0)?)?,
+            "release_ms" => chat.set_release_ms(arg_f32(args, 0)?)?,
+            "muted" => chat.gate.set_muted(arg_bool(args, 0)?),
+            "enabled" => chat.enabled = arg_bool(args, 0)?,
+            "ports" => {
+                let port = |value: f32| {
+                    if value.is_finite() && value.fract() == 0.0 && (1.0..=65_535.0).contains(&value) {
+                        Ok(value as u16)
+                    } else {
+                        Err("VoiceChat.ports(host, client) requires UDP ports 1 to 65535".to_string())
+                    }
+                };
+                let host = port(arg_f32(args, 0)?)?;
+                let client = port(arg_f32(args, 1)?)?;
+                if host == client {
+                    return Err("VoiceChat.ports(host, client) requires two different ports".into());
+                }
+                chat.ports = (host, client);
+            }
+            _ => return Err(format!("unknown VoiceChat builder '.{method}'")),
+        }
         return Ok(());
     }
     if let Some(input) = world.get_component_by_id_as_mut::<AudioInputComponent>(id) {

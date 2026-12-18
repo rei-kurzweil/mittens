@@ -164,6 +164,15 @@ delivers the entire converted clip as one completion. The planned
 worker and feeds PCM as chunks become ready. The same PCM source can support
 future producers such as streamed music.
 
+First implementation (2026-12-18, voice slice 1): `AudioStream` compiles to
+`StreamSource` and carries mono f32 at the playback rate; producers resample
+before pushing. `AudioSystem` opens the queue (0.5 s) during the graph rebuild
+once the output stream is up and hands out the producer
+(`take_opened_streams`). The callback waits for 60 ms of queued audio before
+playing, and again after running dry, counting each underrun. The voice
+receive worker bounds the queue at 120 ms by dropping whole frames. Category
+gain waits for [audio settings](../task/audio-settings.md).
+
 ---
 
 ## 6. Trigger payload vs config component (｡•̀ᴗ-)✧

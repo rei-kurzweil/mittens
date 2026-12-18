@@ -17,6 +17,7 @@ pub mod audio_mix;
 pub mod audio_observer;
 pub mod audio_oscillator;
 pub mod audio_output;
+pub mod audio_stream;
 pub mod avatar_body_yaw;
 pub mod avatar_control;
 pub mod background;
@@ -107,6 +108,7 @@ pub mod transmission;
 pub mod transparent_cutout;
 pub mod velocity;
 pub mod volume_normalization;
+pub mod voice_chat;
 pub mod walking_ik;
 pub mod xr;
 pub mod xr_eye_tracking;
@@ -254,6 +256,8 @@ pub use audio_mix::AudioMixComponent;
 pub use audio_observer::AudioObserverComponent;
 pub use audio_oscillator::{AudioOscillator, AudioOscillatorComponent, OscillatorType};
 pub use audio_output::AudioOutputComponent;
+pub use audio_stream::{AudioStreamComponent, AudioStreamFeed};
+pub use voice_chat::{VoiceChatComponent, VoiceGate, VoiceMode};
 pub use avatar_body_yaw::AvatarBodyYawComponent;
 pub use avatar_control::{
     ArmTwoBoneIkConfig, AvatarControlComponent, BodyPosture, CollisionDetail,

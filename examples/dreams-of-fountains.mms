@@ -18,6 +18,10 @@ let use_desktop = false
 // Webcam legs: start tools/mediapipe/run.sh (or run-web.sh) first, then set
 // this true. The headset keeps head, body and arms; the camera drives the legs.
 let webcam_legs = true 
+// Voice loopback: hear your own microphone after an Opus encode and decode,
+// the voice chat path (docs/task/voice-chat-system.md). Use headphones; the
+// console prints codec cost, bitrate, losses and playback queue every 2 s.
+let voice_loopback = false
 
 RendererSettings { window_visible(use_desktop) window_size(1280, 800) }
 // Dawn: a low gold sun, SUN_ELEVATION up and SUN_AZIMUTH round from +x
@@ -51,6 +55,7 @@ pond.root
 // platform's +x half, 8.5 m from the fountain, facing it (-x).
 let microphone = AudioInput {}
 let voice_level = Amplitude.rolling_window(0.080).highpass(120.0).highpass_resonance(0.707).from(microphone) {}
+if voice_loopback { AudioOutput.flat() { AudioStream.voice_loopback(microphone) } }
 let mouth_tuning = { center_rms = 0.0475 range_rms = 0.085 amount = 1.0 }
 let legs_sidecar = null
 if webcam_legs { legs_sidecar = "127.0.0.1:7301" }

@@ -1127,6 +1127,26 @@ AudioOutput.range(1.0, 80.0) {}
 AudioOutput.flat() {}
 ```
 
+### `AudioStreamComponent`
+<!-- catalog:component source="AudioStreamComponent" mms="direct" names="AudioStream" -->
+A continuous PCM source under an `AudioOutput`, a peer of `AudioClip` and `AudioOscillator`: something outside the scene (a voice worker) pushes audio into it, and it plays through the output's effects and spatial gains, silent while nothing arrives. `AudioStream.voice(peer_id)` plays a session peer's voice chat (see `VoiceChat`); `AudioStream.voice_loopback(input)` plays your own microphone after an Opus encode and decode, a headphone test of the voice path (desktop builds). See [streaming PCM](../../spec/audio-sources.md#51-streaming-pcm-proposed) and [PC VR voice chat](../../task/voice-chat-system.md).
+**Directly constructible** as `AudioStream`. Sources: [Rust implementation](../../../src/engine/ecs/component/audio_stream.rs) and [MMS registry](../../../src/scripting/component_registry.rs).
+```mms parse-only
+let microphone = AudioInput {}
+AudioOutput.flat() { AudioStream.voice_loopback(microphone) }
+```
+
+### `VoiceChatComponent`
+<!-- catalog:component source="VoiceChatComponent" mms="direct" names="VoiceChat" -->
+Voice chat over the scene's `MultiplayerSession` (desktop builds): `VoiceChat.from(input)` sends an `AudioInput` to the session's peers on its own UDP socket (host 7015, client 7016; `.ports(host, client)` changes them), and peers' voices play through `AudioStream.voice(peer_id)` sources, usually one under an `AudioOutput` on each remote player. `.mode("voice_activation")` (default: sends while the level is over `.threshold(0.02)`, closing at 60% of it), `"push_to_talk"` (while `set_talking(true)`) or `"open"`; `.release_ms(300)` keeps sending after speech or the key stops; `.muted(true)` or `set_muted` overrides every mode. `level()` is the latest 20 ms microphone level, for tuning the threshold, and `transmitting()` says whether it is being sent. Nothing runs until a peer joins. See [PC VR voice chat](../../task/voice-chat-system.md) and [multiplayer](../multiplayer.md#voice-chat).
+**Directly constructible** as `VoiceChat`. Sources: [Rust implementation](../../../src/engine/ecs/component/voice_chat.rs) and [MMS registry](../../../src/scripting/component_registry.rs).
+```mms parse-only
+let microphone = AudioInput {}
+let voice = VoiceChat.from(microphone) { threshold(0.03) }
+voice
+on_global("KeyUp", fn(event) { if event.code == "KeyM" { voice.set_muted(!voice.is_muted()) } })
+```
+
 ### `ClockComponent`
 <!-- catalog:component source="ClockComponent" mms="direct" names="Clock" -->
 Carries clock state used when that engine feature is present in a component tree. Use it when a tree needs this state or behavior. Audio and clock systems; audio graph, scheduling, playback, and clock registration intents are relevant.

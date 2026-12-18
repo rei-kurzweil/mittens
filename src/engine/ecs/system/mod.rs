@@ -141,6 +141,8 @@ pub(crate) mod xr_head_lock;
 pub mod locomotion_contact;
 pub mod lod_system;
 pub mod view_follow_system;
+#[cfg(feature = "voice")]
+pub mod voice;
 pub mod xr_settings_system;
 pub mod avatar_settings_system;
 pub mod input_settings_system;

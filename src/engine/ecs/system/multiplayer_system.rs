@@ -148,6 +148,17 @@ impl MultiplayerSystem {
         }
     }
 
+    /// The session as direct media (voice) sees it: this peer's id and
+    /// whether it hosts, with the remote peers it can address written to
+    /// `peers`. `None` until the session has a local peer id.
+    pub fn media_peers(&self, peers: &mut Vec<(u32, std::net::IpAddr)>) -> Option<(u32, bool)> {
+        peers.clear();
+        let session = self.session.as_ref()?;
+        let local = session.endpoint.local_peer_id()?;
+        session.endpoint.remote_ips(peers);
+        Some((local, session.endpoint.is_host()))
+    }
+
     /// Teardown for a removed `MultiplayerSession`.
     pub fn component_removed(&mut self, component: ComponentId) {
         if self

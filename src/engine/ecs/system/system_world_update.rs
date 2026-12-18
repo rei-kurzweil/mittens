@@ -183,6 +183,13 @@ impl SystemWorld {
         self.audio
             .update_transport_from_clock(self.clock.beat_now(), self.clock.bpm());
         self.audio_input.tick(world, &mut self.amplitude);
+        #[cfg(feature = "voice")]
+        self.voice.tick(
+            world,
+            &mut self.audio,
+            &mut self.audio_input,
+            &self.multiplayer,
+        );
 
         cpu_profile.mark(Phase::VisualsAudioClock);
         let profile_systems = Self::profile_systems_enabled();

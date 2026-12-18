@@ -439,6 +439,19 @@ pub(crate) struct RtClipInstance {
     pub stop_beat: Option<f64>,
 }
 
+/// Streamed PCM source on the audio thread (`AudioStreamComponent`). Mono
+/// at the playback rate. Waits until `prime_frames` are queued before
+/// playing, and again after running dry, so a producer delivering 20 ms
+/// blocks doesn't crackle on every block boundary.
+#[derive(Debug)]
+pub(crate) struct RtStream {
+    pub pcm: Consumer<f32>,
+    pub prime_frames: usize,
+    pub playing: bool,
+    /// Times the queue ran dry while playing; read by the main thread.
+    pub underruns: Arc<AtomicU64>,
+}
+
 #[derive(Debug, Default)]
 pub(crate) struct SynthRtState {
     pub(crate) osc_snapshot: HashMap<u64, Vec<AudioOscillator>>,
@@ -453,6 +466,8 @@ pub(crate) struct SynthRtState {
     pub(crate) clip_assets: HashMap<u64, RtClipAsset>,
     /// Per-voice playback state keyed by `component_ffi`.
     pub(crate) clip_instances: HashMap<u64, RtClipInstance>,
+    /// Streamed sources keyed by `component_ffi`.
+    pub(crate) streams: HashMap<u64, RtStream>,
     /// Spatial ear gains per source `component_ffi`; sources without one
     /// play flat (1:1 into both ears).
     pub(crate) spatial: HashMap<u64, StereoGain>,
@@ -489,6 +504,7 @@ pub enum RtAudioGraphNodeKind {
     OscillatorSource,
     ClipSource,
     InputSource,
+    StreamSource,
     Gain {
         gain: f32,
     },
@@ -626,7 +642,7 @@ pub struct ScheduledAudioOp {
     pub op: AudioOp,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug)]
 pub enum AudioQueueItem {
     SetTransport {
         bpm: f64,
@@ -677,6 +693,17 @@ pub enum AudioQueueItem {
     SetSpatialGain {
         component_ffi: u64,
         gains: Option<(f32, f32)>,
+    },
+    /// Open (or replace) a streamed source's queue. Replacing drops the old
+    /// consumer, so a producer still holding the old queue writes nowhere.
+    RegisterStream {
+        component_ffi: u64,
+        pcm: Consumer<f32>,
+        prime_frames: usize,
+        underruns: Arc<AtomicU64>,
+    },
+    DropStream {
+        component_ffi: u64,
     },
 }
 
@@ -835,6 +862,8 @@ fn process_graph_node(
         // The capture queue is connected in the input-runtime slice. Until a
         // frame is available, input sources deliberately render silence.
         RtAudioGraphNodeKind::InputSource => input,
+        // Like ClipSource: render_sample_from_streams pulled `input`.
+        RtAudioGraphNodeKind::StreamSource => input,
         RtAudioGraphNodeKind::Gain { gain } => input * sanitize_param_f32(gain, 1.0),
         RtAudioGraphNodeKind::LowPass {
             cutoff_hz,
@@ -1048,6 +1077,51 @@ fn render_sample_from_clips(
     out
 }
 
+/// Mix one sample frame from every streamed source. Same gain, gate, effect
+/// and spatial path as clips; an empty queue plays silence and re-primes.
+fn render_sample_from_streams(
+    streams: &mut HashMap<u64, RtStream>,
+    gains: &HashMap<u64, f32>,
+    gates: &mut HashMap<u64, ComponentGate>,
+    graphs: &mut HashMap<u64, RtAudioGraph>,
+    spatial: &mut HashMap<u64, StereoGain>,
+    glide: f32,
+    sample_rate_hz: u32,
+) -> (f32, f32) {
+    let mut out = (0.0f32, 0.0f32);
+    for (&cid_ffi, stream) in streams.iter_mut() {
+        if !stream.playing {
+            continue;
+        }
+        let sample = match stream.pcm.pop() {
+            Ok(sample) => sample,
+            Err(_) => {
+                stream.playing = false;
+                stream.underruns.fetch_add(1, Ordering::Relaxed);
+                continue;
+            }
+        };
+        let base_g = gains.get(&cid_ffi).copied().unwrap_or(1.0);
+        let base_g = if base_g.is_finite() {
+            base_g.max(0.0)
+        } else {
+            1.0
+        };
+        let gate = gates.entry(cid_ffi).or_default();
+        gate.tick();
+        let base = sample * base_g * gate.current;
+
+        let value = if let Some(graph) = graphs.get_mut(&cid_ffi) {
+            let sr = (sample_rate_hz as f32).max(1.0);
+            process_graph_node(graph, 0, base, sr, 0)
+        } else {
+            base
+        };
+        mix_into(&mut out, spatial, cid_ffi, value, glide);
+    }
+    out
+}
+
 pub(crate) fn render_buffer<T: Copy>(
     data: &mut [T],
     channels: u64,
@@ -1179,6 +1253,26 @@ pub(crate) fn render_buffer<T: Copy>(
                     voice.selected_asset = asset_key;
                 }
             }
+            AudioQueueItem::RegisterStream {
+                component_ffi,
+                pcm,
+                prime_frames,
+                underruns,
+            } => {
+                synth_state.streams.insert(
+                    component_ffi,
+                    RtStream {
+                        pcm,
+                        prime_frames: prime_frames.max(1),
+                        playing: false,
+                        underruns,
+                    },
+                );
+            }
+            AudioQueueItem::DropStream { component_ffi } => {
+                synth_state.streams.remove(&component_ffi);
+                synth_state.spatial.remove(&component_ffi);
+            }
             AudioQueueItem::SetSpatialGain {
                 component_ffi,
                 gains,
@@ -1279,6 +1373,7 @@ pub(crate) fn render_buffer<T: Copy>(
     let fundsp = &mut synth_state.fundsp;
     let clip_assets = &synth_state.clip_assets;
     let clip_instances = &mut synth_state.clip_instances;
+    let streams = &mut synth_state.streams;
     let spatial = &mut synth_state.spatial;
     let glide = glide_rate(sample_rate_hz);
 
@@ -1286,6 +1381,13 @@ pub(crate) fn render_buffer<T: Copy>(
     const DISABLE_RAMP_SEC: f32 = 0.010;
     let enable_ramp_samples = ((sample_rate_hz as f32) * ENABLE_RAMP_SEC).round() as u32;
     let disable_ramp_samples = ((sample_rate_hz as f32) * DISABLE_RAMP_SEC).round() as u32;
+
+    // Streams start (or restart after running dry) once a prime is queued.
+    for stream in streams.values_mut() {
+        if !stream.playing && stream.pcm.slots() >= stream.prime_frames {
+            stream.playing = true;
+        }
+    }
 
     let mut op_cursor = 0usize;
     let mut graph_cursor = 0usize;
@@ -1507,10 +1609,23 @@ pub(crate) fn render_buffer<T: Copy>(
             glide,
             sample_rate_hz,
         );
+        let stream_part = if streams.is_empty() {
+            (0.0, 0.0)
+        } else {
+            render_sample_from_streams(
+                streams,
+                &*gains,
+                gates,
+                graphs,
+                spatial,
+                glide,
+                sample_rate_hz,
+            )
+        };
         // Left and right go to the first two channels; any others (and a
         // mono device) get their average.
-        let left = (osc_part.0 + clip_part.0).clamp(-1.0, 1.0);
-        let right = (osc_part.1 + clip_part.1).clamp(-1.0, 1.0);
+        let left = (osc_part.0 + clip_part.0 + stream_part.0).clamp(-1.0, 1.0);
+        let right = (osc_part.1 + clip_part.1 + stream_part.1).clamp(-1.0, 1.0);
         let middle = to_sample((left + right) * 0.5);
         if frame.len() >= 2 {
             frame[0] = to_sample(left);

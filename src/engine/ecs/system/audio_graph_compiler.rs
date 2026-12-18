@@ -2,6 +2,7 @@ use crate::engine::ecs::component::{
     AudioBandPassFilterComponent, AudioClipComponent, AudioGainComponent,
     AudioHighPassFilterComponent, AudioInputComponent, AudioLimiterComponent,
     AudioLowPassFilterComponent, AudioMixComponent, AudioOscillatorComponent,
+    AudioStreamComponent,
 };
 use crate::engine::ecs::{ComponentId, World};
 
@@ -35,6 +36,9 @@ pub enum AudioGraphNodeKind {
     /// Live capture source. The RT runtime treats an unavailable capture queue
     /// as silence; capture provisioning is owned by AudioInputSystem.
     InputSource,
+    /// Streamed PCM (`AudioStream`). The RT thread pulls from the stream's
+    /// queue keyed by the source's component_ffi; empty plays silence.
+    StreamSource,
     Gain {
         gain: f32,
     },
@@ -122,6 +126,21 @@ impl AudioGraphCompiler {
                 root: AudioGraphNode {
                     component: source_root,
                     kind: AudioGraphNodeKind::InputSource,
+                    mix,
+                    children,
+                },
+            });
+        }
+
+        if world
+            .get_component_by_id_as::<AudioStreamComponent>(source_root)
+            .is_some()
+        {
+            let (mix, children) = Self::compile_effect_children(world, source_root);
+            return Ok(CompiledAudioGraph {
+                root: AudioGraphNode {
+                    component: source_root,
+                    kind: AudioGraphNodeKind::StreamSource,
                     mix,
                     children,
                 },
@@ -240,6 +259,12 @@ impl AudioGraphNode {
                     self.component
                 )
             }
+            AudioGraphNodeKind::StreamSource => {
+                format!(
+                    "{pad}- AudioStreamComponent (component={:?})\n",
+                    self.component
+                )
+            }
             AudioGraphNodeKind::Gain { gain } => {
                 format!(
                     "{pad}- AudioGainComponent {{ gain: {gain:.3} }} (component={:?})\n",
@@ -333,5 +358,19 @@ mod tests {
             AudioGraphNodeKind::InputSource
         ));
         assert!(compiled.pretty().contains("AudioInputComponent"));
+    }
+
+    #[test]
+    fn audio_stream_compiles_directly_to_stream_source() {
+        use crate::engine::ecs::component::AudioStreamComponent;
+
+        let mut world = World::default();
+        let stream = world.add_component(AudioStreamComponent::new());
+        let compiled = AudioGraphCompiler::compile(&world, stream).unwrap();
+        assert!(matches!(
+            compiled.root.kind,
+            AudioGraphNodeKind::StreamSource
+        ));
+        assert!(compiled.pretty().contains("AudioStreamComponent"));
     }
 }
