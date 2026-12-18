@@ -1556,6 +1556,7 @@ dependencies = [
  "gltf",
  "heapless",
  "image",
+ "libc",
  "manifold-rust",
  "mcubes",
  "meow-meow-script",
