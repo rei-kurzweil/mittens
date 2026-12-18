@@ -45,6 +45,12 @@ pub(crate) fn transformed_aabb(
     shape: CollisionShape,
     frame: [[f32; 4]; 4],
 ) -> ([f32; 3], [f32; 3]) {
+    // Broad phase must include the contact sphere even on the shorter axes.
+    if matches!(shape, CollisionShape::Sphere { .. })
+        && let Some((center, sphere)) = axis_aligned_world_shape(shape, frame)
+    {
+        return world_aabb(center, sphere);
+    }
     let mut min = [0.0; 3];
     let mut max = [0.0; 3];
     for axis in 0..3 {
@@ -58,38 +64,52 @@ pub(crate) fn transformed_aabb(
 }
 
 /// Convert a frame to world-space shapes accepted by the MTV routines.
-/// Spheres allow arbitrary rotation with uniform orthogonal scale. Boxes and
-/// upright capsules allow yaw with uniform scale; boxes require an axis-aligned
-/// frame. Skew is unsupported.
+/// Spheres use the longest orthogonal axis. Upright capsules require uniform
+/// scale and boxes require axis alignment. Skew is unsupported.
 pub(crate) fn axis_aligned_world_shape(
     shape: CollisionShape,
     frame: [[f32; 4]; 4],
 ) -> Option<([f32; 3], CollisionShape)> {
-    if matches!(
-        shape.normalized(),
-        CollisionShape::Sphere { .. } | CollisionShape::CapsuleY { .. }
-    ) {
+    let center = [frame[3][0], frame[3][1], frame[3][2]];
+    let shape = shape.normalized();
+    if !matches!(shape, CollisionShape::Cube { .. }) {
         let axes: [[f32; 3]; 3] = std::array::from_fn(|i| [frame[i][0], frame[i][1], frame[i][2]]);
-        let lengths = axes.map(|axis| dot(axis, axis).sqrt());
-        if lengths
-            .iter()
-            .any(|length| !length.is_finite() || *length <= GEOMETRY_EPSILON)
-            || (1..3).any(|axis| (lengths[axis] - lengths[0]).abs() > GEOMETRY_EPSILON * lengths[0])
-            || (0..3).any(|a| {
-                ((a + 1)..3).any(|b| {
-                    dot(axes[a], axes[b]).abs() > GEOMETRY_EPSILON * lengths[a] * lengths[b]
-                })
-            })
+        let squared = axes.map(|axis| dot(axis, axis));
+        if !center.into_iter().all(f32::is_finite)
+            || squared
+                .iter()
+                .any(|&n| !n.is_finite() || n <= GEOMETRY_EPSILON * GEOMETRY_EPSILON)
         {
             return None;
         }
-        let world_shape = match shape.normalized() {
-            CollisionShape::Sphere { radius } => CollisionShape::sphere_radius(radius * lengths[0]),
+        // Compare squared cosines in f64 to avoid overflow and take only
+        // one square root for a sphere. Shear invalidates the longest-axis bound.
+        for (a, b) in [(0, 1), (0, 2), (1, 2)] {
+            let projection = f64::from(dot(axes[a], axes[b]));
+            if projection * projection
+                > f64::from(GEOMETRY_EPSILON).powi(2)
+                    * f64::from(squared[a])
+                    * f64::from(squared[b])
+            {
+                return None;
+            }
+        }
+        let world_shape = match shape {
+            CollisionShape::Sphere { radius } => {
+                let radius = radius * squared[0].max(squared[1]).max(squared[2]).sqrt();
+                if !radius.is_finite() {
+                    return None;
+                }
+                CollisionShape::sphere_radius(radius)
+            }
             CollisionShape::CapsuleY {
                 radius,
                 half_segment,
             } => {
-                if axes[1][0].abs() > GEOMETRY_EPSILON * lengths[1]
+                let lengths = squared.map(f32::sqrt);
+                if (1..3)
+                    .any(|axis| (lengths[axis] - lengths[0]).abs() > GEOMETRY_EPSILON * lengths[0])
+                    || axes[1][0].abs() > GEOMETRY_EPSILON * lengths[1]
                     || axes[1][2].abs() > GEOMETRY_EPSILON * lengths[1]
                 {
                     return None;
@@ -98,7 +118,7 @@ pub(crate) fn axis_aligned_world_shape(
             }
             _ => unreachable!(),
         };
-        return Some(([frame[3][0], frame[3][1], frame[3][2]], world_shape));
+        return Some((center, world_shape));
     }
     let scale = [frame[0][0].abs(), frame[1][1].abs(), frame[2][2].abs()];
     if (0..3).any(|column| {
@@ -107,33 +127,13 @@ pub(crate) fn axis_aligned_world_shape(
     }) {
         return None;
     }
-    let world_shape = match shape.normalized() {
-        CollisionShape::Cube { half_extents } => CollisionShape::cube_half_extents([
-            half_extents[0] * scale[0],
-            half_extents[1] * scale[1],
-            half_extents[2] * scale[2],
-        ]),
-        CollisionShape::Sphere { radius } => {
-            if (scale[0] - scale[1]).abs() > GEOMETRY_EPSILON
-                || (scale[0] - scale[2]).abs() > GEOMETRY_EPSILON
-            {
-                return None;
-            }
-            CollisionShape::sphere_radius(radius * scale[0])
-        }
-        CollisionShape::CapsuleY {
-            radius,
-            half_segment,
-        } => {
-            if (scale[0] - scale[1]).abs() > GEOMETRY_EPSILON
-                || (scale[0] - scale[2]).abs() > GEOMETRY_EPSILON
-            {
-                return None;
-            }
-            CollisionShape::capsule_y(radius * scale[0], half_segment * scale[0])
-        }
+    let CollisionShape::Cube { half_extents } = shape else {
+        unreachable!()
     };
-    Some(([frame[3][0], frame[3][1], frame[3][2]], world_shape))
+    Some((
+        center,
+        CollisionShape::cube_half_extents(std::array::from_fn(|i| half_extents[i] * scale[i])),
+    ))
 }
 
 /// Convex overlap for affine-transformed boxes, spheres, and Y capsules.
@@ -621,7 +621,7 @@ mod tests {
     }
 
     #[test]
-    fn sphere_contact_accepts_rotation_but_rejects_stretch_and_shear() {
+    fn sphere_contact_bounds_rotated_stretch_and_rejects_shear() {
         let mut rotated = frame([1.0, 2.0, 3.0]);
         rotated[0] = [0.0, 0.0, -2.0, 0.0];
         rotated[1] = [0.0, 2.0, 0.0, 0.0];
@@ -633,10 +633,33 @@ mod tests {
         );
         let mut stretched = rotated;
         stretched[1][1] = 3.0;
-        assert!(axis_aligned_world_shape(sphere, stretched).is_none());
+        assert_eq!(
+            axis_aligned_world_shape(sphere, stretched),
+            Some(([1.0, 2.0, 3.0], CollisionShape::sphere_radius(0.75)))
+        );
+        assert_eq!(
+            transformed_aabb(sphere, stretched),
+            ([0.25, 1.25, 2.25], [1.75, 2.75, 3.75])
+        );
         let mut sheared = frame([0.0; 3]);
         sheared[0] = [0.8, 0.6, 0.0, 0.0];
         assert!(axis_aligned_world_shape(sphere, sheared).is_none());
+    }
+
+    #[test]
+    fn sphere_contacts_survive_replication_drift_but_reject_invalid_axes() {
+        let sphere = CollisionShape::sphere_radius(0.85);
+        let mut pose = frame([0.0; 3]);
+        pose[0][0] = 0.999997;
+        pose[2][2] = 0.999997;
+        assert_eq!(
+            axis_aligned_world_shape(sphere, pose),
+            Some(([0.0; 3], sphere))
+        );
+        for invalid in [0.0, f32::NAN, f32::INFINITY] {
+            pose[0][0] = invalid;
+            assert!(axis_aligned_world_shape(sphere, pose).is_none());
+        }
     }
 
     #[test]

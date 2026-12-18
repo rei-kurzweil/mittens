@@ -44,3 +44,10 @@ This audit must not retroactively broaden the AVC capsule task. Characterize its
 current correction and scheduling before migration; then remove obsolete
 velocity, friction, gravity, and restitution behavior explicitly rather than
 silently changing it in place.
+
+## Split contact frame conversion from convex overlap
+
+Group world shape conversion and bounds in a geometry module separate from
+convex support and simplex reduction in collision_geometry.rs. Keep the
+per-substep path allocation-free and directly callable. Compare contact timings
+and run geometry, zone, static contact and pickup tests before and after.

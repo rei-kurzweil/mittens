@@ -61,9 +61,9 @@ pub struct ZoneContact {
     pub separation: Option<ZoneSeparation>,
 }
 
-/// Current-pose contact data for axis-aligned boxes and uniformly scaled
-/// spheres/capsules. General transformed overlap remains available through
-/// `overlap_zones`; unsupported contact frames return an error when overlapping.
+/// Current-pose contacts use axis-aligned boxes, upright uniformly scaled
+/// capsules and spheres sized by their longest orthogonal axis. Unsupported
+/// contact frames return an error when overlapping.
 pub fn contact_zones(
     world: &World,
     a: ComponentId,
