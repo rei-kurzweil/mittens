@@ -69,8 +69,10 @@ export fn pickup_replication(options) {
             state.revision = value.revision
             state.owner = value.owner
             state.occupied = occupied
-            options.target.set_translation(value.translation, "world")
-            options.target.set_rotation_quat(value.rotation, "world")
+            // Reusing the decomposed scale on every packet accumulates rounding
+            // under rotated parking slots. Unequal axes disable sphere contacts.
+            options.target.world_trs({ translation = value.translation rotation_quat_xyzw = value.rotation
+                scale = [1.0, 1.0, 1.0] })
             options.apply_controls(value.powered > 0.5, value.hydraulics)
         })
     }
