@@ -2,11 +2,18 @@
 
 ## Status
 
-Proposed, not implemented. NPC Mitten uses pistols only today: the
-interceptor's `mitten_armory` holds the five pistols, and `mitten_antagonist`
-/ `mitten_weapon_slot` expect pistol methods (`fire_start`, `set_mode`,
-`rounds`). Leg rockets and a simple evasive flight are implemented; NPC
-launchers are not.
+Radio Morning now assigns the third raider an STA launcher and a cart when
+on foot. The launcher starts on the cart. The gunner takes it in the right
+hand, pulls the cart with the left, and uses the same hand to open the breech,
+take a cart round, insert it and close the breech. A five-second shot interval
+includes the reload, while the gunner has a target and the cart has rounds.
+Impacts use the shared weapon channel. The cart and hand poses still need
+peer replication. The cart is created with each on-foot incarnation, so its
+stock does not persist across transitions to and from the train.
+
+The general-purpose armory and leg-round reload behavior below remain
+proposals. The interceptor's `mitten_weapon_slot` still expects a pistol-style
+weapon interface.
 
 ## Outcome
 
@@ -63,8 +70,8 @@ hit, death), never polled per frame:
   `equipment_right_thigh` slots players use, holding loose STA rounds. Moving
   a round from a slot into the launcher uses the launcher's existing loading
   path (`claim_sta_rocket_ammo`), not a parallel one.
-- **Flight**: NPC flight does not exist. Until it does, `can_fly` only
-  matters as state, and spending a leg rocket has no movement effect.
+- **Flight**: NPCs use their two worn leg rockets for evasive climbs. The
+  shared heat model locks thrust for two seconds when the heat bar fills.
 - **Networking**: the host owns each NPC and its equipment. Launcher grabs go
   through the existing shared grab with NPC ownership. Launches, impacts and
   leg-rocket moves replicate once.

@@ -24,6 +24,9 @@ import { mountable_turret } from "./mountable_turret.mms"
 import { train_vehicle_impact } from "./trains/train_vehicle_impact.mms"
 import { radio_tower_paths } from "./radio_tower_paths.mms"
 import { mitten_rocket_supply } from "./characters/mitten_leg_rockets.mms"
+import { radio_tower_rocket_cabinet } from "./radio_tower_rocket_cabinet.mms"
+import { shared_impact } from "./network/shared_impact.mms"
+import { apply_rocket_impact } from "./projectiles/rocket.mms"
 import { sta_ammo_cabinet } from "./sta_ammo_cabinet.mms"
 import { shared_mounts } from "./network/shared_mounts.mms"
 import { arena_shields } from "./network/arena_shields.mms"
@@ -230,6 +233,11 @@ export fn radio_tower_scene(options) {
         if dx * dx + dy * dy + dz * dz <= 9.0 { health.local_hit(6.0) }
         if raiders.group { raiders.group.rocket_splash(point) }
     }
+    let raider_rocket_impacts = shared_impact({ socket = socket name = "radio.raider_launcher" oriented = true
+        apply = fn(point, amount, rotation) {
+            apply_rocket_impact(point, amount, rotation)
+            rocket_splash(point)
+        } })
     let stock = shared_ammo_stock(socket, host, 300.0, 2.0)
     // Shared attachment frames: truck beds' and both players' equipment
     // slots. Each player's slots register as SLOT_IDS + 10 * rank + slot,
@@ -300,8 +308,7 @@ export fn radio_tower_scene(options) {
         }
     })
     station.security_room_extras.attach(armory.security_rack)
-    // Flying over either train line (between its teal chevron strips)
-    // refills the leg rockets.
+    // Flying over either train line (between its chevrons) cools leg rockets.
     if xr_gamepad { require_leg_rockets_for_flight(local.root, xr_gamepad, local.health, station.rail_recharge) }
     // Shield power-ups (as the Subway Station's): blue by the spawn, by each
     // armory and at the outdoor halt, yellow on the roofs block; click one to
@@ -310,17 +317,21 @@ export fn radio_tower_scene(options) {
     let shield_spots = [[1.5, 0.24, -layout.center_size[1] / 2.0 + 0.8]]
     if !simple { shield_spots.push([ring[3].x - 2.5, ring[3].top + 0.24, -3.0]) }
     shield_spots.push([ring[0].x + 2.5, ring[0].top + 0.24, 3.5])
+    let lowrise_rockets = null
     if station.road {
         let spot = station.road.halt_spot
         shield_spots.push([spot[0], spot[1] + 0.24, spot[2]])
     }
     if !simple { shield_spots.push([ring[1].x, ring[1].top + 0.24, ring[1].z]) }
-    if simple && station.road {
+    if station.road {
         // The low-rises' weapon cabinet: on the side street's plot at its
         // north end by the main road, between the street and the first
         // block's front, facing the street (+x).
         let street = station.road.side_street
         let j = street.junction
+        lowrise_rockets = radio_tower_rocket_cabinet("radio_lowrise_rocket_cabinet",
+            [j[0] - 4.3, j[1], j[2] - street.road_half - 2.85], Math.pi / 2.0, EQUIPMENT_HIDE)
+        exterior.attach(lowrise_rockets.root)
         for spot in armory.spots {
             if spot.side == "lowrise" {
                 spot.root.update_transform([j[0] - 4.3, j[1], j[2] - street.road_half - 1.5])
@@ -398,11 +409,17 @@ export fn radio_tower_scene(options) {
         let joint = [(Math.max(center[0], road.deck[0]) + Math.min(center[1], road.deck[1])) / 2.0, 0.0,
             (center[3] + road.deck[2]) / 2.0]
         let ground = radio_tower_paths([center, road.deck, road.apron], 0.0, [joint])
-        let rocket_supply = mitten_rocket_supply([{ root = spawn_cabinet label = "radio_spawn_sta_silver"
-            approach = [spawn_cabinet_at[0], 0.0, spawn_cabinet_at[2] + 0.9] }], ground)
+        let rocket_cabinets = [{ root = spawn_cabinet label = "radio_spawn_sta_silver"
+            approach = [spawn_cabinet_at[0], 0.0, spawn_cabinet_at[2] + 0.9] }, station.silo_rocket_supply]
+        if lowrise_rockets {
+            rocket_cabinets.push({ root = lowrise_rockets.stock label = lowrise_rockets.label
+                approach = lowrise_rockets.approach local_reach = 2.2 })
+        }
+        let rocket_supply = mitten_rocket_supply(rocket_cabinets, ground)
         raiders.group = subway_mitten_raiders({ layout = station.layout control = station.control player = local host = host
             socket = socket spawn_spots = road.spawns march_frame = station.march_frame road = road pickups = fleet mitten_truck = 0
-            rocket_supply = rocket_supply
+            rocket_supply = rocket_supply resupply_before_combat = true
+            rocket_gunner = { impacts = raider_rocket_impacts }
             // They walk (or drive) to the outdoor halt and ride the train in.
             train = station.train halt = { approach = road.approach waits = road.waits inside = station.contains }
             console_approaches = station.consoles visible_at = visible_at remote_head = remote_head respawn_seconds = 30.0
@@ -457,6 +474,7 @@ export fn radio_tower_scene(options) {
                 fleet.connect(group, address)
                 raiders.group.connect(group, address)
                 train_impacts.connect(group, address)
+                raider_rocket_impacts.connect(group, address)
             }
         }
         on_disconnect = fn() {
@@ -469,6 +487,7 @@ export fn radio_tower_scene(options) {
                 fleet.disconnect()
                 raiders.group.disconnect()
                 train_impacts.disconnect()
+                raider_rocket_impacts.disconnect()
             }
         }
     })

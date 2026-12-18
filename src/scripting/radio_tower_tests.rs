@@ -246,6 +246,22 @@ fn radio_morning_simple_has_less_by_the_spawn() {
     }
     assert!(named(&scene, "radio_spawn_rocket_cabinet").is_some());
     assert!(named(&scene, "radio_security_pistol_rack").is_some());
+    let silo = named(&scene, "radio_silo_rocket_cabinet").unwrap();
+    assert_eq!(scene.world.parent_of(silo), named(&scene, "subway_silo_view"));
+    assert!((position(&scene, "radio_silo_rocket_cabinet")[1] - 2.512).abs() < 0.01);
+    let lowrise_rockets = position(&scene, "radio_lowrise_rocket_cabinet");
+    assert!((lowrise_rockets[0] - lowrise[0]).abs() < 0.01);
+    assert!((lowrise_rockets[1] - lowrise[1]).abs() < 0.01);
+    assert!(lowrise_rockets[2] < lowrise[2]);
+    for cabinet in [silo, named(&scene, "radio_lowrise_rocket_cabinet").unwrap()] {
+        let lod = scene.world.children_of(cabinet).iter().copied().find(|&child| {
+            scene.world.get_component_by_id_as::<crate::engine::ecs::component::LodComponent>(child).is_some()
+        }).unwrap();
+        assert!(scene.world.children_of(lod).iter().copied().any(|child| {
+            scene.world.get_component_by_id_as::<crate::engine::ecs::component::LodComponent>(child)
+                .is_some_and(|level| level.level == Some(40.0))
+        }));
+    }
     // Shield power-ups: spawn, the passage block and the halt.
     for i in 0..3 {
         assert!(named(&scene, &format!("arena_power_up_holder_{i}")).is_some(), "missing shield power-up {i}");

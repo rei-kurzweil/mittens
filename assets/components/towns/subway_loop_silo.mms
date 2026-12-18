@@ -391,6 +391,7 @@ export fn subway_loop_silo(plan, options) {
 
     let view = T {
         name = "subway_silo_view"
+        if options && options["floor_contents"] { options.floor_contents }
         CombineMesh {
             name = "subway_silo_concrete"
             concrete.material

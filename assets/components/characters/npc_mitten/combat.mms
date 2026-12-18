@@ -5,6 +5,7 @@ import { mitten_weapon_slot } from "../mitten_equipment.mms"
 import { pistol_grip } from "../../poses/bisket/pistol_grip.mms"
 import { secondary_motion_visibility } from "../secondary_motion_visibility.mms"
 import { COVER_MARGIN, SHOULDER } from "./aim.mms"
+import { npc_rocket_gunner } from "./rocket_gunner.mms"
 
 // The NPC's gun and fighting, on npc_mitten's shared context c: line of
 // sight (c.can_attack()), the gun in its right hand (c.combat.gun, with a
@@ -58,6 +59,7 @@ export fn npc_combat(c) {
     c.sight_tick = on_global("FrameTick", fn(event) { sight.elapsed = sight.elapsed + event.dt_sec })
     fn can_attack() {
         if c.arrival.phase || !health.alive() || !combat.gun.has_ammo() || rearm.phase { return false }
+        if options["resupply_before_combat"] && c.resupply.route { return false }
         if (cover.route || cover.hold) && health.fraction() <= 0.5 { return false }
         if player && sight.elapsed >= 2.0 {
             sight.elapsed = 0.0
@@ -92,6 +94,15 @@ export fn npc_combat(c) {
     npc.left_driver.set_pose_valid(false)
     npc.right_driver.set_pose_valid(true)
     c.aim_hand(0.0)
+    if options["rocket_gunner"] {
+        let gunner = npc_rocket_gunner(c, can_attack)
+        c.rocket_gunner = gunner
+        combat.gun = gunner.gun
+        combat.controller = gunner
+        hooks.death = gunner.stop
+        hooks.respawn = gunner.start
+        return
+    }
     let weapon_name = options["weapon_name"]
     if !weapon_name { weapon_name = options.prefix + "_pistol" }
     let weapon = null

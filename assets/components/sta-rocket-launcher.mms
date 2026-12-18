@@ -29,13 +29,15 @@ export fn sta_rocket_launcher(options) {
         network = shared_impact({ socket = options.socket name = weapon_id apply = apply_impact oriented = true })
     }
     fn impact(point, amount, rotation) {
-        if network { network.hit(point, amount, rotation) }
+        if options["shared_impacts"] { options.shared_impacts.hit(point, amount, rotation) }
+        else if network { network.hit(point, amount, rotation) }
         else { apply_impact(point, amount, rotation) }
     }
     let initial_round = sta_rocket_body(label + "_initial_round", fast)
     let state = { trigger_held = false pending = false user = null round = initial_round }
     let hinge = TOP.hinge([-1.0, 0.0, 0.0]).limits(0.0, 75.0 * Math.pi / 180.0) {
         name = label + "_hinge"
+        T.position(0.0, -3.0, -11.0) { name = label + "_breech_hand" }
     }
     // Lower edge of the seam in the front_half node's authored coordinates.
     let pivot = [0.0, 4.14594, -13.4373]
@@ -65,18 +67,28 @@ export fn sta_rocket_launcher(options) {
         initial_round
     }
     let reload_zone = Zone.cube([0.055, 0.055, 0.09]).enable_events() { name = label + "_reload_zone" }
-    on(reload_zone, "ZoneEntered", fn(event) {
-        if state.round || hinge.axis_angle().angle < Math.pi / 4.0 { return }
-        if can_reload && !can_reload() { return }
-        let round = claim_sta_rocket_ammo(event)
-        if !round { return }
+    let reload_port = T.position(0.0, 0.12039, 0.1776) { reload_zone }
+    fn can_insert() {
+        return !state.round && hinge.axis_angle().angle >= Math.pi / 4.0 && (!can_reload || can_reload())
+    }
+    fn chamber_round(round) {
         state.round = round
         chamber.attach(round)
         round.trs({ translation = [0, 0, 0] rotation_quat_xyzw = [0, 0, 0, 1] scale = [1, 1, 1] })
-        // Stock tags for the single chamber: empty (0), red (1), silver (2).
         let ammo = 1
         if round.fast { ammo = 2 }
         if on_ammo { on_ammo(ammo) }
+    }
+    fn load_round(round) {
+        if !can_insert() || !round || !round["claim_sta_round"] || !round.claim_sta_round() { return false }
+        chamber_round(round)
+        return true
+    }
+    on(reload_zone, "ZoneEntered", fn(event) {
+        if !can_insert() { return }
+        let round = claim_sta_rocket_ammo(event)
+        if !round { return }
+        chamber_round(round)
     })
     fn closed() {
         return hinge.axis_angle().angle <= Math.pi / 90.0
@@ -98,7 +110,7 @@ export fn sta_rocket_launcher(options) {
         Raycastable.disabled()
         muzzle
         chamber
-        T.position(0.0, 0.12039, 0.1776) { reload_zone }
+        reload_port
         events
         launch_sequence
     }
@@ -147,6 +159,7 @@ export fn sta_rocket_launcher(options) {
         }
     }
     return { root = root model = model muzzle = muzzle hinge = hinge reload_zone = reload_zone
+        reload_port = reload_port load_round = load_round
         has_ammo = fn() { return state.round != null } apply_ammo = apply_ammo
         animation = launch_sequence use_start = use_start use_end = use_end network = network }
 }

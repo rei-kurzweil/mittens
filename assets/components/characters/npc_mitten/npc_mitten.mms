@@ -254,6 +254,7 @@ export fn npc_mitten(options) {
             // A frame without a step stops a gravity walker.
             if gravity_walker && !state.stepped { c.steer(0.0, 0.0) }
         }
+        if c["rocket_gunner"] && !activity.flying { c.rocket_gunner.tick(event.dt_sec) }
         if activity.attacking_target { combat.controller.advance(event.dt_sec) }
         if activity.flying { hooks.fly(event.dt_sec) }
     }
@@ -272,6 +273,7 @@ export fn npc_mitten(options) {
             c.sight_tick.remove()
             if combat.controller { combat.controller.stop() }
             activity.tick.remove()
+            if hooks["rocket_heat_tick"] { hooks.rocket_heat_tick.remove() }
             if driver { driver.stop() }
             if state.seated && vehicle["claim_driver"] { vehicle.truck.release_script_driver() }
             if state.seated && vehicle["on_seated"] { vehicle.on_seated(false) }

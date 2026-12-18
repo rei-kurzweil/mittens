@@ -73,6 +73,18 @@ also come from the shared interior.
 
 ## Follow-up split
 
+Keep rocket cabinet placement, stock lookup and the raiders' launcher
+assignment separate from scene setup and train or pickup dispatch. Keep
+the gunner's reload phases with its weapon and hand targets. Batch the cart
+body, keep both wheels independently transformable, and only probe ground
+while the cart moves. Validate cabinet LOD and restocks, solo and group
+raider roles, the full reload cycle, and wheel motion before measuring XR2
+scene costs.
+
+When splitting the Radio Tower scene tests, keep cabinet placement and LOD
+assertions with the small scene fixture. Keep stock and launcher timing
+tests in the focused rocket fixture so they do not reload the full scene.
+
 Keep player health, death transitions and the raider shot callback together
 when splitting the shared Radio Tower scene. Keep scored hits on the
 authoritative peer and reuse the queued damage path for ragdoll pushes.

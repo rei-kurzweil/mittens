@@ -80,18 +80,12 @@ let DRIVER_SLOT = 2
 // A plasma bolt's hit on a puppet reaches this far (sakura_mitten_squad's).
 let PLASMA_RADIUS = 0.8
 
-// Each slot's weapon (npc_mitten's weapon option), in turn: a plasma
-// rifle, the full-auto machine pistol (fired in strings), a rocket
-// launcher, and round again. NPCs can't use launchers yet
-// (docs/task/mitten-rocket-launcher-equipment.md), so that slot carries
-// the full-auto machine pistol too until they can.
-// options.weapons replaces the list. Pistol shots show on the other
-// player's side as the machine pistol's beams, plasma as bolts.
-let WEAPON_CYCLE = ["plasma", "auto_pistol", "launcher"]
+// The replicated weapon models are a plasma rifle, then two automatic
+// pistols. A scene can give the third host raider a launcher and cart via
+// rocket_gunner. Its impacts replicate through a separate channel.
+let WEAPON_CYCLE = ["plasma", "auto_pistol", "auto_pistol"]
 fn default_weapon(i) {
-    let weapon = WEAPON_CYCLE[i % len(WEAPON_CYCLE)]
-    if weapon == "launcher" { return "auto_pistol" }
-    return weapon
+    return WEAPON_CYCLE[i % len(WEAPON_CYCLE)]
 }
 
 // Raiders' marching speed (m/s); npc_mitten runs routes at 1.94.
@@ -110,6 +104,8 @@ let STUCK_SECONDS = 20.0
 export fn subway_mitten_raiders(options) {
     let layout = options.layout
     let control = options.control
+    let driver_slot = DRIVER_SLOT
+    if options["rocket_gunner"] { driver_slot = 0 }
     let segments = subway_line_segments(layout)
     let platform_top = layout.rail_y + layout.car_floor
     // On each end platform, north of the track (as the platforms stand).
@@ -253,6 +249,7 @@ export fn subway_mitten_raiders(options) {
             combat = mitten_antagonist player = slot.marker
             starter_leg_rockets = options["rocket_supply"] == null
             rocket_supply = options["rocket_supply"]
+            resupply_before_combat = options["resupply_before_combat"]
             weapon = slot.weapon weapon_name = name + "_" + slot.weapon + "_" + slot.spawns
             // A landing shot hurts whoever it was aimed at: either player or
             // a turret.
@@ -273,6 +270,9 @@ export fn subway_mitten_raiders(options) {
         }
         if walking || (options["spawn_spots"] && !ride) {
             settings.physics = true
+        }
+        if options["rocket_gunner"] && i == 2 && !ride {
+            settings.rocket_gunner = options.rocket_gunner
         }
         // The truck's gunner lands its turret's shots through these.
         slot.player_hit = settings.on_player_hit
@@ -340,7 +340,7 @@ export fn subway_mitten_raiders(options) {
         for i in range(MAX) {
             if i < control.state.mittens {
                 let slot = slots[i]
-                if i == DRIVER_SLOT && !slot.current {
+                if i == driver_slot && !slot.current {
                     slot.walk_from = transport.stage_driver()
                     slot.truck_deployment = slot.walk_from != null
                     // With a rocket supply the driver fetches leg rockets
@@ -474,7 +474,7 @@ export fn subway_mitten_raiders(options) {
             due.replace = true
             return
         }
-        if turn == DRIVER_SLOT && due.truck_deployment && due.current.alive() && !due.current.wants_leg_rockets() {
+        if turn == driver_slot && due.truck_deployment && due.current.alive() && !due.current.wants_leg_rockets() {
             transport.dispatch_driver(due)
         }
         Profile.begin("raiders.retarget")

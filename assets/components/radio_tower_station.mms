@@ -6,6 +6,8 @@ import { subway_loop_layout } from "./towns/subway_loop_layout.mms"
 import { subway_dark_surface } from "./towns/subway_loop_terrain.mms"
 import { radio_morning_road } from "./radio_morning_road.mms"
 import { radio_morning_side_street } from "./radio_morning_side_street.mms"
+import { radio_tower_rocket_cabinet } from "./radio_tower_rocket_cabinet.mms"
+import { EQUIPMENT_HIDE } from "./radio_tower_armory.mms"
 import { emissive_surface } from "./materials/emissive_surface.mms"
 import { gaussian_glow_material, glow_rect } from "./materials/glow_splat.mms"
 
@@ -170,6 +172,8 @@ export fn radio_tower_station(options) {
     // The sky the silo's mouth glows with until you reach its top.
     let sky_glow = [0.55, 0.50, 0.85]
     if options["morning"] { sky_glow = [0.82, 0.89, 1.0] }
+    let silo_stock = radio_tower_rocket_cabinet("radio_silo_rocket_cabinet",
+        [silo.x, silo.floor + 0.012, silo.z - silo.radius + 1.1], 0.0, EQUIPMENT_HIDE)
     let inside = subway_interior({
         layout = layout dark = subway_dark_surface() player = options.player control = control
         frame = frame local_point = local_point
@@ -184,7 +188,7 @@ export fn radio_tower_station(options) {
         security = { camera_specs = cameras mitten_spawner = road != null on_local_shot = options["on_local_shot"]
             extra_targets = options["raider_targets"] on_turret_hit_ray = options["on_turret_hit_ray"] }
         map = { name = "radio_tower_station_map" title = "Radio Tower Station" width = 6.4 height = 1.8 }
-        silo = { sky = sky_glow }
+        silo = { sky = sky_glow floor_contents = silo_stock.root }
     })
     let rooms = inside.rooms
     on(rooms["pool"], "RoomLoaded", fn(event) { shell.set_pool_visible(!event.loaded) })
@@ -260,10 +264,12 @@ export fn radio_tower_station(options) {
         headset = inside.security.room.headset
         // A node drawn with the security room, in the station frame's coordinates.
         security_room_extras = inside.security.room_extras
+        silo_rocket_supply = { root = silo_stock.stock label = silo_stock.label
+            approach = world_point(silo_stock.approach) local_reach = 3.0 }
         indoors = fn() { return gate.inside }
         // The room graph's current room's name ("outside" out of the building).
         room = fn() { return inside.name_of(inside.graph.current()) }
-        // Over either open line: leg rockets refill there, even moving.
+        // Over either open line: leg rockets cool there, even under thrust.
         rail_recharge = fn(point) { return lower.in_recharge(point) || upper.in_recharge(point) }
         connect = fn(group, address) {
             lower.train.connect(group, address)

@@ -204,7 +204,7 @@ fn thigh_rockets_unlock_xr_flight_until_one_leaves_equipment() {
     assert_eq!(flight(&scene), (false, false));
     drop_round_into(&mut scene, second, right);
     assert_eq!(flight(&scene), (true, false));
-    assert_eq!(speed_scale(&scene), 1.5);
+    assert!((speed_scale(&scene) - 1.95).abs() < 1e-6);
 
     let mut frame = ExternalXrFrame::default();
     frame.gamepad.active = true;
@@ -268,7 +268,7 @@ fn thigh_rockets_unlock_xr_flight_until_one_leaves_equipment() {
         boost_flame > 0.4 && boost_trails.len() == 2,
         "stick held across takeoff"
     );
-    assert!(!frame_tick(&scene), "no script updates while emitting");
+    assert!(frame_tick(&scene), "the heat script ticks while flying");
     let override_id = VelocitySystem::gravity_provider(&scene.world, velocity).unwrap();
     assert_eq!(
         scene
@@ -298,7 +298,7 @@ fn thigh_rockets_unlock_xr_flight_until_one_leaves_equipment() {
             .iter()
             .all(|len| *len > 0.2 && *len < boost_trails[0])
     );
-    assert!(!frame_tick(&scene));
+    assert!(frame_tick(&scene), "the heat script ticks while hovering");
 
     frame.gamepad.hands[1].button_a = Some((true, 1.0));
     scene.systems.xr.set_external_frame(Some(frame));
@@ -343,7 +343,7 @@ fn thigh_rockets_unlock_xr_flight_until_one_leaves_equipment() {
     release(&mut scene, second);
     drop_round_into(&mut scene, standard, right);
     assert_eq!(flight(&scene), (true, false));
-    assert_eq!(speed_scale(&scene), 1.25);
+    assert!((speed_scale(&scene) - 1.625).abs() < 1e-6);
 
     for down in [true, false, true, false] {
         frame.gamepad.hands[1].button_b = Some((down, if down { 1.0 } else { 0.0 }));
@@ -351,6 +351,23 @@ fn thigh_rockets_unlock_xr_flight_until_one_leaves_equipment() {
         scene.update(0.04, &Default::default());
     }
     assert!(exhaust(&mut scene).0 > 0.4);
+    let heat_frame = |scene: &mut Universe, dt_sec| {
+        scene.command_queue.push_event(ComponentId::default(), EventSignal::FrameTick { dt_sec });
+        step(scene);
+    };
+    heat_frame(&mut scene, 17.0);
+    assert_eq!(flight(&scene), (false, false), "overheat disables flight");
+    assert_eq!(VelocitySystem::gravity_provider(&scene.world, velocity), Some(authored_gravity));
+    heat_frame(&mut scene, 1.8);
+    assert_eq!(flight(&scene), (false, false), "cooldown is still active");
+    heat_frame(&mut scene, 0.2);
+    assert_eq!(flight(&scene), (true, false), "flight unlocks after cooldown");
+    for down in [true, false, true, false] {
+        frame.gamepad.hands[1].button_b = Some((down, if down { 1.0 } else { 0.0 }));
+        scene.systems.xr.set_external_frame(Some(frame));
+        scene.update(0.04, &Default::default());
+    }
+    assert_eq!(flight(&scene), (true, true));
     scene.command_queue.push_intent_now(
         first,
         IntentValue::RemoveSubtree {

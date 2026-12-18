@@ -1,5 +1,6 @@
 import { mount_equipment } from "./avatar_equipment.mms"
 import { sta_rocket_ammo, sta_rocket_body } from "../projectiles/sta_rocket_ammo.mms"
+import { mitten_route } from "./mitten_equipment.mms"
 
 // NPC Mitten's leg rockets: loose STA rounds in the thigh equipment slots,
 // collected from STA ammo cabinets. A round on each thigh enables them, as
@@ -30,16 +31,28 @@ export fn mitten_rocket_supply(cabinets, paths) {
         let r = rotate(pose.rotation_quat_xyzw, [(column - 2) * 0.15, 0.18 + 0.43 * row + 0.179, 0.10])
         return [pose.translation[0] + r[0], pose.translation[1] + r[1], pose.translation[2] + r[2]]
     }
-    fn shelved(cabinet) {
+    fn shelved(cabinet, count) {
         let rounds = []
+        if count <= 0 { return rounds }
         for row in range(4) {
             for column in range(5) {
-                let round = cabinet.root.query("[name='" + cabinet.label + "_round_" + row + "_" + column + "']")
-                if round && round.query("#sta_rocket_ammo_zone") {
+                let label = cabinet.label + "_round_" + row + "_" + column
+                let slot = cabinet.root.query("[name='" + label + "_stock']")
+                let candidates = []
+                if slot { candidates = slot.query_all("transform") }
+                else {
+                    let round = cabinet.root.query("[name='" + label + "']")
+                    if round { candidates.push(round) }
+                }
+                for round in candidates {
+                    if !round["claim_sta_round"] || !round.query("#sta_rocket_ammo_zone") { continue }
                     let p = round.world_trs().translation
                     let s = slot_point(cabinet, row, column)
                     let d = [p[0] - s[0], p[1] - s[1], p[2] - s[2]]
-                    if d[0] * d[0] + d[1] * d[1] + d[2] * d[2] < 0.0025 { rounds.push(round) }
+                    if d[0] * d[0] + d[1] * d[1] + d[2] * d[2] < 0.0025 {
+                        rounds.push(round)
+                        if len(rounds) >= count { return rounds }
+                    }
                 }
             }
         }
@@ -49,11 +62,18 @@ export fn mitten_rocket_supply(cabinets, paths) {
     fn nearest(here) {
         let best = null
         for cabinet in cabinets {
-            if len(shelved(cabinet)) > 0 {
-                let route = paths.plan(here, cabinet.approach)
-                if route && (!best || route.length < best.route.length) {
-                    best = { cabinet = cabinet route = route }
+            let route = paths.plan(here, cabinet.approach)
+            if !route && cabinet["local_reach"] {
+                let x = cabinet.approach[0] - here[0]
+                let z = cabinet.approach[2] - here[2]
+                let reach = Math.sqrt(x*x + z*z)
+                if Math.abs(here[1] - cabinet.approach[1]) <= 0.25 && reach <= cabinet.local_reach {
+                    let blocked = reach > 0.05 && Physics.raycast([here[0], here[1] + 0.4, here[2]], [x, 0.0, z], reach)
+                    if !blocked { route = mitten_route(here, [cabinet.approach]) }
                 }
+            }
+            if route && (!best || route.length < best.route.length) && len(shelved(cabinet, 1)) > 0 {
+                best = { cabinet = cabinet route = route }
             }
         }
         return best
@@ -65,12 +85,7 @@ export fn mitten_rocket_supply(cabinets, paths) {
     }
     // Up to `count` rounds from this cabinet, off their shelves.
     fn take(cabinet, count) {
-        let rounds = shelved(cabinet)
-        let taken = []
-        for round in rounds {
-            if len(taken) < count { taken.push(round) }
-        }
-        return taken
+        return shelved(cabinet, count)
     }
     return { nearest = nearest near = near take = take }
 }

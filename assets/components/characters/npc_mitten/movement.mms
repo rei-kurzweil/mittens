@@ -218,6 +218,7 @@ export fn npc_movement(c) {
 
     fn advance_movement(dt) {
         let alive = health.alive()
+        if c["rocket_gunner"] && c.rocket_gunner.reloading() { return }
         if vehicle && vehicle["priority"] && vehicle.chassis {
             if alive && !state.seated { hooks.approach(dt) }
             return
@@ -239,7 +240,8 @@ export fn npc_movement(c) {
         // Fight whoever is in view (a player or a turret) before walking off
         // for leg rockets; a walk already under way resumes afterwards.
         let visible = alive && patrol_options && !cover.hold && player_alive() && c.can_attack()
-        if alive && hooks.resupply && !cover.hold && !visible && hooks.resupply(dt) { return }
+        if alive && hooks.resupply && !cover.hold && (!visible || options["resupply_before_combat"])
+            && hooks.resupply(dt) { return }
         if alive && patrol_options && !cover.hold {
             if visible {
                 patrol.route = null

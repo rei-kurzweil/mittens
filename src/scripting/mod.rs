@@ -175,6 +175,8 @@ mod radio_tower_recharge_lod_tests;
 #[cfg(test)]
 mod radio_tower_tests;
 #[cfg(test)]
+mod raider_rocket_tests;
+#[cfg(test)]
 mod ragdoll_scene_tests;
 #[cfg(test)]
 mod npc_combat_tests;
