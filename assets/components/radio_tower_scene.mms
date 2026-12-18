@@ -44,6 +44,8 @@ export fn radio_tower_scene(options) {
     // further west along the road, and one weapon cabinet by the spawn and
     // one by the low-rises (plus the security room's rack).
     let simple = morning && options["simple"] == true
+    // Raiders killed on foot fall as ragdolls (docs/draft/particle-ragdolls.md).
+    let ragdoll_deaths = options["ragdoll_deaths"] == true
     let scene_name = "radio-tower"
     if morning { scene_name = "radio-morning" }
     if simple { scene_name = "radio-morning-simple" }
@@ -386,6 +388,7 @@ export fn radio_tower_scene(options) {
             // They walk (or drive) to the outdoor halt and ride the train in.
             train = station.train halt = { approach = road.approach waits = road.waits inside = station.contains }
             console_approaches = station.consoles visible_at = visible_at remote_head = remote_head respawn_seconds = 30.0
+            ragdoll_deaths = ragdoll_deaths
             hostiles = fn() {
                 let targets = [{ point = local.head_target().world_trs().translation kind = "local" alive = health.alive }]
                 let remote = remote_head()

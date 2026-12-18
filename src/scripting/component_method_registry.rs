@@ -5,7 +5,8 @@ use crate::engine::ecs::component::{
     EmissiveComponent, InputComponent, InputXRGamepadComponent, PointLightComponent,
     PoseInputComponent, QueryRootMode, RayCastComponent, RiderComponent, SliderComponent,
     TextComponent, ToggleComponent, TransformComponent, TransformOperatorComponent,
-    TransitionComponent, VelocityComponent, VolumeNormalizationComponent, resolve_component_ref,
+    TransitionComponent, VelocityComponent, VoiceChatComponent, VoiceMode,
+    VolumeNormalizationComponent, resolve_component_ref,
 };
 use crate::engine::ecs::{ComponentId, IntentValue, PoseApplyMode, World};
 use crate::engine::transform::TransformSpace;
@@ -84,6 +85,8 @@ pub(crate) fn legacy_supports_component_method(component_type: &str, method: &st
         || (matches!(component_type, "Amplitude" | "amplitude")
             && matches!(method, "value" | "set_highpass" | "set_highpass_resonance"))
         || (matches!(component_type, "Mirror" | "mirror") && method == "set_enabled")
+        || (matches!(component_type, "Ragdoll" | "ragdoll")
+            && matches!(method, "launch" | "push" | "set_floor" | "freeze" | "frozen" | "velocity"))
         || (matches!(component_type, "Camera3D" | "camera3d") && method == "capture")
         || (matches!(component_type, "CubeCamera" | "cube_camera") && method == "bake")
         || (matches!(component_type, "CameraXR" | "camera_xr") && matches!(method, "set_enabled" | "set_lens" | "make_active_camera"))
@@ -133,6 +136,18 @@ pub(crate) fn legacy_supports_component_method(component_type: &str, method: &st
         ) && method == "set_center_hz")
         || (matches!(component_type, "AudioInput" | "audio_input")
             && method == "select_device_number")
+        || (matches!(component_type, "VoiceChat" | "voice_chat")
+            && matches!(
+                method,
+                "set_muted"
+                    | "set_talking"
+                    | "set_mode"
+                    | "set_threshold"
+                    | "set_release_ms"
+                    | "level"
+                    | "transmitting"
+                    | "is_muted"
+            ))
         || (matches!(component_type, "I" | "Input" | "input")
             && matches!(method, "enable" | "disable"))
         || (matches!(
@@ -318,6 +333,7 @@ pub(crate) fn invoke_component_method(
             Ok(Value::Null)
         }
         ("Mirror" | "mirror", "set_enabled") => super::mirror_binding::set_enabled(world,id,args,emit_intent),
+        ("Ragdoll" | "ragdoll", _) => super::ragdoll_binding::invoke(world, id, method, args),
         ("CameraXR" | "camera_xr", "set_enabled") => super::camera_xr_binding::set_enabled(world, id, args),
         ("CameraXR" | "camera_xr", "set_lens") => super::camera_xr_binding::set_lens(world, id, args),
         ("CameraXR" | "camera_xr", "make_active_camera") => {
@@ -1437,6 +1453,31 @@ pub(crate) fn invoke_component_method(
                 component_id: id,
                 center_hz,
             });
+            Ok(Value::Null)
+        }
+        ("VoiceChat" | "voice_chat", _) => {
+            let chat = world
+                .get_component_by_id_as::<VoiceChatComponent>(id)
+                .ok_or_else(|| format!("{method}(): not a VoiceChat component"))?;
+            let gate = &chat.gate;
+            let flag = |name: &str| match args {
+                [Value::Bool(value)] => Ok(*value),
+                other => Err(format!("{name}(): expected one boolean, got {other:?}")),
+            };
+            match method {
+                "set_muted" => gate.set_muted(flag(method)?),
+                "set_talking" => gate.set_talking(flag(method)?),
+                "set_mode" => {
+                    let mode = value_as_string(args.first().unwrap_or(&Value::Null), method)?;
+                    gate.set_mode(VoiceMode::parse(&mode)?);
+                }
+                "set_threshold" => chat.set_threshold(arg_f32(args, 0)?)?,
+                "set_release_ms" => chat.set_release_ms(arg_f32(args, 0)?)?,
+                "level" => return Ok(Value::Number(gate.level() as f64)),
+                "transmitting" => return Ok(Value::Bool(gate.transmitting())),
+                "is_muted" => return Ok(Value::Bool(gate.muted())),
+                other => return Err(format!("unknown VoiceChat method '{other}'")),
+            }
             Ok(Value::Null)
         }
         ("AudioInput" | "audio_input", "select_device_number") => {

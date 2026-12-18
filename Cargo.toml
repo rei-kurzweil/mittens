@@ -52,7 +52,10 @@ required-features = ["desktop"]
 
 [features]
 default = ["desktop"]
-desktop = ["dep:winit"]
+desktop = ["dep:winit", "voice"]
+# PC voice chat (docs/task/voice-chat-system.md): Opus through libopus, which
+# opusic-sys builds from bundled sources (needs cmake and a C compiler).
+voice = ["dep:opus"]
 
 [dependencies]
 meow-meow-script = { path = "crates/meow-meow-script", version = "0.12.0" }
@@ -96,6 +99,9 @@ cpal = "0.15"
 symphonia = { version = "0.5", default-features = false, features = [
     "wav", "pcm", "vorbis", "ogg", "flac", "mp3"
 ] }
+
+# Voice chat codec (the `voice` feature)
+opus = { version = "0.4", optional = true }
 
 # Spatial acceleration structures (ray/AABB + BVH)
 bvh = "0.7"

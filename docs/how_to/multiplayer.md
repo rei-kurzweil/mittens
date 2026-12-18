@@ -133,9 +133,42 @@ MMS explicitly decides which received channels affect transforms, morphs or phys
 Session app messages flow client → host or host → clients. Typed channel addresses
 are configured independently; the session does not automatically relay telemetry.
 
-The [PC VR voice plan](../task/voice-chat-system.md) uses the session roster
-for discovery. The first voice slice has the playing host and joining client
-exchange voice directly over a dedicated UDP socket on each machine.
+## Voice chat
+
+Desktop builds only (the `voice` feature). One `VoiceChat` per scene names
+the microphone; each remote player gets an `AudioStream.voice(peer_id)`
+under an `AudioOutput` where their voice should come from.
+`peer_players({ ... voice = true })` does the second part, about head height
+on the remote root; `examples/fountain-night-multiplayer.mms` uses both.
+
+```mms parse-only
+let microphone = AudioInput {}
+let voice = VoiceChat.from(microphone) {}   // .mode("push_to_talk"), .threshold(0.03), .release_ms(300), .muted(true), .ports(7015, 7016)
+voice
+on(net, "MultiplayerPeerJoined", fn(event) {
+    remote_root.attach(T.position(0.0, 1.5, 0.0) { AudioOutput.range(1.0, 25.0) { AudioStream.voice(event.peer_id) } })
+})
+```
+
+- Voice has its own UDP socket: 7015 on the host, 7016 on clients. Allow
+  both ways, like the session's 7010.
+- Clients send to the host; the host sends to every client and relays each
+  client's voice to the others (clients don't know each other's addresses).
+  Only roster addresses are accepted.
+- Mono Opus, 48 kHz, 20 ms frames, 24 kbit/s: about 50 datagrams/s of
+  ~80 bytes while someone speaks, nothing while they don't. Voice
+  activation (the default) opens over `threshold` and closes at 60% of it
+  after `release_ms`; the 40 ms before it opened goes out first so word
+  starts aren't cut. `set_talking(true/false)` drives push-to-talk.
+  `set_muted` overrides any mode.
+- Nothing runs until a peer joins: no worker threads, no microphone copy,
+  no socket. Encoding and decoding run on two worker threads, never the
+  main thread, and a peer's voice is only decoded while a stream plays it.
+- `MITTENS_VOICE_STATS=1` prints a `[Voice]` line every 2 s: frames sent
+  and held, kbit/s, datagrams, encode and decode time, lost, late,
+  reordered and relayed packets, playback queue and underruns.
+
+Design and status: [PC VR voice chat](../task/voice-chat-system.md).
 
 ## MMS surface
 

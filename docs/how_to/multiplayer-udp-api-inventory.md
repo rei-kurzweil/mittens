@@ -13,6 +13,7 @@ constructors. Their component IDs are local handles, not network identities.
 | MMS component | Rust component | Creation / important API | Responsibility and current use |
 | --- | --- | --- | --- |
 | `MultiplayerSession` | `MultiplayerSessionComponent` | `.host(bind_address)`, `.join(host_address)`, `.from_env()`; builders `.player_name(name)`, `.tick_hz(rate)`, `.enabled(bool)`; methods `.is_host()`, `.peer_id()`, `.local_name()`, `.peer_ip(peer_id)`, `.send(name, text)` | Host/client session, peer roster, peer IDs/addresses, heartbeat/lifecycle and application messages. The current example uses this control plane alongside separate typed UDP channels. `from_env()` reads the specific `MITTENS_MULTIPLAYER_*` launcher variables; it is not general MMS environment access. |
+| `VoiceChat` | `VoiceChatComponent` | `.from(audio_input)`; builders `.mode("voice_activation" \| "push_to_talk" \| "open")`, `.threshold(rms)`, `.release_ms(ms)`, `.muted(bool)`, `.ports(host, client)`, `.enabled(bool)`; methods `.set_muted(bool)`, `.is_muted()`, `.set_talking(bool)`, `.set_mode(name)`, `.set_threshold(rms)`, `.set_release_ms(ms)`, `.level()`, `.transmitting()` | Voice chat with the session's peers over its own UDP socket (desktop builds). Peers' voices play through `AudioStream.voice(peer_id)` sources. See [multiplayer voice chat](multiplayer.md#voice-chat). |
 
 The former `MultiplayerSync` component and its registration intent have been
 removed. Use explicit typed publications/subscriptions and MMS receive bindings

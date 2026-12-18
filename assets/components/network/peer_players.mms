@@ -30,7 +30,9 @@ import { vroid_facial_emotes } from "../animations/facial_emotes.mms"
 //   with a shield mount, for worn shields), blend_root (optional: send the
 //   root with its motion on "root.motion" and smooth the peer's root with a
 //   MotionBlend between updates, docs/task/multiplayer-motion-blending.md;
-//   both players need it).
+//   both players need it), voice (optional: play the peer's voice chat,
+//   AudioStream.voice(peer_id), from their player's head height; the scene
+//   also needs a VoiceChat for the session).
 // Returns { root (attach it), tick(dt) (call every frame), remote() (the
 // peer's player or null), connected(), set_root_blending(on) (with
 // blend_root: off shows each update as it arrives, for comparing) }.
@@ -99,7 +101,7 @@ export fn peer_players(options) {
     }
     for viseme in VISEMES { send.visemes.push(changing_value("mouth." + viseme)) }
     let connection = {
-        root = null avatar_group = null address = null peer_avatar = null
+        root = null avatar_group = null address = null peer_avatar = null voice = null
         avatar_retry = null avatar_retry_elapsed = 0.0 avatar_retries = 0
         peer_emote = "none" peer_emote_mouth = 0.0 emote_model = null emote_applied = null
     }
@@ -244,6 +246,16 @@ export fn peer_players(options) {
         let remote = make_remote()
         remote.label.set_text(event.name)
         if connection.root { disconnect() }
+        if options["voice"] == true {
+            // Heard from about head height on their root (the head target
+            // is rebuilt on avatar changes; the root isn't).
+            if connection.voice { connection.voice.remove_subtree() }
+            connection.voice = T.position(0.0, 1.5, 0.0) {
+                name = "peer_players_voice"
+                AudioOutput.range(1.0, 25.0) { AudioStream.voice(event.peer_id) }
+            }
+            remote.root.attach(connection.voice)
+        }
         let group = T { name = "peer_channels" }
         channel_groups.attach(group)
         connection.root = group
@@ -354,6 +366,8 @@ export fn peer_players(options) {
         status(event.name + " joined")
     })
     on(net, "MultiplayerPeerLeft", fn(event) {
+        // Goes with the remote's subtree.
+        connection.voice = null
         disconnect()
         remove_remote()
         status(event.name + " left")

@@ -73,8 +73,9 @@ pub(crate) enum Phase {
     CapsulePrepare,
     StaticContact,
     ContactPropagation,
+    Ragdoll,
 }
-pub(crate) const COUNT: usize = 65;
+pub(crate) const COUNT: usize = 66;
 pub(crate) const NAMES: [&str; COUNT] = [
     "universe_start",
     "systems_tick_total",
@@ -143,4 +144,5 @@ pub(crate) const NAMES: [&str; COUNT] = [
     "capsule_prepare",
     "static_contact",
     "contact_propagation",
+    "ragdoll",
 ];

@@ -48,6 +48,12 @@ let LIFT = 0.12
 // How much of the headset's motion a downed XR player's view follows.
 let VIEW_TRANSLATION_FOLLOW = 0.0
 let VIEW_ROTATION_FOLLOW = 0.25
+// ragdoll_down: seconds the body falls freely before its pose holds, the
+// shove (m/s at the chest) that tips it over, and how far below the head to
+// look for the floor.
+let RAGDOLL_SECONDS = 8.0
+let RAGDOLL_PUSH = 1.5
+let RAGDOLL_FLOOR_SEARCH = 30.0
 
 fn qmul(a, b) {
     return [a[3] * b[0] + a[0] * b[3] + a[1] * b[2] - a[2] * b[1],
@@ -148,10 +154,74 @@ export fn lie_down(player, kind, controls) {
     return true
 }
 
+// Going down as a ragdoll instead (docs/draft/particle-ragdolls.md), for a
+// body without a local XR view (an NPC): it falls under its own weight,
+// shoved over backwards ("back") or to its right ("side"), onto a floor plane
+// at the ground under its head. After RAGDOLL_SECONDS the pose holds, the
+// root moves under the body (RagdollSystem) and the body's fall carries on
+// as the root's velocity: a body still dropping off something keeps going,
+// one at rest stays put. Returns false when the player is already down or has
+// no body yet.
+export fn ragdoll_down(player, kind) {
+    if player["downed"] { return false }
+    let avatar = player.avatar()
+    let head = player.head_target()
+    if !avatar || !head { return false }
+    avatar.set_paused(true)
+
+    let pose = head.world_trs()
+    let h = pose.translation
+    let forward = level_forward(pose.rotation_quat_xyzw)
+    let push = [-forward[0] * RAGDOLL_PUSH, 0.0, -forward[2] * RAGDOLL_PUSH]
+    if kind == "side" { push = [-forward[2] * RAGDOLL_PUSH, 0.0, forward[0] * RAGDOLL_PUSH] }
+    let ground = player.root.world_trs().translation[1]
+    let velocity = [0.0, 0.0, 0.0]
+    if player.velocity {
+        velocity = player.velocity.linear()
+        if !player.velocity.grounded() {
+            ground = h[1] - RAGDOLL_FLOOR_SEARCH
+            let hit = Physics.raycast(h, [0.0, -1.0, 0.0], RAGDOLL_FLOOR_SEARCH, player.root)
+            if hit { ground = h[1] - hit.distance }
+        }
+    }
+    let ragdoll = Ragdoll.max_seconds(RAGDOLL_SECONDS).floor(ground)
+    avatar.attach(ragdoll)
+    ragdoll.launch(velocity)
+    ragdoll.push([h[0], ground + (h[1] - ground) * 0.75, h[2]], push)
+
+    // The head target carries the body while it falls; get_up puts it back
+    // where it was on the root.
+    let state = { standing = pose standing_local = head.trs() marker = null bones = [] controls = null ragdoll = ragdoll handoff = null }
+    state.handoff = on(world, "FrameTick", fn(event) {
+        // Removed with its body, or still falling.
+        let alive = ragdoll.is_alive()
+        if alive && !ragdoll.frozen() { return }
+        state.handoff.remove()
+        state.handoff = null
+        if alive && player.velocity {
+            let v = ragdoll.velocity()
+            let linear = player.velocity.linear()
+            player.velocity.translate([v[0] - linear[0], v[1] - linear[1], v[2] - linear[2]])
+        }
+    })
+    if player.gamepad { player.gamepad.disable() }
+    player.downed = state
+    return true
+}
+
 export fn get_up(player) {
     let state = player["downed"]
     if !state { return false }
     player.downed = null
+    if state["ragdoll"] {
+        if state.handoff { state.handoff.remove() }
+        // Removing it puts the bones back (RagdollSystem).
+        state.ragdoll.remove_subtree()
+        player.head_target().trs(state.standing_local)
+        if player.gamepad { player.gamepad.enable() }
+        player.avatar().set_paused(false)
+        return true
+    }
     for saved in state.bones { saved[0].trs(saved[1]) }
     player.lay.frame.trs({ translation = [0.0, 0.0, 0.0] rotation_quat_xyzw = [0.0, 0.0, 0.0, 1.0] scale = [1.0, 1.0, 1.0] })
     let xr = player.xr_input()

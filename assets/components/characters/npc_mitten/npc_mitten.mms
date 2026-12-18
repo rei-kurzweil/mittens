@@ -1,7 +1,7 @@
 import { make_rooftop_player } from "../rooftop_player.mms"
 import { after_seconds } from "../target_combat.mms"
 import { mitten_driver } from "../mitten_driver.mms"
-import { lie_down } from "../downed.mms"
+import { lie_down, ragdoll_down } from "../downed.mms"
 import { npc_health } from "./health.mms"
 import { npc_aim } from "./aim.mms"
 import { npc_combat } from "./combat.mms"
@@ -61,6 +61,8 @@ let RUN_SPEED = 1.94
 //   on_player_hit(points)  called for each shot that lands on the player
 //   on_down()    called each time the NPC goes down
 //   on_lie_down(kind) called once the downed body lies "back" or "side"
+//   ragdoll()    optional: true to go down as a ragdoll this time (downed.mms
+//                ragdoll_down) rather than into a set pose. Never while seated.
 //   on_respawn() called each time the NPC gets back up, back where it
 //                first stood (or at its vehicle's door, to board again)
 //   on_shot(pose, mode) called for each shot the NPC fires (muzzle pose,
@@ -231,7 +233,10 @@ export fn npc_mitten(options) {
             let kind = "back"
             if fall.count % 2 == 1 { kind = "side" }
             fall.count = fall.count + 1
-            if lie_down(npc, kind, null) {
+            let ragdoll = options["ragdoll"] && !state.seated && options.ragdoll()
+            let down = false
+            if ragdoll { down = ragdoll_down(npc, kind) } else { down = lie_down(npc, kind, null) }
+            if down {
                 fall.kind = kind
                 if options["on_lie_down"] { options.on_lie_down(kind) }
             }

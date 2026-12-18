@@ -92,6 +92,25 @@ impl MultiplayerEndpoint {
         }
     }
 
+    /// Remote peers this process can address directly, into `out`: every
+    /// client for a host, the host for a welcomed client (clients don't
+    /// learn each other's addresses).
+    pub fn remote_ips(&self, out: &mut Vec<(u32, std::net::IpAddr)>) {
+        out.clear();
+        match &self.state {
+            RoleState::Host { clients, .. } => {
+                out.extend(clients.iter().map(|(addr, peer)| (peer.id, addr.ip())));
+                out.sort_unstable_by_key(|&(id, _)| id);
+            }
+            RoleState::Client {
+                host_addr,
+                host_session: Some(_),
+                ..
+            } => out.push((HOST_PEER_ID, host_addr.ip())),
+            RoleState::Client { .. } => {}
+        }
+    }
+
     pub fn bind(
         role: MultiplayerRole,
         addr: &str,

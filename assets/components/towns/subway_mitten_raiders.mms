@@ -69,6 +69,9 @@ import { PLASMA_HEALTH, PLASMA_SHIELD, launch_plasma_bolt, show_plasma_impact } 
 // outside the station (inside false) walk approach to their spot in waits
 // (by slot) and board the train when it stands at its west end stop; they
 // step off at the station as train riders do.
+// ragdoll_deaths (optional): raiders killed off the train and the truck fall
+// as ragdolls (downed.mms ragdoll_down) on the host; the other player still
+// sees the puppet lie down.
 // Returns { root, positions() ([[x, y, z]] of those out, puppets on the
 // other player's side), connect, disconnect, ... }.
 let MAX = 4
@@ -244,6 +247,9 @@ export fn subway_mitten_raiders(options) {
             }
             on_shot = fn(pose, mode) { slot.link.shot(pose, mode) }
             on_lie_down = fn(kind) { slot.link.down(kind) }
+            // Off the train and the truck, a death can be a ragdoll: their
+            // floors move, a ragdoll's doesn't.
+            ragdoll = fn() { return options["ragdoll_deaths"] == true && !slot.aboard && !slot["truck_deployment"] }
             combat = mitten_antagonist player = slot.marker
             starter_leg_rockets = options["rocket_supply"] == null
             rocket_supply = options["rocket_supply"]

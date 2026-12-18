@@ -19,6 +19,9 @@ use crate::engine::ecs::{ComponentId, World};
 use super::AmplitudeSystem;
 
 const SNAPSHOT_QUEUE_CAPACITY: usize = 512;
+/// Captured audio a PCM tap holds before the reader falls behind and the
+/// callback starts dropping samples.
+const PCM_TAP_SEC: f32 = 0.5;
 const NO_DATA_TIMEOUT: Duration = Duration::from_secs(3);
 const DIAGNOSTIC_INTERVAL: Duration = Duration::from_secs(1);
 
@@ -28,12 +31,27 @@ struct CaptureSignature {
     selection_generation: u64,
     consumers: Vec<InputAmplitudeConsumer>,
     normalizers: Vec<InputNormalizationConsumer>,
+    /// Generation of the requested PCM tap; a new generation rebuilds the
+    /// stream so a new reader gets a fresh tap.
+    pcm_tap: Option<u64>,
 }
 
 #[derive(Default)]
 struct DesiredConsumers {
     consumers: Vec<InputAmplitudeConsumer>,
     normalizers: Vec<InputNormalizationConsumer>,
+    pcm_tap: Option<u64>,
+}
+
+/// Raw microphone PCM for the voice send worker: mono f32 at the capture
+/// device's rate, clamped to [-1, 1]. A new tap replaces the previous one
+/// whenever the capture stream is rebuilt (device or consumer change).
+#[derive(Debug)]
+pub struct PcmTap {
+    pub pcm: Consumer<f32>,
+    pub sample_rate: u32,
+    /// Samples the callback dropped because the reader fell behind.
+    pub dropped: Arc<AtomicU64>,
 }
 
 #[derive(Clone, Copy)]
@@ -69,6 +87,10 @@ struct CaptureRuntime {
     failed: Arc<AtomicBool>,
     dropped: Arc<AtomicU64>,
     reported_dropped: u64,
+    /// Frames the callback has seen; a tap-only capture publishes no
+    /// snapshots, so this is what shows it is alive.
+    captured: Arc<AtomicU64>,
+    last_captured: u64,
     last_snapshot: Instant,
 }
 
@@ -77,6 +99,10 @@ pub struct AudioInputSystem {
     unavailable: HashMap<ComponentId, UnavailableCapture>,
     last_diagnostic:
         HashMap<ComponentId, (Instant, AmplitudeStatus, Option<VolumeNormalizationReason>)>,
+    /// Sources whose PCM a voice worker wants (with the tap generation), and
+    /// taps waiting to be taken.
+    pcm_tap_requests: HashMap<ComponentId, u64>,
+    ready_taps: HashMap<ComponentId, PcmTap>,
 }
 
 impl std::fmt::Debug for AudioInputSystem {
@@ -94,11 +120,38 @@ impl Default for AudioInputSystem {
             runtimes: HashMap::new(),
             unavailable: HashMap::new(),
             last_diagnostic: HashMap::new(),
+            pcm_tap_requests: HashMap::new(),
+            ready_taps: HashMap::new(),
         }
     }
 }
 
 impl AudioInputSystem {
+    /// Ask for (or stop asking for) raw PCM from `source`. Turning a tap on
+    /// or off rebuilds that source's capture stream on the next tick.
+    pub fn set_pcm_tap(&mut self, source: ComponentId, wanted: bool) {
+        if wanted {
+            self.pcm_tap_requests.entry(source).or_insert(0);
+        } else {
+            self.pcm_tap_requests.remove(&source);
+            self.ready_taps.remove(&source);
+        }
+    }
+
+    /// Rebuild `source`'s capture so a new reader gets its own tap (the old
+    /// reader keeps the old one until it drops it).
+    pub fn renew_pcm_tap(&mut self, source: ComponentId) {
+        if let Some(generation) = self.pcm_tap_requests.get_mut(&source) {
+            *generation = generation.wrapping_add(1);
+            self.ready_taps.remove(&source);
+        }
+    }
+
+    /// The tap from `source`'s newest capture stream, once per stream.
+    pub fn take_pcm_tap(&mut self, source: ComponentId) -> Option<PcmTap> {
+        self.ready_taps.remove(&source)
+    }
+
     fn is_unavailable(&self, source: ComponentId, signature: &CaptureSignature) -> bool {
         self.unavailable
             .get(&source)
@@ -122,11 +175,21 @@ impl AudioInputSystem {
                 .normalizers
                 .push(consumer);
         }
+        for (&source, &generation) in &self.pcm_tap_requests {
+            if world
+                .get_component_by_id_as::<AudioInputComponent>(source)
+                .is_some_and(|input| input.enabled)
+            {
+                desired.entry(source).or_default().pcm_tap = Some(generation);
+            }
+        }
 
         self.runtimes
             .retain(|source, _| desired.contains_key(source));
         self.unavailable
             .retain(|source, _| desired.contains_key(source));
+        self.ready_taps
+            .retain(|source, _| desired.get(source).is_some_and(|group| group.pcm_tap.is_some()));
         self.last_diagnostic.retain(|observer, _| {
             desired.values().any(|group| {
                 group
@@ -149,6 +212,7 @@ impl AudioInputSystem {
                 selection_generation: input.selection_generation,
                 consumers: consumers.consumers.clone(),
                 normalizers: consumers.normalizers.clone(),
+                pcm_tap: consumers.pcm_tap,
             };
             if self.is_unavailable(source, &signature) {
                 continue;
@@ -184,8 +248,16 @@ impl AudioInputSystem {
             }
             let unavailable = UnavailableCapture::from(&signature);
             match start_capture(source, signature) {
-                Ok(runtime) => {
+                Ok((runtime, tap)) => {
                     self.runtimes.insert(source, runtime);
+                    match tap {
+                        Some(tap) => {
+                            self.ready_taps.insert(source, tap);
+                        }
+                        None => {
+                            self.ready_taps.remove(&source);
+                        }
+                    }
                 }
                 Err(error) => {
                     eprintln!(
@@ -198,6 +270,13 @@ impl AudioInputSystem {
         }
 
         let now = Instant::now();
+        for runtime in self.runtimes.values_mut() {
+            let captured = runtime.captured.load(Ordering::Relaxed);
+            if captured != runtime.last_captured {
+                runtime.last_captured = captured;
+                runtime.last_snapshot = now;
+            }
+        }
         let failed: Vec<_> = self
             .runtimes
             .iter()
@@ -213,6 +292,7 @@ impl AudioInputSystem {
                 "[AudioInput] source={source:?} capture stream failed or supplied no samples; waiting for a new device selection"
             );
             self.runtimes.remove(&source);
+            self.ready_taps.remove(&source);
             self.unavailable
                 .insert(source, UnavailableCapture::from(&signature));
             amplitude.invalidate_source(world, source);
@@ -291,7 +371,7 @@ fn selected_device(selector: &AudioInputDeviceSelector) -> Result<(cpal::Device,
 fn start_capture(
     source: ComponentId,
     signature: CaptureSignature,
-) -> Result<CaptureRuntime, String> {
+) -> Result<(CaptureRuntime, Option<PcmTap>), String> {
     let (device, device_name) = selected_device(&signature.device)?;
     let supported = device
         .default_input_config()
@@ -319,6 +399,25 @@ fn start_capture(
     let (producer, snapshots) = rtrb::RingBuffer::new(SNAPSHOT_QUEUE_CAPACITY);
     let failed = Arc::new(AtomicBool::new(false));
     let dropped = Arc::new(AtomicU64::new(0));
+    let captured = Arc::new(AtomicU64::new(0));
+    let (tap_producer, tap) = if signature.pcm_tap.is_some() {
+        let capacity = ((sample_rate as f32 * PCM_TAP_SEC) as usize).max(1);
+        let (producer, pcm) = rtrb::RingBuffer::new(capacity);
+        let tap_dropped = Arc::new(AtomicU64::new(0));
+        (
+            Some(CapturePcmTap {
+                pcm: producer,
+                dropped: tap_dropped.clone(),
+            }),
+            Some(PcmTap {
+                pcm,
+                sample_rate,
+                dropped: tap_dropped,
+            }),
+        )
+    } else {
+        (None, None)
+    };
     let error_flag = failed.clone();
     let error_callback = move |_error| {
         error_flag.store(true, Ordering::Release);
@@ -334,7 +433,8 @@ fn start_capture(
                 normalizers,
                 producer,
                 dropped.clone(),
-            );
+            )
+            .with_pcm_tap(tap_producer, captured.clone());
             device.build_input_stream(
                 &config,
                 move |data: &[f32], _| callback.process(data, |v| v),
@@ -351,7 +451,8 @@ fn start_capture(
                 normalizers,
                 producer,
                 dropped.clone(),
-            );
+            )
+            .with_pcm_tap(tap_producer, captured.clone());
             device.build_input_stream(
                 &config,
                 move |data: &[i16], _| callback.process(data, |v| v as f32 / i16::MAX as f32),
@@ -368,7 +469,8 @@ fn start_capture(
                 normalizers,
                 producer,
                 dropped.clone(),
-            );
+            )
+            .with_pcm_tap(tap_producer, captured.clone());
             device.build_input_stream(
                 &config,
                 move |data: &[u16], _| {
@@ -385,17 +487,29 @@ fn start_capture(
         .play()
         .map_err(|error| format!("cannot start input stream: {error}"))?;
     eprintln!(
-        "[AudioInput] source={source:?} device={device_name:?} format={sample_format:?} sample_rate={sample_rate} channels={channels} windows=[{windows}]"
+        "[AudioInput] source={source:?} device={device_name:?} format={sample_format:?} sample_rate={sample_rate} channels={channels} windows=[{windows}] pcm_tap={}",
+        signature.pcm_tap.is_some()
     );
-    Ok(CaptureRuntime {
-        signature,
-        _stream: stream,
-        snapshots,
-        failed,
-        dropped,
-        reported_dropped: 0,
-        last_snapshot: Instant::now(),
-    })
+    Ok((
+        CaptureRuntime {
+            signature,
+            _stream: stream,
+            snapshots,
+            failed,
+            dropped,
+            reported_dropped: 0,
+            captured,
+            last_captured: 0,
+            last_snapshot: Instant::now(),
+        },
+        tap,
+    ))
+}
+
+/// The callback's end of a `PcmTap`.
+struct CapturePcmTap {
+    pcm: Producer<f32>,
+    dropped: Arc<AtomicU64>,
 }
 
 struct CaptureCallback {
@@ -407,6 +521,8 @@ struct CaptureCallback {
     normalizers: Vec<NormalizingRms>,
     snapshots: Producer<CaptureSnapshot>,
     dropped: Arc<AtomicU64>,
+    pcm_tap: Option<CapturePcmTap>,
+    captured: Arc<AtomicU64>,
 }
 
 impl CaptureCallback {
@@ -428,12 +544,21 @@ impl CaptureCallback {
             normalizers,
             snapshots,
             dropped,
+            pcm_tap: None,
+            captured: Arc::new(AtomicU64::new(0)),
         }
+    }
+
+    fn with_pcm_tap(mut self, pcm_tap: Option<CapturePcmTap>, captured: Arc<AtomicU64>) -> Self {
+        self.pcm_tap = pcm_tap;
+        self.captured = captured;
+        self
     }
 
     fn process<T: Copy>(&mut self, data: &[T], convert: impl Fn(T) -> f32) {
         let before = self.frame_count;
         for frame in data.chunks_exact(self.channels) {
+            let mut sum = 0.0;
             let mut sum_squares = 0.0;
             let mut peak = 0.0_f32;
             for &sample in frame {
@@ -443,8 +568,14 @@ impl CaptureCallback {
                 } else {
                     0.0
                 };
+                sum += value;
                 sum_squares += value * value;
                 peak = peak.max(value.abs());
+            }
+            if let Some(tap) = &mut self.pcm_tap {
+                if tap.pcm.push(sum / self.channels as f32).is_err() {
+                    tap.dropped.fetch_add(1, Ordering::Relaxed);
+                }
             }
             let mean_square = sum_squares / self.channels as f32;
             for accumulator in &mut self.accumulators {
@@ -463,6 +594,8 @@ impl CaptureCallback {
         if valid_frames == 0 {
             return;
         }
+        self.captured
+            .fetch_add(valid_frames as u64, Ordering::Relaxed);
         let timestamp_sec = self.frame_count as f64 / self.sample_rate.max(1) as f64;
         for accumulator in &mut self.accumulators {
             let snapshot = accumulator.snapshot(self.source, timestamp_sec, valid_frames);
@@ -1130,6 +1263,7 @@ mod tests {
             selection_generation: 4,
             consumers: vec![consumer(0.08)],
             normalizers: vec![],
+            pcm_tap: None,
         };
         let mut system = AudioInputSystem::default();
         system

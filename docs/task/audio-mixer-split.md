@@ -44,6 +44,11 @@ all in (4).
   in real-time storage. Pull stream PCM from bounded queues and preserve the
   existing batched buffer render path.
 
+Update 2026-12-18: voice slice 1 added streamed sources to (2) and (4)
+(`RtStream`, `RegisterStream`/`DropStream`, `render_sample_from_streams`,
+priming once per buffer). They belong in `audio_rt_protocol.rs` and
+`audio_rt_mixer.rs` with the rest.
+
 ## Validation
 
 - Existing audio tests (`cargo test --lib audio`), the pistol and Sakura

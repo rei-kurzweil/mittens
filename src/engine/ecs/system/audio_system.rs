@@ -137,7 +137,24 @@ pub struct AudioSystem {
     observers: Vec<ComponentId>,
     outputs: Vec<ComponentId>,
     spatial_sent: std::collections::HashMap<ComponentId, Option<(f32, f32)>>,
+    /// `AudioStream` sources with a queue open on the audio thread, and
+    /// the producers not yet taken by their feeder (`take_opened_streams`).
+    streams: std::collections::HashMap<ComponentId, Arc<AtomicU64>>,
+    opened_streams: Vec<(ComponentId, StreamProducer)>,
 }
+
+/// The producing end of an `AudioStream` queue: mono f32 at `sample_rate`
+/// (the playback rate). Pushing never blocks; a full queue refuses.
+#[derive(Debug)]
+pub struct StreamProducer {
+    pub pcm: Producer<f32>,
+    pub sample_rate: u32,
+}
+
+/// Stream queue length; producers keep their own latency well below it.
+const STREAM_QUEUE_SEC: f32 = 0.5;
+/// Queued audio a stream waits for before playing, and after running dry.
+const STREAM_PRIME_SEC: f32 = 0.06;
 
 /// Decode-progress for a shared asset. URI is kept for diagnostics.
 #[derive(Debug, Clone)]
@@ -178,6 +195,8 @@ impl Default for AudioSystem {
             observers: Vec::new(),
             outputs: Vec::new(),
             spatial_sent: std::collections::HashMap::new(),
+            streams: std::collections::HashMap::new(),
+            opened_streams: Vec::new(),
         }
     }
 }
@@ -581,6 +600,9 @@ impl AudioSystem {
             self.driver = None;
             self.clock_state = None;
             self.audio_tx = None;
+            // The new audio thread starts empty: reopen streams on rebuild.
+            self.streams.clear();
+            self.opened_streams.clear();
             self.register_audio_output(world, output);
         }
     }
@@ -614,6 +636,7 @@ impl AudioSystem {
                 if self.clip_variants.remove(&src) {
                     self.register_clip_voice(world, src);
                 }
+                self.open_stream(world, src);
                 if let Ok(g) = AudioGraphCompiler::compile(world, src) {
                     compiled.push(g);
                 }
@@ -672,6 +695,73 @@ impl AudioSystem {
     }
 }
 
+impl AudioSystem {
+    /// Opens the audio-thread queue for an `AudioStream` source once the
+    /// playback stream is up. The producer waits in `opened_streams`.
+    fn open_stream(&mut self, world: &World, source: ComponentId) {
+        use crate::engine::ecs::component::AudioStreamComponent;
+
+        if self.streams.contains_key(&source)
+            || world
+                .get_component_by_id_as::<AudioStreamComponent>(source)
+                .is_none()
+        {
+            return;
+        }
+        let (Some(tx), Some(format)) = (self.audio_tx.as_mut(), self.playback_format) else {
+            return;
+        };
+        let rate = format.sample_rate.max(1);
+        let capacity = ((rate as f32 * STREAM_QUEUE_SEC) as usize).max(1);
+        let (producer, consumer) = rtrb::RingBuffer::new(capacity);
+        let underruns = Arc::new(AtomicU64::new(0));
+        let item = AudioQueueItem::RegisterStream {
+            component_ffi: source.data().as_ffi(),
+            pcm: consumer,
+            prime_frames: (rate as f32 * STREAM_PRIME_SEC) as usize,
+            underruns: underruns.clone(),
+        };
+        if tx.push(item).is_err() {
+            return;
+        }
+        self.streams.insert(source, underruns);
+        self.opened_streams.push((
+            source,
+            StreamProducer {
+                pcm: producer,
+                sample_rate: rate,
+            },
+        ));
+    }
+
+    /// Producers for streams opened since the last call. A stream reopened
+    /// (audio restart) appears again with a new producer; the old one's
+    /// queue is gone and its writes go nowhere.
+    pub fn take_opened_streams(&mut self) -> Vec<(ComponentId, StreamProducer)> {
+        std::mem::take(&mut self.opened_streams)
+    }
+
+    /// Replaces a stream's queue, for a feeder that lost its producer (a
+    /// stopped worker). The new producer comes from `take_opened_streams`.
+    pub fn reopen_stream(&mut self, world: &World, source: ComponentId) {
+        if self.streams.remove(&source).is_some() {
+            self.open_stream(world, source);
+        }
+    }
+
+    /// The output device's rate, once the playback stream is up.
+    pub fn playback_sample_rate(&self) -> Option<u32> {
+        self.playback_format.map(|format| format.sample_rate)
+    }
+
+    /// Times a stream's queue ran dry while playing.
+    pub fn stream_underruns(&self, source: ComponentId) -> Option<u64> {
+        self.streams
+            .get(&source)
+            .map(|count| count.load(Ordering::Relaxed))
+    }
+}
+
 fn audio_output_for(world: &World, component: ComponentId) -> Option<ComponentId> {
     let mut current = Some(component);
     while let Some(id) = current {
@@ -702,6 +792,9 @@ fn rt_graph_from_compiled(
             }
             crate::engine::ecs::system::audio_graph_compiler::AudioGraphNodeKind::InputSource => {
                 (RtAudioGraphNodeKind::InputSource, Default::default())
+            }
+            crate::engine::ecs::system::audio_graph_compiler::AudioGraphNodeKind::StreamSource => {
+                (RtAudioGraphNodeKind::StreamSource, Default::default())
             }
             crate::engine::ecs::system::audio_graph_compiler::AudioGraphNodeKind::Gain { gain } => {
                 (RtAudioGraphNodeKind::Gain { gain }, Default::default())
@@ -805,11 +898,29 @@ fn rt_graph_from_compiled(
     })
 }
 
-fn collect_audio_oscillator_roots(world: &World, output: ComponentId) -> Vec<ComponentId> {
-    use crate::engine::ecs::component::{AudioClipComponent, AudioInputComponent};
+/// Oscillators, clips, inputs and streams: the `AudioSource` peers of
+/// docs/spec/audio-sources.md §5.
+fn is_audio_source(world: &World, node: ComponentId) -> bool {
+    use crate::engine::ecs::component::{
+        AudioClipComponent, AudioInputComponent, AudioStreamComponent,
+    };
 
-    // Collect oscillator AND clip components in the output subtree —
-    // both are `AudioSource` peers per docs/spec/audio-sources.md §5.
+    world
+        .get_component_by_id_as::<AudioOscillatorComponent>(node)
+        .is_some()
+        || world
+            .get_component_by_id_as::<AudioClipComponent>(node)
+            .is_some()
+        || world
+            .get_component_by_id_as::<AudioInputComponent>(node)
+            .is_some()
+        || world
+            .get_component_by_id_as::<AudioStreamComponent>(node)
+            .is_some()
+}
+
+fn collect_audio_oscillator_roots(world: &World, output: ComponentId) -> Vec<ComponentId> {
+    // Collect every source component in the output subtree.
     let mut all = Vec::new();
     let mut stack = vec![output];
     while let Some(node) = stack.pop() {
@@ -817,17 +928,7 @@ fn collect_audio_oscillator_roots(world: &World, output: ComponentId) -> Vec<Com
             stack.push(ch);
         }
 
-        if node != output
-            && (world
-                .get_component_by_id_as::<AudioOscillatorComponent>(node)
-                .is_some()
-                || world
-                    .get_component_by_id_as::<AudioClipComponent>(node)
-                    .is_some()
-                || world
-                    .get_component_by_id_as::<AudioInputComponent>(node)
-                    .is_some())
-        {
+        if node != output && is_audio_source(world, node) {
             all.push(node);
         }
     }
@@ -843,16 +944,7 @@ fn collect_audio_oscillator_roots(world: &World, output: ComponentId) -> Vec<Com
                 if p == output {
                     return true;
                 }
-                let is_source = world
-                    .get_component_by_id_as::<AudioOscillatorComponent>(p)
-                    .is_some()
-                    || world
-                        .get_component_by_id_as::<AudioClipComponent>(p)
-                        .is_some()
-                    || world
-                        .get_component_by_id_as::<AudioInputComponent>(p)
-                        .is_some();
-                if is_source {
+                if is_audio_source(world, p) {
                     return false;
                 }
                 cur = world.parent_of(p);
@@ -915,11 +1007,23 @@ impl AudioSystem {
             compiled_graphs_by_output,
             clip_lods_by_output,
             spatial_sent,
+            streams,
             ..
         } = self;
         let Some(tx) = audio_tx.as_mut() else {
             return;
         };
+        streams.retain(|&id, _| {
+            let live = world
+                .get_component_by_id_as::<crate::engine::ecs::component::AudioStreamComponent>(id)
+                .is_some();
+            // A full queue keeps the entry and retries next frame.
+            live || tx
+                .push(AudioQueueItem::DropStream {
+                    component_ffi: id.data().as_ffi(),
+                })
+                .is_err()
+        });
         observers.retain(|&id| {
             world
                 .get_component_by_id_as::<AudioObserverComponent>(id)

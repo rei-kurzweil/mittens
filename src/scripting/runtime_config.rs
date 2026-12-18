@@ -1240,6 +1240,7 @@ pub fn build_mittens_runtime() -> Result<MittensRuntime, mms::RuntimeSpecError> 
                     component.constructor("new", strings(1));
                 }
                 "Mirror" => super::mirror_binding::configure(component),
+                "Ragdoll" => super::ragdoll_binding::configure(component),
                 "CubeCamera" => super::cube_camera_binding::configure(component),
                 "GestureCoordType" => {
                     no_arg_constructors(component, &["screen_space_1d_slider", "world_plane"]);
@@ -1330,6 +1331,40 @@ pub fn build_mittens_runtime() -> Result<MittensRuntime, mms::RuntimeSpecError> 
                 }
                 "AudioObserver" => {
                     component.constructor("off", no_args());
+                }
+                "AudioStream" => {
+                    no_arg_constructors(component, &["default"]);
+                    component
+                        .constructor("voice_loopback", any(1))
+                        .constructor("voice", unsigned(1));
+                }
+                "VoiceChat" => {
+                    component
+                        .constructor("from", any(1))
+                        .builder_call("mode", strings(1))
+                        .builder_call("threshold", floats(1))
+                        .builder_call("release_ms", floats(1))
+                        .builder_call("muted", booleans(1))
+                        .builder_call("enabled", booleans(1))
+                        .builder_call("ports", unsigned(2));
+                    for (name, argument) in [
+                        ("set_muted", mms::ValueType::Bool),
+                        ("set_talking", mms::ValueType::Bool),
+                        ("set_mode", mms::ValueType::String),
+                        ("set_threshold", mms::ValueType::F32),
+                        ("set_release_ms", mms::ValueType::F32),
+                    ] {
+                        host_method(
+                            component,
+                            canonical,
+                            name,
+                            method(vec![argument], mms::ValueType::Null),
+                        );
+                    }
+                    host_method(component, canonical, "level", method(vec![], mms::ValueType::F32));
+                    for name in ["transmitting", "is_muted"] {
+                        host_method(component, canonical, name, method(vec![], mms::ValueType::Bool));
+                    }
                 }
                 "AudioInput" => {
                     no_arg_constructors(component, &["default"]);

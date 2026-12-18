@@ -183,6 +183,13 @@ impl SystemWorld {
         self.audio
             .update_transport_from_clock(self.clock.beat_now(), self.clock.bpm());
         self.audio_input.tick(world, &mut self.amplitude);
+        #[cfg(feature = "voice")]
+        self.voice.tick(
+            world,
+            &mut self.audio,
+            &mut self.audio_input,
+            &self.multiplayer,
+        );
 
         cpu_profile.mark(Phase::VisualsAudioClock);
         let profile_systems = Self::profile_systems_enabled();
@@ -601,6 +608,13 @@ impl SystemWorld {
         // will actually be rendered. TransformSystem::tick is event-driven/no-op, so
         // secondary-motion writes must identify the roots that need propagation.
         self.transform.tick(world, visuals, input, dt_sec);
+        // Ragdolls take the primary pose over before secondary motion, and
+        // propagate first, so hair and clothing follow the fallen body.
+        let ragdoll_roots = self.ragdoll.tick(world, &mut self.humanoid_bone_map, dt_sec);
+        if !ragdoll_roots.is_empty() {
+            self.transform_changed_batch(world, visuals, ragdoll_roots);
+        }
+        cpu_profile.mark(Phase::Ragdoll);
         let vr_stage_started = self.vr_perf_enabled.then(Instant::now);
         let secondary_motion_enabled = self.graphics_settings.secondary_motion_enabled();
         let secondary_motion_paused = self.graphics_settings.secondary_motion_paused();
