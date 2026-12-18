@@ -86,6 +86,7 @@ pub struct SystemWorld {
     pub body_solver: crate::engine::ecs::system::ik::BodySolverSystem,
     pub ik: IKSystem,
     pub hand_pose_simulation: crate::engine::ecs::system::HandPoseDriverSimulationSystem,
+    pub ragdoll: crate::engine::ecs::system::RagdollSystem,
     pub secondary_motion: SecondaryMotionSystem,
     pub secondary_motion_constraint: SecondaryMotionConstraintSystem,
     pub joint_basis_retargeting: crate::engine::ecs::system::JointBasisRetargetingSystem,

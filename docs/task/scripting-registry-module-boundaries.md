@@ -19,6 +19,13 @@ host methods together in `src/scripting/path_graph_api.rs`, like
 one dispatch line each; move that module with the physics/motion family if a
 split happens.
 
+`Ragdoll` (2026-12-18, `docs/draft/particle-ragdolls.md`) keeps its
+constructor, builders and host methods in
+`src/scripting/component_bindings/ragdoll.rs`, like `Mirror`. The registry,
+method registry and runtime config gained one dispatch line each; move it with
+the avatar/rigging/tracking family. Validate builder round trips and the
+`frozen()`/`velocity()` readouts.
+
 Group AvatarControl runtime methods with the existing avatar and tracking
 bindings in a future registry split. Keep solved posture readable from the
 component and preserve scoped posture events. Validate getter/event agreement

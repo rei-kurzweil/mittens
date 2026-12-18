@@ -85,6 +85,8 @@ pub(crate) fn legacy_supports_component_method(component_type: &str, method: &st
         || (matches!(component_type, "Amplitude" | "amplitude")
             && matches!(method, "value" | "set_highpass" | "set_highpass_resonance"))
         || (matches!(component_type, "Mirror" | "mirror") && method == "set_enabled")
+        || (matches!(component_type, "Ragdoll" | "ragdoll")
+            && matches!(method, "launch" | "push" | "set_floor" | "freeze" | "frozen" | "velocity"))
         || (matches!(component_type, "Camera3D" | "camera3d") && method == "capture")
         || (matches!(component_type, "CubeCamera" | "cube_camera") && method == "bake")
         || (matches!(component_type, "CameraXR" | "camera_xr") && matches!(method, "set_enabled" | "set_lens" | "make_active_camera"))
@@ -331,6 +333,7 @@ pub(crate) fn invoke_component_method(
             Ok(Value::Null)
         }
         ("Mirror" | "mirror", "set_enabled") => super::mirror_binding::set_enabled(world,id,args,emit_intent),
+        ("Ragdoll" | "ragdoll", _) => super::ragdoll_binding::invoke(world, id, method, args),
         ("CameraXR" | "camera_xr", "set_enabled") => super::camera_xr_binding::set_enabled(world, id, args),
         ("CameraXR" | "camera_xr", "set_lens") => super::camera_xr_binding::set_lens(world, id, args),
         ("CameraXR" | "camera_xr", "make_active_camera") => {

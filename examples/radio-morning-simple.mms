@@ -6,6 +6,7 @@
 // XR by default; set MITTENS_VIEW=desktop for a preview.
 // MITTENS_MULTIPLAYER_ROLE=host|client and MITTENS_MULTIPLAYER_ADDR on the client.
 // Gameplay uses UDP 7041 (host) and 7042 (client).
+// Raiders killed on foot fall as ragdolls (docs/draft/particle-ragdolls.md).
 import { radio_tower_scene } from "../assets/components/radio_tower_scene.mms"
 
-radio_tower_scene({ morning = true simple = true })
+radio_tower_scene({ morning = true simple = true ragdoll_deaths = true })

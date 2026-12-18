@@ -216,6 +216,7 @@ pub const SUPPORTED_COMPONENT_NAMES: &[&str] = &[
     "LightQuantization",
     "Mesh",
     "Mirror",
+    "Ragdoll",
     "Mountable",
     "Room",
     "RoomGraph",
@@ -2448,6 +2449,7 @@ fn create_component(
             _ => add!(MeshComponent::new("")),
         },
         "Mirror" => add!(super::mirror_binding::construct(ctor,args)?),
+        "Ragdoll" => add!(super::ragdoll_binding::construct(ctor, args)?),
         "CubeCamera" => add!(super::cube_camera_binding::construct(ctor, args)?),
         "GestureCoordType" => match ctor {
             Some("screen_space_1d_slider") => {
@@ -3971,6 +3973,11 @@ fn apply_call(
     }
     if let Some(mirror) = world.get_component_by_id_as_mut::<MirrorComponent>(id) {
         return super::mirror_binding::apply(mirror,method,args);
+    }
+    if let Some(ragdoll) = world
+        .get_component_by_id_as_mut::<crate::engine::ecs::component::RagdollComponent>(id)
+    {
+        return super::ragdoll_binding::apply(ragdoll, method, args);
     }
     if let Some(probe) = world
         .get_component_by_id_as_mut::<crate::engine::ecs::component::CubeCameraComponent>(id)

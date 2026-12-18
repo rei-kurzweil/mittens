@@ -161,3 +161,44 @@ exclude active control and assume existing world queries can be reused.
   per-step allocations. Measure contact queries, constraint iterations and
   pose propagation separately for one and several bodies before choosing
   timestep, iteration and sleep defaults.
+
+## First slices: raider deaths
+
+The first target is a death animation for the raiders in
+`examples/radio-morning-simple.mms`, ahead of the wrist grab. A death needs
+the drop first, then joint limits and a time cap much earlier than the
+milestone order above.
+
+1. **Drop on death** (implemented, untested). `ParticleConstraintSolver`
+   (`src/engine/ecs/system/particle_constraint_solver.rs`) has XPBD
+   distances, one shape-matched rigid cluster, bend, direction and
+   minimum-distance limits, and a floor plane with friction.
+   `RagdollSystem` (`ragdoll_system.rs`) binds the mapped humanoid of the
+   AvatarControl it sits under: 17 particles, a rigid torso (hips, chest,
+   neck, head, shoulder and hip joints) and two-segment limbs. Knees bend
+   back only. Elbows fold forward and inward. Thighs swing back, inward and
+   up only so far. Head, spine, hands and feet stay rigid for now. It runs
+   after hand tracking and before secondary motion. AvatarControl splices
+   the head under its head target, so the ragdoll moves the head target,
+   which carries the body, and writes the hips relative to it.
+   `downed.mms` `ragdoll_down` replaces `lie_down` when the raider option
+   `ragdoll_deaths` is set. It shoves the body back or to the side, sets the
+   floor at the ground under the head, and keeps the death-time velocity.
+   Riders on the train or truck keep `lie_down`, because their floor moves.
+2. **8 s cap and handoff** (implemented with 1). After `max_seconds` the
+   pose freezes. The root moves under the pelvis at the body's lowest
+   point, and the body's mean velocity goes to the root's `Velocity`. A body
+   still falling keeps going under the character physics. A grounded one is
+   stopped by the NPC's downed movement. `get_up` removes the component,
+   which puts the bones back. It also restores the head target's local pose.
+3. **Hit impulses.** Push from the pistol, plasma or rocket hit point and
+   direction instead of the fixed back/side shove.
+4. **Floppy head and spine.** Split the torso cluster at the chest and give
+   the head a swing cone.
+5. **Static world contacts.** Replace the plane with world queries (stairs,
+   platform edges, walls).
+6. **Multiplayer.** The client still sees `lie_down` on the puppet. Run a
+   local ragdoll there from the replicated death and impulse.
+
+Each frozen body costs nothing until respawn. Profile up to four bodies
+falling at once on the Focus 3 under the `ragdoll` update phase.

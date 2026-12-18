@@ -106,6 +106,8 @@ pub(crate) mod room_graph_core;
 pub mod rigging_system;
 pub mod room_system;
 pub mod router_system;
+pub mod particle_constraint_solver;
+pub mod ragdoll_system;
 pub mod scroll_system;
 pub mod secondary_motion_constraint_system;
 pub mod secondary_motion_system;
@@ -226,6 +228,7 @@ pub use rest_attachment::ResolvedRestAttachment;
 pub use router_system::RouterSystem;
 pub use scroll_system::ScrollingSystem;
 pub use secondary_motion_constraint_system::SecondaryMotionConstraintSystem;
+pub use ragdoll_system::RagdollSystem;
 pub use secondary_motion_system::SecondaryMotionSystem;
 pub use secondary_motion_system::{
     SecondaryMotionChainSnapshot, SecondaryMotionColliderSnapshot, SecondaryMotionSegmentSnapshot,

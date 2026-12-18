@@ -20,6 +20,8 @@ mod material_definition_binding;
 pub(crate) mod module_calls;
 #[path = "component_bindings/mirror.rs"]
 mod mirror_binding;
+#[path = "component_bindings/ragdoll.rs"]
+mod ragdoll_binding;
 mod rigging_binding;
 mod controller_pose_api;
 pub use file_browser::interaction::scroll as scroll_file_browser;
