@@ -1,7 +1,8 @@
 import { anime_surface_definition } from "./materials/anime_surface.mms"
 import { ground_surface } from "./materials/ground_surfaces.mms"
 import { gaussian_glow_material } from "./materials/glow_splat.mms"
-import { railroad_track_lod } from "./trains/railroad_lod.mms"
+import { ui_unlit_material } from "./materials/ui_unlit.mms"
+import { railroad_track_lod, railroad_segment_count, TRACK_LOD } from "./trains/railroad_lod.mms"
 import { subway_loop_train } from "./trains/subway_loop_train.mms"
 import { subway_loop_layout } from "./towns/subway_loop_layout.mms"
 import { truss_geometry, truss_box, truss_span, TRUSS_BOX_COLOR } from "./truss.mms"
@@ -31,10 +32,10 @@ import { chevron_strip } from "./chevron_strip.mms"
 // [start, end] along the line. Its station_track can be hidden independently.
 // clear ([start, end] along the line) leaves out the support towers there
 // (beside an outdoor platform).
-// recharge = true makes the open line a leg-rocket recharge zone: teal
-// chevron strips along both edges of the bed, and in_recharge(point) true
-// over the track (RECHARGE_HALF_WIDTH either side of it, from the bed to
-// RECHARGE_HEIGHT above), so a player flying along it refills as hovering.
+// recharge = true makes the open line a leg-rocket recharge zone. Chevrons
+// along both edges switch to white strips when the sleepers disappear.
+// in_recharge(point) is true over the track (RECHARGE_HALF_WIDTH either side
+// of it, from the bed to RECHARGE_HEIGHT above).
 // Returns { root, train, station_track, in_recharge(point) }. Attach and tick
 // train.root if present.
 let SUPPORT = 50.0
@@ -136,6 +137,46 @@ export fn radio_tower_line(options) {
                 [0.27, 0.25, 0.23], [0.55, 0.57, 0.60], metal)
         }
     }
+    fn recharge_strips(part, label) {
+        let length = part[1] - part[0]
+        let count = railroad_segment_count(length)
+        let piece = length / count
+        let chevrons = Math.max(1, Math.round(piece / RECHARGE_PITCH))
+        let edge = BED_WIDTH / 2.0 - RECHARGE_STRIP / 2.0 - 0.04
+        return T {
+            for i in range(count) {
+                let z = part[0] + (i + 0.5) * piece
+                T.position(0.0, 0.0, z) {
+                    name = label + "_" + i
+                    Selectable.off()
+                    LOD.radius(piece / 2.0) {
+                        T {
+                            name = label + "_" + i + "_near"
+                            for side in [-1.0, 1.0] {
+                                T.position(side * edge, layout.ballast_top + 0.012, 0.0)
+                                    .rotation(-Math.pi / 2.0, 0.0, 0.0) {
+                                    chevron_strip({ length = piece width = RECHARGE_STRIP count = chevrons
+                                        depth = 0.45 fill = 0.45 color = RECHARGE_COLOR combine = true })
+                                }
+                            }
+                        }
+                        LOD.level(TRACK_LOD.rails_only) {
+                            T {
+                                name = label + "_" + i + "_white"
+                                for side in [-1.0, 1.0] {
+                                    T.position(side * edge, layout.ballast_top + 0.012, 0.0)
+                                        .rotation(-Math.pi / 2.0, 0.0, 0.0).scale(RECHARGE_STRIP, piece, 1.0) {
+                                        R.plane() { ui_unlit_material() C.rgba(1.0, 1.0, 1.0, 1.0) }
+                                    }
+                                }
+                            }
+                        }
+                        LOD.level(TRACK_LOD.nothing) {}
+                    }
+                }
+            }
+        }
+    }
     let station_track = null
     if inside {
         station_track = T {
@@ -201,16 +242,8 @@ export fn radio_tower_line(options) {
                 }
             }
             if options["recharge"] == true {
-                // Pointing west, toward the line's start.
-                for part in outside {
-                    for side in [-1.0, 1.0] {
-                        T.position(side * (BED_WIDTH / 2.0 - RECHARGE_STRIP / 2.0 - 0.04), layout.ballast_top + 0.012, (part[0] + part[1]) / 2.0)
-                            .rotation(-Math.pi / 2.0, 0.0, 0.0) {
-                            chevron_strip({ length = part[1] - part[0] width = RECHARGE_STRIP
-                                count = Math.max(1, Math.round((part[1] - part[0]) / RECHARGE_PITCH))
-                                depth = 0.45 fill = 0.45 color = RECHARGE_COLOR combine = true })
-                        }
-                    }
+                for i in range(len(outside)) {
+                    recharge_strips(outside[i], name + "_recharge_" + i)
                 }
             }
             let beacon_prefix = "line_"

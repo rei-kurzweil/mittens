@@ -19,6 +19,10 @@ let STRIP_THICK = 0.02
 // Strip chords on arcs are at most this long.
 let STRIP_CHORD = 4.0
 
+export fn railroad_segment_count(length) {
+    return Math.max(1, Math.ceil(length / SEGMENT))
+}
+
 fn strip_y(base_height) { return base_height - RAIL_HEIGHT - STRIP_THICK / 2.0 }
 
 // One segment's levels round its middle; full, rails and strip are already
@@ -38,8 +42,7 @@ fn segment(label, half_length, full, rails, strip) {
 
 // A straight run along local +Z centred on the origin.
 export fn railroad_track_lod(label, length, gauge, sleeper_spacing, base_height, sleeper_color, rail_color, material) {
-    let count = Math.ceil(length / SEGMENT)
-    if count < 1 { count = 1 }
+    let count = railroad_segment_count(length)
     let piece = length / count
     let root = T { name = label + "_track_lod" }
     for i in range(count) {
