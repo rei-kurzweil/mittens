@@ -134,8 +134,9 @@ export fn radio_tower_station(options) {
     if options["morning"] {
         line_start = -120.0
         halt = [line_start + 1.0, line_start + 30.0]
+        // Simple has no towers or ring blocks by the road: full width.
         road = radio_morning_road({ track_z = lower_z platform_top = lower_y + layout.platform.top
-            halt_x0 = halt[0] halt_x1 = halt[1] })
+            halt_x0 = halt[0] halt_x1 = halt[1] narrow = options["simple"] != true })
         options.exterior.attach(road.root)
         // Two apartment blocks on a street across from the lot.
         side_street = radio_morning_side_street({ junction = road.side_street.junction

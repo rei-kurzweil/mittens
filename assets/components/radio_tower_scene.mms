@@ -289,7 +289,7 @@ export fn radio_tower_scene(options) {
     })
     let xr_gamepad = query("#local_xr_locomotion")
 
-    let station = radio_tower_station({ player = local socket = socket host = host rank = rank morning = morning exterior = exterior
+    let station = radio_tower_station({ player = local socket = socket host = host rank = rank morning = morning simple = simple exterior = exterior
         raider_targets = fn() { if raiders.group { return raiders.group.targets() } return [] }
         on_turret_hit_ray = fn(hit) { if raiders.group { raiders.group.pistol_hit(hit) } }
         on_local_shot = fn() { health.local_hit(0.4) }

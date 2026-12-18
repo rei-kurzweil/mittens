@@ -96,6 +96,10 @@ option for parts that need "how much is physically left".
   and drag (it crawls). Scraping physics proper (a tilted contact shape
   dragging on the ground) isn't feasible with today's upright collision
   approximation; drag plus the tilted visual pose stand in for it.
+  Revised again (2026-12-18): a destroyed bed no longer takes the rear
+  wheels or immobilizes the truck; only the front pair and the engine stop
+  it. The rear wheels have 60 HP (the front 30), since most hits on the
+  back land near them; losing them still tilts and drags the back.
 - Two measures, kept apart: `Destroyable.threshold` (16 on the pickup) is
   per ~12 cm cell, how much one spot takes before a chunk is cut (4 plasma
   bolts, 2 rockets); Integrity HP is a part's total, holed or not, before it
