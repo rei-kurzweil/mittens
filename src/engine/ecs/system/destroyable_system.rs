@@ -589,13 +589,19 @@ impl DestroyableSystem {
         self.impacts.clear();
         for event in events {
             if event.radius <= 0.
-                || event.amount <= 0.
+                || event.amount < 0.
                 || !event
                     .position
                     .into_iter()
                     .chain([event.radius, event.amount])
                     .all(f32::is_finite)
             {
+                continue;
+            }
+            if event.amount == 0.0 {
+                if event.blast.is_some() || event.ragdoll_push.is_some() {
+                    self.impacts.push(event);
+                }
                 continue;
             }
             self.impacts.push(event);

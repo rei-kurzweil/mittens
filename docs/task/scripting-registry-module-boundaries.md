@@ -23,8 +23,15 @@ split happens.
 constructor, builders and host methods in
 `src/scripting/component_bindings/ragdoll.rs`, like `Mirror`. The registry,
 method registry and runtime config gained one dispatch line each; move it with
-the avatar/rigging/tracking family. Validate builder round trips and the
-`frozen()`/`velocity()` readouts.
+the avatar/rigging/tracking family. Keep direct dispatch for its methods and
+fall through to shared component methods for removal and lifetime checks.
+Validate builder round trips, the `frozen()`/`velocity()` readouts and respawn
+through `remove_subtree()`.
+
+Move queued Damage parsing from the host into the geometry binding with its
+builder declarations. Preserve one queued impact per authored hit and avoid
+temporary components or per-frame topology changes. Validate dent, blast
+and ragdoll push round trips and queued dispatch.
 
 Group AvatarControl runtime methods with the existing avatar and tracking
 bindings in a future registry split. Keep solved posture readable from the

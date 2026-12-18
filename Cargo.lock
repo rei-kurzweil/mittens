@@ -1562,6 +1562,7 @@ dependencies = [
  "meow-meow-script",
  "mittens-query",
  "openxr",
+ "opus",
  "reqwest",
  "rspirv",
  "rtrb",
@@ -2085,6 +2086,25 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f10e7e38c47f2175fc39363713b656db899fa0b4a14341029702cbdfa6f44d05"
 dependencies = [
  "libc",
+]
+
+[[package]]
+name = "opus"
+version = "0.4.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "33718946cc77d4032911d4efe03a66dbcbfbd2bb16c3da06aaeadcc637c32216"
+dependencies = [
+ "opusic-sys",
+]
+
+[[package]]
+name = "opusic-sys"
+version = "0.7.9"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7c7b752cb64088a92cecccb3de3a6f23db8c237faa3ed2191f3ba4479af91532"
+dependencies = [
+ "cmake",
+ "pkg-config",
 ]
 
 [[package]]

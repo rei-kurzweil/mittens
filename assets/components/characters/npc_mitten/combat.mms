@@ -141,6 +141,7 @@ export fn npc_combat(c) {
     combat.controller = controller({
         name = options.prefix gun = combat.gun aim = c.aim_at_player shot_lands = c.shot_lands
         on_player_hit = options["on_player_hit"] player_alive = options["player_alive"]
+        on_landed_shot = options["on_landed_shot"]
         can_attack = can_attack
         aiming = fn(active) { c.set_activity("attacking_target", active) }
     })

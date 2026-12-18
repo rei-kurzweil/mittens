@@ -163,6 +163,10 @@ export fn lie_down(player, kind, controls) {
 // one at rest stays put. Returns false when the player is already down or has
 // no body yet.
 export fn ragdoll_down(player, kind) {
+    return ragdoll_down_with_controls(player, kind, null)
+}
+
+fn ragdoll_down_with_controls(player, kind, controls) {
     if player["downed"] { return false }
     let avatar = player.avatar()
     let head = player.head_target()
@@ -191,20 +195,24 @@ export fn ragdoll_down(player, kind) {
 
     // The head target carries the body while it falls; get_up puts it back
     // where it was on the root.
-    let state = { standing = pose standing_local = head.trs() marker = null bones = [] controls = null ragdoll = ragdoll handoff = null }
+    let state = { standing = pose standing_local = head.trs() marker = null bones = [] controls = controls
+        ragdoll = ragdoll handoff = null was_frozen = false }
     state.handoff = on(world, "FrameTick", fn(event) {
-        // Removed with its body, or still falling.
-        let alive = ragdoll.is_alive()
-        if alive && !ragdoll.frozen() { return }
-        state.handoff.remove()
-        state.handoff = null
-        if alive && player.velocity {
+        if !ragdoll.is_alive() {
+            state.handoff.remove()
+            state.handoff = null
+            return
+        }
+        let frozen = ragdoll.frozen()
+        if frozen && !state.was_frozen && player.velocity {
             let v = ragdoll.velocity()
             let linear = player.velocity.linear()
             player.velocity.translate([v[0] - linear[0], v[1] - linear[1], v[2] - linear[2]])
         }
+        state.was_frozen = frozen
     })
     if player.gamepad { player.gamepad.disable() }
+    if controls && controls["desktop"] { controls.desktop.disable() }
     player.downed = state
     return true
 }
@@ -219,6 +227,7 @@ export fn get_up(player) {
         state.ragdoll.remove_subtree()
         player.head_target().trs(state.standing_local)
         if player.gamepad { player.gamepad.enable() }
+        if state.controls && state.controls["desktop"] { state.controls.desktop.enable() }
         player.avatar().set_paused(false)
         return true
     }
@@ -239,6 +248,14 @@ export fn is_down(player) { return player["downed"] != null }
 // (alternating on the back and on the side), and get back up. controls() is
 // called at death for lie_down's controls, e.g. the desktop locomotion.
 export fn player_down_hooks(player, controls) {
+    return down_hooks(player, controls, false)
+}
+
+export fn player_ragdoll_hooks(player, controls) {
+    return down_hooks(player, controls, true)
+}
+
+fn down_hooks(player, controls, use_ragdoll) {
     let fall = { count = 0 }
     fn down() {
         player.set_riding_enabled(false)
@@ -247,6 +264,7 @@ export fn player_down_hooks(player, controls) {
         fall.count = fall.count + 1
         let held = null
         if controls { held = controls() }
+        if use_ragdoll && ragdoll_down_with_controls(player, kind, held) { return }
         lie_down(player, kind, held)
     }
     fn up() {

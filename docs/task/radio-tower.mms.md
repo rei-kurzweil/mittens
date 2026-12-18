@@ -73,6 +73,11 @@ also come from the shared interior.
 
 ## Follow-up split
 
+Keep player health, death transitions and the raider shot callback together
+when splitting the shared Radio Tower scene. Keep scored hits on the
+authoritative peer and reuse the queued damage path for ragdoll pushes.
+Validate a lethal raider shot, respawn and peer-replayed weapon impacts.
+
 Keep Radio Morning's road deck, spawn positions, and pickup waypoints in
 one asset. Keep geometry batched by LOD, with collision present at all
 distances. When extracting the shared scene's multiplayer wiring, keep

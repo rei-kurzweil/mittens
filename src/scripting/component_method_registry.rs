@@ -333,7 +333,9 @@ pub(crate) fn invoke_component_method(
             Ok(Value::Null)
         }
         ("Mirror" | "mirror", "set_enabled") => super::mirror_binding::set_enabled(world,id,args,emit_intent),
-        ("Ragdoll" | "ragdoll", _) => super::ragdoll_binding::invoke(world, id, method, args),
+        ("Ragdoll" | "ragdoll", "launch" | "push" | "set_floor" | "freeze" | "frozen" | "velocity") => {
+            super::ragdoll_binding::invoke(world, id, method, args)
+        }
         ("CameraXR" | "camera_xr", "set_enabled") => super::camera_xr_binding::set_enabled(world, id, args),
         ("CameraXR" | "camera_xr", "set_lens") => super::camera_xr_binding::set_lens(world, id, args),
         ("CameraXR" | "camera_xr", "make_active_camera") => {

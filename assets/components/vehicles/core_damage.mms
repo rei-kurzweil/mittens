@@ -94,6 +94,10 @@ export fn core_damage(options) {
         if event == "wrecked" {
             state.wrecked = true
             let at = part.world_trs().translation
+            if options["wreck_blast"] {
+                let blast = options.wreck_blast
+                Damage.at(at[0], at[1], at[2], 1.0, 0.0).blast(blast.radius, blast.speed, blast.spin)
+            }
             player_death(at, 2.0)
             explosion_sound(at)
             if state.on_wrecked { state.on_wrecked() }

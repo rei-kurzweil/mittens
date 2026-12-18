@@ -99,7 +99,8 @@ export fn pickup_damage(options) {
         state.notify(was)
     }
     let integrities = {}
-    let engine = core_damage({ prefix = "pickup_engine" position = [0.0, 0.95, -1.55] max = ENGINE_HP reach = 0.95 })
+    let engine = core_damage({ prefix = "pickup_engine" position = [0.0, 0.95, -1.55] max = ENGINE_HP reach = 0.95
+        wreck_blast = { radius = 8.0 speed = 6.0 spin = 4.0 } })
     let wheels = [wheel_part(0, state, integrities), wheel_part(1, state, integrities),
         wheel_part(2, state, integrities), wheel_part(3, state, integrities)]
     let panels = []

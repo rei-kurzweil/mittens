@@ -305,6 +305,7 @@ export fn mitten_antagonist(options) {
         // A machine pistol's hits count MACHINE_PISTOL_HEALTH.
         if gun["health_scale"] != null { points = points * gun.health_scale() }
         options.on_player_hit(points)
+        if options["on_landed_shot"] { options.on_landed_shot(pose) }
     }
     fn attacked() {
         if state.phase == "down" || state.phase == "reaction" || !allowed() { return }

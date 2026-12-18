@@ -86,6 +86,7 @@ fn event(world: &mut World, position: [f32; 3], amount: f32) {
         amount,
         blast: None,
         dent: None,
+        ragdoll_push: None,
     });
 }
 fn pump(
@@ -269,6 +270,7 @@ fn fully_consumed_surface_releases_state_and_cannot_resurrect() {
         amount: 3.,
         blast: None,
         dent: None,
+        ragdoll_push: None,
     });
     pump(&mut d, &mut s, &mut w, &mut v, &mut a, &mut u);
     finish(&mut d, &mut s, &mut w, &mut v, &mut a, &mut u);
@@ -537,6 +539,7 @@ fn empty_cells_retire_immediately_and_sources_cannot_reenter_the_bvh() {
         amount: 3.,
         blast: None,
         dent: None,
+        ragdoll_push: None,
     });
     pump(&mut d, &mut s, &mut w, &mut v, &mut a, &mut u);
     finish(&mut d, &mut s, &mut w, &mut v, &mut a, &mut u);

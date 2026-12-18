@@ -15,6 +15,9 @@
 //! under the body, so the root's velocity can carry it on. Removing the
 //! component puts the bones it wrote back (a frame later); the head target
 //! and root are the script's to put back, as it already does for lie_down.
+mod capsule_handoff;
+mod impacts;
+
 use std::collections::HashMap;
 
 use super::particle_constraint_solver::{
@@ -92,6 +95,7 @@ const KNEE_MIN_ANGLE: f32 = 0.5;
 #[derive(Debug, Default)]
 pub struct RagdollSystem {
     bodies: HashMap<ComponentId, Body>,
+    impacts: impacts::History,
 }
 
 #[derive(Debug)]
@@ -99,6 +103,8 @@ struct Body {
     status: Status,
     /// The bones' local transforms as they were before.
     saved: Vec<(ComponentId, [f32; 3], [f32; 4])>,
+    capsule: Option<capsule_handoff::SavedHeight>,
+    last_impact: u64,
 }
 
 #[derive(Debug)]
@@ -106,7 +112,6 @@ enum Status {
     Waiting,
     Failed,
     Active(Box<Simulation>),
-    Frozen,
 }
 
 enum BindError {
@@ -122,6 +127,7 @@ struct Simulation {
     default_floor: f32,
     accumulator: f32,
     elapsed: f32,
+    frozen: bool,
     hips: ComponentId,
     hips_bound: Mat4,
     carrier: Option<Carrier>,
@@ -160,6 +166,23 @@ struct Limb {
 }
 
 impl RagdollSystem {
+    pub(crate) fn drives_head(world: &World, head: ComponentId) -> bool {
+        if world.ids_of::<RagdollComponent>().next().is_none() {
+            return false;
+        }
+        world.children_of(head).iter().any(|&avatar| {
+            world.get_component_by_id_as::<AvatarControlComponent>(avatar).is_some()
+                && world.children_of(avatar).iter().any(|&id| {
+                    world.get_component_by_id_as::<RagdollComponent>(id)
+                        .is_some_and(|ragdoll| ragdoll.diagnostic.is_none())
+                })
+        })
+    }
+
+    pub(crate) fn record_impacts(&mut self, impacts: &[crate::engine::ecs::component::DamageComponent]) {
+        self.impacts.record(impacts);
+    }
+
     /// Steps every ragdoll and writes its skeleton. Returns the transforms
     /// whose subtrees need propagating.
     pub fn tick(
@@ -169,6 +192,7 @@ impl RagdollSystem {
         dt: f32,
     ) -> Vec<ComponentId> {
         let mut dirty = Vec::new();
+        self.impacts.advance(dt);
         if !self.bodies.is_empty() {
             let gone: Vec<_> = self
                 .bodies
@@ -177,10 +201,13 @@ impl RagdollSystem {
                 .filter(|&id| world.get_component_by_id_as::<RagdollComponent>(id).is_none())
                 .collect();
             for id in gone {
-                if let Some(body) = self.bodies.remove(&id)
-                    && let Some(root) = restore(world, &body.saved)
-                {
-                    dirty.push(root);
+                if let Some(body) = self.bodies.remove(&id) {
+                    if let Some(root) = restore(world, &body.saved) {
+                        dirty.push(root);
+                    }
+                    if let Some(capsule) = body.capsule {
+                        dirty.extend(capsule.restore(world));
+                    }
                 }
             }
         }
@@ -189,6 +216,8 @@ impl RagdollSystem {
             let body = self.bodies.entry(id).or_insert(Body {
                 status: Status::Waiting,
                 saved: Vec::new(),
+                capsule: None,
+                last_impact: 0,
             });
             if matches!(body.status, Status::Waiting) {
                 match bind(world, humanoid_maps, id) {
@@ -212,6 +241,25 @@ impl RagdollSystem {
             let Status::Active(simulation) = &mut body.status else {
                 continue;
             };
+            if !simulation.frozen
+                && let Some(velocity) = world
+                    .get_component_by_id_as_mut::<RagdollComponent>(id)
+                    .and_then(|component| component.pending_launch.take())
+            {
+                simulation.solver.set_velocity(velocity, STEP);
+            }
+            let hit = self.impacts.apply(world, simulation, &mut body.last_impact);
+            if simulation.frozen {
+                if !hit {
+                    continue;
+                }
+                simulation.frozen = false;
+                simulation.elapsed = 0.0;
+                simulation.accumulator = 0.0;
+                if let Some(capsule) = body.capsule.take() {
+                    dirty.extend(capsule.restore(world));
+                }
+            }
             let Some(freeze) = simulation.advance(world, id, dt) else {
                 continue;
             };
@@ -220,10 +268,11 @@ impl RagdollSystem {
             }
             let velocity = simulation.solver.mean_velocity(STEP);
             if freeze {
-                if let Some(root) = simulation.rebase_root(world) {
+                if let Some((root, capsule)) = simulation.rebase_root(world, id) {
                     dirty.push(root);
+                    body.capsule = capsule;
                 }
-                body.status = Status::Frozen;
+                simulation.frozen = true;
             }
             if let Some(component) = world.get_component_by_id_as_mut::<RagdollComponent>(id) {
                 component.velocity = velocity;
@@ -242,9 +291,6 @@ impl Simulation {
         self.solver.floor = Some(component.floor.unwrap_or(self.default_floor));
         self.solver.friction = component.friction;
         self.solver.damping = component.damping;
-        if let Some(velocity) = component.pending_launch.take() {
-            self.solver.set_velocity(velocity, STEP);
-        }
         for (point, delta) in component.pending_pushes.drain(..) {
             self.solver.push(point, delta, self.height * PUSH_REACH, STEP);
         }
@@ -298,7 +344,11 @@ impl Simulation {
 
     /// Moves the avatar's root (the carrier's parent) under the body: below
     /// the pelvis, at the body's lowest point, the body staying where it lies.
-    fn rebase_root(&self, world: &mut World) -> Option<ComponentId> {
+    fn rebase_root(
+        &self,
+        world: &mut World,
+        ragdoll: ComponentId,
+    ) -> Option<(ComponentId, Option<capsule_handoff::SavedHeight>)> {
         let carrier = self.carrier.as_ref()?;
         let carrier_world = carrier.world?;
         let root = parent_transform(world, carrier.id)?;
@@ -314,9 +364,12 @@ impl Simulation {
         root_world[3][1] = bottom;
         root_world[3][2] = pelvis[2];
         let root_parent = TransformSystem::parent_world(world, root).unwrap_or(mat4_identity());
-        set_local(world, root, mat4_mul(mat4_inverse(root_parent)?, root_world));
-        set_local(world, carrier.id, mat4_mul(mat4_inverse(root_world)?, carrier_world));
-        Some(root)
+        let root_local = mat4_mul(mat4_inverse(root_parent)?, root_world);
+        let carrier_local = mat4_mul(mat4_inverse(root_world)?, carrier_world);
+        let capsule = capsule_handoff::align_bottom(world, ragdoll, carrier, bottom);
+        set_local(world, root, root_local);
+        set_local(world, carrier.id, carrier_local);
+        Some((root, capsule))
     }
 }
 
@@ -452,10 +505,8 @@ fn bind(
         at(r_foot),
     ];
 
-    let mut solver = ParticleConstraintSolver {
-        iterations: ITERATIONS,
-        ..Default::default()
-    };
+    let mut solver = ParticleConstraintSolver::default();
+    solver.iterations = ITERATIONS;
     for (position, (share, radius)) in positions.into_iter().zip(PARTICLES) {
         solver.add_particle(Particle::new(position, share * BODY_MASS, radius * height));
     }
@@ -593,6 +644,7 @@ fn bind(
             default_floor,
             accumulator: 0.0,
             elapsed: 0.0,
+            frozen: false,
             hips,
             hips_bound: worlds[&hips],
             carrier,

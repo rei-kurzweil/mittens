@@ -101,10 +101,10 @@ impl<'a, 'bindings> MittensHost<'a, 'bindings> {
                 _ => None,
             })
             .collect();
-        // At most one `.blast(radius, speed, spin)` and one
-        // `.dent(nx, ny, nz, depth)` may follow.
+        // Each optional impact modifier can appear once.
         let mut blast = None;
         let mut dent = None;
+        let mut ragdoll_push = None;
         for call in &tree.initializer_calls {
             let values: Vec<f32> = call
                 .arguments
@@ -114,6 +114,17 @@ impl<'a, 'bindings> MittensHost<'a, 'bindings> {
                     _ => None,
                 })
                 .collect();
+            if call.name == "ragdoll_push" {
+                if let [x, y, z] = values.as_slice()
+                    && ragdoll_push.is_none()
+                    && call.arguments.len() == 3
+                    && values.iter().all(|value| value.is_finite())
+                {
+                    ragdoll_push = Some([*x, *y, *z]);
+                    continue;
+                }
+                return Err(mms::HostError::failure(operation, "Damage.at(...) takes one .ragdoll_push(x, y, z) with finite components"));
+            }
             if call.name == "dent" {
                 let parsed = (dent.is_none() && values.len() == 4)
                     .then(|| {
@@ -145,11 +156,12 @@ impl<'a, 'bindings> MittensHost<'a, 'bindings> {
             && numbers.len() == 5
             && numbers.iter().all(|v| v.is_finite())
             && numbers[3] > 0.0
-            && numbers[4] > 0.0;
+            && (numbers[4] > 0.0
+                || (numbers[4] == 0.0 && (blast.is_some() || ragdoll_push.is_some())));
         if !valid {
             return Err(mms::HostError::failure(
                 operation,
-                "Damage requires .at(x,y,z,radius,amount) with finite coordinates and positive radius/amount",
+                "Damage.at needs finite coordinates, a positive radius and a positive amount unless it carries a push",
             ));
         }
         self.world
@@ -159,6 +171,7 @@ impl<'a, 'bindings> MittensHost<'a, 'bindings> {
                 amount: numbers[4],
                 blast,
                 dent,
+                ragdoll_push,
             });
         Ok(Self::inert_component("Damage".into()))
     }

@@ -40,6 +40,8 @@ pub struct DamageComponent {
     pub blast: Option<Blast>,
     /// Cut a flattened sphere instead of a round one (a plasma bolt's).
     pub dent: Option<Dent>,
+    /// A local velocity kick for nearby ragdoll particles, in world m/s.
+    pub ragdoll_push: Option<[f32; 3]>,
 }
 /// A shallow cut: the sphere squashed to `depth` along `normal` (the hit
 /// surface's, either way round), keeping `radius` across the surface, so a
@@ -149,11 +151,15 @@ component!(DamageComponent, "damage", |s: &DamageComponent| {
         Some(b) => expression.with_call("blast", nums([b.radius, b.speed, b.spin].map(f64::from))),
         None => expression,
     };
-    match s.dent {
+    let expression = match s.dent {
         Some(d) => expression.with_call(
             "dent",
             nums([d.normal[0], d.normal[1], d.normal[2], d.depth].map(f64::from)),
         ),
+        None => expression,
+    };
+    match s.ragdoll_push {
+        Some(delta) => expression.with_call("ragdoll_push", nums(delta.map(f64::from))),
         None => expression,
     }
 });

@@ -14,7 +14,7 @@ pub(crate) fn apply_damage(
     impacts: &[DamageComponent],
     emit: &mut dyn SignalEmitter,
 ) {
-    if impacts.is_empty() {
+    if !impacts.iter().any(|impact| impact.amount > 0.0) {
         return;
     }
     let parts: Vec<_> = world
@@ -43,6 +43,9 @@ pub(crate) fn apply_damage(
             .fraction();
         let mut crossed = Vec::new();
         for impact in impacts {
+            if impact.amount <= 0.0 {
+                continue;
+            }
             let distance = (0..3)
                 .map(|i| (impact.position[i] - center[i]).powi(2))
                 .sum::<f32>()
@@ -121,6 +124,7 @@ mod tests {
             amount,
             blast: None,
             dent: None,
+            ragdoll_push: None,
         };
         let mut emit = CommandQueue::new();
         let fraction = |world: &World| {

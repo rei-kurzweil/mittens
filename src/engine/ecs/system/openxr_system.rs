@@ -2138,6 +2138,9 @@ impl OpenXRSystem {
         let Some(tcid) = Self::transform_child_of(world, input_xr_cid) else {
             return;
         };
+        if super::ragdoll_system::RagdollSystem::drives_head(world, tcid) {
+            return;
+        }
 
         let parent_world = Self::transform_parent_world(world, tcid);
         let world_from_head = Self::mul_mat4(

@@ -38,6 +38,7 @@ let PIN_DEPTH = 0.06
 // The pinhole's share of the damage (the dish takes the rest).
 let PIN_SHARE = 0.25
 let GLANCING_SHARE = 0.5
+let RAGDOLL_PUSH_PER_DAMAGE = 0.55
 
 export fn apply_machine_pistol_impact(point, amount, facing) {
     let n = null
@@ -52,7 +53,9 @@ export fn apply_machine_pistol_impact(point, amount, facing) {
     if n {
         let scale = GLANCING_SHARE + (1.0 - GLANCING_SHARE) * square
         let pin = PIN_DEPTH * scale
+        let push = -Math.min(amount * RAGDOLL_PUSH_PER_DAMAGE * scale, 3.0)
         Damage.at(point[0], point[1], point[2], DAMAGE_RADIUS * scale, amount * scale * (1.0 - PIN_SHARE)).dent(n[0], n[1], n[2], DENT_DEPTH * scale)
+            .ragdoll_push(n[0] * push, n[1] * push, n[2] * push)
         // The normal faces out of the surface, so the pinhole goes against it.
         Damage.at(point[0] - n[0] * pin, point[1] - n[1] * pin, point[2] - n[2] * pin, PIN_RADIUS * scale, amount * scale * PIN_SHARE)
     } else {

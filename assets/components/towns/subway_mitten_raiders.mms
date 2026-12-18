@@ -261,6 +261,11 @@ export fn subway_mitten_raiders(options) {
                 if slot.kind == "remote" && options["on_remote_hit"] { options.on_remote_hit(points) }
                 if slot.kind == "turret" && options["on_turret_hit"] { options.on_turret_hit(slot.target.index, points) }
             }
+            on_landed_shot = fn(pose) {
+                if slot.kind == "local" && slot.weapon != "plasma" && options["on_local_landed_shot"] {
+                    options.on_local_landed_shot(pose)
+                }
+            }
             player_alive = fn() {
                 if slot.kind == null { return false }
                 return !slot.target["alive"] || slot.target.alive()

@@ -18,6 +18,7 @@ pub(super) fn create(
             amount: 1.,
             blast: None,
             dent: None,
+            ragdoll_push: None,
         }),
         "ImplicitSurface" => world.add_component(ImplicitSurfaceComponent::default()),
         "ImplicitSphere" => world.add_component(ImplicitSphereComponent::default()),
@@ -77,6 +78,14 @@ pub(super) fn apply(
         return Ok(());
     }
     if let Some(d) = world.get_component_by_id_as_mut::<DamageComponent>(id) {
+        if method == "ragdoll_push" {
+            let delta = [arg_f32(args, 0)?, arg_f32(args, 1)?, arg_f32(args, 2)?];
+            if args.len() != 3 || !delta.into_iter().all(f32::is_finite) {
+                return Err("Damage.ragdoll_push expects three finite numbers".into());
+            }
+            d.ragdoll_push = Some(delta);
+            return Ok(());
+        }
         if method == "blast" {
             d.blast = Some(crate::engine::ecs::component::Blast::new(
                 arg_f32(args, 0)?,
@@ -103,9 +112,9 @@ pub(super) fn apply(
             .chain([radius, amount])
             .all(f32::is_finite)
             || radius <= 0.
-            || amount <= 0.
+            || amount < 0.
         {
-            return Err("Damage requires finite coordinates and positive radius/amount".into());
+            return Err("Damage requires finite coordinates, a positive radius and a non-negative amount".into());
         }
         *d = DamageComponent {
             position,
@@ -113,6 +122,7 @@ pub(super) fn apply(
             amount,
             blast: d.blast,
             dent: d.dent,
+            ragdoll_push: d.ragdoll_push,
         };
         return Ok(());
     }

@@ -13,7 +13,7 @@ import { radio_tower_skyline } from "./radio_tower_skyline.mms"
 import { radio_tower_armory, EQUIPMENT_HIDE } from "./radio_tower_armory.mms"
 import { radio_tower_station } from "./radio_tower_station.mms"
 import { ship_input_controller } from "./ship_input_controller.mms"
-import { player_down_hooks } from "./characters/downed.mms"
+import { player_down_hooks, player_ragdoll_hooks } from "./characters/downed.mms"
 import { after_seconds } from "./characters/target_combat.mms"
 import { require_leg_rockets_for_flight } from "./characters/rocket_flight_equipment.mms"
 import { fountain_dawn_look } from "./dreams_of_fountains_world.mms"
@@ -45,7 +45,7 @@ export fn radio_tower_scene(options) {
     // one by the low-rises (plus the security room's rack).
     let simple = morning && options["simple"] == true
     // Raiders killed on foot fall as ragdolls (docs/draft/particle-ragdolls.md).
-    let ragdoll_deaths = options["ragdoll_deaths"] == true
+    let ragdoll_deaths = options["ragdoll_deaths"] != false
     let scene_name = "radio-tower"
     if morning { scene_name = "radio-morning" }
     if simple { scene_name = "radio-morning-simple" }
@@ -187,7 +187,9 @@ export fn radio_tower_scene(options) {
     let blank = { set_health = fn(value) {} }
     health.bind(local.health, blank, null)
     // A downed desktop player can't walk (null in XR: the stick stops anyway).
-    let down = player_down_hooks(local, fn() { return { desktop = query("#local_desktop_locomotion") } })
+    let down_hooks = player_down_hooks
+    if ragdoll_deaths { down_hooks = player_ragdoll_hooks }
+    let down = down_hooks(local, fn() { return { desktop = query("#local_desktop_locomotion") } })
     let respawn_events = T { name = "radio_tower_respawn_events" }
     respawn_events
     let respawn = after_seconds(respawn_events, 15.0, "Respawn")
@@ -202,6 +204,22 @@ export fn radio_tower_scene(options) {
     health.bind_death(fn(local_player) {
         if local_player { down.down() respawn.play() }
     })
+    // Raiders score aimed shots against the local player separately from
+    // their visual ray. Give a lethal scored shot a contact on the torso.
+    fn local_landed_shot(pose) {
+        if health.alive() || !pose { return }
+        let head = local.head_target().world_trs().translation
+        let at = [head[0], head[1] - 0.25, head[2]]
+        let from = pose.translation
+        let x = at[0] - from[0]
+        let y = at[1] - from[1]
+        let z = at[2] - from[2]
+        let length = Math.sqrt(x*x + y*y + z*z)
+        if length > 0.001 {
+            let scale = 1.5 / length
+            Damage.at(at[0], at[1], at[2], 0.18, 0.0).ragdoll_push(x*scale, y*scale, z*scale)
+        }
+    }
     let raiders = { group = null }
     fn rocket_splash(point) {
         // The launcher replays each impact on both machines.
@@ -395,7 +413,8 @@ export fn radio_tower_scene(options) {
                 if remote { targets.push({ point = remote kind = "remote" alive = health.remote_alive }) }
                 return targets
             }
-            on_player_hit = health.local_hit on_remote_hit = health.remote_hit })
+            on_player_hit = health.local_hit on_remote_hit = health.remote_hit
+            on_local_landed_shot = local_landed_shot })
         let raider_root = raiders.group.root
         raider_root
         // MITTENS_PROFILE=1: benchmarks/perf-<time>.mms around 3 coming out.
