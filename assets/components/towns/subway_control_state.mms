@@ -140,9 +140,22 @@ export fn subway_control_state(options) {
         }
     })
 
+    // Only the host counts impacts. The normal door snapshot and map
+    // listeners carry the resulting open state to everyone.
+    let security = { hits = 0 }
+    fn hit_security_door() {
+        if !net.host || len(state.doors) < 2 || !state.doors[1].shut { return }
+        security.hits = security.hits + 1
+        if security.hits < 10 { return }
+        state.doors[1].shut = false
+        net.urgent = true
+        notify("door", 1)
+    }
+
     // What each press does, on the deciding side.
     fn apply_press(kind, a, b) {
         if kind == 1 {
+            if a == 1 && security.hits >= 10 { return }
             let door = state.doors[a]
             if !door.timed {
                 door.shut = !door.shut
@@ -200,30 +213,31 @@ export fn subway_control_state(options) {
         net.urgent = true
         notify("camera_status", c)
     }
-    fn raider_console_step(desk, step) {
-        if !net.host || desk >= len(state.monitors) || desk >= len(state.turrets) { return }
-        let turret = state.turrets[desk]
+    fn raider_console_step(camera, step) {
+        if !net.host || len(state.monitors) == 0 || camera >= len(state.turrets) { return }
+        let desk = Math.min(camera, len(state.monitors) - 1)
+        let turret = state.turrets[camera]
         if step == 0 {
-            state.monitors[desk] = desk
+            state.monitors[desk] = camera
             state.covers[desk].open = true
             turret.attack_players = true
             notify("monitor", desk)
             notify("cover", desk)
-            notify("attack", desk)
+            notify("attack", camera)
         }
         if step == 1 {
             turret.attack_raiders = false
-            notify("attack", desk)
+            notify("attack", camera)
         }
         if step == 2 {
             turret.scanning = true
             turret.manual = false
-            notify("aim", desk)
-            notify("turret", desk)
+            notify("aim", camera)
+            notify("turret", camera)
         }
         if step == 3 {
             turret.armed = true
-            notify("turret", desk)
+            notify("turret", camera)
         }
         net.urgent = true
     }
@@ -427,6 +441,7 @@ export fn subway_control_state(options) {
     let root = T { name = "subway_control_state" events }
     return {
         root = root state = state listen = listen connect = connect disconnect = disconnect tick = tick
+        hit_security_door = hit_security_door
         press_door = fn(i) { press(1, i, 0) }
         toggle_armed = fn(c) { press(2, c, 0) }
         toggle_scanning = fn(c) { press(3, c, 0) }

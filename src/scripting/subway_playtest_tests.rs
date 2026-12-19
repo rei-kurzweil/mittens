@@ -233,16 +233,18 @@ fn raider_console_actions_take_one_second_each_and_follow_desk_order() {
         r#"
         import { subway_control_state } from "../assets/components/towns/subway_control_state.mms"
         import { mitten_control_room } from "../assets/components/characters/mitten_behaviors/control_room.mms"
-        let control = subway_control_state({ host = true doors = [] cameras = 2 monitors = 2 })
+        let control = subway_control_state({ host = true doors = [] cameras = 3 monitors = 2 })
         let a = T { name = "desk_a" }
         let b = T.position(3.0, 0.0, 0.0) { name = "desk_b" }
         let report_a = T { name = "report_a" }
         let report_b = T { name = "report_b" }
+        let extra = T { name = "extra_camera" }
+        extra
         let raider = T { name = "operator" }
         a b raider
         report_a report_b
         let behavior = mitten_control_room(control, fn() { return [a, b] }, fn(point) { return true })
-        let slots = [{ aboard = false current = { root = raider alive = fn() { return true }
+        let slots = [{ aboard = false current = { root = a npc = { root = raider } alive = fn() { return true }
             center = fn() { return raider.world_trs().translation } } }]
         fn report(turret, marker) {
             let stage = 0.0
@@ -256,6 +258,7 @@ fn raider_console_actions_take_one_second_each_and_follow_desk_order() {
             behavior.tick(slots, event.dt_sec)
             report(control.state.turrets[0], report_a)
             report(control.state.turrets[1], report_b)
+            report(control.state.turrets[2], extra)
         })
         "#,
         "examples/_raider_console_sequence_test.mms",
@@ -283,6 +286,9 @@ fn raider_console_actions_take_one_second_each_and_follow_desk_order() {
     );
     update(&mut scene, 248);
     assert_eq!(read(&scene, 1), 15.0);
+    update(&mut scene, 248);
+    let extra = named(&scene, "extra_camera");
+    assert_eq!(TransformSystem::world_position(&scene.world, extra).unwrap()[0], 15.0);
 }
 
 #[test]
@@ -485,4 +491,113 @@ fn all_three_armory_weapons_return_a_full_timer_after_release() {
         advance(&mut scene, &clock);
     }
     assert_eq!(items.map(|item| scene.world.parent_of(item)), parents);
+}
+
+#[test]
+fn raider_breaches_security_after_ten_rocket_impacts() {
+    let mut scene = load(
+        r#"
+        import { subway_control_state } from "../assets/components/towns/subway_control_state.mms"
+        import { security_door_attack } from "../assets/components/characters/mitten_behaviors/security_door.mms"
+        import { blast_door } from "../assets/components/blast_door.mms"
+        let control = subway_control_state({ host = true doors = [{ timed = false }, { timed = false }]
+            cameras = 1 monitors = 1 })
+        control.root
+        let slab = blast_door({ name = "security" size = [1.5, 2.4, 0.5] slide = [1.55, 0.0, 0.0] })
+        T.position(-0.15, 5.2, 0.0).rotation(0.0, -Math.pi / 2.0, 0.0) { slab.root }
+        control.listen(fn(kind, i) {
+            if kind == "door" && i == 1 {
+                if control.state.doors[i].shut { slab.shut() } else { slab.open() }
+            }
+        })
+        let report = T { name = "breach_report" }
+        report
+        let state = { now = 0.0 hits = 0 attack = null }
+        fn flip(p) { return [-p[0], p[1] + 4.0, -p[2]] }
+        state.attack = security_door_attack(control, { x = -3.5 depth = 7.0 z = 0.0 },
+            { world_point = flip local_point = fn(p) { return [-p[0], p[1] - 4.0, -p[2]] } },
+            { hit = fn(p, amount, rotation) {
+                state.hits = state.hits + 1
+                state.attack.impact(p)
+                if state.hits == 10 { control.press_door(1) }
+            } })
+        state.attack.impact([-0.4, 5.2, 0.0])
+        control.press_door(1)
+        state.attack.impact([-0.4, 5.2, 1.0])
+        on(world, "FrameTick", fn(event) {
+            state.now = state.now + event.dt_sec
+            if state.now < 1.5 { return }
+            let order = state.attack.order([-7.0, 6.8, 0.0], state.now)
+            let closed = 0.0
+            if control.state.doors[1].shut { closed = 1.0 }
+            let holding = 0.0
+            if order { holding = 1.0 }
+            report.update_transform([state.hits, closed, holding])
+        })
+        "#,
+        "examples/_security_breach_test.mms",
+    );
+    let report = named(&scene, "breach_report");
+    update(&mut scene, 27 * 60);
+    assert_eq!(TransformSystem::world_position(&scene.world, report).unwrap(), [9., 1., 1.]);
+    update(&mut scene, 6 * 60);
+    assert_eq!(TransformSystem::world_position(&scene.world, report).unwrap(), [10., 0., 0.]);
+}
+
+#[test]
+fn raider_walks_through_breached_door_and_operates_console() {
+    let mut scene = load(
+        r#"
+        import { subway_control_state } from "../assets/components/towns/subway_control_state.mms"
+        import { subway_loop_layout } from "../assets/components/towns/subway_loop_layout.mms"
+        import { subway_mitten_raiders } from "../assets/components/towns/subway_mitten_raiders.mms"
+        import { blast_door } from "../assets/components/blast_door.mms"
+        let control = subway_control_state({ host = true doors = [{ timed = false }, { timed = false }]
+            cameras = 1 monitors = 1 })
+        control.root
+        let slab = blast_door({ name = "security" size = [1.5, 2.4, 0.5] slide = [1.55, 0.0, 0.0] })
+        T.position(-41.85, 1.2, -50.25).rotation(0.0, Math.pi / 2.0, 0.0) { slab.root }
+        T.position(-40.0, -0.1, -50.25) { Zone.cube([16.0, 0.1, 6.0]) { Collidable.static() } }
+        control.listen(fn(kind, i) {
+            if kind == "door" && i == 1 {
+                if control.state.doors[i].shut { slab.shut() } else { slab.open() }
+            }
+        })
+        let desk = T.position(-47.0, 0.0, -50.25) {}
+        desk
+        let socket = UdpSocket.bind("127.0.0.1:0") {}
+        socket
+        let result = T { name = "console_result" }
+        result
+        let state = { group = null }
+        let start = [-30.0, 0.0, -50.25]
+        let group = subway_mitten_raiders({ layout = subway_loop_layout() control = control host = true socket = socket
+            spawn_spots = [start, start, start, start] hostiles = fn() { return [] }
+            console_approaches = fn() { return [desk] }
+            breach_impacts = { hit = fn(point, amount, rotation) { state.group.rocket_splash(point) } } })
+        state.group = group
+        group.root
+        control.press_door(1)
+        for i in range(9) { group.rocket_splash([-41.6, 1.2, -50.25]) }
+        control.add_mitten()
+        on(world, "FrameTick", fn(event) {
+            let pos = group.positions()[0]
+            let done = 0.0
+            let turret = control.state.turrets[0]
+            if turret.armed && turret.scanning && turret.attack_players && !turret.attack_raiders { done = 1.0 }
+            let open = 0.0
+            if !control.state.doors[1].shut { open = 1.0 }
+            result.update_transform([pos[0], open, done])
+        })
+        "#,
+        "examples/_security_raid_test.mms",
+    );
+    let report = named(&scene, "console_result");
+    for _ in 0..24 {
+        update(&mut scene, 60);
+        if TransformSystem::world_position(&scene.world, report).unwrap()[2] == 1.0 {
+            return;
+        }
+    }
+    panic!("raider x, door open, console done: {:?}", TransformSystem::world_position(&scene.world, report));
 }

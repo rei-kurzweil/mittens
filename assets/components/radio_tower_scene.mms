@@ -419,6 +419,7 @@ export fn radio_tower_scene(options) {
         raiders.group = subway_mitten_raiders({ layout = station.layout control = station.control player = local host = host
             socket = socket spawn_spots = road.spawns march_frame = station.march_frame road = road pickups = fleet mitten_truck = 0
             rocket_supply = rocket_supply resupply_before_combat = true
+            breach_impacts = raider_rocket_impacts
             rocket_gunner = { impacts = raider_rocket_impacts }
             // They walk (or drive) to the outdoor halt and ride the train in.
             train = station.train halt = { approach = road.approach waits = road.waits inside = station.contains }

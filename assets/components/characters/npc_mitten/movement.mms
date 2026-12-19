@@ -227,6 +227,12 @@ export fn npc_movement(c) {
             if alive { c.advance_rearm(dt) }
             return
         }
+        if alive && patrol_options && patrol_options["order"] {
+            let order = patrol_options.order
+            if order["walk"] { walk_to(order.walk, dt, false) }
+            else { c.face(order.yaw - c.frame_yaw()) }
+            return
+        }
         if alive && cover.route {
             if follow(cover, cover.route, dt) {
                 cover.route = null

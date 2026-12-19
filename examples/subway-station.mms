@@ -66,6 +66,8 @@ import { subway_control_state } from "../assets/components/towns/subway_control_
 import { subway_loop_roads } from "../assets/components/towns/subway_loop_roads.mms"
 import { subway_back_line } from "../assets/components/towns/subway_back_line.mms"
 import { subway_spawn_armory } from "../assets/components/towns/subway_spawn_armory.mms"
+import { shared_impact } from "../assets/components/network/shared_impact.mms"
+import { apply_rocket_impact } from "../assets/components/projectiles/rocket.mms"
 import { subway_mitten_raiders } from "../assets/components/towns/subway_mitten_raiders.mms"
 import { shared_player_health } from "../assets/components/network/shared_player_health.mms"
 import { player_death } from "../assets/components/player_death.mms"
@@ -472,7 +474,13 @@ let pickups = sakura_pickup_fleet(socket, grab_rank, null, layout.terrace.y, tru
     ]
 })
 pickups.root
-let raiders = subway_mitten_raiders({ layout = layout control = control player = local host = net.is_host() train = train
+let breach_impacts = shared_impact({ socket = socket name = "subway.breach" oriented = true
+    apply = fn(point, amount, rotation) {
+        apply_rocket_impact(point, amount, rotation)
+        combat_health.rocket_splash(point)
+        rocket_exploded(point)
+    } })
+let raiders = subway_mitten_raiders({ breach_impacts = breach_impacts layout = layout control = control player = local host = net.is_host() train = train
     hostiles = raider_hostiles pickups = pickups mitten_truck = MITTEN_TRUCK respawn_seconds = 30.0
     console_approaches = fn() {
         if !threat_sources.security { return null }
@@ -524,6 +532,7 @@ combat_health.bind_shields(shields)
 bind_local_item(shields)
 late_links.list.push(shields)
 late_links.list.push(raiders)
+late_links.list.push(breach_impacts)
 let players = peer_players({
     net = net socket = socket remote_port = remote_port local = local use_xr = use_xr use_desktop = use_desktop
     remote_spawn = peer_spawn on_status = fn(text) { print("[subway-station] " + text) }

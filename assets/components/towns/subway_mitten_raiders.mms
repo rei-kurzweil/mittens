@@ -1,3 +1,4 @@
+import { security_door_attack } from "../characters/mitten_behaviors/security_door.mms"
 import { npc_mitten } from "../characters/npc_mitten/npc_mitten.mms"
 import { mitten_antagonist } from "../characters/target_combat.mms"
 import { subway_line_segments } from "./subway_loop_layout.mms"
@@ -121,6 +122,10 @@ export fn subway_mitten_raiders(options) {
     let train = options["train"]
     let platform = layout.platform
     let march = march_route(layout, options["march_frame"])
+    let breach = null
+    if options.host && options["breach_impacts"] {
+        breach = security_door_attack(control, layout.security.room, options["march_frame"], options.breach_impacts)
+    }
     let consoles = null
     if options["console_approaches"] { consoles = mitten_control_room(control, options.console_approaches, march.in_room) }
     let root = T { name = "subway_mitten_raiders" }
@@ -292,10 +297,12 @@ export fn subway_mitten_raiders(options) {
             return route
         }
         settings.patrol = {
+            order = null
             plan = fn(here, goal) { return plan_route(march.plan, here, goal) }
             hunt = fn(here, goal) { return plan_route(march.hunt, here, goal) }
             points = [march.door]
         }
+        slot.patrol = settings.patrol
         settings.travel_speed = RAIDER_SPEED
         let target = npc_mitten(settings)
         if ride {
@@ -390,12 +397,19 @@ export fn subway_mitten_raiders(options) {
         if alive && !alive() { return [] }
         return [{ point = options.player.head.world_trs().translation kind = "local" alive = alive }]
     }
-    fn retarget(slot, list) {
+    fn retarget(slot, list, now) {
         if !slot.current || !slot.current.alive() { return }
         let here = slot.current.center()
         let best = null
         let best_distance = RANGE
         let operating = consoles && consoles.destination(slot)
+        if breach {
+            slot.patrol.order = null
+            if !slot.aboard && !slot.current.seated() && !slot.truck_deployment {
+                slot.patrol.order = breach.order(slot.current.npc.root.world_trs().translation, now)
+                if slot.patrol.order { operating = true }
+            }
+        }
         for hostile in list {
             if operating { break }
             let d = [hostile.point[0] - here[0], hostile.point[1] - here[1], hostile.point[2] - here[2]]
@@ -478,7 +492,7 @@ export fn subway_mitten_raiders(options) {
             transport.dispatch_driver(due)
         }
         Profile.begin("raiders.retarget")
-        retarget(due, hostiles())
+        retarget(due, hostiles(), clock.now)
         Profile.end("raiders.retarget")
         Profile.begin("raiders.visibility")
         update_drawn(due)
@@ -658,6 +672,7 @@ export fn subway_mitten_raiders(options) {
         }
     }
     fn rocket_splash(point) {
+        if breach { breach.impact(point) }
         for slot in slots { if slot.current { slot.current.rocket_splash(point) } }
     }
     return { root = root positions = positions targets = targets connect = connect disconnect = disconnect

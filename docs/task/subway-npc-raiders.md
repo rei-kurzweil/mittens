@@ -216,3 +216,11 @@ Extract map-specific spawn positions and on-foot route authoring from
 `subway_mitten_raiders.mms` when approved. Keep replication, four-per-second
 retargeting, transport callbacks and per-slot state together. Validate the paw
 controls, respawns, and the third raider mounting the truck on both maps.
+
+## Separate station objectives from raider lifecycle
+
+Keep door attacks and console operation in the mitten behavior modules. Move
+station navigation out of subway_mitten_raiders.mms separately from spawning,
+transport and networking. Keep the staggered decision loop and shared network
+beat. Verify train disembarkation, door breaches, desk order and frame costs
+with four raiders in both station layouts.
