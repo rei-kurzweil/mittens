@@ -86,7 +86,8 @@ void main() {
     vec3 direction = normalize(-to_eye);
     vec2 flat_direction = direction.xz / max(length(direction.xz), 0.0001);
     vec2 flat_sun = sun.xz / max(length(sun.xz), 0.0001);
-    float sun_side = dot(flat_direction, flat_sun) * 0.5 + 0.5;
+    // Clamped: pow() below of a value rounded just under 0 is NaN on NVIDIA.
+    float sun_side = clamp(dot(flat_direction, flat_sun) * 0.5 + 0.5, 0.0, 1.0);
 
     // Silhouettes toward the sun catch a gold rim.
     float edge = pow(1.0 - abs(dot(N, V)), 3.0);

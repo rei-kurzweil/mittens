@@ -27,7 +27,9 @@ void main() {
     // How far round the sky this direction is toward the moon (1 = its azimuth).
     vec2 flat_direction = direction.xz / max(length(direction.xz), 0.0001);
     vec2 flat_moon = moon.xz / max(length(moon.xz), 0.0001);
-    float toward = dot(flat_direction, flat_moon) * 0.5 + 0.5;
+    // Clamped: opposite the moon, rounding can take this just below 0, and
+    // pow() of a negative is NaN on NVIDIA (a black line up the sky).
+    float toward = clamp(dot(flat_direction, flat_moon) * 0.5 + 0.5, 0.0, 1.0);
     float moon_side = pow(toward, max(sky.side_power, 0.01));
 
     vec3 horizon = mix(sky.far_side_color, sky.moon_side_color, moon_side);

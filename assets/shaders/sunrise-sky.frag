@@ -34,7 +34,9 @@ void main() {
     // How far round the sky this direction is toward the sun (1 = its azimuth).
     vec2 flat_direction = direction.xz / max(length(direction.xz), 0.0001);
     vec2 flat_sun = sun.xz / max(length(sun.xz), 0.0001);
-    float toward = dot(flat_direction, flat_sun) * 0.5 + 0.5;
+    // Clamped: opposite the sun, rounding can take this just below 0, and
+    // pow() of a negative is NaN on NVIDIA (a black line up the sky).
+    float toward = clamp(dot(flat_direction, flat_sun) * 0.5 + 0.5, 0.0, 1.0);
     float sun_side = pow(toward, max(sky.sun_side_power, 0.01));
 
     vec3 horizon = mix(sky.horizon_color, sky.sun_horizon_color, sun_side);
