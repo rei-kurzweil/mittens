@@ -137,7 +137,7 @@ export fn npc_aim(c) {
         let off = scan.target - state.yaw
         off = Math.atan2(Math.sin(off), Math.cos(off))
         if Math.abs(off) < 0.002 { return }
-        face(state.yaw + off * (1.0 - Math.exp(-SCAN_EASE * dt)))
+        face(state.yaw + off * Math.min(1.0, SCAN_EASE * dt))
     }
     c.idle_scan = idle_scan
     // Up/down aim: the right hand swings on the shoulder by `pitch` (positive

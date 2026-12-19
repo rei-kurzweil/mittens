@@ -185,7 +185,9 @@ export fn radio_tower_station(options) {
         // Above the station's south edge (frame +Z is world -Z, toward the
         // spawn about 26 m off and 9 m down), over the ring blocks between.
         { label = "Roof" position = [-4.5, layout.upper.floor + 0.12 + ROOF_POST, hall.max_z - 0.5]
-            yaw = Math.pi pitch = -0.33 gun = "rocket" fast_rocket = true rocket_cooldown = ROOF_ROCKET_SECONDS post = ROOF_POST },
+            yaw = Math.pi pitch = -0.33 gun = "rocket" fast_rocket = true rocket_cooldown = ROOF_ROCKET_SECONDS post = ROOF_POST
+            // Out in the open, it takes twice the damage of the indoor ones.
+            health_scale = 2.0 },
     ]
     // The sky the silo's mouth glows with until you reach its top.
     let sky_glow = [0.55, 0.50, 0.85]

@@ -483,7 +483,7 @@ let breach_impacts = shared_impact({ socket = socket name = "subway.breach" orie
         rocket_exploded(point)
     } })
 let raiders = subway_mitten_raiders({ breach_impacts = breach_impacts layout = layout control = control player = local host = net.is_host() train = train
-    hostiles = raider_hostiles pickups = pickups mitten_truck = MITTEN_TRUCK respawn_seconds = 30.0
+    hostiles = raider_hostiles pickups = pickups mitten_truck = MITTEN_TRUCK respawn_seconds = 40.0
     console_approaches = fn() {
         if !threat_sources.security { return null }
         return threat_sources.security.room.console_approaches

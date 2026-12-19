@@ -110,13 +110,20 @@ export fn npc_combat(c) {
     // a pickup zone, and a player's grab moves the gun off the body for good.
     // options.on_weapon_taken(weapon) gives the scene the gun (to park it and
     // forward its triggers); options.on_taken_weapon_hit(hit, kind) gets its
-    // hits once a player holds it.
+    // hits once a player holds it. While the NPC fires it,
+    // options.on_stray_hit(hit, kind) gets what its shots hit besides the
+    // NPC itself: a miss can land on another NPC.
     let loot = { target = null binding = null taken = false spawns = 0 }
     fn set_grabbable(weapon, enabled) {
         for grab in weapon.grip.query_all("grabbable") { grab.set_enabled(enabled) }
     }
     fn taken_hit(hit, kind) {
         if options["on_taken_weapon_hit"] { options.on_taken_weapon_hit(hit, kind) }
+    }
+    fn stray_hit(hit, kind) {
+        if !options["on_stray_hit"] { return }
+        if hit["renderable"] && hit.renderable["player_hit_zone"] == npc.hit_zone { return }
+        options.on_stray_hit(hit, kind)
     }
     fn make_weapon() {
         let weapon_name = options["weapon_name"]
@@ -127,7 +134,9 @@ export fn npc_combat(c) {
         if options["weapon"] == "plasma" {
             let rifle = plasma_rifle(weapon_name, {
                 npc = true opaque_bucket = "near" world_damage = options["world_damage"]
-                on_hit = fn(hit) { if loot.taken { taken_hit(hit, "plasma") } }
+                on_hit = fn(hit) {
+                    if loot.taken { taken_hit(hit, "plasma") } else if hit.source_user == null { stray_hit(hit, "plasma") }
+                }
                 left_pointer = "#local_left_pointer" right_pointer = "#local_right_pointer" user = "#local_avatar"
             })
             weapon = rifle.assembly
@@ -136,7 +145,10 @@ export fn npc_combat(c) {
             weapon = ship_machine_pistol(weapon_name, {
                 opaque_bucket = "near" ammunition = 128 full_auto = options["weapon"] == "auto_pistol"
                 on_hit = fn(hit) {
-                    if hit.source_user == null { return }
+                    if hit.source_user == null {
+                        if !loot.taken { stray_hit(hit, "pistol") }
+                        return
+                    }
                     if loot.taken { taken_hit(hit, "pistol") } else { c.pistol_hit(hit) }
                 }
                 world_damage = options["world_damage"]
@@ -207,7 +219,12 @@ export fn npc_combat(c) {
             withdraw_loot()
             loot.taken = true
             combat.gun.release()
-            if combat.set_effects { combat.set_effects(true) }
+            // The player's now: the body going out of sight (set_presented)
+            // must no longer turn its shots' effects off.
+            if combat.set_effects {
+                combat.set_effects(true)
+                combat.set_effects = null
+            }
             if options["on_weapon_taken"] { options.on_weapon_taken(held) }
         })
     }

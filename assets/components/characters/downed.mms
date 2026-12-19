@@ -346,7 +346,9 @@ export fn player_ragdoll_hooks(player, controls) {
 }
 
 fn down_hooks(player, controls, use_ragdoll) {
-    let fall = { count = 0 }
+    // view_was: the camera view before a ragdoll death switched to third
+    // person (null when it didn't).
+    let fall = { count = 0 view_was = null }
     fn down() {
         player.set_riding_enabled(false)
         let kind = "back"
@@ -354,12 +356,23 @@ fn down_hooks(player, controls, use_ragdoll) {
         fall.count = fall.count + 1
         let held = null
         if controls { held = controls() }
-        if use_ragdoll && ragdoll_down_with_controls(player, kind, held, false) { return }
+        if use_ragdoll && ragdoll_down_with_controls(player, kind, held, false) {
+            // Watch your own body fall: third person until you get up.
+            if player["camera_view"] {
+                fall.view_was = player.camera_view.enabled()
+                player.camera_view.set(true)
+            }
+            return
+        }
         lie_down(player, kind, held)
     }
     fn up() {
         get_up(player)
         player.set_riding_enabled(true)
+        if fall.view_was != null {
+            player.camera_view.set(fall.view_was)
+            fall.view_was = null
+        }
     }
     return { down = down up = up }
 }

@@ -9,8 +9,9 @@ let AMMO_X = -0.36
 let shield_definition = MaterialDefinition(MaterialBase()).fragment("assets/shaders/turret-shield.frag")
     .inputs({ rim_power: f32 })
 
-export fn turret_damage(name, mount, material, gun, on_stun, on_destroy) {
-    let hull = 60.0
+// health_scale multiplies the hull's health (and with it the ammo box's).
+export fn turret_damage(name, mount, material, gun, on_stun, on_destroy, health_scale) {
+    let hull = 60.0 * health_scale
     if gun == "rocket" { hull = hull * 1.2 }
     let shield = 0.0
     if gun { shield = SHIELD }

@@ -29,7 +29,7 @@ import { status_light } from "./status_light.mms"
 // the default; "plasma", "rocket", or false). The launcher fires once every
 // 12 seconds (rocket_cooldown: seconds) and reports its explosion via
 // options.on_rocket_explosion(point); fast_rocket = true fires the fast
-// silver round.
+// silver round. health_scale (1) multiplies its hull and ammo box health.
 // options.targets(): optional, what the turret may shoot at (players' and
 // NPCs' heads), asked a few times a second while armed: { point, kind }
 // entries (kind is handed back to on_shot). An optional alive() keeps a
@@ -76,6 +76,10 @@ let SHOT_SECONDS = 0.35
 // it still aims, its cameras still capture and its beams still show.
 let DRAWN_WITHIN = 45.0
 let ROCKET_COOLDOWN_SECONDS = 12.0
+// How far along the barrel (launcher model units, scaled by 0.75) a round
+// starts beyond the muzzle: clear of the hull hitbox (turret_damage), which
+// reaches 0.15 m ahead of the camera, with the round's 0.055 m radius.
+let ROCKET_CLEARANCE = 0.2
 // The status light steps its pulse this often (it has twelve brightness
 // levels a cycle, so 20 Hz shows every one); aiming moves every frame.
 let LIGHT_SECONDS = 0.05
@@ -221,19 +225,23 @@ export fn surveillance_camera(options) {
             name = name + "_rocket_muzzle"
             AudioOutput { launch_sound }
         }
+        // Rounds leave from just past the hull's hitbox: the muzzle itself
+        // is inside it, and a round started there hit its own turret.
+        let launch_point = T.position(0.00031, 0.12039, -0.18366 - ROCKET_CLEARANCE) { name = name + "_rocket_launch" }
         // Same export correction and barrel origin as the handheld STA.
         gun_frame = T.position(0.0, -0.024, 0.0).scale(0.75, 0.75, 0.75) {
             T.position(0.191245, 0.0, 0.0).rotation(0.079284, 0.0, 0.0) {
                 GLTF.new("assets/models/STA_launcher.glb") { name = name + "_sta_launcher" ship_environment_material(null) }
             }
             muzzle
+            launch_point
         }
         gun.fire_start = fn() {
             if launcher.cooldown > 0.0 { return }
             launcher.cooldown = rocket_cooldown
             launch_sound.play()
             rocket({
-                pose = muzzle.world_trs() source_tool = root launcher_exhaust = true fast = fast_rocket
+                pose = launch_point.world_trs() source_tool = root launcher_exhaust = true fast = fast_rocket
                 on_hit = fn(hit) {
                     if options["on_rocket_explosion"] { options.on_rocket_explosion(hit.hit_point) }
                 }
@@ -262,7 +270,9 @@ export fn surveillance_camera(options) {
     let damage = null
     let condition = { offline = false broken = false }
     if options && options["on_stun"] && options["on_destroy"] {
-        damage = turret_damage(name, tilt, material, gun_kind, options.on_stun, options.on_destroy)
+        let health_scale = 1.0
+        if options["health_scale"] != null { health_scale = options.health_scale }
+        damage = turret_damage(name, tilt, material, gun_kind, options.on_stun, options.on_destroy, health_scale)
     }
     let angles = { yaw = yaw pitch = pitch }
     fn aim(next_yaw, next_pitch) {

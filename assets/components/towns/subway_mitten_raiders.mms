@@ -288,6 +288,10 @@ export fn subway_mitten_raiders(options) {
             on_taken_weapon_hit = fn(hit, kind) {
                 if kind == "plasma" { plasma_hit(hit) } else { pistol_hit(hit) }
             }
+            // A raider's miss can hit another raider.
+            on_stray_hit = fn(hit, kind) {
+                if kind == "plasma" { plasma_hit(hit) } else { pistol_hit(hit) }
+            }
             // A landing shot hurts whoever it was aimed at: either player or
             // a turret.
             on_player_hit = fn(points) {

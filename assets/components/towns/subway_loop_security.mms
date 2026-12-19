@@ -41,8 +41,9 @@ import { subway_pool_footprint } from "./subway_loop_layout.mms"
 // height, side }, after the two in the control state's doors),
 // extra_monitor (optional: true puts a fourth monitor station on the
 // doorway wall, right of the door, for a fourth camera; the control state
-// then needs four monitors). A camera spec may carry fast_rocket and
-// rocket_cooldown for a rocket turret (surveillance_camera).
+// then needs four monitors). A camera spec may carry fast_rocket,
+// rocket_cooldown and health_scale (surveillance_camera), and post (an
+// outdoor mast's height).
 // Returns { root, map_slot (a spot on the security room's right-hand wall
 // for a map), rooms ({ corridor, security_room, tiled_hall, washroom, pool }:
 // native Rooms) and links ([[room, room]]) for the scene's RoomGraph (the
@@ -396,7 +397,7 @@ export fn subway_loop_security(layout, dark, player, options) {
         let damage = camera_damage_callbacks(i)
         let camera = surveillance_camera({
             name = "subway_camera_" + i label = spec.label yaw = spec.yaw pitch = spec.pitch gun = spec["gun"]
-            fast_rocket = spec["fast_rocket"] rocket_cooldown = spec["rocket_cooldown"]
+            fast_rocket = spec["fast_rocket"] rocket_cooldown = spec["rocket_cooldown"] health_scale = spec["health_scale"]
             targets = turret_targets in_area = turret_area(i) hostile = turret_hostility(i) on_shot = turret_shot
             on_sighting = turret_sighting(i) on_hit = turret_hit(i)
             on_rocket_explosion = turret_rocket(i)

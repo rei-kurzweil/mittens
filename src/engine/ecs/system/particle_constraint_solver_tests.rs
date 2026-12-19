@@ -231,6 +231,7 @@ fn attachment_draws_a_held_particle_to_the_hand_and_drags_its_neighbour() {
         particle: held,
         target: [0.0, 1.0, 0.0],
         compliance: 2e-5,
+        max_speed: 3.0,
     });
     for _ in 0..240 {
         solver.step(STEP);
@@ -240,4 +241,32 @@ fn attachment_draws_a_held_particle_to_the_hand_and_drags_its_neighbour() {
     let q = solver.particles[other].position;
     assert!(close(vec3_len(vec3_sub(q, p)), 0.5, 0.02), "neighbour at {q:?}");
     assert!(q[1] > 0.3, "the neighbour was dragged up: {q:?}");
+}
+
+#[test]
+fn attachment_caps_how_fast_a_held_particle_is_pulled() {
+    let mut solver = ParticleConstraintSolver {
+        gravity: [0.0; 3],
+        damping: 0.0,
+        ..Default::default()
+    };
+    let held = solver.add_particle(Particle::new([0.0, 0.0, 0.0], 1.0, 0.0));
+    solver.attachments.push(Attachment {
+        particle: held,
+        target: [0.0, 1.0, 0.0],
+        compliance: 0.0,
+        max_speed: 3.0,
+    });
+    // A metre away: a tenth of a second at 3 m/s covers 0.3 m, not the metre.
+    for _ in 0..12 {
+        solver.step(STEP);
+    }
+    let y = solver.particles[held].position[1];
+    assert!(close(y, 0.3, 0.01), "pulled to {y}");
+    // Close by, it lands on the hand.
+    for _ in 0..240 {
+        solver.step(STEP);
+    }
+    let y = solver.particles[held].position[1];
+    assert!(close(y, 1.0, 1e-3), "held at {y}");
 }

@@ -115,12 +115,15 @@ pub struct MinDistance {
 
 /// Pulls `particle` toward a world point, e.g. a hand holding it. The pull
 /// per iteration is `w / (w + compliance / dt²)` of the gap, so heavier
-/// particles follow more slowly; zero compliance pins it there.
+/// particles follow more slowly; zero compliance pins it there. A held
+/// particle moves at most `max_speed` (m/s), checked at the end of each step,
+/// so a slow hand is followed closely and a fast one can't fling the body.
 #[derive(Debug, Clone, Copy)]
 pub struct Attachment {
     pub particle: usize,
     pub target: [f32; 3],
     pub compliance: f32,
+    pub max_speed: f32,
 }
 
 #[derive(Debug, Clone)]
@@ -251,6 +254,7 @@ impl ParticleConstraintSolver {
             self.solve_limits();
             self.solve_floor();
         }
+        self.limit_attached_speed(dt);
         self.apply_friction();
     }
 
@@ -287,6 +291,25 @@ impl ParticleConstraintSolver {
             }
             let pull = w / (w + attachment.compliance * alpha_scale);
             p.position = vec3_add(p.position, vec3_scale(vec3_sub(attachment.target, p.position), pull));
+        }
+    }
+
+    /// Held particles' speed limit (Attachment::max_speed), after the
+    /// iterations so momentum can't carry them past it.
+    fn limit_attached_speed(&mut self, dt: f32) {
+        for attachment in &self.attachments {
+            let Some(p) = self.particles.get_mut(attachment.particle) else {
+                continue;
+            };
+            if p.inverse_mass == 0.0 {
+                continue;
+            }
+            let moved = vec3_sub(p.position, p.previous);
+            let length = vec3_len(moved);
+            let limit = attachment.max_speed * dt;
+            if length > limit && length > EPSILON {
+                p.position = vec3_add(p.previous, vec3_scale(moved, limit / length));
+            }
         }
     }
 

@@ -47,6 +47,9 @@ const BEND_PLANE_HOLD: f32 = 0.1;
 /// A holding hand's pull (Attachment compliance): a wrist follows within a
 /// step or two, the hips over several, so the body feels heavy.
 const GRAB_COMPLIANCE: f32 = 2e-5;
+/// The fastest a held part is dragged toward the hand (m/s): a slow hand is
+/// followed one to one, a fast yank about half as fast as the hand moved.
+const GRAB_MAX_SPEED: f32 = 3.0;
 
 // Particles. The torso cluster is HIPS..=R_HIP.
 const HIPS: usize = 0;
@@ -689,6 +692,7 @@ fn hold(world: &mut World, id: ComponentId, solver: &mut ParticleConstraintSolve
             particle: grab.particle,
             target: translation(anchor),
             compliance: GRAB_COMPLIANCE,
+            max_speed: GRAB_MAX_SPEED,
         });
         kept.push(grab);
     }

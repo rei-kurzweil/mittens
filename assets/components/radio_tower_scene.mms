@@ -36,6 +36,10 @@ import { xr_fps_readout } from "./xr_fps_readout.mms"
 import { graduation_cap } from "./accessories/graduation_cap.mms"
 import { shared_grabbable } from "./network/shared_grabbable.mms"
 
+// A raider lies where it fell (a ragdoll you can pick up) for this long
+// before it comes back, so a body stays a good 30 s.
+let RAIDER_RESPAWN_SECONDS = 40.0
+
 export fn radio_tower_scene(options) {
     let use_xr = true
     let use_desktop = false
@@ -440,7 +444,7 @@ export fn radio_tower_scene(options) {
             rocket_gunner = { impacts = raider_rocket_impacts }
             // They walk (or drive) to the outdoor halt and ride the train in.
             train = station.train halt = { approach = road.approach waits = road.waits inside = station.contains }
-            console_approaches = station.consoles visible_at = visible_at remote_head = remote_head respawn_seconds = 30.0
+            console_approaches = station.consoles visible_at = visible_at remote_head = remote_head respawn_seconds = RAIDER_RESPAWN_SECONDS
             ragdoll_deaths = ragdoll_deaths
             hostiles = fn() {
                 let targets = [{ point = local.head_target().world_trs().translation kind = "local" alive = health.alive }]
