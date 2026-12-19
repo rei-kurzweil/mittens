@@ -11,6 +11,19 @@ import { EQUIPMENT_HIDE } from "./radio_tower_armory.mms"
 import { emissive_surface } from "./materials/emissive_surface.mms"
 import { gaussian_glow_material, glow_rect } from "./materials/glow_splat.mms"
 
+// The roof turret: a rocket turret on the lower hall block's roof, on a
+// short post toward the spawn side, watching the spawn (camera and feed 3,
+// on the security room's fourth monitor, by the doorway). It fires the fast
+// silver rounds, at most one every ROOF_ROCKET_SECONDS; options.on_turret_rocket(point,
+// turret) gets their explosions (turret: the control state's, for who it
+// may hit). While the headset is in it, or for ROOF_CAPTURE_SECONDS after
+// it captures, the outside draws even from inside the building
+// (options.exterior_drawn(on), and outside_view() for what else hides).
+let ROOF_CAMERA = 3
+let ROOF_ROCKET_SECONDS = 2.0
+let ROOF_POST = 1.1
+let ROOF_CAPTURE_SECONDS = 0.5
+
 export fn radio_tower_station(options) {
     let lower_y = 2.5
     let layout = subway_loop_layout()
@@ -159,7 +172,7 @@ export fn radio_tower_station(options) {
     let control = subway_control_state({ socket = options.socket host = options.host
         // The stairwell's, the security room's, and the silo hall's (locked
         // until opened from the wall map).
-        doors = [{ timed = false }, { timed = false }, { timed = false shut = true }] cameras = 3 monitors = 3 max_mittens = max_mittens })
+        doors = [{ timed = false }, { timed = false }, { timed = false shut = true }] cameras = 4 monitors = 4 max_mittens = max_mittens })
     control.root
     let hall = layout.hall
     let cameras = [
@@ -169,6 +182,10 @@ export fn radio_tower_station(options) {
             yaw = -Math.pi / 2.0 pitch = -0.35 gun = "pistol" },
         { label = "Upper platform" position = [layout.upper.hall.min_x + 2.0, layout.upper.ceiling, layout.upper.hall.min_z + 2.0]
             yaw = -2.68 pitch = -0.4 gun = "pistol" },
+        // Above the station's south edge (frame +Z is world -Z, toward the
+        // spawn about 26 m off and 9 m down), over the ring blocks between.
+        { label = "Roof" position = [-4.5, layout.upper.floor + 0.12 + ROOF_POST, hall.max_z - 0.5]
+            yaw = Math.pi pitch = -0.33 gun = "rocket" fast_rocket = true rocket_cooldown = ROOF_ROCKET_SECONDS post = ROOF_POST },
     ]
     // The sky the silo's mouth glows with until you reach its top.
     let sky_glow = [0.55, 0.50, 0.85]
@@ -179,7 +196,8 @@ export fn radio_tower_station(options) {
         layout = layout dark = subway_dark_surface() player = options.player control = control
         frame = frame local_point = local_point
         socket = options.socket rank = options.rank bind_item = options["bind_item"]
-        camera_rooms = ["lower", "lower", "upper"]
+        camera_rooms = ["lower", "lower", "upper", null]
+        on_feed_use = fn(kind, index) { feed_use(kind, index) }
         // The indoor track stays under the line (in its frame) and always draws.
         lower = { zones = [
             ["radio_tower_lower_west_entrance", hall.max_x, fit.west_end, -0.3, layout.tunnel.height, -lower_z - 3.0, -lower_z + 3.0],
@@ -187,7 +205,11 @@ export fn radio_tower_station(options) {
         ] }
         rooms = [{ id = "outside" zones = [] }]
         security = { camera_specs = cameras mitten_spawner = road != null on_local_shot = options["on_local_shot"]
-            extra_targets = options["raider_targets"] on_turret_hit_ray = options["on_turret_hit_ray"] }
+            extra_targets = options["raider_targets"] on_turret_hit_ray = options["on_turret_hit_ray"]
+            extra_monitor = true
+            on_rocket_explosion = fn(point, turret) {
+                if options["on_turret_rocket"] { options.on_turret_rocket(point, turret) }
+            } }
         map = { name = "radio_tower_station_map" title = "Radio Tower Station" width = 6.4 height = 1.8 }
         silo = { sky = sky_glow floor_contents = silo_stock.root }
     })
@@ -207,6 +229,23 @@ export fn radio_tower_station(options) {
     // inside: in the building; shut_in: the outside unloaded (inside, except
     // at the silo's top, open to the sky).
     let gate = { inside = false shut_in = false shell_visible = true }
+    // The roof camera's view of the outside (see ROOF_CAMERA): drawn while
+    // shut in and wanted.
+    let outside = { viewing = false capture_left = 0.0 drawn = false }
+    fn apply_outside() {
+        let drawn = gate.shut_in && (outside.viewing || outside.capture_left > 0.0)
+        if drawn == outside.drawn { return }
+        outside.drawn = drawn
+        let shown = !gate.shut_in || drawn
+        lower.root.query("#radio_tower_line_drawn").set_rendered(shown)
+        if options["exterior_drawn"] { options.exterior_drawn(shown) }
+    }
+    fn feed_use(kind, index) {
+        if kind == "view" { outside.viewing = index == ROOF_CAMERA }
+        if kind == "capture" && index == ROOF_CAMERA { outside.capture_left = ROOF_CAPTURE_SECONDS }
+        // At once: a capture renders this frame.
+        apply_outside()
+    }
     let car_drawn = []
     for car in lower.train.cars() { car_drawn.push(true) }
     on_global("FrameTick", fn(event) {
@@ -232,7 +271,11 @@ export fn radio_tower_station(options) {
             upper.root.set_rendered(!shut_in)
             exit_cards.set_rendered(shut_in)
             if options["exterior_visible"] { options.exterior_visible(!shut_in) }
+            // Shut in or out, the roof camera's view starts again from here.
+            outside.drawn = false
         }
+        if outside.capture_left > 0.0 { outside.capture_left = Math.max(0.0, outside.capture_left - event.dt_sec) }
+        apply_outside()
         // In from outside: the room you're in (the camera's region picks it
         // too, but not if you were already inside a region when it went
         // outside). Out of the building: "outside", which unloads the inside.
@@ -268,6 +311,8 @@ export fn radio_tower_station(options) {
         silo_rocket_supply = { root = silo_stock.stock label = silo_stock.label
             approach = world_point(silo_stock.approach) local_reach = 3.0 }
         indoors = fn() { return gate.inside }
+        // The outside is being drawn for the roof camera while you're shut in.
+        outside_view = fn() { return outside.drawn }
         // The room graph's current room's name ("outside" out of the building).
         room = fn() { return inside.name_of(inside.graph.current()) }
         // Over either open line: leg rockets cool there, even under thrust.

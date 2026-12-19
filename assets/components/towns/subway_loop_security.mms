@@ -38,7 +38,11 @@ import { subway_pool_footprint } from "./subway_loop_layout.mms"
 // control_room's vent, an opening at the floor of its back wall),
 // room_side_door (optional: control_room's right_door), extra_doors
 // (optional: more blast door specs, { label, rooms, position, yaw, width,
-// height, side }, after the two in the control state's doors).
+// height, side }, after the two in the control state's doors),
+// extra_monitor (optional: true puts a fourth monitor station on the
+// doorway wall, right of the door, for a fourth camera; the control state
+// then needs four monitors). A camera spec may carry fast_rocket and
+// rocket_cooldown for a rocket turret (surveillance_camera).
 // Returns { root, map_slot (a spot on the security room's right-hand wall
 // for a map), rooms ({ corridor, security_room, tiled_hall, washroom, pool }:
 // native Rooms) and links ([[room, room]]) for the scene's RoomGraph (the
@@ -51,6 +55,8 @@ let TILES = "assets/textures/pool/white-tiles-surface.png"
 let WALL = [0.62, 0.62, 0.61]
 let CEILING = [0.22, 0.23, 0.25]
 
+// How far behind an outdoor turret its mast stands (camera_specs' post).
+let POST_SETBACK = 0.35
 let TILE_COLOR = [0.92, 0.92, 0.90]
 let STEP_COLOR = [0.62, 0.62, 0.62]
 // Blast doors: slab thickness, how far past its opening a slab reaches on
@@ -390,12 +396,28 @@ export fn subway_loop_security(layout, dark, player, options) {
         let damage = camera_damage_callbacks(i)
         let camera = surveillance_camera({
             name = "subway_camera_" + i label = spec.label yaw = spec.yaw pitch = spec.pitch gun = spec["gun"]
+            fast_rocket = spec["fast_rocket"] rocket_cooldown = spec["rocket_cooldown"]
             targets = turret_targets in_area = turret_area(i) hostile = turret_hostility(i) on_shot = turret_shot
             on_sighting = turret_sighting(i) on_hit = turret_hit(i)
             on_rocket_explosion = turret_rocket(i)
             on_stun = damage.stun on_destroy = damage.destroy
         })
         let spot = T.position(spec.position[0], spec.position[1], spec.position[2]) { camera.root }
+        // Outdoors (spec.post: its height), the turret hangs from an arm on
+        // a mast standing just behind it, not from a ceiling.
+        if spec["post"] != null {
+            let back = [Math.sin(spec.yaw) * POST_SETBACK, 0.0, Math.cos(spec.yaw) * POST_SETBACK]
+            let mast = T {
+                name = "subway_camera_" + i + "_mast"
+                T.position(back[0], -spec.post / 2.0, back[2]).scale(0.08, spec.post, 0.08) {
+                    R.cube() { dark C.rgba(0.30, 0.31, 0.33, 1.0) }
+                }
+                T.position(back[0] / 2.0, 0.03, back[2] / 2.0).rotation(0.0, spec.yaw, 0.0).scale(0.06, 0.06, POST_SETBACK + 0.06) {
+                    R.cube() { dark C.rgba(0.30, 0.31, 0.33, 1.0) }
+                }
+            }
+            spot.attach(mast)
+        }
         mounts.attach(spot)
         camera_spots.push(spot)
         cameras.push(camera)
@@ -515,12 +537,19 @@ export fn subway_loop_security(layout, dark, player, options) {
     let map_slot = T { name = "subway_room_graph_map_slot" }
     // The room's walls, ceiling and a floor in the corridor's concrete (the
     // same material instance, so the same texel scale) and its colours.
+    // The doorway wall right of the door (room space: the door spans x
+    // +-0.7, the right-hand wall is at width / 2), facing into the room.
+    let extra_stations = null
+    if options["extra_monitor"] == true {
+        extra_stations = [{ position = [(0.7 + room_spec.width / 2.0) / 2.0, room_spec.depth / 2.0] yaw = Math.pi }]
+    }
     let room = control_room({
         name = "subway_security_room" cameras = cameras width = room_spec.width depth = room_spec.depth
         height = room_spec.height material = dark scope = scope on_capture = options["on_capture"]
         surface = concrete wall_color = WALL ceiling_color = CEILING floor_color = WALL
         mitten_spawner = options["mitten_spawner"] != false monitor_static = options["monitor_static"]
         left_wall = map_slot control = control vent = options["room_vent"] right_door = options["room_side_door"]
+        extra_stations = extra_stations
     })
     capture_ref.room = room
     let room_spot = T.position(room_spec.x, floor_y, room_spec.z).rotation(0.0, Math.pi / 2.0, 0.0) { room.root }

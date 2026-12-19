@@ -301,6 +301,21 @@ export fn radio_tower_scene(options) {
             if morning && visible { ambient.set_rgb(0.26, 0.27, 0.33) }
             else { ambient.set_rgb(0.12, 0.12, 0.24) }
         }
+        // The roof camera's view while you're shut in: the outside drawn,
+        // the indoor lighting kept.
+        exterior_drawn = fn(drawn) { exterior.set_rendered(drawn) }
+        // The roof turret's silver rockets: raiders and the local player, as
+        // its switches allow.
+        on_turret_rocket = fn(point, turret) {
+            if turret.attack_raiders && raiders.group { raiders.group.rocket_splash(point) }
+            if turret.attack_players {
+                let at = local.head.world_trs().translation
+                let dx = at[0] - point[0]
+                let dy = at[1] - point[1]
+                let dz = at[2] - point[2]
+                if dx * dx + dy * dy + dz * dz <= 9.0 { health.local_hit(6.0) }
+            }
+        }
         bind_item = fn(item) {
             if use_desktop { item.bind_pointer(query("#local_desktop_pointer")) }
             if use_xr {
@@ -357,7 +372,7 @@ export fn radio_tower_scene(options) {
     let visibility = { indoors = false remote = null remote_head = null remote_drawn = true }
     let fleet = null
     let train_impacts = null
-    fn visible_at(point) { return !station.indoors() || station.contains(point) }
+    fn visible_at(point) { return !station.indoors() || station.outside_view() || station.contains(point) }
     if station.road {
         let road = station.road
         let park = road.parking

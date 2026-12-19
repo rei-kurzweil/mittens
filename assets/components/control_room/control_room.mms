@@ -53,13 +53,18 @@ import { paw_print } from "../internal/paw.mms"
 //   walls, ceiling and a 1 cm floor over the ground wear its texture, laid
 //   by world position, all one combined mesh; material is then unused);
 //   wall_color, ceiling_color, floor_color (optional: their colours, which
-//   multiply the surface's texture)
+//   multiply the surface's texture); extra_stations (optional:
+//   [{ position = [x, z], yaw }], more monitor stations, each on its own
+//   short desk with its back to a wall: a monitor, keyboard, switch and a
+//   socket for the headset, numbered after the back wall's three)
 // Returns { root, monitors, capture(feed_index) (as the key),
 // add_unit({ label, camera (a surveillance_camera result), drive(input)
 // (optional), alive() (optional) }) (a drone: a feed every monitor can show,
 // local to this room: its captures, Arm and Scan aren't in the control
 // state), headset, dispose() } (dispose before removing it).
 let MONITORS = 3
+// An extra station's own desk (options.extra_stations).
+let EXTRA_DESK_WIDTH = 1.8
 // The attack switch's place: right of its keyboard, level with it.
 let SWITCH_X = 0.5
 let KEYBOARD_Z = 0.72
@@ -304,14 +309,12 @@ export fn control_room(options) {
     let switches = []
     let station_xs = []
     let console_approaches = []
-    for i in range(MONITORS) {
-        let x = (i - (MONITORS - 1) / 2.0) * spacing
-        station_xs.push(x)
-        let approach_x = x
-        // Leave room for the middle desk's rolling stool.
-        if i == 1 { approach_x = x + 0.60 }
-        let approach = T.position(approach_x, 0.0, -hd + DESK_DEPTH + 0.78) {}
-        root.attach(approach)
+    // One station in `frame`, its desk's back edge along frame z = back:
+    // a monitor, its keyboard, the attack switch, the status light and the
+    // spot a raider stands at to work it.
+    fn build_station(i, frame, x, back, approach_x) {
+        let approach = T.position(approach_x, 0.0, back + DESK_DEPTH + 0.78) {}
+        frame.attach(approach)
         console_approaches.push(approach)
         // Screens 1.4 m wide (2.5 times the monitor's own); the keyboards
         // stay their size.
@@ -321,16 +324,16 @@ export fn control_room(options) {
         let keyboard = computer_keyboard(["Capture", "Camera", "Arm", "Scan"], {
             name = name + "_keyboard_" + i toggles = ["Arm", "Scan"]
         })
-        let monitor_spot = T.position(x, DESK_HEIGHT, -hd + 0.3) { monitor.root }
-        let keyboard_spot = T.position(x, DESK_HEIGHT, -hd + KEYBOARD_Z) { keyboard.root }
-        root.attach(monitor_spot)
-        root.attach(keyboard_spot)
+        let monitor_spot = T.position(x, DESK_HEIGHT, back + 0.3) { monitor.root }
+        let keyboard_spot = T.position(x, DESK_HEIGHT, back + KEYBOARD_Z) { keyboard.root }
+        frame.attach(monitor_spot)
+        frame.attach(keyboard_spot)
         monitors.push(monitor)
         wire(i, monitor, keyboard)
         if control {
             let switch = attack_switch({ name = name + "_attack_switch_" + i })
-            let switch_spot = T.position(x + SWITCH_X, DESK_HEIGHT, -hd + KEYBOARD_Z) { switch.root }
-            root.attach(switch_spot)
+            let switch_spot = T.position(x + SWITCH_X, DESK_HEIGHT, back + KEYBOARD_Z) { switch.root }
+            frame.attach(switch_spot)
             switches.push(switch)
             wire_switch(i, switch)
         }
@@ -342,12 +345,44 @@ export fn control_room(options) {
         monitor_lights.push({ monitor = monitor light = light })
     }
     // A mini PC under each monitor (the headset plugs in there), with its
-    // outlet and cables.
-    let hardware_options = { name = name + "_desk_hardware" stations = station_xs desk_height = DESK_HEIGHT back = -hd monitor_z = -hd + 0.3
-        keyboard_z = -hd + KEYBOARD_Z }
-    if control { hardware_options.peripheral_x = SWITCH_X }
-    let hardware = desk_hardware(hardware_options)
-    root.attach(hardware.root)
+    // outlet and cables; sockets[m] is monitor m's.
+    let sockets = []
+    fn build_hardware(label, frame, xs, back) {
+        let hardware_options = { name = name + label stations = xs desk_height = DESK_HEIGHT back = back monitor_z = back + 0.3
+            keyboard_z = back + KEYBOARD_Z }
+        if control { hardware_options.peripheral_x = SWITCH_X }
+        let hardware = desk_hardware(hardware_options)
+        frame.attach(hardware.root)
+        for socket in hardware.sockets { sockets.push(socket) }
+    }
+    for i in range(MONITORS) {
+        let x = (i - (MONITORS - 1) / 2.0) * spacing
+        station_xs.push(x)
+        let approach_x = x
+        // Leave room for the middle desk's rolling stool.
+        if i == 1 { approach_x = x + 0.60 }
+        build_station(i, root, x, -hd, approach_x)
+    }
+    build_hardware("_desk_hardware", root, station_xs, -hd)
+    // Further stations on other walls (options.extra_stations), each on its
+    // own short desk, its back to the wall at position [x, z] (room space),
+    // turned by yaw (0 faces +Z, as the back wall's do).
+    if options["extra_stations"] {
+        for spot in options.extra_stations {
+            let i = len(monitors)
+            let frame = T.position(spot.position[0], 0.0, spot.position[1]).rotation(0.0, spot.yaw, 0.0) {
+                name = name + "_station_" + i
+                box([0.0, DESK_HEIGHT - 0.02, DESK_DEPTH / 2.0], [EXTRA_DESK_WIDTH, 0.04, DESK_DEPTH], shelf, furniture, true)
+                for side in [-1.0, 1.0] {
+                    box([side * (EXTRA_DESK_WIDTH / 2.0 - 0.1), DESK_HEIGHT / 2.0, DESK_DEPTH / 2.0], [0.05, DESK_HEIGHT, DESK_DEPTH - 0.1],
+                        shelf, furniture, true)
+                }
+            }
+            root.attach(frame)
+            build_station(i, frame, 0.0, 0.0, 0.0)
+            build_hardware("_desk_hardware_" + i, frame, [0.0], 0.0)
+        }
+    }
     // Twenty times a second: every brightness step of the lights' pulse.
     let light_clock = { elapsed = 0.0 }
     let light_tick = on(world, "FrameTick", fn(event) {
@@ -516,7 +551,7 @@ export fn control_room(options) {
         // On the right-hand wall toward the doorway, facing into the room.
         let scope_spot = T.position(hw - 0.02, 0.0, 1.0).rotation(0.0, -Math.pi / 2.0, 0.0) { scope.root }
         root.attach(scope_spot)
-        for m in range(len(monitors)) { hardware.sockets[m].attach(scope.socket(m)) }
+        for m in range(len(monitors)) { sockets[m].attach(scope.socket(m)) }
     }
     // One more feed for every monitor (a drone); its first image now.
     fn add_unit(unit) {

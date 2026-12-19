@@ -27,7 +27,9 @@ import { status_light } from "./status_light.mms"
 // options (all optional): name, label, yaw, pitch (radians; pitch negative
 // looks down), fov (degrees, 70), resolution ([512, 288]), gun ("pistol",
 // the default; "plasma", "rocket", or false). The launcher fires once every
-// 12 seconds and reports its explosion via options.on_rocket_explosion(point).
+// 12 seconds (rocket_cooldown: seconds) and reports its explosion via
+// options.on_rocket_explosion(point); fast_rocket = true fires the fast
+// silver round.
 // options.targets(): optional, what the turret may shoot at (players' and
 // NPCs' heads), asked a few times a second while armed: { point, kind }
 // entries (kind is handed back to on_shot). An optional alive() keeps a
@@ -211,6 +213,9 @@ export fn surveillance_camera(options) {
         gun_frame = T { rifle_root }
     }
     if gun_kind == "rocket" {
+        let rocket_cooldown = ROCKET_COOLDOWN_SECONDS
+        if options && options["rocket_cooldown"] != null { rocket_cooldown = options.rocket_cooldown }
+        let fast_rocket = options != null && options["fast_rocket"] == true
         let launch_sound = AudioClip.wav("assets/audio/rocket_launcher.wav") { name = name + "_launch_sound" }
         let muzzle = T.position(0.00031, 0.12039, -0.18366) {
             name = name + "_rocket_muzzle"
@@ -225,10 +230,10 @@ export fn surveillance_camera(options) {
         }
         gun.fire_start = fn() {
             if launcher.cooldown > 0.0 { return }
-            launcher.cooldown = ROCKET_COOLDOWN_SECONDS
+            launcher.cooldown = rocket_cooldown
             launch_sound.play()
             rocket({
-                pose = muzzle.world_trs() source_tool = root launcher_exhaust = true
+                pose = muzzle.world_trs() source_tool = root launcher_exhaust = true fast = fast_rocket
                 on_hit = fn(hit) {
                     if options["on_rocket_explosion"] { options.on_rocket_explosion(hit.hit_point) }
                 }

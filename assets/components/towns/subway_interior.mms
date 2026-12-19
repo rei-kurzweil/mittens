@@ -32,7 +32,11 @@ import { subway_loop_silo, subway_silo_plan } from "./subway_loop_silo.mms"
 //     Supply local_point(world_point) to find rooms in that frame.
 //   security (optional): more of subway_loop_security's options
 //     (extra_targets, player_alive, on_turret_hit_ray, on_rocket_explosion,
-//     on_local_shot, monitor_static);
+//     on_local_shot, monitor_static, extra_monitor);
+//   on_feed_use(kind, index) (optional): a camera's feed is about to be
+//     seen: kind "view" when the headset goes into feed index (-1 when it
+//     comes out), "capture" when it captures (so the scene can draw what
+//     that camera sees, e.g. the outside from a roof camera);
 //   lower (optional): more of the lower room: { zones, contents (nodes in
 //     the interior's frame, moved under the lower room) };
 //   rooms (optional): more rooms, [{ id, zones, views }] (each a Room named
@@ -80,6 +84,7 @@ export fn subway_interior(options) {
     // While the headset looks through a camera, its station and the rooms
     // next to it load as if you were there.
     fn scope_view(index) {
+        if options["on_feed_use"] { options.on_feed_use("view", index) }
         let graph = rooms_ref.graph
         if !graph { return }
         graph.view_from(camera_room(index))
@@ -116,7 +121,7 @@ export fn subway_interior(options) {
     let security_options = {}
     if options["security"] {
         for key in ["camera_specs", "mitten_spawner", "extra_targets", "player_alive", "on_turret_hit_ray",
-            "on_rocket_explosion", "on_local_shot", "monitor_static"] {
+            "on_rocket_explosion", "on_local_shot", "monitor_static", "extra_monitor"] {
             if options.security[key] != null { security_options[key] = options.security[key] }
         }
     }
@@ -142,6 +147,7 @@ export fn subway_interior(options) {
         if !graph || !graph.loaded(rooms_ref.by_name["security_room"]) { return false }
         let room = camera_room(index)
         if room { graph.hold(room, CAPTURE_HOLD) }
+        if options["on_feed_use"] { options.on_feed_use("capture", index) }
         return true
     }
     let security = subway_loop_security(layout, options.dark, options.player, security_options)
@@ -292,6 +298,7 @@ export fn subway_interior(options) {
         if kind != "capture" { return }
         let room = camera_room(index)
         if room { graph.hold(room, CAPTURE_HOLD) }
+        if options["on_feed_use"] { options.on_feed_use("capture", index) }
     })
 
     // The security room's map of the room graph, on its right-hand wall,
