@@ -199,6 +199,19 @@ boiler room. None of the interior loads until the player enters the station.
   turret to the Radio Morning truck if the extra firepower is wanted.
 - **The distant train stop:** a cabinet of rockets at the line's far end.
 
+## On the roof and at the silo's mouth (2026-12-19, unbuilt)
+
+- Standing on the building was counted as inside, because the feet test
+  ran right up to each mass's top. So the outside unloaded and the track,
+  portals and train showed. Now feet within `ROOF_STAND` (0.3 m) of a top
+  are outside, whatever the margin (`radio_tower_station.mms`
+  `in_volumes`).
+- Outside the shell, within `SILO_APPROACH` of the silo's collar and
+  from 2 m under its mouth to 10 m over it, the graph's current room is
+  `silo_top`, not `outside`. Its shaft (`with`) loads early, the outside
+  stays drawn, and the sky glow is off. Dropping in no longer pops the
+  silo in. The tunnel mouths keep their dark films.
+
 ## Validation
 
 - `cargo test` for both scenes. The Subway Station must be unchanged after

@@ -23,6 +23,15 @@ let ROOF_CAMERA = 3
 let ROOF_ROCKET_SECONDS = 2.0
 let ROOF_POST = 1.1
 let ROOF_CAPTURE_SECONDS = 0.5
+// Feet this close under a volume's top are standing on its roof, outside.
+let ROOF_STAND = 0.3
+// Round the silo's mouth, on or over the shaft's top, out to this far past
+// its collar and from SILO_APPROACH_BELOW under the mouth to
+// SILO_APPROACH_ABOVE over it, the silo's top room is current (its shaft
+// loads, the outside stays), so dropping in doesn't pop it in.
+let SILO_APPROACH = 8.0
+let SILO_APPROACH_BELOW = 2.0
+let SILO_APPROACH_ABOVE = 10.0
 
 export fn radio_tower_station(options) {
     let lower_y = 2.5
@@ -219,10 +228,12 @@ export fn radio_tower_station(options) {
     on(rooms["pool"], "RoomLoaded", fn(event) { shell.set_pool_visible(!event.loaded) })
     inside.graph.set_current(rooms["outside"])
 
+    // point: feet, in the frame's coordinates. margin widens the walls and
+    // floors, not the roofs: feet within ROOF_STAND of a top are on it.
     fn in_volumes(point, volumes, margin) {
         for bounds in volumes {
             if point[0] >= bounds.min[0] - margin && point[0] <= bounds.max[0] + margin
-                && point[1] >= bounds.min[1] - 0.25 - margin && point[1] < bounds.max[1] + margin
+                && point[1] >= bounds.min[1] - 0.25 - margin && point[1] < bounds.max[1] - ROOF_STAND
                 && point[2] >= bounds.min[2] - margin && point[2] <= bounds.max[2] + margin { return true }
         }
         return false
@@ -247,6 +258,11 @@ export fn radio_tower_station(options) {
         if kind == "capture" && index == ROOF_CAMERA { outside.capture_left = ROOF_CAPTURE_SECONDS }
         // At once: a capture renders this frame.
         apply_outside()
+    }
+    fn near_silo_mouth(point) {
+        let reach = silo_half + SILO_APPROACH
+        return Math.abs(point[0] - silo.x) <= reach && Math.abs(point[2] - silo.z) <= reach
+            && point[1] >= silo.top - SILO_APPROACH_BELOW && point[1] <= silo.top + SILO_APPROACH_ABOVE
     }
     let car_drawn = []
     for car in lower.train.cars() { car_drawn.push(true) }
@@ -280,14 +296,17 @@ export fn radio_tower_station(options) {
         apply_outside()
         // In from outside: the room you're in (the camera's region picks it
         // too, but not if you were already inside a region when it went
-        // outside). Out of the building: "outside", which unloads the inside.
+        // outside). Out of the building: "outside", which unloads the inside,
+        // or by the silo's mouth its top room.
         if enclosed {
             if current == rooms["outside"] {
                 let room = inside.graph.locate(at)
                 if room { inside.graph.set_current(room) }
             }
-        } else if current != rooms["outside"] {
-            inside.graph.set_current(rooms["outside"])
+        } else {
+            let wanted = rooms["outside"]
+            if near_silo_mouth(point) { wanted = rooms["silo_top"] }
+            if current != wanted { inside.graph.set_current(wanted) }
         }
         let cars = lower.train.cars()
         for i in range(len(cars)) {

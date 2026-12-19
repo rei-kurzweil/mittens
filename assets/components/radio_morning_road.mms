@@ -15,9 +15,10 @@ import { radio_morning_halt } from "./radio_morning_halt.mms"
 // the road narrows to fit between the north tower and the north-west block;
 // false where those blocks aren't built, as in Radio Morning Simple).
 // The road is drawn in chunks of about CHUNK m, each with its own LOD: the
-// deck and its markings (those from 28 m off they are dropped), nothing
-// from HIDE m. Collision stays at every distance. The graphics settings'
-// LOD distance scale moves both.
+// deck and its markings, nothing from HIDE m. The markings have their own:
+// from DASHES m off the yellow centre line is solid (the white lane lines
+// go), and from SOLID m it goes too. Collision stays at every distance. The
+// graphics settings' LOD distance scale moves all of them.
 // Returns { root, points (the truck's route), approach (on foot: the route,
 // the step and onto the platform), waits (a spot per raider on the
 // platform), halt_spot (the halt platform's middle), parking, deck, apron
@@ -27,6 +28,12 @@ import { radio_morning_halt } from "./radio_morning_halt.mms"
 // radio_morning_side_street) }.
 let CHUNK = 50.0
 let HIDE = 220.0
+let DASHES = 28.0
+let SOLID = 120.0
+// Consecutive pieces overlap at their joints (a turn would leave a gap), so
+// every other piece is drawn this much lower: where two overlap, one draws.
+// Collision stays level.
+let JOINT_DROP = 0.015
 let LANES = 4
 let LANE_WIDTH = 3.0
 // How far the road runs on west of the crossing.
@@ -85,6 +92,8 @@ export fn radio_morning_road(options) {
     let points = route
     let spans = []
     for pair in drawn {
+        let drop = 0.0
+        if len(spans) % 2 == 1 { drop = JOINT_DROP }
         let a = pair[0]
         let b = pair[1]
         let dx = b[0] - a[0]
@@ -95,20 +104,23 @@ export fn radio_morning_road(options) {
         // Narrow past the north tower (x -11.25 to -15.75).
         if narrows && a[0] > -20.0 { deck_width = narrow }
         spans.push({ center = [(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0, (a[2] + b[2]) / 2.0] width = deck_width
-            yaw = Math.atan2(-dz, dx) pitch = Math.atan2(dy, run) length = Math.sqrt(run * run + dy * dy) })
+            yaw = Math.atan2(-dz, dx) pitch = Math.atan2(dy, run) length = Math.sqrt(run * run + dy * dy) drop = drop })
     }
     fn deck(span) {
         return T.position(span.center[0], span.center[1], span.center[2]).rotation(0.0, span.yaw, 0.0) {
             T.rotation(0.0, 0.0, span.pitch) {
-                T.position(0.0, -0.18, 0.0).scale(span.length + 0.80, 0.36, span.width) {
+                T.position(0.0, -0.18 - span.drop, 0.0).scale(span.length + 0.80, 0.36, span.width) {
                     R.cube() { material C.rgba(paint[0], paint[1], paint[2], paint[3]) }
+                }
+                T.position(0.0, -0.18, 0.0).scale(span.length + 0.80, 0.36, span.width) {
                     Zone.cube([0.5, 0.5, 0.5]) { Collidable.static().friction(0.25) {} }
                 }
             }
         }
     }
     // A dashed yellow centre line and, where the road is wide enough for
-    // its lanes, dashed white lines between the lanes each side.
+    // its lanes, dashed white lines between the lanes each side; further off
+    // a solid centre line, a little higher off the deck (depth precision).
     fn markings(span) {
         let count = Math.max(1, Math.floor(span.length / 3.0))
         let lines = [[0.0, [0.92, 0.76, 0.27]]]
@@ -120,7 +132,6 @@ export fn radio_morning_road(options) {
         }
         return T.position(span.center[0], span.center[1], span.center[2]).rotation(0.0, span.yaw, 0.0) {
             LOD.radius(span.length / 2.0) {
-                LOD.level(28.0) {}
                 T.rotation(0.0, 0.0, span.pitch) {
                     CombineMesh {
                         name = "radio_morning_road_markings"
@@ -128,13 +139,22 @@ export fn radio_morning_road(options) {
                         for line in lines {
                             for i in range(count) {
                                 let x = ((i + 0.5) / count - 0.5) * span.length
-                                T.position(x, 0.008, line[0]).scale(0.5 * span.length / count, 0.006, 0.10) {
+                                T.position(x, 0.008 - span.drop, line[0]).scale(0.5 * span.length / count, 0.006, 0.10) {
                                     R.cube() { C.rgba(line[1][0], line[1][1], line[1][2], 1.0) }
                                 }
                             }
                         }
                     }
                 }
+                LOD.level(DASHES) {
+                    T.rotation(0.0, 0.0, span.pitch) {
+                        T.position(0.0, 0.02 - span.drop, 0.0).scale(span.length, 0.006, 0.12) {
+                            name = "radio_morning_road_centre_line"
+                            R.cube() { material C.rgba(lines[0][1][0], lines[0][1][1], lines[0][1][2], 1.0) }
+                        }
+                    }
+                }
+                LOD.level(SOLID) {}
             }
         }
     }

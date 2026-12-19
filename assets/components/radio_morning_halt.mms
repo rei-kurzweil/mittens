@@ -1,4 +1,5 @@
 import { anime_surface } from "./materials/anime_surface.mms"
+import { ground_surface } from "./materials/ground_surfaces.mms"
 import { gaussian_glow_material, glow_point } from "./materials/glow_splat.mms"
 import { far_stand_in } from "./far_stand_in.mms"
 
@@ -7,8 +8,9 @@ import { far_stand_in } from "./far_stand_in.mms"
 // caution line, and a parking lot below it on the south side where the
 // pickup road ends. A step runs along the lot side of the platform.
 // Concrete cylinders on the platform and at the lot's far corners carry
-// tall street lights. From LOD_DISTANCE on, lot and platform are two
-// boxes; their collision stays.
+// tall street lights. Platform, step and cylinders are textured concrete
+// (ground_surfaces.mms), laid by world position. From LOD_DISTANCE on, lot
+// and platform are two boxes; their collision stays.
 //
 // options: x0, x1 (the platform's west and east ends), track_z (the
 // track's centre line: the platform's edge is EDGE m south of it, toward
@@ -33,6 +35,7 @@ let ASPHALT = [0.28, 0.30, 0.33]
 
 export fn radio_morning_halt(options) {
     let material = anime_surface()
+    let concrete = ground_surface("concrete", "middle")
     let glow = gaussian_glow_material(2.4)
     let x0 = options.x0
     let x1 = options.x1
@@ -52,13 +55,17 @@ export fn radio_morning_halt(options) {
             Zone.cube([0.5, 0.5, 0.5]) { Collidable.static().friction(0.85) {} }
         }
     }
-    // A concrete cylinder carrying a pole, an arm out over (+x) and a lamp.
-    // R.cylinder runs from its origin up +Y: the base stands on y, the pole
-    // on the base.
-    fn street_light(x, y, z, yaw) {
-        return T.position(x, y, z).rotation(0.0, yaw, 0.0) {
+    // A street light: a concrete cylinder (light_base, in the concrete
+    // batch) carrying a pole, an arm out over (+x) and a lamp. R.cylinder
+    // runs from its origin up +Y: the base stands on y, the pole on the base.
+    fn light_base(x, y, z) {
+        return T.position(x, y, z) {
             R.cylinder(0.34, 0.9, 16) { C.rgba(CONCRETE[0], CONCRETE[1], CONCRETE[2], 1.0) }
             T.position(0.0, 0.45, 0.0) { Zone.cube([0.34, 0.45, 0.34]) { Collidable.static().friction(0.85) {} } }
+        }
+    }
+    fn street_light(x, y, z, yaw) {
+        return T.position(x, y, z).rotation(0.0, yaw, 0.0) {
             T.position(0.0, 0.9, 0.0) { R.cylinder(0.07, 6.0, 10) { C.rgba(0.36, 0.38, 0.42, 1.0) } }
             T.position(0.55, 6.85, 0.0).scale(1.2, 0.08, 0.08) { R.cube() { C.rgba(0.36, 0.38, 0.42, 1.0) } }
             T.position(1.1, 6.78, 0.0).scale(0.42, 0.10, 0.22) { R.cube() { C.rgba(0.95, 0.93, 0.84, 1.0) } }
@@ -72,9 +79,16 @@ export fn radio_morning_halt(options) {
         name = "radio_morning_halt"
         CombineMesh.keep_transforms() {
             name = "radio_morning_halt_concrete"
-            material
+            concrete.material
+            Texture.with_uri(concrete.uri)
+            TextureFiltering.linear()
             slab("radio_morning_halt_platform", [x0, top - 1.1, back_z], [x1, top, edge_z], TILE)
             slab("radio_morning_halt_step", [lot_x0 + 1.0, lot_top, back_z - 0.45], [lot_x1 - 1.0, (lot_top + top) / 2.0, back_z], CONCRETE)
+            for light in lights { light_base(light[0], light[1], light[2]) }
+        }
+        CombineMesh.keep_transforms() {
+            name = "radio_morning_halt_asphalt"
+            material
             slab("radio_morning_halt_lot", [lot_x0, lot_top - 0.36, lot_z0], [lot_x1, lot_top, back_z], ASPHALT)
             for light in lights { street_light(light[0], light[1], light[2], light[3]) }
         }
