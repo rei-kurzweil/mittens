@@ -406,7 +406,9 @@ export fn subway_loop_security(layout, dark, player, options) {
     let rider = query("#local_xr_rider")
     if view {
         scope = { head = player.head head_target = player.head_target left = player.left right = player.right player_view = player.xr_camera rider = rider
-            camera_view = player.camera_view on_view = options["on_scope_view"] }
+            camera_view = player.camera_view on_view = options["on_scope_view"]
+            // Walking back on when you come out, unless you're down (downed.mms).
+            walking_allowed = fn() { return player["downed"] == null } }
     }
     // Two blast doors, shut from the map's buttons, each staying shut until
     // opened: the lower platform's door into its stairwell (the way up to

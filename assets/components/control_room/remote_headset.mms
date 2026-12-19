@@ -31,7 +31,10 @@ import { xr_controller_model } from "../xr_controller_model.mms"
 // player_view() (resolves the player's current CameraXR when leaving);
 // camera_view (optional: { enabled() }, the player's third-person view: on,
 // head tracking moves the view about the lens; off, it stays at the lens);
-// rider (the player's Rider: walking is off inside a unit); control
+// rider (the player's Rider: walking is off inside a unit);
+// walking_allowed() (optional: whether walking should be on when you come
+// back, e.g. not while downed; without it, as it was when you went in);
+// control
 // (optional: a shared control state, told which camera you steer and its
 // aim, by index); on_view(feed_index) (optional: the feed you're in, then
 // -1).
@@ -269,7 +272,15 @@ export fn remote_headset(options) {
             player_view.set_enabled(true)
             player_view.make_active_camera()
         }
-        if options["rider"] { options.rider.set_locomotion_enabled(state.locomotion) }
+        if options["rider"] {
+            // Going down and getting up switch the same walking flag without
+            // saving it, so what was saved on the way in can be stale (saved
+            // while down, or on a monitor change): come back to what the
+            // player's state allows now.
+            let walking = state.locomotion
+            if options["walking_allowed"] { walking = options.walking_allowed() }
+            options.rider.set_locomotion_enabled(walking)
+        }
         state.triggers = false
         if state.firing { camera.fire_end() }
         state.firing = false
@@ -389,6 +400,8 @@ export fn remote_headset(options) {
         }
         update_cord()
         if !state.viewing { return }
+        // Walking stays off inside a unit, even if getting up turned it on.
+        if options["rider"] && options.rider.locomotion_enabled() { options.rider.set_locomotion_enabled(false) }
         let dt = event.dt_sec
         let current = state.unit
         if current["alive"] && !current.alive() {
