@@ -237,10 +237,6 @@ pub const COMPONENT_SHORTFORMS: &[ComponentShortformEntry] = &[
         full: "TransparentCutout",
     },
     ComponentShortformEntry {
-        short: "SM",
-        full: "SkinnedMesh",
-    },
-    ComponentShortformEntry {
         short: "XR",
         full: "XR",
     },

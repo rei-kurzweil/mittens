@@ -1301,9 +1301,6 @@ pub fn build_mittens_runtime() -> Result<MittensRuntime, mms::RuntimeSpecError> 
                     host_method(component, canonical, "set_enabled", method(vec![mms::ValueType::Bool], mms::ValueType::Null));
                     host_method(component, canonical, "locked", method(vec![], mms::ValueType::Bool));
                 }
-                "SkinnedMesh" => {
-                    component.constructor("new", unsigned(1));
-                }
                 "SignalRouteUpward" => {
                     component.constructor("new", strings(2));
                 }

@@ -145,11 +145,14 @@ fn component_catalog_covers_concrete_implementations_and_mms_names() {
     let mut files = Vec::new();
     rust_files_below(&root().join("src/engine/ecs/component"), &mut files);
     rust_files_below(&root().join("src/engine/ecs/system"), &mut files);
+    // Components implemented through a local macro (`component!(Type, ...)`,
+    // `material_component!(Type, ...)`) count as well; the macro body's own
+    // `impl Component for $ty` yields no name.
     let implementations = files.into_iter().flat_map(|path| {
-        words_after(
-            &fs::read_to_string(path).expect("component source"),
-            "impl Component for",
-        )
+        let source = fs::read_to_string(path).expect("component source");
+        let mut names = words_after(&source, "impl Component for");
+        names.extend(words_after(&source, "component!("));
+        names
     });
     let markers = marker_attributes(&read(COMPONENT_GUIDE), "catalog:component");
     assert_exactly_once(
@@ -286,6 +289,10 @@ fn event_exposure_classifications_match_mms_conversion() {
         "KeyDown",
         "KeyUp",
         "KeyPress",
+        "MouseWheel",
+        "MouseLook",
+        "MouseButtonDown",
+        "MouseButtonUp",
         "GltfInitialized",
         "AttachmentChanged",
         "HttpRequest",
@@ -295,6 +302,9 @@ fn event_exposure_classifications_match_mms_conversion() {
         "PointerReleased",
         "HoverStart",
         "HoverEnd",
+        "RayIntersected",
+        "GrabStart",
+        "GrabEnd",
         "UdpSample",
         "UdpState",
         "MultiplayerConnected",
@@ -312,10 +322,15 @@ fn event_exposure_classifications_match_mms_conversion() {
         "ZoneEntered",
         "ZoneExited",
         "ZoneDropped",
+        "ZoneContact",
+        "ProjectileHit",
+        "PostureChanged",
         "MountStarted",
         "MountEnded",
         "XrEyeTrackingUpdated",
         "XrEyeTrackingHtcUpdated",
+        "XrGamepadLocomotion",
+        "XrGamepadFlightChanged",
         "RayMissed",
     ];
     let partial = [

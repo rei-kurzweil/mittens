@@ -253,7 +253,6 @@ pub const SUPPORTED_COMPONENT_NAMES: &[&str] = &[
     "Serialize",
     "SignalRouteUpward",
     "Slider",
-    "SkinnedMesh",
     "SpotLight",
     "SpringBone",
     "SpringCollider",

@@ -234,7 +234,7 @@ All examples are syntax-checked. `parse-only` examples for internal or unsupport
 
 #### `FrameTick`
 <!-- catalog:signal source="FrameTick" kind="event" mms="observable-payload" -->
-**Event.** A rendered frame began; the payload reports elapsed seconds. The runtime and routing subsystem produces it; scoped RX handlers consume it at a signal drain point after execution stages. Events are immediate observations, bubble from the signal scope to ancestor handler scopes, and do not carry `SignalWhen`. Related components are the producers or scopes named by the variant and its subsystem. MMS `on(...)` accepts this event. Handler exposure: **Observable with payload**. Sources: [event definition](../../../src/engine/ecs/signals/signal.rs), [MMS handler names](../../../src/scripting/world_evaluator.rs), and [payload conversion](../../../src/scripting/runner.rs).
+**Event.** A rendered frame began; the payload reports elapsed seconds. The runtime and routing subsystem produces it; scoped RX handlers consume it at a signal drain point after execution stages. Events are immediate observations, bubble from the signal scope to ancestor handler scopes, and do not carry `SignalWhen`. Related components are the producers or scopes named by the variant and its subsystem. MMS `on(...)` accepts this event. Handler exposure: **Observable with payload**. Sources: [event definition](../../../src/engine/ecs/signals/signal.rs), [MMS handler names](../../../src/scripting/host.rs), and [payload conversion](../../../src/scripting/runner.rs).
 ```mms parse-only
 let scope = Transform {}
 on(scope, "FrameTick", fn(event) { print(event) })
@@ -289,7 +289,7 @@ on(world, "MouseButtonUp", fn(event) { print(event.button + " up") })
 
 #### `DataEvent`
 <!-- catalog:signal source="DataEvent" kind="event" mms="observable-partial-payload" -->
-**Event.** User code emitted a named cross-subtree data event. The runtime and routing subsystem produces it; scoped RX handlers consume it at a signal drain point after execution stages. Events are immediate observations, bubble from the signal scope to ancestor handler scopes, and do not carry `SignalWhen`. Related components are the producers or scopes named by the variant and its subsystem. MMS `on(...)` accepts this event. Handler exposure: **Observable with partial payload**. Sources: [event definition](../../../src/engine/ecs/signals/signal.rs), [MMS handler names](../../../src/scripting/world_evaluator.rs), and [payload conversion](../../../src/scripting/runner.rs).
+**Event.** User code emitted a named cross-subtree data event. The runtime and routing subsystem produces it; scoped RX handlers consume it at a signal drain point after execution stages. Events are immediate observations, bubble from the signal scope to ancestor handler scopes, and do not carry `SignalWhen`. Related components are the producers or scopes named by the variant and its subsystem. MMS `on(...)` accepts this event. Handler exposure: **Observable with partial payload**. Sources: [event definition](../../../src/engine/ecs/signals/signal.rs), [MMS handler names](../../../src/scripting/host.rs), and [payload conversion](../../../src/scripting/runner.rs).
 ```mms parse-only
 let scope = Transform {}
 on(scope, "DataEvent", fn(event) { print(event) })
@@ -300,7 +300,7 @@ scope
 
 #### `ParentChanged`
 <!-- catalog:signal source="ParentChanged" kind="event" mms="observable-null" -->
-**Event.** A component was attached, detached, or reparented. The topology and transforms subsystem produces it; scoped RX handlers consume it at a signal drain point after execution stages. Events are immediate observations, bubble from the signal scope to ancestor handler scopes, and do not carry `SignalWhen`. Related components are the producers or scopes named by the variant and its subsystem. MMS `on(...)` accepts this event. Handler exposure: **Observable with `null`**. Sources: [event definition](../../../src/engine/ecs/signals/signal.rs), [MMS handler names](../../../src/scripting/world_evaluator.rs), and [payload conversion](../../../src/scripting/runner.rs).
+**Event.** A component was attached, detached, or reparented. The topology and transforms subsystem produces it; scoped RX handlers consume it at a signal drain point after execution stages. Events are immediate observations, bubble from the signal scope to ancestor handler scopes, and do not carry `SignalWhen`. Related components are the producers or scopes named by the variant and its subsystem. MMS `on(...)` accepts this event. Handler exposure: **Observable with `null`**. Sources: [event definition](../../../src/engine/ecs/signals/signal.rs), [MMS handler names](../../../src/scripting/host.rs), and [payload conversion](../../../src/scripting/runner.rs).
 ```mms parse-only
 let scope = Transform {}
 on(scope, "ParentChanged", fn(event) { print(event) })
@@ -319,7 +319,7 @@ runtime topology events. See [the sharing checkpoint](../../task/shared-material
 
 #### `GltfInitialized`
 <!-- catalog:signal source="GltfInitialized" kind="event" mms="observable-payload" -->
-**Event.** A glTF asset finished spawning and its runtime nodes can be queried. The rendering and assets subsystem produces it; scoped RX handlers consume it at a signal drain point after execution stages. Events are immediate observations, bubble from the signal scope to ancestor handler scopes, and do not carry `SignalWhen`. Related components are the producers or scopes named by the variant and its subsystem. MMS `on(...)` accepts this event. Handler exposure: **Observable with payload**. Sources: [event definition](../../../src/engine/ecs/signals/signal.rs), [MMS handler names](../../../src/scripting/world_evaluator.rs), and [payload conversion](../../../src/scripting/runner.rs).
+**Event.** A glTF asset finished spawning and its runtime nodes can be queried. The rendering and assets subsystem produces it; scoped RX handlers consume it at a signal drain point after execution stages. Events are immediate observations, bubble from the signal scope to ancestor handler scopes, and do not carry `SignalWhen`. Related components are the producers or scopes named by the variant and its subsystem. MMS `on(...)` accepts this event. Handler exposure: **Observable with payload**. Sources: [event definition](../../../src/engine/ecs/signals/signal.rs), [MMS handler names](../../../src/scripting/host.rs), and [payload conversion](../../../src/scripting/runner.rs).
 ```mms parse-only
 let scope = Transform {}
 on(scope, "GLTFInitialized", fn(event) { print(event) })
@@ -329,8 +329,8 @@ scope
 ### Interaction and physics
 
 #### `RayIntersected`
-<!-- catalog:signal source="RayIntersected" kind="event" mms="observable-null" -->
-**Event.** A raycast hit a renderable. The interaction and physics subsystem produces it; scoped RX handlers consume it at a signal drain point after execution stages. Events are immediate observations, bubble from the signal scope to ancestor handler scopes, and do not carry `SignalWhen`. Related components are the producers or scopes named by the variant and its subsystem. MMS `on(...)` accepts this event. Handler exposure: **Observable with `null`**. Sources: [event definition](../../../src/engine/ecs/signals/signal.rs), [MMS handler names](../../../src/scripting/world_evaluator.rs), and [payload conversion](../../../src/scripting/runner.rs).
+<!-- catalog:signal source="RayIntersected" kind="event" mms="observable-payload" -->
+**Event.** A raycast hit a renderable. Payload: `raycaster`, `renderable`, `distance`, `origin`, `direction`, `hit_point`, `normal`. The interaction and physics subsystem produces it; scoped RX handlers consume it at a signal drain point after execution stages. Events are immediate observations, bubble from the signal scope to ancestor handler scopes, and do not carry `SignalWhen`. Related components are the producers or scopes named by the variant and its subsystem. MMS `on(...)` accepts this event. Handler exposure: **Observable with payload**. Sources: [event definition](../../../src/engine/ecs/signals/signal.rs), [MMS handler names](../../../src/scripting/host.rs), and [payload conversion](../../../src/scripting/runner.rs).
 ```mms parse-only
 let scope = Transform {}
 on(scope, "RayIntersected", fn(event) { print(event) })
@@ -462,7 +462,7 @@ vehicle
 
 #### `DragStart`
 <!-- catalog:signal source="DragStart" kind="event" mms="observable-null" -->
-**Event.** A gesture crossed into the dragging state. The interaction and physics subsystem produces it; scoped RX handlers consume it at a signal drain point after execution stages. Events are immediate observations, bubble from the signal scope to ancestor handler scopes, and do not carry `SignalWhen`. Related components are the producers or scopes named by the variant and its subsystem. MMS `on(...)` accepts this event. Handler exposure: **Observable with `null`**. Sources: [event definition](../../../src/engine/ecs/signals/signal.rs), [MMS handler names](../../../src/scripting/world_evaluator.rs), and [payload conversion](../../../src/scripting/runner.rs).
+**Event.** A gesture crossed into the dragging state. The interaction and physics subsystem produces it; scoped RX handlers consume it at a signal drain point after execution stages. Events are immediate observations, bubble from the signal scope to ancestor handler scopes, and do not carry `SignalWhen`. Related components are the producers or scopes named by the variant and its subsystem. MMS `on(...)` accepts this event. Handler exposure: **Observable with `null`**. Sources: [event definition](../../../src/engine/ecs/signals/signal.rs), [MMS handler names](../../../src/scripting/host.rs), and [payload conversion](../../../src/scripting/runner.rs).
 ```mms parse-only
 let scope = Transform {}
 on(scope, "DragStart", fn(event) { print(event) })
@@ -471,7 +471,7 @@ scope
 
 #### `DragMove`
 <!-- catalog:signal source="DragMove" kind="event" mms="observable-null" -->
-**Event.** An active drag moved during the current tick. The interaction and physics subsystem produces it; scoped RX handlers consume it at a signal drain point after execution stages. Events are immediate observations, bubble from the signal scope to ancestor handler scopes, and do not carry `SignalWhen`. Related components are the producers or scopes named by the variant and its subsystem. MMS `on(...)` accepts this event. Handler exposure: **Observable with `null`**. Sources: [event definition](../../../src/engine/ecs/signals/signal.rs), [MMS handler names](../../../src/scripting/world_evaluator.rs), and [payload conversion](../../../src/scripting/runner.rs).
+**Event.** An active drag moved during the current tick. The interaction and physics subsystem produces it; scoped RX handlers consume it at a signal drain point after execution stages. Events are immediate observations, bubble from the signal scope to ancestor handler scopes, and do not carry `SignalWhen`. Related components are the producers or scopes named by the variant and its subsystem. MMS `on(...)` accepts this event. Handler exposure: **Observable with `null`**. Sources: [event definition](../../../src/engine/ecs/signals/signal.rs), [MMS handler names](../../../src/scripting/host.rs), and [payload conversion](../../../src/scripting/runner.rs).
 ```mms parse-only
 let scope = Transform {}
 on(scope, "DragMove", fn(event) { print(event) })
@@ -480,7 +480,7 @@ scope
 
 #### `DragEnd`
 <!-- catalog:signal source="DragEnd" kind="event" mms="observable-null" -->
-**Event.** An active drag ended. The interaction and physics subsystem produces it; scoped RX handlers consume it at a signal drain point after execution stages. Events are immediate observations, bubble from the signal scope to ancestor handler scopes, and do not carry `SignalWhen`. Related components are the producers or scopes named by the variant and its subsystem. MMS `on(...)` accepts this event. Handler exposure: **Observable with `null`**. Sources: [event definition](../../../src/engine/ecs/signals/signal.rs), [MMS handler names](../../../src/scripting/world_evaluator.rs), and [payload conversion](../../../src/scripting/runner.rs).
+**Event.** An active drag ended. The interaction and physics subsystem produces it; scoped RX handlers consume it at a signal drain point after execution stages. Events are immediate observations, bubble from the signal scope to ancestor handler scopes, and do not carry `SignalWhen`. Related components are the producers or scopes named by the variant and its subsystem. MMS `on(...)` accepts this event. Handler exposure: **Observable with `null`**. Sources: [event definition](../../../src/engine/ecs/signals/signal.rs), [MMS handler names](../../../src/scripting/host.rs), and [payload conversion](../../../src/scripting/runner.rs).
 ```mms parse-only
 let scope = Transform {}
 on(scope, "DragEnd", fn(event) { print(event) })
@@ -488,10 +488,10 @@ scope
 ```
 
 #### `GrabStart`
-<!-- catalog:signal source="GrabStart" kind="event" mms="observable-null" -->
-**Event.** A pointer attached an eligible `Grabbable` target. MMS accepts this
-event name; its structured engine payload is not yet exposed to MMS, so the
-handler currently receives `null`.
+<!-- catalog:signal source="GrabStart" kind="event" mms="observable-payload" -->
+**Event.** A pointer attached an eligible `Grabbable` target. Payload:
+`pointer`, `target`, `raycaster`, `renderable`, `ray_origin_world`,
+`ray_dir_world`.
 ```mms parse-only
 let scope = Transform {}
 on(scope, "GrabStart", fn(event) { print(event) })
@@ -499,10 +499,9 @@ scope
 ```
 
 #### `GrabEnd`
-<!-- catalog:signal source="GrabEnd" kind="event" mms="observable-null" -->
-**Event.** A pointer released its attached `Grabbable` target. MMS accepts this
-event name; its structured engine payload is not yet exposed to MMS, so the
-handler currently receives `null`.
+<!-- catalog:signal source="GrabEnd" kind="event" mms="observable-payload" -->
+**Event.** A pointer released its attached `Grabbable` target. Payload:
+`pointer`, `target`.
 ```mms parse-only
 let scope = Transform {}
 on(scope, "GrabEnd", fn(event) { print(event) })
@@ -569,7 +568,7 @@ button
 
 #### `Click`
 <!-- catalog:signal source="Click" kind="event" mms="observable-null" -->
-**Event.** A drag ended within the click displacement threshold. The interaction and physics subsystem produces it; scoped RX handlers consume it at a signal drain point after execution stages. Events are immediate observations, bubble from the signal scope to ancestor handler scopes, and do not carry `SignalWhen`. Related components are the producers or scopes named by the variant and its subsystem. MMS `on(...)` accepts this event. Handler exposure: **Observable with `null`**. Sources: [event definition](../../../src/engine/ecs/signals/signal.rs), [MMS handler names](../../../src/scripting/world_evaluator.rs), and [payload conversion](../../../src/scripting/runner.rs).
+**Event.** A drag ended within the click displacement threshold. The interaction and physics subsystem produces it; scoped RX handlers consume it at a signal drain point after execution stages. Events are immediate observations, bubble from the signal scope to ancestor handler scopes, and do not carry `SignalWhen`. Related components are the producers or scopes named by the variant and its subsystem. MMS `on(...)` accepts this event. Handler exposure: **Observable with `null`**. Sources: [event definition](../../../src/engine/ecs/signals/signal.rs), [MMS handler names](../../../src/scripting/host.rs), and [payload conversion](../../../src/scripting/runner.rs).
 ```mms parse-only
 let scope = Transform {}
 on(scope, "Click", fn(event) { print(event) })
@@ -648,7 +647,7 @@ slider
 
 #### `SelectionChanged`
 <!-- catalog:signal source="SelectionChanged" kind="event" mms="observable-null" -->
-**Event.** The complete state of a selection scope changed. The interaction and physics subsystem produces it; scoped RX handlers consume it at a signal drain point after execution stages. Events are immediate observations, bubble from the signal scope to ancestor handler scopes, and do not carry `SignalWhen`. Related components are the producers or scopes named by the variant and its subsystem. MMS `on(...)` accepts this event. Handler exposure: **Observable with `null`**. Sources: [event definition](../../../src/engine/ecs/signals/signal.rs), [MMS handler names](../../../src/scripting/world_evaluator.rs), and [payload conversion](../../../src/scripting/runner.rs).
+**Event.** The complete state of a selection scope changed. The interaction and physics subsystem produces it; scoped RX handlers consume it at a signal drain point after execution stages. Events are immediate observations, bubble from the signal scope to ancestor handler scopes, and do not carry `SignalWhen`. Related components are the producers or scopes named by the variant and its subsystem. MMS `on(...)` accepts this event. Handler exposure: **Observable with `null`**. Sources: [event definition](../../../src/engine/ecs/signals/signal.rs), [MMS handler names](../../../src/scripting/host.rs), and [payload conversion](../../../src/scripting/runner.rs).
 ```mms parse-only
 let scope = Transform {}
 on(scope, "SelectionChanged", fn(event) { print(event) })
@@ -657,7 +656,7 @@ scope
 
 #### `SelectionAdded`
 <!-- catalog:signal source="SelectionAdded" kind="event" mms="observable-null" -->
-**Event.** An entry was added to a selection scope. The interaction and physics subsystem produces it; scoped RX handlers consume it at a signal drain point after execution stages. Events are immediate observations, bubble from the signal scope to ancestor handler scopes, and do not carry `SignalWhen`. Related components are the producers or scopes named by the variant and its subsystem. MMS `on(...)` accepts this event. Handler exposure: **Observable with `null`**. Sources: [event definition](../../../src/engine/ecs/signals/signal.rs), [MMS handler names](../../../src/scripting/world_evaluator.rs), and [payload conversion](../../../src/scripting/runner.rs).
+**Event.** An entry was added to a selection scope. The interaction and physics subsystem produces it; scoped RX handlers consume it at a signal drain point after execution stages. Events are immediate observations, bubble from the signal scope to ancestor handler scopes, and do not carry `SignalWhen`. Related components are the producers or scopes named by the variant and its subsystem. MMS `on(...)` accepts this event. Handler exposure: **Observable with `null`**. Sources: [event definition](../../../src/engine/ecs/signals/signal.rs), [MMS handler names](../../../src/scripting/host.rs), and [payload conversion](../../../src/scripting/runner.rs).
 ```mms parse-only
 let scope = Transform {}
 on(scope, "SelectionAdded", fn(event) { print(event) })
@@ -666,7 +665,7 @@ scope
 
 #### `SelectionRemoved`
 <!-- catalog:signal source="SelectionRemoved" kind="event" mms="observable-null" -->
-**Event.** An entry was removed from a selection scope. The interaction and physics subsystem produces it; scoped RX handlers consume it at a signal drain point after execution stages. Events are immediate observations, bubble from the signal scope to ancestor handler scopes, and do not carry `SignalWhen`. Related components are the producers or scopes named by the variant and its subsystem. MMS `on(...)` accepts this event. Handler exposure: **Observable with `null`**. Sources: [event definition](../../../src/engine/ecs/signals/signal.rs), [MMS handler names](../../../src/scripting/world_evaluator.rs), and [payload conversion](../../../src/scripting/runner.rs).
+**Event.** An entry was removed from a selection scope. The interaction and physics subsystem produces it; scoped RX handlers consume it at a signal drain point after execution stages. Events are immediate observations, bubble from the signal scope to ancestor handler scopes, and do not carry `SignalWhen`. Related components are the producers or scopes named by the variant and its subsystem. MMS `on(...)` accepts this event. Handler exposure: **Observable with `null`**. Sources: [event definition](../../../src/engine/ecs/signals/signal.rs), [MMS handler names](../../../src/scripting/host.rs), and [payload conversion](../../../src/scripting/runner.rs).
 ```mms parse-only
 let scope = Transform {}
 on(scope, "SelectionRemoved", fn(event) { print(event) })
@@ -675,18 +674,27 @@ scope
 
 #### `SelectionCleared`
 <!-- catalog:signal source="SelectionCleared" kind="event" mms="observable-null" -->
-**Event.** All entries were removed from a selection scope. The interaction and physics subsystem produces it; scoped RX handlers consume it at a signal drain point after execution stages. Events are immediate observations, bubble from the signal scope to ancestor handler scopes, and do not carry `SignalWhen`. Related components are the producers or scopes named by the variant and its subsystem. MMS `on(...)` accepts this event. Handler exposure: **Observable with `null`**. Sources: [event definition](../../../src/engine/ecs/signals/signal.rs), [MMS handler names](../../../src/scripting/world_evaluator.rs), and [payload conversion](../../../src/scripting/runner.rs).
+**Event.** All entries were removed from a selection scope. The interaction and physics subsystem produces it; scoped RX handlers consume it at a signal drain point after execution stages. Events are immediate observations, bubble from the signal scope to ancestor handler scopes, and do not carry `SignalWhen`. Related components are the producers or scopes named by the variant and its subsystem. MMS `on(...)` accepts this event. Handler exposure: **Observable with `null`**. Sources: [event definition](../../../src/engine/ecs/signals/signal.rs), [MMS handler names](../../../src/scripting/host.rs), and [payload conversion](../../../src/scripting/runner.rs).
 ```mms parse-only
 let scope = Transform {}
 on(scope, "SelectionCleared", fn(event) { print(event) })
 scope
 ```
 
+#### `ProjectileHit`
+<!-- catalog:signal source="ProjectileHit" kind="event" mms="observable-payload" -->
+**Event.** A zone with a `ProjectileImpact` hit another zone. Scoped to the projectile's zone. Payload: `zone`, `other_zone`, `point`, `normal`. Sources: [event definition](../../../src/engine/ecs/signals/signal.rs), [MMS handler names](../../../src/scripting/host.rs), and [payload conversion](../../../src/scripting/runner.rs).
+```mms parse-only
+let shot = Zone.sphere(0.2) { Collidable.sensor() {} ProjectileImpact {} }
+on(shot, "ProjectileHit", fn(event) { print(event.point) })
+shot
+```
+
 ### Text and layout
 
 #### `Scrolling`
 <!-- catalog:signal source="Scrolling" kind="event" mms="observable-null" -->
-**Event.** A scrolling component consumed drag motion and changed offset. The text and layout subsystem produces it; scoped RX handlers consume it at a signal drain point after execution stages. Events are immediate observations, bubble from the signal scope to ancestor handler scopes, and do not carry `SignalWhen`. Related components are the producers or scopes named by the variant and its subsystem. MMS `on(...)` accepts this event. Handler exposure: **Observable with `null`**. Sources: [event definition](../../../src/engine/ecs/signals/signal.rs), [MMS handler names](../../../src/scripting/world_evaluator.rs), and [payload conversion](../../../src/scripting/runner.rs).
+**Event.** A scrolling component consumed drag motion and changed offset. The text and layout subsystem produces it; scoped RX handlers consume it at a signal drain point after execution stages. Events are immediate observations, bubble from the signal scope to ancestor handler scopes, and do not carry `SignalWhen`. Related components are the producers or scopes named by the variant and its subsystem. MMS `on(...)` accepts this event. Handler exposure: **Observable with `null`**. Sources: [event definition](../../../src/engine/ecs/signals/signal.rs), [MMS handler names](../../../src/scripting/host.rs), and [payload conversion](../../../src/scripting/runner.rs).
 ```mms parse-only
 let scope = Transform {}
 on(scope, "Scrolling", fn(event) { print(event) })
@@ -695,7 +703,7 @@ scope
 
 #### `TextInputFocusChanged`
 <!-- catalog:signal source="TextInputFocusChanged" kind="event" mms="observable-null" -->
-**Event.** The focused text-input component changed. The text and layout subsystem produces it; scoped RX handlers consume it at a signal drain point after execution stages. Events are immediate observations, bubble from the signal scope to ancestor handler scopes, and do not carry `SignalWhen`. Related components are the producers or scopes named by the variant and its subsystem. MMS `on(...)` accepts this event. Handler exposure: **Observable with `null`**. Sources: [event definition](../../../src/engine/ecs/signals/signal.rs), [MMS handler names](../../../src/scripting/world_evaluator.rs), and [payload conversion](../../../src/scripting/runner.rs).
+**Event.** The focused text-input component changed. The text and layout subsystem produces it; scoped RX handlers consume it at a signal drain point after execution stages. Events are immediate observations, bubble from the signal scope to ancestor handler scopes, and do not carry `SignalWhen`. Related components are the producers or scopes named by the variant and its subsystem. MMS `on(...)` accepts this event. Handler exposure: **Observable with `null`**. Sources: [event definition](../../../src/engine/ecs/signals/signal.rs), [MMS handler names](../../../src/scripting/host.rs), and [payload conversion](../../../src/scripting/runner.rs).
 ```mms parse-only
 let scope = Transform {}
 on(scope, "TextInputFocusChanged", fn(event) { print(event) })
@@ -704,7 +712,7 @@ scope
 
 #### `TextInputChanged`
 <!-- catalog:signal source="TextInputChanged" kind="event" mms="observable-partial-payload" -->
-**Event.** Text or caret state changed in a text input. The text and layout subsystem produces it; scoped RX handlers consume it at a signal drain point after execution stages. Events are immediate observations, bubble from the signal scope to ancestor handler scopes, and do not carry `SignalWhen`. Related components are the producers or scopes named by the variant and its subsystem. MMS `on(...)` accepts this event. Handler exposure: **Observable with partial payload**. Sources: [event definition](../../../src/engine/ecs/signals/signal.rs), [MMS handler names](../../../src/scripting/world_evaluator.rs), and [payload conversion](../../../src/scripting/runner.rs).
+**Event.** Text or caret state changed in a text input. The text and layout subsystem produces it; scoped RX handlers consume it at a signal drain point after execution stages. Events are immediate observations, bubble from the signal scope to ancestor handler scopes, and do not carry `SignalWhen`. Related components are the producers or scopes named by the variant and its subsystem. MMS `on(...)` accepts this event. Handler exposure: **Observable with partial payload**. Sources: [event definition](../../../src/engine/ecs/signals/signal.rs), [MMS handler names](../../../src/scripting/host.rs), and [payload conversion](../../../src/scripting/runner.rs).
 ```mms parse-only
 let scope = Transform {}
 on(scope, "TextInputChanged", fn(event) { print(event) })
@@ -713,7 +721,7 @@ scope
 
 #### `LayoutRootSizeAvailable`
 <!-- catalog:signal source="LayoutRootSizeAvailable" kind="event" mms="unavailable" -->
-**Event.** Layout completed and computed root dimensions became available. The text and layout subsystem produces it; scoped RX handlers consume it at a signal drain point after execution stages. Events are immediate observations, bubble from the signal scope to ancestor handler scopes, and do not carry `SignalWhen`. Related components are the producers or scopes named by the variant and its subsystem. MMS `on(...)` rejects this name. Constructing a layout root is the closest real relationship. Sources: [event definition](../../../src/engine/ecs/signals/signal.rs), [MMS handler names](../../../src/scripting/world_evaluator.rs), and [payload conversion](../../../src/scripting/runner.rs).
+**Event.** Layout completed and computed root dimensions became available. The text and layout subsystem produces it; scoped RX handlers consume it at a signal drain point after execution stages. Events are immediate observations, bubble from the signal scope to ancestor handler scopes, and do not carry `SignalWhen`. Related components are the producers or scopes named by the variant and its subsystem. MMS `on(...)` rejects this name. Constructing a layout root is the closest real relationship. Sources: [event definition](../../../src/engine/ecs/signals/signal.rs), [MMS handler names](../../../src/scripting/host.rs), and [payload conversion](../../../src/scripting/runner.rs).
 ```mms parse-only
 LayoutRoot { Text { "content" } }
 ```
@@ -722,7 +730,7 @@ LayoutRoot { Text { "content" } }
 
 #### `XrButtonDown`
 <!-- catalog:signal source="XrButtonDown" kind="event" mms="observable-partial-payload" -->
-**Event.** An XR button crossed into the pressed state. The xr subsystem produces it; scoped RX handlers consume it at a signal drain point after execution stages. Events are immediate observations, bubble from the signal scope to ancestor handler scopes, and do not carry `SignalWhen`. Related components are the producers or scopes named by the variant and its subsystem. MMS `on(...)` accepts this event. Handler exposure: **Observable with partial payload**. Sources: [event definition](../../../src/engine/ecs/signals/signal.rs), [MMS handler names](../../../src/scripting/world_evaluator.rs), and [payload conversion](../../../src/scripting/runner.rs).
+**Event.** An XR button crossed into the pressed state. The xr subsystem produces it; scoped RX handlers consume it at a signal drain point after execution stages. Events are immediate observations, bubble from the signal scope to ancestor handler scopes, and do not carry `SignalWhen`. Related components are the producers or scopes named by the variant and its subsystem. MMS `on(...)` accepts this event. Handler exposure: **Observable with partial payload**. Sources: [event definition](../../../src/engine/ecs/signals/signal.rs), [MMS handler names](../../../src/scripting/host.rs), and [payload conversion](../../../src/scripting/runner.rs).
 ```mms parse-only
 let scope = Transform {}
 on(scope, "XrButtonDown", fn(event) { print(event) })
@@ -731,7 +739,7 @@ scope
 
 #### `XrButtonUp`
 <!-- catalog:signal source="XrButtonUp" kind="event" mms="observable-partial-payload" -->
-**Event.** An XR button crossed into the released state. The xr subsystem produces it; scoped RX handlers consume it at a signal drain point after execution stages. Events are immediate observations, bubble from the signal scope to ancestor handler scopes, and do not carry `SignalWhen`. Related components are the producers or scopes named by the variant and its subsystem. MMS `on(...)` accepts this event. Handler exposure: **Observable with partial payload**. Sources: [event definition](../../../src/engine/ecs/signals/signal.rs), [MMS handler names](../../../src/scripting/world_evaluator.rs), and [payload conversion](../../../src/scripting/runner.rs).
+**Event.** An XR button crossed into the released state. The xr subsystem produces it; scoped RX handlers consume it at a signal drain point after execution stages. Events are immediate observations, bubble from the signal scope to ancestor handler scopes, and do not carry `SignalWhen`. Related components are the producers or scopes named by the variant and its subsystem. MMS `on(...)` accepts this event. Handler exposure: **Observable with partial payload**. Sources: [event definition](../../../src/engine/ecs/signals/signal.rs), [MMS handler names](../../../src/scripting/host.rs), and [payload conversion](../../../src/scripting/runner.rs).
 ```mms parse-only
 let scope = Transform {}
 on(scope, "XrButtonUp", fn(event) { print(event) })
@@ -740,7 +748,7 @@ scope
 
 #### `XrButtonChanged`
 <!-- catalog:signal source="XrButtonChanged" kind="event" mms="observable-partial-payload" -->
-**Event.** An XR button analog value changed. The xr subsystem produces it; scoped RX handlers consume it at a signal drain point after execution stages. Events are immediate observations, bubble from the signal scope to ancestor handler scopes, and do not carry `SignalWhen`. Related components are the producers or scopes named by the variant and its subsystem. MMS `on(...)` accepts this event. Handler exposure: **Observable with partial payload**. Sources: [event definition](../../../src/engine/ecs/signals/signal.rs), [MMS handler names](../../../src/scripting/world_evaluator.rs), and [payload conversion](../../../src/scripting/runner.rs).
+**Event.** An XR button analog value changed. The xr subsystem produces it; scoped RX handlers consume it at a signal drain point after execution stages. Events are immediate observations, bubble from the signal scope to ancestor handler scopes, and do not carry `SignalWhen`. Related components are the producers or scopes named by the variant and its subsystem. MMS `on(...)` accepts this event. Handler exposure: **Observable with partial payload**. Sources: [event definition](../../../src/engine/ecs/signals/signal.rs), [MMS handler names](../../../src/scripting/host.rs), and [payload conversion](../../../src/scripting/runner.rs).
 ```mms parse-only
 let scope = Transform {}
 on(scope, "XrButtonChanged", fn(event) { print(event) })
@@ -749,7 +757,7 @@ scope
 
 #### `XrAxisChanged`
 <!-- catalog:signal source="XrAxisChanged" kind="event" mms="observable-partial-payload" -->
-**Event.** An XR two-axis control changed. The xr subsystem produces it; scoped RX handlers consume it at a signal drain point after execution stages. Events are immediate observations, bubble from the signal scope to ancestor handler scopes, and do not carry `SignalWhen`. Related components are the producers or scopes named by the variant and its subsystem. MMS `on(...)` accepts this event. Handler exposure: **Observable with partial payload**. Sources: [event definition](../../../src/engine/ecs/signals/signal.rs), [MMS handler names](../../../src/scripting/world_evaluator.rs), and [payload conversion](../../../src/scripting/runner.rs).
+**Event.** An XR two-axis control changed. The xr subsystem produces it; scoped RX handlers consume it at a signal drain point after execution stages. Events are immediate observations, bubble from the signal scope to ancestor handler scopes, and do not carry `SignalWhen`. Related components are the producers or scopes named by the variant and its subsystem. MMS `on(...)` accepts this event. Handler exposure: **Observable with partial payload**. Sources: [event definition](../../../src/engine/ecs/signals/signal.rs), [MMS handler names](../../../src/scripting/host.rs), and [payload conversion](../../../src/scripting/runner.rs).
 ```mms parse-only
 let scope = Transform {}
 on(scope, "XrAxisChanged", fn(event) { print(event) })
@@ -778,11 +786,29 @@ on(scope, "XrEyeTrackingHtcUpdated", fn(event) { print(event.left.look) })
 scope
 ```
 
+#### `XrGamepadLocomotion`
+<!-- catalog:signal source="XrGamepadLocomotion" kind="event" mms="observable-payload" -->
+**Event.** An `InputXRGamepad` started or stopped moving the rig with the stick. Payload: `active`. Sources: [event definition](../../../src/engine/ecs/signals/signal.rs), [MMS handler names](../../../src/scripting/host.rs), and [payload conversion](../../../src/scripting/runner.rs).
+```mms parse-only
+let pad = InputXRGamepad {}
+on(pad, "XrGamepadLocomotion", fn(event) { print(event.active) })
+pad
+```
+
+#### `XrGamepadFlightChanged`
+<!-- catalog:signal source="XrGamepadFlightChanged" kind="event" mms="observable-payload" -->
+**Event.** An `InputXRGamepad` entered or left flight (see `set_flight_enabled`). Payload: `flying`. Sources: [event definition](../../../src/engine/ecs/signals/signal.rs), [MMS handler names](../../../src/scripting/host.rs), and [payload conversion](../../../src/scripting/runner.rs).
+```mms parse-only
+let pad = InputXRGamepad {}
+on(pad, "XrGamepadFlightChanged", fn(event) { print(event.flying) })
+pad
+```
+
 ### HTTP
 
 #### `HttpRequest`
 <!-- catalog:signal source="HttpRequest" kind="event" mms="observable-payload" -->
-**Event.** An enabled HTTP server accepted a request. The http subsystem produces it; scoped RX handlers consume it at a signal drain point after execution stages. Events are immediate observations, bubble from the signal scope to ancestor handler scopes, and do not carry `SignalWhen`. Related components are the producers or scopes named by the variant and its subsystem. MMS `on(...)` accepts this event. Handler exposure: **Observable with payload**. Sources: [event definition](../../../src/engine/ecs/signals/signal.rs), [MMS handler names](../../../src/scripting/world_evaluator.rs), and [payload conversion](../../../src/scripting/runner.rs).
+**Event.** An enabled HTTP server accepted a request. The http subsystem produces it; scoped RX handlers consume it at a signal drain point after execution stages. Events are immediate observations, bubble from the signal scope to ancestor handler scopes, and do not carry `SignalWhen`. Related components are the producers or scopes named by the variant and its subsystem. MMS `on(...)` accepts this event. Handler exposure: **Observable with payload**. Sources: [event definition](../../../src/engine/ecs/signals/signal.rs), [MMS handler names](../../../src/scripting/host.rs), and [payload conversion](../../../src/scripting/runner.rs).
 ```mms parse-only
 let scope = Transform {}
 on(scope, "HttpRequest", fn(event) { print(event) })
@@ -791,7 +817,7 @@ scope
 
 #### `HttpResponse`
 <!-- catalog:signal source="HttpResponse" kind="event" mms="observable-payload" -->
-**Event.** An HTTP client request completed successfully. The http subsystem produces it; scoped RX handlers consume it at a signal drain point after execution stages. Events are immediate observations, bubble from the signal scope to ancestor handler scopes, and do not carry `SignalWhen`. Related components are the producers or scopes named by the variant and its subsystem. MMS `on(...)` accepts this event. Handler exposure: **Observable with payload**. Sources: [event definition](../../../src/engine/ecs/signals/signal.rs), [MMS handler names](../../../src/scripting/world_evaluator.rs), and [payload conversion](../../../src/scripting/runner.rs).
+**Event.** An HTTP client request completed successfully. The http subsystem produces it; scoped RX handlers consume it at a signal drain point after execution stages. Events are immediate observations, bubble from the signal scope to ancestor handler scopes, and do not carry `SignalWhen`. Related components are the producers or scopes named by the variant and its subsystem. MMS `on(...)` accepts this event. Handler exposure: **Observable with payload**. Sources: [event definition](../../../src/engine/ecs/signals/signal.rs), [MMS handler names](../../../src/scripting/host.rs), and [payload conversion](../../../src/scripting/runner.rs).
 ```mms parse-only
 let scope = Transform {}
 on(scope, "HttpResponse", fn(event) { print(event) })
@@ -800,7 +826,7 @@ scope
 
 #### `HttpError`
 <!-- catalog:signal source="HttpError" kind="event" mms="observable-payload" -->
-**Event.** An HTTP client or server operation failed. The http subsystem produces it; scoped RX handlers consume it at a signal drain point after execution stages. Events are immediate observations, bubble from the signal scope to ancestor handler scopes, and do not carry `SignalWhen`. Related components are the producers or scopes named by the variant and its subsystem. MMS `on(...)` accepts this event. Handler exposure: **Observable with payload**. Sources: [event definition](../../../src/engine/ecs/signals/signal.rs), [MMS handler names](../../../src/scripting/world_evaluator.rs), and [payload conversion](../../../src/scripting/runner.rs).
+**Event.** An HTTP client or server operation failed. The http subsystem produces it; scoped RX handlers consume it at a signal drain point after execution stages. Events are immediate observations, bubble from the signal scope to ancestor handler scopes, and do not carry `SignalWhen`. Related components are the producers or scopes named by the variant and its subsystem. MMS `on(...)` accepts this event. Handler exposure: **Observable with payload**. Sources: [event definition](../../../src/engine/ecs/signals/signal.rs), [MMS handler names](../../../src/scripting/host.rs), and [payload conversion](../../../src/scripting/runner.rs).
 ```mms parse-only
 let scope = Transform {}
 on(scope, "HttpError", fn(event) { print(event) })
@@ -811,7 +837,7 @@ scope
 
 #### `MultiplayerConnected`
 <!-- catalog:signal source="MultiplayerConnected" kind="event" mms="observable-payload" -->
-**Event.** The local session has a peer id: immediately for a host, after the welcome handshake for a client. Payload: `peer_id`, `is_host`. The net subsystem produces it on the `MultiplayerSession` component; scoped RX handlers consume it at a signal drain point after execution stages. Events are immediate observations, bubble from the signal scope to ancestor handler scopes, and do not carry `SignalWhen`. MMS `on(...)` accepts this event. Handler exposure: **Observable with payload**. Sources: [event definition](../../../src/engine/ecs/signals/signal.rs), [MMS handler names](../../../src/scripting/world_evaluator.rs), [payload conversion](../../../src/scripting/runner.rs), and [net system](../../../src/engine/ecs/system/multiplayer_system.rs).
+**Event.** The local session has a peer id: immediately for a host, after the welcome handshake for a client. Payload: `peer_id`, `is_host`. The net subsystem produces it on the `MultiplayerSession` component; scoped RX handlers consume it at a signal drain point after execution stages. Events are immediate observations, bubble from the signal scope to ancestor handler scopes, and do not carry `SignalWhen`. MMS `on(...)` accepts this event. Handler exposure: **Observable with payload**. Sources: [event definition](../../../src/engine/ecs/signals/signal.rs), [MMS handler names](../../../src/scripting/host.rs), [payload conversion](../../../src/scripting/runner.rs), and [net system](../../../src/engine/ecs/system/multiplayer_system.rs).
 ```mms parse-only
 let net = MultiplayerSession.host() {}
 on(net, "MultiplayerConnected", fn(event) { print(event) })
@@ -820,7 +846,7 @@ net
 
 #### `MultiplayerPeerJoined`
 <!-- catalog:signal source="MultiplayerPeerJoined" kind="event" mms="observable-payload" -->
-**Event.** Another peer entered the session roster. Payload: `peer_id`, `name`. The net subsystem produces it on the `MultiplayerSession` component; scoped RX handlers consume it at a signal drain point after execution stages. Events are immediate observations, bubble from the signal scope to ancestor handler scopes, and do not carry `SignalWhen`. MMS `on(...)` accepts this event. Handler exposure: **Observable with payload**. Sources: [event definition](../../../src/engine/ecs/signals/signal.rs), [MMS handler names](../../../src/scripting/world_evaluator.rs), [payload conversion](../../../src/scripting/runner.rs), and [net system](../../../src/engine/ecs/system/multiplayer_system.rs).
+**Event.** Another peer entered the session roster. Payload: `peer_id`, `name`. The net subsystem produces it on the `MultiplayerSession` component; scoped RX handlers consume it at a signal drain point after execution stages. Events are immediate observations, bubble from the signal scope to ancestor handler scopes, and do not carry `SignalWhen`. MMS `on(...)` accepts this event. Handler exposure: **Observable with payload**. Sources: [event definition](../../../src/engine/ecs/signals/signal.rs), [MMS handler names](../../../src/scripting/host.rs), [payload conversion](../../../src/scripting/runner.rs), and [net system](../../../src/engine/ecs/system/multiplayer_system.rs).
 ```mms parse-only
 let net = MultiplayerSession.host() {}
 on(net, "MultiplayerPeerJoined", fn(event) { print(event) })
@@ -829,7 +855,7 @@ net
 
 #### `MultiplayerPeerLeft`
 <!-- catalog:signal source="MultiplayerPeerLeft" kind="event" mms="observable-payload" -->
-**Event.** A peer left, timed out, or the client lost its host. Payload: `peer_id`, `name`. The net subsystem produces it on the `MultiplayerSession` component; scoped RX handlers consume it at a signal drain point after execution stages. Events are immediate observations, bubble from the signal scope to ancestor handler scopes, and do not carry `SignalWhen`. MMS `on(...)` accepts this event. Handler exposure: **Observable with payload**. Sources: [event definition](../../../src/engine/ecs/signals/signal.rs), [MMS handler names](../../../src/scripting/world_evaluator.rs), [payload conversion](../../../src/scripting/runner.rs), and [net system](../../../src/engine/ecs/system/multiplayer_system.rs).
+**Event.** A peer left, timed out, or the client lost its host. Payload: `peer_id`, `name`. The net subsystem produces it on the `MultiplayerSession` component; scoped RX handlers consume it at a signal drain point after execution stages. Events are immediate observations, bubble from the signal scope to ancestor handler scopes, and do not carry `SignalWhen`. MMS `on(...)` accepts this event. Handler exposure: **Observable with payload**. Sources: [event definition](../../../src/engine/ecs/signals/signal.rs), [MMS handler names](../../../src/scripting/host.rs), [payload conversion](../../../src/scripting/runner.rs), and [net system](../../../src/engine/ecs/system/multiplayer_system.rs).
 ```mms parse-only
 let net = MultiplayerSession.host() {}
 on(net, "MultiplayerPeerLeft", fn(event) { print(event) })
@@ -838,7 +864,7 @@ net
 
 #### `MultiplayerMessage`
 <!-- catalog:signal source="MultiplayerMessage" kind="event" mms="observable-payload" -->
-**Event.** An application message arrived through `MultiplayerSession.send`. Clients receive host broadcasts; the host receives client messages. Payload: `sender` (peer id), `name`, `text`. The net subsystem produces it on the `MultiplayerSession` component; scoped RX handlers consume it at a signal drain point after execution stages. Events are immediate observations, bubble from the signal scope to ancestor handler scopes, and do not carry `SignalWhen`. MMS `on(...)` accepts this event. Handler exposure: **Observable with payload**. Sources: [event definition](../../../src/engine/ecs/signals/signal.rs), [MMS handler names](../../../src/scripting/world_evaluator.rs), [payload conversion](../../../src/scripting/runner.rs), and [net system](../../../src/engine/ecs/system/multiplayer_system.rs).
+**Event.** An application message arrived through `MultiplayerSession.send`. Clients receive host broadcasts; the host receives client messages. Payload: `sender` (peer id), `name`, `text`. The net subsystem produces it on the `MultiplayerSession` component; scoped RX handlers consume it at a signal drain point after execution stages. Events are immediate observations, bubble from the signal scope to ancestor handler scopes, and do not carry `SignalWhen`. MMS `on(...)` accepts this event. Handler exposure: **Observable with payload**. Sources: [event definition](../../../src/engine/ecs/signals/signal.rs), [MMS handler names](../../../src/scripting/host.rs), [payload conversion](../../../src/scripting/runner.rs), and [net system](../../../src/engine/ecs/system/multiplayer_system.rs).
 ```mms parse-only
 let net = MultiplayerSession.host() {}
 on(net, "MultiplayerMessage", fn(event) { print(event) })
@@ -847,7 +873,7 @@ net
 
 #### `MultiplayerError`
 <!-- catalog:signal source="MultiplayerError" kind="event" mms="observable-payload" -->
-**Event.** A session bind, send, timeout, or configuration problem. Payload: `phase`, `message`. The net subsystem produces it on the `MultiplayerSession` component; scoped RX handlers consume it at a signal drain point after execution stages. Events are immediate observations, bubble from the signal scope to ancestor handler scopes, and do not carry `SignalWhen`. MMS `on(...)` accepts this event. Handler exposure: **Observable with payload**. Sources: [event definition](../../../src/engine/ecs/signals/signal.rs), [MMS handler names](../../../src/scripting/world_evaluator.rs), [payload conversion](../../../src/scripting/runner.rs), and [net system](../../../src/engine/ecs/system/multiplayer_system.rs).
+**Event.** A session bind, send, timeout, or configuration problem. Payload: `phase`, `message`. The net subsystem produces it on the `MultiplayerSession` component; scoped RX handlers consume it at a signal drain point after execution stages. Events are immediate observations, bubble from the signal scope to ancestor handler scopes, and do not carry `SignalWhen`. MMS `on(...)` accepts this event. Handler exposure: **Observable with payload**. Sources: [event definition](../../../src/engine/ecs/signals/signal.rs), [MMS handler names](../../../src/scripting/host.rs), [payload conversion](../../../src/scripting/runner.rs), and [net system](../../../src/engine/ecs/system/multiplayer_system.rs).
 ```mms parse-only
 let net = MultiplayerSession.host() {}
 on(net, "MultiplayerError", fn(event) { print(event) })
@@ -947,6 +973,21 @@ Transform {}
 **Intent — Indirectly emitted by component lifecycle.** Requests the `RemoveSignalRouteUpward` operation. Component creation, initialization, teardown, or topology work emits this intent indirectly; user MMS does not author the enum variant. It is scoped to the requesting/affected component and executes at an explicit drain point; `AtBeat` delays eligibility when the producer supplies timed metadata. Related components and systems are the targets named by the variant; see executor matching for exact effects. Sources: [intent definition](../../../src/engine/ecs/signals/signal.rs), [intent interpretation](../../../src/engine/ecs/signals/intent_executor.rs), [mutation execution](../../../src/engine/ecs/signals/mutation_executor.rs), and [MMS component registry](../../../src/scripting/component_registry.rs).
 ```mms parse-only
 Transform {}
+```
+
+#### `RefreshEditorWorldPanel`
+<!-- catalog:signal source="RefreshEditorWorldPanel" kind="intent" mms="engine-only" -->
+**Intent — Engine-only.** Rebuilds the editor's world panel projection; the editor workspace coalesces these. It is scoped to the affected component and executes at an explicit drain point. Sources: [intent definition](../../../src/engine/ecs/signals/signal.rs), [intent interpretation](../../../src/engine/ecs/signals/intent_executor.rs), [mutation execution](../../../src/engine/ecs/signals/mutation_executor.rs), and [MMS component registry](../../../src/scripting/component_registry.rs).
+```mms parse-only
+Transform {}
+```
+
+#### `ToggleSyncValue`
+<!-- catalog:signal source="ToggleSyncValue" kind="intent" mms="action" -->
+**Intent — Available through a live method/builtin.** Sets a `Toggle`'s value without emitting `ToggleChanged`, from `sync_value(bool)`. It is scoped to the affected component and executes at an explicit drain point. Sources: [intent definition](../../../src/engine/ecs/signals/signal.rs), [intent interpretation](../../../src/engine/ecs/signals/intent_executor.rs), [mutation execution](../../../src/engine/ecs/signals/mutation_executor.rs), and [MMS component registry](../../../src/scripting/component_registry.rs).
+```mms parse-only
+let toggle = Toggle {}
+toggle.sync_value(true)
 ```
 
 ### Topology and transforms
@@ -1281,6 +1322,42 @@ Transform {}
 Transform {}
 ```
 
+#### `MirrorSetEnabled`
+<!-- catalog:signal source="MirrorSetEnabled" kind="intent" mms="action" -->
+**Intent — Available through a live method/builtin.** Turns a `Mirror` on or off, from `set_enabled(bool)`. It is scoped to the affected component and executes at an explicit drain point. Sources: [intent definition](../../../src/engine/ecs/signals/signal.rs), [intent interpretation](../../../src/engine/ecs/signals/intent_executor.rs), [mutation execution](../../../src/engine/ecs/signals/mutation_executor.rs), and [MMS component registry](../../../src/scripting/component_registry.rs).
+```mms parse-only
+let mirror = Mirror {}
+mirror.set_enabled(false)
+```
+
+#### `SetParticleEmission`
+<!-- catalog:signal source="SetParticleEmission" kind="intent" mms="action" -->
+**Intent — Available through a live method/builtin.** Starts, replaces or (with no config) stops the particle emission attached to a transform, from `Transform.set_particle_emission(...)`. It is scoped to the affected component and executes at an explicit drain point. Sources: [intent definition](../../../src/engine/ecs/signals/signal.rs), [intent interpretation](../../../src/engine/ecs/signals/intent_executor.rs), [mutation execution](../../../src/engine/ecs/signals/mutation_executor.rs), and [MMS component registry](../../../src/scripting/component_registry.rs).
+```mms parse-only
+Transform {}
+```
+
+#### `SetTubeTrail`
+<!-- catalog:signal source="SetTubeTrail" kind="intent" mms="action" -->
+**Intent — Available through a live method/builtin.** Starts, replaces or (with no config) stops the tube trail attached to a transform, from `Transform.set_tube_trail(...)`. It is scoped to the affected component and executes at an explicit drain point. Sources: [intent definition](../../../src/engine/ecs/signals/signal.rs), [intent interpretation](../../../src/engine/ecs/signals/intent_executor.rs), [mutation execution](../../../src/engine/ecs/signals/mutation_executor.rs), and [MMS component registry](../../../src/scripting/component_registry.rs).
+```mms parse-only
+Transform {}
+```
+
+#### `CameraVisualizationSet`
+<!-- catalog:signal source="CameraVisualizationSet" kind="intent" mms="engine-only" -->
+**Intent — Engine-only.** Shows or hides editor visualizations of cameras under the given scope roots, from the editor settings panel. It is scoped to the affected component and executes at an explicit drain point. Sources: [intent definition](../../../src/engine/ecs/signals/signal.rs), [intent interpretation](../../../src/engine/ecs/signals/intent_executor.rs), [mutation execution](../../../src/engine/ecs/signals/mutation_executor.rs), and [MMS component registry](../../../src/scripting/component_registry.rs).
+```mms parse-only
+Transform {}
+```
+
+#### `ZoneVisualizationSet`
+<!-- catalog:signal source="ZoneVisualizationSet" kind="intent" mms="engine-only" -->
+**Intent — Engine-only.** Shows or hides editor visualizations of zones under the given scope roots, from the editor settings panel. It is scoped to the affected component and executes at an explicit drain point. Sources: [intent definition](../../../src/engine/ecs/signals/signal.rs), [intent interpretation](../../../src/engine/ecs/signals/intent_executor.rs), [mutation execution](../../../src/engine/ecs/signals/mutation_executor.rs), and [MMS component registry](../../../src/scripting/component_registry.rs).
+```mms parse-only
+Transform {}
+```
+
 ### Interaction and physics
 
 #### `SelectionSet`
@@ -1369,6 +1446,35 @@ Transform {}
 **Intent — Indirectly emitted by component lifecycle.** Requests the `RemoveRaycastable` operation. Component creation, initialization, teardown, or topology work emits this intent indirectly; user MMS does not author the enum variant. It is scoped to the requesting/affected component and executes at an explicit drain point; `AtBeat` delays eligibility when the producer supplies timed metadata. Related components and systems are the targets named by the variant; see executor matching for exact effects. Sources: [intent definition](../../../src/engine/ecs/signals/signal.rs), [intent interpretation](../../../src/engine/ecs/signals/intent_executor.rs), [mutation execution](../../../src/engine/ecs/signals/mutation_executor.rs), and [MMS component registry](../../../src/scripting/component_registry.rs).
 ```mms parse-only
 Transform {}
+```
+
+#### `RegisterDraggable`
+<!-- catalog:signal source="RegisterDraggable" kind="intent" mms="component-lifecycle" -->
+**Intent — Indirectly emitted by component lifecycle.** Registers a `Draggable` with the drag system when the component initializes. It is scoped to the affected component and executes at an explicit drain point. Sources: [intent definition](../../../src/engine/ecs/signals/signal.rs), [intent interpretation](../../../src/engine/ecs/signals/intent_executor.rs), [mutation execution](../../../src/engine/ecs/signals/mutation_executor.rs), and [MMS component registry](../../../src/scripting/component_registry.rs).
+```mms parse-only
+Transform {}
+```
+
+#### `RegisterGrabbable`
+<!-- catalog:signal source="RegisterGrabbable" kind="intent" mms="component-lifecycle" -->
+**Intent — Indirectly emitted by component lifecycle.** Registers a `Grabbable` (or `Climbable`) with the grab system when the component initializes. It is scoped to the affected component and executes at an explicit drain point. Sources: [intent definition](../../../src/engine/ecs/signals/signal.rs), [intent interpretation](../../../src/engine/ecs/signals/intent_executor.rs), [mutation execution](../../../src/engine/ecs/signals/mutation_executor.rs), and [MMS component registry](../../../src/scripting/component_registry.rs).
+```mms parse-only
+Transform {}
+```
+
+#### `RegisterMountable`
+<!-- catalog:signal source="RegisterMountable" kind="intent" mms="component-lifecycle" -->
+**Intent — Indirectly emitted by component lifecycle.** Registers a `Mountable` with the mount system when the component initializes. It is scoped to the affected component and executes at an explicit drain point. Sources: [intent definition](../../../src/engine/ecs/signals/signal.rs), [intent interpretation](../../../src/engine/ecs/signals/intent_executor.rs), [mutation execution](../../../src/engine/ecs/signals/mutation_executor.rs), and [MMS component registry](../../../src/scripting/component_registry.rs).
+```mms parse-only
+Transform {}
+```
+
+#### `VelocityRotate`
+<!-- catalog:signal source="VelocityRotate" kind="intent" mms="action" -->
+**Intent — Available through a live method/builtin.** Adds an angular velocity delta (rad/s) to a `Velocity`, in local or world space, from `rotate(vec3)` / `rotate_world(vec3)`; blasts also emit it. It is scoped to the affected component and executes at an explicit drain point. Sources: [intent definition](../../../src/engine/ecs/signals/signal.rs), [intent interpretation](../../../src/engine/ecs/signals/intent_executor.rs), [mutation execution](../../../src/engine/ecs/signals/mutation_executor.rs), and [MMS component registry](../../../src/scripting/component_registry.rs).
+```mms parse-only
+let velocity = Velocity {}
+velocity.rotate([0.0, 1.0, 0.0])
 ```
 
 ### Text and layout
@@ -1626,6 +1732,14 @@ animation.play()
 Transform {}
 ```
 
+#### `StepAnimation`
+<!-- catalog:signal source="StepAnimation" kind="intent" mms="action" -->
+**Intent — Available through a live method/builtin.** Steps an `Animation` to its next or previous keyframe, from `next()` / `previous()`. It is scoped to the affected component and executes at an explicit drain point. Sources: [intent definition](../../../src/engine/ecs/signals/signal.rs), [intent interpretation](../../../src/engine/ecs/signals/intent_executor.rs), [mutation execution](../../../src/engine/ecs/signals/mutation_executor.rs), and [MMS component registry](../../../src/scripting/component_registry.rs).
+```mms parse-only
+let animation = Animation {}
+animation.next()
+```
+
 ### Audio and timing
 
 #### `AudioGraphRebuild`
@@ -1810,6 +1924,42 @@ Transform {}
 **Intent — Indirectly emitted by component lifecycle.** Requests the `RemoveInputXrGamepad` operation. Component creation, initialization, teardown, or topology work emits this intent indirectly; user MMS does not author the enum variant. It is scoped to the requesting/affected component and executes at an explicit drain point; `AtBeat` delays eligibility when the producer supplies timed metadata. Related components and systems are the targets named by the variant; see executor matching for exact effects. Sources: [intent definition](../../../src/engine/ecs/signals/signal.rs), [intent interpretation](../../../src/engine/ecs/signals/intent_executor.rs), [mutation execution](../../../src/engine/ecs/signals/mutation_executor.rs), and [MMS component registry](../../../src/scripting/component_registry.rs).
 ```mms parse-only
 Transform {}
+```
+
+#### `RegisterEyeTracking`
+<!-- catalog:signal source="RegisterEyeTracking" kind="intent" mms="component-lifecycle" -->
+**Intent — Indirectly emitted by component lifecycle.** Registers an eye-tracking source component with the eye-tracking system when it initializes. It is scoped to the affected component and executes at an explicit drain point. Sources: [intent definition](../../../src/engine/ecs/signals/signal.rs), [intent interpretation](../../../src/engine/ecs/signals/intent_executor.rs), [mutation execution](../../../src/engine/ecs/signals/mutation_executor.rs), and [MMS component registry](../../../src/scripting/component_registry.rs).
+```mms parse-only
+Transform {}
+```
+
+#### `RemoveEyeTracking`
+<!-- catalog:signal source="RemoveEyeTracking" kind="intent" mms="component-lifecycle" -->
+**Intent — Indirectly emitted by component lifecycle.** Unregisters an eye-tracking source component when it is removed. It is scoped to the affected component and executes at an explicit drain point. Sources: [intent definition](../../../src/engine/ecs/signals/signal.rs), [intent interpretation](../../../src/engine/ecs/signals/intent_executor.rs), [mutation execution](../../../src/engine/ecs/signals/mutation_executor.rs), and [MMS component registry](../../../src/scripting/component_registry.rs).
+```mms parse-only
+Transform {}
+```
+
+#### `RegisterHandTracking`
+<!-- catalog:signal source="RegisterHandTracking" kind="intent" mms="component-lifecycle" -->
+**Intent — Indirectly emitted by component lifecycle.** Registers a `HandTracking` component with the hand-tracking system when it initializes. It is scoped to the affected component and executes at an explicit drain point. Sources: [intent definition](../../../src/engine/ecs/signals/signal.rs), [intent interpretation](../../../src/engine/ecs/signals/intent_executor.rs), [mutation execution](../../../src/engine/ecs/signals/mutation_executor.rs), and [MMS component registry](../../../src/scripting/component_registry.rs).
+```mms parse-only
+Transform {}
+```
+
+#### `UnregisterHandTracking`
+<!-- catalog:signal source="UnregisterHandTracking" kind="intent" mms="component-lifecycle" -->
+**Intent — Indirectly emitted by component lifecycle.** Unregisters a `HandTracking` component when it is removed. It is scoped to the affected component and executes at an explicit drain point. Sources: [intent definition](../../../src/engine/ecs/signals/signal.rs), [intent interpretation](../../../src/engine/ecs/signals/intent_executor.rs), [mutation execution](../../../src/engine/ecs/signals/mutation_executor.rs), and [MMS component registry](../../../src/scripting/component_registry.rs).
+```mms parse-only
+Transform {}
+```
+
+#### `SetXrFlightEnabled`
+<!-- catalog:signal source="SetXrFlightEnabled" kind="intent" mms="action" -->
+**Intent — Available through a live method/builtin.** Enables or disables flight on an `InputXRGamepad`, with a speed scale, from `set_flight_enabled(bool, scale?)`. It is scoped to the affected component and executes at an explicit drain point. Sources: [intent definition](../../../src/engine/ecs/signals/signal.rs), [intent interpretation](../../../src/engine/ecs/signals/intent_executor.rs), [mutation execution](../../../src/engine/ecs/signals/mutation_executor.rs), and [MMS component registry](../../../src/scripting/component_registry.rs).
+```mms parse-only
+let pad = InputXRGamepad {}
+pad.set_flight_enabled(true, 2.0)
 ```
 
 ### HTTP

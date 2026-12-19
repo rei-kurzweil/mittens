@@ -38,25 +38,6 @@ Marks its parent transform as one clickable unit for the editor. A click on any 
 T.position(4.0, 0.0, 2.0) { name = "ring_block_3" Group {} R.cube() {} }
 ```
 
-### `TransformApplyInverseLocalComponent`
-<!-- catalog:component source="TransformApplyInverseLocalComponent" mms="direct" names="TransformApplyInverseLocal" -->
-Reads the authored local matrix of an explicitly referenced transform and applies its complete
-inverse to the inherited transform stream. Only children nested beneath the operator receive the
-result; the referenced source is not mutated. **Directly constructible** as
-`TransformApplyInverseLocal`. Sources: [Rust implementation](../../../src/engine/ecs/component/transform_apply_inverse_local.rs)
-and [MMS registry](../../../src/scripting/component_registry.rs).
-```mms parse-only
-TransformApplyInverseLocal.source("#camera_anchor") {}
-```
-
-### `TransformCameraSpecificComponent`
-<!-- catalog:component source="TransformCameraSpecificComponent" mms="direct" names="TransformCameraSpecific" -->
-Carries transform camera specific state used when that engine feature is present in a component tree. Use it when a tree needs this state or behavior. Camera/XR systems; registration intents and XR button/axis events are relevant.
-**Directly constructible** as `TransformCameraSpecific`. Sources: [Rust implementation](../../../src/engine/ecs/component/transform_camera_specific.rs) and [MMS registry](../../../src/scripting/component_registry.rs).
-```mms parse-only
-TransformCameraSpecific {}
-```
-
 ### `TransformComponent`
 <!-- catalog:component source="TransformComponent" mms="direct" names="Transform" -->
 Stores local translation, rotation, and scale and the derived world transform used by scene traversal. Use it when a tree needs this state or behavior. Transform and bounds systems; transform update/removal intents and `ParentChanged` are relevant.
@@ -89,22 +70,6 @@ let model_box = model_root.local_bounds()
 if model_box {
     let front_z = model_box["min"][2] - 0.10
 }
-```
-
-### `TransformDropComponent`
-<!-- catalog:component source="TransformDropComponent" mms="direct" names="TransformDrop" -->
-Carries transform drop state used when that engine feature is present in a component tree. Use it when a tree needs this state or behavior. Transform and bounds systems; transform update/removal intents and `ParentChanged` are relevant.
-**Directly constructible** as `TransformDrop`. Sources: [Rust implementation](../../../src/engine/ecs/component/transform_pipeline.rs) and [MMS registry](../../../src/scripting/component_registry.rs).
-```mms parse-only
-TransformDrop {}
-```
-
-### `TransformForkTRSComponent`
-<!-- catalog:component source="TransformForkTRSComponent" mms="direct" names="TransformForkTRS" -->
-Carries transform fork t r s state used when that engine feature is present in a component tree. Use it when a tree needs this state or behavior. Transform and bounds systems; transform update/removal intents and `ParentChanged` are relevant.
-**Directly constructible** as `TransformForkTRS`. Sources: [Rust implementation](../../../src/engine/ecs/component/transform_pipeline.rs) and [MMS registry](../../../src/scripting/component_registry.rs).
-```mms parse-only
-TransformForkTRS {}
 ```
 
 ### `TransformGizmoComponent`
@@ -148,52 +113,12 @@ and [MMS registry](../../../src/scripting/component_registry.rs).
 TransformGizmoTranslatePlane.xy() {}
 ```
 
-### `TransformMapRotationComponent`
-<!-- catalog:component source="TransformMapRotationComponent" mms="direct" names="TransformMapRotation" -->
-Carries transform map rotation state used when that engine feature is present in a component tree. Use it when a tree needs this state or behavior. Transform and bounds systems; transform update/removal intents and `ParentChanged` are relevant.
-**Directly constructible** as `TransformMapRotation`. Sources: [Rust implementation](../../../src/engine/ecs/component/transform_pipeline_map.rs) and [MMS registry](../../../src/scripting/component_registry.rs).
+### `TransformOperatorComponent`
+<!-- catalog:component source="TransformOperatorComponent" mms="direct" names="TransformOperator" -->
+A transform operator (short name `TOP`): rewrites the transform stream inherited by the children nested beneath it without touching the transforms it reads. One component covers what used to be separate pipeline components: `fork_trs()` with per-channel `drop`, `smooth` and ancestor sampling, `parent(source)` re-parenting, `inverse_local(source)`, `camera_specific(mode)`, `fit`, `hinge`, `sample_translation`, and `left`/`right` eye splits.
+**Directly constructible** as `TransformOperator`. Sources: [Rust implementation](../../../src/engine/ecs/component/transform_operator.rs) and [MMS registry](../../../src/scripting/component_registry.rs).
 ```mms parse-only
-TransformMapRotation {}
-```
-
-### `TransformMapScaleComponent`
-<!-- catalog:component source="TransformMapScaleComponent" mms="direct" names="TransformMapScale" -->
-Carries transform map scale state used when that engine feature is present in a component tree. Use it when a tree needs this state or behavior. Transform and bounds systems; transform update/removal intents and `ParentChanged` are relevant.
-**Directly constructible** as `TransformMapScale`. Sources: [Rust implementation](../../../src/engine/ecs/component/transform_pipeline_map.rs) and [MMS registry](../../../src/scripting/component_registry.rs).
-```mms parse-only
-TransformMapScale {}
-```
-
-### `TransformMapTranslationComponent`
-<!-- catalog:component source="TransformMapTranslationComponent" mms="direct" names="TransformMapTranslation" -->
-Carries transform map translation state used when that engine feature is present in a component tree. Use it when a tree needs this state or behavior. Transform and bounds systems; transform update/removal intents and `ParentChanged` are relevant.
-**Directly constructible** as `TransformMapTranslation`. Sources: [Rust implementation](../../../src/engine/ecs/component/transform_pipeline_map.rs) and [MMS registry](../../../src/scripting/component_registry.rs).
-```mms parse-only
-TransformMapTranslation {}
-```
-
-### `TransformMergeTRSComponent`
-<!-- catalog:component source="TransformMergeTRSComponent" mms="direct" names="TransformMergeTRS" -->
-Carries transform merge t r s state used when that engine feature is present in a component tree. Use it when a tree needs this state or behavior. Transform and bounds systems; transform update/removal intents and `ParentChanged` are relevant.
-**Directly constructible** as `TransformMergeTRS`. Sources: [Rust implementation](../../../src/engine/ecs/component/transform_pipeline.rs) and [MMS registry](../../../src/scripting/component_registry.rs).
-```mms parse-only
-TransformMergeTRS {}
-```
-
-### `TransformParentComponent`
-<!-- catalog:component source="TransformParentComponent" mms="direct" names="TransformParent" -->
-Carries transform parent state used when that engine feature is present in a component tree. Use it when a tree needs this state or behavior. Transform and bounds systems; transform update/removal intents and `ParentChanged` are relevant.
-**Directly constructible** as `TransformParent`. Sources: [Rust implementation](../../../src/engine/ecs/component/transform_parent.rs) and [MMS registry](../../../src/scripting/component_registry.rs).
-```mms parse-only
-TransformParent {}
-```
-
-### `TransformSampleAncestorComponent`
-<!-- catalog:component source="TransformSampleAncestorComponent" mms="direct" names="TransformSampleAncestor" -->
-Carries transform sample ancestor state used when that engine feature is present in a component tree. Use it when a tree needs this state or behavior. Transform and bounds systems; transform update/removal intents and `ParentChanged` are relevant.
-**Directly constructible** as `TransformSampleAncestor`. Sources: [Rust implementation](../../../src/engine/ecs/component/transform_pipeline.rs) and [MMS registry](../../../src/scripting/component_registry.rs).
-```mms parse-only
-TransformSampleAncestor {}
+TOP.fork_trs().smooth("rotation", 220.0) { T {} }
 ```
 
 ## Rendering and appearance
@@ -429,6 +354,62 @@ Carries u v state used when that engine feature is present in a component tree. 
 **Directly constructible** as `UV`. Sources: [Rust implementation](../../../src/engine/ecs/component/uv.rs) and [MMS registry](../../../src/scripting/component_registry.rs).
 ```mms parse-only
 UV {}
+```
+
+### `CombineMeshComponent`
+<!-- catalog:component source="CombineMeshComponent" mms="direct" names="CombineMesh" -->
+Consolidates the static renderables below it into one system-owned visual, so a large static set draws as one mesh. The first descendant renderable's material is used for the batch; `keep_transforms()` keeps the source transforms in the tree.
+**Directly constructible** as `CombineMesh`. Sources: [Rust implementation](../../../src/engine/ecs/component/combine_mesh.rs) and [MMS registry](../../../src/scripting/component_registry.rs).
+```mms parse-only
+CombineMesh { T.position(0.0, 0.0, 0.0) { R.cube() {} } T.position(2.0, 0.0, 0.0) { R.cube() {} } }
+```
+
+### `UnlitComponent`
+<!-- catalog:component source="UnlitComponent" mms="direct" names="Unlit" -->
+Selects a lighting-independent, non-emissive material for standard renderables in the owning scope. Color, opacity and texture inputs still apply; lighting and bloom do not. A nearer material declaration overrides it.
+**Directly constructible** as `Unlit`. Sources: [Rust implementation](../../../src/engine/ecs/component/unlit.rs) and [MMS registry](../../../src/scripting/component_registry.rs).
+```mms parse-only
+R.cube() { Unlit {} Color.rgb(0.2, 0.6, 0.9) {} }
+```
+
+### `MaterialBaseComponent`
+<!-- catalog:component source="MaterialBaseComponent" mms="direct" names="MaterialBase" -->
+Names the built-in material base (pipeline family) a `MaterialDefinition` builds on.
+**Directly constructible** as `MaterialBase`. Sources: [Rust implementation](../../../src/engine/ecs/component/material.rs), [MMS registry](../../../src/scripting/component_registry.rs) and [configured registry](../../../src/scripting/configured_registry.rs).
+```mms parse-only
+MaterialBase {}
+```
+
+### `MaterialDefinitionComponent`
+<!-- catalog:component source="MaterialDefinitionComponent" mms="direct" names="MaterialDefinition" -->
+A custom material program: its base, fragment program, opaque bucket and declared inputs. `MaterialDefinition.anime()` and `.toon()` select built-in shading models.
+**Directly constructible** as `MaterialDefinition`. Sources: [Rust implementation](../../../src/engine/ecs/component/material.rs), [MMS registry](../../../src/scripting/component_registry.rs) and [configured registry](../../../src/scripting/configured_registry.rs).
+```mms parse-only
+MaterialDefinition {}
+```
+
+### `MaterialComponent`
+<!-- catalog:component source="MaterialComponent" mms="direct" names="Material" -->
+One instance of a `MaterialDefinition` with its input values, optionally sampling a CubeCamera environment. `set_input` and `get_input` change and read values at runtime.
+**Directly constructible** as `Material`. Sources: [Rust implementation](../../../src/engine/ecs/component/material.rs), [MMS registry](../../../src/scripting/component_registry.rs) and [configured registry](../../../src/scripting/configured_registry.rs).
+```mms parse-only
+Material {}
+```
+
+### `ImplicitSurfaceComponent`
+<!-- catalog:component source="ImplicitSurfaceComponent" mms="direct" names="ImplicitSurface" -->
+Meshes a signed-distance field over a local box: the `ImplicitSphere` children below it are blended (optionally with a smooth-min radius), optionally clipped by a floor plane, and polygonised at `voxel_size`. UVs come from local x and z.
+**Directly constructible** as `ImplicitSurface`. Sources: [Rust implementation](../../../src/engine/ecs/component/implicit_surface.rs), [MMS geometry registry](../../../src/scripting/registries/geometry_registry.rs) and [MMS registry](../../../src/scripting/component_registry.rs).
+```mms parse-only
+ImplicitSurface { ImplicitSphere.radius(0.85) {} }
+```
+
+### `ImplicitSphereComponent`
+<!-- catalog:component source="ImplicitSphereComponent" mms="direct" names="ImplicitSphere" -->
+One sphere primitive in the field of its parent `ImplicitSurface`, placed by its nearest transform.
+**Directly constructible** as `ImplicitSphere`. Sources: [Rust implementation](../../../src/engine/ecs/component/implicit_surface.rs), [MMS geometry registry](../../../src/scripting/registries/geometry_registry.rs) and [MMS registry](../../../src/scripting/component_registry.rs).
+```mms parse-only
+ImplicitSphere.radius(0.85) {}
 ```
 
 ## Lighting
@@ -779,6 +760,14 @@ Internal glyph hit target created by the text-input system for caret placement. 
 TextInput { "editable" }
 ```
 
+### `PointerLockComponent`
+<!-- catalog:component source="PointerLockComponent" mms="direct" names="PointerLock" -->
+Asks the desktop window to lock the mouse pointer: hidden, held in the window, raw motion as mouse look and pointing from the window centre. Only a winit window can lock (Android stays unlocked). Escape or losing focus releases it; a left click takes it again. `set_enabled` and `locked()` control and read it.
+**Directly constructible** as `PointerLock`. Sources: [Rust implementation](../../../src/engine/ecs/component/pointer_lock.rs) and [MMS registry](../../../src/scripting/component_registry.rs).
+```mms parse-only
+PointerLock.new() {}
+```
+
 ## Cameras and XR
 
 ### `Camera2DComponent`
@@ -849,6 +838,54 @@ Carries xr state used when that engine feature is present in a component tree. U
 **Directly constructible** as `XR`. Sources: [Rust implementation](../../../src/engine/ecs/component/xr.rs) and [MMS registry](../../../src/scripting/component_registry.rs).
 ```mms parse-only
 XR {}
+```
+
+### `XREyeTrackingComponent`
+<!-- catalog:component source="XREyeTrackingComponent" mms="direct" names="XREyeTracking" -->
+Transport-neutral eye-tracking selector. Source components are its direct children; the eye-tracking system creates defaults for priority entries without one and copies the selected normalized samples here for AvatarControl to consume.
+**Directly constructible** as `XREyeTracking`. Sources: [Rust implementation](../../../src/engine/ecs/component/xr_eye_tracking.rs) and [MMS registry](../../../src/scripting/component_registry.rs).
+```mms parse-only
+XREyeTracking.on() {}
+```
+
+### `OpenXREyeTrackingComponent`
+<!-- catalog:component source="OpenXREyeTrackingComponent" mms="engine-only" names="" -->
+Eye data from the host's OpenXR session, delivered on its `ExternalXrFrame` after the backend adapter normalizes it. Today that is per-eye closure only.
+**Engine-only.** Created automatically under `XREyeTracking` for priority `"openxr"`; it reads per-eye closure from the host's own OpenXR session. Sources: [Rust implementation](../../../src/engine/ecs/component/xr_eye_tracking.rs).
+```mms parse-only
+XREyeTracking.on() {}
+```
+
+### `HTCEyeTrackingComponent`
+<!-- catalog:component source="HTCEyeTrackingComponent" mms="direct" names="HTCEyeTracking,XREyeTrackingHTC" -->
+Eye-tracking source for the bespoke binary UDP receiver (not native HTC tracking). `listen(addr, port)` sets where it listens. `XREyeTrackingHTC` is the older name for the same type.
+**Directly constructible** as `HTCEyeTracking`, `XREyeTrackingHTC`. Sources: [Rust implementation](../../../src/engine/ecs/component/xr_eye_tracking.rs) and [MMS registry](../../../src/scripting/component_registry.rs).
+```mms parse-only
+XREyeTracking.on() { HTCEyeTracking.on() {} }
+```
+
+### `VRChatOSCEyeTrackingComponent`
+<!-- catalog:component source="VRChatOSCEyeTrackingComponent" mms="direct" names="VRChatOSCEyeTracking" -->
+Eye-tracking source that receives VRChat OSC eye parameters over UDP; `listen(addr, port)` sets where.
+**Directly constructible** as `VRChatOSCEyeTracking`. Sources: [Rust implementation](../../../src/engine/ecs/component/xr_eye_tracking.rs) and [MMS registry](../../../src/scripting/component_registry.rs).
+```mms parse-only
+XREyeTracking.on() { VRChatOSCEyeTracking.on() {} }
+```
+
+### `MediaPipeEyeTrackingComponent`
+<!-- catalog:component source="MediaPipeEyeTrackingComponent" mms="direct" names="MediaPipeEyeTracking" -->
+Configuration anchor for a future webcam/MediaPipe eye-tracking source, constructible now so source priority and scene layout need no later migration. It produces no samples yet.
+**Directly constructible** as `MediaPipeEyeTracking`. Sources: [Rust implementation](../../../src/engine/ecs/component/xr_eye_tracking.rs) and [MMS registry](../../../src/scripting/component_registry.rs).
+```mms parse-only
+XREyeTracking.on() { MediaPipeEyeTracking.on() {} }
+```
+
+### `HandTrackingComponent`
+<!-- catalog:component source="HandTrackingComponent" mms="direct" names="HandTracking" -->
+Opts in to XR hand tracking owning the finger rotations of the owning GLTF's humanoid map.
+**Directly constructible** as `HandTracking`. Sources: [Rust implementation](../../../src/engine/ecs/component/hand_tracking.rs) and [MMS registry](../../../src/scripting/component_registry.rs).
+```mms parse-only
+HandTracking {}
 ```
 
 ## Physics and motion
@@ -967,6 +1004,110 @@ A ground-plane waypoint graph for walking routes. `PathGraph.new({ nodes, obstac
 PathGraph.new({ nodes = [[0.0, 0.0, 0.0], [4.0, 0.0, 0.0]] obstacles = [[1.0, 2.0, -1.0, 1.0]] bounds = [-5.0, 5.0, -5.0, 5.0] }) {}
 ```
 
+### `AccelerationComponent`
+<!-- catalog:component source="AccelerationComponent" mms="direct" names="Acceleration" -->
+A native motion provider for the Velocity it sits under: a constant local or world acceleration up to `max_speed`, or `drive()` for wheeled vehicles (throttle, steering, braking and per-wheel spin).
+**Directly constructible** as `Acceleration`. Sources: [Rust implementation](../../../src/engine/ecs/component/rocket_motion.rs) and [MMS registry](../../../src/scripting/component_registry.rs).
+```mms parse-only
+Acceleration.local([0.0, 0.0, -4.0]).max_speed(12.0) {}
+```
+
+### `ProjectileImpactComponent`
+<!-- catalog:component source="ProjectileImpactComponent" mms="direct" names="ProjectileImpact" -->
+Opts a moving zone into projectile impact observation: when it hits another zone, `ProjectileHit` is emitted with both zones, the point and the normal.
+**Directly constructible** as `ProjectileImpact`. Sources: [Rust implementation](../../../src/engine/ecs/component/rocket_motion.rs) and [MMS registry](../../../src/scripting/component_registry.rs).
+```mms parse-only
+Zone.sphere(0.2) { Collidable.sensor() {} ProjectileImpact {} }
+```
+
+### `ZoneComponent`
+<!-- catalog:component source="ZoneComponent" mms="direct" names="Zone" -->
+An invisible region (cube, sphere or capsule) shared by interaction, collision and solver consumers. A bare zone has no physical response; sibling and child components decide what it means. `enable_events()` turns on `ZoneEntered`/`ZoneExited`.
+**Directly constructible** as `Zone`. Sources: [Rust implementation](../../../src/engine/ecs/component/zone.rs) and [MMS registry](../../../src/scripting/component_registry.rs).
+```mms parse-only
+Zone.cube([0.5, 0.5, 0.5]) {}
+```
+
+### `CollidableComponent`
+<!-- catalog:component source="CollidableComponent" mms="direct" names="Collidable" -->
+Opts its parent zone into collision: `static()` geometry (with `friction`, `support_only`, `movement_only`), a `slide()` collider that constrains a pose another system supplies, or a `sensor()` that only reports overlap.
+**Directly constructible** as `Collidable`. Sources: [Rust implementation](../../../src/engine/ecs/component/collidable.rs) and [MMS registry](../../../src/scripting/component_registry.rs).
+```mms parse-only
+Zone.cube([0.5, 0.5, 0.5]) { Collidable.static().friction(0.85) {} }
+```
+
+### `CollisionContextComponent`
+<!-- catalog:component source="CollisionContextComponent" mms="direct" names="CollisionContext" -->
+A local collision space for the zones beneath it, kept in its nearest transform's coordinates (usually a vehicle body). Its zones are a separate local tree, so moving the vehicle never refits them, and only movers whose context is this one collide with them; `passthrough` lets those movers also collide with the world.
+**Directly constructible** as `CollisionContext`. Sources: [Rust implementation](../../../src/engine/ecs/component/collision_context.rs) and [MMS registry](../../../src/scripting/component_registry.rs).
+```mms parse-only
+CollisionContext {}
+```
+
+### `IntegrityComponent`
+<!-- catalog:component source="IntegrityComponent" mms="direct" names="Integrity" -->
+How intact a part is, by damage received. Damage reaching within `reach` lowers it; each named `threshold` emits one `DataEvent` the first time integrity falls to it, and `repair` restores it. What a threshold means is up to the scene.
+**Directly constructible** as `Integrity`. Sources: [Rust implementation](../../../src/engine/ecs/component/integrity.rs) and [MMS registry](../../../src/scripting/component_registry.rs).
+```mms parse-only
+Integrity.max(10.0).reach(3.0).threshold("broken", 0.0) {}
+```
+
+### `DestroyableComponent`
+<!-- catalog:component source="DestroyableComponent" mms="direct" names="Destroyable" -->
+Opts cube/box pairs, section pieces, or a parent imported rigid renderable into runtime destruction by `Damage` impacts (`threshold`, `cell_size`, `chunk_size`, `remove_below`). Damage state is per instance and never serialized.
+**Directly constructible** as `Destroyable`. Sources: [Rust implementation](../../../src/engine/ecs/component/destroyable.rs), [MMS geometry registry](../../../src/scripting/registries/geometry_registry.rs) and [MMS registry](../../../src/scripting/component_registry.rs).
+```mms parse-only
+Destroyable.threshold(3.0).cell_size(0.25) {}
+```
+
+### `DamageComponent`
+<!-- catalog:component source="DamageComponent" mms="direct" names="Damage" -->
+A damage impact: a sphere at a world position with an amount, optionally carrying a `blast` push, a shallow `dent`, or a ragdoll push. `Damage.at(x, y, z, radius, amount)` is required.
+**Directly constructible** as `Damage`. Sources: [Rust implementation](../../../src/engine/ecs/component/destroyable.rs), [MMS geometry registry](../../../src/scripting/registries/geometry_registry.rs) and [MMS registry](../../../src/scripting/component_registry.rs).
+```mms parse-only
+Damage.at(0.0, 1.0, 0.0, 0.3, 1.0) {}
+```
+
+### `CutGeometryComponent`
+<!-- catalog:component source="CutGeometryComponent" mms="engine-only" names="" -->
+Runtime precise geometry shared by a destroyed renderable and its zone.
+**Engine-only.** Created by destruction to hold the precise cut geometry a renderable and its zone share. Sources: [Rust implementation](../../../src/engine/ecs/component/destroyable.rs).
+```mms parse-only
+Destroyable.threshold(3.0) {}
+```
+
+### `DestroyedSourceComponent`
+<!-- catalog:component source="DestroyedSourceComponent" mms="engine-only" names="" -->
+Marks an authored zone replaced by destruction pieces without changing its authored enabled state.
+**Engine-only.** Created by destruction to suppress an original zone while keeping its authored enabled state. Sources: [Rust implementation](../../../src/engine/ecs/component/destroyable.rs).
+```mms parse-only
+Destroyable.threshold(3.0) {}
+```
+
+### `DestructionCellComponent`
+<!-- catalog:component source="DestructionCellComponent" mms="engine-only" names="" -->
+Identifies derived destruction grid frames so retained CombineMesh batches only bake authored sources.
+**Engine-only.** Created by destruction for each derived grid frame. Sources: [Rust implementation](../../../src/engine/ecs/component/destroyable.rs).
+```mms parse-only
+Destroyable.threshold(3.0) {}
+```
+
+### `RagdollComponent`
+<!-- catalog:component source="RagdollComponent" mms="direct" names="Ragdoll" -->
+A passive particle ragdoll for the humanoid avatar it is attached under. Attach it under a paused AvatarControl: it seeds from the current pose, simulates for at most `max_seconds` and writes the skeleton. Removing it puts the bones back.
+**Directly constructible** as `Ragdoll`. Sources: [Rust implementation](../../../src/engine/ecs/component/ragdoll.rs), [docs/draft/particle-ragdolls.md](../../draft/particle-ragdolls.md) and [MMS registry](../../../src/scripting/component_registry.rs).
+```mms parse-only
+Ragdoll {}
+```
+
+### `ReturnToRestWhenStillComponent`
+<!-- catalog:component source="ReturnToRestWhenStillComponent" mms="direct" names="ReturnToRestWhenStill" -->
+Settles its parent secondary-motion simulation at the imported rest pose once the anchor moves slower than `motion_threshold` (m/s; angular speed counts at a 10 cm radius).
+**Directly constructible** as `ReturnToRestWhenStill`. Sources: [Rust implementation](../../../src/engine/ecs/component/return_to_rest_when_still.rs) and [MMS registry](../../../src/scripting/component_registry.rs).
+```mms parse-only
+SecondaryMotion { ReturnToRestWhenStill {} }
+```
+
 ## Layout, text, and HTML
 
 ### `HtmlElementComponent`
@@ -1034,14 +1175,22 @@ Text {}
 TextShadow {}
 ```
 
+### `LayoutVisualPlacementComponent`
+<!-- catalog:component source="LayoutVisualPlacementComponent" mms="engine-only" names="" -->
+Runtime correction, in the visual transform's parent space, that places an authored visual inside its owning layout item's content box. Source bounds exclude it, so repeated layout passes don't feed it back into measurement.
+**Engine-only.** Created by layout to place an authored visual inside its layout item's content box. Sources: [Rust implementation](../../../src/engine/ecs/component/layout_visual_placement.rs).
+```mms parse-only
+Transform {}
+```
+
 ## Audio and music
 
 ### `AudioBandPassFilterComponent`
-<!-- catalog:component source="AudioBandPassFilterComponent" mms="engine-only" names="" -->
+<!-- catalog:component source="AudioBandPassFilterComponent" mms="direct" names="AudioBandPassFilter" -->
 Carries audio band pass filter state used when that engine feature is present in a component tree. Use it when a tree needs this state or behavior. Audio and clock systems; audio graph, scheduling, playback, and clock registration intents are relevant.
-**Engine-only.** Direct MMS construction is unavailable; `AudioOutput` is the closest public audio-graph component. Sources: [Rust implementation](../../../src/engine/ecs/component/audio_band_pass_filter.rs).
+**Directly constructible** as `AudioBandPassFilter`. Sources: [Rust implementation](../../../src/engine/ecs/component/audio_band_pass_filter.rs) and [MMS registry](../../../src/scripting/component_registry.rs).
 ```mms parse-only
-AudioOutput {}
+AudioBandPassFilter.new(1000.0, 2.0, 0.7) {}
 ```
 
 ### `AudioBufferSizeComponent`
@@ -1061,11 +1210,11 @@ AudioClip {}
 ```
 
 ### `AudioGainComponent`
-<!-- catalog:component source="AudioGainComponent" mms="engine-only" names="" -->
+<!-- catalog:component source="AudioGainComponent" mms="direct" names="AudioGain" -->
 Carries audio gain state used when that engine feature is present in a component tree. Use it when a tree needs this state or behavior. Audio and clock systems; audio graph, scheduling, playback, and clock registration intents are relevant.
-**Engine-only.** Direct MMS construction is unavailable; `AudioOutput` is the closest public audio-graph component. Sources: [Rust implementation](../../../src/engine/ecs/component/audio_gain.rs).
+**Directly constructible** as `AudioGain`. Sources: [Rust implementation](../../../src/engine/ecs/component/audio_gain.rs) and [MMS registry](../../../src/scripting/component_registry.rs).
 ```mms parse-only
-AudioOutput {}
+AudioGain.new(0.35) {}
 ```
 
 ### `AudioHighPassFilterComponent`
@@ -1077,11 +1226,11 @@ AudioOutput {}
 ```
 
 ### `AudioLimiterComponent`
-<!-- catalog:component source="AudioLimiterComponent" mms="engine-only" names="" -->
+<!-- catalog:component source="AudioLimiterComponent" mms="direct" names="AudioLimiter" -->
 Carries audio limiter state used when that engine feature is present in a component tree. Use it when a tree needs this state or behavior. Audio and clock systems; audio graph, scheduling, playback, and clock registration intents are relevant.
-**Engine-only.** Direct MMS construction is unavailable; `AudioOutput` is the closest public audio-graph component. Sources: [Rust implementation](../../../src/engine/ecs/component/audio_limiter.rs).
+**Directly constructible** as `AudioLimiter`. Sources: [Rust implementation](../../../src/engine/ecs/component/audio_limiter.rs) and [MMS registry](../../../src/scripting/component_registry.rs).
 ```mms parse-only
-AudioOutput {}
+AudioLimiter.new(5.0, 80.0, 0.85) {}
 ```
 
 ### `AudioLowPassFilterComponent`
@@ -1161,6 +1310,30 @@ Carries music note state used when that engine feature is present in a component
 **Directly constructible** as `MusicNote`. Sources: [Rust implementation](../../../src/engine/ecs/component/music_note.rs) and [MMS registry](../../../src/scripting/component_registry.rs).
 ```mms parse-only
 MusicNote.a(4, 1)
+```
+
+### `AudioInputComponent`
+<!-- catalog:component source="AudioInputComponent" mms="direct" names="AudioInput" -->
+A microphone capture request: which input device, and whether capture is enabled. Capture streams belong to the audio-input runtime, not the component. `Amplitude.from(...)`, `VoiceChat.from(...)` and `AudioStream.voice_loopback(...)` read from it.
+**Directly constructible** as `AudioInput`. Sources: [Rust implementation](../../../src/engine/ecs/component/audio_input.rs) and [MMS registry](../../../src/scripting/component_registry.rs).
+```mms parse-only
+AudioInput {}
+```
+
+### `AmplitudeComponent`
+<!-- catalog:component source="AmplitudeComponent" mms="direct" names="Amplitude" -->
+A rolling RMS level of an audio source such as an `AudioInput`, with an optional high-pass. Only the reference and window are saved; measurement state is runtime only.
+**Directly constructible** as `Amplitude`. Sources: [Rust implementation](../../../src/engine/ecs/component/amplitude.rs) and [MMS registry](../../../src/scripting/component_registry.rs).
+```mms parse-only
+Amplitude.rolling_window(0.080).highpass(120.0) {}
+```
+
+### `VolumeNormalizationComponent`
+<!-- catalog:component source="VolumeNormalizationComponent" mms="direct" names="VolumeNormalization" -->
+Adaptive gain applied to an upstream `Amplitude` reading for analysis (lip sync, meters). It is never an audible audio-graph gain node. `VolumeNormalization.from(amplitude)` is required.
+**Directly constructible** as `VolumeNormalization`. Sources: [Rust implementation](../../../src/engine/ecs/component/volume_normalization.rs) and [MMS registry](../../../src/scripting/component_registry.rs).
+```mms parse-only
+VolumeNormalization {}
 ```
 
 ## Signals, data, networking, and lifecycle
@@ -1364,36 +1537,44 @@ Carries pose capture pose state used when that engine feature is present in a co
 PoseCapturePose.new("idle")
 ```
 
-### `QuatExtractYawComponent`
-<!-- catalog:component source="QuatExtractYawComponent" mms="engine-only" names="" -->
-Extracts yaw from an upstream quaternion in the transform pipeline. Use it when a tree needs this state or behavior. The Quat Extract Yaw engine subsystem; its component lifecycle is processed at signal drain points.
-**Engine-only.** Direct MMS construction is unavailable; `QuatYawFollow` is the closest public quaternion/yaw pipeline component. Sources: [Rust implementation](../../../src/engine/ecs/component/transform_temporal_filter.rs).
+### `ArmatureComponent`
+<!-- catalog:component source="ArmatureComponent" mms="configured" names="" -->
+Skins the renderables under it to a separately referenced `Joint` tree: `joints(root)` with `give_automatic_weights()`, or `capture_rest_pose()` to record rest poses without weights. Diagnostics are runtime only.
+**Directly constructible** through the configured MMS registry as `Armature`. Sources: [Rust implementation](../../../src/engine/ecs/component/rigging.rs) and [configured registry](../../../src/scripting/configured_registry.rs).
 ```mms parse-only
-QuatYawFollow {}
+Armature {}
 ```
 
-### `QuatTemporalFilterComponent`
-<!-- catalog:component source="QuatTemporalFilterComponent" mms="direct" names="QuatTemporalFilter" -->
-Carries quat temporal filter state used when that engine feature is present in a component tree. Use it when a tree needs this state or behavior. The Quat Temporal Filter engine subsystem; its component lifecycle is processed at signal drain points.
-**Directly constructible** as `QuatTemporalFilter`. Sources: [Rust implementation](../../../src/engine/ecs/component/transform_temporal_filter.rs) and [MMS registry](../../../src/scripting/component_registry.rs).
+### `JointComponent`
+<!-- catalog:component source="JointComponent" mms="configured" names="" -->
+Marks a transform as one joint in an `Armature`'s joint tree.
+**Directly constructible** through the configured MMS registry as `Joint`. Sources: [Rust implementation](../../../src/engine/ecs/component/rigging.rs) and [configured registry](../../../src/scripting/configured_registry.rs).
 ```mms parse-only
-QuatTemporalFilter {}
+T { Joint {} }
 ```
 
-### `QuatYawFollowComponent`
-<!-- catalog:component source="QuatYawFollowComponent" mms="direct" names="QuatYawFollow" -->
-Carries quat yaw follow state used when that engine feature is present in a component tree. Use it when a tree needs this state or behavior. The Quat Yaw Follow engine subsystem; its component lifecycle is processed at signal drain points.
-**Directly constructible** as `QuatYawFollow`. Sources: [Rust implementation](../../../src/engine/ecs/component/transform_temporal_filter.rs) and [MMS registry](../../../src/scripting/component_registry.rs).
+### `WalkingIkComponent`
+<!-- catalog:component source="WalkingIkComponent" mms="direct" names="WalkingIK" -->
+Optional direct child of AvatarControl holding procedural walking tuning. Without it, AvatarControl's own walking settings supply the gait.
+**Directly constructible** as `WalkingIK`. Sources: [Rust implementation](../../../src/engine/ecs/component/walking_ik.rs), [MMS walking IK registry](../../../src/scripting/registries/walking_ik_registry.rs) and [MMS registry](../../../src/scripting/component_registry.rs).
 ```mms parse-only
-QuatYawFollow {}
+WalkingIK {}
 ```
 
-### `Vector3TemporalFilterComponent`
-<!-- catalog:component source="Vector3TemporalFilterComponent" mms="direct" names="Vector3TemporalFilter" -->
-Carries vector3 temporal filter state used when that engine feature is present in a component tree. Use it when a tree needs this state or behavior. The Vector3 Temporal Filter engine subsystem; its component lifecycle is processed at signal drain points.
-**Directly constructible** as `Vector3TemporalFilter`. Sources: [Rust implementation](../../../src/engine/ecs/component/transform_temporal_filter.rs) and [MMS registry](../../../src/scripting/component_registry.rs).
+### `MorphTargetMapComponent`
+<!-- catalog:component source="MorphTargetMapComponent" mms="direct" names="MorphTargetMap" -->
+An explicit semantic map from names to a GLTF instance's morph targets.
+**Directly constructible** as `MorphTargetMap`. Sources: [Rust implementation](../../../src/engine/ecs/component/morph_target.rs) and [MMS registry](../../../src/scripting/component_registry.rs).
 ```mms parse-only
-Vector3TemporalFilter {}
+MorphTargetMap {}
+```
+
+### `MorphTargetBindingComponent`
+<!-- catalog:component source="MorphTargetBindingComponent" mms="engine-only" names="" -->
+Connects one imported primitive renderable to its owning glTF instance by structural target index.
+**Engine-only.** Created by GLTF import for each primitive with morph targets. Sources: [Rust implementation](../../../src/engine/ecs/component/morph_target.rs).
+```mms parse-only
+GLTF {}
 ```
 
 ## Editor and gizmos
