@@ -45,3 +45,34 @@ fn rotation_matrix_matches_the_quaternion() {
     let back = mat_to_quat(m);
     assert!(near(quat_rotate_vec3(back, p), quat_rotate_vec3(q, p)));
 }
+
+#[test]
+fn grabbable_part_names_match_the_particles() {
+    use crate::engine::ecs::component::ragdoll::RAGDOLL_PARTS;
+    let expected = [
+        ("hips", HIPS),
+        ("chest", CHEST),
+        ("head", HEAD),
+        ("left_shoulder", L_SHOULDER),
+        ("right_shoulder", R_SHOULDER),
+        ("left_hip", L_HIP),
+        ("right_hip", R_HIP),
+        ("left_elbow", L_ELBOW),
+        ("left_hand", L_WRIST),
+        ("right_elbow", R_ELBOW),
+        ("right_hand", R_WRIST),
+        ("left_knee", L_KNEE),
+        ("left_foot", L_ANKLE),
+        ("right_knee", R_KNEE),
+        ("right_foot", R_ANKLE),
+    ];
+    assert_eq!(RAGDOLL_PARTS, expected);
+    let mut ragdoll = RagdollComponent::new();
+    let anchor = ComponentId::default();
+    assert!(ragdoll.grab("left_hand", anchor).is_ok());
+    assert!(ragdoll.grab("chest", anchor).is_ok());
+    assert_eq!(ragdoll.grab_count(), 1, "one anchor holds one part");
+    assert!(ragdoll.grab("tail", anchor).is_err());
+    ragdoll.release(anchor);
+    assert_eq!(ragdoll.grab_count(), 0);
+}

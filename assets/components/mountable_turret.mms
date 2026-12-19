@@ -364,7 +364,12 @@ export fn mountable_turret(label: str, options: any): any {
     if machine {
         npc = { take = npc_take aim = npc_aim trigger = npc_trigger
             on_shot = fn(listener: any) { gunner.on_shot = listener }
-            taken = fn(): any { return gunner.active } }
+            taken = fn(): any { return gunner.active }
+            // Where a standing gunner holds it: the two handle transforms
+            // (each grip's cylinder hangs 0.075 below its origin) and the
+            // point the gun swings round.
+            grips = fn(): any { return [left, right] }
+            pivot = fn(): any { return yaw_base.world_trs().translation } }
     }
 
     fn connect(group: any, address: str) {

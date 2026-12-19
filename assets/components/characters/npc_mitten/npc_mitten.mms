@@ -249,6 +249,7 @@ export fn npc_mitten(options) {
             return
         }
         state.stepped = false
+        state.turned = false
         if activity.moving_to_destination && !activity.flying {
             c.advance_movement(event.dt_sec)
             // A frame without a step stops a gravity walker.
@@ -257,6 +258,8 @@ export fn npc_mitten(options) {
         if c["rocket_gunner"] && !activity.flying { c.rocket_gunner.tick(event.dt_sec) }
         if activity.attacking_target { combat.controller.advance(event.dt_sec) }
         if activity.flying { hooks.fly(event.dt_sec) }
+        // Last: nothing above turned it, so it looks around.
+        c.idle_scan(event.dt_sec)
     }
     // Timed under MITTENS_PROFILE=1 (Profile marks cost a flag check off).
     activity.tick = on(world, "FrameTick", fn(event) {
@@ -277,6 +280,7 @@ export fn npc_mitten(options) {
             if driver { driver.stop() }
             if state.seated && vehicle["claim_driver"] { vehicle.truck.release_script_driver() }
             if state.seated && vehicle["on_seated"] { vehicle.on_seated(false) }
+            if c["withdraw_loot"] { c.withdraw_loot() }
             if combat.gun { combat.gun.dispose() }
             npc.dispose()
             // Already gone if it was removed with a vehicle it rode.
@@ -293,6 +297,9 @@ export fn npc_mitten(options) {
         // Still on its way to (or about to set off for) leg rockets.
         wants_leg_rockets = fn() { return hooks.wants_rockets != null && hooks.wants_rockets() }
         leave_vehicle = fn() { if hooks.eject { hooks.eject() c.refresh_motion() } }
+        // Riding standing (vehicle.stand): work a mountable turret's npc
+        // table with both hands each frame, or null to let go.
+        man_turret = fn(gun) { if c["man_turret"] { c.man_turret(gun) } }
         set_vehicle_chassis = fn(chassis) { if hooks.set_chassis { hooks.set_chassis(chassis) } }
         center = fn() { return npc.shield_mount.world_trs().translation }
         shield_integrity = fn() {

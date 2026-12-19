@@ -199,6 +199,21 @@ milestone order above.
    platform edges, walls).
 6. **Multiplayer.** The client still sees `lie_down` on the puppet. Run a
    local ragdoll there from the replicated death and impulse.
+7. **Hand grabs** (implemented, untested). `ParticleConstraintSolver` has
+   `Attachment`s: a particle pulled toward a world point each iteration,
+   mass-weighted, so a wrist follows a hand within a step or two and the
+   hips lag behind. `RagdollComponent` keeps the hands holding it
+   (`grab(part, anchor)`, `release(anchor)`, `grab_count()`). Each frame
+   RagdollSystem pulls each held part to its anchor's world position. A held
+   body never freezes, a frozen one wakes (carried to where its root moved
+   it, as an impact wakes it), and `max_seconds` count again from the last
+   release. `downed.mms` `ragdoll_down` hangs grab handles on eleven bones
+   of an NPC's body (hips, chest, head, elbows, hands, knees, feet). A
+   handle is a `Grabbable` zone, so grabbing one carries it in the hand and
+   the body part follows. One hand or two both work, and so do several
+   players' hands. 15 s after the last hand lets go, the body is hidden
+   until it gets up. Host only so far; the client's puppet has no ragdoll
+   (6).
 
 Each frozen body costs nothing until respawn. Profile up to four bodies
 falling at once on the Focus 3 under the `ragdoll` update phase.

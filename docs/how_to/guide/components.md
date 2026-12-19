@@ -552,6 +552,9 @@ pointer's active drag and is removed when the gesture ends.
 `Grabbable`, `Grabbable.on()`, and `Grabbable.parent()` mark transforms for attachment-style
 grabbing. XR grip and desktop left mouse temporarily reparent the resolved target beneath the
 pointer-driving transform while preserving world pose; release restores the original parent.
+`set_enabled(bool)` switches it at runtime (a disabled one starts no new grabs; a grab in
+progress finishes) and `is_enabled()` reads it. A downed raider's gun uses this: its Grabbable
+is off until the raider goes down.
 **Directly constructible** as `Grabbable`. Sources: [Rust implementation](../../../src/engine/ecs/component/grabbable.rs) and [MMS registry](../../../src/scripting/component_registry.rs).
 
 ```mms parse-only
@@ -1094,7 +1097,7 @@ Destroyable.threshold(3.0) {}
 
 ### `RagdollComponent`
 <!-- catalog:component source="RagdollComponent" mms="direct" names="Ragdoll" -->
-A passive particle ragdoll for the humanoid avatar it is attached under. Attach it under a paused AvatarControl: it seeds from the current pose, simulates for at most `max_seconds` and writes the skeleton. Removing it puts the bones back.
+A passive particle ragdoll for the humanoid avatar it is attached under. Attach it under a paused AvatarControl: it seeds from the current pose, simulates for at most `max_seconds` and writes the skeleton. Removing it puts the bones back. Hands can hold it: `grab(part, anchor)` pulls a body point (`"hips"`, `"chest"`, `"head"`, `"left_hand"`, `"right_foot"`, …) toward a transform's world position until `release(anchor)`; `grab_count()` says how many hold it. A held body never freezes.
 **Directly constructible** as `Ragdoll`. Sources: [Rust implementation](../../../src/engine/ecs/component/ragdoll.rs), [docs/draft/particle-ragdolls.md](../../draft/particle-ragdolls.md) and [MMS registry](../../../src/scripting/component_registry.rs).
 ```mms parse-only
 Ragdoll {}

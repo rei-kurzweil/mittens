@@ -217,3 +217,27 @@ fn same_inputs_give_the_same_result_at_any_render_rate() {
     let at_90 = run(90, 1.0 / 90.0);
     assert!(vec3_len(vec3_sub(at_72, at_90)) < 0.02, "{at_72:?} vs {at_90:?}");
 }
+
+#[test]
+fn attachment_draws_a_held_particle_to_the_hand_and_drags_its_neighbour() {
+    let mut solver = ParticleConstraintSolver {
+        gravity: [0.0; 3],
+        ..Default::default()
+    };
+    let held = solver.add_particle(Particle::new([0.0, 0.0, 0.0], 1.0, 0.0));
+    let other = solver.add_particle(Particle::new([0.5, 0.0, 0.0], 1.0, 0.0));
+    solver.add_distance(held, other);
+    solver.attachments.push(Attachment {
+        particle: held,
+        target: [0.0, 1.0, 0.0],
+        compliance: 2e-5,
+    });
+    for _ in 0..240 {
+        solver.step(STEP);
+    }
+    let p = solver.particles[held].position;
+    assert!(vec3_len(vec3_sub(p, [0.0, 1.0, 0.0])) < 0.05, "held at {p:?}");
+    let q = solver.particles[other].position;
+    assert!(close(vec3_len(vec3_sub(q, p)), 0.5, 0.02), "neighbour at {q:?}");
+    assert!(q[1] > 0.3, "the neighbour was dragged up: {q:?}");
+}

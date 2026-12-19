@@ -38,9 +38,17 @@ let SEATED_ARM_ACROSS = 0.9
 // are only moved once it has turned this far (radians) from where they were
 // last put, and hair and cloth rest.
 let HIDDEN_STEP = 0.1
+// Standing about with nothing turning it (waiting at the halt, the door or a
+// console, riding the train, no target in range), an NPC looks around: every
+// SCAN_SECONDS a new heading up to SCAN_HALF_ARC either side of where it
+// stopped, eased toward at about SCAN_EASE per second.
+let SCAN_SECONDS = 1.5
+let SCAN_HALF_ARC = 80.0 * Math.pi / 180.0
+let SCAN_EASE = 5.0
 
 // Turning, the right arm and aiming, on npc_mitten's shared context c:
-// c.face(yaw), c.aim_hand(pitch), c.frame_yaw(), c.shoulder_world(),
+// c.face(yaw), c.idle_scan(dt) (options.idle_scan false turns it off),
+// c.aim_hand(pitch), c.frame_yaw(), c.shoulder_world(),
 // c.aim_at_player(max_step, dt), c.shot_lands(pose) and c.set_presented(on);
 // c.wrist_basis is Mitten's right wrist basis (or null).
 //
@@ -69,6 +77,8 @@ export fn npc_aim(c) {
         return 0.0
     }
     fn face(yaw) {
+        // Something turned it this frame (the tick clears this first).
+        state.turned = true
         // Take the short way round from the current heading.
         if yaw - state.yaw > Math.pi { yaw = yaw - 2.0 * Math.pi }
         if state.yaw - yaw > Math.pi { yaw = yaw + 2.0 * Math.pi }
@@ -79,7 +89,8 @@ export fn npc_aim(c) {
         state.arm_yaw = 0.0
         state.head_off = 0.0
         state.out_of_arc = false
-        if state["seated"] {
+        let ride = options["vehicle"]
+        if state["seated"] && !(ride && ride["stand"] == true) {
             let forward = seat_yaw()
             let off = yaw - forward
             off = Math.atan2(Math.sin(off), Math.cos(off))
@@ -95,6 +106,40 @@ export fn npc_aim(c) {
         npc.head.update_transform(npc.head.trs().translation, [0.0, head_yaw, 0.0], [1.0, 1.0, 1.0])
     }
     face(options.yaw)
+    // Idle scanning: base is the heading it stopped at, null while not idle.
+    let scan = { base = null target = 0.0 elapsed = 0.0 rolls = 0 }
+    fn idle() {
+        if options["idle_scan"] == false || !c.health.alive() { return false }
+        let activity = c.activity
+        if activity.attacking_target || activity.arriving || activity.flying { return false }
+        // A driver watches the road; a truck gunner turns with its gun.
+        if (c.driver && state.seated) || state["manning"] { return false }
+        return true
+    }
+    fn idle_scan(dt) {
+        if state.turned || !idle() {
+            scan.base = null
+            return
+        }
+        if scan.base == null {
+            scan.base = state.yaw
+            scan.target = state.yaw
+            scan.elapsed = 0.0
+        }
+        scan.elapsed = scan.elapsed + dt
+        if scan.elapsed >= SCAN_SECONDS {
+            scan.elapsed = 0.0
+            scan.rolls = scan.rolls + 1
+            let p = options.position
+            let roll = noise(scan.rolls * 5.17 + p[0] * 2.3 + p[2] * 4.1)
+            scan.target = scan.base + (2.0 * roll - 1.0) * SCAN_HALF_ARC
+        }
+        let off = scan.target - state.yaw
+        off = Math.atan2(Math.sin(off), Math.cos(off))
+        if Math.abs(off) < 0.002 { return }
+        face(state.yaw + off * (1.0 - Math.exp(-SCAN_EASE * dt)))
+    }
+    c.idle_scan = idle_scan
     // Up/down aim: the right hand swings on the shoulder by `pitch` (positive
     // is up) and tilts with it, tweened like the turn.
     let raise = Transition { duration_beats(AIM_TURN_SECONDS * 2.0) ease_in_out_sine() replace_same_target() }

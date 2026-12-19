@@ -3,12 +3,22 @@ import { rotate } from "./util.mms"
 
 // Distance from the driver's door at which the NPC can get back in.
 let BOARD_DISTANCE = 1.4
+// A standing gunner (ride.stand, the truck bed's machine gun) keeps this far
+// behind the gun's handles, along the line out from its swing point, and
+// holds a handle in each hand, palms turned in.
+let GUNNER_BACK = 0.42
+let GRIP_DROP = 0.075
+let PALM_TURN = Math.pi / 2.0
 
 // Riding options.vehicle (ride), on npc_mitten's shared context c: seated
 // in it or on foot by its door, boarding (hooks.approach(dt)), getting out
 // (hooks.eject()), moving to another chassis (hooks.set_chassis(chassis)),
 // and with a driver, c.check_bearing() on its bearing timer. Death and
 // disarming both take Mitten out through the driver's door.
+//
+// ride.stand: it rides standing (legs on, no seat pose), as the bed's
+// gunner does; c.man_turret(gun) each frame puts it behind a mountable
+// turret's handles (gun is the turret's npc table, null to let go).
 export fn npc_vehicle(c, ride) {
     let options = c.options
     let npc = c.npc
@@ -18,6 +28,7 @@ export fn npc_vehicle(c, ride) {
     let driver = c.driver
     let bearing = c.bearing
     state.seated = options["seated"] == true
+    fn standing() { return ride["stand"] == true }
     if driver && state.seated { ride.truck.set_remote_occupied(true) }
     let ground = T { name = options.prefix + "_ground" }
     ground
@@ -26,12 +37,12 @@ export fn npc_vehicle(c, ride) {
         seat_pose = seated_lower_body_pose()
         ground.attach(seat_pose)
         on(events, "DataEvent", fn(event) {
-            if event == "ApplySeatPose" && state.seated && npc.model.query("#J_Bip_C_Hips") {
+            if event == "ApplySeatPose" && state.seated && !standing() && npc.model.query("#J_Bip_C_Hips") {
                 seat_pose.overlay(npc.model)
             }
         })
         on(npc.model, "GLTFInitialized", fn(event) {
-            if state.seated { emit_data(events, "ApplySeatPose") }
+            if state.seated && !standing() { emit_data(events, "ApplySeatPose") }
         })
     }
     // A gravity walker's capsule and gravity stay off while seated: left on,
@@ -59,6 +70,7 @@ export fn npc_vehicle(c, ride) {
     }
     fn eject() {
         if !state.seated { return }
+        man_turret(null)
         if driver { driver.stop() }
         state.seated = false
         if ride["on_seated"] { ride.on_seated(false) }
@@ -85,9 +97,13 @@ export fn npc_vehicle(c, ride) {
         state.frame.update_transform(ride.seat, [0.0, 0.0, 0.0], [1.0, 1.0, 1.0])
         npc.root.update_transform([0.0, 0.0, 0.0])
         set_riding_physics(true)
-        npc.set_legs_enabled(false)
-        // Apply after the leg solver has released its walking pose.
-        if seat_pose { emit_data(events, "ApplySeatPose") }
+        if standing() {
+            npc.set_legs_enabled(true)
+        } else {
+            npc.set_legs_enabled(false)
+            // Apply after the leg solver has released its walking pose.
+            if seat_pose { emit_data(events, "ApplySeatPose") }
+        }
         if driver {
             driver.stop()
             if !ride["claim_driver"] { ride.truck.set_remote_occupied(true) }
@@ -122,6 +138,57 @@ export fn npc_vehicle(c, ride) {
         board()
         return true
     }
+    fn hand_on(target, grip, turn) {
+        let pose = grip.world_trs()
+        let drop = rotate(pose.rotation_quat_xyzw, [0.0, -GRIP_DROP, 0.0])
+        let s = Math.sin(turn / 2.0)
+        let w = Math.cos(turn / 2.0)
+        target.trs({ translation = target.trs().translation rotation_quat_xyzw = [0.0, s, 0.0, w] scale = [1.0, 1.0, 1.0] })
+        target.set_translation([pose.translation[0] + drop[0], pose.translation[1] + drop[1], pose.translation[2] + drop[2]], "world")
+    }
+    fn man_turret(gun) {
+        if !gun || !state.seated || !standing() || !c.health.alive() {
+            if state["manning"] {
+                state.manning = false
+                npc.left_driver.set_pose_valid(false)
+                let held = c.combat.gun
+                if held && held["weapon"] && held.weapon() { held.weapon().set_rendered(true) }
+                c.aim_hand(0.0)
+            }
+            return
+        }
+        if !state["manning"] {
+            state.manning = true
+            npc.left_driver.set_pose_valid(true)
+            npc.right_driver.set_pose_valid(true)
+            // Both hands on the gun: its own pistol is put away.
+            let held = c.combat.gun
+            if held && held["weapon"] && held.weapon() { held.weapon().set_rendered(false) }
+        }
+        let grips = gun.grips()
+        let a = grips[0].world_trs().translation
+        let b = grips[1].world_trs().translation
+        let pivot = gun.pivot()
+        let mid = [(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0, (a[2] + b[2]) / 2.0]
+        let dx = mid[0] - pivot[0]
+        let dz = mid[2] - pivot[2]
+        let d = Math.sqrt(dx * dx + dz * dz)
+        if d < 0.01 { return }
+        let ux = dx / d
+        let uz = dz / d
+        // Stand behind the handles on the bed floor (the seat's height), in
+        // chassis space, facing the swing point.
+        let chassis = ride.chassis.world_trs()
+        let feet = [mid[0] + ux * GUNNER_BACK, chassis.translation[1] + ride.seat[1], mid[2] + uz * GUNNER_BACK]
+        let q = chassis.rotation_quat_xyzw
+        let local = rotate([-q[0], -q[1], -q[2], q[3]],
+            [feet[0] - chassis.translation[0], feet[1] - chassis.translation[1], feet[2] - chassis.translation[2]])
+        state.frame.update_transform([local[0], ride.seat[1], local[2]], [0.0, 0.0, 0.0], [1.0, 1.0, 1.0])
+        c.face(Math.atan2(ux, uz) - c.frame_yaw())
+        hand_on(npc.left, grips[0], -PALM_TURN)
+        hand_on(npc.right, grips[1], PALM_TURN)
+    }
+    c.man_turret = man_turret
     hooks.remove_ground = fn() { ground.remove_subtree() }
     hooks.eject = eject
     hooks.set_chassis = fn(chassis) {

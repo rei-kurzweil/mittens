@@ -174,8 +174,16 @@ export fn mitten_weapon_slot(mount, armory, can_fire, on_shot, on_disarmed, upri
         if armory && state.weapon && state.rack_rest { armory.restore(state.weapon, state.rack_rest) }
         disarm()
     }
+    // Lets go of the weapon without the disarmed callback (a downed NPC's gun
+    // taken by a player), returning it.
+    fn release() {
+        let weapon = state.weapon
+        disarm()
+        return weapon
+    }
     return {
-        equip = equip dispose = dispose discard = discard
+        equip = equip dispose = dispose discard = discard release = release
+        weapon = fn() { return state.weapon }
         ready = fn() { return state.weapon != null }
         has_ammo = fn() { return state.weapon && state.weapon.rounds() > 0 }
         // Under half full (weapons that reload: the machine pistol, the plasma rifle).

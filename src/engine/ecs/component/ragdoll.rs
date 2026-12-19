@@ -8,6 +8,34 @@ use crate::engine::ecs::ComponentId;
 /// the avatar's root moves under the body. Removing the component puts the
 /// bones it wrote back as they were; the head target and root are left to
 /// the script.
+/// Body points a hand can hold, by name, as RagdollSystem's particle
+/// indices (a test there checks they match).
+pub(crate) const RAGDOLL_PARTS: [(&str, usize); 15] = [
+    ("hips", 0),
+    ("chest", 1),
+    ("head", 3),
+    ("left_shoulder", 5),
+    ("right_shoulder", 6),
+    ("left_hip", 7),
+    ("right_hip", 8),
+    ("left_elbow", 9),
+    ("left_hand", 10),
+    ("right_elbow", 11),
+    ("right_hand", 12),
+    ("left_knee", 13),
+    ("left_foot", 14),
+    ("right_knee", 15),
+    ("right_foot", 16),
+];
+
+/// A hand holding the body: `particle` is pulled toward `anchor`'s world
+/// position (a transform the grab moves, usually under the hand's pointer).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct RagdollGrab {
+    pub anchor: ComponentId,
+    pub particle: usize,
+}
+
 #[derive(Debug, Clone)]
 pub struct RagdollComponent {
     component: Option<ComponentId>,
@@ -23,6 +51,10 @@ pub struct RagdollComponent {
     pub(crate) pending_launch: Option<[f32; 3]>,
     pub(crate) pending_pushes: Vec<([f32; 3], [f32; 3])>,
     pub(crate) freeze_requested: bool,
+    /// Hands holding it. While any do it keeps simulating (a frozen body
+    /// wakes); `max_seconds` counts again from the last release. Grabs
+    /// whose anchor is removed are dropped by RagdollSystem.
+    pub(crate) grabs: Vec<RagdollGrab>,
     // Published by RagdollSystem.
     pub frozen: bool,
     /// The body's mean velocity in m/s, world space.
@@ -41,6 +73,7 @@ impl Default for RagdollComponent {
             pending_launch: None,
             pending_pushes: Vec::new(),
             freeze_requested: false,
+            grabs: Vec::new(),
             frozen: false,
             velocity: [0.0; 3],
             diagnostic: None,
@@ -66,6 +99,29 @@ impl RagdollComponent {
 
     pub fn freeze(&mut self) {
         self.freeze_requested = true;
+    }
+
+    /// Holds `part` (a RAGDOLL_PARTS name) at `anchor`'s world position
+    /// until released. One anchor holds one part; grabbing again moves it.
+    pub fn grab(&mut self, part: &str, anchor: ComponentId) -> Result<(), String> {
+        let particle = RAGDOLL_PARTS
+            .iter()
+            .find(|(name, _)| *name == part)
+            .map(|&(_, index)| index)
+            .ok_or_else(|| format!("unknown ragdoll part '{part}'"))?;
+        self.grabs.retain(|grab| grab.anchor != anchor);
+        self.grabs.push(RagdollGrab { anchor, particle });
+        Ok(())
+    }
+
+    /// Lets go of whatever `anchor` holds.
+    pub fn release(&mut self, anchor: ComponentId) {
+        self.grabs.retain(|grab| grab.anchor != anchor);
+    }
+
+    /// How many hands hold the body.
+    pub fn grab_count(&self) -> usize {
+        self.grabs.len()
     }
 }
 

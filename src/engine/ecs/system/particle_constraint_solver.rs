@@ -113,6 +113,16 @@ pub struct MinDistance {
     pub min: f32,
 }
 
+/// Pulls `particle` toward a world point, e.g. a hand holding it. The pull
+/// per iteration is `w / (w + compliance / dt²)` of the gap, so heavier
+/// particles follow more slowly; zero compliance pins it there.
+#[derive(Debug, Clone, Copy)]
+pub struct Attachment {
+    pub particle: usize,
+    pub target: [f32; 3],
+    pub compliance: f32,
+}
+
 #[derive(Debug, Clone)]
 pub struct ParticleConstraintSolver {
     pub particles: Vec<Particle>,
@@ -121,6 +131,7 @@ pub struct ParticleConstraintSolver {
     pub bend_limits: Vec<BendLimit>,
     pub direction_limits: Vec<DirectionLimit>,
     pub min_distances: Vec<MinDistance>,
+    pub attachments: Vec<Attachment>,
     pub gravity: [f32; 3],
     pub floor: Option<f32>,
     pub friction: f32,
@@ -138,6 +149,7 @@ impl Default for ParticleConstraintSolver {
             bend_limits: Vec::new(),
             direction_limits: Vec::new(),
             min_distances: Vec::new(),
+            attachments: Vec::new(),
             gravity: [0.0, -9.81, 0.0],
             floor: None,
             friction: 0.6,
@@ -235,6 +247,7 @@ impl ParticleConstraintSolver {
         for _ in 0..self.iterations {
             self.solve_distances(dt);
             self.solve_clusters();
+            self.solve_attachments(dt);
             self.solve_limits();
             self.solve_floor();
         }
@@ -259,6 +272,21 @@ impl ParticleConstraintSolver {
             a.position = vec3_sub(a.position, vec3_scale(n, delta * pa.inverse_mass));
             let b = &mut self.particles[constraint.b];
             b.position = vec3_add(b.position, vec3_scale(n, delta * pb.inverse_mass));
+        }
+    }
+
+    fn solve_attachments(&mut self, dt: f32) {
+        let alpha_scale = (dt * dt).recip();
+        for attachment in &self.attachments {
+            let Some(p) = self.particles.get_mut(attachment.particle) else {
+                continue;
+            };
+            let w = p.inverse_mass;
+            if w == 0.0 {
+                continue;
+            }
+            let pull = w / (w + attachment.compliance * alpha_scale);
+            p.position = vec3_add(p.position, vec3_scale(vec3_sub(attachment.target, p.position), pull));
         }
     }
 

@@ -101,6 +101,9 @@ let BOARD_REACH = 4.0
 // stuck (beside the raised road, off the map): it starts a new life.
 let STUCK_RADIUS = 1.0
 let STUCK_SECONDS = 20.0
+// Guns taken off downed raiders kept at once; past this the oldest one
+// nobody holds is removed.
+let MAX_LOOSE_WEAPONS = 6
 
 export fn subway_mitten_raiders(options) {
     let layout = options.layout
@@ -130,6 +133,31 @@ export fn subway_mitten_raiders(options) {
     if options["console_approaches"] { consoles = mitten_control_room(control, options.console_approaches, march.in_room) }
     let root = T { name = "subway_mitten_raiders" }
     let slots = []
+    // Guns players took off downed raiders: parked under the raiders' root
+    // (they outlive the raider), their triggers reaching them through
+    // forward_input and their hits landing on raiders.
+    let loose_weapons = []
+    fn keep_weapon(weapon) {
+        let pose = weapon.world_trs()
+        root.attach(weapon)
+        weapon.world_trs(pose)
+        loose_weapons.push(weapon)
+        if len(loose_weapons) <= MAX_LOOSE_WEAPONS { return }
+        let kept = []
+        let dropped = false
+        for loose in loose_weapons {
+            if !dropped && !loose.player_holds() {
+                loose.remove_subtree()
+                dropped = true
+            } else {
+                kept.push(loose)
+            }
+        }
+        loose_weapons = kept
+    }
+    fn forward_input(kind, event) {
+        for loose in loose_weapons { loose.grip.ship_input(kind, event) }
+    }
     for i in range(MAX) {
         let weapon = default_weapon(i)
         if options["weapons"] { weapon = options.weapons[i] }
@@ -256,6 +284,10 @@ export fn subway_mitten_raiders(options) {
             rocket_supply = options["rocket_supply"]
             resupply_before_combat = options["resupply_before_combat"]
             weapon = slot.weapon weapon_name = name + "_" + slot.weapon + "_" + slot.spawns
+            on_weapon_taken = keep_weapon
+            on_taken_weapon_hit = fn(hit, kind) {
+                if kind == "plasma" { plasma_hit(hit) } else { pistol_hit(hit) }
+            }
             // A landing shot hurts whoever it was aimed at: either player or
             // a turret.
             on_player_hit = fn(points) {
@@ -676,7 +708,7 @@ export fn subway_mitten_raiders(options) {
         for slot in slots { if slot.current { slot.current.rocket_splash(point) } }
     }
     return { root = root positions = positions targets = targets connect = connect disconnect = disconnect
-        pistol_hit = pistol_hit plasma_hit = plasma_hit rocket_splash = rocket_splash }
+        pistol_hit = pistol_hit plasma_hit = plasma_hit rocket_splash = rocket_splash forward_input = forward_input }
 }
 
 // A plasma raider's shot replay on the other player's side, or null.

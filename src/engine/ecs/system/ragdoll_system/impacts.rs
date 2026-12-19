@@ -75,19 +75,33 @@ impl History {
             }
         }
         *seen = self.sequence;
-        if let (true, Some(matrix), Some(rotation)) = (hit, carried, rotation) {
-            for particle in &mut simulation.solver.particles {
-                particle.position = point(matrix, particle.position);
-                particle.previous = point(matrix, particle.previous);
-            }
-            for cluster in &mut simulation.solver.clusters {
-                cluster.rotation = quat_mul(rotation, cluster.rotation);
-            }
-            for limb in &mut simulation.limbs {
-                limb.normal = quat_rotate_vec3(rotation, limb.normal);
-            }
+        if let (true, Some(matrix)) = (hit, carried) {
+            move_body(simulation, matrix);
         }
         hit
+    }
+}
+
+/// For a frozen body about to wake without an impact (a hand grabbing it):
+/// carries the stored particles to where the avatar's root has since moved
+/// the frozen pose.
+pub(super) fn carry(world: &World, simulation: &mut Simulation) {
+    if let Some(matrix) = carried_motion(world, simulation) {
+        move_body(simulation, matrix);
+    }
+}
+
+fn move_body(simulation: &mut Simulation, matrix: Mat4) {
+    let rotation = mat_to_quat(matrix);
+    for particle in &mut simulation.solver.particles {
+        particle.position = point(matrix, particle.position);
+        particle.previous = point(matrix, particle.previous);
+    }
+    for cluster in &mut simulation.solver.clusters {
+        cluster.rotation = quat_mul(rotation, cluster.rotation);
+    }
+    for limb in &mut simulation.limbs {
+        limb.normal = quat_rotate_vec3(rotation, limb.normal);
     }
 }
 

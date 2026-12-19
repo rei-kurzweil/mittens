@@ -21,7 +21,7 @@ mod impacts;
 use std::collections::HashMap;
 
 use super::particle_constraint_solver::{
-    BendLimit, DirectionLimit, MinDistance, ParticleConstraintSolver, Particle,
+    Attachment, BendLimit, DirectionLimit, MinDistance, ParticleConstraintSolver, Particle,
 };
 use crate::engine::ecs::component::{
     AvatarControlComponent, HumanoidSlot, RagdollComponent, TransformComponent,
@@ -44,6 +44,9 @@ const PUSH_REACH: f32 = 0.35;
 /// How strongly a limb's bend plane holds its last direction while the limb
 /// is nearly straight (against the sine of the bend).
 const BEND_PLANE_HOLD: f32 = 0.1;
+/// A holding hand's pull (Attachment compliance): a wrist follows within a
+/// step or two, the hips over several, so the body feels heavy.
+const GRAB_COMPLIANCE: f32 = 2e-5;
 
 // Particles. The torso cluster is HIPS..=R_HIP.
 const HIPS: usize = 0;
@@ -249,9 +252,14 @@ impl RagdollSystem {
                 simulation.solver.set_velocity(velocity, STEP);
             }
             let hit = self.impacts.apply(world, simulation, &mut body.last_impact);
+            let held = hold(world, id, &mut simulation.solver);
             if simulation.frozen {
-                if !hit {
+                if !hit && !held {
                     continue;
+                }
+                // An impact has already carried the body to where it lies now.
+                if !hit {
+                    impacts::carry(world, simulation);
                 }
                 simulation.frozen = false;
                 simulation.elapsed = 0.0;
@@ -260,7 +268,7 @@ impl RagdollSystem {
                     dirty.extend(capsule.restore(world));
                 }
             }
-            let Some(freeze) = simulation.advance(world, id, dt) else {
+            let Some(freeze) = simulation.advance(world, id, dt, held) else {
                 continue;
             };
             if let Some(root) = simulation.write_pose(world) {
@@ -285,8 +293,9 @@ impl RagdollSystem {
 
 impl Simulation {
     /// Takes the component's requests and steps the body for `dt`. Returns
-    /// whether it should freeze now, or None if the component is gone.
-    fn advance(&mut self, world: &mut World, id: ComponentId, dt: f32) -> Option<bool> {
+    /// whether it should freeze now, or None if the component is gone. A
+    /// held body never freezes, and its `max_seconds` start again on release.
+    fn advance(&mut self, world: &mut World, id: ComponentId, dt: f32, held: bool) -> Option<bool> {
         let component = world.get_component_by_id_as_mut::<RagdollComponent>(id)?;
         self.solver.floor = Some(component.floor.unwrap_or(self.default_floor));
         self.solver.friction = component.friction;
@@ -300,11 +309,14 @@ impl Simulation {
             self.accumulator = (self.accumulator + dt).min(STEP * MAX_STEPS_PER_FRAME);
             self.elapsed += dt;
         }
+        if held {
+            self.elapsed = 0.0;
+        }
         while self.accumulator >= STEP {
             self.solver.step(STEP);
             self.accumulator -= STEP;
         }
-        Some(freeze_requested || self.elapsed >= max_seconds)
+        Some(!held && (freeze_requested || self.elapsed >= max_seconds))
     }
 
     /// Writes the solved pose. Returns the transform to propagate from.
@@ -656,6 +668,39 @@ fn bind(
 
 /// Puts the saved local transforms back. Returns the first (the hips) to
 /// propagate from.
+/// Sets the solver's attachments from the hands holding the body (dropping
+/// grabs whose anchor is gone). Returns whether any hand holds it.
+fn hold(world: &mut World, id: ComponentId, solver: &mut ParticleConstraintSolver) -> bool {
+    solver.attachments.clear();
+    let grabs = match world.get_component_by_id_as::<RagdollComponent>(id) {
+        Some(component) if !component.grabs.is_empty() => component.grabs.clone(),
+        _ => return false,
+    };
+    let count = grabs.len();
+    let mut kept = Vec::with_capacity(count);
+    for grab in grabs {
+        let Some(anchor) = TransformSystem::transform_world(world, grab.anchor) else {
+            continue;
+        };
+        if grab.particle >= solver.particles.len() {
+            continue;
+        }
+        solver.attachments.push(Attachment {
+            particle: grab.particle,
+            target: translation(anchor),
+            compliance: GRAB_COMPLIANCE,
+        });
+        kept.push(grab);
+    }
+    let held = !kept.is_empty();
+    if kept.len() != count
+        && let Some(component) = world.get_component_by_id_as_mut::<RagdollComponent>(id)
+    {
+        component.grabs = kept;
+    }
+    held
+}
+
 fn restore(world: &mut World, saved: &[(ComponentId, [f32; 3], [f32; 4])]) -> Option<ComponentId> {
     let mut root = None;
     for &(id, translation, rotation) in saved {

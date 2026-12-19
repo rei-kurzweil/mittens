@@ -414,6 +414,8 @@ if xr_gamepad { require_leg_rockets_for_flight(local.root, xr_gamepad, local.hea
 let truck_turrets = { list = [] }
 ship_input_controller(false, armory.grips, armory.pistols, fn(kind, event) {
     for turret in truck_turrets.list { turret.ship_input(kind, event) }
+    // Guns taken off downed raiders.
+    raiders.forward_input(kind, event)
 })
 
 // NPC Mitten raiders, as many as the security room's paw buttons ask for

@@ -7,6 +7,9 @@
 //! ragdoll.launch(velocity)      // every particle, m/s
 //! ragdoll.push(chest, [0.0, 0.0, -1.2])
 //! if ragdoll.frozen() { ... ragdoll.velocity() ... }
+//! ragdoll.grab("left_hand", anchor) // pulled to anchor's world position
+//! ragdoll.release(anchor)
+//! ragdoll.grab_count()              // hands holding it
 //! ragdoll.remove_subtree()      // the written bones go back
 //! ```
 use crate::engine::ecs::{ComponentId, World, component::RagdollComponent};
@@ -29,6 +32,9 @@ pub(super) fn configure(component: &mut mms::ComponentBuilder<'_, MittensBinding
         ("freeze", vec![], T::Null),
         ("frozen", vec![], T::Bool),
         ("velocity", vec![], T::Array),
+        ("grab", vec![T::String, T::Any], T::Null),
+        ("release", vec![T::Any], T::Null),
+        ("grab_count", vec![], T::U32),
     ] {
         super::runtime_config::host_method(
             component,
@@ -89,6 +95,11 @@ pub(super) fn invoke(
                 ragdoll.velocity.iter().map(|&v| Value::Number(v as f64)).collect(),
             ));
         }
+        ("grab", [Value::String(part), Value::ComponentObject { id: anchor, .. }]) => {
+            ragdoll.grab(part, *anchor)?
+        }
+        ("release", [Value::ComponentObject { id: anchor, .. }]) => ragdoll.release(*anchor),
+        ("grab_count", []) => return Ok(Value::Number(ragdoll.grab_count() as f64)),
         _ => return Err(format!("{method}(): unexpected arguments")),
     }
     Ok(Value::Null)

@@ -93,6 +93,9 @@ export fn subway_raider_transport(layout, fleet, truck_index, root, slots, remot
             slot.ride.seat = [-0.33, 0.20, 0.30]
             slot.ride.door = [-1.95, 0.0, -0.25]
         }
+        // The gunner stands at the gun (the ride table is reused, so every
+        // role sets this).
+        slot.ride.stand = role == "gunner"
         if role == "gunner" {
             slot.ride.seat = GUNNER_SEAT
             slot.ride.door = GUNNER_DOOR
@@ -333,6 +336,10 @@ export fn subway_raider_transport(layout, fleet, truck_index, root, slots, remot
         let manning = alive(gunner) && gunner.current.seated()
         if manning && !turret.taken() { turret.on_shot(gunner_shot) }
         turret.take(manning)
+        // Standing behind the handles, a hand on each (null lets go).
+        if gunner && gunner.current {
+            if manning { gunner.current.man_turret(turret) } else { gunner.current.man_turret(null) }
+        }
         if !manning { return }
         let target = gunner.target
         let live = target != null && (!gunner["target_alive"] || gunner.target_alive())

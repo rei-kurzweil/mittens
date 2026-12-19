@@ -54,6 +54,27 @@ let VIEW_ROTATION_FOLLOW = 0.25
 let RAGDOLL_SECONDS = 8.0
 let RAGDOLL_PUSH = 1.5
 let RAGDOLL_FLOOR_SEARCH = 30.0
+// An NPC's ragdoll can be picked up: a hand grabbing one of these points
+// (part, the bone carrying it, pickup radius in metres) pulls that part of
+// the body after it, with one hand or two. Behind a downed raider's gun
+// (its pickup is 185), ahead of most else.
+let GRAB_POINTS = [
+    ["hips", "J_Bip_C_Hips", 0.14],
+    ["chest", "J_Bip_C_Chest", 0.14],
+    ["head", "J_Bip_C_Head", 0.11],
+    ["left_elbow", "J_Bip_L_LowerArm", 0.06],
+    ["right_elbow", "J_Bip_R_LowerArm", 0.06],
+    ["left_hand", "J_Bip_L_Hand", 0.07],
+    ["right_hand", "J_Bip_R_Hand", 0.07],
+    ["left_knee", "J_Bip_L_LowerLeg", 0.07],
+    ["right_knee", "J_Bip_R_LowerLeg", 0.07],
+    ["left_foot", "J_Bip_L_Foot", 0.07],
+    ["right_foot", "J_Bip_R_Foot", 0.07],
+]
+let GRAB_PRIORITY = 180.0
+// Once a body has been held, it's taken away this long after the last hand
+// lets go (hidden until it gets up).
+let DESPAWN_AFTER_RELEASE = 15.0
 
 fn qmul(a, b) {
     return [a[3] * b[0] + a[0] * b[3] + a[1] * b[2] - a[2] * b[1],
@@ -162,11 +183,73 @@ export fn lie_down(player, kind, controls) {
 // as the root's velocity: a body still dropping off something keeps going,
 // one at rest stays put. Returns false when the player is already down or has
 // no body yet.
+//
+// Players can pick the body up by its GRAB_POINTS (with either hand, or
+// both). While held it keeps moving; DESPAWN_AFTER_RELEASE seconds after the
+// last hand lets go it is hidden, until get_up.
 export fn ragdoll_down(player, kind) {
-    return ragdoll_down_with_controls(player, kind, null)
+    return ragdoll_down_with_controls(player, kind, null, true)
 }
 
-fn ragdoll_down_with_controls(player, kind, controls) {
+fn add_grab_points(player, ragdoll, state) {
+    let model = player.current_model()
+    if !model { return }
+    for point in GRAB_POINTS {
+        let bone = model.query("[name='" + point[1] + "']")
+        if bone {
+            let handle = T {
+                name = "ragdoll_grip_" + point[0]
+                Selectable.off()
+                Grabbable {}
+                Zone.sphere(point[2]) { Raycastable.drag_only() { interaction_priority(GRAB_PRIORITY) } }
+            }
+            bone.attach(handle)
+            state.grips.push({ handle = handle part = point[0] })
+        }
+    }
+    state.grab_binding = on(world, "PointerGrabbed", fn(event) {
+        for grip in state.grips {
+            if event.target == grip.handle && ragdoll.is_alive() {
+                ragdoll.grab(grip.part, grip.handle)
+                state.held = true
+                state.released_for = 0.0
+            }
+        }
+    })
+    state.release_binding = on(world, "PointerReleased", fn(event) {
+        for grip in state.grips {
+            if event.target == grip.handle {
+                if ragdoll.is_alive() { ragdoll.release(grip.handle) }
+                // Back on its bone (letting go kept it where the hand was).
+                grip.handle.update_transform([0.0, 0.0, 0.0], [0.0, 0.0, 0.0], [1.0, 1.0, 1.0])
+            }
+        }
+    })
+}
+
+fn remove_grab_points(state) {
+    if state.grab_binding { state.grab_binding.remove() state.grab_binding = null }
+    if state.release_binding { state.release_binding.remove() state.release_binding = null }
+    for grip in state.grips { if grip.handle.is_alive() { grip.handle.remove_subtree() } }
+    state.grips = []
+}
+
+// Counted on the body's frame tick: time since the last hand let go of a
+// body that has been held. Hides the body once it reaches the limit.
+fn track_release(player, state, ragdoll, dt) {
+    if !state.held || state.despawned { return }
+    if ragdoll.grab_count() > 0 {
+        state.released_for = 0.0
+        return
+    }
+    state.released_for = state.released_for + dt
+    if state.released_for < DESPAWN_AFTER_RELEASE { return }
+    state.despawned = true
+    remove_grab_points(state)
+    if player.lay.model_frame { player.lay.model_frame.set_rendered(false) }
+}
+
+fn ragdoll_down_with_controls(player, kind, controls, grabbable) {
     if player["downed"] { return false }
     let avatar = player.avatar()
     let head = player.head_target()
@@ -196,13 +279,18 @@ fn ragdoll_down_with_controls(player, kind, controls) {
     // The head target carries the body while it falls; get_up puts it back
     // where it was on the root.
     let state = { standing = pose standing_local = head.trs() marker = null bones = [] controls = controls
-        ragdoll = ragdoll handoff = null was_frozen = false }
+        ragdoll = ragdoll handoff = null was_frozen = false
+        grips = [] grab_binding = null release_binding = null held = false released_for = 0.0 despawned = false }
+    if grabbable { add_grab_points(player, ragdoll, state) }
     state.handoff = on(world, "FrameTick", fn(event) {
         if !ragdoll.is_alive() {
             state.handoff.remove()
             state.handoff = null
+            // The NPC was removed with its body: its world listeners too.
+            remove_grab_points(state)
             return
         }
+        track_release(player, state, ragdoll, event.dt_sec)
         let frozen = ragdoll.frozen()
         if frozen && !state.was_frozen && player.velocity {
             let v = ragdoll.velocity()
@@ -223,6 +311,8 @@ export fn get_up(player) {
     player.downed = null
     if state["ragdoll"] {
         if state.handoff { state.handoff.remove() }
+        remove_grab_points(state)
+        if state.despawned && player.lay.model_frame { player.lay.model_frame.set_rendered(true) }
         // Removing it puts the bones back (RagdollSystem).
         state.ragdoll.remove_subtree()
         player.head_target().trs(state.standing_local)
@@ -264,7 +354,7 @@ fn down_hooks(player, controls, use_ragdoll) {
         fall.count = fall.count + 1
         let held = null
         if controls { held = controls() }
-        if use_ragdoll && ragdoll_down_with_controls(player, kind, held) { return }
+        if use_ragdoll && ragdoll_down_with_controls(player, kind, held, false) { return }
         lie_down(player, kind, held)
     }
     fn up() {

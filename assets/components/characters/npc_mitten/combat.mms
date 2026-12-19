@@ -59,6 +59,8 @@ export fn npc_combat(c) {
     c.sight_tick = on_global("FrameTick", fn(event) { sight.elapsed = sight.elapsed + event.dt_sec })
     fn can_attack() {
         if c.arrival.phase || !health.alive() || !combat.gun.has_ammo() || rearm.phase { return false }
+        // Working a vehicle's gun with both hands (c.man_turret).
+        if state["manning"] { return false }
         if options["resupply_before_combat"] && c.resupply.route { return false }
         if (cover.route || cover.hold) && health.fraction() <= 0.5 { return false }
         if player && sight.elapsed >= 2.0 {
@@ -103,28 +105,49 @@ export fn npc_combat(c) {
         hooks.respawn = gunner.start
         return
     }
-    let weapon_name = options["weapon_name"]
-    if !weapon_name { weapon_name = options.prefix + "_pistol" }
-    let weapon = null
-    if options["weapon"] == "plasma" {
-        let rifle = plasma_rifle(weapon_name, {
-            npc = true opaque_bucket = "near" world_damage = options["world_damage"]
-            left_pointer = "#local_left_pointer" right_pointer = "#local_right_pointer" user = "#local_avatar"
-        })
-        weapon = rifle.assembly
-        combat.set_effects = rifle.set_effects
-    } else {
-        weapon = ship_machine_pistol(weapon_name, {
-            opaque_bucket = "near" ammunition = 128 full_auto = options["weapon"] == "auto_pistol"
-            on_hit = fn(hit) { if hit.source_user != null { c.pistol_hit(hit) } }
-            world_damage = options["world_damage"]
-            shared_impacts = options["shared_impacts"]
-            left_pointer = "#local_left_pointer" right_pointer = "#local_right_pointer" user = "#local_avatar"
-        })
+    // A downed NPC's gun can be taken. While it's alive the gun's Grabbable
+    // is off (unless an armory lends it out); going down turns it on and adds
+    // a pickup zone, and a player's grab moves the gun off the body for good.
+    // options.on_weapon_taken(weapon) gives the scene the gun (to park it and
+    // forward its triggers); options.on_taken_weapon_hit(hit, kind) gets its
+    // hits once a player holds it.
+    let loot = { target = null binding = null taken = false spawns = 0 }
+    fn set_grabbable(weapon, enabled) {
+        for grab in weapon.grip.query_all("grabbable") { grab.set_enabled(enabled) }
     }
-    if !armory {
-        for grab in weapon.grip.query_all("grabbable") { grab.remove_subtree() }
+    fn taken_hit(hit, kind) {
+        if options["on_taken_weapon_hit"] { options.on_taken_weapon_hit(hit, kind) }
     }
+    fn make_weapon() {
+        let weapon_name = options["weapon_name"]
+        if !weapon_name { weapon_name = options.prefix + "_pistol" }
+        if loot.spawns > 0 { weapon_name = weapon_name + "_" + loot.spawns }
+        loot.spawns = loot.spawns + 1
+        let weapon = null
+        if options["weapon"] == "plasma" {
+            let rifle = plasma_rifle(weapon_name, {
+                npc = true opaque_bucket = "near" world_damage = options["world_damage"]
+                on_hit = fn(hit) { if loot.taken { taken_hit(hit, "plasma") } }
+                left_pointer = "#local_left_pointer" right_pointer = "#local_right_pointer" user = "#local_avatar"
+            })
+            weapon = rifle.assembly
+            combat.set_effects = rifle.set_effects
+        } else {
+            weapon = ship_machine_pistol(weapon_name, {
+                opaque_bucket = "near" ammunition = 128 full_auto = options["weapon"] == "auto_pistol"
+                on_hit = fn(hit) {
+                    if hit.source_user == null { return }
+                    if loot.taken { taken_hit(hit, "pistol") } else { c.pistol_hit(hit) }
+                }
+                world_damage = options["world_damage"]
+                shared_impacts = options["shared_impacts"]
+                left_pointer = "#local_left_pointer" right_pointer = "#local_right_pointer" user = "#local_avatar"
+            })
+        }
+        if !armory { set_grabbable(weapon, false) }
+        return weapon
+    }
+    let weapon = make_weapon()
     let grip_offset = [0.0, 0.0, -0.105]
     if wrist_basis { grip_offset = [-0.018, 0.0, -0.105] }
     let gun_mount = T.position(grip_offset[0], grip_offset[1], grip_offset[2]) {
@@ -162,13 +185,50 @@ export fn npc_combat(c) {
             combat.controller.attacked()
         }
     }
+    fn withdraw_loot() {
+        if loot.binding { loot.binding.remove() loot.binding = null }
+        if loot.target { loot.target.remove_subtree() loot.target = null }
+    }
+    fn offer_loot() {
+        let held = combat.gun.weapon()
+        if armory || !held || loot.binding { return }
+        set_grabbable(held, true)
+        // As an armory gun's: a pickup zone ahead of the body's hit zone.
+        let pickup_target = T.scale(0.15, 0.17, 0.13) {
+            Zone.cube([0.5, 0.5, 0.5]) {
+                name = "mitten_weapon_pickup"
+                Raycastable.drag_only() { interaction_priority(185.0) }
+            }
+        }
+        held.grip.attach(pickup_target)
+        loot.target = pickup_target
+        loot.binding = on(world, "PointerGrabbed", fn(event) {
+            if event.target != held.grip || combat.gun.weapon() != held { return }
+            withdraw_loot()
+            loot.taken = true
+            combat.gun.release()
+            if combat.set_effects { combat.set_effects(true) }
+            if options["on_weapon_taken"] { options.on_weapon_taken(held) }
+        })
+    }
+    c.withdraw_loot = withdraw_loot
     hooks.death = fn() {
         combat.controller.stop()
         cover.route = null
         cover.hold = false
         if c.cover_hold { c.cover_hold.pause() }
+        offer_loot()
     }
     hooks.respawn = fn() {
+        // Up again: an untaken gun goes back to being the NPC's alone, and a
+        // taken one is replaced.
+        withdraw_loot()
+        if loot.taken {
+            loot.taken = false
+            combat.gun.equip(make_weapon(), false)
+        } else if !armory && combat.gun.weapon() {
+            set_grabbable(combat.gun.weapon(), false)
+        }
         // Back up with a full weapon (an armory's weapons keep their count).
         ammo.wanted = false
         ammo.pickup = null

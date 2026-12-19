@@ -281,11 +281,13 @@ export fn radio_tower_scene(options) {
         armory.bind_pointer(pointer)
         cap_grab.bind_pointer(pointer)
     }
-    // The truck's machine gun, while one is on its bed: triggers (Space on
-    // desktop) reach it from a hand on its handles.
+    // The truck's machine gun, while one is on its bed, and guns taken off
+    // downed raiders: triggers (Space on desktop) reach them from a hand.
     let turret_state = { current = null }
     ship_input_controller(false, armory.grips, armory.pistols, fn(kind, event) {
         if turret_state.current { turret_state.current.ship_input(kind, event) }
+        // Guns taken off downed raiders.
+        if raiders.group { raiders.group.forward_input(kind, event) }
     })
     let xr_gamepad = query("#local_xr_locomotion")
 
