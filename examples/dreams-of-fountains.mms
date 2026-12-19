@@ -13,15 +13,15 @@ import { fall_respawn } from "../assets/components/fall_respawn.mms"
 
 // View flags: XR-only by default. Set use_desktop = true (and use_xr = false)
 // for the desktop camera instead.
-let use_xr = true
-let use_desktop = false
+let use_xr = false
+let use_desktop = true
 // Webcam legs: start tools/mediapipe/run.sh (or run-web.sh) first, then set
 // this true. The headset keeps head, body and arms; the camera drives the legs.
 let webcam_legs = true 
 // Voice loopback: hear your own microphone after an Opus encode and decode,
 // the voice chat path (docs/task/voice-chat-system.md). Use headphones; the
 // console prints codec cost, bitrate, losses and playback queue every 2 s.
-let voice_loopback = false
+let voice_loopback = true
 
 RendererSettings { window_visible(use_desktop) window_size(1280, 800) }
 // Dawn: a low gold sun, SUN_ELEVATION up and SUN_AZIMUTH round from +x
