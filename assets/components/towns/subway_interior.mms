@@ -54,7 +54,8 @@ import { subway_loop_silo, subway_silo_plan } from "./subway_loop_silo.mms"
 // Returns { root (the drawing: switch it with set_rendered), stations,
 // security, boiler, vent, vent_grates, silo (or null), graph (the
 // RoomGraph), rooms ({ name: Room }), name_of(room) (its name, or null),
-// links (to connect and disconnect with the peer), room_map, camera_rooms }.
+// links (to connect and disconnect with the peer), room_map ({ map }, the map once built a couple of frames in),
+// camera_rooms }.
 let CAPTURE_HOLD = 5.0
 
 export fn subway_interior(options) {
@@ -294,8 +295,11 @@ export fn subway_interior(options) {
     })
 
     // The security room's map of the room graph, on its right-hand wall,
-    // updated only while the security room is loaded.
-    let room_map = null
+    // updated only while the security room is loaded. Built two frames in:
+    // graph.rooms() measures each room from its region zones' world boxes,
+    // which aren't there while the scene is still being built (the plan then
+    // had no rooms, only their names and the door buttons).
+    let room_map = { map = null }
     if options["map"] {
         let map_options = {}
         for key in ["labels", "colors", "plan", "plan_lines", "areas", "lines", "name", "width", "height", "title", "tracked",
@@ -303,11 +307,19 @@ export fn subway_interior(options) {
             if options.map[key] != null { map_options[key] = options.map[key] }
         }
         map_options.doors = security.map_doors
-        room_map = room_graph_map(graph, map_options)
-        security.map_slot.attach(room_map)
-        security.attach_door_map(room_map)
-        let map = room_map
-        on(by_name["security_room"], "RoomLoaded", fn(event) { map.set_active(event.loaded) })
+        let security_room = by_name["security_room"]
+        let wait = { frames = 0 tick = null }
+        wait.tick = on(world, "FrameTick", fn(event) {
+            wait.frames = wait.frames + 1
+            if wait.frames < 2 { return }
+            wait.tick.remove()
+            let map = room_graph_map(graph, map_options)
+            room_map.map = map
+            security.map_slot.attach(map)
+            security.attach_door_map(map)
+            map.set_active(security_room.loaded())
+            on(security_room, "RoomLoaded", fn(event) { map.set_active(event.loaded) })
+        })
     }
 
     return { root = interior stations = stations security = security boiler = boiler vent = vent vent_grates = vent_grates silo = silo
