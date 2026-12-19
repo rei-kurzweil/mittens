@@ -129,6 +129,11 @@ band-limited resampler, waking the send worker on capture rather than
 polling, per-category gain ([audio settings](audio-settings.md)), Opus DTX
 and in-band FEC, and Android capture and playback.
 
+Field checks (2026-12-18): built on the PC; documentation and voice unit
+tests pass. Slice 1 loopback in dreams-of-fountains sounded fine by ear
+(stats lines not yet recorded). Next: host and client on one machine, then
+two machines, then ALVR.
+
 ## Validation
 
 - Measure encode and decode CPU time, datagrams per second, queue age,
