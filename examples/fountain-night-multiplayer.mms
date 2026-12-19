@@ -28,8 +28,9 @@
 // (Two XR sessions on one machine don't work: the runtime stops the first.)
 //
 // Voice chat: your microphone goes to the other player while you speak
-// (voice activation) and theirs plays from their Mitten. M mutes and
-// unmutes on desktop. MITTENS_VOICE_STATS=1 prints codec and network
+// (voice activation) and theirs plays from their Mitten. X (left
+// controller) or M mutes and unmutes; Input settings can make it push to
+// talk instead (network/voice_controls.mms). MITTENS_VOICE_STATS=1 prints codec and network
 // numbers every 2 s. Voice uses UDP 7015 on the host and 7016 on the
 // client, both ways. Two players on one machine hear each other through
 // the same microphone, so use headphones.
@@ -52,6 +53,7 @@ import { lilac_night_sky } from "../assets/components/backgrounds/lilac_night_sk
 import { kawaii_stars_glow } from "../assets/components/backgrounds/kawaii_stars_glow.mms"
 import { motion_blending_diagram } from "../assets/components/motion_blending_board.mms"
 import { fall_respawn } from "../assets/components/fall_respawn.mms"
+import { voice_controls } from "../assets/components/network/voice_controls.mms"
 
 RendererSettings { window_visible(use_desktop) window_size(1280, 800) }
 
@@ -92,6 +94,7 @@ let voice_level = Amplitude.rolling_window(0.080).highpass(120.0).highpass_reson
 let mouth_tuning = { center_rms = 0.0475 range_rms = 0.085 amount = 1.0 }
 let voice = VoiceChat.from(microphone) {}
 voice
+voice_controls(voice, "fountain-night-multiplayer")
 let local = make_rooftop_player({
     prefix = "local" local_player = true avatar = "mitten" use_xr = use_xr use_desktop = use_desktop
     camera_far = 120.0 voice_level = voice_level mouth_tuning = mouth_tuning
@@ -116,13 +119,6 @@ if use_desktop && !use_xr {
 if use_xr { XR.on() } else { XR.off() }
 if use_desktop {
     on_global("KeyUp", fn(event) { if event.code == "KeyV" { local.toggle_camera_view() } })
-    on_global("KeyUp", fn(event) {
-        if event.code != "KeyM" { return }
-        voice.set_muted(!voice.is_muted())
-        let state = "on"
-        if voice.is_muted() { state = "muted" }
-        print("[fountain-night-multiplayer] microphone " + state)
-    })
     PointerLock.new() { name = "fountain_pointer_lock" }
 }
 if use_xr {

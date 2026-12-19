@@ -241,6 +241,13 @@ that trail updates retain their existing allocation and callback counts.
 `registries/actor_runtime_config.rs`. The central files only gained one arm
 each (`create_component`, `apply_call`, the runtime-config match and the typed
 host dispatch in `host.rs`). Later actor methods belong in those two files.
+## Input choice settings (2026-12-19)
+
+`InputSettings.xr.expression_stick` and `InputSettings.voice.button` share
+one handler (`invoke_input_choice` in `input_settings_api.rs`); host.rs
+gained two dispatch arms and `runtime_bindings.rs` four API variants. Move
+them with the rest of the input settings family when host.rs is split.
+
 ## Graphics settings dispatch
 
 If `graphics_settings_api.rs` grows further, group argument validation and

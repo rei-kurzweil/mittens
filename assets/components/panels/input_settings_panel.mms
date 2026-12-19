@@ -13,6 +13,21 @@ let HAND_MODIFIERS = [
     { id = "alt" label = "Alt" },
 ]
 
+// On an avatar with expressions, what opens the expression wheel: the right
+// stick (instead of its own job above), the right stick while the right grip
+// is held, or nothing.
+let EXPRESSION_STICK = [
+    { id = "stick" label = "Right stick" },
+    { id = "grip" label = "Grip + stick" },
+    { id = "off" label = "Off" },
+]
+// The voice chat button (X on the left controller; M on the keyboard): press
+// to mute or unmute (voice activation otherwise), or hold to talk.
+let VOICE_BUTTON = [
+    { id = "mute" label = "Mute toggle" },
+    { id = "push_to_talk" label = "Push to talk" },
+]
+
 fn radio_text(mode, selected) {
     if mode.id == selected { return "(o) " + mode.label }
     return "( ) " + mode.label
@@ -105,6 +120,51 @@ fn hand_modifier_button(modifier) {
     return button
 }
 
+// A labelled row of radio buttons, named "<prefix>_<choice id>", for a
+// setting read with get() and changed with set(id).
+fn choice_row(prefix, label, choices, get, set, button_width) {
+    fn choice_button(choice) {
+        let button = T {
+            name = prefix + "_" + choice.id
+            Grabbable.off()
+            Raycastable.click_only() { interaction_priority(120.0) }
+            Style {
+                display("flex") width(button_width) height(2.4)
+                align_items("center") padding_xy(0.5, 0.0) font_size(0.62)
+                background_color([0.88, 0.81, 0.66, 1.0]) background_z(0.01)
+            }
+            T.position(0.0, 0.0, 0.03) {
+                Raycastable.disabled()
+                Text.sdf(true) { name = prefix + "_" + choice.id + "_label" radio_text(choice, get()) }
+            }
+        }
+        on(button, "Click", fn(event) { set(choice.id) })
+        return button
+    }
+    return T {
+        Style {
+            display("flex") flex_direction("row") width(100%) height(3.2)
+            align_items("center") gap(0.35)
+            background_color([0.95, 0.91, 0.79, 1.0]) background_z(-0.02)
+        }
+        T {
+            Style {
+                display("flex") width(8.0) height(3.2)
+                align_items("center") padding_xy(0.35, 0.0) font_size(0.62)
+            }
+            T.position(0.0, 0.0, 0.03) { Text.sdf(true) { label } }
+        }
+        for choice in choices { choice_button(choice) }
+    }
+}
+
+fn sync_choice_row(panel, prefix, choices, selected) {
+    for choice in choices {
+        let label = panel.query("#" + prefix + "_" + choice.id + "_label")
+        if label { label.set_text(radio_text(choice, selected)) }
+    }
+}
+
 export fn sync_input_settings(panel) {
     let selected = InputSettings.xr.stick_mode()
     for mode in STICK_MODES {
@@ -116,6 +176,8 @@ export fn sync_input_settings(panel) {
         let label = panel.query("#input_hand_modifier_" + choice.id + "_label")
         if label { label.set_text(radio_text(choice, modifier)) }
     }
+    sync_choice_row(panel, "input_expression_stick", EXPRESSION_STICK, InputSettings.xr.expression_stick())
+    sync_choice_row(panel, "input_voice_button", VOICE_BUTTON, InputSettings.voice.button())
     for kind in GRAB_KINDS {
         let selected_mode = InputSettings.grab.mode(kind.id)
         for mode in GRAB_MODES {
@@ -151,6 +213,24 @@ fn input_settings_content() {
         T {
             Style { display("block") width(100%) font_size(0.55) }
             Text.sdf(true) { "The left stick moves and strafes." }
+        }
+        choice_row("input_expression_stick", "Expressions", EXPRESSION_STICK,
+            fn() { return InputSettings.xr.expression_stick() },
+            fn(id) { InputSettings.xr.set_expression_stick(id) }, 9.0)
+        T {
+            Style { display("block") width(100%) font_size(0.55) }
+            Text.sdf(true) { "On avatars with expressions. Grip + stick: the stick does the above until you hold the right grip." }
+        }
+        T {
+            Style { display("block") width(100%) font_size(0.70) }
+            Text.sdf(true) { "Voice chat" }
+        }
+        choice_row("input_voice_button", "X button", VOICE_BUTTON,
+            fn() { return InputSettings.voice.button() },
+            fn(id) { InputSettings.voice.set_button(id) }, 9.0)
+        T {
+            Style { display("block") width(100%) font_size(0.55) }
+            Text.sdf(true) { "Mute toggle: your voice goes out while you speak; press X (M on the keyboard) to mute. Push to talk: hold it." }
         }
         T {
             Style { display("block") width(100%) font_size(0.70) }

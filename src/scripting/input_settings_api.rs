@@ -1,6 +1,6 @@
 use super::MittensHost;
 use crate::engine::ecs::component::XrStickMode;
-use crate::engine::ecs::system::GrabMode;
+use crate::engine::ecs::system::{ExpressionStick, GrabMode, VoiceButton};
 use crate::engine::user_input::HandModifier;
 use crate::scripting::runtime_config::{MittensApi, MittensBinding};
 use meow_meow_script as mms;
@@ -18,6 +18,31 @@ pub(crate) fn register(builder: &mut mms::RuntimeSpecBuilder<MittensBinding>) {
                 "set_stick_mode",
                 Sig::new(vec![T::String], T::Null),
                 MittensBinding::Api(MittensApi::InputXrStickModeSet),
+            );
+            // "stick", "grip" (while the right grip is held) or "off".
+            xr.api(
+                "expression_stick",
+                Sig::new(vec![], T::String),
+                MittensBinding::Api(MittensApi::InputExpressionStickGet),
+            );
+            xr.api(
+                "set_expression_stick",
+                Sig::new(vec![T::String], T::Null),
+                MittensBinding::Api(MittensApi::InputExpressionStickSet),
+            );
+        });
+        // The voice chat button: "mute" (voice activation; a press mutes or
+        // unmutes) or "push_to_talk".
+        namespace.namespace("voice", |voice| {
+            voice.api(
+                "button",
+                Sig::new(vec![], T::String),
+                MittensBinding::Api(MittensApi::InputVoiceButtonGet),
+            );
+            voice.api(
+                "set_button",
+                Sig::new(vec![T::String], T::Null),
+                MittensBinding::Api(MittensApi::InputVoiceButtonSet),
             );
         });
         namespace.namespace("keyboard", |keyboard| {
@@ -143,6 +168,44 @@ impl MittensHost<'_, '_> {
                 "InputSettings.grab",
                 "expected a kind and optionally a mode",
             )),
+        }
+    }
+
+    /// The expression stick (`voice` false) or the voice button: read with no
+    /// arguments, set with a name.
+    pub(super) fn invoke_input_choice(
+        &mut self,
+        voice: bool,
+        args: &[mms::TransportValue],
+    ) -> Result<mms::HostResponse, mms::HostError> {
+        use mms::{HostResponse as S, TransportValue as V};
+        let settings = self.input_settings.as_deref_mut().ok_or_else(|| {
+            mms::HostError::unavailable("InputSettings", "input settings are unavailable")
+        })?;
+        match args {
+            [] if voice => Ok(S::Transport(V::String(settings.voice_button().as_str().into()))),
+            [] => Ok(S::Transport(V::String(settings.expression_stick().as_str().into()))),
+            [V::String(name)] if voice => {
+                let button = VoiceButton::parse(name).ok_or_else(|| {
+                    mms::HostError::failure(
+                        "InputSettings.voice.set_button",
+                        "expected \"mute\" or \"push_to_talk\"",
+                    )
+                })?;
+                settings.set_voice_button(button, self.emit);
+                Ok(S::Unit)
+            }
+            [V::String(name)] => {
+                let stick = ExpressionStick::parse(name).ok_or_else(|| {
+                    mms::HostError::failure(
+                        "InputSettings.xr.set_expression_stick",
+                        "expected \"stick\", \"grip\" or \"off\"",
+                    )
+                })?;
+                settings.set_expression_stick(stick, self.emit);
+                Ok(S::Unit)
+            }
+            _ => Err(mms::HostError::failure("InputSettings", "expected a setting name")),
         }
     }
 }

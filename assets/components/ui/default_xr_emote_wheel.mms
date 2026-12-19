@@ -80,6 +80,9 @@ export fn mount_xr_emote_wheel(anchor, model, avatar, voice_amount) {
         wheel.aim(event.value)
         show_slider()
     })
+    // "Commit" plays the highlighted slot; "Cancel" (the right grip let go
+    // with Input settings' Grip + stick) closes without playing; "Clear"
+    // releases the current expression.
     on(anchor, "DataEvent", fn(event) {
         if event == "Clear" {
             play(null)

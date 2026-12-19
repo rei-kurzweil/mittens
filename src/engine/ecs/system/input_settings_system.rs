@@ -32,6 +32,66 @@ impl GrabMode {
     }
 }
 
+/// When the right stick opens the expression wheel on an avatar that has
+/// expressions (XrEmoteSystem). Otherwise the stick does its `XrStickMode`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum ExpressionStick {
+    /// The stick always opens the wheel.
+    #[default]
+    Stick,
+    /// Only while the right grip is held.
+    Grip,
+    /// Never.
+    Off,
+}
+
+impl ExpressionStick {
+    pub fn parse(name: &str) -> Option<Self> {
+        match name {
+            "stick" => Some(Self::Stick),
+            "grip" => Some(Self::Grip),
+            "off" => Some(Self::Off),
+            _ => None,
+        }
+    }
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Stick => "stick",
+            Self::Grip => "grip",
+            Self::Off => "off",
+        }
+    }
+}
+
+/// What the voice chat button (left X in XR) does. Scenes read it and drive
+/// their `VoiceChat`; the engine doesn't bind the button itself.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum VoiceButton {
+    /// Voice activation; a press mutes or unmutes.
+    #[default]
+    Mute,
+    /// Sends only while held.
+    PushToTalk,
+}
+
+impl VoiceButton {
+    pub fn parse(name: &str) -> Option<Self> {
+        match name {
+            "mute" => Some(Self::Mute),
+            "push_to_talk" => Some(Self::PushToTalk),
+            _ => None,
+        }
+    }
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Mute => "mute",
+            Self::PushToTalk => "push_to_talk",
+        }
+    }
+}
+
 /// Local input preferences for the current scene session. Components can
 /// inherit these preferences. Changes notify scripts and settings panels.
 /// From [`Self::from_user_config`] they are the user's, shared by every
@@ -42,6 +102,8 @@ pub struct InputSettingsSystem {
     hand_modifier: HandModifier,
     /// [other objects, tools]: how picking things up holds.
     grab_modes: [GrabMode; 2],
+    expression_stick: ExpressionStick,
+    voice_button: VoiceButton,
     save_to: Option<PathBuf>,
 }
 
@@ -52,6 +114,8 @@ struct SavedInputSettings {
     hand_modifier: Option<String>,
     object_grab_mode: Option<String>,
     tool_grab_mode: Option<String>,
+    expression_stick: Option<String>,
+    voice_button: Option<String>,
     #[serde(flatten)]
     other: serde_json::Map<String, serde_json::Value>,
 }
@@ -97,6 +161,12 @@ impl InputSettingsSystem {
                         settings.grab_modes[index] = mode;
                     }
                 }
+                if let Some(stick) = saved.expression_stick.as_deref().and_then(ExpressionStick::parse) {
+                    settings.expression_stick = stick;
+                }
+                if let Some(button) = saved.voice_button.as_deref().and_then(VoiceButton::parse) {
+                    settings.voice_button = button;
+                }
             }
             Err(error) => eprintln!("[InputSettings] {error}"),
         }
@@ -114,6 +184,8 @@ impl InputSettingsSystem {
         saved.hand_modifier = Some(self.hand_modifier.as_str().to_string());
         saved.object_grab_mode = Some(self.grab_modes[0].as_str().to_string());
         saved.tool_grab_mode = Some(self.grab_modes[1].as_str().to_string());
+        saved.expression_stick = Some(self.expression_stick.as_str().to_string());
+        saved.voice_button = Some(self.voice_button.as_str().to_string());
         let result = serde_json::to_vec_pretty(&saved)
             .map_err(|error| error.to_string())
             .and_then(|mut data| {
@@ -167,6 +239,30 @@ impl InputSettingsSystem {
         }
     }
 
+    /// When the right stick opens the expression wheel (XR).
+    pub fn expression_stick(&self) -> ExpressionStick {
+        self.expression_stick
+    }
+
+    pub fn set_expression_stick(&mut self, stick: ExpressionStick, emit: &mut dyn SignalEmitter) {
+        if self.expression_stick != stick {
+            self.expression_stick = stick;
+            self.changed(emit);
+        }
+    }
+
+    /// What the voice chat button does.
+    pub fn voice_button(&self) -> VoiceButton {
+        self.voice_button
+    }
+
+    pub fn set_voice_button(&mut self, button: VoiceButton, emit: &mut dyn SignalEmitter) {
+        if self.voice_button != button {
+            self.voice_button = button;
+            self.changed(emit);
+        }
+    }
+
     fn changed(&self, emit: &mut dyn SignalEmitter) {
         self.save();
         emit.push_event(
@@ -196,12 +292,16 @@ mod tests {
         settings.set_xr_stick_mode(XrStickMode::Turn, &mut CommandQueue::new());
         settings.set_hand_modifier(HandModifier::Alt, &mut CommandQueue::new());
         settings.set_grab_mode(true, GrabMode::Toggle, &mut CommandQueue::new());
+        settings.set_expression_stick(ExpressionStick::Grip, &mut CommandQueue::new());
+        settings.set_voice_button(VoiceButton::PushToTalk, &mut CommandQueue::new());
 
         let again = InputSettingsSystem::from_file(path.clone());
         assert_eq!(again.xr_stick_mode(), XrStickMode::Turn);
         assert_eq!(again.hand_modifier(), HandModifier::Alt);
         assert_eq!(again.grab_mode(true), GrabMode::Toggle);
         assert_eq!(again.grab_mode(false), GrabMode::Hold);
+        assert_eq!(again.expression_stick(), ExpressionStick::Grip);
+        assert_eq!(again.voice_button(), VoiceButton::PushToTalk);
         let saved: serde_json::Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
         assert_eq!(saved["future_setting"], 3);
         fs::remove_dir_all(&directory).unwrap();

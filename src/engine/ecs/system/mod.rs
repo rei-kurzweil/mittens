@@ -252,7 +252,7 @@ pub use vr_types::{XrGamepadState, XrHandGamepadState, XrInputState};
 pub use xr_eye_tracking_system::XREyeTrackingSystem;
 pub use xr_settings_system::XrSettingsSystem;
 pub use avatar_settings_system::AvatarSettingsSystem;
-pub use input_settings_system::{GrabMode, InputSettingsSystem};
+pub use input_settings_system::{ExpressionStick, GrabMode, InputSettingsSystem, VoiceButton};
 pub use zone_query::{
     ZoneContact, ZoneOverlap, ZoneQueryError, ZoneRelation, ZoneSeparation, ZoneSweepHit,
     classify_point as classify_zone_point, contact_zones, overlap_zones, resolve_zone_frame,

@@ -118,6 +118,13 @@ for additional facial inputs and body pose layers.
   Decide how teleport selects a valid landing point and resolves diagonal
   input before implementing that mode.
 
+- Expressions setting (2026-12-19, unbuilt): `InputSettings.xr.expression_stick`
+  is `"stick"` (default: the wheel owns the right stick, as before),
+  `"grip"` (the stick keeps its Right stick job until the right grip is
+  held; letting go of the grip closes an open wheel without playing, via a
+  `Cancel` command) or `"off"`. Saved in input-settings.json with the
+  others and shown as an Expressions row in the Input settings panel.
+
 ### Wheel input
 
 - Any direction past the radial threshold opens the wheel. Release the right

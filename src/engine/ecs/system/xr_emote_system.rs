@@ -1,6 +1,6 @@
 mod rig;
 
-use super::XrGamepadState;
+use super::{ExpressionStick, XrGamepadState};
 use crate::engine::ecs::component::{
     AvatarControlComponent, ControllerHand, TransformComponent, XrAxisControl,
 };
@@ -16,6 +16,8 @@ use rig::{EmoteRig, EmoteRigCache};
 
 const OPEN: f32 = 0.35;
 const RELEASE: f32 = 0.24;
+// The right grip counts as held from here, for ExpressionStick::Grip.
+const GRIP_HELD: f32 = 0.5;
 
 #[derive(Default)]
 pub(super) struct XrEmoteSystem {
@@ -48,19 +50,48 @@ pub(super) struct Scene<'a> {
 }
 
 impl XrEmoteSystem {
+    /// The input whose right stick the wheel owns this frame (the gamepad
+    /// system leaves it alone), if any. With `ExpressionStick::Grip` the
+    /// wheel has the stick only while the right grip is held; letting go of
+    /// the grip closes an open wheel without playing anything. With `Off` the
+    /// stick keeps its own job.
     pub(super) fn tick(
         &mut self,
         gamepad: &XrGamepadState,
+        setting: ExpressionStick,
         mut scene: Scene<'_>,
     ) -> Option<ComponentId> {
+        if setting == ExpressionStick::Off {
+            self.clear(&mut scene);
+            return None;
+        }
         let stick = gamepad.hands[1]
             .thumbstick
             .filter(|value| gamepad.active && value.iter().all(|v| v.is_finite()));
         let rig = stick
             .and_then(|_| scene.visuals.active_xr_camera())
             .and_then(|camera| self.rig_cache.resolve(scene.world, camera));
+        let grip = gamepad.hands[1]
+            .grip_pressed
+            .map(|(pressed, _)| pressed)
+            .or(gamepad.hands[1].grip_value.map(|value| value >= GRIP_HELD))
+            .unwrap_or(false);
+        if setting == ExpressionStick::Grip && !grip {
+            self.cancel(&mut scene);
+            self.update(&mut scene, rig, None);
+            return None;
+        }
         self.update(&mut scene, rig, stick);
         rig.map(|rig| rig.input)
+    }
+
+    /// Closes an open wheel without playing the highlighted expression.
+    fn cancel(&mut self, scene: &mut Scene<'_>) {
+        if let Some(wheel) = &mut self.mounted
+            && wheel.aim.take().is_some()
+        {
+            scene.deliver(wheel, command("Cancel"));
+        }
     }
 
     fn update(&mut self, scene: &mut Scene<'_>, rig: Option<EmoteRig>, stick: Option<[f32; 2]>) {

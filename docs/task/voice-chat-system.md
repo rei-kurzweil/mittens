@@ -134,6 +134,17 @@ tests pass. Slice 1 loopback in dreams-of-fountains sounded fine by ear
 (stats lines not yet recorded). Next: host and client on one machine, then
 two machines, then ALVR.
 
+## Scenes and the voice button (2026-12-19, unbuilt)
+
+Radio Tower, Radio Morning and Radio Morning Simple have voice chat
+(`VoiceChat.from(microphone)` and `peer_players({ voice = true })`), as
+fountain-night-multiplayer does. `network/voice_controls.mms` binds the
+voice button in all four: X on the left controller (free in these scenes)
+and M on the keyboard. `InputSettings.voice.button()` (saved, a Voice chat
+row in the Input settings panel) chooses `"mute"` (voice activation, a
+press mutes or unmutes; the default) or `"push_to_talk"` (sends only while
+held). Changing it applies at once and unmutes.
+
 ## Validation
 
 - Measure encode and decode CPU time, datagrams per second, queue age,

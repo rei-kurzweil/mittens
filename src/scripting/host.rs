@@ -366,6 +366,14 @@ impl mms::Host for MittensHost<'_, '_> {
                         | super::runtime_config::MittensApi::InputGrabModeSet,
                     ) => self.invoke_grab_mode(&args),
                     super::runtime_config::MittensBinding::Api(
+                        super::runtime_config::MittensApi::InputExpressionStickGet
+                        | super::runtime_config::MittensApi::InputExpressionStickSet,
+                    ) => self.invoke_input_choice(false, &args),
+                    super::runtime_config::MittensBinding::Api(
+                        super::runtime_config::MittensApi::InputVoiceButtonGet
+                        | super::runtime_config::MittensApi::InputVoiceButtonSet,
+                    ) => self.invoke_input_choice(true, &args),
+                    super::runtime_config::MittensBinding::Api(
                         super::runtime_config::MittensApi::NetworkAutoAcceptGet
                         | super::runtime_config::MittensApi::NetworkAutoAcceptSet,
                     ) => self.invoke_network_settings(&args),

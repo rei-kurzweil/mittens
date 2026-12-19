@@ -360,6 +360,7 @@ impl SystemWorld {
         let xr_locomotion_started = self.vr_perf_enabled.then(Instant::now);
         let emote_stick_owner = self.xr_emotes.tick(
             self.xr.xr_gamepad_state(),
+            self.input_settings.expression_stick(),
             super::super::xr_emote_system::Scene {
                 world,
                 visuals,

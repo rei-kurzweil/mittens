@@ -6,6 +6,7 @@ import { kawaii_stars_glow } from "./backgrounds/kawaii_stars_glow.mms"
 import { fountain_pond, fountain_night_look } from "./dreams_of_fountains_world.mms"
 import { fall_respawn } from "./fall_respawn.mms"
 import { peer_players } from "./network/peer_players.mms"
+import { voice_controls } from "./network/voice_controls.mms"
 import { shared_player_health } from "./network/shared_player_health.mms"
 import { shared_ammo_stock } from "./network/shared_ammo_stock.mms"
 import { radio_tower_layout } from "./radio_tower_platforms.mms"
@@ -143,6 +144,11 @@ export fn radio_tower_scene(options) {
 
     let microphone = AudioInput {}
     let voice_level = Amplitude.rolling_window(0.080).highpass(120.0).highpass_resonance(0.707).from(microphone) {}
+    // Voice chat with the other player (UDP 7015 host / 7016 client), heard
+    // from their Mitten; X or M mutes, or holds to talk (Input settings).
+    let voice = VoiceChat.from(microphone) {}
+    voice
+    voice_controls(voice, scene_name)
     let local = make_rooftop_player({
         prefix = "local" local_player = true avatar = "mitten" use_xr = use_xr use_desktop = use_desktop
         camera_far = 180.0 show_health = true voice_level = voice_level
@@ -468,7 +474,7 @@ export fn radio_tower_scene(options) {
     for grip in armory.grips { grip_drawn.push(true) }
     let players = peer_players({
         net = net socket = socket remote_port = remote_port local = local use_xr = use_xr use_desktop = use_desktop
-        remote_avatar = "mitten" remote_spawn = peer_spawn blend_root = true remote_shield_mount = true
+        remote_avatar = "mitten" remote_spawn = peer_spawn blend_root = true remote_shield_mount = true voice = true
         on_status = fn(text) { print("[" + scene_name + "] " + text) }
         on_remote = fn(remote) {
             remote.share_equipment(mounts, SLOT_IDS + 10 * (3 - rank))
