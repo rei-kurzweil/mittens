@@ -458,7 +458,7 @@ pub fn export_secondary_motion_sidecar(
         format!("\"{}\"", value.replace('\\', "\\\\").replace('"', "\\\""))
     }
     let mut text = String::from(GENERATED_SIDECAR_MARKER);
-    text.push_str("export fn secondary_motion() {\n    return SecondaryMotion {\n");
+    text.push_str("export fn secondary_motion() -> any {\n    return SecondaryMotion {\n");
     for chain_id in world.children_of(metadata) {
         let Some(chain) = world.get_component_by_id_as::<SpringBoneComponent>(*chain_id) else {
             continue;

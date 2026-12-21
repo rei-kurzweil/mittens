@@ -27,7 +27,7 @@ let TUNING_FIELDS = ["start_rate", "max_rate", "ramp_seconds", "ramp_shots", "ov
 // overheat_shots, heat_window, vent_seconds; HEAT and the rifle's rates by
 // default). Returns { root (the gun frame), use_start, use_end, connect,
 // disconnect, tune(options) }.
-export fn plasma_cannon(label: str, options: any): any {
+export fn plasma_cannon(label: str, options: any) -> any {
     let gun_options = { mounted = true }
     for field in ["socket", "weapon_id", "can_fire", "on_hit", "world_damage"] {
         if options[field] != null { gun_options[field] = options[field] }

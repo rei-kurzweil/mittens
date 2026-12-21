@@ -86,8 +86,7 @@ Status markers: ✅ implemented · 🔧 planned (phase noted) · ❓ open questi
 
 | Token | Lexeme | Notes |
 |-------|--------|-------|
-| `PipeGt` ✅ | `\|>` | forward pipe — evaluates as `f(expr)`; no query meaning |
-| `Arrow` ✅ | `->` | query/dispatch operator — lowest precedence infix operator |
+| `Arrow` ✅ | `->` | function return type (`fn f() -> f32`); the query operator was removed in 0.13.0 |
 
 ---
 
@@ -229,19 +228,14 @@ pub enum BinaryOpKind {
     Eq, NotEq, Lt, Gt, LtEq, GtEq,
     // logical (short-circuit)
     And, Or,
-    // forward pipe — `expr |> f` evaluates as `f(expr)`; no query semantics
-    Pipe, // ✅
-    // query/dispatch operator — `"selector" -> handler` or `comp_obj -> "selector" -> handler`
-    Query, // ✅ — always rewritten by QueryDesugarTransform before eval
     // dot operator — `obj.method` as the callee part of a CallExpression
     Dot, // ✅
 }
 ```
 
-`Query` nodes (from `->`) are **always** rewritten by `QueryDesugarTransform` into
-`query()`/`query_all()` calls before the evaluator runs. `Pipe` nodes (from `|>`) are
-evaluated directly as function application — `f(expr)`. See [script-runner.md](script-runner.md)
-for the pipeline and [mms-query.md](../draft/mms-query.md) for the rewrite rules.
+`Pipe` (`|>`) and `Query` (`->`) were removed in 0.13.0: `|>` was never evaluated and
+`QueryDesugarTransform` was never applied. Use `query()`/`query_all()` and a component's
+`query`/`query_all` methods instead.
 
 `Dot` nodes are regular expression structure. When followed by `(...)`, they appear as the
 callee of a normal `Expression::Call`. They are not rewritten into a special method-call AST.
@@ -315,8 +309,6 @@ Binding powers from `parser.rs` (`l_bp`, `r_bp`):
 | 5 | `==`, `!=` | `(8, 9)` | |
 | 4 | `&&` | `(6, 7)` | |
 | 3 | `\|\|` | `(4, 5)` | |
-| 2 | `\|>` | `(2, 3)` | left-associative — `a \|> f \|> g` is `g(f(a))` |
-| 1 | `->` | `(0, 1)` | lowest; query/dispatch operator |
 
 Parentheses `(expr)` always have highest precedence.
 

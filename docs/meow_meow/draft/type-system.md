@@ -49,7 +49,7 @@ annotation is absent the type is inferred where possible, and falls back to
 let x = 1.0                     // inferred: Double
 let y: Double = 1.0                 // annotated: Double
 fn lerp(a, b, t) { ... }         // unannotated — params are Any
-fn lerp(a: Double, b: Double, t: Double): Double { ... }  // annotated
+fn lerp(a: Double, b: Double, t: Double) -> Double { ... }  // annotated
 ```
 
 Type errors on annotated sites are **checked**. Errors on `Any` sites are silent until
@@ -152,7 +152,7 @@ field shape matters.
 struct vec3  { x: Double, y: Double, z: Double }
 struct point { x: Double, y: Double, z: Double }  // same fields, different name
 
-fn translate(pos: vec3, delta: vec3): vec3 { ... }
+fn translate(pos: vec3, delta: vec3) -> vec3 { ... }
 let p = point { x = 1 y = 2 z = 3 }
 translate(p, ...)   // type error (structural) OR ok (nominal)?
 ```
@@ -184,12 +184,12 @@ let lerp: Fn(Double, Double, Double): Double = fn(a, b, t) { a + (b - a) * t }
 In practice most functions are annotated via their `fn` declaration:
 
 ```mms
-fn lerp(a: Double, b: Double, t: Double): Double {
+fn lerp(a: Double, b: Double, t: Double) -> Double {
     return a + (b - a) * t
 }
 ```
 
-The annotation on the `fn` statement is sugar for the binding having type `Fn(Double, Double, Double): Double`.
+The annotation on the `fn` statement is sugar for the binding having type `Fn(Double, Double, Double) -> Double`.
 
 ---
 
@@ -259,11 +259,11 @@ For `let` without a type annotation, the type is inferred from the right-hand si
 ## Type annotations on functions
 
 ```mms
-fn lerp(a: Double, b: Double, t: Double): Double {
+fn lerp(a: Double, b: Double, t: Double) -> Double {
     return a + (b - a) * t
 }
 
-fn spawn_grid(rows: Int, cols: Int, color: Color): Null {
+fn spawn_grid(rows: Int, cols: Int, color: Color) -> Null {
     for i in range(rows) {
         for j in range(cols) {
             R { QUAD; C.rgba(color.r, color.g, color.b, color.a); T.position(i, j, 0) }
@@ -371,7 +371,7 @@ interchangeable. In v1, type aliases can be deferred — they're convenience, no
 is assignable to `Any` and `Any` is assignable to everything.
 
 ```mms
-fn apply(f: Any, x: Any): Any {
+fn apply(f: Any, x: Any) -> Any {
     return f(x)   // no checking — f might not be callable
 }
 ```
@@ -385,7 +385,7 @@ need annotations, while letting annotated code get full checking. As the codebas
 ## Open questions
 
 1. **Generics** — should `[T]` be a concrete type (`[Double]`, `[Vec3]`) or can functions
-   be generic? `fn map(arr: [T], f: Fn(T): U): [U]` requires type parameters. This
+   be generic? `fn map(arr: [T], f: Fn(T) -> U) -> [U]` requires type parameters. This
    is standard library territory — needed for `map`, `filter`, `zip`. Defer until stdlib exists.
 
 2. **Union types** — beyond `T?`, are unions useful? `Int | Str` for heterogeneous returns.

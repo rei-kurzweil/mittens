@@ -5,12 +5,12 @@ import { f32, str } from "types"
 // one it applied. send(text) queues one (up to 64 unacknowledged); the peer
 // runs options.apply(text). Events sent while disconnected are dropped, so
 // resend lasting state after connect.
-export fn shared_events(options: any): any {
+export fn shared_events(options: any) -> any {
     let kind = { first: f32, count: f32, a: str, b: str, c: str, d: str }
     let state = { generation = 0 outgoing = null queue = {} first = 1 next = 1 received = 0 elapsed = 0.0 pump = null }
 
-    fn queue_key(sequence: f32): str { return "" + (sequence % 64) }
-    fn queued(sequence: f32): str {
+    fn queue_key(sequence: f32) -> str { return "" + (sequence % 64) }
+    fn queued(sequence: f32) -> str {
         if sequence >= state.next { return "" }
         return state.queue[queue_key(sequence)]
     }

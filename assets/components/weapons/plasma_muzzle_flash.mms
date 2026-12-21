@@ -13,21 +13,21 @@ import { gaussian_glow_material, glow_cone, glow_cone_material, glow_point, keep
 import { glow_burst } from "../materials/glow_burst.mms"
 
 let shared = { cone = null pop = null }
-fn cone_material(): any {
+fn cone_material() -> any {
     if !shared.cone { shared.cone = keep_shared(glow_cone_material(2.4, 0.25)) }
     return shared.cone
 }
-fn pop_material(): any {
+fn pop_material() -> any {
     if !shared.pop { shared.pop = keep_shared(gaussian_glow_material(2.6)) }
     return shared.pop
 }
 
-fn option(options: any, key: str, fallback: any): any {
+fn option(options: any, key: str, fallback: any) -> any {
     if options && options[key] != null { return options[key] }
     return fallback
 }
 
-export fn plasma_muzzle_flash(options: any): any {
+export fn plasma_muzzle_flash(options: any) -> any {
     let label = option(options, "name", "plasma")
     let size = option(options, "scale", 1.0)
     let seconds = option(options, "seconds", 0.1)

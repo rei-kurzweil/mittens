@@ -6,7 +6,7 @@ import { truss_geometry, truss_span, truss_box, TRUSS_BOX_COLOR } from "./truss.
 // A red beacon at `at`: its halo (under glow, a gaussian_glow_material
 // shared by an ancestor) and point light flash on together at beat `phase`
 // (0 to 6) of a 12-beat loop and again 6 beats later, then fade.
-export fn radio_tower_beacon(id, at, glow, phase) {
+export fn radio_tower_beacon(id: str, at: vec3, glow: any, phase: f32) -> any {
     let color = C.rgba(1.0, 0.025, 0.008, 0.0) {
         name = "radio_tower_beacon_color_" + id
     }
@@ -18,13 +18,13 @@ export fn radio_tower_beacon(id, at, glow, phase) {
     }
     let state = { target = 0.0 brightness = 0.0 }
 
-    fn set_brightness(value) {
+    fn set_brightness(value: f32) {
         if value == state.brightness { return }
         state.brightness = value
         color.set_color([1.0, 0.025, 0.008, value])
         light.set_intensity(5.0 * value)
     }
-    fn flash(target) {
+    fn flash(target: f32) {
         // Alternate between endpoints so each keyframe starts at full brightness.
         state.target = target
         set_brightness(1.0)
@@ -53,7 +53,7 @@ export fn radio_tower_beacon(id, at, glow, phase) {
 let SKYLINE_BOX_DISTANCE = 60.0
 let STEEL_COLOR = [0.62, 0.66, 0.78]
 
-fn skyline_batch(material, color, bars, label) {
+fn skyline_batch(material: any, color: vec3, bars: any, label: str) -> any {
     return CombineMesh {
         name = label
         material
@@ -63,7 +63,7 @@ fn skyline_batch(material, color, bars, label) {
 }
 
 // shift_x moves the whole skyline (towers, gantry, blocks, clouds) along x.
-export fn radio_tower_skyline(light_direction, cloud_options, shift_x) {
+export fn radio_tower_skyline(light_direction: vec3, cloud_options: any, shift_x: any) -> any {
     let base = -1.0
     let dx = 0.0
     if shift_x { dx = shift_x }

@@ -103,7 +103,8 @@ pub(crate) fn classify_statement(stmt: &Statement) -> EffectKind {
         Statement::Return(_)
         | Statement::Break
         | Statement::Continue
-        | Statement::Import { .. } => EffectKind::None,
+        | Statement::Import { .. }
+        | Statement::TypeDecl { .. } => EffectKind::None,
     }
 }
 

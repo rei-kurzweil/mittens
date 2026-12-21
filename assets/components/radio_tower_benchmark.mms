@@ -15,12 +15,19 @@ let BEFORE = 30
 let WITH = 60
 let START_AT = 3
 
-export fn radio_tower_benchmark(options) {
+type RadioTowerBenchmarkOptions = {
+    raiders: any
+    room: any
+    viewing: any
+    position: any
+}
+
+export fn radio_tower_benchmark(options: RadioTowerBenchmarkOptions) -> any {
     if !Profile.enabled() { return null }
     let state = { elapsed = 0.0 since_view = 1000.0 before = [] taken = 0 with = [] recording = false armed = true }
     print("[benchmark] armed: " + WITH + " s recording once " + START_AT + " Mittens are out (with the "
         + BEFORE + " s before as a baseline)")
-    fn row(t, phase, raiders) {
+    fn row(t: any, phase: str, raiders: f32) -> any {
         let p = options.position()
         return {
             phase = phase raiders = raiders room = options.room() since_view = Math.round(state.since_view)

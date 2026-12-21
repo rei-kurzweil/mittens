@@ -1,17 +1,6 @@
 # Scripts written before brushy-brushy's type-annotation rule.
 # They may omit annotations; every other script may not. Remove a line
 # when its file is annotated (brushy-brushy check says which); never add one.
-.games/kristi_vs_puppy/assets/components/characters/bisket/animations/ambient_eye_saccades.mms
-.games/kristi_vs_puppy/assets/components/characters/bisket/bone_mapping.mms
-.games/kristi_vs_puppy/assets/components/characters/bisket/colliders.mms
-.games/kristi_vs_puppy/assets/components/characters/bisket/material.mms
-.games/kristi_vs_puppy/assets/components/characters/bisket/poses/001-running_0.pose.mms
-.games/kristi_vs_puppy/assets/components/characters/bisket/poses/002-running_1.pose.mms
-.games/kristi_vs_puppy/assets/components/characters/bisket/poses/003-running_2.pose.mms
-.games/kristi_vs_puppy/assets/components/characters/bisket/secondary_motion.mms
-.games/kristi_vs_puppy/assets/components/characters/kristi/animations/ambient_eye_saccades.mms
-.games/kristi_vs_puppy/assets/components/poses/relaxed.pose.mms
-.games/kristi_vs_puppy/assets/components/shared/spring_bone_presets.mms
 android/examples/launcher.mms
 android/examples/mitten-first-person.mms
 android/examples/noise-bench.mms
@@ -57,7 +46,6 @@ assets/components/characters/mitten_equipment.mms
 assets/components/characters/mitten_leg_rockets.mms
 assets/components/characters/player_hitbox.mms
 assets/components/characters/rocket_flight_equipment.mms
-assets/components/characters/rooftop_player.mms
 assets/components/characters/secondary_motion_visibility.mms
 assets/components/characters/target_combat.mms
 assets/components/characters/tda_miku_rig.mms
@@ -71,7 +59,6 @@ assets/components/diagrams/body_solver_notes.mms
 assets/components/diagrams/material_shader_notes.mms
 assets/components/diagrams/openxr_calibration_notes.mms
 assets/components/energy_sheild.mms
-assets/components/fall_respawn.mms
 assets/components/fire.mms
 assets/components/floors/ship_park_ground.mms
 assets/components/floors/voxel_terrain.mms
@@ -99,10 +86,8 @@ assets/components/internal/panels.mms
 assets/components/internal/paw.mms
 assets/components/internal/ui/accordion.mms
 assets/components/lamp.mms
-assets/components/laser-machine-pistol.mms
 assets/components/laser.mms
 assets/components/materials/anime_directional_fill.mms
-assets/components/materials/anime_surface.mms
 assets/components/materials/bisket_anime_shading.mms
 assets/components/materials/burning.mms
 assets/components/materials/cartoon_grass.mms
@@ -134,14 +119,11 @@ assets/components/mitten_droid/ui.mms
 assets/components/monitor_cabinet.mms
 assets/components/mouth_response/rei_2026.9.mms
 assets/components/muzzle-flash.mms
-assets/components/network/arena_shields.mms
 assets/components/network/controller_hand_curls.mms
 assets/components/network/npc_replication.mms
 assets/components/network/pickup_replication.mms
 assets/components/network/pistol_replication.mms
 assets/components/network/shared_grabbable.mms
-assets/components/network/shared_impact.mms
-assets/components/network/shared_mounts.mms
 assets/components/network/shared_player_health.mms
 assets/components/panels/avatar_picker_panel.mms
 assets/components/panels/avatar_settings_panel.mms
@@ -158,7 +140,6 @@ assets/components/paper_craft/gohei_squares_common.mms
 assets/components/plants/sakura_tree.mms
 assets/components/platforms/suspended_platform.mms
 assets/components/platforms/terraced_garden.mms
-assets/components/player_death.mms
 assets/components/poses/bisket/000-relaxed.pose.mms
 assets/components/poses/bisket/001-running_0.pose.mms
 assets/components/poses/bisket/002-running_1.pose.mms
@@ -218,7 +199,6 @@ assets/components/sta_ammo_cabinet.mms
 assets/components/stage_with_boxes.mms
 assets/components/studio_stage.mms
 assets/components/tape_cabinet.mms
-assets/components/target_practice.mms
 assets/components/targets/interceptor_paths.mms
 assets/components/targets/interceptor_range.mms
 assets/components/targets/metal-can.mms
@@ -274,7 +254,6 @@ assets/components/weapons/shared_sta_launcher.mms
 assets/components/weapons/ship_machine_pistol.mms
 assets/components/weapons/weapon_restock.mms
 assets/components/xr_fps_readout.mms
-assets/models/tmp/pool-model-viewer.mms
 docs/draft/examples/avc-head-neck-pose-driver.mms
 examples/0-9-x-openxr-flowchart.mms
 examples/accordion.mms
@@ -296,12 +275,6 @@ examples/implicit-surface.mms
 examples/interceptor.mms
 examples/keyboard-events.mms
 examples/lights.mms
-examples/local/hot_dog_stand.mms
-examples/local/hot_dog_stand_gpu_cheap.mms
-examples/local/pickup_material_gpu_cheap.mms
-examples/local/pickup_truck_gpu_cheap.mms
-examples/local/ship_mall_cafeteria.mms
-examples/local/ship_mall_cafeteria_gpu_cheap.mms
 examples/lower-body-walking-vr.mms
 examples/material-shader-flowchart.mms
 examples/midnight-alleyway.mms
@@ -318,7 +291,6 @@ examples/multi-layer-bloom.mms
 examples/multiplayer-basic.mms
 examples/paper-craft.mms
 examples/path-finding-benchmark.mms
-examples/pipe-demo.mms
 examples/planar-auto-transparency-optimization.mms
 examples/pride.mms
 examples/proposals/component-instance-methods.mms

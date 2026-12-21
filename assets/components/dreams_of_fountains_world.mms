@@ -34,8 +34,24 @@ import { truss, truss_span, truss_glow } from "./truss.mms"
 import { radio_tower_passage } from "./radio_tower_platforms.mms"
 import { gaussian_glow_material } from "./materials/glow_splat.mms"
 
+type FountainLook = {
+    light: vec3
+    glow_color: vec4
+    steel_shade: vec3
+    steel_rim: vec3
+    stone_shade: vec3
+    stone_rim: vec3
+    pond_rim_color: vec3
+    fountain_color: vec3
+    tile_color: vec3
+    grass_albedo: vec3
+    grass_shade: vec3
+    water_color: vec3
+    reflection_floor: f32
+}
+
 // Dawn: gold glow and warm rims; light is the direction to the sun.
-export fn fountain_dawn_look(light) {
+export fn fountain_dawn_look(light: vec3) -> FountainLook {
     return {
         light = light
         glow_color = [1.0, 0.62, 0.22, 1.0]
@@ -50,7 +66,7 @@ export fn fountain_dawn_look(light) {
 
 // Night: lilac glow, cool blue rims, blue-grey grass and deep blue water
 // that reflects more of the sky. light is the direction to the moon.
-export fn fountain_night_look(light) {
+export fn fountain_night_look(light: vec3) -> FountainLook {
     return {
         light = light
         glow_color = [0.80, 0.62, 1.0, 0.9]
@@ -107,7 +123,9 @@ let TRUSS_HALF = 0.72
 // round the centre: in full near it, as plain boxes (light grey blocks,
 // silver trusses) from boxes metres past it, and not at all from nothing.
 // Colliders never switch. Equipment nearby should be gone by the boxes.
-export let PLATFORM_LOD = { radius = 28.0 boxes = 30.0 nothing = 150.0 }
+type PlatformLod = { radius: f32, boxes: f32, nothing: f32 }
+
+export let PLATFORM_LOD: PlatformLod = { radius = 28.0 boxes = 30.0 nothing = 150.0 }
 let BLOCK_GREY = [0.70, 0.71, 0.73]
 let TRUSS_SILVER = [0.80, 0.82, 0.86]
 // Three tall blocks behind the fountain from where you start ([x, z, size,
@@ -124,12 +142,12 @@ let TOP_GLOW_RADIUS = 0.18
 let TILE_TEXTURE = "assets/textures/pool/white-tiles-surface.png"
 let GRASS_TEXTURE = "assets/textures/grass/cartoon-grass-tufts.png"
 
-fn hash01(seed) {
+fn hash01(seed: f32) -> f32 {
     let x = Math.sin(seed * 12.9898 + 78.233) * 43758.5453
     return x - Math.floor(x)
 }
 
-fn ring_platforms() {
+fn ring_platforms() -> any {
     let platforms = []
     for i in range(RING_COUNT) {
         let angle = 2.0 * Math.pi * i / RING_COUNT
@@ -144,7 +162,7 @@ fn ring_platforms() {
 }
 
 // An upward quad over [x0, x1] x [z0, z1] at height y.
-fn top_quad(rect, y) {
+fn top_quad(rect: any, y: f32) -> any {
     let width = rect[1] - rect[0]
     let depth = rect[3] - rect[2]
     return T.position((rect[0] + rect[1]) / 2.0, y, (rect[2] + rect[3]) / 2.0).rotation(-Math.pi / 2.0, 0.0, 0.0).scale(width, depth, 1.0) {
@@ -153,7 +171,7 @@ fn top_quad(rect, y) {
 }
 
 // A box's four sides and bottom, facing out (no top: the top quads are it).
-fn body_quads(x, z, width, depth, top, height) {
+fn body_quads(x: f32, z: f32, width: f32, depth: f32, top: f32, height: f32) -> any {
     let y = top - height / 2.0
     return T {
         T.position(x, y, z + depth / 2.0).scale(width, height, 1.0) { R.plane() {} }
@@ -164,7 +182,7 @@ fn body_quads(x, z, width, depth, top, height) {
     }
 }
 
-fn solid(x, z, width, depth, top, height) {
+fn solid(x: f32, z: f32, width: f32, depth: f32, top: f32, height: f32) -> any {
     return T.position(x, top - height / 2.0, z).scale(width, height, depth) {
         Zone.cube([0.5, 0.5, 0.5]) { Collidable.static().friction(0.85) {} }
     }
@@ -172,7 +190,7 @@ fn solid(x, z, width, depth, top, height) {
 
 // A ring platform's top, [x0, x1, z0, z1] rects: a tiled border WALKWAY wide
 // (full-length strips front and back, the sides between them) round grass.
-fn ring_top(platform) {
+fn ring_top(platform: any) -> any {
     let h = platform.size / 2.0
     let x = platform.x
     let z = platform.z
@@ -188,7 +206,7 @@ fn ring_top(platform) {
 
 // The central top: the apron round the fountain and the walkway from it to
 // the +x end are tiles; grass fills the rest, edge to edge with them.
-fn center_top(length, depth) {
+fn center_top(length: f32, depth: f32) -> any {
     let hx = length / 2.0
     let hz = depth / 2.0
     let a0 = FOUNTAIN_X - APRON_HALF
@@ -204,7 +222,7 @@ fn center_top(length, depth) {
 }
 
 // Where the line from a square platform's centre toward (x, z) leaves it.
-fn edge_toward(platform, x, z) {
+fn edge_toward(platform: any, x: f32, z: f32) -> vec2 {
     let dx = x - platform.x
     let dz = z - platform.z
     let length = Math.sqrt(dx * dx + dz * dz)
@@ -216,7 +234,7 @@ fn edge_toward(platform, x, z) {
 
 // Where a truss from a to b ([x, y, z], the ends of its centre line) sits:
 // its middle, yaw, then pitch, its length and the whole bays spanning it.
-fn truss_frame(a, b) {
+fn truss_frame(a: vec3, b: vec3) -> any {
     let dx = b[0] - a[0]
     let dy = b[1] - a[1]
     let dz = b[2] - a[2]
@@ -228,7 +246,7 @@ fn truss_frame(a, b) {
 }
 
 // A truss's collider (kept out of the LOD, so it never switches).
-fn truss_solid(a, b) {
+fn truss_solid(a: vec3, b: vec3) -> any {
     let f = truss_frame(a, b)
     return T.position(f.mid[0], f.mid[1], f.mid[2]) {
         name = "fountain_truss_solid"
@@ -240,20 +258,19 @@ fn truss_solid(a, b) {
     }
 }
 
-// A truss's far stand-in: one box its size (for a CombineMesh).
-fn truss_box(a, b) {
-    let f = truss_frame(a, b)
-    return T.position(f.mid[0], f.mid[1], f.mid[2]).rotation(0.0, f.yaw, 0.0) {
-        T.rotation(0.0, 0.0, f.pitch).scale(f.length, 2.0 * TRUSS_HALF, 2.0 * TRUSS_HALF) { R.cube() {} }
-    }
-}
-
 // A truss's bars from a to b, stretched a little so whole bays span it
 // exactly (its collider is truss_solid). surface: the bars' material. glow
 // (optional, { material color radius faces }) adds an analytic glow along
 // every bar of those faces (truss_glow); faces null means the truss's side
 // facing light (the look's key light).
-fn truss_between(a, b, surface, glow, light) {
+type TrussGlow = {
+    material: any
+    color: vec4
+    radius: f32
+    faces?: any   // default: the side facing light
+}
+
+fn truss_between(a: vec3, b: vec3, surface: any, glow: TrussGlow, light: vec3) -> any {
     let f = truss_frame(a, b)
     let length = f.length
     let bays = f.bays
@@ -286,13 +303,13 @@ fn truss_between(a, b, surface, glow, light) {
 
 // Deck to deck: from a's top edge facing b to b's top edge facing a, flush
 // with both decks.
-fn deck_span(a, b) {
+fn deck_span(a: any, b: any) -> any {
     let from = edge_toward(a, b.x, b.z)
     let to = edge_toward(b, a.x, a.z)
     return { a = [from[0], a.top - TRUSS_HALF, from[1]] b = [to[0], b.top - TRUSS_HALF, to[1]] }
 }
 
-fn towers() {
+fn towers() -> any {
     let out = []
     for tower in TOWERS {
         out.push({ x = tower[0] z = tower[1] size = tower[2] top = tower[3] depth = tower[3] - TOWER_BOTTOM })
@@ -302,7 +319,7 @@ fn towers() {
 
 // A level truss between two blocks, side to side, halfway up the heights
 // they share.
-fn level_span(a, b) {
+fn level_span(a: any, b: any) -> any {
     let low = Math.max(a.top - a.depth, b.top - b.depth)
     let high = Math.min(a.top, b.top)
     let y = (low + high) / 2.0
@@ -311,7 +328,7 @@ fn level_span(a, b) {
     return { a = [from[0], y, from[1]] b = [to[0], y, to[1]] }
 }
 
-fn nearest(platforms, x, z) {
+fn nearest(platforms: any, x: f32, z: f32) -> any {
     let best = null
     let best_distance = 0.0
     for platform in platforms {
@@ -324,7 +341,7 @@ fn nearest(platforms, x, z) {
     return best
 }
 
-fn platforms_and_trusses(look, radio) {
+fn platforms_and_trusses(look: FountainLook, radio: any) -> any {
     // Trusses: anime shading with a strong warm rim.
     let steel = Material(anime_surface_definition("middle")).inputs({
         shade_color = look.steel_shade shade_strength = 0.55 shade_threshold = 0.1 lit_threshold = 1.4
@@ -357,7 +374,7 @@ fn platforms_and_trusses(look, radio) {
     // edit_box ([centre, size], local) is the invisible proxy the scene adds
     // while the editor is open (set_group_editing).
     let groups = []
-    fn group_lod(radius, detail, far) {
+    fn group_lod(radius: f32, detail: any, far: any) -> any {
         // Detail from about the same distance as when the platforms shared
         // one LOD of radius PLATFORM_LOD.radius.
         return LOD.radius(radius) {
@@ -366,7 +383,7 @@ fn platforms_and_trusses(look, radio) {
             LOD.level(PLATFORM_LOD.nothing) {}
         }
     }
-    fn tile_mesh(name, quads, bodies) {
+    fn tile_mesh(name: str, quads: any, bodies: any) -> any {
         return CombineMesh {
             name = name
             // Lit faces take the sun's gold (light_tint 1).
@@ -378,7 +395,7 @@ fn platforms_and_trusses(look, radio) {
             for body in bodies { body_quads(0.0, 0.0, body[0], body[1], body[2], body[3]) }
         }
     }
-    fn grass_mesh(name, quads) {
+    fn grass_mesh(name: str, quads: any) -> any {
         return CombineMesh {
             name = name
             grass_material
@@ -388,13 +405,13 @@ fn platforms_and_trusses(look, radio) {
             for quad in quads { top_quad(quad, quad[4]) }
         }
     }
-    fn far_box(size, top, depth) {
+    fn far_box(size: vec2, top: f32, depth: f32) -> any {
         return T.position(0.0, top - depth / 2.0, 0.0).scale(size[0], depth, size[1]) {
             R.cube() { plain C.rgba(BLOCK_GREY[0], BLOCK_GREY[1], BLOCK_GREY[2], 1.0) }
         }
     }
     // A rect [x0, x1, z0, z1] at height y, as [x0, x1, z0, z1, y].
-    fn at(rect, y) { return [rect[0], rect[1], rect[2], rect[3], y] }
+    fn at(rect: vec4, y: f32) -> any { return [rect[0], rect[1], rect[2], rect[3], y] }
 
     // The central platform, at the origin: tiled apron and walkway, grass,
     // dirt sides.
@@ -524,7 +541,7 @@ fn platforms_and_trusses(look, radio) {
 
 // A flat profile walked in toward the centre (faces up), in rings, so the
 // wave_grid vertex stage has vertices to move.
-fn disc(radius, rings) {
+fn disc(radius: f32, rings: f32) -> any {
     let profile = []
     for i in range(rings + 1) { profile.push([radius * (1.0 - i / rings), 0.0]) }
     return profile
@@ -532,13 +549,13 @@ fn disc(radius, rings) {
 
 // The pond's rim as a ring of invisible blocks, so you walk round the water
 // instead of into it.
-fn rim_block(radius, angle, width) {
+fn rim_block(radius: f32, angle: f32, width: f32) -> any {
     return T.position(radius * Math.sin(angle), 0.5, radius * Math.cos(angle)).rotation(0.0, angle, 0.0).scale(width, 1.0, 0.4) {
         Zone.cube([0.5, 0.5, 0.5]) { Collidable.static().friction(0.85) {} }
     }
 }
 
-fn rim_collider(radius, count) {
+fn rim_collider(radius: f32, count: f32) -> any {
     let width = 2.0 * Math.pi * radius / count * 1.15
     return T {
         name = "pond_rim_collider"
@@ -546,7 +563,7 @@ fn rim_collider(radius, count) {
     }
 }
 
-fn reflected_water(look, water) {
+fn reflected_water(look: FountainLook, water: any) -> any {
     // Five faces: seen from above, the water never reflects downward.
     let probe = CubeCamera.size(256).faces("+x -x +y +z -z").near(0.05).far(100.0).exclude(water)
 
@@ -587,7 +604,7 @@ fn reflected_water(look, water) {
 // { root, probe, groups }; probe is null when a water material was
 // supplied; groups are the platforms' and trusses' editable groups
 // ({ root, edit_box, yaw?, pitch? }, see set_group_editing).
-export fn fountain_pond(look, radio, water_material) {
+export fn fountain_pond(look: FountainLook, radio: any, water_material: any) -> any {
     if !look { look = fountain_dawn_look([0.7, 0.24, -0.7]) }
     // In the basin group, which stands at FOUNTAIN_X.
     let water = T.position(0.0, WATER_Y, 0.0) { name = "pond_water" }

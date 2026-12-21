@@ -29,7 +29,6 @@ import { subway_loop_silo, subway_silo_plan } from "./subway_loop_silo.mms"
 //   camera_rooms (optional): each camera's room id, or null for none
 //     (default ["lower", "lower", "upper", null]);
 //   frame (optional): parent for local geometry, cameras and room zones.
-//     Supply local_point(world_point) to find rooms in that frame.
 //   security (optional): more of subway_loop_security's options
 //     (extra_targets, player_alive, on_turret_hit_ray, on_rocket_explosion,
 //     on_local_shot, monitor_static, extra_monitor);
@@ -62,7 +61,27 @@ import { subway_loop_silo, subway_silo_plan } from "./subway_loop_silo.mms"
 // camera_rooms }.
 let CAPTURE_HOLD = 5.0
 
-export fn subway_interior(options) {
+type SubwayInteriorOptions = {
+    layout: any
+    dark: any
+    player: any
+    control: any
+    socket: any
+    rank: any
+    bind_item?: any
+    camera_rooms?: any   // default ["lower", "lower", "upper", null]
+    frame?: any
+    security?: any
+    on_feed_use?: any
+    lower?: { zones?: any, contents?: any }
+    rooms?: any
+    links?: any
+    inner?: any   // default []
+    map?: any
+    silo?: any
+}
+
+export fn subway_interior(options: SubwayInteriorOptions) -> any {
     let layout = options.layout
     let control = options.control
     let frame = options["frame"]
@@ -72,18 +91,18 @@ export fn subway_interior(options) {
     let stations = subway_loop_stations(layout, options.dark)
     // Rooms by name, and [{ name, room }] to find a room's name.
     let rooms_ref = { graph = null by_name = {} named = [] }
-    fn name_of(room) {
+    fn name_of(room: any) -> any {
         if room == null { return null }
         for entry in rooms_ref.named { if entry.room == room { return entry.name } }
         return null
     }
-    fn camera_room(index) {
+    fn camera_room(index: f32) -> any {
         if index < 0 || index >= len(camera_rooms) || camera_rooms[index] == null { return null }
         return rooms_ref.by_name[camera_rooms[index]]
     }
     // While the headset looks through a camera, its station and the rooms
     // next to it load as if you were there.
-    fn scope_view(index) {
+    fn scope_view(index: f32) {
         if options["on_feed_use"] { options.on_feed_use("view", index) }
         let graph = rooms_ref.graph
         if !graph { return }
@@ -93,7 +112,7 @@ export fn subway_interior(options) {
     // The grates move for both players: whoever grabs one streams its pose.
     let silo_plan = null
     if options["silo"] { silo_plan = subway_silo_plan(layout) }
-    fn attach_vent(duct, name) {
+    fn attach_vent(duct: any, name: str) -> any {
         duct.root
         if frame { frame.attach(duct.root) }
         let grates = []
@@ -191,7 +210,7 @@ export fn subway_interior(options) {
     graph
     rooms_ref.graph = graph
     let by_name = rooms_ref.by_name
-    fn add_room(name, room) {
+    fn add_room(name: str, room: any) {
         by_name[name] = room
         rooms_ref.named.push({ name = name room = room })
     }
@@ -199,12 +218,12 @@ export fn subway_interior(options) {
     let room_zones = T { name = "subway_room_zones" }
     room_zones
     if frame { frame.attach(room_zones) }
-    fn room_zone(box) {
+    fn room_zone(box: any) -> any {
         let one = room_box(box[0], box[1], box[2], box[3], box[4], box[5], box[6])
         room_zones.attach(one.spot)
         return one.zone
     }
-    fn zones_of(boxes) {
+    fn zones_of(boxes: any) -> any {
         let out = []
         for box in boxes { out.push(room_zone(box)) }
         return out
@@ -262,7 +281,7 @@ export fn subway_interior(options) {
         add_room("silo_vent", silo_vent.room)
         for name in ["silo_hall", "silo", "silo_top"] { add_room(name, silo.rooms[name]) }
     }
-    fn link_names(a, b) {
+    fn link_names(a: str, b: str) {
         if by_name[a] && by_name[b] { graph.link(by_name[a], by_name[b]) }
         else { print("[subway_interior] unknown room in link " + a + " - " + b) }
     }

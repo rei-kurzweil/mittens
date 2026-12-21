@@ -20,14 +20,14 @@ let ON_DECK = 0.5
 // Sample spacing along the line (m).
 let STEP = 0.3
 
-export fn radio_tower_paths(decks, y, joints) {
-    fn on_area(p) {
+export fn radio_tower_paths(decks: any, y: f32, joints: any) -> any {
+    fn on_area(p: vec3) -> bool {
         for r in decks {
             if p[0] >= r[0] && p[0] <= r[1] && p[2] >= r[2] && p[2] <= r[3] { return true }
         }
         return false
     }
-    fn clear(a, b) {
+    fn clear(a: vec3, b: vec3) -> bool {
         let dx = b[0] - a[0]
         let dz = b[2] - a[2]
         let count = Math.max(1, Math.floor(Math.sqrt(dx * dx + dz * dz) / STEP))
@@ -37,7 +37,7 @@ export fn radio_tower_paths(decks, y, joints) {
         }
         return true
     }
-    fn plan(here, goal) {
+    fn plan(here: vec3, goal: vec3) -> any {
         if Math.abs(here[1] - y) > ON_DECK || Math.abs(goal[1] - y) > ON_DECK { return null }
         let route = null
         if clear(here, goal) { route = mitten_route(here, [goal]) }

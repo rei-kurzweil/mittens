@@ -426,6 +426,8 @@ impl<'a, H: Host> Evaluator<'a, H> {
             Statement::Break => Ok(Flow::Break),
             Statement::Continue => Ok(Flow::LoopContinue),
             Statement::Import { ast, items, path } => self.eval_import(*ast, items, path),
+            // Type-only: nothing to run.
+            Statement::TypeDecl { .. } => Ok(Flow::Continue),
         }
     }
 
@@ -799,41 +801,6 @@ impl<'a, H: Host> Evaluator<'a, H> {
                 Ok(lhs)
             } else {
                 self.eval_expr(rhs)
-            };
-        }
-        if matches!(op, BinOpKind::Query) {
-            let scope = match self.eval_expr(lhs)? {
-                Value::ComponentObject { id, .. } => Some(id),
-                Value::Identifier(name) if name == "__mms_world__" || name == "world" => None,
-                _ => None,
-            };
-            let selector = match self.eval_expr(rhs)? {
-                Value::String(s) => s,
-                other => value_text(&other),
-            };
-            return match self.dispatch(HostRequest::Query {
-                selector,
-                scope,
-                multiple: false,
-            })? {
-                HostResponse::Component {
-                    handle,
-                    component_type,
-                } => Ok(Value::ComponentObject {
-                    id: handle,
-                    component_type,
-                }),
-                HostResponse::Value(value) => Ok(value),
-                HostResponse::Unit => Ok(Value::Null),
-                HostResponse::Components(_) => Err(EvalError::Runtime(
-                    "query returned multiple components".into(),
-                )),
-                HostResponse::Transport(value) => transport_to_value(value),
-                HostResponse::Source(_) => Err(EvalError::Host(HostError {
-                    kind: HostErrorKind::InvalidRequest,
-                    operation: "query".into(),
-                    message: "host returned source data for a query".into(),
-                })),
             };
         }
         if matches!(op, BinOpKind::Dot) {
@@ -1461,7 +1428,10 @@ impl<'a, H: Host> Evaluator<'a, H> {
                 });
                 Ok(Flow::Continue)
             }
-            Statement::Assignment(_) | Statement::Reassign { .. } | Statement::Import { .. } => {
+            Statement::Assignment(_)
+            | Statement::Reassign { .. }
+            | Statement::Import { .. }
+            | Statement::TypeDecl { .. } => {
                 self.eval_statement(statement)
             }
             Statement::Return(value) => Ok(Flow::Return(match &value.value {

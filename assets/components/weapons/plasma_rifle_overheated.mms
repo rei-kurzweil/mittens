@@ -41,17 +41,17 @@ let DEFAULT_VENTS = [
 ]
 
 let shared = { material = null }
-fn vent_material(): any {
+fn vent_material() -> any {
     if !shared.material { shared.material = keep_shared(gaussian_glow_material(2.4)) }
     return shared.material
 }
 
-fn option(options: any, key: str, fallback: any): any {
+fn option(options: any, key: str, fallback: any) -> any {
     if options && options[key] != null { return options[key] }
     return fallback
 }
 
-export fn plasma_rifle_overheated(options: any): any {
+export fn plasma_rifle_overheated(options: any) -> any {
     let label = option(options, "name", "plasma")
     let size = option(options, "scale", 1.0)
     let period = option(options, "period", 0.48)

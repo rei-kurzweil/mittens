@@ -5,10 +5,24 @@ A Meow Meow Script linter. Its first rule supports the meowbyte VM
 
 - named functions annotate every parameter (`fn scale(v: vec3, by: f32)`);
 - named functions that return a value annotate the return type
-  (`fn scale(...): vec3`);
+  (`fn scale(...) -> vec3`);
 - exported `let`s annotate their type (`export let speed: f32 = 2.0`).
 
 Anonymous functions (event callbacks) are exempt until event types exist.
+
+Options tables get a `type` declaration (type-only; erased at runtime):
+
+```
+type LampOptions = {
+    color: vec4
+    height?: f32   // optional: may be left out
+}
+
+fn lamp(options: LampOptions) { ... }
+```
+
+Hidden directories, `local` folders and `benchmarks/` are skipped (they're
+gitignored).
 
 Scripts written before the rule are listed in `brushy-untyped.txt` at the
 workspace root, which is compiled into the binary as the built-in list:

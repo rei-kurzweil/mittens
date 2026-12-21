@@ -11,11 +11,11 @@ import { sta_rocket_ammo, share_sta_round_arming } from "./projectiles/sta_rocke
 // so they're gone before the platforms turn to boxes (PLATFORM_LOD). The
 // guns hide at the same distance by their own LODs (weapon_lod), which move
 // with them: a dropped one can stay parented to its cabinet.
-export let EQUIPMENT_HIDE = 40.0
+export let EQUIPMENT_HIDE: f32 = 40.0
 
 // mounts (optional): the scene's shared_mounts(), so a gun worn in an
 // equipment slot (share_equipment_slots) rides it on the peer too.
-export fn radio_tower_armory(layout, socket, rank, stock, health, on_rocket, raiders, mounts) {
+export fn radio_tower_armory(layout: any, socket: any, rank: f32, stock: any, health: any, on_rocket: any, raiders: any, mounts: any) -> any {
     let material = anime_surface()
     let guns = []
     let pistols = []
@@ -23,13 +23,13 @@ export fn radio_tower_armory(layout, socket, rank, stock, health, on_rocket, rai
     let cabinet_views = []
     let round_arming = share_sta_round_arming(socket)
 
-    fn section(position, size, color) {
+    fn section(position: vec3, size: vec3, color: vec3) -> any {
         return T.position(position[0], position[1], position[2]).scale(size[0], size[1], size[2]) {
             R.cube() { material C.rgba(color[0], color[1], color[2], 1.0) }
             Zone.cube([0.5, 0.5, 0.5]) { Collidable.static().friction(0.85) Raycastable.enabled() }
         }
     }
-    fn cabinet(label, width, shelves, contents) {
+    fn cabinet(label: str, width: f32, shelves: any, contents: any) -> any {
         let height = 1.52
         let depth = 0.68
         let paint = [0.34, 0.46, 0.48]
@@ -55,7 +55,7 @@ export fn radio_tower_armory(layout, socket, rank, stock, health, on_rocket, rai
             contents
         }
     }
-    fn weapon_options(id) {
+    fn weapon_options(id: str) -> any {
         return { socket = socket rank = rank weapon_id = "radio." + id mounts = mounts
             left_pointer = "#local_left_pointer" right_pointer = "#local_right_pointer" user = "#local_avatar"
             restock_beats_per_second = 2.0 restock_seconds = 300.0 return_when_taken = true
@@ -63,7 +63,7 @@ export fn radio_tower_armory(layout, socket, rank, stock, health, on_rocket, rai
             // Each gun hides by its own distance, wherever it is (weapon_lod).
             hide_beyond = EQUIPMENT_HIDE }
     }
-    fn weapons(side) {
+    fn weapons(side: str) -> any {
         let name = "radio_" + side
         let launcher_options = weapon_options(name + "_sta")
         launcher_options.on_explosion = on_rocket
@@ -100,10 +100,10 @@ export fn radio_tower_armory(layout, socket, rank, stock, health, on_rocket, rai
         return cabinet(name + "_weapon_cabinet", 1.55, [0.48, 0.84], contents)
     }
     // Red rounds and the fast silver ones, alternating along the shelf.
-    fn rounds(label) { return sta_rocket_ammo(label, false) }
-    fn silver_rounds(label) { return sta_rocket_ammo(label, true) }
+    fn rounds(label: str) -> any { return sta_rocket_ammo(label, false) }
+    fn silver_rounds(label: str) -> any { return sta_rocket_ammo(label, true) }
     let round_kinds = [rounds, silver_rounds]
-    fn ammo(side) {
+    fn ammo(side: str) -> any {
         let name = "radio_" + side + "_ammo"
         let contents = LOD.radius(0.0).hysteresis(0.0) {
             LOD.level(8.0) {}
@@ -182,10 +182,10 @@ export fn radio_tower_armory(layout, socket, rank, stock, health, on_rocket, rai
             root.attach(ammo_spot)
         }
     }
-    fn bind_pointer(pointer) {
+    fn bind_pointer(pointer: any) {
         for gun in guns { gun.bind_pointer(pointer) }
     }
-    fn connect(group, address) {
+    fn connect(group: any, address: any) {
         for gun in guns { gun.connect(group, address) }
         stock.connect(group, address)
         round_arming.connect(group, address)

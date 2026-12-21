@@ -1,7 +1,7 @@
 import { shared_impact } from "../network/shared_impact.mms"
 import { rocket_explosion, sta_rocket_damage } from "../projectiles/rocket_explosion.mms"
 
-export fn train_vehicle_impact(train, fleet, socket, name) {
+export fn train_vehicle_impact(train: any, fleet: any, socket: any, name: str) -> any {
     // One strike clears the pickup's 16-point carving threshold and leaves
     // a healthy pickup's wheels and engine operable.
     let damage = 2.0 * sta_rocket_damage(false)

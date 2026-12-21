@@ -315,10 +315,6 @@ name = "percentage-layout"
 required-features = ["desktop"]
 
 [[example]]
-name = "pipe-demo"
-required-features = ["desktop"]
-
-[[example]]
 name = "pointer-events"
 required-features = ["desktop"]
 

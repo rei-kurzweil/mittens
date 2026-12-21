@@ -96,7 +96,7 @@ impl Lint<'_> {
                     let returns_value = returns_value(body);
                     let has_return_type = annotations.as_ref().is_some_and(|a| a.returns.is_some());
                     if returns_value && !has_return_type {
-                        self.report(line, format!("fn {name}: returns a value, so it needs a return type (`fn {name}(...): Type`)"));
+                        self.report(line, format!("fn {name}: returns a value, so it needs a return type (`fn {name}(...) -> Type`)"));
                     }
                     self.path.push(name.clone());
                     self.block(body, line);
@@ -130,7 +130,7 @@ impl Lint<'_> {
                 self.expression(condition, line);
                 self.block(body, line);
             }
-            Statement::Break | Statement::Continue | Statement::Import { .. } => {}
+            Statement::Break | Statement::Continue | Statement::Import { .. } | Statement::TypeDecl { .. } => {}
         }
     }
 
@@ -211,17 +211,19 @@ fn returns_value(body: &BlockStatement) -> bool {
     block(body)
 }
 
-/// Every `.mms` file under `root` (skipping `target`, `.git` and
-/// `node_modules`), relative to `root`, sorted.
+/// Every `.mms` file under `root`, relative to `root`, sorted. Skips build
+/// output (`target`, `node_modules`), hidden directories (`.git`, `.games`),
+/// personal `local` folders and the engine's `benchmarks` output, which are
+/// gitignored, so a fresh clone checks the same files as a working copy.
 pub fn scripts(root: &Path) -> Vec<PathBuf> {
     fn walk(root: &Path, dir: &Path, out: &mut Vec<PathBuf>) {
         let Ok(entries) = std::fs::read_dir(dir) else { return };
         for entry in entries.flatten() {
             let path = entry.path();
             if path.is_dir() {
-                let skip = path
-                    .file_name()
-                    .is_some_and(|name| matches!(name.to_str(), Some("target" | ".git" | "node_modules")));
+                let skip = path.file_name().and_then(|name| name.to_str()).is_some_and(|name| {
+                    name.starts_with('.') || matches!(name, "target" | "node_modules" | "local" | "benchmarks")
+                });
                 if !skip {
                     walk(root, &path, out);
                 }
@@ -330,7 +332,7 @@ mod tests {
     #[test]
     fn annotated_named_functions_and_exports_pass() {
         assert!(messages(
-            "export let speed: f32 = 2.0\nfn scale(v: vec3, by: f32): vec3 { return v }\nfn log(msg: str) { print(msg) }"
+            "export let speed: f32 = 2.0\nfn scale(v: vec3, by: f32) -> vec3 { return v }\nfn log(msg: str) { print(msg) }"
         )
         .is_empty());
     }
@@ -366,13 +368,30 @@ mod tests {
     }
 
     #[test]
+    fn type_declarations_are_not_findings() {
+        assert!(messages("type Options = {\n  width: f32\n  label?: str\n}\nfn panel(options: Options) { print(options) }").is_empty());
+    }
+
+    #[test]
+    fn hidden_local_and_benchmark_folders_are_not_scripts() {
+        let root = std::env::temp_dir().join(format!("brushy-skip-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        for dir in ["examples", "examples/local", ".games/x", "benchmarks"] {
+            std::fs::create_dir_all(root.join(dir)).unwrap();
+            std::fs::write(root.join(dir).join("a.mms"), "fn f(x) { }").unwrap();
+        }
+        assert_eq!(scripts(&root), [PathBuf::from("examples/a.mms")]);
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
     fn the_allowlist_exempts_files_and_only_shrinks() {
         let root = std::env::temp_dir().join(format!("brushy-test-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(root.join("examples")).unwrap();
         std::fs::write(root.join("examples/old.mms"), "fn f(x) { return x }").unwrap();
         std::fs::write(root.join("examples/new.mms"), "fn g(x) { return x }").unwrap();
-        std::fs::write(root.join("examples/clean.mms"), "fn h(x: f32): f32 { return x }").unwrap();
+        std::fs::write(root.join("examples/clean.mms"), "fn h(x: f32) -> f32 { return x }").unwrap();
         let files = scripts(&root);
         assert_eq!(files.len(), 3);
 

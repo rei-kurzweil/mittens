@@ -120,6 +120,12 @@ impl<'a> Printer<'a> {
                 self.out.push_str(" } from ");
                 self.string_literal(path);
             }
+            Statement::TypeDecl { name, ty } => {
+                self.out.push_str("type ");
+                self.out.push_str(&name.0);
+                self.out.push_str(" = ");
+                self.type_expression(ty);
+            }
         }
     }
 
@@ -215,7 +221,7 @@ impl<'a> Printer<'a> {
         }
         self.out.push(')');
         if let Some(ty) = annotations.and_then(|a| a.returns.as_ref()) {
-            self.out.push_str(": ");
+            self.out.push_str(" -> ");
             self.type_expression(ty);
         }
         self.out.push(' ');
@@ -297,7 +303,7 @@ impl<'a> Printer<'a> {
                 for field in fields {
                     self.write_indent();
                     self.out.push_str(&field.name.0);
-                    self.out.push_str(": ");
+                    self.out.push_str(if field.optional { "?: " } else { ": " });
                     self.type_expression(&field.ty);
                     self.out.push('\n');
                 }
@@ -454,8 +460,6 @@ fn binop_sym(op: &BinOpKind) -> &'static str {
         BinOpKind::GtEq => ">=",
         BinOpKind::And => "&&",
         BinOpKind::Or => "||",
-        BinOpKind::Pipe => "|>",
-        BinOpKind::Query => "->",
         BinOpKind::Dot => ".",
     }
 }

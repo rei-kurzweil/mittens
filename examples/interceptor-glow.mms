@@ -74,7 +74,7 @@ T.position(0.18, 0.38, -1.0) { DL.color(0.76, 0.74, 1.0).intensity(0.36) }
 let far_anime = Material(MaterialDefinition.anime().opaque_bucket("far")).inputs({
     shade_color = [0.28, 0.24, 0.35] shade_strength = 0.65 rim_strength = 0.016
 })
-fn hangar_material(rim_strength: f32): any {
+fn hangar_material(rim_strength: f32) -> any {
     return Material(MaterialDefinition.anime()).inputs({
         shade_color = [0.37, 0.34, 0.48] shade_strength = 0.56 rim_strength = rim_strength
         rim_color = [0.82, 0.72, 1.0]
@@ -87,7 +87,7 @@ let hull_anime = Material(MaterialDefinition.anime().opaque_bucket("near")).inpu
     rim_color = [0.80, 0.78, 1.0]
 })
 
-fn box(position: vec3, size: vec3, color: vec3, material: any, solid: bool): any {
+fn box(position: vec3, size: vec3, color: vec3, material: any, solid: bool) -> any {
     return T.position(position[0], position[1], position[2]).scale(size[0], size[1], size[2]) {
         R.cube() { material C.rgba(color[0], color[1], color[2], 1.0) }
         if solid { Zone.cube([0.5, 0.5, 0.5]) { Collidable.static().friction(0.85) {} } }
@@ -98,7 +98,7 @@ fn box(position: vec3, size: vec3, color: vec3, material: any, solid: bool): any
 // tower shells and its windows by tint. The nearest facade is over 50 m from
 // either hangar entrance.
 let tower_count = 12
-fn tower(side: f32, index: f32): any {
+fn tower(side: f32, index: f32) -> any {
     let tier = 0
     if index >= 7 { tier = 1 index = index - 7 }
     let seed = side * 29 + tier * 13 + index
@@ -113,7 +113,7 @@ fn tower(side: f32, index: f32): any {
 }
 
 let window_colors = [[0.86, 0.64, 0.40], [0.39, 0.70, 0.85], [0.83, 0.43, 0.67]]
-fn window(position: vec3, size: vec3, color: vec3, strength: f32): any {
+fn window(position: vec3, size: vec3, color: vec3, strength: f32) -> any {
     return T.position(position[0], position[1], position[2]).scale(size[0], size[1], size[2]) {
         R.cube() { C.rgba(color[0], color[1], color[2], 1.0) EM.on().intensity(strength) }
     }
@@ -121,7 +121,7 @@ fn window(position: vec3, size: vec3, color: vec3, strength: f32): any {
 
 // The lit cells of one tint: place(position, size, side) for each window,
 // where side is false on the street face and true on the side face.
-fn facade_cells(building: any, tint: f32, place: any): any {
+fn facade_cells(building: any, tint: f32, place: any) -> any {
     let rows = Math.floor(building.height / 3.4) - 1
     let columns = 3 + building.seed % 3
     let facing_side = -1.0
@@ -147,7 +147,7 @@ fn facade_cells(building: any, tint: f32, place: any): any {
     }
 }
 
-fn facade_windows(building: any, tint: f32): any {
+fn facade_windows(building: any, tint: f32) -> any {
     let color = window_colors[tint]
     let strength = [1.5, 1.65, 1.55][tint]
     return facade_cells(building, tint, fn(position, size, side) {
@@ -163,7 +163,7 @@ let window_glow = glow_material(0.4)
 let glow_radius = 1.0
 let glow_offset = 0.2
 
-fn facade_glows(building: any, tint: f32): any {
+fn facade_glows(building: any, tint: f32) -> any {
     let color = window_colors[tint]
     let facing_side = -1.0
     if building.x < 0.0 { facing_side = 1.0 }
@@ -225,14 +225,14 @@ let door = [0.24, 0.27, 0.36]
 
 // A solid box that one rocket cuts. A surface splits into at most 512 chunks,
 // so large boxes need larger chunks.
-fn destroyable_box(name: str, position: vec3, size: vec3, color: vec3, material: any, chunk: f32): any {
+fn destroyable_box(name: str, position: vec3, size: vec3, color: vec3, material: any, chunk: f32) -> any {
     let panel = box(position, size, color, material, true)
     let damage = Destroyable.threshold(3.0).chunk_size(chunk) { name = "interceptor_" + name + "_damage" }
     panel.attach(damage)
     return panel
 }
 
-fn shell_panel(name: str, position: vec3, size: vec3, color: vec3, material: any): any {
+fn shell_panel(name: str, position: vec3, size: vec3, color: vec3, material: any) -> any {
     return destroyable_box(name, position, size, color, material, 2.5)
 }
 
@@ -287,7 +287,7 @@ fn watch_truss(index: f32, section: any, probe: any) {
     })
 }
 
-fn roof_truss(index: f32, z: f32): any {
+fn roof_truss(index: f32, z: f32) -> any {
     let section = T.position(0.0, 6.92, z) {
         name = "interceptor_truss_" + index
         T.scale(1.08, 0.78, 0.78) { hangar_anime truss(16) }
@@ -435,7 +435,7 @@ range_gear.root
 // remove them, 0 to 2, synced with the peer. Turret bolts hurt Mittens as
 // the range's plasma rifle does.
 let truck_turrets = { list = [] }
-fn truck_cargo(vehicle_id: str): any {
+fn truck_cargo(vehicle_id: str) -> any {
     let turret = mountable_turret("interceptor_truck_turret", {
         socket = socket channel = vehicle_id + ".turret" separate_footing = true gun = "plasma"
         left_pointer = "#local_left_pointer" right_pointer = "#local_right_pointer" user = "#local_avatar"

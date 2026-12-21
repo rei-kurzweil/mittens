@@ -527,6 +527,7 @@ impl<'p> Resolver<'p> {
                     self.record(&name.0, resolution, true);
                 }
             }
+            Statement::TypeDecl { .. } => {}
         }
         Ok(())
     }
@@ -632,7 +633,7 @@ impl<'p> Resolver<'p> {
                 }
                 self.block(BlockKind::Body, &component.body)?;
             }
-            Expression::BinaryOp { op: BinOpKind::Dot | BinOpKind::Query, lhs, rhs } => {
+            Expression::BinaryOp { op: BinOpKind::Dot, lhs, rhs } => {
                 self.expression(lhs)?;
                 // The right side names a field or method, not a variable.
                 match rhs.as_ref() {

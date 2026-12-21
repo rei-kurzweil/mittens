@@ -4,12 +4,19 @@
 // area are fine; a respawn into one just falls back here.
 // area: { min_x max_x min_z max_z }. depth: how far below floor_y the volume
 // starts (it is 20 m tall and 200 m wider than the area on each side).
-fn noise(value) {
+fn noise(value: f32) -> f32 {
     let raw = Math.sin(value * 12.9898 + 78.233) * 43758.5453
     return raw - Math.floor(raw)
 }
 
-export fn fall_respawn(name, area, floor_y, depth) {
+type FallRespawnArea = {
+    min_x: f32
+    max_x: f32
+    min_z: f32
+    max_z: f32
+}
+
+export fn fall_respawn(name: str, area: FallRespawnArea, floor_y: f32, depth: f32) -> any {
     let drop = 1.0
     let state = { respawns = 0 }
     let width = area.max_x - area.min_x + 400.0

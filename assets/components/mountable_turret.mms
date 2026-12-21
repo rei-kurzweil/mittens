@@ -64,7 +64,7 @@ let MACHINE_SOUND = "assets/audio/tool/machine_pistol.wav"
 let MACHINE_SAMPLE_SECONDS = 0.414
 
 // v turned by the inverse of the unit quaternion q ([x, y, z, w]).
-fn unrotate(q: vec4, v: vec3): vec3 {
+fn unrotate(q: vec4, v: vec3) -> vec3 {
     let x = -q[0]
     let y = -q[1]
     let z = -q[2]
@@ -75,13 +75,13 @@ fn unrotate(q: vec4, v: vec3): vec3 {
     return [v[0] + w * tx + (y * tz - z * ty), v[1] + w * ty + (z * tx - x * tz), v[2] + w * tz + (x * ty - y * tx)]
 }
 
-fn part(position: vec3, size: vec3, color: vec3): any {
+fn part(position: vec3, size: vec3, color: vec3) -> any {
     return T.position(position[0], position[1], position[2]).scale(size[0], size[1], size[2]) {
         R.cube() { C.rgba(color[0], color[1], color[2], 1.0) }
     }
 }
 
-fn cylinder(position: vec3, radius: f32, height: f32, color: vec3): any {
+fn cylinder(position: vec3, radius: f32, height: f32, color: vec3) -> any {
     return T.position(position[0], position[1], position[2]) {
         R.cylinder(radius, height, 24) { C.rgba(color[0], color[1], color[2], 1.0) }
     }
@@ -89,7 +89,7 @@ fn cylinder(position: vec3, radius: f32, height: f32, color: vec3): any {
 
 // A grip on the pitch hinge, below and behind its axis. Its node is the
 // grab target, so it stays unscaled.
-fn handle(side: f32): any {
+fn handle(side: f32) -> any {
     return T.position(side * 0.2, 0.02 - pitch_height, 0.32) {
         Grabbable {}
         cylinder([0.0, -0.075, 0.0], 0.019, 0.15, grip_black)
@@ -98,7 +98,7 @@ fn handle(side: f32): any {
 
 // Solid footing for standing on the disc: two overlapping squares make an
 // octagon. Attach it to the collision context the riders use.
-export fn turret_footing(label: str): any {
+export fn turret_footing(label: str) -> any {
     // The side of a square whose corners reach the rim, cut to an octagon.
     let side = 2.0 * disc_radius * 0.924
     return T {
@@ -126,7 +126,30 @@ export fn turret_footing(label: str): any {
 // point (false when that's past their limits), trigger(down) fires, and
 // on_shot(fn(pose)) hears each shot. While taken the turret ignores
 // options.can_fire and options.on_hit: the NPC's caller decides its hits.
-export fn mountable_turret(label: str, options: any): any {
+type MountableTurretOptions = {
+    socket?: any
+    channel?: str   // default label
+    can_fire?: any
+    on_hit?: any
+    on_explosion?: any
+    fast_rocket?: bool
+    gun?: str   // default "rocket"
+    plasma?: {
+        start_rate?: f32
+        max_rate?: f32
+        ramp_seconds?: f32
+        ramp_shots?: f32
+        overheat_shots?: f32
+        heat_window?: f32
+        vent_seconds?: f32
+    }
+    left_pointer?: str
+    right_pointer?: str
+    user?: str
+    separate_footing?: bool   // default false
+}
+
+export fn mountable_turret(label: str, options: MountableTurretOptions) -> any {
     let turret_tune = { tune = null }
     let socket = options["socket"]
     let channel = label
@@ -304,12 +327,12 @@ export fn mountable_turret(label: str, options: any): any {
         })
     }
 
-    fn hand_of(pointer: any): str {
+    fn hand_of(pointer: any) -> str {
         if options["left_pointer"] != null && pointer == query(options.left_pointer) { return "Left" }
         if options["right_pointer"] != null && pointer == query(options.right_pointer) { return "Right" }
         return "Desktop"
     }
-    fn user_for(pointer: any): any {
+    fn user_for(pointer: any) -> any {
         if options["user"] != null && hand_of(pointer) != "Desktop" { return query(options.user) }
         return pointer
     }
@@ -346,7 +369,7 @@ export fn mountable_turret(label: str, options: any): any {
             update_bindings(axis)
         }
     }
-    fn npc_aim(point: vec3): any {
+    fn npc_aim(point: vec3) -> any {
         // Into the yaw hinge's unturned frame, from the pitch axis.
         let base = yaw_base.world_trs()
         let q = base.rotation_quat_xyzw
@@ -364,12 +387,12 @@ export fn mountable_turret(label: str, options: any): any {
     if machine {
         npc = { take = npc_take aim = npc_aim trigger = npc_trigger
             on_shot = fn(listener: any) { gunner.on_shot = listener }
-            taken = fn(): any { return gunner.active }
+            taken = fn() -> any { return gunner.active }
             // Where a standing gunner holds it: the two handle transforms
             // (each grip's cylinder hangs 0.075 below its origin) and the
             // point the gun swings round.
-            grips = fn(): any { return [left, right] }
-            pivot = fn(): any { return yaw_base.world_trs().translation } }
+            grips = fn() -> any { return [left, right] }
+            pivot = fn() -> any { return yaw_base.world_trs().translation } }
     }
 
     fn connect(group: any, address: str) {
@@ -398,7 +421,7 @@ export fn mountable_turret(label: str, options: any): any {
 
 // Loose STA rounds lying side by side along Z, stacked in a pyramid (rows of
 // 5, 3 and 1, filled bottom first). fast rounds are silver, the rest red.
-export fn sta_ammo_pile(label: str, fast_count: f32, red_count: f32): any {
+export fn sta_ammo_pile(label: str, fast_count: f32, red_count: f32) -> any {
     let rows = [{ count = 5 y = 0.025 }, { count = 3 y = 0.072 }, { count = 1 y = 0.119 }]
     let spacing = 0.052
     let total = fast_count + red_count

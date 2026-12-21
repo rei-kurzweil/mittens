@@ -21,7 +21,15 @@ let YELLOWS = [[1.0, 0.92, 0.42], [1.0, 0.84, 0.30], [1.0, 0.96, 0.62], [1.0, 0.
 // dims at the bottom of its twinkle (0..1, default 0.45); points (default 5);
 // core, the star's size as a fraction of its glow radius (default 0.38);
 // flare, the sparkle rays' strength (default 0.35).
-export fn star_glow_material(options) {
+type StarGlowMaterialOptions = {
+    intensity?: f32   // default 1.4
+    twinkle?: f32     // default 0.45
+    points?: f32      // default 5.0
+    core?: f32        // default 0.38
+    flare?: f32       // default 0.35
+}
+
+export fn star_glow_material(options: StarGlowMaterialOptions) -> any {
     if !options { options = {} }
     let inputs = { intensity = 1.4 time_seconds = 0.0 twinkle = 0.45 points = 5.0 core = 0.38 flare = 0.35 }
     for field in ["intensity", "twinkle", "points", "core", "flare"] {
@@ -30,14 +38,14 @@ export fn star_glow_material(options) {
     return Material(star_definition).inputs(inputs)
 }
 
-fn hash01(seed) {
+fn hash01(seed: f32) -> f32 {
     let x = Math.sin(seed * 12.9898 + 78.233) * 43758.5453
     return x - Math.floor(x)
 }
 
 // Evenly spread directions (a golden-angle spiral), nudged by a hash so they
 // don't line up.
-fn sky_direction(index, count) {
+fn sky_direction(index: f32, count: f32) -> vec3 {
     let i = index + 0.5
     let y = 1.0 - 2.0 * i / count + (hash01(index + 3.1) - 0.5) * 1.2 / count
     y = Math.clamp(y, -1.0, 1.0)
@@ -55,7 +63,21 @@ fn sky_direction(index, count) {
 //   colors: [r, g, b] choices (default warm yellows);
 //   and the material options above (intensity, twinkle, points, core, flare).
 // Returns { root, material }. Add root to the scene once.
-export fn kawaii_stars_glow(options) {
+type KawaiiStarsGlowOptions = {
+    count?: f32       // default 260
+    radius?: f32      // default 85.0
+    center?: vec3     // default [0.0, 0.0, 0.0]
+    size?: vec2       // default [0.45, 1.5]
+    lowest?: f32      // default -0.25
+    colors?: any      // default YELLOWS
+    intensity?: f32   // default 1.4
+    twinkle?: f32     // default 0.45
+    points?: f32      // default 5.0
+    core?: f32        // default 0.38
+    flare?: f32       // default 0.35
+}
+
+export fn kawaii_stars_glow(options: KawaiiStarsGlowOptions) -> any {
     if !options { options = {} }
     let count = 260
     if options["count"] != null { count = Math.floor(options.count) }

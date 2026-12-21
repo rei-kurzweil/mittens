@@ -50,6 +50,8 @@ pub enum TokenKind {
 
     Comma,
     Colon,
+    /// `?` after a field name in a `type` declaration: the field is optional.
+    Question,
     Dot,
     Eq,
     Semicolon,
@@ -68,7 +70,6 @@ pub enum TokenKind {
     Arrow,
     AmpAmp,
     PipePipe,
-    PipeGt,
     Bang,
     Fn,
     For,

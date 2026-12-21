@@ -42,7 +42,19 @@ let definition = MaterialDefinition(MaterialBase())
 // Colours are linear. config (optional): overrides for any SKY field;
 // moon_direction need not be normalised. Directions are world space,
 // gradient stops are view-direction Y, and moon_radius is in radians.
-export fn lilac_night_sky_material(config) {
+type LilacNightSkyConfig = {
+    zenith_color?: vec3, zenith_point?: f32
+    upper_color?: vec3, upper_point?: f32
+    moon_side_color?: vec3, side_power?: f32
+    far_side_color?: vec3, haze_strength?: f32
+    haze_color?: vec3, below_point?: f32
+    below_color?: vec3, moon_radius?: f32
+    moon_direction?: vec3, moon_rotation?: f32
+    moon_color?: vec3, moon_strength?: f32
+    glow_color?: vec3, glow_strength?: f32
+}
+
+export fn lilac_night_sky_material(config: LilacNightSkyConfig) -> any {
     let inputs = {}
     for field in FIELDS {
         inputs[field] = SKY[field]
@@ -53,7 +65,7 @@ export fn lilac_night_sky_material(config) {
 
 // The sky as a background sphere: it turns with your view but never comes
 // closer. Returns the node; config as for lilac_night_sky_material.
-export fn lilac_night_sky(config) {
+export fn lilac_night_sky(config: LilacNightSkyConfig) -> any {
     let material = lilac_night_sky_material(config)
     return BG {
         name = "lilac_night_sky"

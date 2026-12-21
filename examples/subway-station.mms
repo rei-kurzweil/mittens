@@ -198,11 +198,11 @@ let PORTAL_GLOW = 1.2
 // The portals' dark films (below); the bake turns them off.
 let PORTAL_FILMS = true
 let PORTAL_ALPHA = 0.35
-fn hash01(seed) {
+fn hash01(seed: f32) -> f32 {
     let x = Math.sin(seed * 12.9898 + 78.233) * 43758.5453
     return x - Math.floor(x)
 }
-fn portal_splat_color(seed, height) {
+fn portal_splat_color(seed: f32, height: f32) -> vec4 {
     let pick = hash01(seed + 5.0)
     if pick < 0.12 { return [1.0, 0.72, 0.82, 0.3] }
     if height > 0.42 {
@@ -371,7 +371,7 @@ combat_health.bind_death(fn(is_local) {
 let threat_sources = { security = null }
 // All weapons already send shared world impacts, which reach turret Integrity.
 let raider_hits = { pistol_hit = fn(hit) {} plasma_hit = fn(hit) {} rocket_splash = fn(point) {} }
-fn rocket_exploded(point) { raider_hits.rocket_splash(point) }
+fn rocket_exploded(point: vec3) { raider_hits.rocket_splash(point) }
 // Worn or loose rounds that go up count too.
 on_sta_round_detonated(fn(point, fast) { rocket_exploded(point) })
 let armory = subway_spawn_armory({
@@ -399,7 +399,7 @@ let armory = subway_spawn_armory({
     pistol_racks = [{ at = [-42.4, 0.0, -47.85] yaw = -Math.pi / 2.0 count = 2 full_auto = true }]
 })
 armory.root
-fn bind_local_item(item) {
+fn bind_local_item(item: any) {
     if use_desktop { item.bind_pointer(query("[name='local_desktop_pointer']")) }
     if use_xr {
         item.bind_pointer(query("[name='local_left_pointer']"))
@@ -422,7 +422,7 @@ ship_input_controller(false, armory.grips, armory.pistols, fn(kind, event) {
 // (the host spawns them at the line's end towns).
 // Raiders fight the nearest hostile: either player, or an armed security
 // turret (the security wing is built below; threat_sources finds it).
-fn raider_hostiles() {
+fn raider_hostiles() -> any {
     let out = []
     if combat_health.alive() {
         out.push({ point = local.head.world_trs().translation kind = "local" alive = combat_health.alive })
@@ -448,7 +448,7 @@ let raider_view = { visible_at = null }
 // facing out over the tailgate (as Minimal Town's), parked on the main
 // road's north shoulder facing west toward the crossing. Raiders respawn
 // beside it and drive it at the station (subway_raider_transport.mms).
-fn mitten_truck_cargo(vehicle_id) {
+fn mitten_truck_cargo(vehicle_id: str) -> any {
     let turret = mountable_turret("subway_mitten_truck_turret", {
         socket = socket channel = vehicle_id + ".turret" separate_footing = true gun = "plasma"
         left_pointer = "#local_left_pointer" right_pointer = "#local_right_pointer" user = "#local_avatar"
@@ -646,7 +646,7 @@ for side in [["west", -1.0], ["east", 1.0]] {
 let MOUNTAIN_COLOR = [0.86, 0.80, 0.72]
 let LOWER_LINE = [0.85, 0.62, 0.10]
 let UPPER_LINE = [0.20, 0.50, 0.80]
-fn station_map_options() {
+fn station_map_options() -> any {
     return {
         name = "subway_station_map" width = 6.4 height = 1.8 title = "Subway Station"
         labels = {
@@ -788,7 +788,7 @@ let back_zone = Zone.cube([(layout.upper.tunnel_max_x - layout.upper.tunnel_min_
     (back_zone_max_z - back_zone_min_z) / 2.0]).enable_events() { name = "subway_back_exit_zone" }
 T.position((layout.upper.tunnel_min_x + layout.upper.tunnel_max_x) / 2.0, (layout.upper.floor - 0.5 + layout.upper.ceiling + 0.5) / 2.0,
     (back_zone_min_z + back_zone_max_z) / 2.0) { back_zone }
-fn watch_zone(zone, field) {
+fn watch_zone(zone: any, field: str) {
     on(zone, "ZoneEntered", fn(event) {
         if event.movement_target != local.root { return }
         loaded[field] = true
@@ -821,7 +821,7 @@ raider_view.visible_at = fn(point) {
 // The train cars (and their riders)
 // draw where they can be seen: in a loaded room, or outside every room
 // while the outside is drawn. Checked four times a second.
-fn seen_at(point) {
+fn seen_at(point: vec3) -> bool {
     let room = graph.locate(point)
     if room != null { return graph.loaded(room) }
     return loaded.exterior == true

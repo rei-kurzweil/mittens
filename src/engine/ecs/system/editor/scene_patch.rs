@@ -379,7 +379,7 @@ pub fn patch_region(entries: &[RegionEntry]) -> String {
         "\n// Moves made in the editor, applied on the first frame. Delete the region to drop them.\n\
          // editor_patch_node(selector, index, count): the index-th of query_all(selector), which had\n\
          // count matches when saved. A different count means the scene changed shape.\n\
-         fn editor_patch_node(selector, index, count) {\n\
+         fn editor_patch_node(selector: str, index: f32, count: f32) -> any {\n\
          \x20   let found = query_all(selector)\n\
          \x20   if len(found) != count { print(\"[editor patch] \" + selector + \": \" + len(found) + \" matches, saved with \" + count) }\n\
          \x20   if index >= len(found) {\n\

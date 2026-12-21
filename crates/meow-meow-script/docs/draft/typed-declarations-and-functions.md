@@ -6,7 +6,7 @@ Annotations are optional and postfix:
 
 ```mms
 let opacity: f32 = 1.0
-let drink = fn(c: coffee): bool { return true }
+let drink = fn(c: coffee) -> bool { return true }
 
 export struct coffee {
     strength: f32
@@ -14,10 +14,10 @@ export struct coffee {
 }
 ```
 
-The same `name: Type` rule applies to a binding, parameter, function return
-site, and struct field. A return annotation follows the parameter list because
-it annotates the function result binding. Function values use the matching
-type expression `fn(coffee): bool`.
+The same `name: Type` rule applies to a binding, parameter and struct field.
+A function's return type follows its parameter list after `->`
+(`fn(c: coffee) -> bool`, changed from `): bool` in 0.13.0), and function
+values use the matching type expression `fn(coffee) -> bool`.
 
 An exported struct introduces both a value-space allocation constructor and a
 module-visible type binding. Imports retain the identity of the exported

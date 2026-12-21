@@ -33,7 +33,7 @@ let MIKU_ASSUMED_SCALE = 0.09
 // 1 at the boundary, so heights move smoothly into tiny mode.
 let TINY_BODY_METERS = 0.5
 
-fn vroid_face() {
+fn vroid_face() -> any {
     return MorphTargetMap.new()
         .slot("left_eye_blink", "Fcl_EYE_Close_L")
         .slot("right_eye_blink", "Fcl_EYE_Close_R")
@@ -47,12 +47,12 @@ let model_uris = {
 }
 // The model file an avatar choice loads, or null for one built in (Mitten),
 // e.g. to check an optional model loads before building a body with it.
-export fn avatar_model_uri(choice) { return model_uris[choice] }
+export fn avatar_model_uri(choice: str) -> any { return model_uris[choice] }
 
 // pose (Mitten only): "relaxed" starts untracked arms in the relaxed rest
 // pose; "seated" starts the whole body in the floor-seated pose, a stand-in
 // for sitting in a vehicle seat until a chair pose is captured.
-fn make_mitten(model_name, track_hands, bucket, target_meters, pose) {
+fn make_mitten(model_name: str, track_hands: bool, bucket: any, target_meters: any, pose: any) -> any {
     let children = null
     if pose == "relaxed" { children = [bisket_relaxed_pose()] }
     if pose == "seated" { children = [mitten_seated_pose()] }
@@ -60,7 +60,7 @@ fn make_mitten(model_name, track_hands, bucket, target_meters, pose) {
         target_height = target_meters children = children })
 }
 
-fn make_lumae(model_name, track_hands, bucket, target_meters, relaxed) {
+fn make_lumae(model_name: str, track_hands: bool, bucket: any, target_meters: any, relaxed: any) -> any {
     let model = GLTF.new(model_uris.lumae) {
         if target_meters != null { target_height(target_meters) }
         name = model_name
@@ -76,7 +76,7 @@ fn make_lumae(model_name, track_hands, bucket, target_meters, relaxed) {
     return { model = model eye_height = 1.644 sole_offset = [0.0, 0.0687271, 0.1129329] }
 }
 
-fn make_miku(model_name, track_hands, bucket, target_meters, relaxed) {
+fn make_miku(model_name: str, track_hands: bool, bucket: any, target_meters: any, relaxed: any) -> any {
     let model = GLTF.new(model_uris.miku) {
         if target_meters != null { target_height(target_meters) } else { default_height_if_outside(1.0, 3.0, MIKU_HEIGHT) }
         name = model_name
@@ -92,7 +92,7 @@ fn make_miku(model_name, track_hands, bucket, target_meters, relaxed) {
     return { model = model eye_height = MIKU_EYE_GLB * MIKU_ASSUMED_SCALE import_scale = MIKU_ASSUMED_SCALE }
 }
 
-fn make_succubus(model_name, track_hands, bucket, target_meters, relaxed) {
+fn make_succubus(model_name: str, track_hands: bool, bucket: any, target_meters: any, relaxed: any) -> any {
     let model = GLTF.new(model_uris.succubus) {
         if target_meters != null { target_height(target_meters) }
         name = model_name
@@ -107,7 +107,32 @@ fn make_succubus(model_name, track_hands, bucket, target_meters, relaxed) {
 
 let factories = { mitten = make_mitten lumae = make_lumae miku = make_miku succubus = make_succubus }
 
-export fn make_rooftop_player(options) {
+type RooftopPlayerOptions = {
+    prefix: str
+    local_player: bool
+    use_xr: bool
+    use_desktop: bool
+    avatar: str
+    camera_far?: f32
+    voice_level?: any
+    mouth_tuning?: { center_rms: f32, range_rms: f32, amount: f32 }
+    pointer_material?: any
+    physics?: bool             // default false
+    seated_pose?: bool         // default false
+    relaxed_pose?: bool        // default true
+    third_person?: bool        // default false
+    opaque_bucket?: str
+    peer_hands?: bool          // default false
+    walking_ik?: { stride: f32, step_scale: f32, step_height: f32, step_duration?: f32 }
+    mediapipe_legs?: str
+    shield_mount?: bool        // default true
+    show_health?: bool         // default false
+    hud_extra?: any
+    health_view?: any
+    emote_wheel?: bool         // default true
+}
+
+export fn make_rooftop_player(options: RooftopPlayerOptions) -> any {
     let prefix = options.prefix
     let local_player = options.local_player
     let use_xr = options.use_xr
@@ -143,7 +168,7 @@ export fn make_rooftop_player(options) {
     // long side points the way the hand points (-Z), the nub is the back of
     // the hand (+Y). Cyan left, magenta right.
     let show_hand_targets = Env.get("MITTENS_HAND_TARGETS") != ""
-    fn hand_target_marker(color) {
+    fn hand_target_marker(color: vec3) -> any {
         return T {
             Raycastable.disabled()
             Selectable.off()
@@ -155,7 +180,7 @@ export fn make_rooftop_player(options) {
             }
         }
     }
-    fn pointer_beam() {
+    fn pointer_beam() -> any {
         return T.position(0.0, 0.0, -1.25).scale(0.0015, 0.0015, 2.5) {
             R.cube() { pointer_material Raycastable.disabled() C.rgba(1.0, 0.76, 0.25, 1.0) }
         }
@@ -257,7 +282,7 @@ export fn make_rooftop_player(options) {
         right_driver.set_pose_valid(false)
     }
     let root_name = prefix + "_root"
-    fn build_body(spec, choice) {
+    fn build_body(spec: any, choice: str) -> any {
         let avatar = AVC.movement_target("[name='" + root_name + "']") {
             name = prefix + "_avatar"
             left_hand_target("[name='" + prefix + "_left_hand_ik']")
@@ -372,7 +397,7 @@ export fn make_rooftop_player(options) {
     // body can be laid down without tipping the root or capsule (downed.mms).
     // It stays at identity whenever AVC is running.
     let lay = { frame = null model_frame = null }
-    fn mount_body(avatar, spec, choice) {
+    fn mount_body(avatar: any, spec: any, choice: str) {
         let model_frame = T {
             // The wearer can aim through their own hands and body.
             if track_hands { Raycastable.disabled() Selectable.off() }
@@ -400,7 +425,7 @@ export fn make_rooftop_player(options) {
             // stands or lies with their posture instead: the tracked chest
             // can tip it flat while the player stands.
             if local_player {
-                fn level_shield(mode) {
+                fn level_shield(mode: str) {
                     if mode == "horizontal" { shield_mount.update_transform([0.0, 0.5, 0.0], [Math.pi / 2.0, 0.0, 0.0]) }
                     else { shield_mount.update_transform([0.0, 0.96, 0.0], [0.0, 0.0, 0.0]) }
                 }
@@ -422,7 +447,7 @@ export fn make_rooftop_player(options) {
         }
     }
 
-    fn animate_face(model, avatar) {
+    fn animate_face(model: any, avatar: any) {
         let left_eye = model.query("[name='J_Adj_L_FaceEye']")
         let right_eye = model.query("[name='J_Adj_R_FaceEye']")
         if left_eye && right_eye { avatar.attach(ambient_eye_saccades(left_eye, right_eye, 2.0)) }
@@ -525,11 +550,10 @@ export fn make_rooftop_player(options) {
     let driver = PoseInput {}
     let gamepad = null
     if local_player && use_xr {
-        // Flight is off unless options.flying says otherwise; scenes with STA
-        // rockets grant it while a rocket is on each thigh
-        // (require_leg_rockets_for_flight).
+        // Flight starts off; scenes with STA rockets grant it while a rocket
+        // is on each thigh (require_leg_rockets_for_flight).
         gamepad = InputXRGamepad.emote_wheel(options["emote_wheel"] != false) {
-            name = "local_xr_locomotion" locomotion() speed(1.875) enable_flying(options["flying"] == true)
+            name = "local_xr_locomotion" locomotion() speed(1.875) enable_flying(false)
         }
         driver = InputXR.on() { gamepad }
     }
@@ -547,7 +571,7 @@ export fn make_rooftop_player(options) {
         gravity = Gravity.enabled(false) { name = prefix + "_gravity" velocity }
         locomotion = gravity
     }
-    fn enable_gravity_when_ready(body) {
+    fn enable_gravity_when_ready(body: any) {
         if !gravity { return }
         on(body, "DataEvent", fn(event) {
             if event == "CapsuleReady" { gravity.set_enabled(true) }
@@ -559,15 +583,15 @@ export fn make_rooftop_player(options) {
     let exported = { rig = null }
     let state = { head = head avatar = avatar model = initial.model choice = options.avatar height = null pending = null avatar_timeout = null changed = null capsule = null remote_height = null equipment_share = null }
     let held = { left = false right = false desktop = false mounted = false }
-    fn holding_item() { return held.left || held.right || held.desktop }
-    fn can_swap(report) {
+    fn holding_item() -> bool { return held.left || held.right || held.desktop }
+    fn can_swap(report: any) -> bool {
         if held.mounted { report("Dismount to switch avatars") return false }
         if holding_item() { report("Release held items first") return false }
         return true
     }
 
     // The cameras, hands, capsule and stick locomotion follow the root's scale.
-    fn apply_rig_scale(scale) {
+    fn apply_rig_scale(scale: f32) {
         let pose = root.trs()
         root.trs({ translation = pose.translation rotation_quat_xyzw = pose.rotation_quat_xyzw scale = [scale, scale, scale] })
     }
@@ -590,7 +614,7 @@ export fn make_rooftop_player(options) {
         pending.report(pending.choice + " load timed out. Current avatar kept.", false)
     })
     state.avatar_timeout.bypass(true)
-    fn select_avatar(choice, report) {
+    fn select_avatar(choice: str, report: any) {
         // A remote body is built at the peer's height, so tiny peers get the
         // same body and rig scale they see themselves.
         let target_meters = state.remote_height
@@ -680,14 +704,14 @@ export fn make_rooftop_player(options) {
         root.attach(staging)
         report("Loading " + choice + "…")
     }
-    fn apply_desired_height(report) {
+    fn apply_desired_height(report: any) {
         let choice = state.choice
         if state.pending { choice = state.pending.choice }
         select_avatar(choice, report)
     }
-    fn desired_height() { return AvatarSettings.height.meters() }
+    fn desired_height() -> f32 { return AvatarSettings.height.meters() }
     // Remote players only: the peer's desired height, or null for the model default.
-    fn set_remote_height(height, report) {
+    fn set_remote_height(height: any, report: any) {
         if local_player || height == state.remote_height { return }
         state.remote_height = height
         apply_desired_height(report)
@@ -695,7 +719,7 @@ export fn make_rooftop_player(options) {
     // Local players: false lets go of any seat or deck (the attachment ends
     // the connection on its next tick) and keeps the player from mounting or
     // boarding until set back to true.
-    fn set_riding_enabled(value) {
+    fn set_riding_enabled(value: bool) {
         for name in ["#local_xr_rider", "#local_desktop_rider"] {
             let rider = query(name)
             if rider { rider.set_enabled(value) }
@@ -705,17 +729,17 @@ export fn make_rooftop_player(options) {
         on_global("MountStarted", fn(event) { held.mounted = true })
         on_global("MountEnded", fn(event) { held.mounted = false })
     }
-    fn watch_pointer(pointer, key) {
+    fn watch_pointer(pointer: any, key: str) {
         on(pointer, "PointerGrabbed", fn(event) { held[key] = true })
         on(pointer, "PointerReleased", fn(event) { held[key] = false })
     }
-    fn blink(slot) {
+    fn blink(slot: str) -> f32 {
         if state.choice == "miku" { return 0.0 }
         return state.model.morph_weight(slot)
     }
-    fn head_pose() { return state.head.trs() }
-    fn third_person_enabled() { return view.third_person }
-    fn set_third_person(enabled) {
+    fn head_pose() -> any { return state.head.trs() }
+    fn third_person_enabled() -> bool { return view.third_person }
+    fn set_third_person(enabled: bool) {
         if view.third_person == enabled { return }
         view.third_person = enabled
         state.avatar.set_third_person(enabled)
@@ -723,14 +747,14 @@ export fn make_rooftop_player(options) {
         emit_data(root, "AvatarCameraViewChanged")
     }
     fn toggle_camera_view() { set_third_person(!view.third_person) }
-    fn avatar_id() { return state.choice }
-    fn flying() {
+    fn avatar_id() -> str { return state.choice }
+    fn flying() -> bool {
         if gamepad { return gamepad.flying() }
         return false
     }
-    fn set_remote_desktop_head(enabled) { if !local_player { driver.set_desktop_head(enabled) } }
-    fn set_remote_flying(enabled) { if !local_player { driver.set_flying(enabled) } }
-    fn on_avatar_changed(callback) { state.changed = callback }
+    fn set_remote_desktop_head(enabled: bool) { if !local_player { driver.set_desktop_head(enabled) } }
+    fn set_remote_flying(enabled: bool) { if !local_player { driver.set_flying(enabled) } }
+    fn on_avatar_changed(callback: any) { state.changed = callback }
     fn bind_avatar() { if state.changed { state.changed(state.head, state.model, state.choice) } }
     // The rig's head and model fields follow each avatar swap (the old head
     // target is removed with its body), so callers reading rig.head each

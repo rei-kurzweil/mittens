@@ -5,8 +5,8 @@
 //
 // Forms exercised:
 //   1. query("#name")               -- single result by name
-//   2. "selector" -> method(args)   -- method-shorthand desugar
-//   3. "selector" -> fn(t) { ... }  -- callback handler
+//   2. query("#name").method(args)  -- call a method on the result
+//   3. if t { ... }                 -- check the result before using it
 //   4. comp.query_all("text")       -- scoped subtree query, multiple results
 
 RendererSettings {
@@ -88,7 +88,7 @@ T.position(-1.2, 0, 0.0).scale(0.06, 0.06, 0.06) {
         red   = 1.0
         blue  = 0.2
 
-        // ── Demo B: '#target_b' -> set_text(..) ──────────────────────────────
+        // ── Demo B: query('#target_b').set_text(..) ──────────────────────────
         T.position(0, 0, 0.05) {
             name = "row_b"
             Style.display("flex")
@@ -103,7 +103,7 @@ T.position(-1.2, 0, 0.0).scale(0.06, 0.06, 0.06) {
                         .background_color([red * 0.75, green * 0.75, blue * 0.75, 1.0]) {}
                 Text {
                     Raycastable.enabled()
-                    "'#target_b' -> set_text(..)"
+                    "query('#target_b').set_text(..)"
                 }
             }
 
@@ -118,7 +118,7 @@ T.position(-1.2, 0, 0.0).scale(0.06, 0.06, 0.06) {
         blue  = 0.1
         red   = 0.2
 
-        // ── Demo C: '#target_c' -> fn(t) {..} ────────────────────────────────
+        // ── Demo C: let t = query('#target_c'); if t {..} ─────────────────────
         T.position(0, 0, 0.05) {
             name = "row_c"
             Style.display("flex")
@@ -133,7 +133,7 @@ T.position(-1.2, 0, 0.0).scale(0.06, 0.06, 0.06) {
                         .background_color([red * 0.75, green * 0.75, blue * 0.75, 1.0]) {}
                 Text {
                     Raycastable.enabled()
-                    "'#target_c' -> fn(t) {..}"
+                    "if query('#target_c') {..}"
                 }
             }
 
@@ -201,14 +201,13 @@ on(btn_a, "Click", fn(event) {
 
 on(btn_b, "Click", fn(event) {
     print("btn_b clicked")
-    "#target_b" -> set_text("-> shorthand!")
+    query("#target_b").set_text("method on the result!")
 })
 
 on(btn_c, "Click", fn(event) {
     print("btn_c clicked")
-    "#target_c" -> fn(t) {
-        if t { t.set_text("-> callback!") }
-    }
+    let t = query("#target_c")
+    if t { t.set_text("checked result!") }
 })
 // 
 on(btn_d, "Click", fn(event) {

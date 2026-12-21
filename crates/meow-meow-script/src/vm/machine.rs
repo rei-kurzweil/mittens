@@ -548,17 +548,6 @@ impl Vm {
                 self.call(frames, link, callee, r(d.a) + 1, d.b as usize, r(d.a))?;
             }
             OpCode::Invoke => self.invoke(frames, link, r(d.a), d.b as usize)?,
-            OpCode::Query => {
-                let scope = self.registers[r(d.b)];
-                // As in the tree walker, anything but a component queries the world.
-                let scope = self.scope_of(scope).unwrap_or(None);
-                let selector = match self.registers[r(d.c)] {
-                    VmValue::Str(handle) => self.heap.string(handle).unwrap_or_default().to_string(),
-                    other => crate::evaluator::value_text(&self.plain(other)),
-                };
-                let link = require(link, "->")?;
-                self.registers[r(d.a)] = self.host_query(link, scope, selector, false)?;
-            }
             OpCode::Return => {
                 let value = if d.b == 1 { self.registers[r(d.a)] } else { VmValue::Null };
                 let finished = frames.pop().expect("a frame is running");

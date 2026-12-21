@@ -342,6 +342,7 @@ impl Compiler<'_, '_> {
                 }
             }
             Statement::Import { items, path, ast } => self.import(items, path, *ast)?,
+            Statement::TypeDecl { .. } => {}
         }
         Ok(())
     }
@@ -862,11 +863,6 @@ impl Compiler<'_, '_> {
                     return Ok(());
                 };
                 self.get_field(target, base, &key.0)?;
-            }
-            BinOpKind::Query => {
-                let scope = self.operand(lhs)?;
-                let selector = self.operand(rhs)?;
-                self.emit(abc(OpCode::Query, target, scope, selector));
             }
             _ => {
                 let a = self.operand(lhs)?;

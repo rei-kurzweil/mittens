@@ -2,7 +2,14 @@ import { f32, vec4 } from "types"
 
 // Each weapon has a fixed blast radius. A sample carries up to four
 // consecutive impacts so the latest-value transport can recover a burst.
-export fn shared_impact(options) {
+type SharedImpactOptions = {
+    socket: any
+    name: str
+    apply: any
+    oriented?: bool
+}
+
+export fn shared_impact(options: SharedImpactOptions) -> any {
     let oriented = options["oriented"]
     let kind = { first: f32, count: f32, a: vec4, b: vec4, c: vec4, d: vec4 }
     if oriented {
@@ -12,8 +19,8 @@ export fn shared_impact(options) {
     let empty = [0.0, 0.0, 0.0, 0.0]
     let state = { generation = 0 outgoing = null queue = {} first = 1 next = 1 received = 0 elapsed = 0.0 pump = null }
 
-    fn queue_key(sequence) { return "" + (sequence % 64) }
-    fn queued(sequence, field) {
+    fn queue_key(sequence: f32) -> str { return "" + (sequence % 64) }
+    fn queued(sequence: f32, field: str) -> any {
         if sequence >= state.next { return empty }
         return state.queue[queue_key(sequence)][field]
     }
@@ -36,7 +43,7 @@ export fn shared_impact(options) {
         state.outgoing.write(sample)
     }
 
-    fn hit(position, amount, rotation) {
+    fn hit(position: vec3, amount: f32, rotation: any) {
         options.apply(position, amount, rotation)
         if !state.outgoing || state.next - state.first >= 64 { return }
         state.queue[queue_key(state.next)] = {
@@ -58,7 +65,7 @@ export fn shared_impact(options) {
         state.pump.bypass(true)
     }
 
-    fn connect(group, address) {
+    fn connect(group: any, address: str) {
         disconnect()
         let generation = state.generation
         let impact_name = options.name + ".impact"

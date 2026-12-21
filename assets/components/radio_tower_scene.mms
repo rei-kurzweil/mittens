@@ -41,11 +41,16 @@ import { shared_grabbable } from "./network/shared_grabbable.mms"
 // before it comes back, so a body stays a good 30 s.
 let RAIDER_RESPAWN_SECONDS = 40.0
 
-export fn radio_tower_scene(options) {
+type RadioTowerOptions = {
+    morning?: bool           // default false
+    simple?: bool            // default false; only with morning
+    ragdoll_deaths?: bool    // default true
+}
+
+export fn radio_tower_scene(options: RadioTowerOptions) {
     let use_xr = true
     let use_desktop = false
-    let requested_view = options["view"]
-    if requested_view == null { requested_view = Env.get("MITTENS_VIEW") }
+    let requested_view = Env.get("MITTENS_VIEW")
     let morning = options["morning"] == true
     // Radio Morning Simple: fewer platforms by the spawn (the centre and the
     // east block's passage), no tall blocks, the skyline's radio towers
@@ -219,7 +224,7 @@ export fn radio_tower_scene(options) {
     })
     // Raiders score aimed shots against the local player separately from
     // their visual ray. Give a lethal scored shot a contact on the torso.
-    fn local_landed_shot(pose) {
+    fn local_landed_shot(pose: any) {
         if health.alive() || !pose { return }
         let head = local.head_target().world_trs().translation
         let at = [head[0], head[1] - 0.25, head[2]]
@@ -234,7 +239,7 @@ export fn radio_tower_scene(options) {
         }
     }
     let raiders = { group = null }
-    fn rocket_splash(point) {
+    fn rocket_splash(point: vec3) {
         // The launcher replays each impact on both machines.
         let at = local.head.world_trs().translation
         let dx = at[0] - point[0]
@@ -382,14 +387,14 @@ export fn radio_tower_scene(options) {
     let visibility = { indoors = false remote = null remote_head = null remote_drawn = true }
     let fleet = null
     let train_impacts = null
-    fn visible_at(point) { return !station.indoors() || station.outside_view() || station.contains(point) }
+    fn visible_at(point: vec3) -> bool { return !station.indoors() || station.outside_view() || station.contains(point) }
     if station.road {
         let road = station.road
         let park = road.parking
         // Each truck spawns with a machine-gun turret on the back of its bed,
         // facing out over the tailgate (in the cargo frame the bed floor is
         // 0.04 below the origin), as Sakura Simpler's plasma turret.
-        fn truck_cargo(vehicle_id) {
+        fn truck_cargo(vehicle_id: str) -> any {
             let turret = mountable_turret("radio_truck_turret", {
                 socket = socket channel = vehicle_id + ".turret" separate_footing = true gun = "machine"
                 left_pointer = "#local_left_pointer" right_pointer = "#local_right_pointer" user = "#local_avatar"
@@ -423,7 +428,7 @@ export fn radio_tower_scene(options) {
         })
         fleet.root
         train_impacts = train_vehicle_impact(station.train, fleet, socket, "radio.train")
-        fn remote_head() {
+        fn remote_head() -> any {
             if visibility.remote_head { return visibility.remote_head.world_trs().translation }
             return null
         }

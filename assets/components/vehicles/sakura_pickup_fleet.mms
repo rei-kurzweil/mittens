@@ -109,7 +109,7 @@ export fn sakura_pickup_fleet(socket, rank, mounts, ground_y, single_pickup, par
         queue_respawn(slot, slot.generation + 1, true)
         state.repeats = 4
     }
-    fn count(): any {
+    fn count() -> any {
         let n = 0
         for slot in slots { if slot.want { n = n + 1 } }
         return n

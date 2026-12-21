@@ -3,7 +3,8 @@
 Date: 2026-12-01
 
 Status: first slice done 2026-12-01 (`crates/brushy-brushy`); 343 of 435
-scripts are on the allowlist.
+scripts are on the allowlist. Slice 2 (2026-12-21, unbuilt): `->` return
+types, `type` declarations, skipped gitignored folders.
 
 Implements the lint half of [meowbyte](meowbyte.md)'s required type
 annotations: a CLI that checks annotations are present, and a list of the
@@ -14,7 +15,7 @@ scripts written before the rule that may skip them.
 - **Syntax** (`meow-meow-script`), postfix as in
   `crates/meow-meow-script/docs/draft/typed-declarations-and-functions.md`:
   `let speed: f32 = 2.0`, `export let label: str = "x"`,
-  `fn scale(v: vec3, by: f32): vec3 { ... }`. Stored as
+  `fn scale(v: vec3, by: f32) -> vec3 { ... }`. Stored as
   `AssignmentStatement::ty` and `Expression::Function::annotations`
   (`None` when absent); the unparser prints them; evaluation ignores them.
 - **Rule**: named functions (`fn f` and `let f = fn`) annotate every
@@ -33,10 +34,42 @@ scripts written before the rule that may skip them.
   policy), so it needs no host catalog.
 - **Guard**: `cargo test -p brushy-brushy` runs the check over the workspace.
 
+## Slice 2 (2026-12-21, written without a toolchain; build and test)
+
+- **Return types use `->`** (`fn scale(v: vec3) -> vec3`); `): vec3` no
+  longer parses. The `|>` pipe (never evaluated) and the `->` query operator
+  are removed from meow-meow-script, with `QueryDesugarTransform` (never
+  applied) and the VM `QUERY` opcode. Breaking: meow-meow-script 0.13.0.
+- **`type` declarations** name an options-table shape for annotations:
+  `type RadioTowerOptions = { morning?: bool, view?: str }` then
+  `fn radio_tower_scene(options: RadioTowerOptions)`. `name?:` marks an
+  optional field (absent reads give null); field types are names or nested
+  records. `Statement::TypeDecl`, `TypeField::optional`. Type-only: both
+  evaluators skip the statement and bind nothing, so `type` names are not
+  values and `export type` is a parse error for now. `type` is a word, not a
+  keyword (`type Name =` on one line), so `type` stays usable as a name.
+  Runtime record types (`{ a: f32 }`, material schemas) reject `?`.
+- **Vocabulary in use**: `f32`, `vec2`/`vec3`/`vec4`, `str`, `bool`, `any`,
+  `cube`, and the file's `type` names. Nothing checks this yet (Next 1).
+- **Scripts** skips hidden directories (`.git`, `.games`), `local` folders
+  and `benchmarks/` (engine output); all are gitignored, so a fresh clone
+  checks what a working copy does. Their allowlist lines, and lines for
+  deleted scripts, are gone.
+
 ## Next
 
-1. Type names: check annotation names against `types` tags, component
-   types and `any`; array and function types (`[str]`, `fn(f32): bool`).
+1. Type names: check annotation names against the vocabulary above (and
+   `type` names in scope), so typos fail; array and function types (`[str]`,
+   `fn(f32) -> bool`), nullable returns (`-> vec3?`) so functions that
+   return null on some paths can say more than `any`.
+   Decisions the first annotated scripts already lean on: record types are
+   open (callers pass wider tables: `plasma_rifle` hands its whole
+   `PlasmaRifleOptions` to `plasma_tuning(options: PlasmaTuningOptions)`);
+   typed records may be indexed by a runtime key (`options[field]` over a
+   list of field names in `apply_tuning`); parameters defaulted from null
+   (`glow_splat`'s `intensity: f32`) need `f32?` or a default form.
+1b. Exporting and importing `type` declarations, so an options type can be
+   shared (needs a type-only export that the runtime ignores).
 2. Event types, so callback parameters can be annotated and the anonymous
    exemption narrowed.
 3. The checker ([mms-static-analyzer](mms-static-analyzer.md)): names

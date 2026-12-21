@@ -19,7 +19,7 @@
 // station, deeper in the mountain: a side platform beside a straight line
 // that runs along Z, crossing above the lower line, and dead-ends in its
 // tunnel both ways.
-export fn subway_loop_layout() {
+export fn subway_loop_layout() -> any {
     let rail_y = 0.56
     let car_floor = 0.95
     let slab_top = 7.0
@@ -134,7 +134,7 @@ export fn subway_loop_layout() {
 // and runs on a long way. Each end beyond the portals: a short straight out
 // of the portal ("forward a bit"), a turn away from the other end, then a
 // long straight (the east one much longer).
-export fn subway_line_segments(layout) {
+export fn subway_line_segments(layout: any) -> any {
     let half = layout.straight_half
     let r = layout.curve_radius
     let out = layout.line.portal_run
@@ -154,7 +154,7 @@ export fn subway_line_segments(layout) {
     ]
 }
 
-fn segment_length(segment) {
+fn segment_length(segment: any) -> f32 {
     if segment.kind == "straight" {
         let dx = segment.to[0] - segment.from[0]
         let dz = segment.to[1] - segment.from[1]
@@ -164,14 +164,14 @@ fn segment_length(segment) {
 }
 
 // The line's length.
-export fn subway_line_length(layout) {
+export fn subway_line_length(layout: any) -> f32 {
     let total = 0.0
     for segment in subway_line_segments(layout) { total = total + segment_length(segment) }
     return total
 }
 
 // How far along the line (from its west end) the station's middle is.
-export fn subway_line_station(layout) {
+export fn subway_line_station(layout: any) -> f32 {
     let segments = subway_line_segments(layout)
     let s = 0.0
     for i in range(4) { s = s + segment_length(segments[i]) }
@@ -180,7 +180,7 @@ export fn subway_line_station(layout) {
 
 // Where the line is s metres from its west end (clamped to its ends):
 // [x, z, yaw], yaw turning local +Z onto the direction toward the east end.
-export fn subway_line_point(layout, s) {
+export fn subway_line_point(layout: any, s: f32) -> vec3 {
     let segments = subway_line_segments(layout)
     let d = s
     if d < 0.0 { d = 0.0 }
@@ -215,7 +215,7 @@ export fn subway_line_point(layout, s) {
 // as the hall is turned) and its roof's top, from floor (the corridor's
 // height) up. The mountain's top is cut round it; its upper part shows
 // above the grass.
-export fn subway_pool_footprint(layout) {
+export fn subway_pool_footprint(layout: any) -> any {
     let pool = layout.security.pool
     let floor = layout.upper.platform_top
     let half = pool.width / 2.0 + 0.16

@@ -12,11 +12,11 @@ let schema = {
 // Even revisions are stocked; odd revisions await restock. Clients retry
 // a consume request until the host's snapshot advances that slot. Shelf
 // visibility is entirely local to the cabinet's LOD.
-export fn shared_ammo_stock(socket, host, seconds, beats_per_second) {
+export fn shared_ammo_stock(socket: any, host: bool, seconds: f32, beats_per_second: f32) -> any {
     let slots = []
     let state = { requests = null snapshots = null dt = 0.0, connected = false }
 
-    fn remove_pickup(slot) {
+    fn remove_pickup(slot: any) {
         let item = slot.item
         slot.item = null
         if !item || !item.is_alive() { return }
@@ -24,7 +24,7 @@ export fn shared_ammo_stock(socket, host, seconds, beats_per_second) {
         if item.deactivate { item.deactivate() }
         item.remove_subtree()
     }
-    fn ensure_pickup(slot) {
+    fn ensure_pickup(slot: any) {
         if (!host && !slot.synced) || slot.item || slot.pending || slot.version % 2.0 != 0.0 { return }
         let generation = Math.floor(slot.version / 2.0)
         let label = slot.name
@@ -45,7 +45,7 @@ export fn shared_ammo_stock(socket, host, seconds, beats_per_second) {
         }
         slot.anchor.attach(item)
     }
-    fn add(name, make) {
+    fn add(name: str, make: any) -> any {
         let anchor = T { name = name + "_stock" }
         let slot = { name = name make = make anchor = anchor item = null version = 0.0
             pending = false synced = false timer = null }
@@ -64,11 +64,11 @@ export fn shared_ammo_stock(socket, host, seconds, beats_per_second) {
     // For NPCs on the host: whether a slot's item still sits on its shelf
     // (not carried off by a player), and taking it, which empties the slot
     // and starts its restock as consuming it would.
-    fn find(name) {
+    fn find(name: str) -> any {
         for slot in slots { if slot.name == name { return slot } }
         return null
     }
-    fn shelved(name) {
+    fn shelved(name: str) -> bool {
         let slot = find(name)
         if !slot || !slot.item || !slot.item.is_alive() { return false }
         let p = slot.item.world_trs().translation
@@ -76,7 +76,7 @@ export fn shared_ammo_stock(socket, host, seconds, beats_per_second) {
         let d = [p[0] - q[0], p[1] - q[1], p[2] - q[2]]
         return d[0] * d[0] + d[1] * d[1] + d[2] * d[2] < 0.0025
     }
-    fn take(name) {
+    fn take(name: str) -> any {
         if !host || !shelved(name) { return null }
         let slot = find(name)
         let item = slot.item
@@ -86,8 +86,8 @@ export fn shared_ammo_stock(socket, host, seconds, beats_per_second) {
         state.dt = 1.0
         return item
     }
-    fn field(index) { return "slots_" + Math.floor(index / 4.0) }
-    fn packet(requests) {
+    fn field(index: f32) -> str { return "slots_" + Math.floor(index / 4.0) }
+    fn packet(requests: bool) -> any {
         let value = {}
         let has_request = false
         for group in range(STOCK_FIELDS) {
@@ -105,7 +105,7 @@ export fn shared_ammo_stock(socket, host, seconds, beats_per_second) {
         if requests && !has_request { return null }
         return value
     }
-    fn accept_request(value) {
+    fn accept_request(value: any) {
         for i in range(len(slots)) {
             let version = value[field(i)][i % 4]
             let slot = slots[i]
@@ -116,7 +116,7 @@ export fn shared_ammo_stock(socket, host, seconds, beats_per_second) {
             state.dt = 1.0
         }
     }
-    fn accept_snapshot(value) {
+    fn accept_snapshot(value: any) {
         for i in range(len(slots)) {
             let slot = slots[i]
             let version = value[field(i)][i % 4]
@@ -130,7 +130,7 @@ export fn shared_ammo_stock(socket, host, seconds, beats_per_second) {
             ensure_pickup(slot)
         }
     }
-    fn connect(group, address) {
+    fn connect(group: any, address: any) {
         // UDP channel writes retain one pending value. Put every group in a
         // single record so a heartbeat restores the entire stock on join.
         if host {
@@ -157,7 +157,7 @@ export fn shared_ammo_stock(socket, host, seconds, beats_per_second) {
         state.snapshots = null
         state.dt = 0.0
     }
-    fn tick(dt) {
+    fn tick(dt: f32) {
         state.dt = state.dt + dt
         if host {
             if state.dt < 1.0 || !state.snapshots || !state.snapshots.ready() { return }

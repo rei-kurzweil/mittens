@@ -36,7 +36,7 @@ import { friendly_driver } from "../characters/friendly_driver.mms"
 //   invulnerable optional: NPC hits on the local player land on nothing
 // Returns the parts the scene wires to players and peers, with
 // connect(group, address), disconnect() and tick(dt) (the 20 Hz send tick).
-export fn minimal_town_arena(options: any): any {
+export fn minimal_town_arena(options: any) -> any {
     let socket = options.socket
     let grab_rank = options.grab_rank
     let town = options.town
@@ -68,7 +68,7 @@ export fn minimal_town_arena(options: any): any {
     // right. In the cargo frame the bed floor is 0.04 below the origin.
     // Every turret built gets the weapon input; one nobody holds ignores it.
     let turret_state = { list = [] }
-    fn truck_cargo(vehicle_id: any): any {
+    fn truck_cargo(vehicle_id: any) -> any {
         let turret = mountable_turret("sakura_truck_turret", {
             socket = socket channel = vehicle_id + ".turret" separate_footing = true gun = "plasma"
             left_pointer = "#local_left_pointer" right_pointer = "#local_right_pointer" user = "#local_avatar"
@@ -103,13 +103,13 @@ export fn minimal_town_arena(options: any): any {
     let truck_pedestal = vehicle_respawn_pedestal(town.hardware, pickups.respawn)
     let truck_pedestal_spot = T.position(roof_x + 4.1, roof_height, 3.4) { truck_pedestal }
     root.attach(truck_pedestal_spot)
-    fn weapon_options(id: any): any {
+    fn weapon_options(id: any) -> any {
         return { socket = socket weapon_id = id rank = grab_rank mounts = mounts opaque_bucket = "near"
             left_pointer = "#local_left_pointer" right_pointer = "#local_right_pointer" user = "#local_avatar"
             can_fire = combat_health.can_fire restock_beats_per_second = 2.0 }
     }
     let pistol_impacts = shared_impact({ socket = socket name = "arena.pistols" apply = apply_machine_pistol_impact oriented = true })
-    fn make_pistol(index: any): any {
+    fn make_pistol(index: any) -> any {
         let label = "rooftop_machine_pistol"
         if index > 1 { label = label + "_" + index }
         let options = weapon_options("arena.pistol." + index)
@@ -126,7 +126,7 @@ export fn minimal_town_arena(options: any): any {
     ]
     // Each rack also holds a spare magazine in front of each pistol: push one
     // into a pistol's handle to refill it to 128 rounds.
-    fn pistol_rack(label: any, first: any, x: any, y: any, z: any): any {
+    fn pistol_rack(label: any, first: any, x: any, y: any, z: any) -> any {
         return T.position(x, y, z) {
             name = label
             box([0.0, 0.48, 0.0], [2.5, 0.96, 0.75], pink)
@@ -138,7 +138,7 @@ export fn minimal_town_arena(options: any): any {
     }
     root.attach(pistol_rack("sakura_twilight_main_pistol_rack", 0, roof_x - 2.25, roof_height, -3.25))
     root.attach(pistol_rack("sakura_twilight_row_pistol_rack", 3, row[1].x - 1.9, storey_height, row[1].z + 3.8))
-    fn make_launcher(label: any, id: any, fast_rocket: any): any {
+    fn make_launcher(label: any, id: any, fast_rocket: any) -> any {
         let options = weapon_options(id)
         options.fast_rocket = fast_rocket
         options.on_explosion = fn(point) {
@@ -151,7 +151,7 @@ export fn minimal_town_arena(options: any): any {
     }
     let launcher = make_launcher("rooftop_sta_launcher", "arena.sta.1")
     let street_launcher = make_launcher("sakura_twilight_row_sta_launcher", "arena.sta.2", true)
-    fn weapon_stand(x: any, weapon: any): any {
+    fn weapon_stand(x: any, weapon: any) -> any {
         return T.position(x, roof_height, -3.1) {
             T.position(0.0, 1.04, 0.0) { weapon }
             box([0.0, 0.48, 0.0], [0.55, 0.96, 0.55], pink)
@@ -160,7 +160,7 @@ export fn minimal_town_arena(options: any): any {
     root.attach(weapon_stand(roof_x + 1.55, launcher.root))
     // Red and silver rounds each fill their own small two-shelf cabinet; the
     // pair stands side by side.
-    fn ammo_cabinets(label: any): any {
+    fn ammo_cabinets(label: any) -> any {
         return T {
             name = label
             T.position(-0.49, 0.0, 0.0) { sta_ammo_cabinet(label + "_red", { shelves = 2 fast = false }) }
@@ -181,7 +181,7 @@ export fn minimal_town_arena(options: any): any {
     root.attach(street_stand)
     // Plasma rifles (200 shots; they spin up and overheat), each on a stand with
     // two spare cells: push a cell into the handle to refill. Bolts hurt Mittens.
-    fn make_rifle(label: any, id: any): any {
+    fn make_rifle(label: any, id: any) -> any {
         let options = weapon_options(id)
         options.on_hit = fn(hit) { if encounter.squad { encounter.squad.plasma_hit(hit.hit_point) } }
         return plasma_rifle(label, options)
@@ -190,7 +190,7 @@ export fn minimal_town_arena(options: any): any {
         make_rifle("minimal_town_plasma_rifle", "arena.plasma.1"),
         make_rifle("minimal_town_row_plasma_rifle", "arena.plasma.2"),
     ]
-    fn rifle_stand(label: any, position: any, rifle: any): any {
+    fn rifle_stand(label: any, position: any, rifle: any) -> any {
         let rifle_root = rifle.root
         return T.position(position[0], position[1], position[2]) {
             name = label
@@ -238,7 +238,7 @@ export fn minimal_town_arena(options: any): any {
     })
     root.attach(squad.root)
     encounter.squad = squad
-    fn mitten_pedestal(name: any, label: any, x: any, z: any, tint: any, action: any): any {
+    fn mitten_pedestal(name: any, label: any, x: any, z: any, tint: any, action: any) -> any {
         let control = button(label, { compact = true background_color = tint color = [0.12, 0.07, 0.15, 1.0] width = 6.6 height = 1.7 })
         let face = T.position(-0.29, 1.17, 0.23).scale(0.086, 0.086, 0.086) {
             name = name + "_control"

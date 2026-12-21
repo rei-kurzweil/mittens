@@ -85,7 +85,7 @@ let PLASMA_RADIUS = 0.8
 // pistols. A scene can give the third host raider a launcher and cart via
 // rocket_gunner. Its impacts replicate through a separate channel.
 let WEAPON_CYCLE = ["plasma", "auto_pistol", "auto_pistol"]
-fn default_weapon(i) {
+fn default_weapon(i: f32) -> str {
     return WEAPON_CYCLE[i % len(WEAPON_CYCLE)]
 }
 
@@ -105,7 +105,39 @@ let STUCK_SECONDS = 20.0
 // nobody holds is removed.
 let MAX_LOOSE_WEAPONS = 6
 
-export fn subway_mitten_raiders(options) {
+type SubwayMittenRaidersOptions = {
+    layout: any
+    control: any
+    player: any
+    host: bool
+    train?: any
+    halt?: { approach: any, waits: any, inside: any }
+    hostiles?: any
+    player_alive?: any
+    on_player_hit?: any
+    on_remote_hit?: any
+    on_turret_hit?: any
+    on_local_landed_shot?: any
+    on_damage?: any
+    visible_at?: any
+    pickups?: any
+    mitten_truck?: f32
+    road?: any
+    remote_head?: any
+    socket?: any
+    rocket_supply?: any   // default: starter leg rockets
+    resupply_before_combat?: bool
+    rocket_gunner?: any
+    ragdoll_deaths?: bool   // default false
+    respawn_seconds?: f32
+    spawn_spots?: any   // default the end towns' platforms
+    weapons?: any   // default default_weapon
+    march_frame?: any
+    breach_impacts?: any
+    console_approaches?: any
+}
+
+export fn subway_mitten_raiders(options: SubwayMittenRaidersOptions) -> any {
     let layout = options.layout
     let control = options.control
     let driver_slot = DRIVER_SLOT
@@ -137,7 +169,7 @@ export fn subway_mitten_raiders(options) {
     // (they outlive the raider), their triggers reaching them through
     // forward_input and their hits landing on raiders.
     let loose_weapons = []
-    fn keep_weapon(weapon) {
+    fn keep_weapon(weapon: any) {
         let pose = weapon.world_trs()
         root.attach(weapon)
         weapon.world_trs(pose)
@@ -155,7 +187,7 @@ export fn subway_mitten_raiders(options) {
         }
         loose_weapons = kept
     }
-    fn forward_input(kind, event) {
+    fn forward_input(kind: str, event: any) {
         for loose in loose_weapons { loose.grip.ship_input(kind, event) }
     }
     for i in range(MAX) {
@@ -194,13 +226,13 @@ export fn subway_mitten_raiders(options) {
     // options.halt: an outdoor stop where walkers wait for the train, board
     // it when it stands there and ride it in (Radio Morning).
     let halt = options["halt"]
-    fn flat_distance(a, b) {
+    fn flat_distance(a: vec3, b: vec3) -> f32 {
         let dx = a[0] - b[0]
         let dz = a[2] - b[2]
         return Math.sqrt(dx * dx + dz * dz)
     }
     // On the halt's platform: near any raider's spot there, at its height.
-    fn on_halt_platform(here) {
+    fn on_halt_platform(here: vec3) -> bool {
         for wait in halt.waits {
             if flat_distance(here, wait) < BOARD_REACH && Math.abs(here[1] - wait[1]) < 0.8 { return true }
         }
@@ -209,7 +241,7 @@ export fn subway_mitten_raiders(options) {
     // Outside the station: on along halt.approach from the point nearest
     // ahead of here (as march_route plans), to this raider's spot on the
     // platform. Null once there: it waits.
-    fn halt_route(here, i) {
+    fn halt_route(here: vec3, i: f32) -> any {
         let wait = halt.waits[i]
         if flat_distance(here, wait) < 0.5 && Math.abs(here[1] - wait[1]) < 0.5 {
             // Diagnostic (raiders not boarding): once per arrival at its spot.
@@ -242,7 +274,7 @@ export fn subway_mitten_raiders(options) {
     let transport = subway_raider_transport(layout, options["pickups"], options["mitten_truck"], root, slots,
         options["remote_head"], options["road"])
     // On the train: two to a car, either side of the aisle, a few metres apart.
-    fn train_spot(i) {
+    fn train_spot(i: f32) -> any {
         let cars = train.cars()
         let car = cars[i % len(cars)]
         let side = 0.55
@@ -250,7 +282,7 @@ export fn subway_mitten_raiders(options) {
         let along = -3.0 + Math.floor(i / len(cars)) * 6.0
         return { car = car position = [side, car.floor_top, along] }
     }
-    fn spawn(i) {
+    fn spawn(i: f32) {
         let slot = slots[i]
         if slot.current { return }
         slot.spawns = slot.spawns + 1
@@ -320,7 +352,7 @@ export fn subway_mitten_raiders(options) {
         slot.target_alive = settings.player_alive
         // Train riders patrol after leaving the train, including when recruited
         // into the pickup. Riders built without gravity follow the route height.
-        fn plan_route(plan, here, goal) {
+        fn plan_route(plan: any, here: vec3, goal: vec3) -> any {
             if slot.aboard || slot.truck_deployment { return null }
             let destination = null
             if consoles { destination = consoles.destination(slot) }
@@ -365,7 +397,7 @@ export fn subway_mitten_raiders(options) {
             }
         }
     }
-    fn remove(i) {
+    fn remove(i: f32) {
         let slot = slots[i]
         if !slot.current { return }
         transport.removing(slot)
@@ -405,7 +437,7 @@ export fn subway_mitten_raiders(options) {
     control.listen(fn(kind, index) { if kind == "mittens" { reconcile() } })
     // At the central station the riders become walkers on the platform,
     // beside where they stood in the car, and set off for the door.
-    fn disembark(i) {
+    fn disembark(i: f32) {
         let at = slots[i].current.root.world_trs().translation
         remove(i)
         let frame = options["march_frame"]
@@ -418,7 +450,7 @@ export fn subway_mitten_raiders(options) {
         spawn(i)
     }
     // At the halt: aboard the train standing there (its west end stop).
-    fn board(i) {
+    fn board(i: f32) {
         remove(i)
         slots[i].walk_from = null
         slots[i].boarding = true
@@ -427,13 +459,13 @@ export fn subway_mitten_raiders(options) {
 
     // Who to fight: the nearest hostile within range, four times a second.
     let RANGE = 40.0
-    fn hostiles() {
+    fn hostiles() -> any {
         if options["hostiles"] { return options.hostiles() }
         let alive = options["player_alive"]
         if alive && !alive() { return [] }
         return [{ point = options.player.head.world_trs().translation kind = "local" alive = alive }]
     }
-    fn retarget(slot, list, now) {
+    fn retarget(slot: any, list: any, now: f32) {
         if !slot.current || !slot.current.alive() { return }
         let here = slot.current.center()
         let best = null
@@ -468,7 +500,7 @@ export fn subway_mitten_raiders(options) {
     }
     // Drawn only where options.visible_at says (switched only when that
     // changes).
-    fn update_drawn(slot) {
+    fn update_drawn(slot: any) {
         if !options["visible_at"] || !slot.current { return }
         let drawn = options.visible_at(slot.current.center())
         if drawn != slot.drawn {
@@ -486,7 +518,7 @@ export fn subway_mitten_raiders(options) {
     for slot in slots { slot.decided = -1.0 }
     // See STUCK_SECONDS. Kept to walkers outside the station: inside, a
     // raider holds at the end of its march.
-    fn stuck_outside(slot) {
+    fn stuck_outside(slot: any) -> bool {
         let here = slot.current.root.world_trs().translation
         let busy = !slot.current.alive() || slot.aboard || slot.truck_deployment || slot.kind != null
             || !halt || slot["at_halt"] == true || on_halt_platform(here) || (slot.ride && slot.ride["chassis"]) || halt.inside(here)
@@ -506,7 +538,7 @@ export fn subway_mitten_raiders(options) {
     }
     // One raider's turn (at most four times a second each): the driver's
     // dispatch, boarding at the halt, targets and drawing.
-    fn decide(dt) {
+    fn decide(dt: f32) {
         clock.now = clock.now + dt
         let turn = clock.turn
         clock.turn = (clock.turn + 1) % MAX
@@ -655,7 +687,7 @@ export fn subway_mitten_raiders(options) {
             slot.puppet = null
         }
     }
-    fn connect(group, address) {
+    fn connect(group: any, address: str) {
         disconnect()
         if !options["socket"] { return }
         for slot in slots { slot.link.connect(group, address) }
@@ -667,7 +699,7 @@ export fn subway_mitten_raiders(options) {
 
     // Where the raiders out now are (their centres), for maps; on the other
     // player's side, the puppets'.
-    fn positions() {
+    fn positions() -> any {
         let out = []
         for slot in slots {
             if slot.current { out.push(slot.current.center()) }
@@ -678,7 +710,7 @@ export fn subway_mitten_raiders(options) {
         }
         return out
     }
-    fn targets() {
+    fn targets() -> any {
         let out = []
         for slot in slots {
             let target = slot.current
@@ -693,13 +725,13 @@ export fn subway_mitten_raiders(options) {
     // each raider out checks whether it's the one hit. On the other
     // player's side the puppets report pistol and plasma hits to the host
     // (rockets replay on both sides, so the host applies their splash).
-    fn pistol_hit(hit) {
+    fn pistol_hit(hit: any) {
         for slot in slots {
             if slot.current { slot.current.pistol_hit(hit) }
             if !options.host { slot.link.pistol_hit(hit) }
         }
     }
-    fn plasma_hit(hit) {
+    fn plasma_hit(hit: any) {
         for slot in slots {
             if slot.current { slot.current.plasma_hit(hit) }
             if !options.host && hit["hit_point"] {
@@ -707,7 +739,7 @@ export fn subway_mitten_raiders(options) {
             }
         }
     }
-    fn rocket_splash(point) {
+    fn rocket_splash(point: vec3) {
         if breach { breach.impact(point) }
         for slot in slots { if slot.current { slot.current.rocket_splash(point) } }
     }
@@ -716,7 +748,7 @@ export fn subway_mitten_raiders(options) {
 }
 
 // A plasma raider's shot replay on the other player's side, or null.
-fn plasma_shots(slot, weapon, root, index) {
+fn plasma_shots(slot: any, weapon: str, root: any, index: f32) -> any {
     if weapon != "plasma" { return null }
     // The rifle's shot sound (plasma_rifle.mms), from where each shot leaves.
     let voice = AudioClip.wav("assets/audio/tool/laser_machine_pistol_A.0.wav") {
@@ -740,7 +772,7 @@ fn plasma_shots(slot, weapon, root, index) {
 // stairwell's hole to the corridor, along it and down its stairs to the door.
 // plan(here, goal) is the route from the point nearest ahead of here to the
 // end inside the security room, through its doorway.
-fn march_route(layout, frame) {
+fn march_route(layout: any, frame: any) -> any {
     let platform = layout.platform
     let well = layout.stairwell
     let upper = layout.upper
@@ -771,12 +803,12 @@ fn march_route(layout, frame) {
         points = transformed
     }
     let door = points[len(points) - 1]
-    fn flat(a, b) {
+    fn flat(a: vec3, b: vec3) -> f32 {
         let dx = a[0] - b[0]
         let dz = a[2] - b[2]
         return Math.sqrt(dx * dx + dz * dz)
     }
-    fn plan(here, goal) {
+    fn plan(here: vec3, goal: vec3) -> any {
         if flat(here, door) < 1.5 { return null }
         // Start from the nearest point (by floor and distance): the vertical
         // gap counts heavily so a raider below a point isn't sent to it.
@@ -799,7 +831,7 @@ fn march_route(layout, frame) {
         return mitten_route(here, route)
     }
     // The nearest route point to p (by floor and distance).
-    fn nearest(p) {
+    fn nearest(p: vec3) -> f32 {
         let found = 0
         let best = -1.0
         for i in range(len(points)) {
@@ -814,7 +846,7 @@ fn march_route(layout, frame) {
     // To a spot near the route (where a hostile was last seen), either way
     // along it: from the point nearest here to the one nearest the spot,
     // then to the spot.
-    fn hunt(here, goal) {
+    fn hunt(here: vec3, goal: vec3) -> any {
         let from = nearest(here)
         let to = nearest(goal)
         let route = []
@@ -828,7 +860,7 @@ fn march_route(layout, frame) {
         route.push(goal)
         return mitten_route(here, route)
     }
-    fn in_room(p) {
+    fn in_room(p: vec3) -> bool {
         if frame { p = frame.local_point(p) }
         let room = wing.room
         return p[0] > room.x - room.depth / 2.0 && p[0] < door_x - 0.35

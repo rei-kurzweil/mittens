@@ -331,7 +331,7 @@ let hand_curls = controller_hand_curls({
 let channel_groups = T { name = "channel_groups" }
 channel_groups
 
-fn publish(name: any, address: any, kind: any): any {
+fn publish(name: any, address: any, kind: any) -> any {
     let channel = socket.publish(name).to(address).type(kind)
     connection.root.attach(channel)
     return channel
@@ -358,7 +358,7 @@ fn bind_peer_avatar(head: any, model: any, choice: any) {
         group.attach(blink_right.bind_morph(model, "right_eye_blink"))
     }
 }
-fn make_remote(name: any): any {
+fn make_remote(name: any) -> any {
     if peer.player { return peer.player }
     let remote = make_rooftop_player({
         prefix = "remote" local_player = false avatar = remote_avatar use_xr = use_xr use_desktop = use_desktop

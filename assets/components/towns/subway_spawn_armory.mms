@@ -37,7 +37,20 @@ import { shared_sta_launcher } from "../weapons/shared_sta_launcher.mms"
 let RESTOCK_SECONDS = 300.0
 let BEATS_PER_SECOND = 2.0
 
-export fn subway_spawn_armory(options) {
+type SubwaySpawnArmoryOptions = {
+    socket: any
+    rank: any
+    at: vec3
+    yaw?: f32   // default 0.0
+    can_fire?: any
+    on_rocket_explosion?: any
+    on_pistol_hit?: any
+    on_plasma_hit?: any
+    launchers?: any
+    pistol_racks?: any
+}
+
+export fn subway_spawn_armory(options: SubwaySpawnArmoryOptions) -> any {
     let socket = options.socket
     let rank = options.rank
     let at = options.at
@@ -46,13 +59,13 @@ export fn subway_spawn_armory(options) {
     let material = anime_surface()
     let mounts = shared_mounts()
     let stand_color = [0.46, 0.48, 0.52]
-    fn box(position, size) {
+    fn box(position: vec3, size: vec3) -> any {
         return T.position(position[0], position[1], position[2]).scale(size[0], size[1], size[2]) {
             R.cube() { material C.rgba(stand_color[0], stand_color[1], stand_color[2], 1.0) }
             Zone.cube([0.5, 0.5, 0.5]) { Collidable.static().friction(0.85) {} }
         }
     }
-    fn weapon_options(id) {
+    fn weapon_options(id: str) -> any {
         return { socket = socket weapon_id = id rank = rank mounts = mounts opaque_bucket = "near"
             left_pointer = "#local_left_pointer" right_pointer = "#local_right_pointer" user = "#local_avatar"
             restock_beats_per_second = BEATS_PER_SECOND restock_seconds = RESTOCK_SECONDS return_when_taken = true can_fire = options["can_fire"] on_explosion = options["on_rocket_explosion"] }
@@ -173,7 +186,7 @@ export fn subway_spawn_armory(options) {
     let grips = []
     for rifle in rifles { grips.push(rifle.grip) }
     for launcher in launchers { grips.push(launcher.grip) }
-    fn connect(group, address) {
+    fn connect(group: any, address: any) {
         for item in shared { item.connect(group, address) }
         pistol_impacts.connect(group, address)
         round_arming.connect(group, address)

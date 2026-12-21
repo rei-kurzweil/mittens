@@ -5,7 +5,7 @@
 // back portal) from inside its tunnel, as glow
 // splats: [x, y, z, radius, r, g, b] (world metres, linear colour). Settings:
 // 192 px, 16 x 16 cells, 40 degrees, 14 m from the portal.
-export fn subway_portal_view() {
+export fn subway_portal_view() -> any {
     return {
         baked = true
         east = [

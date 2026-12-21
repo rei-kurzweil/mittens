@@ -79,7 +79,7 @@ pub enum Expression {
     Function {
         params: Vec<Ident>,
         body: BlockStatement,
-        /// `fn f(a: f32): bool` annotations; `None` when it has none.
+        /// `fn f(a: f32) -> bool` annotations; `None` when it has none.
         /// Checked by tools (brushy-brushy); evaluation ignores them.
         annotations: Option<Box<FunctionAnnotations>>,
     },
@@ -110,6 +110,9 @@ pub struct TypeField {
     pub name: Ident,
     pub ty: TypeExpression,
     pub span: Span,
+    /// `name?: Type`: the table may leave the field out (reads give null).
+    /// Only `type` declarations have optional fields.
+    pub optional: bool,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -127,9 +130,7 @@ pub enum BinOpKind {
     GtEq,
     And,
     Or,
-    Pipe,  // |> forward pipe (function application)
-    Query, // -> component query / dispatch
-    Dot,   // obj.method(args) — method receiver
+    Dot, // obj.method(args) — method receiver
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -245,6 +246,13 @@ pub enum Statement {
         ast: bool,
         items: Vec<ImportItem>,
         path: String,
+    },
+    /// `type Name = { field: Type, other?: Type }` — names a table shape for
+    /// annotations (`fn f(options: Name)`). Type-only: running it does
+    /// nothing and binds nothing.
+    TypeDecl {
+        name: Ident,
+        ty: TypeExpression,
     },
 }
 

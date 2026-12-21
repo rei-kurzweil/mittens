@@ -10,7 +10,7 @@ import { shield_power_ups } from "../shield_power_ups.mms"
 // events, so both machines agree on each shield's layers.
 // rank and mounts are kept for the callers' signature; shields no longer
 // travel between players, so they aren't used.
-export fn arena_shields(socket, rank, mounts, local, remote, positions, can_equip) {
+export fn arena_shields(socket: any, rank: any, mounts: any, local: any, remote: any, positions: any, can_equip: any) -> any {
     let power_ups = shield_power_ups({
         prefix = "arena" positions = positions local = local socket = socket can_use = can_equip
     })
@@ -19,7 +19,7 @@ export fn arena_shields(socket, rank, mounts, local, remote, positions, can_equi
     let local_shield = local["shield"]
     if local_shield { local_shield.wear_key = fn() { return 1.0 } }
     let peer_shield = power_ups.remote_shield
-    fn connect(group, address) {
+    fn connect(group: any, address: str) {
         power_ups.connect(group, address, remote.shield_mount)
         let copy = peer_shield()
         if copy { copy.wear_key = fn() { return 1.0 } }

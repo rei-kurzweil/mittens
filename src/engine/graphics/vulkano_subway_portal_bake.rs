@@ -458,7 +458,7 @@ fn bake_subway_portal_views() -> Result<(), Box<dyn Error>> {
     let _ = writeln!(out, "// back portal) from inside its tunnel, as glow");
     let _ = writeln!(out, "// splats: [x, y, z, radius, r, g, b] (world metres, linear colour). Settings:");
     let _ = writeln!(out, "// {size} px, {grid} x {grid} cells, {fov} degrees, {distance} m from the portal.");
-    let _ = writeln!(out, "export fn subway_portal_view() {{");
+    let _ = writeln!(out, "export fn subway_portal_view() -> any {{");
     let _ = writeln!(out, "    return {{");
     let _ = writeln!(out, "        baked = true");
     for (name, splats) in &baked {

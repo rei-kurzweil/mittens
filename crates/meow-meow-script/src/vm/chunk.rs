@@ -118,9 +118,6 @@ opcodes! {
     MakeRecord = Abc, "MAKERECORD";
     // runtime error with message K[Bx]
     Fail = ABx, "FAIL";
-    // R[A] = first match of selector R[C] under R[B] (a component; anything
-    // else queries the world)
-    Query = Abc, "QUERY";
     // R[A] = the module that source specifier K[Bx] names (loaded and run once)
     ImportModule = ABx, "IMPORTMODULE";
     // R[A] = export K[C] of module R[B]

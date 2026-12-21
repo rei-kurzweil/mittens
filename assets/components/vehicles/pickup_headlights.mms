@@ -21,16 +21,16 @@ let LAMP_HEIGHT = 0.236
 let WARM = [1.0, 0.86, 0.66]
 
 let shared = { rect = null soft = null }
-fn rect_material(): any {
+fn rect_material() -> any {
     if !shared.rect { shared.rect = keep_shared(glow_material(0.9)) }
     return shared.rect
 }
-fn soft_material(): any {
+fn soft_material() -> any {
     if !shared.soft { shared.soft = keep_shared(gaussian_glow_material(0.8)) }
     return shared.soft
 }
 
-export fn pickup_headlight_glows(): any {
+export fn pickup_headlight_glows() -> any {
     let rect = rect_material()
     let soft = soft_material()
     return T {

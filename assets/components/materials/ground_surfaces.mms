@@ -11,7 +11,7 @@ import { f32, vec3 } from "types"
 // is a box wearing it (collide adds a static collider).
 
 let shared = { near = null middle = null far = null }
-fn definition(bucket) {
+fn definition(bucket: str) -> any {
     if shared[bucket] == null {
         shared[bucket] = MaterialDefinition(MaterialBase()).opaque_bucket(bucket)
             .fragment("assets/shaders/anime-triplanar.frag")
@@ -45,7 +45,7 @@ let KINDS = {
         shade_color = [0.40, 0.38, 0.46] }
 }
 
-export fn ground_surface(kind, bucket) {
+export fn ground_surface(kind: str, bucket: str) -> any {
     if bucket == null { bucket = "middle" }
     let settings = KINDS[kind]
     let material = Material(definition(bucket)).inputs({
@@ -62,7 +62,7 @@ export fn ground_surface(kind, bucket) {
     return { material = material uri = settings.uri }
 }
 
-export fn surface_box(position, size, color, surface, collide) {
+export fn surface_box(position: vec3, size: vec3, color: any, surface: any, collide: bool) -> any {
     let box = T.position(position[0], position[1], position[2]).scale(size[0], size[1], size[2]) {
         R.cube() {
             surface.material

@@ -28,7 +28,23 @@ import { dock, dock_dropzone } from "./dock.mms"
 //   foveation_only, mobile (optional: passed to the graphics panel; mobile
 //   for the Android renderer's refresh, foveation, skinning and glow rows)
 // Returns { root (attach it), report(message) (the picker's status line) }.
-export fn player_dock(options) {
+type PlayerDockOptions = {
+    prefix: str
+    at: vec3
+    yaw?: f32   // default 0.0
+    local: any
+    use_xr: bool
+    use_desktop: bool
+    choices: any
+    on_avatar_selected?: any
+    panels?: any   // default all
+    material?: any
+    extra_items?: any
+    foveation_only?: bool   // default false
+    mobile?: bool   // default false
+}
+
+export fn player_dock(options: PlayerDockOptions) -> any {
     let prefix = options.prefix
     let local = options.local
     let use_xr = options.use_xr
@@ -38,14 +54,14 @@ export fn player_dock(options) {
     if options["yaw"] != null { yaw = options.yaw }
     let at = options.at
     let picker_status = { text = local.avatar_id() + " is active" }
-    fn report(message) {
+    fn report(message: str) {
         picker_status.text = message
         let line = query("#" + prefix + "_avatar_picker_status")
         if line { line.set_text(message) }
         let shared_line = query("#avatar_picker_status")
         if shared_line { shared_line.set_text(message) }
     }
-    fn select(choice) {
+    fn select(choice: str) {
         local.select_avatar(choice, fn(message, success) {
             if success == true && options["on_avatar_selected"] { options.on_avatar_selected(choice) }
             report(message)
@@ -107,7 +123,7 @@ export fn player_dock(options) {
             build = fn() { return network_settings_panel({ root_name = prefix + "_network_settings" }) } }
     }
     // The dock's two groups, keeping only the panels asked for.
-    fn offered_groups() {
+    fn offered_groups() -> any {
         let all = [[items.avatar, items.mirror], [items.input, items.humanoid, items.graphics, items.network]]
         // options.extra_items: one more group of dock items from the scene.
         if options["extra_items"] { all.push(options.extra_items) }

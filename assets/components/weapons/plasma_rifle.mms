@@ -72,12 +72,12 @@ let SIGHT_COLOR = [0.16, 0.17, 0.2]
 let CELL_WELL = [0.0, -0.06, 0.03]
 
 let shared = { glow = null }
-fn coil_glow_material(): any {
+fn coil_glow_material() -> any {
     if !shared.glow { shared.glow = keep_shared(gaussian_glow_material(1.4)) }
     return shared.glow
 }
 
-fn noise(value: f32): f32 {
+fn noise(value: f32) -> f32 {
     let raw = Math.sin(value * 12.9898 + 78.233) * 43758.5453
     return raw - Math.floor(raw)
 }
@@ -90,7 +90,17 @@ let SHOT_GAIN = 0.3
 // max_rate (shots a second), ramp_seconds (time from start_rate to
 // max_rate) or ramp_shots (shots to get there), overheat_shots (that many
 // within heat_window seconds overheats it), heat_window and vent_seconds.
-fn plasma_tuning(options: any): any {
+type PlasmaTuningOptions = {
+    start_rate?: f32   // default START_RATE
+    max_rate?: f32   // default MAX_RATE
+    ramp_seconds?: f32
+    ramp_shots?: f32   // default RAMP_SHOTS
+    overheat_shots?: f32   // default OVERHEAT_SHOTS
+    heat_window?: f32   // default HEAT_WINDOW
+    vent_seconds?: f32   // default VENT_SECONDS
+}
+
+fn plasma_tuning(options: PlasmaTuningOptions) -> any {
     let tuning = {
         start_rate = START_RATE max_rate = MAX_RATE ramp_shots = RAMP_SHOTS
         overheat_shots = OVERHEAT_SHOTS heat_window = HEAT_WINDOW vent_seconds = VENT_SECONDS
@@ -98,7 +108,7 @@ fn plasma_tuning(options: any): any {
     apply_tuning(tuning, options)
     return tuning
 }
-fn apply_tuning(tuning: any, options: any) {
+fn apply_tuning(tuning: any, options: PlasmaTuningOptions) {
     if !options { return }
     for field in ["start_rate", "max_rate", "ramp_shots", "overheat_shots", "heat_window", "vent_seconds"] {
         if options[field] != null { tuning[field] = options[field] }
@@ -110,14 +120,14 @@ fn apply_tuning(tuning: any, options: any) {
     if tuning.ramp_shots < 1.0 { tuning.ramp_shots = 1.0 }
 }
 
-fn fire_interval(tuning: any, shots: f32): f32 {
+fn fire_interval(tuning: any, shots: f32) -> f32 {
     let ramp = shots / tuning.ramp_shots
     if ramp > 1.0 { ramp = 1.0 }
     let rate = tuning.start_rate + (tuning.max_rate - tuning.start_rate) * ramp
     return 1.0 / rate
 }
 
-fn quat_mul(a: any, b: any): any {
+fn quat_mul(a: any, b: any) -> any {
     return [
         a[3] * b[0] + a[0] * b[3] + a[1] * b[2] - a[2] * b[1],
         a[3] * b[1] - a[0] * b[2] + a[1] * b[3] + a[2] * b[0],
@@ -128,7 +138,7 @@ fn quat_mul(a: any, b: any): any {
 
 // The muzzle pose turned by up to `spread` radians off its -Z axis, in a
 // random direction (uniform over the cone's disc).
-fn scatter(pose: any, spread: f32, seed: f32): any {
+fn scatter(pose: any, spread: f32, seed: f32) -> any {
     let heading = noise(seed) * 2.0 * Math.pi
     let angle = Math.sqrt(noise(seed + 7.31)) * spread
     // Tilt about an axis across the barrel (in the muzzle's XY plane).
@@ -149,10 +159,39 @@ fn scatter(pose: any, spread: f32, seed: f32): any {
 // Hand-held: returns { root, grip, use_start, use_end } and, with a socket,
 // bind_pointer, connect and disconnect. Mounted: { root (the gun frame,
 // forward -Z), use_start, use_end, connect, disconnect }.
-export fn plasma_rifle(label: str, options: any): any {
+type PlasmaRifleOptions = {
+    socket?: any
+    weapon_id?: str
+    rank?: f32
+    mounts?: any
+    can_fire?: any
+    on_hit?: any
+    left_pointer?: str
+    right_pointer?: str
+    user?: str
+    opaque_bucket?: str
+    world_damage?: bool   // default true
+    mounted?: bool   // default false
+    unlimited?: bool   // default false
+    npc?: bool   // default false
+    shots?: f32   // default a full cell
+    hide_beyond?: f32
+    restock_beats_per_second?: f32
+    restock_seconds?: f32
+    return_when_taken?: bool
+    start_rate?: f32
+    max_rate?: f32
+    ramp_seconds?: f32
+    ramp_shots?: f32
+    overheat_shots?: f32
+    heat_window?: f32
+    vent_seconds?: f32
+}
+
+export fn plasma_rifle(label: str, options: PlasmaRifleOptions) -> any {
     let can_fire = options["can_fire"]
     let tuning = plasma_tuning(options)
-    fn tune(changes: any) { apply_tuning(tuning, changes) }
+    fn tune(changes: PlasmaTuningOptions) { apply_tuning(tuning, changes) }
     let impacts = null
     let bolts = null
     // sending: this machine's own shot going out (its real bolt is already flying).
@@ -282,7 +321,7 @@ export fn plasma_rifle(label: str, options: any): any {
         if restock.timer && state.ammo == 0 { restock.timer.start() }
     }
 
-    fn fire(user: any): any {
+    fn fire(user: any) -> any {
         if !unlimited && state.ammo <= 0 { return false }
         if can_fire && !can_fire(user) { return false }
         if user == null && script.can_fire && !script.can_fire() { return false }
@@ -496,7 +535,7 @@ export fn plasma_rifle(label: str, options: any): any {
         assembly.tune = tune
         // Off while nobody can see the NPC: shots skip their flash, sound and
         // bolt (about 30 effect callbacks and 95 components each).
-        fn set_effects(on) { state.effects = on }
+        fn set_effects(on: bool) { state.effects = on }
         return { root = assembly grip = grip assembly = assembly use_start = use_start use_end = use_end tune = tune
             set_effects = set_effects }
     }

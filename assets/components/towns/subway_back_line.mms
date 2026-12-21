@@ -29,11 +29,11 @@ let ROCK = [0.62, 0.56, 0.50]
 // Trestle bays: one every BAY metres.
 let BAY = 6.0
 
-fn span(x0, x1, y0, y1, z0, z1) {
+fn span(x0: f32, x1: f32, y0: f32, y1: f32, z0: f32, z1: f32) -> any {
     return { position = [(x0 + x1) / 2.0, (y0 + y1) / 2.0, (z0 + z1) / 2.0] size = [x1 - x0, y1 - y0, z1 - z0] }
 }
 
-export fn subway_back_line(layout, dark, sky) {
+export fn subway_back_line(layout: any, dark: any, sky: any) -> any {
     let upper = layout.upper
     let back = layout.back_line
     let mountain = layout.mountain
@@ -48,15 +48,15 @@ export fn subway_back_line(layout, dark, sky) {
         albedo = [0.66, 0.88, 0.60] shade_color = [0.50, 0.58, 0.56] lit_threshold = 1.2 fade_near = 10.0 fade_far = 18.0
     })
 
-    fn concrete_part(part, collide) { return surface_box(part.position, part.size, PORTAL, concrete, collide) }
-    fn rock_part(part) { return surface_box(part.position, part.size, ROCK, rock, true) }
-    fn steel_box(position, size, color) {
+    fn concrete_part(part: any, collide: bool) -> any { return surface_box(part.position, part.size, PORTAL, concrete, collide) }
+    fn rock_part(part: any) -> any { return surface_box(part.position, part.size, ROCK, rock, true) }
+    fn steel_box(position: vec3, size: vec3, color: vec3) -> any {
         return T.position(position[0], position[1], position[2]).scale(size[0], size[1], size[2]) {
             R.cube() { C.rgba(color[0], color[1], color[2], 1.0) }
         }
     }
     // A steel member from a to b ([x, y, z]), square in section.
-    fn member(a, b, thickness) {
+    fn member(a: vec3, b: vec3, thickness: f32) -> any {
         let d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]]
         let length = Math.sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2])
         let pitch = Math.atan2(d[1], Math.sqrt(d[0] * d[0] + d[2] * d[2]))
@@ -68,7 +68,7 @@ export fn subway_back_line(layout, dark, sky) {
             }
         }
     }
-    fn grass_top(x0, x1, y, z0, z1) {
+    fn grass_top(x0: f32, x1: f32, y: f32, z0: f32, z1: f32) -> any {
         return T.position((x0 + x1) / 2.0, y - 0.025, (z0 + z1) / 2.0).scale(x1 - x0, 0.05, z1 - z0) {
             R.cube() { grass C.rgba(1.0, 1.0, 1.0, 1.0) Texture.with_uri("assets/textures/grass/cartoon-grass-tufts.png") TextureFiltering.linear() }
             Zone.cube([0.5, 0.5, 0.5]) { Collidable.static().friction(0.9) {} }

@@ -192,7 +192,7 @@ forms, including a union with null, must be rejected. See
 ```mms
 let opacity: f32 = 1.0
 
-let drink = fn(c: coffee): bool {
+let drink = fn(c: coffee) -> bool {
     return true
 }
 

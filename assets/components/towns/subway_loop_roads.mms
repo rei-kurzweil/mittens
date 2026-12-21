@@ -27,9 +27,9 @@ let GATE_SECONDS = 1.6
 // mesh) from ROAD_LOD.line metres, and nothing (just the asphalt, which
 // isn't switched) from ROAD_LOD.asphalt. Distance is to a sphere round the
 // main road's middle, as long as the road.
-export let ROAD_LOD = { line = 60.0 asphalt = 180.0 }
+export let ROAD_LOD: any = { line = 60.0 asphalt = 180.0 }
 // Local +Z runs uphill. The top of the tilted slab meets the two grades.
-fn crossing_ramp(name, x, z, yaw, width, run, bottom, top, material) {
+fn crossing_ramp(name: str, x: f32, z: f32, yaw: f32, width: f32, run: f32, bottom: f32, top: f32, material: any) -> any {
     let rise = top - bottom
     let slope = Math.atan2(rise, run)
     let length = Math.sqrt(run * run + rise * rise)
@@ -55,12 +55,12 @@ let DASH_LENGTH = 3.0
 let DASH_HALF_WIDTH = 0.08
 
 // A part moved into a frame whose origin is `center`.
-fn shifted(part, center) {
+fn shifted(part: any, center: vec3) -> any {
     return { position = [part.position[0] - center[0], part.position[1] - center[1], part.position[2] - center[2]] size = part.size }
 }
 
 // The lines round `center`: dashes near, lines far, then nothing.
-fn centre_line_lod(name, center, half_length, dashes, lines, paint) {
+fn centre_line_lod(name: str, center: vec3, half_length: f32, dashes: any, lines: any, paint: any) -> any {
     let near = CombineMesh {
         name = name + "_dashes"
         paint
@@ -81,7 +81,7 @@ fn centre_line_lod(name, center, half_length, dashes, lines, paint) {
     }
 }
 
-fn gate(name, x, z, facing, material, lamp_material) {
+fn gate(name: str, x: f32, z: f32, facing: f32, material: any, lamp_material: any) -> any {
     // The arm pivots about the post's top, swinging from up (pointing at
     // the sky) to down (across the road along -X turned by facing).
     let arm = T.position(0.0, 1.1, 0.0).rotation(0.0, 0.0, -Math.pi / 2.0) {
@@ -115,7 +115,7 @@ fn gate(name, x, z, facing, material, lamp_material) {
     return { root = root arm = arm lamps = lamps }
 }
 
-export fn subway_loop_roads(layout, train_position) {
+export fn subway_loop_roads(layout: any, train_position: any) -> any {
     let road = Material(anime_surface_definition("far")).inputs({
         shade_color = [0.20, 0.20, 0.26] shade_strength = 0.45 shade_threshold = 0.1 lit_threshold = 1.6
         rim_color = [1.0, 1.0, 1.0] rim_strength = 0.0 rim_power = 4.0
@@ -186,7 +186,7 @@ export fn subway_loop_roads(layout, train_position) {
         let angle = -(1.0 - state.progress) * Math.pi / 2.0
         for g in gates { g.arm.update_transform([0.0, 1.1, 0.0], [0.0, 0.0, angle], [1.0, 1.0, 1.0]) }
     }
-    fn light(on_index) {
+    fn light(on_index: f32) {
         if on_index == state.lit { return }
         state.lit = on_index
         for g in gates {

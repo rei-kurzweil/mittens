@@ -49,7 +49,7 @@ let CHORD = 2.0
 
 // The stations' surface: dark grey, shading hard to near black away from
 // the lights.
-export fn subway_dark_surface() {
+export fn subway_dark_surface() -> any {
     return Material(anime_surface_definition("middle")).inputs({
         shade_color = [0.10, 0.10, 0.13]
         shade_strength = 0.92
@@ -64,7 +64,7 @@ export fn subway_dark_surface() {
 // The loop tunnel's walls and ceiling: per-vertex lambert (flat on each
 // face; the tunnel is built of 2 m pieces, so lights still pool), dark away
 // from the lights, with a cool rim light so the curve reads in the dark.
-fn subway_tunnel_surface() {
+fn subway_tunnel_surface() -> any {
     return vertex_lambert_rim("middle", {
         minimum_light = 0.05
         rim_strength = 0.22
@@ -73,30 +73,30 @@ fn subway_tunnel_surface() {
     })
 }
 
-fn cube(position, size, color) {
+fn cube(position: vec3, size: vec3, color: vec3) -> any {
     return T.position(position[0], position[1], position[2]).scale(size[0], size[1], size[2]) {
         R.cube() { C.rgba(color[0], color[1], color[2], 1.0) }
     }
 }
-fn solid(position, size) {
+fn solid(position: vec3, size: vec3) -> any {
     return T.position(position[0], position[1], position[2]).scale(size[0], size[1], size[2]) {
         Zone.cube([0.5, 0.5, 0.5]) { Collidable.static().friction(0.85) {} }
     }
 }
 // A box spanning [x0, x1] x [y0, y1] x [z0, z1].
-fn span(x0, x1, y0, y1, z0, z1) {
+fn span(x0: f32, x1: f32, y0: f32, y1: f32, z0: f32, z1: f32) -> any {
     return { position = [(x0 + x1) / 2.0, (y0 + y1) / 2.0, (z0 + z1) / 2.0] size = [x1 - x0, y1 - y0, z1 - z0] }
 }
 
 // A chord of a ring at yaw angle: radial width, from y0 to y1, chord long.
-fn ring_piece(angle, radius, width, y0, y1, chord, color) {
+fn ring_piece(angle: f32, radius: f32, width: f32, y0: f32, y1: f32, chord: f32, color: vec3) -> any {
     return T.rotation(0.0, angle, 0.0) {
         T.position(radius, (y0 + y1) / 2.0, 0.0).scale(width, y1 - y0, chord) {
             R.cube() { C.rgba(color[0], color[1], color[2], 1.0) }
         }
     }
 }
-fn ring_solid(angle, radius, width, y0, y1, chord) {
+fn ring_solid(angle: f32, radius: f32, width: f32, y0: f32, y1: f32, chord: f32) -> any {
     return T.rotation(0.0, angle, 0.0) {
         T.position(radius, (y0 + y1) / 2.0, 0.0).scale(width, y1 - y0, chord) {
             Zone.cube([0.5, 0.5, 0.5]) { Collidable.static().friction(0.85) {} }
@@ -105,19 +105,19 @@ fn ring_solid(angle, radius, width, y0, y1, chord) {
 }
 
 // The angles (centres) of CHORD-long pieces round [start, end] at radius.
-fn ring_angles(radius, start, end) {
+fn ring_angles(radius: f32, start: f32, end: f32) -> any {
     let count = Math.floor((end - start) * radius / CHORD) + 1
     let step = (end - start) / count
     let angles = []
     for i in range(count) { angles.push(start + (i + 0.5) * step) }
     return { angles = angles step = step }
 }
-fn chord_length(radius, step) { return 2.0 * radius * Math.sin(step / 2.0) + 0.06 }
+fn chord_length(radius: f32, step: f32) -> f32 { return 2.0 * radius * Math.sin(step / 2.0) + 0.06 }
 
 // Bliss's hill: a sphere mesh scaled to a low dome sunk to 60% of its
 // height, colliding as one large sphere fitted to it. [x, z, base radius, height].
 let DOME_SINK = 0.6
-fn hill(position_xz, ground_y, base_radius, height) {
+fn hill(position_xz: vec2, ground_y: f32, base_radius: f32, height: f32) -> any {
     let top = height * 1.024
     let rim = base_radius * 1.012
     let sphere_radius = (rim * rim + top * top) / (2.0 * top)
@@ -142,7 +142,7 @@ fn hill(position_xz, ground_y, base_radius, height) {
 
 // Turn children (a list of components) about the X axis through (y, z) by
 // slant radians, so what lies north (-Z) of that line rises.
-fn slanted(y, z, slant, children) {
+fn slanted(y: f32, z: f32, slant: f32, children: any) -> any {
     return T.position(0.0, y, z).rotation(slant, 0.0, 0.0) {
         T.position(0.0, -y, -z) { for child in children { child } }
     }
@@ -155,7 +155,7 @@ let PLATEAUS = [
     [-165.0, -95.0, 80.0, 70.0, 11.0, 0.13, 0.3],
     [160.0, -70.0, 90.0, 80.0, 21.0, 0.08, -0.25],
 ]
-fn plateau(spec, plain_y, grass, dirt) {
+fn plateau(spec: any, plain_y: f32, grass: any, dirt: any) -> any {
     let width = spec[2]
     let depth = spec[3]
     let top = spec[4]
@@ -206,10 +206,10 @@ let TREES = [
 // origin (buildings: footprint centre at ground level).
 let BUILDING_FAR = 90.0
 let TREE_FAR = 60.0
-fn wall_box(width, height, depth, color) {
+fn wall_box(width: f32, height: f32, depth: f32, color: vec3) -> any {
     return { position = [0.0, height / 2.0, 0.0] size = [width, height, depth] color = color }
 }
-fn roof_box(width, depth, base, thickness, color) {
+fn roof_box(width: f32, depth: f32, base: f32, thickness: f32, color: vec3) -> any {
     return { position = [0.0, base + thickness / 2.0, 0.0] size = [width, thickness, depth] color = color }
 }
 // In the tree's own (unscaled) units: a trunk and a blossom block.
@@ -222,7 +222,7 @@ let POOL_BUILDINGS = [
     { name = "subway_pool_building_1" x = 230.0 z = 26.0 floors = 3 color = [0.94, 0.96, 0.97] },
     { name = "subway_pool_building_2" x = 300.0 z = 26.0 floors = 2 color = [0.64, 0.78, 0.86] },
 ]
-export fn subway_loop_terrain(layout) {
+export fn subway_loop_terrain(layout: any) -> any {
     let grass = cartoon_grass("far", GRASS)
     let dirt = ground_surface("dirt", "far")
     let gravel = ground_surface("gravel", "middle")
@@ -286,7 +286,7 @@ export fn subway_loop_terrain(layout) {
     // the hole's heights are found in the wall's own (unturned) frame.
     let upper = layout.upper
     let wall_z = mountain.min_z + face / 2.0
-    fn unturned_y(world_y) {
+    fn unturned_y(world_y: f32) -> f32 {
         return top + ((world_y - top) + wall_z * Math.sin(mountain.slant)) / Math.cos(mountain.slant)
     }
     let gap = { x0 = upper.tunnel_min_x - 0.6 x1 = upper.tunnel_max_x + 0.6
@@ -362,7 +362,7 @@ export fn subway_loop_terrain(layout) {
 
     // The tunnel's walls and ceiling for quarter rings (and straight parts),
     // drawn and solid.
-    fn tunnel_group(name, rings, parts) {
+    fn tunnel_group(name: str, rings: any, parts: any) -> any {
         let pieces = []
         let solids = []
         for ring in rings {
@@ -402,7 +402,7 @@ export fn subway_loop_terrain(layout) {
     }
 
     // Gravel and rails for line pieces (straights and arcs).
-    fn track_group(name, pieces) {
+    fn track_group(name: str, pieces: any) -> any {
         let gravel_parts = []
         let rail_parts = []
         for i in range(len(pieces)) {
@@ -454,7 +454,7 @@ export fn subway_loop_terrain(layout) {
 
     // Lights in the tunnel: a fixture along the ceiling's middle and a dim
     // lamp under it, at [centre x, angle].
-    fn lamp_group(name, spots) {
+    fn lamp_group(name: str, spots: any) -> any {
         let lamps = T { name = name }
         for i in range(len(spots)) {
             let spot_of = spots[i]
@@ -492,12 +492,12 @@ export fn subway_loop_terrain(layout) {
     let edge = 1.6
     let step_count = 9
     let step_run = 0.3
-    fn end_platform(name, end_point, toward, side) {
+    fn end_platform(name: str, end_point: vec2, toward: vec2, side: f32) -> any {
         // toward: the unit direction from the end back along the track;
         // side: 1 puts the platform on the track's local +X, -1 on -X.
         let yaw = Math.atan2(-toward[0], -toward[1])
         // A local X range on the platform's side, lowest first.
-        fn across(a, b) {
+        fn across(a: f32, b: f32) -> vec2 {
             if side > 0.0 { return [a, b] }
             return [-b, -a]
         }
@@ -566,7 +566,7 @@ export fn subway_loop_terrain(layout) {
     }
 
     // Everything under the mountain past the entrances.
-    fn build_interior() {
+    fn build_interior() -> any {
         let tunnels = tunnel_group("subway_inner_tunnels", interior_rings, straight_parts)
         let rails = track_group("subway_inner_track", interior_track)
         let lamps = lamp_group("subway_inner_lights", [[half, 3.0 * Math.pi / 8.0], [-half, 5.0 * Math.pi / 8.0]])
@@ -577,7 +577,7 @@ export fn subway_loop_terrain(layout) {
     // buildings (the pickups are the scene's).
     // player: the local player's movement root (the low-rises' apartments
     // load round it).
-    fn build_exterior(player) {
+    fn build_exterior(player: any) -> any {
         let rails = track_group("subway_outer_track", exterior_track)
         let portal_rails = track_group("subway_portal_track", portal_track)
         let trees = T { name = "subway_trees" }

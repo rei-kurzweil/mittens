@@ -155,7 +155,7 @@ fn statement_names(statement: &Statement, names: &mut HashSet<String>) {
             expression_names(condition, names);
             block_names(body, names);
         }
-        Statement::Break | Statement::Continue | Statement::Import { .. } => {}
+        Statement::Break | Statement::Continue | Statement::Import { .. } | Statement::TypeDecl { .. } => {}
     }
 }
 

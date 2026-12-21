@@ -5,12 +5,12 @@ import { f32 } from "types"
 let definition = MaterialDefinition(MaterialBase.billboard()).fragment("assets/shaders/cloud-splat.frag")
     .inputs({ falloff: f32, directional_gain: f32, point_gain: f32 })
 
-fn sample(seed) {
+fn sample(seed: f32) -> f32 {
     let value = Math.sin(seed * 12.9898 + 78.233) * 43758.5453
     return value - Math.floor(value)
 }
 
-fn cluster(material, bank, count, seed, sun, sky_rgb, sun_rgb, opacity, splat_size, horizontal_scale) {
+fn cluster(material: any, bank: vec4, count: f32, seed: f32, sun: vec3, sky_rgb: any, sun_rgb: any, opacity: f32, splat_size: f32, horizontal_scale: f32) -> any {
     let width = bank[3]
     return T.position(bank[0], bank[1], bank[2]) {
         for index in range(count) {
@@ -39,7 +39,23 @@ fn cluster(material, bank, count, seed, sun, sky_rgb, sun_rgb, opacity, splat_si
 // lights. splat_size scales the puffs within each bank; opacity and falloff
 // control their density and softness. horizontal_scale spreads the bank in
 // world X/Z and widens the billboards without increasing the cloud height.
-export fn gaussian_clouds(banks, options) {
+type GaussianCloudsOptions = {
+    light_direction?: vec3   // default [-0.5, 0.8, 0.35]
+    tint?: vec3              // default [1.0, 1.0, 1.0]
+    splats_per_bank?: f32    // default 44.0
+    opacity?: f32            // default 0.63
+    ambient?: f32            // default 0.61
+    light_color?: vec3       // default [1.0, 1.0, 1.0]
+    ambient_color?: vec3     // default [1.0, 1.0, 1.0]
+    seed?: f32               // default 12.0
+    falloff?: f32            // default 3.4
+    splat_size?: f32         // default 1.0
+    horizontal_scale?: f32   // default 1.0
+    directional_gain?: f32   // default 0.0
+    point_gain?: f32         // default 0.0
+}
+
+export fn gaussian_clouds(banks: any, options: GaussianCloudsOptions) -> any {
     if options == null { options = {} }
     let sun = options["light_direction"]
     if sun == null { sun = [-0.5, 0.8, 0.35] }

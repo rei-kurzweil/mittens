@@ -316,7 +316,7 @@ pub fn save_pose_asset(
         .get_component_by_id_as::<PoseCapturePoseComponent>(pose_id)
         .ok_or_else(|| format!("component {pose_id:?} is not a pose"))?;
     let expression = crate::scripting::unparser::unparse_component(&pose.to_mms_ast(world));
-    let text = format!("export fn pose() {{\n    return {expression}\n}}\n");
+    let text = format!("export fn pose() -> any {{\n    return {expression}\n}}\n");
     write_asset_atomically(path, &text)
 }
 

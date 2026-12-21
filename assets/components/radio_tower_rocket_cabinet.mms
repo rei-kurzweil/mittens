@@ -1,6 +1,6 @@
 import { sta_ammo_cabinet } from "./sta_ammo_cabinet.mms"
 
-export fn radio_tower_rocket_cabinet(name, at, yaw, hide_beyond) {
+export fn radio_tower_rocket_cabinet(name: str, at: vec3, yaw: f32, hide_beyond: f32) -> any {
     let label = name + "_silver"
     let stock = sta_ammo_cabinet(label, {
         shelves = 3 fast = true restock_seconds = 300.0 beats_per_second = 2.0

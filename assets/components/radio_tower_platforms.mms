@@ -6,7 +6,7 @@ let MAST_BOX_DISTANCE = 60.0
 
 // simple (Radio Morning Simple): only the centre and the east block's
 // passage, no towers; the one truss joins them.
-export fn radio_tower_layout(morning, simple) {
+export fn radio_tower_layout(morning: bool, simple: bool) -> any {
     let ring = [
         { x = 22.0 z = 0.0 size = 10.0 top = 4.0 depth = 8.0 hollow = true },
         { x = 11.0 z = -19.0 size = 9.0 top = 2.4 depth = 8.0 },
@@ -42,7 +42,7 @@ export fn radio_tower_layout(morning, simple) {
 }
 
 // Where the line from a square platform's centre toward (x, z) leaves it.
-fn edge_toward(platform, x, z) {
+fn edge_toward(platform: any, x: f32, z: f32) -> vec2 {
     let dx = x - platform.x
     let dz = z - platform.z
     let length = Math.sqrt(dx * dx + dz * dz)
@@ -53,7 +53,7 @@ fn edge_toward(platform, x, z) {
 }
 
 // Deck to deck: from a's top edge facing b to b's top edge facing a.
-fn deck_span(a, b) {
+fn deck_span(a: any, b: any) -> any {
     let from = edge_toward(a, b.x, b.z)
     let to = edge_toward(b, a.x, a.z)
     return { a = [from[0], a.top, from[1]] b = [to[0], b.top, to[1]] }
@@ -66,7 +66,7 @@ fn deck_span(a, b) {
 // block, so the trusses that would cross it low (west block to north-west
 // block, north tower to north-west block) are left out. The truss
 // builder (dreams_of_fountains_world.mms) reads these.
-fn radio_tower_walkways(layout, morning) {
+fn radio_tower_walkways(layout: any, morning: bool) -> any {
     let ring = layout.ring
     let center = layout.center_size
     let landing = ring[0]
@@ -94,7 +94,7 @@ fn radio_tower_walkways(layout, morning) {
 
 // The shell and collision are always available, including the open west
 // and east portals. LOD only manages the interior lining and fittings.
-export fn radio_tower_passage(platform, floor, tile, concrete, steel, viewer) {
+export fn radio_tower_passage(platform: any, floor: f32, tile: any, concrete: any, steel: any, viewer: any) -> any {
     let half = platform.size / 2.0
     let opening = 1.75
     let roof = platform.top - 0.38
@@ -102,7 +102,7 @@ export fn radio_tower_passage(platform, floor, tile, concrete, steel, viewer) {
     let wall_height = roof - floor
     let wall_y = floor + wall_height / 2.0
 
-    fn box(position, size, material, color) {
+    fn box(position: vec3, size: vec3, material: any, color: vec3) -> any {
         return T.position(position[0], position[1], position[2]).scale(size[0], size[1], size[2]) {
             R.cube() { material C.rgba(color[0], color[1], color[2], 1.0) }
             Zone.cube([0.5, 0.5, 0.5]) { Collidable.static().friction(0.85) {} }

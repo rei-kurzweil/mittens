@@ -24,7 +24,7 @@ let TASSEL_LENGTH = 0.06
 let WORN_DROP = 0.07
 let WORN_TILT = 0.12
 
-export fn graduation_cap(name) {
+export fn graduation_cap(name: str) -> any {
     if name == null { name = "graduation_cap" }
     let material = anime_surface()
     let black = [0.05, 0.05, 0.06]
@@ -88,7 +88,7 @@ export fn graduation_cap(name) {
     }
     cap.equipment_kind = "hat"
     cap.align_to_equipment_slot = true
-    fn set_worn(worn) {
+    fn set_worn(worn: bool) {
         if worn {
             // Upright on the head: the slot's +Z is up, its -Y forward.
             fit.update_transform([0.0, 0.0, -WORN_DROP], [Math.pi / 2.0 - WORN_TILT, 0.0, 0.0], [1.0, 1.0, 1.0])

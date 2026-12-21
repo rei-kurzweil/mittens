@@ -20,11 +20,11 @@ let model_rotation = [0.0, 0.0, 0.0]
 // Beside the rocket booster in a thigh slot (the slot's frame, metres).
 let thigh_offset = [0.0, 0.07, 0.0]
 
-export fn bullet_magazine(name: str): any {
+export fn bullet_magazine(name: str) -> any {
     return ammo_magazine(name, "bullet", magazine_rounds)
 }
 
-export fn ammo_magazine(name: str, kind: str, rounds: f32): any {
+export fn ammo_magazine(name: str, kind: str, rounds: f32) -> any {
     let state = { claimed = false }
     let pickup = Grabbable {}
     let magazine = T {
@@ -70,7 +70,7 @@ export fn ammo_magazine(name: str, kind: str, rounds: f32): any {
 
 // From a magazine well's ZoneEntered: the magazine of `kind` whose probe
 // entered, claimed so it is used once, or null for anything else.
-export fn claim_magazine(event: any, kind: str): any {
+export fn claim_magazine(event: any, kind: str) -> any {
     let magazine = event.movement_target
     if !magazine || !magazine.claim_magazine || magazine.ammo_kind != kind { return null }
     if magazine.query("[name='" + magazine_zone_name + "']") != event.other_zone { return null }
@@ -78,6 +78,6 @@ export fn claim_magazine(event: any, kind: str): any {
     return magazine
 }
 
-export fn claim_bullet_magazine(event: any): any {
+export fn claim_bullet_magazine(event: any) -> any {
     return claim_magazine(event, "bullet")
 }

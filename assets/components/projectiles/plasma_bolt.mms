@@ -59,19 +59,19 @@ let PARTS = [
 ]
 
 let shared = { material = null }
-fn bolt_material(): any {
+fn bolt_material() -> any {
     if !shared.material { shared.material = keep_shared(gaussian_glow_material(2.2)) }
     return shared.material
 }
 
-fn speed_at(seconds: f32): f32 {
+fn speed_at(seconds: f32) -> f32 {
     let speed = START_SPEED + ACCELERATION * seconds
     if speed > MAX_SPEED { speed = MAX_SPEED }
     return speed
 }
 
 // A rotated vector: q is [x, y, z, w].
-fn rotate(q: any, v: vec3): any {
+fn rotate(q: any, v: vec3) -> any {
     let t = [2.0 * (q[1] * v[2] - q[2] * v[1]), 2.0 * (q[2] * v[0] - q[0] * v[2]), 2.0 * (q[0] * v[1] - q[1] * v[0])]
     return [v[0] + q[3] * t[0] + q[1] * t[2] - q[2] * t[1],
         v[1] + q[3] * t[1] + q[2] * t[0] - q[0] * t[2],
@@ -100,7 +100,7 @@ export fn apply_plasma_impact(point: vec3, amount: f32, rotation: any) {
 // One splat of the bolt. A slide node carries the offset and stretch (its Z
 // is the flight line; forward is -Z, so lag is +Z); a linear Transition
 // tweens it between keyframes.
-fn bolt_part(part: any, index: f32): any {
+fn bolt_part(part: any, index: f32) -> any {
     let rgba = [part.color[0], part.color[1], part.color[2], part.alpha]
     let tween = TRAIL_STEP * BEATS_PER_SECOND
     if part.length <= 0.0 {
@@ -121,7 +121,7 @@ fn bolt_part(part: any, index: f32): any {
 // spec: { pose (muzzle world TRS; flies along its -Z), impact(point, amount,
 // rotation) to apply or share a hit (default apply_plasma_impact), on_hit(hit),
 // source_tool, source_user }. Returns the bolt's root.
-export fn launch_plasma_bolt(spec: any): any {
+export fn launch_plasma_bolt(spec: any) -> any {
     let state = { alive = true }
     let zone = Zone.sphere(HIT_RADIUS) { ProjectileImpact {} }
     let material = bolt_material()

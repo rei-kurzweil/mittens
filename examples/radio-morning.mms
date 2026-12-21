@@ -9,7 +9,7 @@ radio_tower_scene({ morning = true })
 // Moves made in the editor, applied on the first frame. Delete the region to drop them.
 // editor_patch_node(selector, index, count): the index-th of query_all(selector), which had
 // count matches when saved. A different count means the scene changed shape.
-fn editor_patch_node(selector, index, count) {
+fn editor_patch_node(selector: str, index: f32, count: f32) -> any {
     let found = query_all(selector)
     if len(found) != count { print("[editor patch] " + selector + ": " + len(found) + " matches, saved with " + count) }
     if index >= len(found) {

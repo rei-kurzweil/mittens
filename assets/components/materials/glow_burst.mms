@@ -24,7 +24,7 @@ import { f32, str } from "types"
 import { gaussian_glow_material, glow_line, keep_shared } from "./glow_splat.mms"
 
 let shared = { materials = {} }
-fn shared_material(intensity: f32): any {
+fn shared_material(intensity: f32) -> any {
     let key = "" + intensity
     if !shared.materials[key] {
         shared.materials[key] = keep_shared(gaussian_glow_material(intensity))
@@ -32,17 +32,17 @@ fn shared_material(intensity: f32): any {
     return shared.materials[key]
 }
 
-fn noise(value: f32): f32 {
+fn noise(value: f32) -> f32 {
     let raw = Math.sin(value * 12.9898 + 78.233) * 43758.5453
     return raw - Math.floor(raw)
 }
 
-fn option(options: any, key: str, fallback: any): any {
+fn option(options: any, key: str, fallback: any) -> any {
     if options[key] != null { return options[key] }
     return fallback
 }
 
-export fn glow_burst(options: any): any {
+export fn glow_burst(options: any) -> any {
     let label = option(options, "name", "glow_burst")
     let color = option(options, "color", [1.0, 0.7, 0.3])
     let count = option(options, "count", 16)

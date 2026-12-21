@@ -2,6 +2,7 @@
 
 Date: 2026-10-23
 Status: primitive-field type-only records implemented 2026-10-25; mixed/typed-value records and general type-system semantics remain proposed.
+2026-12-21: `type Name = { field: T, other?: T }` declarations (type-only, erased at runtime) give annotations named table shapes with optional fields; see [brushy-brushy](../../../../docs/task/brushy-brushy.md) slice 2. Runtime record values still have no optional fields.
 Parent: [MMS type-system epic](type-system-epic.md).
 
 ## Implemented primitive-record slice (2026-10-25)

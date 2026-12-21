@@ -16,12 +16,12 @@ let gaussian_definition = MaterialDefinition(MaterialBase.splat())
     .fragment("assets/shaders/splat-glow-gaussian.frag")
     .inputs({ intensity: f32 })
 
-export fn glow_material(intensity: f32): any {
+export fn glow_material(intensity: f32) -> any {
     if intensity == null { intensity = 1.0 }
     return Material(polynomial_definition).inputs({ intensity = intensity })
 }
 
-export fn gaussian_glow_material(intensity: f32): any {
+export fn gaussian_glow_material(intensity: f32) -> any {
     if intensity == null { intensity = 1.0 }
     return Material(gaussian_definition).inputs({ intensity = intensity })
 }
@@ -33,7 +33,7 @@ export fn gaussian_glow_material(intensity: f32): any {
 // lasting holder; every later use is an extra parent, and removing a flame
 // leaves the material in place. Returns the material.
 let keeper = { root = null }
-export fn keep_shared(material: any): any {
+export fn keep_shared(material: any) -> any {
     if !keeper.root {
         let root = T { name = "shared_glow_materials" }
         root
@@ -48,7 +48,7 @@ export fn keep_shared(material: any): any {
 // Thinner than the vertex stage's 1 mm threshold: no extent on that axis.
 let flat = 0.0001
 
-fn halo(width: f32, height: f32, radius: f32, color: any): any {
+fn halo(width: f32, height: f32, radius: f32, color: any) -> any {
     let alpha = 1.0
     if len(color) > 3 { alpha = color[3] }
     return T.scale(width, height, radius) {
@@ -57,23 +57,23 @@ fn halo(width: f32, height: f32, radius: f32, color: any): any {
 }
 
 // A halo around a point, turned square to each view.
-export fn glow_point(radius: f32, color: any): any {
+export fn glow_point(radius: f32, color: any) -> any {
     return halo(flat, flat, radius, color)
 }
 
 // A halo around a segment along local X, turned about it to face each view.
-export fn glow_line(length: f32, radius: f32, color: any): any {
+export fn glow_line(length: f32, radius: f32, color: any) -> any {
     return halo(length, flat, radius, color)
 }
 
 // A halo around a rectangle in the local XY plane.
-export fn glow_rect(width: f32, height: f32, radius: f32, color: any): any {
+export fn glow_rect(width: f32, height: f32, radius: f32, color: any) -> any {
     return halo(width, height, radius, color)
 }
 
 // A soft elliptical splat in the local XY plane, width by height across,
 // brightest at its centre and fading to zero at its rim.
-export fn glow_ellipse(width: f32, height: f32, color: any): any {
+export fn glow_ellipse(width: f32, height: f32, color: any) -> any {
     return halo(width, height, flat, color)
 }
 
@@ -83,7 +83,7 @@ let cone_definition = MaterialDefinition(MaterialBase.splat())
     .fragment("assets/shaders/splat-cone.frag")
     .inputs({ intensity: f32, taper: f32 })
 
-export fn glow_cone_material(intensity: f32, taper: f32): any {
+export fn glow_cone_material(intensity: f32, taper: f32) -> any {
     if intensity == null { intensity = 1.0 }
     if taper == null { taper = 0.3 }
     return Material(cone_definition).inputs({ intensity = intensity taper = taper })
@@ -92,7 +92,7 @@ export fn glow_cone_material(intensity: f32, taper: f32): any {
 // A cone from the local origin along local +Z, length long and radius wide at
 // its base, under a glow_cone_material(). It turns about its axis to face each
 // view, so seen straight down the axis it thins to a sliver.
-export fn glow_cone(length: f32, radius: f32, color: any): any {
+export fn glow_cone(length: f32, radius: f32, color: any) -> any {
     // Turning -90 degrees about Y lays the line's local X along +Z.
     return T.position(0.0, 0.0, length * 0.5).rotation(0.0, -Math.pi / 2.0, 0.0) {
         halo(length, flat, radius, color)
@@ -105,7 +105,7 @@ let ray_definition = MaterialDefinition(MaterialBase.splat())
     .fragment("assets/shaders/splat-ray.frag")
     .inputs({ intensity: f32 })
 
-export fn glow_ray_material(intensity: f32): any {
+export fn glow_ray_material(intensity: f32) -> any {
     if intensity == null { intensity = 1.0 }
     return Material(ray_definition).inputs({ intensity = intensity })
 }
@@ -113,7 +113,7 @@ export fn glow_ray_material(intensity: f32): any {
 // A ray along local X centred on the origin, length long and length / aspect
 // wide, under a glow_ray_material(). It turns about its axis to face each
 // view, so seen straight down the axis it shrinks to a round spot.
-export fn glow_ray(length: f32, aspect: f32, color: any): any {
+export fn glow_ray(length: f32, aspect: f32, color: any) -> any {
     let radius = length / (2.0 * aspect)
     return halo(Math.max(length - 2.0 * radius, 0.002), flat, radius, color)
 }

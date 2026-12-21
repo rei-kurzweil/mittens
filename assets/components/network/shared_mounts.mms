@@ -4,10 +4,10 @@
 // then rides that frame locally. A frame may register late (an avatar's
 // slots appear once its model loads, and again after a swap): wait(id, fn)
 // calls fn once it is (at once if it already is).
-export fn shared_mounts() {
+export fn shared_mounts() -> any {
     let frames = {}
     let waiting = {}
-    fn register(id, frame) {
+    fn register(id: f32, frame: any) {
         let key = "" + id
         frames[key] = frame
         let pending = waiting[key]
@@ -16,8 +16,8 @@ export fn shared_mounts() {
             for callback in pending { callback() }
         }
     }
-    fn frame(id) { return frames["" + id] }
-    fn wait(id, callback) {
+    fn frame(id: f32) -> any { return frames["" + id] }
+    fn wait(id: f32, callback: any) -> any {
         let key = "" + id
         if frames[key] { return callback() }
         if !waiting[key] { waiting[key] = [] }
@@ -30,7 +30,7 @@ export fn shared_mounts() {
 // limit on how many items it holds. When `mounts` and `id` are given, the
 // zone is also a shared mount: a shared item announces the new mount to its
 // peer through `shared_mount_changed`. Unshared items attach locally only.
-export fn attach_drops(zone, mounts, id) {
+export fn attach_drops(zone: any, mounts: any, id: any) {
     if mounts && id != null { mounts.register(id, zone) }
     on(zone, "ZoneDropped", fn(drop) {
         let pose = drop.target.world_trs()

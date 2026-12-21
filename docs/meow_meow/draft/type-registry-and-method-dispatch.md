@@ -99,7 +99,7 @@ established type.
 Typed parameters and returns use the same postfix `name: Type` form:
 
 ```mms
-let lerp = fn(a: f32, b: f32, t: f32): f32 {
+let lerp = fn(a: f32, b: f32, t: f32) -> f32 {
     return a + (b - a) * t
 }
 ```

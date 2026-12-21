@@ -33,7 +33,7 @@ Primary        = Ident
                | "[" TypeExpression "]"
                | "[" TypeExpression ";" ConstLength "]"
                | "{" RecordTypeFields? "}"
-               | "fn" "(" TypeList? ")" ":" TypeExpression
+               | "fn" "(" TypeList? ")" "->" TypeExpression
                | "(" TypeExpression ")"
 TypeList       = TypeExpression ("," TypeExpression)*
 RecordTypeFields = Ident ":" TypeExpression
@@ -48,7 +48,7 @@ slice-like sequence type. `[T; N]` has statically known length and layout.
 The 2026-10-23 decision permits explicit nullability only for functions, tables
 and lists. Numeric types are never nullable: `f32?` and equivalent unions with
 null must fail semantic validation. A parser accepting the general postfix
-shape does not make every operand nullable. `fn(A, B): R` is the function-type form.
+shape does not make every operand nullable. `fn(A, B) -> R` is the function-type form.
 
 The proposed AST needs named/primitive, sequence, fixed array, anonymous record,
 nullable, intersection, union, parenthesized, and function variants. Every

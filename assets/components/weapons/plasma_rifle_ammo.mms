@@ -14,16 +14,16 @@ export let PLASMA_AMMO_KIND: str = "plasma"
 let TOP = 0.039
 
 let shared = { outer = null inner = null }
-fn outer_material(): any {
+fn outer_material() -> any {
     if !shared.outer { shared.outer = keep_shared(gaussian_glow_material(1.5)) }
     return shared.outer
 }
-fn inner_material(): any {
+fn inner_material() -> any {
     if !shared.inner { shared.inner = keep_shared(gaussian_glow_material(2.2)) }
     return shared.inner
 }
 
-export fn plasma_rifle_ammo(name: str): any {
+export fn plasma_rifle_ammo(name: str) -> any {
     let cell = ammo_magazine(name, PLASMA_AMMO_KIND, PLASMA_CELL_SHOTS)
     let outer = outer_material()
     let inner = inner_material()

@@ -40,9 +40,20 @@ let MAX_MONITORS = 4
 // Rockets that put a camera out of order, and in all that break it.
 
 let POWERS = [1.0, 2.0, 4.0, 8.0, 16.0, 32.0, 64.0, 128.0]
-fn bit(mask, i) { return Math.floor(mask / POWERS[i]) % 2 == 1 }
+fn bit(mask: f32, i: f32) -> bool { return Math.floor(mask / POWERS[i]) % 2 == 1 }
 
-export fn subway_control_state(options) {
+type SubwayControlStateOptions = {
+    socket: any
+    host: bool
+    doors: any
+    cameras: f32
+    monitors: f32
+    door_seconds?: f32   // default 30.0
+    max_mittens?: f32   // default 4
+    repair_seconds?: f32   // default 30.0
+}
+
+export fn subway_control_state(options: SubwayControlStateOptions) -> any {
     let door_seconds = 30.0
     if options["door_seconds"] != null { door_seconds = options.door_seconds }
     let door_specs = options.doors
@@ -65,10 +76,10 @@ export fn subway_control_state(options) {
 
     // Listeners by slot; a removed one leaves its slot empty.
     let listeners = []
-    fn notify(kind, index) {
+    fn notify(kind: str, index: f32) {
         for callback in listeners { if callback { callback(kind, index) } }
     }
-    fn listen(callback) {
+    fn listen(callback: any) -> any {
         let slot = len(listeners)
         listeners.push(callback)
         return { remove = fn() { listeners[slot] = null } }
@@ -86,12 +97,12 @@ export fn subway_control_state(options) {
     }
     let request_kind = { seq: f32, kind: f32, a: f32, b: f32 }
     let aim_kind = { camera: f32, manual: f32, yaw: f32, pitch: f32 }
-    fn deciding() { return net.host || !net.connected }
+    fn deciding() -> bool { return net.host || !net.connected }
 
     // Door timers (the deciding side): shut for door_seconds, then a wait.
     let events = T { name = "subway_control_events" }
     let timers = []
-    fn door_timer(i, phase) {
+    fn door_timer(i: f32, phase: str) -> any {
         return Animation.paused().length(door_seconds * 2.0) {
             Keyframe.at(0.0) {}
             Keyframe.at(door_seconds * 2.0) { emit_data(events, phase + i) }
@@ -153,7 +164,7 @@ export fn subway_control_state(options) {
     }
 
     // What each press does, on the deciding side.
-    fn apply_press(kind, a, b) {
+    fn apply_press(kind: f32, a: f32, b: f32) {
         if kind == 1 {
             if a == 1 && security.hits >= 10 { return }
             let door = state.doors[a]
@@ -204,7 +215,7 @@ export fn subway_control_state(options) {
         }
         net.urgent = true
     }
-    fn stun_camera(c) {
+    fn stun_camera(c: f32) {
         if !deciding() || c >= len(state.turrets) { return }
         let turret = state.turrets[c]
         if turret.offline { return }
@@ -213,7 +224,7 @@ export fn subway_control_state(options) {
         net.urgent = true
         notify("camera_status", c)
     }
-    fn raider_console_step(camera, step) {
+    fn raider_console_step(camera: f32, step: f32) {
         if !net.host || len(state.monitors) == 0 || camera >= len(state.turrets) { return }
         let desk = Math.min(camera, len(state.monitors) - 1)
         let turret = state.turrets[camera]
@@ -241,7 +252,7 @@ export fn subway_control_state(options) {
         }
         net.urgent = true
     }
-    fn destroy_camera(c, ammo) {
+    fn destroy_camera(c: f32, ammo: any) {
         if !deciding() || c >= len(state.turrets) { return }
         let turret = state.turrets[c]
         if turret.broken { return }
@@ -252,7 +263,7 @@ export fn subway_control_state(options) {
         net.urgent = true
         notify("camera_status", c)
     }
-    fn press(kind, a, b) {
+    fn press(kind: f32, a: f32, b: f32) {
         if deciding() {
             apply_press(kind, a, b)
             return
@@ -262,7 +273,7 @@ export fn subway_control_state(options) {
         net.urgent = true
     }
 
-    fn mask(values, field) {
+    fn mask(values: any, field: str) -> f32 {
         let total = 0.0
         for i in range(len(values)) { if values[i][field] { total = total + POWERS[i] } }
         return total
@@ -285,7 +296,7 @@ export fn subway_control_state(options) {
             attack_raiders = mask(state.turrets, "attack_raiders")
         })
     }
-    fn apply_snapshot(value) {
+    fn apply_snapshot(value: any) {
         for i in range(len(state.doors)) {
             let door = state.doors[i]
             let shut = bit(value.doors_shut, i)
@@ -356,7 +367,7 @@ export fn subway_control_state(options) {
         net.pending = still
     }
 
-    fn connect(group, address) {
+    fn connect(group: any, address: any) {
         net.connected = true
         net.pending = []
         if net.host {
@@ -408,7 +419,7 @@ export fn subway_control_state(options) {
     }
     // Looking through camera c with the scope: on, and its aim while on.
     let steering = { camera = -1 yaw = 0.0 pitch = 0.0 dirty = false }
-    fn steer(c, on, yaw, pitch) {
+    fn steer(c: f32, on: bool, yaw: f32, pitch: f32) {
         if on {
             steering.camera = c
             steering.yaw = yaw
@@ -421,7 +432,7 @@ export fn subway_control_state(options) {
             net.aim_out.write({ camera = c manual = 0.0 yaw = yaw pitch = pitch })
         }
     }
-    fn tick(dt) {
+    fn tick(dt: f32) {
         net.elapsed = net.elapsed + dt
         net.aim_elapsed = net.aim_elapsed + dt
         if net.aim_out && steering.camera >= 0 && net.aim_elapsed >= 0.05 && net.aim_out.ready() {

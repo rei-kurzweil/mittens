@@ -1,4 +1,4 @@
-fn noise(value) {
+fn noise(value: f32) -> f32 {
     let raw = Math.sin(value * 12.9898 + 78.233) * 43758.5453
     return raw - Math.floor(raw)
 }
@@ -15,7 +15,7 @@ let BIG = [{ at = 1.0 radius = 1.5 life = 0.75 }, { at = 1.3 radius = 2.1 life =
 // out) while its glow dies away (ease in), and turns from pale yellow to
 // orange part way. Two Transitions do the easing, so it needs only three
 // keyframes.
-fn fireball(position, beats_per_second, radius, life) {
+fn fireball(position: vec3, beats_per_second: f32, radius: f32, life: f32) {
     let beats = life * beats_per_second
     let emission = Emissive.on().intensity(22.0) {
         Transition { duration_beats(beats) ease_in_quad() replace_same_target() }
@@ -47,7 +47,7 @@ fn fireball(position, beats_per_second, radius, life) {
 }
 
 // Stay where the player went down, even if they move to the avatar picker.
-export fn player_death(position, beats_per_second) {
+export fn player_death(position: vec3, beats_per_second: f32) {
     let events = T {}
     let state = { next = 0 }
     let seed = position[0] * 19.0 + position[1] * 43.0 + position[2] * 31.0

@@ -7,7 +7,7 @@
 // left muted in a mode with no way to unmute. X is free in the scenes that
 // use this (Y toggles third person, B and A fly). label prefixes the log
 // lines.
-export fn voice_controls(voice, label) {
+export fn voice_controls(voice: any, label: str) {
     let state = { button = "" held = { xr = false key = false } }
     fn apply() {
         let button = InputSettings.voice.button()
@@ -21,7 +21,7 @@ export fn voice_controls(voice, label) {
     apply()
     // source: "xr" or "key", each tracked on its own so a held key's repeats
     // or both at once count as one press.
-    fn press(source, down) {
+    fn press(source: str, down: bool) {
         if state.held[source] == down { return }
         state.held[source] = down
         if state.button == "push_to_talk" {

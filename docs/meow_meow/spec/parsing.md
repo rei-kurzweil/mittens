@@ -79,8 +79,6 @@ Left-associative operators have `l_bp = r_bp - 1`. This means a second use of th
 
 | Operator | `l_bp` | `r_bp` | Associativity |
 |---|---|---|---|
-| `->` | 0 | 1 | left |
-| `\|>` | 2 | 3 | left |
 | `\|\|` | 4 | 5 | left |
 | `&&` | 6 | 7 | left |
 | `==` `!=` | 8 | 9 | left |
@@ -89,8 +87,9 @@ Left-associative operators have `l_bp = r_bp - 1`. This means a second use of th
 | `*` `/` `%` | 14 | 15 | left |
 | unary `-` `!` | — | 17 | prefix |
 
-`->` at (0, 1) is the lowest-precedence infix operator — the query/dispatch operator binds
-less tightly than everything else, including `|>` (forward pipe at (2, 3)).
+The `->` query/dispatch operator and the `|>` forward pipe were removed in 0.13.0;
+`->` now only introduces a function's return type (`fn f(x: f32) -> f32 { ... }`).
+Sections below that describe them are historical.
 
 ### Prefix expressions (atoms + prefix ops)
 

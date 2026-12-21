@@ -10,7 +10,17 @@
 // (the box's turn: yaw about Y, then pitch about Z), marker? (true: add the
 // Group {} marker while editing, for a root the scene doesn't mark itself) }.
 
-fn edit_proxy(group) {
+type EditGroup = {
+    root: any
+    edit_box: any
+    yaw?: f32      // default 0.0
+    pitch?: f32    // default 0.0
+    marker?: bool
+    proxy?: any
+    added_marker?: any
+}
+
+fn edit_proxy(group: EditGroup) -> any {
     let centre = group.edit_box[0]
     let size = group.edit_box[1]
     let yaw = 0.0
@@ -29,7 +39,7 @@ fn edit_proxy(group) {
 // on: add each group's proxy (and marker, if asked) once; off: remove them.
 // The handles are kept on the group table. Groups whose root is gone (a
 // respawned truck's old frame) are skipped.
-export fn set_group_editing(groups, on) {
+export fn set_group_editing(groups: any, on: bool) {
     for group in groups {
         if !group.root || !group.root.is_alive() { continue }
         if on && group["proxy"] == null {

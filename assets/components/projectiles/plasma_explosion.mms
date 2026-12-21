@@ -21,23 +21,23 @@ let POP = [0.8, 1.0, 1.0]
 let FAN_LIFT = 0.28
 
 let shared = { pop = null instances = [] next = 0 }
-fn pop_material(): any {
+fn pop_material() -> any {
     if !shared.pop { shared.pop = keep_shared(gaussian_glow_material(2.6)) }
     return shared.pop
 }
 
-fn normalize(v: vec3): any {
+fn normalize(v: vec3) -> any {
     let length = Math.sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2])
     if length < 0.000001 { return null }
     return [v[0] / length, v[1] / length, v[2] / length]
 }
 
-fn cross(a: vec3, b: vec3): any {
+fn cross(a: vec3, b: vec3) -> any {
     return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
 }
 
 // The rotation whose columns are x, y and z (orthonormal), as [x, y, z, w].
-fn basis_quaternion(x: vec3, y: vec3, z: vec3): any {
+fn basis_quaternion(x: vec3, y: vec3, z: vec3) -> any {
     let trace = x[0] + y[1] + z[2]
     if trace > 0.0 {
         let s = Math.sqrt(trace + 1.0) * 2.0
@@ -57,7 +57,7 @@ fn basis_quaternion(x: vec3, y: vec3, z: vec3): any {
 
 // The splash frame for a bolt travelling along `direction` into a surface
 // with `normal` (either may be null: then straight up, and any heading).
-export fn plasma_splash_rotation(normal: any, direction: any): any {
+export fn plasma_splash_rotation(normal: any, direction: any) -> any {
     let n = null
     if normal { n = normalize(normal) }
     if !n { n = [0.0, 1.0, 0.0] }
@@ -81,7 +81,7 @@ export fn plasma_splash_rotation(normal: any, direction: any): any {
     return basis_quaternion(x, y, n)
 }
 
-fn instance(index: f32): any {
+fn instance(index: f32) -> any {
     let label = "plasma_explosion_" + index
     let bps = BEATS_PER_SECOND
     // A flat splash: thick streaks running out across the surface.

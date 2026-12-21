@@ -163,6 +163,7 @@ impl Walker {
                     self.declare(context.frame, &name.0);
                 }
             }
+            Statement::TypeDecl { .. } => {}
         }
     }
 
@@ -255,7 +256,7 @@ impl Walker {
                 self.block(&component.body, context);
                 context.in_body = outer;
             }
-            Expression::BinaryOp { op: BinOpKind::Dot | BinOpKind::Query, lhs, rhs } => {
+            Expression::BinaryOp { op: BinOpKind::Dot, lhs, rhs } => {
                 self.expression(lhs, context);
                 // The right side names a field or method, not a variable.
                 match rhs.as_ref() {
@@ -446,7 +447,7 @@ mod tests {
             T { label("builder") name = "field" }
             fn shield(name) {
                 T { name = name + "_shell" }
-                "#target" -> set_text("query method")
+                query("#target").set_text("query method")
             }
              "##,
         );

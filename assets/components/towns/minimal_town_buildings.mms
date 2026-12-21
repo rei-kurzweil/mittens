@@ -18,7 +18,7 @@ import { sakura_tree } from "../plants/sakura_tree.mms"
 // Returns { root, lighting, layout, hardware, box, colors }: layout holds the
 // positions the arena and the players place things by; box(position, size,
 // color) is a solid, collidable block in the hardware material.
-export fn minimal_town_buildings(grab_rank: any): any {
+export fn minimal_town_buildings(grab_rank: any) -> any {
     // The roof furniture and ramp follow the height of the main building.
     let storey_height = 3.2
     let roof_height = storey_height
@@ -43,7 +43,7 @@ export fn minimal_town_buildings(grab_rank: any): any {
     root.attach(pedestal)
     // Ground and road: large, mostly covered surfaces drawn last.
     let far_anime = anime_surface_definition("far")
-    fn flat_material(shade_color: any): any {
+    fn flat_material(shade_color: any) -> any {
         return Material(far_anime).inputs({
             shade_color = shade_color
             shade_strength = 0.45
@@ -62,7 +62,7 @@ export fn minimal_town_buildings(grab_rank: any): any {
         blue = [0.64, 0.78, 0.86]
     }
 
-    fn box(position: any, size: any, color: any): any {
+    fn box(position: any, size: any, color: any) -> any {
         return T.position(position[0], position[1], position[2]).scale(size[0], size[1], size[2]) {
             R.cube() { hardware C.rgba(color[0], color[1], color[2], 1.0) }
             Zone.cube([0.5, 0.5, 0.5]) { Collidable.static().friction(0.85) {} }
@@ -70,7 +70,7 @@ export fn minimal_town_buildings(grab_rank: any): any {
     }
 
     // A larger blossom tree, offset from the stairwell side of each roof.
-    fn roof_tree(origin: any, height: any): any {
+    fn roof_tree(origin: any, height: any) -> any {
         return T.position(origin[0] + 3.5, origin[1] + height, origin[2] - 2.5).scale(2.2, 2.2, 2.2) {
             sakura_tree(3, 1.15, 0.24)
         }
@@ -92,7 +92,7 @@ export fn minimal_town_buildings(grab_rank: any): any {
         south = { center = rooftop.npc_bridge_x - mitten_base[0] width = rooftop.width }
         north = { center = rooftop.ramp_x - mitten_base[0] width = rooftop.width }
     }
-    fn roof_lighting(label: any, x: any, y: any, z: any, corner_x: any): any {
+    fn roof_lighting(label: any, x: any, y: any, z: any, corner_x: any) -> any {
         return T {
             lamp(label + "_lamp", [x + corner_x, y, z - 4.9], 0.0, hardware)
             T.position(x, y + 2.25, z) {

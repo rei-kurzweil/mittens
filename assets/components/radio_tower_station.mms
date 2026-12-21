@@ -33,7 +33,24 @@ let SILO_APPROACH = 8.0
 let SILO_APPROACH_BELOW = 2.0
 let SILO_APPROACH_ABOVE = 10.0
 
-export fn radio_tower_station(options) {
+type RadioTowerStationOptions = {
+    player: any
+    socket: any
+    host: bool
+    rank: f32
+    exterior: any
+    morning?: bool
+    simple?: bool
+    bind_item?: any
+    on_local_shot?: any
+    raider_targets?: any
+    on_turret_hit_ray?: any
+    on_turret_rocket?: any
+    exterior_drawn?: any
+    exterior_visible?: any
+}
+
+export fn radio_tower_station(options: RadioTowerStationOptions) -> any {
     let lower_y = 2.5
     let layout = subway_loop_layout()
     let lower_z = -layout.straight_z
@@ -57,7 +74,7 @@ export fn radio_tower_station(options) {
     // center: the opening's middle; inward: the unit axis into the building;
     // width, height: the opening's size across it (width along local X
     // once turned by yaw so local Z points inward).
-    fn exit_card(center, inward, yaw, width, height) {
+    fn exit_card(center: vec3, inward: vec3, yaw: f32, width: f32, height: f32) -> any {
         let card = [center[0] - inward[0] * 0.5, center[1], center[2] - inward[2] * 0.5]
         let glow = [center[0] + inward[0] * 0.3, center[1], center[2] + inward[2] * 0.3]
         return T {
@@ -93,7 +110,7 @@ export fn radio_tower_station(options) {
     let FILM_ALPHA = 0.8
     let FILM_FADE = 20.0
     let film_openings = []
-    fn film(center, inward, yaw, width, height) {
+    fn film(center: vec3, inward: vec3, yaw: f32, width: f32, height: f32) -> any {
         film_openings.push(center)
         let at = [center[0] + inward[0] * 1.3, center[1], center[2] + inward[2] * 1.3]
         return T.position(at[0], at[1], at[2]).rotation(0.0, yaw, 0.0).scale(width, height, 0.02) {
@@ -120,7 +137,7 @@ export fn radio_tower_station(options) {
     let film_sheets = films.query_all("renderable")
     let film_state = { alpha = -1.0 }
     // point: the viewer, in this frame's coordinates; inside: in the building.
-    fn update_films(point, inside) {
+    fn update_films(point: vec3, inside: bool) {
         let alpha = 0.0
         if !inside {
             let nearest = 1000.0
@@ -143,8 +160,8 @@ export fn radio_tower_station(options) {
         films
     }
     frame
-    fn local_point(point) { return [-point[0], point[1] - lower_y, -point[2]] }
-    fn world_point(point) { return [-point[0], point[1] + lower_y, -point[2]] }
+    fn local_point(point: vec3) -> vec3 { return [-point[0], point[1] - lower_y, -point[2]] }
+    fn world_point(point: vec3) -> vec3 { return [-point[0], point[1] + lower_y, -point[2]] }
     // In Morning the lower line starts at an outdoor halt about 100 m west
     // of the spawn, long enough for the stopped train (its west end stop),
     // with the pickup road ending at its parking lot.
@@ -205,7 +222,7 @@ export fn radio_tower_station(options) {
         [silo.x, silo.floor + 0.012, silo.z - silo.radius + 1.1], 0.0, EQUIPMENT_HIDE)
     let inside = subway_interior({
         layout = layout dark = subway_dark_surface() player = options.player control = control
-        frame = frame local_point = local_point
+        frame = frame
         socket = options.socket rank = options.rank bind_item = options["bind_item"]
         camera_rooms = ["lower", "lower", "upper", null]
         on_feed_use = fn(kind, index) { feed_use(kind, index) }
@@ -230,7 +247,7 @@ export fn radio_tower_station(options) {
 
     // point: feet, in the frame's coordinates. margin widens the walls and
     // floors, not the roofs: feet within ROOF_STAND of a top are on it.
-    fn in_volumes(point, volumes, margin) {
+    fn in_volumes(point: vec3, volumes: any, margin: f32) -> bool {
         for bounds in volumes {
             if point[0] >= bounds.min[0] - margin && point[0] <= bounds.max[0] + margin
                 && point[1] >= bounds.min[1] - 0.25 - margin && point[1] < bounds.max[1] - ROOF_STAND
@@ -238,7 +255,7 @@ export fn radio_tower_station(options) {
         }
         return false
     }
-    fn inside_shell(world_point) { return in_volumes(local_point(world_point), fit.volumes, 0.0) }
+    fn inside_shell(world_point: vec3) -> bool { return in_volumes(local_point(world_point), fit.volumes, 0.0) }
     // inside: in the building; shut_in: the outside unloaded (inside, except
     // at the silo's top, open to the sky).
     let gate = { inside = false shut_in = false shell_visible = true }
@@ -253,13 +270,13 @@ export fn radio_tower_station(options) {
         lower.root.query("#radio_tower_line_drawn").set_rendered(shown)
         if options["exterior_drawn"] { options.exterior_drawn(shown) }
     }
-    fn feed_use(kind, index) {
+    fn feed_use(kind: str, index: f32) {
         if kind == "view" { outside.viewing = index == ROOF_CAMERA }
         if kind == "capture" && index == ROOF_CAMERA { outside.capture_left = ROOF_CAPTURE_SECONDS }
         // At once: a capture renders this frame.
         apply_outside()
     }
-    fn near_silo_mouth(point) {
+    fn near_silo_mouth(point: vec3) -> bool {
         let reach = silo_half + SILO_APPROACH
         return Math.abs(point[0] - silo.x) <= reach && Math.abs(point[2] - silo.z) <= reach
             && point[1] >= silo.top - SILO_APPROACH_BELOW && point[1] <= silo.top + SILO_APPROACH_ABOVE

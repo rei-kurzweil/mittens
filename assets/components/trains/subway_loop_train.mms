@@ -50,7 +50,19 @@ let CRAWL = 0.6
 let STOP_WITHIN = 0.25
 let GAP = 0.6
 
-export fn subway_loop_train(options) {
+type SubwayLoopTrainOptions = {
+    name: str
+    layout: any
+    cars?: f32   // default 2
+    speed?: f32   // default 9.0
+    dwell?: f32   // default 12.0
+    end_dwell?: f32   // default 8.0
+    line?: any   // default the layout's line
+    host?: bool   // default true
+    socket?: any
+}
+
+export fn subway_loop_train(options: SubwayLoopTrainOptions) -> any {
     let name = options.name
     let layout = options.layout
     let count = 2
@@ -79,7 +91,7 @@ export fn subway_loop_train(options) {
     let stops = { listeners = [] }
     let car_info = []
     let net = { host = options["host"] != false out = null following = false elapsed = 0.0 urgent = false }
-    fn watch_strikes(sensor, index) {
+    fn watch_strikes(sensor: any, index: f32) {
         on(sensor, "ZoneEntered", fn(event) {
             if net.following { return }
             for listener in strikes.listeners { listener(event, index) }
@@ -115,7 +127,7 @@ export fn subway_loop_train(options) {
     }
     // The stop it's at: the central station, or the east end (further along
     // the line, where it heads first) or the west end.
-    fn stop_name() {
+    fn stop_name() -> str {
         if station == null {
             if state.s > total / 2.0 { return "East" }
             return "West"
@@ -126,7 +138,7 @@ export fn subway_loop_train(options) {
     }
     // Where it stands (null while moving): "East", "Central" or "West".
     let announced = { at = stop_name() }
-    fn announce(where) {
+    fn announce(where: any) {
         if where != null { emit_data(root, "TrainArrived_" + where + "_Station") }
         else if announced.at != null {
             if state.direction > 0.0 { emit_data(root, "TrainDeparted_Eastbound") } else { emit_data(root, "TrainDeparted_Westbound") }
@@ -134,7 +146,7 @@ export fn subway_loop_train(options) {
         announced.at = where
         for listener in stops.listeners { listener(where) }
     }
-    fn next_target() {
+    fn next_target() -> f32 {
         if state.direction > 0.0 {
             if station != null && station > state.s + 1.0 { return station }
             return total - reach
@@ -142,14 +154,14 @@ export fn subway_loop_train(options) {
         if station != null && station < state.s - 1.0 { return station }
         return reach
     }
-    fn nose(s) {
+    fn nose(s: f32) -> vec4 {
         let car = car_info[0]
         let at = line.point(s + state.direction * (count - 1) * spacing / 2.0)
         let dx = Math.sin(at[2]) * state.direction
         let dz = Math.cos(at[2]) * state.direction
         return [at[0] + dx * car.length / 2.0, at[1] + dz * car.length / 2.0, dx, dz]
     }
-    fn check_front(previous) {
+    fn check_front(previous: f32) {
         if len(strikes.front) == 0 || state.speed < 0.5 || previous == state.s { return }
         let from = nose(previous)
         let to = nose(state.s)
@@ -220,7 +232,7 @@ export fn subway_loop_train(options) {
         place()
         check_front(previous)
     })
-    fn connect(group, address) {
+    fn connect(group: any, address: any) {
         if !options["socket"] { return }
         if net.host {
             net.out = options.socket.publish(name + ".state").to(address).type(kind)
@@ -255,7 +267,7 @@ export fn subway_loop_train(options) {
             state.target = next_target()
         }
     }
-    fn tick(dt) {
+    fn tick(dt: f32) {
         if !net.out { return }
         net.elapsed = net.elapsed + dt
         if net.urgent || net.elapsed >= 0.1 {

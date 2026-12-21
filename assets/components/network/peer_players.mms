@@ -36,6 +36,24 @@ import { vroid_facial_emotes } from "../animations/facial_emotes.mms"
 // Returns { root (attach it), tick(dt) (call every frame), remote() (the
 // peer's player or null), connected(), set_root_blending(on) (with
 // blend_root: off shows each update as it arrives, for comparing) }.
+type PeerPlayersOptions = {
+    net: any
+    socket: any
+    remote_port: f32
+    local: any
+    use_xr: bool
+    use_desktop: bool
+    remote_avatar?: str   // default "mitten"
+    remote_spawn?: vec3
+    on_connect?: any
+    on_disconnect?: any
+    on_status?: any
+    on_remote?: any
+    on_remote_removed?: any
+    remote_shield_mount?: bool   // default false
+    blend_root?: bool   // default false
+    voice?: bool   // default false
+}
 let SEND_SECONDS = 0.05
 let AVATAR_RETRY_SECONDS = 2.0
 let AVATAR_RETRY_LIMIT = 3
@@ -48,10 +66,10 @@ let VISEMES = ["viseme_aa"]
 let CHANGE_EPSILON = 0.02
 let SETTLE_REPEATS = 3
 
-fn changing_value(name) {
+fn changing_value(name: str) -> any {
     return { name = name link = null sent = -1.0 settle = 0 }
 }
-fn send_changing(value_state, value) {
+fn send_changing(value_state: any, value: f32) {
     let link = value_state.link
     if !link || !link.ready() { return }
     if Math.abs(value - value_state.sent) > CHANGE_EPSILON {
@@ -65,7 +83,7 @@ fn send_changing(value_state, value) {
     value_state.sent = value
 }
 
-export fn peer_players(options) {
+export fn peer_players(options: PeerPlayersOptions) -> any {
     let net = options.net
     let socket = options.socket
     let local = options.local
@@ -83,7 +101,7 @@ export fn peer_players(options) {
         blending.probe = MotionProbe.space("world") { name = "peer_players_root_probe" }
         local.root.attach(blending.probe)
     }
-    fn status(text) { if options["on_status"] { options.on_status(text) } }
+    fn status(text: str) { if options["on_status"] { options.on_status(text) } }
 
     let remote_scene = T { name = "peer_players_remote" }
     let channel_groups = T { name = "peer_players_channels" }
@@ -106,7 +124,7 @@ export fn peer_players(options) {
         peer_emote = "none" peer_emote_mouth = 0.0 emote_model = null emote_applied = null
     }
     let emote_presets = vroid_facial_emotes()
-    fn emote_preset(id) {
+    fn emote_preset(id: str) -> any {
         for preset in emote_presets { if preset.id == id { return preset } }
         return null
     }
@@ -135,7 +153,7 @@ export fn peer_players(options) {
         model.set_morph_weight(preset.mouth, connection.peer_emote_mouth)
     }
     // A local morph's weight (0 on Miku, or a target the model lacks).
-    fn local_morph(label) {
+    fn local_morph(label: str) -> f32 {
         let weight = local.blink(label)
         if weight == null { return 0.0 }
         return weight
@@ -146,17 +164,17 @@ export fn peer_players(options) {
         left_driver = local.left_driver right_driver = local.right_driver
     })
 
-    fn publish(name, address, kind) {
+    fn publish(name: str, address: str, kind: any) -> any {
         let channel = socket.publish(name).to(address).type(kind)
         connection.root.attach(channel)
         return channel
     }
-    fn receive_transform(group, name, address, target, space) {
+    fn receive_transform(group: any, name: str, address: str, target: any, space: str) {
         let channel = socket.subscribe(name).from(address).type(pose_type)
         let configured = channel.bind_transform(target, { space = space })
         group.attach(configured)
     }
-    fn bind_peer_avatar(head, model, choice) {
+    fn bind_peer_avatar(head: any, model: any, choice: str) {
         if !connection.root { return }
         hand_curls.bind_model(model, choice)
         if connection.avatar_group { connection.avatar_group.remove_subtree() }
@@ -180,7 +198,7 @@ export fn peer_players(options) {
             group.attach(blink_right.bind_morph(model, "right_eye_blink"))
         }
     }
-    fn make_remote() {
+    fn make_remote() -> any {
         if peer.player { return peer.player }
         let remote = make_rooftop_player({
             prefix = "remote" local_player = false avatar = remote_avatar use_xr = use_xr use_desktop = use_desktop
@@ -214,7 +232,7 @@ export fn peer_players(options) {
     // Avatar choices are events: each peer sends its choice when the other
     // joins and when it switches. A failed or timed-out load keeps the current
     // remote avatar and retries the same choice locally.
-    fn receive_avatar_status(message, success) {
+    fn receive_avatar_status(message: str, success: bool) {
         if success != false || connection.avatar_retries >= AVATAR_RETRY_LIMIT { return }
         connection.avatar_retries = connection.avatar_retries + 1
         connection.avatar_retry = connection.peer_avatar
@@ -463,7 +481,7 @@ export fn peer_players(options) {
         if links.right_valid.ready() { links.right_valid.write(right_tracked) }
     }
     // Call every frame: retries, and the 20 Hz send.
-    fn tick(dt) {
+    fn tick(dt: f32) {
         send.ticks = send.ticks + dt
         if connection.avatar_retry {
             connection.avatar_retry_elapsed = connection.avatar_retry_elapsed + dt

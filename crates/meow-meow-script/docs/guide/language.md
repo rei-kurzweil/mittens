@@ -44,11 +44,44 @@ mutation of a tag are errors. The module is available without filesystem or
 host loading; it has only named exports, not positional or AST exports.
 
 These tags prepare material schema declarations. They do not change ordinary
-numeric/array values or implement typed annotations/defaults: `let value: f32`
-and `typeof(value)` remain planned, as do native vector/matrix values and
-`mat4`. Mittens JSON encoding rejects tags instead of coercing them to strings
+numeric/array values; `typeof(value)` remains planned, as do native
+vector/matrix values and `mat4`. Mittens JSON encoding rejects tags instead of coercing them to strings
 or numeric IDs. See the [type-system draft](../draft/type-system-epic.md)
 for the separate annotation, inspection and nullability work.
+
+### Annotations
+
+Bindings and parameters take `: Type`; a function's return type follows its
+parameter list after `->`:
+
+```mms
+export let speed: f32 = 2.0
+
+fn scale(v: vec3, by: f32) -> vec3 {
+    return [v[0] * by, v[1] * by, v[2] * by]
+}
+```
+
+A `type` declaration names the shape of a table, typically an options table;
+`name?:` marks a field the caller may leave out (reading it gives null):
+
+```mms
+type LampOptions = {
+    color: vec4
+    height?: f32
+    flicker?: bool
+}
+
+fn lamp(options: LampOptions) {
+    let height = options["height"] || 2.0
+}
+```
+
+Declarations are type-only: running one does nothing and binds nothing, so a
+`type` name is not a value and can't be exported or imported yet. Annotations
+are not checked or enforced when a script runs; the
+[`brushy-brushy`](../../../brushy-brushy/README.md) linter requires them on
+named functions and exported `let`s.
 
 The newer [record/type/value proposal](../draft/record-types-and-values.md)
 would use colon fields for type schemas (`{ progress: f32 }`) and equals-style
@@ -241,8 +274,8 @@ Examples: [`mms-loops.mms`](../../../../examples/mms-loops.mms),
 ## Querying
 
 Name a component with `name = "..."` inside its body, then look it up.
-`query` returns one result, `query_all` returns all. The `->` operator
-chains a selector to a handler or method.
+`query` returns one result (or null), `query_all` returns all. A component's
+own `query`/`query_all` searches only its subtree.
 
 ```mms
 T { name = "hero"; R.cube() {} }
@@ -250,7 +283,9 @@ T { name = "hero"; R.cube() {} }
 let hero = query("#hero")
 hero.set_color(0, 0, 1, 1)
 
-query_all("enemy") -> set_color(0, 1, 0, 1)
+for enemy in query_all("enemy") {
+    enemy.set_color(0, 1, 0, 1)
+}
 ```
 
 Example: [`query-demo.mms`](../../../../examples/query-demo.mms).
@@ -300,12 +335,11 @@ The older `on_global(event, fn)` spelling remains a compatibility alias for
 `on(world, event, fn)` and returns the same binding type. New examples should
 use an explicit observation scope.
 
-> TODO: in-body handler sugar (`on(Click) { ... }` inside a CE body) and the
-> `selector -> handler` form are designed but not yet implemented. See
+> TODO: in-body handler sugar (`on(Click) { ... }` inside a CE body) is
+> designed but not yet implemented. See
 > [`analysis/event-handlers.md`](../../../../docs/meow_meow/analysis/event-handlers.md).
 
-Examples: [`signal-handler.mms`](../../../../examples/signal-handler.mms),
-[`pipe-demo.mms`](../../../../examples/pipe-demo.mms).
+Example: [`signal-handler.mms`](../../../../examples/signal-handler.mms).
 
 ---
 

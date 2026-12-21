@@ -240,6 +240,9 @@ impl MeowMeowParser {
     }
 
     fn parse_statement(&mut self) -> Result<Statement, ParseError> {
+        if self.at_type_declaration() {
+            return self.parse_type_declaration();
+        }
         match self.peek_kind() {
             TokenKind::Let => {
                 self.consume(&TokenKind::Let)?;
@@ -307,6 +310,9 @@ impl MeowMeowParser {
                             ty: None,
                         }))
                     }
+                    _ if self.at_type_declaration() => Err(self.err(
+                        "export type is not supported yet; declare the type in the file whose functions take it",
+                    )),
                     _ => Err(self.err("Expected 'let' or 'fn' after 'export'")),
                 }
             }
@@ -545,8 +551,6 @@ impl MeowMeowParser {
     /// Left-associative: l_bp == r_bp - 1.
     fn peek_infix_op(&self) -> Option<(u8, u8, BinOpKind)> {
         match self.peek_kind() {
-            TokenKind::Arrow => Some((0, 1, BinOpKind::Query)),
-            TokenKind::PipeGt => Some((2, 3, BinOpKind::Pipe)),
             TokenKind::PipePipe => Some((4, 5, BinOpKind::Or)),
             TokenKind::AmpAmp => Some((6, 7, BinOpKind::And)),
             TokenKind::EqEq => Some((8, 9, BinOpKind::Eq)),
@@ -656,7 +660,11 @@ impl MeowMeowParser {
             }
         }
         self.consume(&TokenKind::RParen)?;
-        let returns = self.parse_optional_annotation()?;
+        let returns = if self.try_consume(&TokenKind::Arrow) {
+            Some(self.parse_type_name()?)
+        } else {
+            None
+        };
         let annotations = (returns.is_some() || param_types.iter().any(Option::is_some)).then(|| {
             Box::new(FunctionAnnotations {
                 params: param_types,
@@ -671,14 +679,84 @@ impl MeowMeowParser {
         Ok(Expression::Function { params, body, annotations })
     }
 
-    /// `: Type` after a binding, parameter or parameter list, if present.
+    /// `: Type` after a binding or parameter, if present.
     fn parse_optional_annotation(&mut self) -> Result<Option<TypeExpression>, ParseError> {
         if !self.try_consume(&TokenKind::Colon) {
             return Ok(None);
         }
+        self.parse_type_name().map(Some)
+    }
+
+    /// `type Name =` on one line; `type` is a word here, not a keyword.
+    fn at_type_declaration(&self) -> bool {
+        self.is_word("type")
+            && matches!(self.peek_kind_at(1), TokenKind::Ident(_))
+            && !self.tokens[self.pos + 1].line_break_before
+            && matches!(self.peek_kind_at(2), TokenKind::Eq)
+    }
+
+    /// `type Name = { field: Type, other?: Type }`.
+    fn parse_type_declaration(&mut self) -> Result<Statement, ParseError> {
+        self.bump(); // consume `type`
+        let name = self.expect_ident()?;
+        self.consume(&TokenKind::Eq)?;
+        if !matches!(self.peek_kind(), TokenKind::LBrace) {
+            return Err(self.err("a type declaration names a table shape: type Name = { field: Type }"));
+        }
+        let ty = self.parse_type_record()?;
+        self.try_consume(&TokenKind::Semicolon);
+        Ok(Statement::TypeDecl { name, ty })
+    }
+
+    /// The fields of a `type` declaration. A field's type is a name or another
+    /// record; `name?:` marks it optional. Commas or newlines separate fields.
+    fn parse_type_record(&mut self) -> Result<TypeExpression, ParseError> {
+        let start = self.tokens[self.pos].span.start;
+        self.consume(&TokenKind::LBrace)?;
+        let mut fields: Vec<TypeField> = Vec::new();
+        loop {
+            if self.try_consume(&TokenKind::RBrace) {
+                break;
+            }
+            if !fields.is_empty()
+                && !self.try_consume(&TokenKind::Comma)
+                && !self.tokens[self.pos].line_break_before
+            {
+                return Err(self.err("expected comma or newline between type fields"));
+            }
+            if self.try_consume(&TokenKind::RBrace) {
+                break;
+            }
+            let field_start = self.tokens[self.pos].span.start;
+            let name = self.expect_ident()?;
+            if fields.iter().any(|field| field.name == name) {
+                return Err(self.err("duplicate type field"));
+            }
+            let optional = self.try_consume(&TokenKind::Question);
+            self.consume(&TokenKind::Colon)?;
+            let ty = if matches!(self.peek_kind(), TokenKind::LBrace) {
+                self.parse_type_record()?
+            } else {
+                self.parse_type_name()?
+            };
+            fields.push(TypeField {
+                name,
+                ty,
+                span: Span::new(field_start, self.tokens[self.pos - 1].span.end),
+                optional,
+            });
+        }
+        Ok(TypeExpression::Record {
+            fields,
+            span: Span::new(start, self.tokens[self.pos - 1].span.end),
+        })
+    }
+
+    /// The type in an annotation: a `: Type` or a function's `-> Type`.
+    fn parse_type_name(&mut self) -> Result<TypeExpression, ParseError> {
         let span = self.tokens[self.pos].span.clone();
         let name = self.expect_ident()?;
-        Ok(Some(TypeExpression::Named { name, span }))
+        Ok(TypeExpression::Named { name, span })
     }
 
     fn parse_array(&mut self) -> Result<Expression, ParseError> {
@@ -712,6 +790,9 @@ impl MeowMeowParser {
         loop {
             let field_start = self.tokens[self.pos].span.start;
             let name = self.expect_ident()?;
+            if matches!(self.peek_kind(), TokenKind::Question) {
+                return Err(self.err("optional fields (`name?: Type`) belong in a `type` declaration"));
+            }
             if self.try_consume(&TokenKind::Colon) {
                 if !fields.is_empty() {
                     return Err(self.err("mixed type and value fields are not supported yet"));
@@ -731,6 +812,7 @@ impl MeowMeowParser {
                         span,
                     },
                     span: Span::new(field_start, self.tokens[self.pos - 1].span.end),
+                    optional: false,
                 });
             } else {
                 if !type_fields.is_empty() {
@@ -1035,7 +1117,7 @@ mod annotation_tests {
     #[test]
     fn lets_parameters_and_returns_take_postfix_annotations() {
         let program = parse(
-            "let speed: f32 = 2.0\nexport let label: str = \"x\"\nfn scale(v: vec3, by): vec3 { return v }",
+            "let speed: f32 = 2.0\nexport let label: str = \"x\"\nfn scale(v: vec3, by) -> vec3 { return v }",
         );
         let Statement::Assignment(speed) = &program[0] else { panic!() };
         assert_eq!(type_name(&speed.ty), Some("f32"));
@@ -1061,14 +1143,67 @@ mod annotation_tests {
 
     #[test]
     fn annotations_survive_unparsing() {
-        let source = "let speed: f32 = 2.0\nfn scale(v: vec3, by: f32): vec3 { return v }";
+        let source = "let speed: f32 = 2.0\nfn scale(v: vec3, by: f32) -> vec3 { return v }";
         let program = parse(source);
         let text = crate::unparser::unparse_program(&program);
         assert!(text.contains("let speed: f32 = 2.0"), "{text}");
-        assert!(text.contains("fn scale(v: vec3, by: f32): vec3 {"), "{text}");
+        assert!(text.contains("fn scale(v: vec3, by: f32) -> vec3 {"), "{text}");
         // Annotation spans move with the formatting, so compare text: the
         // unparsed form unparses to itself.
         assert_eq!(crate::unparser::unparse_program(&parse(&text)), text);
+    }
+
+    fn parse_error(source: &str) -> String {
+        let tokens = crate::MeowMeowTokenizer::new(source).tokenize().unwrap();
+        super::MeowMeowParser::new(tokens).parse_program().unwrap_err().message
+    }
+
+    #[test]
+    fn return_types_follow_an_arrow_and_the_old_colon_is_an_error() {
+        let program = parse("let f = fn(x: f32) -> f32 { return x }");
+        let Statement::Assignment(f) = &program[0] else { panic!() };
+        let Expression::Function { annotations: Some(annotations), .. } = &f.value else { panic!() };
+        assert_eq!(type_name(&annotations.returns), Some("f32"));
+        parse_error("fn f(x: f32): f32 { return x }");
+    }
+
+    #[test]
+    fn pipe_and_query_operators_are_gone() {
+        assert!(crate::MeowMeowTokenizer::new("let a = 1 |> f").tokenize().is_err());
+        parse_error("let t = world -> \"#hero\"");
+    }
+
+    #[test]
+    fn type_declarations_take_optional_and_nested_fields() {
+        let source = "type Options = {\n    color: vec4\n    height?: f32, flicker?: bool\n    trim?: { width: f32 }\n}\nfn lamp(options: Options) { }";
+        let program = parse(source);
+        let Statement::TypeDecl { name, ty: TypeExpression::Record { fields, .. } } = &program[0] else {
+            panic!("expected a type declaration: {:?}", program[0])
+        };
+        assert_eq!(name.0, "Options");
+        let shape: Vec<_> = fields.iter().map(|field| (field.name.0.as_str(), field.optional)).collect();
+        assert_eq!(shape, [("color", false), ("height", true), ("flicker", true), ("trim", true)]);
+        assert!(matches!(&fields[3].ty, TypeExpression::Record { fields, .. } if fields.len() == 1));
+
+        let text = crate::unparser::unparse_program(&program);
+        assert!(text.contains("type Options = {"), "{text}");
+        assert!(text.contains("height?: f32"), "{text}");
+        assert_eq!(crate::unparser::unparse_program(&parse(&text)), text);
+    }
+
+    #[test]
+    fn type_stays_an_ordinary_name_outside_declarations() {
+        let program = parse("let type = 1\ntype = 2\nlet t = { type = \"lamp\" }\nprint(t.type)");
+        assert_eq!(program.len(), 4);
+        assert!(matches!(&program[0], Statement::Assignment(_)));
+        assert!(matches!(&program[1], Statement::Reassign { .. }));
+    }
+
+    #[test]
+    fn optional_fields_belong_to_type_declarations() {
+        assert!(parse_error("let r = { width?: f32 }").contains("type"));
+        assert!(parse_error("export type Options = { width: f32 }").contains("export type"));
+        assert!(parse_error("type Options = { width: f32 height: f32 }").contains("comma or newline"));
     }
 }
 

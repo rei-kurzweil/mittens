@@ -6,7 +6,7 @@ let shared = { leds = null core = null halo = null }
 // hugging the strip and a wider, fainter gaussian halo. Segments turn about
 // their axis to face the viewer, so the strip glows from the side as well
 // as from below.
-fn glow_materials(): any {
+fn glow_materials() -> any {
     if !shared.core {
         shared.core = keep_shared(glow_material(0.9))
         shared.halo = keep_shared(gaussian_glow_material(0.7))
