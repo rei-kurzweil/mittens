@@ -24,17 +24,25 @@ fn lamp(options: LampOptions) { ... }
 Hidden directories, `local` folders and `benchmarks/` are skipped (they're
 gitignored).
 
-Scripts written before the rule are listed in `brushy-untyped.txt` at the
-workspace root, which is compiled into the binary as the built-in list:
+Scripts written before the rule, and newer ones not annotated yet, are
+listed in `brushy-untyped.txt` at the workspace root, which is compiled into the binary as the built-in list:
 `check` uses it with no flags, from any directory. `--allowlist FILE` adds a
 list: a file is exempt if either list names it. A listed file may break the rule; any other may not. The list
 only shrinks: when a listed file passes, or is deleted, `check` fails until
 its line is removed (and the tool is rebuilt).
 
+Linting needs the host's vocabulary to parse: which names are components,
+namespaces (`GraphicsSettings`) and static APIs. In this repository, run it
+through the engine, which parses with the Mittens registries:
+
 ```
-cargo run -p brushy-brushy -- check
-cargo run -p brushy-brushy -- check --root . examples/interceptor.mms
-cargo run -p brushy-brushy -- allowlist --write --root .   # once, when adopting the rule
+cargo run --example brushy -- check                          # every script
+cargo run --example brushy -- check examples/interceptor.mms
+cargo test --test brushy                                     # the same, as a test
 ```
 
-`cargo test -p brushy-brushy` runs the same check over the workspace.
+The crate's own binary (`cargo run -p brushy-brushy -- check`) parses with
+no host vocabulary (any uppercase name is a component), for projects on the
+standard runtime; Mittens scripts that use settings namespaces don't parse
+that way. Hosts call `brushy_brushy::cli::run(args, &parse)` with their own
+parse function.

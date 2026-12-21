@@ -155,10 +155,14 @@ VM work plans to rely on:
   their return type when they return a value; exported `let`s annotate their
   type. Anonymous functions (callbacks) are exempt for now.
 - `brushy-untyped.txt` at the workspace root lists scripts written before
-  the rule (343 entries). It is compiled into the binary and may only
+  the rule, and a second section of newer scripts not annotated yet. It is compiled into the binary and may only
   shrink: a listed file that passes, or no longer exists, is an error.
-- `cargo run -p brushy-brushy -- check [--root DIR] [--allowlist FILE] [PATH...]`;
-  `cargo test -p brushy-brushy` runs the check over the workspace.
+- In the Mittens repository it parses scripts with the engine's vocabulary
+  (components, settings namespaces, static APIs):
+  `cargo run --example brushy -- check [PATH...]`, and
+  `cargo test --test brushy` over every script. The crate's own binary parses
+  with no host vocabulary; hosts pass their parser to `cli::run`.
+  `Runtime::parse_program_block` is now public for this.
 - It skips hidden directories, `local` folders and `benchmarks/` (all
   gitignored), so a fresh clone checks the same scripts as a working copy.
 

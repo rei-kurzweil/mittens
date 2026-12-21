@@ -56,6 +56,23 @@ scripts written before the rule that may skip them.
   checks what a working copy does. Their allowlist lines, and lines for
   deleted scripts, are gone.
 
+## Slice 3 (2026-12-21, unbuilt): the engine's vocabulary
+
+The workspace run parsed with no host vocabulary, so every script using a
+settings namespace or static API (`GraphicsSettings.bloom.toggle(false)`,
+`Profile.enabled()`) failed to parse. Linting now takes a parse function
+(`lint_program`, `check(.., parse)`, `cli::run(args, parse)`); Mittens
+passes `Runtime::parse_program_block` from `build_mittens_runtime`, so
+brushy reads scripts exactly as the engine does: `cargo run --example
+brushy -- check`, and `cargo test --test brushy` (replacing the crate's own
+repository test). `parse_open` is the no-vocabulary fallback for the crate's
+binary.
+
+The 111 scripts written after the rule but never annotated are listed in
+their own section of `brushy-untyped.txt`, to be annotated area by area
+with evidence for every narrowed type. AGENTS.md says to run brushy after
+changing `.mms` files.
+
 ## Next
 
 1. Type names: check annotation names against the vocabulary above (and

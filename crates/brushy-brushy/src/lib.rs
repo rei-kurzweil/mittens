@@ -10,6 +10,14 @@
 //! (`brushy-untyped.txt`). A listed file may break the rule; a file that is
 //! not listed may not. The list only shrinks: a listed file that now passes,
 //! or no longer exists, is an error until its line is removed.
+//!
+//! Linting takes a parse function, so a host can parse scripts with its own
+//! vocabulary (which names are components, namespaces and static APIs) as
+//! its runtime does: Mittens runs this with its registries
+//! (`cargo run --example brushy`, `cargo test --test brushy`).
+//! [`parse_open`] is the fallback for hosts without one.
+pub mod cli;
+
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
@@ -33,14 +41,18 @@ pub struct Finding {
     pub message: String,
 }
 
-/// Lint one script. `Err` is a parse error.
-pub fn lint_source(source: &str) -> Result<Vec<Finding>, String> {
+/// Parses a script into a block with statement spans; `Err` is the message.
+pub type Parse<'a> = &'a dyn Fn(&str) -> Result<BlockStatement, String>;
+
+/// Parse with no host vocabulary: any uppercase name is a component, as in
+/// the standard runtime. A host's namespaces and static APIs
+/// (`GraphicsSettings.bloom.toggle(false)`) don't parse this way; hosts
+/// that have them pass their own [`Parse`].
+pub fn parse_open(source: &str) -> Result<BlockStatement, String> {
     let tokens = MeowMeowTokenizer::new(source)
         .tokenize()
         .map_err(|error| format!("tokenize: {}", error.message))?;
-    // Any uppercase name is a component, as in the standard runtime, so no
-    // host catalog is needed.
-    let program = MeowMeowParser::with_open_component_names_namespaces_and_static_apis(
+    MeowMeowParser::with_open_component_names_namespaces_and_static_apis(
         tokens,
         Vec::<String>::new(),
         Vec::<String>::new(),
@@ -50,10 +62,19 @@ pub fn lint_source(source: &str) -> Result<Vec<Finding>, String> {
     .map_err(|error| {
         let line = source[..error.span.start.min(source.len())].matches('\n').count() + 1;
         format!("parse error on line {line}: {}", error.message)
-    })?;
+    })
+}
+
+/// Lint one parsed script; `source` gives the findings their lines.
+pub fn lint_program(source: &str, program: &BlockStatement) -> Vec<Finding> {
     let mut lint = Lint { source, findings: Vec::new(), path: Vec::new() };
-    lint.block(&program, 1);
-    Ok(lint.findings)
+    lint.block(program, 1);
+    lint.findings
+}
+
+/// Lint one script parsed with [`parse_open`]. `Err` is a parse error.
+pub fn lint_source(source: &str) -> Result<Vec<Finding>, String> {
+    Ok(lint_program(source, &parse_open(source)?))
 }
 
 struct Lint<'s> {
@@ -267,8 +288,9 @@ impl Report {
     }
 }
 
-/// Lint `files` (relative to `root`) against `allowlist`.
-pub fn check(root: &Path, files: &[PathBuf], allowlist: &BTreeSet<String>) -> Report {
+/// Lint `files` (relative to `root`), parsed with `parse`, against
+/// `allowlist`.
+pub fn check(root: &Path, files: &[PathBuf], allowlist: &BTreeSet<String>, parse: Parse<'_>) -> Report {
     let mut report = Report { checked: files.len(), ..Report::default() };
     let mut seen = BTreeSet::new();
     for file in files {
@@ -282,7 +304,7 @@ pub fn check(root: &Path, files: &[PathBuf], allowlist: &BTreeSet<String>) -> Re
             }
         };
         let listed = allowlist.contains(&key);
-        match lint_source(&source) {
+        match parse(&source).map(|program| lint_program(&source, &program)) {
             Ok(findings) if findings.is_empty() => {
                 if listed {
                     report.now_clean.push(key);
@@ -305,8 +327,8 @@ pub fn check(root: &Path, files: &[PathBuf], allowlist: &BTreeSet<String>) -> Re
 }
 
 /// The allowlist that exempts exactly the files that fail today.
-pub fn generate_allowlist(root: &Path, files: &[PathBuf]) -> String {
-    let report = check(root, files, &BTreeSet::new());
+pub fn generate_allowlist(root: &Path, files: &[PathBuf], parse: Parse<'_>) -> String {
+    let report = check(root, files, &BTreeSet::new(), parse);
     let mut entries: Vec<&String> = report.violations.keys().chain(report.unparsed.keys()).collect();
     entries.sort();
     let mut text = String::from(
@@ -396,15 +418,15 @@ mod tests {
         assert_eq!(files.len(), 3);
 
         let allowlist = parse_allowlist("# header\nexamples/old.mms\nexamples/clean.mms\nexamples/gone.mms\n");
-        let report = check(&root, &files, &allowlist);
+        let report = check(&root, &files, &allowlist, &parse_open);
         assert_eq!(report.violations.keys().collect::<Vec<_>>(), ["examples/new.mms"]);
         assert_eq!(report.now_clean, ["examples/clean.mms"]);
         assert_eq!(report.missing, ["examples/gone.mms"]);
         assert!(!report.is_ok());
 
-        let generated = parse_allowlist(&generate_allowlist(&root, &files));
+        let generated = parse_allowlist(&generate_allowlist(&root, &files, &parse_open));
         assert_eq!(generated, BTreeSet::from(["examples/new.mms".to_string(), "examples/old.mms".to_string()]));
-        assert!(check(&root, &files, &generated).is_ok());
+        assert!(check(&root, &files, &generated, &parse_open).is_ok());
         std::fs::remove_dir_all(&root).unwrap();
     }
 }

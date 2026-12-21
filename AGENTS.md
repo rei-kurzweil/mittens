@@ -19,3 +19,18 @@
 - Target the XR2 GPU's hardware tiling through attachment lifetime/load/store,
   transient/lazy memory where supported, and avoiding unnecessary copies and
   intermediate targets. Treat new rendering features as explicit scope changes.
+
+# Meow Meow Script
+
+- After adding or changing `.mms` files, run brushy-brushy on them:
+  `cargo run --example brushy -- check <files>` (it parses with the engine's
+  components, namespaces and static APIs). `cargo test --test brushy` checks
+  every script in the repository.
+- New and changed scripts follow brushy's annotation rule: named functions
+  type every parameter (`x: f32`) and, when they return a value, their
+  return type (`-> vec3`); exported `let`s are typed. Options tables get a
+  `type` declaration (`type LampOptions = { color: vec4, height?: f32 }`).
+- Narrow a type only when the function body and its callers show it;
+  otherwise use `any`. Don't guess types to make the check pass.
+- Don't add files to `brushy-untyped.txt`; remove a file's line once it is
+  annotated.

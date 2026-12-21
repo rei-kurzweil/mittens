@@ -1298,8 +1298,9 @@ impl Runtime {
     }
 
     /// The program as a block with statement spans, parsed with this
-    /// runtime's component and namespace names.
-    pub(crate) fn parse_program_block(&self, source: &str) -> Result<crate::ast::BlockStatement, EvalError> {
+    /// runtime's component and namespace names (linters such as
+    /// brushy-brushy parse scripts as the host's runtime does).
+    pub fn parse_program_block(&self, source: &str) -> Result<crate::ast::BlockStatement, EvalError> {
         let tokens = MeowMeowTokenizer::new(source)
             .tokenize()
             .map_err(|e| EvalError::Tokenize(crate::evaluator::located(source, e.span.start, &e.message)))?;

@@ -116,6 +116,9 @@ libc = "0.2"
 [dev-dependencies]
 # Offline texture generators can read Noto Color Emoji's embedded PNG glyphs.
 ttf-parser = "0.25"
+# The MMS annotation lint, run with the engine's vocabulary (examples/brushy.rs,
+# tests/brushy.rs). Not published; cargo drops path-only dev-dependencies.
+brushy-brushy = { path = "crates/brushy-brushy" }
 
 [[example]]
 name = "panel-pierce"
