@@ -12,7 +12,8 @@ import { TRACK_LOD } from "./railroad_lod.mms"
 // centred on the origin, electric_arc round the local origin (angle 0 at
 // +X, positive toward -Z). The _lod forms cut a run into ~SEGMENT pieces,
 // each drawn whole near, as rails only from TRACK_LOD.rails_only, and not
-// at all from TRACK_LOD.nothing.
+// at all from TRACK_LOD.nothing. electric_path follows a list of points
+// (a station's flare, where the tracks spread apart).
 export let PLATE_COLOR: vec3 = [0.27, 0.22, 0.19]
 export let RIVET_COLOR: vec3 = [0.33, 0.25, 0.20]
 // From the rail tops down to the bed, as railroad_track's rails and sleepers.
@@ -102,6 +103,56 @@ export fn electric_arc(label: str, radius: f32, start_angle: f32, end_angle: f32
                     T.rotation(0.0, start_angle + chord_angle * (index + 0.5), 0.0) {
                         rail(rail_radius * Math.cos(chord_angle / 2.0), 0.0, length, rail_color)
                     }
+                }
+            }
+        }
+    }
+}
+
+// Track along a path: points [[x, z], ...] in the local XZ plane (close
+// enough together that each step is nearly straight, a couple of metres on
+// a gentle curve). Rails are a straight piece per step, ties every
+// `spacing` along the path, centred on its length; one mesh each.
+export fn electric_path(label: str, points: any, gauge: f32, spacing: f32, base_height: f32, plate_color: vec3, rail_color: vec3, material: any) -> any {
+    // Each step's start distance, length and heading.
+    let steps = []
+    let total = 0.0
+    for i in range(1, len(points)) {
+        let dx = points[i][0] - points[i - 1][0]
+        let dz = points[i][1] - points[i - 1][1]
+        let step = Math.sqrt(dx * dx + dz * dz)
+        steps.push({ from = points[i - 1] start = total length = step yaw = Math.atan2(dx, dz) })
+        total = total + step
+    }
+    let count = Math.floor(total / spacing) + 1
+    let offset = (total - (count - 1) * spacing) / 2.0
+    return T.position(0.0, base_height, 0.0) {
+        name = label
+        CombineMesh {
+            name = label + "_ties"
+            if material != null { material }
+            for k in range(len(steps)) {
+                let step = steps[k]
+                // The ties whose distance falls in this step (the last step
+                // keeps its end).
+                let first = Math.max(0, Math.ceil((step.start - offset) / spacing))
+                let end = Math.ceil((step.start + step.length - offset) / spacing)
+                if k == len(steps) - 1 { end = count }
+                for index in range(first, Math.min(end, count)) {
+                    let along = offset + index * spacing - step.start
+                    T.position(step.from[0] + Math.sin(step.yaw) * along, 0.0, step.from[1] + Math.cos(step.yaw) * along).rotation(0.0, step.yaw, 0.0) {
+                        ties(gauge, 0.0, plate_color, RIVET_COLOR)
+                    }
+                }
+            }
+        }
+        CombineMesh {
+            name = label + "_rails"
+            if material != null { material }
+            for step in steps {
+                let mid = step.length / 2.0
+                T.position(step.from[0] + Math.sin(step.yaw) * mid, 0.0, step.from[1] + Math.cos(step.yaw) * mid).rotation(0.0, step.yaw, 0.0) {
+                    for side in [-1.0, 1.0] { rail(side * gauge / 2.0, 0.0, step.length + 0.02, rail_color) }
                 }
             }
         }

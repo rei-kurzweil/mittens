@@ -20,13 +20,14 @@ import { shared_ammo_stock } from "../assets/components/network/shared_ammo_stoc
 import { radio_tower_armory } from "../assets/components/radio_tower_armory.mms"
 import { ship_input_controller } from "../assets/components/ship_input_controller.mms"
 
-// TTC Line 1, blocked out underground: Union (a full-length side-platform
-// station) in the middle of a U. From each end a big quarter bend turns
-// the line north: on the left twelve tunnel pieces to St Andrew, on the
-// right five times as far with King, Queen, Dundas, College, Wellesley,
-// Sherbourne, Rosedale, St Clair and Eglinton (shorter stations for now)
-// and three tunnel pieces between each. Tunnels have safety alcoves to
-// step into. Every station and tunnel piece is a room: only those within
+// TTC Line 1, blocked out underground: Union (full length: a track, a
+// platform, a divider of panels, a track and the east platform) in the
+// middle of a U. From each end a big quarter bend turns the line north: on
+// the left twelve tunnel pieces to St Andrew, on the right the Yonge side,
+// King to Finch, a tunnel piece before each (shorter stations for now).
+// Each station has its real kind of platforms: side, island, Davisville's
+// centre track, Sheppard-Yonge's island and sides; wider stations flare
+// out from the tunnel. Tunnels have safety alcoves to step into. Every station and tunnel piece is a room: only those within
 // two links of yours are drawn (Graphics settings > Rooms > Room depth
 // shifts that). A train rolls into Union 10 s after you arrive, stops,
 // heads back up the line and comes in again. No outside yet, so no sky.
@@ -41,11 +42,12 @@ import { ship_input_controller } from "../assets/components/ship_input_controlle
 // other's Mitten. On Union's east back wall, halfway along the platform's
 // +Z half, a weapon cabinet and an ammo cabinet (rockets, magazines,
 // plasma cells) are shared: a gun or round taken on one machine is gone on
-// the other, and restocks for both. The train runs on each machine on its
-// own for now (not synchronised).
+// the other, and restocks for both. The host runs the train; the peer sees
+// it where the host's is.
 //
 // The line: assets/components/ttc_line_1_route.mms (stations:
-// subway_station_platform.mms, bends: subway_tunnel.mms, straight tunnels:
+// subway_station_platform.mms and their flares subway_station_flare.mms,
+// bends: subway_tunnel.mms, straight tunnels:
 // subway_line_tunnel.mms, the train: trains/subway_car.mms).
 
 // Local voice drives Mitten's mouth. Stays neutral without a microphone.
@@ -60,9 +62,6 @@ BGC.rgba(0.02, 0.02, 0.025, 1.0)
 // Underground: a low, slightly warm ambient; the tube lights do the rest.
 AL.rgb(0.22, 0.21, 0.20)
 
-let line = ttc_line_1({ name = "ttc_line_1" })
-line.root
-
 // The session: host and peer each bind their own port.
 let net = MultiplayerSession.from_env() {}
 net
@@ -75,14 +74,20 @@ let socket = UdpSocket.bind("0.0.0.0:" + port) {}
 socket
 on_global("UdpState", fn(event) { if event.message != "" { print("[ttc_line_1] channel: " + event.message) } })
 
-// Start on the east platform, facing the tracks; the peer starts beside you.
-let SPAWN = [7.0, 0.0, 0.0]
-let PEER_SPAWN = [7.0, 0.0, 2.0]
+// The host runs the train; the peer follows it.
+let line = ttc_line_1({ name = "ttc_line_1" socket = socket host = host })
+line.root
+
+// Start on Union's east platform, facing the tracks; the peer starts
+// beside you.
+let east_wall = line.union_east_wall
+let SPAWN = [east_wall - 3.3, 0.0, 0.0]
+let PEER_SPAWN = [east_wall - 3.3, 0.0, 2.0]
 let local = make_rooftop_player({ prefix = "local" local_player = true avatar = "mitten" use_xr = use_xr use_desktop = use_desktop voice_level = voice_level mouth_tuning = mouth_tuning })
 local.label.set_text(net.local_name())
 local.root.update_transform(SPAWN)
 
-// Shared cabinets on Union's east back wall (x = 9.5), facing the tracks,
+// Shared cabinets on Union's east back wall, facing the tracks,
 // centred halfway along the platform's +Z half: Radio Tower's armory (a
 // weapon cabinet: an STA launcher, two plasma rifles, two machine pistols;
 // and an ammo cabinet: magazines, plasma cells, red and silver rockets),
@@ -95,7 +100,7 @@ let SLOT_IDS = 1000
 local.share_equipment(mounts, SLOT_IDS + 10 * rank)
 let health = { can_fire = fn(user) { return true } plasma_hit = fn(hit) {} pistol_hit = fn(hit) {} }
 let raiders = { group = null }
-let armory_layout = { armory_spots = [{ side = "union" x = 9.12 y = 0.0 z = ARMORY_Z - 0.9 yaw = -Math.pi / 2.0 ammo_z = ARMORY_Z + 0.9 }] }
+let armory_layout = { armory_spots = [{ side = "union" x = east_wall - 0.38 y = 0.0 z = ARMORY_Z - 0.9 yaw = -Math.pi / 2.0 ammo_z = ARMORY_Z + 0.9 }] }
 let armory = radio_tower_armory(armory_layout, socket, rank, stock, health, fn(point) {}, raiders, mounts)
 armory.root
 if use_desktop && !use_xr {
@@ -116,7 +121,7 @@ if use_desktop {
 if use_xr {
     let xr_calibration_file = XrSettings.floor.default_file()
     XrSettings.floor.set_correction_meters(XrSettings.floor.correction_meters({file = xr_calibration_file}))
-    T.position(8.5, 1.4, -3.0) {
+    T.position(east_wall - 1.0, 1.4, -3.0) {
         xr_settings_panel({ root_name = "ttc_line_1_xr_settings", calibration_file = xr_calibration_file })
     }
 }
@@ -143,11 +148,18 @@ let players = peer_players({
     remote_avatar = "mitten" remote_spawn = PEER_SPAWN blend_root = true
     on_status = fn(text) { print("[ttc_line_1] " + text) }
     on_remote = fn(remote) { remote.share_equipment(mounts, SLOT_IDS + 10 * (3 - rank)) }
-    on_connect = fn(group, address) { armory.connect(group, address) }
-    on_disconnect = fn() { armory.disconnect() }
+    on_connect = fn(group, address) {
+        armory.connect(group, address)
+        line.train.connect(group, address)
+    }
+    on_disconnect = fn() {
+        armory.disconnect()
+        line.train.disconnect()
+    }
 })
 players.root
 on_global("FrameTick", fn(event) {
     players.tick(event.dt_sec)
     stock.tick(event.dt_sec)
+    line.train.tick(event.dt_sec)
 })

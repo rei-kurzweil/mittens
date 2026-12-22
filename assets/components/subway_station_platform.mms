@@ -3,30 +3,45 @@ import { anime_surface } from "./materials/anime_surface.mms"
 import { electric_track_lod, PLATE_COLOR } from "./trains/electric_track.mms"
 import { platform_tube_lights, platform_tube_light_length } from "./platform_tube_light.mms"
 
-// A subway station: two side platforms with the two tracks between them,
-// like most of the TTC's Line 1 downtown. Built as one box shell
-// (Geometry.box_shell: one mesh per surface, solid to stand on).
+// A subway station, laid out across its width from a list of lanes
+// (platforms, tracks and dividers, west to east; STATION_LAYOUTS has
+// Line 1's kinds). Built as one box shell (Geometry.box_shell: one mesh
+// per surface, solid to stand on).
 //
-//   - Pedestrian side: big 75 cm floor tiles with soft noise, a thick
-//     yellow tactile strip along the edge (raised domes, normal mapped so
-//     the lights pick them out), white tiled back and end walls, and a warm
-//     off-white concrete ceiling with a continuous tube light along each
-//     platform near its edge.
-//   - Train side: the trackbed, the walls under the platform edges, the
+//   - Platforms: big 75 cm floor tiles with soft noise, a thick yellow
+//     tactile strip along each edge beside a track (raised domes, normal
+//     mapped so the lights pick them out), and a warm off-white concrete
+//     ceiling with a continuous tube light along each such edge. A
+//     platform at the side of the station has a tiled back wall; every
+//     platform has tiled end walls.
+//   - Tracks: the trackbed, the walls under the platform edges, the
 //     higher ceiling over the tracks and the bulkheads down to the
-//     pedestrian ceiling are dark grey concrete.
+//     platforms' ceilings are dark grey concrete. A track at the side of
+//     the station has a tiled wall across it (as at an island platform).
+//   - Dividers: a metal rim along the bottom and top (16 cm thick and
+//     tall) holding 1 x 2.5 m panels with 10 cm gaps between them (blank
+//     for now: artwork later).
 //
-// Frame: the tracks run along local Z, centred on the origin; y = 0 is the
-// platform floor. Both ends are open over the tracks for tunnels
-// (subway_tunnel.mms, which uses SUBWAY_SECTION) and walled over the
-// platforms. label (optional) puts the station's name on each back wall,
+// Frame: the tracks run along local Z, centred on the origin, x = 0 half
+// way between the outermost two tracks; y = 0 is the platform floor. Both
+// ends are open over the tracks (from the first track or divider to the
+// last) for tunnels and walled over the platforms beside them. Where that
+// opening is wider than a tunnel, or its outer tracks further apart, a
+// flare joins them (subway_station_flare.mms). label (optional) puts the
+// station's name on each side wall (behind a platform or across a track),
 // halfway along and two thirds up, in medium grey letters 14 cm high.
 // wall_tiles (optional): "square" (25 cm pool tiles, the default) or
-// "brick" (30 x 15 cm tiles, every other row offset). Returns { root, length, track_x } (attach root).
+// "brick" (30 x 15 cm tiles, every other row offset). layout (optional):
+// a STATION_LAYOUTS key (default "side"). platform_width (6 m) sizes the
+// platforms the layout doesn't.
+// Returns { root, length, track_x, section } (attach root; track_x is the
+// outer tracks' distance from the middle; section is
+// subway_station_section's).
 type SubwayStationPlatformOptions = {
     name: str,
     label?: str,
     wall_tiles?: str,
+    layout?: str,
     length?: f32,
     platform_width?: f32,
     ceiling_color?: vec3
@@ -48,6 +63,39 @@ export let SUBWAY_SECTION: any = {
     slab = 0.5
 }
 let PEDESTRIAN_CEILING = 3.4
+// A track's lane: the track in the middle, a platform edge or wall 1.6 m
+// either side (a car is 3.1 m wide). Two tracks side by side are TRACK_GAP
+// apart, as in the tunnels (track centres SUBWAY_SECTION.track_x out).
+export let TRACK_LANE: f32 = 3.2
+export let TRACK_GAP: f32 = 0.6
+export let STATION_PLATFORM_WIDTH: f32 = 6.0
+// The divider: its rims' thickness and height, the panels' size and the
+// gaps between them.
+let DIVIDER_THICK = 0.16
+let DIVIDER_RIM = 0.16
+let DIVIDER_PANEL = [1.0, 2.5]
+let DIVIDER_PANEL_GAP = 0.1
+let DIVIDER_PANEL_THICK = 0.06
+let DIVIDER_PANEL_COLOR = [0.82, 0.81, 0.78]
+// Line 1's kinds of station, west to east:
+//   side: a platform each side, the two tracks between (most stations).
+//   island: one platform between the two tracks (Finch, York Mills,
+//     Lawrence, Eglinton).
+//   spanish: an island and a side platform each side (Sheppard-Yonge:
+//     board from the island, alight to the sides).
+//   centre_track: side platforms with a third track between the two
+//     (Davisville).
+//   divided: a track, a platform, a divider, a track and a platform
+//     (Union, North York Centre): each track has its own platform, the
+//     divider between the first platform and the second track.
+export let STATION_LAYOUTS: any = {
+    side = [{ kind = "platform" }, { kind = "track" }, { kind = "track" }, { kind = "platform" }]
+    island = [{ kind = "track" }, { kind = "platform" width = 8.0 }, { kind = "track" }]
+    spanish = [{ kind = "platform" width = 4.0 }, { kind = "track" }, { kind = "platform" width = 8.0 },
+        { kind = "track" }, { kind = "platform" width = 4.0 }]
+    centre_track = [{ kind = "platform" }, { kind = "track" }, { kind = "track" }, { kind = "track" }, { kind = "platform" }]
+    divided = [{ kind = "track" }, { kind = "platform" }, { kind = "divider" }, { kind = "track" }, { kind = "platform" }]
+}
 // The tactile strip is this many domes wide (60 cm). Its texture is laid
 // by world position, so the strip's edges are snapped to the dome grid
 // (a half pitch either side of the outer domes); the gap between the
@@ -78,22 +126,99 @@ let WALL_TILE = [0.90, 0.92, 0.93, 1.0]
 let CEILING = [0.96, 0.92, 0.84]
 let STEEL = [0.55, 0.57, 0.60]
 
+// A layout's lanes placed across the station: { lanes ([{ kind, x0, x1 }],
+// west to east), tracks (their centres' x), left and right (the outer
+// edges, inside the side walls), opening ([x0, x1]: from the first track
+// or divider to the last, open at the ends for tunnels), track_x (the
+// outer tracks' distance from the middle) }. layout: a STATION_LAYOUTS
+// key; platform_width for platforms the layout doesn't size.
+export fn subway_station_section(layout: str, platform_width: f32) -> any {
+    let lanes = []
+    let tracks = []
+    let x = 0.0
+    let previous = ""
+    for entry in STATION_LAYOUTS[layout] {
+        let kind = entry.kind
+        if kind == "track" && previous == "track" { x = x + TRACK_GAP }
+        let width = platform_width
+        if kind == "track" { width = TRACK_LANE }
+        if kind == "divider" { width = DIVIDER_THICK }
+        if kind == "platform" && entry["width"] != null { width = entry["width"] }
+        lanes.push({ kind = kind x0 = x x1 = x + width })
+        if kind == "track" { tracks.push(x + width / 2.0) }
+        x = x + width
+        previous = kind
+    }
+    // Centred between the outermost tracks.
+    let shift = -(tracks[0] + tracks[len(tracks) - 1]) / 2.0
+    let opening = { x0 = 0.0 x1 = 0.0 found = false }
+    for lane in lanes {
+        lane.x0 = lane.x0 + shift
+        lane.x1 = lane.x1 + shift
+        if lane.kind != "platform" {
+            if !opening.found { opening.x0 = lane.x0 opening.found = true }
+            opening.x1 = lane.x1
+        }
+    }
+    let centres = []
+    for track in tracks { centres.push(track + shift) }
+    return { lanes = lanes tracks = centres left = lanes[0].x0 right = lanes[len(lanes) - 1].x1
+        opening = [opening.x0, opening.x1] track_x = centres[len(centres) - 1] }
+}
+
+// A divider between x0 and x1 along the whole station: the metal rims,
+// the panels between them, and a solid the height of it.
+fn divider(name: str, x0: f32, x1: f32, length: f32, metal: any) -> any {
+    let x = (x0 + x1) / 2.0
+    let thick = x1 - x0
+    let panel_height = DIVIDER_PANEL[1]
+    let top = DIVIDER_RIM * 2.0 + panel_height
+    let pitch = DIVIDER_PANEL[0] + DIVIDER_PANEL_GAP
+    let count = Math.floor((length + DIVIDER_PANEL_GAP) / pitch)
+    let span = count * pitch - DIVIDER_PANEL_GAP
+    return T {
+        name = name
+        CombineMesh {
+            name = name + "_mesh"
+            metal
+            for y in [DIVIDER_RIM / 2.0, top - DIVIDER_RIM / 2.0] {
+                T.position(x, y, 0.0).scale(thick, DIVIDER_RIM, length) {
+                    R.cube() { C.rgba(STEEL[0], STEEL[1], STEEL[2], 1.0) }
+                }
+            }
+            for i in range(count) {
+                let z = -span / 2.0 + DIVIDER_PANEL[0] / 2.0 + i * pitch
+                T.position(x, DIVIDER_RIM + panel_height / 2.0, z).scale(DIVIDER_PANEL_THICK, panel_height, DIVIDER_PANEL[0]) {
+                    R.cube() { C.rgba(DIVIDER_PANEL_COLOR[0], DIVIDER_PANEL_COLOR[1], DIVIDER_PANEL_COLOR[2], 1.0) }
+                }
+            }
+        }
+        T.position(x, top / 2.0, 0.0).scale(thick, top, length) {
+            Zone.cube([0.5, 0.5, 0.5]) { Collidable.static().friction(0.85) {} }
+        }
+    }
+}
+
 export fn subway_station_platform(options: SubwayStationPlatformOptions) -> any {
     let name = options.name
     let length = 150.0
-    let width = 6.0
+    let width = STATION_PLATFORM_WIDTH
     let ceiling = CEILING
+    let layout = "side"
     if options.length != null { length = options.length }
     if options.platform_width != null { width = options.platform_width }
     if options.ceiling_color != null { ceiling = options.ceiling_color }
+    if options.layout != null { layout = options.layout }
+    let section = subway_station_section(layout, width)
+    let lanes = section.lanes
+    let last = len(lanes) - 1
     let s = SUBWAY_SECTION
-    let w = s.trackway_half
     let t = s.wall
-    let back = w + width
     let z0 = -length / 2.0
     let z1 = length / 2.0
     let bottom = s.slab_top - s.slab
     let roof = s.track_ceiling + 0.3
+    let ceiling_top = PEDESTRIAN_CEILING + 0.3
 
     let floor = platform_floor_surface("middle")
     let tactile = tactile_strip_surface("middle")
@@ -114,52 +239,121 @@ export fn subway_station_platform(options: SubwayStationPlatformOptions) -> any 
     surfaces["ceiling"] = { material = overhead.material texture = overhead.uri
         color = [ceiling[0], ceiling[1], ceiling[2], 1.0] }
 
-    // Faces are -X, +X, -Y, +Y, -Z, +Z. On a platform's side (side 1: +X,
-    // side -1: -X) "inner" faces the tracks and "outer" faces away.
+    // Faces are -X, +X, -Y, +Y, -Z, +Z (west, east, down, up, south, north).
     let boxes = []
-    fn sided(side: f32, x0: f32, x1: f32, y0: f32, y1: f32, za: f32, zb: f32, inner: str, outer: str, down: str, up: str, south: str, north: str) {
-        let lo = x0 * side
-        let hi = x1 * side
-        let faces = [inner, outer, down, up, south, north]
-        if side < 0.0 {
-            lo = -x1
-            hi = -x0
-            faces = [outer, inner, down, up, south, north]
-        }
-        boxes.push({ min = [lo, y0, za] max = [hi, y1, zb] faces = faces })
+    fn add(min: vec3, max: vec3, faces: any) {
+        boxes.push({ min = min max = max faces = faces })
     }
-    // The strip's edges on dome-cell boundaries (multiples of the pitch).
-    let strip_in = Math.ceil(w / TACTILE_DOME_PITCH) * TACTILE_DOME_PITCH
-    let strip_out = strip_in + TACTILE_DOMES * TACTILE_DOME_PITCH
-    // The trackbed and the ceiling over the tracks.
-    boxes.push({ min = [-w, bottom, z0] max = [w, s.slab_top, z1]
-        faces = ["dark", "dark", "dark", "trough_floor", "dark", "dark"] })
-    boxes.push({ min = [-w, s.track_ceiling, z0] max = [w, roof, z1]
-        faces = ["dark", "dark", "track_ceiling", "dark", "dark", "dark"] })
-    for side in [-1.0, 1.0] {
-        sided(side, w, back, bottom, 0.0, z0, z1, "trough_side", "dark", "dark", "floor", "dark", "dark")
-        if strip_in - w > 0.001 {
-            sided(side, w, strip_in, 0.0, TACTILE_RAISE, z0, z1, "coping", "coping", "coping", "coping", "coping", "coping")
+    fn strip(x0: f32, x1: f32, surface: str) {
+        if x1 - x0 > 0.001 {
+            add([x0, 0.0, z0], [x1, TACTILE_RAISE, z1], [surface, surface, surface, surface, surface, surface])
         }
-        sided(side, strip_in, strip_out, 0.0, TACTILE_RAISE, z0, z1, "tactile", "tactile", "tactile", "tactile", "tactile", "tactile")
-        sided(side, back, back + t, 0.0, PEDESTRIAN_CEILING, z0, z1, "wall", "dark", "dark", "dark", "dark", "dark")
-        sided(side, w, back + t, PEDESTRIAN_CEILING, PEDESTRIAN_CEILING + 0.3, z0, z1, "dark", "dark", "ceiling", "dark", "dark", "dark")
-        // The bulkhead from the pedestrian ceiling up to the tracks' ceiling.
-        sided(side, w, w + 0.3, PEDESTRIAN_CEILING + 0.3, roof, z0, z1, "track_ceiling", "dark", "dark", "dark", "dark", "dark")
-        // End walls over the platform, tiled on their inside. They stand
-        // inside the station's length: a tunnel starts at the station's end,
-        // so a wall reaching past it shared the tunnel wall's space and its
-        // tiles z-fought the tunnel's dark start face.
-        sided(side, w, back + t, 0.0, PEDESTRIAN_CEILING, z0, z0 + t, "dark", "dark", "dark", "dark", "dark", "wall")
-        sided(side, w, back + t, 0.0, PEDESTRIAN_CEILING, z1 - t, z1, "dark", "dark", "dark", "dark", "wall", "dark")
+    }
+
+    // The trackways (each run of tracks and dividers between platforms):
+    // the trackbed and the ceiling over it, out under a side wall.
+    let runs = []
+    let run = { open = false x0 = 0.0 x1 = 0.0 }
+    for lane in lanes {
+        if lane.kind == "platform" {
+            if run.open { runs.push([run.x0, run.x1]) run.open = false }
+        } else {
+            if !run.open { run.x0 = lane.x0 run.open = true }
+            run.x1 = lane.x1
+        }
+    }
+    if run.open { runs.push([run.x0, run.x1]) }
+    for span in runs {
+        let x0 = span[0]
+        let x1 = span[1]
+        if x0 == section.left { x0 = x0 - t }
+        if x1 == section.right { x1 = x1 + t }
+        add([x0, bottom, z0], [x1, s.slab_top, z1], ["dark", "dark", "dark", "trough_floor", "dark", "dark"])
+        add([x0, s.track_ceiling, z0], [x1, roof, z1], ["dark", "dark", "track_ceiling", "dark", "dark", "dark"])
+    }
+    // A track at the side: the wall across it, dark below the platforms'
+    // height, tiled above.
+    if lanes[0].kind != "platform" {
+        let x = section.left
+        add([x - t, s.slab_top, z0], [x, 0.0, z1], ["dark", "trough_side", "dark", "dark", "dark", "dark"])
+        add([x - t, 0.0, z0], [x, s.track_ceiling, z1], ["dark", "wall", "dark", "dark", "dark", "dark"])
+    }
+    if lanes[last].kind != "platform" {
+        let x = section.right
+        add([x, s.slab_top, z0], [x + t, 0.0, z1], ["trough_side", "dark", "dark", "dark", "dark", "dark"])
+        add([x, 0.0, z0], [x + t, s.track_ceiling, z1], ["wall", "dark", "dark", "dark", "dark", "dark"])
+    }
+    // A divider's base, up from the trackbed to the platforms' height.
+    for lane in lanes {
+        if lane.kind == "divider" {
+            add([lane.x0, s.slab_top, z0], [lane.x1, 0.0, z1], ["trough_side", "trough_side", "dark", "coping", "dark", "dark"])
+        }
+    }
+
+    // Platforms. The strip's edges sit on dome-cell boundaries (multiples
+    // of the pitch); light rows hang along each edge beside a track.
+    let pitch = TACTILE_DOME_PITCH
+    let light_rows = []
+    for i in range(len(lanes)) {
+        let lane = lanes[i]
+        if lane.kind == "platform" {
+            // What's beside each edge: a lane's kind, or "wall".
+            let west = "wall"
+            let east = "wall"
+            if i > 0 { west = lanes[i - 1].kind }
+            if i < last { east = lanes[i + 1].kind }
+            let x0 = lane.x0
+            let x1 = lane.x1
+            let xa = x0
+            let xb = x1
+            if west == "wall" { xa = x0 - t }
+            if east == "wall" { xb = x1 + t }
+            let west_face = "dark"
+            let east_face = "dark"
+            if west == "track" { west_face = "trough_side" }
+            if east == "track" { east_face = "trough_side" }
+            add([x0, bottom, z0], [x1, 0.0, z1], [west_face, east_face, "dark", "floor", "dark", "dark"])
+            if west == "track" {
+                let strip_in = Math.ceil(x0 / pitch) * pitch
+                strip(x0, strip_in, "coping")
+                strip(strip_in, strip_in + TACTILE_DOMES * pitch, "tactile")
+                light_rows.push(x0 + LIGHT_INSET)
+            }
+            if east == "track" {
+                let strip_in = Math.floor(x1 / pitch) * pitch
+                strip(strip_in, x1, "coping")
+                strip(strip_in - TACTILE_DOMES * pitch, strip_in, "tactile")
+                light_rows.push(x1 - LIGHT_INSET)
+            }
+            // Back walls at the station's sides.
+            if west == "wall" { add([x0 - t, 0.0, z0], [x0, PEDESTRIAN_CEILING, z1], ["dark", "wall", "dark", "dark", "dark", "dark"]) }
+            if east == "wall" { add([x1, 0.0, z0], [x1 + t, PEDESTRIAN_CEILING, z1], ["wall", "dark", "dark", "dark", "dark", "dark"]) }
+            // The ceiling, and a bulkhead up to the tracks' ceiling at each
+            // edge beside a trackway. Both stop at the end walls.
+            add([xa, PEDESTRIAN_CEILING, z0 + t], [xb, ceiling_top, z1 - t], ["dark", "dark", "ceiling", "dark", "dark", "dark"])
+            if west != "platform" && west != "wall" {
+                add([x0, ceiling_top, z0 + t], [x0 + 0.3, roof, z1 - t], ["track_ceiling", "dark", "dark", "dark", "dark", "dark"])
+            }
+            if east != "platform" && east != "wall" {
+                add([x1 - 0.3, ceiling_top, z0 + t], [x1, roof, z1 - t], ["dark", "track_ceiling", "dark", "dark", "dark", "dark"])
+            }
+            // End walls, tiled inside, up to the roof (a platform between
+            // tracks faces the tunnel or flare beyond). They stand inside
+            // the station's length: a wall reaching past its end shared a
+            // tunnel wall's space and z-fought its start face.
+            add([xa, 0.0, z0], [xb, roof, z0 + t], ["dark", "dark", "dark", "dark", "dark", "wall"])
+            add([xa, 0.0, z1 - t], [xb, roof, z1], ["dark", "dark", "dark", "dark", "wall", "dark"])
+        }
     }
 
     let root = T { name = name }
     if options.label != null {
         let label = options.label
         for side in [-1.0, 1.0] {
-            // The text faces local +Z: turn that off the back wall.
-            let sign = T.position(side * (back - 0.005), PEDESTRIAN_CEILING * 2.0 / 3.0, 0.0).rotation(0.0, -side * Math.pi / 2.0, 0.0) {
+            let x = section.right - 0.005
+            if side < 0.0 { x = section.left + 0.005 }
+            // The text faces local +Z: turn that off the side wall.
+            let sign = T.position(x, PEDESTRIAN_CEILING * 2.0 / 3.0, 0.0).rotation(0.0, -side * Math.pi / 2.0, 0.0) {
                 name = name + "_name_" + side
                 Raycastable.disabled()
                 // Text sits with its top-left at its position.
@@ -175,33 +369,38 @@ export fn subway_station_platform(options: SubwayStationPlatformOptions) -> any 
     Geometry.box_shell(shell, { boxes = boxes surfaces = surfaces })
     // The shell's colliders arrive when its bake does; the platforms are
     // solid from the start so nobody standing on one falls through first.
-    for side in [-1.0, 1.0] {
-        let floor_solid = T.position(side * (w + back) / 2.0, -0.25, 0.0).scale(width, 0.5, length) {
-            Zone.cube([0.5, 0.5, 0.5]) { Collidable.static().friction(0.85) {} }
+    for lane in lanes {
+        if lane.kind == "platform" {
+            let floor_solid = T.position((lane.x0 + lane.x1) / 2.0, -0.25, 0.0).scale(lane.x1 - lane.x0, 0.5, length) {
+                Zone.cube([0.5, 0.5, 0.5]) { Collidable.static().friction(0.85) {} }
+            }
+            root.attach(floor_solid)
         }
-        root.attach(floor_solid)
+        if lane.kind == "divider" {
+            root.attach(divider(name + "_divider", lane.x0, lane.x1, length, rail_metal))
+        }
     }
 
-    // Tube lights near each platform edge, as many rows as fit.
+    // Tube lights along each platform edge beside a track, as many rows as
+    // fit, every row of the station in one pair of meshes (lamps, spacers).
     let row_length = platform_tube_light_length({ name = name + "_tube_light" })
     let rows = Math.max(1, Math.floor((length - LIGHT_ROW_GAP) / (row_length + LIGHT_ROW_GAP)))
     let span = rows * row_length + (rows - 1) * LIGHT_ROW_GAP
-    // Every row of the station in one pair of meshes (lamps, spacers).
     let row_positions = []
-    for side in [-1.0, 1.0] {
+    for x in light_rows {
         for i in range(rows) {
             let z = -span / 2.0 + row_length / 2.0 + i * (row_length + LIGHT_ROW_GAP)
-            row_positions.push([side * (w + LIGHT_INSET), PEDESTRIAN_CEILING, z])
+            row_positions.push([x, PEDESTRIAN_CEILING, z])
         }
     }
     let lights = platform_tube_lights(name + "_tube_lights", row_positions, { name = name + "_tube_lights" })
     root.attach(lights.root)
 
-    for side in [-1.0, 1.0] {
-        let track = T.position(side * s.track_x, 0.0, 0.0) {
-            electric_track_lod(name + "_track_" + side, length, s.gauge, 0.7, s.rail_y, PLATE_COLOR, STEEL, rail_metal)
+    for i in range(len(section.tracks)) {
+        let track = T.position(section.tracks[i], 0.0, 0.0) {
+            electric_track_lod(name + "_track_" + i, length, s.gauge, 0.7, s.rail_y, PLATE_COLOR, STEEL, rail_metal)
         }
         root.attach(track)
     }
-    return { root = root length = length track_x = s.track_x }
+    return { root = root length = length track_x = section.track_x section = section }
 }
