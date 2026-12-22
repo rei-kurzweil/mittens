@@ -18,6 +18,43 @@ each row.
 - There's **no shared GLSL include**. Each lit shader declares `Light` and
   runs its own loop, so a new light type means editing each one.
 
+## How lights reach materials (custom and built-in alike)
+
+- Lights are a storage buffer (SSBO), not a UBO: `set=0, binding=1` in the
+  global set (`pipeline_descriptor_set_layouts.rs`). Every pipeline uses
+  that one global layout whatever its `MaterialBase`, and the same buffer
+  is bound for all of them.
+- `MaterialBase` picks the engine's vertex stage, the pass, blending and
+  deformation, not which lights a material can see. Set 1 is the
+  material's own block, texture and cube input. Set 2 holds per-instance
+  data and the deformation cache.
+- A custom material's fragment shader declares the light block itself, and
+  `custom_material.rs` (`validate_engine_block`) checks it by SPIR-V
+  reflection: readonly, a u32 header, exactly 64 lights at a 64-byte stride,
+  four `vec4`/`uvec4` members. So the **ABI has room for a new type without
+  any layout change**: `meta.x` is the type, `meta.y` the spot's inner cone,
+  and `meta.z` and `meta.w` are unused. A tube's half segment can go in
+  `direction_angle.xyz` (unused by points) and its radius in `meta.z`
+  (float bits).
+- Android compiles the same `assets/shaders/*.frag` for custom materials
+  (its own vertex stages are in `android/shaders/`), so a shader edit covers
+  both.
+- **Which lights are uploaded:** the first 64 lights that aren't hidden, in
+  the order they were added (`VisualWorld::drawn_lights`). Nothing picks the
+  nearest ones yet, so a big map can push nearby lights out.
+
+### Materials that only respond to some types
+
+- `sunrise-mountain.frag`: directional only.
+- `cloud-splat.frag`: directional and point only. It ignores spots, and
+  would ignore a tube.
+- `vertex-lambert-mesh.vert` (`MaterialBase.vertex_lambert()`, the old
+  subway tunnels): lights per vertex, so a tube's falloff is only as fine
+  as the mesh.
+- Everything else treats any type that isn't directional as a point light,
+  with a cone for spots. An un-updated shader would light a tube as a
+  point at its middle.
+
 ## What a tube light needs
 
 A segment from A to B with a radius, colour, intensity and range. For
@@ -63,7 +100,8 @@ The ones that read the light buffer:
 copies.
 
 A shader that isn't updated would treat type 4 as a point light at the
-tube's middle, which still looks fine from a distance. So the change can be
+tube's middle (except `cloud-splat.frag`, which would skip it), which
+still looks fine from a distance. So the change can be
 rolled out shader by shader, starting with the subway's: anime-triplanar
 (concrete, floor tiles), pool-tiles (walls, tactile strip), anime-surface,
 and vertex-lambert (the old subway tunnels).
