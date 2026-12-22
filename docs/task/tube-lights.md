@@ -3,7 +3,7 @@
 Date: 2026-12-21
 
 Status: investigation; not implemented. The TTC Line 1 station
-(`examples/ttc_line_1.mms`) fakes them: `assets/components/train_platform_tube_light.mms`
+(`examples/ttc_line_1.mms`) fakes them: `assets/components/platform_tube_light.mms`
 draws the lamps, glow lines and a haze, and spaces three point lights along
 each row.
 
@@ -117,7 +117,7 @@ A row of 24 lamps is one light instead of three or more points. A
 150 m station today spends 18 of the 64 slots on its two platforms; with
 tubes, 6. Every pixel also loops over fewer lights.
 
-## The look (already built in `train_platform_tube_light.mms`)
+## The look (already built in `platform_tube_light.mms`)
 
 - The lamps are full `R.cylinder`s with their axis in the ceiling plane, so
   only the lower half shows. There's no half-cylinder primitive (see below).
