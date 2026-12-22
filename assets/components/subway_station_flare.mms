@@ -2,7 +2,7 @@ import { platform_concrete_surface } from "./materials/subway_platform_surfaces.
 import { emissive_surface } from "./materials/emissive_surface.mms"
 import { anime_surface } from "./materials/anime_surface.mms"
 import { keep_shared } from "./materials/glow_splat.mms"
-import { electric_path, PLATE_COLOR } from "./trains/electric_track.mms"
+import { electric_path, PLATE_COLOR, RAIL_COLOR } from "./trains/electric_track.mms"
 import { SUBWAY_SECTION } from "./subway_station_platform.mms"
 
 // A station's flare: the adapter between the double-track tunnel and a
@@ -33,9 +33,8 @@ let LAMP_SPACING = 15.0
 let LAMP_HEIGHT = 3.0
 let LAMP_COLOR = [1.0, 0.86, 0.62]
 let DARK = [0.20, 0.20, 0.22]
-let FLOOR = [0.07, 0.07, 0.08]
+let FLOOR = [0.115, 0.075, 0.068]
 let CEILING = [0.12, 0.12, 0.13]
-let STEEL = [0.55, 0.57, 0.60]
 
 // x along the S from `from` (z = 0) to `to` (z = length), and its slope
 // (dx/dz): for the walls, the tracks, and a train following them.
@@ -98,7 +97,20 @@ export fn subway_station_flare(options: SubwayStationFlareOptions) -> any {
     // they're hidden).
     drawn.push(tinted([-outer, bottom, 0.0], [outer, floor, length], FLOOR))
     solids.push(turned([0.0, (bottom + floor) / 2.0, length / 2.0], 0.0, [2.0 * outer, floor - bottom, length], null))
-    drawn.push(tinted([-outer, top, 0.0], [outer, roof, length], CEILING))
+    let tunnel_top = s.tunnel_ceiling
+    let rise = top - tunnel_top
+    let pitch_angle = -Math.atan2(rise, length)
+    let roof_length = Math.sqrt(length * length + rise * rise)
+    let roof_piece = T.position(0.0, (top + tunnel_top) / 2.0 + 0.15, length / 2.0)
+        .rotation(pitch_angle, 0.0, 0.0).scale(2.0 * outer, 0.30, roof_length) {
+        R.cube() { C.rgba(CEILING[0], CEILING[1], CEILING[2], 1.0) }
+    }
+    drawn.push(roof_piece)
+    let roof_contact = T.position(0.0, (top + tunnel_top) / 2.0 + 0.15, length / 2.0)
+        .rotation(pitch_angle, 0.0, 0.0) {
+        Zone.cube([outer, 0.15, roof_length / 2.0]) { Collidable.static() {} }
+    }
+    solids.push(roof_contact)
     // Each wall in straight pieces along the S, its inside face on the S
     // (pieces overlap a little at their joints).
     let pieces = Math.max(2, Math.ceil(length / WALL_STEP))
@@ -150,7 +162,7 @@ export fn subway_station_flare(options: SubwayStationFlareOptions) -> any {
             let z = length * i / track_steps
             points.push([side * flare_x(s.track_x, options.track_x, z, length), z])
         }
-        root.attach(electric_path(name + "_track_" + side, points, s.gauge, 0.7, s.rail_y, PLATE_COLOR, STEEL, m.rail))
+        root.attach(electric_path(name + "_track_" + side, points, s.gauge, 0.7, s.rail_y, PLATE_COLOR, RAIL_COLOR, m.rail))
     }
     let region = [[0.0, (floor + top) / 2.0, length / 2.0], [outer, (top - floor) / 2.0 + 1.0, length / 2.0]]
     return { root = root length = length region = region }

@@ -2,6 +2,8 @@
 mod xr_calibration_tests;
 #[path = "avatar_settings_tests.rs"]
 mod avatar_settings_tests;
+#[path = "ttc_line_1_tests.rs"]
+mod ttc_line_1_tests;
 
 use super::*;
 use crate::engine::ecs::component::EmissiveComponent;
@@ -832,7 +834,7 @@ fn xr_settings_multiple_panels_share_backend_after_one_is_removed() {
 }
 
 #[test]
-fn xr_settings_example_loads_matching_graphics_scene_fixture() {
+fn xr_settings_example_opens_panels_from_the_dock() {
     use ecs::component::{CameraXRComponent, GLTFComponent, MirrorComponent};
     let mut universe = Universe::new(ecs::World::default());
     universe
@@ -842,21 +844,35 @@ fn xr_settings_example_loads_matching_graphics_scene_fixture() {
         )
         .unwrap();
     for name in [
-        "xr_settings",
-        "xr_settings_title_bar",
+        "calibration_dock",
         "xr_settings_mirror",
         "studio_floor",
         "mitten_xr_driver",
-        "xr_floor_correction_slider",
     ] {
         labelled(&universe, name);
     }
-    assert!(
-        !universe
+    let has_panel = |universe: &Universe, name: &str| {
+        universe
             .world
             .all_components()
-            .any(|id| universe.world.component_label(id) == Some("graphics_settings"))
-    );
+            .any(|id| universe.world.component_label(id) == Some(name))
+    };
+    for (button, panel) in [
+        ("dock_xr", "calibration_xr_settings"),
+        ("dock_graphics", "calibration_graphics_settings"),
+        ("dock_input", "calibration_input_settings"),
+        ("dock_network", "calibration_network_settings"),
+    ] {
+        assert!(!has_panel(&universe, panel));
+        let button = labelled(&universe, button);
+        click(&mut universe, button);
+        labelled(&universe, panel);
+        if panel == "calibration_xr_settings" {
+            labelled(&universe, "xr_floor_correction_slider");
+        }
+        click(&mut universe, button);
+        assert!(!has_panel(&universe, panel));
+    }
     assert!(universe.world.all_components().any(|id| {
         universe
             .world

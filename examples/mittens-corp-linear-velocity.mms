@@ -2,8 +2,7 @@ import { colored_box_pile } from "../assets/components/colored_box_pile.mms"
 import { studio_stage, studio_floor } from "../assets/components/studio_stage.mms"
 import { teleport_pit } from "../assets/components/teleport_pit.mms"
 import { vroid_arm_ik_bend_plane_prototype } from "../assets/components/arm_ik/vroid.mms"
-import { graphics_settings_panel } from "../assets/components/panels/graphics_settings_panel.mms"
-import { xr_settings_panel } from "../assets/components/panels/xr_settings_panel.mms"
+import { settings_dock } from "../assets/components/ui/settings_dock.mms"
 
 // XR-only button-driven linear Velocity test. Forward/back change the outer
 // grounding root's world velocity using the active XR eye's horizontal heading.
@@ -38,13 +37,8 @@ BG.occlusion_and_lighting() {
 }
 
 // Shared settings are draggable from their title bars and grabbable in XR.
-T.position(-5.5, 2.3, -1.5) {
-    Grabbable {}
-    graphics_settings_panel({ root_name = "mittens_corp_graphics_settings" })
-}
 T.position(-2.6, 2.3, -1.5) {
-    Grabbable {}
-    xr_settings_panel({ calibration_file = xr_calibration_file, root_name = "mittens_corp_xr_settings" })
+    settings_dock({ prefix = "mittens_corp", calibration_file = xr_calibration_file })
 }
 studio_floor()
 studio_stage("mittens_corp_stage")
@@ -164,7 +158,7 @@ T.position(1.4, 2.2, 1.4) {
     voice_panel
 }
 
-fn make_velocity_buttons(velocity_label) {
+fn make_velocity_buttons(velocity_label: any) -> any {
     let forward = button("forward: +0.25 m/s", {
         background_color = [1.0, 0.96, 0.70, 1.0]
         color = [0.29, 0.26, 0.19, 1.0]

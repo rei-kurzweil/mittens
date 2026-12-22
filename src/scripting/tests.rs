@@ -13151,14 +13151,7 @@ fn corp_derivatives_evaluate_with_shared_stage_and_teleport_sensor() {
         .unwrap();
         assert!(output.errors.is_empty(), "{path}: {:?}", output.errors);
         if path.contains("mittens-corp") {
-            for label in [
-                "mittens_corp_graphics_settings",
-                "graphics_mirrors_toggle_control",
-                "graphics_mirrors_quality_slider",
-                "mittens_corp_xr_settings",
-                "xr_floor_correction_slider",
-                "xr_floor_correction_reset",
-            ] {
+            for label in ["mittens_corp_dock", "dock_graphics", "dock_xr"] {
                 assert!(
                     world
                         .all_components()

@@ -4,7 +4,7 @@ let use_xr = true
 let use_desktop = false
 
 import { make_rooftop_player } from "../assets/components/characters/rooftop_player.mms"
-import { xr_settings_panel } from "../assets/components/panels/xr_settings_panel.mms"
+import { player_dock } from "../assets/components/ui/player_dock.mms"
 import { pool_tile_material } from "../assets/components/materials/pool_tiles.mms"
 import { pool_building_with_stairs, ceramic_box } from "../assets/components/buildings/pool_building.mms"
 import { panorama_cylinder } from "../assets/components/backgrounds/panorama_cylinder.mms"
@@ -61,13 +61,12 @@ if use_desktop && !use_xr {
     }
 } else { local.locomotion }
 if use_xr { XR.on() } else { XR.off() }
-if use_xr {
-    let xr_calibration_file = XrSettings.floor.default_file()
-    XrSettings.floor.set_correction_meters(XrSettings.floor.correction_meters({file = xr_calibration_file}))
-    T.position(-0.5, top_floor_y + 1.4, -4.6) {
-        xr_settings_panel({ root_name = "midnight_alleyway_xr_settings", calibration_file = xr_calibration_file })
-    }
-}
+let panels = player_dock({
+    prefix = "midnight_alleyway" at = [2.0, top_floor_y, 0.5] local = local use_xr = use_xr use_desktop = use_desktop
+    choices = [{ id = "mitten" label = "Mitten" }, { id = "lumae" label = "Lumae" },
+        { id = "miku" label = "Miku" }, { id = "succubus" label = "Succubus" }]
+})
+panels.root
 if !use_xr {
     // Scripted hand targets keep the desktop arms posed without tracking hardware.
     local.left_driver.set_pose_valid(true)

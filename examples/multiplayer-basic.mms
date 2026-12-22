@@ -10,7 +10,7 @@ import { vroid_arm_ik_bend_plane_prototype } from "../assets/components/arm_ik/v
 import { ambient_eye_saccades } from "../assets/components/animations/ambient_eye_saccades.mms"
 import { gohei_black_spring } from "../assets/components/paper_craft/gohei_black_spring.mms"
 import { shared_grabbable } from "../assets/components/network/shared_grabbable.mms"
-import { xr_settings_panel } from "../assets/components/panels/xr_settings_panel.mms"
+import { settings_dock } from "../assets/components/ui/settings_dock.mms"
 import { pool_tile_material } from "../assets/components/materials/pool_tiles.mms"
 import { ceramic_box } from "../assets/components/buildings/pool_building.mms"
 import { kawaii_twilight_sky } from "../assets/components/backgrounds/kawaii-twilight-sky.mms"
@@ -76,7 +76,7 @@ T.position(0.0, 1.5, -7.52).scale(6.0, 2.8, 1.0) {
 let status = Text { "connecting..." C.rgba(0.16, 0.17, 0.22, 1.0) }
 T.position(-2.6, 3.4, -4.30).scale(0.22, 0.22, 0.22) { status }
 let roster = { count = 0 }
-fn show_status(line) {
+fn show_status(line: str) {
     let role = "client"
     if net.is_host() { role = "host" }
     status.set_text(net.local_name() + " (" + role + ", peer " + net.peer_id() + ")\nremote players: " + roster.count + "\n" + line)
@@ -102,7 +102,7 @@ let socket = UdpSocket.bind("0.0.0.0:" + channel_port) {}
 socket
 let pose_type = { translation: vec3, rotation_quat_xyzw: vec4, scale: vec3 }
 
-fn make_mitten(prefix, local_player) {
+fn make_mitten(prefix: str, local_player: bool) -> any {
     let model = mitten_model(prefix + "_model", {
         xr = false
     }).model
@@ -197,7 +197,7 @@ if use_xr {
     let xr_calibration_file = XrSettings.floor.default_file()
     XrSettings.floor.set_correction_meters(XrSettings.floor.correction_meters({file = xr_calibration_file}))
     T.position(spawn_x - 1.28, 2.3, -1.5) {
-        xr_settings_panel({ root_name = "multiplayer_xr_settings", calibration_file = xr_calibration_file })
+        settings_dock({ prefix = "multiplayer", calibration_file = xr_calibration_file })
     }
 }
 // Grab this cyan cube with the desktop pointer or either XR hand. The latest
@@ -231,12 +231,12 @@ let connection = { root = null }
 let channel_groups = T { name = "channel_groups" }
 channel_groups
 
-fn publish(name, address, kind) {
+fn publish(name: str, address: str, kind: any) -> any {
     let channel = socket.publish(name).to(address).type(kind)
     connection.root.attach(channel)
     return channel
 }
-fn receive_transform(name, address, target, space) {
+fn receive_transform(name: str, address: str, target: any, space: str) {
     let channel = socket.subscribe(name).from(address).type(pose_type)
     let configured = channel.bind_transform(target, { space = space })
     connection.root.attach(configured)
@@ -322,7 +322,7 @@ on_global("FrameTick", fn(event) {
 })
 
 
-fn kick(sender) {
+fn kick(sender: f32) {
     let side = 1.5
     if sender == 1 { side = -1.5 }
     ball_velocity.translate_world([side, 6.5, -1.0])

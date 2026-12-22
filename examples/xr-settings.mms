@@ -1,6 +1,6 @@
 // XR floor calibration: adjust the tracked head, hands, and rendered eyes together.
 // Run: cargo run --release -- load examples/xr-settings.mms
-import { xr_settings_panel } from "../assets/components/panels/xr_settings_panel.mms"
+import { settings_dock } from "../assets/components/ui/settings_dock.mms"
 import { stage_with_boxes } from "../assets/components/stage_with_boxes.mms"
 import { star_kawaii_background } from "../assets/components/backgrounds/star_kawaii_background.mms"
 import { teleport_pit } from "../assets/components/teleport_pit.mms"
@@ -28,7 +28,7 @@ BG.occlusion_and_lighting() {
 stage_with_boxes("xr_settings_stage")
 teleport_pit("xr_settings_teleport_pit", [0.0, -12.0, 0.0], [120.0, 12.0, 120.0], [0.0, 1.2, 1.0], "spikes")
 
-// Full-body reflection next to the standalone settings panel. The reflective
+// Full-body reflection next to the settings dock. The reflective
 // +Z face points toward the player's starting position; grab to reposition it.
 T.position(2.5, 1.3, -1.0).scale(1.8, 2.6, 0.08) {
     name = "xr_settings_mirror"
@@ -39,35 +39,11 @@ T.position(2.5, 1.3, -1.0).scale(1.8, 2.6, 0.08) {
     }
 }
 
-// The factory owns its layout, drag handle, and accordion restore. This scene
-// places the panel in front of the player's starting position.
 T.position(-1.28, 2.3, -1.0) {
-    xr_settings_panel({ calibration_file = xr_calibration_file,
-        root_name = "xr_settings"
-        title = T {
-            name = "xr_settings_title_bar"
-            Grabbable.parent()
-            Draggable.target("../../#xr_settings")
-            Raycastable.enabled()
-            Style {
-                display("flex") flex_direction("row") align_items("center")
-                width(100%) height(3.5)
-                background_color([0.16, 0.14, 0.09, 0.98]) background_z(-0.01)
-                color([0.96, 0.93, 0.82, 1.0])
-            }
-            T {
-                Style {
-                    display("flex") width(0.0) flex_grow(1.0) height(3.5)
-                    align_items("center") padding_xy(0.9, 0.3)
-                }
-                T.position(0.0, 0.0, 0.02) { Text { "XR settings" } }
-            }
-        }
-    })
+    settings_dock({ prefix = "calibration", calibration_file = xr_calibration_file })
 }
 
 // Keep the editor workspace limited to the same panels as graphics-settings.
-// XR calibration above is an independent authored scene panel.
 T.position(-4.5, 2.8, -1.0) {
     name = "xr_settings_editor_ui"
     EditorUI {

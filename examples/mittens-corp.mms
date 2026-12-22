@@ -3,8 +3,7 @@ import { studio_stage, studio_floor } from "../assets/components/studio_stage.mm
 import { teleport_pit } from "../assets/components/teleport_pit.mms"
 import { vroid_arm_ik_bend_plane_prototype } from "../assets/components/arm_ik/vroid.mms"
 import { star_kawaii_background } from "../assets/components/backgrounds/star_kawaii_background.mms"
-import { graphics_settings_panel } from "../assets/components/panels/graphics_settings_panel.mms"
-import { xr_settings_panel } from "../assets/components/panels/xr_settings_panel.mms"
+import { settings_dock } from "../assets/components/ui/settings_dock.mms"
 
 // mittens-corp — XR car/controller regression scene and mitten pose-authoring tool.
 //
@@ -48,13 +47,8 @@ BG.occlusion_and_lighting() {
 }
 
 // Shared settings are draggable from their title bars and grabbable in XR.
-T.position(-5.5, 2.3, -1.5) {
-    Grabbable {}
-    graphics_settings_panel({ root_name = "mittens_corp_graphics_settings" })
-}
 T.position(-2.6, 2.3, -1.5) {
-    Grabbable {}
-    xr_settings_panel({ calibration_file = xr_calibration_file, root_name = "mittens_corp_xr_settings" })
+    settings_dock({ prefix = "mittens_corp", calibration_file = xr_calibration_file })
 }
 
 // Keep the car example's studio stage so this tool also retains a stable

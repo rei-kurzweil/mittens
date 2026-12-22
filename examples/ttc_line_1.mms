@@ -12,7 +12,7 @@ if requested_view == "desktop" || requested_view == "flat" {
 }
 
 import { make_rooftop_player } from "../assets/components/characters/rooftop_player.mms"
-import { xr_settings_panel } from "../assets/components/panels/xr_settings_panel.mms"
+import { player_dock } from "../assets/components/ui/player_dock.mms"
 import { ttc_line_1 } from "../assets/components/ttc_line_1_route.mms"
 import { peer_players } from "../assets/components/network/peer_players.mms"
 import { shared_mounts } from "../assets/components/network/shared_mounts.mms"
@@ -29,8 +29,8 @@ import { ship_input_controller } from "../assets/components/ship_input_controlle
 // centre track, Sheppard-Yonge's island and sides; wider stations flare
 // out from the tunnel. Tunnels have safety alcoves to step into. Every station and tunnel piece is a room: only those within
 // two links of yours are drawn (Graphics settings > Rooms > Room depth
-// shifts that). A train rolls into Union 10 s after you arrive, stops,
-// heads back up the line and comes in again. No outside yet, so no sky.
+// shifts that). A train starts toward Union after 10 s, then stops at
+// every station to Finch and back, passing through the open Davisville trench.
 //
 //   cargo run --release -- load examples/ttc_line_1.mms
 //
@@ -60,7 +60,8 @@ RendererSettings { window_visible(use_desktop) window_size(1280, 800) }
 Clock.bpm(120.0)
 BGC.rgba(0.02, 0.02, 0.025, 1.0)
 // Underground: a low, slightly warm ambient; the tube lights do the rest.
-AL.rgb(0.22, 0.21, 0.20)
+let ambient = AL.rgb(0.22, 0.21, 0.20) {}
+ambient
 
 // The session: host and peer each bind their own port.
 let net = MultiplayerSession.from_env() {}
@@ -75,14 +76,14 @@ socket
 on_global("UdpState", fn(event) { if event.message != "" { print("[ttc_line_1] channel: " + event.message) } })
 
 // The host runs the train; the peer follows it.
-let line = ttc_line_1({ name = "ttc_line_1" socket = socket host = host })
+let line = ttc_line_1({ name = "ttc_line_1" socket = socket host = host ambient = ambient })
 line.root
 
 // Start on Union's east platform, facing the tracks; the peer starts
 // beside you.
 let east_wall = line.union_east_wall
-let SPAWN = [east_wall - 3.3, 0.0, 0.0]
-let PEER_SPAWN = [east_wall - 3.3, 0.0, 2.0]
+let SPAWN = [east_wall - 1.2, 0.0, 0.0]
+let PEER_SPAWN = [east_wall - 1.2, 0.0, 2.0]
 let local = make_rooftop_player({ prefix = "local" local_player = true avatar = "mitten" use_xr = use_xr use_desktop = use_desktop voice_level = voice_level mouth_tuning = mouth_tuning })
 local.label.set_text(net.local_name())
 local.root.update_transform(SPAWN)
@@ -118,13 +119,12 @@ if use_desktop {
     // click in the window takes it again.
     PointerLock() { name = "ttc_line_1_pointer_lock" }
 }
-if use_xr {
-    let xr_calibration_file = XrSettings.floor.default_file()
-    XrSettings.floor.set_correction_meters(XrSettings.floor.correction_meters({file = xr_calibration_file}))
-    T.position(east_wall - 1.0, 1.4, -3.0) {
-        xr_settings_panel({ root_name = "ttc_line_1_xr_settings", calibration_file = xr_calibration_file })
-    }
-}
+let panels = player_dock({
+    prefix = "ttc_line_1" at = [east_wall + 2.4, 0.0, -4.0] yaw = Math.pi / 2.0 local = local use_xr = use_xr use_desktop = use_desktop
+    choices = [{ id = "mitten" label = "Mitten" }, { id = "lumae" label = "Lumae" },
+        { id = "miku" label = "Miku" }, { id = "succubus" label = "Succubus" }]
+})
+panels.root
 if !use_xr {
     // Scripted hand targets keep the desktop arms posed without tracking hardware.
     local.left_driver.set_pose_valid(true)

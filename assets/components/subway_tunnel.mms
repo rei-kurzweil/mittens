@@ -2,7 +2,7 @@ import { platform_concrete_surface } from "./materials/subway_platform_surfaces.
 import { emissive_surface } from "./materials/emissive_surface.mms"
 import { anime_surface } from "./materials/anime_surface.mms"
 import { keep_shared } from "./materials/glow_splat.mms"
-import { electric_track_lod, electric_arc_lod, PLATE_COLOR } from "./trains/electric_track.mms"
+import { electric_track_lod, electric_arc_lod, PLATE_COLOR, RAIL_COLOR } from "./trains/electric_track.mms"
 import { SUBWAY_SECTION } from "./subway_station_platform.mms"
 
 // Double-track subway tunnels in the station's cross-section
@@ -31,7 +31,6 @@ type SubwayTunnelBendOptions = { name: str, radius: f32, turn: str, sweep?: f32,
 
 export let BEND_LOD: any = { shell = 220.0 lamps = 90.0 }
 let DARK = [0.20, 0.20, 0.22]
-let STEEL = [0.55, 0.57, 0.60]
 let LAMP_SPACING = 15.0
 let LAMP_HEIGHT = 3.0
 let LAMP_COLOR = [1.0, 0.86, 0.62]
@@ -67,19 +66,21 @@ export fn subway_tunnel_straight(options: SubwayTunnelStraightOptions) -> any {
     let t = s.wall
     let length = options.length
     let bottom = s.slab_top - s.slab
-    let roof = s.track_ceiling + 0.3
+    let roof = s.tunnel_ceiling + 0.3
     let concrete = platform_concrete_surface("middle", 3.0)
     let dark = ["dark", "dark", "dark", "dark", "dark", "dark"]
     let boxes = [
         { min = [-w - t, bottom, 0.0] max = [w + t, s.slab_top, length] faces = dark },
-        { min = [-w - t, s.slab_top, 0.0] max = [-w, s.track_ceiling, length] faces = dark },
-        { min = [w, s.slab_top, 0.0] max = [w + t, s.track_ceiling, length] faces = dark },
-        { min = [-w - t, s.track_ceiling, 0.0] max = [w + t, roof, length] faces = dark },
+        { min = [-w - t, s.slab_top, 0.0] max = [-w, s.tunnel_ceiling, length] faces = dark },
+        { min = [w, s.slab_top, 0.0] max = [w + t, s.tunnel_ceiling, length] faces = dark },
+        { min = [-w - t, s.tunnel_ceiling, 0.0] max = [w + t, roof, length] faces = dark },
     ]
     if options.end_wall == true {
-        boxes.push({ min = [-w, s.slab_top, length - t] max = [w, s.track_ceiling, length] faces = dark })
+        boxes.push({ min = [-w, s.slab_top, length - t] max = [w, s.tunnel_ceiling, length] faces = dark })
     }
     let surfaces = {}
+    surfaces["bed"] = { material = concrete.material texture = concrete.uri color = [0.115, 0.075, 0.068, 1.0] }
+    boxes[0].faces = ["dark", "dark", "dark", "bed", "dark", "dark"]
     surfaces["dark"] = { material = concrete.material texture = concrete.uri color = [DARK[0], DARK[1], DARK[2], 1.0] }
     let m = materials()
     let root = T { name = options.name }
@@ -106,7 +107,7 @@ export fn subway_tunnel_straight(options: SubwayTunnelStraightOptions) -> any {
     root.attach(lamps)
     for side in [-1.0, 1.0] {
         let track = T.position(side * s.track_x, 0.0, length / 2.0) {
-            electric_track_lod(options.name + "_track_" + side, length, s.gauge, 0.7, s.rail_y, PLATE_COLOR, STEEL, m.rail)
+            electric_track_lod(options.name + "_track_" + side, length, s.gauge, 0.7, s.rail_y, PLATE_COLOR, RAIL_COLOR, m.rail)
         }
         root.attach(track)
     }
@@ -140,28 +141,30 @@ export fn subway_tunnel_bend(options: SubwayTunnelBendOptions) -> any {
     let step = sweep / count
     let concrete = platform_concrete_surface("middle", 3.0)
     let m = materials()
-    let wall_height = s.track_ceiling - s.slab_top
+    let wall_height = s.tunnel_ceiling - s.slab_top
     let root = T { name = options.name }
     let segments = []
 
     // A sector's surfaces, round the bend's centre at the local origin.
     fn sector(a_start: f32, a_sweep: f32, steps: f32) -> any {
-        return T {
+        return CombineMesh {
+            concrete.material
+            Texture.with_uri(concrete.uri)
+            TextureFiltering.linear()
+            T.position(0.0, s.slab_top + 0.002, 0.0) {
+                R.helix(r - w, r + w, 0.0, a_start, a_sweep, steps, 0.0) {
+                    C.rgba(0.115, 0.075, 0.068, 1.0)
+                }
+            }
             T.position(0.0, s.slab_top, 0.0) {
                 R.helix(r - w, r + w, 0.0, a_start, a_sweep, steps, wall_height) {
-                    concrete.material
                     C.rgba(DARK[0], DARK[1], DARK[2], 1.0)
-                    Texture.with_uri(concrete.uri)
-                    TextureFiltering.linear()
                 }
             }
             // Upside down: turning half round X mirrors the angles.
-            T.position(0.0, s.track_ceiling, 0.0).rotation(Math.pi, 0.0, 0.0) {
+            T.position(0.0, s.tunnel_ceiling, 0.0).rotation(Math.pi, 0.0, 0.0) {
                 R.helix(r - w, r + w, 0.0, -(a_start + a_sweep), a_sweep, steps, 0.0) {
-                    concrete.material
                     C.rgba(DARK[0], DARK[1], DARK[2], 1.0)
-                    Texture.with_uri(concrete.uri)
-                    TextureFiltering.linear()
                 }
             }
         }
@@ -216,6 +219,7 @@ export fn subway_tunnel_bend(options: SubwayTunnelBendOptions) -> any {
                     let outer = 2.0 * (r + w + t / 2.0) * Math.sin(step / pieces / 2.0) + 0.1
                     T.rotation(0.0, b, 0.0) {
                         solid([r, s.slab_top - 0.25, 0.0], [2.0 * (w + t), 0.5, outer])
+                        solid([r, s.tunnel_ceiling + 0.15, 0.0], [2.0 * (w + t), 0.30, outer])
                         solid([r - w - t / 2.0, s.slab_top + wall_height / 2.0, 0.0], [t, wall_height, inner])
                         solid([r + w + t / 2.0, s.slab_top + wall_height / 2.0, 0.0], [t, wall_height, outer])
                     }
@@ -224,7 +228,7 @@ export fn subway_tunnel_bend(options: SubwayTunnelBendOptions) -> any {
             T.position(back[0], back[1], back[2]) {
                 for side in [-1.0, 1.0] {
                     electric_arc_lod(name + "_track_" + side, r + side * s.track_x, bs, be,
-                        s.gauge, 0.7, s.rail_y, PLATE_COLOR, STEEL, m.rail)
+                        s.gauge, 0.7, s.rail_y, PLATE_COLOR, RAIL_COLOR, m.rail)
                 }
             }
         }

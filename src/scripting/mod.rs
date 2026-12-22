@@ -79,7 +79,7 @@ mod paper_craft_scene_tests;
 mod paper_craft_screen_tests;
 
 #[cfg(test)]
-mod display_car_tests;
+pub(crate) mod display_car_tests;
 
 #[cfg(test)]
 mod body_solver_scene_tests;

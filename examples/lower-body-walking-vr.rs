@@ -24,7 +24,7 @@ fn main() {
     let mut universe = engine::Universe::new(engine::ecs::World::default());
     universe
         .load_mms_source_at_path(&scene, "examples/lower-body-walking-vr.mms")
-        .expect("load walking scene with live XR settings");
+        .expect("load walking scene with the settings dock");
     universe.systems.process_commands(
         &mut universe.world,
         &mut universe.visuals,
@@ -66,13 +66,13 @@ fn main() {
             universe
                 .world
                 .all_components()
-                .any(|id| universe.world.component_label(id) == Some("walking_xr_settings"))
+                .any(|id| universe.world.component_label(id) == Some("walking_dock"))
         );
         assert!(
             universe
                 .world
                 .all_components()
-                .any(|id| universe.world.component_label(id) == Some("xr_floor_correction_slider"))
+                .any(|id| universe.world.component_label(id) == Some("dock_xr"))
         );
         let gltf = universe
             .systems

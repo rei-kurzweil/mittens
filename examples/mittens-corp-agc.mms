@@ -2,8 +2,7 @@ import { colored_box_pile } from "../assets/components/colored_box_pile.mms"
 import { studio_stage, studio_floor } from "../assets/components/studio_stage.mms"
 import { teleport_pit } from "../assets/components/teleport_pit.mms"
 import { vroid_arm_ik_bend_plane_prototype } from "../assets/components/arm_ik/vroid.mms"
-import { graphics_settings_panel } from "../assets/components/panels/graphics_settings_panel.mms"
-import { xr_settings_panel } from "../assets/components/panels/xr_settings_panel.mms"
+import { settings_dock } from "../assets/components/ui/settings_dock.mms"
 
 // mittens-corp-agc — XR car/controller regression scene and mitten pose-authoring tool.
 //
@@ -50,7 +49,7 @@ let mouth_tuning = {
 // 10 Hz, so the columns are always left-to-right chronological: oldest on the
 // left, newest on the right. It continues to show the normalizer's decision
 // even while Y routes AVC to the raw meter.
-fn fixed_3(value) {
+fn fixed_3(value: f32) -> str {
     let scaled = Math.round(Math.abs(value) * 1000.0)
     let whole = Math.floor(scaled / 1000.0)
     let fraction = scaled - whole * 1000.0
@@ -70,7 +69,7 @@ fn fixed_3(value) {
 }
 
 // A blue history column represents one raw RMS snapshot entering the AGC.
-fn make_level_history_bar(level_rms, index, visible, labels_enabled, colour, config) {
+fn make_level_history_bar(level_rms: f32, index: f32, visible: bool, labels_enabled: bool, colour: vec3, config: any) -> any {
     let level = level_rms
     if level > config.level_extent { level = config.level_extent }
     if level < 0.0 { level = 0.0 }
@@ -108,7 +107,7 @@ fn make_level_history_bar(level_rms, index, visible, labels_enabled, colour, con
     }
 }
 
-fn make_second_marker(index, config) {
+fn make_second_marker(index: f32, config: any) -> any {
     let x_gu = index * (config.column_width + config.column_gap)
     return T.position(
         x_gu * config.unit_scale,
@@ -124,7 +123,7 @@ fn make_second_marker(index, config) {
     }
 }
 
-fn make_input_history_view(history, labels_enabled, config) {
+fn make_input_history_view(history: any, labels_enabled: bool, config: any) -> any {
     let first_visible = config.max_samples - history.sample_count
     return T {
         name = "agc_input_history_view"
@@ -148,7 +147,7 @@ fn make_input_history_view(history, labels_enabled, config) {
 
 // The gain track is deliberately dB, centered on zero: green is additional
 // gain and pale red is attenuation. It is distinct from the raw-RMS track.
-fn make_gain_history_bar(gain_db, index, visible, labels_enabled, config) {
+fn make_gain_history_bar(gain_db: f32, index: f32, visible: bool, labels_enabled: bool, config: any) -> any {
     let magnitude = Math.abs(gain_db)
     if magnitude > config.db_extent { magnitude = config.db_extent }
     let height = magnitude / config.db_extent * config.plot_height / 2.0
@@ -188,7 +187,7 @@ fn make_gain_history_bar(gain_db, index, visible, labels_enabled, config) {
     }
 }
 
-fn make_gain_history_view(history, labels_enabled, config) {
+fn make_gain_history_view(history: any, labels_enabled: bool, config: any) -> any {
     let first_visible = config.max_samples - history.sample_count
     return T {
         name = "agc_gain_history_view"
@@ -210,7 +209,7 @@ fn make_gain_history_view(history, labels_enabled, config) {
     }
 }
 
-fn make_level_history_plot(name, layers_name, view, config) {
+fn make_level_history_plot(name: str, layers_name: str, view: any, config: any) -> any {
     return T {
         name = name
         Style {
@@ -239,7 +238,7 @@ fn make_level_history_plot(name, layers_name, view, config) {
     }
 }
 
-fn make_gain_history_plot(history, labels_enabled, config) {
+fn make_gain_history_plot(history: any, labels_enabled: bool, config: any) -> any {
     return T {
         name = "agc_gain_history_plot"
         Style {
@@ -268,7 +267,7 @@ fn make_gain_history_plot(history, labels_enabled, config) {
     }
 }
 
-fn make_level_history_content(history, config) {
+fn make_level_history_content(history: any, config: any) -> any {
     let numeric_toggle_label = "hide numeric labels"
     if !history.labels_enabled {
         numeric_toggle_label = "show numeric labels"
@@ -341,14 +340,14 @@ fn make_level_history_content(history, config) {
     }
 }
 
-fn gain_db_label(gain_db) {
+fn gain_db_label(gain_db: f32) -> str {
     let rounded = Math.round(gain_db * 10.0) / 10.0
     let sign = ""
     if rounded >= 0.0 { sign = "+" }
     return sign + rounded + " dB"
 }
 
-fn make_level_history_graph(raw_level, level, config) {
+fn make_level_history_graph(raw_level: any, level: any, config: any) -> any {
     let history = {
         elapsed_sec = 0.0
         active = true
@@ -554,13 +553,8 @@ BG.occlusion_and_lighting() {
 }
 
 // Shared settings are draggable from their title bars and grabbable in XR.
-T.position(-5.5, 2.3, -1.5) {
-    Grabbable {}
-    graphics_settings_panel({ root_name = "mittens_corp_graphics_settings" })
-}
 T.position(-2.6, 2.3, -1.5) {
-    Grabbable {}
-    xr_settings_panel({ calibration_file = xr_calibration_file, root_name = "mittens_corp_xr_settings" })
+    settings_dock({ prefix = "mittens_corp", calibration_file = xr_calibration_file })
 }
 
 RenderGraph {

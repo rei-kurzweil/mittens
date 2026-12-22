@@ -96,6 +96,35 @@ fn geometry_bake_host_calls_preserve_openings_and_shade_four_rounded_corners() {
 }
 
 #[test]
+fn geometry_bake_reuses_a_material_across_shell_surfaces_and_authored_meshes() {
+    let mut scene = Universe::new(World::default());
+    scene
+        .load_mms_source_at_path(
+            r#"
+        import { anime_surface } from "../assets/components/materials/anime_surface.mms"
+        let material = anime_surface()
+        T.position(5.0, 0.0, 0.0) { R.cube() { material } }
+        T.position(7.0, 0.0, 0.0) { R.cube() { material } }
+        let shell = T { name = "shared_material_shell" }
+        shell
+        Geometry.box_shell(shell, {
+            boxes = [{
+                min = [0, 0, 0] max = [1, 1, 1]
+                faces = ["wall", "wall", "wall", "floor", "wall", "wall"]
+            }]
+            surfaces = { floor = { material = material }, wall = { material = material } }
+        })
+        "#,
+            "examples/_geometry_bake_shared_material_test.mms",
+        )
+        .unwrap();
+
+    super::display_car_tests::wait_for_material_compilation(&scene.visuals);
+    wait_for(&mut scene, "floor");
+    assert!(named(&scene, "wall").is_some());
+}
+
+#[test]
 fn geometry_bake_discards_superseded_jobs_and_removed_owners() {
     let mut scene = Universe::new(World::default());
     scene

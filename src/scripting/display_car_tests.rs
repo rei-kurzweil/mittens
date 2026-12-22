@@ -9,7 +9,7 @@ use crate::engine::ecs::{
 use crate::engine::graphics::{RenderAssets, VisualWorld};
 use crate::scripting::RuntimeSpecSession;
 
-pub(super) fn wait_for_material_compilation(visuals: &VisualWorld) {
+pub(crate) fn wait_for_material_compilation(visuals: &VisualWorld) {
     // Short-lived scene fixtures must finish shaderc jobs before dropping their
     // material definitions or exiting the process (as in the pickup fixture).
     let definitions: Vec<_> = visuals

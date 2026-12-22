@@ -28,33 +28,27 @@ Run the calibration scene:
 cargo run --release -- load examples/xr-settings.mms
 ```
 
-It uses the same stage, boxes, teleport pit, mitten avatar, mirror, microphone,
-and editor panels as `graphics-settings.mms`, replacing the graphics panel with
-XR settings. Use the mirror and nearby floor as visual references while adjusting.
-Its title bar supports the same drag/grab interaction as the graphics example.
+Select **XR settings** in the **Panels** dock. Use the mirror and nearby floor
+as visual references while adjusting. The dock also opens graphics, input,
+and network settings. Grab the panel's title bar to reposition it.
 
-Other examples can explicitly import and place the same factory:
+Examples with their own player rigs can place the same dock:
 
 ```mms parse-only
-import { xr_settings_panel } from "../assets/components/panels/xr_settings_panel.mms"
+import { settings_dock } from "../assets/components/ui/settings_dock.mms"
 
 T.position(-1.28, 2.3, -1.0) {
-    xr_settings_panel({ root_name = "xr_settings" })
+    settings_dock({ prefix = "calibration", calibration_file = XrSettings.floor.default_file() })
 }
 ```
 
-The factory requires a unique `root_name`. Optional `title` accepts text or an
-authored title-bar component, following the graphics panel. Its returned tree
-can also be attached to a caller-owned mount. The panel requires no EditorUI.
+Examples using the shared player dock expose floor correction under **Humanoid**.
+The underlying `xr_settings_panel` factory requires a unique `root_name` and
+accepts text or an authored title-bar component as its optional `title`.
 Restored content reads backend state, and multiple panels silently synchronize.
 Removing or minimizing a panel preserves calibration. Scene/session replacement
-or closing the MMS session resets runtime state to zero. Opted-in scenes explicitly
-reload shared calibration at startup, as described below.
-
-All five `mittens-corp*.mms` scenes include this panel beside their graphics
-settings. Sakura places it to the right of the spawn-facing rooftop workbench;
-the lower-body walking test scene places it beside the full-height mirror. Both
-scenes use the same live XR floor-correction backend.
+or closing the MMS session resets runtime state to zero. Opted-in scenes
+explicitly reload shared calibration at startup, as described below.
 
 ## Shared floor defaults
 

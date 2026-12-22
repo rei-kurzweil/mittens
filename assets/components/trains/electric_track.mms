@@ -15,6 +15,7 @@ import { TRACK_LOD } from "./railroad_lod.mms"
 // at all from TRACK_LOD.nothing. electric_path follows a list of points
 // (a station's flare, where the tracks spread apart).
 export let PLATE_COLOR: vec3 = [0.27, 0.22, 0.19]
+export let RAIL_COLOR: vec3 = [0.31, 0.245, 0.23]
 export let RIVET_COLOR: vec3 = [0.33, 0.25, 0.20]
 // From the rail tops down to the bed, as railroad_track's rails and sleepers.
 let DEPTH = 0.22
@@ -22,8 +23,8 @@ let PLATE_THICK = 0.03
 let PLATE_WIDTH = 0.30
 let PLATE_LENGTH = 0.16
 let RAIL_WIDTH = 0.14
-let RIVET = 0.03
-let RIVET_HEIGHT = 0.015
+let RIVET = 0.050
+let RIVET_HEIGHT = 0.028
 // Rivet centres out from the rail's middle.
 let RIVET_OUT = 0.11
 let SEGMENT = 40.0
@@ -49,8 +50,17 @@ fn ties(gauge: f32, z: f32, plate: vec3, rivet: vec3) -> any {
 }
 
 fn rail(x: f32, z: f32, length: f32, color: vec3) -> any {
-    return T.position(x, -(DEPTH - PLATE_THICK) / 2.0, z).scale(RAIL_WIDTH, DEPTH - PLATE_THICK, length) {
-        R.cube() { C.rgba(color[0], color[1], color[2], 1.0) }
+    let height = DEPTH - PLATE_THICK
+    return T.position(x, 0.0, z) {
+        T.rotation(-Math.pi / 2.0, 0.0, 0.0).scale(RAIL_WIDTH, length, 1.0) {
+            R.plane() { C.rgba(0.63, 0.61, 0.60, 1.0) }
+        }
+        for side in [-1.0, 1.0] {
+            T.position(side * RAIL_WIDTH / 2.0, -height / 2.0, 0.0)
+                .rotation(0.0, side * Math.pi / 2.0, 0.0).scale(length, height, 1.0) {
+                R.plane() { C.rgba(color[0], color[1], color[2], 1.0) }
+            }
+        }
     }
 }
 
@@ -60,16 +70,12 @@ export fn electric_track(label: str, length: f32, gauge: f32, spacing: f32, base
     if spacing > 0.0 { count = Math.floor(length / spacing) + 1 }
     return T.position(0.0, base_height, 0.0) {
         name = label
-        if count > 0 { CombineMesh {
-            name = label + "_ties"
+        CombineMesh {
+            name = label + "_rails"
             if material != null { material }
             for index in range(count) {
                 ties(gauge, (index - (count - 1) / 2.0) * spacing, plate_color, RIVET_COLOR)
             }
-        } }
-        CombineMesh {
-            name = label + "_rails"
-            if material != null { material }
             for side in [-1.0, 1.0] { rail(side * gauge / 2.0, 0.0, length, rail_color) }
         }
     }
@@ -83,8 +89,8 @@ export fn electric_arc(label: str, radius: f32, start_angle: f32, end_angle: f32
     let chord_angle = sweep / chord_count
     return T.position(0.0, base_height, 0.0) {
         name = label
-        if count > 0 { CombineMesh {
-            name = label + "_ties"
+        CombineMesh {
+            name = label + "_rails"
             if material != null { material }
             for index in range(count) {
                 // Across the track, radially: the track's local X is outward.
@@ -92,10 +98,6 @@ export fn electric_arc(label: str, radius: f32, start_angle: f32, end_angle: f32
                     T.position(radius, 0.0, 0.0) { ties(gauge, 0.0, plate_color, RIVET_COLOR) }
                 }
             }
-        } }
-        CombineMesh {
-            name = label + "_rails"
-            if material != null { material }
             for side in [-1.0, 1.0] {
                 let rail_radius = radius + side * gauge / 2.0
                 let length = 2.0 * rail_radius * Math.sin(Math.abs(chord_angle) / 2.0) + 0.02
@@ -112,7 +114,7 @@ export fn electric_arc(label: str, radius: f32, start_angle: f32, end_angle: f32
 // Track along a path: points [[x, z], ...] in the local XZ plane (close
 // enough together that each step is nearly straight, a couple of metres on
 // a gentle curve). Rails are a straight piece per step, ties every
-// `spacing` along the path, centred on its length; one mesh each.
+// `spacing` along the path, centred on its length; a single material batch.
 export fn electric_path(label: str, points: any, gauge: f32, spacing: f32, base_height: f32, plate_color: vec3, rail_color: vec3, material: any) -> any {
     // Each step's start distance, length and heading.
     let steps = []
@@ -129,7 +131,7 @@ export fn electric_path(label: str, points: any, gauge: f32, spacing: f32, base_
     return T.position(0.0, base_height, 0.0) {
         name = label
         CombineMesh {
-            name = label + "_ties"
+            name = label + "_rails"
             if material != null { material }
             for k in range(len(steps)) {
                 let step = steps[k]
@@ -145,10 +147,6 @@ export fn electric_path(label: str, points: any, gauge: f32, spacing: f32, base_
                     }
                 }
             }
-        }
-        CombineMesh {
-            name = label + "_rails"
-            if material != null { material }
             for step in steps {
                 let mid = step.length / 2.0
                 T.position(step.from[0] + Math.sin(step.yaw) * mid, 0.0, step.from[1] + Math.cos(step.yaw) * mid).rotation(0.0, step.yaw, 0.0) {

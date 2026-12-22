@@ -13,7 +13,7 @@ import { brushed_metal } from "./ttc_materials.mms"
 // Frame: the doorway's bottom middle at the origin, the door in the local
 // XY plane (leaves slide along X, thickness along Z). Drawing only: the car
 // owns collision. options: name, width (the doorway's, 1.4 m), height
-// (2.1 m). Returns { root, set_open(t), width, height }.
+// (2.1 m). Returns { root, left, right, set_open(t), width, height }.
 type TtcDoorOptions = { name: str, width?: f32, height?: f32 }
 
 // Thin enough to slide inside the car wall when open (the wall is 8 cm).
@@ -147,5 +147,5 @@ export fn ttc_door(options: TtcDoorOptions) -> any {
         left.update_transform([-slide, 0.0, 0.0])
         right.update_transform([slide, 0.0, 0.0])
     }
-    return { root = root set_open = set_open width = width height = height }
+    return { root = root left = left right = right set_open = set_open width = width height = height }
 }

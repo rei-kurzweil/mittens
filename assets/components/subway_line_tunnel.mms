@@ -2,7 +2,7 @@ import { platform_concrete_surface } from "./materials/subway_platform_surfaces.
 import { emissive_surface } from "./materials/emissive_surface.mms"
 import { anime_surface } from "./materials/anime_surface.mms"
 import { keep_shared } from "./materials/glow_splat.mms"
-import { electric_track_lod, PLATE_COLOR } from "./trains/electric_track.mms"
+import { electric_track_lod, PLATE_COLOR, RAIL_COLOR } from "./trains/electric_track.mms"
 import { SUBWAY_SECTION } from "./subway_station_platform.mms"
 
 // A straight, platform-less piece of double-track subway tunnel: Line 1's
@@ -40,9 +40,8 @@ let LAMP_COLOR = [1.0, 0.86, 0.62]
 let DARK = [0.20, 0.20, 0.22]
 // The trackbed and ceiling match the stations' trough: floor nearly black,
 // ceiling dark.
-let FLOOR = [0.07, 0.07, 0.08]
+let FLOOR = [0.115, 0.075, 0.068]
 let CEILING = [0.12, 0.12, 0.13]
-let STEEL = [0.55, 0.57, 0.60]
 let ROOT2 = 1.41421356
 
 let shared = { lamp = null rail = null concrete = null }
@@ -103,7 +102,7 @@ export fn subway_line_tunnel(options: SubwayLineTunnelOptions) -> any {
     let length = options.length
     let floor = s.slab_top
     let bottom = floor - s.slab
-    let top = s.track_ceiling
+    let top = s.tunnel_ceiling
     let roof = top + 0.3
     let side0 = 1.0
     if options.alcove_side != null { side0 = options.alcove_side }
@@ -129,8 +128,9 @@ export fn subway_line_tunnel(options: SubwayLineTunnelOptions) -> any {
     drawn.push(tinted([-w - t, bottom, 0.0], [w + t, floor, length], FLOOR))
     solids.push(solid([-w - t, bottom, 0.0], [w + t, floor, length]))
     drawn.push(tinted([-w - t, top, 0.0], [w + t, roof, length], CEILING))
+    solids.push(solid([-w - t, top, 0.0], [w + t, roof, length]))
     for side in [-1.0, 1.0] {
-        drawn.push(bevel(side, w, top, 0.0, length))
+        drawn.push(bevel(side, w + 0.12, top, 0.0, length))
     }
     // Each wall, broken at its alcoves; an alcove is a recess with a back,
     // two sides, a lintel above the opening and its own floor and ceiling.
@@ -189,7 +189,7 @@ export fn subway_line_tunnel(options: SubwayLineTunnelOptions) -> any {
     }
     for side in [-1.0, 1.0] {
         let track = T.position(side * s.track_x, 0.0, length / 2.0) {
-            electric_track_lod(options.name + "_track_" + side, length, s.gauge, 0.7, s.rail_y, PLATE_COLOR, STEEL, m.rail)
+            electric_track_lod(options.name + "_track_" + side, length, s.gauge, 0.7, s.rail_y, PLATE_COLOR, RAIL_COLOR, m.rail)
         }
         root.attach(track)
     }

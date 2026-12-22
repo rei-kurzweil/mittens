@@ -125,10 +125,12 @@ export fn kawaii_stars_glow(options: KawaiiStarsGlowOptions) -> any {
         }
     }
 
-    let state = { time = 0.0 }
-    on_global("FrameTick", fn(event) {
-        state.time = state.time + event.dt_sec
-        material.set_input("time_seconds", state.time)
-    })
+    if options["twinkle"] != 0.0 {
+        let state = { time = 0.0 }
+        on_global("FrameTick", fn(event) {
+            state.time = state.time + event.dt_sec
+            material.set_input("time_seconds", state.time)
+        })
+    }
     return { root = root material = material }
 }

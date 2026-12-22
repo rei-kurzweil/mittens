@@ -271,21 +271,12 @@ examples/implicit-surface.mms
 examples/interceptor.mms
 examples/keyboard-events.mms
 examples/lights.mms
-examples/lower-body-walking-vr.mms
 examples/material-shader-flowchart.mms
-examples/midnight-alleyway.mms
 examples/mitten.mms
-examples/mittens-corp-agc-desktop.mms
-examples/mittens-corp-agc.mms
-examples/mittens-corp-desktop.mms
-examples/mittens-corp-linear-velocity.mms
-examples/mittens-corp.mms
 examples/mms-functions.mms
 examples/mms-loops.mms
 examples/mms-tables.mms
 examples/multi-layer-bloom.mms
-examples/multiplayer-basic.mms
-examples/paper-craft.mms
 examples/path-finding-benchmark.mms
 examples/planar-auto-transparency-optimization.mms
 examples/pride.mms
@@ -294,13 +285,10 @@ examples/refraction.mms
 examples/rotate-look-at-example.mms
 examples/rough-transmission-xr.mms
 examples/rough-transmission.mms
-examples/sakura-drone-conversion-desktop.mms
-examples/sakura-drone-conversion.mms
 examples/sakura-twilight-simpler.mms
 examples/sakura-twilight.mms
 examples/shared-materials-xr.mms
 examples/slider.mms
-examples/sweeping-zone-query-events.mms
 examples/table-field-reassign.mms
 examples/target-practice.mms
 examples/toon-outline-bisket.mms
@@ -310,7 +298,6 @@ examples/twilight_rooftop.mms
 examples/vtuber-microphone-speaking-xr-eye-tracking-htc.mms
 examples/vtuber-microphone-speaking-xr-eye-tracking.mms
 examples/xr-grab-demo.mms
-examples/xr-settings.mms
 examples/youtuber-room.mms
 
 # Written after the rule but never annotated (listed 2026-12-21). Annotate
@@ -413,7 +400,6 @@ assets/components/towns/subway_silo_vent.mms
 assets/components/towns/subway_vent_grate.mms
 assets/components/trains/railroad_lod.mms
 assets/components/trains/subway_train_bench.mms
-assets/components/trains/subway_train_handle.mms
 assets/components/ui/default_xr_emote_wheel.mms
 assets/components/ui/emote_wheel.mms
 assets/components/ui/inventory_grid.mms

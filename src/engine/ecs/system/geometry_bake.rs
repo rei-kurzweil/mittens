@@ -333,7 +333,7 @@ fn make_shell(
         .expect("new shell root under live owner");
     // Keep an unattached authored material alive across renderable replacement.
     for material in bindings.iter().filter_map(|binding| binding.material) {
-        if world.parent_of(material).is_none() {
+        if world.parents_of(material).next().is_none() {
             world
                 .add_child(owner, material)
                 .expect("material under live shell owner");

@@ -2,7 +2,7 @@ use crate::engine::Universe;
 use crate::engine::ecs::component::{RenderableComponent, TextComponent, UnlitComponent};
 use crate::engine::ecs::system::material_system::{MaterialSystem, SurfaceSource};
 use crate::engine::ecs::system::text_system::SDF_MATERIAL_LABEL;
-use crate::engine::ecs::{ComponentId, World};
+use crate::engine::ecs::{ComponentId, EventSignal, SignalEmitter, World};
 
 fn named(world: &World, name: &str) -> ComponentId {
     world
@@ -190,11 +190,24 @@ fn sakura_pool_scene_panels_are_unlit() {
             "unexpected panel/control {removed}"
         );
     }
-    for name in [
-        "editor_settings_panel_root",
-        "sakura_graphics_settings",
-        "sakura_xr_settings",
-    ] {
+    for name in ["editor_settings_panel_root", "sakura_dock"] {
         assert_unlit_panel(&scene.world, named(&scene.world, name));
+    }
+    for (button, panel) in [
+        ("dock_graphics", "sakura_graphics_settings"),
+        ("dock_xr", "sakura_xr_settings"),
+    ] {
+        let button = named(&scene.world, button);
+        scene.command_queue.push_event(
+            button,
+            EventSignal::Click {
+                raycaster: ComponentId::default(),
+                renderable: button,
+                hit_point: [0.0; 3],
+                screen_pos_px: None,
+            },
+        );
+        scene.update(1.0 / 60.0, &Default::default());
+        assert_unlit_panel(&scene.world, named(&scene.world, panel));
     }
 }

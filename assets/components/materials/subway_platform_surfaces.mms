@@ -16,13 +16,14 @@ import { f32, vec3 } from "types"
 //     shader, its own matte-ish settings).
 //   platform_brick_wall_surface: the same white tiles laid 2 x 1, every
 //     other row offset (assets/textures/pool/white-brick-tiles-surface.png,
-//     scripts/generate_brick_tiles_texture.py: 30 x 15 cm tiles).
+//     four offset rows per texture repeat).
 //   platform_concrete_surface: plain concrete, for the ceiling (warm
 //     off-white) and the trackway (dark grey); tile_size sets the grain.
 
 // The tactile texture's dome spacing in metres (4 x 4 domes per tile): the
 // domes' centres sit at (k + 0.5) * TACTILE_DOME_PITCH in world X and Z.
 export let TACTILE_DOME_PITCH: f32 = 0.06
+export let PLATFORM_TILE_WIDTH: f32 = 0.75
 
 let triplanar = { near = null middle = null far = null }
 fn triplanar_definition(bucket: str) -> any {
@@ -83,7 +84,7 @@ fn flat_surface(bucket: str, uri: str, tile_size: f32, texture_strength: f32, sh
 
 export fn platform_floor_surface(bucket: str) -> any {
     if bucket == null { bucket = "middle" }
-    return flat_surface(bucket, "assets/textures/ground/floor-tiles.png", 2.25, 1.0, [0.52, 0.50, 0.56])
+    return flat_surface(bucket, "assets/textures/ground/floor-tiles.png", 3.0 * PLATFORM_TILE_WIDTH, 1.0, [0.52, 0.50, 0.56])
 }
 
 export fn platform_concrete_surface(bucket: str, tile_size: f32) -> any {
@@ -111,9 +112,9 @@ export fn tactile_strip_surface(bucket: str) -> any {
     return { material = material uri = "assets/textures/ground/tactile-dots-surface.png" }
 }
 
-export fn platform_brick_wall_surface(bucket: str) -> any {
-    // The brick image covers 0.6 m (two tiles across, four rows down).
-    return wall_tiles(bucket, 0.6, "assets/textures/pool/white-brick-tiles-surface.png")
+export fn platform_brick_wall_surface(bucket: str, wall_height: f32) -> any {
+    // Four rows repeat in the image. Fit seven courses to the wall.
+    return wall_tiles(bucket, wall_height * 4.0 / 7.0, "assets/textures/pool/white-brick-tiles-surface.png")
 }
 
 export fn platform_wall_surface(bucket: str) -> any {

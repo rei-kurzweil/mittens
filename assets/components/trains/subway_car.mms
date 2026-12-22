@@ -1,10 +1,10 @@
-import { cartoon_glass, CARTOON_GLASS_MATCAP } from "../materials/cartoon_glass.mms"
+import { train_glass_material } from "../materials/train_glass_material.mms"
 import { emissive_surface } from "../materials/emissive_surface.mms"
 import { seat_bank } from "../ttc/seat.mms"
 import { car_floor } from "../ttc/car_floor.mms"
 import { brushed_metal } from "../ttc/ttc_materials.mms"
 import { ttc_door } from "../ttc/door.mms"
-import { subway_train_handle } from "./subway_train_handle.mms"
+import { subway_train_handles } from "./subway_train_handle.mms"
 
 // A plain subway car you can walk around inside while it moves. Local +Z
 // runs along the car; the origin is on the rail tops under its middle.
@@ -14,8 +14,8 @@ import { subway_train_handle } from "./subway_train_handle.mms"
 // 2.1 m tall) stand either side of the middle; each doorway has a bank of
 // two TTC seats (ttc/seat.mms) on either side of it along the wall and two
 // windows on either side
-// above, and an upright pole at each of its inner corners. Straps hang from
-// two ceiling rails, and two lit strips run along the ceiling with one
+// above, and a chrome pole at each inner corner. Red grips hang from one
+// centre rail, and two lit strips run along the ceiling with one
 // point light in the middle. The ends have a window each.
 //
 // Riding: stepping into the car (feet above its floor) puts you on its
@@ -39,7 +39,7 @@ let WIDTH = 3.0
 let WALL = 0.08
 let FLOOR_TOP = 0.95
 let CEILING = 3.40
-let ROOF_TOP = 3.55
+export let SUBWAY_CAR_ROOF_TOP: f32 = 3.55
 let SKIRT = 0.35
 let DOOR_Z = 3.75
 let DOOR_WIDTH = 1.4
@@ -78,9 +78,7 @@ fn window_pane(position: vec3, size: vec3, material: any) -> any {
         Destroyable.breakaway().threshold(3.0)
         R.cube() {
             material
-            Texture.with_uri(CARTOON_GLASS_MATCAP)
-            C.rgba(0.92, 0.96, 1.0, 1.0)
-            Opacity.opacity(0.42)
+            Opacity.opacity(0.21)
         }
         Zone.cube([0.5, 0.5, 0.5]) { Collidable.static().friction(0.85) {} Raycastable.enabled() }
     }
@@ -154,8 +152,8 @@ export fn subway_car(options: SubwayCarOptions) -> any {
         }
         let roof_length = (LENGTH + 0.04) / 6.0
         for i in range(6) {
-            breakable([0.0, (CEILING + ROOF_TOP) / 2.0, (i - 2.5) * roof_length],
-                [WIDTH + 0.06, ROOF_TOP - CEILING, roof_length], trim, material)
+            breakable([0.0, (CEILING + SUBWAY_CAR_ROOF_TOP) / 2.0, (i - 2.5) * roof_length],
+                [WIDTH + 0.06, SUBWAY_CAR_ROOF_TOP - CEILING, roof_length], trim, material)
         }
         for side in [-1.0, 1.0] {
             let x = side * side_x
@@ -195,9 +193,8 @@ export fn subway_car(options: SubwayCarOptions) -> any {
         }
     }
 
-    // Glass in every window opening: cartoon glass (fake streaked
-    // reflections that slide as you move), mostly see-through.
-    let glass_material = cartoon_glass(1.0, 1.05)
+    // Warm toon glass with view-dependent reflections in the windows.
+    let glass_material = train_glass_material()
     let glass = T {
         name = name + "_glass"
         for side in [-1.0, 1.0] {
@@ -234,26 +231,10 @@ export fn subway_car(options: SubwayCarOptions) -> any {
             deck_parts.push(deck_box([side * (WIDTH / 2.0 - WALL - bench.depth / 2.0), FLOOR_TOP + bench.seat_height / 2.0, z],
                 [bench.depth, bench.seat_height, bench.width]))
         }
-        // Upright poles at the doorways' inner corners.
-        for door_z in [-DOOR_Z, DOOR_Z] {
-            for corner in [-1.0, 1.0] {
-                let pole = subway_train_handle("pole", CEILING - FLOOR_TOP, { material = material })
-                let pole_spot = T.position(side * (WIDTH / 2.0 - 0.35), FLOOR_TOP, door_z + corner * (DOOR_WIDTH / 2.0 + 0.05)) { pole }
-                fittings.attach(pole_spot)
-            }
-        }
-        // A ceiling rail along each side of the aisle, straps every 0.5 m.
-        let rail = subway_train_handle("rail", LENGTH - 0.6, { material = material })
-        let rail_spot = T.position(side * 0.62, CEILING - 0.12, 0.0) { rail }
-        fittings.attach(rail_spot)
-        let straps = Math.floor((LENGTH - 1.2) / 0.5)
-        for i in range(straps) {
-            let z = (i + 0.5) * (LENGTH - 1.2) / straps - (LENGTH - 1.2) / 2.0
-            let strap = subway_train_handle("strap", 0.42, { material = material })
-            let strap_spot = T.position(side * 0.62, CEILING - 0.12, z) { strap }
-            fittings.attach(strap_spot)
-        }
     }
+    let handles = subway_train_handles(name + "_handles", WIDTH, LENGTH, CEILING - FLOOR_TOP, DOOR_Z, DOOR_WIDTH)
+    let handle_spot = T.position(0.0, FLOOR_TOP, 0.0) { handles }
+    fittings.attach(handle_spot)
     // Two lit strips along the ceiling, and the car's light.
     let lights = T {
         name = name + "_lights"
@@ -303,16 +284,16 @@ export fn subway_car(options: SubwayCarOptions) -> any {
     // onto it boards before their feet reach the slab (falling 20 m/s is
     // about 0.2 m a step); its stay box lets them jump on the roof and still
     // ride, and walk a little past its edges and ends before they're off.
-    let roof_low = ROOF_TOP - 0.1
+    let roof_low = SUBWAY_CAR_ROOF_TOP - 0.1
     let roof_board_frame = T.position(0.0, roof_low + ROOF_BOARD / 2.0, 0.0) { name = name + "_roof_board_frame" }
     let roof_board = Zone.cube([WIDTH / 2.0 + 0.03, ROOF_BOARD / 2.0, half - WALL]).at(roof_board_frame) {
         name = name + "_roof_board_zone"
     }
     let roof_stay_low = CEILING - 0.2
-    let roof_stay_frame = T.position(0.0, (roof_stay_low + ROOF_TOP + ROOF_STAY) / 2.0, 0.0) {
+    let roof_stay_frame = T.position(0.0, (roof_stay_low + SUBWAY_CAR_ROOF_TOP + ROOF_STAY) / 2.0, 0.0) {
         name = name + "_roof_stay_frame"
     }
-    let roof_stay_half = [WIDTH / 2.0 + 0.45, (ROOF_TOP + ROOF_STAY - roof_stay_low) / 2.0, half + 0.3]
+    let roof_stay_half = [WIDTH / 2.0 + 0.45, (SUBWAY_CAR_ROOF_TOP + ROOF_STAY - roof_stay_low) / 2.0, half + 0.3]
     let roof_stay = Zone.cube(roof_stay_half).at(roof_stay_frame) { name = name + "_roof_stay_zone" }
     let roof_carry = Mountable.carry().entry_zone(roof_stay).auto_mount_zone(roof_board).context(deck) {
         name = name + "_roof_carry"
@@ -324,10 +305,10 @@ export fn subway_car(options: SubwayCarOptions) -> any {
         Raycastable.disabled()
         CombineMesh {
             material
-            part([0.0, (SKIRT + ROOF_TOP) / 2.0, 0.0], [WIDTH, ROOF_TOP - SKIRT, LENGTH],
+            part([0.0, (SKIRT + SUBWAY_CAR_ROOF_TOP) / 2.0, 0.0], [WIDTH, SUBWAY_CAR_ROOF_TOP - SKIRT, LENGTH],
                 [body[0] * 0.62, body[1] * 0.65, body[2] * 0.70], material)
             part([0.0, (WINDOW_BOTTOM + WINDOW_TOP) / 2.0, 0.0], [WIDTH + 0.02, WINDOW_TOP - WINDOW_BOTTOM, LENGTH - 0.6],
-                [0.30, 0.36, 0.42], material)
+                [0.36, 0.34, 0.31], material)
             part([0.0, 0.5, 0.0], [WIDTH - 0.5, 0.6, LENGTH - 1.4], [0.22, 0.23, 0.25], material)
         }
     }
@@ -368,6 +349,18 @@ export fn subway_car(options: SubwayCarOptions) -> any {
                 // The door's X (its sliding axis) along the car's Z.
                 let spot = T.position(side * side_x, FLOOR_TOP, door_z).rotation(0.0, -Math.pi / 2.0, 0.0) { door.root }
                 fittings.attach(spot)
+                // Both contact spaces use the same moving leaf frame. Riders
+                // query the carry deck and people boarding query the world.
+                for leaf in [[door.left, -1.0], [door.right, 1.0]] {
+                    let width = door.width / 2.0
+                    let frame = T.position(leaf[1] * width / 2.0, door.height / 2.0, 0.0) {}
+                    leaf[0].attach(frame)
+                    let half_size = [width / 2.0, door.height / 2.0, 0.02]
+                    let world_contact = Zone.cube(half_size).at(frame) { Collidable.static() {} }
+                    let rider_contact = Zone.cube(half_size).at(frame) { Collidable.static() {} }
+                    root.attach(world_contact)
+                    deck.attach(rider_contact)
+                }
                 if side > 0.0 { door_sides.plus.push(door) } else { door_sides.minus.push(door) }
             }
         }
@@ -377,5 +370,5 @@ export fn subway_car(options: SubwayCarOptions) -> any {
         if side > 0.0 { doors = door_sides.plus }
         for door in doors { door.set_open(t) }
     }
-    return { root = root length = LENGTH width = WIDTH floor_top = FLOOR_TOP roof_top = ROOF_TOP set_doors = set_doors }
+    return { root = root length = LENGTH width = WIDTH floor_top = FLOOR_TOP roof_top = SUBWAY_CAR_ROOF_TOP set_doors = set_doors }
 }

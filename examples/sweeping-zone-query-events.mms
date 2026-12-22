@@ -23,8 +23,7 @@ let spawn_position = [-18.0, roof_height + 0.03, -1.4]
 let pistol_scale = 0.085
 let pistol_hand_offset = 0.05 // metres back toward the wrist, in the held grip frame
 
-import { graphics_settings_panel } from "../assets/components/panels/graphics_settings_panel.mms"
-import { xr_settings_panel } from "../assets/components/panels/xr_settings_panel.mms"
+import { settings_dock } from "../assets/components/ui/settings_dock.mms"
 import { mini_explosion } from "../assets/components/mini-explosion.mms"
 import { machine_pistol } from "../assets/components/machine-pistol.mms"
 import { kawaii_twilight_sky } from "../assets/components/backgrounds/kawaii-twilight-sky.mms"
@@ -97,7 +96,7 @@ let pistol_material = Material(anime).inputs({
     rim_color = [1.0, 0.86, 0.94]
     rim_strength = 0.24
 })
-fn handle_laser_hit(hit) {
+fn handle_laser_hit(hit: any) {
     Damage.at(hit.hit_point[0], hit.hit_point[1], hit.hit_point[2], 0.28, hit.damage)
     let impact = mini_explosion(hit.hit_point, 2.0)
     impact.root
@@ -109,14 +108,14 @@ let white = [0.94, 0.96, 0.97]
 let pink = [0.88, 0.65, 0.73]
 let blue = [0.64, 0.78, 0.86]
 
-fn box(position, size, color) {
+fn box(position: vec3, size: vec3, color: vec3) -> any {
     return T.position(position[0], position[1], position[2]).scale(size[0], size[1], size[2]) {
         R.cube() { hardware C.rgba(color[0], color[1], color[2], 1.0) }
         Zone.cube([0.5, 0.5, 0.5]) { Collidable.static().friction(0.85) {} }
     }
 }
 
-fn destroyable_box(position, size, color) {
+fn destroyable_box(position: vec3, size: vec3, color: vec3) -> any {
     return T.position(position[0], position[1], position[2]).scale(size[0], size[1], size[2]) {
         Destroyable.threshold(3.0)
         R.cube() { hardware C.rgba(color[0], color[1], color[2], 1.0) Raycastable.enabled() }
@@ -178,15 +177,9 @@ T.position(-20.4, roof_height + 3.3, -3.8) {
     name = "paper_craft_editor_settings_mount"
     EditorUI { panels([{ panel = "settings" }]) }
 }
-T.position(-24.2, roof_height + 2.2, -1.3) {
-    graphics_settings_panel({ root_name = "paper_craft_graphics_settings" })
-}
 // Beside the spawn-facing workbench, with the roof as a calibration reference.
-if use_openxr {
-    T.position(-16.2, roof_height + 2.2, -3.6) {
-        Grabbable {}
-        xr_settings_panel({ calibration_file = xr_calibration_file, root_name = "paper_craft_xr_settings" })
-    }
+T.position(-16.2, roof_height + 2.2, -3.6) {
+    settings_dock({ prefix = "sweeping_zone_query", calibration_file = xr_calibration_file, show_xr = use_openxr })
 }
 
 // Full-height reflection facing the rooftop spawn; grip to reposition.
@@ -256,7 +249,7 @@ tripod_light("paper_craft_inspection_light", [-15.0, roof_height, -1.8], [-18.5,
     SL.color(1.0, 0.96, 1.0).intensity(4.0).distance(8.0).angle(0.62).penumbra(0.35))
 
 // The upgraded mitten tree: one rooftop specimen and two street planters.
-fn paper_craft_planter(label, position) {
+fn paper_craft_planter(label: str, position: vec3) -> any {
     return T.position(position[0], position[1], position[2]) {
         name = label
         ceramic_box([0.0, 0.18, 0.0], [2.2, 0.36, 2.2], white, tiles)
@@ -421,7 +414,7 @@ T.position(-20.3, roof_height, 0.2) {
         for z in [-0.43, 0.43] { box([x, 0.42, z], [0.10, 0.84, 0.10], [0.30, 0.32, 0.40]) }
     }
 }
-fn rooftop_pistol(label, effect_label, x) {
+fn rooftop_pistol(label: str, effect_label: str, x: f32) -> any {
     let tool = machine_pistol({
         name = effect_label length = 40.0 flash_size = 0.28 beam_radius = 0.025
         ray_origin_offset = 0.18 on_hit = handle_laser_hit
