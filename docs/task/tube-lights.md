@@ -1,0 +1,100 @@
+# Tube (line) lights
+
+Date: 2026-12-21
+
+Status: investigation; not implemented. The TTC Line 1 station
+(`examples/ttc_line_1.mms`) fakes them: `assets/components/tube_light.mms`
+draws the lamps, glow lines and a haze, and spaces three point lights along
+each row.
+
+## Today
+
+- Light types: 1 point, 2 directional, 3 spot (`VisualLight.light_type`,
+  `src/engine/graphics/light_data.rs`). The packer maps anything else to
+  point.
+- One shared buffer of at most 64 lights (`MAX_LIGHTS`). Every lit pixel
+  loops over all of them. Android errors past 64
+  (`android/src/renderer/materials.rs`).
+- There's **no shared GLSL include**. Each lit shader declares `Light` and
+  runs its own loop, so a new light type means editing each one.
+
+## What a tube light needs
+
+A segment from A to B with a radius, colour, intensity and range. For
+diffuse shading, the usual cheap form is the **representative point**:
+light the pixel from the point on the segment closest to it (Karis 2013,
+"Real Shading in UE4"), then attenuate as a point light. It costs a few
+more instructions than a point light, has no extra texture reads, and gives
+an even wash along the whole tube instead of hot spots.
+
+```glsl
+// kind 4: tube. direction_angle.xyz = half the segment (B - A) / 2
+// (spots use it for their axis; tubes don't need a cone).
+vec3 p = light.pos_intensity.xyz;              // segment middle
+vec3 h = light.direction_angle.xyz;            // half segment
+float t = clamp(dot(v_world_pos - p, h) / max(dot(h, h), 1e-6), -1.0, 1.0);
+vec3 delta = p + h * t - v_world_pos;           // then exactly as a point light
+```
+
+Specular (pool tiles, plastic) would also need the reflection-ray form to
+draw a streak instead of a dot. Diffuse alone looks right for the anime
+shaders.
+
+## Engine side
+
+- `TubeLightComponent` (MMS `TL.color(...).intensity(...).distance(...).length(l)`),
+  running along its local Z.
+- `VisualLight`: light_type 4, half segment in `direction_ws` (scaled by
+  length / 2). `LightsSSBO::from_lights` keeps type 4 instead of mapping it
+  to 1.
+- Range culling (once lights are chosen by distance rather than taken as
+  the first 64) measures distance to the segment.
+
+## Shaders to update (the loop in each)
+
+The ones that read the light buffer:
+
+`anime-surface.frag`, `anime-mesh.frag`, `anime-cutout.frag`,
+`anime-directional-fill.frag`, `anime-triplanar.frag`, `toon-mesh.frag`,
+`lambert-toon.frag`, `vertex-lambert-mesh.vert`, `plastic.frag`,
+`pickup-painted-metal.frag`, `pool-tiles.frag`, `pool-water.frag`,
+`pool-water-cube.frag`, `cartoon-grass.frag`, `cartoon-grass-dome.frag`,
+`sunrise-mountain.frag`, `cloud-splat.frag`, plus the Android renderer's
+copies.
+
+A shader that isn't updated would treat type 4 as a point light at the
+tube's middle, which still looks fine from a distance. So the change can be
+rolled out shader by shader, starting with the subway's: anime-triplanar
+(concrete, floor tiles), pool-tiles (walls, tactile strip), anime-surface,
+and vertex-lambert (the old subway tunnels).
+
+Worth doing alongside: move `Light`, the buffer declaration and a
+`light_vector(i, world_pos, out L, out attenuation)` function into one
+include. That way the next light type touches one file, provided the shader
+build allows `#include`.
+
+## Why it's worth it
+
+A row of 24 lamps is one light instead of three or more points. A
+150 m station today spends 18 of the 64 slots on its two platforms; with
+tubes, 6. Every pixel also loops over fewer lights.
+
+## The look (already built in `tube_light.mms`)
+
+- The lamps are full `R.cylinder`s with their axis in the ceiling plane, so
+  only the lower half shows. There's no half-cylinder primitive (see below).
+- Metal joints between lamps are slightly fatter cylinders, batched
+  separately (emissive lamps in one `CombineMesh`, metal in another).
+- One gaussian glow line per lamp and a wide faint haze per row, all one
+  instanced draw.
+
+### Half cylinders
+
+There's no `R.` built-in for a partial cylinder. Closest:
+`R.helix(inner, outer, 0, start, sweep, segments, wall_height)` gives a flat
+annular sector with walls up its inner and outer edges (the tunnel bend
+uses it), so its inner wall alone is a partial cylinder, but it comes with
+the ring and outer wall. `R.partial_torus` sweeps a full round tube. A
+`R.partial_cylinder(radius, height, start, sweep, sides)` would be a small
+addition next to `cylinder` in `renderable_registry.rs` if a fixture needs
+the back half open (one that isn't pressed into a ceiling).

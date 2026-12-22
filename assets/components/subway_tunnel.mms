@@ -1,0 +1,238 @@
+import { platform_concrete_surface } from "./materials/subway_platform_surfaces.mms"
+import { emissive_surface } from "./materials/emissive_surface.mms"
+import { anime_surface } from "./materials/anime_surface.mms"
+import { keep_shared } from "./materials/glow_splat.mms"
+import { railroad_track_lod, railroad_arc_lod } from "./trains/railroad_lod.mms"
+import { SUBWAY_SECTION } from "./subway_station_platform.mms"
+
+// Double-track subway tunnels in the station's cross-section
+// (SUBWAY_SECTION): a box tunnel, dark grey concrete, the two tracks
+// track_x either side of its middle, small work lamps along the walls.
+//
+// subway_tunnel_straight(options): a straight run from the origin along +Z
+// (a box shell), optionally walled off at its far end.
+//
+// subway_tunnel_bend(options): a circular bend (a quarter turn unless
+// sweep says otherwise) starting at the origin heading +Z and turning
+// left (toward -X) or right (+X), radius measured to the tunnel's middle.
+// It is split into `segments` pieces (4), each its own root centred on its
+// stretch of curve, so a piece and everything in it can be streamed in and
+// out on its own. Each piece's walls, floor and ceiling are smooth annular
+// sectors (R.helix: a flat ring sector with walls up its inner and outer
+// edges, and a second, upside down, for the ceiling), drawn through a LOD
+// that drops them past BEND_LOD.shell and the lamps past BEND_LOD.lamps;
+// its rails have their own LOD (railroad_lod.mms). Its colliders (floor and
+// walls, short straight chords) always stay. Returns { root, segments, exit }:
+// segments [{ root, center }], exit { position, yaw } where the next piece
+// goes (yaw turns local +Z onto the way out).
+type SubwayTunnelStraightOptions = { name: str, length: f32, end_wall?: bool }
+type SubwayTunnelBendOptions = { name: str, radius: f32, turn: str, sweep?: f32, segments?: f32 }
+
+export let BEND_LOD: any = { shell = 220.0 lamps = 90.0 }
+let DARK = [0.20, 0.20, 0.22]
+let SLEEPERS = [0.27, 0.25, 0.23]
+let STEEL = [0.55, 0.57, 0.60]
+let LAMP_SPACING = 15.0
+let LAMP_HEIGHT = 3.0
+let LAMP_COLOR = [1.0, 0.86, 0.62]
+// Collider chords on the bends are at most this long.
+let CHORD = 4.0
+// Helix steps on the bends are at most this long.
+let STEP = 1.0
+
+let shared = { lamp = null rail = null }
+fn materials() -> any {
+    if !shared.lamp {
+        shared.lamp = keep_shared(emissive_surface())
+        shared.rail = keep_shared(anime_surface())
+    }
+    return shared
+}
+
+fn solid(position: vec3, size: vec3) -> any {
+    return T.position(position[0], position[1], position[2]).scale(size[0], size[1], size[2]) {
+        Zone.cube([0.5, 0.5, 0.5]) { Collidable.static().friction(0.85) {} }
+    }
+}
+
+fn lamp(position: vec3) -> any {
+    return T.position(position[0], position[1], position[2]).scale(0.06, 0.12, 0.45) {
+        R.cube() { C.rgba(LAMP_COLOR[0], LAMP_COLOR[1], LAMP_COLOR[2], 1.0) }
+    }
+}
+
+export fn subway_tunnel_straight(options: SubwayTunnelStraightOptions) -> any {
+    let s = SUBWAY_SECTION
+    let w = s.trackway_half
+    let t = s.wall
+    let length = options.length
+    let bottom = s.slab_top - s.slab
+    let roof = s.track_ceiling + 0.3
+    let concrete = platform_concrete_surface("middle", 3.0)
+    let dark = ["dark", "dark", "dark", "dark", "dark", "dark"]
+    let boxes = [
+        { min = [-w - t, bottom, 0.0] max = [w + t, s.slab_top, length] faces = dark },
+        { min = [-w - t, s.slab_top, 0.0] max = [-w, s.track_ceiling, length] faces = dark },
+        { min = [w, s.slab_top, 0.0] max = [w + t, s.track_ceiling, length] faces = dark },
+        { min = [-w - t, s.track_ceiling, 0.0] max = [w + t, roof, length] faces = dark },
+    ]
+    if options.end_wall == true {
+        boxes.push({ min = [-w, s.slab_top, length - t] max = [w, s.track_ceiling, length] faces = dark })
+    }
+    let surfaces = {}
+    surfaces["dark"] = { material = concrete.material texture = concrete.uri color = [DARK[0], DARK[1], DARK[2], 1.0] }
+    let m = materials()
+    let root = T { name = options.name }
+    let shell = T { name = options.name + "_shell" }
+    root.attach(shell)
+    Geometry.box_shell(shell, { boxes = boxes surfaces = surfaces })
+    let count = Math.max(1, Math.floor(length / LAMP_SPACING))
+    let lamps = T.position(0.0, 0.0, length / 2.0) {
+        name = options.name + "_lamps"
+        LOD.radius(length / 2.0) {
+            T.position(0.0, 0.0, -length / 2.0) {
+                CombineMesh {
+                    m.lamp
+                    for i in range(count) {
+                        let z = (i + 0.5) * length / count
+                        lamp([-w + 0.03, s.slab_top + LAMP_HEIGHT, z])
+                        lamp([w - 0.03, s.slab_top + LAMP_HEIGHT, z])
+                    }
+                }
+            }
+            LOD.level(BEND_LOD.lamps) {}
+        }
+    }
+    root.attach(lamps)
+    for side in [-1.0, 1.0] {
+        let track = T.position(side * s.track_x, 0.0, length / 2.0) {
+            railroad_track_lod(options.name + "_track_" + side, length, s.gauge, 0.7, s.rail_y, SLEEPERS, STEEL, m.rail)
+        }
+        root.attach(track)
+    }
+    return root
+}
+
+// Angles here are yaw as T.rotation and railroad_arc take them: angle 0 is
+// +X from the bend's centre, positive toward -Z, so a point at angle b is
+// (cx + R cos b, -R sin b). R.helix measures the other way (positive
+// toward +Z), so its angles are the negatives.
+export fn subway_tunnel_bend(options: SubwayTunnelBendOptions) -> any {
+    let s = SUBWAY_SECTION
+    let w = s.trackway_half
+    let t = s.wall
+    let r = options.radius
+    let sweep = Math.pi / 2.0
+    let count = 4
+    if options.sweep != null { sweep = options.sweep }
+    if options.segments != null { count = options.segments }
+    let left = options.turn == "left"
+    // Left: the centre is r to -X and the angle falls from 0; right: r to
+    // +X, rising from pi. Either way the bend leaves the origin along +Z.
+    let cx = r
+    let b0 = Math.pi
+    let dir = 1.0
+    if left {
+        cx = -r
+        b0 = 0.0
+        dir = -1.0
+    }
+    let step = sweep / count
+    let concrete = platform_concrete_surface("middle", 3.0)
+    let m = materials()
+    let wall_height = s.track_ceiling - s.slab_top
+    let root = T { name = options.name }
+    let segments = []
+
+    // A sector's surfaces, round the bend's centre at the local origin.
+    fn sector(a_start: f32, a_sweep: f32, steps: f32) -> any {
+        return T {
+            T.position(0.0, s.slab_top, 0.0) {
+                R.helix(r - w, r + w, 0.0, a_start, a_sweep, steps, wall_height) {
+                    concrete.material
+                    C.rgba(DARK[0], DARK[1], DARK[2], 1.0)
+                    Texture.with_uri(concrete.uri)
+                    TextureFiltering.linear()
+                }
+            }
+            // Upside down: turning half round X mirrors the angles.
+            T.position(0.0, s.track_ceiling, 0.0).rotation(Math.pi, 0.0, 0.0) {
+                R.helix(r - w, r + w, 0.0, -(a_start + a_sweep), a_sweep, steps, 0.0) {
+                    concrete.material
+                    C.rgba(DARK[0], DARK[1], DARK[2], 1.0)
+                    Texture.with_uri(concrete.uri)
+                    TextureFiltering.linear()
+                }
+            }
+        }
+    }
+
+    for k in range(count) {
+        let bs = b0 + dir * step * k
+        let be = bs + dir * step
+        let bm = (bs + be) / 2.0
+        let center = [cx + r * Math.cos(bm), 0.0, -r * Math.sin(bm)]
+        let back = [cx - center[0], 0.0, -center[2]]
+        let arc = step * r
+        let chord = 2.0 * r * Math.sin(step / 2.0)
+        let a_start = Math.min(-bs, -be)
+        let steps = Math.max(2, Math.ceil(arc / STEP))
+        let name = options.name + "_" + k
+        let pieces = Math.max(1, Math.ceil((r + w + t) * step / CHORD))
+        let lamps = Math.max(1, Math.floor(arc / LAMP_SPACING))
+        let segment = T.position(center[0], center[1], center[2]) {
+            name = name
+            T {
+                name = name + "_shell"
+                LOD.radius(chord / 2.0 + w + t) {
+                    T.position(back[0], back[1], back[2]) { sector(a_start, step, steps) }
+                    LOD.level(BEND_LOD.shell) {}
+                }
+            }
+            T {
+                name = name + "_lamps"
+                LOD.radius(chord / 2.0 + w) {
+                    T.position(back[0], back[1], back[2]) {
+                        CombineMesh {
+                            m.lamp
+                            for i in range(lamps) {
+                                let b = bs + dir * step * (i + 0.5) / lamps
+                                T.rotation(0.0, b, 0.0) {
+                                    lamp([r - w + 0.03, s.slab_top + LAMP_HEIGHT, 0.0])
+                                    lamp([r + w - 0.03, s.slab_top + LAMP_HEIGHT, 0.0])
+                                }
+                            }
+                        }
+                    }
+                    LOD.level(BEND_LOD.lamps) {}
+                }
+            }
+            // Floor and walls, solid in short chords.
+            T.position(back[0], back[1], back[2]) {
+                name = name + "_solid"
+                for i in range(pieces) {
+                    let b = bs + dir * step * (i + 0.5) / pieces
+                    let inner = 2.0 * (r - w - t / 2.0) * Math.sin(step / pieces / 2.0) + 0.1
+                    let outer = 2.0 * (r + w + t / 2.0) * Math.sin(step / pieces / 2.0) + 0.1
+                    T.rotation(0.0, b, 0.0) {
+                        solid([r, s.slab_top - 0.25, 0.0], [2.0 * (w + t), 0.5, outer])
+                        solid([r - w - t / 2.0, s.slab_top + wall_height / 2.0, 0.0], [t, wall_height, inner])
+                        solid([r + w + t / 2.0, s.slab_top + wall_height / 2.0, 0.0], [t, wall_height, outer])
+                    }
+                }
+            }
+            T.position(back[0], back[1], back[2]) {
+                for side in [-1.0, 1.0] {
+                    railroad_arc_lod(name + "_track_" + side, r + side * s.track_x, bs, be,
+                        s.gauge, 0.7, s.rail_y, SLEEPERS, STEEL, m.rail)
+                }
+            }
+        }
+        root.attach(segment)
+        segments.push({ root = segment center = center })
+    }
+    let b1 = b0 + dir * sweep
+    // Left ends heading -X (yaw -sweep), right heading +X (yaw sweep).
+    let exit = { position = [cx + r * Math.cos(b1), 0.0, -r * Math.sin(b1)] yaw = dir * sweep }
+    return { root = root segments = segments exit = exit }
+}
