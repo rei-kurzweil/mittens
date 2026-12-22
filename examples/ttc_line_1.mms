@@ -27,7 +27,7 @@ import { subway_tunnel_straight, subway_tunnel_bend } from "../assets/components
 //   cargo run --release -- load examples/ttc_line_1.mms
 //
 // The station: assets/components/subway_station_platform.mms; tunnels:
-// subway_tunnel.mms; tube lights: tube_light.mms.
+// subway_tunnel.mms; tube lights: train_platform_tube_light.mms.
 
 // Local voice drives Mitten's mouth. Stays neutral without a microphone.
 let microphone = AudioInput {}

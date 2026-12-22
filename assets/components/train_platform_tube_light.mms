@@ -2,8 +2,9 @@ import { anime_surface } from "./materials/anime_surface.mms"
 import { emissive_surface } from "./materials/emissive_surface.mms"
 import { gaussian_glow_material, glow_line, keep_shared } from "./materials/glow_splat.mms"
 
-// A continuous tube light along a ceiling: a row of half-cylinder
-// fluorescent lamps (`lamps`, two dozen by default) set end to end, a short
+// A train platform's tube light fixture (subway_station_platform.mms): the
+// whole enclosure, not just a light. A continuous row along the ceiling of
+// half-cylinder fluorescent lamps (`lamps`, two dozen by default) set end to end, a short
 // half-cylinder of metal between each pair. The lamps are cylinders whose
 // axis lies in the ceiling plane, so only their lower half shows under a
 // ceiling slab. Each lamp has a soft glow line under it and the row a wider
@@ -13,7 +14,7 @@ import { gaussian_glow_material, glow_line, keep_shared } from "./materials/glow
 //
 // The origin is on the ceiling, at the row's middle; it runs along local Z.
 // Returns { root, length } (attach root).
-type TubeLightOptions = {
+type TrainPlatformTubeLightOptions = {
     name: str,
     lamps?: f32,
     lamp_length?: f32,
@@ -54,7 +55,7 @@ fn rod(z0: f32, z1: f32, r: f32, color: vec3) -> any {
 let DEFAULTS = { lamps = 24 lamp_length = 1.5 gap = 0.3 }
 
 // The row's length, metal ends included, for these options.
-export fn tube_light_length(options: TubeLightOptions) -> f32 {
+export fn train_platform_tube_light_length(options: TrainPlatformTubeLightOptions) -> f32 {
     let lamps = DEFAULTS.lamps
     let lamp_length = DEFAULTS.lamp_length
     let gap = DEFAULTS.gap
@@ -64,7 +65,7 @@ export fn tube_light_length(options: TubeLightOptions) -> f32 {
     return lamps * (lamp_length + gap) + gap
 }
 
-export fn tube_light(options: TubeLightOptions) -> any {
+export fn train_platform_tube_light(options: TrainPlatformTubeLightOptions) -> any {
     let lamps = DEFAULTS.lamps
     let lamp_length = DEFAULTS.lamp_length
     let gap = DEFAULTS.gap
@@ -88,7 +89,7 @@ export fn tube_light(options: TubeLightOptions) -> any {
     let m = materials()
     let pitch = lamp_length + gap
     // Metal at both ends as well as between the lamps.
-    let length = tube_light_length(options)
+    let length = train_platform_tube_light_length(options)
     let start = -length / 2.0
     let glow_y = -radius - 0.02
     let root = T {
