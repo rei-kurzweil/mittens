@@ -106,10 +106,41 @@ rolled out shader by shader, starting with the subway's: anime-triplanar
 (concrete, floor tiles), pool-tiles (walls, tactile strip), anime-surface,
 and vertex-lambert (the old subway tunnels).
 
-Worth doing alongside: move `Light`, the buffer declaration and a
-`light_vector(i, world_pos, out L, out attenuation)` function into one
-include. That way the next light type touches one file, provided the shader
-build allows `#include`.
+### The shared light include (done 2026-12-22, unbuilt)
+
+`assets/shaders/include/mesh_surface_lights.glsl` holds the `LIGHT_TYPE_*`
+constants, `Light`, the buffer (`g_lights`), `light_count()`,
+`light_direction()` (direction and distance to a light; **the tube's
+closest point goes here**), `light_range_fade()`, `light_cone()` and
+`light_attenuation()` (the anime family's falloff). A shader opts in with:
+
+```glsl
+#extension GL_GOOGLE_include_directive : require
+#include <mesh_surface_lights.glsl>
+```
+
+`#include <name>` reads `assets/shaders/include/`; `#include "path"` reads
+beside the including file. All three compile paths resolve it:
+
+- runtime custom materials (desktop and Android):
+  `src/engine/graphics/shader_includes.rs`, used by
+  `custom_material::compile_source`;
+- the desktop built-ins: `include: ["assets/shaders/include"]` on the
+  `vulkano_shaders::shader!` macros of `toon-mesh.frag`, `anime-mesh.frag`
+  and `vertex-lambert-mesh.vert`. Add it to any other macro shader that
+  starts including;
+- `android/build.rs`: its own include callback, set on each options clone
+  (shaderc's clone drops it).
+
+Moved so far: `anime-triplanar.frag`. Its SPIR-V has the same bindings and
+block layout as before (checked with glslc + spirv-dis). The others move
+one at a time. Each one keeps its own falloff where it differs (pool tiles'
+linear specular fade uses `light_range_fade`).
+
+**Android bundles:** `android/src/demo_assets.rs` lists every file a demo
+scene ships. A bundled shader that starts including (`pool-tiles.frag` and
+`anime-surface.frag` are bundled) needs
+`assets/shaders/include/mesh_surface_lights.glsl` added to the same bundle.
 
 ## Why it's worth it
 

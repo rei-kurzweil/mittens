@@ -95,8 +95,9 @@ pub(crate) fn compile_source(
 ) -> Result<CompiledMaterial, String> {
     validate_fields(fields)?;
     let compiler = shaderc::Compiler::new().ok_or("cannot create GLSL compiler")?;
+    let options = super::shader_includes::compile_options(uri)?;
     let artifact = compiler
-        .compile_into_spirv(source, shaderc::ShaderKind::Fragment, uri, "main", None)
+        .compile_into_spirv(source, shaderc::ShaderKind::Fragment, uri, "main", Some(&options))
         .map_err(|e| format!("{uri}: {e}"))?;
     reflect(artifact.as_binary().to_vec(), fields).map_err(|e| format!("{uri}: {e}"))
 }
@@ -496,6 +497,27 @@ mod tests {
         // Ten floats and five vec3s.
         assert_eq!(compiled.offsets.len(), 10 + 5 * 3);
         assert!(compiled.pack(&vec![0.5; 25]).is_ok());
+    }
+
+    #[test]
+    fn a_shader_including_the_shared_light_block_compiles_and_validates() {
+        use super::super::materials::{MaterialFieldType as T, MaterialInputField};
+        let field = |name: &str, ty| MaterialInputField { name: name.into(), ty };
+        let fields = [
+            field("shade_color", T::Vec3),
+            field("shade_strength", T::F32),
+            field("shade_threshold", T::F32),
+            field("lit_threshold", T::F32),
+            field("rim_color", T::Vec3),
+            field("rim_strength", T::F32),
+            field("rim_power", T::F32),
+            field("tile_size", T::F32),
+            field("texture_strength", T::F32),
+        ];
+        // anime-triplanar.frag declares its lights through
+        // #include <mesh_surface_lights.glsl>.
+        let compiled = compile("assets/shaders/anime-triplanar.frag", &fields).unwrap();
+        assert!(compiled.descriptor_bindings.contains(&(0, 1)));
     }
 
     #[test]

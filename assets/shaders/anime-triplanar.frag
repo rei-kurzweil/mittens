@@ -1,4 +1,5 @@
 #version 450
+#extension GL_GOOGLE_include_directive : require
 // The anime surface (anime-surface.frag) with its texture placed by world
 // position instead of UVs: three planar projections (onto YZ, XZ and XY)
 // blended by the surface normal, each tile_size metres across. A large box
@@ -14,10 +15,7 @@ layout(set=0,binding=0,std140) uniform CameraUBO {
     mat4 view; mat4 proj; mat3 camera2d; vec2 viewport; vec2 _pad0;
     vec3 ambient_light; uint renderer_flags;
 } camera;
-struct Light { vec4 pos_intensity; vec4 color_distance; vec4 direction_angle; uvec4 meta; };
-layout(set=0,binding=1,std430) readonly buffer LightsSSBO {
-    uint count; uint _pad0; uint _pad1; uint _pad2; Light lights[64];
-} scene;
+#include <mesh_surface_lights.glsl>
 layout(set=1,binding=0,std140) uniform AnimeTriplanarInputs {
     vec3 shade_color; float shade_strength;
     float shade_threshold; float lit_threshold;
@@ -41,23 +39,11 @@ void main() {
     vec3 N=normalize(v_normal);
     vec3 illumination=max(camera.ambient_light,vec3(0));
     float facing=0.0;
-    for(uint i=0u;i<min(scene.count,64u);i++) {
-        Light light=scene.lights[i];
-        vec3 delta=light.meta.x==2u ? light.pos_intensity.xyz : light.pos_intensity.xyz-v_world_pos;
-        float distance_to_light=length(delta);
-        if(distance_to_light<=0.00001) continue;
-        vec3 L=delta/distance_to_light;
-        float attenuation=1.0;
-        if(light.meta.x!=2u) {
-            float range=light.color_distance.w;
-            float fade=clamp(1.0-distance_to_light/max(range,0.001),0.0,1.0);
-            attenuation=range>0.001 ? fade*fade : 1.0/(1.0+distance_to_light*distance_to_light);
-            if(light.meta.x==3u) {
-                float outer=light.direction_angle.w;
-                float inner=uintBitsToFloat(light.meta.y);
-                attenuation*=smoothstep(outer,max(inner,outer+0.00001),dot(-L,normalize(light.direction_angle.xyz)));
-            }
-        }
+    for(uint i=0u;i<light_count();i++) {
+        Light light=g_lights.lights[i];
+        vec3 L; float distance_to_light;
+        if(!light_direction(light,v_world_pos,L,distance_to_light)) continue;
+        float attenuation=light_attenuation(light,L,distance_to_light);
         if(dot(N,L)>0.0) {
             float amount=max(light.pos_intensity.w,0.0)*attenuation;
             facing+=amount;

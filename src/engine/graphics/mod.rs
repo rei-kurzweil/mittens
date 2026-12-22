@@ -22,6 +22,7 @@ pub mod primitives;
 pub mod render_assets;
 pub mod render_info;
 pub(crate) mod renderer_context;
+pub mod shader_includes;
 pub mod skin;
 pub(crate) mod surface_samplers;
 mod visual_mirror;

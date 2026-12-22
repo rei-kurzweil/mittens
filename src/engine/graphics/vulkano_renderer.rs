@@ -250,6 +250,8 @@ mod vulkano_backend {
         vulkano_shaders::shader! {
             ty: "vertex",
             path: "assets/shaders/vertex-lambert-mesh.vert",
+            // #include <...> (assets/shaders/include/mesh_surface_lights.glsl).
+            include: ["assets/shaders/include"],
         }
     }
 
@@ -281,6 +283,8 @@ mod vulkano_backend {
         vulkano_shaders::shader! {
             ty: "fragment",
             path: "assets/shaders/toon-mesh.frag",
+            // #include <...> (assets/shaders/include/mesh_surface_lights.glsl).
+            include: ["assets/shaders/include"],
         }
     }
 
@@ -288,6 +292,8 @@ mod vulkano_backend {
         vulkano_shaders::shader! {
             ty: "fragment",
             path: "assets/shaders/anime-mesh.frag",
+            // #include <...> (assets/shaders/include/mesh_surface_lights.glsl).
+            include: ["assets/shaders/include"],
         }
     }
 

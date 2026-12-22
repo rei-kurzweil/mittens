@@ -37,3 +37,15 @@ XR frame entry points that call these.
   `vulkano_custom_material_tests`) pass unchanged.
 - A camera capture, a mirror and a CubeCamera bake in one scene: same
   `views`, `record_ms` and queue submissions before and after.
+
+## Also: the built-in shader modules (2026-12-22)
+
+The 21 `vulkano_shaders::shader!` modules (the `*_vs` / `*_fs` mods near
+the top of `vulkano_backend`) are another cohesive group: compile-time
+shader declarations, no state. They could move to `vulkano_shader_modules.rs`
+unchanged (the same `mod` names, so the pipeline code that uses them
+doesn't change). The light-reading ones now also list
+`include: ["assets/shaders/include"]` for the shared light include
+(`docs/task/tube-lights.md`); keeping every macro in one file makes that
+easy to apply consistently. It's a move with no runtime effect: the same
+SPIR-V and the same pipelines.
