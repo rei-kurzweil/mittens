@@ -13,8 +13,12 @@ import { gaussian_glow_material, glow_line, keep_shared } from "./materials/glow
 // shared light include light it evenly along its length
 // (docs/task/tube-lights.md).
 //
-// The origin is on the ceiling, at the row's middle; it runs along local Z.
-// Returns { root, length } (attach root).
+// platform_tube_lights(name, rows, options): several rows sharing two
+// combined meshes, every lamp in one and every spacer in the other, so a
+// station's lights are two draws (plus one instanced draw of glows). rows
+// are each row's middle on the ceiling; every row runs along local Z.
+// platform_tube_light(options): one row at the origin.
+// Both return { root, length } (attach root; length is one row's).
 type PlatformTubeLightOptions = {
     name: str,
     lamps?: f32,
@@ -46,13 +50,16 @@ fn materials() -> any {
     return shared
 }
 
-// A cylinder of radius r along local Z from z0 to z1 (R.cylinder runs from
-// its origin up +Y; turned onto Z).
-// material is given per cylinder (not on a CombineMesh): the emissive
-// lamps drew black when batched.
-fn rod(z0: f32, z1: f32, r: f32, color: vec3, material: any) -> any {
-    return T.position(0.0, 0.0, z0).rotation(Math.pi / 2.0, 0.0, 0.0).scale(r * 2.0, z1 - z0, r * 2.0) {
-        R.cylinder() { material C.rgba(color[0], color[1], color[2], 1.0) }
+// A cylinder of radius r along local Z from z0 to z1 at row (R.cylinder runs
+// from its origin up +Y; turned onto Z).
+// A combined mesh takes its emissive strength from its first source's
+// Emissive, so the lamps carry one (emissive) and the spacers don't.
+fn rod(row: vec3, z0: f32, z1: f32, r: f32, color: vec3, emissive: bool) -> any {
+    return T.position(row[0], row[1], row[2] + z0).rotation(Math.pi / 2.0, 0.0, 0.0).scale(r * 2.0, z1 - z0, r * 2.0) {
+        R.cylinder() {
+            C.rgba(color[0], color[1], color[2], 1.0)
+            if emissive { Emissive.on() }
+        }
     }
 }
 
@@ -70,6 +77,10 @@ export fn platform_tube_light_length(options: PlatformTubeLightOptions) -> f32 {
 }
 
 export fn platform_tube_light(options: PlatformTubeLightOptions) -> any {
+    return platform_tube_lights(options.name, [[0.0, 0.0, 0.0]], options)
+}
+
+export fn platform_tube_lights(name: str, rows: any, options: PlatformTubeLightOptions) -> any {
     let lamps = DEFAULTS.lamps
     let lamp_length = DEFAULTS.lamp_length
     let gap = DEFAULTS.gap
@@ -97,39 +108,54 @@ export fn platform_tube_light(options: PlatformTubeLightOptions) -> any {
     let start = -length / 2.0
     let glow_y = -radius - 0.02
     let root = T {
-        name = options.name
+        name = name
         Raycastable.disabled()
-        // Every lamp shares one cylinder mesh and material, and every
-        // spacer another: two instanced draws a row.
-        for i in range(lamps) {
-            let z0 = start + gap + i * pitch
-            rod(z0, z0 + lamp_length, radius, color, m.tube)
+        CombineMesh {
+            name = name + "_lamps"
+            m.tube
+            for row in rows {
+                for i in range(lamps) {
+                    let z0 = start + gap + i * pitch
+                    rod(row, z0, z0 + lamp_length, radius, color, true)
+                }
+            }
         }
-        for i in range(lamps + 1) {
-            let z0 = start + i * pitch
-            rod(z0, z0 + gap, radius * JOINT_SWELL, METAL, m.metal)
+        CombineMesh {
+            name = name + "_spacers"
+            m.metal
+            for row in rows {
+                for i in range(lamps + 1) {
+                    let z0 = start + i * pitch
+                    rod(row, z0, z0 + gap, radius * JOINT_SWELL, METAL, false)
+                }
+            }
         }
         // Glow lines run along local X: turn them onto Z.
         T {
             m.glow
-            for i in range(lamps) {
-                let mid = start + gap + i * pitch + lamp_length / 2.0
-                T.position(0.0, glow_y, mid).rotation(0.0, Math.pi / 2.0, 0.0) {
-                    glow_line(lamp_length, GLOW_RADIUS, [color[0], color[1], color[2], glow_alpha])
+            for row in rows {
+                for i in range(lamps) {
+                    let mid = start + gap + i * pitch + lamp_length / 2.0
+                    T.position(row[0], row[1] + glow_y, row[2] + mid).rotation(0.0, Math.pi / 2.0, 0.0) {
+                        glow_line(lamp_length, GLOW_RADIUS, [color[0], color[1], color[2], glow_alpha])
+                    }
                 }
-            }
-            T.position(0.0, glow_y - 0.01, 0.0).rotation(0.0, Math.pi / 2.0, 0.0) {
-                glow_line(length, HAZE_RADIUS, [color[0], color[1], color[2], haze_alpha])
+                T.position(row[0], row[1] + glow_y - 0.01, row[2]).rotation(0.0, Math.pi / 2.0, 0.0) {
+                    glow_line(length, HAZE_RADIUS, [color[0], color[1], color[2], haze_alpha])
+                }
             }
         }
     }
     if with_light {
-        let lamp = T.position(0.0, LIGHT_DROP, 0.0) {
-            TubeLight.color(color[0], color[1], color[2]).intensity(intensity).distance(distance).length(length) {
-                name = options.name + "_light"
+        for k in range(len(rows)) {
+            let row = rows[k]
+            let lamp = T.position(row[0], row[1] + LIGHT_DROP, row[2]) {
+                TubeLight.color(color[0], color[1], color[2]).intensity(intensity).distance(distance).length(length) {
+                    name = name + "_light_" + k
+                }
             }
+            root.attach(lamp)
         }
-        root.attach(lamp)
     }
     return { root = root length = length }
 }

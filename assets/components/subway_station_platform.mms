@@ -1,7 +1,7 @@
 import { platform_floor_surface, tactile_strip_surface, platform_wall_surface, platform_concrete_surface, TACTILE_DOME_PITCH } from "./materials/subway_platform_surfaces.mms"
 import { anime_surface } from "./materials/anime_surface.mms"
 import { railroad_track_lod } from "./trains/railroad_lod.mms"
-import { platform_tube_light, platform_tube_light_length } from "./platform_tube_light.mms"
+import { platform_tube_lights, platform_tube_light_length } from "./platform_tube_light.mms"
 
 // A subway station: two side platforms with the two tracks between them,
 // like most of the TTC's Line 1 downtown. Built as one box shell
@@ -159,14 +159,16 @@ export fn subway_station_platform(options: SubwayStationPlatformOptions) -> any 
     let row_length = platform_tube_light_length({ name = name + "_tube_light" })
     let rows = Math.max(1, Math.floor((length - LIGHT_ROW_GAP) / (row_length + LIGHT_ROW_GAP)))
     let span = rows * row_length + (rows - 1) * LIGHT_ROW_GAP
+    // Every row of the station in one pair of meshes (lamps, spacers).
+    let row_positions = []
     for side in [-1.0, 1.0] {
         for i in range(rows) {
             let z = -span / 2.0 + row_length / 2.0 + i * (row_length + LIGHT_ROW_GAP)
-            let row = platform_tube_light({ name = name + "_tube_light_" + side + "_" + i })
-            let placed = T.position(side * (w + LIGHT_INSET), PEDESTRIAN_CEILING, z) { row.root }
-            root.attach(placed)
+            row_positions.push([side * (w + LIGHT_INSET), PEDESTRIAN_CEILING, z])
         }
     }
+    let lights = platform_tube_lights(name + "_tube_lights", row_positions, { name = name + "_tube_lights" })
+    root.attach(lights.root)
 
     for side in [-1.0, 1.0] {
         let track = T.position(side * s.track_x, 0.0, 0.0) {
