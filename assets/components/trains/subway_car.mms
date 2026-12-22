@@ -55,7 +55,7 @@ let ROOF_BOARD = 1.0
 let ROOF_STAY = 2.2
 // Window centres along one side (the same on both).
 let WINDOWS = [-6.55, -5.25, -1.95, -0.65, 0.65, 1.95, 5.25, 6.55]
-let FAR_BOXES = 30.0
+let FAR_BOXES = 34.5
 let GONE = 100.0
 
 fn part(position: vec3, size: vec3, color: vec3, material: any) -> any {

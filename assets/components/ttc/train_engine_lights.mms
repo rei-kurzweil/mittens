@@ -69,7 +69,8 @@ export fn train_engine_lights(options: TrainEngineLightsOptions) -> any {
         T {
             m.glow
             for side in [-1.0, 1.0] {
-                T.position(side * lamp_x, 0.05, 0.04) { glow_point(RED_GLOW, [RED[0], RED[1], RED[2], 0.9]) }
+                // Out from the car a little, so less of it hides behind the end.
+                T.position(side * lamp_x, 0.05, 0.12) { glow_point(RED_GLOW, [RED[0], RED[1], RED[2], 0.9]) }
             }
             T.position(0.0, 0.0, 0.04) { glow_rect(PANEL[0] * 0.85, PANEL[1] * 0.5, AMBER_GLOW, [AMBER[0], AMBER[1], AMBER[2], 0.55]) }
         }

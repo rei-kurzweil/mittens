@@ -19,9 +19,12 @@ import { platform_tube_lights, platform_tube_light_length } from "./platform_tub
 // Frame: the tracks run along local Z, centred on the origin; y = 0 is the
 // platform floor. Both ends are open over the tracks for tunnels
 // (subway_tunnel.mms, which uses SUBWAY_SECTION) and walled over the
-// platforms. Returns { root, length, track_x } (attach root).
+// platforms. label (optional) puts the station's name on each back wall,
+// halfway along and two thirds up: black letters 10 cm high on a small
+// off-white plate. Returns { root, length, track_x } (attach root).
 type SubwayStationPlatformOptions = {
     name: str,
+    label?: str,
     length?: f32,
     platform_width?: f32,
     ceiling_color?: vec3
@@ -55,6 +58,9 @@ let TACTILE_RAISE = 0.008
 // The tube lights hang this far in from the platform edge.
 let LIGHT_INSET = 0.8
 let LIGHT_ROW_GAP = 2.0
+// The name plates: letters this high (and about as wide), black on off-white.
+let SIGN_LETTER = 0.10
+let SIGN_PLATE = [0.94, 0.93, 0.88]
 
 let DARK = [0.20, 0.20, 0.22, 1.0]
 // The track trough reads darkest: its floor nearly black, the ceiling over
@@ -134,15 +140,37 @@ export fn subway_station_platform(options: SubwayStationPlatformOptions) -> any 
         }
         sided(side, strip_in, strip_out, 0.0, TACTILE_RAISE, z0, z1, "tactile", "tactile", "tactile", "tactile", "tactile", "tactile")
         sided(side, back, back + t, 0.0, PEDESTRIAN_CEILING, z0, z1, "wall", "dark", "dark", "dark", "dark", "dark")
-        sided(side, w, back + t, PEDESTRIAN_CEILING, PEDESTRIAN_CEILING + 0.3, z0 - t, z1 + t, "dark", "dark", "ceiling", "dark", "dark", "dark")
+        sided(side, w, back + t, PEDESTRIAN_CEILING, PEDESTRIAN_CEILING + 0.3, z0, z1, "dark", "dark", "ceiling", "dark", "dark", "dark")
         // The bulkhead from the pedestrian ceiling up to the tracks' ceiling.
         sided(side, w, w + 0.3, PEDESTRIAN_CEILING + 0.3, roof, z0, z1, "track_ceiling", "dark", "dark", "dark", "dark", "dark")
-        // End walls over the platform, tiled on their inside.
-        sided(side, w, back + t, 0.0, PEDESTRIAN_CEILING, z0 - t, z0, "dark", "dark", "dark", "dark", "dark", "wall")
-        sided(side, w, back + t, 0.0, PEDESTRIAN_CEILING, z1, z1 + t, "dark", "dark", "dark", "dark", "wall", "dark")
+        // End walls over the platform, tiled on their inside. They stand
+        // inside the station's length: a tunnel starts at the station's end,
+        // so a wall reaching past it shared the tunnel wall's space and its
+        // tiles z-fought the tunnel's dark start face.
+        sided(side, w, back + t, 0.0, PEDESTRIAN_CEILING, z0, z0 + t, "dark", "dark", "dark", "dark", "dark", "wall")
+        sided(side, w, back + t, 0.0, PEDESTRIAN_CEILING, z1 - t, z1, "dark", "dark", "dark", "dark", "wall", "dark")
     }
 
     let root = T { name = name }
+    if options.label != null {
+        let label = options.label
+        let plate_width = len(label) * SIGN_LETTER + 0.1
+        for side in [-1.0, 1.0] {
+            // Text and plate face local +Z: turn that off the back wall.
+            let sign = T.position(side * (back - 0.005), PEDESTRIAN_CEILING * 2.0 / 3.0, 0.0).rotation(0.0, -side * Math.pi / 2.0, 0.0) {
+                name = name + "_name_" + side
+                Raycastable.disabled()
+                T.position(0.0, 0.0, 0.005).scale(plate_width, SIGN_LETTER + 0.06, 0.01) {
+                    R.cube() { rail_metal C.rgba(SIGN_PLATE[0], SIGN_PLATE[1], SIGN_PLATE[2], 1.0) }
+                }
+                // Text sits with its top-left at its position.
+                T.position(-len(label) * SIGN_LETTER / 2.0, SIGN_LETTER / 2.0, 0.012).scale(SIGN_LETTER, SIGN_LETTER, SIGN_LETTER) {
+                    Text { label C.rgba(0.02, 0.02, 0.02, 1.0) }
+                }
+            }
+            root.attach(sign)
+        }
+    }
     let shell = T { name = name + "_shell" }
     root.attach(shell)
     Geometry.box_shell(shell, { boxes = boxes surfaces = surfaces })
