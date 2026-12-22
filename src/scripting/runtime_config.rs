@@ -428,7 +428,7 @@ pub fn build_mittens_runtime() -> Result<MittensRuntime, mms::RuntimeSpecError> 
                         method(vec![mms::ValueType::F32; 3], mms::ValueType::Null),
                     );
                 }
-                "DirectionalLight" | "PointLight" | "SpotLight" => {
+                "DirectionalLight" | "PointLight" | "SpotLight" | "TubeLight" => {
                     if canonical == "DirectionalLight" {
                         host_constructor_and_builder(component, canonical, "intensity", floats(1));
                         host_constructor_and_builder(component, canonical, "color", floats(3));
@@ -442,7 +442,7 @@ pub fn build_mittens_runtime() -> Result<MittensRuntime, mms::RuntimeSpecError> 
                         constructor_and_builder(component, "intensity", floats(1));
                         constructor_and_builder(component, "color", floats(3));
                     }
-                    if canonical != "SpotLight" {
+                    if canonical != "SpotLight" && canonical != "TubeLight" {
                         host_method(
                             component,
                             canonical,
@@ -456,6 +456,9 @@ pub fn build_mittens_runtime() -> Result<MittensRuntime, mms::RuntimeSpecError> 
                     if canonical == "SpotLight" {
                         constructor_and_builder(component, "angle", floats(1));
                         constructor_and_builder(component, "penumbra", floats(1));
+                    }
+                    if canonical == "TubeLight" {
+                        constructor_and_builder(component, "length", floats(1));
                     }
                 }
                 "Bloom" => {
@@ -1763,23 +1766,18 @@ mod tests {
                 "component {name} has the wrong host default constructor binding"
             );
         }
-        for shortform in mms::COMPONENT_SHORTFORMS {
-            if shortform.full != "MusicNote"
-                && crate::scripting::component_registry::SUPPORTED_COMPONENT_NAMES
-                    .contains(&shortform.full)
+        for &(short, full) in crate::scripting::component_shortforms::COMPONENT_SHORTFORMS {
+            if full != "MusicNote"
+                && crate::scripting::component_registry::SUPPORTED_COMPONENT_NAMES.contains(&full)
             {
                 assert!(
-                    spec.component(shortform.short).is_some(),
-                    "missing alias {} for {}",
-                    shortform.short,
-                    shortform.full
+                    spec.component(short).is_some(),
+                    "missing alias {short} for {full}"
                 );
                 configured
                     .runtime()
-                    .materialize_component(&format!("{} {{}}", shortform.short))
-                    .unwrap_or_else(|error| {
-                        panic!("alias {} is not parseable: {error}", shortform.short)
-                    });
+                    .materialize_component(&format!("{short} {{}}"))
+                    .unwrap_or_else(|error| panic!("alias {short} is not parseable: {error}"));
             }
         }
         let smoke_id = spec.api(Some("mittens"), "smoke").unwrap().operation_id();

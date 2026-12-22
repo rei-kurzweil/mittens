@@ -38,6 +38,8 @@ const STAGE_FILES: &[(&str, &[u8])] = bundle![
     "assets/shaders/pool-tiles.frag",
     "assets/shaders/pool-metal-matcap.frag",
     "assets/shaders/anime-surface.frag",
+    // pool-tiles and anime-surface #include it.
+    "assets/shaders/include/mesh_surface_lights.glsl",
     "assets/textures/pool/white-tiles-surface.png",
     "assets/textures/pool/chrome-matcap.png",
     "assets/models/sakura-machine-pistol.glb",
@@ -63,6 +65,8 @@ const SHELL_FILES: &[(&str, &[u8])] = bundle![
     "assets/shaders/pool-tiles.frag",
     "assets/shaders/anime-surface.frag",
     "assets/shaders/sakura-blossom.frag",
+    // pool-tiles and anime-surface #include it.
+    "assets/shaders/include/mesh_surface_lights.glsl",
     "assets/textures/pool/white-tiles-surface.png",
     "assets/textures/cherry-blossoms/sakura-blossom-256.png",
     "android/shaders/sakura-sky.frag",

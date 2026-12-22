@@ -62,6 +62,11 @@ These highlights cover changes since the 0.12.0 release.
   `CubeCamera`).
 - `Host::component_removals()` is a new trait method with a default
   (`None`: check script fields before every callback, as before).
+- `COMPONENT_SHORTFORMS`, `ComponentShortformEntry`,
+  `expand_component_shortform` and `shortform_for_component` are removed:
+  the crate names no components. Hosts declare short names as aliases on
+  their components (`ComponentBuilder::alias`); Mittens' table is
+  `src/scripting/component_shortforms.rs`.
 
 ### Engine and assets
 
@@ -195,6 +200,12 @@ checker yet.
 - `Geometry.box_shell` and `Geometry.bake_vertex_ao`: asynchronous geometry
   bake passes callable from MMS (axis-aligned box shells and vertex AO).
 - Equal custom material definitions share one registration and pipeline.
+- `TubeLight` (`TL`): a line light along its local Z, lit from the nearest
+  point on its segment. Shaders on the new shared light include
+  (`#include <mesh_surface_lights.glsl>`, resolved by runtime material
+  compiles, the built-in shader macros and the Android build) light it as a
+  tube: anime-surface, anime-triplanar and pool-tiles so far; the rest
+  light it as a point at its middle.
 - Legacy toon shading softens its band edges. Sky shaders no longer draw a
   black line opposite the sun on NVIDIA (NaN from `pow`).
 

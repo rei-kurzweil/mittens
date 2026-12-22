@@ -14,11 +14,11 @@ pub(crate) fn register(
     } else if canonical == "Keyframe" {
         component.body_mode(mms::ComponentBodyMode::Deferred);
     }
-    for shortform in mms::COMPONENT_SHORTFORMS
+    for (short, _) in crate::scripting::component_shortforms::COMPONENT_SHORTFORMS
         .iter()
-        .filter(|entry| entry.full == canonical && !entry.short.eq_ignore_ascii_case(canonical))
+        .filter(|(short, full)| *full == canonical && !short.eq_ignore_ascii_case(canonical))
     {
-        component.alias(shortform.short);
+        component.alias(*short);
     }
     host_property(component, canonical, "name", mms::ValueType::String);
     host_property(component, canonical, "id", mms::ValueType::String);

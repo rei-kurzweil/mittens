@@ -260,3 +260,15 @@ that keeps multiple panels in sync. Test scene reset and panel rebuilds.
 Group file-backed and LOD-backed `AudioClip` construction and serialization
 with the audio registry family. Keep constructor dispatch direct. Validate
 MMS round trips and the existing clip and animation scheduling tests.
+
+`TubeLight` (2026-12-22, `docs/task/tube-lights.md`) sits with the other
+lights: a constructor and builder branch in `component_registry.rs` and the
+shared light block in `runtime_config.rs` (`length` beside spot's
+`angle`/`penumbra`). Move the four light types together into a lighting
+family module if a split happens. Validate builder round trips
+(`intensity`, `distance`, `length`, `color`).
+
+Component short names (`T`, `R`, `PL`, `SL`, `TL`, ...) moved out of the
+MMS crate (2026-12-22) into `src/scripting/component_shortforms.rs`: one
+table that the alias registration (`runtime_component_common.rs`) and
+`resolve_type_name` share. The crate names no components.

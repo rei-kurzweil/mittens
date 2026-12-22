@@ -8,9 +8,10 @@ import { gaussian_glow_material, glow_line, keep_shared } from "./materials/glow
 // half-cylinder of metal between each pair. The lamps are cylinders whose
 // axis lies in the ceiling plane, so only their lower half shows under a
 // ceiling slab. Each lamp has a soft glow line under it and the row a wider
-// haze (one instanced draw for every tube light). The engine has no line
-// lights yet (docs/task/tube-lights.md), so `lights` point lights spaced
-// along the row light the room.
+// haze (one instanced draw for every tube light). One TubeLight along the
+// whole row lights the room (light = false leaves it out); shaders on the
+// shared light include light it evenly along its length
+// (docs/task/tube-lights.md).
 //
 // The origin is on the ceiling, at the row's middle; it runs along local Z.
 // Returns { root, length } (attach root).
@@ -21,7 +22,7 @@ type PlatformTubeLightOptions = {
     gap?: f32,
     radius?: f32,
     color?: vec3,
-    lights?: f32,
+    light?: bool,
     intensity?: f32,
     distance?: f32,
     glow?: f32,
@@ -71,7 +72,7 @@ export fn platform_tube_light(options: PlatformTubeLightOptions) -> any {
     let gap = DEFAULTS.gap
     let radius = 0.06
     let color = [1.0, 0.98, 0.93]
-    let light_count = 3
+    let with_light = true
     let intensity = 2.4
     let distance = 11.0
     let glow_alpha = 0.85
@@ -81,7 +82,7 @@ export fn platform_tube_light(options: PlatformTubeLightOptions) -> any {
     if options.gap != null { gap = options.gap }
     if options.radius != null { radius = options.radius }
     if options.color != null { color = options.color }
-    if options.lights != null { light_count = options.lights }
+    if options.light == false { with_light = false }
     if options.intensity != null { intensity = options.intensity }
     if options.distance != null { distance = options.distance }
     if options.glow != null { glow_alpha = options.glow }
@@ -123,10 +124,11 @@ export fn platform_tube_light(options: PlatformTubeLightOptions) -> any {
             }
         }
     }
-    for i in range(light_count) {
-        let z = start + length * (i + 0.5) / light_count
-        let lamp = T.position(0.0, LIGHT_DROP, z) {
-            PL.color(color[0], color[1], color[2]).intensity(intensity).distance(distance) { name = options.name + "_light_" + i }
+    if with_light {
+        let lamp = T.position(0.0, LIGHT_DROP, 0.0) {
+            TubeLight.color(color[0], color[1], color[2]).intensity(intensity).distance(distance).length(length) {
+                name = options.name + "_light"
+            }
         }
         root.attach(lamp)
     }

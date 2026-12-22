@@ -31,7 +31,8 @@ impl Default for LightsSSBO {
 }
 impl LightsSSBO {
     /// Preserve the established shader contract: directional positions are
-    /// surface-to-light vectors; spot cones store cosine bounds in the ABI.
+    /// surface-to-light vectors; spot cones store cosine bounds in the ABI;
+    /// a tube (type 4) keeps half its segment in `direction_angle.xyz`.
     /// The first MAX_LIGHTS of `lights`.
     pub fn from_lights<'a>(lights: impl IntoIterator<Item = &'a VisualLight>) -> Self {
         let mut data = Self::default();
@@ -59,7 +60,7 @@ impl LightsSSBO {
                 ],
                 meta: [
                     match light.light_type {
-                        1..=3 => light.light_type,
+                        1..=4 => light.light_type,
                         _ => 1,
                     },
                     (light.angle * (1.0 - light.penumbra.clamp(0.0, 1.0)))
@@ -106,5 +107,21 @@ mod tests {
         );
         assert_eq!(data.lights[1].pos_intensity, [0.0; 4]);
         assert_eq!(LightsSSBO::from_lights(&[light; 65]).count, 64);
+    }
+
+    #[test]
+    fn a_tube_keeps_its_type_and_half_segment() {
+        let tube = VisualLight {
+            light_type: 4,
+            position_ws: [0.0, 3.0, 0.0],
+            intensity: 2.0,
+            color: [1.0, 0.98, 0.93],
+            distance: 9.0,
+            direction_ws: [0.0, 0.0, 21.75],
+            ..Default::default()
+        };
+        let data = LightsSSBO::from_lights(&[tube]);
+        assert_eq!(data.lights[0].meta[0], 4);
+        assert_eq!(data.lights[0].direction_angle[..3], [0.0, 0.0, 21.75]);
     }
 }

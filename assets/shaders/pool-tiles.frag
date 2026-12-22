@@ -1,4 +1,5 @@
 #version 450
+#extension GL_GOOGLE_include_directive : require
 layout(location=0) in vec3 v_world_pos;
 layout(location=1) in vec3 v_normal;
 layout(location=2) in vec2 v_uv;
@@ -14,24 +15,7 @@ layout(set = 0, binding = 0) uniform CameraUBO {
     uint renderer_flags;
 } ubo;
 
-const uint LIGHT_TYPE_POINT = 1u;
-const uint LIGHT_TYPE_DIRECTIONAL = 2u;
-const uint LIGHT_TYPE_SPOT = 3u;
-
-struct Light {
-    vec4 pos_intensity;
-    vec4 color_distance;
-    vec4 direction_angle;
-    uvec4 meta;
-};
-
-layout(set = 0, binding = 1, std430) readonly buffer LightsSSBO {
-    uint count;
-    uint _pad0;
-    uint _pad1;
-    uint _pad2;
-    Light lights[64];
-} g_lights;
+#include <mesh_surface_lights.glsl>
 
 
 // RGB contains tangent-space normal; A contains grayscale albedo. This packed
@@ -59,27 +43,18 @@ layout(set=1,binding=0,std140) uniform TileInputs {
 // distance/cone-attenuated intensity; eligibility is tested by the material.
 float light_influence(uint i, out vec3 L, out float specular_amount) {
     Light light=g_lights.lights[i];
-    uint kind=light.meta.x;
+    float distance_to_light;
+    light_direction(light,v_world_pos,L,distance_to_light);
     float attenuation=1.0;
     float specular_attenuation=1.0;
-    if(kind==2u) { L=normalize(light.pos_intensity.xyz); }
-    else {
-        vec3 delta=light.pos_intensity.xyz-v_world_pos;
-        float distance_to_light=length(delta);
-        L=delta/max(distance_to_light,0.00001);
+    if(light.meta.x!=LIGHT_TYPE_DIRECTIONAL) {
         float range=light.color_distance.w;
-        float fade=clamp(1.0-distance_to_light/max(range,0.001),0.0,1.0);
-        attenuation=range>0.001 ? fade*fade : 1.0/(1.0+distance_to_light*distance_to_light);
+        float fade=light_range_fade(light,distance_to_light);
+        float cone=light_cone(light,L);
+        attenuation=light_attenuation(light,L,distance_to_light);
         // Specular keeps its normal/view dependence further into the room.
         // Linear range fade is gentler than the squared Anime diffuse fade.
-        specular_attenuation=range>0.001 ? fade : 1.0/(1.0+distance_to_light);
-        if(kind==3u) {
-            float outer=light.direction_angle.w;
-            float inner=uintBitsToFloat(light.meta.y);
-            float cone=smoothstep(outer,max(inner,outer+0.00001),dot(-L,normalize(light.direction_angle.xyz)));
-            attenuation*=cone;
-            specular_attenuation*=cone;
-        }
+        specular_attenuation=(range>0.001 ? fade : 1.0/(1.0+distance_to_light))*cone;
     }
     specular_amount=max(light.pos_intensity.w,0.0)*specular_attenuation;
     return max(light.pos_intensity.w,0.0)*attenuation;
@@ -104,7 +79,7 @@ void main() {
     vec3 specular=vec3(0);
     vec3 light_rgb=vec3(0);
     float ceramic=smoothstep(0.80,0.93,surface.a);
-    for(uint i=0u;i<min(g_lights.count,64u);i++) {
+    for(uint i=0u;i<light_count();i++) {
         vec3 L; float specular_amount;
         float amount=light_influence(i,L,specular_amount);
         float ndotl=max(dot(N,L),0.0);

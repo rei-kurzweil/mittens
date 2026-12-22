@@ -52,7 +52,7 @@ use crate::engine::ecs::component::{
     RoughTransmissionComponent, RouterComponent, ScrollingComponent, SecondaryMotionComponent,
     GroupComponent, SelectableComponent, SelectionComponent, SerializeComponent, SettingsPanelConfig,
     SignalObserverRouterComponent, SignalRouteUpwardComponent, SizeDimension, SliderComponent,
-    SpotLightComponent, SpringBoneComponent, SpringColliderComponent, SpringCollidersComponent,
+    SpotLightComponent, TubeLightComponent, SpringBoneComponent, SpringColliderComponent, SpringCollidersComponent,
     SpringJointComponent, StencilClipComponent, StyleComponent, TextAlign, TextComponent,
     TextInputComponent, TextShadowComponent, TextureComponent, TextureFilteringComponent,
     ToggleComponent, ToonOutlineComponent, ToonOutlineOverride, TransformComponent,
@@ -73,7 +73,7 @@ use crate::scripting::ast::{
 };
 use crate::scripting::host::MittensHost;
 use crate::scripting::object::Value;
-use crate::scripting::token::expand_component_shortform;
+use crate::scripting::component_shortforms::expand_component_shortform;
 use std::cell::RefCell;
 #[path = "registries/editor_ui_registry.rs"]
 mod editor_ui_registry;
@@ -276,6 +276,7 @@ pub const SUPPORTED_COMPONENT_NAMES: &[&str] = &[
     "TransformGizmoTranslatePlane",
     "Transition",
     "TransparentCutout",
+    "TubeLight",
     "UV",
     "XR",
     "XRHand",
@@ -465,9 +466,9 @@ fn resolve_type_name(raw: &str) -> String {
     }
     let stripped: String = raw.chars().filter(|c| *c != '_').collect();
     let lowered = stripped.to_lowercase();
-    for entry in crate::scripting::token::COMPONENT_SHORTFORMS {
-        if entry.full.to_lowercase() == lowered {
-            return entry.full.to_string();
+    for (_, full) in crate::scripting::component_shortforms::COMPONENT_SHORTFORMS {
+        if full.to_lowercase() == lowered {
+            return full.to_string();
         }
     }
     snake_to_pascal(raw)
@@ -1933,6 +1934,13 @@ fn create_component(
         }
         "SpotLight" => {
             let id = world.add_component(SpotLightComponent::new());
+            if let Some(method) = ctor {
+                apply_call(world, id, method, args)?;
+            }
+            Ok(id)
+        }
+        "TubeLight" => {
+            let id = world.add_component(TubeLightComponent::new());
             if let Some(method) = ctor {
                 apply_call(world, id, method, args)?;
             }
@@ -3492,6 +3500,20 @@ fn apply_call(
             "penumbra" => *sl = sl.clone().with_penumbra(arg_f32(args, 0)?),
             "color" => {
                 *sl = sl
+                    .clone()
+                    .with_color(arg_f32(args, 0)?, arg_f32(args, 1)?, arg_f32(args, 2)?)
+            }
+            _ => {}
+        }
+        return Ok(());
+    }
+    if let Some(tl) = world.get_component_by_id_as_mut::<TubeLightComponent>(id) {
+        match method {
+            "intensity" => *tl = tl.clone().with_intensity(arg_f32(args, 0)?),
+            "distance" => *tl = tl.clone().with_distance(arg_f32(args, 0)?),
+            "length" => *tl = tl.clone().with_length(arg_f32(args, 0)?)?,
+            "color" => {
+                *tl = tl
                     .clone()
                     .with_color(arg_f32(args, 0)?, arg_f32(args, 1)?, arg_f32(args, 2)?)
             }

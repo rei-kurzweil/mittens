@@ -1,6 +1,7 @@
 use crate::engine::ecs::component::DirectionalLightComponent;
 use crate::engine::ecs::component::PointLightComponent;
 use crate::engine::ecs::component::SpotLightComponent;
+use crate::engine::ecs::component::TubeLightComponent;
 use crate::engine::ecs::component::{AmbientLightComponent, ColorComponent};
 use crate::engine::ecs::system::System;
 use crate::engine::ecs::system::ancestor_index::AncestorIndex;
@@ -14,7 +15,7 @@ use crate::engine::user_input::InputState;
 /// Keeps `VisualWorld`'s point-light list in sync with ECS.
 #[derive(Debug, Default)]
 pub struct LightSystem {
-    /// Registered point, directional and spot lights.
+    /// Registered point, directional, spot and tube lights.
     lights: Vec<ComponentId>,
     /// Node → registered lights strictly below it, so a transform change
     /// finds its lights without walking its subtree.
@@ -46,6 +47,15 @@ impl LightSystem {
         }
     }
 
+    /// Half a tube's segment in world space: local +Z through its world
+    /// transform (scale included), times half its length.
+    fn tube_half_segment(world: &World, component: ComponentId, length: f32) -> [f32; 3] {
+        let Some(model) = TransformSystem::world_model(world, component) else {
+            return [0.0, 0.0, length * 0.5];
+        };
+        [model[2][0], model[2][1], model[2][2]].map(|v| v * length * 0.5)
+    }
+
     fn visual_spot_light(
         world: &World,
         component: ComponentId,
@@ -73,6 +83,7 @@ impl LightSystem {
         if world.get_component_by_id_as::<PointLightComponent>(component).is_some()
             || world.get_component_by_id_as::<DirectionalLightComponent>(component).is_some()
             || world.get_component_by_id_as::<SpotLightComponent>(component).is_some()
+            || world.get_component_by_id_as::<TubeLightComponent>(component).is_some()
         {
             if !self.lights.contains(&component) {
                 self.lights.push(component);
@@ -83,7 +94,7 @@ impl LightSystem {
     }
 
     /// Upsert `component`'s light in `VisualWorld` from its current world
-    /// transform; does nothing if it is not a point, directional or spot light.
+    /// transform; does nothing if it is not a point, directional, spot or tube light.
     fn refresh_light(world: &World, visuals: &mut VisualWorld, component: ComponentId) {
         let position_ws =
             TransformSystem::world_position(world, component).unwrap_or([0.0, 0.0, 0.0]);
@@ -132,6 +143,22 @@ impl LightSystem {
             visuals.upsert_light(
                 component,
                 Self::visual_spot_light(world, component, position_ws, light),
+            );
+            return;
+        }
+
+        if let Some(light) = world.get_component_by_id_as::<TubeLightComponent>(component) {
+            visuals.upsert_light(
+                component,
+                crate::engine::graphics::visual_world::VisualLight {
+                    light_type: 4,
+                    position_ws,
+                    intensity: light.intensity,
+                    distance: light.distance,
+                    color: light.color,
+                    direction_ws: Self::tube_half_segment(world, component, light.length),
+                    ..Default::default()
+                },
             );
         }
     }

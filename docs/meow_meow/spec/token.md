@@ -3,7 +3,7 @@
 This document defines:
 
 1. The **lexical tokens** of Meow Meow Script (MMS).
-2. The **component type shortforms** used in component expressions.
+2. How **component aliases** (short names) work in component expressions.
 
 ## 1) Lexical tokens
 
@@ -40,7 +40,7 @@ The canonical Rust definitions live in:
 
 - [src/meow_meow/token.rs](src/meow_meow/token.rs)
 
-## 2) Component type shortforms
+## 2) Component aliases (short names)
 
 Component expressions start with a component type identifier:
 
@@ -48,86 +48,17 @@ Component expressions start with a component type identifier:
 T { TXT { "hi" } }
 ```
 
-For ergonomics, MMS supports **shortforms** (aliases) for component type names.
-Evaluation expands shortforms into canonical component type names before resolving them via the host component registry.
+The language defines no component names and no short names. A host
+declares its components on its `RuntimeSpec`, and may give each one aliases
+(`ComponentBuilder::alias`); an alias resolves to its component wherever the
+canonical name would.
 
-### Core shortforms (requested)
-
-| Short | Canonical |
-|------:|-----------|
-| `I` | `Input` |
-| `T` | `Transform` |
-| `R` | `Renderable` |
-| `C` | `Color` |
-| `RC` | `Raycast` |
-| `A` | `Animation` |
-| `KF` | `Keyframe` |
-| `AC` | `Action` |
-| `BG` | `Background` |
-| `OV` | `Overlay` |
-| `OP` | `Opacity` |
-| `BGC` | `BackgroundColor` |
-| `TXT` | `Text` |
-| `C3D` | `Camera3D` |
-| `C2D` | `Camera2D` |
-| `PL` | `PointLight` |
-| `DL` | `DirectionalLight` |
-| `SL` | `SpotLight` |
-| `AL` | `AmbientLight` |
-| `ED` | `Editor` |
-| `GZM` | `Gizmo` |
-
-### Proposed additions (based on current engine components)
-
-These exist in `src/engine/ecs/component/` today and are likely useful in scripts.
-
-| Short | Canonical |
-|------:|-----------|
-| `GLTF` | `GLTF` |
-| `UV` | `UV` |
-| `EM` | `Emissive` |
-| `CK` | `Clock` |
-| `PTR` | `Pointer` |
-| `COL` | `Collision` |
-| `COLS` | `CollisionShape` |
-| `GVT` | `Gravity` |
-| `LQ` | `LightQuantization` |
-| `TC` | `TransparentCutout` |
-| `SM` | `SkinnedMesh` |
-| `MESH` | `Mesh` |
-| `SRU` | `SignalRouteUpward` |
-| `NOTE` | `MusicNote` |
-
-Audio (optional):
-
-| Short | Canonical |
-|------:|-----------|
-| `AOUT` | `AudioOutput` |
-| `AOSC` | `AudioOscillator` |
-| `AG` | `AudioGain` |
-| `AMIX` | `AudioMix` |
-| `ALIM` | `AudioLimiter` |
-| `ABUF` | `AudioBufferSize` |
-| `ALPF` | `AudioLowPassFilter` |
-| `AHPF` | `AudioHighPassFilter` |
-| `ABPF` | `AudioBandPassFilter` |
-
-XR (optional):
-
-| Short | Canonical |
-|------:|-----------|
-| `XR` | `OpenXR` |
-| `CXR` | `CameraXR` |
-| `CTLXR` | `ControllerXR` |
-
-### Source of truth
-
-The canonical mapping is a curated list in:
-
-- [src/meow_meow/token.rs](src/meow_meow/token.rs)
+Mittens' short names (`T` for `Transform`, `PL` for `PointLight`, `TL` for
+`TubeLight`, ...) are one table in the engine:
+`src/scripting/component_shortforms.rs`.
 
 ### Collision rules
 
-- Shortforms are case-sensitive.
+- Aliases are case-sensitive.
 - If an identifier is both a shortform and a canonical component name, **the canonical name wins** (recommended), or the host registry can resolve after expansion.
-- If two shortforms collide, the mapping must be edited (no implicit shadowing).
+- If two aliases collide, the host must change one (no implicit shadowing).

@@ -2,10 +2,16 @@
 
 Date: 2026-12-21
 
-Status: investigation; not implemented. The TTC Line 1 station
-(`examples/ttc_line_1.mms`) fakes them: `assets/components/platform_tube_light.mms`
-draws the lamps, glow lines and a haze, and spaces three point lights along
-each row.
+Status (2026-12-22, unbuilt): `TubeLightComponent` (MMS `TubeLight`, `TL`)
+is in, light type 4 packs its half segment into `direction_angle.xyz`, and
+the shared light include lights it from the nearest point on its segment.
+On the include so far: `anime-triplanar.frag`, `anime-surface.frag`,
+`pool-tiles.frag` (the TTC station's floor, concrete, walls, tactile strip,
+rails and fixture joints). The TTC Line 1 station
+(`examples/ttc_line_1.mms`) lights each platform row with one tube light
+(`assets/components/platform_tube_light.mms`). Remaining shaders move onto
+the include one at a time; until then they light a tube as a point at its
+middle.
 
 ## Today
 

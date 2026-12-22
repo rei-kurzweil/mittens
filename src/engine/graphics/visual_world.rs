@@ -2044,12 +2044,15 @@ pub struct VisualLight {
     /// - 1 = point
     /// - 2 = directional
     /// - 3 = spot
+    /// - 4 = tube (a segment; see `direction_ws`)
     pub light_type: u32,
     pub position_ws: [f32; 3],
     pub intensity: f32,
     pub distance: f32,
     pub color: [f32; 3],
     /// Spot direction in world space (local +Z transformed to world space).
+    /// For a tube, half its segment in world space: the segment runs from
+    /// `position_ws - direction_ws` to `position_ws + direction_ws`.
     pub direction_ws: [f32; 3],
     /// Spot outer half-angle in radians.
     pub angle: f32,

@@ -1650,6 +1650,14 @@ Carries spot light state used when that engine feature is present in a component
 SpotLight {}
 ```
 
+### `TubeLightComponent`
+<!-- catalog:component source="TubeLightComponent" mms="direct" names="TubeLight" -->
+A line light: a segment `length` long along its transform's local Z, centred on it (a fluorescent tube, a strip light). Each surface point is lit from the nearest point on the segment, falling off with distance as a point light does, so a row of lamps lights evenly along its length. Shaders on the shared light include (`assets/shaders/include/mesh_surface_lights.glsl`) light it as a tube; others light it as a point at its middle. Rendering systems; lifecycle registration/removal intents connect it to visual state. Short name `TL`.
+**Directly constructible** as `TubeLight`. Sources: [Rust implementation](../../../src/engine/ecs/component/tube_light.rs) and [MMS registry](../../../src/scripting/component_registry.rs).
+```mms parse-only
+TubeLight.intensity(2.4).distance(9.0).length(43.5).color(1.0, 0.98, 0.93) {}
+```
+
 ### `TransitionComponent`
 <!-- catalog:component source="TransitionComponent" mms="direct" names="Transition" -->
 Carries transition state used when that engine feature is present in a component tree. Use it when a tree needs this state or behavior. The Transition engine subsystem; its component lifecycle is processed at signal drain points.
