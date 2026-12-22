@@ -9,11 +9,17 @@ Done, unbuilt (verify on the GTX 1080 and the Focus 3):
   light counts on each platform against the entrances.
 - The divider's upper panels use the lit plastic finish instead of the
   camera-relative chrome matcap.
-- Tunnel pieces (straight, line and bend) each have two white corner
-  lights with a small glare splat under the ceiling bevels. Each light
-  is 1.25 intensity and reaches 34 m. Check the anime ramp's lit-to-shade
-  gradient along a piece, and the per-pixel light count where the station
-  and tunnel lights overlap.
+- Tunnel pieces (straight, line and bend) have bare 60 cm fluorescent
+  tubes about every 8 m along both upper corners, each with a glow line.
+  They're lit by one faint TubeLight per piece along the ceiling (1.4
+  intensity, 10 m). Check the anime ramp's lit-to-shade gradient. A
+  periodic tube light (one light that reads as a string of bulbs) is the
+  candidate if the single tube looks too even.
+- Line tunnels and bends have a 35 x 30 cm ledge along each wall's foot,
+  below a car's underframe and clear of its bogies. Alcove floors are at
+  ledge height. Flares and the twin bores have none yet.
+- Union's signal is black, wall-mounted just inside the -Z flare on the
+  east wall, showing red.
 - Union is 90 m long, down 40% from 150 m. The other stations stay at
   STATION_LENGTH (90 m). The armory moved to z 22.5, halfway along the
   +Z half.

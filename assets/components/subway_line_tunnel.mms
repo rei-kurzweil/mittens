@@ -1,5 +1,5 @@
 import { platform_concrete_surface } from "./materials/subway_platform_surfaces.mms"
-import { tunnel_corner_light } from "./ttc/tunnel_light.mms"
+import { tunnel_tubes, tunnel_fill_light, TUBE_SPACING } from "./ttc/tunnel_light.mms"
 import { anime_surface } from "./materials/anime_surface.mms"
 import { keep_shared } from "./materials/glow_splat.mms"
 import { electric_track_lod, PLATE_COLOR, RAIL_COLOR } from "./trains/electric_track.mms"
@@ -12,8 +12,10 @@ import { SUBWAY_SECTION } from "./subway_station_platform.mms"
 //
 // The station's cross-section (SUBWAY_SECTION): a flat trackbed, straight
 // walls, and the ceiling's two top corners bevelled at 45 degrees, BEVEL
-// metres each way. Two white corner lights (ttc/tunnel_light.mms) under
-// the bevels, a quarter and three quarters along, the two tracks, and
+// metres each way. Bare fluorescent tubes under both bevels about every
+// TUBE_SPACING metres and one faint tube light along the ceiling
+// (ttc/tunnel_light.mms), a raised ledge along the foot of each wall
+// (clear of the cars' running gear and bogies), the two tracks, and
 // safety alcoves in the walls to step into out of a train's way (one per
 // ALCOVE_SPACING metres, alternating sides). Dark grey concrete, solid to
 // walk on and against.
@@ -41,6 +43,11 @@ let DARK = [0.20, 0.20, 0.22]
 let FLOOR = [0.115, 0.075, 0.068]
 let CEILING = [0.12, 0.12, 0.13]
 let ROOT2 = 1.41421356
+// The ledges along the walls' feet: their top is above the rail heads and
+// below a car's underframe (rail + 0.2), their inner edge clear of its
+// bogies (1.1 m out from a track's middle).
+export let LEDGE_WIDTH: f32 = 0.35
+export let LEDGE_HEIGHT: f32 = 0.3
 
 let shared = { rail = null concrete = null }
 fn materials() -> any {
@@ -123,6 +130,11 @@ export fn subway_line_tunnel(options: SubwayLineTunnelOptions) -> any {
     for side in [-1.0, 1.0] {
         drawn.push(bevel(side, w + 0.12, top, 0.0, length))
     }
+    // The ledges, full length (an alcove's floor is at their height).
+    for side in [-1.0, 1.0] {
+        let inner = side * (w - LEDGE_WIDTH)
+        both([Math.min(inner, side * w), floor, 0.0], [Math.max(inner, side * w), floor + LEDGE_HEIGHT, length])
+    }
     // Each wall, broken at its alcoves; an alcove is a recess with a back,
     // two sides, a lintel above the opening and its own floor and ceiling.
     for side in [-1.0, 1.0] {
@@ -148,7 +160,7 @@ export fn subway_line_tunnel(options: SubwayLineTunnelOptions) -> any {
                 both([Math.min(back0, back1), floor, alcove[1] - t], [Math.max(back0, back1), floor + ALCOVE_HEIGHT + 0.2, alcove[2] + t])
                 both([deep0, floor, alcove[1] - t], [deep1, floor + ALCOVE_HEIGHT + 0.2, alcove[1]])
                 both([deep0, floor, alcove[2]], [deep1, floor + ALCOVE_HEIGHT + 0.2, alcove[2] + t])
-                both([deep0, bottom, alcove[1]], [deep1, floor, alcove[2]])
+                both([deep0, bottom, alcove[1]], [deep1, floor + LEDGE_HEIGHT, alcove[2]])
                 drawn.push(slab([deep0, floor + ALCOVE_HEIGHT, alcove[1]], [deep1, floor + ALCOVE_HEIGHT + 0.2, alcove[2]]))
                 z = alcove[2]
             }
@@ -167,13 +179,19 @@ export fn subway_line_tunnel(options: SubwayLineTunnelOptions) -> any {
             TextureFiltering.linear()
             for piece in drawn { piece }
         }
-        for side in [-1.0, 1.0] {
-            T.position(side * (w - 0.23), top - 0.48, length * (0.5 + side * 0.25)) {
-                tunnel_corner_light(options.name + "_corner_light_" + side)
-            }
+        T.position(0.0, top - 0.35, length / 2.0) {
+            tunnel_fill_light(options.name + "_fill_light", length - 1.0)
         }
         for piece in solids { piece }
     }
+    let tubes = Math.max(1, Math.round(length / TUBE_SPACING))
+    let spots = []
+    for side in [-1.0, 1.0] {
+        for i in range(tubes) {
+            spots.push({ position = [side * (w - 0.23), top - 0.48, (i + 0.5) * length / tubes] yaw = 0.0 })
+        }
+    }
+    root.attach(tunnel_tubes(options.name + "_lights", spots))
     for side in [-1.0, 1.0] {
         let track = T.position(side * s.track_x, 0.0, length / 2.0) {
             electric_track_lod(options.name + "_track_" + side, length, s.gauge, 0.7, s.rail_y, PLATE_COLOR, RAIL_COLOR, m.rail)

@@ -1,5 +1,6 @@
 import { platform_concrete_surface } from "./materials/subway_platform_surfaces.mms"
-import { tunnel_corner_light } from "./ttc/tunnel_light.mms"
+import { tunnel_tubes, tunnel_fill_light, TUBE_SPACING } from "./ttc/tunnel_light.mms"
+import { LEDGE_WIDTH, LEDGE_HEIGHT } from "./subway_line_tunnel.mms"
 import { anime_surface } from "./materials/anime_surface.mms"
 import { keep_shared } from "./materials/glow_splat.mms"
 import { electric_track_lod, electric_arc_lod, PLATE_COLOR, RAIL_COLOR } from "./trains/electric_track.mms"
@@ -7,8 +8,10 @@ import { SUBWAY_SECTION } from "./subway_station_platform.mms"
 
 // Double-track subway tunnels in the station's cross-section
 // (SUBWAY_SECTION): a box tunnel, dark grey concrete, the two tracks
-// track_x either side of its middle, and two white corner lights per piece
-// (ttc/tunnel_light.mms) up where the walls meet the ceiling.
+// track_x either side of its middle, bare fluorescent tubes about every
+// TUBE_SPACING metres up where the walls meet the ceiling and one faint
+// tube light per piece (ttc/tunnel_light.mms). The bends have
+// subway_line_tunnel's raised ledges along the walls' feet.
 //
 // subway_tunnel_straight(options): a straight run from the origin along +Z
 // (a box shell), optionally walled off at its far end.
@@ -78,14 +81,18 @@ export fn subway_tunnel_straight(options: SubwayTunnelStraightOptions) -> any {
     let shell = T { name = options.name + "_shell" }
     root.attach(shell)
     Geometry.box_shell(shell, { boxes = boxes surfaces = surfaces })
-    let lamps = T {
-        for side in [-1.0, 1.0] {
-            T.position(side * (w - 0.23), s.tunnel_ceiling - 0.48, length * (0.5 + side * 0.25)) {
-                tunnel_corner_light(options.name + "_corner_light_" + side)
-            }
+    let tubes = Math.max(1, Math.round(length / TUBE_SPACING))
+    let spots = []
+    for side in [-1.0, 1.0] {
+        for i in range(tubes) {
+            spots.push({ position = [side * (w - 0.23), s.tunnel_ceiling - 0.48, (i + 0.5) * length / tubes] yaw = 0.0 })
         }
     }
-    root.attach(lamps)
+    root.attach(tunnel_tubes(options.name + "_lights", spots))
+    let fill = T.position(0.0, s.tunnel_ceiling - 0.35, length / 2.0) {
+        tunnel_fill_light(options.name + "_fill_light", length - 1.0)
+    }
+    root.attach(fill)
     for side in [-1.0, 1.0] {
         let track = T.position(side * s.track_x, 0.0, length / 2.0) {
             electric_track_lod(options.name + "_track_" + side, length, s.gauge, 0.7, s.rail_y, PLATE_COLOR, RAIL_COLOR, m.rail)
@@ -163,22 +170,53 @@ export fn subway_tunnel_bend(options: SubwayTunnelBendOptions) -> any {
         let steps = Math.max(2, Math.ceil(arc / STEP))
         let name = options.name + "_" + k
         let pieces = Math.max(1, Math.ceil((r + w + t) * step / CHORD))
+        // The ledges in short chords, as the colliders below.
+        let ledges = []
+        for i in range(pieces) {
+            for side in [-1.0, 1.0] {
+                let x = r + side * (w - LEDGE_WIDTH / 2.0)
+                ledges.push({ b = bs + dir * step * (i + 0.5) / pieces x = x
+                    chord = 2.0 * x * Math.sin(step / pieces / 2.0) + 0.1 })
+            }
+        }
+        // Tubes along each upper corner, and one fill light on the chord.
+        let spots = []
+        for side in [-1.0, 1.0] {
+            let radius = r + side * (w - 0.23)
+            let tubes = Math.max(1, Math.round(step * radius / TUBE_SPACING))
+            for i in range(tubes) {
+                let b = bs + dir * step * (i + 0.5) / tubes
+                spots.push({ position = [radius * Math.cos(b), s.tunnel_ceiling - 0.48, -radius * Math.sin(b)] yaw = b })
+            }
+        }
         let segment = T.position(center[0], center[1], center[2]) {
             name = name
             T {
                 name = name + "_shell"
                 LOD.radius(chord / 2.0 + w + t) {
-                    T.position(back[0], back[1], back[2]) { sector(a_start, step, steps) }
+                    T.position(back[0], back[1], back[2]) {
+                        sector(a_start, step, steps)
+                        CombineMesh {
+                            concrete.material
+                            Texture.with_uri(concrete.uri)
+                            TextureFiltering.linear()
+                            for ledge in ledges {
+                                T.rotation(0.0, ledge.b, 0.0) {
+                                    T.position(ledge.x, s.slab_top + LEDGE_HEIGHT / 2.0, 0.0).scale(LEDGE_WIDTH, LEDGE_HEIGHT, ledge.chord) {
+                                        R.cube() { C.rgba(DARK[0], DARK[1], DARK[2], 1.0) }
+                                    }
+                                }
+                            }
+                        }
+                    }
                     LOD.level(BEND_LOD.shell) {}
                 }
             }
             T.position(back[0], back[1], back[2]) {
-                for side in [-1.0, 1.0] {
-                    let b = bm + dir * step * side * 0.25
-                    T.rotation(0.0, b, 0.0) {
-                        T.position(r + side * (w - 0.23), s.tunnel_ceiling - 0.48, 0.0) {
-                            tunnel_corner_light(name + "_corner_light_" + side)
-                        }
+                tunnel_tubes(name + "_lights", spots)
+                T.rotation(0.0, bm, 0.0) {
+                    T.position(r * Math.cos(step / 2.0), s.tunnel_ceiling - 0.35, 0.0) {
+                        tunnel_fill_light(name + "_fill_light", chord - 1.0)
                     }
                 }
             }
@@ -194,6 +232,11 @@ export fn subway_tunnel_bend(options: SubwayTunnelBendOptions) -> any {
                         solid([r, s.tunnel_ceiling + 0.15, 0.0], [2.0 * (w + t), 0.30, outer])
                         solid([r - w - t / 2.0, s.slab_top + wall_height / 2.0, 0.0], [t, wall_height, inner])
                         solid([r + w + t / 2.0, s.slab_top + wall_height / 2.0, 0.0], [t, wall_height, outer])
+                    }
+                }
+                for ledge in ledges {
+                    T.rotation(0.0, ledge.b, 0.0) {
+                        solid([ledge.x, s.slab_top + LEDGE_HEIGHT / 2.0, 0.0], [LEDGE_WIDTH, LEDGE_HEIGHT, ledge.chord])
                     }
                 }
             }

@@ -2,31 +2,33 @@ import { emissive_surface } from "../materials/emissive_surface.mms"
 import { anime_surface } from "../materials/anime_surface.mms"
 import { gaussian_glow_material, glow_point, keep_shared } from "../materials/glow_splat.mms"
 
-// A subway wayside signal on a short post: round lenses stacked in a plain
-// head, no hoods. TTC's aspects top to bottom are red, yellow and green.
+// A subway wayside signal: round lenses stacked in a plain black head, no
+// hoods, on a short post or (mount "wall") fixed to a tunnel wall. TTC's aspects top to bottom are red, yellow and green.
 // The lit lens is emissive with a glow splat in front of it for its bloom,
 // since the renderer is forward and has no post bloom. Unlit lenses are a
 // dark tint of their colour.
 //
 // Level of detail: past BOXES metres the post and head are two boxes (a
-// thin grey post, the head as one box) and the lit splat; past SPLATS only
-// the lit splat; past GONE nothing.
+// thin grey post, the head as one box; a wall mount only the head) and the
+// lit splat; past SPLATS only the lit splat; past GONE nothing.
 //
 // Frame: the post's foot at the origin, the lenses facing local +Z.
 // options: name, colors (optional [[r, g, b], ...] top to bottom; three by
 // default, any count stacks), lit (optional index of the lit lens, 0 the
-// top; -1 none; default 0), post (optional post height, 0.6 m),
-// head_color (optional [r, g, b], signal yellow by default).
+// top; -1 none; default 0), post (optional: the head's bottom, 0.6 m up),
+// mount (optional "post", the default, or "wall": no post, the head's
+// side against a wall on its +X), head_color (optional [r, g, b], black by
+// default).
 // Returns { root, set_aspect(index) }.
-type PlatformSignalOptions = { name: str, colors?: any, lit?: f32, post?: f32, head_color?: vec3 }
+type PlatformSignalOptions = { name: str, colors?: any, lit?: f32, post?: f32, mount?: str, head_color?: vec3 }
 
 let TTC_ASPECTS = [[1.0, 0.09, 0.05], [1.0, 0.68, 0.06], [0.10, 1.0, 0.38]]
 let LENS = 0.16
 let PITCH = 0.22
-let HEAD_WIDTH = 0.26
 let HEAD_DEPTH = 0.18
 let POST_RADIUS = 0.05
-let HEAD_COLOR = [0.98, 0.72, 0.08]
+export let SIGNAL_HEAD_WIDTH: f32 = 0.26
+let HEAD_COLOR = [0.035, 0.035, 0.04]
 let POST_COLOR = [0.20, 0.20, 0.22]
 let UNLIT = 0.12
 let GLOW_RADIUS = 0.34
@@ -55,6 +57,7 @@ export fn platform_signal(options: PlatformSignalOptions) -> any {
     if options.lit != null { lit = options.lit }
     if options.post != null { post = options.post }
     if options.head_color != null { head = options.head_color }
+    let on_post = options.mount != "wall"
     let count = len(colors)
     let head_height = count * PITCH + 0.04
     let head_y = post + head_height / 2.0
@@ -82,8 +85,8 @@ export fn platform_signal(options: PlatformSignalOptions) -> any {
         CombineMesh {
             name = options.name + "_body"
             m.body
-            R.cylinder(POST_RADIUS, post, 12) { C.rgba(POST_COLOR[0], POST_COLOR[1], POST_COLOR[2], 1.0) }
-            T.position(0.0, head_y, 0.0).scale(HEAD_WIDTH, head_height, HEAD_DEPTH) {
+            if on_post { R.cylinder(POST_RADIUS, post, 12) { C.rgba(POST_COLOR[0], POST_COLOR[1], POST_COLOR[2], 1.0) } }
+            T.position(0.0, head_y, 0.0).scale(SIGNAL_HEAD_WIDTH, head_height, HEAD_DEPTH) {
                 R.cube() { C.rgba(head[0], head[1], head[2], 1.0) }
             }
         }
@@ -109,10 +112,12 @@ export fn platform_signal(options: PlatformSignalOptions) -> any {
         name = options.name + "_boxes"
         CombineMesh {
             m.body
-            T.position(0.0, post / 2.0, 0.0).scale(2.0 * POST_RADIUS, post, 2.0 * POST_RADIUS) {
-                R.cube() { C.rgba(POST_COLOR[0], POST_COLOR[1], POST_COLOR[2], 1.0) }
+            if on_post {
+                T.position(0.0, post / 2.0, 0.0).scale(2.0 * POST_RADIUS, post, 2.0 * POST_RADIUS) {
+                    R.cube() { C.rgba(POST_COLOR[0], POST_COLOR[1], POST_COLOR[2], 1.0) }
+                }
             }
-            T.position(0.0, head_y, 0.0).scale(HEAD_WIDTH, head_height, HEAD_DEPTH) {
+            T.position(0.0, head_y, 0.0).scale(SIGNAL_HEAD_WIDTH, head_height, HEAD_DEPTH) {
                 R.cube() { C.rgba(head[0], head[1], head[2], 1.0) }
             }
         }
