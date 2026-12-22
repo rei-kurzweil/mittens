@@ -1,6 +1,6 @@
-import { platform_floor_surface, tactile_strip_surface, platform_wall_surface, platform_concrete_surface, TACTILE_DOME_PITCH } from "./materials/subway_platform_surfaces.mms"
+import { platform_floor_surface, tactile_strip_surface, platform_wall_surface, platform_brick_wall_surface, platform_concrete_surface, TACTILE_DOME_PITCH } from "./materials/subway_platform_surfaces.mms"
 import { anime_surface } from "./materials/anime_surface.mms"
-import { railroad_track_lod } from "./trains/railroad_lod.mms"
+import { electric_track_lod, PLATE_COLOR } from "./trains/electric_track.mms"
 import { platform_tube_lights, platform_tube_light_length } from "./platform_tube_light.mms"
 
 // A subway station: two side platforms with the two tracks between them,
@@ -20,11 +20,13 @@ import { platform_tube_lights, platform_tube_light_length } from "./platform_tub
 // platform floor. Both ends are open over the tracks for tunnels
 // (subway_tunnel.mms, which uses SUBWAY_SECTION) and walled over the
 // platforms. label (optional) puts the station's name on each back wall,
-// halfway along and two thirds up: black letters 10 cm high on a small
-// off-white plate. Returns { root, length, track_x } (attach root).
+// halfway along and two thirds up, in medium grey letters 14 cm high.
+// wall_tiles (optional): "square" (25 cm pool tiles, the default) or
+// "brick" (30 x 15 cm tiles, every other row offset). Returns { root, length, track_x } (attach root).
 type SubwayStationPlatformOptions = {
     name: str,
     label?: str,
+    wall_tiles?: str,
     length?: f32,
     platform_width?: f32,
     ceiling_color?: vec3
@@ -58,9 +60,10 @@ let TACTILE_RAISE = 0.008
 // The tube lights hang this far in from the platform edge.
 let LIGHT_INSET = 0.8
 let LIGHT_ROW_GAP = 2.0
-// The name plates: letters this high (and about as wide), black on off-white.
-let SIGN_LETTER = 0.10
-let SIGN_PLATE = [0.94, 0.93, 0.88]
+// The station's name on its back walls: medium grey letters this high (and
+// about as wide), no plate (as the real platforms' are, subtle).
+let SIGN_LETTER = 0.14
+let SIGN_INK = [0.42, 0.42, 0.43]
 
 let DARK = [0.20, 0.20, 0.22, 1.0]
 // The track trough reads darkest: its floor nearly black, the ceiling over
@@ -73,7 +76,6 @@ let YELLOW = [0.98, 0.76, 0.08, 1.0]
 let WALL_TILE = [0.90, 0.92, 0.93, 1.0]
 // Warm off-white, so the lights and their glow stand out against it.
 let CEILING = [0.96, 0.92, 0.84]
-let SLEEPERS = [0.27, 0.25, 0.23]
 let STEEL = [0.55, 0.57, 0.60]
 
 export fn subway_station_platform(options: SubwayStationPlatformOptions) -> any {
@@ -96,6 +98,7 @@ export fn subway_station_platform(options: SubwayStationPlatformOptions) -> any 
     let floor = platform_floor_surface("middle")
     let tactile = tactile_strip_surface("middle")
     let wall_tiles = platform_wall_surface("middle")
+    if options.wall_tiles == "brick" { wall_tiles = platform_brick_wall_surface("middle") }
     let trackway = platform_concrete_surface("middle", 3.0)
     let overhead = platform_concrete_surface("middle", 4.0)
     let rail_metal = anime_surface()
@@ -154,18 +157,14 @@ export fn subway_station_platform(options: SubwayStationPlatformOptions) -> any 
     let root = T { name = name }
     if options.label != null {
         let label = options.label
-        let plate_width = len(label) * SIGN_LETTER + 0.1
         for side in [-1.0, 1.0] {
-            // Text and plate face local +Z: turn that off the back wall.
+            // The text faces local +Z: turn that off the back wall.
             let sign = T.position(side * (back - 0.005), PEDESTRIAN_CEILING * 2.0 / 3.0, 0.0).rotation(0.0, -side * Math.pi / 2.0, 0.0) {
                 name = name + "_name_" + side
                 Raycastable.disabled()
-                T.position(0.0, 0.0, 0.005).scale(plate_width, SIGN_LETTER + 0.06, 0.01) {
-                    R.cube() { rail_metal C.rgba(SIGN_PLATE[0], SIGN_PLATE[1], SIGN_PLATE[2], 1.0) }
-                }
                 // Text sits with its top-left at its position.
                 T.position(-len(label) * SIGN_LETTER / 2.0, SIGN_LETTER / 2.0, 0.012).scale(SIGN_LETTER, SIGN_LETTER, SIGN_LETTER) {
-                    Text { label C.rgba(0.02, 0.02, 0.02, 1.0) }
+                    Text { label C.rgba(SIGN_INK[0], SIGN_INK[1], SIGN_INK[2], 1.0) }
                 }
             }
             root.attach(sign)
@@ -200,7 +199,7 @@ export fn subway_station_platform(options: SubwayStationPlatformOptions) -> any 
 
     for side in [-1.0, 1.0] {
         let track = T.position(side * s.track_x, 0.0, 0.0) {
-            railroad_track_lod(name + "_track_" + side, length, s.gauge, 0.7, s.rail_y, SLEEPERS, STEEL, rail_metal)
+            electric_track_lod(name + "_track_" + side, length, s.gauge, 0.7, s.rail_y, PLATE_COLOR, STEEL, rail_metal)
         }
         root.attach(track)
     }

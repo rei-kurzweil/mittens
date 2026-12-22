@@ -2,7 +2,7 @@ import { platform_concrete_surface } from "./materials/subway_platform_surfaces.
 import { emissive_surface } from "./materials/emissive_surface.mms"
 import { anime_surface } from "./materials/anime_surface.mms"
 import { keep_shared } from "./materials/glow_splat.mms"
-import { railroad_track_lod } from "./trains/railroad_lod.mms"
+import { electric_track_lod, PLATE_COLOR } from "./trains/electric_track.mms"
 import { SUBWAY_SECTION } from "./subway_station_platform.mms"
 
 // A straight, platform-less piece of double-track subway tunnel: Line 1's
@@ -42,7 +42,6 @@ let DARK = [0.20, 0.20, 0.22]
 // ceiling dark.
 let FLOOR = [0.07, 0.07, 0.08]
 let CEILING = [0.12, 0.12, 0.13]
-let SLEEPERS = [0.27, 0.25, 0.23]
 let STEEL = [0.55, 0.57, 0.60]
 let ROOT2 = 1.41421356
 
@@ -190,7 +189,7 @@ export fn subway_line_tunnel(options: SubwayLineTunnelOptions) -> any {
     }
     for side in [-1.0, 1.0] {
         let track = T.position(side * s.track_x, 0.0, length / 2.0) {
-            railroad_track_lod(options.name + "_track_" + side, length, s.gauge, 0.7, s.rail_y, SLEEPERS, STEEL, m.rail)
+            electric_track_lod(options.name + "_track_" + side, length, s.gauge, 0.7, s.rail_y, PLATE_COLOR, STEEL, m.rail)
         }
         root.attach(track)
     }

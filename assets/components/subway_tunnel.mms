@@ -2,7 +2,7 @@ import { platform_concrete_surface } from "./materials/subway_platform_surfaces.
 import { emissive_surface } from "./materials/emissive_surface.mms"
 import { anime_surface } from "./materials/anime_surface.mms"
 import { keep_shared } from "./materials/glow_splat.mms"
-import { railroad_track_lod, railroad_arc_lod } from "./trains/railroad_lod.mms"
+import { electric_track_lod, electric_arc_lod, PLATE_COLOR } from "./trains/electric_track.mms"
 import { SUBWAY_SECTION } from "./subway_station_platform.mms"
 
 // Double-track subway tunnels in the station's cross-section
@@ -21,7 +21,7 @@ import { SUBWAY_SECTION } from "./subway_station_platform.mms"
 // sectors (R.helix: a flat ring sector with walls up its inner and outer
 // edges, and a second, upside down, for the ceiling), drawn through a LOD
 // that drops them past BEND_LOD.shell and the lamps past BEND_LOD.lamps;
-// its rails have their own LOD (railroad_lod.mms). Its colliders (floor and
+// its rails have their own LOD (electric_track.mms). Its colliders (floor and
 // walls, short straight chords) always stay. Returns { root, segments, exit }:
 // segments [{ root, center, yaw, half_length }] (yaw: the heading at the
 // piece's middle; half_length: half its chord), exit { position, yaw } where the next piece
@@ -31,7 +31,6 @@ type SubwayTunnelBendOptions = { name: str, radius: f32, turn: str, sweep?: f32,
 
 export let BEND_LOD: any = { shell = 220.0 lamps = 90.0 }
 let DARK = [0.20, 0.20, 0.22]
-let SLEEPERS = [0.27, 0.25, 0.23]
 let STEEL = [0.55, 0.57, 0.60]
 let LAMP_SPACING = 15.0
 let LAMP_HEIGHT = 3.0
@@ -107,7 +106,7 @@ export fn subway_tunnel_straight(options: SubwayTunnelStraightOptions) -> any {
     root.attach(lamps)
     for side in [-1.0, 1.0] {
         let track = T.position(side * s.track_x, 0.0, length / 2.0) {
-            railroad_track_lod(options.name + "_track_" + side, length, s.gauge, 0.7, s.rail_y, SLEEPERS, STEEL, m.rail)
+            electric_track_lod(options.name + "_track_" + side, length, s.gauge, 0.7, s.rail_y, PLATE_COLOR, STEEL, m.rail)
         }
         root.attach(track)
     }
@@ -224,8 +223,8 @@ export fn subway_tunnel_bend(options: SubwayTunnelBendOptions) -> any {
             }
             T.position(back[0], back[1], back[2]) {
                 for side in [-1.0, 1.0] {
-                    railroad_arc_lod(name + "_track_" + side, r + side * s.track_x, bs, be,
-                        s.gauge, 0.7, s.rail_y, SLEEPERS, STEEL, m.rail)
+                    electric_arc_lod(name + "_track_" + side, r + side * s.track_x, bs, be,
+                        s.gauge, 0.7, s.rail_y, PLATE_COLOR, STEEL, m.rail)
                 }
             }
         }

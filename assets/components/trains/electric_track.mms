@@ -1,0 +1,158 @@
+import { TRACK_LOD } from "./railroad_lod.mms"
+
+// Electric (subway) track: no wooden sleepers. Where a sleeper would be,
+// each rail stands on a thin tie plate, held by two rivets, one either side
+// of the rail: two plates and four rivets per spacing. Plates and rivets
+// are a dirty, slightly rusted dark grey-brown. The rails are taller than
+// railroad_track's so they still reach the bed (the plates are thin), with
+// their tops at base_height as before.
+//
+// Same frames and arguments as railroad_track / railroad_arc, with the
+// plates' colour in place of the sleepers': electric_track along local +Z
+// centred on the origin, electric_arc round the local origin (angle 0 at
+// +X, positive toward -Z). The _lod forms cut a run into ~SEGMENT pieces,
+// each drawn whole near, as rails only from TRACK_LOD.rails_only, and not
+// at all from TRACK_LOD.nothing.
+export let PLATE_COLOR: vec3 = [0.27, 0.22, 0.19]
+export let RIVET_COLOR: vec3 = [0.33, 0.25, 0.20]
+// From the rail tops down to the bed, as railroad_track's rails and sleepers.
+let DEPTH = 0.22
+let PLATE_THICK = 0.03
+let PLATE_WIDTH = 0.30
+let PLATE_LENGTH = 0.16
+let RAIL_WIDTH = 0.14
+let RIVET = 0.03
+let RIVET_HEIGHT = 0.015
+// Rivet centres out from the rail's middle.
+let RIVET_OUT = 0.11
+let SEGMENT = 40.0
+
+// One spacing's plates and rivets, across the track at local z (rails at
+// x = +-gauge / 2); y is the rail tops.
+fn ties(gauge: f32, z: f32, plate: vec3, rivet: vec3) -> any {
+    let plate_y = -DEPTH + PLATE_THICK / 2.0
+    return T {
+        for side in [-1.0, 1.0] {
+            let x = side * gauge / 2.0
+            T.position(x, plate_y, z).scale(PLATE_WIDTH, PLATE_THICK, PLATE_LENGTH) {
+                R.cube() { C.rgba(plate[0], plate[1], plate[2], 1.0) }
+            }
+            for out in [-1.0, 1.0] {
+                // R.cylinder runs from its origin up +Y; eight sides is plenty.
+                T.position(x + out * RIVET_OUT, -DEPTH + PLATE_THICK, z).scale(RIVET, RIVET_HEIGHT, RIVET) {
+                    R.cylinder(0.5, 1.0, 8) { C.rgba(rivet[0], rivet[1], rivet[2], 1.0) }
+                }
+            }
+        }
+    }
+}
+
+fn rail(x: f32, z: f32, length: f32, color: vec3) -> any {
+    return T.position(x, -(DEPTH - PLATE_THICK) / 2.0, z).scale(RAIL_WIDTH, DEPTH - PLATE_THICK, length) {
+        R.cube() { C.rgba(color[0], color[1], color[2], 1.0) }
+    }
+}
+
+// spacing 0: rails only.
+export fn electric_track(label: str, length: f32, gauge: f32, spacing: f32, base_height: f32, plate_color: vec3, rail_color: vec3, material: any) -> any {
+    let count = 0
+    if spacing > 0.0 { count = Math.floor(length / spacing) + 1 }
+    return T.position(0.0, base_height, 0.0) {
+        name = label
+        if count > 0 { CombineMesh {
+            name = label + "_ties"
+            if material != null { material }
+            for index in range(count) {
+                ties(gauge, (index - (count - 1) / 2.0) * spacing, plate_color, RIVET_COLOR)
+            }
+        } }
+        CombineMesh {
+            name = label + "_rails"
+            if material != null { material }
+            for side in [-1.0, 1.0] { rail(side * gauge / 2.0, 0.0, length, rail_color) }
+        }
+    }
+}
+
+export fn electric_arc(label: str, radius: f32, start_angle: f32, end_angle: f32, gauge: f32, spacing: f32, base_height: f32, plate_color: vec3, rail_color: vec3, material: any) -> any {
+    let sweep = end_angle - start_angle
+    let count = 0
+    if spacing > 0.0 { count = Math.floor(Math.abs(sweep) * radius / spacing) + 1 }
+    let chord_count = Math.floor(Math.abs(sweep) * radius / 1.0) + 1
+    let chord_angle = sweep / chord_count
+    return T.position(0.0, base_height, 0.0) {
+        name = label
+        if count > 0 { CombineMesh {
+            name = label + "_ties"
+            if material != null { material }
+            for index in range(count) {
+                // Across the track, radially: the track's local X is outward.
+                T.rotation(0.0, start_angle + sweep * (index + 0.5) / count, 0.0) {
+                    T.position(radius, 0.0, 0.0) { ties(gauge, 0.0, plate_color, RIVET_COLOR) }
+                }
+            }
+        } }
+        CombineMesh {
+            name = label + "_rails"
+            if material != null { material }
+            for side in [-1.0, 1.0] {
+                let rail_radius = radius + side * gauge / 2.0
+                let length = 2.0 * rail_radius * Math.sin(Math.abs(chord_angle) / 2.0) + 0.02
+                for index in range(chord_count) {
+                    T.rotation(0.0, start_angle + chord_angle * (index + 0.5), 0.0) {
+                        rail(rail_radius * Math.cos(chord_angle / 2.0), 0.0, length, rail_color)
+                    }
+                }
+            }
+        }
+    }
+}
+
+fn levels(label: str, half_length: f32, full: any, rails: any) -> any {
+    let lod = T {
+        name = label + "_lod"
+        LOD.radius(half_length) {
+            full
+            LOD.level(TRACK_LOD.rails_only) { rails }
+            LOD.level(TRACK_LOD.nothing) {}
+        }
+    }
+    return lod
+}
+
+export fn electric_track_lod(label: str, length: f32, gauge: f32, spacing: f32, base_height: f32, plate_color: vec3, rail_color: vec3, material: any) -> any {
+    let count = Math.max(1, Math.ceil(length / SEGMENT))
+    let piece = length / count
+    let root = T { name = label + "_electric_track_lod" }
+    for i in range(count) {
+        let name = label + "_" + i
+        let full = electric_track(name, piece, gauge, spacing, base_height, plate_color, rail_color, material)
+        let rails = electric_track(name + "_rails", piece, gauge, 0.0, base_height, plate_color, rail_color, material)
+        let part = T.position(0.0, 0.0, -length / 2.0 + (i + 0.5) * piece) { levels(name, piece / 2.0, full, rails) }
+        root.attach(part)
+    }
+    return root
+}
+
+export fn electric_arc_lod(label: str, radius: f32, start_angle: f32, end_angle: f32, gauge: f32, spacing: f32, base_height: f32, plate_color: vec3, rail_color: vec3, material: any) -> any {
+    let sweep = end_angle - start_angle
+    let count = Math.max(1, Math.ceil(Math.abs(sweep) * radius / SEGMENT))
+    let step = sweep / count
+    let root = T { name = label + "_electric_arc_lod" }
+    for i in range(count) {
+        let a0 = start_angle + i * step
+        let a1 = a0 + step
+        let mid_angle = (a0 + a1) / 2.0
+        let mid = [radius * Math.cos(mid_angle), -radius * Math.sin(mid_angle)]
+        let name = label + "_" + i
+        let full = electric_arc(name, radius, a0, a1, gauge, spacing, base_height, plate_color, rail_color, material)
+        let rails = electric_arc(name + "_rails", radius, a0, a1, gauge, 0.0, base_height, plate_color, rail_color, material)
+        // Levels are built round the arc's centre; shift them so the piece's
+        // middle is the LOD's origin.
+        let shifted_full = T.position(-mid[0], 0.0, -mid[1]) { full }
+        let shifted_rails = T.position(-mid[0], 0.0, -mid[1]) { rails }
+        let part = T.position(mid[0], 0.0, mid[1]) { levels(name, Math.abs(step) * radius / 2.0, shifted_full, shifted_rails) }
+        root.attach(part)
+    }
+    return root
+}

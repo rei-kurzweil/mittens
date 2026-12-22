@@ -55,7 +55,7 @@ let ROOF_BOARD = 1.0
 let ROOF_STAY = 2.2
 // Window centres along one side (the same on both).
 let WINDOWS = [-6.55, -5.25, -1.95, -0.65, 0.65, 1.95, 5.25, 6.55]
-let FAR_BOXES = 34.5
+let FAR_BOXES = 38.0
 let GONE = 100.0
 
 fn part(position: vec3, size: vec3, color: vec3, material: any) -> any {
@@ -356,8 +356,9 @@ export fn subway_car(options: SubwayCarOptions) -> any {
         roof_stay
         roof_carry
     }
-    // Sliding doors in the doorways (doors = true; TTC door.mms), just
-    // outside each side wall, sliding along it. set_doors(side, t): side 1
+    // Sliding doors in the doorways (doors = true; TTC door.mms), centred
+    // in each side wall's thickness: open, a leaf slides inside the wall
+    // (thinner than it), so no face meets the wall's. set_doors(side, t): side 1
     // the +X wall's doors, -1 the -X wall's; t 0 closed to 1 open.
     let door_sides = { plus = [] minus = [] }
     if with_doors {
@@ -365,7 +366,7 @@ export fn subway_car(options: SubwayCarOptions) -> any {
             for door_z in [-DOOR_Z, DOOR_Z] {
                 let door = ttc_door({ name = name + "_door_" + side + "_" + door_z width = DOOR_WIDTH height = DOOR_TOP - FLOOR_TOP })
                 // The door's X (its sliding axis) along the car's Z.
-                let spot = T.position(side * (WIDTH / 2.0 + 0.03), FLOOR_TOP, door_z).rotation(0.0, -Math.pi / 2.0, 0.0) { door.root }
+                let spot = T.position(side * side_x, FLOOR_TOP, door_z).rotation(0.0, -Math.pi / 2.0, 0.0) { door.root }
                 fittings.attach(spot)
                 if side > 0.0 { door_sides.plus.push(door) } else { door_sides.minus.push(door) }
             }

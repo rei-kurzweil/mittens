@@ -14,6 +14,9 @@ import { f32, vec3 } from "types"
 //     assets/textures/ground/tactile-dots-surface.png).
 //   platform_wall_surface: white wall tiles (the pool tiles' texture and
 //     shader, its own matte-ish settings).
+//   platform_brick_wall_surface: the same white tiles laid 2 x 1, every
+//     other row offset (assets/textures/pool/white-brick-tiles-surface.png,
+//     scripts/generate_brick_tiles_texture.py: 30 x 15 cm tiles).
 //   platform_concrete_surface: plain concrete, for the ceiling (warm
 //     off-white) and the trackway (dark grey); tile_size sets the grain.
 
@@ -108,10 +111,19 @@ export fn tactile_strip_surface(bucket: str) -> any {
     return { material = material uri = "assets/textures/ground/tactile-dots-surface.png" }
 }
 
+export fn platform_brick_wall_surface(bucket: str) -> any {
+    // The brick image covers 0.6 m (two tiles across, four rows down).
+    return wall_tiles(bucket, 0.6, "assets/textures/pool/white-brick-tiles-surface.png")
+}
+
 export fn platform_wall_surface(bucket: str) -> any {
+    return wall_tiles(bucket, 0.25, "assets/textures/pool/white-tiles-surface.png")
+}
+
+fn wall_tiles(bucket: str, tile_size: f32, uri: str) -> any {
     if bucket == null { bucket = "middle" }
     let material = Material(packed_definition(bucket)).inputs({
-        tile_size = 0.25
+        tile_size = tile_size
         normal_strength = 1.0
         specular_strength = 0.5
         shininess = 48.0
@@ -123,5 +135,5 @@ export fn platform_wall_surface(bucket: str) -> any {
         light_tint = 0.0
         vertex_ao = 0.0
     })
-    return { material = material uri = "assets/textures/pool/white-tiles-surface.png" }
+    return { material = material uri = uri }
 }

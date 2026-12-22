@@ -16,7 +16,8 @@ import { brushed_metal } from "./ttc_materials.mms"
 // (2.1 m). Returns { root, set_open(t), width, height }.
 type TtcDoorOptions = { name: str, width?: f32, height?: f32 }
 
-let THICK = 0.04
+// Thin enough to slide inside the car wall when open (the wall is 8 cm).
+let THICK = 0.02
 let GASKET = 0.03
 let GASKET_COLOR = [0.02, 0.02, 0.02]
 let LEAF_COLOR = [0.86, 0.86, 0.88]

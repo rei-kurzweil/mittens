@@ -86,7 +86,10 @@ export fn ttc_line_1(options: TtcLine1Options) -> any {
     }
 
     fn station(frame: any, id: str, label: str, length: f32, z: f32) -> any {
-        let built = subway_station_platform({ name = name + "_" + id + "_station" label = label length = length })
+        // Union (where you start) keeps square tiles; the rest are brick.
+        let tiles = "brick"
+        if id == "union" { tiles = "square" }
+        let built = subway_station_platform({ name = name + "_" + id + "_station" label = label length = length wall_tiles = tiles })
         let placed = T.position(0.0, 0.0, z + length / 2.0) { built.root }
         // Out to the back walls and up to the ceiling over the tracks.
         return add_room(frame, id, label, placed, [[0.0, 1.5, z + length / 2.0], [w + 7.0, 3.5, length / 2.0], 0.0])
