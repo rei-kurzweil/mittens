@@ -110,7 +110,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 "#);
             }
             scene.load_mms_source_at_path(&source, path)?;
-            config.authored_scene = Some(mode.clone());
+            config.authored_scene = Some(if mode == "interceptor-2" {
+                "interceptor-2"
+            } else {
+                "interceptor-0"
+            });
         }
         _ => return Err(USAGE.into()),
     }
