@@ -1,3 +1,4 @@
+import { f32 } from "types"
 import { subway_station_platform, subway_station_section, SUBWAY_SECTION, STATION_PLATFORM_WIDTH } from "./subway_station_platform.mms"
 import { subway_station_flare, flare_x, flare_slope, FLARE_LENGTH } from "./subway_station_flare.mms"
 import { subway_tunnel_bend } from "./subway_tunnel.mms"
