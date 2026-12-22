@@ -1109,6 +1109,8 @@ pub fn build_mittens_runtime() -> Result<MittensRuntime, mms::RuntimeSpecError> 
                         .constructor("load_distance", unsigned(1))
                         .constructor("link", link())
                         .builder_call("load_distance", unsigned(1))
+                        .builder_call("min_load_distance", unsigned(1))
+                        .builder_call("max_load_distance", unsigned(1))
                         .builder_call("link", link());
                     let any_arg = |result| method(vec![mms::ValueType::Any], result);
                     host_method(component, canonical, "current", method(vec![], mms::ValueType::Any));

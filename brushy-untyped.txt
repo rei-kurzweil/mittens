@@ -128,7 +128,6 @@ assets/components/network/shared_grabbable.mms
 assets/components/network/shared_player_health.mms
 assets/components/panels/avatar_picker_panel.mms
 assets/components/panels/avatar_settings_panel.mms
-assets/components/panels/graphics_settings_panel.mms
 assets/components/panels/input_settings_panel.mms
 assets/components/panels/mirror_panel.mms
 assets/components/panels/network_settings_panel.mms

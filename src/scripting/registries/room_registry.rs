@@ -53,6 +53,8 @@ pub(super) fn apply_graph(
 ) -> Result<RoomGraphComponent, String> {
     Ok(match method {
         "load_distance" => graph.load_distance(arg_u32(args, 0)?),
+        "min_load_distance" => graph.min_load_distance(arg_u32(args, 0)?),
+        "max_load_distance" => graph.max_load_distance(arg_u32(args, 0)?),
         // link(a, b, part?, data?): the data table is reserved for per-link
         // settings and not read yet.
         "link" => {

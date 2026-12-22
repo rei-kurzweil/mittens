@@ -21,6 +21,8 @@ use crate::engine::ecs::{ComponentId, EventSignal, SignalEmitter, World};
 
 #[derive(Debug, Default)]
 pub struct RoomSystem {
+    /// The graphics setting's offset to every graph's load distance.
+    load_offset: i32,
     graphs: Vec<ComponentId>,
     /// Each room's region zones.
     regions: HashMap<ComponentId, Vec<ComponentId>>,
@@ -29,6 +31,12 @@ pub struct RoomSystem {
 }
 
 impl RoomSystem {
+    /// Links added to every graph's load distance (GraphicsSettings.rooms),
+    /// each graph keeping within its own min and max.
+    pub fn set_load_offset(&mut self, offset: i32) {
+        self.load_offset = offset;
+    }
+
     /// `viewer`: the main viewer's world position, if there is one.
     pub fn tick(
         &mut self,
@@ -83,7 +91,9 @@ impl RoomSystem {
             else {
                 continue;
             };
+            let load_distance = graph.effective_load_distance(self.load_offset);
             let runtime = &mut graph.runtime;
+            runtime.core.set_load_distance(load_distance);
             let mut changes = std::mem::take(&mut runtime.pending_changes);
             changes.extend(runtime.core.set_viewer_rooms(occupied));
             runtime.core.set_capture_rooms(capture);
@@ -186,7 +196,7 @@ impl RoomSystem {
                     parts.push((a, b, part));
                 }
             }
-            let load_distance = graph.load_distance;
+            let load_distance = graph.effective_load_distance(self.load_offset);
 
             let Some(graph) = world.get_component_by_id_as_mut::<RoomGraphComponent>(graph_id)
             else {

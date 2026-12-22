@@ -72,6 +72,9 @@ pub struct XrRefreshRateFeedback {
 
 pub const MIN_LOD_DISTANCE_SCALE: f32 = 0.25;
 pub const MAX_LOD_DISTANCE_SCALE: f32 = 4.0;
+/// Links added to (or taken from) every room graph's load distance.
+pub const MIN_ROOM_LOAD_OFFSET: i32 = -2;
+pub const MAX_ROOM_LOAD_OFFSET: i32 = 3;
 pub const MIN_GLOW_LAYER_SCALE: f32 = 0.2;
 pub const MAX_GLOW_LAYER_SCALE: f32 = 2.0;
 
@@ -88,6 +91,9 @@ pub struct GraphicsSettingsSystem {
     /// Multiplies every LOD threshold: above 1 levels switch farther away
     /// (more detail), below 1 nearer (cheaper).
     lod_distance_scale: f32,
+    /// Added to every RoomGraph's load distance (links from the viewer's
+    /// room that stay loaded), within each graph's min and max.
+    room_load_offset: i32,
     /// Multiplies the layer count of MMS glow stacks (glow_stack.mms):
     /// below 1 fewer, brighter layers (less fill), above 1 more, fainter ones.
     glow_layer_scale: f32,
@@ -111,6 +117,7 @@ impl Default for GraphicsSettingsSystem {
             bloom_layers: 1,
             detailed_destruction: false,
             lod_distance_scale: 1.0,
+            room_load_offset: 0,
             glow_layer_scale: 1.0,
             skinning_influences: SkinningInfluences::default(),
             mirror_quality_override: None,
@@ -211,6 +218,19 @@ impl GraphicsSettingsSystem {
         let scale = scale.clamp(MIN_LOD_DISTANCE_SCALE, MAX_LOD_DISTANCE_SCALE);
         if self.lod_distance_scale != scale {
             self.lod_distance_scale = scale;
+            Self::notify_changed(emit);
+        }
+    }
+
+    pub fn room_load_offset(&self) -> i32 {
+        self.room_load_offset
+    }
+
+    /// Clamped to [MIN_ROOM_LOAD_OFFSET, MAX_ROOM_LOAD_OFFSET].
+    pub fn set_room_load_offset(&mut self, offset: i32, emit: &mut dyn SignalEmitter) {
+        let offset = offset.clamp(MIN_ROOM_LOAD_OFFSET, MAX_ROOM_LOAD_OFFSET);
+        if self.room_load_offset != offset {
+            self.room_load_offset = offset;
             Self::notify_changed(emit);
         }
     }

@@ -600,7 +600,10 @@ lobby
 <!-- catalog:component source="RoomGraphComponent" mms="direct" names="RoomGraph" -->
 
 `RoomGraph.load_distance(n).link(a, b, part?)` joins rooms: the rooms within `n` links of the
-viewer's room are loaded, the rest hidden. The viewer is the active camera (the XR head in VR),
+viewer's room are loaded, the rest hidden. The **Room depth** graphics setting
+(`GraphicsSettings.rooms.load_offset()`, -2 to +3) adds to every graph's `n`, kept within the
+graph's `.min_load_distance(m)` (default 1, or 0 when `n` is 0) and `.max_load_distance(m)`
+(default none). The viewer is the active camera (the XR head in VR),
 tested against the rooms' regions each frame; leaving every region keeps the current room. A
 link's optional `part` (a door, a grate between the rooms) is drawn while either room is loaded;
 a fourth argument is reserved for per-link data. Methods: `current()`, `loaded(room)`,

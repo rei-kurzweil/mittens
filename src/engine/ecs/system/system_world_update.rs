@@ -725,6 +725,7 @@ impl SystemWorld {
             .tick(world, &self.attachment, &mut self.rx);
         cpu_profile.mark(Phase::ZoneObservation);
         // Rooms follow the same viewer as levels of detail.
+        self.rooms.set_load_offset(self.graphics_settings.room_load_offset());
         self.rooms.tick(world, viewer, dt_sec, &mut self.rx);
         cpu_profile.mark(Phase::Rooms);
         // Parts below their burn line lose integrity over time.

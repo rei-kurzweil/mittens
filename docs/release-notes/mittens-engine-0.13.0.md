@@ -212,6 +212,10 @@ checker yet.
   `R.lathe(profile, segments)` surfaces of revolution; `R.octagon()`.
 - `T.set_rendered(bool)` switches a subtree's drawing, including its lights,
   without removing it.
+- **Room depth** graphics setting (`GraphicsSettings.rooms.load_offset()` /
+  `set_load_offset(n)`, -2 to +3, in the graphics panel): links added to
+  every `RoomGraph`'s load distance, within the graph's new
+  `min_load_distance` (default 1) and `max_load_distance`.
 - `LOD { ... LOD.level(d) { ... } }` and `LodSystem`: levels are an LOD's
   children, switched by drawing, with hysteresis and nesting.
 - Mirrors clip at their plane, so a wall right behind a mirror no longer

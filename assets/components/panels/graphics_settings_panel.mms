@@ -8,6 +8,10 @@ let LOD_SCALES = [0.5, 0.75, 1.0, 1.25, 1.5, 2.0, 3.0]
 // Glow stack layer multiplier's choices (glow_stack.mms): below 1 fewer,
 // brighter layers (less overdraw), above 1 more, fainter ones.
 let GLOW_SCALES = [0.2, 0.4, 0.6, 1.0, 1.5, 2.0]
+// Room depth: links added to every room graph's load distance (each graph
+// keeps within its own min and max, so lowering it never leaves just the
+// current room loaded unless the scene says so).
+let ROOM_OFFSETS = [-2, -1, 0, 1, 2, 3]
 let FOVEATION_LEVELS = ["off", "low", "medium", "high"]
 let FOVEATION_LABELS = ["Off", "Low", "Medium", "High"]
 let UNIT_SCALE = 0.08
@@ -20,12 +24,25 @@ let TRACK_WIDTH = 10.5 * UNIT_SCALE
 let THUMB_RADIUS = 0.075
 let SLIDER_WIDTH = TRACK_WIDTH - THUMB_RADIUS * 2.0 - 0.04
 
-fn enabled_text(enabled) {
+// The panel's copy of the applied settings (read_settings fills it).
+type GraphicsPanelState = {
+    bloom: bool, bloom_layers: f32, enabled: bool, reflections: bool,
+    motion_enabled: bool, motion_paused: bool, quality?: f32, quality_index: f32,
+    foveation: str, foveation_index: f32, lod_scale: f32, skinning_influences: f32,
+    glow_scale: f32, room_offset: f32, detailed_destruction?: bool
+}
+
+type GraphicsSettingsPanelOptions = {
+    root_name: str, title?: any, material?: any, mobile?: bool,
+    foveation_only?: bool, refresh_rate?: bool
+}
+
+fn enabled_text(enabled: bool) -> str {
     if enabled { return "On" }
     return "Off"
 }
 
-fn lod_index(scale) {
+fn lod_index(scale: f32) -> f32 {
     let found = 2
     for index in range(len(LOD_SCALES)) {
         if Math.abs(LOD_SCALES[index] - scale) < Math.abs(LOD_SCALES[found] - scale) { found = index }
@@ -33,9 +50,9 @@ fn lod_index(scale) {
     return found
 }
 
-fn lod_text(scale) { return "x" + (Math.round(scale * 100.0) / 100.0) }
+fn lod_text(scale: f32) -> str { return "x" + (Math.round(scale * 100.0) / 100.0) }
 
-fn glow_index(scale) {
+fn glow_index(scale: f32) -> f32 {
     let found = 3
     for index in range(len(GLOW_SCALES)) {
         if Math.abs(GLOW_SCALES[index] - scale) < Math.abs(GLOW_SCALES[found] - scale) { found = index }
@@ -43,12 +60,12 @@ fn glow_index(scale) {
     return found
 }
 
-fn destruction_text(detailed) {
+fn destruction_text(detailed: bool) -> str {
     if detailed { return "High" }
     return "Standard"
 }
 
-fn foveation_status_text() {
+fn foveation_status_text() -> str {
     let status = GraphicsSettings.foveation.status()
     let applied = GraphicsSettings.foveation.applied_quality()
     if status == "accepted" { return "Applied: " + applied }
@@ -60,12 +77,12 @@ fn foveation_status_text() {
     return "XR foveation backend unavailable."
 }
 
-fn setting_toggle(enabled, control_name) {
+fn setting_toggle(enabled: bool, control_name: str) -> any {
     if enabled { return Toggle.on() { name = control_name } }
     return Toggle.off() { name = control_name }
 }
 
-fn read_settings(state) {
+fn read_settings(state: GraphicsPanelState) {
     state.foveation = GraphicsSettings.foveation.quality_level()
     state.foveation_index = 0
     for index in range(4) {
@@ -81,6 +98,7 @@ fn read_settings(state) {
     state.lod_scale = GraphicsSettings.lod.distance_scale()
     state.skinning_influences = GraphicsSettings.skinning.influences()
     state.glow_scale = GraphicsSettings.glow.layer_scale()
+    state.room_offset = GraphicsSettings.rooms.load_offset()
     state.quality = GraphicsSettings.mirrors.quality_override()
     state.quality_index = 3
     if state.quality != null {
@@ -92,12 +110,12 @@ fn read_settings(state) {
     }
 }
 
-fn quality_text(state) {
+fn quality_text(state: GraphicsPanelState) -> str {
     if state.quality == null { return "Authored" }
     return "" + state.quality
 }
 
-fn toggle_control(toggle, label, control_name) {
+fn toggle_control(toggle: any, label: str, control_name: str) -> any {
     return T {
         name = control_name
         Raycastable.click_only() { interaction_priority(120.0) }
@@ -112,7 +130,7 @@ fn toggle_control(toggle, label, control_name) {
     }
 }
 
-fn setting_label(text) {
+fn setting_label(text: str) -> any {
     return T {
         Style {
             display("flex") width(12.0) height(ROW_HEIGHT)
@@ -122,7 +140,7 @@ fn setting_label(text) {
     }
 }
 
-fn section_heading(text, heading_name) {
+fn section_heading(text: str, heading_name: str) -> any {
     return T {
         name = heading_name
         Style {
@@ -134,7 +152,7 @@ fn section_heading(text, heading_name) {
     }
 }
 
-fn setting_row(label, control, readout) {
+fn setting_row(label: str, control: any, readout: any) -> any {
     return T {
         Style {
             display("flex") flex_direction("row") width(100%) height(ROW_HEIGHT)
@@ -161,7 +179,7 @@ fn setting_row(label, control, readout) {
     }
 }
 
-fn foveation_content(state) {
+fn foveation_content(state: GraphicsPanelState) -> any {
     let foveation_track = T.scale(TRACK_WIDTH * 0.5, 0.025, 0.10) {
         R.cube() { C.rgba(0.73, 0.65, 0.50, 1.0) Raycastable.enabled() { interaction_priority(120.0) } }
     }
@@ -203,12 +221,12 @@ fn foveation_content(state) {
     }
 }
 
-fn refresh_selection(info) {
+fn refresh_selection(info: any) -> str {
     if info.override_hz == null { return "Scene default" }
     return "" + info.override_hz + " Hz"
 }
 
-fn refresh_status(info) {
+fn refresh_status(info: any) -> str {
     if len(info.supported_hz) == 0 { return "Display refresh control unavailable." }
     let status = "Display rate pending"
     if info.current_hz != null { status = "Display " + info.current_hz + " Hz" }
@@ -219,13 +237,13 @@ fn refresh_status(info) {
     return status
 }
 
-fn xr_resolution_text() {
+fn xr_resolution_text() -> str {
     let info = GraphicsSettings.resolution.info()
     if info == null || info.active == null { return "Eye resolution pending" }
     return "Per eye " + info.active[0] + " x " + info.active[1] + " px"
 }
 
-fn refresh_rate_content() {
+fn refresh_rate_content() -> any {
     let info = GraphicsSettings.refresh_rate.info()
     let next = T {
         name = "graphics_refresh_rate_next"
@@ -266,7 +284,7 @@ fn refresh_rate_content() {
     }
 }
 
-fn skinning_content(state) {
+fn skinning_content(state: GraphicsPanelState) -> any {
     let toggle = setting_toggle(state.skinning_influences == 2, "graphics_skinning_influences_toggle")
     let control = toggle_control(toggle, "Toggle", "graphics_skinning_influences_control")
     let readout = Text.sdf(true) { name = "graphics_skinning_influences_readout" "" + state.skinning_influences }
@@ -284,7 +302,7 @@ fn skinning_content(state) {
     }
 }
 
-fn glow_content(state) {
+fn glow_content(state: GraphicsPanelState) -> any {
     let track = T.scale(TRACK_WIDTH * 0.5, 0.025, 0.10) {
         R.cube() { C.rgba(0.73, 0.65, 0.50, 1.0) Raycastable.enabled() { interaction_priority(120.0) } }
     }
@@ -306,7 +324,34 @@ fn glow_content(state) {
     }
 }
 
-fn settings_content(state, options) {
+fn room_offset_text(offset: f32) -> str {
+    if offset > 0 { return "+" + offset }
+    return "" + offset
+}
+
+fn room_content(state: GraphicsPanelState) -> any {
+    let track = T.scale(TRACK_WIDTH * 0.5, 0.025, 0.10) {
+        R.cube() { C.rgba(0.73, 0.65, 0.50, 1.0) Raycastable.enabled() { interaction_priority(120.0) } }
+    }
+    let thumb = T.scale(THUMB_RADIUS, 0.14, 0.14) {
+        R.sphere() { C.rgba(ACCENT_COLOR[0], ACCENT_COLOR[1], ACCENT_COLOR[2], ACCENT_COLOR[3]) Raycastable.enabled() { interaction_priority(120.0) } }
+    }
+    let slider = Slider.range(0.0, len(ROOM_OFFSETS) - 1.0).step(1.0).value(state.room_offset - ROOM_OFFSETS[0]).width(SLIDER_WIDTH)
+        .track(track).thumb(thumb) { name = "graphics_room_depth_slider" }
+    let readout = Text.sdf(true) { name = "graphics_room_depth_readout" room_offset_text(state.room_offset) }
+    on(slider, "SliderChanged", fn(event) {
+        GraphicsSettings.rooms.set_load_offset(ROOM_OFFSETS[event.value])
+        state.room_offset = GraphicsSettings.rooms.load_offset()
+        readout.set_text(room_offset_text(state.room_offset))
+    })
+    return T {
+        Style { display("flex") flex_direction("column") width(100%) row_gap(0.25) }
+        section_heading("Rooms", "graphics_rooms_heading")
+        setting_row("Room depth", slider, readout)
+    }
+}
+
+fn settings_content(state: GraphicsPanelState, options: GraphicsSettingsPanelOptions) -> any {
     read_settings(state)
     let foveation = foveation_content(state)
     if options["foveation_only"] == true {
@@ -319,6 +364,7 @@ fn settings_content(state, options) {
     }
     let skinning = skinning_content(state)
     let glow = glow_content(state)
+    let rooms = room_content(state)
     if options["mobile"] == true {
         return T {
             Style { display("flex") flex_direction("column") width(100%) row_gap(0.25) }
@@ -326,6 +372,7 @@ fn settings_content(state, options) {
             foveation
             skinning
             glow
+            rooms
         }
     }
     let bloom_toggle = setting_toggle(state.bloom, "graphics_bloom_toggle")
@@ -464,6 +511,7 @@ fn settings_content(state, options) {
         setting_row("Debris detail", destruction_control, destruction_readout)
         section_heading("Level of detail", "graphics_lod_heading")
         setting_row("Detail distance", lod_slider, lod_readout)
+        rooms
     }
 }
 
@@ -472,10 +520,10 @@ fn settings_content(state, options) {
 // foveation_only shows just foveation unless refresh_rate is also enabled.
 // Material supplies a custom surface.
 // The caller owns world placement; custom title bars own layout/movement markers.
-export fn graphics_settings_panel(options) {
+export fn graphics_settings_panel(options: GraphicsSettingsPanelOptions) -> any {
     let title = "Graphics settings"
     if options["title"] != null { title = options.title }
-    let state = { bloom = true bloom_layers = 1 enabled = true reflections = true motion_enabled = true motion_paused = false quality = null quality_index = 3 foveation = "off" foveation_index = 0 lod_scale = 1.0 skinning_influences = 4 glow_scale = 1.0 }
+    let state = { bloom = true bloom_layers = 1 enabled = true reflections = true motion_enabled = true motion_paused = false quality = null quality_index = 3 foveation = "off" foveation_index = 0 lod_scale = 1.0 skinning_influences = 4 glow_scale = 1.0 room_offset = 0 }
     let panel = info_panel({
         sdf = true
         root_name = options.root_name
@@ -571,6 +619,10 @@ export fn graphics_settings_panel(options) {
                 let glow_readout = current_panel.query("#graphics_glow_layers_readout")
                 if glow_slider { glow_slider.sync_value(glow_index(state.glow_scale)) }
                 if glow_readout { glow_readout.set_text(lod_text(state.glow_scale)) }
+                let room_slider = current_panel.query("#graphics_room_depth_slider")
+                let room_readout = current_panel.query("#graphics_room_depth_readout")
+                if room_slider { room_slider.sync_value(state.room_offset - ROOM_OFFSETS[0]) }
+                if room_readout { room_readout.set_text(room_offset_text(state.room_offset)) }
             }
         }
     })

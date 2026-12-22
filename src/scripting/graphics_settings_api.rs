@@ -36,6 +36,18 @@ pub(crate) fn register(builder: &mut mms::RuntimeSpecBuilder<MittensBinding>) {
                 MittensBinding::Api(MittensApi::LodDistanceScaleSet),
             );
         });
+        namespace.namespace("rooms", |rooms| {
+            rooms.api(
+                "load_offset",
+                mms::ValueSignature::new([], mms::ValueType::I32),
+                MittensBinding::Api(MittensApi::RoomLoadOffsetGet),
+            );
+            rooms.api(
+                "set_load_offset",
+                mms::ValueSignature::new([mms::ValueType::I32], mms::ValueType::Null),
+                MittensBinding::Api(MittensApi::RoomLoadOffsetSet),
+            );
+        });
         namespace.namespace("glow", |glow| {
             glow.api(
                 "layer_scale",
@@ -210,6 +222,8 @@ pub(crate) fn supports(api: MittensApi) -> bool {
             | MittensApi::DestructionDetailSet
             | MittensApi::LodDistanceScaleGet
             | MittensApi::LodDistanceScaleSet
+            | MittensApi::RoomLoadOffsetGet
+            | MittensApi::RoomLoadOffsetSet
             | MittensApi::GlowLayerScaleGet
             | MittensApi::GlowLayerScaleSet
             | MittensApi::SkinningInfluencesGet
@@ -340,6 +354,24 @@ impl MittensHost<'_, '_> {
                         Ok(S::Unit)
                     }
                     _ => Err(mms::HostError::failure(operation, "distance_scale() or set_distance_scale(number) expected")),
+                }
+            }
+            MittensBinding::Api(api @ (MittensApi::RoomLoadOffsetGet | MittensApi::RoomLoadOffsetSet)) => {
+                let operation = "GraphicsSettings.rooms";
+                let settings = self.graphics_settings.as_deref_mut().ok_or_else(|| {
+                    mms::HostError::unavailable(operation, "graphics settings service is unavailable")
+                })?;
+                match (api, args.as_slice()) {
+                    (MittensApi::RoomLoadOffsetGet, []) => Ok(S::Transport(
+                        mms::TransportValue::Number(settings.room_load_offset() as f64),
+                    )),
+                    (MittensApi::RoomLoadOffsetSet, [mms::TransportValue::Number(value)]) if value.is_finite() => {
+                        if self.deferred_callback_phase != Some(DeferredCallbackHostPhase::Audio) {
+                            settings.set_room_load_offset(value.round() as i32, self.emit);
+                        }
+                        Ok(S::Unit)
+                    }
+                    _ => Err(mms::HostError::failure(operation, "load_offset() or set_load_offset(integer) expected")),
                 }
             }
             MittensBinding::Api(api @ (MittensApi::GlowLayerScaleGet | MittensApi::GlowLayerScaleSet)) => {

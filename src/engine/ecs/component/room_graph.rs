@@ -19,6 +19,11 @@ pub struct RoomLinkSpec {
 #[derive(Debug, Clone)]
 pub struct RoomGraphComponent {
     pub load_distance: u32,
+    /// Bounds on the load distance once the graphics setting's offset is
+    /// added (GraphicsSettings.rooms): at least `min_load_distance` (default
+    /// 1, or 0 when authored 0), at most `max_load_distance` (default none).
+    pub min_load_distance: Option<u32>,
+    pub max_load_distance: Option<u32>,
     pub links: Vec<RoomLinkSpec>,
     pub(crate) runtime: RoomGraphRuntime,
 }
@@ -49,6 +54,25 @@ impl RoomGraphComponent {
         self
     }
 
+    pub fn min_load_distance(mut self, distance: u32) -> Self {
+        self.min_load_distance = Some(distance);
+        self
+    }
+
+    pub fn max_load_distance(mut self, distance: u32) -> Self {
+        self.max_load_distance = Some(distance);
+        self
+    }
+
+    /// The load distance with the graphics setting's `offset` applied,
+    /// within this graph's bounds.
+    pub fn effective_load_distance(&self, offset: i32) -> u32 {
+        let low = self.min_load_distance.unwrap_or(self.load_distance.min(1));
+        let high = self.max_load_distance.unwrap_or(u32::MAX).max(low);
+        let shifted = (i64::from(self.load_distance) + i64::from(offset)).max(0);
+        u32::try_from(shifted).unwrap_or(u32::MAX).clamp(low, high)
+    }
+
     pub fn link(mut self, a: ComponentRef, b: ComponentRef, part: Option<ComponentRef>) -> Self {
         self.links.push(RoomLinkSpec { a, b, part });
         self.runtime.resolved_at = None;
@@ -60,6 +84,8 @@ impl Default for RoomGraphComponent {
     fn default() -> Self {
         Self {
             load_distance: 1,
+            min_load_distance: None,
+            max_load_distance: None,
             links: Vec::new(),
             runtime: RoomGraphRuntime {
                 core: RoomGraphCore::new(1),
@@ -92,6 +118,12 @@ impl Component for RoomGraphComponent {
         use super::ce_helpers::*;
 
         let mut expression = ce_call("RoomGraph", "load_distance", vec![num(self.load_distance as f64)]);
+        if let Some(distance) = self.min_load_distance {
+            expression = expression.with_call("min_load_distance", vec![num(distance as f64)]);
+        }
+        if let Some(distance) = self.max_load_distance {
+            expression = expression.with_call("max_load_distance", vec![num(distance as f64)]);
+        }
         for link in &self.links {
             let mut args = vec![reference_expression(&link.a), reference_expression(&link.b)];
             if let Some(part) = &link.part {
@@ -100,5 +132,27 @@ impl Component for RoomGraphComponent {
             expression = expression.with_call("link", args);
         }
         expression
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_settings_offset_stays_within_the_graphs_bounds() {
+        let graph = RoomGraphComponent::new().load_distance(1);
+        assert_eq!(graph.effective_load_distance(0), 1);
+        assert_eq!(graph.effective_load_distance(2), 3);
+        // Never down to the current room alone by default.
+        assert_eq!(graph.effective_load_distance(-2), 1);
+        let bounded = RoomGraphComponent::new()
+            .load_distance(2)
+            .min_load_distance(2)
+            .max_load_distance(3);
+        assert_eq!(bounded.effective_load_distance(-2), 2);
+        assert_eq!(bounded.effective_load_distance(3), 3);
+        // An authored 0 (only the current room) stays allowed.
+        assert_eq!(RoomGraphComponent::new().load_distance(0).effective_load_distance(-1), 0);
     }
 }

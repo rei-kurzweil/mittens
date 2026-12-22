@@ -55,6 +55,8 @@ pub enum MittensApi {
     DestructionDetailSet,
     LodDistanceScaleGet,
     LodDistanceScaleSet,
+    RoomLoadOffsetGet,
+    RoomLoadOffsetSet,
     GlowLayerScaleGet,
     GlowLayerScaleSet,
     SkinningInfluencesGet,
