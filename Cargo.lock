@@ -1548,6 +1548,7 @@ name = "mittens-engine"
 version = "0.12.0"
 dependencies = [
  "ash",
+ "brushy-brushy",
  "bvh",
  "cpal",
  "crc32fast",
