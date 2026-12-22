@@ -384,7 +384,7 @@ mod tests {
     fn findings(source: &str) -> Vec<(FindingKind, String, String)> {
         let tokens = MeowMeowTokenizer::new(source).tokenize().unwrap();
         let program = MeowMeowParser::new(tokens).parse_program().unwrap();
-        audit(&program, |name| matches!(name, "print" | "len" | "on"))
+        audit(&program, |name| matches!(name, "print" | "len" | "on" | "query"))
             .into_iter()
             .map(|finding| (finding.kind, finding.name, finding.function.join(" > ")))
             .collect()
