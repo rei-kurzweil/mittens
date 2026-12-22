@@ -3,6 +3,7 @@ import { emissive_surface } from "../materials/emissive_surface.mms"
 import { seat_bank } from "../ttc/seat.mms"
 import { car_floor } from "../ttc/car_floor.mms"
 import { brushed_metal } from "../ttc/ttc_materials.mms"
+import { ttc_door } from "../ttc/door.mms"
 import { subway_train_handle } from "./subway_train_handle.mms"
 
 // A plain subway car you can walk around inside while it moves. Local +Z
@@ -116,18 +117,20 @@ fn window_pillars() -> any {
     return pillars
 }
 
-type SubwayCarOptions = { name?: str, body?: vec3, trim?: vec3, light?: bool }
+type SubwayCarOptions = { name?: str, body?: vec3, trim?: vec3, light?: bool, doors?: bool }
 
 export fn subway_car(options: SubwayCarOptions) -> any {
     let name = "subway_car"
     let body = [0.90, 0.88, 0.82]
     let trim = [0.55, 0.57, 0.60]
     let with_light = true
+    let with_doors = false
     if options {
         if options["name"] != null { name = options.name }
         if options["body"] != null { body = options.body }
         if options["trim"] != null { trim = options.trim }
         if options["light"] == false { with_light = false }
+        if options["doors"] == true { with_doors = true }
     }
     let brushed = brushed_metal()
     let material = brushed.material
@@ -353,5 +356,25 @@ export fn subway_car(options: SubwayCarOptions) -> any {
         roof_stay
         roof_carry
     }
-    return { root = root length = LENGTH width = WIDTH floor_top = FLOOR_TOP roof_top = ROOF_TOP }
+    // Sliding doors in the doorways (doors = true; TTC door.mms), just
+    // outside each side wall, sliding along it. set_doors(side, t): side 1
+    // the +X wall's doors, -1 the -X wall's; t 0 closed to 1 open.
+    let door_sides = { plus = [] minus = [] }
+    if with_doors {
+        for side in [-1.0, 1.0] {
+            for door_z in [-DOOR_Z, DOOR_Z] {
+                let door = ttc_door({ name = name + "_door_" + side + "_" + door_z width = DOOR_WIDTH height = DOOR_TOP - FLOOR_TOP })
+                // The door's X (its sliding axis) along the car's Z.
+                let spot = T.position(side * (WIDTH / 2.0 + 0.03), FLOOR_TOP, door_z).rotation(0.0, -Math.pi / 2.0, 0.0) { door.root }
+                fittings.attach(spot)
+                if side > 0.0 { door_sides.plus.push(door) } else { door_sides.minus.push(door) }
+            }
+        }
+    }
+    fn set_doors(side: f32, t: f32) {
+        let doors = door_sides.minus
+        if side > 0.0 { doors = door_sides.plus }
+        for door in doors { door.set_open(t) }
+    }
+    return { root = root length = LENGTH width = WIDTH floor_top = FLOOR_TOP roof_top = ROOF_TOP set_doors = set_doors }
 }

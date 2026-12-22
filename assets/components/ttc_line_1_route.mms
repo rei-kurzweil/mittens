@@ -19,9 +19,12 @@ import { train_engine_lights } from "./ttc/train_engine_lights.mms"
 // drawn; the Room depth graphics setting shifts that).
 //
 // A train (three cars) waits up the north tunnel, rolls into Union after
-// TRAIN_DELAY seconds, stops at the platform, then heads back out and
-// comes in again.
-// Returns { root, graph, union_room }.
+// TRAIN_DELAY seconds, stops at the platform, opens its doors on the sides
+// allowed, chimes and closes them before leaving, heads back out and comes
+// in again. Door sides are the cars' own: right is a car's +X side (the
+// east platform at Union), left its -X side; train.set_door_sides(left,
+// right) changes them at any time.
+// Returns { root, graph, union_room, train }.
 type TtcLine1Options = { name: str }
 
 export let UNION_LENGTH: f32 = 150.0
@@ -50,6 +53,13 @@ let TRAIN_BRAKE = 1.2
 let TRAIN_WAIT = 160.0
 // The destination signs' height on a car end (between its window and roof).
 let SIGN_Y = 3.1
+// Doors: the chime plays DOOR_CHIME_LEAD seconds before the train leaves a
+// station; DOOR_CLOSE_AFTER seconds into it the doors start closing, taking
+// DOOR_TIME (they open as long on arrival).
+let DOOR_CHIME = "assets/audio/vehicle/ttc_subway_door_closing.wav"
+let DOOR_CHIME_LEAD = 5.0
+let DOOR_CLOSE_AFTER = 3.0
+let DOOR_TIME = 1.75
 
 export fn ttc_line_1(options: TtcLine1Options) -> any {
     let name = options.name
@@ -185,15 +195,23 @@ fn line_1_train(name: str, parent: any) -> any {
     let r = BEND_RADIUS - x
     let wait_at = UNION_LENGTH / 2.0 + r * Math.pi / 2.0 + TRAIN_WAIT
     let cars = []
+    let car_parts = []
     let spacing = 0.0
     let root = T { name = name + "_train" }
     parent.attach(root)
     let signs = []
+    let chimes = []
     for i in range(TRAIN_CARS) {
-        let car = subway_car({ name = name + "_train_car_" + i })
+        let car = subway_car({ name = name + "_train_car_" + i doors = true })
         spacing = car.length + CAR_GAP
         root.attach(car.root)
         cars.push(car.root)
+        car_parts.push(car)
+        // Each car chimes from its middle, up by the ceiling.
+        let chime = AudioClip.wav(DOOR_CHIME) { name = name + "_train_chime_" + i }
+        let chime_spot = T.position(0.0, 3.0, 0.0) { AudioOutput { chime } }
+        car.root.attach(chime_spot)
+        chimes.push(chime)
         // The train's two outer ends: the first car's -Z end (towards Union,
         // its front coming in) and the last car's +Z end. Cars face +Z
         // outbound (line_point's yaw), so the first car's end is turned round.
@@ -216,7 +234,25 @@ fn line_1_train(name: str, parent: any) -> any {
     }
     // d: the train's middle along line_point; it waits up the line, comes
     // in, dwells, goes back out.
-    let state = { d = wait_at speed = 0.0 phase = "waiting" timer = TRAIN_DELAY target = 0.0 }
+    let state = { d = wait_at speed = 0.0 phase = "waiting" timer = TRAIN_DELAY target = 0.0 chimed = false }
+    // Which sides' doors open at a stop, and how open they are now (0 to 1,
+    // moving `doors.direction` per DOOR_TIME).
+    let doors = { left = false right = true open = 0.0 direction = 0.0 }
+    fn show_doors() {
+        let left = 0.0
+        let right = 0.0
+        if doors.left { left = doors.open }
+        if doors.right { right = doors.open }
+        for car in car_parts {
+            car.set_doors(-1.0, left)
+            car.set_doors(1.0, right)
+        }
+    }
+    fn set_door_sides(left: bool, right: bool) {
+        doors.left = left
+        doors.right = right
+        show_doors()
+    }
     fn place() {
         for i in range(TRAIN_CARS) {
             let at = line_point(state.d + (i - (TRAIN_CARS - 1) / 2.0) * spacing)
@@ -226,8 +262,23 @@ fn line_1_train(name: str, parent: any) -> any {
     place()
     on(world, "FrameTick", fn(event) {
         let dt = event.dt_sec
+        if doors.direction != 0.0 {
+            doors.open = Math.clamp(doors.open + doors.direction * dt / DOOR_TIME, 0.0, 1.0)
+            if doors.open == 0.0 || doors.open == 1.0 { doors.direction = 0.0 }
+            show_doors()
+        }
         if state.phase == "waiting" || state.phase == "dwell" {
             state.timer = state.timer - dt
+            // At a station: chime, then close the doors, then leave.
+            if state.phase == "dwell" {
+                if !state.chimed && state.timer <= DOOR_CHIME_LEAD {
+                    state.chimed = true
+                    for chime in chimes { chime.play() }
+                }
+                if state.chimed && state.timer <= DOOR_CHIME_LEAD - DOOR_CLOSE_AFTER && doors.open > 0.0 {
+                    doors.direction = -1.0
+                }
+            }
             if state.timer > 0.0 { return }
             if state.phase == "waiting" {
                 state.target = 0.0
@@ -252,6 +303,8 @@ fn line_1_train(name: str, parent: any) -> any {
             if state.target == 0.0 {
                 state.phase = "dwell"
                 state.timer = TRAIN_DWELL
+                state.chimed = false
+                doors.direction = 1.0
             } else {
                 state.phase = "waiting"
                 state.timer = TRAIN_DWELL
@@ -259,5 +312,5 @@ fn line_1_train(name: str, parent: any) -> any {
         }
         place()
     })
-    return { root = root cars = cars }
+    return { root = root cars = cars set_door_sides = set_door_sides doors = doors }
 }
