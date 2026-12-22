@@ -17,6 +17,10 @@ import { f32, vec3 } from "types"
 //   platform_concrete_surface: plain concrete, for the ceiling (warm
 //     off-white) and the trackway (dark grey); tile_size sets the grain.
 
+// The tactile texture's dome spacing in metres (4 x 4 domes per tile): the
+// domes' centres sit at (k + 0.5) * TACTILE_DOME_PITCH in world X and Z.
+export let TACTILE_DOME_PITCH: f32 = 0.06
+
 let triplanar = { near = null middle = null far = null }
 fn triplanar_definition(bucket: str) -> any {
     if triplanar[bucket] == null {
@@ -88,8 +92,8 @@ export fn platform_concrete_surface(bucket: str, tile_size: f32) -> any {
 export fn tactile_strip_surface(bucket: str) -> any {
     if bucket == null { bucket = "middle" }
     let material = Material(packed_definition(bucket)).inputs({
-        // The texture holds 4 x 4 domes: a 6 cm pitch.
-        tile_size = 0.24
+        // The texture holds 4 x 4 domes.
+        tile_size = TACTILE_DOME_PITCH * 4.0
         normal_strength = 1.0
         specular_strength = 0.35
         shininess = 24.0
