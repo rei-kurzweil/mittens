@@ -22,7 +22,8 @@ import { platform_signal, SIGNAL_HEAD_WIDTH } from "./ttc/platform_signal.mms"
 // at Union and North York Centre). A station wider than the tunnel has a
 // flare at each end (subway_station_flare.mms) where its tracks spread
 // apart; side-platform stations need none. Stations other than Union are
-// STATION_LENGTH long, until they're modelled on the real ones. Every
+// STATION_LENGTH long: the real platforms are about 152 m for a 137 m
+// six-car train, and this three-car train is about 47 m. Every
 // station (with its flares), bend piece and tunnel piece is a Room in one
 // RoomGraph (only rooms within LOAD_DISTANCE links of yours are drawn; the
 // Room depth graphics setting shifts that). A graph holds at most 64
@@ -39,7 +40,7 @@ type TtcLine1Options = { name: str, socket?: any, host?: bool, ambient?: any }
 
 export let UNION_LENGTH: f32 = 90.0
 let UNION_LAYOUT = "divided"
-let STATION_LENGTH = 90.0
+let STATION_LENGTH = 54.0
 let BEND_RADIUS = 90.0
 let PIECE = 40.0
 let LEFT_PIECES = 12

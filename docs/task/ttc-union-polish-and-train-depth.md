@@ -54,3 +54,15 @@ Still to check:
   middle-bucket material.
 - The fan corners at the alcove mouth: look for slivers or visible
   overlap where the fan meets the straight runs.
+
+Later the same day (unbuilt):
+
+- Stations other than Union are 54 m, down from 90 m. Real Line 1
+  platforms are about 152 m for a 137 m six-car train; the three-car train
+  here is about 47 m.
+- Every station's platform ceiling is 0.85 m above the track ceiling.
+  Along each platform edge beside a track or divider, a 30-degree bevel
+  (1.47 m wide) slopes down to the track ceiling, and the tube light rows
+  run along the middle of it. Check that the rows read from the platform
+  and stay mostly hidden from a train. Check the bevel ends where they
+  meet the end walls and the flares, and Union's divider tops.

@@ -15,12 +15,14 @@ import { platform_tube_lights, platform_tube_light_length } from "./platform_tub
 //   - Platforms: big 75 cm floor tiles with soft noise, a thick yellow
 //     tactile strip along each edge beside a track (raised domes, normal
 //     mapped so the lights pick them out), and a warm off-white concrete
-//     ceiling with a continuous tube light along each such edge. A
+//     ceiling CEILING_STEP above the tracks'. Along each edge beside a
+//     track or divider it slopes down to the tracks' ceiling at
+//     CEILING_SLOPE, with a continuous tube light on that bevel, so the
+//     lights face the platform and hide from the trains. A
 //     platform at the side of the station has a tiled back wall; every
 //     platform has tiled end walls with dark coved skirting.
-//   - Tracks: the trackbed, the walls under the platform edges, the
-//     higher ceiling over the tracks and the bulkheads down to the
-//     platforms' ceilings are dark grey concrete. A track at the side of
+//   - Tracks: the trackbed, the walls under the platform edges and the
+//     lower ceiling over the tracks are dark grey concrete. A track at the side of
 //     the station has a tiled wall across it (as at an island platform).
 //   - Dividers: a metal rim along the bottom and top (16 cm thick and
 //     tall) holding 1 x 2.5 m panels with 10 cm gaps between them (blank
@@ -69,7 +71,13 @@ export let SUBWAY_SECTION: any = {
     wall = 0.4
     slab = 0.5
 }
-let PEDESTRIAN_CEILING = 3.4
+// The platforms' ceiling stands CEILING_STEP above the tracks', with a
+// CEILING_SLOPE bevel between them along a platform edge.
+let CEILING_STEP = 0.85
+let CEILING_SLOPE = Math.pi / 6.0
+let BEVEL_RUN = CEILING_STEP / Math.tan(CEILING_SLOPE)
+let BEVEL_THICK = 0.3
+let PEDESTRIAN_CEILING = SUBWAY_SECTION.track_ceiling + CEILING_STEP
 // A track's lane: the track in the middle, a platform edge or wall 1.6 m
 // either side (a car is 3.1 m wide). Two tracks side by side are TRACK_GAP
 // apart, as in the tunnels (track centres SUBWAY_SECTION.track_x out).
@@ -112,8 +120,9 @@ export let STATION_LAYOUTS: any = {
 let TACTILE_DOMES = 10
 let COPING = [0.78, 0.77, 0.74, 1.0]
 let TACTILE_RAISE = 0.008
-// The tube lights hang this far in from the platform edge.
-let LIGHT_INSET = 0.8
+// The tube lights run along the middle of each edge's bevel.
+let LIGHT_INSET = BEVEL_RUN / 2.0
+let LIGHT_Y = SUBWAY_SECTION.track_ceiling + CEILING_STEP / 2.0
 let LIGHT_ROW_GAP = 2.0
 // The station's name on its back walls: medium grey letters this high (and
 // about as wide), no plate (as the real platforms' are, subtle).
@@ -271,8 +280,8 @@ export fn subway_station_platform(options: SubwayStationPlatformOptions) -> any 
     // Faces are -X, +X, -Y, +Y, -Z, +Z (west, east, down, up, south, north).
     let divider_x = 0.0
     if alcove { divider_x = (lanes[2].x0 + lanes[2].x1) / 2.0 }
-    let east_half = { boxes = [] trim = [] rows = [] }
-    let west_half = { boxes = [] trim = [] rows = [] }
+    let east_half = { boxes = [] trim = [] rows = [] bevels = [] }
+    let west_half = { boxes = [] trim = [] rows = [] bevels = [] }
     fn side_at(x: f32) -> any {
         if alcove && x < divider_x { return west_half }
         return east_half
@@ -398,21 +407,26 @@ export fn subway_station_platform(options: SubwayStationPlatformOptions) -> any 
             if east == "divider" { trim_run(x1, 0.0, Math.pi, length - 2.0 * t) }
             trim_run((x0 + x1) / 2.0, z0 + t, -Math.pi / 2.0, x1 - x0)
             trim_run((x0 + x1) / 2.0, z1 - t, Math.pi / 2.0, x1 - x0)
-            // The ceiling, and a bulkhead up to the tracks' ceiling at each
-            // edge beside a trackway. Both stop at the end walls.
-            add([xa, PEDESTRIAN_CEILING, z0 + t], [xb, ceiling_top, z1 - t], ["dark", "dark", "ceiling", "dark", "dark", "dark"])
+            // The ceiling, flat between the bevels down to the tracks'
+            // ceiling at each edge beside a trackway. Both stop at the end
+            // walls.
+            let flat0 = xa
+            let flat1 = xb
             if west != "platform" && west != "wall" {
-                add([x0, ceiling_top, z0 + t], [x0 + 0.3, roof, z1 - t], ["track_ceiling", "dark", "dark", "dark", "dark", "dark"])
+                flat0 = x0 + BEVEL_RUN
+                side_at(x0).bevels.push({ edge = x0 out = -1.0 })
             }
             if east != "platform" && east != "wall" {
-                add([x1 - 0.3, ceiling_top, z0 + t], [x1, roof, z1 - t], ["dark", "track_ceiling", "dark", "dark", "dark", "dark"])
+                flat1 = x1 - BEVEL_RUN
+                side_at(x1).bevels.push({ edge = x1 out = 1.0 })
             }
-            // End walls, tiled inside, up to the roof (a platform between
+            add([flat0, PEDESTRIAN_CEILING, z0 + t], [flat1, ceiling_top, z1 - t], ["dark", "dark", "ceiling", "dark", "dark", "dark"])
+            // End walls, tiled inside, up to the platform's ceiling (a platform between
             // tracks faces the tunnel or flare beyond). They stand inside
             // the station's length: a wall reaching past its end shared a
             // tunnel wall's space and z-fought its start face.
-            add([xa, 0.0, z0], [xb, roof, z0 + t], ["dark", "dark", "dark", "dark", "dark", "wall"])
-            add([xa, 0.0, z1 - t], [xb, roof, z1], ["dark", "dark", "dark", "dark", "wall", "dark"])
+            add([xa, 0.0, z0], [xb, ceiling_top, z0 + t], ["dark", "dark", "dark", "dark", "dark", "wall"])
+            add([xa, 0.0, z1 - t], [xb, ceiling_top, z1], ["dark", "dark", "dark", "dark", "wall", "dark"])
         }
     }
 
@@ -445,6 +459,26 @@ export fn subway_station_platform(options: SubwayStationPlatformOptions) -> any 
         Geometry.box_shell(shell, { boxes = side.boxes surfaces = surfaces })
         let skirting = subway_platform_trim(name + "_skirting" + suffix, side.trim, trackway)
         side.root.attach(skirting)
+        // Each bevel: a slab whose underside runs from the tracks' ceiling
+        // at its platform edge up to the platform's ceiling BEVEL_RUN in
+        // (`out` is the side the track is on), reaching back into the
+        // corner, between the end walls.
+        let slope = BEVEL_RUN / Math.cos(CEILING_SLOPE)
+        let bevels = CombineMesh {
+            name = name + "_ceiling_bevels" + suffix
+            overhead.material
+            Texture.with_uri(overhead.uri)
+            TextureFiltering.linear()
+            for bevel in side.bevels {
+                let mid = [bevel.edge - bevel.out * BEVEL_RUN / 2.0, s.track_ceiling + CEILING_STEP / 2.0]
+                let normal = [bevel.out * Math.sin(CEILING_SLOPE), Math.cos(CEILING_SLOPE)]
+                T.position(mid[0] + normal[0] * BEVEL_THICK / 2.0, mid[1] + normal[1] * BEVEL_THICK / 2.0, 0.0)
+                    .rotation(0.0, 0.0, -bevel.out * CEILING_SLOPE).scale(slope + 0.05, BEVEL_THICK, length - 2.0 * t) {
+                    R.cube() { C.rgba(ceiling[0], ceiling[1], ceiling[2], 1.0) }
+                }
+            }
+        }
+        side.root.attach(bevels)
     }
     finish_side(east_half, "")
     if alcove { finish_side(west_half, "_west") }
@@ -486,7 +520,7 @@ export fn subway_station_platform(options: SubwayStationPlatformOptions) -> any 
         for x in side.rows {
             for i in range(rows) {
                 let z = -span / 2.0 + row_length / 2.0 + i * (row_length + LIGHT_ROW_GAP)
-                positions.push([x, PEDESTRIAN_CEILING, z])
+                positions.push([x, LIGHT_Y, z])
             }
         }
         let lights = platform_tube_lights(name + "_tube_lights" + suffix, positions, { name = name + "_tube_lights" + suffix })
