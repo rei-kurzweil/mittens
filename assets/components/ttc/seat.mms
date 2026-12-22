@@ -62,12 +62,15 @@ export fn seat_bank(count: f32, options: SeatOptions) -> any {
         velvet_parts.push(block([x, cushion_y, 0.0], [SEAT_WIDTH, CUSHION_THICK, CUSHION_DEPTH], color))
         velvet_parts.push(back_frame(x, block([0.0, back_height / 2.0, 0.0], [SEAT_WIDTH, back_height, BACK_THICK], color)))
         // Bezel: round the backrest's top and sides...
-        chrome_parts.push(back_frame(x, T {
+        // Bound with let: a component literal passed straight to a function
+        // is a tree, not a live component, and attach needs a component.
+        let bezel = T {
             block([0.0, back_height + BEZEL / 2.0, 0.0], [SEAT_WIDTH + 2.0 * BEZEL, BEZEL, BACK_THICK + 0.01], [1.0, 1.0, 1.0])
             for side in [-1.0, 1.0] {
                 block([side * (SEAT_WIDTH + BEZEL) / 2.0, back_height / 2.0, 0.0], [BEZEL, back_height, BACK_THICK + 0.01], [1.0, 1.0, 1.0])
             }
-        }))
+        }
+        chrome_parts.push(back_frame(x, bezel))
         // ...and under the cushion's front and sides.
         chrome_parts.push(block([x, bezel_y - BEZEL / 2.0, CUSHION_DEPTH / 2.0], [SEAT_WIDTH + 2.0 * BEZEL, BEZEL, BEZEL], [1.0, 1.0, 1.0]))
         for side in [-1.0, 1.0] {
