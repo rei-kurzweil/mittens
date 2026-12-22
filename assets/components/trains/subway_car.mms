@@ -53,8 +53,11 @@ let BOARD_BELOW = 0.7
 // it and still ride.
 let ROOF_BOARD = 1.0
 let ROOF_STAY = 2.2
-// Window centres along one side (the same on both).
-let WINDOWS = [-6.55, -5.25, -1.95, -0.65, 0.65, 1.95, 5.25, 6.55]
+// Window centres along one side (the same on both). Each open door leaf
+// slides a doorway half (0.7 m) into the wall beside it; the windows
+// either side of a doorway stop 5 cm short of that pocket, so a leaf never
+// shows through (or cuts) a pane.
+let WINDOWS = [-6.8, -5.7, -1.8, -0.65, 0.65, 1.8, 5.7, 6.8]
 let FAR_BOXES = 38.0
 let GONE = 100.0
 

@@ -94,7 +94,7 @@ local.root.update_transform(SPAWN)
 // and an ammo cabinet: magazines, plasma cells, red and silver rockets),
 // shared and restocking. No combat health here yet: guns always fire and
 // hits aren't scored.
-let ARMORY_Z = 37.5
+let ARMORY_Z = 22.5
 let stock = shared_ammo_stock(socket, host, 300.0, 2.0)
 let mounts = shared_mounts()
 let SLOT_IDS = 1000

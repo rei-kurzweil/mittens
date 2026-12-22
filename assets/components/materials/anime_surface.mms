@@ -17,7 +17,12 @@ export fn anime_surface_definition(bucket: any) -> any {
 }
 
 export fn anime_surface() -> any {
-    return Material(anime_surface_definition()).inputs({
+    return anime_surface_in(null)
+}
+
+// The same in an opaque bucket ("near", "middle" or "far"; null: middle).
+export fn anime_surface_in(bucket: any) -> any {
+    return Material(anime_surface_definition(bucket)).inputs({
         shade_color = [0.42, 0.43, 0.52]
         shade_strength = 0.6
         shade_threshold = 0.1

@@ -1,6 +1,8 @@
 // Union's own copy of the Subway Station stair construction. Each visible
 // tread catches feet, and five smaller rises let the movement capsule glide.
-// Both flights climb +Z. The second ends at a short guarded upper landing.
+// Both flights climb along `direction` (+1 toward +Z, -1 toward -Z) from
+// the first tread at start_z. The second ends at a short guarded upper
+// landing.
 let STEPS = 20
 let STEP_RUN = 0.28
 let STEP_RISE = 0.175
@@ -10,12 +12,7 @@ let GUARD_WIDTH = 0.10
 let STEP_COLOR = [0.62, 0.62, 0.62, 1.0]
 let GUARD_COLOR = [0.49, 0.49, 0.48, 1.0]
 
-type UnionStairsOptions = { name: str, center_x: f32, start_z: f32, width: f32, concrete: any }
-
-fn part(x: f32, z0: f32, z1: f32, y0: f32, y1: f32, width: f32) -> any {
-    return { at = [x, (y0 + y1) / 2.0, (z0 + z1) / 2.0]
-        size = [width, y1 - y0, z1 - z0] }
-}
+type UnionStairsOptions = { name: str, center_x: f32, start_z: f32, direction: f32, width: f32, concrete: any }
 
 fn drawn(piece: any, color: vec4) -> any {
     return T.position(piece.at[0], piece.at[1], piece.at[2]).scale(piece.size[0], piece.size[1], piece.size[2]) {
@@ -33,20 +30,27 @@ export fn union_stairs(options: UnionStairsOptions) -> any {
     let run = STEPS * STEP_RUN
     let rise = STEPS * STEP_RISE
     let fine = 5
+    // u runs up the stairs from the first tread.
+    fn part(x: f32, u0: f32, u1: f32, y0: f32, y1: f32, width: f32) -> any {
+        let z0 = options.start_z + options.direction * u0
+        let z1 = options.start_z + options.direction * u1
+        return { at = [x, (y0 + y1) / 2.0, (z0 + z1) / 2.0]
+            size = [width, y1 - y0, Math.abs(z1 - z0)] }
+    }
     for flight in range(2) {
-        let start = options.start_z + flight * (run + LANDING)
+        let start = flight * (run + LANDING)
         let base = flight * rise
         for i in range(STEPS) {
-            let z = start + i * STEP_RUN
+            let u = start + i * STEP_RUN
             let height = base + (i + 1.0) * STEP_RISE
-            treads.push(part(x, z, z + STEP_RUN, 0.0, height, width))
+            treads.push(part(x, u, u + STEP_RUN, 0.0, height, width))
             for k in range(fine) {
-                let f0 = z + STEP_RUN * k / fine
-                let f1 = z + STEP_RUN * (k + 1.0) / fine
+                let f0 = u + STEP_RUN * k / fine
+                let f1 = u + STEP_RUN * (k + 1.0) / fine
                 glide.push(part(x, f0, f1, 0.0, base + (i + (k + 1.0) / fine) * STEP_RISE, width))
             }
             for side in [-1.0, 1.0] {
-                guards.push(part(x + side * (width + GUARD_WIDTH) / 2.0, z, z + STEP_RUN, 0.0, height + GUARD_HEIGHT, GUARD_WIDTH))
+                guards.push(part(x + side * (width + GUARD_WIDTH) / 2.0, u, u + STEP_RUN, 0.0, height + GUARD_HEIGHT, GUARD_WIDTH))
             }
         }
         let end = start + run

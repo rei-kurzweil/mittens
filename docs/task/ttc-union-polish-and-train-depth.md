@@ -1,22 +1,50 @@
 # Union platform and train follow-ups
 
-- Shorten Union's platform by 40%, from 150 m to 90 m. Keep the other
-  stations' lengths independent of Union's. Reposition the armory and
-  check the train's stop, door positions and entrance room regions.
-- Verify the default desktop and XR headings on the east platform. The
-  current stairs ascend Union-local +Z toward the Finch approach. The
-  route bends onto world +X north of Union. Check the intended north-facing
-  ascent and approach from spawn before rotating the stairs or the player.
-- Deepen the east alcove by two 75 cm floor tiles. Check that both flights,
-  the upper landing, the pillars and the dock fit after shortening Union.
-- Fill the gaps in the dark floor trim at the two outward alcove corners.
-  Use a small curved or mitered patch for the floor strip and cove in the
-  existing skirting batch.
-- Investigate door clipping throughout the opening and closing animation.
-  The sliding leaves extend into the adjacent window spans at full travel.
-  Give them solid pockets and check the meeting gaskets and window reveals
-  for coincident faces. Keep the moving colliders aligned with the leaves.
-- Try the near opaque depth bucket for the train shell and interior while
-  leaving platforms in the middle bucket. Preserve the translucent glass
-  pass. Compare early depth rejection and GPU time from inside and outside
-  the train before choosing the final bucket assignment.
+Done, unbuilt (verify on the GTX 1080 and the Focus 3):
+
+- Union's halls are separate rooms. The east and west platform bakes,
+  lights and tracks hang off `Union east` / `Union west`; the divider stays
+  under the station root. The entrance rooms at each end link both halls,
+  so the default depth of two shows both only there. Check the draw and
+  light counts on each platform against the entrances.
+- The divider's upper panels use the lit plastic finish instead of the
+  camera-relative chrome matcap.
+- Tunnel pieces (straight, line and bend) each have two white corner
+  lights with a small glare splat under the ceiling bevels. Each light
+  is 1.25 intensity and reaches 34 m. Check the anime ramp's lit-to-shade
+  gradient along a piece, and the per-pixel light count where the station
+  and tunnel lights overlap.
+- Union is 90 m long, down 40% from 150 m. The other stations stay at
+  STATION_LENGTH (90 m). The armory moved to z 22.5, halfway along the
+  +Z half.
+- The east alcove is two 75 cm floor tiles deeper.
+- The stairs climb toward -Z (XR's initial heading) from 6 m inside the
+  recess's +Z end. Both flights and the guarded landing end about 2 m
+  short of the -Z return wall. The two alcove lights follow the stairs.
+- The two outside alcove corners get a quarter-turn fan of floor border
+  and cove pieces in the skirting batch: 4 steps, 8 quads per corner.
+- Car windows beside each doorway moved so the 0.7 m leaf pockets are
+  solid wall: [-6.8, -5.7, -1.8, -0.65, 0.65, 1.8, 5.7, 6.8]. Before,
+  the open leaves ran 0.1 m and 0.4 m into the window spans and cut
+  through the glass.
+- The train's opaque materials are in the near bucket: shell, floor,
+  seats, velvet, door leaves, chrome poles and grip plastic. The stations
+  stay in the middle bucket and the glass stays translucent.
+
+Still to check:
+
+- Heading at spawn. XR starts facing -Z, so the stairs climb ahead. The
+  desktop rig uses forward_z, so check whether it starts facing +Z
+  instead. The spawn comment says "facing the tracks" (-X), but the spawn
+  sets no yaw. Decide whether the player should face the tracks and set
+  a yaw on the spawn transform.
+- Door clipping. If leaves still flicker at the doorway, look at the
+  leaf's top face, which sits on the lintel's bottom face at DOOR_TOP.
+  Also check the meeting gaskets at t = 0.
+- Near-bucket train. Compare GPU time from inside the car and from the
+  platform. From far away the near bucket draws the train before
+  scenery that hides it, which is the cost of this choice. If that
+  shows up, switch the far LOD boxes (subway_car.mms `far`) to a
+  middle-bucket material.
+- The fan corners at the alcove mouth: look for slivers or visible
+  overlap where the fan meets the straight runs.

@@ -236,7 +236,8 @@ export fn subway_station_platform(options: SubwayStationPlatformOptions) -> any 
         let wall = tactile_end + 3.0 * PLATFORM_TILE_WIDTH + PLATFORM_BORDER
         lanes[last].x1 = wall
         section.right = wall
-        alcove = { back = wall + (wall - edge) z0 = -length / 4.0 z1 = 0.0 }
+        // As deep as the platform is wide, plus two floor tiles.
+        alcove = { back = wall + (wall - edge) + 2.0 * PLATFORM_TILE_WIDTH z0 = -length / 4.0 z1 = 0.0 }
         room_top = UNION_ALCOVE_CEILING
     }
 
@@ -270,14 +271,18 @@ export fn subway_station_platform(options: SubwayStationPlatformOptions) -> any 
     // Faces are -X, +X, -Y, +Y, -Z, +Z (west, east, down, up, south, north).
     let divider_x = 0.0
     if alcove { divider_x = (lanes[2].x0 + lanes[2].x1) / 2.0 }
-    let east = { boxes = [] trim = [] rows = [] }
-    let west = { boxes = [] trim = [] rows = [] }
+    let east_half = { boxes = [] trim = [] rows = [] }
+    let west_half = { boxes = [] trim = [] rows = [] }
     fn side_at(x: f32) -> any {
-        if alcove && x < divider_x { return west }
-        return east
+        if alcove && x < divider_x { return west_half }
+        return east_half
     }
     fn trim_run(x: f32, z: f32, yaw: f32, span: f32) {
         side_at(x).trim.push({ x = x z = z yaw = yaw length = span })
+    }
+    // An outside corner's border, round from yaw through yaw + turn.
+    fn trim_corner(x: f32, z: f32, yaw: f32, turn: f32) {
+        side_at(x).trim.push({ x = x z = z yaw = yaw turn = turn })
     }
     fn add(min: vec3, max: vec3, faces: any) {
         side_at((min[0] + max[0]) / 2.0).boxes.push({ min = min max = max faces = faces })
@@ -384,6 +389,8 @@ export fn subway_station_platform(options: SubwayStationPlatformOptions) -> any 
                 trim_run(back, (a + b) / 2.0, Math.pi, b - a)
                 trim_run((x1 + back) / 2.0, a, -Math.pi / 2.0, back - x1)
                 trim_run((x1 + back) / 2.0, b, Math.pi / 2.0, back - x1)
+                trim_corner(x1, a, Math.pi, Math.pi / 2.0)
+                trim_corner(x1, b, Math.pi / 2.0, Math.pi / 2.0)
             } else if east == "wall" {
                 add([x1, 0.0, z0], [x1 + t, PEDESTRIAN_CEILING, z1], ["wall", "dark", "dark", "dark", "dark", "dark"])
                 trim_run(x1, 0.0, Math.pi, length - 2.0 * t)
@@ -410,10 +417,10 @@ export fn subway_station_platform(options: SubwayStationPlatformOptions) -> any 
     }
 
     let root = T { name = name }
-    east.root = root
+    east_half.root = root
     if alcove {
-        east.root = T { name = name + "_east" }
-        west.root = T { name = name + "_west" }
+        east_half.root = T { name = name + "_east" }
+        west_half.root = T { name = name + "_west" }
     }
     if options.label != null {
         let label = options.label
@@ -439,21 +446,21 @@ export fn subway_station_platform(options: SubwayStationPlatformOptions) -> any 
         let skirting = subway_platform_trim(name + "_skirting" + suffix, side.trim, trackway)
         side.root.attach(skirting)
     }
-    finish_side(east, "")
-    if alcove { finish_side(west, "_west") }
+    finish_side(east_half, "")
+    if alcove { finish_side(west_half, "_west") }
     if alcove {
         let additions = union_alcove_fittings({
             name = name + "_east_alcove" wall = section.right back = alcove.back
             start_z = alcove.z0 end_z = alcove.z1 pillar_height = PEDESTRIAN_CEILING
             concrete = trackway
         })
-        east.root.attach(additions)
+        east_half.root.attach(additions)
         let recess_floor = T.position((section.right + alcove.back) / 2.0, -0.25, (alcove.z0 + alcove.z1) / 2.0) {
             Zone.cube([(alcove.back - section.right) / 2.0, 0.25, (alcove.z1 - alcove.z0) / 2.0]) {
                 Collidable.static().friction(0.85) {}
             }
         }
-        east.root.attach(recess_floor)
+        east_half.root.attach(recess_floor)
     }
     // The shell's colliders arrive when its bake does; the platforms are
     // solid from the start so nobody standing on one falls through first.
@@ -485,8 +492,8 @@ export fn subway_station_platform(options: SubwayStationPlatformOptions) -> any 
         let lights = platform_tube_lights(name + "_tube_lights" + suffix, positions, { name = name + "_tube_lights" + suffix })
         side.root.attach(lights.root)
     }
-    lights_for_side(east, "")
-    if alcove { lights_for_side(west, "_west") }
+    lights_for_side(east_half, "")
+    if alcove { lights_for_side(west_half, "_west") }
 
     for i in range(len(section.tracks)) {
         let track = T.position(section.tracks[i], 0.0, 0.0) {
@@ -497,5 +504,5 @@ export fn subway_station_platform(options: SubwayStationPlatformOptions) -> any 
     let east_extent = section.right
     if alcove { east_extent = alcove.back }
     return { root = root length = length track_x = section.track_x section = section east_extent = east_extent room_top = room_top
-        east = east.root west = west["root"] divider_x = divider_x }
+        east = east_half.root west = west_half["root"] divider_x = divider_x }
 }

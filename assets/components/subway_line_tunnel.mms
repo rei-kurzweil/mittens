@@ -12,7 +12,8 @@ import { SUBWAY_SECTION } from "./subway_station_platform.mms"
 //
 // The station's cross-section (SUBWAY_SECTION): a flat trackbed, straight
 // walls, and the ceiling's two top corners bevelled at 45 degrees, BEVEL
-// metres each way. Small work lamps along both walls, the two tracks, and
+// metres each way. Two white corner lights (ttc/tunnel_light.mms) under
+// the bevels, a quarter and three quarters along, the two tracks, and
 // safety alcoves in the walls to step into out of a train's way (one per
 // ALCOVE_SPACING metres, alternating sides). Dark grey concrete, solid to
 // walk on and against.

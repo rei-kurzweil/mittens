@@ -6,6 +6,9 @@ let PILLAR_RADIUS = 0.225
 let BASE_RADIUS = 0.235
 let GROUT = 0.02
 let STAIR_WIDTH = 1.7
+// The stairs' first tread starts this far in from the recess's +Z end and
+// they climb toward -Z, the way you face at spawn.
+let STAIR_FOOT = 6.0
 
 type UnionAlcoveFittings = { name: str, wall: f32, back: f32, start_z: f32, end_z: f32, pillar_height: f32, concrete: any }
 
@@ -17,7 +20,8 @@ export fn union_alcove_fittings(options: UnionAlcoveFittings) -> any {
     let stairs = union_stairs({
         name = options.name + "_stairs"
         center_x = options.back - 0.95
-        start_z = options.start_z + 10.0
+        start_z = options.end_z - STAIR_FOOT
+        direction = -1.0
         width = STAIR_WIDTH
         concrete = concrete
     })
@@ -50,10 +54,11 @@ export fn union_alcove_fittings(options: UnionAlcoveFittings) -> any {
                 Zone.capsule_y(PILLAR_RADIUS, h / 2.0 - PILLAR_RADIUS) { Collidable.static() {} }
             }
         }
-        T.position(options.back - 0.7, 5.6, options.start_z + 6.5) {
+        // One in front of the stairs' foot, one high over the second flight.
+        T.position(options.back - 0.7, 5.6, options.end_z - STAIR_FOOT + 2.5) {
             PL.color(1.0, 0.94, 0.86).intensity(2.8).distance(13.0) {}
         }
-        T.position(options.back - 0.7, UNION_ALCOVE_CEILING - 0.25, options.start_z + 20.0) {
+        T.position(options.back - 0.7, UNION_ALCOVE_CEILING - 0.25, options.end_z - STAIR_FOOT - 10.0) {
             PL.color(1.0, 0.94, 0.86).intensity(2.8).distance(13.0) {}
         }
     }

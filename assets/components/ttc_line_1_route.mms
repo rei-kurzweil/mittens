@@ -20,8 +20,8 @@ import { train_engine_lights } from "./ttc/train_engine_lights.mms"
 // island, spanish at Sheppard-Yonge, centre_track at Davisville, divided
 // at Union and North York Centre). A station wider than the tunnel has a
 // flare at each end (subway_station_flare.mms) where its tracks spread
-// apart; side-platform stations need none. Stations after Union are
-// STATION_SCALE as long, until they're modelled on the real ones. Every
+// apart; side-platform stations need none. Stations other than Union are
+// STATION_LENGTH long, until they're modelled on the real ones. Every
 // station (with its flares), bend piece and tunnel piece is a Room in one
 // RoomGraph (only rooms within LOAD_DISTANCE links of yours are drawn; the
 // Room depth graphics setting shifts that). A graph holds at most 64
@@ -36,9 +36,9 @@ import { train_engine_lights } from "./ttc/train_engine_lights.mms"
 // back wall), train }.
 type TtcLine1Options = { name: str, socket?: any, host?: bool, ambient?: any }
 
-export let UNION_LENGTH: f32 = 150.0
+export let UNION_LENGTH: f32 = 90.0
 let UNION_LAYOUT = "divided"
-let STATION_SCALE = 0.6
+let STATION_LENGTH = 90.0
 let BEND_RADIUS = 90.0
 let PIECE = 40.0
 let LEFT_PIECES = 12
@@ -87,7 +87,7 @@ export fn ttc_line_1(options: TtcLine1Options) -> any {
     let name = options.name
     let s = SUBWAY_SECTION
     let w = s.trackway_half
-    let station_length = UNION_LENGTH * STATION_SCALE
+    let station_length = STATION_LENGTH
     let root = T { name = name }
     let graph = RoomGraph.load_distance(LOAD_DISTANCE).min_load_distance(1) { name = name + "_rooms" }
     root.attach(graph)

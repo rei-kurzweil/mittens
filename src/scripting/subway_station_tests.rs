@@ -107,7 +107,7 @@ fn subway_train_panels_carve_and_windows_break_away() {
         .find(|&id| scene.world.component_label(id) == Some("subway_car_shell"))
         .unwrap();
     let original_batch = scene.visuals.instance_handle_for_component(shell).unwrap();
-    let window = |world: &World| raycast(world, [2.0, 2.275, 6.55], [-1., 0., 0.], 0.8);
+    let window = |world: &World| raycast(world, [2.0, 2.275, 6.8], [-1., 0., 0.], 0.8);
     let wall = |world: &World| raycast(world, [2.0, 1.10, 0.45], [-1., 0., 0.], 0.8);
     let roof = |world: &World| raycast(world, [0., 4., 1.25], [0., -1., 0.], 0.8);
     assert!(window(&scene.world).is_some());
@@ -115,7 +115,7 @@ fn subway_train_panels_carve_and_windows_break_away() {
     assert!(roof(&scene.world).is_some());
 
     for (position, amount) in [
-        ([1.46, 2.275, 6.55], 3.0),
+        ([1.46, 2.275, 6.8], 3.0),
         ([1.46, 1.10, 0.45], 3.0),
         ([0., 3.475, 1.25], 6.0),
     ] {

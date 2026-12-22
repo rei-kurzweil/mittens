@@ -3,8 +3,9 @@
 // TTC seat velvet (assets/components/ttc/ttc_materials.mms): the anime
 // surface's light ramp, a soft sheen at grazing angles (velvet's pile
 // catches light edge-on), and wear in the middle of each face: a radial
-// mask on the face's UV (centre 0.5, 0.5) that desaturates and slightly
-// pales the colour where people sit and lean. No texture: the mask is
+// mask on the face's UV (centre 0.5, 0.5) that fades the colour toward a
+// dusty pastel of itself (half way to white, a quarter desaturated: red
+// velvet wears pink, never grey) where people sit and lean. No texture: the mask is
 // computed, so a seat costs nothing extra to draw.
 layout(location=0) in vec3 v_world_pos;
 layout(location=1) in vec3 v_normal;
@@ -20,7 +21,7 @@ layout(set=1,binding=0,std140) uniform VelvetInputs {
     vec3 shade_color; float shade_strength;
     float shade_threshold; float lit_threshold;
     vec3 sheen_color; float sheen_strength; float sheen_power;
-    // How worn the middle is (0 none, 1 grey), and how far out the wear
+    // How worn the middle is (0 none, 1 the full pastel), and how far out the wear
     // reaches (in UV, from the centre).
     float wear_strength; float wear_radius;
 } velvet;
@@ -43,8 +44,9 @@ void main() {
     vec3 base=v_color.rgb;
     float from_centre=length(v_uv-vec2(0.5))/max(velvet.wear_radius,0.001);
     float wear=clamp(velvet.wear_strength,0.0,1.0)*(1.0-smoothstep(0.0,1.0,from_centre));
-    float luma=dot(base,vec3(0.299,0.587,0.114));
-    base=mix(base,vec3(luma)*1.15,wear);
+    vec3 pale=mix(base,vec3(1),0.5);
+    vec3 worn=mix(pale,vec3(dot(pale,vec3(0.299,0.587,0.114))),0.25);
+    base=mix(base,worn,wear);
     vec3 shade=mix(vec3(1),clamp(velvet.shade_color,vec3(0),vec3(1)),clamp(velvet.shade_strength,0.0,1.0));
     float ramp=velvet.lit_threshold<=velvet.shade_threshold ? step(velvet.lit_threshold,facing)
         : smoothstep(velvet.shade_threshold,velvet.lit_threshold,facing);

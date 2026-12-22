@@ -2,7 +2,8 @@ import { f32 } from "types"
 import { chrome } from "../ttc/ttc_materials.mms"
 import { keep_shared } from "../materials/glow_splat.mms"
 
-let plastic_definition = MaterialDefinition(MaterialBase()).fragment("assets/shaders/plastic.frag").inputs({
+// Near bucket, with the rest of the train (ttc_materials.mms).
+let plastic_definition = MaterialDefinition(MaterialBase()).opaque_bucket("near").fragment("assets/shaders/plastic.frag").inputs({
     diffuse_scale: f32
     specular_scale: f32
     ambient_strength: f32

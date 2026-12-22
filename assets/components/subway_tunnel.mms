@@ -7,7 +7,8 @@ import { SUBWAY_SECTION } from "./subway_station_platform.mms"
 
 // Double-track subway tunnels in the station's cross-section
 // (SUBWAY_SECTION): a box tunnel, dark grey concrete, the two tracks
-// track_x either side of its middle, small work lamps along the walls.
+// track_x either side of its middle, and two white corner lights per piece
+// (ttc/tunnel_light.mms) up where the walls meet the ceiling.
 //
 // subway_tunnel_straight(options): a straight run from the origin along +Z
 // (a box shell), optionally walled off at its far end.
@@ -20,7 +21,7 @@ import { SUBWAY_SECTION } from "./subway_station_platform.mms"
 // out on its own. Each piece's walls, floor and ceiling are smooth annular
 // sectors (R.helix: a flat ring sector with walls up its inner and outer
 // edges, and a second, upside down, for the ceiling), drawn through a LOD
-// that drops them past BEND_LOD.shell and the lamps past BEND_LOD.lamps;
+// that drops them past BEND_LOD.shell (the lights go with their room);
 // its rails have their own LOD (electric_track.mms). Its colliders (floor and
 // walls, short straight chords) always stay. Returns { root, segments, exit }:
 // segments [{ root, center, yaw, half_length }] (yaw: the heading at the

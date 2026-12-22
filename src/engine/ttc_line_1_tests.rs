@@ -68,9 +68,9 @@ fn ttc_line_1_serves_every_platform_in_both_directions() {
     let mut room_events = CommandQueue::new();
     for (point, hidden) in [
         ([8.0, 1.6, 0.0], [false, true]),
-        ([1.0, 1.6, 83.0], [false, false]),
+        ([1.0, 1.6, 53.0], [false, false]),
         ([0.0, 1.6, 0.0], [true, false]),
-        ([-1.0, 1.6, -83.0], [false, false]),
+        ([-1.0, 1.6, -53.0], [false, false]),
     ] {
         room_system.tick(&mut scene.world, Some(point), 0.0, &mut room_events);
         assert_eq!(
