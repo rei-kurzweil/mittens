@@ -1980,7 +1980,7 @@ fn create_component(
         "InputXRGamepad" | "InputXrGamepad" | "InputVRGamepad" | "InputVrGamepad" => {
             let id = world.add_component(InputXRGamepadComponent::new());
             if let Some(method) = ctor {
-                if method != "new" {
+                if method != mms::POSITIONAL_COMPONENT_CONSTRUCTOR {
                     apply_call(world, id, method, args)?;
                 }
             }
@@ -2060,11 +2060,11 @@ fn create_component(
             _ => Err("TOP requires an operator constructor (fork_trs, hinge, fit, parent, inverse_local, camera_specific, sample_translation, drop, smooth, sample_ancestor, extract_yaw, or yaw_follow)".into()),
         },
         "GLTF" => match ctor {
-            Some("new") => add!(GLTFComponent::new(arg_str(args, 0)?)),
+            Some(mms::POSITIONAL_COMPONENT_CONSTRUCTOR) => add!(GLTFComponent::new(arg_str(args, 0)?)),
             _ => Err("GLTF requires .new(\"uri\")".into()),
         },
         "JointRetargetBasis" => match ctor {
-            Some("new") if args.len() == 5 => add!(JointRetargetBasisComponent::new(
+            Some(mms::POSITIONAL_COMPONENT_CONSTRUCTOR) if args.len() == 5 => add!(JointRetargetBasisComponent::new(
                 arg_component_ref(world, args, 0)?,
                 arg_component_ref(world, args, 1)?,
                 arg_component_ref(world, args, 2)?,
@@ -2087,29 +2087,29 @@ fn create_component(
         "HandTracking" => {
             let id = world.add_component(HandTrackingComponent::new());
             if let Some(method) = ctor {
-                if method != "new" { apply_call(world, id, method, args)?; }
-                else if !args.is_empty() { return Err("HandTracking.new() takes no arguments".into()); }
+                if method != mms::POSITIONAL_COMPONENT_CONSTRUCTOR { apply_call(world, id, method, args)?; }
+                else if !args.is_empty() { return Err("HandTracking() takes no arguments".into()); }
             }
             Ok(id)
         }
         "HumanoidBoneMap" => {
             let id = world.add_component(HumanoidBoneMapComponent::new());
             if let Some(method) = ctor {
-                if method != "new" { apply_call(world, id, method, args)?; }
-                else if !args.is_empty() { return Err("HumanoidBoneMap.new() takes no arguments".into()); }
+                if method != mms::POSITIONAL_COMPONENT_CONSTRUCTOR { apply_call(world, id, method, args)?; }
+                else if !args.is_empty() { return Err("HumanoidBoneMap() takes no arguments".into()); }
             }
             Ok(id)
         }
         "MorphTargetMap" => {
             let id = world.add_component(MorphTargetMapComponent::new());
             if let Some(method) = ctor {
-                if method != "new" { apply_call(world, id, method, args)?; }
-                else if !args.is_empty() { return Err("MorphTargetMap.new() takes no arguments".into()); }
+                if method != mms::POSITIONAL_COMPONENT_CONSTRUCTOR { apply_call(world, id, method, args)?; }
+                else if !args.is_empty() { return Err("MorphTargetMap() takes no arguments".into()); }
             }
             Ok(id)
         }
         "RestAttachment" => match ctor {
-            Some("new") if args.len() == 2 => add!(RestAttachmentComponent::new(
+            Some(mms::POSITIONAL_COMPONENT_CONSTRUCTOR) if args.len() == 2 => add!(RestAttachmentComponent::new(
                 arg_component_ref(world, args, 0)?,
                 arg_component_ref(world, args, 1)?,
             )),
@@ -2133,14 +2133,14 @@ fn create_component(
             ),
         },
         "SpringBone" => match ctor {
-            Some("new") => add!(SpringBoneComponent::new(arg_str(args, 0)?)),
+            Some(mms::POSITIONAL_COMPONENT_CONSTRUCTOR) => add!(SpringBoneComponent::new(arg_str(args, 0)?)),
             Some("from_root") => add!(SpringBoneComponent::from_root(arg_component_ref(
                 world, args, 0,
             )?)),
             _ => Err("SpringBone requires .new(\"stable_name\") or .from_root(selector)".into()),
         },
         "SpringJoint" => match ctor {
-            Some("new") => add!(SpringJointComponent::new(arg_component_ref(
+            Some(mms::POSITIONAL_COMPONENT_CONSTRUCTOR) => add!(SpringJointComponent::new(arg_component_ref(
                 world, args, 0
             )?)),
             _ => Err("SpringJoint requires .new(\"node/path[0]\")".into()),
@@ -2209,11 +2209,11 @@ fn create_component(
         }
         "AssetPayload" => {
             let id = world.add_component(match ctor {
-                Some("new") => AssetPayloadComponent::new(arg_str(args, 0)?, arg_str(args, 1)?),
+                Some(mms::POSITIONAL_COMPONENT_CONSTRUCTOR) => AssetPayloadComponent::new(arg_str(args, 0)?, arg_str(args, 1)?),
                 _ => AssetPayloadComponent::new("", ""),
             });
             if let Some(method) = ctor {
-                if method != "new" {
+                if method != mms::POSITIONAL_COMPONENT_CONSTRUCTOR {
                     apply_call(world, id, method, args)?;
                 }
             }
@@ -2261,7 +2261,7 @@ fn create_component(
             _ => add!(SerializeComponent::on()),
         },
         "Scrolling" => match ctor {
-            Some("new") => add!(ScrollingComponent::new(
+            Some(mms::POSITIONAL_COMPONENT_CONSTRUCTOR) => add!(ScrollingComponent::new(
                 arg_f32(args, 0)?,
                 arg_f32(args, 1)?
             )),
@@ -2452,7 +2452,7 @@ fn create_component(
             add!(BoundsComponent::new(Aabb { min, max }))
         }
         "Mesh" => match ctor {
-            Some("new") => add!(MeshComponent::new(arg_str(args, 0)?)),
+            Some(mms::POSITIONAL_COMPONENT_CONSTRUCTOR) => add!(MeshComponent::new(arg_str(args, 0)?)),
             _ => add!(MeshComponent::new("")),
         },
         "Mirror" => add!(super::mirror_binding::construct(ctor,args)?),
@@ -2528,7 +2528,7 @@ fn create_component(
             Ok(id)
         }
         "SignalRouteUpward" => match ctor {
-            Some("new") => add!(SignalRouteUpwardComponent::new(
+            Some(mms::POSITIONAL_COMPONENT_CONSTRUCTOR) => add!(SignalRouteUpwardComponent::new(
                 arg_str(args, 0)?,
                 arg_str(args, 1)?
             )),
@@ -2697,7 +2697,7 @@ fn create_component(
             // ctor — see `eval_method_call` + `HostCallKind::AudioClipInstance`.
             //
             // Constructor variants accept the URI as positional arg 0. The
-            // ctor name (`wav`/`opus`/`ogg`/`mp3`/`flac`/`new`) is purely
+            // ctor name (`wav`/`opus`/`ogg`/`mp3`/`flac`, or AudioClip(uri)) is purely
             // documentation — codec is detected from the file by the
             // decode pipeline. `latched`/`one_shot` flip the trigger mode.
             let uri = arg_str(args, 0).unwrap_or("").to_string();
@@ -3584,7 +3584,7 @@ fn apply_call(
         world.get_component_by_id_as_mut::<crate::engine::ecs::component::PointerLockComponent>(id)
     {
         return match method {
-            "new" => Ok(()),
+            mms::POSITIONAL_COMPONENT_CONSTRUCTOR => Ok(()),
             "enabled" | "set_enabled" => {
                 lock.enabled = arg_bool(args, 0)?;
                 Ok(())

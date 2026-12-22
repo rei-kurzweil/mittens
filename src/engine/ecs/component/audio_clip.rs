@@ -197,7 +197,7 @@ impl Component for AudioClipComponent {
             Some("ogg") => "ogg",
             Some("mp3") => "mp3",
             Some("flac") => "flac",
-            _ => "new",
+            _ => meow_meow_script::POSITIONAL_COMPONENT_CONSTRUCTOR,
         };
         let mut c = if self.requires_lod {
             ce("AudioClip")

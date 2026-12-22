@@ -627,17 +627,17 @@ tripod_light(
 T.position(-3.8, 0.15, 3.2).rotation(0.0, 2.65, 0.0).scale(0.45, 0.45, 0.45) {
     name = "volume_tuning_cat_left"
     Grabbable {}
-    GLTF.new("assets/models/color-cat.2.glb") {}
+    GLTF("assets/models/color-cat.2.glb") {}
 }
 T.position(0.0, 0.15, 4.0).rotation(0.0, 3.14159, 0.0).scale(0.38, 0.38, 0.38) {
     name = "volume_tuning_cat_center"
     Grabbable {}
-    GLTF.new("assets/models/color-cat.2.glb") {}
+    GLTF("assets/models/color-cat.2.glb") {}
 }
 T.position(3.8, 0.15, 3.2).rotation(0.0, 3.63, 0.0).scale(0.45, 0.45, 0.45) {
     name = "volume_tuning_cat_right"
     Grabbable {}
-    GLTF.new("assets/models/color-cat.2.glb") {}
+    GLTF("assets/models/color-cat.2.glb") {}
 }
 
 // mitten is the player rig. InputXR continues to own tracked head translation
@@ -695,14 +695,14 @@ ED.active() {
 
                         XRHand(true, "Left", "GripAim").laser() {
                             T {
-                                RestAttachment.new("[name='J_Bip_L_Hand']", "[name='J_Bip_L_Middle3']") {
+                                RestAttachment("[name='J_Bip_L_Hand']", "[name='J_Bip_L_Middle3']") {
                                     Pointer {}
                                 }
                             }
                         }
                         XRHand(true, "Right", "GripAim").laser() {
                             T {
-                                RestAttachment.new("[name='J_Bip_R_Hand']", "[name='J_Bip_R_Middle3']") {
+                                RestAttachment("[name='J_Bip_R_Hand']", "[name='J_Bip_R_Middle3']") {
                                     Pointer {}
                                 }
                             }

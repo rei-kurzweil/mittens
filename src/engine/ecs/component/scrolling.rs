@@ -137,7 +137,7 @@ impl Component for ScrollingComponent {
         use crate::engine::ecs::component::ce_helpers::*;
         ce_call(
             "Scrolling",
-            "new",
+            meow_meow_script::POSITIONAL_COMPONENT_CONSTRUCTOR,
             vec![
                 num(self.viewport_height as f64),
                 num(self.content_height as f64),

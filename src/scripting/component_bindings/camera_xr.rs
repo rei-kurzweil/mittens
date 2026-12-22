@@ -96,7 +96,7 @@ pub(super) fn apply(
     args: &[Value],
 ) -> Result<(), String> {
     match method {
-        "on" | "new" => camera.enabled = true,
+        "on" => camera.enabled = true,
         "off" => camera.enabled = false,
         "enabled" => match args.first() {
             Some(Value::Bool(value)) => camera.enabled = *value,

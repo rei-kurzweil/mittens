@@ -101,10 +101,10 @@ let xr_input = InputXR.on() {
             }
             XREyeTracking.on().priority(["htc", "vrchat_osc"]).enable_pupil_direction_tracking(false)
             XRHand(true, "Left", "GripAim").laser() {
-                T { RestAttachment.new("[name='J_Bip_L_Hand']", "[name='J_Bip_L_Middle3']") { Pointer {} } }
+                T { RestAttachment("[name='J_Bip_L_Hand']", "[name='J_Bip_L_Middle3']") { Pointer {} } }
             }
             XRHand(true, "Right", "GripAim").laser() {
-                T { RestAttachment.new("[name='J_Bip_R_Hand']", "[name='J_Bip_R_Middle3']") { Pointer {} } }
+                T { RestAttachment("[name='J_Bip_R_Hand']", "[name='J_Bip_R_Middle3']") { Pointer {} } }
             }
         }
         voice_panel_target.avatar = bisket_avatar_control

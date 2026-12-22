@@ -38,8 +38,9 @@ impl PartialEq for StatementSpans {
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Ident(pub String);
 
-/// Internal constructor marker for a positional `ComponentType(args)` call.
-/// It is not written as a named method in MMS source.
+/// The default constructor: what `ComponentType(args)` calls. Hosts register
+/// a component's argument-taking constructor under this name; it is never
+/// written as a named method in MMS source.
 pub const POSITIONAL_COMPONENT_CONSTRUCTOR: &str = "__positional";
 
 // ---------------------------------------------------------------------------

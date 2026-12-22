@@ -1,4 +1,7 @@
-use meow_meow_script::{ConfiguredRuntime, JsonLinesHost, RuntimeSpec, ValueSignature, ValueType};
+use meow_meow_script::{
+    ConfiguredRuntime, JsonLinesHost, POSITIONAL_COMPONENT_CONSTRUCTOR, RuntimeSpec, ValueSignature,
+    ValueType,
+};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let runtime = configured_runtime()?;
@@ -7,7 +10,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     session.eval(
         r#"
-        button.new("save") {
+        Button("save") {
             label = "Save"
         }
 
@@ -27,9 +30,9 @@ fn configured_runtime() -> Result<ConfiguredRuntime<&'static str>, Box<dyn std::
     builder.host_component("Button", "Button.default", |component| {
         component
             .host_constructor(
-                "new",
+                POSITIONAL_COMPONENT_CONSTRUCTOR,
                 ValueSignature::new(vec![ValueType::String], ValueType::Component),
-                "Button.new",
+                "Button.construct",
             )
             .host_property("label", ValueType::String, "Button.label")
             .method(

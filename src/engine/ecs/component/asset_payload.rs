@@ -37,7 +37,7 @@ impl Component for AssetPayloadComponent {
         use crate::engine::ecs::component::ce_helpers::*;
         ce_call(
             "AssetPayload",
-            "new",
+            meow_meow_script::POSITIONAL_COMPONENT_CONSTRUCTOR,
             vec![s(&self.asset_key), s(&self.title)],
         )
     }

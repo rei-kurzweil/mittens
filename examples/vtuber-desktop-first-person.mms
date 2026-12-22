@@ -57,7 +57,7 @@ ED {
                 initial_yaw(0.0)
 
                 T.position(0.0, -1.6, 0.0) {
-                    GLTF.new("assets/models/pc-rei.hoodie.glb") { EM.on() }
+                    GLTF("assets/models/pc-rei.hoodie.glb") { EM.on() }
                 }
 
                 // Camera wrapped in T(eye_offset).

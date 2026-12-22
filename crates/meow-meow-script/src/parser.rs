@@ -859,9 +859,8 @@ impl MeowMeowParser {
         let is_builtin_table = matches!(ident.0.as_str(), "Math" | "MusicNote");
         let is_component_type = self.is_component_name(&ident.0);
 
-        // Registered component constructors also accept Type(args), usually
-        // equivalent to Type.new(args). XRHand uses a private positional
-        // constructor marker so its public `.new` spelling can be removed.
+        // `Type(args)` calls the component's default constructor (the host
+        // registers it under POSITIONAL_COMPONENT_CONSTRUCTOR).
         if !is_builtin_table
             && is_component_type
             && ident
@@ -873,12 +872,7 @@ impl MeowMeowParser {
             && self.try_consume(&TokenKind::LParen)
         {
             let args = self.parse_call_args()?;
-            let constructor =
-                if matches!(ident.0.as_str(), "XRHand" | "XrHand" | "VRHand" | "VrHand") {
-                    POSITIONAL_COMPONENT_CONSTRUCTOR
-                } else {
-                    "new"
-                };
+            let constructor = POSITIONAL_COMPONENT_CONSTRUCTOR;
             let mut constructors = vec![ConstructorCall {
                 method: Ident(constructor.into()),
                 args,
@@ -1275,6 +1269,19 @@ mod member_tests {
         assert!(!looped.contains("ComponentExpression"), "{looped}");
         let after = parse(r#"for text in items { } text.set_text("x")"#);
         assert!(after.contains("ComponentExpression"), "{after}");
+    }
+
+    #[test]
+    fn a_call_on_any_component_name_is_its_default_constructor() {
+        for name in ["Text", "XRHand"] {
+            let source = format!("{name}(1, 2) {{}}");
+            let tokens = crate::MeowMeowTokenizer::new(&source).tokenize().unwrap();
+            let program = super::MeowMeowParser::with_component_names(tokens, [name])
+                .parse_program()
+                .unwrap();
+            let debug = format!("{program:?}");
+            assert!(debug.contains(crate::ast::POSITIONAL_COMPONENT_CONSTRUCTOR), "{debug}");
+        }
     }
 
     #[test]

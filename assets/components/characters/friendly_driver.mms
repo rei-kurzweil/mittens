@@ -32,7 +32,7 @@ export fn probe_avatar(choice, parent, ready) {
         return
     }
     let state = { done = false elapsed = 0.0 tick = null }
-    let model = GLTF.new(uri) { name = "avatar_probe_" + choice }
+    let model = GLTF(uri) { name = "avatar_probe_" + choice }
     let staging = T.position(0.0, -10000.0, 0.0) { model }
     fn finish(ok) {
         if state.done { return }

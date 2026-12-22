@@ -5,10 +5,10 @@ T.position(0.0, 1.4, 5.0) { C3D { Pointer {} } }
 AudioOutput.off()
 
 let oscillator = AudioOscillator.saw() { frequency(110) amplitude(0.25) enabled(false) }
-let band_pass = AudioBandPassFilter.new(500.0, 1.25, 0.2)
+let band_pass = AudioBandPassFilter(500.0, 1.25, 0.2)
 AudioOutput {
-    AudioLimiter.new(5.0, 80.0, 0.85) {
-        AudioGain.new(0.35) {
+    AudioLimiter(5.0, 80.0, 0.85) {
+        AudioGain(0.35) {
             band_pass { oscillator }
         }
     }

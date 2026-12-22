@@ -718,7 +718,7 @@ pub fn build_mittens_runtime() -> Result<MittensRuntime, mms::RuntimeSpecError> 
                 }
                 "GLTF" => {
                     super::morph_api::configure(component, canonical);
-                    component.constructor("new", strings(1));
+                    component.constructor(mms::POSITIONAL_COMPONENT_CONSTRUCTOR, strings(1));
                     component.builder_call("with_visualized_transforms", booleans(1));
                     component.builder_call("default_height_if_outside", floats(3));
                     component.builder_call("target_height", floats(1));
@@ -820,10 +820,10 @@ pub fn build_mittens_runtime() -> Result<MittensRuntime, mms::RuntimeSpecError> 
                 }
                 "XRHand" => super::controller_pose_api::configure(component),
                 "JointRetargetBasis" => {
-                    component.constructor("new", any(5));
+                    component.constructor(mms::POSITIONAL_COMPONENT_CONSTRUCTOR, any(5));
                 }
                 "HumanoidBoneMap" => {
-                    component.constructor("new", no_args());
+                    component.constructor(mms::POSITIONAL_COMPONENT_CONSTRUCTOR, no_args());
                     component
                         .builder_call(
                             "slot",
@@ -837,21 +837,21 @@ pub fn build_mittens_runtime() -> Result<MittensRuntime, mms::RuntimeSpecError> 
                     component.builder_call("pointer", any(1));
                 }
                 "HandTracking" => {
-                    component.constructor("new", no_args());
+                    component.constructor(mms::POSITIONAL_COMPONENT_CONSTRUCTOR, no_args());
                     component.builder_call("source", strings(1));
                     for name in ["timeout", "release_duration"] {
                         component.builder_call(name, floats(1));
                     }
                 }
                 "MorphTargetMap" => {
-                    component.constructor("new", no_args());
+                    component.constructor(mms::POSITIONAL_COMPONENT_CONSTRUCTOR, no_args());
                     component.builder_call(
                         "slot",
                         component_signature([mms::ValueType::String, mms::ValueType::String]),
                     );
                 }
                 "RestAttachment" => {
-                    component.constructor("new", any(2));
+                    component.constructor(mms::POSITIONAL_COMPONENT_CONSTRUCTOR, any(2));
                 }
                 "SpringCollider" => {
                     component
@@ -875,7 +875,7 @@ pub fn build_mittens_runtime() -> Result<MittensRuntime, mms::RuntimeSpecError> 
                         .builder_call("still_for", floats(1));
                 }
                 "SpringJoint" => {
-                    component.constructor("new", any(1));
+                    component.constructor(mms::POSITIONAL_COMPONENT_CONSTRUCTOR, any(1));
                     for method in ["stiffness", "drag_force", "max_swing"] {
                         component.builder_call(method, floats(1));
                     }
@@ -900,7 +900,7 @@ pub fn build_mittens_runtime() -> Result<MittensRuntime, mms::RuntimeSpecError> 
                     }
                 }
                 "AssetPayload" => {
-                    component.constructor("new", strings(2));
+                    component.constructor(mms::POSITIONAL_COMPONENT_CONSTRUCTOR, strings(2));
                     for method in ["asset_key", "title"] {
                         constructor_and_builder(component, method, strings(1));
                     }
@@ -945,7 +945,7 @@ pub fn build_mittens_runtime() -> Result<MittensRuntime, mms::RuntimeSpecError> 
                     }
                 }
                 "Scrolling" => {
-                    component.constructor("new", floats(2));
+                    component.constructor(mms::POSITIONAL_COMPONENT_CONSTRUCTOR, floats(2));
                 }
                 "HtmlElement" => {
                     no_arg_constructors(
@@ -1187,7 +1187,7 @@ pub fn build_mittens_runtime() -> Result<MittensRuntime, mms::RuntimeSpecError> 
                     }
                 }
                 "PoseCapturePose" => {
-                    component.constructor("new", strings(1)).builder_call(
+                    component.constructor(mms::POSITIONAL_COMPONENT_CONSTRUCTOR, strings(1)).builder_call(
                         "joint",
                         component_signature([
                             mms::ValueType::String,
@@ -1240,7 +1240,7 @@ pub fn build_mittens_runtime() -> Result<MittensRuntime, mms::RuntimeSpecError> 
                     component.constructor("aabb", any(2));
                 }
                 "Mesh" => {
-                    component.constructor("new", strings(1));
+                    component.constructor(mms::POSITIONAL_COMPONENT_CONSTRUCTOR, strings(1));
                 }
                 "Mirror" => super::mirror_binding::configure(component),
                 "Ragdoll" => super::ragdoll_binding::configure(component),
@@ -1299,13 +1299,13 @@ pub fn build_mittens_runtime() -> Result<MittensRuntime, mms::RuntimeSpecError> 
                 "Gravity" => gravity_binding::register(component, canonical),
                 // Desktop pointer lock; see PointerLockComponent.
                 "PointerLock" => {
-                    component.constructor("new", no_args());
+                    component.constructor(mms::POSITIONAL_COMPONENT_CONSTRUCTOR, no_args());
                     constructor_and_builder(component, "enabled", booleans(1));
                     host_method(component, canonical, "set_enabled", method(vec![mms::ValueType::Bool], mms::ValueType::Null));
                     host_method(component, canonical, "locked", method(vec![], mms::ValueType::Bool));
                 }
                 "SignalRouteUpward" => {
-                    component.constructor("new", strings(2));
+                    component.constructor(mms::POSITIONAL_COMPONENT_CONSTRUCTOR, strings(2));
                 }
                 "AvatarBodyYaw" => {
                     for method in ["threshold", "rate"] {
@@ -1459,12 +1459,12 @@ pub fn build_mittens_runtime() -> Result<MittensRuntime, mms::RuntimeSpecError> 
                     }
                 }
                 "AudioGain" => {
-                    // Legacy construction uses the first argument regardless
-                    // of constructor spelling; `new` is the canonical form.
-                    component.constructor("new", floats(1));
+                    // AudioGain(gain): legacy construction uses the first
+                    // argument regardless of constructor spelling.
+                    component.constructor(mms::POSITIONAL_COMPONENT_CONSTRUCTOR, floats(1));
                 }
                 "AudioBandPassFilter" | "AudioLimiter" => {
-                    component.constructor("new", floats(3));
+                    component.constructor(mms::POSITIONAL_COMPONENT_CONSTRUCTOR, floats(3));
                 }
                 "AudioOscillator" => {
                     no_arg_constructors(
@@ -1493,7 +1493,8 @@ pub fn build_mittens_runtime() -> Result<MittensRuntime, mms::RuntimeSpecError> 
                         mms::ValueSignature::new(vec![mms::ValueType::F32], mms::ValueType::Null),
                     );
                     for method in [
-                        "new", "wav", "opus", "ogg", "mp3", "flac", "one_shot", "latched",
+                        mms::POSITIONAL_COMPONENT_CONSTRUCTOR, "wav", "opus", "ogg", "mp3", "flac",
+                        "one_shot", "latched",
                     ] {
                         component.constructor(method, strings(1));
                     }

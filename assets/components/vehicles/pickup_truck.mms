@@ -43,7 +43,7 @@ fn make_pickup(color, cargo, gravity_enabled, options) {
         // an instance multiplier, so every truck shares one bake.
         AmbientOcclusion.texcoord0().proximity_radius(1.20).cavity_radius(0.56).strength(0.34)
     }
-    let model=GLTF.new("assets/models/mitten_pickup.glb") {
+    let model=GLTF("assets/models/mitten_pickup.glb") {
         name="pickup_model"
         pickup_anime_material()
         Selectable.off()

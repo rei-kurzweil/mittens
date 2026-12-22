@@ -7,7 +7,7 @@ Pose capture records local joint transforms from an opted-in glTF instance, pres
 Attach `PoseCapture` beneath the glTF component:
 
 ```mms
-GLTF.new("assets/models/avatar.glb") {
+GLTF("assets/models/avatar.glb") {
     EM.on()
     PoseCapture {
         label("Avatar")
@@ -73,7 +73,7 @@ Place a pose directly inside a `GLTF` to overlay it automatically once that mode
 ```mms
 let relaxed = relaxed_pose_factory()
 
-let avatar = GLTF.new("assets/models/avatar.glb") {
+let avatar = GLTF("assets/models/avatar.glb") {
     relaxed
 }
 ```

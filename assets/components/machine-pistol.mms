@@ -75,7 +75,7 @@ export fn machine_pistol(options: MachinePistolOptions) -> any {
     // One voice per shot slot.
     let voices = []
     for index in range(6) {
-        let voice = AudioClip.wav(shot_sound_uri) { name = label + "_sound_" + index AudioGain.new(SHOT_GAIN) }
+        let voice = AudioClip.wav(shot_sound_uri) { name = label + "_sound_" + index AudioGain(SHOT_GAIN) }
         voices.push(voice)
     }
     // mode 0 (semi): the whole sample; 1 (burst) or 2 (auto): one shot

@@ -45,8 +45,8 @@ T {
                     step_scale(1.3)
                 }
                 T {
-                    GLTF.new("assets/models/bisket.glb") {
-                        HandTracking.new().source("openxr")
+                    GLTF("assets/models/bisket.glb") {
+                        HandTracking().source("openxr")
                         bisket_humanoid_bone_map()
                         bisket_anime_shading()
                     }
@@ -54,12 +54,12 @@ T {
                 T.position(0.0, 0.08, 0.12) { CXR { Pointer {} } }
                 XRHand(true, "Left", "GripAim").laser() {
                     T {
-                        RestAttachment.new("[name='J_Bip_L_Hand']", "[name='J_Bip_L_Middle3']") { Pointer {} }
+                        RestAttachment("[name='J_Bip_L_Hand']", "[name='J_Bip_L_Middle3']") { Pointer {} }
                     }
                 }
                 XRHand(true, "Right", "GripAim").laser() {
                     T {
-                        RestAttachment.new("[name='J_Bip_R_Hand']", "[name='J_Bip_R_Middle3']") { Pointer {} }
+                        RestAttachment("[name='J_Bip_R_Hand']", "[name='J_Bip_R_Middle3']") { Pointer {} }
                     }
                 }
             }

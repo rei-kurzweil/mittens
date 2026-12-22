@@ -18,7 +18,7 @@ use meow_meow_script as mms;
 
 pub(super) fn configure(component: &mut mms::ComponentBuilder<'_, MittensBinding>) {
     use mms::ValueType as T;
-    component.constructor("new", mms::ValueSignature::new(Vec::<T>::new(), T::Component));
+    component.constructor(mms::POSITIONAL_COMPONENT_CONSTRUCTOR, mms::ValueSignature::new(Vec::<T>::new(), T::Component));
     for name in ["max_seconds", "floor", "friction", "damping"] {
         let signature = mms::ValueSignature::new([T::F32], T::Component);
         component
@@ -48,7 +48,7 @@ pub(super) fn configure(component: &mut mms::ComponentBuilder<'_, MittensBinding
 pub(super) fn construct(method: Option<&str>, args: &[Value]) -> Result<RagdollComponent, String> {
     let mut ragdoll = RagdollComponent::new();
     if let Some(method) = method
-        && method != "new"
+        && method != mms::POSITIONAL_COMPONENT_CONSTRUCTOR
     {
         apply(&mut ragdoll, method, args)?;
     }

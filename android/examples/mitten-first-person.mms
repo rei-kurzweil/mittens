@@ -40,7 +40,7 @@ for block in [[-1.2, 0.45, -1.6, 0.53, 0.78, 0.92], [1.3, 0.35, -2.2, 0.93, 0.64
 
 fn controller_pointer(label) {
     return T {
-        RestAttachment.new("[name='J_Bip_" + label + "_Hand']", "[name='J_Bip_" + label + "_Middle3']") {
+        RestAttachment("[name='J_Bip_" + label + "_Hand']", "[name='J_Bip_" + label + "_Middle3']") {
             Pointer {}
         }
     }

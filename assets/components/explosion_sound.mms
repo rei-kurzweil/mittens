@@ -15,7 +15,7 @@ let POOL_SIZE = 4
 let pool = { voices = [] next = 0 }
 
 fn voice(index) {
-    let clip = AudioClip.wav(SOUND) { name = "explosion_sound_" + index AudioGain.new(GAIN) }
+    let clip = AudioClip.wav(SOUND) { name = "explosion_sound_" + index AudioGain(GAIN) }
     let root = T {
         name = "explosion_sound_voice_" + index
         AudioOutput.range(NEAR, FAR) { clip }

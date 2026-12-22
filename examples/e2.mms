@@ -90,7 +90,7 @@ T.position(0.0, 0.93, -1.15).rotation(0.0, 0.45, 0.0).scale(1.0, 1.0, 1.0) {
 
     
 
-    GLTF.new("assets/models/estradiol-tablet.glb") {
+    GLTF("assets/models/estradiol-tablet.glb") {
         bisket_anime_shading()
     }
 }
@@ -98,7 +98,7 @@ T.position(0.0, 0.93, -1.15).rotation(0.0, 0.45, 0.0).scale(1.0, 1.0, 1.0) {
 T.position(-2, 5, -2) {
     name = "preroll"
     Grabbable {}
-    GLTF.new("assets/models/preroll.glb") {
+    GLTF("assets/models/preroll.glb") {
         bisket_anime_shading()
     }
 }
@@ -106,7 +106,7 @@ T.position(-2, 5, -2) {
 T.position(2, 5, -2) {
     name = "broom"
     Grabbable {}
-    GLTF.new("assets/models/broom.glb") {
+    GLTF("assets/models/broom.glb") {
         bisket_anime_shading()
     }
 }
@@ -134,7 +134,7 @@ tripod_light(
     SL.color(1.0, 1.0, 1.0).intensity(8.0).distance(12.0).angle(0.62).penumbra(0.25),
 )
 
-let avatar_gltf = GLTF.new("assets/models/bisket.glb") {
+let avatar_gltf = GLTF("assets/models/bisket.glb") {
     bisket_anime_shading()
     relaxed_pose_factory()
     EM.on()

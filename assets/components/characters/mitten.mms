@@ -26,14 +26,14 @@ export fn mitten_model(model_name, options) {
     let material = options["material"]
     let target_meters = options["target_height"]
     let children = options["children"]
-    let model = GLTF.new("assets/models/mitten.glb") {
+    let model = GLTF("assets/models/mitten.glb") {
         if target_meters != null { target_height(target_meters) }
         if model_name { name = model_name }
-        if xr { HandTracking.new().source("openxr") }
+        if xr { HandTracking().source("openxr") }
         if material { material }
         if !material { bisket_anime_shading() }
         bisket_humanoid_bone_map()
-        MorphTargetMap.new()
+        MorphTargetMap()
             .slot("left_eye_blink", "Fcl_EYE_Close_L")
             .slot("right_eye_blink", "Fcl_EYE_Close_R")
             .slot("viseme_aa", "Fcl_MTH_A")

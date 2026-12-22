@@ -118,7 +118,7 @@ if use_desktop && !use_xr {
 } else { local.locomotion }
 if use_xr { XR.on() } else { XR.off() }
 if use_desktop {
-    PointerLock.new() { name = "fountain_pointer_lock" }
+    PointerLock() { name = "fountain_pointer_lock" }
 }
 
 fall_respawn("fountain_fall_respawn", { min_x = 3.0 max_x = 6.0 min_z = -1.0 max_z = 1.0 }, 0.0, 25.0)

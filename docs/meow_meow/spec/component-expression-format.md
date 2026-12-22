@@ -49,9 +49,11 @@ These are reserved and cannot be used as bare identifiers:
 
 - `let`, `if`, `else`, `return`, `true`, `false`, `null`
 
-Note: `new` is **not** a keyword — it is a valid method name used in constructor calls like
-`ControllerXR.new(true, Left, Aim)`. Keeping it as a plain identifier avoids reserving a
-name that appears frequently as a host-defined factory method.
+Note: `new` is **not** a keyword, and there is no `.new(...)`. A component's
+default constructor is called by writing its arguments straight after its
+name: `ControllerXR(true, Left, Aim)`. Hosts register that constructor under
+`POSITIONAL_COMPONENT_CONSTRUCTOR`; named constructors (`R.cube()`,
+`Zone.cube(...)`) are ordinary host-defined names.
 
 ## Syntax
 
@@ -188,7 +190,7 @@ Component expressions look like a declarative tree — but they are not a static
 A component expression head is not just a bare type name. It can include a dot-call that runs at construction time, before any body items are evaluated:
 
 ```txt
-ControllerXR.new(true, hand, Aim) { ... }
+ControllerXR(true, hand, Aim) { ... }
 T.with_scale(0.06, 0.06, 0.12) { ... }
 Renderable.cube() { ... }
 Color.rgba(r, g, b, a)
@@ -205,7 +207,7 @@ Reasoning:
 
 So the intended style is:
 
-- `ControllerXR.new(...)`
+- `ControllerXR(...)`
 - `T.with_scale(...)`
 - `Renderable.cube()`
 
@@ -217,7 +219,7 @@ and not:
 
 **Semantics:**
 
-- `Type.new(args)` — passes positional arguments directly to the component constructor. These arguments are evaluated first, before any body items. This is the escape hatch for components whose constructor requires runtime values that cannot be expressed as named assignments (enum variants, handles, tuples, variables from the enclosing scope).
+- `Type(args)` — passes positional arguments directly to the component constructor. These arguments are evaluated first, before any body items. This is the escape hatch for components whose constructor requires runtime values that cannot be expressed as named assignments (enum variants, handles, tuples, variables from the enclosing scope).
 - `Type.method(args)` — a factory or builder method invoked on the type. Equivalent to `Type::method(args)` on the host side. The result is the constructed component instance (or builder).
 - `Type.factory()` (zero-arg variant) — same as above, just a named constructor. `Renderable.cube()` is not the same as `Renderable {}` — it selects a specific construction path.
 
@@ -236,7 +238,7 @@ The visual structure resembles HTML or JSX — indented trees of named things. T
 Consider the full vr-input controller example (from `examples/vr-input.rs`):
 
 ```txt
-ControllerXR.new(true, hand, Aim) {
+ControllerXR(true, hand, Aim) {
     T.with_scale(0.06, 0.06, 0.12) {
     TransformForkTRS {
       TransformMapTranslation {}
@@ -258,7 +260,7 @@ At a glance this reads like a tree description. Under the hood, every line that 
 
 | Expression | What it actually calls |
 |---|---|
-| `ControllerXR.new(true, hand, GripAim)` | `ControllerXRComponent::new(true, hand, ControllerPoseKind::GripAim)` |
+| `ControllerXR(true, hand, GripAim)` | `ControllerXRComponent::new(true, hand, ControllerPoseKind::GripAim)` |
 | `T.with_scale(0.06, 0.06, 0.12)` | `TransformComponent::new().with_scale(0.06, 0.06, 0.12)` |
 | `TransformForkTRS {}` | `TransformForkTRSComponent::new()` |
 | `QuatTemporalFilter.with_smoothing_factor(rotation_smoothing)` | `QuatTemporalFilterComponent::new().with_smoothing_factor(rotation_smoothing)` |
@@ -286,7 +288,7 @@ ChildComponentExpr := ComponentExpr   // same production, used in child position
 
 Notes:
 
-- Only a **single** dot-call is shown here. Chained calls (e.g. `T.new().with_scale(...)`) are possible but deferred to a later revision once evaluation semantics are settled.
+- Only a **single** dot-call is shown here. Chained calls (e.g. `T().with_scale(...)`) are possible but deferred to a later revision once evaluation semantics are settled.
 - The body `{}` is optional in both the top-level and child positions.
 - Pre-body call arguments are evaluated in the enclosing scope (the same scope as named assignments and in-body expressions).
 

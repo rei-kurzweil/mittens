@@ -236,7 +236,7 @@ T {
     T.position(0.0, 0.8475, -1.75).rotation_euler(0.0, 1.31, 0.0) {
         name = "desk_straw"
         T.position(0.0, 0.0, 0.42907333) {
-            GLTF.new("assets/models/straw.glb") {
+            GLTF("assets/models/straw.glb") {
                 Material(MaterialDefinition.anime()).inputs({
                         shade_color = [0.5, 0.5, 0.5]
                         shade_strength = 0.7
@@ -497,12 +497,12 @@ if xr_view_enabled {
                             XREyeTracking.on().priority(["htc", "vrchat_osc"]).enable_pupil_direction_tracking(false)
                             XRHand(true, "Left", "GripAim").laser() {
                                 T {
-                                    RestAttachment.new("[name='J_Bip_L_Hand']", "[name='J_Bip_L_Middle3']") { Pointer {} }
+                                    RestAttachment("[name='J_Bip_L_Hand']", "[name='J_Bip_L_Middle3']") { Pointer {} }
                                 }
                             }
                             XRHand(true, "Right", "GripAim").laser() {
                                 T {
-                                    RestAttachment.new("[name='J_Bip_R_Hand']", "[name='J_Bip_R_Middle3']") { Pointer {} }
+                                    RestAttachment("[name='J_Bip_R_Hand']", "[name='J_Bip_R_Middle3']") { Pointer {} }
                                 }
                             }
                         }

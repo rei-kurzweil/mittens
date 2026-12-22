@@ -68,18 +68,18 @@ export fn concentric_halo(label, options) {
         name=label+"_rig"
         SecondaryMotion {
             name=label+"_secondary_motion"
-            SpringBone.new(label+"_spring").virtual_end_length_ratio(1.0)
+            SpringBone(label+"_spring").virtual_end_length_ratio(1.0)
                 .allow_stretch(options["allow_stretch"]!=false)
                 .world_collision(false).avatar_collision(false)
                 .enabled(options["motion_enabled"]!=false) {
                 name=label+"_spring"
                 // The anchored root's spring moves the first ring; subsequent
                 // joints move the next ring and the virtual tip.
-                SpringJoint.new("[name='"+label+"_joint_root']")
+                SpringJoint("[name='"+label+"_joint_root']")
                     .stiffness(6.0*response_scale).drag_force(drag_force)
                     .gravity(0.0,[0,-1,0])
                 for index in range(2) {
-                    SpringJoint.new("[name='"+label+"_ring_"+index+"']")
+                    SpringJoint("[name='"+label+"_ring_"+index+"']")
                         .stiffness(specs[index].stiffness*response_scale).drag_force(drag_force)
                         .gravity(0.0,[0,-1,0])
                 }

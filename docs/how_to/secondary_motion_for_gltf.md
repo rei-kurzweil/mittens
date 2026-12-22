@@ -3,12 +3,12 @@
 Place `SecondaryMotion` beneath the authored `GLTF`. Each `SpringBone` contains an ordered root-to-tip list of imported transforms:
 
 ```mms
-GLTF.new("assets/avatar.glb") {
+GLTF("assets/avatar.glb") {
     SecondaryMotion {
-        SpringBone.new("hair").virtual_end_length_ratio(1.0) {
-            SpringJoint.new("[name='Hair1']").stiffness(1).drag_force(0.35).gravity(3, [0,-1,0])
-            SpringJoint.new("[name='Hair2']").stiffness(1).drag_force(0.35).gravity(3, [0,-1,0])
-            SpringJoint.new("[name='Hair3']").stiffness(1).drag_force(0.35).gravity(3, [0,-1,0])
+        SpringBone("hair").virtual_end_length_ratio(1.0) {
+            SpringJoint("[name='Hair1']").stiffness(1).drag_force(0.35).gravity(3, [0,-1,0])
+            SpringJoint("[name='Hair2']").stiffness(1).drag_force(0.35).gravity(3, [0,-1,0])
+            SpringJoint("[name='Hair3']").stiffness(1).drag_force(0.35).gravity(3, [0,-1,0])
         }
     }
 }
@@ -35,7 +35,7 @@ Functions exported by MMS modules can return a complete `SecondaryMotion` subtre
 ```mms
 import { bisket_secondary_motion } from "../assets/components/secondary_motion/bisket.mms"
 
-GLTF.new("assets/models/bisket.glb") {
+GLTF("assets/models/bisket.glb") {
     bisket_secondary_motion(false)
 }
 ```

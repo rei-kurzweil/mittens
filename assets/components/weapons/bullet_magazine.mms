@@ -37,7 +37,7 @@ export fn ammo_magazine(name: str, kind: str, rounds: f32) -> any {
         T.position(model_position[0], model_position[1], model_position[2])
             .rotation(model_rotation[0], model_rotation[1], model_rotation[2])
             .scale(model_scale, model_scale, model_scale) {
-            GLTF.new("assets/models/bullet_ammo.glb") { name = name + "_model" }
+            GLTF("assets/models/bullet_ammo.glb") { name = name + "_model" }
         }
     }
     // The end that goes into the handle (the cap, 3.9 cm up).

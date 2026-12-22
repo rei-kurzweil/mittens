@@ -73,7 +73,7 @@ if use_desktop && !use_xr {
 } else { local.locomotion }
 if use_xr { XR.on() } else { XR.off() }
 if use_desktop {
-    PointerLock.new() { name = "puppy_room_pointer_lock" }
+    PointerLock() { name = "puppy_room_pointer_lock" }
 }
 
 fall_respawn("puppy_room_fall_respawn", { min_x = spawn[0] - 0.3 max_x = spawn[0] + 0.3

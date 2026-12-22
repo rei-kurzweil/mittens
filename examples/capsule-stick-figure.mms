@@ -106,7 +106,7 @@ tripod_light(
 // exists.
 T {
     name = "capsule_stick_figure_subject"
-    GLTF.new("assets/models/capsule_stick_figure.glb") {}
+    GLTF("assets/models/capsule_stick_figure.glb") {}
 }
 
 // Bisket remains the live XR avatar and the sole pose-capture source.  This
@@ -129,11 +129,11 @@ ED.active() {
                 }
                 T {
                     name = "bisket_xr_driver"
-                    let bisket_avatar = GLTF.new("assets/models/bisket.glb") {
-                        HandTracking.new().source("openxr")
+                    let bisket_avatar = GLTF("assets/models/bisket.glb") {
+                        HandTracking().source("openxr")
                         bisket_anime_shading()
                         bisket_humanoid_bone_map()
-                        MorphTargetMap.new()
+                        MorphTargetMap()
                             .slot("left_eye_blink", "Fcl_EYE_Close_L")
                             .slot("right_eye_blink", "Fcl_EYE_Close_R")
                             .slot("viseme_aa", "Fcl_MTH_A")
@@ -162,14 +162,14 @@ ED.active() {
 
                         XRHand(true, "Left", "GripAim").laser() {
                             T {
-                                RestAttachment.new("[name='J_Bip_L_Hand']", "[name='J_Bip_L_Middle3']") {
+                                RestAttachment("[name='J_Bip_L_Hand']", "[name='J_Bip_L_Middle3']") {
                                     Pointer {}
                                 }
                             }
                         }
                         XRHand(true, "Right", "GripAim").laser() {
                             T {
-                                RestAttachment.new("[name='J_Bip_R_Hand']", "[name='J_Bip_R_Middle3']") {
+                                RestAttachment("[name='J_Bip_R_Hand']", "[name='J_Bip_R_Middle3']") {
                                     Pointer {}
                                 }
                             }

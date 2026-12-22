@@ -64,7 +64,7 @@ All panels are built from the same low-level component vocabulary:
 Once MMS component expressions are evaluable, a panel builder call is a good candidate for a named constructor:
 
 ```txt
-FileTreePanel.new("/assets") {
+FileTreePanel("/assets") {
     // rows managed by FileTreeSystem, not declared here
 }
 ```

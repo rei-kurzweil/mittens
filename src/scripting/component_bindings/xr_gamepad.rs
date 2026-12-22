@@ -4,7 +4,7 @@ pub(super) fn register(
     canonical: &'static str,
 ) {
     component.alias("input_vr_gamepad");
-    component.constructor("new", component_signature([]));
+    component.constructor(meow_meow_script::POSITIONAL_COMPONENT_CONSTRUCTOR, component_signature([]));
     for name in ["enabled", "enable_flying", "emote_wheel"] {
         constructor_and_builder(component, name, component_signature([mms::ValueType::Bool]));
     }

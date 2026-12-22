@@ -182,7 +182,7 @@ ED {
                 // ik_debug()
 
                 T.position(0.0, -1.6, 0.0) {
-                    GLTF.new("assets/models/pc-rei.hoodie.glb") {
+                    GLTF("assets/models/pc-rei.hoodie.glb") {
                         relaxed_pose_factory()
                         EM.on()
                     }

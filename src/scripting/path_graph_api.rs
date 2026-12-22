@@ -7,15 +7,15 @@ use crate::scripting::object::Value;
 use meow_meow_script as mms;
 use std::collections::HashMap;
 
-/// `PathGraph.new({ nodes, obstacles, bounds })`.
+/// `PathGraph({ nodes, obstacles, bounds })`.
 pub(super) fn create(
     world: &mut World,
     ctor: Option<&str>,
     args: &[Value],
 ) -> Result<ComponentId, String> {
     let error = |message: String| format!("PathGraph.new: {message}");
-    let (Some("new"), [table]) = (ctor, args) else {
-        return Err(error("expected PathGraph.new({ nodes, obstacles, bounds })".into()));
+    let (Some(mms::POSITIONAL_COMPONENT_CONSTRUCTOR), [table]) = (ctor, args) else {
+        return Err(error("expected PathGraph({ nodes, obstacles, bounds })".into()));
     };
     let fields = match table {
         Value::Map(fields) => fields.clone(),
@@ -113,7 +113,7 @@ pub(super) fn configure(
 ) {
     use super::runtime_config::{component_signature, host_method};
     use mms::{ValueSignature as S, ValueType as T};
-    component.constructor("new", component_signature([T::Any]));
+    component.constructor(mms::POSITIONAL_COMPONENT_CONSTRUCTOR, component_signature([T::Any]));
     for name in ["route", "nearest"] {
         host_method(component, canonical, name, S::new(vec![T::Any, T::Any], T::Any));
     }

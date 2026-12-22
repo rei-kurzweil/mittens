@@ -64,7 +64,7 @@ export fn sakura_rooftop_paths(layout) {
     let npc_front = [b, y, z + 4.85]
     let npc_back = [x - 5.8, y, z - 4.75]
     let east_roof = [x + 5.65, y, z - 4.3]
-    let graph = PathGraph.new({
+    let graph = PathGraph({
         nodes = [player_roof, [a, y, -6.0], [a, y, turn], [b, y, turn], [b, y, z + 6.0],
             npc_front, npc_back, east_roof, [x + 5.75, y, z + 4.85], crest, foot]
         bounds = [min_x, max_x, foot[2], 5.45]

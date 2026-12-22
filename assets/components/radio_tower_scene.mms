@@ -191,7 +191,7 @@ export fn radio_tower_scene(options: RadioTowerOptions) {
         }
     } else { local.locomotion }
     if use_desktop {
-        PointerLock.new() { name = "radio_tower_pointer_lock" }
+        PointerLock() { name = "radio_tower_pointer_lock" }
     }
     let layout = radio_tower_layout(morning, simple)
     if simple {

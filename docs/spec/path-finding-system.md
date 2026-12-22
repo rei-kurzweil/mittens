@@ -15,7 +15,7 @@ A graph is a `PathGraph` component. Building it is the up-front work, and
 queries are synchronous methods on it, like `UdpSocket.ready()`.
 
 ```mms
-let graph = PathGraph.new({
+let graph = PathGraph({
     nodes = [[-5.9, 28.0, -13.5], [5.9, 28.0, -13.5]]
     obstacles = [[-2.9, 2.65, -3.05, 3.2]]
     bounds = [-13.3, 13.3, -16.3, 16.3]
@@ -28,7 +28,7 @@ let best = graph.nearest(here, [{ point = grip_a cost = 0.4 }, grip_b])
 // { index = 1 points = [[x, y, z], ...] length = 9.1 } or null
 ```
 
-### `PathGraph.new(table)`
+### `PathGraph(table)`
 
 | Field | Value |
 |---|---|
@@ -120,7 +120,7 @@ with a downward ray ahead of each step (`target_practice.mms`,
 ## Lifetime
 
 `PathGraph` is an ordinary component. Its entity owns it and it is removed
-with that entity. `to_mms_ast` writes the whole `PathGraph.new({...})` table,
+with that entity. `to_mms_ast` writes the whole `PathGraph({...})` table,
 so a saved scene rebuilds the same graph. Obstacles added with `add_obstacle` are part of that table, so they are saved too. `PathFindingSystem` has no per-frame work in this version. It is the
 query service over `PathGraph` components, and the place later features will
 go.

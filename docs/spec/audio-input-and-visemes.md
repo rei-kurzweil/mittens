@@ -62,8 +62,8 @@ AVC {
     visemes
 
     T {
-        GLTF.new("avatar.glb") {
-            MorphTargetMap.new()
+        GLTF("avatar.glb") {
+            MorphTargetMap()
                 .slot("viseme_aa", "Fcl_MTH_A")
                 .slot("viseme_ih", "Fcl_MTH_I")
                 .slot("viseme_ou", "Fcl_MTH_U")
@@ -151,7 +151,7 @@ The two uses are independent:
 - without a `Visemes` subscriber, graph attachment can still monitor or
   process the microphone.
 
-There is no `AudioInputSource.new(microphone)` wrapper component.
+There is no `AudioInputSource(microphone)` wrapper component.
 
 An `AudioInput` becomes active while it has at least one enabled consumer: a
 compiled graph node, a live `Visemes` subscription, or a future explicit

@@ -10,7 +10,7 @@ pub(super) fn register(
     let method = |arguments, result| mms::ValueSignature::new(arguments, result);
     match canonical {
         "MaterialBase" => {
-            host_constructor(component, canonical, "new", no_args());
+            host_constructor(component, canonical, meow_meow_script::POSITIONAL_COMPONENT_CONSTRUCTOR, no_args());
             host_constructor(component, canonical, "extracted_emissive", no_args());
             host_constructor(component, canonical, "planar_reflective", no_args());
             host_constructor(component, canonical, "billboard", no_args());
@@ -25,7 +25,7 @@ pub(super) fn register(
             host_constructor(
                 component,
                 canonical,
-                "new",
+                meow_meow_script::POSITIONAL_COMPONENT_CONSTRUCTOR,
                 component_signature([mms::ValueType::Component]),
             );
             host_builder_call(component, canonical, "opaque_bucket", strings(1));
@@ -42,7 +42,7 @@ pub(super) fn register(
             host_constructor(
                 component,
                 canonical,
-                "new",
+                meow_meow_script::POSITIONAL_COMPONENT_CONSTRUCTOR,
                 component_signature([mms::ValueType::Component]),
             );
             host_builder_call(

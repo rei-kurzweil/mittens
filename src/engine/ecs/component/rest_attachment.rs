@@ -41,7 +41,7 @@ impl Component for RestAttachmentComponent {
         };
         ce_call(
             "RestAttachment",
-            "new",
+            meow_meow_script::POSITIONAL_COMPONENT_CONSTRUCTOR,
             vec![surface(&self.anchor), surface(&self.target)],
         )
     }

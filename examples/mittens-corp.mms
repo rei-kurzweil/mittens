@@ -135,7 +135,7 @@ ED.active() {
                     name = "mitten_xr_driver"
                     let mitten_avatar = mitten_model(false, {
                         xr = false
-                        children = [HandTracking.new(), EM.on(), PoseCapture { label("mitten") asset_name("mitten") }]
+                        children = [HandTracking(), EM.on(), PoseCapture { label("mitten") asset_name("mitten") }]
                     }).model
                     let mitten_avatar_control = AVC.movement_target("[name='mitten_locomotion_root']") {
                         name = "mitten_avatar_control"
@@ -167,14 +167,14 @@ ED.active() {
 
                         XRHand(true, "Left", "GripAim").laser() {
                             T {
-                                RestAttachment.new("[name='J_Bip_L_Hand']", "[name='J_Bip_L_Middle3']") {
+                                RestAttachment("[name='J_Bip_L_Hand']", "[name='J_Bip_L_Middle3']") {
                                     Pointer {}
                                 }
                             }
                         }
                         XRHand(true, "Right", "GripAim").laser() {
                             T {
-                                RestAttachment.new("[name='J_Bip_R_Hand']", "[name='J_Bip_R_Middle3']") {
+                                RestAttachment("[name='J_Bip_R_Hand']", "[name='J_Bip_R_Middle3']") {
                                     Pointer {}
                                 }
                             }

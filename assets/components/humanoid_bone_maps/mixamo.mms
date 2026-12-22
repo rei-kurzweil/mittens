@@ -1,6 +1,6 @@
 // Mixamo humanoid landmark convention, including its explicit eye joints.
 export fn mixamo_humanoid_bone_map() {
-    return HumanoidBoneMap.new()
+    return HumanoidBoneMap()
         .slot("head", "[name='mixamorig:Head']")
         .slot("left_eye", "[name='mixamorig:LeftEye']")
         .slot("right_eye", "[name='mixamorig:RightEye']")

@@ -309,7 +309,7 @@ if use_xr { XR.on() } else { XR.off() }
 if use_desktop {
     // Mouse look without holding a button: Escape frees the pointer, a left
     // click in the window takes it again.
-    PointerLock.new() { name = "subway_pointer_lock" }
+    PointerLock() { name = "subway_pointer_lock" }
 }
 // Y toggles your camera view (rooftop_player), except while the security
 // room's headset has you in a camera: there Y (like B) brings you back.

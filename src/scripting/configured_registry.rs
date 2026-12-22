@@ -421,7 +421,7 @@ fn create_component(
     if let Some(constructor) = constructor {
         let factory_only = matches!(
             (component, constructor),
-            ("MaterialBase" | "MaterialDefinition" | "Material", "new")
+            ("MaterialBase" | "MaterialDefinition" | "Material", mms::POSITIONAL_COMPONENT_CONSTRUCTOR)
                 | (
                     "MaterialBase",
                     "extracted_emissive" | "planar_reflective" | "billboard" | "axial_billboard" | "vertex_lambert"

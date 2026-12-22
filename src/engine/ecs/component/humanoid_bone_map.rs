@@ -300,7 +300,7 @@ impl Component for HumanoidBoneMapComponent {
         _world: &crate::engine::ecs::World,
     ) -> crate::scripting::ast::ComponentExpression {
         use crate::engine::ecs::component::ce_helpers::*;
-        let mut out = ce_call("HumanoidBoneMap", "new", vec![]);
+        let mut out = ce_call("HumanoidBoneMap", meow_meow_script::POSITIONAL_COMPONENT_CONSTRUCTOR, vec![]);
         for (slot, authored) in &self.slots {
             match authored {
                 AuthoredSlot::Reference(reference) => {

@@ -36,7 +36,7 @@ export fn share_sta_round_arming(socket) {
 }
 
 fn sta_rocket_model(fast) {
-    let mesh = GLTF.new("assets/models/STA_rocket_bullet.glb") {}
+    let mesh = GLTF("assets/models/STA_rocket_bullet.glb") {}
     let state = { fast = fast renderables = [] }
     fn tint() {
         let color = [0.90, 0.32, 0.32, 1.0]

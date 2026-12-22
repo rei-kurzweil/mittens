@@ -27,7 +27,7 @@ Clock.bpm(120) {}
 
 T.position(3.0, 5.0, 4.0) { DL {} }
 
-let avatar_gltf = GLTF.new("assets/models/bisket.glb") {
+let avatar_gltf = GLTF("assets/models/bisket.glb") {
     bisket_anime_shading()
     // A direct pose child is overlaid once, after this model's joints spawn.
     relaxed_pose

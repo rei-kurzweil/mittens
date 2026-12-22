@@ -30,7 +30,7 @@ This means:
 A component expression should read like the structure it describes. Nesting = parent/child. The visual indentation of the source file should match the conceptual hierarchy of the scene.
 
 ```
-CTLXR.new(true, Left, Aim) {
+CTLXR(true, Left, Aim) {
     T.with_scale(0.06, 0.06, 0.12) {
         TransformPipeline {
             TransformForkTRS {

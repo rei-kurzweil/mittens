@@ -133,11 +133,11 @@ let avatar_control = AVC {
         hand_rotation_smoothing(220.0)
 
         T {
-            GLTF.new("assets/models/bisket.glb") {
-                HandTracking.new().source("openxr")
+            GLTF("assets/models/bisket.glb") {
+                HandTracking().source("openxr")
                 bisket_humanoid_bone_map()
                 bisket_anime_shading()
-                MorphTargetMap.new()
+                MorphTargetMap()
                     .slot("left_eye_blink", "Fcl_EYE_Close_L")
                     .slot("right_eye_blink", "Fcl_EYE_Close_R")
                     .slot("viseme_aa", "Fcl_MTH_A")
@@ -163,14 +163,14 @@ let avatar_control = AVC {
         // mapped TwoBoneIK chains.
         XRHand(true, "Left", "GripAim").laser() {
             T {
-                RestAttachment.new("[name='J_Bip_L_Hand']", "[name='J_Bip_L_Middle3']") {
+                RestAttachment("[name='J_Bip_L_Hand']", "[name='J_Bip_L_Middle3']") {
                     Pointer {}
                 }
             }
         }
         XRHand(true, "Right", "GripAim").laser() {
             T {
-                RestAttachment.new("[name='J_Bip_R_Hand']", "[name='J_Bip_R_Middle3']") {
+                RestAttachment("[name='J_Bip_R_Hand']", "[name='J_Bip_R_Middle3']") {
                     Pointer {}
                 }
             }
@@ -219,7 +219,7 @@ let scene_root = ED {
     // and a rainbow row of planes behind the stage.
     T.position(0.0, -0.10, -4.0).scale(0.50, 0.50, 0.50) {
         Grabbable {}
-        GLTF.new("assets/models/color-cat.2.glb") {}
+        GLTF("assets/models/color-cat.2.glb") {}
     }
     T.position(-1.40, 1.95, 1.75).scale(0.28, 0.28, 1.0) { R.plane() { C.rgba(1.0, 0.20, 0.20, 1.0) EM.on() } }
     T.position(-0.84, 1.95, 1.75).scale(0.28, 0.28, 1.0) { R.plane() { C.rgba(1.0, 0.60, 0.20, 1.0) EM.on() } }

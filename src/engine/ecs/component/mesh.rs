@@ -38,6 +38,6 @@ impl Component for MeshComponent {
         _world: &crate::engine::ecs::World,
     ) -> crate::scripting::ast::ComponentExpression {
         use crate::engine::ecs::component::ce_helpers::*;
-        ce_call("Mesh", "new", vec![s(&self.key)])
+        ce_call("Mesh", meow_meow_script::POSITIONAL_COMPONENT_CONSTRUCTOR, vec![s(&self.key)])
     }
 }

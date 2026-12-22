@@ -1,7 +1,7 @@
 // On both hands the export enumerates the four finger chains from little to index.
 // Exact joint names from the optional local TDA Miku GLB export.
 export fn miku_humanoid_bone_map() {
-    return HumanoidBoneMap.new()
+    return HumanoidBoneMap()
         .slot("hips", "[name='���_08']")
         .slot("spine", "[name='���������_09']")
         .slot("chest", "[name='���������2_010']")

@@ -116,7 +116,7 @@ impl Component for GLTFComponent {
         _world: &crate::engine::ecs::World,
     ) -> crate::scripting::ast::ComponentExpression {
         use crate::engine::ecs::component::ce_helpers::*;
-        let mut ce = ce_call("GLTF", "new", vec![s(&self.uri)]);
+        let mut ce = ce_call("GLTF", meow_meow_script::POSITIONAL_COMPONENT_CONSTRUCTOR, vec![s(&self.uri)]);
         if self.with_visualized_transforms {
             ce = ce.with_call("with_visualized_transforms", vec![b(true)]);
         }

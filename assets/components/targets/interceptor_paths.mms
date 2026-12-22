@@ -19,7 +19,7 @@ fn as_route(found) {
 }
 
 export fn interceptor_path_finding(roof_y) {
-    let graph = PathGraph.new({
+    let graph = PathGraph({
         nodes = [[-11.35, roof_y, -13.5], [11.35, roof_y, -13.5],
             [-5.9, roof_y, -13.5], [5.9, roof_y, -13.5],
             [-5.9, roof_y, -5.0], [5.9, roof_y, -5.0],

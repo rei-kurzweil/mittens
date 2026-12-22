@@ -3,7 +3,7 @@
 // Arms swing back 30 degrees at the shoulders; ankles ease 40% toward bind-local rest.
 // Limb bind translations/scales are preserved; the pelvis is lowered to sit.
 fn seated_pose(lower_body_only) {
-    return PoseCapturePose.new("floor-seated") {
+    return PoseCapturePose("floor-seated") {
         joint("#J_Bip_C_Hips", [-0.000000000058, 0.18001320234, 0.003202622744], [0.046262625553, -0.000000012306, -0.00000001065, 0.998929311552], [1, 1, 1])
         joint("#J_Bip_L_UpperLeg", [0.074553817511, -0.039524298161, 0.00574119715], [0.474645776736, 0.226216968007, -0.008099146609, 0.8505713808], [1, 1, 1.000003099442])
         joint("#J_Bip_L_LowerLeg", [0.00000000073, 0.406249880791, -0.000000000805], [0.461361736036, -0.014097678529, 0.136130696175, 0.876592857341], [1, 1, 1])

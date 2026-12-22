@@ -34,7 +34,7 @@ let MIKU_ASSUMED_SCALE = 0.09
 let TINY_BODY_METERS = 0.5
 
 fn vroid_face() -> any {
-    return MorphTargetMap.new()
+    return MorphTargetMap()
         .slot("left_eye_blink", "Fcl_EYE_Close_L")
         .slot("right_eye_blink", "Fcl_EYE_Close_R")
         .slot("viseme_aa", "Fcl_MTH_A")
@@ -61,10 +61,10 @@ fn make_mitten(model_name: str, track_hands: bool, bucket: any, target_meters: a
 }
 
 fn make_lumae(model_name: str, track_hands: bool, bucket: any, target_meters: any, relaxed: any) -> any {
-    let model = GLTF.new(model_uris.lumae) {
+    let model = GLTF(model_uris.lumae) {
         if target_meters != null { target_height(target_meters) }
         name = model_name
-        if track_hands { HandTracking.new().source("openxr") }
+        if track_hands { HandTracking().source("openxr") }
         bisket_anime_shading(bucket)
         vroid_humanoid_bone_map()
         vroid_face()
@@ -77,12 +77,12 @@ fn make_lumae(model_name: str, track_hands: bool, bucket: any, target_meters: an
 }
 
 fn make_miku(model_name: str, track_hands: bool, bucket: any, target_meters: any, relaxed: any) -> any {
-    let model = GLTF.new(model_uris.miku) {
+    let model = GLTF(model_uris.miku) {
         if target_meters != null { target_height(target_meters) } else { default_height_if_outside(1.0, 3.0, MIKU_HEIGHT) }
         name = model_name
         // The finger chains are mapped in tda_miku.mms; the curl axes are not
         // yet checked against this rig (see miku_rig_report.rs).
-        if track_hands { HandTracking.new().source("openxr") }
+        if track_hands { HandTracking().source("openxr") }
         bisket_anime_shading(bucket)
         miku_humanoid_bone_map()
         miku_twintails()
@@ -93,10 +93,10 @@ fn make_miku(model_name: str, track_hands: bool, bucket: any, target_meters: any
 }
 
 fn make_succubus(model_name: str, track_hands: bool, bucket: any, target_meters: any, relaxed: any) -> any {
-    let model = GLTF.new(model_uris.succubus) {
+    let model = GLTF(model_uris.succubus) {
         if target_meters != null { target_height(target_meters) }
         name = model_name
-        if track_hands { HandTracking.new().source("openxr") }
+        if track_hands { HandTracking().source("openxr") }
         bisket_anime_shading(bucket)
         vroid_humanoid_bone_map()
         vroid_face()

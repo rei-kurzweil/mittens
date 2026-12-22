@@ -388,7 +388,7 @@ fn rooftop_pistol(label, effect_label, x) {
         T.position(0.028, 0.085, 0.0402).rotation(0.0, 1.57079633, 0.0) { tool.mode_selector }
         T.position(0.0, 1.048425 * pistol_scale, pistol_hand_offset - 3.342659 * pistol_scale - 0.015) { tool.root }
         T.position(0.0, 0.0, pistol_hand_offset).rotation(0.0, 3.14159265, 0.0).scale(pistol_scale, pistol_scale, pistol_scale) {
-            GLTF.new("assets/models/sakura-machine-pistol.glb") { name = label pistol_material }
+            GLTF("assets/models/sakura-machine-pistol.glb") { name = label pistol_material }
         }
     }
     on(grip, "GrabStart", fn(event) {

@@ -1723,7 +1723,7 @@ fn parse_body_ordering_preserved() {
 #[test]
 fn parse_controller_cube_tree() {
     let src = r#"
-CTLXR.new(true, Left, Aim) {
+CTLXR(true, Left, Aim) {
     T.with_scale(0.06, 0.06, 0.12) {
         TOP.fork_trs().smooth("rotation", 220.0) {
             T {
@@ -1741,7 +1741,7 @@ CTLXR.new(true, Left, Aim) {
     let root = as_component!(&prog[0]);
     assert_eq!(root.component_type.0, "CTLXR");
     let hc = root.constructors.first().expect("constructor on CTLXR");
-    assert_eq!(hc.method.0, "new");
+    assert_eq!(hc.method.0, meow_meow_script::POSITIONAL_COMPONENT_CONSTRUCTOR);
     assert_eq!(hc.args.len(), 3);
     assert!(matches!(&hc.args[0], Expression::Bool(true)));
 
@@ -3644,7 +3644,7 @@ fn live_handler_component_attach_emits_reparent_intent() {
 #[test]
 fn gltf_initialized_event_exposes_live_gltf_uri_and_scoped_query() {
     let src = r##"
-        let avatar_gltf = GLTF.new("avatar.glb")
+        let avatar_gltf = GLTF("avatar.glb")
         let camera_slot = T { name = "camera_slot" }
         avatar_gltf
         camera_slot
@@ -4203,7 +4203,7 @@ fn transform_info_panel_updates_its_explicit_target_on_frame_tick() {
 fn live_pose_handles_expose_replace_overlay_and_clamped_blend() {
     let src = r##"
         let target = T {}
-        let pose = PoseCapturePose.new("run")
+        let pose = PoseCapturePose("run")
         pose.apply(target)
         pose.overlay(target)
         pose.apply_blended(target, 4.0)
@@ -4720,7 +4720,7 @@ fn every_bisket_example_uses_the_canonical_model_uri() {
                 *default_shaded += 1;
                 continue;
             }
-            let model = "GLTF.new(\"assets/models/bisket.glb\")";
+            let model = "GLTF(\"assets/models/bisket.glb\")";
             let mut remaining = active_source.as_str();
             while let Some(model_offset) = remaining.find(model) {
                 let after_model = &remaining[model_offset + model.len()..];
@@ -10739,7 +10739,7 @@ fn top_rejects_wrong_kind_builders_channels_and_legacy_authoring() {
         "TOP.sample_ancestor(\"rotation\", 1.5) {}",
         "TransformForkTRS {}",
         "TransformMapRotation {}",
-        "QuatYawFollow.new(0.5, 2.0) {}",
+        "QuatYawFollow(0.5, 2.0) {}",
     ] {
         let out = crate::scripting::runner::eval_with_runtime_spec(
             source,
@@ -11455,7 +11455,7 @@ fn roundtrip_hand_tracking_preserves_provider_and_loss_policy() {
         .unwrap()
         .runtime()
         .materialize_component(
-            "HandTracking.new().source(\"openxr\").timeout(0.12).release_duration(0.2) {}",
+            "HandTracking().source(\"openxr\").timeout(0.12).release_duration(0.2) {}",
         )
         .expect("strict MMS must expose all HandTracking builders");
     let original = HandTrackingComponent::new()

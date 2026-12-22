@@ -1,6 +1,6 @@
 // Shared VRoid/VRM-style humanoid landmark convention.
 export fn vroid_humanoid_bone_map() {
-    return HumanoidBoneMap.new()
+    return HumanoidBoneMap()
         .slot("hips", "[name='J_Bip_C_Hips']")
         .slot("spine", "[name='J_Bip_C_Spine']")
         .slot("chest", "[name='J_Bip_C_Chest']")

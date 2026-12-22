@@ -44,7 +44,7 @@ export fn sta_rocket_launcher(options) {
     let breech = T.position(pivot[0], pivot[1], pivot[2]) { hinge }
     // The export faces -Z. Center its remaining X offset on the grip and
     // level its 4.54-degree barrel pitch to match the device's muzzle axis.
-    let mesh = GLTF.new("assets/models/STA_launcher.glb") { name = label }
+    let mesh = GLTF("assets/models/STA_launcher.glb") { name = label }
     let model = T.position(0.191245, 0, 0).rotation(0.079284, 0, 0) { mesh }
     on(mesh, "GLTFInitialized", fn(event) {
         let front = event.gltf.query("[name='front_half']")

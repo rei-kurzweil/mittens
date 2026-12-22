@@ -217,7 +217,7 @@ export fn plasma_rifle(label: str, options: PlasmaRifleOptions) -> any {
     // Until it has its own: the laser pistol's semi-auto shot at half its
     // volume, restarting with each bolt.
     let shot_sound = AudioClip.wav("assets/audio/tool/laser_machine_pistol_A.0.wav") {
-        name = label + "_shot_sound" AudioGain.new(SHOT_GAIN)
+        name = label + "_shot_sound" AudioGain(SHOT_GAIN)
     }
     let muzzle = T.position(MUZZLE[0], MUZZLE[1], MUZZLE[2]) { name = label + "_muzzle" flash_root AudioOutput { shot_sound } }
     // The peer's rifle is this one, carried by their hand (shared grab), so
@@ -240,7 +240,7 @@ export fn plasma_rifle(label: str, options: PlasmaRifleOptions) -> any {
         name = label + "_model"
         Raycastable.disabled()
         T.position(0.0, 0.0, 0.05).rotation(0.0, Math.pi, 0.0).scale(PISTOL_SCALE, PISTOL_SCALE, PISTOL_SCALE) {
-            GLTF.new("assets/models/sakura-machine-pistol.glb") { name = label + "_pistol" ship_environment_material(bucket) }
+            GLTF("assets/models/sakura-machine-pistol.glb") { name = label + "_pistol" ship_environment_material(bucket) }
         }
         // White anime-shaded box over the top: narrow, tall, long. Its front
         // stops just short of the coil.

@@ -5,11 +5,11 @@ Avatar hair, tails, ears, and cloth use the chain-level `SecondaryMotionSystem`,
 Authored metadata has this shape:
 
 ```mms
-GLTF.new("assets/avatar.glb") {
+GLTF("assets/avatar.glb") {
     SecondaryMotion {
-        SpringBone.new("hair").virtual_end_length_ratio(1.0) {
-            SpringJoint.new("#Hair1").stiffness(1.0).drag_force(0.4)
-            SpringJoint.new("#Hair2")
+        SpringBone("hair").virtual_end_length_ratio(1.0) {
+            SpringJoint("#Hair1").stiffness(1.0).drag_force(0.4)
+            SpringJoint("#Hair2")
         }
     }
 }

@@ -12,7 +12,7 @@ fn avatar_settings_panel_commits_height_and_preserves_xr_calibration() {
             T { name = "test_models" }
             on_global("DataEvent", fn(event) {
                 if event == "AvatarSettingsChanged" {
-                    let model = GLTF.new("assets/models/bisket.glb").target_height(AvatarSettings.height.meters()) {
+                    let model = GLTF("assets/models/bisket.glb").target_height(AvatarSettings.height.meters()) {
                         name = "resized_model"
                     }
                     query("#test_models").attach(model)

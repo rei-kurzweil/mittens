@@ -243,11 +243,11 @@ ED {
                 // Trial: yaw inward 90 degrees, then apply the opposite
                 // mirrored pitch branch in the post-yaw local frame.
                 T {
-                    GLTF.new("assets/models/bisket.glb") {
-                        HandTracking.new().source("openxr")
+                    GLTF("assets/models/bisket.glb") {
+                        HandTracking().source("openxr")
                         bisket_humanoid_bone_map()
                         bisket_anime_shading()
-                        MorphTargetMap.new()
+                        MorphTargetMap()
                             .slot("left_eye_blink", "Fcl_EYE_Close_L")
                             .slot("right_eye_blink", "Fcl_EYE_Close_R")
                             .slot("viseme_aa", "Fcl_MTH_A")
@@ -276,14 +276,14 @@ ED {
                 // by AVC, drive J_Bip_{L,R}_Hand via TwoBoneIK.
                 XRHand(true, "Left", "GripAim").laser() {
                     T {
-                        RestAttachment.new("[name='J_Bip_L_Hand']", "[name='J_Bip_L_Middle3']") {
+                        RestAttachment("[name='J_Bip_L_Hand']", "[name='J_Bip_L_Middle3']") {
                             Pointer {}
                         }
                     }
                 }
                 XRHand(true, "Right", "GripAim").laser() {
                     T {
-                        RestAttachment.new("[name='J_Bip_R_Hand']", "[name='J_Bip_R_Middle3']") {
+                        RestAttachment("[name='J_Bip_R_Hand']", "[name='J_Bip_R_Middle3']") {
                             Pointer {}
                         }
                     }

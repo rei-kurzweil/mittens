@@ -235,7 +235,7 @@ export fn surveillance_camera(options: SurveillanceCameraOptions) -> any {
         gun_frame = T {
             T.position(0.0, 1.048425 * PISTOL_SCALE, PISTOL_HAND_OFFSET - 3.342659 * PISTOL_SCALE - 0.015) { tool_root }
             T.position(0.0, 0.0, PISTOL_HAND_OFFSET).rotation(0.0, Math.pi, 0.0).scale(PISTOL_SCALE, PISTOL_SCALE, PISTOL_SCALE) {
-                GLTF.new("assets/models/sakura-machine-pistol.glb") { name = name + "_pistol_model" ship_environment_material(null) }
+                GLTF("assets/models/sakura-machine-pistol.glb") { name = name + "_pistol_model" ship_environment_material(null) }
             }
         }
     }
@@ -261,7 +261,7 @@ export fn surveillance_camera(options: SurveillanceCameraOptions) -> any {
         // Same export correction and barrel origin as the handheld STA.
         gun_frame = T.position(0.0, -0.024, 0.0).scale(0.75, 0.75, 0.75) {
             T.position(0.191245, 0.0, 0.0).rotation(0.079284, 0.0, 0.0) {
-                GLTF.new("assets/models/STA_launcher.glb") { name = name + "_sta_launcher" ship_environment_material(null) }
+                GLTF("assets/models/STA_launcher.glb") { name = name + "_sta_launcher" ship_environment_material(null) }
             }
             muzzle
             launch_point

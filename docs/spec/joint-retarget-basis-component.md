@@ -5,8 +5,8 @@ armature. It is authored beneath the `GLTF` instance that owns the target and al
 landmarks:
 
 ```mms
-GLTF.new("../avatar.glb") {
-  JointRetargetBasis.new(
+GLTF("../avatar.glb") {
+  JointRetargetBasis(
     "#J_Bip_L_Hand",
     "#J_Bip_L_Middle1",
     "#J_Bip_L_Middle3",

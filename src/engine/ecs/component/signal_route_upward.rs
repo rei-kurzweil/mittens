@@ -55,7 +55,7 @@ impl Component for SignalRouteUpwardComponent {
         use crate::engine::ecs::component::ce_helpers::*;
         ce_call(
             "SignalRouteUpward",
-            "new",
+            meow_meow_script::POSITIONAL_COMPONENT_CONSTRUCTOR,
             vec![s(&self.intent_kind), s(&self.parent_type)],
         )
     }

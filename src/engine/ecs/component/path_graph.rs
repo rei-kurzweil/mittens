@@ -42,6 +42,6 @@ impl Component for PathGraphComponent {
             ),
             field("bounds", array(nums(self.graph.bounds()))),
         ]);
-        ce_call("PathGraph", "new", vec![table])
+        ce_call("PathGraph", meow_meow_script::POSITIONAL_COMPONENT_CONSTRUCTOR, vec![table])
     }
 }

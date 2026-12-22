@@ -58,7 +58,7 @@ let right_model_x = 1.65
 // Explicit Toon comparison baseline.
 T.position(left_model_x, 0.0, 0.0) {
     name = "bisket_default_shading"
-    GLTF.new("assets/models/bisket.glb") {
+    GLTF("assets/models/bisket.glb") {
         Material(MaterialDefinition.toon())
         relaxed_pose_factory()
         bisket_secondary_motion(false)
@@ -77,7 +77,7 @@ let anime_reset_values = {
 // Albedo-derived anime shading model with a two-state light ramp and rim light.
 T.position(right_model_x, 0.0, 0.0) {
     name = "bisket_anime_shading"
-    GLTF.new("assets/models/bisket.glb") {
+    GLTF("assets/models/bisket.glb") {
         relaxed_pose_factory()
         bisket_secondary_motion(false)
         anime_target

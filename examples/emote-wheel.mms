@@ -10,7 +10,7 @@ AL.rgb(0.53, 0.54, 0.59)
 T.position(-2.0, 3.0, 3.0) { DL { intensity(0.9) } }
 T.position(0.0, 1.42, 1.55) { C3D {} }
 
-let model = GLTF.new("assets/models/bisket.glb") {}
+let model = GLTF("assets/models/bisket.glb") {}
 T.position(0.36, 0.0, 0.0) {
     name = "emote_preview_avatar"
     model

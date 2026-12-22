@@ -306,7 +306,7 @@ fn roof_truss(index: f32, z: f32) -> any {
     return section
 }
 
-let hull = GLTF.new("assets/models/interceptor.glb") { name = "interceptor_hull" hull_anime }
+let hull = GLTF("assets/models/interceptor.glb") { name = "interceptor_hull" hull_anime }
 on(hull, "GLTFInitialized", fn(event) {
     for part_mesh in event.gltf.query_all("renderable") {
         // A full STA blast fits the per-surface damage cell budget.

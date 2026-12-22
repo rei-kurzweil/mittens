@@ -41,7 +41,7 @@ ED {
     // for the lifetime of the harness, so they form the comparison baseline.
     T.position(-1.2, 0.0, 0.0) {
         T {
-            GLTF.new("assets/models/bisket.glb") {
+            GLTF("assets/models/bisket.glb") {
                 bisket_anime_shading()
             }
         }
@@ -59,7 +59,7 @@ ED {
                 right_two_bone_ik(arm_ik.right)
                 initial_yaw(3.14159)
                 T {
-                    GLTF.new("assets/models/bisket.glb") {
+                    GLTF("assets/models/bisket.glb") {
                         bisket_anime_shading()
                     }
                 }
@@ -74,14 +74,14 @@ ED {
 
                 XRHand(true, "Left", "GripAim").laser() {
                     T {
-                        RestAttachment.new("[name='J_Bip_L_Hand']", "[name='J_Bip_L_Middle3']") {
+                        RestAttachment("[name='J_Bip_L_Hand']", "[name='J_Bip_L_Middle3']") {
                             Pointer {}
                         }
                     }
                 }
                 XRHand(true, "Right", "GripAim").laser() {
                     T {
-                        RestAttachment.new("[name='J_Bip_R_Hand']", "[name='J_Bip_R_Middle3']") {
+                        RestAttachment("[name='J_Bip_R_Hand']", "[name='J_Bip_R_Middle3']") {
                             Pointer {}
                         }
                     }

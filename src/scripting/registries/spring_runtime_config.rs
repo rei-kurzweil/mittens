@@ -6,7 +6,7 @@ pub(super) fn configure(component: &mut mms::ComponentBuilder<'_, MittensBinding
     let strings = |count| component_signature(vec![mms::ValueType::String; count]);
     let any = |count| component_signature(vec![mms::ValueType::Any; count]);
     component
-        .constructor("new", strings(1))
+        .constructor(meow_meow_script::POSITIONAL_COMPONENT_CONSTRUCTOR, strings(1))
         .constructor("from_root", any(1))
         .builder_call("center", any(1))
         .builder_call("colliders", any(1))

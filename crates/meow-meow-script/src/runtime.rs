@@ -1941,7 +1941,7 @@ mod tests {
         builder.host_component("Panel", (), |component| {
             component
                 .host_constructor(
-                    "new",
+                    "sized",
                     ValueSignature::new(vec![ValueType::Number], ValueType::Component),
                     (),
                 )
@@ -1973,7 +1973,7 @@ mod tests {
     fn catalog_parses_lowercase_aliases_and_issues_handles() {
         let runtime = runtime();
         let mut session = runtime.runtime().session(EventStreamHost::new());
-        session.eval("panel.new(2) { title = \"hello\" }").unwrap();
+        session.eval("panel.sized(2) { title = \"hello\" }").unwrap();
         let crate::HostEvent::Emit { handle, tree } = &session.host().events[0] else {
             panic!()
         };
@@ -1990,7 +1990,7 @@ mod tests {
         };
         let runtime = runtime();
         let mut session = runtime.runtime().session(host);
-        let result = session.eval("panel.new(2) { title = \"hello\" }").unwrap();
+        let result = session.eval("panel.sized(2) { title = \"hello\" }").unwrap();
         assert_eq!(
             result.value,
             Some(Value::ComponentObject {
@@ -2010,11 +2010,11 @@ mod tests {
         let runtime = runtime();
         let tree = runtime
             .runtime()
-            .materialize_component("panel.new(2) { title = \"hello\" }")
+            .materialize_component("panel.sized(2) { title = \"hello\" }")
             .unwrap();
         assert_eq!(tree.component_type, "Panel");
         let constructor = &tree.constructor;
-        assert_eq!(constructor.name.as_deref(), Some("new"));
+        assert_eq!(constructor.name.as_deref(), Some("sized"));
         assert!(constructor.operation_id.is_some());
         assert_eq!(constructor.arguments, vec![Value::Number(2.0)]);
         assert_eq!(tree.properties[0].name, "title");
@@ -2029,18 +2029,18 @@ mod tests {
             .runtime()
             .materialize_component(
                 r#"
-                Panel.new(99) {
-                    Panel.new(-1) {}
+                Panel.sized(99) {
+                    Panel.sized(-1) {}
                     for row in range(2) {
                         for column in range(3) {
                             if column == 1 {
-                                Panel.new(row * 10 + column) {}
+                                Panel.sized(row * 10 + column) {}
                             } else {
-                                Panel.new(row * 10 + column) {}
+                                Panel.sized(row * 10 + column) {}
                             }
                         }
                     }
-                    Panel.new(100) {}
+                    Panel.sized(100) {}
                 }
                 "#,
             )
@@ -2071,13 +2071,13 @@ mod tests {
             .runtime()
             .materialize_component(
                 r#"
-                Panel.new(0) {
+                Panel.sized(0) {
                     let index = 0
                     while index < 6 {
                         index = index + 1
                         if index == 2 { continue }
                         if index == 5 { break }
-                        Panel.new(index) {}
+                        Panel.sized(index) {}
                     }
                 }
                 "#,
@@ -2113,8 +2113,8 @@ mod tests {
             .runtime()
             .materialize_component(
                 r#"
-                Panel.new(0) {
-                    let child = Panel.new(7) {}
+                Panel.sized(0) {
+                    let child = Panel.sized(7) {}
                     child
                 }
                 "#,
@@ -2244,7 +2244,7 @@ mod tests {
             matches!(session.host().events.last(), Some(crate::HostEvent::ApiById { operation_id, args }) if *operation_id == devices_id && args.is_empty())
         );
 
-        session.eval("Panel.new(2) {}").unwrap();
+        session.eval("Panel.sized(2) {}").unwrap();
         assert!(matches!(
             session.host().events.last(),
             Some(crate::HostEvent::Emit { tree, .. }) if tree.component_type == "Panel"
@@ -2267,9 +2267,9 @@ mod tests {
     fn suggestions_and_schema_validation_are_reported() {
         let runtime = runtime();
         let mut session = runtime.runtime().session(EventStreamHost::new());
-        let error = session.eval("panel.neew(2)").unwrap_err().to_string();
-        assert!(error.contains("did you mean 'new'"), "{error}");
-        let error = session.eval("panel.new(\"bad\")").unwrap_err().to_string();
+        let error = session.eval("panel.sizd(2)").unwrap_err().to_string();
+        assert!(error.contains("did you mean 'sized'"), "{error}");
+        let error = session.eval("panel.sized(\"bad\")").unwrap_err().to_string();
         assert!(error.contains("wrong type"), "{error}");
     }
 
@@ -2288,7 +2288,7 @@ mod tests {
     fn dotted_unknown_component_suggests_registered_names() {
         let runtime = runtime();
         let mut session = runtime.runtime().session(EventStreamHost::new());
-        let error = session.eval("panal.new(2)").unwrap_err().to_string();
+        let error = session.eval("panal.sized(2)").unwrap_err().to_string();
         assert!(error.contains("did you mean 'panel'"), "{error}");
     }
 
@@ -2320,7 +2320,7 @@ mod tests {
                     .alias("Pane")
                     .body_mode(ComponentBodyMode::PropsOnly)
                     .host_constructor(
-                        "new",
+                        "sized",
                         ValueSignature::new(vec![ValueType::Number], ValueType::Component),
                         TestBinding::Construct,
                     )
@@ -2415,7 +2415,7 @@ mod tests {
 
         let tree = build
             .runtime()
-            .materialize_component("Pane.new(2) { title = \"hello\" }")
+            .materialize_component("Pane.sized(2) { title = \"hello\" }")
             .unwrap();
         assert_eq!(tree.component_type, "Panel");
         assert_eq!(

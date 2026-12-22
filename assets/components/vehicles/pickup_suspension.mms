@@ -27,7 +27,7 @@ export fn pickup_suspension(corner, x, z, radius, hub_material) {
     let spring = T {
         name = "spring_" + corner
         // GLB origin is the upper mount; its mesh extends 0.5 m down local -Y.
-        GLTF.new("assets/models/suspension-spring.glb") {
+        GLTF("assets/models/suspension-spring.glb") {
             name = "spring_mesh_" + corner
             ship_environment_material()
         }

@@ -2,7 +2,7 @@
 // Hips are 12 cm above the seat; soles meet Y=0.42 footrests and wrists reach
 // the paired grips. A plain GLTF passenger avoids walking IK overriding this pose.
 export fn pose() {
-    return PoseCapturePose.new("motorcycle-seated")
+    return PoseCapturePose("motorcycle-seated")
         .joint("#Root", [0.000000000000, 0.000000000000, 0.000000000000], [0.000000000000, 0.000000000000, 0.000000000000, 1.000000000000], [1.000000000000, 0.999999940395, 0.999999940395])
         .joint("#J_Bip_C_Hips", [0.000000000000, 0.120000000000, 0.000000000000], [0.271546936956, -0.000000000000, -0.000000000000, 0.962425197628], [1.000000000000, 0.999999880791, 1.000000000000])
         .joint("#J_Bip_C_Spine", [0.000000000000, 0.053510401398, -0.000000000000], [0.000000000000, 0.000000000000, 0.000000000000, 1.000000000000], [1.000000000000, 1.000000119209, 1.000000000000])

@@ -1,5 +1,5 @@
 use meow_meow_script::{
-    ConfiguredRuntime, EventStreamHost, RuntimeSpec, ValueSignature, ValueType,
+    ConfiguredRuntime, EventStreamHost, POSITIONAL_COMPONENT_CONSTRUCTOR, RuntimeSpec, ValueSignature, ValueType,
 };
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -9,7 +9,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     session.eval(
         r#"
-        panel.new(320) {
+        Panel(320) {
             title = "Inventory"
         }
 
@@ -33,9 +33,9 @@ fn configured_runtime() -> Result<ConfiguredRuntime<&'static str>, Box<dyn std::
     builder.host_component("Panel", "Panel.default", |component| {
         component
             .host_constructor(
-                "new",
+                POSITIONAL_COMPONENT_CONSTRUCTOR,
                 ValueSignature::new(vec![ValueType::Number], ValueType::Component),
-                "Panel.new",
+                "Panel.construct",
             )
             .host_property("title", ValueType::String, "Panel.title")
             .method(

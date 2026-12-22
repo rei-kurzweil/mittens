@@ -10,7 +10,7 @@ a holding pose does not change ray aiming or the avatar IK target.
 ```javascript
 XRHand(true,"Right","GripAim").laser() {
     T {
-        RestAttachment.new("[name='J_Bip_R_Hand']","[name='J_Bip_R_Middle3']") {
+        RestAttachment("[name='J_Bip_R_Hand']","[name='J_Bip_R_Middle3']") {
             Pointer.grab_pose("controller_grip") {}
         }
     }

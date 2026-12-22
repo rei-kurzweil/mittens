@@ -503,7 +503,7 @@ fn miku_equipment_zones_follow_the_scaled_rig() {
         r#"
         import {{ install_miku_equipment, miku_twintails, miku_hand_colliders }} from "../assets/components/characters/tda_miku_rig.mms"
         import {{ sta_rocket_ammo }} from "../assets/components/projectiles/sta_rocket_ammo.mms"
-        let model = GLTF.new("{MODEL}").default_height_if_outside(1.0, 3.0, 1.7) {{
+        let model = GLTF("{MODEL}").default_height_if_outside(1.0, 3.0, 1.7) {{
             miku_twintails()
             miku_hand_colliders()
         }}

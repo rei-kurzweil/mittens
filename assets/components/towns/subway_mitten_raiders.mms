@@ -752,7 +752,7 @@ fn plasma_shots(slot: any, weapon: str, root: any, index: f32) -> any {
     if weapon != "plasma" { return null }
     // The rifle's shot sound (plasma_rifle.mms), from where each shot leaves.
     let voice = AudioClip.wav("assets/audio/tool/laser_machine_pistol_A.0.wav") {
-        name = "subway_mitten_" + index + "_plasma_sound" AudioGain.new(0.3)
+        name = "subway_mitten_" + index + "_plasma_sound" AudioGain(0.3)
     }
     let speaker = T { name = "subway_mitten_" + index + "_plasma_speaker" AudioOutput { voice } }
     root.attach(speaker)

@@ -127,7 +127,7 @@ ED {
                 right_two_bone_ik(arm_ik.right)
                 hand_rotation_smoothing(220.0)
                 T {
-                    GLTF.new("assets/models/pc-rei.hoodie.glb") {
+                    GLTF("assets/models/pc-rei.hoodie.glb") {
                         EM.on()
                         pc_rei_colliders()
                         pc_rei_secondary_motion()
@@ -140,14 +140,14 @@ ED {
                 }
                 XRHand(true, "Left", "GripAim").laser() {
                     T {
-                        RestAttachment.new("[name='J_Bip_L_Hand']", "[name='J_Bip_L_Middle3']") {
+                        RestAttachment("[name='J_Bip_L_Hand']", "[name='J_Bip_L_Middle3']") {
                             Pointer {}
                         }
                     }
                 }
                 XRHand(true, "Right", "GripAim").laser() {
                     T {
-                        RestAttachment.new("[name='J_Bip_R_Hand']", "[name='J_Bip_R_Middle3']") {
+                        RestAttachment("[name='J_Bip_R_Hand']", "[name='J_Bip_R_Middle3']") {
                             Pointer {}
                         }
                     }

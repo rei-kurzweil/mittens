@@ -286,7 +286,7 @@ impl Component for SpringBoneComponent {
         let mut out = if let Some(root) = &self.root {
             ce_call("SpringBone", "from_root", vec![ref_expr(root)])
         } else {
-            ce_call("SpringBone", "new", vec![s(&self.stable_name)])
+            ce_call("SpringBone", meow_meow_script::POSITIONAL_COMPONENT_CONSTRUCTOR, vec![s(&self.stable_name)])
         };
         if let Some(target) = &self.center {
             out = out.with_call("center", vec![ref_expr(target)]);
@@ -405,7 +405,7 @@ impl Component for SpringJointComponent {
         &self,
         _world: &crate::engine::ecs::World,
     ) -> crate::scripting::ast::ComponentExpression {
-        let out = ce_call("SpringJoint", "new", vec![ref_expr(&self.node)])
+        let out = ce_call("SpringJoint", meow_meow_script::POSITIONAL_COMPONENT_CONSTRUCTOR, vec![ref_expr(&self.node)])
             .with_call("stiffness", vec![num(self.stiffness as f64)])
             .with_call("drag_force", vec![num(self.drag_force as f64)])
             .with_call(
@@ -464,7 +464,7 @@ pub fn export_secondary_motion_sidecar(
             continue;
         };
         text.push_str(&format!(
-            "        SpringBone.new({})",
+            "        SpringBone({})",
             q(&chain.stable_name)
         ));
         if let Some(center) = &chain.center {
@@ -484,7 +484,7 @@ pub fn export_secondary_motion_sidecar(
             let Some(j) = world.get_component_by_id_as::<SpringJointComponent>(*joint_id) else {
                 continue;
             };
-            text.push_str(&format!("            SpringJoint.new({}).stiffness({}).drag_force({}).gravity({}, [{}, {}, {}])\n",q(&ref_surface(&j.node)),j.stiffness,j.drag_force,j.gravity_power,j.gravity_dir[0],j.gravity_dir[1],j.gravity_dir[2]));
+            text.push_str(&format!("            SpringJoint({}).stiffness({}).drag_force({}).gravity({}, [{}, {}, {}])\n",q(&ref_surface(&j.node)),j.stiffness,j.drag_force,j.gravity_power,j.gravity_dir[0],j.gravity_dir[1],j.gravity_dir[2]));
         }
         text.push_str("        }\n");
     }

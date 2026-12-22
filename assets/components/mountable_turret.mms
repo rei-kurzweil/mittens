@@ -201,7 +201,7 @@ export fn mountable_turret(label: str, options: MountableTurretOptions) -> any {
             T.position(0.0, 0.0, -MACHINE_MUZZLE * MACHINE_SCALE) { laser_root }
             T.position(0.0, -MACHINE_AXIS * MACHINE_SCALE, 0.0).rotation(0.0, Math.pi, 0.0).scale(MACHINE_SCALE, MACHINE_SCALE, MACHINE_SCALE) {
                 Raycastable.disabled()
-                GLTF.new("assets/models/sakura-machine-pistol.glb") { name = label + "_machine_gun_model" ship_environment_material(null) }
+                GLTF("assets/models/sakura-machine-pistol.glb") { name = label + "_machine_gun_model" ship_environment_material(null) }
             }
         }
     } else if plasma {

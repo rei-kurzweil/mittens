@@ -82,7 +82,7 @@ impl Component for MorphTargetBindingComponent {
         &self,
         _: &crate::engine::ecs::World,
     ) -> crate::scripting::ast::ComponentExpression {
-        crate::engine::ecs::component::ce_helpers::ce_call("MorphTargetBinding", "new", vec![])
+        crate::engine::ecs::component::ce_helpers::ce_call("MorphTargetBinding", meow_meow_script::POSITIONAL_COMPONENT_CONSTRUCTOR, vec![])
     }
 }
 
@@ -181,7 +181,7 @@ impl Component for MorphTargetMapComponent {
     ) -> crate::scripting::ast::ComponentExpression {
         use crate::engine::ecs::component::ce_helpers::*;
         self.slots.iter().fold(
-            ce_call("MorphTargetMap", "new", vec![]),
+            ce_call("MorphTargetMap", meow_meow_script::POSITIONAL_COMPONENT_CONSTRUCTOR, vec![]),
             |out, (channel, label)| out.with_call("slot", vec![s(channel), s(label)]),
         )
     }

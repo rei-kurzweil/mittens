@@ -126,7 +126,7 @@ T.position(18.0, -roof_height, -3.0) {
     for x in [-21.15, -20.30, -19.45] {
         T.position(x + 0.05, roof_height + 1.015, 0.2).rotation_quat(0.5, -0.5, -0.5, 0.5) {
             T.position(0.0, 0.0, 0.05).rotation(0.0, 3.14159265, 0.0).scale(0.085, 0.085, 0.085) {
-                let pistol = GLTF.new("assets/models/sakura-machine-pistol.glb") { stage_material }
+                let pistol = GLTF("assets/models/sakura-machine-pistol.glb") { stage_material }
                 // The source model includes a glowing detail. The current
                 // mobile material slice is opaque, so keep its color but turn
                 // off the imported emissive modifier until emission is supported.

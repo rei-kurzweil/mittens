@@ -239,7 +239,7 @@ fn npc_shot_effects(label) {
     // A voice per beam slot, so overlapping shots don't cut each other off.
     let voices = []
     for i in range(3) {
-        let voice = AudioClip.wav(SHOT_SOUND) { name = label + "_sound_" + i AudioGain.new(SHOT_GAIN) }
+        let voice = AudioClip.wav(SHOT_SOUND) { name = label + "_sound_" + i AudioGain(SHOT_GAIN) }
         voices.push(voice)
     }
     let muzzle = T {

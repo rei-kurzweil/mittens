@@ -15,6 +15,7 @@ The current configuration API uses `Runtime::builder()`, `ComponentSpec`, and
 ```rust
 use meow_meow_script::{
     ComponentSpec, HostApiSpec, Runtime, ValueSignature, ValueType,
+    POSITIONAL_COMPONENT_CONSTRUCTOR,
 };
 
 fn configured_runtime() -> Result<Runtime, Box<dyn std::error::Error>> {
@@ -22,8 +23,9 @@ fn configured_runtime() -> Result<Runtime, Box<dyn std::error::Error>> {
     builder.register_component(
         ComponentSpec::new("Panel")
             .alias("panel")
+            // Panel(320): the default constructor.
             .constructor(
-                "new",
+                POSITIONAL_COMPONENT_CONSTRUCTOR,
                 ValueSignature::new(vec![ValueType::Number], ValueType::Component),
             )
             .property("title", ValueType::String)
@@ -133,7 +135,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let runtime = configured_runtime()?;
     let host = AppHost;
     let mut session = runtime.session(host)?;
-    session.eval("Panel.new(320) { title = \"Inventory\" }")?;
+    session.eval("Panel(320) { title = \"Inventory\" }")?;
     Ok(())
 }
 ```

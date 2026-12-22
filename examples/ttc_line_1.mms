@@ -84,7 +84,7 @@ if use_xr { XR.on() } else { XR.off() }
 if use_desktop {
     // Mouse look without holding a button: Escape frees the pointer, a left
     // click in the window takes it again.
-    PointerLock.new() { name = "ttc_line_1_pointer_lock" }
+    PointerLock() { name = "ttc_line_1_pointer_lock" }
 }
 if use_xr {
     let xr_calibration_file = XrSettings.floor.default_file()

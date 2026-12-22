@@ -202,7 +202,7 @@ their bind pose, so meshes stored sideways measure upright. An asset inside
 the range loads unchanged.
 ```mms parse-only
 GLTF {}
-GLTF.new("assets/models/avatar.glb").default_height_if_outside(1.0, 3.0, 1.7) {}
+GLTF("assets/models/avatar.glb").default_height_if_outside(1.0, 3.0, 1.7) {}
 ```
 
 ### `LodComponent`
@@ -768,7 +768,7 @@ TextInput { "editable" }
 Asks the desktop window to lock the mouse pointer: hidden, held in the window, raw motion as mouse look and pointing from the window centre. Only a winit window can lock (Android stays unlocked). Escape or losing focus releases it; a left click takes it again. `set_enabled` and `locked()` control and read it.
 **Directly constructible** as `PointerLock`. Sources: [Rust implementation](../../../src/engine/ecs/component/pointer_lock.rs) and [MMS registry](../../../src/scripting/component_registry.rs).
 ```mms parse-only
-PointerLock.new() {}
+PointerLock() {}
 ```
 
 ## Cameras and XR
@@ -925,7 +925,7 @@ SecondaryMotion {}
 Declares a canonical two-axis rest basis for one joint in the nearest ancestor GLTF armature. All five references resolve uniquely within that imported armature; runtime matrices and diagnostics are retained by `JointBasisRetargetingSystem`.
 **Directly constructible** as `JointRetargetBasis`. Sources: [Rust implementation](../../../src/engine/ecs/component/joint_retarget_basis.rs), [retained runtime](../../../src/engine/ecs/system/joint_basis_retargeting_system.rs), and [MMS registry](../../../src/scripting/component_registry.rs).
 ```mms parse-only
-JointRetargetBasis.new("#hand", "#middle1", "#middle3", "#little1", "#index1")
+JointRetargetBasis("#hand", "#middle1", "#middle3", "#little1", "#index1")
 ```
 
 ### `HumanoidBoneMapComponent`
@@ -936,7 +936,7 @@ Auto is enabled by default, explicit references and absences take precedence, an
 are retained outside authored serialization.
 
 ```mms
-HumanoidBoneMap.new()
+HumanoidBoneMap()
   .slot("left_hand", "[name='J_Bip_L_Hand']")
   .absent("neck")
   .automap_disable()
@@ -964,7 +964,7 @@ Declares an imported target's immutable rest transform relative to an imported a
 is scoped to the owning GLTF supplied by the consumer and is independent from basis correction.
 **Directly constructible** as `RestAttachment`. Sources: [Rust implementation](../../../src/engine/ecs/component/rest_attachment.rs), [runtime resolution](../../../src/engine/ecs/system/rest_attachment.rs), and [MMS registry](../../../src/scripting/component_registry.rs).
 ```mms parse-only
-RestAttachment.new("#hand", "#middle3")
+RestAttachment("#hand", "#middle3")
 ```
 
 ### `SpringBoneComponent`
@@ -1001,10 +1001,10 @@ SpringJoint {}
 
 ### `PathGraphComponent`
 <!-- catalog:component source="PathGraphComponent" mms="direct" names="PathGraph" -->
-A ground-plane waypoint graph for walking routes. `PathGraph.new({ nodes, obstacles, bounds })` takes `[x, y, z]` waypoints, padded `[min_x, max_x, min_z, max_z]` obstacle rectangles and a walkable rectangle, and builds its edges once. Methods: `route(here, goal)` returns `{ points, length }` or null; `nearest(here, goals)` takes points or `{ point, cost }` tables and returns `{ index, points, length }` for the cheapest goal to walk to, or null. See [path finding system](../../spec/path-finding-system.md).
+A ground-plane waypoint graph for walking routes. `PathGraph({ nodes, obstacles, bounds })` takes `[x, y, z]` waypoints, padded `[min_x, max_x, min_z, max_z]` obstacle rectangles and a walkable rectangle, and builds its edges once. Methods: `route(here, goal)` returns `{ points, length }` or null; `nearest(here, goals)` takes points or `{ point, cost }` tables and returns `{ index, points, length }` for the cheapest goal to walk to, or null. See [path finding system](../../spec/path-finding-system.md).
 **Directly constructible** as `PathGraph`. Sources: [Rust implementation](../../../src/engine/ecs/component/path_graph.rs), [search](../../../src/engine/ecs/system/path_finding_system.rs) and [MMS API](../../../src/scripting/path_graph_api.rs).
 ```mms parse-only
-PathGraph.new({ nodes = [[0.0, 0.0, 0.0], [4.0, 0.0, 0.0]] obstacles = [[1.0, 2.0, -1.0, 1.0]] bounds = [-5.0, 5.0, -5.0, 5.0] }) {}
+PathGraph({ nodes = [[0.0, 0.0, 0.0], [4.0, 0.0, 0.0]] obstacles = [[1.0, 2.0, -1.0, 1.0]] bounds = [-5.0, 5.0, -5.0, 5.0] }) {}
 ```
 
 ### `AccelerationComponent`
@@ -1193,7 +1193,7 @@ Transform {}
 Carries audio band pass filter state used when that engine feature is present in a component tree. Use it when a tree needs this state or behavior. Audio and clock systems; audio graph, scheduling, playback, and clock registration intents are relevant.
 **Directly constructible** as `AudioBandPassFilter`. Sources: [Rust implementation](../../../src/engine/ecs/component/audio_band_pass_filter.rs) and [MMS registry](../../../src/scripting/component_registry.rs).
 ```mms parse-only
-AudioBandPassFilter.new(1000.0, 2.0, 0.7) {}
+AudioBandPassFilter(1000.0, 2.0, 0.7) {}
 ```
 
 ### `AudioBufferSizeComponent`
@@ -1217,7 +1217,7 @@ AudioClip {}
 Carries audio gain state used when that engine feature is present in a component tree. Use it when a tree needs this state or behavior. Audio and clock systems; audio graph, scheduling, playback, and clock registration intents are relevant.
 **Directly constructible** as `AudioGain`. Sources: [Rust implementation](../../../src/engine/ecs/component/audio_gain.rs) and [MMS registry](../../../src/scripting/component_registry.rs).
 ```mms parse-only
-AudioGain.new(0.35) {}
+AudioGain(0.35) {}
 ```
 
 ### `AudioHighPassFilterComponent`
@@ -1233,7 +1233,7 @@ AudioOutput {}
 Carries audio limiter state used when that engine feature is present in a component tree. Use it when a tree needs this state or behavior. Audio and clock systems; audio graph, scheduling, playback, and clock registration intents are relevant.
 **Directly constructible** as `AudioLimiter`. Sources: [Rust implementation](../../../src/engine/ecs/component/audio_limiter.rs) and [MMS registry](../../../src/scripting/component_registry.rs).
 ```mms parse-only
-AudioLimiter.new(5.0, 80.0, 0.85) {}
+AudioLimiter(5.0, 80.0, 0.85) {}
 ```
 
 ### `AudioLowPassFilterComponent`
@@ -1537,7 +1537,7 @@ PoseCaptureLibrary {}
 Carries pose capture pose state used when that engine feature is present in a component tree. Use it when a tree needs this state or behavior. glTF, animation, avatar, IK, or pose systems; lifecycle intents and `GltfInitialized` are relevant.
 **Directly constructible** as `PoseCapturePose`. Sources: [Rust implementation](../../../src/engine/ecs/component/pose_capture.rs) and [MMS registry](../../../src/scripting/component_registry.rs).
 ```mms parse-only
-PoseCapturePose.new("idle")
+PoseCapturePose("idle")
 ```
 
 ### `ArmatureComponent`

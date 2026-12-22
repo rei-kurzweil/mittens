@@ -7,9 +7,9 @@ conventionally named rig, no bone strings are needed:
 InputXR.on() {
   T {
     AVC {
-      T { GLTF.new("avatar.glb") {} }
-      CTLXR.new(true, Left, GripAim) { T {} }
-      CTLXR.new(true, Right, GripAim) { T {} }
+      T { GLTF("avatar.glb") {} }
+      CTLXR(true, Left, GripAim) { T {} }
+      CTLXR(true, Right, GripAim) { T {} }
       CameraXR {}
     }
   }
@@ -24,8 +24,8 @@ For unusual rigs, author exceptions beneath the GLTF. Explicit references and ab
 Auto:
 
 ```mms
-GLTF.new("avatar.glb") {
-  HumanoidBoneMap.new()
+GLTF("avatar.glb") {
+  HumanoidBoneMap()
     .slot("head", "#custom_head")
     .slot("left_hand", "#wrist_l")
     .absent("neck")

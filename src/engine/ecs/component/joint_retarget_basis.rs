@@ -78,7 +78,7 @@ impl Component for JointRetargetBasisComponent {
         };
         ce_call(
             "JointRetargetBasis",
-            "new",
+            meow_meow_script::POSITIONAL_COMPONENT_CONSTRUCTOR,
             vec![
                 surface(&self.target),
                 surface(&self.forward_start),

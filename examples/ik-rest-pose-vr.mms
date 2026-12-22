@@ -57,10 +57,10 @@ T {
     InputXR.on() {
         InputXRGamepad { locomotion() speed(1.2) }
         T {
-            let inspection_avatar = GLTF.new("MODEL_PATH") {
+            let inspection_avatar = GLTF("MODEL_PATH") {
                 bisket_anime_shading()
                 bisket_humanoid_bone_map()
-                MorphTargetMap.new()
+                MorphTargetMap()
                     .slot("left_eye_blink", "Fcl_EYE_Close_L")
                     .slot("right_eye_blink", "Fcl_EYE_Close_R")
                     .slot("viseme_aa", "Fcl_MTH_A")
@@ -95,14 +95,14 @@ T {
                 HTCEyeTracking.on().enable_pupil_direction_tracking(false)
                 XRHand(true, "Left", "GripAim").laser() {
                     T {
-                        RestAttachment.new("[name='J_Bip_L_Hand']", "[name='J_Bip_L_Middle3']") {
+                        RestAttachment("[name='J_Bip_L_Hand']", "[name='J_Bip_L_Middle3']") {
                             Pointer {}
                         }
                     }
                 }
                 XRHand(true, "Right", "GripAim").laser() {
                     T {
-                        RestAttachment.new("[name='J_Bip_R_Hand']", "[name='J_Bip_R_Middle3']") {
+                        RestAttachment("[name='J_Bip_R_Hand']", "[name='J_Bip_R_Middle3']") {
                             Pointer {}
                         }
                     }

@@ -156,14 +156,14 @@ let player_motion = Velocity {
 
                     XRHand(true, "Left", "GripAim").laser() {
                         T {
-                            RestAttachment.new("[name='J_Bip_L_Hand']", "[name='J_Bip_L_Middle3']") {
+                            RestAttachment("[name='J_Bip_L_Hand']", "[name='J_Bip_L_Middle3']") {
                                 Pointer {}
                             }
                         }
                     }
                     XRHand(true, "Right", "GripAim").laser() {
                         T {
-                            RestAttachment.new("[name='J_Bip_R_Hand']", "[name='J_Bip_R_Middle3']") {
+                            RestAttachment("[name='J_Bip_R_Hand']", "[name='J_Bip_R_Middle3']") {
                                 Pointer {}
                             }
                         }

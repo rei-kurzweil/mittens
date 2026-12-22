@@ -173,7 +173,7 @@ ED {
 //                     // Humanoid slots are supplied by Auto or HumanoidBoneMap.
 
 //                     T {
-//                         GLTF.new("assets/models/bisket.glb") {
+//                         GLTF("assets/models/bisket.glb") {
 //                             EM.on()
 //                             PoseCapture { label("BisketDesktop") }
 //                         }
@@ -212,11 +212,11 @@ T {
                     right_two_bone_ik(arm_ik.right)
                     hand_rotation_smoothing(220.0)
                     T {
-                        GLTF.new("assets/models/bisket.glb") {
-                            HandTracking.new().source("openxr")
+                        GLTF("assets/models/bisket.glb") {
+                            HandTracking().source("openxr")
                             bisket_humanoid_bone_map()
                             bisket_anime_shading()
-                            MorphTargetMap.new()
+                            MorphTargetMap()
                                 .slot("left_eye_blink", "Fcl_EYE_Close_L")
                                 .slot("right_eye_blink", "Fcl_EYE_Close_R")
                                 .slot("viseme_aa", "Fcl_MTH_A")
@@ -235,14 +235,14 @@ T {
 
                     XRHand(true, "Left", "GripAim").laser() {
                         T {
-                            RestAttachment.new("[name='J_Bip_L_Hand']", "[name='J_Bip_L_Middle3']") {
+                            RestAttachment("[name='J_Bip_L_Hand']", "[name='J_Bip_L_Middle3']") {
                                 Pointer {}
                             }
                         }
                     }
                     XRHand(true, "Right", "GripAim").laser() {
                         T {
-                            RestAttachment.new("[name='J_Bip_R_Hand']", "[name='J_Bip_R_Middle3']") {
+                            RestAttachment("[name='J_Bip_R_Hand']", "[name='J_Bip_R_Middle3']") {
                                 Pointer {}
                             }
                         }

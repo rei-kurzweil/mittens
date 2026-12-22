@@ -32,7 +32,7 @@ This document defines:
 
 Reserved words (cannot be used as identifiers):
 
-- `let`, `if`, `else`, `return`, `new`, `true`, `false`, `null`
+- `let`, `if`, `else`, `return`, `true`, `false`, `null`
 
 ### Source of truth
 

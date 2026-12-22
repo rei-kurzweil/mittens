@@ -6,7 +6,7 @@ retargeting:
 ```mms
 XRHand(true, Left, GripAim).laser() {
   T {
-    RestAttachment.new(
+    RestAttachment(
       "[name='J_Bip_L_Hand']",
       "[name='J_Bip_L_Middle3']"
     ) {

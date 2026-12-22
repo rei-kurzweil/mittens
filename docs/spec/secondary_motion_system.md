@@ -17,11 +17,11 @@ Secondary motion is continuously simulated while enabled. It must not depend on 
 ```text
 GLTF
 └── SecondaryMotion                  secondary-motion root
-    ├── SpringBone.new("hair")       supported simulation child; a spring chain
+    ├── SpringBone("hair")       supported simulation child; a spring chain
     │   ├── SpringJoint(...)         ordered joint configuration/reference
     │   ├── SpringJoint(...)
     │   └── SpringJoint(...)
-    └── SpringBone.new("bust")       another spring chain
+    └── SpringBone("bust")       another spring chain
         ├── SpringJoint(...)
         └── SpringJoint(...)
 ```

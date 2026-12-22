@@ -90,7 +90,7 @@ ED {
                 body_yaw_threshold(3.14 / 7.5)
 
                 T.position(0.0, -1.6, 0.0) {
-                    GLTF.new("assets/models/bisket.glb") {
+                    GLTF("assets/models/bisket.glb") {
                         bisket_anime_shading()
                         EM.on()
                     }

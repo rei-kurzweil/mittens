@@ -31,7 +31,7 @@ let BEARS = [
 
 fn bear(spec, wall_z, material, index) {
     let s = spec.height / MODEL_HEIGHT
-    let model = GLTF.new("assets/models/teddy_bear.glb") { name = "puppy_room_bear_" + index material }
+    let model = GLTF("assets/models/teddy_bear.glb") { name = "puppy_room_bear_" + index material }
     on(model, "GLTFInitialized", fn(event) {
         event.gltf.set_color([spec.color[0], spec.color[1], spec.color[2], 1.0])
     })

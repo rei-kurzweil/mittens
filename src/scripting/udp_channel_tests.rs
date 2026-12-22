@@ -220,9 +220,9 @@ on_global("FrameTick", fn(event) {{
 import {{ f32 }} from "types"
 let socket = UdpSocket.bind("127.0.0.1:{b}") {{}}
 socket
-let avatar = GLTF.new("synthetic.glb") {{
+let avatar = GLTF("synthetic.glb") {{
     name = "face"
-    MorphTargetMap.new().slot("left_eye_blink", "left").slot("right_eye_blink", "right")
+    MorphTargetMap().slot("left_eye_blink", "left").slot("right_eye_blink", "right")
 }}
 avatar
 let left = socket.subscribe("left").from("127.0.0.1:{a}").type(f32)

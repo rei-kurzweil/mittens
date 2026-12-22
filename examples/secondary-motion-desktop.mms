@@ -43,7 +43,7 @@ stage_with_boxes("secondary_motion_stage")
 // including any movement accumulated on the inner Input driver.
 teleport_pit("desktop_teleport_pit", [0.0, -12.0, 0.0], [120.0, 12.0, 120.0], [0.0, 1.2, 1.0], "spikes")
 
-let avatar_gltf = GLTF.new("assets/models/bisket.glb") {
+let avatar_gltf = GLTF("assets/models/bisket.glb") {
     bisket_anime_shading()
     // Direct pose children establish one-shot startup overlays after import.
     relaxed_pose_factory()

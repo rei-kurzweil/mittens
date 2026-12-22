@@ -149,7 +149,7 @@ impl Component for PoseCaptureComponent {
         _world: &crate::engine::ecs::World,
     ) -> crate::scripting::ast::ComponentExpression {
         use crate::engine::ecs::component::ce_helpers::*;
-        let mut ce = ce_call("PoseCapture", "new", vec![]);
+        let mut ce = ce_call("PoseCapture", meow_meow_script::POSITIONAL_COMPONENT_CONSTRUCTOR, vec![]);
         if let Some(label) = &self.label {
             ce = ce.with_call("with_label", vec![s(label)]);
         }
@@ -248,7 +248,7 @@ impl Component for PoseCapturePoseComponent {
         _world: &crate::engine::ecs::World,
     ) -> crate::scripting::ast::ComponentExpression {
         use crate::engine::ecs::component::ce_helpers::*;
-        let mut ce = ce_call("PoseCapturePose", "new", vec![s(&self.name)]);
+        let mut ce = ce_call("PoseCapturePose", meow_meow_script::POSITIONAL_COMPONENT_CONSTRUCTOR, vec![s(&self.name)]);
         for entry in &self.entries {
             ce = ce.with_call(
                 "joint",
@@ -523,7 +523,7 @@ mod tests {
             ]
         );
         let first_text = std::fs::read_to_string(&paths[0]).unwrap();
-        assert!(first_text.contains("PoseCapturePose.new(\"Idle Pose\")"));
+        assert!(first_text.contains("PoseCapturePose(\"Idle Pose\")"));
         assert!(first_text.contains("\"#hips\""));
         let manifest_text = std::fs::read_to_string(&manifest).unwrap();
         assert!(

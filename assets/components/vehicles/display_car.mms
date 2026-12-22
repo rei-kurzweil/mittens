@@ -55,7 +55,7 @@ export fn display_car(root_name, position, yaw, mount_anchor_name, extra_childre
     let stay_frame = T.position(0.0, 2.8, -0.3) { name = "car_stay_frame" }
     let stay = Zone.cube([5.8, 3.6, 4.4]).at(stay_frame) { name = "car_stay_zone" }
 
-    let model = GLTF.new("assets/models/car.glb") {
+    let model = GLTF("assets/models/car.glb") {
         display_car_anime_material("near")
     }
     on(model, "GLTFInitialized", fn(event) {

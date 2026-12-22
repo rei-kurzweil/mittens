@@ -34,7 +34,7 @@ T.position(-1.8, 2.3, 0.2).scale(0.09, 0.09, 0.09) {
 
             StencilClip {
                 T.position(-2.6, 3.4, 0.02) {
-                    Scrolling.new(8.0, 28.0) {
+                    Scrolling(8.0, 28.0) {
                         name="manual_scroll"
                     }
                 }
@@ -67,7 +67,7 @@ T.position(1.8, 2.3, 0.2).scale(0.09, 0.09, 0.09) {
             }
         }
 
-        Scrolling.new(8.0, 28.0) {
+        Scrolling(8.0, 28.0) {
             name="layout_scroll"
         }
     }

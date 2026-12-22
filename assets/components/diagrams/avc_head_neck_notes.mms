@@ -374,7 +374,7 @@ export fn avc_head_neck_notes() {
             detail = "The displayed shell is a plan for the later example. The current diagram does not spawn that avatar or implement the new default. Use an ordinary mapped model under AVC and the existing desktop camera attachment path."
             contract = "A future acceptance scene sweeps look rotation without changing the body anchor, holds the neck limit, returns, then exercises intentional movement. The same shared threshold and operator composition must be active without an XR runtime."
             open = "Choose final staging, model scale and camera calibration when building the behavior example. Do not add invented TOP constructors to this outline before the API exists."
-            example = "Input {\n  InputTransformMode.forward_z() { fps_rotation() }\n  T {\n    AVC {\n      T { GLTF.new(\"assets/models/bisket.glb\") {} }\n      C3D { Pointer {} }\n    }\n  }\n}"
+            example = "Input {\n  InputTransformMode.forward_z() { fps_rotation() }\n  T {\n    AVC {\n      T { GLTF(\"assets/models/bisket.glb\") {} }\n      C3D { Pointer {} }\n    }\n  }\n}"
             reference = "docs/task/xr-head-neck-bend-and-body-offset.md#default-avc-behavior-and-shared-follow-policy"
         }
         scene_xr = {
@@ -389,7 +389,7 @@ export fn avc_head_neck_notes() {
             detail = "This outline uses the existing InputXR/AVC/CXR authoring shell. The proposed constraint is a new default value graph inside AVC, not another component an author must remember to attach. The diagram itself stays desktop-only and does not start OpenXR."
             contract = "Later compare rotation-only captures with physical translation, combined leaning/pitch, tracking loss/reacquisition and different body facing. Visualize head pivot, neck base, accepted anchor, threshold and endpoint residual."
             open = "Real headset input is not a measurement of individual joints or a walking/leaning classifier. Validate the intended bounded response and connection; add tracked hands and mirrors only where useful for the acceptance scene."
-            example = "InputXR.on() {\n  T {\n    AVC {\n      T { GLTF.new(\"assets/models/bisket.glb\") {} }\n      CXR {}\n    }\n  }\n}"
+            example = "InputXR.on() {\n  T {\n    AVC {\n      T { GLTF(\"assets/models/bisket.glb\") {} }\n      CXR {}\n    }\n  }\n}"
             reference = "docs/task/xr-head-neck-bend-and-body-offset.md#acceptance-and-meaningful-verification"
         }
         scene_checks = {

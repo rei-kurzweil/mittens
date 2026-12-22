@@ -91,7 +91,7 @@ T.position(0.0, 1.1, 1.4).scale(0.10, 0.10, 0.10) {
             }
         }
 
-        Scrolling.new(8.0, 28.0) {
+        Scrolling(8.0, 28.0) {
             name="panel_scroll"
         }
     }

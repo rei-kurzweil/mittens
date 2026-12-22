@@ -31,14 +31,14 @@ let reset_values = {
 }
 T.position(1.1, 0.0, -3.5) {
     anime_target
-    GLTF.new("assets/models/bisket.glb") { pose() }
+    GLTF("assets/models/bisket.glb") { pose() }
     T.position(0.65, 0.45, 0.0).scale(0.3, 0.3, 0.3) {
         R.sphere() { C.rgba(0.85, 0.65, 0.55, 1.0) }
     }
 }
 T.position(-1.1, 0.0, -3.5) {
     Material(MaterialDefinition.toon())
-    GLTF.new("assets/models/bisket.glb") { pose() }
+    GLTF("assets/models/bisket.glb") { pose() }
     T.position(-0.65, 0.45, 0.0).scale(0.3, 0.3, 0.3) {
         R.sphere() { C.rgba(0.85, 0.65, 0.55, 1.0) }
     }

@@ -65,7 +65,7 @@ export fn smoke(options) {
     for index in section_indices {
         let node = T.scale(0.00001, 0.00001, 0.00001) {
             name = label + "_section_" + index
-            GLTF.new("assets/models/smoke-rounded-box.glb") { material }
+            GLTF("assets/models/smoke-rounded-box.glb") { material }
         }
         root.attach(node)
         sections["" + index] = {

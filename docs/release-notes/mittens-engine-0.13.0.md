@@ -47,6 +47,17 @@ These highlights cover changes since the 0.12.0 release.
   no longer parses `LIMIT { ... }` as a component. Imported names (other
   than `import ast`) now bind like `let`s for the same reason.
 
+- **`.new(...)` is removed.** A component's default constructor is called
+  by putting its arguments straight after its name; chained builders and a
+  body follow as before. Every script in the repository is converted.
+
+  ```mms parse-only
+  // Before
+  let model = GLTF.new("assets/models/mitten.glb") {}
+  // After
+  let model = GLTF("assets/models/mitten.glb") {}
+  ```
+
 ### `meow-meow-script` Rust API
 
 - `transform::QueryDesugarTransform` (unused) is removed, as are
@@ -62,6 +73,10 @@ These highlights cover changes since the 0.12.0 release.
   `CubeCamera`).
 - `Host::component_removals()` is a new trait method with a default
   (`None`: check script fields before every callback, as before).
+- `Type(args)` always calls the constructor registered under
+  `POSITIONAL_COMPONENT_CONSTRUCTOR` (it used to call one named `new`, except
+  for a hard-coded `XRHand`). Hosts register their default constructors
+  under that name.
 - `COMPONENT_SHORTFORMS`, `ComponentShortformEntry`,
   `expand_component_shortform` and `shortform_for_component` are removed:
   the crate names no components. Hosts declare short names as aliases on

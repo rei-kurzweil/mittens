@@ -19,7 +19,7 @@ fn text(scene: &Universe, label: &str) -> String {
 }
 
 const GRAPH: &str = r#"
-    let graph = PathGraph.new({
+    let graph = PathGraph({
         nodes = [[-5.9, 0.0, 4.5], [5.9, 0.0, 4.5], [-5.9, 0.0, -5.0], [5.9, 0.0, -5.0]]
         obstacles = [[-2.9, 2.65, -3.05, 3.2]]
         bounds = [-13.3, 13.3, -16.3, 16.3]
@@ -57,11 +57,11 @@ fn mms_routes_around_obstacles_and_picks_the_nearest_reachable_goal() {
 fn mms_rejects_bad_graphs_and_queries_with_the_call_named() {
     for (source, expected) in [
         (
-            r#"PathGraph.new({ nodes = [] obstacles = [] bounds = [1.0, 0.0, 0.0, 1.0] }) {}"#.to_string(),
+            r#"PathGraph({ nodes = [] obstacles = [] bounds = [1.0, 0.0, 0.0, 1.0] }) {}"#.to_string(),
             "bounds",
         ),
         (
-            r#"PathGraph.new({ nodes = [] obstacles = [] bounds = [0.0, 1.0, 0.0, 1.0] spacing = 2.0 }) {}"#.to_string(),
+            r#"PathGraph({ nodes = [] obstacles = [] bounds = [0.0, 1.0, 0.0, 1.0] spacing = 2.0 }) {}"#.to_string(),
             "unknown field 'spacing'",
         ),
         (GRAPH.to_string() + r#"graph.nearest([0.0, 0.0, 0.0], [{ point = [1.0, 0.0, 1.0] cost = -1.0 }])"#, "cost"),

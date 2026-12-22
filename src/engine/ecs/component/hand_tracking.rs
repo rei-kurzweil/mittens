@@ -87,7 +87,7 @@ impl Component for HandTrackingComponent {
             Some(HandTrackingProvider::OpenXr) => "openxr",
             Some(HandTrackingProvider::MediaPipe) => "mediapipe",
         };
-        ce_call("HandTracking", "new", vec![])
+        ce_call("HandTracking", meow_meow_script::POSITIONAL_COMPONENT_CONSTRUCTOR, vec![])
             .with_call("source", vec![s(source)])
             .with_call("timeout", vec![num(self.timeout_seconds as f64)])
             .with_call("release_duration", vec![num(self.release_seconds as f64)])

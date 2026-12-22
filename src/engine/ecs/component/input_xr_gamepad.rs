@@ -230,7 +230,7 @@ impl Component for InputXRGamepadComponent {
             XrHandPreference::Either => "either",
         };
 
-        let mut ce = ce_call("InputXRGamepad", "new", vec![])
+        let mut ce = ce_call("InputXRGamepad", meow_meow_script::POSITIONAL_COMPONENT_CONSTRUCTOR, vec![])
             .with_call("enabled", vec![b(self.enabled)])
             .with_call("hand", vec![s(hand)]);
         if !self.emote_wheel_enabled {

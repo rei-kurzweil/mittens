@@ -415,7 +415,7 @@ export fn ship_machine_pistol(label: str, options: ShipMachinePistolOptions) -> 
         }
         T.position(0.028, 0.085, 0.0402).rotation(0.0, Math.pi / 2.0, 0.0) { tool.mode_selector }
         T.position(0.0, 0.0, hand_offset).rotation(0.0, Math.pi, 0.0).scale(scale, scale, scale) {
-            GLTF.new("assets/models/sakura-machine-pistol.glb") { name = label material }
+            GLTF("assets/models/sakura-machine-pistol.glb") { name = label material }
         }
         if full_auto {
             heat_sink(heat_emission)
