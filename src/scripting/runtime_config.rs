@@ -475,6 +475,8 @@ pub fn build_mittens_runtime() -> Result<MittensRuntime, mms::RuntimeSpecError> 
                     }
                     if canonical == "TubeLight" {
                         constructor_and_builder(component, "length", floats(1));
+                        constructor_and_builder(component, "frequency", floats(1));
+                        constructor_and_builder(component, "phase", floats(1));
                     }
                 }
                 "Bloom" => {

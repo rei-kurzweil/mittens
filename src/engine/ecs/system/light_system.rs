@@ -157,6 +157,7 @@ impl LightSystem {
                     distance: light.distance,
                     color: light.color,
                     direction_ws: Self::tube_half_segment(world, component, light.length),
+                    wave: [light.frequency, light.phase],
                     ..Default::default()
                 },
             );

@@ -127,6 +127,7 @@ fn retained_primaries_match_fresh_commands_with_changing_camera_lights_and_joint
                     direction_ws: [0., 0., -1.],
                     angle: 1.,
                     penumbra: 0.,
+                    ..Default::default()
                 },
             );
             let identity = Transform::default();

@@ -3512,6 +3512,8 @@ fn apply_call(
             "intensity" => *tl = tl.clone().with_intensity(arg_f32(args, 0)?),
             "distance" => *tl = tl.clone().with_distance(arg_f32(args, 0)?),
             "length" => *tl = tl.clone().with_length(arg_f32(args, 0)?)?,
+            "frequency" => *tl = tl.clone().with_frequency(arg_f32(args, 0)?)?,
+            "phase" => *tl = tl.clone().with_phase(arg_f32(args, 0)?)?,
             "color" => {
                 *tl = tl
                     .clone()

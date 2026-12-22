@@ -11,10 +11,10 @@ Done, unbuilt (verify on the GTX 1080 and the Focus 3):
   camera-relative chrome matcap.
 - Tunnel pieces (straight, line and bend) have bare 60 cm fluorescent
   tubes about every 8 m along both upper corners, each with a glow line.
-  They're lit by one faint TubeLight per piece along the ceiling (1.4
-  intensity, 10 m). Check the anime ramp's lit-to-shade gradient. A
-  periodic tube light (one light that reads as a string of bulbs) is the
-  candidate if the single tube looks too even.
+  Each piece is lit by one lamp string along the ceiling's middle: a
+  TubeLight with a frequency, a point light at each pair of tubes,
+  1.6 intensity, 6 m reach (docs/task/tube-lights.md). Check the anime
+  ramp's lit-to-shade gradient and the step at the midpoints.
 - Line tunnels and bends have a 35 x 30 cm ledge along each wall's foot,
   below a car's underframe and clear of its bogies. Alcove floors are at
   ledge height. Flares and the twin bores have none yet.

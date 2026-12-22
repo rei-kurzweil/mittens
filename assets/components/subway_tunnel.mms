@@ -1,5 +1,5 @@
 import { platform_concrete_surface } from "./materials/subway_platform_surfaces.mms"
-import { tunnel_tubes, tunnel_fill_light, TUBE_SPACING } from "./ttc/tunnel_light.mms"
+import { tunnel_tubes, tunnel_lamp_string, TUBE_SPACING } from "./ttc/tunnel_light.mms"
 import { LEDGE_WIDTH, LEDGE_HEIGHT } from "./subway_line_tunnel.mms"
 import { anime_surface } from "./materials/anime_surface.mms"
 import { keep_shared } from "./materials/glow_splat.mms"
@@ -9,8 +9,8 @@ import { SUBWAY_SECTION } from "./subway_station_platform.mms"
 // Double-track subway tunnels in the station's cross-section
 // (SUBWAY_SECTION): a box tunnel, dark grey concrete, the two tracks
 // track_x either side of its middle, bare fluorescent tubes about every
-// TUBE_SPACING metres up where the walls meet the ceiling and one faint
-// tube light per piece (ttc/tunnel_light.mms). The bends have
+// TUBE_SPACING metres up where the walls meet the ceiling and one lamp
+// string per piece (ttc/tunnel_light.mms). The bends have
 // subway_line_tunnel's raised ledges along the walls' feet.
 //
 // subway_tunnel_straight(options): a straight run from the origin along +Z
@@ -89,10 +89,10 @@ export fn subway_tunnel_straight(options: SubwayTunnelStraightOptions) -> any {
         }
     }
     root.attach(tunnel_tubes(options.name + "_lights", spots))
-    let fill = T.position(0.0, s.tunnel_ceiling - 0.35, length / 2.0) {
-        tunnel_fill_light(options.name + "_fill_light", length - 1.0)
+    let lamps = T.position(0.0, s.tunnel_ceiling - 0.35, length / 2.0) {
+        tunnel_lamp_string(options.name + "_lamps", length, tubes)
     }
-    root.attach(fill)
+    root.attach(lamps)
     for side in [-1.0, 1.0] {
         let track = T.position(side * s.track_x, 0.0, length / 2.0) {
             electric_track_lod(options.name + "_track_" + side, length, s.gauge, 0.7, s.rail_y, PLATE_COLOR, RAIL_COLOR, m.rail)
@@ -179,11 +179,13 @@ export fn subway_tunnel_bend(options: SubwayTunnelBendOptions) -> any {
                     chord = 2.0 * x * Math.sin(step / pieces / 2.0) + 0.1 })
             }
         }
-        // Tubes along each upper corner, and one fill light on the chord.
+        // Tubes along each upper corner, the same count each side so they
+        // pair up across the tunnel, and one lamp string on the chord with a
+        // lamp at each pair.
         let spots = []
+        let tubes = Math.max(1, Math.round(arc / TUBE_SPACING))
         for side in [-1.0, 1.0] {
             let radius = r + side * (w - 0.23)
-            let tubes = Math.max(1, Math.round(step * radius / TUBE_SPACING))
             for i in range(tubes) {
                 let b = bs + dir * step * (i + 0.5) / tubes
                 spots.push({ position = [radius * Math.cos(b), s.tunnel_ceiling - 0.48, -radius * Math.sin(b)] yaw = b })
@@ -216,7 +218,7 @@ export fn subway_tunnel_bend(options: SubwayTunnelBendOptions) -> any {
                 tunnel_tubes(name + "_lights", spots)
                 T.rotation(0.0, bm, 0.0) {
                     T.position(r * Math.cos(step / 2.0), s.tunnel_ceiling - 0.35, 0.0) {
-                        tunnel_fill_light(name + "_fill_light", chord - 1.0)
+                        tunnel_lamp_string(name + "_lamps", chord, tubes)
                     }
                 }
             }

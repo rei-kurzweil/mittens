@@ -194,3 +194,26 @@ as you moved: it read as a point light. `light_specular_direction(light,
 pos, R, L)` returns the direction to the point on the tube nearest the
 reflected view ray `R` (Karis 2013), so the highlight is a streak along the
 tube; pool-tiles.frag uses it for its Blinn half vector.
+
+## Lamp strings (2026-12-22, unbuilt)
+
+`TubeLight....frequency(lamps_per_metre).phase(cycles)` turns a tube into
+a row of point lights that costs one light. `light_position` in the include
+snaps the nearest point on the segment to the nearest lamp: lamps sit where
+metres from the segment's start × frequency + phase is a whole number, kept
+inside the segment. Every shader on the include lights from that lamp as a
+point, with its normal falloff and direction, and with no extra call.
+`light_specular_direction` uses the lamp too, not a streak. A plain tube
+pays one more float compare (frequency > 0). The data travels in
+`meta.zw` (float bits), so the buffer layout is unchanged.
+
+It's exact while the light's `distance` is at most half the spacing: no
+surface is in reach of two lamps. With a longer reach, a surface where two
+lamps overlap takes only the nearer one. That leaves a faint step at the
+midpoint. The tunnels (ttc/tunnel_light.mms) use 6 m with 8 m spacing so
+the floor under each lamp is lit, and accept the step. If it shows,
+evaluate the two nearest lamps (an unrolled pair, no loop).
+
+Shaders with their own light loops (plastic, the anime-mesh and toon-mesh
+families, cartoon grass) light it as a point at its middle, as they do any
+tube.

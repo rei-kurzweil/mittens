@@ -2058,6 +2058,9 @@ pub struct VisualLight {
     pub angle: f32,
     /// Fractional softness of the spot cone edge.
     pub penumbra: f32,
+    /// A lamp string's lamps: [per metre, phase in cycles]; 0 per metre is
+    /// an even tube (TubeLightComponent::frequency).
+    pub wave: [f32; 2],
 }
 
 impl VisualWorld {

@@ -14,7 +14,8 @@
 //                     from pos - xyz to pos + xyz), w: cos of a spot's
 //                     outer half-angle
 //   meta              x: type, y: cos of a spot's inner angle (float bits),
-//                     z and w unused
+//                     z: a tube's lamps per metre (float bits; 0: an even
+//                     tube), w: their phase in cycles (float bits)
 #ifndef MESH_SURFACE_LIGHTS_GLSL
 #define MESH_SURFACE_LIGHTS_GLSL
 
@@ -30,6 +31,25 @@ layout(set=0,binding=1,std430) readonly buffer LightsSSBO {
 
 uint light_count() { return min(g_lights.count, 64u); }
 
+// A lamp string (a tube with lamps per metre in meta.z): the lamp nearest
+// world_pos, lit as a point light. Lamps sit where metres from the
+// segment's -h end * frequency + phase is whole, inside the segment. With
+// the light's range at most half the spacing no surface is in reach of two
+// lamps, so the nearest one is exact: a row of point lights for the price
+// of one. A longer range drops the further lamp where two overlap.
+vec3 light_string_lamp(Light light, vec3 world_pos, float frequency) {
+    vec3 h = light.direction_angle.xyz;
+    float half_length = length(h);
+    if (half_length <= 1e-4) return light.pos_intensity.xyz;
+    vec3 axis = h / half_length;
+    vec3 start = light.pos_intensity.xyz - h;
+    float phase = uintBitsToFloat(light.meta.w);
+    float first = ceil(phase);
+    float last = max(first, floor(2.0 * half_length * frequency + phase));
+    float lamp = clamp(round(dot(world_pos - start, axis) * frequency + phase), first, last);
+    return start + axis * ((lamp - phase) / frequency);
+}
+
 // The point a light shines from, seen from world_pos: its position, or
 // for a tube the nearest point on its segment (the "representative point",
 // so a tube lights evenly along its length and falls off like a point
@@ -37,6 +57,8 @@ uint light_count() { return min(g_lights.count, 64u); }
 vec3 light_position(Light light, vec3 world_pos) {
     vec3 p = light.pos_intensity.xyz;
     if (light.meta.x != LIGHT_TYPE_TUBE) return p;
+    float frequency = uintBitsToFloat(light.meta.z);
+    if (frequency > 0.0) return light_string_lamp(light, world_pos, frequency);
     vec3 h = light.direction_angle.xyz;
     float hh = dot(h, h);
     if (hh <= 1e-8) return p;
@@ -53,6 +75,9 @@ const float TUBE_FRONT = 0.02;
 vec3 light_position(Light light, vec3 world_pos, vec3 N) {
     vec3 p = light.pos_intensity.xyz;
     if (light.meta.x != LIGHT_TYPE_TUBE) return p;
+    // A lamp string's lamps are points: nothing to keep in front.
+    float frequency = uintBitsToFloat(light.meta.z);
+    if (frequency > 0.0) return light_string_lamp(light, world_pos, frequency);
     vec3 h = light.direction_angle.xyz;
     float hh = dot(h, h);
     if (hh <= 1e-8) return p;
@@ -89,7 +114,7 @@ bool light_direction(Light light, vec3 world_pos, vec3 N, out vec3 L, out float 
 // highlight is a streak along the tube rather than a spot that slides
 // along a shiny wall like a point light's; for other lights, the diffuse L.
 vec3 light_specular_direction(Light light, vec3 world_pos, vec3 R, vec3 L) {
-    if (light.meta.x != LIGHT_TYPE_TUBE) return L;
+    if (light.meta.x != LIGHT_TYPE_TUBE || uintBitsToFloat(light.meta.z) > 0.0) return L;
     vec3 h = light.direction_angle.xyz;
     vec3 start = light.pos_intensity.xyz - h;
     vec3 along = 2.0 * h;

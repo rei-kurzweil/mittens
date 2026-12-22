@@ -32,7 +32,9 @@ impl Default for LightsSSBO {
 impl LightsSSBO {
     /// Preserve the established shader contract: directional positions are
     /// surface-to-light vectors; spot cones store cosine bounds in the ABI;
-    /// a tube (type 4) keeps half its segment in `direction_angle.xyz`.
+    /// a tube (type 4) keeps half its segment in `direction_angle.xyz` and
+    /// its lamps per metre and phase in `meta.zw` (float bits; 0 per metre
+    /// for an even tube).
     /// The first MAX_LIGHTS of `lights`.
     pub fn from_lights<'a>(lights: impl IntoIterator<Item = &'a VisualLight>) -> Self {
         let mut data = Self::default();
@@ -67,8 +69,8 @@ impl LightsSSBO {
                         .clamp(0.0, std::f32::consts::FRAC_PI_2)
                         .cos()
                         .to_bits(),
-                    0,
-                    0,
+                    light.wave[0].max(0.0).to_bits(),
+                    light.wave[1].to_bits(),
                 ],
             };
         }
@@ -94,6 +96,7 @@ mod tests {
             direction_ws: [0.0, -1.0, 0.0],
             angle: 0.8,
             penumbra: 0.25,
+            ..Default::default()
         };
         let data = LightsSSBO::from_lights(&[light]);
         assert_eq!(data.count, 1);
@@ -123,5 +126,19 @@ mod tests {
         let data = LightsSSBO::from_lights(&[tube]);
         assert_eq!(data.lights[0].meta[0], 4);
         assert_eq!(data.lights[0].direction_angle[..3], [0.0, 0.0, 21.75]);
+        assert_eq!(data.lights[0].meta[2..], [0, 0]);
+    }
+
+    #[test]
+    fn a_lamp_string_packs_its_lamps_per_metre_and_phase() {
+        let string = VisualLight {
+            light_type: 4,
+            direction_ws: [0.0, 0.0, 20.0],
+            wave: [0.125, 0.5],
+            ..Default::default()
+        };
+        let data = LightsSSBO::from_lights(&[string]);
+        assert_eq!(f32::from_bits(data.lights[0].meta[2]), 0.125);
+        assert_eq!(f32::from_bits(data.lights[0].meta[3]), 0.5);
     }
 }

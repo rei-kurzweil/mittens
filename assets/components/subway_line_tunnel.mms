@@ -1,5 +1,5 @@
 import { platform_concrete_surface } from "./materials/subway_platform_surfaces.mms"
-import { tunnel_tubes, tunnel_fill_light, TUBE_SPACING } from "./ttc/tunnel_light.mms"
+import { tunnel_tubes, tunnel_lamp_string, TUBE_SPACING } from "./ttc/tunnel_light.mms"
 import { anime_surface } from "./materials/anime_surface.mms"
 import { keep_shared } from "./materials/glow_splat.mms"
 import { electric_track_lod, PLATE_COLOR, RAIL_COLOR } from "./trains/electric_track.mms"
@@ -13,7 +13,7 @@ import { SUBWAY_SECTION } from "./subway_station_platform.mms"
 // The station's cross-section (SUBWAY_SECTION): a flat trackbed, straight
 // walls, and the ceiling's two top corners bevelled at 45 degrees, BEVEL
 // metres each way. Bare fluorescent tubes under both bevels about every
-// TUBE_SPACING metres and one faint tube light along the ceiling
+// TUBE_SPACING metres and one lamp string along the ceiling
 // (ttc/tunnel_light.mms), a raised ledge along the foot of each wall
 // (clear of the cars' running gear and bogies), the two tracks, and
 // safety alcoves in the walls to step into out of a train's way (one per
@@ -179,12 +179,13 @@ export fn subway_line_tunnel(options: SubwayLineTunnelOptions) -> any {
             TextureFiltering.linear()
             for piece in drawn { piece }
         }
-        T.position(0.0, top - 0.35, length / 2.0) {
-            tunnel_fill_light(options.name + "_fill_light", length - 1.0)
-        }
         for piece in solids { piece }
     }
     let tubes = Math.max(1, Math.round(length / TUBE_SPACING))
+    let lamps = T.position(0.0, top - 0.35, length / 2.0) {
+        tunnel_lamp_string(options.name + "_lamps", length, tubes)
+    }
+    root.attach(lamps)
     let spots = []
     for side in [-1.0, 1.0] {
         for i in range(tubes) {
