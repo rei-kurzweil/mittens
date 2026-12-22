@@ -81,6 +81,10 @@ for index in range(12) {
             position: [index as f32 * 12., 0.05, 0.],
             radius: 3.8,
             amount: 3.,
+            // A plain cut: no blast push, round (no dent), no ragdolls.
+            blast: None,
+            dent: None,
+            ragdoll_push: None,
         });
         let deadline = Instant::now() + Duration::from_secs(60);
         while scene.systems.destroyable.cuts < index + 1 {
