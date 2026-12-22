@@ -268,13 +268,19 @@ export fn subway_station_platform(options: SubwayStationPlatformOptions) -> any 
         color = [ceiling[0], ceiling[1], ceiling[2], 1.0] }
 
     // Faces are -X, +X, -Y, +Y, -Z, +Z (west, east, down, up, south, north).
-    let boxes = []
-    let trim = []
+    let divider_x = 0.0
+    if alcove { divider_x = (lanes[2].x0 + lanes[2].x1) / 2.0 }
+    let east = { boxes = [] trim = [] rows = [] }
+    let west = { boxes = [] trim = [] rows = [] }
+    fn side_at(x: f32) -> any {
+        if alcove && x < divider_x { return west }
+        return east
+    }
     fn trim_run(x: f32, z: f32, yaw: f32, span: f32) {
-        trim.push({ x = x z = z yaw = yaw length = span })
+        side_at(x).trim.push({ x = x z = z yaw = yaw length = span })
     }
     fn add(min: vec3, max: vec3, faces: any) {
-        boxes.push({ min = min max = max faces = faces })
+        side_at((min[0] + max[0]) / 2.0).boxes.push({ min = min max = max faces = faces })
     }
     fn strip(x0: f32, x1: f32, surface: str) {
         if x1 - x0 > 0.001 {
@@ -324,7 +330,6 @@ export fn subway_station_platform(options: SubwayStationPlatformOptions) -> any 
 
     // Platforms. The strip's edges sit on dome-cell boundaries (multiples
     // of the pitch); light rows hang along each edge beside a track.
-    let light_rows = []
     for i in range(len(lanes)) {
         let lane = lanes[i]
         if lane.kind == "platform" {
@@ -348,13 +353,13 @@ export fn subway_station_platform(options: SubwayStationPlatformOptions) -> any 
                 let strip_in = Math.ceil(x0 / pitch) * pitch
                 strip(x0, strip_in, "coping")
                 strip(strip_in, strip_in + TACTILE_DOMES * pitch, "tactile")
-                light_rows.push(x0 + LIGHT_INSET)
+                side_at(x0).rows.push(x0 + LIGHT_INSET)
             }
             if east == "track" {
                 let strip_in = Math.floor(x1 / pitch) * pitch
                 strip(strip_in, x1, "coping")
                 strip(strip_in - TACTILE_DOMES * pitch, strip_in, "tactile")
-                light_rows.push(x1 - LIGHT_INSET)
+                side_at(x1).rows.push(x1 - LIGHT_INSET)
             }
             // Side walls, including the returns into Union's east recess.
             if west == "wall" {
@@ -405,6 +410,11 @@ export fn subway_station_platform(options: SubwayStationPlatformOptions) -> any 
     }
 
     let root = T { name = name }
+    east.root = root
+    if alcove {
+        east.root = T { name = name + "_east" }
+        west.root = T { name = name + "_west" }
+    }
     if options.label != null {
         let label = options.label
         for side in [-1.0, 1.0] {
@@ -419,27 +429,31 @@ export fn subway_station_platform(options: SubwayStationPlatformOptions) -> any 
                     Text { label C.rgba(SIGN_INK[0], SIGN_INK[1], SIGN_INK[2], 1.0) }
                 }
             }
-            root.attach(sign)
+            side_at(x).root.attach(sign)
         }
     }
-    let shell = T { name = name + "_shell" }
-    root.attach(shell)
-    Geometry.box_shell(shell, { boxes = boxes surfaces = surfaces })
-    let skirting = subway_platform_trim(name + "_skirting", trim, trackway)
-    root.attach(skirting)
+    fn finish_side(side: any, suffix: str) {
+        let shell = T { name = name + "_shell" + suffix }
+        side.root.attach(shell)
+        Geometry.box_shell(shell, { boxes = side.boxes surfaces = surfaces })
+        let skirting = subway_platform_trim(name + "_skirting" + suffix, side.trim, trackway)
+        side.root.attach(skirting)
+    }
+    finish_side(east, "")
+    if alcove { finish_side(west, "_west") }
     if alcove {
         let additions = union_alcove_fittings({
             name = name + "_east_alcove" wall = section.right back = alcove.back
             start_z = alcove.z0 end_z = alcove.z1 pillar_height = PEDESTRIAN_CEILING
             concrete = trackway
         })
-        root.attach(additions)
+        east.root.attach(additions)
         let recess_floor = T.position((section.right + alcove.back) / 2.0, -0.25, (alcove.z0 + alcove.z1) / 2.0) {
             Zone.cube([(alcove.back - section.right) / 2.0, 0.25, (alcove.z1 - alcove.z0) / 2.0]) {
                 Collidable.static().friction(0.85) {}
             }
         }
-        root.attach(recess_floor)
+        east.root.attach(recess_floor)
     }
     // The shell's colliders arrive when its bake does; the platforms are
     // solid from the start so nobody standing on one falls through first.
@@ -448,7 +462,7 @@ export fn subway_station_platform(options: SubwayStationPlatformOptions) -> any 
             let floor_solid = T.position((lane.x0 + lane.x1) / 2.0, -0.25, 0.0).scale(lane.x1 - lane.x0, 0.5, length) {
                 Zone.cube([0.5, 0.5, 0.5]) { Collidable.static().friction(0.85) {} }
             }
-            root.attach(floor_solid)
+            side_at((lane.x0 + lane.x1) / 2.0).root.attach(floor_solid)
         }
         if lane.kind == "divider" {
             root.attach(divider(name + "_divider", lane.x0, lane.x1, length, rail_metal, options.union_east_alcove == true))
@@ -460,23 +474,28 @@ export fn subway_station_platform(options: SubwayStationPlatformOptions) -> any 
     let row_length = platform_tube_light_length({ name = name + "_tube_light" })
     let rows = Math.max(1, Math.floor((length - LIGHT_ROW_GAP) / (row_length + LIGHT_ROW_GAP)))
     let span = rows * row_length + (rows - 1) * LIGHT_ROW_GAP
-    let row_positions = []
-    for x in light_rows {
-        for i in range(rows) {
-            let z = -span / 2.0 + row_length / 2.0 + i * (row_length + LIGHT_ROW_GAP)
-            row_positions.push([x, PEDESTRIAN_CEILING, z])
+    fn lights_for_side(side: any, suffix: str) {
+        let positions = []
+        for x in side.rows {
+            for i in range(rows) {
+                let z = -span / 2.0 + row_length / 2.0 + i * (row_length + LIGHT_ROW_GAP)
+                positions.push([x, PEDESTRIAN_CEILING, z])
+            }
         }
+        let lights = platform_tube_lights(name + "_tube_lights" + suffix, positions, { name = name + "_tube_lights" + suffix })
+        side.root.attach(lights.root)
     }
-    let lights = platform_tube_lights(name + "_tube_lights", row_positions, { name = name + "_tube_lights" })
-    root.attach(lights.root)
+    lights_for_side(east, "")
+    if alcove { lights_for_side(west, "_west") }
 
     for i in range(len(section.tracks)) {
         let track = T.position(section.tracks[i], 0.0, 0.0) {
             electric_track_lod(name + "_track_" + i, length, s.gauge, 0.7, s.rail_y, PLATE_COLOR, RAIL_COLOR, rail_metal)
         }
-        root.attach(track)
+        side_at(section.tracks[i]).root.attach(track)
     }
     let east_extent = section.right
     if alcove { east_extent = alcove.back }
-    return { root = root length = length track_x = section.track_x section = section east_extent = east_extent room_top = room_top }
+    return { root = root length = length track_x = section.track_x section = section east_extent = east_extent room_top = room_top
+        east = east.root west = west["root"] divider_x = divider_x }
 }

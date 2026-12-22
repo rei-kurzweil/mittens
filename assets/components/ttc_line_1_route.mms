@@ -25,7 +25,7 @@ import { train_engine_lights } from "./ttc/train_engine_lights.mms"
 // station (with its flares), bend piece and tunnel piece is a Room in one
 // RoomGraph (only rooms within LOAD_DISTANCE links of yours are drawn; the
 // Room depth graphics setting shifts that). A graph holds at most 64
-// rooms; this line has 56.
+// rooms; this line has 63.
 //
 // A three-car train starts on the bend, rolls into Union, then stops at
 // every station to Finch and back. The modelled shuttle uses the same
@@ -95,13 +95,17 @@ export fn ttc_line_1(options: TtcLine1Options) -> any {
 
     // A room round `contents` (placed in `frame`), its region the box
     // [centre, half size, yaw] in that frame, linked after the last one.
-    fn add_room(frame: any, id: str, label: str, contents: any, region: any) -> any {
+    fn make_room(frame: any, id: str, label: str, contents: any, region: any) -> any {
         let zone = Zone.cube(region[1]) { name = name + "_" + id + "_zone" }
         let spot = T.position(region[0][0], region[0][1], region[0][2]).rotation(0.0, region[2], 0.0) { zone }
         frame.attach(spot)
         let room = Room.region(zone).label(label) { name = name + "_" + id + "_room" }
         frame.attach(room)
-        room.attach(contents)
+        if contents { room.attach(contents) }
+        return room
+    }
+    fn add_room(frame: any, id: str, label: str, contents: any, region: any) -> any {
+        let room = make_room(frame, id, label, contents, region)
         if chain.previous { graph.link(chain.previous, room) }
         chain.previous = room
         return room
@@ -110,12 +114,8 @@ export fn ttc_line_1(options: TtcLine1Options) -> any {
     // A station from z along the frame's +Z: a flare (if it needs them),
     // the platforms, a flare. The room and track profile share this centre.
     fn station(frame: any, id: str, label: str, layout: str, length: f32, z: f32) -> any {
-        // Union (where you start) keeps square tiles; the rest are brick.
-        let tiles = "brick"
-        if id == "union" { tiles = "square" }
         let built = subway_station_platform({
-            name = name + "_" + id + "_station" label = label length = length wall_tiles = tiles layout = layout
-            union_east_alcove = id == "union"
+            name = name + "_" + id + "_station" label = label length = length wall_tiles = "brick" layout = layout
         })
         let section = built.section
         let flare = flare_length(section)
@@ -203,11 +203,55 @@ export fn ttc_line_1(options: TtcLine1Options) -> any {
     z = z + station(left_run, "st_andrew", "St Andrew", "side", station_length, z).length
     tunnel(left_run, "left_end", END_STUB, z, 1.0, true)
 
-    // Union joins the left bend's first piece; the right side chains on
-    // from Union.
-    chain.previous = null
-    let union = station(root, "union", "Union", UNION_LAYOUT, UNION_LENGTH, -union_half)
-    graph.link(union.room, left_bend.rooms[0])
+    // Union's platform halls are three links apart via either entry pair.
+    // The default depth of two shows both only in the entry rooms.
+    let built = subway_station_platform({
+        name = name + "_union_station" label = "Union" length = UNION_LENGTH
+        wall_tiles = "square" layout = UNION_LAYOUT union_east_alcove = true
+    })
+    root.attach(built.root)
+    let split = built.divider_x
+    let west_edge = built.section.left - s.wall
+    let east_edge = built.east_extent + s.wall
+    let half = UNION_LENGTH / 2.0
+    let room_y = (built.room_top - 2.0) / 2.0
+    let room_half_y = (built.room_top + 2.0) / 2.0
+    let west_room = make_room(root, "union_west", "Union west", built.west,
+        [[(west_edge + split) / 2.0, room_y, 0.0], [(split - west_edge) / 2.0, room_half_y, half], 0.0])
+    let east_room = make_room(root, "union", "Union east", built.east,
+        [[(split + east_edge) / 2.0, room_y, 0.0], [(east_edge - split) / 2.0, room_half_y, half], 0.0])
+    let approaches = []
+    let entrance = 16.0
+    let opening = Math.max(-union_section.opening[0], union_section.opening[1])
+    for end in [-1.0, 1.0] {
+        let tag = "union_entrance_" + end
+        let inner_z = end * (half + entrance / 2.0)
+        let outer_z = end * (half + (entrance + union_flare) / 2.0)
+        let gate_w = opening + s.wall + 1.0
+        let gate_west = make_room(root, tag + "_west", "Union entrance", null,
+            [[-gate_w / 2.0, 1.5, inner_z], [gate_w / 2.0, 3.5, entrance / 2.0], 0.0])
+        let gate_east = make_room(root, tag + "_east", "Union entrance", null,
+            [[gate_w / 2.0, 1.5, inner_z], [gate_w / 2.0, 3.5, entrance / 2.0], 0.0])
+        let approach = make_room(root, tag + "_approach", "Union approach", null,
+            [[0.0, 1.5, outer_z], [gate_w, 3.5, (union_flare - entrance) / 2.0], 0.0])
+        let flare = subway_station_flare({
+            name = name + "_union_flare_" + end length = union_flare
+            opening_half = opening track_x = union_section.track_x
+        })
+        let yaw = 0.0
+        if end > 0.0 { yaw = Math.pi }
+        let shell = T.position(0.0, 0.0, end * union_half).rotation(0.0, yaw, 0.0) { flare.root }
+        root.attach(shell)
+        graph.link(west_room, gate_west)
+        graph.link(gate_west, gate_east, shell)
+        graph.link(gate_east, east_room)
+        graph.link(gate_east, approach)
+        approaches.push(approach)
+    }
+    graph.link(approaches[0], left_bend.rooms[0])
+    chain.previous = approaches[1]
+    let union = { d = 0.0 room = east_room east_wall = built.section.right length = 2.0 * union_half
+        flare = union_flare track_x = union_section.track_x left = false right = true }
 
     // Right: from Union's +Z end, turning toward +X, then north.
     let right = T.position(0.0, 0.0, union_half) { name = name + "_right" }

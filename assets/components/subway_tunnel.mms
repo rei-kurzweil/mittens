@@ -1,5 +1,5 @@
 import { platform_concrete_surface } from "./materials/subway_platform_surfaces.mms"
-import { emissive_surface } from "./materials/emissive_surface.mms"
+import { tunnel_corner_light } from "./ttc/tunnel_light.mms"
 import { anime_surface } from "./materials/anime_surface.mms"
 import { keep_shared } from "./materials/glow_splat.mms"
 import { electric_track_lod, electric_arc_lod, PLATE_COLOR, RAIL_COLOR } from "./trains/electric_track.mms"
@@ -29,20 +29,16 @@ import { SUBWAY_SECTION } from "./subway_station_platform.mms"
 type SubwayTunnelStraightOptions = { name: str, length: f32, end_wall?: bool }
 type SubwayTunnelBendOptions = { name: str, radius: f32, turn: str, sweep?: f32, segments?: f32 }
 
-export let BEND_LOD: any = { shell = 220.0 lamps = 90.0 }
+export let BEND_LOD: any = { shell = 220.0 }
 let DARK = [0.20, 0.20, 0.22]
-let LAMP_SPACING = 15.0
-let LAMP_HEIGHT = 3.0
-let LAMP_COLOR = [1.0, 0.86, 0.62]
 // Collider chords on the bends are at most this long.
 let CHORD = 4.0
 // Helix steps on the bends are at most this long.
 let STEP = 1.0
 
-let shared = { lamp = null rail = null }
+let shared = { rail = null }
 fn materials() -> any {
-    if !shared.lamp {
-        shared.lamp = keep_shared(emissive_surface())
+    if !shared.rail {
         shared.rail = keep_shared(anime_surface())
     }
     return shared
@@ -51,12 +47,6 @@ fn materials() -> any {
 fn solid(position: vec3, size: vec3) -> any {
     return T.position(position[0], position[1], position[2]).scale(size[0], size[1], size[2]) {
         Zone.cube([0.5, 0.5, 0.5]) { Collidable.static().friction(0.85) {} }
-    }
-}
-
-fn lamp(position: vec3) -> any {
-    return T.position(position[0], position[1], position[2]).scale(0.06, 0.12, 0.45) {
-        R.cube() { C.rgba(LAMP_COLOR[0], LAMP_COLOR[1], LAMP_COLOR[2], 1.0) }
     }
 }
 
@@ -87,21 +77,11 @@ export fn subway_tunnel_straight(options: SubwayTunnelStraightOptions) -> any {
     let shell = T { name = options.name + "_shell" }
     root.attach(shell)
     Geometry.box_shell(shell, { boxes = boxes surfaces = surfaces })
-    let count = Math.max(1, Math.floor(length / LAMP_SPACING))
-    let lamps = T.position(0.0, 0.0, length / 2.0) {
-        name = options.name + "_lamps"
-        LOD.radius(length / 2.0) {
-            T.position(0.0, 0.0, -length / 2.0) {
-                CombineMesh {
-                    m.lamp
-                    for i in range(count) {
-                        let z = (i + 0.5) * length / count
-                        lamp([-w + 0.03, s.slab_top + LAMP_HEIGHT, z])
-                        lamp([w - 0.03, s.slab_top + LAMP_HEIGHT, z])
-                    }
-                }
+    let lamps = T {
+        for side in [-1.0, 1.0] {
+            T.position(side * (w - 0.23), s.tunnel_ceiling - 0.48, length * (0.5 + side * 0.25)) {
+                tunnel_corner_light(options.name + "_corner_light_" + side)
             }
-            LOD.level(BEND_LOD.lamps) {}
         }
     }
     root.attach(lamps)
@@ -182,7 +162,6 @@ export fn subway_tunnel_bend(options: SubwayTunnelBendOptions) -> any {
         let steps = Math.max(2, Math.ceil(arc / STEP))
         let name = options.name + "_" + k
         let pieces = Math.max(1, Math.ceil((r + w + t) * step / CHORD))
-        let lamps = Math.max(1, Math.floor(arc / LAMP_SPACING))
         let segment = T.position(center[0], center[1], center[2]) {
             name = name
             T {
@@ -192,22 +171,14 @@ export fn subway_tunnel_bend(options: SubwayTunnelBendOptions) -> any {
                     LOD.level(BEND_LOD.shell) {}
                 }
             }
-            T {
-                name = name + "_lamps"
-                LOD.radius(chord / 2.0 + w) {
-                    T.position(back[0], back[1], back[2]) {
-                        CombineMesh {
-                            m.lamp
-                            for i in range(lamps) {
-                                let b = bs + dir * step * (i + 0.5) / lamps
-                                T.rotation(0.0, b, 0.0) {
-                                    lamp([r - w + 0.03, s.slab_top + LAMP_HEIGHT, 0.0])
-                                    lamp([r + w - 0.03, s.slab_top + LAMP_HEIGHT, 0.0])
-                                }
-                            }
+            T.position(back[0], back[1], back[2]) {
+                for side in [-1.0, 1.0] {
+                    let b = bm + dir * step * side * 0.25
+                    T.rotation(0.0, b, 0.0) {
+                        T.position(r + side * (w - 0.23), s.tunnel_ceiling - 0.48, 0.0) {
+                            tunnel_corner_light(name + "_corner_light_" + side)
                         }
                     }
-                    LOD.level(BEND_LOD.lamps) {}
                 }
             }
             // Floor and walls, solid in short chords.

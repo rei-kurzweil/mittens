@@ -1,4 +1,12 @@
-import { chrome } from "./ttc_materials.mms"
+import { f32 } from "types"
+import { keep_shared } from "../materials/glow_splat.mms"
+
+// A broad, restrained highlight from the station's actual fixtures.
+let finish = MaterialDefinition(MaterialBase()).fragment("assets/shaders/plastic.frag").inputs({
+    diffuse_scale: f32, specular_scale: f32, ambient_strength: f32,
+    shininess: f32, rim_strength: f32, normal_sign: f32
+})
+let shared = { metal = null }
 
 let SEAM = 0.008
 let PANEL = 1.0
@@ -14,17 +22,23 @@ export fn union_divider(name: str, x: f32, length: f32, top: f32, dark: any) -> 
     let panel_count = Math.floor(length / (PANEL + SEAM))
     let pitch = length / panel_count
     let posts = Math.floor(panel_count / 2.5)
-    let metal = chrome()
+    if !shared.metal {
+        shared.metal = keep_shared(Material(finish).inputs({
+            diffuse_scale = 1.0 specular_scale = 0.16 ambient_strength = 0.4
+            shininess = 20.0 rim_strength = 0.0 normal_sign = 1.0
+        }))
+    }
     return T.position(x, 0.0, 0.0) {
         name = name
         CombineMesh {
             name = name + "_upper"
-            metal.material
-            Texture.with_uri(metal.uri)
+            shared.metal
             for i in range(panel_count) {
-                T.position(0.0, lower + upper / 2.0, -length / 2.0 + (i + 0.5) * pitch)
-                    .scale(0.06, upper, pitch - SEAM) {
-                    R.cube() { C.rgba(0.40, 0.39, 0.38, 1.0) }
+                for side in [-1.0, 1.0] {
+                    T.position(side * 0.03, lower + upper / 2.0, -length / 2.0 + (i + 0.5) * pitch)
+                        .rotation(0.0, side * Math.pi / 2.0, 0.0).scale(pitch - SEAM, upper, 1.0) {
+                        R.plane() { C.rgba(0.52, 0.51, 0.49, 1.0) }
+                    }
                 }
             }
         }

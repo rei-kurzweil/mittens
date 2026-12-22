@@ -3,7 +3,9 @@ use crate::engine::ecs::component::{
     AmbientLightComponent, CollidableComponent, TransformComponent,
 };
 use crate::engine::ecs::system::{TransformSystem, static_contact_system::StaticContactSystem};
-use crate::engine::ecs::{ComponentId, EventSignal, IntentValue, Signal, SignalEmitter, World};
+use crate::engine::ecs::{
+    CommandQueue, ComponentId, EventSignal, IntentValue, Signal, SignalEmitter, World,
+};
 
 fn translation(scene: &Universe, id: ComponentId) -> [f32; 3] {
     scene
@@ -57,6 +59,24 @@ fn ttc_line_1_serves_every_platform_in_both_directions() {
                 .unwrap()
                 .rgb,
             rgb
+        );
+    }
+
+    let east = labelled(&scene, "test_line_union_station_east");
+    let west = labelled(&scene, "test_line_union_station_west");
+    let mut room_system = crate::engine::ecs::system::room_system::RoomSystem::default();
+    let mut room_events = CommandQueue::new();
+    for (point, hidden) in [
+        ([8.0, 1.6, 0.0], [false, true]),
+        ([1.0, 1.6, 83.0], [false, false]),
+        ([0.0, 1.6, 0.0], [true, false]),
+        ([-1.0, 1.6, -83.0], [false, false]),
+    ] {
+        room_system.tick(&mut scene.world, Some(point), 0.0, &mut room_events);
+        assert_eq!(
+            [east, west].map(|id| scene.world.room_hidden_under(id)),
+            hidden,
+            "{point:?}"
         );
     }
 

@@ -29,3 +29,8 @@ and train on the same route distances when extracting route construction.
 Keep the outdoor terrain and skyline in their room, with culled sky draws
 and stable material batches. Compare room streaming, train clearance and
 frame costs through each portal in both directions.
+
+Keep Union's platform bakes separate so either side can be hidden before
+render submission. Preserve the shared divider, portal approach rooms and
+platform collision. Validate the default two-link view from both platforms
+and approaches, then compare visible draws and lights at Union.

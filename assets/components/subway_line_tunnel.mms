@@ -1,5 +1,5 @@
 import { platform_concrete_surface } from "./materials/subway_platform_surfaces.mms"
-import { emissive_surface } from "./materials/emissive_surface.mms"
+import { tunnel_corner_light } from "./ttc/tunnel_light.mms"
 import { anime_surface } from "./materials/anime_surface.mms"
 import { keep_shared } from "./materials/glow_splat.mms"
 import { electric_track_lod, PLATE_COLOR, RAIL_COLOR } from "./trains/electric_track.mms"
@@ -34,9 +34,6 @@ let ALCOVE_SPACING = 25.0
 let ALCOVE_WIDTH = 1.2
 let ALCOVE_DEPTH = 0.9
 let ALCOVE_HEIGHT = 2.1
-let LAMP_SPACING = 15.0
-let LAMP_HEIGHT = 3.0
-let LAMP_COLOR = [1.0, 0.86, 0.62]
 let DARK = [0.20, 0.20, 0.22]
 // The trackbed and ceiling match the stations' trough: floor nearly black,
 // ceiling dark.
@@ -44,10 +41,9 @@ let FLOOR = [0.115, 0.075, 0.068]
 let CEILING = [0.12, 0.12, 0.13]
 let ROOT2 = 1.41421356
 
-let shared = { lamp = null rail = null concrete = null }
+let shared = { rail = null concrete = null }
 fn materials() -> any {
-    if !shared.lamp {
-        shared.lamp = keep_shared(emissive_surface())
+    if !shared.rail {
         shared.rail = keep_shared(anime_surface())
         shared.concrete = platform_concrete_surface("middle", 3.0)
         keep_shared(shared.concrete.material)
@@ -86,12 +82,6 @@ fn bevel(side: f32, w: f32, top: f32, z0: f32, z1: f32) -> any {
         .rotation(0.0, 0.0, -side * Math.pi / 4.0)
         .scale(BEVEL * ROOT2 + 0.05, thick, z1 - z0) {
         R.cube() { C.rgba(CEILING[0], CEILING[1], CEILING[2], 1.0) }
-    }
-}
-
-fn lamp(position: vec3) -> any {
-    return T.position(position[0], position[1], position[2]).scale(0.06, 0.12, 0.45) {
-        R.cube() { C.rgba(LAMP_COLOR[0], LAMP_COLOR[1], LAMP_COLOR[2], 1.0) }
     }
 }
 
@@ -168,7 +158,6 @@ export fn subway_line_tunnel(options: SubwayLineTunnelOptions) -> any {
         both([-w, floor, length - t], [w, top, length])
     }
 
-    let lamps = Math.max(1, Math.floor(length / LAMP_SPACING))
     let root = T {
         name = options.name
         CombineMesh {
@@ -177,12 +166,9 @@ export fn subway_line_tunnel(options: SubwayLineTunnelOptions) -> any {
             TextureFiltering.linear()
             for piece in drawn { piece }
         }
-        CombineMesh {
-            m.lamp
-            for i in range(lamps) {
-                let z = (i + 0.5) * length / lamps
-                lamp([-w + 0.03, floor + LAMP_HEIGHT, z])
-                lamp([w - 0.03, floor + LAMP_HEIGHT, z])
+        for side in [-1.0, 1.0] {
+            T.position(side * (w - 0.23), top - 0.48, length * (0.5 + side * 0.25)) {
+                tunnel_corner_light(options.name + "_corner_light_" + side)
             }
         }
         for piece in solids { piece }
