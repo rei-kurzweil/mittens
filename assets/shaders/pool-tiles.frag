@@ -41,10 +41,10 @@ layout(set=1,binding=0,std140) uniform TileInputs {
 
 // MeshSurfaceV1 world-space lighting. Return a surface-to-light direction and
 // distance/cone-attenuated intensity; eligibility is tested by the material.
-float light_influence(uint i, out vec3 L, out float specular_amount) {
+float light_influence(uint i, vec3 N, out vec3 L, out float specular_amount) {
     Light light=g_lights.lights[i];
     float distance_to_light;
-    light_direction(light,v_world_pos,L,distance_to_light);
+    light_direction(light,v_world_pos,N,L,distance_to_light);
     float attenuation=1.0;
     float specular_attenuation=1.0;
     if(light.meta.x!=LIGHT_TYPE_DIRECTIONAL) {
@@ -81,7 +81,7 @@ void main() {
     float ceramic=smoothstep(0.80,0.93,surface.a);
     for(uint i=0u;i<light_count();i++) {
         vec3 L; float specular_amount;
-        float amount=light_influence(i,L,specular_amount);
+        float amount=light_influence(i,N,L,specular_amount);
         float ndotl=max(dot(N,L),0.0);
         if(ndotl>0.0) {
             light_amount+=amount;

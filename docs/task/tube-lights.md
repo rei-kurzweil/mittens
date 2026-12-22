@@ -173,3 +173,15 @@ the ring and outer wall. `R.partial_torus` sweeps a full round tube. A
 `R.partial_cylinder(radius, height, start, sweep, sides)` would be a small
 addition next to `cylinder` in `renderable_registry.rs` if a fixture needs
 the back half open (one that isn't pressed into a ceiling).
+
+## Flicker on surfaces facing along a tube (fixed 2026-12-22)
+
+With the plain nearest point, a surface facing along the tube (within its
+length) is lit from a point in its own plane: N.L is float noise around 0
+and the anime shaders' `dot(N, L) > 0` facing test flickers from frame to
+frame. `light_direction(light, pos, N, ...)` (the include's overload that
+takes the surface normal) lights it from the nearest point on the part of
+the segment at least `TUBE_FRONT` (2 cm) in front of the surface; a surface
+entirely behind the tube keeps the plain nearest point and stays unlit.
+anime-surface, anime-triplanar and pool-tiles use it; new shaders on the
+include should too.

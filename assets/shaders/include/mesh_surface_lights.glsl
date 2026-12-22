@@ -43,6 +43,47 @@ vec3 light_position(Light light, vec3 world_pos) {
     return p + h * clamp(dot(world_pos - p, h) / hh, -1.0, 1.0);
 }
 
+// A tube as a surface facing N sees it: the nearest point on the part of
+// the segment at least TUBE_FRONT in front of the surface. The plain
+// nearest point lies in the plane of a surface facing along the tube
+// (within its length), lighting it edge-on: N.L comes out as float noise
+// around 0 and the facing test flickers. A surface entirely behind the
+// tube gets the plain nearest point (and stays unlit).
+const float TUBE_FRONT = 0.02;
+vec3 light_position(Light light, vec3 world_pos, vec3 N) {
+    vec3 p = light.pos_intensity.xyz;
+    if (light.meta.x != LIGHT_TYPE_TUBE) return p;
+    vec3 h = light.direction_angle.xyz;
+    float hh = dot(h, h);
+    if (hh <= 1e-8) return p;
+    // Height above the surface's plane at the middle, and per unit t
+    // along the segment p + h * t, t in [-1, 1].
+    float above = dot(N, p - world_pos);
+    float rate = dot(N, h);
+    float lo = -1.0;
+    float hi = 1.0;
+    if (abs(rate) > 1e-6) {
+        float t = (TUBE_FRONT - above) / rate;
+        if (rate > 0.0) lo = max(lo, t); else hi = min(hi, t);
+    } else if (above < TUBE_FRONT) {
+        lo = 2.0;
+    }
+    float nearest = dot(world_pos - p, h) / hh;
+    if (lo > hi) return p + h * clamp(nearest, -1.0, 1.0);
+    return p + h * clamp(nearest, lo, hi);
+}
+
+// light_direction for a surface facing N: tubes light it from the part in
+// front of it (see light_position above). Prefer this one in lit shaders.
+bool light_direction(Light light, vec3 world_pos, vec3 N, out vec3 L, out float distance_to_light) {
+    vec3 delta = light.meta.x == LIGHT_TYPE_DIRECTIONAL
+        ? light.pos_intensity.xyz
+        : light_position(light, world_pos, N) - world_pos;
+    distance_to_light = length(delta);
+    L = distance_to_light > 0.00001 ? delta / distance_to_light : vec3(0.0, 1.0, 0.0);
+    return distance_to_light > 0.00001;
+}
+
 // The unit direction from world_pos toward the light, and how far it is
 // (for a directional light, the length of its stored direction). False
 // when the point is on the light (skip it).

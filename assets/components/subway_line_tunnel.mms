@@ -38,6 +38,10 @@ let LAMP_SPACING = 15.0
 let LAMP_HEIGHT = 3.0
 let LAMP_COLOR = [1.0, 0.86, 0.62]
 let DARK = [0.20, 0.20, 0.22]
+// The trackbed and ceiling match the stations' trough: floor nearly black,
+// ceiling dark.
+let FLOOR = [0.07, 0.07, 0.08]
+let CEILING = [0.12, 0.12, 0.13]
 let SLEEPERS = [0.27, 0.25, 0.23]
 let STEEL = [0.55, 0.57, 0.60]
 let ROOT2 = 1.41421356
@@ -53,11 +57,15 @@ fn materials() -> any {
     return shared
 }
 
-// A box by its min and max corner, drawn in the batch's colour.
+// A box by its min and max corner, the walls' colour unless given one.
 fn slab(min: vec3, max: vec3) -> any {
+    return tinted(min, max, DARK)
+}
+
+fn tinted(min: vec3, max: vec3, color: vec3) -> any {
     return T.position((min[0] + max[0]) / 2.0, (min[1] + max[1]) / 2.0, (min[2] + max[2]) / 2.0)
         .scale(max[0] - min[0], max[1] - min[1], max[2] - min[2]) {
-        R.cube() { C.rgba(DARK[0], DARK[1], DARK[2], 1.0) }
+        R.cube() { C.rgba(color[0], color[1], color[2], 1.0) }
     }
 }
 
@@ -79,7 +87,7 @@ fn bevel(side: f32, w: f32, top: f32, z0: f32, z1: f32) -> any {
     return T.position(mid[0] + out[0] * thick / 2.0, mid[1] + out[1] * thick / 2.0, (z0 + z1) / 2.0)
         .rotation(0.0, 0.0, -side * Math.pi / 4.0)
         .scale(BEVEL * ROOT2 + 0.05, thick, z1 - z0) {
-        R.cube() { C.rgba(DARK[0], DARK[1], DARK[2], 1.0) }
+        R.cube() { C.rgba(CEILING[0], CEILING[1], CEILING[2], 1.0) }
     }
 }
 
@@ -119,8 +127,9 @@ export fn subway_line_tunnel(options: SubwayLineTunnelOptions) -> any {
         solids.push(solid(min, max))
     }
     // Trackbed, ceiling and bevels.
-    both([-w - t, bottom, 0.0], [w + t, floor, length])
-    drawn.push(slab([-w - t, top, 0.0], [w + t, roof, length]))
+    drawn.push(tinted([-w - t, bottom, 0.0], [w + t, floor, length], FLOOR))
+    solids.push(solid([-w - t, bottom, 0.0], [w + t, floor, length]))
+    drawn.push(tinted([-w - t, top, 0.0], [w + t, roof, length], CEILING))
     for side in [-1.0, 1.0] {
         drawn.push(bevel(side, w, top, 0.0, length))
     }

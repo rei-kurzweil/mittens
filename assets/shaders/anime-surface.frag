@@ -24,7 +24,7 @@ void main() {
     for(uint i=0u;i<light_count();i++) {
         Light light=g_lights.lights[i];
         vec3 L; float distance_to_light;
-        if(!light_direction(light,v_world_pos,L,distance_to_light)) continue;
+        if(!light_direction(light,v_world_pos,N,L,distance_to_light)) continue;
         float attenuation=light_attenuation(light,L,distance_to_light);
         // Match the anime family's facing gate, rather than cosine shading.
         if(dot(N,L)>0.0) {

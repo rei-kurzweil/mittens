@@ -31,8 +31,9 @@ type PlatformTubeLightOptions = {
 let GLOW_RADIUS = 0.22
 let HAZE_RADIUS = 0.8
 let LIGHT_DROP = -0.4
-let METAL = [0.62, 0.64, 0.68]
-// The metal joints stand a little proud of the lamps.
+// The short spacers between the lamps: dark metal.
+let METAL = [0.08, 0.08, 0.09]
+// The spacers stand a little proud of the lamps.
 let JOINT_SWELL = 1.12
 
 let shared = { glow = null tube = null metal = null }
@@ -47,9 +48,11 @@ fn materials() -> any {
 
 // A cylinder of radius r along local Z from z0 to z1 (R.cylinder runs from
 // its origin up +Y; turned onto Z).
-fn rod(z0: f32, z1: f32, r: f32, color: vec3) -> any {
+// material is given per cylinder (not on a CombineMesh): the emissive
+// lamps drew black when batched.
+fn rod(z0: f32, z1: f32, r: f32, color: vec3, material: any) -> any {
     return T.position(0.0, 0.0, z0).rotation(Math.pi / 2.0, 0.0, 0.0).scale(r * 2.0, z1 - z0, r * 2.0) {
-        R.cylinder() { C.rgba(color[0], color[1], color[2], 1.0) }
+        R.cylinder() { material C.rgba(color[0], color[1], color[2], 1.0) }
     }
 }
 
@@ -96,19 +99,15 @@ export fn platform_tube_light(options: PlatformTubeLightOptions) -> any {
     let root = T {
         name = options.name
         Raycastable.disabled()
-        CombineMesh {
-            m.tube
-            for i in range(lamps) {
-                let z0 = start + gap + i * pitch
-                rod(z0, z0 + lamp_length, radius, color)
-            }
+        // Every lamp shares one cylinder mesh and material, and every
+        // spacer another: two instanced draws a row.
+        for i in range(lamps) {
+            let z0 = start + gap + i * pitch
+            rod(z0, z0 + lamp_length, radius, color, m.tube)
         }
-        CombineMesh {
-            m.metal
-            for i in range(lamps + 1) {
-                let z0 = start + i * pitch
-                rod(z0, z0 + gap, radius * JOINT_SWELL, METAL)
-            }
+        for i in range(lamps + 1) {
+            let z0 = start + i * pitch
+            rod(z0, z0 + gap, radius * JOINT_SWELL, METAL, m.metal)
         }
         // Glow lines run along local X: turn them onto Z.
         T {

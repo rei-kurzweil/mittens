@@ -57,6 +57,11 @@ let LIGHT_INSET = 0.8
 let LIGHT_ROW_GAP = 2.0
 
 let DARK = [0.20, 0.20, 0.22, 1.0]
+// The track trough reads darkest: its floor nearly black, the ceiling over
+// it dark, its sides (down from the platform edges) a little lighter.
+let TROUGH_FLOOR = [0.07, 0.07, 0.08, 1.0]
+let TROUGH_SIDE = [0.25, 0.25, 0.27, 1.0]
+let TRACK_CEILING = [0.12, 0.12, 0.13, 1.0]
 let FLOOR = [0.80, 0.79, 0.76, 1.0]
 let YELLOW = [0.98, 0.76, 0.08, 1.0]
 let WALL_TILE = [0.90, 0.92, 0.93, 1.0]
@@ -90,6 +95,9 @@ export fn subway_station_platform(options: SubwayStationPlatformOptions) -> any 
     let rail_metal = anime_surface()
     let surfaces = {}
     surfaces["dark"] = { material = trackway.material texture = trackway.uri color = DARK }
+    surfaces["trough_floor"] = { material = trackway.material texture = trackway.uri color = TROUGH_FLOOR }
+    surfaces["trough_side"] = { material = trackway.material texture = trackway.uri color = TROUGH_SIDE }
+    surfaces["track_ceiling"] = { material = trackway.material texture = trackway.uri color = TRACK_CEILING }
     surfaces["floor"] = { material = floor.material texture = floor.uri color = FLOOR }
     surfaces["tactile"] = { material = tactile.material texture = tactile.uri color = YELLOW }
     surfaces["coping"] = { material = trackway.material texture = trackway.uri color = COPING }
@@ -114,12 +122,13 @@ export fn subway_station_platform(options: SubwayStationPlatformOptions) -> any 
     // The strip's edges on dome-cell boundaries (multiples of the pitch).
     let strip_in = Math.ceil(w / TACTILE_DOME_PITCH) * TACTILE_DOME_PITCH
     let strip_out = strip_in + TACTILE_DOMES * TACTILE_DOME_PITCH
-    let all_dark = ["dark", "dark", "dark", "dark", "dark", "dark"]
     // The trackbed and the ceiling over the tracks.
-    boxes.push({ min = [-w, bottom, z0] max = [w, s.slab_top, z1] faces = all_dark })
-    boxes.push({ min = [-w, s.track_ceiling, z0] max = [w, roof, z1] faces = all_dark })
+    boxes.push({ min = [-w, bottom, z0] max = [w, s.slab_top, z1]
+        faces = ["dark", "dark", "dark", "trough_floor", "dark", "dark"] })
+    boxes.push({ min = [-w, s.track_ceiling, z0] max = [w, roof, z1]
+        faces = ["dark", "dark", "track_ceiling", "dark", "dark", "dark"] })
     for side in [-1.0, 1.0] {
-        sided(side, w, back, bottom, 0.0, z0, z1, "dark", "dark", "dark", "floor", "dark", "dark")
+        sided(side, w, back, bottom, 0.0, z0, z1, "trough_side", "dark", "dark", "floor", "dark", "dark")
         if strip_in - w > 0.001 {
             sided(side, w, strip_in, 0.0, TACTILE_RAISE, z0, z1, "coping", "coping", "coping", "coping", "coping", "coping")
         }
@@ -127,7 +136,7 @@ export fn subway_station_platform(options: SubwayStationPlatformOptions) -> any 
         sided(side, back, back + t, 0.0, PEDESTRIAN_CEILING, z0, z1, "wall", "dark", "dark", "dark", "dark", "dark")
         sided(side, w, back + t, PEDESTRIAN_CEILING, PEDESTRIAN_CEILING + 0.3, z0 - t, z1 + t, "dark", "dark", "ceiling", "dark", "dark", "dark")
         // The bulkhead from the pedestrian ceiling up to the tracks' ceiling.
-        sided(side, w, w + 0.3, PEDESTRIAN_CEILING + 0.3, roof, z0, z1, "dark", "dark", "dark", "dark", "dark", "dark")
+        sided(side, w, w + 0.3, PEDESTRIAN_CEILING + 0.3, roof, z0, z1, "track_ceiling", "dark", "dark", "dark", "dark", "dark")
         // End walls over the platform, tiled on their inside.
         sided(side, w, back + t, 0.0, PEDESTRIAN_CEILING, z0 - t, z0, "dark", "dark", "dark", "dark", "dark", "wall")
         sided(side, w, back + t, 0.0, PEDESTRIAN_CEILING, z1, z1 + t, "dark", "dark", "dark", "dark", "wall", "dark")
