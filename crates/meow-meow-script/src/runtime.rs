@@ -244,9 +244,22 @@ impl SignalDeclaration {
     }
 }
 
+/// What a host call does, so a keyframe callback's statements can be split
+/// between its audio pass (run ahead of time, so sounds land on the beat)
+/// and its visual pass (run on time). Untagged calls are unknown and run in
+/// both, so tags only ever skip work that is known to be safe to skip.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Effect {
+    /// Schedules audio only (a note, a clip playing).
+    Audio,
+    /// Changes the world or what is drawn only (a transform, a colour).
+    Visual,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ComponentDeclaration {
     name: String,
+    effect: Option<Effect>,
     default_constructor: ImplementationTarget,
     aliases: Vec<String>,
     body_mode: ComponentBodyMode,
@@ -269,6 +282,10 @@ impl ComponentDeclaration {
     }
     pub fn aliases(&self) -> impl ExactSizeIterator<Item = &str> {
         self.aliases.iter().map(String::as_str)
+    }
+    /// The effect of creating this component or calling methods on it.
+    pub fn effect(&self) -> Option<Effect> {
+        self.effect
     }
     pub fn body_mode(&self) -> ComponentBodyMode {
         self.body_mode
@@ -345,6 +362,8 @@ impl ApiDeclaration {
 #[derive(Debug, Clone)]
 pub struct RuntimeSpec {
     component_name_policy: ComponentNamePolicy,
+    method_effects: Vec<(String, Effect)>,
+    receiver_effects: Vec<(String, Effect)>,
     components: Vec<ComponentDeclaration>,
     builtins: Vec<BuiltinDeclaration>,
     apis: Vec<ApiDeclaration>,
@@ -357,6 +376,14 @@ impl RuntimeSpec {
     }
     pub fn component_name_policy(&self) -> ComponentNamePolicy {
         self.component_name_policy
+    }
+    /// Method names the host tagged with an effect, whatever they're called on.
+    pub fn method_effects(&self) -> impl ExactSizeIterator<Item = (&str, Effect)> {
+        self.method_effects.iter().map(|(name, effect)| (name.as_str(), *effect))
+    }
+    /// Globals (builtin tables, namespaces) whose every call the host tagged.
+    pub fn receiver_effects(&self) -> impl ExactSizeIterator<Item = (&str, Effect)> {
+        self.receiver_effects.iter().map(|(name, effect)| (name.as_str(), *effect))
     }
     pub fn components(&self) -> impl ExactSizeIterator<Item = &ComponentDeclaration> {
         self.components.iter()
@@ -473,6 +500,8 @@ impl std::error::Error for RuntimeSpecError {}
 
 pub struct RuntimeSpecBuilder<I> {
     component_name_policy: ComponentNamePolicy,
+    method_effects: Vec<(String, Effect)>,
+    receiver_effects: Vec<(String, Effect)>,
     components: Vec<ComponentDeclaration>,
     builtins: Vec<BuiltinDeclaration>,
     apis: Vec<ApiDeclaration>,
@@ -485,6 +514,8 @@ impl<I> Default for RuntimeSpecBuilder<I> {
     fn default() -> Self {
         Self {
             component_name_policy: ComponentNamePolicy::StrictRegistered,
+            method_effects: vec![],
+            receiver_effects: vec![],
             components: vec![],
             builtins: vec![],
             apis: vec![],
@@ -536,6 +567,7 @@ impl<I> RuntimeSpecBuilder<I> {
     ) -> &mut Self {
         let declaration = ComponentDeclaration {
             name: name.into(),
+            effect: None,
             default_constructor: ImplementationTarget::Pure,
             aliases: vec![],
             body_mode: ComponentBodyMode::Standard,
@@ -564,6 +596,7 @@ impl<I> RuntimeSpecBuilder<I> {
         let operation_id = self.bind(implementation);
         let declaration = ComponentDeclaration {
             name: name.into(),
+            effect: None,
             default_constructor: ImplementationTarget::Host(operation_id),
             aliases: vec![],
             body_mode: ComponentBodyMode::Standard,
@@ -630,6 +663,19 @@ impl<I> RuntimeSpecBuilder<I> {
         configure(&mut builder);
         self
     }
+    /// Tags a method name with an effect wherever it's called (`x.name(...)`
+    /// with `x` any variable). Keyframe callbacks made only of such calls
+    /// run in one pass instead of both.
+    pub fn method_effect(&mut self, name: impl Into<String>, effect: Effect) -> &mut Self {
+        self.method_effects.push((name.into(), effect));
+        self
+    }
+    /// Tags every call on the global `receiver` (a builtin table or a
+    /// namespace: `Receiver.anything(...)`) with an effect.
+    pub fn receiver_effect(&mut self, receiver: impl Into<String>, effect: Effect) -> &mut Self {
+        self.receiver_effects.push((receiver.into(), effect));
+        self
+    }
     pub fn build(self) -> Result<ConfiguredRuntime<I>, RuntimeSpecError> {
         validate_runtime_spec(&self.components, &self.builtins, &self.apis, &self.signals)?;
         validate_bindings(
@@ -641,6 +687,8 @@ impl<I> RuntimeSpecBuilder<I> {
         )?;
         let spec = RuntimeSpec {
             component_name_policy: self.component_name_policy,
+            method_effects: self.method_effects,
+            receiver_effects: self.receiver_effects,
             components: self.components,
             builtins: self.builtins,
             apis: self.apis,
@@ -683,6 +731,12 @@ impl<I> ComponentBuilder<'_, I> {
     }
     pub fn body_mode(&mut self, mode: ComponentBodyMode) -> &mut Self {
         self.declaration.body_mode = mode;
+        self
+    }
+    /// Tags the component with an effect: an audio component's constructors,
+    /// and calls on a variable holding one, run in a keyframe's audio pass.
+    pub fn effect(&mut self, effect: Effect) -> &mut Self {
+        self.declaration.effect = Some(effect);
         self
     }
     pub fn positional(&mut self, ty: ValueType) -> &mut Self {
@@ -1189,6 +1243,7 @@ impl ValueSignature {
 #[derive(Debug, Clone)]
 pub(crate) struct ComponentSpec {
     pub name: String,
+    pub effect: Option<Effect>,
     pub aliases: Vec<String>,
     pub body_mode: ComponentBodyMode,
     pub constructors: HashMap<String, ValueSignature>,
@@ -1216,6 +1271,8 @@ pub(crate) struct ComponentOperationIds {
 #[derive(Debug, Clone)]
 pub(crate) struct Catalog {
     pub component_name_policy: ComponentNamePolicy,
+    pub method_effects: HashMap<String, Effect>,
+    pub receiver_effects: HashMap<String, Effect>,
     pub components: HashMap<String, Arc<ComponentSpec>>,
     pub component_operations: HashMap<String, Arc<ComponentOperationIds>>,
     pub apis: HashMap<String, Arc<HostApiSpec>>,
@@ -1226,17 +1283,38 @@ pub(crate) struct Catalog {
 }
 
 impl Catalog {
+    /// Whether `name` (a component name or alias) is an audio component.
+    pub(crate) fn is_audio_component(&self, name: &str) -> bool {
+        self.components
+            .get(&name.to_lowercase())
+            .is_some_and(|component| component.effect == Some(Effect::Audio))
+    }
+
+    /// The effect the host tagged method `name` with, if any.
+    pub(crate) fn method_effect(&self, name: &str) -> Option<Effect> {
+        self.method_effects.get(name).copied()
+    }
+
+    /// The effect of every call on the global `name`, if the host tagged it.
+    pub(crate) fn receiver_effect(&self, name: &str) -> Option<Effect> {
+        self.receiver_effects.get(name).copied()
+    }
+
     pub(crate) fn has_namespace(&self, name: &str) -> bool {
         self.namespaces
             .iter()
             .any(|namespace| namespace.eq_ignore_ascii_case(name))
     }
 
+    /// Names the parser must not read as components: top-level namespaces
+    /// and builtins (a host's uppercase table such as a note table), unless
+    /// a component of the same name is registered.
     pub(crate) fn parser_namespaces(&self) -> impl Iterator<Item = String> + '_ {
         self.namespaces
             .iter()
             .filter(|namespace| !namespace.contains('.'))
-            .filter(|namespace| !self.components.contains_key(&namespace.to_lowercase()))
+            .chain(self.builtins.iter())
+            .filter(|name| !self.components.contains_key(&name.to_lowercase()))
             .cloned()
     }
 
@@ -1379,9 +1457,11 @@ impl Runtime {
     }
 }
 
-fn compile_catalog(spec: &RuntimeSpec) -> Catalog {
+pub(crate) fn compile_catalog(spec: &RuntimeSpec) -> Catalog {
     let mut catalog = Catalog {
         component_name_policy: spec.component_name_policy,
+        method_effects: spec.method_effects.iter().cloned().collect(),
+        receiver_effects: spec.receiver_effects.iter().cloned().collect(),
         components: HashMap::new(),
         apis: HashMap::new(),
         namespaces: HashSet::new(),
@@ -1424,6 +1504,7 @@ fn compile_catalog(spec: &RuntimeSpec) -> Catalog {
         });
         let component = Arc::new(ComponentSpec {
             name: declaration.name.clone(),
+            effect: declaration.effect,
             aliases: declaration.aliases.clone(),
             body_mode: declaration.body_mode,
             constructors: declaration

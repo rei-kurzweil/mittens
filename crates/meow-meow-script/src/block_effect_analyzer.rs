@@ -1,5 +1,11 @@
+//! Splits a keyframe callback's statements between its audio and visual
+//! passes. What counts as audio or visual comes from the host's runtime spec
+//! (`ComponentBuilder::effect`, `RuntimeSpecBuilder::method_effect`); the
+//! language names no components or methods. Without a catalog everything
+//! that calls out is unknown and runs in both passes.
 use crate::KeyframeEffectProfile;
 use crate::ast::{BinOpKind, BlockStatement, Expression, Statement};
+use crate::runtime::{Catalog, Effect};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum EffectKind {
@@ -26,12 +32,15 @@ pub struct BlockEffectAnalysis {
 pub struct BlockEffectAnalyzer;
 
 impl BlockEffectAnalyzer {
-    pub fn analyze_keyframe_block(body: &BlockStatement) -> BlockEffectAnalysis {
+    pub(crate) fn analyze_keyframe_block(
+        body: &BlockStatement,
+        catalog: Option<&Catalog>,
+    ) -> BlockEffectAnalysis {
         let statements: Vec<StatementEffectSummary> = body
             .statements
             .iter()
             .map(|stmt| StatementEffectSummary {
-                effect_kind: classify_statement(stmt),
+                effect_kind: classify_statement(stmt, catalog),
             })
             .collect();
 
@@ -66,36 +75,29 @@ impl From<&BlockEffectAnalysis> for KeyframeEffectProfile {
     }
 }
 
-pub(crate) fn classify_statement(stmt: &Statement) -> EffectKind {
+pub(crate) fn classify_statement(stmt: &Statement, catalog: Option<&Catalog>) -> EffectKind {
+    let block = |statements: &[Statement]| {
+        summarize(statements.iter().map(|stmt| classify_statement(stmt, catalog)))
+    };
     match stmt {
-        Statement::Expression(expr) => classify_expr(expr),
-        Statement::Block(block) => summarize(block.statements.iter().map(classify_statement)),
+        Statement::Expression(expr) => classify_expr(expr, catalog),
+        Statement::Block(body) => block(&body.statements),
         Statement::If(if_stmt) => {
-            let mut effects = vec![summarize(
-                if_stmt
-                    .then_branch
-                    .statements
-                    .iter()
-                    .map(classify_statement),
-            )];
+            let mut effects = vec![block(&if_stmt.then_branch.statements)];
             if let Some(else_branch) = &if_stmt.else_branch {
                 let effect = match else_branch {
-                    crate::ast::ElseBranch::Block(block) => {
-                        summarize(block.statements.iter().map(classify_statement))
-                    }
+                    crate::ast::ElseBranch::Block(body) => block(&body.statements),
                     crate::ast::ElseBranch::If(next_if) => {
-                        classify_statement(&Statement::If((**next_if).clone()))
+                        classify_statement(&Statement::If((**next_if).clone()), catalog)
                     }
                 };
                 effects.push(effect);
             }
             summarize(effects)
         }
-        Statement::ForIn { body, .. } | Statement::While { body, .. } => {
-            summarize(body.statements.iter().map(classify_statement))
-        }
+        Statement::ForIn { body, .. } | Statement::While { body, .. } => block(&body.statements),
         // A local binding is effect-free only when computing its value is.
-        Statement::Assignment(assignment) => classify_expr(&assignment.value),
+        Statement::Assignment(assignment) => classify_expr(&assignment.value, catalog),
         // Reassignment can change state that outlives the block (a captured
         // variable or a table field another callback reads), so it is never
         // safe to skip.
@@ -108,49 +110,40 @@ pub(crate) fn classify_statement(stmt: &Statement) -> EffectKind {
     }
 }
 
-fn classify_expr(expr: &Expression) -> EffectKind {
+fn classify_expr(expr: &Expression, catalog: Option<&Catalog>) -> EffectKind {
     match expr {
+        // Creating an audio component (a note) schedules audio.
+        Expression::Component(component)
+            if catalog.is_some_and(|catalog| catalog.is_audio_component(&component.component_type.0)) =>
+        {
+            EffectKind::Audio
+        }
         Expression::Call(call) => match call.callee.as_ref() {
             Expression::BinaryOp {
                 op: BinOpKind::Dot,
                 lhs,
                 rhs,
-            } => {
-                if matches!(lhs.as_ref(), Expression::Identifier(id) if id.0 == "MusicNote")
-                    && matches!(rhs.as_ref(), Expression::Identifier(id) if matches!(id.0.as_str(), "a" | "b" | "c" | "d" | "e" | "f" | "g"))
+            } => match (lhs.as_ref(), rhs.as_ref()) {
+                // Calls on a global the host tagged audio (a note table).
+                (Expression::Identifier(receiver), _)
+                    if catalog.and_then(|catalog| catalog.receiver_effect(&receiver.0)) == Some(Effect::Audio) =>
                 {
                     EffectKind::Audio
-                } else if matches!(lhs.as_ref(), Expression::Identifier(_))
-                    && matches!(rhs.as_ref(), Expression::Identifier(id) if is_known_visual_method(&id.0))
-                {
-                    // Only methods with an explicit engine-side visual/world
-                    // contract are phase-pure.  A lookalike table method or a
-                    // helper function remains Unknown.
-                    EffectKind::Visual
-                } else {
-                    EffectKind::Unknown
                 }
-            }
+                // Only methods the host tagged as visual are phase-pure; a
+                // lookalike table method or a helper function stays Unknown.
+                (Expression::Identifier(_), Expression::Identifier(method))
+                    if catalog.and_then(|catalog| catalog.method_effect(&method.0)) == Some(Effect::Visual) =>
+                {
+                    EffectKind::Visual
+                }
+                _ => EffectKind::Unknown,
+            },
             _ => EffectKind::Unknown,
         },
         _ => EffectKind::None,
     }
 }
-
-fn is_known_visual_method(name: &str) -> bool {
-    matches!(
-        name,
-        "update_transform"
-            | "set_intensity"
-            | "set_text"
-            | "attach"
-            | "detach"
-            | "remove"
-            | "set_visible"
-            | "set_enabled"
-    )
-}
-
 fn summarize(effects: impl IntoIterator<Item = EffectKind>) -> EffectKind {
     let mut saw_audio = false;
     let mut saw_visual = false;

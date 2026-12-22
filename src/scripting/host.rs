@@ -1318,7 +1318,6 @@ pub(super) fn external_value_to_legacy(value: mms::Value) -> Result<legacy::Valu
         mms::Value::Identifier(v) => legacy::Value::Identifier(v),
         mms::Value::BuiltinTable(kind) => legacy::Value::BuiltinTable(match kind {
             mms::BuiltinTableKind::Math => legacy::BuiltinTableKind::Math,
-            mms::BuiltinTableKind::MusicNote => legacy::BuiltinTableKind::MusicNote,
         }),
         mms::Value::ComponentExpr(_) => {
             return Err(mms::HostError::failure(
@@ -1382,7 +1381,6 @@ fn legacy_value_to_external(value: legacy::Value) -> Result<mms::Value, mms::Hos
         legacy::Value::Identifier(v) => mms::Value::Identifier(v),
         legacy::Value::BuiltinTable(kind) => mms::Value::BuiltinTable(match kind {
             legacy::BuiltinTableKind::Math => mms::BuiltinTableKind::Math,
-            legacy::BuiltinTableKind::MusicNote => mms::BuiltinTableKind::MusicNote,
         }),
         other => {
             return Err(mms::HostError::failure(

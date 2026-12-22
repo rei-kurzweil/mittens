@@ -856,7 +856,7 @@ impl MeowMeowParser {
     fn parse_ident_leading_expression(&mut self) -> Result<Expression, ParseError> {
         let ident_index = self.pos;
         let ident = self.expect_ident()?;
-        let is_builtin_table = matches!(ident.0.as_str(), "Math" | "MusicNote");
+        let is_builtin_table = ident.0 == "Math";
         let is_component_type = self.is_component_name(&ident.0);
 
         // `Type(args)` calls the component's default constructor (the host

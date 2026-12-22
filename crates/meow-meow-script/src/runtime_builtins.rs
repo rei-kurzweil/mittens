@@ -15,7 +15,6 @@ impl<I> RuntimeSpecBuilder<I> {
             "on",
             "on_global",
             "Math",
-            "MusicNote",
         ] {
             self.pure_builtin(name, ValueSignature::any());
         }

@@ -1547,7 +1547,13 @@ fn parse_constructor_no_body() {
 
 #[test]
 fn parse_music_note_as_builtin_call_not_component() {
-    let prog = parse("MusicNote.e(4, 0.25, lead)");
+    // MusicNote is Mittens' builtin note table (not the language's): with the
+    // engine's vocabulary it parses as a call on that table.
+    let configured = crate::scripting::runtime_config::build_mittens_runtime().unwrap();
+    let prog = configured
+        .runtime()
+        .parse_program("MusicNote.e(4, 0.25, lead)")
+        .unwrap();
     assert_eq!(prog.len(), 1);
     let Statement::Expression(Expression::Call(call)) = &prog[0] else {
         panic!("expected call expression statement");

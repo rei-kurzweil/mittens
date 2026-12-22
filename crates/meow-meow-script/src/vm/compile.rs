@@ -211,7 +211,7 @@ impl Compiler<'_, '_> {
     /// audio or a call on a variable holding an audio component, otherwise
     /// in the visual pass (the tree walker's `is_audio_statement`).
     fn phase_guard(&mut self, statement: &Statement) -> Result<usize, String> {
-        let mode = if classify_statement(statement) == EffectKind::Audio {
+        let mode = if classify_statement(statement, self.catalog) == EffectKind::Audio {
             255
         } else if let Statement::Expression(Expression::Call(call)) = statement
             && let Expression::BinaryOp { op: BinOpKind::Dot, lhs, .. } = call.callee.as_ref()
@@ -432,7 +432,7 @@ impl Compiler<'_, '_> {
         let spec = self.spec(type_name);
         let mode = spec.as_ref().map_or(ComponentBodyMode::Standard, |spec| spec.body_mode);
         if mode == ComponentBodyMode::Deferred {
-            let analysis = BlockEffectAnalyzer::analyze_keyframe_block(&component.body);
+            let analysis = BlockEffectAnalyzer::analyze_keyframe_block(&component.body, self.catalog);
             let profile = crate::KeyframeEffectProfile::from(&analysis);
             let index = u8::try_from(self.proto().effect_profiles.len())
                 .map_err(|_| "more than 256 deferred bodies in one function".to_string())?;

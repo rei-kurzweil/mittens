@@ -157,21 +157,37 @@ pub fn build_mittens_runtime() -> Result<MittensRuntime, mms::RuntimeSpecError> 
     let mut builder = mms::RuntimeSpec::builder::<MittensBinding>();
     builder
         .component_name_policy(mms::ComponentNamePolicy::StrictRegistered)
-        .with_standard_builtins();
+        .with_standard_builtins()
+        // MusicNote.c(octave, beats, voice): a note table, Mittens' own. Its
+        // calls schedule audio, so a keyframe runs them in its audio pass.
+        .pure_builtin("MusicNote", mms::ValueSignature::any())
+        .receiver_effect("MusicNote", mms::Effect::Audio);
+    // Methods whose only effect is on the world or what's drawn: a keyframe
+    // made of just these skips its audio pass.
+    for method in [
+        "update_transform", "set_intensity", "set_text", "attach", "detach", "remove",
+        "set_visible", "set_enabled",
+    ] {
+        builder.method_effect(method, mms::Effect::Visual);
+    }
 
     crate::scripting::rigging_binding::register(&mut builder);
 
     for &canonical in crate::scripting::component_registry::SUPPORTED_COMPONENT_NAMES {
-        // `MusicNote` is currently both a standard builtin table and an
+        // `MusicNote` is both Mittens' note table (a builtin, above) and an
         // engine component name. The RuntimeSpec correctly rejects that
-        // ambiguous global declaration; resolving the language spelling is a
-        // separate vocabulary decision. The `NOTE` component shortform stays
+        // ambiguous global declaration; resolving the spelling is a separate
+        // vocabulary decision. The `NOTE` component shortform stays
         // on the legacy path until then.
         if canonical == "MusicNote" {
             continue;
         }
         builder.component(canonical, |component| {
             component_common::register(component, canonical);
+            // Calls on a variable holding one run in a keyframe's audio pass.
+            if matches!(canonical, "AudioClip" | "AudioOscillator" | "AudioGain") {
+                component.effect(mms::Effect::Audio);
+            }
 
             let floats = |count| component_signature(vec![mms::ValueType::F32; count]);
             let unsigned = |count| component_signature(vec![mms::ValueType::U32; count]);

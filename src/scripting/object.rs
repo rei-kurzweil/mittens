@@ -14,7 +14,6 @@ use crate::engine::transform::TransformTrs;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum BuiltinTableKind {
     Math,
-    MusicNote,
 }
 
 // ---------------------------------------------------------------------------

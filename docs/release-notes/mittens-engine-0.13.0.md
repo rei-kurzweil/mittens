@@ -77,6 +77,13 @@ These highlights cover changes since the 0.12.0 release.
   `POSITIONAL_COMPONENT_CONSTRUCTOR` (it used to call one named `new`, except
   for a hard-coded `XRHand`). Hosts register their default constructors
   under that name.
+- The crate names no engine audio or visual vocabulary. `MusicNote` is no
+  longer a standard builtin (`BuiltinTableKind::MusicNote` is removed), and
+  the keyframe pass split asks the host: `Effect` (`Audio` / `Visual`),
+  `ComponentBuilder::effect`, `RuntimeSpecBuilder::method_effect` and
+  `receiver_effect`. Untagged calls run in both passes, as before. Mittens
+  registers `MusicNote` (tagged audio), its audio components and its visual
+  methods itself.
 - `COMPONENT_SHORTFORMS`, `ComponentShortformEntry`,
   `expand_component_shortform` and `shortform_for_component` are removed:
   the crate names no components. Hosts declare short names as aliases on

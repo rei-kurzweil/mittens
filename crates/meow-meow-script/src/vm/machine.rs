@@ -728,11 +728,12 @@ impl Vm {
                 let audio = match d.a {
                     255 => true,
                     254 => false,
-                    register => matches!(
-                        self.registers[r(register)],
-                        VmValue::Component { kind, .. }
-                            if matches!(self.heap.component_type(kind), "AudioClip" | "AudioOscillator" | "AudioGain")
-                    ),
+                    register => match self.registers[r(register)] {
+                        VmValue::Component { kind, .. } => self.catalog().is_some_and(|catalog| {
+                            catalog.is_audio_component(self.heap.component_type(kind))
+                        }),
+                        _ => false,
+                    },
                 };
                 let skip = match self.phase {
                     crate::CallbackPhase::All => false,

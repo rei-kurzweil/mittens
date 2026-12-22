@@ -9,7 +9,6 @@ use crate::block_effect_analyzer::BlockEffectAnalysis;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum BuiltinTableKind {
     Math,
-    MusicNote,
 }
 
 // ---------------------------------------------------------------------------

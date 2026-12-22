@@ -1221,7 +1221,8 @@ impl<'a, H: Host> Evaluator<'a, H> {
             children: Vec::new(),
         };
         if body_mode == ComponentBodyMode::Deferred {
-            let analysis = BlockEffectAnalyzer::analyze_keyframe_block(&component.body);
+            let analysis =
+                BlockEffectAnalyzer::analyze_keyframe_block(&component.body, self.catalog.as_deref());
             let effect_profile = crate::KeyframeEffectProfile::from(&analysis);
             let closure = RuntimeClosure {
                 body: component.body.clone(),
@@ -1874,12 +1875,14 @@ impl<'a, H: Host> Evaluator<'a, H> {
         }
     }
 
-    /// A statement for the audio pass: statically audio (MusicNote), or a
-    /// call made directly on a variable holding an audio component. Reading
-    /// that variable changes nothing.
+    /// A statement for the audio pass: statically audio (creating a
+    /// component the host tagged audio), or a call made directly on a
+    /// variable holding an audio component. Reading that variable changes
+    /// nothing.
     fn is_audio_statement(&self, statement: &Statement) -> bool {
         use crate::block_effect_analyzer::{EffectKind, classify_statement};
-        if classify_statement(statement) == EffectKind::Audio {
+        let catalog = self.catalog.as_deref();
+        if classify_statement(statement, catalog) == EffectKind::Audio {
             return true;
         }
         let Statement::Expression(Expression::Call(call)) = statement else {
@@ -1899,7 +1902,7 @@ impl<'a, H: Host> Evaluator<'a, H> {
         matches!(
             self.lookup(&name.0),
             Some(Value::ComponentObject { component_type, .. })
-                if matches!(component_type.as_str(), "AudioClip" | "AudioOscillator" | "AudioGain")
+                if catalog.is_some_and(|catalog| catalog.is_audio_component(&component_type))
         )
     }
 
