@@ -185,3 +185,12 @@ the segment at least `TUBE_FRONT` (2 cm) in front of the surface; a surface
 entirely behind the tube keeps the plain nearest point and stays unlit.
 anime-surface, anime-triplanar and pool-tiles use it; new shaders on the
 include should too.
+
+## Specular streaks (2026-12-22)
+
+Shiny surfaces (the station's pool-tile walls) still took a tube's
+highlight from its single nearest point, a spot that slid along the wall
+as you moved: it read as a point light. `light_specular_direction(light,
+pos, R, L)` returns the direction to the point on the tube nearest the
+reflected view ray `R` (Karis 2013), so the highlight is a streak along the
+tube; pool-tiles.frag uses it for its Blinn half vector.

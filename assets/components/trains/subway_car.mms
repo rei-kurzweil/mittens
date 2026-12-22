@@ -1,7 +1,8 @@
 import { cartoon_glass, CARTOON_GLASS_MATCAP } from "../materials/cartoon_glass.mms"
-import { anime_surface } from "../materials/anime_surface.mms"
 import { emissive_surface } from "../materials/emissive_surface.mms"
-import { subway_train_bench } from "./subway_train_bench.mms"
+import { seat_bank } from "../ttc/seat.mms"
+import { car_floor } from "../ttc/car_floor.mms"
+import { brushed_metal } from "../ttc/ttc_materials.mms"
 import { subway_train_handle } from "./subway_train_handle.mms"
 
 // A plain subway car you can walk around inside while it moves. Local +Z
@@ -9,8 +10,9 @@ import { subway_train_handle } from "./subway_train_handle.mms"
 //
 // 15 m long and 3 m wide, the floor 0.95 m above the rails and 2.45 m of
 // headroom under the ceiling. On each side two open doorways (1.4 m wide,
-// 2.1 m tall) stand either side of the middle; each doorway has a two-seat
-// bench on either side of it along the wall and two windows on either side
+// 2.1 m tall) stand either side of the middle; each doorway has a bank of
+// two TTC seats (ttc/seat.mms) on either side of it along the wall and two
+// windows on either side
 // above, and an upright pole at each of its inner corners. Straps hang from
 // two ceiling rails, and two lit strips run along the ceiling with one
 // point light in the middle. The ends have a window each.
@@ -26,7 +28,9 @@ import { subway_train_handle } from "./subway_train_handle.mms"
 // Level of detail: from FAR_BOXES metres the car draws as a few boxes (body,
 // window band, running gear) and from GONE nothing; its light goes with the
 // detail. Only drawing switches: the deck, walls and zones keep colliding.
-// options (all optional): name, body, trim, floor ([r, g, b]; the body is
+// The shell is brushed metal (ttc_materials.mms) and the floor the TTC
+// car floor (ttc/car_floor.mms: grippy grey with a velvet line).
+// options (all optional): name, body, trim ([r, g, b]; the body is
 // beige-white, the trim grey), light (false leaves out the point light).
 // Returns { root, length, width, floor_top }.
 let LENGTH = 15.0
@@ -53,14 +57,14 @@ let WINDOWS = [-6.55, -5.25, -1.95, -0.65, 0.65, 1.95, 5.25, 6.55]
 let FAR_BOXES = 30.0
 let GONE = 100.0
 
-fn part(position, size, color, material) {
+fn part(position: vec3, size: vec3, color: vec3, material: any) -> any {
     return T.position(position[0], position[1], position[2]).scale(size[0], size[1], size[2]) {
         R.cube() { material C.rgba(color[0], color[1], color[2], 1.0) }
     }
 }
 // Keep the renderable and collider under one fixture so the same impact
 // retires both. Opaque pieces remain in the shell batch after damage.
-fn breakable(position, size, color, material) {
+fn breakable(position: vec3, size: vec3, color: vec3, material: any) -> any {
     return T.position(position[0], position[1], position[2]).scale(size[0], size[1], size[2]) {
         Destroyable.threshold(6.0).chunk_size(0.65).remove_below(0.25)
         R.cube() { material C.rgba(color[0], color[1], color[2], 1.0) }
@@ -68,7 +72,7 @@ fn breakable(position, size, color, material) {
     }
 }
 
-fn window_pane(position, size, material) {
+fn window_pane(position: vec3, size: vec3, material: any) -> any {
     return T.position(position[0], position[1], position[2]).scale(size[0], size[1], size[2]) {
         Destroyable.breakaway().threshold(3.0)
         R.cube() {
@@ -81,14 +85,14 @@ fn window_pane(position, size, material) {
     }
 }
 
-fn deck_box(position, size) {
+fn deck_box(position: vec3, size: vec3) -> any {
     return T.position(position[0], position[1], position[2]).scale(size[0], size[1], size[2]) {
         Zone.cube([0.5, 0.5, 0.5]) { Collidable.static().friction(0.85) {} }
     }
 }
 
 // The solid stretches of one side wall along Z, between the doorways.
-fn wall_spans() {
+fn wall_spans() -> any {
     let half = LENGTH / 2.0
     let door = DOOR_WIDTH / 2.0
     return [[-half, -DOOR_Z - door], [-DOOR_Z + door, DOOR_Z - door], [DOOR_Z + door, half]]
@@ -96,7 +100,7 @@ fn wall_spans() {
 
 // The wall between windows (and between a window and a doorway or end) at
 // window height, as [start, end] along Z.
-fn window_pillars() {
+fn window_pillars() -> any {
     let pillars = []
     for span in wall_spans() {
         let edge = span[0]
@@ -112,20 +116,21 @@ fn window_pillars() {
     return pillars
 }
 
-export fn subway_car(options) {
+type SubwayCarOptions = { name?: str, body?: vec3, trim?: vec3, light?: bool }
+
+export fn subway_car(options: SubwayCarOptions) -> any {
     let name = "subway_car"
     let body = [0.90, 0.88, 0.82]
     let trim = [0.55, 0.57, 0.60]
-    let floor = [0.50, 0.51, 0.53]
     let with_light = true
     if options {
         if options["name"] != null { name = options.name }
         if options["body"] != null { body = options.body }
         if options["trim"] != null { trim = options.trim }
-        if options["floor"] != null { floor = options.floor }
         if options["light"] == false { with_light = false }
     }
-    let material = anime_surface()
+    let brushed = brushed_metal()
+    let material = brushed.material
     let glow = emissive_surface()
     let half = LENGTH / 2.0
     let side_x = WIDTH / 2.0 - WALL / 2.0
@@ -137,12 +142,13 @@ export fn subway_car(options) {
         name = name + "_shell"
         Raycastable.disabled()
         material
-        // Running gear, floor and roof.
+        Texture.with_uri(brushed.uri)
+        TextureFiltering.linear()
+        // Running gear and roof (the floor's surface is car_floor's).
         part([0.0, 0.5, 0.0], [WIDTH - 0.5, 0.6, LENGTH - 1.4], [0.22, 0.23, 0.25], material)
         for z in [-5.3, 5.3] {
             part([0.0, 0.22, z], [WIDTH - 0.8, 0.44, 2.6], [0.17, 0.18, 0.20], material)
         }
-        part([0.0, FLOOR_TOP - 0.075, 0.0], [WIDTH, 0.15, LENGTH], floor, material)
         let roof_length = (LENGTH + 0.04) / 6.0
         for i in range(6) {
             breakable([0.0, (CEILING + ROOF_TOP) / 2.0, (i - 2.5) * roof_length],
@@ -203,7 +209,7 @@ export fn subway_car(options) {
         }
     }
 
-    // Benches: one either side of each doorway, along each wall, facing in.
+    // Seat banks: one either side of each doorway, along each wall, facing in.
     let bench_spots = []
     for door_z in [-DOOR_Z, DOOR_Z] {
         for away in [-1.0, 1.0] {
@@ -211,16 +217,19 @@ export fn subway_car(options) {
         }
     }
     let fittings = T { name = name + "_fittings" }
+    let floor_surface = car_floor({ name = name + "_floor" length = LENGTH - 2.0 * WALL width = WIDTH - 2.0 * WALL })
+    let floor_spot = T.position(0.0, FLOOR_TOP, 0.0) { floor_surface.root }
+    fittings.attach(floor_spot)
     let deck_parts = []
     for side in [-1.0, 1.0] {
         for z in bench_spots {
-            let bench = subway_train_bench(2, { material = material })
-            // The bench's sitters face local +Z: turn that toward the aisle.
+            let bench = seat_bank(2, { name = name + "_seats_" + side + "_" + z })
+            // The bank's sitters face local +Z: turn that toward the aisle.
             let place = T.position(side * (WIDTH / 2.0 - WALL - bench.depth / 2.0), FLOOR_TOP, z)
                 .rotation(0.0, -side * Math.pi / 2.0, 0.0) { bench.root }
             fittings.attach(place)
             deck_parts.push(deck_box([side * (WIDTH / 2.0 - WALL - bench.depth / 2.0), FLOOR_TOP + bench.seat_height / 2.0, z],
-                [bench.depth, bench.seat_height, bench.length]))
+                [bench.depth, bench.seat_height, bench.width]))
         }
         // Upright poles at the doorways' inner corners.
         for door_z in [-DOOR_Z, DOOR_Z] {

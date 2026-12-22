@@ -412,7 +412,6 @@ assets/components/towns/subway_security_vent.mms
 assets/components/towns/subway_silo_vent.mms
 assets/components/towns/subway_vent_grate.mms
 assets/components/trains/railroad_lod.mms
-assets/components/trains/subway_car.mms
 assets/components/trains/subway_train_bench.mms
 assets/components/trains/subway_train_handle.mms
 assets/components/ui/default_xr_emote_wheel.mms

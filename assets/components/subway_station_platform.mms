@@ -58,9 +58,9 @@ let LIGHT_ROW_GAP = 2.0
 
 let DARK = [0.20, 0.20, 0.22, 1.0]
 // The track trough reads darkest: its floor nearly black, the ceiling over
-// it dark, its sides (down from the platform edges) a little lighter.
+// it dark, its sides (down from the platform edges) between the two.
 let TROUGH_FLOOR = [0.07, 0.07, 0.08, 1.0]
-let TROUGH_SIDE = [0.25, 0.25, 0.27, 1.0]
+let TROUGH_SIDE = [0.10, 0.10, 0.11, 1.0]
 let TRACK_CEILING = [0.12, 0.12, 0.13, 1.0]
 let FLOOR = [0.80, 0.79, 0.76, 1.0]
 let YELLOW = [0.98, 0.76, 0.08, 1.0]

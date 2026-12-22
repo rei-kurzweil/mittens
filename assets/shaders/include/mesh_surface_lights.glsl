@@ -84,6 +84,26 @@ bool light_direction(Light light, vec3 world_pos, vec3 N, out vec3 L, out float 
     return distance_to_light > 0.00001;
 }
 
+// The direction a specular highlight reflects from: for a tube, toward the
+// point on it nearest the reflected view ray R (Karis 2013), so its
+// highlight is a streak along the tube rather than a spot that slides
+// along a shiny wall like a point light's; for other lights, the diffuse L.
+vec3 light_specular_direction(Light light, vec3 world_pos, vec3 R, vec3 L) {
+    if (light.meta.x != LIGHT_TYPE_TUBE) return L;
+    vec3 h = light.direction_angle.xyz;
+    vec3 start = light.pos_intensity.xyz - h;
+    vec3 along = 2.0 * h;
+    vec3 to_start = start - world_pos;
+    float r_along = dot(R, along);
+    float denominator = dot(along, along) - r_along * r_along;
+    float t = denominator > 1e-6
+        ? (dot(R, to_start) * r_along - dot(to_start, along)) / denominator
+        : 0.5;
+    vec3 delta = start + along * clamp(t, 0.0, 1.0) - world_pos;
+    float distance_to_point = length(delta);
+    return distance_to_point > 0.00001 ? delta / distance_to_point : L;
+}
+
 // The unit direction from world_pos toward the light, and how far it is
 // (for a directional light, the length of its stored direction). False
 // when the point is on the light (skip it).

@@ -2,6 +2,7 @@ import { subway_station_platform, SUBWAY_SECTION } from "./subway_station_platfo
 import { subway_tunnel_bend } from "./subway_tunnel.mms"
 import { subway_line_tunnel } from "./subway_line_tunnel.mms"
 import { subway_car } from "./trains/subway_car.mms"
+import { train_engine_lights } from "./ttc/train_engine_lights.mms"
 
 // TTC Line 1 blocked out underground (examples/ttc_line_1.mms). Union is a
 // full-length station at the origin, its tracks along local Z. From each
@@ -47,6 +48,8 @@ let TRAIN_ACCEL = 1.0
 let TRAIN_BRAKE = 1.2
 // Where the train waits: this far up the north run past the bend.
 let TRAIN_WAIT = 160.0
+// The destination signs' height on a car end (between its window and roof).
+let SIGN_Y = 3.1
 
 export fn ttc_line_1(options: TtcLine1Options) -> any {
     let name = options.name
@@ -185,11 +188,31 @@ fn line_1_train(name: str, parent: any) -> any {
     let spacing = 0.0
     let root = T { name = name + "_train" }
     parent.attach(root)
+    let signs = []
     for i in range(TRAIN_CARS) {
         let car = subway_car({ name = name + "_train_car_" + i })
         spacing = car.length + CAR_GAP
         root.attach(car.root)
         cars.push(car.root)
+        // The train's two outer ends: the first car's -Z end (towards Union,
+        // its front coming in) and the last car's +Z end. Cars face +Z
+        // outbound (line_point's yaw), so the first car's end is turned round.
+        let outer = 0.0
+        if i == 0 { outer = -1.0 }
+        if i == TRAIN_CARS - 1 { outer = 1.0 }
+        if outer != 0.0 {
+            let sign = train_engine_lights({ name = name + "_train_sign_" + i destination = "1 Vaughan" })
+            let yaw = 0.0
+            if outer < 0.0 { yaw = Math.pi }
+            let spot = T.position(0.0, SIGN_Y, outer * (car.length / 2.0 + 0.005)).rotation(0.0, yaw, 0.0) { sign.root }
+            car.root.attach(spot)
+            signs.push(sign)
+        }
+    }
+    // Southbound into Union the train goes on round to Vaughan; heading
+    // back up the Yonge side, to Finch.
+    fn destination(text: str) {
+        for sign in signs { sign.set_destination(text) }
     }
     // d: the train's middle along line_point; it waits up the line, comes
     // in, dwells, goes back out.
@@ -208,8 +231,10 @@ fn line_1_train(name: str, parent: any) -> any {
             if state.timer > 0.0 { return }
             if state.phase == "waiting" {
                 state.target = 0.0
+                destination("1 Vaughan")
             } else {
                 state.target = wait_at
+                destination("1 Finch")
             }
             state.phase = "moving"
             state.speed = 0.0

@@ -75,6 +75,7 @@ void main() {
     vec3 bump=surface.rgb*2.0-1.0;
     N=normalize(N*max(bump.z,0.01)+(U*bump.x+V*bump.y)*tile.normal_strength);
     vec3 eye=view_direction();
+    vec3 R=reflect(-eye,N);
     float light_amount=0.0;
     vec3 specular=vec3(0);
     vec3 light_rgb=vec3(0);
@@ -86,7 +87,7 @@ void main() {
         if(ndotl>0.0) {
             light_amount+=amount;
             light_rgb+=max(g_lights.lights[i].color_distance.rgb,vec3(0.0))*amount;
-            vec3 H=normalize(L+eye);
+            vec3 H=normalize(light_specular_direction(g_lights.lights[i],v_world_pos,R,L)+eye);
             float highlight=pow(max(dot(N,H),0.0),max(tile.shininess,1.0));
             specular+=g_lights.lights[i].color_distance.rgb*highlight*ndotl*specular_amount*tile.specular_strength*ceramic;
         }
