@@ -71,6 +71,7 @@ impl LightSystem {
             direction_ws: Self::spot_direction(world, component),
             angle: light.angle,
             penumbra: light.penumbra,
+            ..Default::default()
         }
     }
 
