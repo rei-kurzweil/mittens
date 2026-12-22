@@ -71,6 +71,11 @@ fn pickup_glb_closed_parts_can_be_submitted_without_box_substitution() {
                     revision: mesh.index() as u64,
                     mesh: source.clone(),
                     cutter,
+                    // Keep every remainder however small, and the debris as
+                    // the cut's own pieces: the checks below conserve volume
+                    // between the two.
+                    remove_below: 0.0,
+                    detailed_debris: None,
                 })
                 .unwrap();
             let deadline = Instant::now() + Duration::from_secs(10);
