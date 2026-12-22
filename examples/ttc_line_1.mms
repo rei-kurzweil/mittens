@@ -13,24 +13,27 @@ if requested_view == "desktop" || requested_view == "flat" {
 
 import { make_rooftop_player } from "../assets/components/characters/rooftop_player.mms"
 import { xr_settings_panel } from "../assets/components/panels/xr_settings_panel.mms"
-import { subway_station_platform } from "../assets/components/subway_station_platform.mms"
-import { subway_tunnel_straight, subway_tunnel_bend } from "../assets/components/subway_tunnel.mms"
+import { ttc_line_1 } from "../assets/components/ttc_line_1_route.mms"
 
-// TTC Line 1, a first piece: one side-platform station (two platforms, the
-// two tracks between them) with the line running north out of it into a
-// big quarter-circle bend west, the way Line 1 swings round right after
-// Union, then on west to a wall; south of the station a short stub ends in
-// a wall too. The bend is four pieces, each streamed through its own LOD.
-// No train yet, and no outside: there's no sky to load until there's
-// somewhere outside to go.
+// TTC Line 1, blocked out underground: Union (a full-length side-platform
+// station) in the middle of a U. From each end a big quarter bend turns
+// the line north: on the left twelve tunnel pieces to St Andrew, on the
+// right five times as far with King, Queen, Dundas, College, Wellesley,
+// Sherbourne, Rosedale, St Clair and Eglinton (shorter stations for now)
+// and three tunnel pieces between each. Tunnels have safety alcoves to
+// step into. Every station and tunnel piece is a room: only those within
+// two links of yours are drawn (Graphics settings > Rooms > Room depth
+// shifts that). A train rolls into Union 10 s after you arrive, stops,
+// heads back up the line and comes in again. No outside yet, so no sky.
 //
 //   cargo run --release -- load examples/ttc_line_1.mms
 //
 // Desktop (MITTENS_VIEW=desktop): WASD + mouse, V toggles the third-person
 // camera. XR: sticks move, Y toggles it.
 //
-// The station: assets/components/subway_station_platform.mms; tunnels:
-// subway_tunnel.mms; tube lights: platform_tube_light.mms.
+// The line: assets/components/ttc_line_1_route.mms (stations:
+// subway_station_platform.mms, bends: subway_tunnel.mms, straight tunnels:
+// subway_line_tunnel.mms, the train: trains/subway_car.mms).
 
 // Local voice drives Mitten's mouth. Stays neutral without a microphone.
 let microphone = AudioInput {}
@@ -44,28 +47,8 @@ BGC.rgba(0.02, 0.02, 0.025, 1.0)
 // Underground: a low, slightly warm ambient; the tube lights do the rest.
 AL.rgb(0.22, 0.21, 0.20)
 
-let STATION_LENGTH = 150.0
-let BEND_RADIUS = 80.0
-
-let station = subway_station_platform({ name = "ttc_union" length = STATION_LENGTH })
-station.root
-
-// North: the bend west, then a straight run to a wall.
-let bend = subway_tunnel_bend({ name = "ttc_union_bend" radius = BEND_RADIUS turn = "left" })
-let north = T.position(0.0, 0.0, STATION_LENGTH / 2.0) {
-    name = "ttc_line_1_north"
-    bend.root
-    T.position(bend.exit.position[0], 0.0, bend.exit.position[2]).rotation(0.0, bend.exit.yaw, 0.0) {
-        subway_tunnel_straight({ name = "ttc_union_west_run" length = 60.0 end_wall = true })
-    }
-}
-north
-
-// South: a short stub, walled at its end.
-T.position(0.0, 0.0, -STATION_LENGTH / 2.0).rotation(0.0, Math.pi, 0.0) {
-    name = "ttc_line_1_south"
-    subway_tunnel_straight({ name = "ttc_union_south_stub" length = 40.0 end_wall = true })
-}
+let line = ttc_line_1({ name = "ttc_line_1" })
+line.root
 
 // Start on the east platform, facing the tracks.
 let local = make_rooftop_player({ prefix = "local" local_player = true avatar = "mitten" use_xr = use_xr use_desktop = use_desktop voice_level = voice_level mouth_tuning = mouth_tuning })

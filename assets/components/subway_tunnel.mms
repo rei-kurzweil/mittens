@@ -23,7 +23,8 @@ import { SUBWAY_SECTION } from "./subway_station_platform.mms"
 // that drops them past BEND_LOD.shell and the lamps past BEND_LOD.lamps;
 // its rails have their own LOD (railroad_lod.mms). Its colliders (floor and
 // walls, short straight chords) always stay. Returns { root, segments, exit }:
-// segments [{ root, center }], exit { position, yaw } where the next piece
+// segments [{ root, center, yaw, half_length }] (yaw: the heading at the
+// piece's middle; half_length: half its chord), exit { position, yaw } where the next piece
 // goes (yaw turns local +Z onto the way out).
 type SubwayTunnelStraightOptions = { name: str, length: f32, end_wall?: bool }
 type SubwayTunnelBendOptions = { name: str, radius: f32, turn: str, sweep?: f32, segments?: f32 }
@@ -229,7 +230,10 @@ export fn subway_tunnel_bend(options: SubwayTunnelBendOptions) -> any {
             }
         }
         root.attach(segment)
-        segments.push({ root = segment center = center })
+        // The heading along the curve at the piece's middle (yaw turning
+        // local +Z onto it) and half its chord, for a region round it.
+        let yaw = Math.atan2(-dir * Math.sin(bm), -dir * Math.cos(bm))
+        segments.push({ root = segment center = center yaw = yaw half_length = chord / 2.0 })
     }
     let b1 = b0 + dir * sweep
     // Left ends heading -X (yaw -sweep), right heading +X (yaw sweep).
