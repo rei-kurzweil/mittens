@@ -8,7 +8,7 @@ import { smoke } from "../smoke.mms"
 // Nothing is built until the first puff, and the frame listener runs only
 // while it's smoking or fading.
 // anchor: where the smoke leaves (a node on the weapon).
-export fn weapon_smoke(name, anchor) {
+export fn weapon_smoke(name: str, anchor: any) -> any {
     let state = { effect = null tick = null left = 0.0 }
 
     fn finish() {
@@ -29,7 +29,7 @@ export fn weapon_smoke(name, anchor) {
         anchor.attach(effect.source)
         state.effect = effect
     }
-    fn puff(seconds) {
+    fn puff(seconds: f32) {
         if !anchor.is_alive() { return }
         if !state.effect { build() }
         state.left = Math.max(state.left, seconds)

@@ -7,24 +7,42 @@ import { vec3, vec4 } from "types"
 
 let pose_type = { translation: vec3, rotation_quat_xyzw: vec4, scale: vec3 }
 
+type SharedStaLauncherOptions = {
+    weapon_id: str
+    socket?: any
+    rank?: f32
+    mounts?: any
+    can_fire?: any
+    on_hit?: any
+    on_explosion?: any
+    fast_rocket?: bool
+    left_pointer?: str
+    right_pointer?: str
+    user?: str
+    hide_beyond?: f32
+    restock_beats_per_second?: f32
+    restock_seconds?: f32
+    return_when_taken?: bool
+}
+
 // How long the barrel smokes after a shot (weapon_smoke).
 let LAUNCH_SMOKE_SECONDS = 2.0
 
 // The grip and impacts share the scene's peer lifecycle. Only the holder
 // creates a rocket; its final contact is replicated by the launcher device.
-export fn shared_sta_launcher(label, options) {
+export fn shared_sta_launcher(label: str, options: SharedStaLauncherOptions) -> any {
     let barrel_smoke = { trail = null }
     let restock_rate = options["restock_beats_per_second"]
     // The one-chamber stock value also carries the round variant.
     let default_ammo = 1
     if options["fast_rocket"] { default_ammo = 2 }
     let restock = { timer = null grab = null }
-    fn on_ammo(amount) {
+    fn on_ammo(amount: f32) {
         if !restock.timer { return }
         restock.grab.set_ammo(amount)
         if amount == 0 { restock.timer.start() }
     }
-    fn can_reload() { return !restock.timer || restock.grab.state.owner == options.rank }
+    fn can_reload() -> bool { return !restock.timer || restock.grab.state.owner == options.rank }
     let tool = sta_rocket_launcher({
         name = label socket = options["socket"] weapon_id = options.weapon_id
         can_fire = options["can_fire"] on_hit = options["on_hit"] on_explosion = options["on_explosion"]
@@ -54,7 +72,7 @@ export fn shared_sta_launcher(label, options) {
         if breech.outgoing { breech.outgoing.set_binding_enabled(local) }
         if breech.incoming { breech.incoming.set_binding_enabled(!local) }
     }
-    fn apply_ammo(amount, returned) {
+    fn apply_ammo(amount: f32, returned: bool) {
         if returned {
             restock.timer.cancel()
             held.pointer = null
@@ -102,7 +120,7 @@ export fn shared_sta_launcher(label, options) {
     // It skips the restock timer and does not change the shared stock.
     fn load() { if !tool.has_ammo() { tool.apply_ammo(default_ammo, false) } }
     if !grab { return { root = grip grip = grip load = load } }
-    fn bind_pointer(pointer) {
+    fn bind_pointer(pointer: any) {
         grab.bind_pointer(pointer)
         on(pointer, "PointerGrabbed", fn(event) {
             if event.target != tool.hinge.query("[name='back_half']") { return }
@@ -117,7 +135,7 @@ export fn shared_sta_launcher(label, options) {
             update_hinge_bindings()
         })
     }
-    fn connect(group, address) {
+    fn connect(group: any, address: str) {
         grab.connect(group, address)
         tool.network.connect(group, address)
         let channel_name = options.weapon_id + ".hinge"

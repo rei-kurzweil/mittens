@@ -250,10 +250,6 @@ assets/components/vehicles/vehicle_glass.mms
 assets/components/vehicles/vehicle_patrol.mms
 assets/components/vehicles/vehicle_respawn_pedestal.mms
 assets/components/washroom_fixtures.mms
-assets/components/weapons/burst_rocket_weapon_controller.mms
-assets/components/weapons/shared_sta_launcher.mms
-assets/components/weapons/ship_machine_pistol.mms
-assets/components/weapons/weapon_restock.mms
 assets/components/xr_fps_readout.mms
 docs/draft/examples/avc-head-neck-pose-driver.mms
 examples/0-9-x-openxr-flowchart.mms
@@ -372,7 +368,6 @@ assets/components/furniture/furniture_parts.mms
 assets/components/furniture/kitchen_sink.mms
 assets/components/furniture/pillow.mms
 assets/components/furniture/sofa.mms
-assets/components/machine-pistol.mms
 assets/components/materials/cartoon_glass.mms
 assets/components/materials/glow_stack.mms
 assets/components/materials/monitor_static.mms
@@ -428,7 +423,5 @@ assets/components/ui/emote_wheel.mms
 assets/components/ui/inventory_grid.mms
 assets/components/vehicles/rocket_cart.mms
 assets/components/vehicles/truck_damage_readout.mms
-assets/components/weapons/weapon_lod.mms
-assets/components/weapons/weapon_smoke.mms
 assets/components/xr_controller_model.mms
 examples/hover-glow-grid.mms

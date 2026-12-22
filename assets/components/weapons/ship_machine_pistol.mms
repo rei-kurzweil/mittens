@@ -16,7 +16,7 @@ import { PLASMA_SHIELD } from "../projectiles/plasma_bolt.mms"
 // the origin, +Y up, the barrel along -Z). Tune with the magazine model.
 let magazine_well_position = [0.0, -0.06, 0.03]
 
-fn play_impact(point) {
+fn play_impact(point: vec3) {
     let effect = mini_explosion(point, 2.0)
     effect.root
     effect.animation.play()
@@ -40,7 +40,7 @@ let PIN_SHARE = 0.25
 let GLANCING_SHARE = 0.5
 let RAGDOLL_PUSH_PER_DAMAGE = 0.55
 
-export fn apply_machine_pistol_impact(point, amount, facing) {
+export fn apply_machine_pistol_impact(point: vec3, amount: f32, facing: vec4) {
     let n = null
     let square = 1.0
     if facing {
@@ -67,7 +67,7 @@ export fn apply_machine_pistol_impact(point, amount, facing) {
 // A hit's surface normal and how square-on it was (the cosine between the
 // shot and the normal), for shared_impact's oriented slot. Zero when the hit
 // has no normal, which cuts round.
-export fn machine_pistol_facing(hit) {
+export fn machine_pistol_facing(hit: any) -> vec4 {
     let n = hit.normal
     let d = hit.direction
     if !n || !d { return [0.0, 0.0, 0.0, 0.0] }
@@ -81,18 +81,18 @@ export fn machine_pistol_facing(hit) {
 // Laser hits' health and shield damage against their base values: 30% more
 // on health, 30% less on shields (tuned 2026-12-16). LASER_HEALTH alone is
 // a player's hit on another player.
-export let LASER_HEALTH = 1.3
+export let LASER_HEALTH: f32 = 1.3
 let LASER_SHIELD = 0.7
 
 // A machine pistol's hits on health count this much (1.2 points a hit,
 // times LASER_HEALTH): an NPC's body hits (npc_mitten/health.mms and its
 // replicated puppet), and an NPC's shots that land on a player
 // (target_combat's points).
-export let MACHINE_PISTOL_HEALTH = 1.2 * LASER_HEALTH
+export let MACHINE_PISTOL_HEALTH: f32 = 1.2 * LASER_HEALTH
 
 // How much harder than a pistol's this laser hit lands: its damage_scale
 // (the turret's machine gun sets 1.5), else 1.
-export fn laser_damage_scale(hit) {
+export fn laser_damage_scale(hit: any) -> f32 {
     if hit["damage_scale"] != null { return hit.damage_scale }
     return 1.0
 }
@@ -103,7 +103,7 @@ export fn laser_damage_scale(hit) {
 // or a hit with no normal, half that. Both times laser_damage_scale and
 // LASER_SHIELD.
 let STEEP_SHIELD_ANGLE = Math.pi / 4.0
-export fn machine_pistol_shield_damage(hit) {
+export fn machine_pistol_shield_damage(hit: any) -> f32 {
     let square = machine_pistol_facing(hit)[3]
     let amount = PLASMA_SHIELD * 0.5
     if square >= Math.cos(STEEP_SHIELD_ANGLE) { amount = PLASMA_SHIELD }
@@ -157,11 +157,11 @@ let SINK_VENTS = [
 ]
 
 let shared_heat = { sink = null halo = null }
-fn sink_material() {
+fn sink_material() -> any {
     if !shared_heat.sink { shared_heat.sink = keep_shared(emissive_surface()) }
     return shared_heat.sink
 }
-fn halo_material() {
+fn halo_material() -> any {
     if !shared_heat.halo { shared_heat.halo = keep_shared(gaussian_glow_material(1.0)) }
     return shared_heat.halo
 }
@@ -170,14 +170,14 @@ fn halo_material() {
 // built at unit size and scaled into the grip's frame round the barrel's
 // front, pointing along -Z. Unshaded hot orange times emission (black when
 // cold).
-fn heat_sink(emission) {
+fn heat_sink(emission: any) -> any {
     return T.position(0.0, SINK_Y, SINK_Z).rotation(-Math.pi / 2.0, 0.0, 0.0).scale(SINK_RADIUS, SINK_RADIUS, SINK_RADIUS) {
         R.perforated_tube(1.0, 0.18, 4.5, 4, 8, 0.2) { sink_material() C.rgba(HOT_ORANGE[0], HOT_ORANGE[1], HOT_ORANGE[2], 1.0) emission }
     }
 }
 // Four times the first box's volume, its width half its height and length,
 // its inner face where the first one's was.
-fn ammo_box(material) {
+fn ammo_box(material: any) -> any {
     return T.position(0.044, 0.035, -0.07).scale(0.047, 0.094, 0.094) {
         R.cube() { material C.rgba(0.80, 0.81, 0.82, 1.0) }
     }
@@ -188,7 +188,28 @@ fn ammo_box(material) {
 // For a shared pistol pass { socket, weapon_id, rank, mounts? }, bind the local pointers
 // and connect/disconnect the assembly with the scene's peer lifecycle.
 // Optional can_fire(user) and on_hit(hit) supply the scene's gameplay rules.
-export fn ship_machine_pistol(label, options) {
+type ShipMachinePistolOptions = {
+    socket?: any
+    weapon_id?: str
+    rank?: f32
+    mounts?: any
+    shared_impacts?: any
+    can_fire?: any
+    on_hit?: any
+    left_pointer?: str
+    right_pointer?: str
+    user?: str
+    opaque_bucket?: str
+    full_auto?: bool
+    ammunition?: f32
+    world_damage?: bool   // default true
+    hide_beyond?: f32
+    restock_beats_per_second?: f32
+    restock_seconds?: f32
+    return_when_taken?: bool
+}
+
+export fn ship_machine_pistol(label: str, options: ShipMachinePistolOptions) -> any {
     let scale = 0.085
     let hand_offset = 0.05
     // options.opaque_bucket draws a hand-held pistol before the scenery.
@@ -219,10 +240,10 @@ export fn ship_machine_pistol(label, options) {
         if options["right_pointer"] { right_pointer = options.right_pointer }
         if options["user"] { user = options.user }
     }
-    fn locally_owned() { return !sharing.grab || sharing.grab.state.owner == options.rank }
+    fn locally_owned() -> bool { return !sharing.grab || sharing.grab.state.owner == options.rank }
     // Heat: see HEAT_PER_SHOT (full auto only).
     let heat = { value = 0.0 venting = false vent_left = 0.0 cooling = false }
-    fn can_fire(user) {
+    fn can_fire(user: any) -> bool {
         return locally_owned() && !heat.venting && (!fire_gate || fire_gate(user)) &&
             (user != null || !script.can_fire || script.can_fire())
     }
@@ -230,7 +251,7 @@ export fn ship_machine_pistol(label, options) {
     if own_impacts {
         impacts = shared_impact({ socket = sharing.socket name = sharing.id apply = apply_machine_pistol_impact oriented = true })
     }
-    fn impact(hit) {
+    fn impact(hit: any) {
         let facing = machine_pistol_facing(hit)
         if impacts { impacts.hit(hit.hit_point, hit.damage, facing) }
         else if options && options["world_damage"] == false { play_impact(hit.hit_point) }
@@ -313,7 +334,7 @@ export fn ship_machine_pistol(label, options) {
     }
     let ammo_display = { pending = false shown = ammunition }
     let restock = { timer = null }
-    fn show_ammo(amount) {
+    fn show_ammo(amount: f32) {
         if amount == ammo_display.shown { return }
         ammo_count.set_text("" + amount)
         ammo_display.shown = amount
@@ -350,7 +371,7 @@ export fn ship_machine_pistol(label, options) {
     // the full-auto one's box holds its 192).
     let capacity = ammunition
     if capacity < 128 { capacity = 128 }
-    fn apply_ammo(amount, returned) {
+    fn apply_ammo(amount: f32, returned: bool) {
         amount = Math.clamp(Math.floor(amount), 0, capacity)
         if returned {
             held.active = false
@@ -363,7 +384,7 @@ export fn ship_machine_pistol(label, options) {
         tool.device_state.ammunition = amount
         show_ammo(amount)
     }
-    fn reload(rounds) {
+    fn reload(rounds: f32) {
         let amount = Math.clamp(Math.floor(rounds), 0, capacity)
         tool.device_state.ammunition = amount
         show_ammo(amount)
@@ -420,7 +441,7 @@ export fn ship_machine_pistol(label, options) {
             cooling_clip
         }
     }
-    fn player_grab(pointer) {
+    fn player_grab(pointer: any) {
         held.active = true
         held.pointer = pointer
         held.hand = "Desktop"

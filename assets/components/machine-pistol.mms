@@ -25,9 +25,29 @@ let SPREAD = 0.8
 let AUTO_BLOOM_PER_SHOT = 0.12
 let AUTO_BLOOM_MAX = 2.0
 
+type MachinePistolOptions = {
+    length: f32
+    beam_radius: f32
+    ray_origin_offset: f32
+    name?: str
+    beats_per_second?: f32
+    mode?: str   // "semi", "burst", "auto" or "safe"
+    auto_selector?: bool
+    auto_interval?: f32
+    selector_hidden?: bool
+    shot_sound?: str
+    sample_seconds?: f32
+    ammunition?: f32   // unlimited without it
+    socket?: any
+    weapon_id?: str
+    can_fire?: any
+    on_hit?: any
+    on_shot?: any
+}
+
 // Safe blocks firing. Semi-auto fires once and Burst fires three shots per
 // press; Auto (set_mode("auto") or options.mode) fires until released.
-export fn machine_pistol(options) {
+export fn machine_pistol(options: MachinePistolOptions) -> any {
     let label = "machine_pistol"
     if options["name"] != null { label = options.name }
     let beats_per_second = 2.0
@@ -62,7 +82,7 @@ export fn machine_pistol(options) {
     // interval of it.
     let burst_slice = Math.min(shot_interval, sample_seconds) * beats_per_second
     let auto_slice = Math.min(auto_interval, sample_seconds) * beats_per_second
-    fn shot_sound(index, mode) {
+    fn shot_sound(index: f32, mode: f32) {
         if mode == 0.0 { voices[index].play() }
         else if mode == 1.0 { voices[index].play_for(burst_slice) }
         else { voices[index].play_for(auto_slice) }
@@ -93,7 +113,7 @@ export fn machine_pistol(options) {
     let network = null
     if options["socket"] {
         let slots = lasers
-        fn play_remote(index, pose, mode) {
+        fn play_remote(index: f32, pose: any, mode: f32) {
             let slot = slots[index]
             slot.play_visual(pose)
             flash.play_shot(index)
@@ -101,15 +121,15 @@ export fn machine_pistol(options) {
         }
         network = pistol_replication({ socket = options.socket name = options.weapon_id play = play_remote })
     }
-    fn default_impact(hit) {
+    fn default_impact(hit: any) {
         let impact = mini_explosion(hit.hit_point, beats_per_second)
         impact.root
         impact.animation.play()
     }
     let on_hit = default_impact
     if options["on_hit"] != null { on_hit = options.on_hit }
-    fn can_fire(user) { return !options["can_fire"] || options.can_fire(user) }
-    fn emit_shot(projectile, aim, index) {
+    fn can_fire(user: any) -> bool { return !options["can_fire"] || options.can_fire(user) }
+    fn emit_shot(projectile: any, aim: any, index: f32) {
         if !can_fire(device_state.user) { return }
         if !device_state.cancelled && (device_state.ammunition == null || device_state.ammunition > 0) {
             // Spend synchronously at the actual shot, including each burst keyframe.
@@ -126,7 +146,7 @@ export fn machine_pistol(options) {
             emit_data(completion, "ShotFired")
         }
     }
-    fn request_shot(projectile, aim, event) {
+    fn request_shot(projectile: any, aim: any, event: str) {
         // Lookahead must not mutate projectile hit state or spend ammunition.
         // These ordinary events run only at visual time, for every ammo policy.
         emit_data(completion,event)
@@ -229,7 +249,7 @@ export fn machine_pistol(options) {
         auto
     }
     device_state.tool = root
-    fn use_start(context) {
+    fn use_start(context: any) -> bool {
         if !can_fire(context.user) { return false }
         if device_state.ammunition != null && device_state.ammunition <= 0 { return false }
         if device_state.trigger_held { return false }
@@ -248,7 +268,7 @@ export fn machine_pistol(options) {
     let burst_label = Text { name = label + "_mode_burst_label" "  Burst" }
     let auto_label = Text { name = label + "_mode_auto_label" "  Auto" }
     let safe_label = Text { name = label + "_mode_safe_label" "  Safe" }
-    fn set_mode(mode) {
+    fn set_mode(mode: str) -> bool {
         if mode != "semi" && mode != "burst" && mode != "safe" && mode != "auto" { return false }
         if mode == "safe" && device_state.firing {
             device_state.cancelled = true
@@ -265,7 +285,7 @@ export fn machine_pistol(options) {
         if mode == "safe" { safe_label.set_text("# Safe") }
         return true
     }
-    fn mode_option(mode, text) {
+    fn mode_option(mode: str, text: any) -> any {
         let row = T {
             name = label + "_mode_" + mode
             Option {}
@@ -310,6 +330,6 @@ export fn machine_pistol(options) {
     // places it (a turret's, a camera's) keeps it hidden, as an unplaced
     // selector still draws.
     if options["selector_hidden"] == true { mode_selector.set_rendered(false) }
-    fn show_selector(shown) { mode_selector.set_rendered(shown) }
+    fn show_selector(shown: bool) { mode_selector.set_rendered(shown) }
     return { root = root completion = completion projectiles = projectiles animation = burst semi_animation = semi device_state = device_state use_start = use_start use_end = use_end flash = flash mode_selector = mode_selector set_mode = set_mode network = network show_selector = show_selector }
 }

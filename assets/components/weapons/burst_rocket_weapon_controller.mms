@@ -19,12 +19,29 @@ import { ui_unlit_material } from "../materials/ui_unlit.mms"
 //   source_tool, user()  attribution passed to each rocket and its hits
 //   on_hit(hit), impact(point, amount, rotation)  as for the STA rocket
 //   on_launch(index)  optional, after each rocket leaves
-fn noise(value) {
+type BurstRocketOptions = {
+    name: str
+    muzzles: any
+    count?: f32
+    interval_seconds?: f32
+    spread?: f32
+    cooldown_seconds?: f32
+    beats_per_second?: f32
+    can_fire?: any
+    source_tool?: any
+    user?: any
+    on_hit?: any
+    impact?: any
+    fast_rocket?: bool
+    on_launch?: any
+}
+
+fn noise(value: f32) -> f32 {
     let raw = Math.sin(value * 12.9898 + 78.233) * 43758.5453
     return raw - Math.floor(raw)
 }
 
-fn quat_mul(a, b) {
+fn quat_mul(a: vec4, b: vec4) -> vec4 {
     return [
         a[3] * b[0] + a[0] * b[3] + a[1] * b[2] - a[2] * b[1],
         a[3] * b[1] - a[0] * b[2] + a[1] * b[3] + a[2] * b[0],
@@ -34,7 +51,7 @@ fn quat_mul(a, b) {
 }
 
 // Local pitch then yaw: the same order as the practice target's hand aim.
-fn pitch_yaw(pitch, yaw) {
+fn pitch_yaw(pitch: f32, yaw: f32) -> vec4 {
     let sa = Math.sin(pitch / 2.0)
     let ca = Math.cos(pitch / 2.0)
     let sb = Math.sin(yaw / 2.0)
@@ -42,7 +59,7 @@ fn pitch_yaw(pitch, yaw) {
     return [sa * cb, ca * sb, sa * sb, ca * cb]
 }
 
-export fn burst_rocket_weapon_controller(options) {
+export fn burst_rocket_weapon_controller(options: BurstRocketOptions) -> any {
     let name = options.name
     let muzzles = options.muzzles
     let count = 3
@@ -104,7 +121,7 @@ export fn burst_rocket_weapon_controller(options) {
         if event == "BurstReady" { state.busy = false }
     })
 
-    fn fire_burst() {
+    fn fire_burst() -> bool {
         if state.busy { return false }
         if options["can_fire"] != null && !options.can_fire() { return false }
         state.busy = true
@@ -122,7 +139,9 @@ export fn burst_rocket_weapon_controller(options) {
 
 // A dashboard push button that fires the burst; reachable without mounting,
 // like the vehicle power panel, but the controller's can_fire still gates it.
-export fn burst_rocket_fire_button(name, fire, options) {
+type BurstRocketFireButtonOptions = { position?: vec3, scale?: f32, count?: f32 }
+
+export fn burst_rocket_fire_button(name: str, fire: any, options: BurstRocketFireButtonOptions) -> any {
     if options == null { options = {} }
     let position = [0.0, 0.0, 0.0]
     let size = 1.0
