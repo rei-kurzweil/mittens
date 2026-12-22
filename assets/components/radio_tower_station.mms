@@ -13,7 +13,9 @@ import { gaussian_glow_material, glow_rect } from "./materials/glow_splat.mms"
 
 // The roof turret: a rocket turret on the lower hall block's roof, on a
 // short post toward the spawn side, watching the spawn (camera and feed 3,
-// on the security room's fourth monitor, by the doorway). It fires the fast
+// on the security room's fourth monitor, by the doorway). In Simple it
+// stands instead on the lower line's west tunnel mouth, looking west along
+// the track toward the halt, so the spawn is behind it. It fires the fast
 // silver rounds, at most one every ROOF_ROCKET_SECONDS; options.on_turret_rocket(point,
 // turret) gets their explosions (turret: the control state's, for who it
 // may hit). While the headset is in it, or for ROOF_CAPTURE_SECONDS after
@@ -25,6 +27,10 @@ let ROOF_POST = 1.1
 let ROOF_CAPTURE_SECONDS = 0.5
 // Feet this close under a volume's top are standing on its roof, outside.
 let ROOF_STAND = 0.3
+// Simple: the road, the spawn platform and everything on it stand this far
+// along z from where the other Radio Tower scenes have them (away from the
+// station). radio_tower_scene shifts the spawn's side to match.
+export let SIMPLE_SPAWN_SHIFT: f32 = -30.0
 // Round the silo's mouth, on or over the shaft's top, out to this far past
 // its collar and from SILO_APPROACH_BELOW under the mouth to
 // SILO_APPROACH_ABOVE over it, the silo's top room is current (its shaft
@@ -32,6 +38,9 @@ let ROOF_STAND = 0.3
 let SILO_APPROACH = 8.0
 let SILO_APPROACH_BELOW = 2.0
 let SILO_APPROACH_ABOVE = 10.0
+// Simple: the lower line's track runs on this far west past the halt
+// (no train goes there; its trestle and rails switch their own detail).
+let WEST_RUN = 200.0
 
 type RadioTowerStationOptions = {
     player: any
@@ -173,14 +182,21 @@ export fn radio_tower_station(options: RadioTowerStationOptions) -> any {
     if options["morning"] {
         line_start = -120.0
         halt = [line_start + 1.0, line_start + 30.0]
-        // Simple has no towers or ring blocks by the road: full width.
+        // Simple has no towers or ring blocks by the road (full width), its
+        // road and spawn are 30 m further from the station, and the crossing
+        // across from the lot is a four-way in place of the side street.
+        let simple = options["simple"] == true
+        let road_shift = 0.0
+        if simple { road_shift = SIMPLE_SPAWN_SHIFT }
         road = radio_morning_road({ track_z = lower_z platform_top = lower_y + layout.platform.top
-            halt_x0 = halt[0] halt_x1 = halt[1] narrow = options["simple"] != true })
+            halt_x0 = halt[0] halt_x1 = halt[1] narrow = !simple shift_z = road_shift crossing = simple })
         options.exterior.attach(road.root)
-        // Two apartment blocks on a street across from the lot.
-        side_street = radio_morning_side_street({ junction = road.side_street.junction
-            road_half = road.side_street.road_half player = options.player.root socket = options.socket })
-        options.exterior.attach(side_street.root)
+        if !simple {
+            // Two apartment blocks on a street across from the lot.
+            side_street = radio_morning_side_street({ junction = road.side_street.junction
+                road_half = road.side_street.road_half player = options.player.root socket = options.socket })
+            options.exterior.attach(side_street.root)
+        }
     }
     let clear = null
     if halt { clear = [0.0, halt[1] - line_start + 6.0] }
@@ -192,6 +208,13 @@ export fn radio_tower_station(options: RadioTowerStationOptions) -> any {
     let upper = radio_tower_line({ name = "radio_tower_upper_line"
         at = [upper_x, lower_y + layout.upper.floor, -layout.upper.min_z] length = 100.0 yaw = 0.0 run_train = false recharge = true })
     upper.root
+    // Simple: the track on west past the halt, without a train.
+    let west = null
+    if options["simple"] == true && halt {
+        west = radio_tower_line({ name = "radio_tower_west_line" at = [line_start - WEST_RUN, lower_y, lower_z]
+            length = WEST_RUN run_train = false recharge = true })
+        options.exterior.attach(west.root)
+    }
 
     let max_mittens = 0
     if road { max_mittens = 4 }
@@ -215,6 +238,15 @@ export fn radio_tower_station(options: RadioTowerStationOptions) -> any {
             // Out in the open, it takes twice the damage of the indoor ones.
             health_scale = 2.0 },
     ]
+    if options["simple"] == true {
+        // On the west tunnel mouth's roof, over the track, a metre in from
+        // its end, facing out along it (frame +X is world west: yaw -pi/2).
+        let roof = cameras[ROOF_CAMERA]
+        roof.label = "West entrance"
+        roof.position = [fit.west_end - 1.0, layout.tunnel.height + 0.4 + ROOF_POST, layout.straight_z]
+        roof.yaw = -Math.pi / 2.0
+        roof.pitch = -0.12
+    }
     // The sky the silo's mouth glows with until you reach its top.
     let sky_glow = [0.55, 0.50, 0.85]
     if options["morning"] { sky_glow = [0.82, 0.89, 1.0] }
@@ -354,7 +386,9 @@ export fn radio_tower_station(options: RadioTowerStationOptions) -> any {
         // The room graph's current room's name ("outside" out of the building).
         room = fn() { return inside.name_of(inside.graph.current()) }
         // Over either open line: leg rockets cool there, even under thrust.
-        rail_recharge = fn(point) { return lower.in_recharge(point) || upper.in_recharge(point) }
+        rail_recharge = fn(point) {
+            return lower.in_recharge(point) || upper.in_recharge(point) || (west != null && west.in_recharge(point))
+        }
         connect = fn(group, address) {
             lower.train.connect(group, address)
             control.connect(group, address)

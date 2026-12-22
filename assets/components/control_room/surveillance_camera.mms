@@ -80,19 +80,27 @@ let ROCKET_COOLDOWN_SECONDS = 12.0
 // starts beyond the muzzle: clear of the hull hitbox (turret_damage), which
 // reaches 0.15 m ahead of the camera, with the round's 0.055 m radius.
 let ROCKET_CLEARANCE = 0.2
+// A rocket turret aims this far below a target's point (a head) and fires
+// only within ROCKET_ON_TARGET of it, with the round's own path clear from
+// where it leaves. A round that passes over a player (who has no hit zone)
+// bursts on whatever is behind them, out of its splash's reach; one aimed
+// at their feet bursts beside them. The pistol's beam and the plasma bolt
+// keep the point and ON_TARGET.
+let ROCKET_AIM_DROP = 1.4
+let ROCKET_ON_TARGET = 0.012
 // The status light steps its pulse this often (it has twelve brightness
 // levels a cycle, so 20 Hz shows every one); aiming moves every frame.
 let LIGHT_SECONDS = 0.05
 // Every turret runs from one shared frame callback (cheaper than one each).
 let shared_tick = { turrets = [] handle = null }
-fn tick_all(event) {
+fn tick_all(event: any) {
     Profile.begin("turret.tick")
     for entry in shared_tick.turrets {
         if entry.alive { entry.tick(event) }
     }
     Profile.end("turret.tick")
 }
-fn register_tick(tick) {
+fn register_tick(tick: any) -> any {
     let entry = { tick = tick alive = true }
     shared_tick.turrets.push(entry)
     if !shared_tick.handle { shared_tick.handle = on(world, "FrameTick", tick_all) }
@@ -110,7 +118,29 @@ let GUN_SPOT = [0.1, -0.075, 0.03]
 let PISTOL_SCALE = 0.085
 let PISTOL_HAND_OFFSET = 0.05
 
-export fn surveillance_camera(options) {
+type SurveillanceCameraOptions = {
+    name?: str
+    label?: str
+    yaw?: f32
+    pitch?: f32
+    fov?: f32
+    resolution?: vec2
+    gun?: any   // "pistol" (default), "plasma", "rocket" or false
+    fast_rocket?: bool
+    rocket_cooldown?: f32
+    health_scale?: f32
+    targets?: any
+    in_area?: any
+    hostile?: any
+    on_hit?: any
+    on_rocket_explosion?: any
+    on_shot?: any
+    on_sighting?: any
+    on_stun?: any
+    on_destroy?: any
+}
+
+export fn surveillance_camera(options: SurveillanceCameraOptions) -> any {
     let name = "surveillance_camera"
     let label = "Camera"
     let yaw = 0.0
@@ -187,7 +217,7 @@ export fn surveillance_camera(options) {
     // 0.09 m above), as ship_machine_pistol and the plasma cannon use.
     let gun = { fire_start = null fire_end = null }
     let gun_frame = null
-    let launcher = { cooldown = 0.0 }
+    let launcher = { cooldown = 0.0 launch_at = null }
     if gun_kind == "pistol" {
         // Full auto, which players' pistols don't offer: 6 shots a second
         // while it's on target.
@@ -236,6 +266,7 @@ export fn surveillance_camera(options) {
             muzzle
             launch_point
         }
+        launcher.launch_at = launch_point
         gun.fire_start = fn() {
             if launcher.cooldown > 0.0 { return }
             launcher.cooldown = rocket_cooldown
@@ -275,7 +306,7 @@ export fn surveillance_camera(options) {
         damage = turret_damage(name, tilt, material, gun_kind, options.on_stun, options.on_destroy, health_scale)
     }
     let angles = { yaw = yaw pitch = pitch }
-    fn aim(next_yaw, next_pitch) {
+    fn aim(next_yaw: f32, next_pitch: f32) {
         angles.yaw = next_yaw
         angles.pitch = Math.clamp(next_pitch, -PITCH_LIMIT, PITCH_LIMIT)
         pan.update_transform([0.0, -ROD - 0.06, 0.0], [0.0, angles.yaw, 0.0], [1.0, 1.0, 1.0])
@@ -290,18 +321,18 @@ export fn surveillance_camera(options) {
         home_yaw = yaw home_pitch = pitch sweep = 1.0 look = 0.0 target = null
         in_sight = false shot = 0.0 sighting = -1.0
     }
-    fn wrap(angle) {
+    fn wrap(angle: f32) -> f32 {
         let turn = 2.0 * Math.pi
         let a = angle - turn * Math.floor((angle + Math.pi) / turn)
         return a
     }
-    fn step_toward(current, wanted, max_step) {
+    fn step_toward(current: f32, wanted: f32, max_step: f32) -> f32 {
         let d = wrap(wanted - current)
         if d > max_step { d = max_step }
         if d < -max_step { d = -max_step }
         return current + d
     }
-    fn hold_fire(on) {
+    fn hold_fire(on: bool) {
         if on == turret.firing { return }
         turret.firing = on
         if on && gun.fire_start && gun_kind != "rocket" { gun.fire_start() }
@@ -309,7 +340,7 @@ export fn surveillance_camera(options) {
     }
     // A world direction in the mount's frame (the turret's yaw and pitch are
     // local to it): a ceiling mount is unrotated, a truck's turns with it.
-    fn to_mount(d) {
+    fn to_mount(d: vec3) -> vec3 {
         let q = root.world_trs().rotation_quat_xyzw
         let x = -q[0] let y = -q[1] let z = -q[2] let w = q[3]
         let ix = w * d[0] + y * d[2] - z * d[1]
@@ -318,19 +349,19 @@ export fn surveillance_camera(options) {
         let iw = -x * d[0] - y * d[1] - z * d[2]
         return [ix * w - iw * x - iy * z + iz * y, iy * w - iw * y - iz * x + ix * z, iz * w - iw * z - ix * y + iy * x]
     }
-    fn sees(origin, point) {
+    fn sees(origin: vec3, point: vec3) -> bool {
         let d = [point[0] - origin[0], point[1] - origin[1], point[2] - origin[2]]
         let distance = Math.sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2])
         let hit = Physics.raycast(origin, d, distance, root)
         return hit == null || hit.distance > distance - SIGHT_MARGIN
     }
-    fn target_alive(entry) { return entry && (!entry["alive"] || entry.alive()) }
-    fn hostile(entry) {
+    fn target_alive(entry: any) -> bool { return entry && (!entry["alive"] || entry.alive()) }
+    fn hostile(entry: any) -> bool {
         if options["hostile"] { return options.hostile(entry) }
         return entry["hostile"] != false
     }
     // A closer target behind cover should not mask a visible one in the room.
-    fn find_target() {
+    fn find_target() -> any {
         turret.in_sight = false
         if !options || !options["targets"] { return null }
         let lens = tilt.world_trs().translation
@@ -361,7 +392,7 @@ export fn surveillance_camera(options) {
     }
     // Green on watch, yellow with someone in its area (or noticed), red with
     // them in sight; colours touched only when they change.
-    fn update_light(dt) {
+    fn update_light(dt: f32) {
         let mode = 0
         if turret.target {
             mode = 1
@@ -373,7 +404,7 @@ export fn surveillance_camera(options) {
     // them, and reports sightings); only an armed one turns to track and
     // fires. Someone steering it (manual) pauses all of that.
     let light_clock = { elapsed = 0.0 }
-    fn turret_tick(event) {
+    fn turret_tick(event: any) {
         let dt = event.dt_sec
         if launcher.cooldown > 0.0 { launcher.cooldown = launcher.cooldown - dt }
         light_clock.elapsed = light_clock.elapsed + dt
@@ -416,15 +447,22 @@ export fn surveillance_camera(options) {
         }
         if turret.target && turret.armed {
             let point = turret.target.point
+            if gun_kind == "rocket" { point = [point[0], point[1] - ROCKET_AIM_DROP, point[2]] }
             let lens = tilt.world_trs().translation
             let d = to_mount([point[0] - lens[0], point[1] - lens[1], point[2] - lens[2]])
             let wanted_yaw = Math.atan2(-d[0], -d[2])
             let wanted_pitch = Math.atan2(d[1], Math.sqrt(d[0] * d[0] + d[2] * d[2]))
             aim(step_toward(angles.yaw, wanted_yaw, TRACK_RATE * dt), step_toward(angles.pitch, wanted_pitch, TRACK_RATE * dt))
             // Aware of it anywhere in its area; firing only once it's in sight.
-            let firing = turret.in_sight && Math.abs(wrap(wanted_yaw - angles.yaw)) < ON_TARGET && Math.abs(wanted_pitch - angles.pitch) < ON_TARGET
+            let on_target = ON_TARGET
+            if gun_kind == "rocket" { on_target = ROCKET_ON_TARGET }
+            let firing = turret.in_sight && Math.abs(wrap(wanted_yaw - angles.yaw)) < on_target && Math.abs(wanted_pitch - angles.pitch) < on_target
             hold_fire(firing)
-            if firing && gun_kind == "rocket" { gun.fire_start() }
+            // Its round's path, from where it leaves: the lens can see a head
+            // over a ledge the round would clip.
+            if firing && gun_kind == "rocket" && launcher.cooldown <= 0.0 && sees(launcher.launch_at.world_trs().translation, point) {
+                gun.fire_start()
+            }
             if firing && gun_kind != "rocket" && options["on_shot"] {
                 turret.shot = turret.shot + dt
                 if turret.shot >= SHOT_SECONDS {
@@ -444,7 +482,7 @@ export fn surveillance_camera(options) {
         }
     }
     let tick = register_tick(turret_tick)
-    fn set_damage_state(offline, broken, ammo) {
+    fn set_damage_state(offline: bool, broken: bool, ammo: bool) {
         if condition.broken { return }
         let repaired = condition.offline && !offline
         condition.offline = offline

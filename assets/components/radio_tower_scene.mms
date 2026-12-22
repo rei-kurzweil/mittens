@@ -12,7 +12,8 @@ import { shared_ammo_stock } from "./network/shared_ammo_stock.mms"
 import { radio_tower_layout } from "./radio_tower_platforms.mms"
 import { radio_tower_skyline } from "./radio_tower_skyline.mms"
 import { radio_tower_armory, EQUIPMENT_HIDE } from "./radio_tower_armory.mms"
-import { radio_tower_station } from "./radio_tower_station.mms"
+import { radio_tower_station, SIMPLE_SPAWN_SHIFT } from "./radio_tower_station.mms"
+import { tile_plinths } from "./tile_plinths.mms"
 import { ship_input_controller } from "./ship_input_controller.mms"
 import { player_down_hooks, player_ragdoll_hooks } from "./characters/downed.mms"
 import { after_seconds } from "./characters/target_combat.mms"
@@ -66,6 +67,16 @@ export fn radio_tower_scene(options: RadioTowerOptions) {
     // south of the road).
     let skyline_shift = 0.0
     if simple { skyline_shift = -55.0 }
+    // Simple: the spawn platform and the road stand SIMPLE_SPAWN_SHIFT
+    // along z, away from the station (the outdoor turret is at its west
+    // tunnel mouth, facing the halt), and the skyline further south still,
+    // behind the tile plinths across the road from the station.
+    let spawn_z = 0.0
+    let skyline_z = 0.0
+    if simple {
+        spawn_z = SIMPLE_SPAWN_SHIFT
+        skyline_z = -30.0
+    }
     if requested_view == "desktop" || requested_view == "flat" {
         use_xr = false
         use_desktop = true
@@ -117,7 +128,7 @@ export fn radio_tower_scene(options: RadioTowerOptions) {
                 light_direction = sun light_color = [1.0, 0.93, 0.82] ambient_color = [0.96, 0.97, 1.0]
                 ambient = 0.76 opacity = 0.44 splats_per_bank = 54.0 horizontal_scale = 2.0 falloff = 3.0
                 directional_gain = 0.85 point_gain = 0.8 seed = 32.0
-            }, skyline_shift)
+            }, skyline_shift, skyline_z)
         } else {
             lilac_night_sky({ moon_direction = moon })
             kawaii_stars_glow({}).root
@@ -162,8 +173,8 @@ export fn radio_tower_scene(options: RadioTowerOptions) {
         mouth_tuning = { center_rms = 0.0475 range_rms = 0.085 amount = 1.0 }
     })
     local.label.set_text(net.local_name())
-    let spawn = [4.5, 0.0, 0.72]
-    let peer_spawn = [4.5, 0.0, -0.72]
+    let spawn = [4.5, 0.0, 0.72 + spawn_z]
+    let peer_spawn = [4.5, 0.0, -0.72 + spawn_z]
     if !host {
         let host_spawn = spawn
         spawn = peer_spawn
@@ -188,7 +199,7 @@ export fn radio_tower_scene(options: RadioTowerOptions) {
         // A weapon cabinet on the spawn platform, west of the silver one,
         // facing in; the low-rises' is placed once the road exists.
         layout.armory_spots = [
-            { side = "spawn" x = -6.5 y = 0.0 z = -layout.center_size[1] / 2.0 + 0.4 yaw = 0.0 },
+            { side = "spawn" x = -6.5 y = 0.0 z = -layout.center_size[1] / 2.0 + 0.4 + spawn_z yaw = 0.0 },
             { side = "lowrise" x = 0.0 y = 0.0 z = 0.0 yaw = Math.pi / 2.0 },
         ]
     }
@@ -197,8 +208,9 @@ export fn radio_tower_scene(options: RadioTowerOptions) {
     let look = fountain_night_look(moon)
     if morning { look = fountain_dawn_look(sun) }
     let pond = fountain_pond(look, layout)
-    exterior.attach(pond.root)
-    fall_respawn("radio_tower_fall_respawn", { min_x = 3.0 max_x = 6.0 min_z = -1.0 max_z = 1.0 }, 0.0, 25.0)
+    let pond_root = T.position(0.0, 0.0, spawn_z) { name = "radio_tower_spawn_side" pond.root }
+    exterior.attach(pond_root)
+    fall_respawn("radio_tower_fall_respawn", { min_x = 3.0 max_x = 6.0 min_z = -1.0 + spawn_z max_z = 1.0 + spawn_z }, 0.0, 25.0)
 
     let health = shared_player_health(socket)
     health.root
@@ -266,7 +278,7 @@ export fn radio_tower_scene(options: RadioTowerOptions) {
     armory.root
     // By the spawn, at the centre's south edge facing it: a cabinet of
     // silver rounds only (one on each thigh to fly), restocking.
-    let spawn_cabinet_at = [-3.0, 0.0, -layout.center_size[1] / 2.0 + 0.4]
+    let spawn_cabinet_at = [-3.0, 0.0, -layout.center_size[1] / 2.0 + 0.4 + spawn_z]
     let spawn_cabinet = sta_ammo_cabinet("radio_spawn_sta_silver", { shelves = 3 fast = true
         restock_seconds = 300.0 beats_per_second = 2.0 })
     let spawn_rockets = T.position(spawn_cabinet_at[0], spawn_cabinet_at[1], spawn_cabinet_at[2]) {
@@ -346,9 +358,9 @@ export fn radio_tower_scene(options: RadioTowerOptions) {
     // armory and at the outdoor halt, yellow on the roofs block; click one to
     // use it. The other player sees it and their copy of your shield follows.
     let ring = layout.ring
-    let shield_spots = [[1.5, 0.24, -layout.center_size[1] / 2.0 + 0.8]]
+    let shield_spots = [[1.5, 0.24, -layout.center_size[1] / 2.0 + 0.8 + spawn_z]]
     if !simple { shield_spots.push([ring[3].x - 2.5, ring[3].top + 0.24, -3.0]) }
-    shield_spots.push([ring[0].x + 2.5, ring[0].top + 0.24, 3.5])
+    shield_spots.push([ring[0].x + 2.5, ring[0].top + 0.24, 3.5 + spawn_z])
     let lowrise_rockets = null
     if station.road {
         let spot = station.road.halt_spot
@@ -358,15 +370,17 @@ export fn radio_tower_scene(options: RadioTowerOptions) {
     if station.road {
         // The low-rises' weapon cabinet: on the side street's plot at its
         // north end by the main road, between the street and the first
-        // block's front, facing the street (+x).
+        // block's front, facing the street (+x). Simple has no side street:
+        // on the crossing's unfinished south arm instead, by its west edge.
         let street = station.road.side_street
         let j = street.junction
-        lowrise_rockets = radio_tower_rocket_cabinet("radio_lowrise_rocket_cabinet",
-            [j[0] - 4.3, j[1], j[2] - street.road_half - 2.85], Math.pi / 2.0, EQUIPMENT_HIDE)
+        let lowrise_at = [j[0] - 4.3, j[1], j[2] - street.road_half - 2.85]
+        if simple { lowrise_at = [j[0] - street.road_half + 0.8, j[1], j[2] - street.road_half - 6.0] }
+        lowrise_rockets = radio_tower_rocket_cabinet("radio_lowrise_rocket_cabinet", lowrise_at, Math.pi / 2.0, EQUIPMENT_HIDE)
         exterior.attach(lowrise_rockets.root)
         for spot in armory.spots {
             if spot.side == "lowrise" {
-                spot.root.update_transform([j[0] - 4.3, j[1], j[2] - street.road_half - 1.5])
+                spot.root.update_transform([lowrise_at[0], lowrise_at[1], lowrise_at[2] + 1.35])
             }
         }
     }
@@ -388,6 +402,19 @@ export fn radio_tower_scene(options: RadioTowerOptions) {
     let fleet = null
     let train_impacts = null
     fn visible_at(point: vec3) -> bool { return !station.indoors() || station.outside_view() || station.contains(point) }
+    if simple && station.road {
+        // Across the road from the station: two tile plinths (tile_plinths,
+        // 15 m units) for buildings later, their grass tops at the road's
+        // height at their middles, their north faces along its south edge.
+        // West, by the crossing: 2x1x1 with a 1x1x1 block on its west half;
+        // then 2x1x2.
+        let road = station.road
+        let edge = road.side_street.junction[2] - road.side_street.road_half - 0.3
+        exterior.attach(tile_plinths("radio_morning_plinths", [
+            { corner = [-94.0, road.surface_y(-79.0), edge - 15.0] blocks = [[0, -1, 0, 2, 1, 1], [0, 0, 0, 1, 1, 1]] },
+            { corner = [-58.0, road.surface_y(-43.0), edge - 30.0] blocks = [[0, -1, 0, 2, 1, 2]] },
+        ]))
+    }
     if station.road {
         let road = station.road
         let park = road.parking
@@ -436,7 +463,7 @@ export fn radio_tower_scene(options: RadioTowerOptions) {
         // the road and the pickup deck, where they spawn, the silver cabinet by the spawn and the
         // road's start are. The ring blocks' sloped trusses are for players.
         let center = [-layout.center_size[0] / 2.0, layout.center_size[0] / 2.0,
-            -layout.center_size[1] / 2.0, layout.center_size[1] / 2.0]
+            -layout.center_size[1] / 2.0 + spawn_z, layout.center_size[1] / 2.0 + spawn_z]
         // Where the pickup deck meets the centre: the middle of their shared edge.
         let joint = [(Math.max(center[0], road.deck[0]) + Math.min(center[1], road.deck[1])) / 2.0, 0.0,
             (center[3] + road.deck[2]) / 2.0]

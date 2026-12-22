@@ -1,7 +1,7 @@
 import { gaussian_clouds } from "./backgrounds/gaussian_clouds.mms"
 import { anime_surface_definition } from "./materials/anime_surface.mms"
 import { gaussian_glow_material } from "./materials/glow_splat.mms"
-import { truss_geometry, truss_span, truss_box, TRUSS_BOX_COLOR } from "./truss.mms"
+import { truss_geometry, truss_span, truss_box, TRUSS_BOX_COLOR, TRUSS_WIDTH } from "./truss.mms"
 
 // A red beacon at `at`: its halo (under glow, a gaussian_glow_material
 // shared by an ancestor) and point light flash on together at beat `phase`
@@ -49,8 +49,9 @@ export fn radio_tower_beacon(id: str, at: vec3, glow: any, phase: f32) -> any {
     return root
 }
 
-// The towers turn to boxes from here (about where the trestle's did).
-let SKYLINE_BOX_DISTANCE = 60.0
+// The towers turn to boxes from here: they stand far enough off that at
+// the trestle's 60 m they were boxes from everywhere you play.
+let SKYLINE_BOX_DISTANCE = 150.0
 let STEEL_COLOR = [0.62, 0.66, 0.78]
 
 fn skyline_batch(material: any, color: vec3, bars: any, label: str) -> any {
@@ -62,15 +63,42 @@ fn skyline_batch(material: any, color: vec3, bars: any, label: str) -> any {
     }
 }
 
-// shift_x moves the whole skyline (towers, gantry, blocks, clouds) along x.
-export fn radio_tower_skyline(light_direction: vec3, cloud_options: any, shift_x: any) -> any {
+// The near truss, climbable: its bars kept beside the batch for the hands'
+// grip rays (as buildings/radio_tower.mms does).
+fn climbable_batch(material: any, color: vec3, bars: any, label: str) -> any {
+    return T {
+        Climbable {}
+        Raycastable.enabled()
+        CombineMesh.keep_transforms() {
+            name = label
+            material
+            C.rgba(color[0], color[1], color[2], 1.0)
+            bars
+        }
+    }
+}
+
+// A solid box (centre, size) to stand on or climb against; drawn by others.
+fn solid(center: vec3, size: vec3) -> any {
+    return T.position(center[0], center[1], center[2]).scale(size[0], size[1], size[2]) {
+        Zone.cube([0.5, 0.5, 0.5]) { Collidable.static().friction(0.85) {} }
+    }
+}
+
+// shift_x and shift_z move the whole skyline (towers, gantry, blocks,
+// clouds) along x and z. The towers and the gantry are climbable and solid,
+// and the concrete blocks on the gantry are solid to stand on.
+export fn radio_tower_skyline(light_direction: vec3, cloud_options: any, shift_x: any, shift_z: any) -> any {
     let base = -1.0
     let dx = 0.0
     if shift_x { dx = shift_x }
+    let dz = 0.0
+    if shift_z { dz = shift_z }
     let towers = [
-        { id = "near" x = -15.0 + dx z = -45.0 bays = 23 },
-        { id = "far" x = -26.0 + dx z = -52.0 bays = 25 },
+        { id = "near" x = -15.0 + dx z = -45.0 + dz bays = 23 },
+        { id = "far" x = -26.0 + dx z = -52.0 + dz bays = 25 },
     ]
+    let gantry = [-20.0 + dx, 9.0, -58.0 + dz]
     let banks = []
     for tower in towers {
         tower.top = base + truss_span(tower.bays)
@@ -101,25 +129,28 @@ export fn radio_tower_skyline(light_direction: vec3, cloud_options: any, shift_x
             let height = tower.top - base
             T.position(tower.x, (base + tower.top) / 2.0, tower.z).rotation(0.0, 0.0, Math.pi / 2.0) {
                 LOD.radius(height / 2.0) {
-                    skyline_batch(steel, STEEL_COLOR, truss_geometry(tower.bays), "radio_tower_skyline_steel_" + tower.id)
+                    climbable_batch(steel, STEEL_COLOR, truss_geometry(tower.bays), "radio_tower_skyline_steel_" + tower.id)
                     LOD.level(SKYLINE_BOX_DISTANCE) { skyline_batch(steel, TRUSS_BOX_COLOR, truss_box(truss_span(tower.bays)), "radio_tower_skyline_box_" + tower.id) }
                 }
             }
+            solid([tower.x, (base + tower.top) / 2.0, tower.z], [TRUSS_WIDTH, height, TRUSS_WIDTH])
         }
-        T.position(-20.0 + dx, 9.0, -58.0) {
+        T.position(gantry[0], gantry[1], gantry[2]) {
             LOD.radius(truss_span(32) / 2.0) {
-                skyline_batch(steel, STEEL_COLOR, truss_geometry(32), "radio_tower_skyline_steel_gantry")
+                climbable_batch(steel, STEEL_COLOR, truss_geometry(32), "radio_tower_skyline_steel_gantry")
                 LOD.level(SKYLINE_BOX_DISTANCE) { skyline_batch(steel, TRUSS_BOX_COLOR, truss_box(truss_span(32)), "radio_tower_skyline_box_gantry") }
             }
         }
+        solid(gantry, [truss_span(32), TRUSS_WIDTH, TRUSS_WIDTH])
         CombineMesh {
             name = "radio_tower_skyline_concrete"
             steel
             C.rgba(0.58, 0.59, 0.66, 1.0)
             for x in [-34.0, -20.0, -6.0] {
-                T.position(x + dx, 10.2, -58.0).scale(6.0, 1.0, 10.0) { R.cube() {} }
+                T.position(x + dx, 10.2, -58.0 + dz).scale(6.0, 1.0, 10.0) { R.cube() {} }
             }
         }
+        for x in [-34.0, -20.0, -6.0] { solid([x + dx, 10.2, -58.0 + dz], [6.0, 1.0, 10.0]) }
         for i in range(len(towers)) {
             let tower = towers[i]
             radio_tower_beacon(tower.id, [tower.x, tower.top - 1.7, tower.z + 0.85], glow, i * 3.0)

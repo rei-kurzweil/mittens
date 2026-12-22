@@ -6,8 +6,8 @@ import { f32, vec3 } from "types"
 // every face. Textures and their generators: assets/textures/ground/README.md.
 //
 // ground_surface(kind, bucket) returns { material, uri }; kind is "dirt",
-// "gravel", "concrete", "siding" (clapboards), "shingles" (roof tabs) or
-// "rock" (cracked cliff slabs). surface_box(position, size, color, surface, collide)
+// "gravel", "concrete", "road" (faint concrete, for a painted deck),
+// "siding" (clapboards), "shingles" (roof tabs) or "rock" (cracked cliff slabs). surface_box(position, size, color, surface, collide)
 // is a box wearing it (collide adds a static collider).
 
 let shared = { near = null middle = null far = null }
@@ -36,6 +36,9 @@ let KINDS = {
     gravel = { uri = "assets/textures/ground/gravel.png" tile_size = 1.1 texture_strength = 0.85
         shade_color = [0.40, 0.42, 0.50] }
     concrete = { uri = "assets/textures/ground/concrete.png" tile_size = 3.0 texture_strength = 0.8
+        shade_color = [0.48, 0.50, 0.58] }
+    // Concrete paving under a painted colour: the concrete's grain, faint.
+    road = { uri = "assets/textures/ground/concrete.png" tile_size = 4.0 texture_strength = 0.4
         shade_color = [0.48, 0.50, 0.58] }
     siding = { uri = "assets/textures/ground/siding.png" tile_size = 1.6 texture_strength = 0.9
         shade_color = [0.50, 0.50, 0.58] }

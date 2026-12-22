@@ -355,7 +355,6 @@ assets/components/control_room/lcd_computer_monitor.mms
 assets/components/control_room/remote_headset.mms
 assets/components/control_room/rolling_stool.mms
 assets/components/control_room/status_light.mms
-assets/components/control_room/surveillance_camera.mms
 assets/components/control_room/turret_damage.mms
 assets/components/destroyable_boxes.mms
 assets/components/explosion_sound.mms
@@ -382,7 +381,6 @@ assets/components/paper_towel_machine.mms
 assets/components/pipe_bundle.mms
 assets/components/poses/relaxed_hands.mms
 assets/components/radio_morning_halt.mms
-assets/components/radio_morning_road.mms
 assets/components/radio_morning_side_street.mms
 assets/components/radio_tower_line.mms
 assets/components/radio_tower_station_shell.mms
