@@ -14,6 +14,11 @@ if requested_view == "desktop" || requested_view == "flat" {
 import { make_rooftop_player } from "../assets/components/characters/rooftop_player.mms"
 import { xr_settings_panel } from "../assets/components/panels/xr_settings_panel.mms"
 import { ttc_line_1 } from "../assets/components/ttc_line_1_route.mms"
+import { peer_players } from "../assets/components/network/peer_players.mms"
+import { shared_mounts } from "../assets/components/network/shared_mounts.mms"
+import { shared_ammo_stock } from "../assets/components/network/shared_ammo_stock.mms"
+import { radio_tower_armory } from "../assets/components/radio_tower_armory.mms"
+import { ship_input_controller } from "../assets/components/ship_input_controller.mms"
 
 // TTC Line 1, blocked out underground: Union (a full-length side-platform
 // station) in the middle of a U. From each end a big quarter bend turns
@@ -30,6 +35,14 @@ import { ttc_line_1 } from "../assets/components/ttc_line_1_route.mms"
 //
 // Desktop (MITTENS_VIEW=desktop): WASD + mouse, V toggles the third-person
 // camera. XR: sticks move, Y toggles it.
+//
+// Two players: run it on two machines with the usual session environment
+// (MultiplayerSession.from_env; UDP 7061 host / 7062 peer). Each sees the
+// other's Mitten. On Union's east back wall, halfway along the platform's
+// +Z half, a weapon cabinet and an ammo cabinet (rockets, magazines,
+// plasma cells) are shared: a gun or round taken on one machine is gone on
+// the other, and restocks for both. The train runs on each machine on its
+// own for now (not synchronised).
 //
 // The line: assets/components/ttc_line_1_route.mms (stations:
 // subway_station_platform.mms, bends: subway_tunnel.mms, straight tunnels:
@@ -50,10 +63,41 @@ AL.rgb(0.22, 0.21, 0.20)
 let line = ttc_line_1({ name = "ttc_line_1" })
 line.root
 
-// Start on the east platform, facing the tracks.
+// The session: host and peer each bind their own port.
+let net = MultiplayerSession.from_env() {}
+net
+let host = net.is_host()
+let rank = 1
+let port = 7061
+let remote_port = 7062
+if !host { rank = 2 port = 7062 remote_port = 7061 }
+let socket = UdpSocket.bind("0.0.0.0:" + port) {}
+socket
+on_global("UdpState", fn(event) { if event.message != "" { print("[ttc_line_1] channel: " + event.message) } })
+
+// Start on the east platform, facing the tracks; the peer starts beside you.
+let SPAWN = [7.0, 0.0, 0.0]
+let PEER_SPAWN = [7.0, 0.0, 2.0]
 let local = make_rooftop_player({ prefix = "local" local_player = true avatar = "mitten" use_xr = use_xr use_desktop = use_desktop voice_level = voice_level mouth_tuning = mouth_tuning })
-local.label.set_text("")
-local.root.update_transform([7.0, 0.0, 0.0])
+local.label.set_text(net.local_name())
+local.root.update_transform(SPAWN)
+
+// Shared cabinets on Union's east back wall (x = 9.5), facing the tracks,
+// centred halfway along the platform's +Z half: Radio Tower's armory (a
+// weapon cabinet: an STA launcher, two plasma rifles, two machine pistols;
+// and an ammo cabinet: magazines, plasma cells, red and silver rockets),
+// shared and restocking. No combat health here yet: guns always fire and
+// hits aren't scored.
+let ARMORY_Z = 37.5
+let stock = shared_ammo_stock(socket, host, 300.0, 2.0)
+let mounts = shared_mounts()
+let SLOT_IDS = 1000
+local.share_equipment(mounts, SLOT_IDS + 10 * rank)
+let health = { can_fire = fn(user) { return true } plasma_hit = fn(hit) {} pistol_hit = fn(hit) {} }
+let raiders = { group = null }
+let armory_layout = { armory_spots = [{ side = "union" x = 9.12 y = 0.0 z = ARMORY_Z - 0.9 yaw = -Math.pi / 2.0 ammo_z = ARMORY_Z + 0.9 }] }
+let armory = radio_tower_armory(armory_layout, socket, rank, stock, health, fn(point) {}, raiders, mounts)
+armory.root
 if use_desktop && !use_xr {
     // WASD moves (Shift runs), the mouse turns the root and pitches the
     // head target, so the body stays upright.
@@ -81,3 +125,29 @@ if !use_xr {
     local.left_driver.set_pose_valid(true)
     local.right_driver.set_pose_valid(true)
 }
+
+// The armory's guns answer the local pointers and triggers.
+let pointers = []
+if use_desktop { pointers.push(query("[name='local_desktop_pointer']")) }
+if use_xr {
+    pointers.push(query("#local_left_pointer"))
+    pointers.push(query("#local_right_pointer"))
+}
+for pointer in pointers { armory.bind_pointer(pointer) }
+ship_input_controller(false, armory.grips, armory.pistols, fn(kind, event) {})
+
+// The other player: built when they join; the cabinets travel on the same
+// channel group.
+let players = peer_players({
+    net = net socket = socket remote_port = remote_port local = local use_xr = use_xr use_desktop = use_desktop
+    remote_avatar = "mitten" remote_spawn = PEER_SPAWN blend_root = true
+    on_status = fn(text) { print("[ttc_line_1] " + text) }
+    on_remote = fn(remote) { remote.share_equipment(mounts, SLOT_IDS + 10 * (3 - rank)) }
+    on_connect = fn(group, address) { armory.connect(group, address) }
+    on_disconnect = fn() { armory.disconnect() }
+})
+players.root
+on_global("FrameTick", fn(event) {
+    players.tick(event.dt_sec)
+    stock.tick(event.dt_sec)
+})
