@@ -1,4 +1,6 @@
+import { f32 } from "types"
 import { TRACK_LOD } from "./railroad_lod.mms"
+import { keep_shared } from "../materials/glow_splat.mms"
 
 // Electric (subway) track: no wooden sleepers. Where a sleeper would be,
 // each rail stands on a thin tie plate, held by two rivets, one either side
@@ -13,7 +15,10 @@ import { TRACK_LOD } from "./railroad_lod.mms"
 // +X, positive toward -Z). The _lod forms cut a run into ~SEGMENT pieces,
 // each drawn whole near, as rails only from TRACK_LOD.rails_only, and not
 // at all from TRACK_LOD.nothing. electric_path follows a list of points
-// (a station's flare, where the tracks spread apart).
+// (a station's flare, where the tracks spread apart). The rail heads' tops
+// are their own batch, polished light grey (plastic.frag, a tight
+// highlight from the tunnel and platform lights); `material` draws the
+// rest.
 export let PLATE_COLOR: vec3 = [0.27, 0.22, 0.19]
 export let RAIL_COLOR: vec3 = [0.31, 0.245, 0.23]
 export let RIVET_COLOR: vec3 = [0.33, 0.25, 0.20]
@@ -28,6 +33,22 @@ let RIVET_HEIGHT = 0.028
 // Rivet centres out from the rail's middle.
 let RIVET_OUT = 0.11
 let SEGMENT = 40.0
+let HEAD_COLOR = [0.80, 0.80, 0.82]
+
+let polished_definition = MaterialDefinition(MaterialBase()).fragment("assets/shaders/plastic.frag").inputs({
+    diffuse_scale: f32, specular_scale: f32, ambient_strength: f32,
+    shininess: f32, rim_strength: f32, normal_sign: f32
+})
+let shared = { polished = null }
+fn polished() -> any {
+    if !shared.polished {
+        shared.polished = keep_shared(Material(polished_definition).inputs({
+            diffuse_scale = 0.85 specular_scale = 1.0 ambient_strength = 0.35
+            shininess = 48.0 rim_strength = 0.2 normal_sign = 1.0
+        }))
+    }
+    return shared.polished
+}
 
 // One spacing's plates and rivets, across the track at local z (rails at
 // x = +-gauge / 2); y is the rail tops.
@@ -49,18 +70,22 @@ fn ties(gauge: f32, z: f32, plate: vec3, rivet: vec3) -> any {
     }
 }
 
+// A rail's two sides (its head is rail_head's, in the polished batch).
 fn rail(x: f32, z: f32, length: f32, color: vec3) -> any {
     let height = DEPTH - PLATE_THICK
     return T.position(x, 0.0, z) {
-        T.rotation(-Math.pi / 2.0, 0.0, 0.0).scale(RAIL_WIDTH, length, 1.0) {
-            R.plane() { C.rgba(0.63, 0.61, 0.60, 1.0) }
-        }
         for side in [-1.0, 1.0] {
             T.position(side * RAIL_WIDTH / 2.0, -height / 2.0, 0.0)
                 .rotation(0.0, side * Math.pi / 2.0, 0.0).scale(length, height, 1.0) {
                 R.plane() { C.rgba(color[0], color[1], color[2], 1.0) }
             }
         }
+    }
+}
+
+fn rail_head(x: f32, z: f32, length: f32) -> any {
+    return T.position(x, 0.0, z).rotation(-Math.pi / 2.0, 0.0, 0.0).scale(RAIL_WIDTH, length, 1.0) {
+        R.plane() { C.rgba(HEAD_COLOR[0], HEAD_COLOR[1], HEAD_COLOR[2], 1.0) }
     }
 }
 
@@ -77,6 +102,11 @@ export fn electric_track(label: str, length: f32, gauge: f32, spacing: f32, base
                 ties(gauge, (index - (count - 1) / 2.0) * spacing, plate_color, RIVET_COLOR)
             }
             for side in [-1.0, 1.0] { rail(side * gauge / 2.0, 0.0, length, rail_color) }
+        }
+        CombineMesh {
+            name = label + "_heads"
+            polished()
+            for side in [-1.0, 1.0] { rail_head(side * gauge / 2.0, 0.0, length) }
         }
     }
 }
@@ -104,6 +134,19 @@ export fn electric_arc(label: str, radius: f32, start_angle: f32, end_angle: f32
                 for index in range(chord_count) {
                     T.rotation(0.0, start_angle + chord_angle * (index + 0.5), 0.0) {
                         rail(rail_radius * Math.cos(chord_angle / 2.0), 0.0, length, rail_color)
+                    }
+                }
+            }
+        }
+        CombineMesh {
+            name = label + "_heads"
+            polished()
+            for side in [-1.0, 1.0] {
+                let rail_radius = radius + side * gauge / 2.0
+                let length = 2.0 * rail_radius * Math.sin(Math.abs(chord_angle) / 2.0) + 0.02
+                for index in range(chord_count) {
+                    T.rotation(0.0, start_angle + chord_angle * (index + 0.5), 0.0) {
+                        rail_head(rail_radius * Math.cos(chord_angle / 2.0), 0.0, length)
                     }
                 }
             }
@@ -151,6 +194,16 @@ export fn electric_path(label: str, points: any, gauge: f32, spacing: f32, base_
                 let mid = step.length / 2.0
                 T.position(step.from[0] + Math.sin(step.yaw) * mid, 0.0, step.from[1] + Math.cos(step.yaw) * mid).rotation(0.0, step.yaw, 0.0) {
                     for side in [-1.0, 1.0] { rail(side * gauge / 2.0, 0.0, step.length + 0.02, rail_color) }
+                }
+            }
+        }
+        CombineMesh {
+            name = label + "_heads"
+            polished()
+            for step in steps {
+                let mid = step.length / 2.0
+                T.position(step.from[0] + Math.sin(step.yaw) * mid, 0.0, step.from[1] + Math.cos(step.yaw) * mid).rotation(0.0, step.yaw, 0.0) {
+                    for side in [-1.0, 1.0] { rail_head(side * gauge / 2.0, 0.0, step.length + 0.02) }
                 }
             }
         }

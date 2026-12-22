@@ -7,6 +7,7 @@ import { subway_tunnel_bend } from "./subway_tunnel.mms"
 import { subway_line_tunnel } from "./subway_line_tunnel.mms"
 import { subway_car } from "./trains/subway_car.mms"
 import { train_engine_lights } from "./ttc/train_engine_lights.mms"
+import { platform_signal } from "./ttc/platform_signal.mms"
 
 // TTC Line 1 blocked out underground (examples/ttc_line_1.mms). Union is a
 // full-length station at the origin, its tracks along local Z. From each
@@ -216,6 +217,13 @@ export fn ttc_line_1(options: TtcLine1Options) -> any {
     let half = UNION_LENGTH / 2.0
     let room_y = (built.room_top - 2.0) / 2.0
     let room_half_y = (built.room_top + 2.0) / 2.0
+    // A signal at the east platform's -Z end (where the platform meets the
+    // tunnel), just past the tactile strip, facing the train in the
+    // station: the line ends here, so it shows red.
+    let east_platform = built.section.lanes[len(built.section.lanes) - 1]
+    let signal = platform_signal({ name = name + "_union_signal" lit = 0 })
+    let signal_spot = T.position(east_platform.x0 + 0.9, 0.0, -UNION_LENGTH / 2.0 + s.wall + 0.5) { signal.root }
+    built.east.attach(signal_spot)
     let west_room = make_room(root, "union_west", "Union west", built.west,
         [[(west_edge + split) / 2.0, room_y, 0.0], [(split - west_edge) / 2.0, room_half_y, half], 0.0])
     let east_room = make_room(root, "union", "Union east", built.east,
