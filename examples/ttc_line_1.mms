@@ -81,17 +81,10 @@ if use_desktop && !use_xr {
     }
 } else { local.locomotion }
 if use_xr { XR.on() } else { XR.off() }
-// V (desktop) or Y (XR) toggles the third-person camera.
 if use_desktop {
-    on_global("KeyUp", fn(event) { if event.code == "KeyV" { local.toggle_camera_view() } })
     // Mouse look without holding a button: Escape frees the pointer, a left
     // click in the window takes it again.
     PointerLock.new() { name = "ttc_line_1_pointer_lock" }
-}
-if use_xr {
-    on_global("XrButtonDown", fn(event) {
-        if event.control == "ButtonY" { local.toggle_camera_view() }
-    })
 }
 if use_xr {
     let xr_calibration_file = XrSettings.floor.default_file()

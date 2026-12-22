@@ -182,12 +182,6 @@ T.position(1.6, 0.0, -1.4) {
 T.position(2.7, 0.0, -1.6) { sta_ammo_cabinet("practice_sta_ammo_cabinet") }
 ship_input_controller(false, [launcher.grip], pistols)
 
-if use_desktop {
-    on_global("KeyUp", fn(event) { if event.code == "KeyV" { local.toggle_camera_view() } })
-}
-if use_xr {
-    on_global("XrButtonDown", fn(event) { if event.control == "ButtonY" { local.toggle_camera_view() } })
-}
 let picker_status = { text = "mitten is active" }
 fn report_avatar_status(message) {
     picker_status.text = message

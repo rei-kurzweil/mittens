@@ -261,12 +261,6 @@ if use_xr {
     xr_calibration_file = XrSettings.floor.default_file()
     XrSettings.floor.set_correction_meters(XrSettings.floor.correction_meters({ file = xr_calibration_file }))
 }
-if use_desktop {
-    on_global("KeyUp", fn(event) { if event.code == "KeyV" { local.toggle_camera_view() } })
-}
-if use_xr {
-    on_global("XrButtonDown", fn(event) { if event.control == "ButtonY" { local.toggle_camera_view() } })
-}
 
 let picker_status = { text = "mitten is active" }
 fn report_avatar_status(message) {

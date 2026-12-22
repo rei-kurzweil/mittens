@@ -307,21 +307,14 @@ if use_desktop && !use_xr {
 } else { local.locomotion }
 if use_xr { XR.on() } else { XR.off() }
 if use_desktop {
-    on_global("KeyUp", fn(event) { if event.code == "KeyV" { local.toggle_camera_view() } })
     // Mouse look without holding a button: Escape frees the pointer, a left
     // click in the window takes it again.
     PointerLock.new() { name = "subway_pointer_lock" }
 }
-// Y toggles your camera view, except while the security room's headset
-// has you in a camera: there Y (like B) brings you back.
+// Y toggles your camera view (rooftop_player), except while the security
+// room's headset has you in a camera: there Y (like B) brings you back.
 let headset_ref = { headset = null }
-if use_xr {
-    on_global("XrButtonDown", fn(event) {
-        if event.control != "ButtonY" { return }
-        if headset_ref.headset && headset_ref.headset.viewing() { return }
-        local.toggle_camera_view()
-    })
-}
+local.block_camera_toggle(fn() { return headset_ref.headset && headset_ref.headset.viewing() })
 fall_respawn("subway_fall_respawn", { min_x = -200.0 max_x = 340.0 min_z = 10.0 max_z = 65.0 }, layout.plain_y, 6.0)
 
 // The security wing off the upper station: a corridor, a stairwell back

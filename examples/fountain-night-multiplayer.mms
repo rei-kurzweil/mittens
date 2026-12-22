@@ -118,11 +118,7 @@ if use_desktop && !use_xr {
 } else { local.locomotion }
 if use_xr { XR.on() } else { XR.off() }
 if use_desktop {
-    on_global("KeyUp", fn(event) { if event.code == "KeyV" { local.toggle_camera_view() } })
     PointerLock.new() { name = "fountain_pointer_lock" }
-}
-if use_xr {
-    on_global("XrButtonDown", fn(event) { if event.control == "ButtonY" { local.toggle_camera_view() } })
 }
 
 fall_respawn("fountain_fall_respawn", { min_x = 3.0 max_x = 6.0 min_z = -1.0 max_z = 1.0 }, 0.0, 25.0)

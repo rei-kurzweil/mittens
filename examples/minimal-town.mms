@@ -179,12 +179,6 @@ combat_health.bind_death(fn(is_local) {
         respawn_delay.play()
     }
 })
-if use_desktop {
-    on_global("KeyUp", fn(event) { if event.code == "KeyV" { local.toggle_camera_view() } })
-}
-if use_xr {
-    on_global("XrButtonDown", fn(event) { if event.control == "ButtonY" { local.toggle_camera_view() } })
-}
 // The picker opens from the dock; its status line outlives each opening.
 let picker_status = { text = local_avatar + " is active" }
 fn report_avatar_status(message: any) {

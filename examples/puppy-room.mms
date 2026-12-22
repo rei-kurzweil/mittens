@@ -73,11 +73,7 @@ if use_desktop && !use_xr {
 } else { local.locomotion }
 if use_xr { XR.on() } else { XR.off() }
 if use_desktop {
-    on_global("KeyUp", fn(event) { if event.code == "KeyV" { local.toggle_camera_view() } })
     PointerLock.new() { name = "puppy_room_pointer_lock" }
-}
-if use_xr {
-    on_global("XrButtonDown", fn(event) { if event.control == "ButtonY" { local.toggle_camera_view() } })
 }
 
 fall_respawn("puppy_room_fall_respawn", { min_x = spawn[0] - 0.3 max_x = spawn[0] + 0.3

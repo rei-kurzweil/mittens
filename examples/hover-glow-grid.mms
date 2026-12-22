@@ -141,12 +141,6 @@ if use_desktop && !use_xr {
     }
 } else { local.locomotion }
 if use_xr { XR.on() } else { XR.off() }
-if use_desktop {
-    on_global("KeyUp", fn(event) { if event.code == "KeyV" { local.toggle_camera_view() } })
-}
-if use_xr {
-    on_global("XrButtonDown", fn(event) { if event.control == "ButtonY" { local.toggle_camera_view() } })
-}
 
 // Off the edge: back onto the deck.
 fall_respawn("hover_fall_respawn", { min_x = -1.0 max_x = 1.0 min_z = 0.5 max_z = 1.5 }, 0.0, 12.0)

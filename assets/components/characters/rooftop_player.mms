@@ -121,6 +121,7 @@ type RooftopPlayerOptions = {
     seated_pose?: bool         // default false
     relaxed_pose?: bool        // default true
     third_person?: bool        // default false
+    camera_toggle?: bool       // default true: V (desktop) / Y (XR) toggles third person
     opaque_bucket?: str
     peer_hands?: bool          // default false
     walking_ik?: { stride: f32, step_scale: f32, step_height: f32, step_duration?: f32 }
@@ -747,6 +748,24 @@ export fn make_rooftop_player(options: RooftopPlayerOptions) -> any {
         emit_data(root, "AvatarCameraViewChanged")
     }
     fn toggle_camera_view() { set_third_person(!view.third_person) }
+    // The local player's camera toggle: V on desktop, Y in XR, unless
+    // camera_toggle = false. A scene that uses those keys for something
+    // else at times (the remote headset's Y leaves its camera) gives
+    // block_camera_toggle a function returning true while it has them.
+    let camera_toggle = { guard = null }
+    fn toggle_from_input() {
+        if camera_toggle.guard && camera_toggle.guard() { return }
+        toggle_camera_view()
+    }
+    fn block_camera_toggle(guard: any) { camera_toggle.guard = guard }
+    if local_player && options["camera_toggle"] != false {
+        if use_desktop {
+            on_global("KeyUp", fn(event) { if event.code == "KeyV" { toggle_from_input() } })
+        }
+        if use_xr {
+            on_global("XrButtonDown", fn(event) { if event.control == "ButtonY" { toggle_from_input() } })
+        }
+    }
     fn avatar_id() -> str { return state.choice }
     fn flying() -> bool {
         if gamepad { return gamepad.flying() }
@@ -766,6 +785,7 @@ export fn make_rooftop_player(options: RooftopPlayerOptions) -> any {
         shield_mount = shield_mount shield_meter = shield_meter shield = shield
         select_avatar = select_avatar watch_pointer = watch_pointer blink = blink head_pose = head_pose
         apply_desired_height = apply_desired_height toggle_camera_view = toggle_camera_view
+        block_camera_toggle = block_camera_toggle
         desired_height = desired_height set_remote_height = set_remote_height
         set_riding_enabled = set_riding_enabled
         // Share this avatar's equipment slots (avatar_equipment's

@@ -38,9 +38,6 @@ room.root
 
 local.root.update_transform(room.spawn)
 local.locomotion
-on_global("XrButtonDown", fn(event) {
-    if event.control == "ButtonY" { local.toggle_camera_view() }
-})
 
 fall_respawn("puppy_droid_fall_respawn", { min_x = room.spawn[0] - 0.3 max_x = room.spawn[0] + 0.3
     min_z = room.spawn[2] - 0.3 max_z = room.spawn[2] + 0.3 }, 0.0, 25.0)

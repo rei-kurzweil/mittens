@@ -58,7 +58,6 @@ let spawn = [4.5, 0.0, 0.0]
 local.root.update_transform(spawn)
 local.locomotion
 XR.on()
-on_global("XrButtonDown", fn(event) { if event.control == "ButtonY" { local.toggle_camera_view() } })
 
 // Falling off any platform puts you back by the spawn.
 fall_respawn("fountain_fall_respawn", { min_x = 3.0 max_x = 6.0 min_z = -1.0 max_z = 1.0 }, 0.0, 25.0)

@@ -191,7 +191,6 @@ export fn radio_tower_scene(options: RadioTowerOptions) {
         }
     } else { local.locomotion }
     if use_desktop {
-        on_global("KeyUp", fn(event) { if event.code == "KeyV" { local.toggle_camera_view() } })
         PointerLock.new() { name = "radio_tower_pointer_lock" }
     }
     let layout = radio_tower_layout(morning, simple)
@@ -392,11 +391,9 @@ export fn radio_tower_scene(options: RadioTowerOptions) {
     exterior.attach(shields.root)
     health.bind_shields(shields)
     station.train.on_front_strike(fn() { return local.root.world_trs().translation }, health.kill_local)
-    if use_xr {
-        on_global("XrButtonDown", fn(event) {
-            if event.control == "ButtonY" && (!station.headset || !station.headset.viewing()) { local.toggle_camera_view() }
-        })
-    }
+    // Y toggles the camera view (rooftop_player), except while the remote
+    // headset has you in a camera (its Y leaves it).
+    local.block_camera_toggle(fn() { return station.headset && station.headset.viewing() })
 
     let visibility = { indoors = false remote = null remote_head = null remote_drawn = true }
     let fleet = null
