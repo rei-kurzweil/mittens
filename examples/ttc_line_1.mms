@@ -26,6 +26,9 @@ import { subway_tunnel_straight, subway_tunnel_bend } from "../assets/components
 //
 //   cargo run --release -- load examples/ttc_line_1.mms
 //
+// Desktop (MITTENS_VIEW=desktop): WASD + mouse, V toggles the third-person
+// camera. XR: sticks move, Y toggles it.
+//
 // The station: assets/components/subway_station_platform.mms; tunnels:
 // subway_tunnel.mms; tube lights: platform_tube_light.mms.
 
@@ -69,13 +72,27 @@ let local = make_rooftop_player({ prefix = "local" local_player = true avatar = 
 local.label.set_text("")
 local.root.update_transform([7.0, 0.0, 0.0])
 if use_desktop && !use_xr {
+    // WASD moves (Shift runs), the mouse turns the root and pitches the
+    // head target, so the body stays upright.
     I.speed(2.0) {
         name = "local_desktop_locomotion"
-        InputTransformMode.forward_z() { fps_rotation() roll_axis_y() }
-        local.root
+        InputTransformMode.forward_z() { fps_rotation() roll_axis_y() pitch_target("../#local_head_target") }
+        local.locomotion
     }
 } else { local.locomotion }
 if use_xr { XR.on() } else { XR.off() }
+// V (desktop) or Y (XR) toggles the third-person camera.
+if use_desktop {
+    on_global("KeyUp", fn(event) { if event.code == "KeyV" { local.toggle_camera_view() } })
+    // Mouse look without holding a button: Escape frees the pointer, a left
+    // click in the window takes it again.
+    PointerLock.new() { name = "ttc_line_1_pointer_lock" }
+}
+if use_xr {
+    on_global("XrButtonDown", fn(event) {
+        if event.control == "ButtonY" { local.toggle_camera_view() }
+    })
+}
 if use_xr {
     let xr_calibration_file = XrSettings.floor.default_file()
     XrSettings.floor.set_correction_meters(XrSettings.floor.correction_meters({file = xr_calibration_file}))
