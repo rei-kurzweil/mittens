@@ -69,6 +69,13 @@ margin (5 cm) off the deck's floor. `MITTENS_FLOOR_DEBUG=1` now prints the
 capsule's bottom and the deck the feet searched: compare the capsule
 bottom with each foot's floor, standing in a car and on a platform.
 
+Found: the feet do settle after a moment of standing still, through the XR
+floor loop (`locomotion_contact.rs`: a gap held 0.15 s shifts the tracked
+world until the soles rest). That loop only measures standing still, and
+stillness was judged in world space, so in a moving car you were always
+"walking" and it never ran. The stance is now taken in the deck's frame
+(`lower_body/system.rs`, `want_gap`).
+
 Still open: the XR root-versus-capsule test above; mover depenetration
 with an upward bias for every solid, not just on boarding; the windows
 stayed where they were, so the floor's rise puts them 13 cm lower relative

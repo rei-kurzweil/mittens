@@ -16,7 +16,9 @@ use crate::engine::ecs::system::{AttachmentSystem, HumanoidBoneMapSystem};
 use crate::engine::ecs::{ComponentId, SignalEmitter, World};
 use crate::engine::graphics::VisualWorld;
 use crate::engine::transform::TransformMatrix;
-use crate::utils::math::{mat4_inverse, mat4_mul, quat_rotate_vec3, vec3_len, vec3_sub};
+use crate::utils::math::{
+    mat4_inverse, mat4_mul, mat4_mul_vec4, quat_rotate_vec3, vec3_len, vec3_sub,
+};
 use std::cell::RefCell;
 use std::collections::HashMap;
 
@@ -403,13 +405,19 @@ impl LowerBodyIkSystem {
             // Contact is only measured standing still: mid-stride (a foot
             // swinging, or the body moving across the ground) the planted
             // foot is meant to trail a step behind, a stair down going up.
+            // Still on a deck means still on the deck: the stance is taken
+            // in its frame, or riding a moving car would count as walking.
             if want_gap {
+                let to_deck = instance.deck.and_then(|(_, to_world)| mat4_inverse(to_world));
                 let moving = match &result {
                     Ok(feet) => {
-                        let stance = [
-                            (feet[0].base_sole[0] + feet[1].base_sole[0]) * 0.5,
-                            (feet[0].base_sole[2] + feet[1].base_sole[2]) * 0.5,
-                        ];
+                        let mid: [f32; 3] =
+                            std::array::from_fn(|i| (feet[0].base_sole[i] + feet[1].base_sole[i]) * 0.5);
+                        let mid = to_deck.map_or(mid, |m| {
+                            let v = mat4_mul_vec4(m, [mid[0], mid[1], mid[2], 1.0]);
+                            [v[0], v[1], v[2]]
+                        });
+                        let stance = [mid[0], mid[2]];
                         let speed = instance.last_stance.map_or(0.0, |last| {
                             let (dx, dz) = (stance[0] - last[0], stance[1] - last[1]);
                             (dx * dx + dz * dz).sqrt() / dt_sec.max(1e-4)
