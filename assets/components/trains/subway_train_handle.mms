@@ -18,13 +18,19 @@ let HANDLE_BEND = 0.19
 let BARE_METAL = 0.085
 let GRIP_RADIUS = 0.019
 let GRIP_RED = [0.76, 0.035, 0.045, 1.0]
-// Each handle hangs straight down from the rail, its loop spanning across
-// the car (its sides point at the walls).
+// Each handle points from the rail straight at a wall, the next at the
+// other wall.
+fn handle_turn(i: f32) -> f32 {
+    if i % 2 == 0 { return -Math.pi / 2.0 }
+    return Math.pi / 2.0
+}
 
 // Frame at platform height in car space. Batch the rail, poles and handle
 // fittings together, with a separate batch for the red overmould. All of it
 // is Climbable: an XR grip on a pole or handle holds the hand there, so a
-// rider can pull themself along (or hang on while the car moves).
+// rider can pull themself along (or hang on while the car moves). The
+// batches keep their parts (keep_transforms): a merged part is a raycast
+// target, and so grippable, only then.
 export fn subway_train_handles(name: str, car_width: f32, car_length: f32, ceiling: f32, door_z: f32, door_width: f32) -> any {
     let metal = chrome()
     if !shared.grip {
@@ -44,7 +50,7 @@ export fn subway_train_handles(name: str, car_width: f32, car_length: f32, ceili
     return T {
         name = name
         Climbable {}
-        CombineMesh {
+        CombineMesh.keep_transforms() {
             name = name + "_chrome"
             metal.material
             Texture.with_uri(metal.uri)
@@ -65,7 +71,7 @@ export fn subway_train_handles(name: str, car_width: f32, car_length: f32, ceili
                 T.position(0.0, rail_y, z) {
                     R.cylinder(0.014, 0.10, 12) {}
                 }
-                T.position(0.0, rail_y, z) {
+                T.position(0.0, rail_y, z).rotation(0.0, 0.0, handle_turn(i)) {
                     T.position(-HANDLE_HALF_WIDTH, 0.0, 0.0).rotation(0.0, 0.0, -Math.pi / 2.0) {
                         R.cylinder(0.014, 2.0 * HANDLE_HALF_WIDTH, 12) {}
                     }
@@ -77,12 +83,12 @@ export fn subway_train_handles(name: str, car_width: f32, car_length: f32, ceili
                 }
             }
         }
-        CombineMesh {
+        CombineMesh.keep_transforms() {
             name = name + "_red_grips"
             shared.grip
             for i in range(count) {
                 let z = (i + 0.5) * handle_span / count - handle_span / 2.0
-                T.position(0.0, rail_y, z) {
+                T.position(0.0, rail_y, z).rotation(0.0, 0.0, handle_turn(i)) {
                     T.position(0.0, -HANDLE_BEND, 0.0) {
                         for side in [-1.0, 1.0] {
                             T.position(side * HANDLE_HALF_WIDTH, 0.0, 0.0) {

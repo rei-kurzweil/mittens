@@ -366,10 +366,12 @@ open end.
 
 - Seat banks stand SEAT_INSET (10 cm) in from the side walls; their backs'
   tops went through the windows.
-- The ceiling handles hang straight down from the centre rail, each loop
-  spanning across the car, pointing at the walls
-  (`subway_train_handle.mms`). (They were tilted 30 degrees, alternating;
-  playtest asked for straight.)
+- The ceiling handles point from the centre rail straight at the walls,
+  alternating left and right (`subway_train_handle.mms`, `handle_turn`).
+  (They were tilted 30 degrees down; playtest asked for them level.)
+- Their batches use `CombineMesh.keep_transforms()`: a plain CombineMesh's
+  merged parts aren't registered for raycasts, so nothing in them could be
+  gripped.
 - Poles and handles are `Climbable`: an XR grip holds the hand on them, so a
   rider can pull themself along the car or hang on. Climbing now keeps the
   hand's anchor in the held surface's frame (`climbing_system.rs`), or a
