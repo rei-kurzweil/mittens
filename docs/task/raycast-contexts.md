@@ -1,6 +1,36 @@
 # Raycast contexts
 
-Status: planned, 2026-12-23. Not started.
+Status: slices 1 and 2 implemented 2026-12-23, unbuilt (no toolchain where
+they were written): `RaycastContextComponent` / `RaycastContext`, the context
+sets in `raycast_context.rs` (a child module of `bvh_system.rs`), and the
+Line 1 cars' poles and handles in a context with a reach zone. Slice 3 not
+started.
+
+What landed:
+- `RaycastContext.reach_zone(zone)`: raycastable renderables and zones under
+  it (nearest enabled ancestor context) are kept in its frame's coordinates
+  (its nearest transform), out of `BvhSystem`'s world shapes. A set's tree is
+  rebuilt at the end of a flush when targets are added or removed (taking
+  every bound afresh then), refitted when something between the frame and a
+  target moves.
+- `BvhSystem::queue_moved_targets` (from the transform change dispatch) and
+  `queue_transform_subtree` skip targets in contexts whose frame is the
+  moved transform or below it: a moving car queues nothing for them.
+- `BvhSystem::raycast_target_candidates_in(world, ...)`: the world's
+  candidates plus each context's whose reach zone holds the ray's origin
+  (no zone: always), sorted by t. `cast_against_renderables_bvh` (pointer,
+  grip and climbing rays) uses it; the narrow phase is unchanged, since it
+  already tests each target with its own world matrix.
+- `has_index` counts contexts, so a scene whose only targets are in contexts
+  doesn't fall back to the ungated brute-force scan.
+- Zones with a `frame_source` stay in the world index.
+- Tests (`raycast_context.rs`):
+  `a_context_target_is_hit_only_by_rays_from_inside_its_reach`,
+  `moving_the_vehicle_refits_nothing_and_rays_follow_it`.
+
+Known limits: a context added or enabled after its targets registered
+doesn't take them (they stay in the world index); the brute-force fallback
+(used only with no index at all) ignores reach zones.
 
 Related: [collision contexts and vehicle carry](collision-contexts-and-vehicle-carry.md),
 [TTC Line 1 Rocket cars](ttc-rocket-cars.md) (item 11: climbable poles and

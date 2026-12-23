@@ -1086,6 +1086,12 @@ pub fn build_mittens_runtime() -> Result<MittensRuntime, mms::RuntimeSpecError> 
                         .builder_call("overlay", booleans(1))
                         .builder_call("exclude", any(1));
                 }
+                "RaycastContext" => {
+                    component
+                        .constructor("reach_zone", any(1))
+                        .builder_call("reach_zone", any(1))
+                        .builder_call("enabled", booleans(1));
+                }
                 "Room" => {
                     component
                         .constructor("region", any(1))

@@ -948,7 +948,7 @@ impl RayCastSystem {
     ) -> Vec<(ComponentId, f32)> {
         // Do not cap candidates here: a rejected near hit must never prevent a farther valid
         // surface from being considered.
-        let candidates = bvh.raycast_target_candidates(origin, dir, max_distance, 0);
+        let candidates = bvh.raycast_target_candidates_in(world, origin, dir, max_distance);
 
         let mut hits: Vec<(ComponentId, f32)> = Vec::new();
         for (cid, t_aabb, kind) in candidates {

@@ -278,6 +278,10 @@ checker yet.
   along. An enclosed car (`1`) carries its air, so riders' hair and other
   secondary motion move only with their own motion; an open truck bed (`0`)
   leaves them in the wind.
+- `RaycastContext.reach_zone(zone)`: raycast targets under it are kept in
+  its vehicle's frame, out of the world raycast index, so a moving vehicle
+  refits none of them; rays search them only when they start inside the
+  reach zone. Line 1's poles and handles use one.
 - Climbing holds on to a moving surface: the hand's anchor is kept in the
   held surface's frame, so a pole in a moving car can be climbed or held.
 - `Integrity.burns_below`: burning parts burn down to a wreck on a timer.

@@ -1050,6 +1050,14 @@ A local collision space for the zones beneath it, kept in its nearest transform'
 CollisionContext {}
 ```
 
+### `RaycastContextComponent`
+<!-- catalog:component source="RaycastContextComponent" mms="direct" names="RaycastContext" -->
+A local raycast space for the raycastable renderables and zones beneath it, kept in its nearest transform's coordinates (usually a vehicle body). Its targets are a separate local tree, so moving the vehicle never refits them in the world raycast index. A ray searches it only when it starts inside `reach_zone` (tested in the vehicle's frame); without one, every ray does. Keep what must be hit from far away (a shootable exterior) outside it.
+**Directly constructible** as `RaycastContext`. Sources: [Rust implementation](../../../src/engine/ecs/component/raycast_context.rs) and [MMS registry](../../../src/scripting/component_registry.rs).
+```mms parse-only
+RaycastContext {}
+```
+
 ### `IntegrityComponent`
 <!-- catalog:component source="IntegrityComponent" mms="direct" names="Integrity" -->
 How intact a part is, by damage received. Damage reaching within `reach` lowers it; each named `threshold` emits one `DataEvent` the first time integrity falls to it, and `repair` restores it. What a threshold means is up to the scene.

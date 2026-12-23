@@ -57,6 +57,9 @@ let WINDOW_WIDTH = 1.0
 // gap, never after falling into it.
 let BOARD_BELOW = 0.2
 let BOARD_OUT = 0.15
+// How far past the car a ray can start and still reach its poles and
+// handles (the car's RaycastContext).
+let REACH = 0.8
 // How far above the roof a rider boards it, and how high they can jump off
 // it and still ride.
 let ROOF_BOARD = 1.0
@@ -337,7 +340,20 @@ export fn subway_car(options: SubwayCarOptions) -> any {
         }
     }
     let handles = subway_train_handles(name + "_handles", WIDTH, LENGTH, CEILING - FLOOR_TOP, DOOR_Z, DOOR_WIDTH)
-    let handle_spot = T.position(0.0, FLOOR_TOP, 0.0) { handles }
+    // The poles and handles are reached for, not shot at from afar: they're
+    // ray targets only in the car's RaycastContext, searched by rays that
+    // start within REACH of the car (from the platform through a doorway,
+    // or inside), so the moving car never refits them in the world's
+    // raycast index.
+    let reach_low = FLOOR_TOP - 1.0
+    let reach_high = CEILING + 0.5
+    let reach_frame = T.position(0.0, (reach_low + reach_high) / 2.0, 0.0) { name = name + "_reach_frame" }
+    let reach = Zone.cube([WIDTH / 2.0 + REACH, (reach_high - reach_low) / 2.0, LENGTH / 2.0 + REACH]).at(reach_frame) {
+        name = name + "_reach_zone"
+    }
+    let handle_spot = T.position(0.0, FLOOR_TOP, 0.0) {
+        RaycastContext.reach_zone(reach) { handles }
+    }
     fittings.attach(handle_spot)
     // Two lit strips along the ceiling, and the car's light; or (rocket
     // lights) the Toronto Rocket's two fluorescent banks, a tube light each.
@@ -452,6 +468,8 @@ export fn subway_car(options: SubwayCarOptions) -> any {
     let root = T {
         name = name
         detail
+        reach_frame
+        reach
         board_frame
         board
         stay_frame

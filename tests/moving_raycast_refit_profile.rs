@@ -7,11 +7,12 @@
 //! ray.
 //!
 //! Phases:
-//!   A  moving, poles and handles raycastable (Climbable, keep_transforms):
-//!      the current cars.
-//!   B  moving, the poles' and handles' raycastables removed: roughly what a
-//!      raycast context (docs/task/raycast-contexts.md) would leave in the
-//!      world index (the cars' walls, windows and doors).
+//!   A  moving, poles and handles raycastable (Climbable, keep_transforms),
+//!      in each car's RaycastContext: the current cars.
+//!   B  moving, the poles' and handles' raycastables removed: only the cars'
+//!      walls, windows and doors in the world index. With raycast contexts
+//!      working, A matches B (before them, A refitted every pole and
+//!      handle part each frame: commit 5e9fea6f measures that).
 //!   C  stopped: the floor.
 //!
 //! cargo test --release --test moving_raycast_refit_profile -- --ignored --nocapture
@@ -102,7 +103,7 @@ fn moving_train_raycast_refit_profile() {
     run(&mut scene, 30);
 
     let a = run(&mut scene, frames);
-    report("A moving, poles and handles raycastable", &a, frames);
+    report("A moving, poles and handles in raycast contexts", &a, frames);
 
     // The handles' Climbable generated a Raycastable on their root: turning
     // it off takes every pole and handle part out of the index.
@@ -134,7 +135,9 @@ fn moving_train_raycast_refit_profile() {
     }
     run(&mut scene, 2);
     let b = run(&mut scene, frames);
-    assert!(b.targets < a.targets, "the poles and handles left the index");
+    // In raycast contexts the poles and handles were never in the world
+    // index, so its count doesn't change.
+    assert!(b.targets <= a.targets);
     report("B moving, poles and handles not raycastable", &b, frames);
 
     let control = scene

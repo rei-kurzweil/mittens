@@ -221,6 +221,7 @@ pub const SUPPORTED_COMPONENT_NAMES: &[&str] = &[
     "Room",
     "RoomGraph",
     "CollisionContext",
+    "RaycastContext",
     "Integrity",
     "MusicNote",
     "NormalVis",
@@ -2324,6 +2325,13 @@ fn create_component(
             ),
             _ => add!(crate::engine::ecs::component::CollisionContextComponent::new()),
         },
+        "RaycastContext" => match ctor {
+            Some("reach_zone") => add!(
+                crate::engine::ecs::component::RaycastContextComponent::new()
+                    .reach_zone(arg_component_ref(world, args, 0)?)
+            ),
+            _ => add!(crate::engine::ecs::component::RaycastContextComponent::new()),
+        },
         "Room" => room_registry::create_room(world, ctor, args),
         "RoomGraph" => room_registry::create_graph(world, ctor, args),
         "Mountable" => match ctor {
@@ -3880,6 +3888,28 @@ fn apply_call(
                 }
             }
             _ => return Err(format!("CollisionContext: unknown builder '{method}'")),
+        }
+        return Ok(());
+    }
+    if world
+        .get_component_by_id_as::<crate::engine::ecs::component::RaycastContextComponent>(id)
+        .is_some()
+    {
+        use crate::engine::ecs::component::RaycastContextComponent as Context;
+        match method {
+            "enabled" => {
+                let value = arg_bool(args, 0)?;
+                if let Some(context) = world.get_component_by_id_as_mut::<Context>(id) {
+                    context.enabled = value;
+                }
+            }
+            "reach_zone" => {
+                let reference = arg_component_ref(world, args, 0)?;
+                if let Some(context) = world.get_component_by_id_as_mut::<Context>(id) {
+                    context.reach_zone = Some(reference);
+                }
+            }
+            _ => return Err(format!("RaycastContext: unknown builder '{method}'")),
         }
         return Ok(());
     }
