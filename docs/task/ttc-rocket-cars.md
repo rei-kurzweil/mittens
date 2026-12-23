@@ -58,6 +58,49 @@ Validate: standing, walking, crouching and kneeling on a moving car, feet on
 the floor; still right on ordinary floors; a lower-body test with a deck in
 a CollisionContext.
 
+### 2b. Jitter while riding (not started)
+
+Riding a moving car, the rider jitters against it.
+
+Likely cause (from reading): two clocks. The train moves in an MMS
+`FrameTick` handler (`ttc_line_1_route.mms`, `place()` via
+`update_transform`), once per rendered frame. The carry samples the car's
+frame and moves riders once per fixed physics step (90 Hz,
+`system_world_update.rs`, `step_carries` in the velocity loop). A frame
+that runs no fixed step (desktop above 90 fps, or an uneven wall-clock
+frame; desktop counts steps from the wall clock) moves the car but not its
+riders, who catch up a frame later. Frames with several steps are fine
+(the first step takes the whole move and the riders end the frame in
+place). XR at a steady 90 Hz runs one step a frame, so check which
+platform shows it.
+
+Ruled out: the contact sweeps store a rider's previous centre in the
+deck's coordinates (`previous_centers`), so the car's own motion isn't
+swept.
+
+Fix, either:
+- engine: after the fixed steps, riders follow any deck motion not yet
+  followed (a frame with no step still syncs them), which covers every
+  script-moved vehicle; or
+- script: move the train on the physics clock instead of `FrameTick`.
+
+Validate: desktop uncapped and at 144 Hz, standing still in a moving car,
+no jitter against the car; the same on the Focus 3.
+
+### 2c. Hair and secondary motion aboard (not started)
+
+Spring bones simulate in world space: each joint's carried-over motion is
+(current - previous) * (1 - drag) in world coordinates
+(`secondary_motion_system.rs`), so on a moving car drag acts like still air
+and hair streams back at speed.
+
+Fix: before computing motion, move a carried avatar's spring state by the
+deck's step (the carry's `DeckMotion`), scaled by how much of the air moves
+with the vehicle: a setting on the carry, 0 for a closed car (hair behaves
+as if it were parked), about 1 for an open truck bed or a mech's wing
+(still air, wind). The same deck step the root, collision and (item 2) leg
+IK use.
+
 ### 3. Walking between cars (after 1 and 2)
 
 Open gangways mean leaving one car's carry for the next car's while both
