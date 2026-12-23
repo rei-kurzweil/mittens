@@ -14,7 +14,7 @@
 //! Linting takes a parse function, so a host can parse scripts with its own
 //! vocabulary (which names are components, namespaces and static APIs) as
 //! its runtime does: Mittens runs this with its registries
-//! (`cargo run --example brushy`, `cargo test --test brushy`).
+//! (`cargo run --release -- brushy check`, `cargo test --test brushy`).
 //! [`parse_open`] is the fallback for hosts without one.
 pub mod cli;
 
@@ -28,9 +28,6 @@ use meow_meow_script::{MeowMeowParser, MeowMeowTokenizer};
 /// writes it there).
 pub const ALLOWLIST: &str = "brushy-untyped.txt";
 
-/// The workspace's allowlist, compiled in: `check` uses it unless
-/// `--allowlist` names another. Rebuilding picks up edits to the file.
-pub const BUILT_IN_ALLOWLIST: &str = include_str!("../../../brushy-untyped.txt");
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Finding {

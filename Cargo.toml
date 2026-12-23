@@ -60,6 +60,9 @@ voice = ["dep:opus"]
 [dependencies]
 meow-meow-script = { path = "crates/meow-meow-script", version = "0.12.0" }
 mittens-query = { path = "crates/mittens-query", version = "0.6.1" }
+# The MMS annotation lint, run with the engine's vocabulary: the `brushy`
+# subcommand (src/scripting/brushy.rs) and tests/brushy.rs.
+brushy-brushy = { path = "crates/brushy-brushy", version = "0.1.0" }
 rspirv = "0.12"
 shaderc = "0.8.3"
 
@@ -116,9 +119,6 @@ libc = "0.2"
 [dev-dependencies]
 # Offline texture generators can read Noto Color Emoji's embedded PNG glyphs.
 ttf-parser = "0.25"
-# The MMS annotation lint, run with the engine's vocabulary (examples/brushy.rs,
-# tests/brushy.rs). Not published; cargo drops path-only dev-dependencies.
-brushy-brushy = { path = "crates/brushy-brushy" }
 
 [[example]]
 name = "panel-pierce"

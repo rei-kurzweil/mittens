@@ -3,7 +3,7 @@
 //! entry. Scripts parse with the Mittens runtime, as the engine loads them.
 use std::path::Path;
 
-use brushy_brushy::{ALLOWLIST, BUILT_IN_ALLOWLIST, check, parse_allowlist, scripts};
+use brushy_brushy::{ALLOWLIST, check, parse_allowlist, scripts};
 
 #[test]
 fn workspace_scripts_follow_the_annotation_rule() {
@@ -11,7 +11,7 @@ fn workspace_scripts_follow_the_annotation_rule() {
     let runtime = configured.runtime();
     let parse = |source: &str| runtime.parse_program_block(source).map_err(|error| error.to_string());
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
-    let report = check(root, &scripts(root), &parse_allowlist(BUILT_IN_ALLOWLIST), &parse);
+    let report = check(root, &scripts(root), &parse_allowlist(mittens_engine::scripting::brushy::ALLOWLIST), &parse);
     let mut problems = Vec::new();
     for (file, findings) in &report.violations {
         for finding in findings {

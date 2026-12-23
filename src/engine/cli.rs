@@ -9,6 +9,9 @@ pub enum CliCommand {
     Save { filename: String },
     /// Load a scene from a file.
     Load { filename: String },
+    /// Lint scripts with brushy-brushy (`brushy check [PATH...]`); the
+    /// arguments after `brushy`, untouched.
+    Brushy { args: Vec<String> },
     /// Run normally (no special command).
     Run,
 }
@@ -24,9 +27,17 @@ impl CLI {
     /// Supported commands:
     /// - `./mittens-engine save <filename>` - Save the current scene
     /// - `./mittens-engine load <filename>` - Load a scene from file
+    /// - `./mittens-engine brushy check [PATH...]` - Lint scripts (brushy-brushy)
     /// - `./mittens-engine` (no args) - Run normally
     pub fn parse() -> Self {
         let args: Vec<String> = env::args().skip(1).collect();
+        // brushy's own flags (`--root`, `--allowlist`) aren't the engine's.
+        if args.first().is_some_and(|arg| arg == "brushy") {
+            return CLI {
+                command: CliCommand::Brushy { args: args[1..].to_vec() },
+                msaa_mode: None,
+            };
+        }
 
         let mut msaa_mode: Option<MsaaMode> = None;
         let mut positional: Vec<String> = Vec::new();

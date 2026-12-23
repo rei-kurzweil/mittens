@@ -23,8 +23,9 @@
 # Meow Meow Script
 
 - After adding or changing `.mms` files, run brushy-brushy on them:
-  `cargo run --example brushy -- check <files>` (it parses with the engine's
-  components, namespaces and static APIs). `cargo test --test brushy` checks
+  `cargo run --release -- brushy check <files>` (the engine's `brushy`
+  subcommand; it parses with the engine's components, namespaces and static
+  APIs). `cargo test --test brushy` checks
   every script in the repository.
 - New and changed scripts follow brushy's annotation rule: named functions
   type every parameter (`x: f32`) and, when they return a value, their

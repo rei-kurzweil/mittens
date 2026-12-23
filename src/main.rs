@@ -278,10 +278,13 @@ fn build_demo_scene_7_shapes(universe: &mut engine::Universe) {
 }
 
 fn main() {
-    utils::logger::init();
-
     // Parse CLI arguments
     let cli = engine::CLI::parse();
+    // Linting needs no engine: exit before the log, world or window start.
+    if let engine::cli::CliCommand::Brushy { ref args } = cli.command {
+        std::process::exit(i32::from(mittens_engine::scripting::brushy::run(args.clone())));
+    }
+    utils::logger::init();
 
     let world = engine::ecs::World::default();
     let mut universe = engine::Universe::new(world);

@@ -35,6 +35,7 @@ pub mod object;
 pub mod parser {
     pub use meow_meow_script::parser::*;
 }
+pub mod brushy;
 pub mod runner;
 pub mod runtime_config;
 pub(crate) mod tree_build;

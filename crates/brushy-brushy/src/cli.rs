@@ -1,19 +1,19 @@
 //! The command line, shared by brushy-brushy's own binary (which parses with
 //! [`crate::parse_open`]) and hosts that parse with their vocabulary
-//! (Mittens: `cargo run --example brushy -- check`).
+//! (Mittens: `cargo run --release -- brushy check`).
 //!
 //!   check [--root DIR] [--allowlist FILE] [PATH...]
 //!   allowlist --write [--root DIR] [--allowlist FILE] [PATH...]
 //!
 //! `check` lints every `.mms` file under the paths (default: the root) and
 //! exits 1 on violations. A file is exempt if the built-in allowlist (the
-//! workspace's `brushy-untyped.txt`, compiled in) or an `--allowlist` file
-//! names it. `allowlist --write` writes an allowlist exempting
+//! caller's: Mittens compiles in its `brushy-untyped.txt`, the crate's own
+//! binary reads the root's) or an `--allowlist` file names it. `allowlist --write` writes an allowlist exempting
 //! exactly the files that fail today (run once, when adopting the rule).
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use crate::{ALLOWLIST, BUILT_IN_ALLOWLIST, Parse, Report, check, generate_allowlist, parse_allowlist, scripts};
+use crate::{ALLOWLIST, Parse, Report, check, generate_allowlist, parse_allowlist, scripts};
 
 const USAGE: &str = "usage:
   brushy-brushy check [--root DIR] [--allowlist FILE] [PATH...]
@@ -73,12 +73,19 @@ fn files(root: &Path, paths: &[PathBuf]) -> Vec<PathBuf> {
 
 /// Run the CLI on `args` (without the program name), parsing scripts with
 /// `parse`.
-pub fn run(args: impl IntoIterator<Item = String>, parse: Parse<'_>) -> ExitCode {
+pub fn run(args: impl IntoIterator<Item = String>, built_in: &str, parse: Parse<'_>) -> ExitCode {
+    ExitCode::from(run_status(args, built_in, parse))
+}
+
+/// [`run`]'s exit status as a number (0 clean, 1 problems, 2 usage or I/O),
+/// for hosts that exit with `std::process::exit`. `built_in` is the
+/// allowlist text exempt files are always listed in.
+pub fn run_status(args: impl IntoIterator<Item = String>, built_in: &str, parse: Parse<'_>) -> u8 {
     let args = match parse_args(args) {
         Ok(args) => args,
         Err(message) => {
             eprintln!("{message}");
-            return ExitCode::from(2);
+            return 2;
         }
     };
     let allowlist_path = args.allowlist.clone().unwrap_or_else(|| args.root.join(ALLOWLIST));
@@ -87,14 +94,14 @@ pub fn run(args: impl IntoIterator<Item = String>, parse: Parse<'_>) -> ExitCode
         "check" => {
             // A file is exempt if either list names it: the built-in list
             // (the workspace's, compiled in) or the `--allowlist` file.
-            let built_in = parse_allowlist(BUILT_IN_ALLOWLIST);
+            let built_in = parse_allowlist(built_in);
             let mut allowlist = built_in.clone();
             if let Some(path) = &args.allowlist {
                 match std::fs::read_to_string(path) {
                     Ok(text) => allowlist.extend(parse_allowlist(&text)),
                     Err(error) => {
                         eprintln!("cannot read allowlist {}: {error}", path.display());
-                        return ExitCode::from(2);
+                        return 2;
                     }
                 }
             }
@@ -134,9 +141,9 @@ pub fn run(args: impl IntoIterator<Item = String>, parse: Parse<'_>) -> ExitCode
                 report.violations.len(),
                 allowlist.len()
             );
-            if report.is_ok() { ExitCode::SUCCESS } else {
+            if report.is_ok() { 0 } else {
                 eprintln!("{problems} problem(s)");
-                ExitCode::FAILURE
+                1
             }
         }
         "allowlist" if args.write => {
@@ -144,14 +151,14 @@ pub fn run(args: impl IntoIterator<Item = String>, parse: Parse<'_>) -> ExitCode
             let count = parse_allowlist(&text).len();
             if let Err(error) = std::fs::write(&allowlist_path, text) {
                 eprintln!("cannot write {}: {error}", allowlist_path.display());
-                return ExitCode::FAILURE;
+                return 1;
             }
             println!("wrote {} ({count} of {} scripts exempt)", allowlist_path.display(), files.len());
-            ExitCode::SUCCESS
+            0
         }
         _ => {
             eprintln!("{USAGE}");
-            ExitCode::from(2)
+            2
         }
     }
 }
