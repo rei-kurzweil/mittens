@@ -18,6 +18,14 @@ let HANDLE_BEND = 0.19
 let BARE_METAL = 0.085
 let GRIP_RADIUS = 0.019
 let GRIP_RED = [0.76, 0.035, 0.045, 1.0]
+// Each handle hangs tilted HANDLE_TILT to one side about the rail, the next
+// to the other.
+let HANDLE_TILT = Math.pi / 6.0
+
+fn handle_tilt(i: f32) -> f32 {
+    if i % 2 == 0 { return -HANDLE_TILT }
+    return HANDLE_TILT
+}
 
 // Frame at platform height in car space. Batch the rail, poles and handle
 // fittings together, with a separate batch for the red overmould.
@@ -59,6 +67,8 @@ export fn subway_train_handles(name: str, car_width: f32, car_length: f32, ceili
                 let z = (i + 0.5) * handle_span / count - handle_span / 2.0
                 T.position(0.0, rail_y, z) {
                     R.cylinder(0.014, 0.10, 12) {}
+                }
+                T.position(0.0, rail_y, z).rotation(0.0, 0.0, handle_tilt(i)) {
                     T.position(-HANDLE_HALF_WIDTH, 0.0, 0.0).rotation(0.0, 0.0, -Math.pi / 2.0) {
                         R.cylinder(0.014, 2.0 * HANDLE_HALF_WIDTH, 12) {}
                     }
@@ -75,15 +85,17 @@ export fn subway_train_handles(name: str, car_width: f32, car_length: f32, ceili
             shared.grip
             for i in range(count) {
                 let z = (i + 0.5) * handle_span / count - handle_span / 2.0
-                T.position(0.0, rail_y - HANDLE_BEND, z) {
-                    for side in [-1.0, 1.0] {
-                        T.position(side * HANDLE_HALF_WIDTH, 0.0, 0.0) {
-                            R.cylinder(GRIP_RADIUS, HANDLE_BEND - BARE_METAL, 12) { C.rgba(GRIP_RED[0], GRIP_RED[1], GRIP_RED[2], 1.0) }
+                T.position(0.0, rail_y, z).rotation(0.0, 0.0, handle_tilt(i)) {
+                    T.position(0.0, -HANDLE_BEND, 0.0) {
+                        for side in [-1.0, 1.0] {
+                            T.position(side * HANDLE_HALF_WIDTH, 0.0, 0.0) {
+                                R.cylinder(GRIP_RADIUS, HANDLE_BEND - BARE_METAL, 12) { C.rgba(GRIP_RED[0], GRIP_RED[1], GRIP_RED[2], 1.0) }
+                            }
                         }
-                    }
-                    T.rotation(Math.pi / 2.0, 0.0, 0.0) {
-                        R.helix_tube(HANDLE_HALF_WIDTH, GRIP_RADIUS, 0.0, 0.0, Math.pi, 12, 12) {
-                            C.rgba(GRIP_RED[0], GRIP_RED[1], GRIP_RED[2], 1.0)
+                        T.rotation(Math.pi / 2.0, 0.0, 0.0) {
+                            R.helix_tube(HANDLE_HALF_WIDTH, GRIP_RADIUS, 0.0, 0.0, Math.pi, 12, 12) {
+                                C.rgba(GRIP_RED[0], GRIP_RED[1], GRIP_RED[2], 1.0)
+                            }
                         }
                     }
                 }

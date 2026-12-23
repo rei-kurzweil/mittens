@@ -67,6 +67,22 @@ let GONE = 100.0
 // CEILING_BEVEL_RISE up (a 1:2 slope), from the walls' tops to the ceiling.
 let CEILING_BEVEL = 0.40
 let CEILING_BEVEL_RISE = 0.20
+// Seat banks stand this far in from the side walls (their backs' tops clear
+// the windows).
+let SEAT_INSET = 0.10
+// An open gangway end (Toronto Rocket cars walk through end to end): an
+// opening GANGWAY_WIDTH wide up to GANGWAY_TOP in the end wall, and a half
+// bellows and floor plate reaching GANGWAY_REACH past the end, so two cars'
+// halves overlap across their gap (0.6 m on Line 1). Riding, the carry hands
+// a rider over in the gap: the stay box reaches 0.3 m past an end, and a
+// gangway end's board box GANGWAY_BOARD past it, so the next car takes a
+// rider where the last one let go.
+let GANGWAY_WIDTH = 1.4
+let GANGWAY_TOP = 2.6
+let GANGWAY_REACH = 0.36
+let GANGWAY_BOARD = 0.4
+let BELLOWS_COLOR = [0.13, 0.13, 0.14]
+let PLATE_COLOR = [0.30, 0.31, 0.33]
 
 fn part(position: vec3, size: vec3, color: vec3, material: any) -> any {
     return T.position(position[0], position[1], position[2]).scale(size[0], size[1], size[2]) {
@@ -142,7 +158,37 @@ fn window_pillars() -> any {
     return pillars
 }
 
-type SubwayCarOptions = { name?: str, body?: vec3, trim?: vec3, light?: bool, doors?: bool, rocket_lights?: bool }
+// One gangway end's half bellows and plate, drawn and solid (put in the deck
+// context): end -1 the -Z end, 1 the +Z. The +Z end's half is a little
+// larger and its plate a little lower, so two cars' halves overlap cleanly.
+fn gangway_half(end: f32, half: f32, color: vec3, material: any) -> any {
+    let grow = 0.0
+    if end > 0.0 { grow = 0.03 }
+    let z = end * (half + GANGWAY_REACH / 2.0)
+    let inner = GANGWAY_WIDTH / 2.0 + 0.04 + grow
+    let top = GANGWAY_TOP + 0.06 + grow
+    let pieces = []
+    for side in [-1.0, 1.0] {
+        pieces.push([[side * (inner + 0.03), (FLOOR_TOP + top) / 2.0, z], [0.06, top - FLOOR_TOP, GANGWAY_REACH], BELLOWS_COLOR])
+    }
+    pieces.push([[0.0, top + 0.03, z], [2.0 * inner + 0.12, 0.06, GANGWAY_REACH], BELLOWS_COLOR])
+    pieces.push([[0.0, FLOOR_TOP - 0.015 - grow / 10.0, z], [GANGWAY_WIDTH, 0.03, GANGWAY_REACH], PLATE_COLOR])
+    return CombineMesh.keep_transforms() {
+        Raycastable.disabled()
+        material
+        for piece in pieces {
+            let p = piece[0]
+            let size = piece[1]
+            let c = piece[2]
+            T.position(p[0], p[1], p[2]).scale(size[0], size[1], size[2]) {
+                R.cube() { material C.rgba(c[0], c[1], c[2], 1.0) }
+                Zone.cube([0.5, 0.5, 0.5]) { Collidable.static().friction(0.85) {} }
+            }
+        }
+    }
+}
+
+type SubwayCarOptions = { name?: str, body?: vec3, trim?: vec3, light?: bool, doors?: bool, rocket_lights?: bool, gangway_minus?: bool, gangway_plus?: bool }
 
 export fn subway_car(options: SubwayCarOptions) -> any {
     let name = "subway_car"
@@ -151,6 +197,9 @@ export fn subway_car(options: SubwayCarOptions) -> any {
     let with_light = true
     let with_doors = false
     let rocket = false
+    // Which ends are open gangways (-Z, +Z); closed ends keep the wall and
+    // its window.
+    let gangway = { minus = false plus = false }
     if options {
         if options["name"] != null { name = options.name }
         if options["body"] != null { body = options.body }
@@ -158,6 +207,12 @@ export fn subway_car(options: SubwayCarOptions) -> any {
         if options["light"] == false { with_light = false }
         if options["doors"] == true { with_doors = true }
         if options["rocket_lights"] == true { rocket = true }
+        if options["gangway_minus"] == true { gangway.minus = true }
+        if options["gangway_plus"] == true { gangway.plus = true }
+    }
+    fn open_end(end: f32) -> bool {
+        if end < 0.0 { return gangway.minus }
+        return gangway.plus
     }
     let brushed = brushed_metal()
     let material = brushed.material
@@ -211,15 +266,26 @@ export fn subway_car(options: SubwayCarOptions) -> any {
                 breakable([x, (DOOR_TOP + CEILING) / 2.0, door_z], [WALL, CEILING - DOOR_TOP, DOOR_WIDTH], body, material)
             }
         }
-        // End walls, each round a central window.
+        // End walls, each round a central window, or (a gangway end) round
+        // the gangway's opening.
         for end in [-1.0, 1.0] {
             let z = end * end_z
-            for s in [-1.0, 1.0] {
-                breakable([s * (WIDTH / 2.0 + WINDOW_WIDTH / 2.0) / 2.0, (SKIRT + CEILING) / 2.0, z],
-                    [WIDTH / 2.0 - WINDOW_WIDTH / 2.0, CEILING - SKIRT, WALL], body, material)
+            if open_end(end) {
+                for s in [-1.0, 1.0] {
+                    breakable([s * (WIDTH / 2.0 + GANGWAY_WIDTH / 2.0) / 2.0, (SKIRT + CEILING) / 2.0, z],
+                        [WIDTH / 2.0 - GANGWAY_WIDTH / 2.0, CEILING - SKIRT, WALL], body, material)
+                }
+                breakable([0.0, (SKIRT + FLOOR_TOP) / 2.0, z], [GANGWAY_WIDTH, FLOOR_TOP - SKIRT, WALL], trim, material)
+                breakable([0.0, (GANGWAY_TOP + CEILING) / 2.0, z], [GANGWAY_WIDTH, CEILING - GANGWAY_TOP, WALL], body, material)
             }
-            breakable([0.0, (SKIRT + WINDOW_BOTTOM) / 2.0, z], [WINDOW_WIDTH, WINDOW_BOTTOM - SKIRT, WALL], body, material)
-            breakable([0.0, (WINDOW_TOP + CEILING) / 2.0, z], [WINDOW_WIDTH, CEILING - WINDOW_TOP, WALL], body, material)
+            if !open_end(end) {
+                for s in [-1.0, 1.0] {
+                    breakable([s * (WIDTH / 2.0 + WINDOW_WIDTH / 2.0) / 2.0, (SKIRT + CEILING) / 2.0, z],
+                        [WIDTH / 2.0 - WINDOW_WIDTH / 2.0, CEILING - SKIRT, WALL], body, material)
+                }
+                breakable([0.0, (SKIRT + WINDOW_BOTTOM) / 2.0, z], [WINDOW_WIDTH, WINDOW_BOTTOM - SKIRT, WALL], body, material)
+                breakable([0.0, (WINDOW_TOP + CEILING) / 2.0, z], [WINDOW_WIDTH, CEILING - WINDOW_TOP, WALL], body, material)
+            }
         }
     }
 
@@ -234,8 +300,10 @@ export fn subway_car(options: SubwayCarOptions) -> any {
             }
         }
         for end in [-1.0, 1.0] {
-            window_pane([0.0, (WINDOW_BOTTOM + WINDOW_TOP) / 2.0, end * end_z],
-                [WINDOW_WIDTH, WINDOW_TOP - WINDOW_BOTTOM, 0.01], glass_material)
+            if !open_end(end) {
+                window_pane([0.0, (WINDOW_BOTTOM + WINDOW_TOP) / 2.0, end * end_z],
+                    [WINDOW_WIDTH, WINDOW_TOP - WINDOW_BOTTOM, 0.01], glass_material)
+            }
         }
     }
 
@@ -255,10 +323,10 @@ export fn subway_car(options: SubwayCarOptions) -> any {
         for z in bench_spots {
             let bench = seat_bank(2, { name = name + "_seats_" + side + "_" + z })
             // The bank's sitters face local +Z: turn that toward the aisle.
-            let place = T.position(side * (WIDTH / 2.0 - WALL - bench.depth / 2.0), FLOOR_TOP, z)
+            let place = T.position(side * (WIDTH / 2.0 - WALL - SEAT_INSET - bench.depth / 2.0), FLOOR_TOP, z)
                 .rotation(0.0, -side * Math.pi / 2.0, 0.0) { bench.root }
             fittings.attach(place)
-            deck_parts.push(deck_box([side * (WIDTH / 2.0 - WALL - bench.depth / 2.0), FLOOR_TOP + bench.seat_height / 2.0, z],
+            deck_parts.push(deck_box([side * (WIDTH / 2.0 - WALL - SEAT_INSET - bench.depth / 2.0), FLOOR_TOP + bench.seat_height / 2.0, z],
                 [bench.depth, bench.seat_height, bench.width]))
         }
     }
@@ -305,16 +373,26 @@ export fn subway_car(options: SubwayCarOptions) -> any {
         glass
         for piece in deck_parts { piece }
     }
+    for end in [-1.0, 1.0] {
+        if open_end(end) { deck.attach(gangway_half(end, half, trim, material)) }
+    }
+    // A gangway end's board box reaches into the gap (see GANGWAY_BOARD).
+    let board_minus = half - WALL
+    let board_plus = half - WALL
+    if gangway.minus { board_minus = half + GANGWAY_BOARD }
+    if gangway.plus { board_plus = half + GANGWAY_BOARD }
     let deck_low = FLOOR_TOP - BOARD_BELOW
-    let board_frame = T.position(0.0, (deck_low + CEILING) / 2.0, 0.0) { name = name + "_board_frame" }
-    let board = Zone.cube([WIDTH / 2.0 + 0.04, (CEILING - deck_low) / 2.0, half - WALL]).at(board_frame) {
+    let board_frame = T.position(0.0, (deck_low + CEILING) / 2.0, (board_plus - board_minus) / 2.0) { name = name + "_board_frame" }
+    let board = Zone.cube([WIDTH / 2.0 + 0.04, (CEILING - deck_low) / 2.0, (board_plus + board_minus) / 2.0]).at(board_frame) {
         name = name + "_board_zone"
     }
     let stay_frame = T.position(0.0, (deck_low + CEILING) / 2.0, 0.0) { name = name + "_stay_frame" }
     let stay = Zone.cube([WIDTH / 2.0 + 0.45, (CEILING - deck_low) / 2.0 + 0.4, half + 0.3]).at(stay_frame) {
         name = name + "_stay_zone"
     }
-    let carry = Mountable.carry().entry_zone(stay).auto_mount_zone(board).context(deck) {
+    // An enclosed car carries its air: riders' hair moves only with their own
+    // motion, not the car's. (The roof's carry below keeps the wind.)
+    let carry = Mountable.carry().entry_zone(stay).auto_mount_zone(board).context(deck).air(1.0) {
         name = name + "_carry"
     }
     // The roof carries too, on the same deck (the roof slabs are in the

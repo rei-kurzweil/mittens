@@ -700,6 +700,7 @@ pub(super) fn build_chain(
             armature_owner: gltf_id,
             hit_radius: chain.hit_radius,
             colliders,
+            air: None,
         },
         warnings,
     ))

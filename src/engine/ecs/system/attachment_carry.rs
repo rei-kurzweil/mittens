@@ -24,6 +24,15 @@ pub(crate) struct ActiveCarry {
     root: ComponentId,
 }
 
+/// A carried root whose deck takes `air` (0 to 1) of its air along, and the
+/// deck's frame (see `AttachmentSystem::air_frames`).
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct AirFrame {
+    pub root: ComponentId,
+    pub frame: ComponentId,
+    pub air: f32,
+}
+
 /// A collision change for the contact system: while carried, a root's movers
 /// query the deck's CollisionContext, and the vehicle's own movers ignore the
 /// rider. `None`s undo both when the carry ends.
@@ -62,6 +71,29 @@ impl AttachmentSystem {
         std::mem::take(&mut self.carry_contacts)
     }
 
+    /// Each carried root on a deck that takes some of its air along
+    /// (`Mountable.air`): the root, the deck's frame and the amount. Secondary
+    /// motion under the root follows that frame by the amount.
+    pub(crate) fn air_frames(&self, world: &World) -> Vec<AirFrame> {
+        self.carries
+            .values()
+            .filter_map(|carry| {
+                let air = world
+                    .get_component_by_id_as::<MountableComponent>(carry.mountable)?
+                    .air;
+                if air <= 0.0 {
+                    return None;
+                }
+                let (_, frame) = deck_frame(world, carry.mountable)?;
+                Some(AirFrame {
+                    root: carry.root,
+                    frame,
+                    air,
+                })
+            })
+            .collect()
+    }
+
     pub(crate) fn is_carried(&self, rider: ComponentId) -> bool {
         self.carries.contains_key(&rider)
     }
@@ -91,18 +123,9 @@ impl AttachmentSystem {
         }
         let mut motion = HashMap::new();
         for &deck in &decks {
-            let Some(vehicle) = world
-                .parent_of(deck)
-                .and_then(|parent| nearest_ancestor_transform(world, parent))
-            else {
+            let Some((vehicle, frame)) = deck_frame(world, deck) else {
                 continue;
             };
-            let frame = world
-                .get_component_by_id_as::<MountableComponent>(deck)
-                .and_then(|mountable| mountable.mount_anchor.clone())
-                .and_then(|source| resolve_required(world, deck, Some(&source)))
-                .and_then(|id| nearest_ancestor_transform(world, id))
-                .unwrap_or(vehicle);
             let Some(now) = TransformSystem::world_model(world, frame) else {
                 continue;
             };
@@ -236,6 +259,22 @@ impl AttachmentSystem {
             },
         );
     }
+}
+
+/// A carry deck's vehicle (the transform it sits on, whose own movers ignore
+/// its riders) and the frame it moves riders with: its `mount_anchor` when
+/// set (a tilting chassis), else the vehicle.
+fn deck_frame(world: &World, deck: ComponentId) -> Option<(ComponentId, ComponentId)> {
+    let vehicle = world
+        .parent_of(deck)
+        .and_then(|parent| nearest_ancestor_transform(world, parent))?;
+    let frame = world
+        .get_component_by_id_as::<MountableComponent>(deck)
+        .and_then(|mountable| mountable.mount_anchor.clone())
+        .and_then(|source| resolve_required(world, deck, Some(&source)))
+        .and_then(|id| nearest_ancestor_transform(world, id))
+        .unwrap_or(vehicle);
+    Some((vehicle, frame))
 }
 
 /// Boarding (`auto_mount_zone`) or staying-aboard (`entry_zone`) test.

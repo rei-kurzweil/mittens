@@ -2,7 +2,7 @@ use super::{Component, ComponentRef};
 use crate::engine::ecs::{ComponentId, IntentValue, SignalEmitter};
 
 /// Declares a single-seat attachment destination for a Rider.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct MountableComponent {
     pub entry_zone: Option<ComponentRef>,
     pub mount_anchor: Option<ComponentRef>,
@@ -19,6 +19,11 @@ pub struct MountableComponent {
     pub carry: bool,
     /// The CollisionContext carried riders collide with while aboard.
     pub context: Option<ComponentRef>,
+    /// How much of the air a carry deck takes with it, 0 to 1: 0 an open
+    /// deck (a truck bed: still air, so riders' hair streams in the wind),
+    /// 1 an enclosed car (its air moves with it, so only riders' own motion
+    /// moves their hair). Secondary motion follows the deck by this much.
+    pub air: f32,
 }
 
 impl Default for MountableComponent {
@@ -38,6 +43,7 @@ impl MountableComponent {
             enabled: true,
             carry: false,
             context: None,
+            air: 0.0,
         }
     }
 
@@ -49,6 +55,11 @@ impl MountableComponent {
 
     pub fn context(mut self, value: ComponentRef) -> Self {
         self.context = Some(value);
+        self
+    }
+
+    pub fn air(mut self, value: f32) -> Self {
+        self.air = if value.is_finite() { value.clamp(0.0, 1.0) } else { 0.0 };
         self
     }
 
@@ -137,6 +148,9 @@ impl Component for MountableComponent {
         }
         if let Some(value) = &self.context {
             expression = expression.with_call("context", vec![reference(value)]);
+        }
+        if self.air != 0.0 {
+            expression = expression.with_call("air", vec![num(self.air as f64)]);
         }
         if self.on_grip {
             expression = expression.with_call("on_grip", vec![]);

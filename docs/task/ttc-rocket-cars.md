@@ -126,7 +126,7 @@ moving car, no jitter; stepping off a moving car at 60 Hz and with the
 Focus 3 at 45 fps leaves at the car's speed; `vehicle_carry_tests.rs`
 gains a deck moved once per frame with 0, 1 and 2 steps per frame.
 
-### 2c. Hair and secondary motion aboard (design, not started)
+### 2c. Hair and secondary motion aboard (first slice done, unbuilt)
 
 Spring bones simulate in world space: each joint's carried-over motion is
 (current - previous) * (1 - drag) in world coordinates
@@ -157,11 +157,36 @@ yet.
 
 API sketch: `Mountable.carry().air(1.0)`.
 
-### 3. Walking between cars (after 1 and 2)
+Done (one level, no nesting):
+- `Mountable.air(f32)` (0 to 1, default 0) on `MountableComponent`.
+- `AttachmentSystem::air_frames`: each carried root on a deck with air,
+  its deck frame (`deck_frame`, shared with `step_carries`) and amount.
+- `SecondaryMotionSystem::set_air_frames`, set each frame before the
+  spring tick (`system_world_update.rs`); `follow_air` moves a chain's
+  tails (current and previous) with its root's deck frame since last
+  frame, scaled by the air amount, before the chain steps. A reset forgets
+  the frame.
+- `subway_car`: the inside carry has `.air(1.0)`; the roof's keeps 0
+  (wind up there).
+- Test: `a_chain_in_a_vehicles_air_moves_with_the_vehicle_by_its_air_amount`.
+
+Still to do: nested carries (a scooter in the car).
+
+Validate: hair hangs still standing in a car through acceleration, the
+bend and braking; it still moves when walking, turning the head or
+jumping in the car; on the roof it streams back.
+
+### 3. Walking between cars (done in MMS, unbuilt)
 
 Open gangways mean leaving one car's carry for the next car's while both
-move. Each car's stay and board boxes reach into the gap and overlap; test
-the handoff on straight track and on a bend.
+move. A carry ends when the rider leaves its stay box (0.3 m past the car's
+end, in the middle of Line 1's 0.6 m gap), and a gangway end's board box
+reaches GANGWAY_BOARD (0.4 m) past its car's end, so the next car takes the
+rider where the last let go (the rider is uncarried for one step between).
+Each car's half bellows and plate reach GANGWAY_REACH (0.36 m) into the gap
+in its own deck context, so the floor and sides are there on both sides of
+the handoff. Test the handoff on straight track and on the bend, both
+ways, standing and walking.
 
 ## The train on its track
 
@@ -234,14 +259,17 @@ Done: `ceiling_bevel` in `subway_car.mms` (CEILING_BEVEL, CEILING_BEVEL_RISE),
 two trim-coloured slabs in the shell batch, drawing only (no collision).
 The door poles' tops (x ±1.15) end inside the slab.
 
-### 5. Cab car and middle car (not started)
+### 5. Cab car and middle car (middle cars' ends done, unbuilt)
 
 The Rockets are electric multiple units: every car is motored, and the
 "engine" is a cab car. Two types:
 - cab car: a cab at one end, a gangway at the other;
 - middle car: gangways at both ends.
 
-The three-car train is cab, middle, cab (the last turned round). Greybox
+The three-car train is cab, middle, cab (the last turned round).
+`subway_car`'s `gangway_minus` / `gangway_plus` open an end; Line 1 opens
+every end between cars and keeps the train's two ends closed (still the
+plain end wall and window, not a cab). Greybox
 in MMS now; full-detail models per type replace the shells later, while the
 lights and interior fittings stay MMS for a while.
 
@@ -263,7 +291,7 @@ Gotcha: the polygon cache (`RenderAssets::polygon_mesh`) returns the first
 mesh registered under a key without comparing points. Put the dimensions
 (rake, bevel) in the key. Collision stays box zones.
 
-### 7. Gangways (not started)
+### 7. Gangways (greybox done, unbuilt)
 
 - Inner car ends get a gangway opening instead of the end wall and window;
   the train's outer ends keep their cab walls.
@@ -274,6 +302,23 @@ mesh registered under a key without comparing points. Put the dimensions
   needs one because its joint carries load; a subway car sits on its own
   two bogies).
 - Check the Rocket's gangway width in photos.
+
+Done: a 1.4 m wide opening up to 2.6 m in the end wall (panels either side,
+a header above, a skirt below); a half bellows (two sides and a roof, dark
+grey) and a floor plate per gangway end, each GANGWAY_REACH long, in the
+car's deck context (drawn and solid); the +Z end's half 3 cm larger and its
+plate 3 mm lower so two halves overlap without z-fighting. No glass in an
+open end.
+
+## Interior fittings
+
+### 11. Seats and handles (done, unbuilt)
+
+- Seat banks stand SEAT_INSET (10 cm) in from the side walls; their backs'
+  tops went through the windows.
+- The ceiling handles hang tilted 30 degrees about the centre rail,
+  alternating sides (`subway_train_handle.mms`, HANDLE_TILT); the stems to
+  the ceiling stay vertical.
 
 ## Lighting
 

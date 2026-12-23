@@ -625,6 +625,9 @@ impl SystemWorld {
         } else if !secondary_motion_enabled {
             self.secondary_motion_constraint.reset_motion_history();
         }
+        // Hair aboard an enclosed vehicle moves with its air, not the world's.
+        self.secondary_motion
+            .set_air_frames(self.attachment.air_frames(world));
         let surfaces = self.static_contact.support_index(world);
         let dirty_chain_transform_roots = self.secondary_motion.tick_with_collisions(
             world,

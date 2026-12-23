@@ -784,3 +784,50 @@ fn root_reparent_transfers_gltf_ownership_and_targets_respawn() {
     fixture.system.gltf_initialized(&fixture.world, new_gltf);
     assert_eq!(fixture.system.discovery_counts().0, before + 1);
 }
+
+#[test]
+fn a_chain_in_a_vehicles_air_moves_with_the_vehicle_by_its_air_amount() {
+    let mut f = fixture();
+    f.system.register(&f.world, f.root);
+    f.system.tick(&mut f.world, STEP);
+    let gltf = f.world.parent_of(f.imported[0]).unwrap();
+    let anchor = f.world.parent_of(gltf).unwrap();
+    let deck = f.world.add_component(TransformComponent::new());
+    let move_deck = |world: &mut World, x: f32| {
+        world
+            .get_component_by_id_as_mut::<TransformComponent>(deck)
+            .unwrap()
+            .transform
+            .matrix_world_mut()[3][0] = x;
+    };
+    let ChainStatus::Bound(state) = &mut f.system.chains.get_mut(&f.chain).unwrap().status else {
+        panic!("bound chain")
+    };
+    let mut frames = vec![AirFrame { root: anchor, frame: deck, air: 1.0 }];
+    // The first frame aboard only records the vehicle's frame.
+    follow_air(&f.world, state, &frames);
+    let start = (state.current.clone(), state.previous.clone());
+    assert_eq!(state.air.map(|(frame, _)| frame), Some(deck));
+
+    // The vehicle moves 5 m: a closed car's air goes with it, and so do the tails.
+    move_deck(&mut f.world, 5.0);
+    follow_air(&f.world, state, &frames);
+    for (now, then) in state.current.iter().zip(&start.0).chain(state.previous.iter().zip(&start.1)) {
+        assert!((now[0] - then[0] - 5.0).abs() < 1e-4, "{now:?} {then:?}");
+        assert!((now[1] - then[1]).abs() < 1e-4 && (now[2] - then[2]).abs() < 1e-4);
+    }
+
+    // Half the air: half the move, the rest felt as wind.
+    frames[0].air = 0.5;
+    move_deck(&mut f.world, 7.0);
+    follow_air(&f.world, state, &frames);
+    for (now, then) in state.current.iter().zip(&start.0) {
+        assert!((now[0] - then[0] - 6.0).abs() < 1e-4, "{now:?} {then:?}");
+    }
+
+    // Off the vehicle: nothing moves and the frame is forgotten.
+    let before = state.current.clone();
+    follow_air(&f.world, state, &[]);
+    assert_eq!(state.current, before);
+    assert!(state.air.is_none());
+}

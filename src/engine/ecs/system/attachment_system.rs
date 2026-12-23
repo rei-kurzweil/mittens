@@ -62,7 +62,7 @@ pub struct AttachmentSystem {
 
 #[path = "attachment_carry.rs"]
 mod carry;
-pub(crate) use carry::CarryContact;
+pub(crate) use carry::{AirFrame, CarryContact};
 
 impl AttachmentSystem {
     pub fn mounted_relationship(

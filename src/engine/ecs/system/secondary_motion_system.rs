@@ -15,8 +15,9 @@ use crate::engine::ecs::component::{
 use crate::engine::ecs::{
     ComponentId, EventSignal, IntentValue, RxWorld, Signal, SignalEmitter, SignalKind, World,
 };
+use super::AirFrame;
 use crate::utils::math::{
-    mat_to_quat, quat_conjugate, quat_mul, quat_normalize, quat_rotate_vec3, shortest_arc_quat,
+    mat4_inverse, mat4_mul, mat4_mul_vec4, mat_to_quat, quat_conjugate, quat_mul, quat_normalize, quat_rotate_vec3, shortest_arc_quat,
     vec3_add, vec3_dot, vec3_len, vec3_normalize, vec3_scale, vec3_sub,
 };
 use binding::*;
@@ -70,6 +71,9 @@ struct BoundChain {
     armature_owner: ComponentId,
     hit_radius: f32,
     colliders: Vec<BoundCollider>,
+    /// The vehicle frame the chain's air moved with last frame (see
+    /// `follow_air`): the frame and its world matrix then.
+    air: Option<(ComponentId, [[f32; 4]; 4])>,
 }
 
 #[derive(Debug, Clone)]
@@ -157,6 +161,9 @@ pub struct SecondaryMotionSystem {
     collider_diagnostics: HashSet<String>,
     profile: Profile,
     debug_frames: u64,
+    /// This frame's carried roots whose vehicles take their air along
+    /// (`set_air_frames`).
+    air_frames: Vec<AirFrame>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -749,6 +756,13 @@ impl SecondaryMotionSystem {
         }
     }
 
+    /// Carried roots whose vehicles take their air along, for the next tick:
+    /// chains under them simulate as if the vehicle were still, by its air
+    /// amount (`AttachmentSystem::air_frames`).
+    pub(crate) fn set_air_frames(&mut self, frames: Vec<AirFrame>) {
+        self.air_frames = frames;
+    }
+
     /// Advances only retained bound chains and cached joints.
     pub fn tick(&mut self, world: &mut World, dt: f32) -> Vec<ComponentId> {
         self.tick_with_constraints(world, dt, &HashMap::new())
@@ -899,6 +913,7 @@ impl SecondaryMotionSystem {
                 if state.parked {
                     reset_state(world, state);
                 }
+                follow_air(world, state, &self.air_frames);
                 state.accumulator = (state.accumulator + dt.max(0.0)).min(STEP * 4.0);
                 let settings = world
                     .get_component_by_id_as::<SpringBoneComponent>(chain_id)
@@ -1058,6 +1073,47 @@ fn reset_state(world: &World, state: &mut BoundChain) {
         state.previous[index] = tail;
     }
     state.accumulator = 0.0;
+    state.air = None;
+}
+
+/// Move a chain's tails with the vehicle whose air it's in, so the vehicle's
+/// own motion isn't felt as wind: when its first joint is under a carried
+/// root in `frames`, the tails (current and previous) follow that root's
+/// deck frame since last frame, by its air amount (1: as if the vehicle were
+/// still; 0.5: half the wind).
+fn follow_air(world: &World, state: &mut BoundChain, frames: &[AirFrame]) {
+    if frames.is_empty() && state.air.is_none() {
+        return;
+    }
+    let Some(head) = state.joints.first().map(|joint| joint.id) else {
+        return;
+    };
+    let carried = frames.iter().find(|frame| {
+        let mut node = Some(head);
+        while let Some(id) = node {
+            if id == frame.root {
+                return true;
+            }
+            node = world.parent_of(id);
+        }
+        false
+    });
+    let now = carried.and_then(|carried| {
+        Some((carried.frame, TransformSystem::world_model(world, carried.frame)?, carried.air))
+    });
+    if let (Some((was, before)), Some((frame, after, air))) = (state.air, now)
+        && was == frame
+        && let Some(inverse) = mat4_inverse(before)
+    {
+        let step = mat4_mul(after, inverse);
+        for point in state.current.iter_mut().chain(state.previous.iter_mut()) {
+            let moved = mat4_mul_vec4(step, [point[0], point[1], point[2], 1.0]);
+            for axis in 0..3 {
+                point[axis] += (moved[axis] - point[axis]) * air;
+            }
+        }
+    }
+    state.air = now.map(|(frame, matrix, _)| (frame, matrix));
 }
 
 fn chain_contacts<'a>(
