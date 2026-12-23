@@ -83,7 +83,11 @@ Ruled out: the contact sweeps store a rider's previous centre in the
 deck's coordinates (`previous_centers`), so the car's own motion isn't
 swept.
 
-Fix (engine, covers every script-moved vehicle): spread each frame's deck
+For Line 1's train the fix is moving it on its track in the physics loop
+(item 10): the carry's per-step reading of the car is then exact. The
+interpolation below stays the fallback for vehicles a script moves.
+
+Fallback fix (engine, covers every script-moved vehicle): spread each frame's deck
 motion over that frame's fixed steps. The carry keeps the deck's frame at
 the end of the last step; with N steps this frame, step k uses the frame
 interpolated k/N of the way from it to the deck's current frame
@@ -120,6 +124,64 @@ IK use.
 Open gangways mean leaving one car's carry for the next car's while both
 move. Each car's stay and board boxes reach into the gap and overlap; test
 the handoff on straight track and on a bend.
+
+## The train on its track
+
+### 10. Cars on a track (not started)
+
+Today the script moves the train: a `FrameTick` handler steps its speed
+(accelerating at TRAIN_ACCEL to TRAIN_SPEED, braking on
+`sqrt(2 * TRAIN_BRAKE * remaining)` to stop on its mark) and places every
+car each frame from `line_point` (`ttc_line_1_route.mms`, `place()`), on
+the frame clock rather than the physics clock (see 2b). A plain `Velocity`
+won't do: it integrates straight-line and turning motion, so on bends the
+cars drift off the rails and apart, and networked copies diverge.
+
+A car on rails has one degree of freedom, its distance along the track,
+`s`. Angular velocity isn't driven; it follows from the rails (speed times
+curvature). The track is a basis that depends on `s` (forward along the
+rail, up, sideways), and a car's velocity is a forward speed in it, as a
+carried rider's velocity is in its car's basis: world, then the track's
+frame at `s`, then the car, then the rider.
+
+Plan:
+- **Track** (engine data, built once at load): samples every 0.5 m of
+  arc length, each a position and a rotation quaternion (TRS without
+  scale; matrices don't interpolate). Lookup `s / spacing` (even spacing,
+  no search); positions lerped, rotations slerped or normalized-lerped. On a
+  curve of radius R a chord cuts inside the arc by `spacing^2 / (8 R)`,
+  0.3 mm at 0.5 m and 100 m. MMS builds it once from `line_point` (Union,
+  flares, bores, bend) instead of calling it per car per frame. Line 1 is a
+  few thousand samples.
+- **Rail constraint** on each car: the track, its `s` and its bogie
+  spacing. Each physics step, before the carry: `s += speed * step`, then
+  pose the car from the two bogie points at `s +- spacing / 2` (the car
+  sits at their midpoint, facing from one to the other: a chord, as a real
+  body rides its bogies, rather than today's tangent at its centre). Roll
+  and pitch come from the rotation samples once the track has cant or
+  grades.
+- **Velocity**: only the car's forward speed is an input; the constraint
+  sets everything else. Its world velocity, linear and turning, is the
+  rate of change of that pose, which the carry reads exactly.
+- **Coupling**: each car's `s` is the lead car's minus a fixed offset, so
+  spacing can't drift.
+- **Driving from MMS**: decisions only: throttle and brake, or a target
+  speed with acceleration and braking, and reading `s`. A "stop at `s`"
+  helper does the braking curve engine-side, so stations need no
+  per-frame script. Multiplayer syncs `s` and speed, as it does now.
+- **Threading**: physics (velocity, contacts, carry) is on the main
+  thread; the track step joins that loop. Cost per car per step: a
+  division, an index and two interpolations.
+
+Removes from the script: `place()` and the per-frame motion in the
+`FrameTick` handler.
+
+Validate: three cars through the bend and the bores stay on the rails and
+evenly spaced after many round trips; stops land on their marks at 45, 60,
+90 and 144 fps; a rider standing in a car through the bend doesn't jitter
+or drift; networked clients agree on `s` within a correction. Tests: a
+track sample lookup and interpolation test, a car posed by its bogies on an
+arc (chord, not tangent), coupled spacing over many steps.
 
 ## Car types and shape
 
