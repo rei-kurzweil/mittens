@@ -130,6 +130,12 @@ refit per moving context per frame), only if something needs it.
 - Tests: a ray from inside a moving context's zone hits a target under it at
   the right world point; a ray from outside the zone misses it; moving the
   context's frame queues no raycast BVH refits for its targets.
+- `tests/moving_raycast_refit_profile.rs` (ignored; `cargo test --release
+  --test moving_raycast_refit_profile -- --ignored --nocapture`): three
+  moving cars, the raycast index's moved targets and flush time per frame,
+  with the poles and handles raycastable (now), without them (about what a
+  context leaves in the world index), and stopped. Once contexts exist, phase
+  A should match B.
 - `CAT_PROFILE_SPATIAL=1` on Line 1 with the train moving: BVH refit counts
   drop by the cars' pole and handle targets.
 - Focus 3: grab a pole from inside a moving car, and from the platform

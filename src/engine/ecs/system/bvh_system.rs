@@ -44,6 +44,9 @@ pub struct BvhSystem {
 
     /// True when shapes were added/removed and we need a full rebuild.
     dirty_rebuild: bool,
+
+    /// The last flush's moved targets and its time (`last_flush`).
+    last_flush: (usize, std::time::Duration),
 }
 
 /// What a BVH entry is, recorded when it is added so queries hand it back
@@ -375,10 +378,28 @@ impl BvhSystem {
         super::spatial_bvh::refit(bvh, shapes, changed);
     }
 
+    /// Targets (renderables and zones) in the index.
+    pub fn target_count(&self) -> usize {
+        self.shapes.len()
+    }
+
+    /// The last flush's moved targets (refitted, or rebuilt with the rest)
+    /// and how long it took, for profiles.
+    pub fn last_flush(&self) -> (usize, std::time::Duration) {
+        self.last_flush
+    }
+
     /// Apply any queued add/remove/refit requests.
     ///
     /// Intended to be called once after `CommandQueue::flush` completes.
     pub fn flush_pending(&mut self, world: &World) {
+        let started = Instant::now();
+        let moved = self.pending_refit.len() + self.sourced_zones.len();
+        self.apply_pending(world);
+        self.last_flush = (moved, started.elapsed());
+    }
+
+    fn apply_pending(&mut self, world: &World) {
         let profile = Self::profile_spatial_enabled();
         let started = profile.then(Instant::now);
         let queued_adds = self.pending_add.len();
