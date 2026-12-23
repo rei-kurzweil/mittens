@@ -66,26 +66,40 @@ Likely cause (from reading): two clocks. The train moves in an MMS
 `FrameTick` handler (`ttc_line_1_route.mms`, `place()` via
 `update_transform`), once per rendered frame. The carry samples the car's
 frame and moves riders once per fixed physics step (90 Hz,
-`system_world_update.rs`, `step_carries` in the velocity loop). A frame
-that runs no fixed step (desktop above 90 fps, or an uneven wall-clock
-frame; desktop counts steps from the wall clock) moves the car but not its
-riders, who catch up a frame later. Frames with several steps are fine
-(the first step takes the whole move and the riders end the frame in
-place). XR at a steady 90 Hz runs one step a frame, so check which
-platform shows it.
+`system_world_update.rs`, `step_carries` in the velocity loop), taking the
+deck's velocity from that step's movement (`DeckMotion`). So:
+- a frame with no fixed step (desktop above 90 fps, or an uneven
+  wall-clock frame; desktop counts steps from the wall clock) moves the car
+  but not its riders, who catch up a frame later: visible jitter;
+- a frame with several steps (XR dropping to 45 fps, desktop at 60 fps
+  alternating one and two) ends with riders in place, but the first step
+  sees the whole move and the rest none, so the deck's velocity alternates
+  between N times the real speed and zero. Boarding subtracts it and
+  stepping off adds it back, so stepping off can fling or stall the rider.
+
+XR at a steady 90 Hz runs one step a frame and shows neither.
 
 Ruled out: the contact sweeps store a rider's previous centre in the
 deck's coordinates (`previous_centers`), so the car's own motion isn't
 swept.
 
-Fix, either:
-- engine: after the fixed steps, riders follow any deck motion not yet
-  followed (a frame with no step still syncs them), which covers every
-  script-moved vehicle; or
-- script: move the train on the physics clock instead of `FrameTick`.
+Fix (engine, covers every script-moved vehicle): spread each frame's deck
+motion over that frame's fixed steps. The carry keeps the deck's frame at
+the end of the last step; with N steps this frame, step k uses the frame
+interpolated k/N of the way from it to the deck's current frame
+(translation lerped, rotation slerped). Each step then sees an even share
+and the deck's velocity is right. With no step, nothing moves the riders
+and the next frame's steps share both frames' motion. Physics time is
+unchanged; only which deck pose each step sees. Cost: one lerp and slerp
+per carry deck per step.
 
-Validate: desktop uncapped and at 144 Hz, standing still in a moving car,
-no jitter against the car; the same on the Focus 3.
+The step count is known before the loop (`take_steps`), so the carry needs
+it passed in.
+
+Validate: desktop uncapped, at 144 Hz and at 60 Hz, standing still in a
+moving car, no jitter; stepping off a moving car at 60 Hz and with the
+Focus 3 at 45 fps leaves at the car's speed; `vehicle_carry_tests.rs`
+gains a deck moved once per frame with 0, 1 and 2 steps per frame.
 
 ### 2c. Hair and secondary motion aboard (not started)
 
