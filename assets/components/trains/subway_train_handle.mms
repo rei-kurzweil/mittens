@@ -18,9 +18,8 @@ let HANDLE_BEND = 0.19
 let BARE_METAL = 0.085
 let GRIP_RADIUS = 0.019
 let GRIP_RED = [0.76, 0.035, 0.045, 1.0]
-// Each handle hangs straight down from the rail, turned HANDLE_TURN about
-// it so its loop faces the car's sides.
-let HANDLE_TURN = Math.pi / 2.0
+// Each handle hangs straight down from the rail, its loop spanning across
+// the car (its sides point at the walls).
 
 // Frame at platform height in car space. Batch the rail, poles and handle
 // fittings together, with a separate batch for the red overmould. All of it
@@ -66,7 +65,7 @@ export fn subway_train_handles(name: str, car_width: f32, car_length: f32, ceili
                 T.position(0.0, rail_y, z) {
                     R.cylinder(0.014, 0.10, 12) {}
                 }
-                T.position(0.0, rail_y, z).rotation(0.0, HANDLE_TURN, 0.0) {
+                T.position(0.0, rail_y, z) {
                     T.position(-HANDLE_HALF_WIDTH, 0.0, 0.0).rotation(0.0, 0.0, -Math.pi / 2.0) {
                         R.cylinder(0.014, 2.0 * HANDLE_HALF_WIDTH, 12) {}
                     }
@@ -83,7 +82,7 @@ export fn subway_train_handles(name: str, car_width: f32, car_length: f32, ceili
             shared.grip
             for i in range(count) {
                 let z = (i + 0.5) * handle_span / count - handle_span / 2.0
-                T.position(0.0, rail_y, z).rotation(0.0, HANDLE_TURN, 0.0) {
+                T.position(0.0, rail_y, z) {
                     T.position(0.0, -HANDLE_BEND, 0.0) {
                         for side in [-1.0, 1.0] {
                             T.position(side * HANDLE_HALF_WIDTH, 0.0, 0.0) {
