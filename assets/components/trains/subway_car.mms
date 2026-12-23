@@ -5,6 +5,7 @@ import { car_floor } from "../ttc/car_floor.mms"
 import { brushed_metal } from "../ttc/ttc_materials.mms"
 import { ttc_door } from "../ttc/door.mms"
 import { subway_train_handles } from "./subway_train_handle.mms"
+import { rocket_car_lights } from "../ttc/rocket_car_lights.mms"
 
 // A plain subway car you can walk around inside while it moves. Local +Z
 // runs along the car; the origin is on the rail tops under its middle.
@@ -32,7 +33,9 @@ import { subway_train_handles } from "./subway_train_handle.mms"
 // The shell is brushed metal (ttc_materials.mms) and the floor the TTC
 // car floor (ttc/car_floor.mms: grippy grey with a velvet line).
 // options (all optional): name, body, trim ([r, g, b]; the body is
-// beige-white, the trim grey), light (false leaves out the point light).
+// beige-white, the trim grey), light (false leaves out the car's light or
+// lights), rocket_lights (true: the Toronto Rocket's two ceiling banks,
+// ttc/rocket_car_lights.mms, instead of the strips and point light).
 // Returns { root, length, width, floor_top }.
 let LENGTH = 15.0
 let WIDTH = 3.0
@@ -118,7 +121,7 @@ fn window_pillars() -> any {
     return pillars
 }
 
-type SubwayCarOptions = { name?: str, body?: vec3, trim?: vec3, light?: bool, doors?: bool }
+type SubwayCarOptions = { name?: str, body?: vec3, trim?: vec3, light?: bool, doors?: bool, rocket_lights?: bool }
 
 export fn subway_car(options: SubwayCarOptions) -> any {
     let name = "subway_car"
@@ -126,12 +129,14 @@ export fn subway_car(options: SubwayCarOptions) -> any {
     let trim = [0.55, 0.57, 0.60]
     let with_light = true
     let with_doors = false
+    let rocket = false
     if options {
         if options["name"] != null { name = options.name }
         if options["body"] != null { body = options.body }
         if options["trim"] != null { trim = options.trim }
         if options["light"] == false { with_light = false }
         if options["doors"] == true { with_doors = true }
+        if options["rocket_lights"] == true { rocket = true }
     }
     let brushed = brushed_metal()
     let material = brushed.material
@@ -238,17 +243,26 @@ export fn subway_car(options: SubwayCarOptions) -> any {
     let handles = subway_train_handles(name + "_handles", WIDTH, LENGTH, CEILING - FLOOR_TOP, DOOR_Z, DOOR_WIDTH)
     let handle_spot = T.position(0.0, FLOOR_TOP, 0.0) { handles }
     fittings.attach(handle_spot)
-    // Two lit strips along the ceiling, and the car's light.
+    // Two lit strips along the ceiling, and the car's light; or (rocket
+    // lights) the Toronto Rocket's two fluorescent banks, a tube light each.
     let lights = T {
         name = name + "_lights"
         Raycastable.disabled()
+    }
+    if rocket {
+        let banks = T.position(0.0, CEILING, 0.0) {
+            rocket_car_lights({ name = name + "_banks" length = LENGTH - 1.0 light = with_light })
+        }
+        lights.attach(banks)
+    } else {
         for side in [-1.0, 1.0] {
-            T.position(side * 0.25, CEILING - 0.015, 0.0).scale(0.14, 0.03, LENGTH - 1.0) {
+            let strip = T.position(side * 0.25, CEILING - 0.015, 0.0).scale(0.14, 0.03, LENGTH - 1.0) {
                 R.cube() { glow C.rgba(1.0, 0.98, 0.92, 1.0) }
             }
+            lights.attach(strip)
         }
     }
-    if with_light {
+    if with_light && !rocket {
         let lamp = T.position(0.0, CEILING - 0.4, 0.0) {
             PL.color(1.0, 0.97, 0.90).intensity(1.8).distance(9.0) { name = name + "_light" }
         }

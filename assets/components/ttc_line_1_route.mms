@@ -377,7 +377,7 @@ fn line_1_train(name: str, parent: any, stops: any, flares: any, bores: any, ben
     let signs = []
     let chimes = []
     for i in range(TRAIN_CARS) {
-        let car = subway_car({ name = name + "_train_car_" + i doors = true })
+        let car = subway_car({ name = name + "_train_car_" + i doors = true rocket_lights = true })
         spacing = car.length + CAR_GAP
         root.attach(car.root)
         cars.push(car.root)
