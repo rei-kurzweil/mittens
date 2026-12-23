@@ -302,7 +302,9 @@ export fn subway_car(options: SubwayCarOptions) -> any {
         name = name + "_roof_carry"
     }
 
-    // Seen from afar: the body, its window band and the running gear.
+    // Seen from afar: the body, its window band and the running gear. The
+    // band is dark like the glass over the dim inside (with the pillars
+    // between), so the far car reads no lighter than the near one.
     let far = T {
         name = name + "_far"
         Raycastable.disabled()
@@ -311,7 +313,7 @@ export fn subway_car(options: SubwayCarOptions) -> any {
             part([0.0, (SKIRT + SUBWAY_CAR_ROOF_TOP) / 2.0, 0.0], [WIDTH, SUBWAY_CAR_ROOF_TOP - SKIRT, LENGTH],
                 [body[0] * 0.62, body[1] * 0.65, body[2] * 0.70], material)
             part([0.0, (WINDOW_BOTTOM + WINDOW_TOP) / 2.0, 0.0], [WIDTH + 0.02, WINDOW_TOP - WINDOW_BOTTOM, LENGTH - 0.6],
-                [0.36, 0.34, 0.31], material)
+                [0.17, 0.17, 0.18], material)
             part([0.0, 0.5, 0.0], [WIDTH - 0.5, 0.6, LENGTH - 1.4], [0.22, 0.23, 0.25], material)
         }
     }
