@@ -99,6 +99,14 @@ full replay per moved root after the last substep.
    scripts) reach pointer rays next frame.
 8. `TransformSystem::tick` is a no-op despite update.rs comments.
 
+### Tickets
+
+- [Contact feed: note moved roots](contact-feed-moved-roots.md) (hotspot 1)
+- [Partial instance-buffer uploads](partial-instance-uploads.md) (hotspot 2)
+- [Indexed scene queries: zones, LOD, rooms](indexed-scene-queries.md) (hotspot 4)
+- [Script writes reach physics a frame late](script-writes-frame-lag.md) (hotspot 5)
+- [Redundant transform writes](redundant-transform-writes.md) (hotspots 3, 6, 7, 8)
+
 ### Counters today
 
 `Performance.get_timings_per_frame()` (MMS) returns frame timings: phase
