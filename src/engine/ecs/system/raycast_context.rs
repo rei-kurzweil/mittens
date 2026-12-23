@@ -362,9 +362,10 @@ mod tests {
         transform.transform.translation = [20.0, 0.0, 0.0];
         transform.transform.recompute_model();
         propagate(&mut world, vehicle);
+        bvh.take_flush_totals();
         bvh.queue_moved_targets(&world, vehicle, [pole]);
         bvh.flush_pending(&world);
-        assert_eq!(bvh.last_flush().0, 0, "the pole's local bounds didn't change");
+        assert_eq!(bvh.take_flush_totals().0, 0, "the pole's local bounds didn't change");
         let (id, t) = hit(&bvh, &world, [20.0, 1.0, -1.5]).expect("the pole moved with it");
         assert_eq!(id, pole);
         assert!((t - 1.0).abs() < 1e-4, "{t}");

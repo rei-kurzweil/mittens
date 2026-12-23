@@ -64,11 +64,12 @@ fn run(scene: &mut Universe, frames: usize) -> Phase {
         moved: 0,
         targets: scene.systems.bvh.target_count(),
     };
+    scene.systems.bvh.take_flush_totals();
     for _ in 0..frames {
         let started = Instant::now();
         scene.update(1.0 / 60.0, &Default::default());
         phase.frame += started.elapsed();
-        let (moved, flush) = scene.systems.bvh.last_flush();
+        let (moved, flush) = scene.systems.bvh.take_flush_totals();
         phase.flush += flush;
         phase.worst_flush = phase.worst_flush.max(flush);
         phase.moved += moved;

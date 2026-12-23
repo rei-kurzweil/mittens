@@ -48,8 +48,9 @@ pub struct BvhSystem {
     /// True when shapes were added/removed and we need a full rebuild.
     dirty_rebuild: bool,
 
-    /// The last flush's moved targets and its time (`last_flush`).
-    last_flush: (usize, std::time::Duration),
+    /// Moved targets and time, summed over flushes since `take_flush_totals`
+    /// (a frame flushes more than once).
+    flush_totals: (usize, std::time::Duration),
 
     /// Targets under a RaycastContext, kept in its frame's coordinates
     /// instead of in `shapes` (raycast_context.rs).
@@ -434,10 +435,10 @@ impl BvhSystem {
         self.shapes.len()
     }
 
-    /// The last flush's moved targets (refitted, or rebuilt with the rest)
-    /// and how long it took, for profiles.
-    pub fn last_flush(&self) -> (usize, std::time::Duration) {
-        self.last_flush
+    /// Moved targets (refitted, or rebuilt with the rest) and time, summed
+    /// over every flush since the last call, for profiles.
+    pub fn take_flush_totals(&mut self) -> (usize, std::time::Duration) {
+        std::mem::take(&mut self.flush_totals)
     }
 
     /// Apply any queued add/remove/refit requests.
@@ -448,7 +449,8 @@ impl BvhSystem {
         let moved = self.pending_refit.len() + self.sourced_zones.len();
         self.apply_pending(world);
         self.contexts.finish_flush(world);
-        self.last_flush = (moved, started.elapsed());
+        self.flush_totals.0 += moved;
+        self.flush_totals.1 += started.elapsed();
     }
 
     fn apply_pending(&mut self, world: &World) {
