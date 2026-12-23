@@ -150,6 +150,16 @@ pub fn print_debug(
     let avatar = world.get_component_by_id_as::<crate::engine::ecs::component::AvatarControlComponent>(id);
     let collision = avatar.map(|a| a.collision_enabled);
     let capsule_ready = avatar.map(|a| a.capsule_ready);
+    // The capsule's bottom (world Y), where contacts rest it.
+    let capsule_bottom = avatar.and_then(|a| {
+        let zone = world.parent_of(a.capsule_collidable_id?)?;
+        let shape = world
+            .get_component_by_id_as::<crate::engine::ecs::component::ZoneComponent>(zone)?
+            .shape;
+        let frame = super::TransformSystem::world_model(world, a.capsule_transform_id?)?;
+        let (center, shape) = super::collision_geometry::axis_aligned_world_shape(shape, frame)?;
+        Some(center[1] + shape.aabb_local().0[1])
+    });
     let feet = lower_body.feet(id).map(|feet| {
         feet.iter()
             .map(|foot| {
@@ -166,10 +176,12 @@ pub fn print_debug(
             .join(" | ")
     });
     eprintln!(
-        "[LocomotionContact] status {:?} collision {:?} capsule_ready {:?} gap {} manual {:.3} contact {:.3} feet [{}]",
+        "[LocomotionContact] status {:?} collision {:?} capsule_ready {:?} capsule_bottom {} deck {:?} gap {} manual {:.3} contact {:.3} feet [{}]",
         lower_body.status(id),
         collision,
         capsule_ready,
+        fmt(capsule_bottom),
+        lower_body.deck(id),
         fmt(gap),
         manual,
         contact.offset(),

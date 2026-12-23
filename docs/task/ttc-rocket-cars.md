@@ -60,6 +60,15 @@ Done (first slice):
   by at most `SETTLE_HEIGHT` (0.5 m), clearing its downward speed.
 - Test: `a_rider_boarding_sunk_into_its_decks_floor_settles_onto_it`.
 
+Playtest after this slice: boarding works better, but feet still don't
+find the floor standing until a crouch (which finds it correctly), so it
+isn't settling; nothing is sunk to lift. The crouch probes from the
+locomotion root instead of the capsule (`SupportQuery::new`, `kneeling`),
+which suggests the standing capsule's bottom is more than the support
+margin (5 cm) off the deck's floor. `MITTENS_FLOOR_DEBUG=1` now prints the
+capsule's bottom and the deck the feet searched: compare the capsule
+bottom with each foot's floor, standing in a car and on a platform.
+
 Still open: the XR root-versus-capsule test above; mover depenetration
 with an upward bias for every solid, not just on boarding; the windows
 stayed where they were, so the floor's rise puts them 13 cm lower relative
@@ -328,9 +337,16 @@ mesh registered under a key without comparing points. Put the dimensions
 - Floor: a plate from each car end, overlapping. No turntable floor (a bus
   needs one because its joint carries load; a subway car sits on its own
   two bogies).
+- The opening reaches GANGWAY_TOP, now 15 cm under the ceiling (2.17 m over
+  the floor): it was fixed at 2.6 m in car space, which the floor's rise to
+  1.08 m cut to a 1.52 m opening you had to crouch through.
+- Playtest: it's possible to fall through at a gangway (lower priority).
+  Suspects: the handoff between cars takes a fixed step with no carry (the
+  old carry ends, the next starts on the following step), and each plate
+  is only 3 cm thick, in its own car's context.
 - Check the Rocket's gangway width in photos.
 
-Done: a 1.4 m wide opening up to 2.6 m in the end wall (panels either side,
+Done: a 1.4 m wide opening up to GANGWAY_TOP in the end wall (panels either side,
 a header above, a skirt below); a half bellows (two sides and a roof, dark
 grey) and a floor plate per gangway end, each GANGWAY_REACH long, in the
 car's deck context (drawn and solid); the +Z end's half 3 cm larger and its
@@ -343,9 +359,15 @@ open end.
 
 - Seat banks stand SEAT_INSET (10 cm) in from the side walls; their backs'
   tops went through the windows.
-- The ceiling handles hang tilted 30 degrees about the centre rail,
-  alternating sides (`subway_train_handle.mms`, HANDLE_TILT); the stems to
-  the ceiling stay vertical.
+- The ceiling handles hang straight down from the centre rail, each turned
+  a quarter turn so its loop faces the car's sides
+  (`subway_train_handle.mms`, HANDLE_TURN). (They were tilted 30 degrees,
+  alternating; playtest asked for straight.)
+- Poles and handles are `Climbable`: an XR grip holds the hand on them, so a
+  rider can pull themself along the car or hang on. Climbing now keeps the
+  hand's anchor in the held surface's frame (`climbing_system.rs`), or a
+  moving car would drag the climber out of its back. Test:
+  `a_held_surface_that_moves_carries_the_climber_with_it`.
 
 ## Lighting
 

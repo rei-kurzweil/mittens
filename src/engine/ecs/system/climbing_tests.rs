@@ -204,3 +204,24 @@ fn climbable_registration_supplies_default_raycast_policy() {
             .is_some()
     }));
 }
+
+#[test]
+fn a_held_surface_that_moves_carries_the_climber_with_it() {
+    let mut f = Fixture::new();
+    f.start(0);
+    // The pole's car moves 2 m along X: the hand stays where it took hold
+    // on the pole, so the rig moves with it.
+    let t = f
+        .world
+        .get_component_by_id_as_mut::<TransformComponent>(f.surface)
+        .unwrap();
+    t.transform.translation = [2.0, 0.0, 0.0];
+    t.transform.recompute_model();
+    propagate(&mut f.world, f.surface);
+    f.tick();
+    assert_eq!(f.position(), [2.0, 0.0, 0.0]);
+    assert_eq!(
+        TransformSystem::world_position(&f.world, f.hands[0]).unwrap(),
+        [2.0, 0.0, 0.0]
+    );
+}

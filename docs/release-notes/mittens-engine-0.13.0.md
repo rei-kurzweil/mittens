@@ -2,8 +2,8 @@
 
 This release pairs `mittens-engine 0.13.0` with `meow-meow-script 0.13.0`.
 `mittens-query` remains at `0.6.1`. The new `brushy-brushy` linter (`0.1.0`)
-and the private Android host (`0.1.0`) are workspace members that are not
-published. The desktop window title displays `mittens 0.13.0`.
+is published with them (the engine's `brushy` subcommand depends on it); the
+private Android host (`0.1.0`) is a workspace member that is not published. The desktop window title displays `mittens 0.13.0`.
 
 These highlights cover changes since the 0.12.0 release.
 
@@ -269,6 +269,17 @@ checker yet.
 - Locomotion contact: the tracked view shifts until the avatar's feet (or
   knees) rest on what it stands on.
 - Ray hits carry the surface normal (`RayIntersected.normal`).
+- Riding carry decks (collision contexts and `Mountable.carry()` are from
+  0.12.0): walking IK stands on a carried avatar's deck, searching its
+  CollisionContext in the deck's frame, and the gait rides the deck's motion.
+  A rider whose carry begins already sunk into the deck's floor is lifted
+  onto it rather than pushed down through it.
+- `Mountable.air(f32)` (0 to 1): how much of its air a carry deck takes
+  along. An enclosed car (`1`) carries its air, so riders' hair and other
+  secondary motion move only with their own motion; an open truck bed (`0`)
+  leaves them in the wind.
+- Climbing holds on to a moving surface: the hand's anchor is kept in the
+  held surface's frame, so a pole in a moving car can be climbed or held.
 - `Integrity.burns_below`: burning parts burn down to a wreck on a timer.
 - Particle ragdolls (`Ragdoll`, an XPBD particle solver) for skinned
   avatars; raider deaths in Radio Morning Simple use them.
@@ -318,7 +329,11 @@ checker yet.
 
 ## Examples and scenes
 
-New: `subway-station`, `radio-tower`, `radio-morning`,
+New: `ttc_line_1` (Line 1 from Union north to Finch: stations with their
+real platform layouts, tunnels, and a three-car Toronto Rocket train you can
+ride and walk through: open gangways, level boarding from the platforms,
+ceiling light banks, seats, and climbable poles and handles),
+`subway-station`, `radio-tower`, `radio-morning`,
 `radio-morning-simple`, `minimal-town` (and `minimal-town-headless`),
 `interceptor-glow`, `dreams-of-fountains`, `fountain-night-multiplayer`,
 `fountain-night-motion-blending`, `puppy-room`, `splats-of-dreams`,

@@ -84,6 +84,11 @@ impl LowerBodyIkSystem {
     pub fn feet(&self, id: ComponentId) -> Option<&[FootState; 2]> {
         self.avatars.get(&id)?.feet.as_ref()
     }
+    /// The CollisionContext (a carried avatar's deck) its feet searched
+    /// last frame, if any.
+    pub fn deck(&self, id: ComponentId) -> Option<ComponentId> {
+        self.avatars.get(&id)?.deck.map(|(context, _)| context)
+    }
     pub(crate) fn set_debug_targets(
         &mut self,
         support: Option<ComponentId>,

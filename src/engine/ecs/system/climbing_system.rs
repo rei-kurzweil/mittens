@@ -1,10 +1,13 @@
-//! XR pointer grips translate the tracking origin to keep the active hand in place.
+//! XR pointer grips translate the tracking origin to keep the active hand in place
+//! on what it holds: the hand's anchor is kept in the held surface's frame, so
+//! a pole in a moving train car holds the hand where it grabbed the pole.
 use crate::engine::ecs::component::{
     ClimbableComponent, ControllerXRComponent, InputXRComponent, PointerComponent,
     TransformComponent, VelocityComponent,
 };
 use crate::engine::ecs::system::grabbable_system::resolve_marker_target;
 use crate::engine::ecs::system::input_xr_gamepad_system::xr_locomotion_target_transform;
+use crate::engine::ecs::system::pointer_system::nearest_ancestor_transform;
 use crate::engine::ecs::system::{TransformSystem, VelocitySystem};
 use crate::engine::ecs::{
     ComponentId, EventSignal, IntentValue, RxWorld, SignalEmitter, SignalKind, World,
@@ -32,7 +35,26 @@ struct Grip {
     pointer: ComponentId,
     renderable: ComponentId,
     target: ComponentId,
+    /// The held surface's frame (the renderable's nearest transform).
+    frame: Option<ComponentId>,
+    /// Where the hand took hold, in `frame`'s coordinates (world without one).
     anchor: Option<[f32; 3]>,
+}
+
+/// A point between world and a held surface's frame (`to_frame`: into it).
+fn frame_point(
+    world: &World,
+    frame: Option<ComponentId>,
+    point: [f32; 3],
+    to_frame: bool,
+) -> Option<[f32; 3]> {
+    let Some(frame) = frame else {
+        return Some(point);
+    };
+    let model = TransformSystem::world_model(world, frame)?;
+    let matrix = if to_frame { mat4_inverse(model)? } else { model };
+    let v = mat4_mul_vec4(matrix, [point[0], point[1], point[2], 1.0]);
+    Some([v[0], v[1], v[2]])
 }
 #[derive(Debug, Default)]
 pub(crate) struct ClimbingSystem {
@@ -130,13 +152,17 @@ impl ClimbingSystem {
                     else {
                         continue;
                     };
-                    let Some(anchor) = TransformSystem::world_position(world, pointer) else {
+                    let frame = nearest_ancestor_transform(world, renderable);
+                    let Some(anchor) = TransformSystem::world_position(world, pointer)
+                        .and_then(|point| frame_point(world, frame, point, true))
+                    else {
                         continue;
                     };
                     self.grips.push(Grip {
                         pointer,
                         renderable,
                         target,
+                        frame,
                         anchor: Some(anchor),
                     });
                 }
@@ -194,7 +220,10 @@ impl ClimbingSystem {
                 continue;
             };
             let Some(anchor) = grip.anchor else {
-                grip.anchor = Some(position);
+                grip.anchor = frame_point(world, grip.frame, position, true);
+                continue;
+            };
+            let Some(anchor) = frame_point(world, grip.frame, anchor, false) else {
                 continue;
             };
             let delta = [

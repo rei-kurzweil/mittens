@@ -83,7 +83,8 @@ let SEAT_INSET = 0.10
 // gangway end's board box GANGWAY_BOARD past it, so the next car takes a
 // rider where the last one let go.
 let GANGWAY_WIDTH = 1.4
-let GANGWAY_TOP = 2.6
+// 2.17 m over the floor: a 15 cm lintel under the ceiling.
+let GANGWAY_TOP = CEILING - 0.15
 let GANGWAY_REACH = 0.36
 let GANGWAY_BOARD = 0.4
 let BELLOWS_COLOR = [0.13, 0.13, 0.14]
