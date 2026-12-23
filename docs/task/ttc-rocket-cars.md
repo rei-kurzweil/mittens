@@ -38,25 +38,46 @@ off the platform slowly into a doorway and land on the car floor; the same
 on desktop; `vehicle_carry_tests.rs` gains a rider whose capsule is offset
 from its root.
 
-### 2. Feet on the car floor (not started)
+### 2. Feet on the car floor (done, unbuilt)
 
-Avatars' feet don't plant on the train floor, though they do on every other
-surface in the scene.
+Avatars' feet didn't plant on the train floor, though they do on every
+other surface in the scene.
 
-Cause (confirmed in the code): the car's floor and walls exist only in its
-CollisionContext. Leg IK finds footholds with `SupportQuery::new` →
-`CollidableBvh::query_support` (`collidable_bvh.rs`) on the movement-contact
-index (`StaticContactSystem::support_index`), which keeps context surfaces
-out of its tree, so a deck is never found. Already listed as remaining in
-the carry doc ("lower-body floor support on context decks").
+Cause: the car's floor and walls exist only in its CollisionContext. Leg IK
+finds footholds with `SupportQuery::new` → `CollidableBvh::query_support`
+on the movement-contact index (`StaticContactSystem::support_index`), which
+keeps context surfaces out of its tree, so a deck was never found. (Listed
+as remaining in
+[collision-contexts-and-vehicle-carry.md](collision-contexts-and-vehicle-carry.md).)
 
-Fix: while an avatar is carried (it has an outbound context,
-`set_outbound_context`), its support query also searches that context's
-`ContextSet`, transformed into world space by the context's frame.
+Done:
+- `StaticContactSystem::capsule_context`: a capsule's outbound context
+  while carried. `support_index` also prepares the outbound contexts.
+- `CollidableBvh::context_query_support`: a context's surfaces feet may
+  stand on (movement-only ones left out). Context queries scan instead of
+  using a tree left stale by an unprepared change.
+- `SupportQuery` takes the avatar's deck (context and frame matrix): it
+  queries the deck's surfaces with the search box moved into the deck's
+  frame, tests soles and the body there, and turns heights back into
+  world heights. Exact while the deck stays upright; a tilted deck measures
+  along its own up.
+- `WalkingState::ride`: each frame a carried avatar's gait moves with its
+  deck's motion since last frame (planted feet, the swing's ends, their
+  supports, and the position the gait measures speed from, with its
+  velocity turned), so feet aren't left behind and the car's speed isn't
+  taken for walking.
+- Test: `a_carried_avatar_stands_on_its_decks_collision_context` (a turned,
+  offset deck; no support until carried; feet follow the deck up; none
+  after leaving).
 
-Validate: standing, walking, crouching and kneeling on a moving car, feet on
-the floor; still right on ordinary floors; a lower-body test with a deck in
-a CollisionContext.
+Not covered: avatars without collision (network and visual rigs) have no
+capsule and so no outbound context; their feet still miss decks.
+`WalkingState::ride` has no direct test (its state is private to the
+module).
+
+Validate: standing, walking, crouching and kneeling in a moving car, feet
+on the floor without re-stepping while standing still; through the bend;
+ordinary floors unchanged.
 
 ### 2b. Jitter while riding (not started)
 
@@ -105,19 +126,36 @@ moving car, no jitter; stepping off a moving car at 60 Hz and with the
 Focus 3 at 45 fps leaves at the car's speed; `vehicle_carry_tests.rs`
 gains a deck moved once per frame with 0, 1 and 2 steps per frame.
 
-### 2c. Hair and secondary motion aboard (not started)
+### 2c. Hair and secondary motion aboard (design, not started)
 
 Spring bones simulate in world space: each joint's carried-over motion is
 (current - previous) * (1 - drag) in world coordinates
 (`secondary_motion_system.rs`), so on a moving car drag acts like still air
-and hair streams back at speed.
+and hair streams to the back of the car. In a car there's little wind;
+only the rider's own motion should move it.
 
-Fix: before computing motion, move a carried avatar's spring state by the
-deck's step (the carry's `DeckMotion`), scaled by how much of the air moves
-with the vehicle: a setting on the carry, 0 for a closed car (hair behaves
-as if it were parked), about 1 for an open truck bed or a mech's wing
-(still air, wind). The same deck step the root, collision and (item 2) leg
-IK use.
+The rule: secondary motion responds to motion relative to the air around
+it, and an enclosed vehicle carries its air. Deciding by which driver moved
+the body (inputs yes, force integration no) breaks on a jump or a fall
+inside the car (gravity is force integration, and hair should lift) and on
+being pushed. By frames it all falls out:
+- walking, XR locomotion, jumping, falling, being pushed: motion relative
+  to the car's air, so hair reacts;
+- the car's own motion: the air moves with it, so hair doesn't;
+- a scooter ridden inside the car: the scooter carries no air, so its
+  motion is relative to the car's air and hair reacts.
+
+So each carry deck says how much air it carries: 0 for an open deck (truck
+bed, mech wing: still air, wind), 1 for an enclosed car. A body's air frame
+is the innermost deck in its carry chain that carries air (rider on scooter
+on train: the train), else the world. Before each spring step, move the
+chain's state (current and previous tails) by that frame's step, scaled by
+its air amount; partial amounts make a breezy open car. The carry already
+has each deck's step (`DeckMotion`); nested carries (a scooter's deck
+carried by the train) need the carry to follow a chain, which it doesn't
+yet.
+
+API sketch: `Mountable.carry().air(1.0)`.
 
 ### 3. Walking between cars (after 1 and 2)
 

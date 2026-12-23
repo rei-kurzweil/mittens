@@ -10,7 +10,8 @@ use crate::engine::ecs::system::{
     collision_geometry,
 };
 use crate::engine::ecs::{ComponentId, World};
-use crate::engine::transform::TransformTrs;
+use crate::engine::transform::{TransformMatrix, TransformTrs};
+use crate::utils::math::{mat4_inverse, mat4_mul_vec4};
 use std::cell::RefCell;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -63,6 +64,23 @@ pub(super) struct SupportQuery<'a> {
     bottom: f32,
     margin: f32,
     trace: Option<&'a RefCell<Vec<SupportSurface>>>,
+    /// A carried body's deck: its CollisionContext's surfaces, which the
+    /// world index keeps out of its tree, searched in the deck's frame.
+    deck: Option<DeckSupport<'a>>,
+}
+
+/// A deck's CollisionContext for a support query: the context, its frame's
+/// world matrix and inverse, and its surfaces near the body.
+pub(super) struct DeckSupport<'a> {
+    context: ComponentId,
+    to_world: TransformMatrix,
+    to_deck: TransformMatrix,
+    candidates: &'a [usize],
+}
+
+fn transform_point(m: TransformMatrix, p: [f32; 3]) -> [f32; 3] {
+    let v = mat4_mul_vec4(m, [p[0], p[1], p[2], 1.0]);
+    [v[0], v[1], v[2]]
 }
 
 impl<'a> SupportQuery<'a> {
@@ -83,6 +101,8 @@ impl<'a> SupportQuery<'a> {
         vertical_padding: f32,
         stack: &mut Vec<usize>,
         candidates: &'a mut Vec<usize>,
+        deck: Option<(ComponentId, TransformMatrix)>,
+        deck_candidates: &'a mut Vec<usize>,
         trace: Option<&'a RefCell<Vec<SupportSurface>>>,
     ) -> Result<Self, LowerBodyStatus> {
         use LowerBodyStatus::{Pending, UnsupportedRig};
@@ -164,6 +184,32 @@ impl<'a> SupportQuery<'a> {
         }
         // Feet stand on drawn steps, not the capsule's fine rises.
         index.query_support(min, max, stack, candidates);
+        // A deck's surfaces are local to its frame: query the box's bounds
+        // there.
+        let deck = deck.and_then(|(context, to_world)| {
+            let to_deck = mat4_inverse(to_world)?;
+            let mut local_min = [f32::INFINITY; 3];
+            let mut local_max = [f32::NEG_INFINITY; 3];
+            for corner in 0..8 {
+                let p = transform_point(
+                    to_deck,
+                    std::array::from_fn(|axis| {
+                        if corner & (1 << axis) == 0 { min[axis] } else { max[axis] }
+                    }),
+                );
+                for axis in 0..3 {
+                    local_min[axis] = local_min[axis].min(p[axis]);
+                    local_max[axis] = local_max[axis].max(p[axis]);
+                }
+            }
+            index.context_query_support(context, local_min, local_max, stack, deck_candidates);
+            Some(DeckSupport {
+                context,
+                to_world,
+                to_deck,
+                candidates: deck_candidates,
+            })
+        });
         Ok(Self {
             world,
             index,
@@ -173,6 +219,7 @@ impl<'a> SupportQuery<'a> {
             bottom,
             margin,
             trace,
+            deck,
         })
     }
 
@@ -240,6 +287,41 @@ impl<'a> SupportQuery<'a> {
                 });
                 if FACE {
                     winning = Some((surface, height, triangle));
+                }
+            }
+        }
+        // The deck's surfaces, in its frame: the sole and body there, the
+        // height found back in the world (exact while the deck stays upright;
+        // a tilted deck measures along its own up).
+        if let Some(deck) = &self.deck {
+            let local_sole = transform_point(deck.to_deck, sole);
+            let local_center = transform_point(deck.to_deck, self.center);
+            let local_bottom = local_center[1] - (self.center[1] - self.bottom);
+            for &candidate in deck.candidates {
+                let surface = self.index.context_surface(deck.context, candidate);
+                if zone.is_some_and(|zone| zone != surface.zone)
+                    || below(self.world, surface.zone, self.owner)
+                    || below(self.world, surface.frame_id, self.owner)
+                {
+                    continue;
+                }
+                let Some(local_height) =
+                    surface.flat_support(local_sole, local_center, local_bottom, margin)
+                else {
+                    continue;
+                };
+                let height =
+                    transform_point(deck.to_world, [local_sole[0], local_height, local_sole[2]])[1];
+                if support
+                    .is_none_or(|old| (height - self.bottom).abs() < (old.height - self.bottom).abs())
+                {
+                    support = Some(Support {
+                        zone: surface.zone,
+                        height,
+                        probe: [sole[0], sole[2]],
+                    });
+                    // A deck hit has no world-space face for the trace.
+                    winning = None;
                 }
             }
         }

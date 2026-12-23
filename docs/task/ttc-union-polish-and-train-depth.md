@@ -66,3 +66,8 @@ Later the same day (unbuilt):
   run along the middle of it. Check that the rows read from the platform
   and stay mostly hidden from a train. Check the bevel ends where they
   meet the end walls and the flares, and Union's divider tops.
+- Playtest (2026-12-23): stations look good. The tunnel's adapter pieces
+  read flat, with almost no shading: the flares
+  (`subway_station_flare.mms`) have no lights, and the twin bore
+  (`ttc/twin_bore.mms`) has a single point light. Give them tubes and a
+  lamp string like the line tunnels.

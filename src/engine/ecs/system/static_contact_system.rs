@@ -160,7 +160,22 @@ impl StaticContactSystem {
     /// Synchronize once at their phase boundary; never build a per-avatar index.
     pub(crate) fn support_index(&mut self, world: &World) -> &CollidableBvh {
         self.broad_phase.sync(world);
+        // Carried bodies' feet stand on their decks' contexts.
+        for &context in self.outbound.values() {
+            self.broad_phase.prepare_context(context);
+        }
         &self.broad_phase
+    }
+
+    /// The CollisionContext a body with this capsule collider stands in: its
+    /// movement target's outbound context while carried (a deck), else
+    /// `None` (the world).
+    pub(crate) fn capsule_context(&self, world: &World, collider: ComponentId) -> Option<ComponentId> {
+        if self.outbound.is_empty() {
+            return None;
+        }
+        let zone = world.parent_of(collider)?;
+        self.outbound_context(movement_target(world, collider, zone)?)
     }
 
     /// Point a movement target's movers at a collision context's surfaces

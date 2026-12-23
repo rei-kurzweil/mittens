@@ -973,18 +973,45 @@ impl CollidableBvh {
         stack: &mut Vec<usize>,
         out: &mut Vec<usize>,
     ) -> u64 {
+        self.context_query_roles(context, min, max, stack, out, CollidableRole::SupportOnly)
+    }
+
+    /// `query_support` in a context's local coordinates: surfaces feet may
+    /// stand on (movement-only ones left out); call `prepare_context` after
+    /// syncing.
+    pub fn context_query_support(
+        &self,
+        context: ComponentId,
+        min: [f32; 3],
+        max: [f32; 3],
+        stack: &mut Vec<usize>,
+        out: &mut Vec<usize>,
+    ) -> u64 {
+        self.context_query_roles(context, min, max, stack, out, CollidableRole::MovementOnly)
+    }
+
+    fn context_query_roles(
+        &self,
+        context: ComponentId,
+        min: [f32; 3],
+        max: [f32; 3],
+        stack: &mut Vec<usize>,
+        out: &mut Vec<usize>,
+        excluded: CollidableRole,
+    ) -> u64 {
         out.clear();
         let Some(tree) = self.contexts.get(&context) else {
             return 0;
         };
         let query = bounds(min, max);
-        let Some(bvh) = &tree.bvh else {
+        // An unprepared change leaves the old tree's indices stale: scan.
+        let Some(bvh) = tree.bvh.as_ref().filter(|_| !tree.dirty) else {
             out.extend(
                 tree.surfaces
                     .iter()
                     .enumerate()
                     .filter(|(_, surface)| {
-                        surface.role != CollidableRole::SupportOnly
+                        surface.role != excluded
                             && spatial_bvh::overlaps(&surface.bounds, &query)
                     })
                     .map(|(index, _)| index),
@@ -993,7 +1020,7 @@ impl CollidableBvh {
             return tree.surfaces.len() as u64;
         };
         let visits = spatial_bvh::query(bvh, &tree.surfaces, &query, stack, out);
-        out.retain(|&i| tree.surfaces[i].role != CollidableRole::SupportOnly);
+        out.retain(|&i| tree.surfaces[i].role != excluded);
         out.sort_unstable_by_key(|&i| tree.surfaces[i].collidable);
         visits
     }

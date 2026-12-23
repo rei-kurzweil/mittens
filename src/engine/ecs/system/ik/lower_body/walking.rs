@@ -6,7 +6,11 @@ use super::{
     support::{Support, SupportQuery},
 };
 use crate::engine::ecs::component::WalkingIkComponent;
-use crate::utils::math::{quat_nlerp, vec3_add, vec3_dot, vec3_len, vec3_scale, vec3_sub};
+use crate::engine::transform::TransformMatrix;
+use crate::utils::math::{
+    mat_to_quat, mat4_mul_vec4, quat_mul, quat_nlerp, quat_normalize, quat_rotate_vec3, vec3_add,
+    vec3_dot, vec3_len, vec3_scale, vec3_sub,
+};
 
 /// The highest a step may climb or drop from the body's floor (scaled by
 /// the avatar): a stair's rise, with room to spare (stations use 0.175 m).
@@ -88,6 +92,45 @@ pub(super) fn horizontal(v: [f32; 3]) -> [f32; 3] {
 impl WalkingState {
     pub fn reset(&mut self) {
         *self = Self::default();
+    }
+
+    /// Move the gait's world-space state with a deck the body rides
+    /// (`step`: the deck's motion since last frame, its world matrix now
+    /// times its inverse then): planted feet, the swing's ends, supports and
+    /// the position the gait measures its speed from, so the deck's own
+    /// motion is neither left behind nor taken for walking.
+    pub fn ride(&mut self, step: TransformMatrix) {
+        let turn = quat_normalize(mat_to_quat(step));
+        let point = |p: [f32; 3]| {
+            let v = mat4_mul_vec4(step, [p[0], p[1], p[2], 1.0]);
+            [v[0], v[1], v[2]]
+        };
+        let goal = |foot: &mut FootGoal| {
+            foot.sole = point(foot.sole);
+            foot.rotation = quat_normalize(quat_mul(turn, foot.rotation));
+        };
+        let support = |support: &mut Support, sole: [f32; 3]| {
+            let moved = point([sole[0], support.height, sole[2]]);
+            support.height = moved[1];
+            support.probe = [moved[0], moved[2]];
+        };
+        if let Some(contacts) = &mut self.contacts {
+            for contact in contacts {
+                let sole = contact.foot.sole;
+                goal(&mut contact.foot);
+                support(&mut contact.support, sole);
+            }
+        }
+        if let Some(swing) = &mut self.swing {
+            goal(&mut swing.from);
+            let sole = swing.to.foot.sole;
+            goal(&mut swing.to.foot);
+            support(&mut swing.to.support, sole);
+        }
+        if let Some(previous) = &mut self.previous_position {
+            *previous = point(*previous);
+        }
+        self.velocity = quat_rotate_vec3(turn, self.velocity);
     }
 
     pub(super) fn recover_contact(

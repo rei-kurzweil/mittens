@@ -529,6 +529,78 @@ fn crouch_support_is_per_foot_bounded_and_updates_when_floor_changes() {
 }
 
 #[test]
+fn a_carried_avatar_stands_on_its_decks_collision_context() {
+    use crate::engine::ecs::component::CollisionContextComponent;
+    let mut f = Fixture::new(None);
+    f.world
+        .get_component_by_id_as_mut::<CollidableComponent>(f.floor_collider)
+        .unwrap()
+        .enabled = false;
+    // A deck turned half round and offset, its floor (in its CollisionContext
+    // only) where the world floor was: top at y = 0 under the feet.
+    let deck = f.world.add_component(
+        TransformComponent::new()
+            .with_position(1.0, 0.25, 0.0)
+            .with_rotation_quat(quat_rotation_y(std::f32::consts::PI)),
+    );
+    f.world.add_child(f.scene, deck).unwrap();
+    let context = f.world.add_component(CollisionContextComponent::new());
+    f.world.add_child(deck, context).unwrap();
+    let deck_floor = f
+        .world
+        .add_component(TransformComponent::new().with_position(1.0, -0.3, 0.0));
+    f.world.add_child(context, deck_floor).unwrap();
+    let deck_zone = f.world.add_component(ZoneComponent::cube([3.0, 0.05, 3.0]));
+    f.world.add_child(deck_floor, deck_zone).unwrap();
+    let deck_collider = f.world.add_component(CollidableComponent::static_());
+    f.world.add_child(deck_zone, deck_collider).unwrap();
+    f.propagate();
+    f.drop_body(0.0);
+    // Not carried: the deck's floor is out of the world, so no support.
+    assert_eq!(
+        f.systems.lower_body_ik.status(f.avatar),
+        LowerBodyStatus::NoSupport
+    );
+
+    // Carried (the capsule's movers query the deck's context): the feet
+    // stand on its floor.
+    f.systems
+        .static_contact
+        .set_outbound_context(f.capsule, Some(context));
+    f.step();
+    f.assert_pose();
+    assert_eq!(f.systems.lower_body_ik.status(f.avatar), LowerBodyStatus::Ready);
+    for foot in f.feet() {
+        assert_eq!(foot.support, Some(deck_zone));
+        assert!(foot.solved_sole[1].abs() < 0.001, "{:?}", foot.solved_sole);
+    }
+
+    // The deck rises 4 cm: the feet follow its floor.
+    let t = &mut f
+        .world
+        .get_component_by_id_as_mut::<TransformComponent>(deck)
+        .unwrap()
+        .transform;
+    t.translation[1] += 0.04;
+    t.recompute_model();
+    f.propagate();
+    f.step();
+    f.assert_pose();
+    for foot in f.feet() {
+        assert_eq!(foot.support, Some(deck_zone));
+        assert!((foot.solved_sole[1] - 0.04).abs() < 0.001, "{:?}", foot.solved_sole);
+    }
+
+    // Off the deck again: no support.
+    f.systems.static_contact.set_outbound_context(f.capsule, None);
+    f.step();
+    assert_eq!(
+        f.systems.lower_body_ik.status(f.avatar),
+        LowerBodyStatus::NoSupport
+    );
+}
+
+#[test]
 fn crouch_gates_tracking_opt_out_calibration_and_invalid_scale_then_recovers() {
     let mut f = Fixture::new(None);
     f.drop_body(0.3);

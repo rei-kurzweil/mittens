@@ -15,7 +15,8 @@ use crate::engine::ecs::system::static_contact_system::StaticContactSystem;
 use crate::engine::ecs::system::{AttachmentSystem, HumanoidBoneMapSystem};
 use crate::engine::ecs::{ComponentId, SignalEmitter, World};
 use crate::engine::graphics::VisualWorld;
-use crate::utils::math::{mat4_mul, quat_rotate_vec3, vec3_len, vec3_sub};
+use crate::engine::transform::TransformMatrix;
+use crate::utils::math::{mat4_inverse, mat4_mul, quat_rotate_vec3, vec3_len, vec3_sub};
 use std::cell::RefCell;
 use std::collections::HashMap;
 
@@ -28,6 +29,11 @@ pub struct LowerBodyIkSystem {
     pub(super) avatars: HashMap<ComponentId, LowerBodyInstance>,
     traversal: Vec<usize>,
     candidates: Vec<usize>,
+    /// A carried avatar's deck surfaces near its feet (see `deck_candidates`
+    /// in `SupportQuery::new`).
+    deck_candidates: Vec<usize>,
+    /// This frame's carried avatars and their decks' CollisionContexts.
+    decks: Vec<(ComponentId, ComponentId)>,
     support_target: Option<ComponentId>,
     support_hits: RefCell<Vec<SupportSurface>>,
     walking_target: Option<ComponentId>,
@@ -46,6 +52,9 @@ pub(super) struct LowerBodyInstance {
     posture_floor: Option<Support>,
     visual_floor_anchor: VisualFloorAnchor,
     support_frame: Option<(ComponentId, f32)>,
+    /// The deck the avatar was carried on last frame: its CollisionContext
+    /// and that context's frame's world matrix then.
+    deck: Option<(ComponentId, TransformMatrix)>,
     walking: WalkingState,
     airborne: super::airborne::AirborneState,
     sole_offsets: Option<[[f32; 3]; 2]>,
@@ -251,6 +260,18 @@ impl LowerBodyIkSystem {
         if self.avatars.is_empty() {
             return;
         }
+        // Carried avatars stand on their deck's CollisionContext, which the
+        // support index keeps out of its world tree.
+        self.decks.clear();
+        for &id in self.avatars.keys() {
+            if let Some(context) = world
+                .get_component_by_id_as::<AvatarControlComponent>(id)
+                .and_then(|avatar| avatar.capsule_collidable_id)
+                .and_then(|collider| contacts.capsule_context(world, collider))
+            {
+                self.decks.push((id, context));
+            }
+        }
         let index = contacts.support_index(world);
         for (&id, instance) in &mut self.avatars {
             instance.posture_floor = None;
@@ -310,6 +331,23 @@ impl LowerBodyIkSystem {
                     .map(|height| height + motion)
             });
             instance.support_frame = support_frame;
+            // The deck under a carried avatar this frame, and the gait moved
+            // with it since last frame.
+            let deck = self
+                .decks
+                .iter()
+                .find(|&&(avatar, _)| avatar == id)
+                .and_then(|&(_, context)| {
+                    let frame = index.context_frame(context)?;
+                    Some((context, matrix(world, frame).ok()?))
+                });
+            if let (Some((was, before)), Some((now, after))) = (instance.deck, deck)
+                && was == now
+                && let Some(inverse) = mat4_inverse(before)
+            {
+                instance.walking.ride(mat4_mul(after, inverse));
+            }
+            instance.deck = deck;
             let walking_config = walking_settings(world, avatar, id);
             let walking_enabled = walking_config.as_ref().is_ok_and(|config| config.enabled);
             let gate = if !avatar.crouch_enabled && !walking_enabled {
@@ -344,6 +382,8 @@ impl LowerBodyIkSystem {
                     index,
                     &mut self.traversal,
                     &mut self.candidates,
+                    deck,
+                    &mut self.deck_candidates,
                     (self.support_target == Some(id)).then_some(&self.support_hits),
                     (self.walking_target == Some(id)).then_some(&mut self.walking_frame),
                     want_gap.then_some(&mut contact_gap),
@@ -501,6 +541,8 @@ fn solve_frame(
     index: &CollidableBvh,
     stack: &mut Vec<usize>,
     candidates: &mut Vec<usize>,
+    deck: Option<(ComponentId, TransformMatrix)>,
+    deck_candidates: &mut Vec<usize>,
     support_trace: Option<&RefCell<Vec<SupportSurface>>>,
     walking_frame: Option<&mut Option<WalkingFrame>>,
     contact_gap: Option<&mut Option<f32>>,
@@ -593,6 +635,8 @@ fn solve_frame(
         vertical_padding,
         stack,
         candidates,
+        deck,
+        deck_candidates,
         support_trace,
     )?;
     let mut frame = walking_frame.map(|slot| slot.insert(WalkingFrame::new(body, soles)));
