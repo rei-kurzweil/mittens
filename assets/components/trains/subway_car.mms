@@ -10,8 +10,8 @@ import { rocket_car_lights } from "../ttc/rocket_car_lights.mms"
 // A plain subway car you can walk around inside while it moves. Local +Z
 // runs along the car; the origin is on the rail tops under its middle.
 //
-// 15 m long and 3 m wide, the floor 0.95 m above the rails and 2.45 m of
-// headroom under the ceiling. On each side two open doorways (1.4 m wide,
+// 15 m long and 3 m wide, the floor 1.08 m above the rails (level with the
+// stations' platforms) and 2.32 m of headroom under the ceiling. On each side two open doorways (1.4 m wide,
 // 2.1 m tall) stand either side of the middle; each doorway has a bank of
 // two TTC seats (ttc/seat.mms) on either side of it along the wall and two
 // windows on either side
@@ -40,7 +40,7 @@ import { rocket_car_lights } from "../ttc/rocket_car_lights.mms"
 let LENGTH = 15.0
 let WIDTH = 3.0
 let WALL = 0.08
-let FLOOR_TOP = 0.95
+let FLOOR_TOP = 1.08
 let CEILING = 3.40
 export let SUBWAY_CAR_ROOF_TOP: f32 = 3.55
 let SKIRT = 0.35
@@ -50,8 +50,13 @@ let DOOR_TOP = 3.05
 let WINDOW_BOTTOM = 1.75
 let WINDOW_TOP = 2.8
 let WINDOW_WIDTH = 1.0
-// How far under the floor boarding starts (see the carry deck).
-let BOARD_BELOW = 0.7
+// Boarding (see the carry deck) starts BOARD_BELOW under the floor's top
+// (a little slack for a rider's root sitting under their feet) and BOARD_OUT
+// past the car's sides: across the 10 cm gap to a platform's edge and 5 cm
+// over it, so a rider stepping in is carried before their foot is over the
+// gap, never after falling into it.
+let BOARD_BELOW = 0.2
+let BOARD_OUT = 0.15
 // How far above the roof a rider boards it, and how high they can jump off
 // it and still ride.
 let ROOF_BOARD = 1.0
@@ -361,11 +366,12 @@ export fn subway_car(options: SubwayCarOptions) -> any {
 
     // The carry deck. The car's floor and walls exist only in its
     // CollisionContext, which a rider stands on once carried, so boarding has
-    // to start before their feet can drop: the board box reaches from
-    // BOARD_BELOW under the floor to the ceiling, and out to the doorway
-    // sills (a rider on the platform beside the car stays outside it).
-    // Leaving the stay box (the car plus a little past its doorways and
-    // under its floor) puts you off.
+    // to start before their feet can drop: the board box reaches from a
+    // little under the floor's top (BOARD_BELOW) to the ceiling, and BOARD_OUT past
+    // the sides over the platform's edge (a rider standing on the platform
+    // stays outside it). A rider who boards sunk into the floor anyway is
+    // lifted onto it. Leaving the stay box (the car plus a little past its
+    // doorways and under its floor) puts you off.
     let deck = CollisionContext {
         name = name + "_deck_context"
         deck_box([0.0, FLOOR_TOP - 0.1, 0.0], [WIDTH, 0.2, LENGTH])
@@ -383,7 +389,7 @@ export fn subway_car(options: SubwayCarOptions) -> any {
     if gangway.plus { board_plus = half + GANGWAY_BOARD }
     let deck_low = FLOOR_TOP - BOARD_BELOW
     let board_frame = T.position(0.0, (deck_low + CEILING) / 2.0, (board_plus - board_minus) / 2.0) { name = name + "_board_frame" }
-    let board = Zone.cube([WIDTH / 2.0 + 0.04, (CEILING - deck_low) / 2.0, (board_plus + board_minus) / 2.0]).at(board_frame) {
+    let board = Zone.cube([WIDTH / 2.0 + BOARD_OUT, (CEILING - deck_low) / 2.0, (board_plus + board_minus) / 2.0]).at(board_frame) {
         name = name + "_board_zone"
     }
     let stay_frame = T.position(0.0, (deck_low + CEILING) / 2.0, 0.0) { name = name + "_stay_frame" }

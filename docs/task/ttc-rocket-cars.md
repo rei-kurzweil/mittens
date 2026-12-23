@@ -5,7 +5,7 @@ Earlier Union and train items: [ttc-union-polish-and-train-depth.md](ttc-union-p
 
 ## Riding the cars
 
-### 1. Boarding from the platform (not started)
+### 1. Boarding from the platform (first slice done, unbuilt)
 
 Stepping off the platform into a doorway often doesn't board you: you sink
 into the car to the trackbed, standing through its floor, until a jump
@@ -37,6 +37,33 @@ Validate: on the Focus 3, standing away from the play area's centre, step
 off the platform slowly into a doorway and land on the car floor; the same
 on desktop; `vehicle_carry_tests.rs` gains a rider whose capsule is offset
 from its root.
+
+Seen in a later playtest: walking off the platform traps you inside or
+under the car floor (walls hold you; out only by the gangway or crawling
+under), while jumping in from above always works. Two causes, stacked:
+- The car floor sat 13 cm under the platforms (`RAIL_Y` -1.08 with
+  `FLOOR_TOP` 0.95), and the floor exists only in the deck's context: in
+  the doorway gap you fell in world space, and the board box (reaching 0.7
+  m under the floor) caught you already in or under the floor slab.
+- Nothing settled you: a contact resolves a capsule sunk in a thin slab by
+  its shortest way out, which can be down through it.
+
+Done (first slice):
+- `subway_car`: `FLOOR_TOP` 1.08, level with the platforms (headroom 2.32
+  m, doorways 1.97 m). The board box starts `BOARD_BELOW` (0.2 m) under the
+  floor's top instead of 0.7 m, and reaches `BOARD_OUT` (0.15 m) past the
+  sides, 5 cm over the platform's edge: you're carried before your foot is
+  over the gap. No world-side floor.
+- `StaticContactSystem`: a carry starting (`apply_carry` with a context)
+  marks the root as settling; its capsule's next contact pass first lifts
+  it onto the lowest deck floor top under its centre that it has sunk into
+  by at most `SETTLE_HEIGHT` (0.5 m), clearing its downward speed.
+- Test: `a_rider_boarding_sunk_into_its_decks_floor_settles_onto_it`.
+
+Still open: the XR root-versus-capsule test above; mover depenetration
+with an upward bias for every solid, not just on boarding; the windows
+stayed where they were, so the floor's rise puts them 13 cm lower relative
+to it (raise them if the inside reads wrong).
 
 ### 2. Feet on the car floor (done, unbuilt)
 

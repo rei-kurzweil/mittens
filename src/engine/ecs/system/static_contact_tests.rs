@@ -1201,3 +1201,42 @@ fn a_mover_carried_with_its_context_is_not_corrected_by_the_vehicles_motion() {
         "{position:?}"
     );
 }
+
+#[test]
+fn a_rider_boarding_sunk_into_its_decks_floor_settles_onto_it() {
+    use crate::engine::ecs::system::CarryContact;
+    let mut world = World::default();
+    let (vehicle, context) = context_frame(&mut world, [10.0, 0.0, 0.0], false);
+    // A thin deck floor, top at 0.
+    let (floor, _) = add_zone(
+        &mut world,
+        [0.0, -0.1, 0.0],
+        CollisionShape::cube_half_extents([5.0, 0.1, 5.0]),
+        CollidableMode::Static,
+    );
+    world.add_child(context, floor).unwrap();
+    propagate(&mut world, vehicle);
+    let capsule = CollisionShape::capsule_y(0.25, 0.6);
+    let board = |system: &mut StaticContactSystem, root: ComponentId| {
+        system.apply_carry(CarryContact {
+            root,
+            context: Some(context),
+            vehicle: Some(vehicle),
+        });
+    };
+
+    // Boarding with its bottom 0.3 m into the floor (deeper than the slab's
+    // middle), it comes up onto the top.
+    let (sunk, _) = add_zone(&mut world, [10.0, 0.55, 0.0], capsule, CollidableMode::Slide);
+    let mut system = StaticContactSystem::default();
+    board(&mut system, sunk);
+    system.tick(&mut world);
+    let position = translation(&world, sunk);
+    assert!((position[1] - 0.85).abs() < 1.0e-4, "{position:?}");
+
+    // One standing a little above the floor is not pulled down onto it.
+    let (above, _) = add_zone(&mut world, [12.0, 0.95, 0.0], capsule, CollidableMode::Slide);
+    board(&mut system, above);
+    system.tick(&mut world);
+    assert_eq!(translation(&world, above), [12.0, 0.95, 0.0]);
+}

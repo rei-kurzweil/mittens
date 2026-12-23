@@ -17,6 +17,9 @@ type Frame = [[f32; 4]; 4];
 const MAX_SPACES: usize = 8;
 /// Overlay contexts whose frame is farther than this from a mover are skipped.
 const OVERLAY_REACH: f32 = 8.0;
+/// A rider whose carry just began is lifted onto a deck floor it has sunk
+/// into by at most this much (see `settle_lift`).
+const SETTLE_HEIGHT: f32 = 0.5;
 type Spaces = [Option<Space>; MAX_SPACES];
 
 /// A collision space one mover queries: the world, or a collision context in
@@ -98,6 +101,9 @@ pub struct StaticContactSystem {
     /// Carried rider roots by the vehicle (movement target) carrying them; a
     /// vehicle's own movers never collide with its riders.
     riders: HashMap<ComponentId, Vec<ComponentId>>,
+    /// Rider roots whose carry began since their capsule last resolved: they
+    /// settle onto their deck's floor first.
+    settling: HashSet<ComponentId>,
     traversal: Vec<usize>,
     found: Vec<usize>,
     candidates: Vec<(usize, usize)>,
@@ -129,6 +135,7 @@ impl Default for StaticContactSystem {
             outbound: HashMap::new(),
             overlay_spaces: Vec::new(),
             riders: HashMap::new(),
+            settling: HashSet::new(),
             traversal: Vec::new(),
             found: Vec::new(),
             candidates: Vec::new(),
@@ -196,6 +203,11 @@ impl StaticContactSystem {
     /// whether the vehicle's movers should ignore the rider's zones.
     pub(crate) fn apply_carry(&mut self, change: super::CarryContact) {
         self.set_outbound_context(change.root, change.context);
+        if change.context.is_some() {
+            self.settling.insert(change.root);
+        } else {
+            self.settling.remove(&change.root);
+        }
         for roots in self.riders.values_mut() {
             roots.retain(|&root| root != change.root);
         }
@@ -441,7 +453,7 @@ impl StaticContactSystem {
             let carried = carried.as_deref();
             // The previous center was stored relative to the outbound space, so
             // a vehicle's own motion this frame is not part of the sweep.
-            let previous = match self
+            let mut previous = match self
                 .previous_centers
                 .insert(moving, (home.context, home.point(center)))
             {
@@ -453,6 +465,23 @@ impl StaticContactSystem {
                 continue;
             }
             let mut desired_center = center;
+            // A rider that boarded already sunk into its deck's floor is lifted
+            // onto the floor's top: the shortest way out of a thin floor can be
+            // down through it, where the deck's walls would hold it.
+            if !read_only
+                && matches!(
+                    shape,
+                    crate::engine::ecs::component::CollisionShape::CapsuleY { .. }
+                )
+                && self.settling.remove(&target)
+                && let Some(lift) =
+                    self.settle_lift(world, home, center, shape, owner, target, &mut candidates)
+            {
+                let displacement = home.vector_to_world([0.0, lift, 0.0]);
+                resolve_contact_velocity(world, target, displacement, 0.0);
+                desired_center = std::array::from_fn(|i| center[i] + displacement[i]);
+                previous = desired_center;
+            }
             for iteration in 0..6 {
                 let mut corrected = false;
                 self.query_candidates(
@@ -674,6 +703,41 @@ impl StaticContactSystem {
             }
         }
         changed
+    }
+
+    /// How far to lift a capsule, in its home space, onto the lowest floor
+    /// top under its center that it has sunk into by at most SETTLE_HEIGHT.
+    #[allow(clippy::too_many_arguments)]
+    fn settle_lift(
+        &mut self,
+        world: &World,
+        home: Space,
+        center: [f32; 3],
+        shape: crate::engine::ecs::component::CollisionShape,
+        owner: ComponentId,
+        target: ComponentId,
+        out: &mut Vec<(usize, usize)>,
+    ) -> Option<f32> {
+        let crate::engine::ecs::component::CollisionShape::CapsuleY {
+            radius,
+            half_segment,
+        } = shape
+        else {
+            return None;
+        };
+        let mut spaces = [None; MAX_SPACES];
+        spaces[0] = Some(home);
+        self.query_candidates(&spaces, center, center, shape, false, out);
+        let local = home.point(center);
+        let bottom = local[1] - half_segment - radius;
+        let sole = [local[0], bottom, local[2]];
+        out.iter()
+            .map(|&(_, index)| surface_in(&self.broad_phase, &home, index))
+            .filter(|surface| !own_zone(world, surface.zone, owner, target))
+            .filter_map(|surface| surface.flat_support(sole, local, bottom, SETTLE_HEIGHT))
+            .filter(|&top| top > bottom + 1.0e-4)
+            .map(|top| top - bottom)
+            .min_by(|a, b| a.total_cmp(b))
     }
 
     /// Candidates from every space a mover queries, as (space slot, index),
