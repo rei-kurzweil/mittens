@@ -223,12 +223,16 @@ arc (chord, not tangent), coupled spacing over many steps.
 
 ## Car types and shape
 
-### 4. Ceiling bevels (not started)
+### 4. Ceiling bevels (done, unbuilt)
 
 The inside ceiling's two top edges bevelled: 40 cm across X, 20 cm up
 (a 1:2 slope), from the walls' tops (3.20) to the ceiling (3.40). The
 flat ceiling spans x ±1.02. Clear of the doors (3.05), the light banks
 (±0.75) and the centre rail. The bevels stop at the end walls.
+
+Done: `ceiling_bevel` in `subway_car.mms` (CEILING_BEVEL, CEILING_BEVEL_RISE),
+two trim-coloured slabs in the shell batch, drawing only (no collision).
+The door poles' tops (x ±1.15) end inside the slab.
 
 ### 5. Cab car and middle car (not started)
 

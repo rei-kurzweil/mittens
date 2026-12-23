@@ -63,12 +63,33 @@ let ROOF_STAY = 2.2
 let WINDOWS = [-6.8, -5.7, -1.8, -0.65, 0.65, 1.8, 5.7, 6.8]
 let FAR_BOXES = 38.0
 let GONE = 100.0
+// The ceiling's two top edges are bevelled, CEILING_BEVEL across and
+// CEILING_BEVEL_RISE up (a 1:2 slope), from the walls' tops to the ceiling.
+let CEILING_BEVEL = 0.40
+let CEILING_BEVEL_RISE = 0.20
 
 fn part(position: vec3, size: vec3, color: vec3, material: any) -> any {
     return T.position(position[0], position[1], position[2]).scale(size[0], size[1], size[2]) {
         R.cube() { material C.rgba(color[0], color[1], color[2], 1.0) }
     }
 }
+// One of the ceiling's bevels (side 1 the +X wall's): a slab whose inner face
+// is the plane from the ceiling CEILING_BEVEL in from the wall down to the
+// wall CEILING_BEVEL_RISE under the ceiling, reaching back into the corner.
+fn ceiling_bevel(side: f32, color: vec3, material: any) -> any {
+    let inner = WIDTH / 2.0 - WALL
+    let span = Math.sqrt(CEILING_BEVEL * CEILING_BEVEL + CEILING_BEVEL_RISE * CEILING_BEVEL_RISE)
+    let thick = 0.06
+    // Into the corner along the plane's normal.
+    let out = [side * CEILING_BEVEL_RISE / span, CEILING_BEVEL / span]
+    let mid = [side * (inner - CEILING_BEVEL / 2.0), CEILING - CEILING_BEVEL_RISE / 2.0]
+    return T.position(mid[0] + out[0] * thick / 2.0, mid[1] + out[1] * thick / 2.0, 0.0)
+        .rotation(0.0, 0.0, -side * Math.atan2(CEILING_BEVEL_RISE, CEILING_BEVEL))
+        .scale(span + 0.02, thick, LENGTH - 2.0 * WALL) {
+        R.cube() { material C.rgba(color[0], color[1], color[2], 1.0) }
+    }
+}
+
 // Keep the renderable and collider under one fixture so the same impact
 // retires both. Opaque pieces remain in the shell batch after damage.
 fn breakable(position: vec3, size: vec3, color: vec3, material: any) -> any {
@@ -163,6 +184,7 @@ export fn subway_car(options: SubwayCarOptions) -> any {
             breakable([0.0, (CEILING + SUBWAY_CAR_ROOF_TOP) / 2.0, (i - 2.5) * roof_length],
                 [WIDTH + 0.06, SUBWAY_CAR_ROOF_TOP - CEILING, roof_length], trim, material)
         }
+        for side in [-1.0, 1.0] { ceiling_bevel(side, trim, material) }
         for side in [-1.0, 1.0] {
             let x = side * side_x
             for span in spans {
