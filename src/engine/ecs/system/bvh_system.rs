@@ -55,6 +55,16 @@ pub struct BvhSystem {
     /// Targets under a RaycastContext, kept in its frame's coordinates
     /// instead of in `shapes` (raycast_context.rs).
     contexts: context::RaycastContexts,
+
+    /// Per moved transform, the targets below it a move changes: entries in
+    /// the world index, and context targets whose context doesn't ride the
+    /// move (`queue_moved_targets`). The transform tree lists every renderable
+    /// and zone below a node; most aren't entries.
+    moved_cache: HashMap<ComponentId, Vec<ComponentId>>,
+    /// The world topology and index membership `moved_cache` was built for.
+    moved_cache_key: (u64, u64),
+    /// Bumped whenever a target joins or leaves the index or a context.
+    membership: u64,
 }
 
 /// What a BVH entry is, recorded when it is added so queries hand it back
@@ -257,12 +267,14 @@ impl BvhSystem {
         self.pending_refit.remove(&component);
         self.sourced_zones.remove(&component);
         if self.contexts.remove(component) {
+            self.membership += 1;
             return;
         }
 
         let Some(index) = self.index_by_component.remove(&component) else {
             return;
         };
+        self.membership += 1;
 
         // Remove by swap_remove to keep O(1).
         let last_index = self.shapes.len().saturating_sub(1);
@@ -294,30 +306,41 @@ impl BvhSystem {
     }
 
     /// As `queue_targets`, for the targets below `moved`, a transform that
-    /// moved: targets in a RaycastContext whose frame is `moved` or below it
-    /// keep their local bounds and are skipped (a moving vehicle refits
-    /// nothing in its context).
+    /// moved, queueing only those the move changes: entries in the world
+    /// index, and targets in a RaycastContext whose frame isn't `moved` or
+    /// below it (those keep their local bounds: a moving vehicle refits
+    /// nothing in its context). The selection is cached per moved transform
+    /// until the world's topology or the index's membership changes, so a
+    /// vehicle moving every frame queues its few entries directly, not every
+    /// renderable and zone it holds.
     pub(crate) fn queue_moved_targets(
         &mut self,
         world: &World,
         moved: ComponentId,
         targets: impl IntoIterator<Item = ComponentId>,
     ) {
-        if self.contexts.is_empty() {
-            return self.queue_targets(targets);
+        let key = (world.query_revision(), self.membership);
+        if self.moved_cache_key != key {
+            self.moved_cache.clear();
+            self.moved_cache_key = key;
         }
-        let mut riding = None;
-        let mut queued = 0;
-        for target in targets {
-            if self.contexts.rides(world, moved, target, &mut riding) {
-                continue;
-            }
-            queued += 1;
-            self.pending_refit.insert(target);
+        if !self.moved_cache.contains_key(&moved) {
+            let mut riding = None;
+            let changed = targets
+                .into_iter()
+                .filter(|&target| {
+                    self.index_by_component.contains_key(&target)
+                        || (self.contexts.contains(target)
+                            && !self.contexts.rides(world, moved, target, &mut riding))
+                })
+                .collect();
+            self.moved_cache.insert(moved, changed);
         }
+        let changed = &self.moved_cache[&moved];
+        self.pending_refit.extend(changed.iter().copied());
         crate::engine::update_cpu_profile::transform_count(
             crate::engine::update_cpu_profile::TransformCount::BvhNodes,
-            queued,
+            changed.len(),
         );
     }
 
@@ -481,7 +504,11 @@ impl BvhSystem {
                 } else {
                     TargetKind::Renderable
                 };
-                if self.contexts.contains(cid) || self.contexts.add(world, cid, kind) {
+                if self.contexts.contains(cid) {
+                    continue;
+                }
+                self.membership += 1;
+                if self.contexts.add(world, cid, kind) {
                     continue;
                 }
                 added_world = true;

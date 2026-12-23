@@ -28,6 +28,17 @@ What landed:
   `a_context_target_is_hit_only_by_rays_from_inside_its_reach`,
   `moving_the_vehicle_refits_nothing_and_rays_follow_it`.
 
+Profile (`tests/moving_raycast_refit_profile.rs`, three moving cars, a
+GTX 1080 machine): before contexts 968 world targets, 1.618 ms a frame;
+with contexts 374 targets, 1.300 ms, but still ~2800 ids queued a frame
+(every renderable and zone under a moved car; only 374 are entries) and a
+per-target context check that made it slower than without the poles' targets
+(1.155 ms). So `queue_moved_targets` now caches, per moved transform, just
+the targets a move changes (world entries, and context targets whose context
+doesn't ride the move), rebuilt when the world's topology
+(`query_revision`) or the index's membership changes: a car moving every
+frame queues its ~125 entries and checks nothing.
+
 Known limits: a context added or enabled after its targets registered
 doesn't take them (they stay in the world index); the brute-force fallback
 (used only with no index at all) ignores reach zones.
