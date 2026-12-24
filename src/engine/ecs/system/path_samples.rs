@@ -13,6 +13,19 @@ pub struct PathSamples {
     pub length: f32,
     pub positions: Vec<[f32; 3]>,
     pub rotations: Vec<[f32; 4]>,
+    /// For paths with known headings (authored as segments): the source
+    /// points, their distances along the path and headings, so `frame` is
+    /// exact anywhere, a junction between samples included (interpolating
+    /// samples there blends a bend's heading into the straight after it).
+    exact: Option<ExactSource>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+struct ExactSource {
+    points: Vec<[f32; 4]>,
+    lengths: Vec<f32>,
+    headings: Vec<f32>,
+    up: [f32; 3],
 }
 
 /// The point on a path nearest some point: its distance along the path,
@@ -65,6 +78,7 @@ impl PathSamples {
                 length: 0.0,
                 positions: vec![at],
                 rotations: vec![[0.0, 0.0, 0.0, 1.0]],
+                exact: None,
             };
         }
         let count = (total / spacing).ceil() as usize + 1;
@@ -100,11 +114,18 @@ impl PathSamples {
                 frame_rotation(forward, up, rolls[k])
             })
             .collect();
+        let exact = headings.map(|headings| ExactSource {
+            points: points.to_vec(),
+            lengths,
+            headings: headings.to_vec(),
+            up,
+        });
         Self {
             spacing,
             length: total,
             positions,
             rotations,
+            exact,
         }
     }
 
@@ -123,6 +144,18 @@ impl PathSamples {
             return (self.positions[0], self.rotations[0]);
         }
         let s = s.clamp(0.0, self.length);
+        if let Some(exact) = &self.exact {
+            // The source segment holding s (its distances are sorted).
+            let k = exact.lengths.partition_point(|&l| l < s).clamp(1, exact.points.len() - 1);
+            let (a, b) = (exact.points[k - 1], exact.points[k]);
+            let span = exact.lengths[k] - exact.lengths[k - 1];
+            let f = if span > 0.0 { ((s - exact.lengths[k - 1]) / span).clamp(0.0, 1.0) } else { 0.0 };
+            let position = std::array::from_fn(|i| a[i] + (b[i] - a[i]) * f);
+            let (ha, hb) = (exact.headings[k - 1], exact.headings[k]);
+            let yaw = ha + (hb - ha) * f;
+            let roll = a[3] + (b[3] - a[3]) * f;
+            return (position, frame_rotation([yaw.sin(), 0.0, yaw.cos()], exact.up, roll));
+        }
         let i = ((s / self.spacing) as usize).min(last - 1);
         let start = i as f32 * self.spacing;
         let end = ((i + 1) as f32 * self.spacing).min(self.length);
@@ -356,6 +389,23 @@ mod tests {
         let (_, rotation) = path.frame(10.0);
         let forward = quat_rotate_vec3(rotation, [0.0, 0.0, 1.0]);
         assert!(close(forward, [0.0, 0.0, 1.0], 1e-4), "{forward:?}");
+        // Between samples, just past the junction on a straight that follows
+        // an arc, it faces exactly along the straight.
+        let (points, headings) = segment_points(
+            &[
+                PathSegment::Arc { radius: 90.0, angle: std::f32::consts::FRAC_PI_2 },
+                PathSegment::Straight { length: 60.0 },
+            ],
+            [0.0; 3],
+            0.0,
+            0.25,
+        );
+        let path2 = PathSamples::from_points_with_headings(&points, &headings, 0.5, UP);
+        let junction = 90.0 * std::f32::consts::FRAC_PI_2;
+        let (position, rotation) = path2.frame(junction + 0.01);
+        let forward = quat_rotate_vec3(rotation, [0.0, 0.0, 1.0]);
+        assert!(close(forward, [1.0, 0.0, 0.0], 1e-5), "{forward:?}");
+        assert!((position[2] - 90.0).abs() < 1e-3, "{position:?}");
         // And the end of the arc faces +X exactly.
         let (_, rotation) = path.frame(path.length);
         let forward = quat_rotate_vec3(rotation, [0.0, 0.0, 1.0]);
