@@ -1096,15 +1096,14 @@ pub fn build_mittens_runtime() -> Result<MittensRuntime, mms::RuntimeSpecError> 
                         .builder_call("points", any(1))
                         .builder_call("segments", any(1))
                         .builder_call("start", any(2));
-                    let number = mms::ValueType::F32;
-                    let any_value = mms::ValueType::Any;
-                    host_method(component, canonical, "length", method(vec![], number));
-                    host_method(component, canonical, "sample_count", method(vec![], number));
-                    host_method(component, canonical, "frame", method(vec![number], any_value));
-                    host_method(component, canonical, "frame_at_t", method(vec![number], any_value));
-                    host_method(component, canonical, "sample", method(vec![number], any_value));
-                    host_method(component, canonical, "frames", method(vec![number, number, number], any_value));
-                    host_method(component, canonical, "closest", method(vec![any_value], any_value));
+                    use mms::ValueType::{Any, F32};
+                    host_method(component, canonical, "length", method(vec![], F32));
+                    host_method(component, canonical, "sample_count", method(vec![], F32));
+                    host_method(component, canonical, "frame", method(vec![F32], Any));
+                    host_method(component, canonical, "frame_at_t", method(vec![F32], Any));
+                    host_method(component, canonical, "sample", method(vec![F32], Any));
+                    host_method(component, canonical, "frames", method(vec![F32, F32, F32], Any));
+                    host_method(component, canonical, "closest", method(vec![Any], Any));
                 }
                 "RaycastContext" => {
                     component
