@@ -7,8 +7,10 @@ frames, `closest`, tests), the script methods (`scripting/path_methods.rs`,
 bindings in `registries/path_registry.rs`), "show paths" in the editor
 settings panel (`system/path_visualization_system.rs`, drawn while an editor
 is open and the row is on), and Line 1's path (`ttc_line_1_route.mms`: the
-train's `line_point` every metre, returned as `path`). Waiting on a visual
-check against the track. Slices 2 and 3 not started.
+train's `line_point` every metre, returned as `path`). Checked in the headset 2026-12-23: the tube follows the train's track
+from Union through the U bend, the flares, Davisville's three-track section
+and Eglinton up to Finch. The path is good to build from.
+Slices 2 and 3 not started.
 
 Open on the path itself: only the Yonge side (Union to Finch) is built.
 The University-Spadina side (Union to Vaughan Metropolitan Centre) isn't:

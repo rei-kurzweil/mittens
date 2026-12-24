@@ -77,9 +77,14 @@ stillness was judged in world space, so in a moving car you were always
 (`lower_body/system.rs`, `want_gap`).
 
 Playtest after that: Mitten's feet settle outside the train and inside it;
-Miku's settle outside but not inside. More permutations to test (avatars,
-desktop and XR, train moving and stopped). Next, a `MITTENS_FLOOR_DEBUG=1`
-line from Miku standing still in a car.
+Miku's settle outside but not inside. Later: Miku finds footing but won't
+settle without crouching on either surface, outside the train too, so
+possibly a regression (or Miku-specific: her rig's sole offsets against the
+5 cm support margin). Next, `MITTENS_FLOOR_DEBUG=1` lines from Miku standing
+still outside and in a car, and from Mitten for comparison.
+
+Also wanted: the train carries loose objects, such as the dock's panels set
+down in a car, which are left behind today.
 
 Still open: the XR root-versus-capsule test above; mover depenetration
 with an upward bias for every solid, not just on boarding; the windows
