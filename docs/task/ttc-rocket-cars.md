@@ -83,6 +83,14 @@ possibly a regression (or Miku-specific: her rig's sole offsets against the
 5 cm support margin). Next, `MITTENS_FLOOR_DEBUG=1` lines from Miku standing
 still outside and in a car, and from Mitten for comparison.
 
+Diagnosed 2026-12-24 (MITTENS_FLOOR_DEBUG, Miku): the floor loop was
+saturated, `contact 1.000` (its 1 m limit) on top of `manual -0.505` (the
+saved XR floor correction): the floor was found, feet planted, a 12-13 cm
+gap left. On the platform the legs stretched for it (`Limited`, feet 5-10 cm
+up); on the deck the extra centimetre put it out of reach (`Rest`, no footing
+until a crouch). The limit is now 2 m, and the debug line says `(AT LIMIT)`
+when it's reached.
+
 Also wanted: the train carries loose objects, such as the dock's panels set
 down in a car, which are left behind today.
 First tier done (2026-12-23, unbuilt): each car has a drop zone over its

@@ -21,8 +21,10 @@ const CONTACT: f32 = 0.01;
 const PERSIST_SECONDS: f32 = 0.15;
 /// How fast the world shifts, metres per second.
 const RATE: f32 = 0.8;
-/// The furthest it shifts either way.
-const LIMIT: f32 = 1.0;
+/// The furthest it shifts either way. 1 m saturated with an avatar shorter
+/// than the user (Miku) on top of a manual floor correction of -0.5 m,
+/// leaving her feet 12 cm above the floor.
+const LIMIT: f32 = 2.0;
 
 #[derive(Debug, Clone, Default)]
 pub struct LocomotionContactSystem {
@@ -46,6 +48,11 @@ pub fn debug_enabled() -> bool {
 }
 
 impl LocomotionContactSystem {
+    /// True when the shift is at its limit: the gap can't close further.
+    pub fn saturated(&self) -> bool {
+        !self.disabled && self.offset.abs() >= LIMIT - 1e-4
+    }
+
     pub fn offset(&self) -> f32 {
         if self.disabled { 0.0 } else { self.offset }
     }
@@ -176,7 +183,7 @@ pub fn print_debug(
             .join(" | ")
     });
     eprintln!(
-        "[LocomotionContact] status {:?} collision {:?} capsule_ready {:?} capsule_bottom {} deck {:?} gap {} manual {:.3} contact {:.3} feet [{}]",
+        "[LocomotionContact] status {:?} collision {:?} capsule_ready {:?} capsule_bottom {} deck {:?} gap {} manual {:.3} contact {:.3}{} feet [{}]",
         lower_body.status(id),
         collision,
         capsule_ready,
@@ -185,6 +192,7 @@ pub fn print_debug(
         fmt(gap),
         manual,
         contact.offset(),
+        if contact.saturated() { " (AT LIMIT)" } else { "" },
         feet.unwrap_or_else(|| "none".into())
     );
 }
