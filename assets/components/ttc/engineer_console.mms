@@ -90,8 +90,9 @@ fn label(text: str, position: vec3, size: f32) -> any {
 
 export fn engineer_console(options: EngineerConsoleOptions) -> any {
     let name = options.name
-    let height = 1.05
-    if options["height"] != null { height = options.height }
+    // Not `height`: a local of that name would shadow Style's height().
+    let post_height = 1.05
+    if options["height"] != null { post_height = options.height }
     let state = { paused = false manual = false }
     let icon_z = PANEL[2] / 2.0 + BACKING[2] + BUTTON[2] + 0.001
 
@@ -161,8 +162,8 @@ export fn engineer_console(options: EngineerConsoleOptions) -> any {
     let root = T {
         name = name
         // A cylinder rises from its origin.
-        R.cylinder(0.03, height, 16) { C.rgba(0.35, 0.36, 0.38, 1.0) }
-        T.position(0.0, height + PANEL[1] / 2.0, 0.0).rotation(0.0, Math.pi, 0.0) {
+        R.cylinder(0.03, post_height, 16) { C.rgba(0.35, 0.36, 0.38, 1.0) }
+        T.position(0.0, post_height + PANEL[1] / 2.0, 0.0).rotation(0.0, Math.pi, 0.0) {
             T.rotation(-TILT, 0.0, 0.0) {
                 block([0.0, 0.0, 0.0], PANEL, PANEL_GREY)
                 stop
