@@ -148,6 +148,78 @@ repeated by the bake (an array-along-a-path operator on `CombineMesh`), so
 the script doesn't run per copy; see the
 [mesh baking pipeline review](mesh-baking-pipeline-review.md).
 
+## Real speeds (Line 1, Toronto Rocket)
+
+Gathered 2026-12-23 (sources below):
+
+- Top speed: 88 km/h by design; 75 km/h (20.8 m/s) in service.
+- Acceleration 0.90 m/s^2; braking 1.35 m/s^2 in service, 1.5 emergency
+  (Wikipedia; no TTC document found).
+- Finch to Union: about 29 minutes for about 16 km (a trip planner's
+  figure; no official run time or per-station distances found). 17
+  stations, 16 gaps, about 1 km each on average.
+
+Check: reaching 20.8 m/s takes 23 s over 241 m and braking from it 15 s
+over 161 m, so a gap shorter than about 400 m never cruises (some downtown
+gaps barely do). A 1 km gap takes about 67 s; 16 gaps about 18 minutes of
+running; with about 30 s dwell at 15 intermediate stations (7.5 min) and
+slower stretches (curves, Rosedale, Hogg's Hollow) that's 26 to 29 minutes,
+matching.
+
+For the scene: today `TRAIN_SPEED` 14 (50 km/h), `TRAIN_ACCEL` 1.0,
+`TRAIN_BRAKE` 1.2, `TRAIN_DWELL` 25; real values 20.8, 0.9, 1.35, about 30.
+Today's gaps (`GAP_LENGTH` 60 m, bores 120 m) are too short to reach top
+speed at all; the real profile shows only with life-scale gaps, which
+need real per-gap distances (the TTC's GTFS feed, `stops.txt` and maybe
+`shapes.txt`, would give exact station positions).
+
+Sources: [Toronto Rocket (Wikipedia)](https://en.wikipedia.org/wiki/Toronto_Rocket),
+[TTC operating statistics 2016, Toronto Rocket](https://www.ttc.ca/transparency-and-accountability/Operating-Statistics/operating-statistics-2016/toronto-rocket-subway-trains),
+[Finch to Union (Rome2Rio)](https://www.rome2rio.com/s/Finch-Station/Union-Station-Bus-Terminal).
+
+## Driving: today and with path metadata
+
+Today one `FrameTick` handler in `ttc_line_1_route.mms` does it all, per
+frame: phases waiting, dwell and moving; while dwelling a timer runs the
+chime (`DOOR_CHIME_LEAD` before leaving) and the doors; leaving, it reverses
+at Union and Finch or targets the next stop; moving, `speed = min(speed +
+TRAIN_ACCEL dt, TRAIN_SPEED, sqrt(2 TRAIN_BRAKE remaining))` toward the next
+stop's `d`, then dwell with the doors open on that station's side; `place()`
+moves every car. The host sends its state about every 0.1 s; the peer steps
+toward the host's target between samples.
+
+Proposed: the path carries metadata along `s`, and the constraint drives by
+it, so the per-frame motion leaves the script:
+
+```mms parse-only
+let line = Path.spacing(0.5) {
+    points(path_points)
+    // Points along the path: stops, signals, anything a script wants to hear about.
+    marks([
+        { s = 0.0 kind = "stop" name = "union" doors = "right" }
+        { s = 612.0 kind = "stop" name = "king" doors = "left" }
+    ])
+    // Speed limits over ranges of s (curves, Rosedale, Hogg's Hollow).
+    limits([{ from = 80.0 to = 240.0 speed = 11.0 }])
+}
+let rail = PathConstraint.path(line).at(0.0).bogies(10.0).max_speed(20.8).accel(0.9).brake(1.35)
+
+on(rail, "PathMarkReached", fn(event) { /* event.mark: open the doors, chime */ })
+rail.go_to_mark("king")   // accelerate, keep under the limits, brake to stop on it
+rail.hold()               // stay stopped (doors open)
+```
+
+- The constraint plans its speed each step: up to `min(max_speed, limit at
+  s)`, braking ahead of a lower limit or the target mark so it meets it, as
+  the script's formula does today for stops only.
+- `PathMarkReached` (and passed marks while moving) goes to scripts as an
+  event; the dwell, doors and chime stay script decisions, run on events
+  and timers, not per frame.
+- Multiplayer sends `s`, speed and the target mark; a peer's constraint
+  plans the same motion, so following needs no per-frame script either.
+- `line.marks()` / `line.mark(name)` read them back (station building can
+  place stations from the same marks).
+
 ## Slices
 
 1. Path and "show paths":
