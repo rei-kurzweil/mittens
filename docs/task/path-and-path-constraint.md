@@ -1,0 +1,162 @@
+# Paths and PathConstraint
+
+Status: planned, 2026-12-23. Not started.
+
+Related: [TTC Line 1 Rocket cars](ttc-rocket-cars.md), item 10 (cars on a
+track; this doc is its API and slices), item 2b (jitter);
+[script writes reach physics a frame late](script-writes-frame-lag.md);
+[mesh baking pipeline review](mesh-baking-pipeline-review.md);
+[gravity and acceleration velocity drivers](gravity-and-acceleration-velocity-drivers.md).
+Not to be confused with `PathGraph` (a waypoint graph for path finding).
+
+## Outcome
+
+A path is the source of truth for a line: authored once in MMS, sampled by
+the engine, drawn in the editor to check it, used at load to build the
+track and tunnel pieces along it, and used every physics step to keep cars
+on it. Cars move by a forward speed on a `Velocity` (raised and lowered by
+an `Acceleration`); a `PathConstraint` sets the rest of their pose inside
+the physics step, so riders aboard are carried by exact motion: no frame
+tick moving the train, no jitter, no frame of lag.
+
+## What exists
+
+- Item 10's plan: samples every 0.5 m of arc length (position and rotation;
+  lerp and normalized lerp), a car posed from its two bogie points at
+  `s +- spacing / 2` (a chord), coupled cars at fixed offsets of `s`, all in
+  the physics step.
+- `Velocity` integrates parent-local linear and angular velocity into its
+  child transform each fixed step, with providers: `Gravity`,
+  `Acceleration.local(vec3).max_speed(n)` (native m/s^2, capped along its
+  direction), `Acceleration.drive()` (a chassis drive with throttle,
+  steering, braking; `velocity_drive.rs`).
+- The carry reads each deck's motion per fixed step (`attachment_carry.rs`).
+- `line_point(d)` in `ttc_line_1_route.mms` computes the line from
+  straights, flares, the bend and the bores; `d` is not exactly arc length
+  (flares are parametrized along Z), so the path resamples by arc length.
+- `T` takes a quaternion (`rotation_quat` / `quat`), so a sampled frame
+  places a piece directly.
+- The editor settings panel has visibility rows ("show zones": a row kind
+  handled in `editor/settings_panel.rs`, drawn by
+  `zone_visualization_system.rs`); "show paths" joins them.
+
+## MMS API
+
+```mms parse-only
+// One centreline, resampled by arc length when built. Author it as
+// segments or as points (tangents from the points; an optional fourth
+// value is roll, for cant).
+let line = Path.spacing(0.5) {
+    name = "line_1"
+    segments([
+        { straight = 45.0 }
+        { arc = 280.0 angle = -1.57 }
+        { flare = 18.0 offset = 1.3 }
+    ])
+    up([0.0, 1.0, 0.0])
+}
+
+// Queries (host methods on the Path):
+line.length()                 // metres
+line.frame(s)                 // [position, quaternion] at distance s
+line.frame_at_t(t)            // t in 0..1 of the length
+line.sample(i)                // the i-th sample, [position, quaternion]
+line.sample_count()
+line.frames(from, to, every)  // a list of frames in one call (building)
+line.closest(point)           // { s, position, distance } nearest a point
+
+// A car: Velocity holds its forward speed (local -Z); the constraint sets
+// its pose from its bogies on the path each physics step.
+let lead = Velocity {
+    Acceleration.local([0.0, 0.0, -1.0]).max_speed(20.0)
+    PathConstraint.path(line).at(12.0).bogies(10.0)
+    T { car.root }
+}
+// A following car: the lead's s plus an offset, so spacing can't drift.
+Velocity {
+    PathConstraint.path(line).follow(lead, -15.6).bogies(10.0)
+    T { car2.root }
+}
+
+// Script side: decisions only.
+constraint.s()
+constraint.speed()
+constraint.stop_at(840.0, 1.2)  // brake to stop at s; the curve runs engine-side
+```
+
+`closest(point)` serves anything that needs to know where it is along the
+path: placing a station by where it already sits, snapping editor picks,
+sampling near the viewer, a rider's distance along the line.
+
+## Backend
+
+Recommended: a small rail system stepped in the physics loop just before
+velocity integration.
+
+- Path data: samples evenly spaced by arc length (positions `f32`,
+  rotations as quaternions), built at load from the authoring; frame lookup
+  is `s / spacing` (no search), then lerp and normalized lerp. Chord error
+  on a curve of radius R is `spacing^2 / (8 R)`: 0.3 mm at 0.5 m and 100 m.
+  `closest` uses a coarse BVH or grid over sample segments, then projects
+  onto the nearest segments.
+- Constrained bodies: `s` as `f64` (exact spacing and coupling over 16 km of
+  round trips); each step `s += speed * dt` from the Velocity's forward
+  component (so `Acceleration` works unchanged), then the bogie pose written
+  to the driven transform, before the carry. Followers read the lead's `s`.
+- `stop_at` runs the braking curve (`sqrt(2 a remaining)`) engine-side.
+- Multiplayer syncs `s` and speed.
+
+Considered:
+- Inside `VelocitySystem::step` as a special case: least wiring, but that
+  system is already large, and rails will grow junctions and scheduling.
+- Rails as constraints in the particle solver (XPBD, as ragdolls): wheels
+  as particles on two rail paths, the body a rigid cluster, so a missing
+  rail lets a car tip off. The derailment stage, later; the kinematic
+  constraint hands off to it.
+
+Later, two rails: `Path.offset(line, +-0.7475)` derives each rail from the
+centreline (half the 1.495 m gauge), and
+`PathConstraint.rails([left, right])` tests contact per rail. Authoring
+stays one path.
+
+## Building along the path
+
+At load, MMS loops over `line.frames(...)` and places pieces with
+`T.position(p).rotation_quat(q)` into a `CombineMesh`: fine for tens to
+hundreds of pieces (lights every 8 m, alcoves, rings, signals). Thousands
+(sleepers every 0.6 m over 16 km is about 26,000) are better built once and
+repeated by the bake (an array-along-a-path operator on `CombineMesh`), so
+the script doesn't run per copy; see the
+[mesh baking pipeline review](mesh-baking-pipeline-review.md).
+
+## Slices
+
+1. Path and "show paths":
+   - `Path` component (segments or points, `spacing`, `up`), samples built
+     at load, and the queries (`length`, `frame`, `frame_at_t`, `sample`,
+     `sample_count`, `frames`, `closest`).
+   - Editor: a "show paths" row in the settings panel draws each path as a
+     pink emissive tube, straight runs between samples (or authored nodes).
+     Built when the row turns on, removed when it turns off (the editor
+     costs nothing when closed).
+   - Line 1 authors its path from the same pieces as `line_point`; check by
+     eye that the tube runs down the existing track through Union, the
+     flares, the bend and the bores.
+   - Tests: arc-length spacing on a straight and an arc; `frame` matches an
+     analytic arc within the chord error; `closest` on and off the path.
+2. Track built from the path:
+   - The route's track, tunnel pieces and fittings placed at load from
+     `line.frames(...)` instead of `line_point`; verify against the slice 1
+     tube and the old build.
+3. PathConstraint with Velocity:
+   - The rail system, `PathConstraint` (`path`, `at`, `bogies`, `follow`,
+     `s`, `speed`, `stop_at`), stepped before the carry.
+   - The route's train: Velocity plus Acceleration per car, the station
+     logic on `stop_at`; `place()` and the per-frame motion removed.
+   - Validate as item 10: three cars through the bend and bores stay on the
+     path and evenly spaced over many round trips; stops land on their marks
+     at 45, 60, 90 and 144 fps; a rider through the bend doesn't jitter;
+     networked clients agree on `s`. Tests: a car posed by its bogies on an
+     arc (a chord), coupled spacing over many steps, `stop_at` lands on s.
+
+Later: the array bake operator, two rails, derailment, junctions.

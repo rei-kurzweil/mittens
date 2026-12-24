@@ -235,6 +235,10 @@ ways, standing and walking.
 
 ### 10. Cars on a track (not started)
 
+API and slices: [paths and PathConstraint](path-and-path-constraint.md)
+(a `Path` as the source of truth, "show paths" in the editor, the track
+built from it at load, then `PathConstraint` on `Velocity`).
+
 Today the script moves the train: a `FrameTick` handler steps its speed
 (accelerating at TRAIN_ACCEL to TRAIN_SPEED, braking on
 `sqrt(2 * TRAIN_BRAKE * remaining)` to stop on its mark) and places every
