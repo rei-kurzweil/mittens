@@ -432,7 +432,7 @@ fn line_1_train(name: str, parent: any, stops: any, flares: any, bores: any, ben
     // `stop` is the station being approached or served. The sign and next
     // stop follow `direction`, independent of the cars' fixed orientation.
     let state = { d = wait_at speed = 0.0 phase = "waiting" timer = TRAIN_DELAY stop = 0 direction = -1.0 chimed = false
-        paused = false }
+        paused = false manual = false throttle = 0.0 }
     let doors = { left = union.left right = union.right open = 0.0 direction = 0.0 }
     let shown = { left = 0.0 right = 0.0 }
     // Two players: the host runs the train and sends its state (every
@@ -476,6 +476,30 @@ fn line_1_train(name: str, parent: any, stops: any, flares: any, bores: any, ben
         if state.phase == "waiting" { state.timer = 0.0 }
         net.urgent = true
     }
+    // Override: manual driving from the console's throttle, ignoring the
+    // stations; turning it off resumes the run at the next station ahead.
+    fn set_manual(manual: bool) {
+        state.manual = manual
+        net.urgent = true
+        if manual {
+            state.phase = "moving"
+            if doors.open > 0.0 { doors.direction = -1.0 }
+            return
+        }
+        // Back to the run: the next station ahead in the direction of travel.
+        let next = state.stop
+        for i in range(len(stops)) {
+            let k = i
+            if state.direction < 0.0 { k = len(stops) - 1 - i }
+            let ahead = (stops[k].d - state.d) * state.direction
+            if ahead >= 0.0 {
+                next = k
+                break
+            }
+        }
+        state.stop = next
+        state.phase = "moving"
+    }
     // The engineer's console in the front car (the last car's +Z end, which
     // leads toward Finch; on the driver's right by the front window). Stop
     // pauses the train (it brakes to a stop and holds, timers waiting) and
@@ -491,6 +515,8 @@ fn line_1_train(name: str, parent: any, stops: any, flares: any, bores: any, ben
             }
         }
         on_next = fn() { if net.host { skip_dwell() } }
+        on_override = fn(manual) { if net.host { set_manual(manual) } }
+        on_throttle = fn(value) { state.throttle = value }
     })
     let console_spot = T.position(-(front.width / 2.0 - 0.4), front.floor_top, front.length / 2.0 - 0.5) {
         name = name + "_engineer_console_spot"
@@ -504,6 +530,7 @@ fn line_1_train(name: str, parent: any, stops: any, flares: any, bores: any, ben
         if stop["label"] != null { label = stop.label }
         let paused = ""
         if state.paused { paused = " | PAUSED" }
+        if state.manual { paused = paused + " | MANUAL throttle " + Math.round(state.throttle * 100.0) + "%" }
         console.set_text(state.phase + " | " + Math.round(state.speed * 3.6) + " km/h | next " + label + " in "
             + Math.round(Math.abs(stop.d - state.d)) + " m | timer " + Math.round(state.timer) + " s" + paused)
     }
@@ -540,6 +567,24 @@ fn line_1_train(name: str, parent: any, stops: any, flares: any, bores: any, ben
                 if target < state.d { state.d = state.d - coast } else { state.d = state.d + coast }
                 place()
             }
+            return
+        }
+        if state.manual {
+            // Override: the throttle sets the speed wanted (up to
+            // TRAIN_SPEED), reached at the usual acceleration and braking;
+            // held at a stop until the doors are shut; stopped at the ends.
+            let wanted = state.throttle * TRAIN_SPEED
+            if doors.open > 0.0 { wanted = 0.0 }
+            if state.speed < wanted {
+                state.speed = Math.min(state.speed + TRAIN_ACCEL * dt, wanted)
+            } else {
+                state.speed = Math.max(state.speed - TRAIN_BRAKE * dt, wanted)
+            }
+            let low = stops[0].d
+            let high = stops[len(stops) - 1].d
+            state.d = Math.clamp(state.d + state.direction * state.speed * dt, low, high)
+            if state.d == low || state.d == high { state.speed = 0.0 }
+            place()
             return
         }
         if state.phase == "waiting" || state.phase == "dwell" {
