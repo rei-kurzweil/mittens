@@ -485,7 +485,9 @@ fn find_node(id: str) -> any {
 
 fn build_graph(layout: str) -> any {
     let at = positions(layout)
-    return T {
+    // Bound before returning: it's attached with attach(), which needs a
+    // live component, not a component expression.
+    let graph = T {
         name = "fan_out_graph"
         for node in NODES { card(node, at[node.id]) }
         for edge in EDGES {
@@ -493,6 +495,7 @@ fn build_graph(layout: str) -> any {
         }
         for item in labels(layout) { label(item.text, item.at, TEXT * 1.3, item.tint) }
     }
+    return graph
 }
 
 fn show_layout(layout: str) {
