@@ -71,3 +71,9 @@ Later the same day (unbuilt):
   (`subway_station_flare.mms`) have no lights, and the twin bore
   (`ttc/twin_bore.mms`) has a single point light. Give them tubes and a
   lamp string like the line tunnels.
+  Done (2026-12-23, unbuilt): the flares get a tube every TUBE_SPACING
+  along each wall's top, on the S and turned along it, under the pitched
+  ceiling, and a lamp string pitched along the ceiling's middle (the work
+  lamps are gone); the twin bore's adapters get the same, and each bore a
+  row of tubes on its outer upper lining and a lamp string along its crown,
+  replacing its point light.

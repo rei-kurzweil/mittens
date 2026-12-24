@@ -4,6 +4,7 @@ import { anime_surface } from "./materials/anime_surface.mms"
 import { keep_shared } from "./materials/glow_splat.mms"
 import { electric_path, PLATE_COLOR, RAIL_COLOR } from "./trains/electric_track.mms"
 import { SUBWAY_SECTION } from "./subway_station_platform.mms"
+import { tunnel_tubes, tunnel_lamp_string, TUBE_SPACING } from "./ttc/tunnel_light.mms"
 
 // A station's flare: the adapter between the double-track tunnel and a
 // station wider than it (an island platform between the tracks, or a
@@ -16,8 +17,11 @@ import { SUBWAY_SECTION } from "./subway_station_platform.mms"
 // without a kink. Side-platform stations need none: their tracks and
 // trackway are the tunnel's.
 //
-// Dark concrete like subway_line_tunnel's (no ceiling bevels), work lamps
-// along both walls, solid to walk on and against.
+// Dark concrete like subway_line_tunnel's (no ceiling bevels), solid to
+// walk on and against, lit like the line tunnels: a fluorescent tube every
+// TUBE_SPACING along each wall's top (on the S, turned along it, under the
+// pitched ceiling), and one lamp string along the ceiling's middle
+// (ttc/tunnel_light.mms).
 //
 // Frame: from the origin (the tunnel's end) along local +Z to the
 // station's end at `length`; y = 0 is platform height. Returns { root,
@@ -29,9 +33,6 @@ export let FLARE_LENGTH: f32 = 60.0
 // Wall pieces and track steps this long (about).
 let WALL_STEP = 3.0
 let TRACK_STEP = 2.0
-let LAMP_SPACING = 15.0
-let LAMP_HEIGHT = 3.0
-let LAMP_COLOR = [1.0, 0.86, 0.62]
 let DARK = [0.20, 0.20, 0.22]
 let FLOOR = [0.115, 0.075, 0.068]
 let CEILING = [0.12, 0.12, 0.13]
@@ -132,7 +133,6 @@ export fn subway_station_flare(options: SubwayStationFlareOptions) -> any {
         }
     }
 
-    let lamps = Math.max(1, Math.floor(length / LAMP_SPACING))
     let root = T {
         name = name
         CombineMesh {
@@ -141,19 +141,26 @@ export fn subway_station_flare(options: SubwayStationFlareOptions) -> any {
             TextureFiltering.linear()
             for piece in drawn { piece }
         }
-        CombineMesh {
-            m.lamp
-            for i in range(lamps) {
-                let z = (i + 0.5) * length / lamps
-                let x = flare_x(w0, w1, z, length) - 0.03
-                let yaw = Math.atan2(flare_slope(w0, w1, z, length), 1.0)
-                for side in [-1.0, 1.0] {
-                    turned([side * x, floor + LAMP_HEIGHT, z], side * yaw, [0.06, 0.12, 0.45], LAMP_COLOR)
-                }
-            }
-        }
         for piece in solids { piece }
     }
+    // Tubes along each wall's top, in from its face as in the line tunnels,
+    // following the S and the ceiling's rise.
+    let tubes = Math.max(1, Math.round(length / TUBE_SPACING))
+    let spots = []
+    for side in [-1.0, 1.0] {
+        for i in range(tubes) {
+            let z = (i + 0.5) * length / tubes
+            let x = flare_x(w0, w1, z, length) - 0.23
+            let ceiling = tunnel_top + rise * z / length
+            let yaw = Math.atan2(side * flare_slope(w0, w1, z, length), 1.0)
+            spots.push({ position = [side * x, ceiling - 0.48, z] yaw = yaw })
+        }
+    }
+    root.attach(tunnel_tubes(name + "_lights", spots))
+    let lamps = T.position(0.0, (top + tunnel_top) / 2.0 - 0.35, length / 2.0).rotation(pitch_angle, 0.0, 0.0) {
+        tunnel_lamp_string(name + "_lamps", roof_length, tubes)
+    }
+    root.attach(lamps)
     // The two tracks along their S.
     let track_steps = Math.max(2, Math.ceil(length / TRACK_STEP))
     for side in [-1.0, 1.0] {

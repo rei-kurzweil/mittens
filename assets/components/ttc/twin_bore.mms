@@ -3,6 +3,7 @@ import { flare_x, flare_slope } from "../subway_station_flare.mms"
 import { platform_concrete_surface } from "../materials/subway_platform_surfaces.mms"
 import { anime_surface } from "../materials/anime_surface.mms"
 import { electric_path, electric_track_lod, PLATE_COLOR, RAIL_COLOR } from "../trains/electric_track.mms"
+import { tunnel_tubes, tunnel_lamp_string, TUBE_SPACING } from "./tunnel_light.mms"
 
 let RADIUS = 2.72
 let CENTRE_X = 2.82
@@ -12,6 +13,9 @@ let ADAPTER = CURVE + 9.0
 let WALL = 0.22
 let SIDES = 48
 let LINING = [0.20, 0.18, 0.18]
+// Where the bores' tubes sit on the lining: this far round from the top,
+// on the outer side.
+let BORE_TUBE_ANGLE = 0.9
 let BED = [0.115, 0.075, 0.068]
 
 type TwinBoreOptions = { name: str, length: f32 }
@@ -134,9 +138,6 @@ export fn twin_bore(options: TwinBoreOptions) -> any {
                     }
                 }
             }
-            T.position(side * CENTRE_X, top - 0.55, length / 2.0) {
-                PL.color(0.96, 0.83, 0.68).intensity(1.05).distance(18.0) {}
-            }
             // Horizontal bands fill the part of each portal outside the
             // opening. Use the widest circle section in each band to
             // keep the collider clear of the train's swept envelope.
@@ -163,6 +164,43 @@ export fn twin_bore(options: TwinBoreOptions) -> any {
             }
         }
     }
+    // Lit like the line tunnels (ttc/tunnel_light.mms): in each adapter a
+    // tube every TUBE_SPACING along each wall's top, following the S, and a
+    // lamp string down the middle; in each bore a row of tubes on its outer
+    // upper lining (BORE_TUBE_ANGLE from the top, just in from the surface)
+    // and a lamp string along its crown.
+    let spots = []
+    let adapter_tubes = Math.max(1, Math.round(ADAPTER / TUBE_SPACING))
+    for end in [0.0, 1.0] {
+        let start = end * (length - ADAPTER)
+        for side in [-1.0, 1.0] {
+            for i in range(adapter_tubes) {
+                let z = start + (i + 0.5) * ADAPTER / adapter_tubes
+                let track = bore_track(z, length)
+                let x = s.trackway_half + (width - s.trackway_half) * (track[0] - s.track_x) / (CENTRE_X - s.track_x)
+                let slope = (width - s.trackway_half) * track[1] / (CENTRE_X - s.track_x)
+                spots.push({ position = [side * (x - 0.23), top - 0.48, z] yaw = Math.atan2(side * slope, 1.0) })
+            }
+        }
+        let lamps = T.position(0.0, top - 0.35, start + ADAPTER / 2.0) {
+            tunnel_lamp_string(options.name + "_adapter_lamps_" + end, ADAPTER, adapter_tubes)
+        }
+        root.attach(lamps)
+    }
+    let bore_tubes = Math.max(1, Math.round(span / TUBE_SPACING))
+    let inset = RADIUS - 0.12
+    for side in [-1.0, 1.0] {
+        for i in range(bore_tubes) {
+            let z = ADAPTER + (i + 0.5) * span / bore_tubes
+            spots.push({ position = [side * (CENTRE_X + inset * Math.sin(BORE_TUBE_ANGLE)),
+                cy + inset * Math.cos(BORE_TUBE_ANGLE), z] yaw = 0.0 })
+        }
+        let crown = T.position(side * CENTRE_X, cy + RADIUS - 0.35, length / 2.0) {
+            tunnel_lamp_string(options.name + "_bore_lamps_" + side, span, bore_tubes)
+        }
+        root.attach(crown)
+    }
+    root.attach(tunnel_tubes(options.name + "_lights", spots))
     for side in [-1.0, 1.0] {
         for end in [0.0, 1.0] {
             let start = end * (length - ADAPTER)
