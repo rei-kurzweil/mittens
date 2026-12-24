@@ -418,6 +418,24 @@ export fn subway_car(options: SubwayCarOptions) -> any {
     let carry = Mountable.carry().entry_zone(stay).auto_mount_zone(board).context(deck).air(1.0) {
         name = name + "_carry"
     }
+    // Loose things set down inside the car ride with it: a grab let go over
+    // the car's inside drops into this zone, which takes the thing as its
+    // child where it was let go (its world pose kept): the dock, editor
+    // panels, a gun. Picked up again and let go outside, it's left in the
+    // world (a grab releases a drop zone's child to the world). A drop
+    // nearer another drop zone (the dock's slot) goes there instead.
+    let hold = Zone.cube([WIDTH / 2.0 - WALL, (CEILING - FLOOR_TOP) / 2.0, half]).receive_drops(0) {
+        name = name + "_hold_zone"
+    }
+    let hold_frame = T.position(0.0, (FLOOR_TOP + CEILING) / 2.0, 0.0) {
+        name = name + "_hold_frame"
+        hold
+    }
+    on(hold, "ZoneDropped", fn(drop) {
+        let pose = drop.target.world_trs()
+        hold.attach(drop.target)
+        drop.target.world_trs(pose)
+    })
     // The roof carries too, on the same deck (the roof slabs are in the
     // shell). Its board box starts just under the roof's top and reaches
     // ROOF_BOARD above it, over the roof's footprint, so a rider dropping
@@ -470,6 +488,7 @@ export fn subway_car(options: SubwayCarOptions) -> any {
         detail
         reach_frame
         reach
+        hold_frame
         board_frame
         board
         stay_frame

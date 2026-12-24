@@ -85,6 +85,13 @@ still outside and in a car, and from Mitten for comparison.
 
 Also wanted: the train carries loose objects, such as the dock's panels set
 down in a car, which are left behind today.
+First tier done (2026-12-23, unbuilt): each car has a drop zone over its
+inside (`subway_car`, `hold`); a grab let go there is adopted by the car
+where it was let go (world pose kept), so it rides along exactly, with no
+per-frame cost; let go outside after picking it up again, the grab puts it
+back in the world. Things with their own velocity dropped in a car fall and
+move in the car's frame, as children. Not covered: things moved by
+`Draggable` alone (no grab), and things that roll in without being held.
 
 Still open: the XR root-versus-capsule test above; mover depenetration
 with an upward bias for every solid, not just on boarding; the windows
