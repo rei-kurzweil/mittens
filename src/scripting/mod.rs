@@ -8,6 +8,7 @@ pub mod block_effect_analyzer {
 mod camera_xr_binding;
 pub mod component_method_registry;
 mod room_methods;
+mod path_methods;
 pub mod component_registry;
 pub(crate) mod component_shortforms;
 mod app_api;

@@ -1,6 +1,20 @@
 # Paths and PathConstraint
 
-Status: planned, 2026-12-23. Not started.
+Status: slice 1 implemented 2026-12-23, unbuilt (no toolchain where it was
+written): `PathComponent` (`component/path.rs`, points or straight and arc
+segments), `PathSamples` (`system/path_samples.rs`: arc-length resampling,
+frames, `closest`, tests), the script methods (`scripting/path_methods.rs`,
+bindings in `registries/path_registry.rs`), "show paths" in the editor
+settings panel (`system/path_visualization_system.rs`, drawn while an editor
+is open and the row is on), and Line 1's path (`ttc_line_1_route.mms`: the
+train's `line_point` every metre, returned as `path`). Waiting on a visual
+check against the track. Slices 2 and 3 not started.
+
+Open on the path itself: the real Line 1 has curves the route doesn't
+model yet (between Bloor and St Clair through the Rosedale valley, and the
+crossing of Hogg's Hollow at York Mills are the likely ones; to confirm from
+a map). One option is importing the track's centreline from OpenStreetMap
+as the path's points, scaled to the scene.
 
 Related: [TTC Line 1 Rocket cars](ttc-rocket-cars.md), item 10 (cars on a
 track; this doc is its API and slices), item 2b (jitter);

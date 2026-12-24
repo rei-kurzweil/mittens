@@ -34,6 +34,8 @@ const WALKING_GAIT_ROW: &str = "editor_settings_walking_gait_visibility";
 const WALKING_GAIT_SLOT: &str = "walking_gait_toggle_slot";
 const PAW_CAPTURE_ROW: &str = "editor_settings_paw_capture_visibility";
 const PAW_CAPTURE_SLOT: &str = "paw_capture_toggle_slot";
+const PATHS_ROW: &str = "editor_settings_paths_visibility";
+const PATHS_SLOT: &str = "paths_toggle_slot";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum EditorSettingsOption {
@@ -393,6 +395,15 @@ pub(crate) fn sync_editor_settings_panel_selection(
         "zones_toggle",
         editor_context.zones_visible,
     );
+    sync_boolean_toggle(
+        world,
+        emit,
+        panel_query_root,
+        PATHS_ROW,
+        PATHS_SLOT,
+        "paths_toggle",
+        editor_context.paths_visible,
+    );
     sync_avatar_diagnostic_toggle(world, emit, panel_query_root, false, editor_context.body_support_visible);
     sync_avatar_diagnostic_toggle(world, emit, panel_query_root, true, editor_context.walking_gait_visible);
     sync_paw_capture_toggle(
@@ -705,6 +716,17 @@ pub(crate) fn handle_editor_settings_panel_click(
                 .expect("editor context state mutex poisoned")
                 .clone();
             sync_editor_settings_panel_selection(world, emit, panel_query_root, &context);
+            return true;
+        }
+        if row_kind == "PathsVisibility" {
+            let visible = {
+                let mut context = editor_context_state
+                    .lock()
+                    .expect("editor context state mutex poisoned");
+                context.paths_visible = !context.paths_visible;
+                context.paths_visible
+            };
+            sync_boolean_toggle(world, emit, panel_query_root, PATHS_ROW, PATHS_SLOT, "paths_toggle", visible);
             return true;
         }
         if row_kind == "PawCaptureVisibility" {

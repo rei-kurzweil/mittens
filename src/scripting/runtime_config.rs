@@ -1086,6 +1086,26 @@ pub fn build_mittens_runtime() -> Result<MittensRuntime, mms::RuntimeSpecError> 
                         .builder_call("overlay", booleans(1))
                         .builder_call("exclude", any(1));
                 }
+                "Path" => {
+                    component
+                        .constructor("spacing", floats(1))
+                        .constructor("points", any(1))
+                        .constructor("segments", any(1))
+                        .builder_call("spacing", floats(1))
+                        .builder_call("up", any(1))
+                        .builder_call("points", any(1))
+                        .builder_call("segments", any(1))
+                        .builder_call("start", any(2));
+                    let number = mms::ValueType::F32;
+                    let any_value = mms::ValueType::Any;
+                    host_method(component, canonical, "length", method(vec![], number));
+                    host_method(component, canonical, "sample_count", method(vec![], number));
+                    host_method(component, canonical, "frame", method(vec![number], any_value));
+                    host_method(component, canonical, "frame_at_t", method(vec![number], any_value));
+                    host_method(component, canonical, "sample", method(vec![number], any_value));
+                    host_method(component, canonical, "frames", method(vec![number, number, number], any_value));
+                    host_method(component, canonical, "closest", method(vec![any_value], any_value));
+                }
                 "RaycastContext" => {
                     component
                         .constructor("reach_zone", any(1))

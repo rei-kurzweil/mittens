@@ -141,6 +141,7 @@ impl SystemWorld {
             walking_gait_enabled,
             paw_capture_enabled,
             debug_avatar_selection,
+            paths_visible,
         ) = {
             let state = self.editor_context.shared_state();
             let state = state.lock().expect("editor context state mutex poisoned");
@@ -150,6 +151,7 @@ impl SystemWorld {
                 state.active_editor.is_some() && state.walking_gait_visible,
                 state.paw_capture_visible,
                 state.selected_component,
+                state.active_editor.is_some() && state.paths_visible,
             )
         };
         self.bounds_visualization.tick_with_queue(
@@ -164,6 +166,8 @@ impl SystemWorld {
         );
         self.zone_visualization
             .tick_with_queue(world, render_assets, queue);
+        self.path_visualization
+            .tick_with_queue(world, render_assets, queue, paths_visible);
         self.camera_visualization
             .tick_with_queue(world, &self.camera, queue);
         queue.flush(world, self, visuals, render_assets);

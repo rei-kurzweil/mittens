@@ -1002,6 +1002,14 @@ Carries spring joint state used when that engine feature is present in a compone
 SpringJoint {}
 ```
 
+### `PathComponent`
+<!-- catalog:component source="PathComponent" mms="direct" names="Path" -->
+One centreline in its nearest transform's coordinates, resampled every `spacing` metres of arc length: authored as `points` (`[x, y, z]` or `[x, y, z, roll]`) or `segments` (`{ straight = m }`, `{ arc = radius angle = a }` from `start(position, heading)`). Scripts sample it (`length()`, `frame(s)`, `frame_at_t(t)`, `sample(i)`, `sample_count()`, `frames(from, to, every)`, `closest(point)`; frames are `[position, quaternion]`) to build along it, and the editor's "show paths" draws it. See [paths and PathConstraint](../../task/path-and-path-constraint.md). Not `PathGraph`.
+**Directly constructible** as `Path`. Sources: [Rust implementation](../../../src/engine/ecs/component/path.rs) and [MMS registry](../../../src/scripting/registries/path_registry.rs).
+```mms parse-only
+Path.spacing(0.5) { points([[0.0, 0.0, 0.0], [0.0, 0.0, 10.0]]) }
+```
+
 ### `PathGraphComponent`
 <!-- catalog:component source="PathGraphComponent" mms="direct" names="PathGraph" -->
 A ground-plane waypoint graph for walking routes. `PathGraph({ nodes, obstacles, bounds })` takes `[x, y, z]` waypoints, padded `[min_x, max_x, min_z, max_z]` obstacle rectangles and a walkable rectangle, and builds its edges once. Methods: `route(here, goal)` returns `{ points, length }` or null; `nearest(here, goals)` takes points or `{ point, cost }` tables and returns `{ index, points, length }` for the cheapest goal to walk to, or null. See [path finding system](../../spec/path-finding-system.md).

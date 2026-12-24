@@ -319,7 +319,25 @@ export fn ttc_line_1(options: TtcLine1Options) -> any {
     // The train runs Union's east track (its outer track on +X).
     let host = options.host != false
     let train = line_1_train(name, root, stops, flares, bores, bend_end, options.socket, host)
-    return { root = root graph = graph union_room = union.room union_east_wall = union.east_wall train = train }
+
+    // The line as a Path (docs/task/path-and-path-constraint.md): the
+    // train's track centre from line_point every metre, from Union's west
+    // platform end to the north stub's end, at rail height in the route's
+    // frame. The editor's "show paths" draws it, to check it against the
+    // track before the track is built from it.
+    let line_end = bend_end + z + END_STUB
+    let path_points = []
+    let d = -UNION_LENGTH / 2.0
+    while d < line_end {
+        let at = line_point(d, union, flares, bores, bend_end)
+        path_points.push([at[0], s.rail_y, at[1]])
+        d = d + 1.0
+    }
+    let last = line_point(line_end, union, flares, bores, bend_end)
+    path_points.push([last[0], s.rail_y, last[1]])
+    let line_path = Path.spacing(0.5) { points(path_points) }
+    root.attach(T { name = name + "_path" line_path })
+    return { root = root graph = graph union_room = union.room union_east_wall = union.east_wall train = train path = line_path }
 }
 
 // Track centre and heading [x, z, yaw] in Union's frame. d follows

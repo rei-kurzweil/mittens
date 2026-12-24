@@ -29,6 +29,7 @@ pub struct SystemWorld {
     pub transform: TransformSystem,
     pub bvh: BvhSystem,
     pub zone_visualization: ZoneVisualizationSystem,
+    pub path_visualization: crate::engine::ecs::system::path_visualization_system::PathVisualizationSystem,
     pub spring_bone_visualization: crate::engine::ecs::system::SpringBoneVisualizationSystem,
     pub camera_visualization: crate::engine::ecs::system::CameraVisualizationSystem,
     pub static_contact: StaticContactSystem,

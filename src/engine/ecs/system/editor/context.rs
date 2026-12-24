@@ -49,6 +49,9 @@ pub struct EditorContextState {
     pub cameras_visible: bool,
     pub spring_bones_visible: bool,
     pub zones_visible: bool,
+    /// "show paths": PathVisualizationSystem draws every Path while an
+    /// editor is open.
+    pub paths_visible: bool,
     pub body_support_visible: bool,
     pub walking_gait_visible: bool,
     pub paw_capture_visible: bool,
@@ -74,6 +77,7 @@ impl Default for EditorContextState {
             cameras_visible: false,
             spring_bones_visible: false,
             zones_visible: false,
+            paths_visible: false,
             body_support_visible: false,
             walking_gait_visible: false,
             paw_capture_visible: false,
