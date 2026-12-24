@@ -36,7 +36,8 @@ import { rocket_car_lights } from "../ttc/rocket_car_lights.mms"
 // beige-white, the trim grey), light (false leaves out the car's light or
 // lights), rocket_lights (true: the Toronto Rocket's two ceiling banks,
 // ttc/rocket_car_lights.mms, instead of the strips and point light).
-// Returns { root, length, width, floor_top }.
+// Returns { root, length, width, floor_top, roof_top, set_doors, contacts
+// (its bogie centres along local Z, where it meets a track) }.
 let LENGTH = 15.0
 let WIDTH = 3.0
 let WALL = 0.08
@@ -69,6 +70,9 @@ let ROOF_STAY = 2.2
 // either side of a doorway stop 5 cm short of that pocket, so a leaf never
 // shows through (or cuts) a pane.
 let WINDOWS = [-6.8, -5.7, -1.8, -0.65, 0.65, 1.8, 5.7, 6.8]
+// The bogies' centres along the car, either side of the middle: where it
+// meets its track (returned as `contacts`, for a PathConstraint).
+let BOGIE_CENTRE = 5.0
 let FAR_BOXES = 38.0
 let GONE = 100.0
 // The ceiling's two top edges are bevelled, CEILING_BEVEL across and
@@ -533,5 +537,6 @@ export fn subway_car(options: SubwayCarOptions) -> any {
         if side > 0.0 { doors = door_sides.plus }
         for door in doors { door.set_open(t) }
     }
-    return { root = root length = LENGTH width = WIDTH floor_top = FLOOR_TOP roof_top = SUBWAY_CAR_ROOF_TOP set_doors = set_doors }
+    return { root = root length = LENGTH width = WIDTH floor_top = FLOOR_TOP roof_top = SUBWAY_CAR_ROOF_TOP set_doors = set_doors
+        contacts = [-BOGIE_CENTRE, BOGIE_CENTRE] }
 }

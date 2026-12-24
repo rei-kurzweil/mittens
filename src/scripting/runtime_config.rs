@@ -1113,7 +1113,7 @@ pub fn build_mittens_runtime() -> Result<MittensRuntime, mms::RuntimeSpecError> 
                         .builder_call("max_speed", floats(1))
                         .builder_call("accel", floats(1))
                         .builder_call("brake", floats(1))
-                        .builder_call("bogies", floats(1))
+                        .builder_call("contacts", any(1))
                         .builder_call("follow", any(2))
                         .builder_call("enabled", booleans(1));
                     use mms::ValueType::{Bool, F32, Null};

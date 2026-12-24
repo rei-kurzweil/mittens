@@ -15,10 +15,14 @@ pub enum PathCommand {
 
 /// Keeps its nearest transform on a Path: a train car on its track
 /// (docs/task/path-and-path-constraint.md). The body has one degree of
-/// freedom, its distance `s` along the path; each physics step, before the
-/// carry, the rail system moves `s` by the command and poses the transform
-/// from two bogie points `bogies` metres apart (centred between them, facing
-/// from one to the other), or from the path's frame at `s` without bogies.
+/// freedom, its distance `s` along the path (where its origin is); each
+/// physics step, before the carry, the rail system moves `s` by the command
+/// and places the body so its `contacts` lie on the path. A contact is an
+/// offset along the body's local +Z where it meets the path; the body knows
+/// what they are (a car's bogie centres), the path system only puts them on
+/// the line. None: the origin at `s`, facing along the path; one: that point
+/// on the path, facing along it there; two or more: the first and last on the
+/// path, the body facing from one to the other (a chord on curves).
 /// A follower keeps `offset` metres from a lead constraint (coupled cars:
 /// spacing can't drift). Scripts decide (go_to, run, hold) and read `s`,
 /// `speed` and `arrived`; the motion is the engine's.
@@ -33,7 +37,7 @@ pub struct PathConstraintComponent {
     pub max_speed: f32,
     pub accel: f32,
     pub brake: f32,
-    pub bogies: f32,
+    pub contacts: Vec<f32>,
     pub command: PathCommand,
     /// Set when a GoTo lands on its target; cleared by a new command.
     pub arrived: bool,
@@ -57,7 +61,7 @@ impl PathConstraintComponent {
             max_speed: 20.0,
             accel: 1.0,
             brake: 1.2,
-            bogies: 0.0,
+            contacts: Vec::new(),
             command: PathCommand::Hold,
             arrived: false,
             follow: None,
@@ -172,8 +176,9 @@ impl Component for PathConstraintComponent {
             .with_call("max_speed", vec![num(self.max_speed as f64)])
             .with_call("accel", vec![num(self.accel as f64)])
             .with_call("brake", vec![num(self.brake as f64)]);
-        if self.bogies > 0.0 {
-            expression = expression.with_call("bogies", vec![num(self.bogies as f64)]);
+        if !self.contacts.is_empty() {
+            let contacts = self.contacts.iter().map(|z| num(*z as f64)).collect();
+            expression = expression.with_call("contacts", vec![array(contacts)]);
         }
         if let Some((lead, offset)) = &self.follow {
             expression = expression.with_call("follow", vec![reference(lead), num(*offset)]);

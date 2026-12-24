@@ -72,9 +72,6 @@ let NORTH_STATIONS = [
 ]
 let TRAIN_CARS = 3
 let CAR_GAP = 0.6
-// A car rides its track from two bogie points this far apart (the Rocket's
-// are about 16 m on a 23 m car; these cars are 15 m).
-let BOGIES = 10.0
 let TRAIN_DELAY = 10.0
 let TRAIN_DWELL = 25.0
 let TRAIN_SPEED = 14.0
@@ -525,13 +522,15 @@ fn line_1_train(name: str, parent: any, stops: any, track_path: any, wait_at: f3
     // middle car leads, the others follow at their spacing, so they can't
     // drift apart. The script decides (go_to, run, hold); the rail moves.
     let middle = (TRAIN_CARS - 1) / 2.0
+    // Each car sits on the track at its own contacts (its bogie centres,
+    // from subway_car).
     let lead = PathConstraint.path(track_path).at(wait_at).max_speed(TRAIN_SPEED).accel(TRAIN_ACCEL)
-        .brake(TRAIN_BRAKE).bogies(BOGIES) { name = name + "_train_rail" }
+        .brake(TRAIN_BRAKE).contacts(car_parts[middle].contacts) { name = name + "_train_rail" }
     for i in range(TRAIN_CARS) {
         if i == middle {
             car_parts[i].root.attach(lead)
         } else {
-            let follower = PathConstraint.path(track_path).follow(lead, (i - middle) * spacing).bogies(BOGIES) {
+            let follower = PathConstraint.path(track_path).follow(lead, (i - middle) * spacing).contacts(car_parts[i].contacts) {
                 name = name + "_train_rail_" + i
             }
             car_parts[i].root.attach(follower)

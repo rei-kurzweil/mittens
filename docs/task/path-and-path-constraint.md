@@ -23,13 +23,15 @@ and the train is placed along it (`place()` reads `track.frame(d)`), so
 
 Slice 3 implemented 2026-12-23, unbuilt: `PathConstraintComponent`
 (`component/path_constraint.rs`: `s` as f64, speed and direction, commands
-Hold / GoTo(s) / Run(speed), `max_speed`, `accel`, `brake`, `bogies`,
+Hold / GoTo(s) / Run(speed), `max_speed`, `accel`, `brake`, `contacts`,
 `follow(lead, offset)`; the motion and braking curve in `advance`, tested),
 stepped by `path_constraint_system.rs` in each physics step after velocity
 integration and before the carry (leads, then followers), posing its nearest
-transform from two bogie points (a chord) in the transform's parent frame.
+transform so its contacts (offsets along its +Z, which the body declares:
+a car's bogie centres from `subway_car`) lie on the path (two: a chord),
+in the transform's parent frame. The path system knows nothing of bogies.
 MMS: `PathConstraint.path(p).at(s).max_speed(..).accel(..).brake(..)
-.bogies(..)`, `.follow(lead, offset)`; methods `s`, `speed`, `arrived`,
+.contacts([z, ..])`, `.follow(lead, offset)`; methods `s`, `speed`, `arrived`,
 `go_to`, `run`, `hold`, `set_s`, `set_speed`, `set_max_speed`. Line 1's cars
 each carry one (the middle car leads); the frame handler only decides
 (go_to the next stop, hold while dwelling or paused, run by the console's

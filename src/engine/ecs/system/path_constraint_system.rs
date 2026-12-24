@@ -58,7 +58,7 @@ pub(crate) fn step(world: &mut World, dt: f32) -> Vec<ComponentId> {
                 next.advance(dt, samples.length as f64);
             }
             let s = next.s;
-            let bogies = next.bogies;
+            let contacts = next.contacts.clone();
             if let Some(stored) = world.get_component_by_id_as_mut::<PathConstraintComponent>(id) {
                 stored.s = next.s;
                 stored.speed = next.speed;
@@ -66,7 +66,7 @@ pub(crate) fn step(world: &mut World, dt: f32) -> Vec<ComponentId> {
                 stored.command = next.command;
                 stored.arrived = next.arrived;
             }
-            if let Some(transform) = pose(world, id, path, &samples, s, bogies) {
+            if let Some(transform) = pose(world, id, path, &samples, s, &contacts) {
                 moved.push(transform);
             }
         }
@@ -78,27 +78,39 @@ fn resolve(world: &World, owner: ComponentId, source: &crate::engine::ecs::compo
     resolve_component_ref(world, source, Some(owner), QueryRootMode::ParentScope { levels_up: 1 })
 }
 
-/// Put the constraint's nearest transform at `s` on the path: between two
-/// bogie points `bogies` apart (a chord, as a car rides its bogies) or at
-/// the path's frame there.
+/// Place the constraint's nearest transform (its origin `s` along the path)
+/// so its contacts lie on the path: none, the path's frame at `s`; one, that
+/// point on the path, facing along it; more, the first and last on the path,
+/// facing from one to the other, the origin back along that line from their
+/// middle by the middle's offset.
 fn pose(
     world: &mut World,
     constraint: ComponentId,
     path: ComponentId,
     samples: &Arc<PathSamples>,
     s: f64,
-    bogies: f32,
+    contacts: &[f32],
 ) -> Option<ComponentId> {
     let driven = nearest_ancestor_transform(world, world.parent_of(constraint)?)?;
     let s = s as f32;
-    let (position, rotation) = if bogies > 0.0 {
-        let (rear, rear_rotation) = samples.frame(s - bogies / 2.0);
-        let (front, _) = samples.frame(s + bogies / 2.0);
-        let middle = std::array::from_fn(|k| (rear[k] + front[k]) * 0.5);
-        let up = crate::utils::math::quat_rotate_vec3(rear_rotation, [0.0, 1.0, 0.0]);
-        (middle, frame_rotation(vec3_sub(front, rear), up, 0.0))
-    } else {
-        samples.frame(s)
+    let back = |point: [f32; 3], rotation: [f32; 4], offset: f32| -> [f32; 3] {
+        let forward = crate::utils::math::quat_rotate_vec3(rotation, [0.0, 0.0, 1.0]);
+        std::array::from_fn(|k| point[k] - forward[k] * offset)
+    };
+    let (position, rotation) = match contacts {
+        [] => samples.frame(s),
+        [only] => {
+            let (point, rotation) = samples.frame(s + only);
+            (back(point, rotation, *only), rotation)
+        }
+        [first, .., last] => {
+            let (rear, rear_rotation) = samples.frame(s + first);
+            let (front, _) = samples.frame(s + last);
+            let up = crate::utils::math::quat_rotate_vec3(rear_rotation, [0.0, 1.0, 0.0]);
+            let rotation = frame_rotation(vec3_sub(front, rear), up, 0.0);
+            let middle = std::array::from_fn(|k| (rear[k] + front[k]) * 0.5);
+            (back(middle, rotation, (first + last) * 0.5), rotation)
+        }
     };
     // From the path's frame to the driven transform's parent's.
     let path_world = nearest_ancestor_transform(world, path)
