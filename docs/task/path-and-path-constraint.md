@@ -10,11 +10,14 @@ is open and the row is on), and Line 1's path (`ttc_line_1_route.mms`: the
 train's `line_point` every metre, returned as `path`). Waiting on a visual
 check against the track. Slices 2 and 3 not started.
 
-Open on the path itself: the real Line 1 has curves the route doesn't
-model yet (between Bloor and St Clair through the Rosedale valley, and the
-crossing of Hogg's Hollow at York Mills are the likely ones; to confirm from
-a map). One option is importing the track's centreline from OpenStreetMap
-as the path's points, scaled to the scene.
+Open on the path itself: only the Yonge side (Union to Finch) is built.
+The University-Spadina side (Union to Vaughan Metropolitan Centre) isn't:
+from Union it heads west and north in alternating stretches (University
+Avenue, Spadina, Allen Road, through Downsview to York University and
+Vaughan). The real Line 1 is one U through Union, so eventually one path
+from Finch through Union to Vaughan; the scene's west side is a stub today
+(`left_run`, LEFT_PIECES). Importing the centreline from OpenStreetMap,
+scaled to the scene, is one way to author it.
 
 Related: [TTC Line 1 Rocket cars](ttc-rocket-cars.md), item 10 (cars on a
 track; this doc is its API and slices), item 2b (jitter);
