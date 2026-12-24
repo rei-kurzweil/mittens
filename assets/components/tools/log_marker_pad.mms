@@ -1,6 +1,6 @@
 // A handheld log marker: a small grabbable pad with four raised coloured
-// buttons, each with a white shape: green triangle, red circle, blue cross,
-// pink square. Clicking one prints a line to stdout: four hearts in its
+// buttons, each with a white shape: red circle, yellow square, green
+// triangle, blue cross. Clicking one prints a line to stdout: four hearts in its
 // colour, the shape's emoji, its name and a running count, so a moment in a
 // playtest is easy to find in the log, e.g.
 //   💚💚💚💚 🔺 [marker] triangle #3
@@ -19,10 +19,10 @@ let ICON = [0.97, 0.97, 0.99]
 let BAR = 0.0045
 
 let BUTTONS = [
-    { id = "triangle" emoji = "🔺" heart = "💚" color = [0.20, 0.72, 0.40] at = [-1.0, 1.0] },
-    { id = "circle" emoji = "⭕" heart = "❤️" color = [0.86, 0.20, 0.22] at = [1.0, 1.0] },
-    { id = "cross" emoji = "❌" heart = "💙" color = [0.22, 0.42, 0.88] at = [-1.0, -1.0] },
-    { id = "square" emoji = "🟪" heart = "💗" color = [0.90, 0.42, 0.68] at = [1.0, -1.0] }
+    { id = "circle" emoji = "⭕" heart = "❤️" color = [0.86, 0.20, 0.22] at = [-1.0, 1.0] },
+    { id = "square" emoji = "🟨" heart = "💛" color = [0.95, 0.80, 0.18] at = [1.0, 1.0] },
+    { id = "triangle" emoji = "🔺" heart = "💚" color = [0.20, 0.72, 0.40] at = [-1.0, -1.0] },
+    { id = "cross" emoji = "❌" heart = "💙" color = [0.22, 0.42, 0.88] at = [1.0, -1.0] }
 ]
 
 fn bar(position: vec3, size: vec3, angle: f32) -> any {
