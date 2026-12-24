@@ -169,10 +169,14 @@ impl AttachmentSystem {
                     continue;
                 };
                 changed.push(carry.root);
-                if !deck_zone_holds(world, carry.mountable, false, position) {
-                    self.end_carry(world, rider, carry, Some((deck, position)), step_sec, emit);
+                if deck_zone_holds(world, carry.mountable, false, position) {
+                    continue;
                 }
-                continue;
+                self.end_carry(world, rider, carry, Some((deck, position)), step_sec, emit);
+                // Leaving one deck onto another (walking between coupled
+                // cars): board it in this same step, below. A step carried
+                // by neither has no floor under it (the decks' floors are in
+                // their contexts) and drops the rider toward the gap.
             }
             if seated {
                 continue;

@@ -216,6 +216,8 @@ the real speeds (20.8 m/s, 0.9 and 1.35 m/s^2, 30 s dwell). Only the gaps
 grow: tunnels, the twin bores' middles and the Davisville trench; stations,
 flares, the bends and stubs keep their sizes. A baseline for load time,
 memory and frame cost before finer rooms and the per-kind cache.
+Measured in the headset: 15 to 17 ms a frame (about 45 fps), about the same
+as before; rooms draw only what's near, so mostly one long piece at a time.
 
 ## Driving: today and with path metadata
 

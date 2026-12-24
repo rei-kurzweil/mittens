@@ -19,6 +19,7 @@ import { shared_mounts } from "../assets/components/network/shared_mounts.mms"
 import { shared_ammo_stock } from "../assets/components/network/shared_ammo_stock.mms"
 import { radio_tower_armory } from "../assets/components/radio_tower_armory.mms"
 import { ship_input_controller } from "../assets/components/ship_input_controller.mms"
+import { require_leg_rockets_for_flight } from "../assets/components/characters/rocket_flight_equipment.mms"
 
 // TTC Line 1, blocked out underground: Union (full length: a track, a
 // platform, a divider of panels, a track and the east platform) in the
@@ -156,6 +157,11 @@ if use_xr {
     pointers.push(query("#local_right_pointer"))
 }
 for pointer in pointers { armory.bind_pointer(pointer) }
+// Leg rockets fly (XR): a rocket from the armory on each thigh turns flight
+// on, with its heat bar on the health HUD. No recharge zones here; heat
+// cools while hovering.
+let xr_gamepad = query("#local_xr_locomotion")
+if xr_gamepad { require_leg_rockets_for_flight(local.root, xr_gamepad, local.health, null) }
 ship_input_controller(false, armory.grips, armory.pistols, fn(kind, event) {})
 
 // The other player: built when they join; the cabinets travel on the same

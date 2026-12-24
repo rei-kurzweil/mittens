@@ -373,6 +373,15 @@ mesh registered under a key without comparing points. Put the dimensions
 - The opening reaches GANGWAY_TOP, now 15 cm under the ceiling (2.17 m over
   the floor): it was fixed at 2.6 m in car space, which the floor's rise to
   1.08 m cut to a 1.52 m opening you had to crouch through.
+- Playtest (2026-12-24): still annoying: falling into the gap, jumping
+  out of the train by accident, and bumping a car's front while walking
+  between cars, which knocks the player back a lot. First fix: the carry
+  hands over between decks in the same physics step (`attachment_carry.rs`,
+  `step_carries`); before, the step between ending one carry and starting
+  the next had no floor under the rider. Still to look at if it persists:
+  the knockback (on handover the capsule may overlap the next car's end or
+  bellows, and contacts push it out the shortest way), and the gap's sides
+  (each car's context holds only its own half bellows).
 - Playtest: it's possible to fall through at a gangway (lower priority).
   Suspects: the handoff between cars takes a fixed step with no carry (the
   old carry ends, the next starts on the following step), and each plate
