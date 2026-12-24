@@ -72,6 +72,9 @@ let NORTH_STATIONS = [
 ]
 let TRAIN_CARS = 3
 let CAR_GAP = 0.6
+// A car rides its track from two bogie points this far apart (the Rocket's
+// are about 16 m on a 23 m car; these cars are 15 m).
+let BOGIES = 10.0
 let TRAIN_DELAY = 10.0
 let TRAIN_DWELL = 25.0
 let TRAIN_SPEED = 14.0
@@ -517,12 +520,21 @@ fn line_1_train(name: str, parent: any, stops: any, track_path: any, wait_at: f3
         doors.right = right
         show_doors()
     }
-    fn place() {
-        for i in range(TRAIN_CARS) {
-            let frame = track_path.frame(state.d + (i - (TRAIN_CARS - 1) / 2.0) * spacing)
-            let p = frame[0]
-            let yaw = 2.0 * Math.atan2(frame[1][1], frame[1][3])
-            cars[i].update_transform([p[0], SUBWAY_SECTION.rail_y, p[2]], [0.0, yaw, 0.0], [1.0, 1.0, 1.0])
+    // Each car rides the track on a PathConstraint, stepped in the physics
+    // step before the carry (riders aboard move with the same step): the
+    // middle car leads, the others follow at their spacing, so they can't
+    // drift apart. The script decides (go_to, run, hold); the rail moves.
+    let middle = (TRAIN_CARS - 1) / 2.0
+    let lead = PathConstraint.path(track_path).at(wait_at).max_speed(TRAIN_SPEED).accel(TRAIN_ACCEL)
+        .brake(TRAIN_BRAKE).bogies(BOGIES) { name = name + "_train_rail" }
+    for i in range(TRAIN_CARS) {
+        if i == middle {
+            car_parts[i].root.attach(lead)
+        } else {
+            let follower = PathConstraint.path(track_path).follow(lead, (i - middle) * spacing).bogies(BOGIES) {
+                name = name + "_train_rail_" + i
+            }
+            car_parts[i].root.attach(follower)
         }
     }
     fn chime() {
@@ -594,7 +606,6 @@ fn line_1_train(name: str, parent: any, stops: any, track_path: any, wait_at: f3
         console.set_text(state.phase + " | " + Math.round(state.speed * 3.6) + " km/h | next " + label + " in "
             + Math.round(Math.abs(stop.d - state.d)) + " m | timer " + Math.round(state.timer) + " s" + paused)
     }
-    place()
     on(world, "FrameTick", fn(event) {
         let dt = event.dt_sec
         if doors.direction != 0.0 {
@@ -607,47 +618,33 @@ fn line_1_train(name: str, parent: any, stops: any, track_path: any, wait_at: f3
             diagnostics.elapsed = 0.0
             show_diagnostics()
         }
+        state.d = lead.s()
+        state.speed = lead.speed()
         let target = stops[state.stop].d
-        // Following the host: carry on toward its target between samples.
+        // Following the host: the same commands, corrected by its samples.
         if net.following {
-            if state.phase == "moving" {
-                let ahead = Math.abs(target - state.d)
-                let stepped = Math.min(state.speed * dt, ahead)
-                if target < state.d { state.d = state.d - stepped } else { state.d = state.d + stepped }
-                place()
-            }
+            if state.phase == "moving" { lead.go_to(target) } else { lead.hold() }
             return
         }
         if state.paused {
             // Paused: brake to a stop where it is and hold; timers wait.
-            if state.phase == "moving" && state.speed > 0.0 {
-                state.speed = Math.max(state.speed - TRAIN_BRAKE * dt, 0.0)
-                let ahead = Math.abs(target - state.d)
-                let coast = Math.min(state.speed * dt, ahead)
-                if target < state.d { state.d = state.d - coast } else { state.d = state.d + coast }
-                place()
-            }
+            lead.hold()
             return
         }
         if state.manual {
             // Override: the throttle sets the speed wanted (up to
-            // TRAIN_SPEED), reached at the usual acceleration and braking;
+            // TRAIN_SPEED), reached at the rail's acceleration and braking;
             // held at a stop until the doors are shut; stopped at the ends.
             let wanted = state.throttle * TRAIN_SPEED
             if doors.open > 0.0 { wanted = 0.0 }
-            if state.speed < wanted {
-                state.speed = Math.min(state.speed + TRAIN_ACCEL * dt, wanted)
-            } else {
-                state.speed = Math.max(state.speed - TRAIN_BRAKE * dt, wanted)
-            }
             let low = stops[0].d
             let high = stops[len(stops) - 1].d
-            state.d = Math.clamp(state.d + state.direction * state.speed * dt, low, high)
-            if state.d == low || state.d == high { state.speed = 0.0 }
-            place()
+            if (state.direction > 0.0 && state.d >= high) || (state.direction < 0.0 && state.d <= low) { wanted = 0.0 }
+            lead.run(state.direction * wanted)
             return
         }
         if state.phase == "waiting" || state.phase == "dwell" {
+            lead.hold()
             state.timer = state.timer - dt
             // At a station: chime, then close the doors, then leave.
             if state.phase == "dwell" {
@@ -672,19 +669,12 @@ fn line_1_train(name: str, parent: any, stops: any, track_path: any, wait_at: f3
                 state.stop = state.stop + state.direction
             }
             state.phase = "moving"
-            state.speed = 0.0
             net.urgent = true
             return
         }
-        let remaining = Math.abs(target - state.d)
-        // Speed up to TRAIN_SPEED, braking in time to stop on the target.
-        let braking = Math.sqrt(2.0 * TRAIN_BRAKE * remaining)
-        state.speed = Math.min(Math.min(state.speed + TRAIN_ACCEL * dt, TRAIN_SPEED), braking)
-        let step = Math.min(state.speed * dt, remaining)
-        if target < state.d { state.d = state.d - step } else { state.d = state.d + step }
-        if remaining - step <= 0.01 {
-            state.d = target
-            state.speed = 0.0
+        // Moving: the rail speeds up and brakes us onto the station.
+        lead.go_to(target)
+        if lead.arrived() && Math.abs(state.d - target) < 0.05 {
             state.phase = "dwell"
             state.timer = TRAIN_DWELL
             state.chimed = false
@@ -693,7 +683,6 @@ fn line_1_train(name: str, parent: any, stops: any, track_path: any, wait_at: f3
             set_door_sides(stop.left, stop.right)
             net.urgent = true
         }
-        place()
     })
 
     fn send() {
@@ -726,8 +715,12 @@ fn line_1_train(name: str, parent: any, stops: any, track_path: any, wait_at: f3
             if !net.following { return }
             let value = sample.value
             if value.travel != state.direction { destination(value.travel) }
-            state.d = value.d
-            state.speed = value.speed
+            // Corrections only when it's drifted: the rail runs the same
+            // commands here between samples.
+            if Math.abs(lead.s() - value.d) > 0.5 {
+                lead.set_s(value.d)
+                lead.set_speed(value.speed)
+            }
             state.timer = value.timer
             state.stop = value.stop
             state.direction = value.travel
@@ -741,7 +734,6 @@ fn line_1_train(name: str, parent: any, stops: any, track_path: any, wait_at: f3
             doors.open = value.open
             doors.direction = value.direction
             set_door_sides(value.left > 0.5, value.right > 0.5)
-            place()
         })
     }
     fn disconnect() {

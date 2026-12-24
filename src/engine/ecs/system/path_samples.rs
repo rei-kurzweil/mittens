@@ -228,7 +228,7 @@ fn xyz(p: [f32; 4]) -> [f32; 3] {
 
 /// The rotation turning +Z onto `forward`, +Y towards `up`, rolled `roll`
 /// radians about `forward`.
-fn frame_rotation(forward: [f32; 3], up: [f32; 3], roll: f32) -> [f32; 4] {
+pub(crate) fn frame_rotation(forward: [f32; 3], up: [f32; 3], roll: f32) -> [f32; 4] {
     if vec3_len(forward) < 1e-9 {
         return [0.0, 0.0, 0.0, 1.0];
     }

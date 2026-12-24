@@ -8,6 +8,61 @@ use crate::engine::ecs::component::PathComponent;
 use crate::engine::ecs::{ComponentId, World};
 use crate::scripting::object::Value;
 
+/// Handle a PathConstraint method; `None` for anything else.
+pub(crate) fn invoke_constraint(
+    world: &mut World,
+    id: ComponentId,
+    component_type: &str,
+    method: &str,
+    args: &[Value],
+) -> Option<Result<Value, String>> {
+    use crate::engine::ecs::component::{PathCommand, PathConstraintComponent};
+    if !matches!(component_type, "PathConstraint" | "path_constraint")
+        || !CONSTRAINT_METHODS.contains(&method)
+    {
+        return None;
+    }
+    let result = (|| {
+        let constraint = world
+            .get_component_by_id_as_mut::<PathConstraintComponent>(id)
+            .ok_or("PathConstraint: not a path constraint")?;
+        Ok(match method {
+            "s" => Value::Number(constraint.s),
+            "speed" => Value::Number(f64::from(constraint.speed)),
+            "arrived" => Value::Bool(constraint.arrived),
+            "go_to" => {
+                constraint.command(PathCommand::GoTo(f64::from(number(args, 0, method)?)));
+                Value::Null
+            }
+            "run" => {
+                constraint.command(PathCommand::Run(number(args, 0, method)?));
+                Value::Null
+            }
+            "hold" => {
+                constraint.command(PathCommand::Hold);
+                Value::Null
+            }
+            "set_s" => {
+                constraint.s = f64::from(number(args, 0, method)?);
+                Value::Null
+            }
+            "set_speed" => {
+                constraint.speed = number(args, 0, method)?.abs();
+                Value::Null
+            }
+            "set_max_speed" => {
+                constraint.max_speed = number(args, 0, method)?.max(0.0);
+                Value::Null
+            }
+            _ => return Err(format!("PathConstraint: unknown method '{method}'")),
+        })
+    })();
+    Some(result)
+}
+
+pub(crate) const CONSTRAINT_METHODS: &[&str] =
+    &["s", "speed", "arrived", "go_to", "run", "hold", "set_s", "set_speed", "set_max_speed"];
+
 /// Handle a Path method; `None` for anything else.
 pub(crate) fn invoke(
     world: &mut World,

@@ -85,6 +85,7 @@ pub mod mountable;
 pub mod collision_context;
 pub mod raycast_context;
 pub mod path;
+pub mod path_constraint;
 pub mod integrity;
 pub mod motion_blend;
 pub mod multiplayer_session;
@@ -350,6 +351,7 @@ pub use mountable::MountableComponent;
 pub use collision_context::CollisionContextComponent;
 pub use raycast_context::RaycastContextComponent;
 pub use path::PathComponent;
+pub use path_constraint::{PathCommand, PathConstraintComponent};
 pub use integrity::IntegrityComponent;
 pub use motion_blend::{
     MotionBlendComponent, MotionBlendState, MotionCorrection, MotionProbeComponent, MotionSpace,

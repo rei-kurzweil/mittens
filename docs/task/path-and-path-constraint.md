@@ -19,7 +19,25 @@ placed at a frame sampled from it (`at_line`). The train's track is a second
 Path, the centreline moved sideways by the track's offset (`track_offset`:
 Union's and each flared station's track and S curves, the twin bores' S),
 and the train is placed along it (`place()` reads `track.frame(d)`), so
-`line_point` is gone. The scene should look as before. Slice 3 not started.
+`line_point` is gone. The scene should look as before.
+
+Slice 3 implemented 2026-12-23, unbuilt: `PathConstraintComponent`
+(`component/path_constraint.rs`: `s` as f64, speed and direction, commands
+Hold / GoTo(s) / Run(speed), `max_speed`, `accel`, `brake`, `bogies`,
+`follow(lead, offset)`; the motion and braking curve in `advance`, tested),
+stepped by `path_constraint_system.rs` in each physics step after velocity
+integration and before the carry (leads, then followers), posing its nearest
+transform from two bogie points (a chord) in the transform's parent frame.
+MMS: `PathConstraint.path(p).at(s).max_speed(..).accel(..).brake(..)
+.bogies(..)`, `.follow(lead, offset)`; methods `s`, `speed`, `arrived`,
+`go_to`, `run`, `hold`, `set_s`, `set_speed`, `set_max_speed`. Line 1's cars
+each carry one (the middle car leads); the frame handler only decides
+(go_to the next stop, hold while dwelling or paused, run by the console's
+throttle in override) and the peer runs the same commands, corrected when it
+drifts more than 0.5 m from the host. Differences from the plan: speed lives
+on the constraint, not on a Velocity raised by an Acceleration; no marks or
+limits yet (the script still knows its stops); no arrival event (scripts
+read `arrived()`).
 
 Open on the path itself: only the Yonge side (Union to Finch) is built.
 The University-Spadina side (Union to Vaughan Metropolitan Centre) isn't:

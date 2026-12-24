@@ -292,9 +292,13 @@ impl SystemWorld {
             cpu_profile.mark(Phase::VelocityIntegrate);
             queue.flush(world, self, visuals, render_assets);
             cpu_profile.mark(Phase::VelocityFlush);
+            let step_sec = crate::engine::ecs::system::velocity_system::step_sec() as f32;
+            // Bodies on paths (train cars) move this step, before the carry
+            // reads their decks (path_constraint_system.rs).
+            let railed = crate::engine::ecs::system::path_constraint_system::step(world, step_sec);
+            self.transform_changed_batch(world, visuals, railed);
             // Riders on a moving deck follow this step's deck motion before
             // contacts resolve against the deck (see attachment_carry.rs).
-            let step_sec = crate::engine::ecs::system::velocity_system::step_sec() as f32;
             let roots = self.attachment.step_carries(world, queue, step_sec);
             self.transform_changed_batch(world, visuals, roots);
             for change in self.attachment.take_carry_contacts() {

@@ -92,6 +92,8 @@ pub(crate) fn legacy_supports_component_method(component_type: &str, method: &st
         || (matches!(component_type, "CameraXR" | "camera_xr") && matches!(method, "set_enabled" | "set_lens" | "make_active_camera"))
         || (matches!(component_type, "SecondaryMotion" | "secondary_motion") && method == "set_paused")
         || (matches!(component_type, "Room" | "room") && matches!(method, "loaded" | "adopt"))
+        || (matches!(component_type, "PathConstraint" | "path_constraint")
+            && crate::scripting::path_methods::CONSTRAINT_METHODS.contains(&method))
         || (matches!(component_type, "Path" | "path")
             && matches!(
                 method,
@@ -217,6 +219,11 @@ pub(crate) fn invoke_component_method(
     }
     if let Some(result) =
         crate::scripting::path_methods::invoke(world, id, component_type, method, args)
+    {
+        return result;
+    }
+    if let Some(result) =
+        crate::scripting::path_methods::invoke_constraint(world, id, component_type, method, args)
     {
         return result;
     }

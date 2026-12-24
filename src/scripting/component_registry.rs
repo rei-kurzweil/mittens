@@ -95,6 +95,8 @@ mod xr_gamepad_registry;
 mod room_registry;
 #[path = "registries/path_registry.rs"]
 mod path_registry;
+#[path = "registries/path_constraint_registry.rs"]
+mod path_constraint_registry;
 use editor_ui_registry::parse_editor_ui_panel_specs;
 #[path = "registries/interaction_registry.rs"]
 mod interaction_registry;
@@ -225,6 +227,7 @@ pub const SUPPORTED_COMPONENT_NAMES: &[&str] = &[
     "CollisionContext",
     "RaycastContext",
     "Path",
+    "PathConstraint",
     "Integrity",
     "MusicNote",
     "NormalVis",
@@ -2337,6 +2340,7 @@ fn create_component(
         },
         "Room" => room_registry::create_room(world, ctor, args),
         "Path" => path_registry::create(world, ctor, args),
+        "PathConstraint" => path_constraint_registry::create(world, ctor, args),
         "RoomGraph" => room_registry::create_graph(world, ctor, args),
         "Mountable" => match ctor {
             Some("entry_zone") => add!(MountableComponent::new().entry_zone(arg_component_ref(
@@ -4251,6 +4255,12 @@ fn apply_call(
         world.get_component_by_id_as_mut::<crate::engine::ecs::component::PathComponent>(id)
     {
         return path_registry::apply(path, method, args);
+    }
+    if world
+        .get_component_by_id_as::<crate::engine::ecs::component::PathConstraintComponent>(id)
+        .is_some()
+    {
+        return path_constraint_registry::apply(world, id, method, args);
     }
     if let Some(room) =
         world.get_component_by_id_as::<crate::engine::ecs::component::RoomComponent>(id)

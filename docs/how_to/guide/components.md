@@ -1010,6 +1010,14 @@ One centreline in its nearest transform's coordinates, resampled every `spacing`
 Path.spacing(0.5) { points([[0.0, 0.0, 0.0], [0.0, 0.0, 10.0]]) }
 ```
 
+### `PathConstraintComponent`
+<!-- catalog:component source="PathConstraintComponent" mms="direct" names="PathConstraint" -->
+Keeps its nearest transform on a `Path` (a train car on its track): one degree of freedom, its distance `s` along the path, moved each physics step before the carry by its command (`go_to(s)`: accelerate to `max_speed` and brake to stop on it; `run(speed)`: a throttle; `hold()`), and posed from two bogie points (`bogies(m)`) or the path's frame. `follow(lead, offset)` keeps a fixed distance from a lead constraint. Read `s()`, `speed()`, `arrived()`; `set_s` and `set_speed` correct it (multiplayer). See [paths and PathConstraint](../../task/path-and-path-constraint.md).
+**Directly constructible** as `PathConstraint`. Sources: [Rust implementation](../../../src/engine/ecs/component/path_constraint.rs) and [MMS registry](../../../src/scripting/registries/path_constraint_registry.rs).
+```mms parse-only
+PathConstraint.path("#line_track").at(12.0).max_speed(20.8).accel(0.9).brake(1.35).bogies(10.0) {}
+```
+
 ### `PathGraphComponent`
 <!-- catalog:component source="PathGraphComponent" mms="direct" names="PathGraph" -->
 A ground-plane waypoint graph for walking routes. `PathGraph({ nodes, obstacles, bounds })` takes `[x, y, z]` waypoints, padded `[min_x, max_x, min_z, max_z]` obstacle rectangles and a walkable rectangle, and builds its edges once. Methods: `route(here, goal)` returns `{ points, length }` or null; `nearest(here, goals)` takes points or `{ point, cost }` tables and returns `{ index, points, length }` for the cheapest goal to walk to, or null. See [path finding system](../../spec/path-finding-system.md).

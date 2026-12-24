@@ -1105,6 +1105,28 @@ pub fn build_mittens_runtime() -> Result<MittensRuntime, mms::RuntimeSpecError> 
                     host_method(component, canonical, "frames", method(vec![F32, F32, F32], Any));
                     host_method(component, canonical, "closest", method(vec![Any], Any));
                 }
+                "PathConstraint" => {
+                    component
+                        .constructor("path", any(1))
+                        .builder_call("path", any(1))
+                        .builder_call("at", floats(1))
+                        .builder_call("max_speed", floats(1))
+                        .builder_call("accel", floats(1))
+                        .builder_call("brake", floats(1))
+                        .builder_call("bogies", floats(1))
+                        .builder_call("follow", any(2))
+                        .builder_call("enabled", booleans(1));
+                    use mms::ValueType::{Bool, F32, Null};
+                    host_method(component, canonical, "s", method(vec![], F32));
+                    host_method(component, canonical, "speed", method(vec![], F32));
+                    host_method(component, canonical, "arrived", method(vec![], Bool));
+                    host_method(component, canonical, "go_to", method(vec![F32], Null));
+                    host_method(component, canonical, "run", method(vec![F32], Null));
+                    host_method(component, canonical, "hold", method(vec![], Null));
+                    host_method(component, canonical, "set_s", method(vec![F32], Null));
+                    host_method(component, canonical, "set_speed", method(vec![F32], Null));
+                    host_method(component, canonical, "set_max_speed", method(vec![F32], Null));
+                }
                 "RaycastContext" => {
                     component
                         .constructor("reach_zone", any(1))
