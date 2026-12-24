@@ -336,7 +336,8 @@ export fn ttc_line_1(options: TtcLine1Options) -> any {
     let last = line_point(line_end, union, flares, bores, bend_end)
     path_points.push([last[0], s.rail_y, last[1]])
     let line_path = Path.spacing(0.5) { points(path_points) }
-    root.attach(T { name = name + "_path" line_path })
+    let path_frame = T { name = name + "_path" line_path }
+    root.attach(path_frame)
     return { root = root graph = graph union_room = union.room union_east_wall = union.east_wall train = train path = line_path }
 }
 
