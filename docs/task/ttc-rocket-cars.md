@@ -76,6 +76,11 @@ stillness was judged in world space, so in a moving car you were always
 "walking" and it never ran. The stance is now taken in the deck's frame
 (`lower_body/system.rs`, `want_gap`).
 
+Playtest after that: Mitten's feet settle outside the train and inside it;
+Miku's settle outside but not inside. More permutations to test (avatars,
+desktop and XR, train moving and stopped). Next, a `MITTENS_FLOOR_DEBUG=1`
+line from Miku standing still in a car.
+
 Still open: the XR root-versus-capsule test above; mover depenetration
 with an upward bias for every solid, not just on boarding; the windows
 stayed where they were, so the floor's rise puts them 13 cm lower relative

@@ -119,8 +119,25 @@ if use_desktop {
     // click in the window takes it again.
     PointerLock() { name = "ttc_line_1_pointer_lock" }
 }
+// The dock's Editor item: the editor settings panel (show paths, zones,
+// body support...) and an active editor only while it's open; closing it
+// removes both.
+let editor_item = { id = "editor" label = "Editor" root_name = "ttc_line_1_editor"
+    position = [0.6, 2.3, -2.2]
+    build = fn() {
+        let ui = EditorUI.panels([{ panel = "settings" }])
+        let editor = Editor.active()
+        return T { name = "ttc_line_1_editor" ui editor }
+    }
+    close = fn() {
+        // The editor's shared gizmo stays on the last selection otherwise;
+        // the next open makes a new one.
+        let gizmo = query("#editor_transform_gizmo")
+        if gizmo { gizmo.remove_subtree() }
+    } }
 let panels = player_dock({
     prefix = "ttc_line_1" at = [east_wall + 2.4, 0.0, -4.0] yaw = Math.pi / 2.0 local = local use_xr = use_xr use_desktop = use_desktop
+    extra_items = [editor_item]
     choices = [{ id = "mitten" label = "Mitten" }, { id = "lumae" label = "Lumae" },
         { id = "miku" label = "Miku" }, { id = "succubus" label = "Succubus" }]
 })
