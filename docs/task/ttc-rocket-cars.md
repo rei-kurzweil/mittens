@@ -139,7 +139,12 @@ Validate: standing, walking, crouching and kneeling in a moving car, feet
 on the floor without re-stepping while standing still; through the bend;
 ordinary floors unchanged.
 
-### 2b. Jitter while riding (not started)
+### 2b. Jitter while riding (done 2026-12-23)
+
+Fixed by item 10: the cars ride a `PathConstraint` stepped in the physics
+step before the carry, so riders move with the same step's deck motion.
+Checked in the headset: riding is smooth (Mitten; Miku's feet are a separate
+issue, item 2).
 
 Riding a moving car, the rider jitters against it.
 
@@ -250,7 +255,7 @@ ways, standing and walking.
 
 ## The train on its track
 
-### 10. Cars on a track (not started)
+### 10. Cars on a track (done 2026-12-23, first version; see the paths doc)
 
 API and slices: [paths and PathConstraint](path-and-path-constraint.md)
 (a `Path` as the source of truth, "show paths" in the editor, the track
