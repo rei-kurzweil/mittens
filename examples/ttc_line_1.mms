@@ -20,6 +20,7 @@ import { shared_ammo_stock } from "../assets/components/network/shared_ammo_stoc
 import { radio_tower_armory } from "../assets/components/radio_tower_armory.mms"
 import { ship_input_controller } from "../assets/components/ship_input_controller.mms"
 import { require_leg_rockets_for_flight } from "../assets/components/characters/rocket_flight_equipment.mms"
+import { log_marker_pad } from "../assets/components/tools/log_marker_pad.mms"
 
 // TTC Line 1, blocked out underground: Union (full length: a track, a
 // platform, a divider of panels, a track and the east platform) in the
@@ -143,6 +144,11 @@ let panels = player_dock({
         { id = "miku" label = "Miku" }, { id = "succubus" label = "Succubus" }]
 })
 panels.root
+// A log marker pad by the dock: click a shape to print a findable line
+// (four hearts in its colour and its shape) to stdout during a playtest.
+let marker = log_marker_pad({ name = "ttc_line_1_log_marker" label = "ttc" })
+let marker_spot = T.position(east_wall + 1.7, 1.2, -3.2).rotation(0.0, Math.pi / 2.0, 0.0) { marker.root }
+marker_spot
 if !use_xr {
     // Scripted hand targets keep the desktop arms posed without tracking hardware.
     local.left_driver.set_pose_valid(true)
