@@ -1,9 +1,10 @@
 // A handheld log marker: a small grabbable pad with four raised coloured
 // buttons, each with a white shape: red circle, yellow square, green
-// triangle, blue cross. Clicking one prints a line to stdout: four hearts in its
-// colour, the shape's emoji, its name and a running count, so a moment in a
-// playtest is easy to find in the log, e.g.
-//   💚💚💚💚 🔺 [marker] triangle #3
+// triangle, blue cross (the shapes are only so they read as buttons).
+// Clicking one prints a line to stdout: four hearts in its colour, the tag
+// and a running count, so a moment in a playtest is easy to find in the
+// log, e.g.
+//   💚💚💚💚 [marker] #3
 // Grip it anywhere to carry it (set down in a train car, it rides along).
 // Frame: centred on the origin, the buttons facing +Z.
 // options: name; label (optional, printed after "[marker]", e.g. a scene).
@@ -19,10 +20,10 @@ let ICON = [0.97, 0.97, 0.99]
 let BAR = 0.0045
 
 let BUTTONS = [
-    { id = "circle" emoji = "⭕" heart = "❤️" color = [0.86, 0.20, 0.22] at = [-1.0, 1.0] },
-    { id = "square" emoji = "🟨" heart = "💛" color = [0.95, 0.80, 0.18] at = [1.0, 1.0] },
-    { id = "triangle" emoji = "🔺" heart = "💚" color = [0.20, 0.72, 0.40] at = [-1.0, -1.0] },
-    { id = "cross" emoji = "❌" heart = "💙" color = [0.22, 0.42, 0.88] at = [1.0, -1.0] }
+    { id = "circle" heart = "❤️" color = [0.86, 0.20, 0.22] at = [-1.0, 1.0] },
+    { id = "square" heart = "💛" color = [0.95, 0.80, 0.18] at = [1.0, 1.0] },
+    { id = "triangle" heart = "💚" color = [0.20, 0.72, 0.40] at = [-1.0, -1.0] },
+    { id = "cross" heart = "💙" color = [0.22, 0.42, 0.88] at = [1.0, -1.0] }
 ]
 
 fn bar(position: vec3, size: vec3, angle: f32) -> any {
@@ -82,7 +83,7 @@ export fn log_marker_pad(options: LogMarkerPadOptions) -> any {
         on(item, "Click", fn(event) {
             counts[button.id] = counts[button.id] + 1
             let hearts = button.heart + button.heart + button.heart + button.heart
-            print(hearts + " " + button.emoji + " " + tag + " " + button.id + " #" + counts[button.id])
+            print(hearts + " " + tag + " #" + counts[button.id])
         })
     }
     return { root = root }
