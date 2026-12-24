@@ -209,6 +209,12 @@ rail.go_to_mark("king")   // accelerate, keep under the limits, brake to stop on
 rail.hold()               // stay stopped (doors open)
 ```
 
+- Signals are advice, not commands: the marks and limits are inputs the
+  vehicle's driver may follow or ignore. `PathConstraint` takes commands (a
+  target speed, or throttle and brake, or "go to this mark"); a built-in
+  automatic driver follows the signals, and a person can override and drive
+  by throttle, ignoring them (the Line 1 console's override does this today
+  in script: `set_manual`, `state.throttle`).
 - The constraint plans its speed each step: up to `min(max_speed, limit at
   s)`, braking ahead of a lower limit or the target mark so it meets it, as
   the script's formula does today for stops only.
