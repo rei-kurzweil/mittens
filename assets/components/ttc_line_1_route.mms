@@ -177,10 +177,10 @@ export fn ttc_line_1(options: TtcLine1Options) -> any {
     let line_path = Path.spacing(0.5) {
         start([BEND_RADIUS + west_length, s.rail_y, -(union_half + BEND_RADIUS)], -Math.pi / 2.0)
         segments([
-            { straight = west_length }
-            { arc = BEND_RADIUS angle = Math.pi / 2.0 }
-            { straight = 2.0 * union_half }
-            { arc = BEND_RADIUS angle = Math.pi / 2.0 }
+            { straight = west_length },
+            { arc = BEND_RADIUS angle = Math.pi / 2.0 },
+            { straight = 2.0 * union_half },
+            { arc = BEND_RADIUS angle = Math.pi / 2.0 },
             { straight = north_length }
         ])
     }

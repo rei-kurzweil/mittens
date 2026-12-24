@@ -34,10 +34,10 @@ let BLACK = [0.03, 0.025, 0.04, 1.0]
 
 // Groups: what a node is in the story; layers: how abstract it is.
 let GROUPS = [
-    { label = "01 WRITES" tint = SKY }
-    { label = "02 AT ONCE" tint = LAVENDER }
-    { label = "03 PER NODE" tint = MINT }
-    { label = "04 READ LATER" tint = PEACH }
+    { label = "01 WRITES" tint = SKY },
+    { label = "02 AT ONCE" tint = LAVENDER },
+    { label = "03 PER NODE" tint = MINT },
+    { label = "04 READ LATER" tint = PEACH },
     { label = "05 HOTSPOTS" tint = GOLD }
 ]
 let LAYERS = ["SCRIPTS + SCENE", "SYSTEMS", "TRANSFORM CORE", "INDEXES + DATA", "PROPOSALS"]
@@ -45,37 +45,37 @@ let LAYERS = ["SCRIPTS + SCENE", "SYSTEMS", "TRANSFORM CORE", "INDEXES + DATA", 
 // Each node: its note, group, layer and frame position (the update line it
 // happens at, roughly; scripts after the tick at 770).
 let NODES = [
-    { id = "writers_intents" group = 0 layer = 1 frame = 60 }
-    { id = "transitions" group = 0 layer = 1 frame = 231 }
-    { id = "writers_systems" group = 0 layer = 1 frame = 285 }
-    { id = "writers_scripts" group = 0 layer = 0 frame = 770 }
-    { id = "transform_changed" group = 1 layer = 2 frame = 300 }
-    { id = "propagate" group = 1 layer = 2 frame = 300 }
-    { id = "lights_dependents" group = 1 layer = 2 frame = 300 }
-    { id = "skin_bvh" group = 1 layer = 3 frame = 300 }
-    { id = "deferral" group = 2 layer = 2 frame = 290 }
-    { id = "compact_tree" group = 2 layer = 3 frame = 300 }
-    { id = "matrix_world" group = 2 layer = 3 frame = 300 }
-    { id = "contact_feed" group = 2 layer = 3 frame = 300 }
-    { id = "visual_model" group = 2 layer = 3 frame = 300 }
-    { id = "camera_push" group = 2 layer = 2 frame = 300 }
-    { id = "operators" group = 2 layer = 2 frame = 300 }
-    { id = "no_signal" group = 2 layer = 0 frame = 770 }
-    { id = "contacts_pull" group = 3 layer = 1 frame = 266 }
-    { id = "carry_pull" group = 3 layer = 1 frame = 294 }
-    { id = "bvh_flush" group = 3 layer = 3 frame = 406 }
-    { id = "skin_palettes" group = 3 layer = 1 frame = 665 }
-    { id = "view_follow" group = 3 layer = 0 frame = 682 }
-    { id = "lod_rooms" group = 3 layer = 1 frame = 715 }
-    { id = "zone_observation" group = 3 layer = 1 frame = 727 }
-    { id = "effects_pull" group = 3 layer = 1 frame = 753 }
-    { id = "hot_velocity_twice" group = 4 layer = 4 frame = 285 }
-    { id = "hot_contact_feed" group = 4 layer = 4 frame = 300 }
-    { id = "hot_instance_buffer" group = 4 layer = 4 frame = 300 }
-    { id = "hot_tick_noop" group = 4 layer = 4 frame = 300 }
-    { id = "hot_bvh_twice" group = 4 layer = 4 frame = 406 }
-    { id = "hot_view_follow" group = 4 layer = 4 frame = 682 }
-    { id = "hot_rescan" group = 4 layer = 4 frame = 727 }
+    { id = "writers_intents" group = 0 layer = 1 frame = 60 },
+    { id = "transitions" group = 0 layer = 1 frame = 231 },
+    { id = "writers_systems" group = 0 layer = 1 frame = 285 },
+    { id = "writers_scripts" group = 0 layer = 0 frame = 770 },
+    { id = "transform_changed" group = 1 layer = 2 frame = 300 },
+    { id = "propagate" group = 1 layer = 2 frame = 300 },
+    { id = "lights_dependents" group = 1 layer = 2 frame = 300 },
+    { id = "skin_bvh" group = 1 layer = 3 frame = 300 },
+    { id = "deferral" group = 2 layer = 2 frame = 290 },
+    { id = "compact_tree" group = 2 layer = 3 frame = 300 },
+    { id = "matrix_world" group = 2 layer = 3 frame = 300 },
+    { id = "contact_feed" group = 2 layer = 3 frame = 300 },
+    { id = "visual_model" group = 2 layer = 3 frame = 300 },
+    { id = "camera_push" group = 2 layer = 2 frame = 300 },
+    { id = "operators" group = 2 layer = 2 frame = 300 },
+    { id = "no_signal" group = 2 layer = 0 frame = 770 },
+    { id = "contacts_pull" group = 3 layer = 1 frame = 266 },
+    { id = "carry_pull" group = 3 layer = 1 frame = 294 },
+    { id = "bvh_flush" group = 3 layer = 3 frame = 406 },
+    { id = "skin_palettes" group = 3 layer = 1 frame = 665 },
+    { id = "view_follow" group = 3 layer = 0 frame = 682 },
+    { id = "lod_rooms" group = 3 layer = 1 frame = 715 },
+    { id = "zone_observation" group = 3 layer = 1 frame = 727 },
+    { id = "effects_pull" group = 3 layer = 1 frame = 753 },
+    { id = "hot_velocity_twice" group = 4 layer = 4 frame = 285 },
+    { id = "hot_contact_feed" group = 4 layer = 4 frame = 300 },
+    { id = "hot_instance_buffer" group = 4 layer = 4 frame = 300 },
+    { id = "hot_tick_noop" group = 4 layer = 4 frame = 300 },
+    { id = "hot_bvh_twice" group = 4 layer = 4 frame = 406 },
+    { id = "hot_view_follow" group = 4 layer = 4 frame = 682 },
+    { id = "hot_rescan" group = 4 layer = 4 frame = 727 },
     { id = "hot_scripts_late" group = 4 layer = 4 frame = 770 }
 ]
 
@@ -83,38 +83,38 @@ let NODES = [
 // marks feed the readers; readers that write loop back; hotspots point at
 // what they'd change.
 let EDGES = [
-    ["writers_scripts", "writers_intents"]
-    ["writers_intents", "transitions"]
-    ["writers_intents", "transform_changed"]
-    ["transitions", "transform_changed"]
-    ["writers_systems", "transform_changed"]
-    ["transform_changed", "propagate"]
-    ["transform_changed", "lights_dependents"]
-    ["transform_changed", "skin_bvh"]
-    ["deferral", "propagate"]
-    ["compact_tree", "propagate"]
-    ["propagate", "matrix_world"]
-    ["propagate", "visual_model"]
-    ["propagate", "camera_push"]
-    ["propagate", "operators"]
-    ["matrix_world", "contact_feed"]
-    ["contact_feed", "contacts_pull"]
-    ["skin_bvh", "bvh_flush"]
-    ["skin_bvh", "skin_palettes"]
-    ["matrix_world", "carry_pull"]
-    ["matrix_world", "zone_observation"]
-    ["matrix_world", "lod_rooms"]
-    ["matrix_world", "effects_pull"]
-    ["contacts_pull", "writers_systems"]
-    ["carry_pull", "writers_systems"]
-    ["view_follow", "writers_intents"]
-    ["hot_contact_feed", "contact_feed"]
-    ["hot_instance_buffer", "visual_model"]
-    ["hot_view_follow", "view_follow"]
-    ["hot_rescan", "zone_observation"]
-    ["hot_scripts_late", "writers_scripts"]
-    ["hot_velocity_twice", "writers_systems"]
-    ["hot_bvh_twice", "bvh_flush"]
+    ["writers_scripts", "writers_intents"],
+    ["writers_intents", "transitions"],
+    ["writers_intents", "transform_changed"],
+    ["transitions", "transform_changed"],
+    ["writers_systems", "transform_changed"],
+    ["transform_changed", "propagate"],
+    ["transform_changed", "lights_dependents"],
+    ["transform_changed", "skin_bvh"],
+    ["deferral", "propagate"],
+    ["compact_tree", "propagate"],
+    ["propagate", "matrix_world"],
+    ["propagate", "visual_model"],
+    ["propagate", "camera_push"],
+    ["propagate", "operators"],
+    ["matrix_world", "contact_feed"],
+    ["contact_feed", "contacts_pull"],
+    ["skin_bvh", "bvh_flush"],
+    ["skin_bvh", "skin_palettes"],
+    ["matrix_world", "carry_pull"],
+    ["matrix_world", "zone_observation"],
+    ["matrix_world", "lod_rooms"],
+    ["matrix_world", "effects_pull"],
+    ["contacts_pull", "writers_systems"],
+    ["carry_pull", "writers_systems"],
+    ["view_follow", "writers_intents"],
+    ["hot_contact_feed", "contact_feed"],
+    ["hot_instance_buffer", "visual_model"],
+    ["hot_view_follow", "view_follow"],
+    ["hot_rescan", "zone_observation"],
+    ["hot_scripts_late", "writers_scripts"],
+    ["hot_velocity_twice", "writers_systems"],
+    ["hot_bvh_twice", "bvh_flush"],
     ["hot_tick_noop", "transform_changed"]
 ]
 

@@ -77,8 +77,8 @@ tick moving the train, no jitter, no frame of lag.
 let line = Path.spacing(0.5) {
     name = "line_1"
     segments([
-        { straight = 45.0 }
-        { arc = 280.0 angle = -1.57 }
+        { straight = 45.0 },
+        { arc = 280.0 angle = -1.57 },
         { flare = 18.0 offset = 1.3 }
     ])
     up([0.0, 1.0, 0.0])
@@ -205,7 +205,7 @@ let line = Path.spacing(0.5) {
     points(path_points)
     // Points along the path: stops, signals, anything a script wants to hear about.
     marks([
-        { s = 0.0 kind = "stop" name = "union" doors = "right" }
+        { s = 0.0 kind = "stop" name = "union" doors = "right" },
         { s = 612.0 kind = "stop" name = "king" doors = "left" }
     ])
     // Speed limits over ranges of s (curves, Rosedale, Hogg's Hollow).
