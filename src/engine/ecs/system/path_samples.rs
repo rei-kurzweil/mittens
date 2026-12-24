@@ -28,7 +28,27 @@ impl PathSamples {
     /// Resample a polyline of `[x, y, z, roll]` points every `spacing`
     /// metres of its length. The last sample sits at the end, closer than
     /// `spacing` to the one before when the length isn't a multiple of it.
+    /// Directions come from the neighbouring samples.
     pub fn from_points(points: &[[f32; 4]], spacing: f32, up: [f32; 3]) -> Self {
+        Self::resample(points, None, spacing, up)
+    }
+
+    /// As `from_points`, with each point's exact heading (yaw about +Y, 0 on
+    /// +Z), interpolated along the polyline: for paths authored as segments,
+    /// whose headings are known. A sample on a junction (a straight meeting
+    /// an arc) then faces exactly along the path, rather than along the
+    /// average of its neighbours, which turned pieces placed there.
+    pub fn from_points_with_headings(
+        points: &[[f32; 4]],
+        headings: &[f32],
+        spacing: f32,
+        up: [f32; 3],
+    ) -> Self {
+        let headings = (headings.len() == points.len()).then_some(headings);
+        Self::resample(points, headings, spacing, up)
+    }
+
+    fn resample(points: &[[f32; 4]], headings: Option<&[f32]>, spacing: f32, up: [f32; 3]) -> Self {
         let spacing = if spacing.is_finite() && spacing > 0.0 { spacing } else { 0.5 };
         let mut lengths = Vec::with_capacity(points.len());
         let mut total = 0.0f32;
@@ -50,6 +70,7 @@ impl PathSamples {
         let count = (total / spacing).ceil() as usize + 1;
         let mut positions = Vec::with_capacity(count);
         let mut rolls = Vec::with_capacity(count);
+        let mut yaws = Vec::with_capacity(count);
         let mut segment = 1;
         for k in 0..count {
             let s = (k as f32 * spacing).min(total);
@@ -61,13 +82,22 @@ impl PathSamples {
             let f = if span > 0.0 { (s - lengths[segment - 1]) / span } else { 0.0 };
             positions.push(std::array::from_fn(|i| a[i] + (b[i] - a[i]) * f));
             rolls.push(a[3] + (b[3] - a[3]) * f);
+            if let Some(headings) = headings {
+                let (ha, hb) = (headings[segment - 1], headings[segment]);
+                yaws.push(ha + (hb - ha) * f);
+            }
         }
         let last = positions.len() - 1;
         let rotations = (0..positions.len())
             .map(|k| {
-                let ahead = positions[(k + 1).min(last)];
-                let behind = positions[k.saturating_sub(1)];
-                frame_rotation(vec3_sub(ahead, behind), up, rolls[k])
+                let forward = if yaws.is_empty() {
+                    let ahead = positions[(k + 1).min(last)];
+                    let behind = positions[k.saturating_sub(1)];
+                    vec3_sub(ahead, behind)
+                } else {
+                    [yaws[k].sin(), 0.0, yaws[k].cos()]
+                };
+                frame_rotation(forward, up, rolls[k])
             })
             .collect();
         Self {
@@ -138,21 +168,24 @@ impl PathSamples {
 /// `heading` (yaw about +Y; 0 is +Z). A straight runs `length` metres; an
 /// arc turns `angle` radians of yaw (positive turns toward +X from +Z) on a
 /// circle of `radius`, as points every `step` metres.
+/// Returns the points and each point's exact heading.
 pub fn segment_points(
     segments: &[PathSegment],
     start: [f32; 3],
     heading: f32,
     step: f32,
-) -> Vec<[f32; 4]> {
+) -> (Vec<[f32; 4]>, Vec<f32>) {
     let step = if step.is_finite() && step > 0.0 { step } else { 0.5 };
     let mut at = start;
     let mut yaw = heading;
     let mut points = vec![[at[0], at[1], at[2], 0.0]];
+    let mut headings = vec![yaw];
     for segment in segments {
         match *segment {
             PathSegment::Straight { length } => {
                 at = [at[0] + yaw.sin() * length, at[1], at[2] + yaw.cos() * length];
                 points.push([at[0], at[1], at[2], 0.0]);
+                headings.push(yaw);
             }
             PathSegment::Arc { radius, angle } => {
                 let radius = radius.abs().max(1e-3);
@@ -172,6 +205,7 @@ pub fn segment_points(
                     let x = from[0] * cos + from[1] * sin;
                     let z = -from[0] * sin + from[1] * cos;
                     points.push([center[0] + x, at[1], center[2] + z, 0.0]);
+                    headings.push(yaw + turn);
                 }
                 yaw += angle;
                 let end = points.last().unwrap();
@@ -179,7 +213,7 @@ pub fn segment_points(
             }
         }
     }
-    points
+    (points, headings)
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -281,13 +315,13 @@ mod tests {
     #[test]
     fn an_arc_from_segments_stays_on_its_circle_within_the_chord_error() {
         let radius = 100.0;
-        let points = segment_points(
+        let (points, headings) = segment_points(
             &[PathSegment::Arc { radius, angle: std::f32::consts::FRAC_PI_2 }],
             [0.0; 3],
             0.0,
             0.25,
         );
-        let path = PathSamples::from_points(&points, 0.5, UP);
+        let path = PathSamples::from_points_with_headings(&points, &headings, 0.5, UP);
         // A quarter turn towards +X from +Z: centre at (radius, 0, 0).
         let quarter = radius * std::f32::consts::FRAC_PI_2;
         assert!((path.length - quarter).abs() < 0.01, "{}", path.length);
@@ -303,6 +337,29 @@ mod tests {
         }
         let end = path.frame(quarter).0;
         assert!(close(end, [radius, 0.0, radius], 0.01), "{end:?}");
+    }
+
+    #[test]
+    fn a_junction_between_a_straight_and_an_arc_faces_exactly_along_the_path() {
+        // A straight, then a quarter turn: the sample at the junction faces
+        // the straight's way (+Z), not halfway into the turn.
+        let (points, headings) = segment_points(
+            &[
+                PathSegment::Straight { length: 10.0 },
+                PathSegment::Arc { radius: 90.0, angle: std::f32::consts::FRAC_PI_2 },
+            ],
+            [0.0; 3],
+            0.0,
+            0.25,
+        );
+        let path = PathSamples::from_points_with_headings(&points, &headings, 0.5, UP);
+        let (_, rotation) = path.frame(10.0);
+        let forward = quat_rotate_vec3(rotation, [0.0, 0.0, 1.0]);
+        assert!(close(forward, [0.0, 0.0, 1.0], 1e-4), "{forward:?}");
+        // And the end of the arc faces +X exactly.
+        let (_, rotation) = path.frame(path.length);
+        let forward = quat_rotate_vec3(rotation, [0.0, 0.0, 1.0]);
+        assert!(close(forward, [1.0, 0.0, 0.0], 1e-4), "{forward:?}");
     }
 
     #[test]

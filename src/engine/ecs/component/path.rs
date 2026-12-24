@@ -84,12 +84,16 @@ impl PathComponent {
         if let Some(samples) = &self.samples {
             return samples.clone();
         }
-        let points = if self.segments.is_empty() {
-            self.points.clone()
+        let samples = if self.segments.is_empty() {
+            PathSamples::from_points(&self.points, self.spacing, self.up)
         } else {
-            segment_points(&self.segments, self.start, self.heading, self.spacing * 0.5)
+            // Segments know their exact headings: samples on a junction face
+            // along the path.
+            let (points, headings) =
+                segment_points(&self.segments, self.start, self.heading, self.spacing * 0.5);
+            PathSamples::from_points_with_headings(&points, &headings, self.spacing, self.up)
         };
-        let samples = Arc::new(PathSamples::from_points(&points, self.spacing, self.up));
+        let samples = Arc::new(samples);
         self.samples = Some(samples.clone());
         samples
     }
