@@ -8,6 +8,7 @@ import { subway_line_tunnel } from "./subway_line_tunnel.mms"
 import { subway_car } from "./trains/subway_car.mms"
 import { train_engine_lights } from "./ttc/train_engine_lights.mms"
 import { platform_signal, SIGNAL_HEAD_WIDTH } from "./ttc/platform_signal.mms"
+import { engineer_console } from "./ttc/engineer_console.mms"
 
 // TTC Line 1 blocked out underground (examples/ttc_line_1.mms). Union is a
 // full-length station at the origin, its tracks along local Z. From each
@@ -148,7 +149,7 @@ export fn ttc_line_1(options: TtcLine1Options) -> any {
         let left = track_lane > 0 && section.lanes[track_lane - 1].kind == "platform"
         let right = track_lane + 1 < len(section.lanes) && section.lanes[track_lane + 1].kind == "platform"
         return { room = room length = total flare = flare track_x = section.track_x east_wall = section.right
-            d = z + total / 2.0 left = left right = right }
+            d = z + total / 2.0 left = left right = right label = label }
     }
 
     fn tunnel(frame: any, id: str, length: f32, z: f32, side: f32, end_wall: bool) -> any {
@@ -260,7 +261,7 @@ export fn ttc_line_1(options: TtcLine1Options) -> any {
     }
     graph.link(approaches[0], left_bend.rooms[0])
     chain.previous = approaches[1]
-    let union = { d = 0.0 room = east_room east_wall = built.section.right length = 2.0 * union_half
+    let union = { label = "Union" d = 0.0 room = east_room east_wall = built.section.right length = 2.0 * union_half
         flare = union_flare track_x = union_section.track_x left = false right = true }
 
     // Right: from Union's +Z end, turning toward +X, then north.
@@ -430,7 +431,8 @@ fn line_1_train(name: str, parent: any, stops: any, flares: any, bores: any, ben
     }
     // `stop` is the station being approached or served. The sign and next
     // stop follow `direction`, independent of the cars' fixed orientation.
-    let state = { d = wait_at speed = 0.0 phase = "waiting" timer = TRAIN_DELAY stop = 0 direction = -1.0 chimed = false }
+    let state = { d = wait_at speed = 0.0 phase = "waiting" timer = TRAIN_DELAY stop = 0 direction = -1.0 chimed = false
+        paused = false }
     let doors = { left = union.left right = union.right open = 0.0 direction = 0.0 }
     let shown = { left = 0.0 right = 0.0 }
     // Two players: the host runs the train and sends its state (every
@@ -467,6 +469,44 @@ fn line_1_train(name: str, parent: any, stops: any, flares: any, bores: any, ben
         state.chimed = true
         for clip in chimes { clip.play() }
     }
+    // Next on the console: leave the station now (the chime and doors run
+    // as usual), or end the first wait.
+    fn skip_dwell() {
+        if state.phase == "dwell" && state.timer > DOOR_CHIME_LEAD { state.timer = DOOR_CHIME_LEAD + 0.05 }
+        if state.phase == "waiting" { state.timer = 0.0 }
+        net.urgent = true
+    }
+    // The engineer's console in the front car (the last car's +Z end, which
+    // leads toward Finch; on the driver's right by the front window). Stop
+    // pauses the train (it brakes to a stop and holds, timers waiting) and
+    // shows play to resume; next leaves the station now. Only the host
+    // drives; a peer's console shows the diagnostics.
+    let front = car_parts[TRAIN_CARS - 1]
+    let console = engineer_console({
+        name = name + "_engineer_console"
+        on_stop = fn(paused) {
+            if net.host {
+                state.paused = paused
+                net.urgent = true
+            }
+        }
+        on_next = fn() { if net.host { skip_dwell() } }
+    })
+    let console_spot = T.position(-(front.width / 2.0 - 0.4), front.floor_top, front.length / 2.0 - 0.5) {
+        name = name + "_engineer_console_spot"
+        console.root
+    }
+    front.root.attach(console_spot)
+    let diagnostics = { elapsed = 0.0 }
+    fn show_diagnostics() {
+        let stop = stops[state.stop]
+        let label = "?"
+        if stop["label"] != null { label = stop.label }
+        let paused = ""
+        if state.paused { paused = " | PAUSED" }
+        console.set_text(state.phase + " | " + Math.round(state.speed * 3.6) + " km/h | next " + label + " in "
+            + Math.round(Math.abs(stop.d - state.d)) + " m | timer " + Math.round(state.timer) + " s" + paused)
+    }
     place()
     on(world, "FrameTick", fn(event) {
         let dt = event.dt_sec
@@ -475,6 +515,11 @@ fn line_1_train(name: str, parent: any, stops: any, flares: any, bores: any, ben
             if doors.open == 0.0 || doors.open == 1.0 { doors.direction = 0.0 }
             show_doors()
         }
+        diagnostics.elapsed = diagnostics.elapsed + dt
+        if diagnostics.elapsed >= 0.25 {
+            diagnostics.elapsed = 0.0
+            show_diagnostics()
+        }
         let target = stops[state.stop].d
         // Following the host: carry on toward its target between samples.
         if net.following {
@@ -482,6 +527,17 @@ fn line_1_train(name: str, parent: any, stops: any, flares: any, bores: any, ben
                 let ahead = Math.abs(target - state.d)
                 let stepped = Math.min(state.speed * dt, ahead)
                 if target < state.d { state.d = state.d - stepped } else { state.d = state.d + stepped }
+                place()
+            }
+            return
+        }
+        if state.paused {
+            // Paused: brake to a stop where it is and hold; timers wait.
+            if state.phase == "moving" && state.speed > 0.0 {
+                state.speed = Math.max(state.speed - TRAIN_BRAKE * dt, 0.0)
+                let ahead = Math.abs(target - state.d)
+                let coast = Math.min(state.speed * dt, ahead)
+                if target < state.d { state.d = state.d - coast } else { state.d = state.d + coast }
                 place()
             }
             return
