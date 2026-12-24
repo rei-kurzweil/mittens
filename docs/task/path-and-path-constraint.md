@@ -206,6 +206,17 @@ Sources: [Toronto Rocket (Wikipedia)](https://en.wikipedia.org/wiki/Toronto_Rock
 [TTC operating statistics 2016, Toronto Rocket](https://www.ttc.ca/transparency-and-accountability/Operating-Statistics/operating-statistics-2016/toronto-rocket-subway-trains),
 [Finch to Union (Rome2Rio)](https://www.rome2rio.com/s/Finch-Station/Union-Station-Bus-Terminal).
 
+## Full length (baseline)
+
+2026-12-24, unbuilt: Line 1's north side at about its real length, one
+straight piece per gap (63 rooms, under the graph's 64), stretched to each
+station's spacing (`NORTH_STATIONS`' fourth value, metres centre to centre;
+estimates, about 15.3 km; to replace with GTFS distances), and the train at
+the real speeds (20.8 m/s, 0.9 and 1.35 m/s^2, 30 s dwell). Only the gaps
+grow: tunnels, the twin bores' middles and the Davisville trench; stations,
+flares, the bends and stubs keep their sizes. A baseline for load time,
+memory and frame cost before finer rooms and the per-kind cache.
+
 ## Driving: today and with path metadata
 
 Today one `FrameTick` handler in `ttc_line_1_route.mms` does it all, per

@@ -16,8 +16,10 @@ import { engineer_console } from "./ttc/engineer_console.mms"
 // (local +X, "north"), the U Line 1 makes under downtown:
 //   - left (the -Z end): LEFT_PIECES straight tunnel pieces, then a
 //     station (St Andrew, for now), then a short stub to a wall;
-//   - right (the +Z end): the Yonge side, King to Finch in order, a
-//     GAP_LENGTH tunnel piece before each station, then a stub to a wall.
+//   - right (the +Z end): the Yonge side, King to Finch in order, one
+//     straight piece (tunnel, twin bores or the Davisville trench) before
+//     each station, as long as the stations' spacing leaves (estimated,
+//     about 15 km in all), then a stub to a wall.
 // Each station has its real kind of platforms (STATION_LAYOUTS: side,
 // island, spanish at Sheppard-Yonge, centre_track at Davisville, divided
 // at Union and North York Centre). A station wider than the tunnel has a
@@ -55,28 +57,35 @@ let STATION_LENGTH = 54.0
 let BEND_RADIUS = 90.0
 let PIECE = 40.0
 let LEFT_PIECES = 12
-let GAP_LENGTH = 60.0
-let BORE_LENGTH = 120.0
 let END_STUB = 20.0
 let LOAD_DISTANCE = 2
-// [label, id (in component names), layout], south to north.
+// [label, id (in component names), layout, spacing], south to north.
+// spacing: metres from the previous station's centre to this one's along
+// the line (King's from Union's), so the tunnel between them is that less
+// both stations' halves (and, for King, the east bend). ESTIMATES (about
+// 15.3 km in all, against about 16 km Union to Finch); replace with
+// distances from the TTC's GTFS stops (docs/task/path-and-path-constraint.md).
 let NORTH_STATIONS = [
-    ["King", "king", "side"], ["Queen", "queen", "side"], ["TMU", "tmu", "side"],
-    ["College", "college", "side"], ["Wellesley", "wellesley", "side"],
-    ["Bloor-Yonge", "bloor_yonge", "side"], ["Rosedale", "rosedale", "side"],
-    ["Summerhill", "summerhill", "side"], ["St Clair", "st_clair", "side"],
-    ["Davisville", "davisville", "centre_track"], ["Eglinton", "eglinton", "island"],
-    ["Lawrence", "lawrence", "island"], ["York Mills", "york_mills", "island"],
-    ["Sheppard-Yonge", "sheppard_yonge", "spanish"], ["North York Centre", "north_york_centre", "divided"],
-    ["Finch", "finch", "island"]
+    ["King", "king", "side", 550.0], ["Queen", "queen", "side", 400.0], ["TMU", "tmu", "side", 400.0],
+    ["College", "college", "side", 450.0], ["Wellesley", "wellesley", "side", 600.0],
+    ["Bloor-Yonge", "bloor_yonge", "side", 550.0], ["Rosedale", "rosedale", "side", 750.0],
+    ["Summerhill", "summerhill", "side", 800.0], ["St Clair", "st_clair", "side", 650.0],
+    ["Davisville", "davisville", "centre_track", 1800.0], ["Eglinton", "eglinton", "island", 800.0],
+    ["Lawrence", "lawrence", "island", 2000.0], ["York Mills", "york_mills", "island", 1800.0],
+    ["Sheppard-Yonge", "sheppard_yonge", "spanish", 1600.0], ["North York Centre", "north_york_centre", "divided", 800.0],
+    ["Finch", "finch", "island", 1300.0]
 ]
+// The shortest tunnel between two stations, whatever the spacing says.
+let MIN_GAP = 40.0
 let TRAIN_CARS = 3
 let CAR_GAP = 0.6
 let TRAIN_DELAY = 10.0
-let TRAIN_DWELL = 25.0
-let TRAIN_SPEED = 14.0
-let TRAIN_ACCEL = 1.0
-let TRAIN_BRAKE = 1.2
+// The Toronto Rocket in service: 75 km/h, 0.9 m/s^2 up, 1.35 m/s^2 braking
+// (docs/task/path-and-path-constraint.md, "Real speeds").
+let TRAIN_DWELL = 30.0
+let TRAIN_SPEED = 20.8
+let TRAIN_ACCEL = 0.9
+let TRAIN_BRAKE = 1.35
 // The destination signs' height on a car end (between its window and roof).
 let SIGN_Y = 3.1
 // Doors: the chime plays DOOR_CHIME_LEAD seconds before the train leaves a
@@ -150,19 +159,25 @@ export fn ttc_line_1(options: TtcLine1Options) -> any {
     west.push(station_piece("st_andrew", "St Andrew", "side"))
     west.push({ kind = "stub" id = "left_end" length = END_STUB side = 1.0 })
     let north = []
+    // From Union's centre to the start of the north run.
+    let behind = union_half + arc
     for k in range(len(NORTH_STATIONS)) {
         let one = NORTH_STATIONS[k]
         let side = 1.0
         if k % 2 == 1 { side = -1.0 }
         let gap = "north_tunnel_" + k
+        let stop = station_piece(one[1], one[0], one[2])
+        // One piece for the whole gap (one room: the graph holds 64).
+        let gap_length = Math.max(MIN_GAP, one[3] - behind - stop.length / 2.0)
         if one[1] == "eglinton" {
-            north.push({ kind = "trench" id = gap length = GAP_LENGTH })
+            north.push({ kind = "trench" id = gap length = gap_length })
         } else if one[1] == "lawrence" || one[1] == "york_mills" || one[1] == "sheppard_yonge" {
-            north.push({ kind = "bores" id = gap length = BORE_LENGTH })
+            north.push({ kind = "bores" id = gap length = gap_length })
         } else {
-            north.push({ kind = "tunnel" id = gap length = GAP_LENGTH side = side })
+            north.push({ kind = "tunnel" id = gap length = gap_length side = side })
         }
-        north.push(station_piece(one[1], one[0], one[2]))
+        north.push(stop)
+        behind = stop.length / 2.0
     }
     north.push({ kind = "stub" id = "north_end" length = END_STUB side = 1.0 })
     let west_length = 0.0
@@ -372,7 +387,7 @@ export fn ttc_line_1(options: TtcLine1Options) -> any {
             let bore = twin_bore({ name = name + "_" + piece.id length = piece.length })
             let spot = at_line(along, 0.0, piece.id)
             add_room(spot, piece.id, "Twin bores", bore.root, [bore.region[0], bore.region[1], 0.0])
-            bores.push(along)
+            bores.push({ start = along length = piece.length })
         } else {
             tunnel(along, 0.0, piece.id, piece.length, piece.side, piece.kind == "stub")
         }
@@ -398,7 +413,9 @@ export fn ttc_line_1(options: TtcLine1Options) -> any {
             }
         }
         for bore in bores {
-            if s_along >= bore && s_along <= bore + BORE_LENGTH { return bore_track(s_along - bore, BORE_LENGTH)[0] }
+            if s_along >= bore.start && s_along <= bore.start + bore.length {
+                return bore_track(s_along - bore.start, bore.length)[0]
+            }
         }
         return x
     }
