@@ -30,13 +30,23 @@ import { engineer_console } from "./ttc/engineer_console.mms"
 // Room depth graphics setting shifts that). A graph holds at most 64
 // rooms; this line has 63.
 //
+// The line is data: the pieces each side of Union (`west`, `north`) give
+// the corridor's centreline as a Path (`line`: the west run, its bend,
+// Union, the east bend, the north run), and every piece and room is placed
+// at a frame sampled from it, stations by their position along it. The
+// train's track is a second Path (`track`), the centreline moved sideways
+// by the track's offset (Union's and each flared station's track, their S
+// curves, the twin bores'); the train is placed along it. Editing the line
+// moves everything with it (docs/task/path-and-path-constraint.md).
+//
 // A three-car train starts on the bend, rolls into Union, then stops at
 // every station to Finch and back. The modelled shuttle uses the same
 // track both ways. Doors open onto the platforms beside that track.
 // The host sends the train state to the peer. Call train.connect(group,
 // address) on join, train.disconnect() on leave, and train.tick(dt) each frame.
 // Returns { root, graph, union_room, union_east_wall (x of Union's east
-// back wall), train }.
+// back wall), train, path (the line's centreline Path), track (the train's
+// track Path) }.
 type TtcLine1Options = { name: str, socket?: any, host?: bool, ambient?: any }
 
 export let UNION_LENGTH: f32 = 90.0
@@ -114,33 +124,113 @@ export fn ttc_line_1(options: TtcLine1Options) -> any {
         return room
     }
 
-    // A station from z along the frame's +Z: a flare (if it needs them),
-    // the platforms, a flare. The room and track profile share this centre.
-    fn station(frame: any, id: str, label: str, layout: str, length: f32, z: f32) -> any {
+    // Union with its flares, centred on Union's mark: the bends start this
+    // far either side.
+    let union_section = subway_station_section(UNION_LAYOUT, STATION_PLATFORM_WIDTH)
+    let union_flare = flare_length(union_section)
+    let union_half = UNION_LENGTH / 2.0 + union_flare
+    let arc = BEND_RADIUS * Math.pi / 2.0
+
+    // ---- The line as data (docs/task/path-and-path-constraint.md). ----
+    // The pieces each side of Union, in order out from it: the west run
+    // (St Andrew, for now) and the north run (King to Finch). Each piece has
+    // a kind, an id and its length along the line; stations their label and
+    // layout (their length includes their flares).
+    fn station_piece(id: str, label: str, layout: str) -> any {
+        let section = subway_station_section(layout, STATION_PLATFORM_WIDTH)
+        return { kind = "station" id = id label = label layout = layout
+            length = STATION_LENGTH + 2.0 * flare_length(section) }
+    }
+    let west = []
+    for i in range(LEFT_PIECES) {
+        let side = 1.0
+        if i % 2 == 1 { side = -1.0 }
+        west.push({ kind = "tunnel" id = "left_tunnel_" + i length = PIECE side = side })
+    }
+    west.push(station_piece("st_andrew", "St Andrew", "side"))
+    west.push({ kind = "stub" id = "left_end" length = END_STUB side = 1.0 })
+    let north = []
+    for k in range(len(NORTH_STATIONS)) {
+        let one = NORTH_STATIONS[k]
+        let side = 1.0
+        if k % 2 == 1 { side = -1.0 }
+        let gap = "north_tunnel_" + k
+        if one[1] == "eglinton" {
+            north.push({ kind = "trench" id = gap length = GAP_LENGTH })
+        } else if one[1] == "lawrence" || one[1] == "york_mills" || one[1] == "sheppard_yonge" {
+            north.push({ kind = "bores" id = gap length = BORE_LENGTH })
+        } else {
+            north.push({ kind = "tunnel" id = gap length = GAP_LENGTH side = side })
+        }
+        north.push(station_piece(one[1], one[0], one[2]))
+    }
+    north.push({ kind = "stub" id = "north_end" length = END_STUB side = 1.0 })
+    let west_length = 0.0
+    for piece in west { west_length = west_length + piece.length }
+    let north_length = 0.0
+    for piece in north { north_length = north_length + piece.length }
+
+    // The corridor's centreline, in travel order from the west stub's far
+    // end: the west run (heading -X), the west bend, Union (heading +Z), the
+    // east bend, the north run (heading +X). Everything is placed at frames
+    // sampled from it (`s`, metres along it); editing it moves them all.
+    let line_path = Path.spacing(0.5) {
+        start([BEND_RADIUS + west_length, s.rail_y, -(union_half + BEND_RADIUS)], -Math.pi / 2.0)
+        segments([
+            { straight = west_length }
+            { arc = BEND_RADIUS angle = Math.pi / 2.0 }
+            { straight = 2.0 * union_half }
+            { arc = BEND_RADIUS angle = Math.pi / 2.0 }
+            { straight = north_length }
+        ])
+    }
+    let line_frame = T { name = name + "_line" line_path }
+    root.attach(line_frame)
+    let s_union = west_length + arc + union_half
+    let s_north = s_union + union_half + arc
+
+    // A transform at `s_along` on the line at platform height, facing along
+    // it (turned `turn` more about Y). The line is level, so its frames are
+    // a yaw.
+    fn at_line(s_along: f32, turn: f32, label: str) -> any {
+        let frame = line_path.frame(s_along)
+        let p = frame[0]
+        let q = frame[1]
+        let spot = T.position(p[0], 0.0, p[2]).rotation(0.0, 2.0 * Math.atan2(q[1], q[3]) + turn, 0.0) {
+            name = name + "_" + label + "_at"
+        }
+        root.attach(spot)
+        return spot
+    }
+
+    // A station centred at `centre` on the line: a flare (if it needs them),
+    // the platforms, a flare. Its room follows its frame.
+    fn station(centre: f32, turn: f32, id: str, label: str, layout: str, length: f32) -> any {
         let built = subway_station_platform({
             name = name + "_" + id + "_station" label = label length = length wall_tiles = "brick" layout = layout
         })
         let section = built.section
         let flare = flare_length(section)
         let total = length + 2.0 * flare
-        let unit = T.position(0.0, 0.0, z + total / 2.0) { built.root }
+        let spot = at_line(centre, turn, id)
+        let unit = T { built.root }
         if flare > 0.0 {
             let opening = Math.max(-section.opening[0], section.opening[1])
             for end in [-1.0, 1.0] {
                 let piece = subway_station_flare({ name = name + "_" + id + "_flare_" + end length = flare opening_half = opening track_x = section.track_x })
                 // Each runs from the tunnel's end in to the platforms: the
-                // north one turned round.
+                // far one turned round.
                 let yaw = 0.0
                 if end > 0.0 { yaw = Math.pi }
-                let spot = T.position(0.0, 0.0, end * total / 2.0).rotation(0.0, yaw, 0.0) { piece.root }
-                unit.attach(spot)
+                let flare_spot = T.position(0.0, 0.0, end * total / 2.0).rotation(0.0, yaw, 0.0) { piece.root }
+                unit.attach(flare_spot)
             }
         }
         // Out to the side walls and up to the ceiling over the tracks.
         let half_width = Math.max(-section.left, built.east_extent) + s.wall + 1.0
         let room_y = (built.room_top - 2.0) / 2.0
         let half_height = (built.room_top + 2.0) / 2.0
-        let room = add_room(frame, id, label, unit, [[0.0, room_y, z + total / 2.0], [half_width, half_height, total / 2.0], 0.0])
+        let room = add_room(spot, id, label, unit, [[0.0, room_y, 0.0], [half_width, half_height, total / 2.0], 0.0])
         // We run on the +X track. Look at the lanes immediately beside it.
         let track_lane = 0
         for i in range(len(section.lanes)) {
@@ -149,14 +239,15 @@ export fn ttc_line_1(options: TtcLine1Options) -> any {
         let left = track_lane > 0 && section.lanes[track_lane - 1].kind == "platform"
         let right = track_lane + 1 < len(section.lanes) && section.lanes[track_lane + 1].kind == "platform"
         return { room = room length = total flare = flare track_x = section.track_x east_wall = section.right
-            d = z + total / 2.0 left = left right = right label = label }
+            s = centre left = left right = right label = label }
     }
 
-    fn tunnel(frame: any, id: str, length: f32, z: f32, side: f32, end_wall: bool) -> any {
+    // A piece built along local +Z from its origin, placed at `s_origin` on
+    // the line (turned `turn`), its room following.
+    fn tunnel(s_origin: f32, turn: f32, id: str, length: f32, side: f32, end_wall: bool) -> any {
         let piece = subway_line_tunnel({ name = name + "_" + id length = length alcove_side = side end_wall = end_wall })
-        let placed = T.position(0.0, 0.0, z) { piece.root }
-        let r = piece.region
-        return add_room(frame, id, "Tunnel", placed, [[r[0][0], r[0][1], r[0][2] + z], r[1], 0.0])
+        let spot = at_line(s_origin, turn, id)
+        return add_room(spot, id, "Tunnel", piece.root, [piece.region[0], piece.region[1], 0.0])
     }
 
     // A quarter bend from `frame`'s origin along +Z, each piece a room.
@@ -173,46 +264,33 @@ export fn ttc_line_1(options: TtcLine1Options) -> any {
         return { built = built rooms = rooms }
     }
 
-    // The run after a bend: a frame at its exit, local +Z along the run.
-    fn run_frame(bend_frame: any, built: any, label: str) -> any {
-        let frame = T.position(built.exit.position[0], 0.0, built.exit.position[2]).rotation(0.0, built.exit.yaw, 0.0) {
-            name = name + "_" + label
-        }
-        bend_frame.attach(frame)
-        return frame
-    }
-
-    // Union with its flares, centred on the origin: the bends start this
-    // far either side.
-    let union_section = subway_station_section(UNION_LAYOUT, STATION_PLATFORM_WIDTH)
-    let union_flare = flare_length(union_section)
-    let union_half = UNION_LENGTH / 2.0 + union_flare
-
-    // Left: from Union's -Z end (turned half round, so +Z points out of it),
-    // turning toward Union's +X.
-    let left = T.position(0.0, 0.0, -union_half).rotation(0.0, Math.pi, 0.0) { name = name + "_left" }
-    root.attach(left)
+    // West: the bend from Union's -Z end (turned half round, so +Z points
+    // out of it), then its pieces out along the line's reverse.
     // Union in the middle of the chain: the left side links into it from
     // the far end inwards, so build the left chain first, then Union.
+    let left = at_line(s_union - union_half, Math.pi, "left")
     let left_bend = bend(left, "left_bend", "left")
-    let left_run = run_frame(left, left_bend.built, "left_run")
-    let z = 0.0
-    for i in range(LEFT_PIECES) {
-        let side = 1.0
-        if i % 2 == 1 { side = -1.0 }
-        tunnel(left_run, "left_tunnel_" + i, PIECE, z, side, false)
-        z = z + PIECE
+    let outward = 0.0
+    for piece in west {
+        // Built outward from the bend: origin at the bend end of the piece.
+        let s_origin = west_length - outward
+        if piece.kind == "station" {
+            station(s_origin - piece.length / 2.0, Math.pi, piece.id, piece.label, piece.layout, STATION_LENGTH)
+        } else {
+            tunnel(s_origin, Math.pi, piece.id, piece.length, piece.side, piece.kind == "stub")
+        }
+        outward = outward + piece.length
     }
-    z = z + station(left_run, "st_andrew", "St Andrew", "side", station_length, z).length
-    tunnel(left_run, "left_end", END_STUB, z, 1.0, true)
 
-    // Union's platform halls are three links apart via either entry pair.
-    // The default depth of two shows both only in the entry rooms.
+    // Union, at its mark on the line. Its platform halls are three links
+    // apart via either entry pair; the default depth of two shows both only
+    // in the entry rooms.
+    let union_frame = at_line(s_union, 0.0, "union")
     let built = subway_station_platform({
         name = name + "_union_station" label = "Union" length = UNION_LENGTH
         wall_tiles = "square" layout = UNION_LAYOUT union_east_alcove = true
     })
-    root.attach(built.root)
+    union_frame.attach(built.root)
     let split = built.divider_x
     let west_edge = built.section.left - s.wall
     let east_edge = built.east_extent + s.wall
@@ -227,9 +305,9 @@ export fn ttc_line_1(options: TtcLine1Options) -> any {
     let signal = platform_signal({ name = name + "_union_signal" lit = 0 mount = "wall" post = 0.3 })
     let signal_spot = T.position(union_opening - SIGNAL_HEAD_WIDTH / 2.0 - 0.01, 0.0, -UNION_LENGTH / 2.0 - 1.0) { signal.root }
     built.east.attach(signal_spot)
-    let west_room = make_room(root, "union_west", "Union west", built.west,
+    let west_room = make_room(union_frame, "union_west", "Union west", built.west,
         [[(west_edge + split) / 2.0, room_y, 0.0], [(split - west_edge) / 2.0, room_half_y, half], 0.0])
-    let east_room = make_room(root, "union", "Union east", built.east,
+    let east_room = make_room(union_frame, "union", "Union east", built.east,
         [[(split + east_edge) / 2.0, room_y, 0.0], [(east_edge - split) / 2.0, room_half_y, half], 0.0])
     let approaches = []
     let entrance = 16.0
@@ -239,11 +317,11 @@ export fn ttc_line_1(options: TtcLine1Options) -> any {
         let inner_z = end * (half + entrance / 2.0)
         let outer_z = end * (half + (entrance + union_flare) / 2.0)
         let gate_w = opening + s.wall + 1.0
-        let gate_west = make_room(root, tag + "_west", "Union entrance", null,
+        let gate_west = make_room(union_frame, tag + "_west", "Union entrance", null,
             [[-gate_w / 2.0, 1.5, inner_z], [gate_w / 2.0, 3.5, entrance / 2.0], 0.0])
-        let gate_east = make_room(root, tag + "_east", "Union entrance", null,
+        let gate_east = make_room(union_frame, tag + "_east", "Union entrance", null,
             [[gate_w / 2.0, 1.5, inner_z], [gate_w / 2.0, 3.5, entrance / 2.0], 0.0])
-        let approach = make_room(root, tag + "_approach", "Union approach", null,
+        let approach = make_room(union_frame, tag + "_approach", "Union approach", null,
             [[0.0, 1.5, outer_z], [gate_w, 3.5, (union_flare - entrance) / 2.0], 0.0])
         let flare = subway_station_flare({
             name = name + "_union_flare_" + end length = union_flare
@@ -252,7 +330,7 @@ export fn ttc_line_1(options: TtcLine1Options) -> any {
         let yaw = 0.0
         if end > 0.0 { yaw = Math.pi }
         let shell = T.position(0.0, 0.0, end * union_half).rotation(0.0, yaw, 0.0) { flare.root }
-        root.attach(shell)
+        union_frame.attach(shell)
         graph.link(west_room, gate_west)
         graph.link(gate_west, gate_east, shell)
         graph.link(gate_east, east_room)
@@ -261,33 +339,25 @@ export fn ttc_line_1(options: TtcLine1Options) -> any {
     }
     graph.link(approaches[0], left_bend.rooms[0])
     chain.previous = approaches[1]
-    let union = { label = "Union" d = 0.0 room = east_room east_wall = built.section.right length = 2.0 * union_half
+    let union = { label = "Union" s = s_union room = east_room east_wall = built.section.right length = 2.0 * union_half
         flare = union_flare track_x = union_section.track_x left = false right = true }
 
-    // Right: from Union's +Z end, turning toward +X, then north.
-    let right = T.position(0.0, 0.0, union_half) { name = name + "_right" }
-    root.attach(right)
-    let right_bend = bend(right, "right_bend", "right")
-    let north = run_frame(right, right_bend.built, "north_run")
-    let bend_track_radius = BEND_RADIUS - s.track_x
-    let bend_end = union_half + bend_track_radius * Math.pi / 2.0
+    // North: the bend from Union's +Z end, then its pieces along the line.
+    let right = at_line(s_union + union_half, 0.0, "right")
+    bend(right, "right_bend", "right")
     let stops = [union]
-    let flares = []
+    let flared = []
     let bores = []
-    z = 0.0
-    for k in range(len(NORTH_STATIONS)) {
-        let side = 1.0
-        if k % 2 == 1 { side = -1.0 }
-        let one = NORTH_STATIONS[k]
-        let id = one[1]
-        let gap = "north_tunnel_" + k
-        let gap_length = GAP_LENGTH
-        if id == "eglinton" {
-            let outside = davisville_trench(name + "_davisville_trench", GAP_LENGTH)
-            let placed = T.position(0.0, 0.0, z) { outside.root }
-            let r = outside.region
-            let outdoor_room = add_room(north, gap, "Davisville trench", placed,
-                [[r[0][0], r[0][1], r[0][2] + z], r[1], 0.0])
+    let along = s_north
+    for piece in north {
+        if piece.kind == "station" {
+            let stop = station(along + piece.length / 2.0, 0.0, piece.id, piece.label, piece.layout, STATION_LENGTH)
+            stops.push(stop)
+            if stop.flare > 0.0 { flared.push(stop) }
+        } else if piece.kind == "trench" {
+            let outside = davisville_trench(name + "_davisville_trench", piece.length)
+            let spot = at_line(along, 0.0, piece.id)
+            let outdoor_room = add_room(spot, piece.id, "Davisville trench", outside.root, [outside.region[0], outside.region[1], 0.0])
             outside.sky.set_rendered(false)
             let ambient = options["ambient"]
             on(graph, "RoomChanged", fn(event) {
@@ -298,97 +368,85 @@ export fn ttc_line_1(options: TtcLine1Options) -> any {
                     else { ambient.set_rgb(0.22, 0.21, 0.20) }
                 }
             })
-        } else if id == "lawrence" || id == "york_mills" || id == "sheppard_yonge" {
-            gap_length = BORE_LENGTH
-            let bore = twin_bore({ name = name + "_" + gap length = gap_length })
-            let placed = T.position(0.0, 0.0, z) { bore.root }
-            let r = bore.region
-            add_room(north, gap, "Twin bores", placed, [[r[0][0], r[0][1], r[0][2] + z], r[1], 0.0])
-            bores.push(z + bend_end)
+        } else if piece.kind == "bores" {
+            let bore = twin_bore({ name = name + "_" + piece.id length = piece.length })
+            let spot = at_line(along, 0.0, piece.id)
+            add_room(spot, piece.id, "Twin bores", bore.root, [bore.region[0], bore.region[1], 0.0])
+            bores.push(along)
         } else {
-            tunnel(north, gap, GAP_LENGTH, z, side, false)
+            tunnel(along, 0.0, piece.id, piece.length, piece.side, piece.kind == "stub")
         }
-        z = z + gap_length
-        let stop = station(north, one[1], one[0], one[2], station_length, z)
-        z = z + stop.length
-        stop.d = stop.d + bend_end
-        stops.push(stop)
-        if stop.flare > 0.0 { flares.push(stop) }
+        along = along + piece.length
     }
-    tunnel(north, "north_end", END_STUB, z, 1.0, true)
 
-    // The train runs Union's east track (its outer track on +X).
+    // The train's track: the centreline moved sideways (along the line's
+    // local +X) by the track's offset there: Union's track and the S into
+    // it, each flared station's track and its S curves, the twin bores' S.
+    fn track_offset(s_along: f32) -> f32 {
+        let x = s.track_x
+        let from_union = Math.abs(s_along - s_union)
+        if from_union <= union_half {
+            let from_end = union_half - from_union
+            if from_end < union_flare { return flare_x(x, union_section.track_x, from_end, union_flare) }
+            return union_section.track_x
+        }
+        for stop in flared {
+            let from_end = stop.length / 2.0 - Math.abs(s_along - stop.s)
+            if from_end >= 0.0 {
+                if from_end < stop.flare { return flare_x(x, stop.track_x, from_end, stop.flare) }
+                return stop.track_x
+            }
+        }
+        for bore in bores {
+            if s_along >= bore && s_along <= bore + BORE_LENGTH { return bore_track(s_along - bore, BORE_LENGTH)[0] }
+        }
+        return x
+    }
+    // Sampled every metre of the line; track_d[i] is the track's length up
+    // to line metre i (it differs on the bends, where the track runs inside).
+    let line_length = line_path.length()
+    let track_points = []
+    let track_d = []
+    let travelled = 0.0
+    let previous = null
+    let step = 0.0
+    while step <= line_length {
+        let frame = line_path.frame(step)
+        let p = frame[0]
+        let yaw = 2.0 * Math.atan2(frame[1][1], frame[1][3])
+        let offset = track_offset(step)
+        let point = [p[0] + Math.cos(yaw) * offset, s.rail_y, p[2] - Math.sin(yaw) * offset]
+        if previous {
+            let dx = point[0] - previous[0]
+            let dz = point[2] - previous[2]
+            travelled = travelled + Math.sqrt(dx * dx + dz * dz)
+        }
+        track_points.push(point)
+        track_d.push(travelled)
+        previous = point
+        step = step + 1.0
+    }
+    let track_path = Path.spacing(0.5) { points(track_points) }
+    let track_frame = T { name = name + "_track" track_path }
+    root.attach(track_frame)
+    // A line position as a distance along the track.
+    fn track_at(s_along: f32) -> f32 {
+        let i = Math.clamp(Math.round(s_along), 0, len(track_d) - 1)
+        return track_d[i]
+    }
+    for stop in stops { stop.d = track_at(stop.s) }
+
+    // The train runs Union's east track (its outer track on +X), starting
+    // halfway round the east bend.
     let host = options.host != false
-    let train = line_1_train(name, root, stops, flares, bores, bend_end, options.socket, host)
-
-    // The line as a Path (docs/task/path-and-path-constraint.md): the
-    // train's track centre from line_point every metre, from Union's west
-    // platform end to the north stub's end, at rail height in the route's
-    // frame. The editor's "show paths" draws it, to check it against the
-    // track before the track is built from it.
-    let line_end = bend_end + z + END_STUB
-    let path_points = []
-    let d = -UNION_LENGTH / 2.0
-    while d < line_end {
-        let at = line_point(d, union, flares, bores, bend_end)
-        path_points.push([at[0], s.rail_y, at[1]])
-        d = d + 1.0
-    }
-    let last = line_point(line_end, union, flares, bores, bend_end)
-    path_points.push([last[0], s.rail_y, last[1]])
-    let line_path = Path.spacing(0.5) { points(path_points) }
-    let path_frame = T { name = name + "_path" line_path }
-    root.attach(path_frame)
-    return { root = root graph = graph union_room = union.room union_east_wall = union.east_wall train = train path = line_path }
+    let wait_at = track_at(s_union + union_half + arc / 2.0)
+    let train = line_1_train(name, root, stops, track_path, wait_at, options.socket, host)
+    return { root = root graph = graph union_room = union.room union_east_wall = union.east_wall train = train
+        path = line_path track = track_path }
 }
 
-// Track centre and heading [x, z, yaw] in Union's frame. d follows
-// Union's local Z, the inside of the bend, and then the north frame's Z.
-fn line_point(d: f32, union: any, flares: any, bores: any, bend_end: f32) -> vec3 {
-    let x = SUBWAY_SECTION.track_x
-    let half = UNION_LENGTH / 2.0
-    let start = half + union.flare
-    let r = BEND_RADIUS - x
-    if d < half { return [union.track_x, d, 0.0] }
-    if d < start {
-        let along = d - half
-        return [flare_x(union.track_x, x, along, union.flare), d, Math.atan2(flare_slope(union.track_x, x, along, union.flare), 1.0)]
-    }
-    if d < bend_end {
-        let b = Math.pi + (d - start) / r
-        return [BEND_RADIUS + r * Math.cos(b), start - r * Math.sin(b), Math.atan2(-Math.sin(b), -Math.cos(b))]
-    }
-    let offset = x
-    let slope = 0.0
-    for stop in flares {
-        let half_length = stop.length / 2.0
-        let from_center = d - stop.d
-        if from_center < -half_length { break }
-        if from_center > half_length { continue }
-        let along = half_length - Math.abs(from_center)
-        offset = stop.track_x
-        if along < stop.flare {
-            offset = flare_x(x, stop.track_x, along, stop.flare)
-            slope = flare_slope(x, stop.track_x, along, stop.flare)
-            if from_center > 0.0 { slope = -slope }
-        }
-        break
-    }
-    for bore in bores {
-        if d < bore { break }
-        if d < bore + BORE_LENGTH {
-            let track = bore_track(d - bore, BORE_LENGTH)
-            offset = track[0]
-            slope = track[1]
-            break
-        }
-    }
-    return [BEND_RADIUS + (d - bend_end), start + BEND_RADIUS - offset, Math.pi / 2.0 + Math.atan2(slope, 1.0)]
-}
-
-fn line_1_train(name: str, parent: any, stops: any, flares: any, bores: any, bend_end: f32, socket: any, host: bool) -> any {
+fn line_1_train(name: str, parent: any, stops: any, track_path: any, wait_at: f32, socket: any, host: bool) -> any {
     let union = stops[0]
-    let wait_at = (union.length / 2.0 + bend_end) / 2.0
     let cars = []
     let car_parts = []
     let spacing = 0.0
@@ -411,7 +469,7 @@ fn line_1_train(name: str, parent: any, stops: any, flares: any, bores: any, ben
         chimes.push(chime)
         // The train's two outer ends: the first car's -Z end (towards Union,
         // its front coming in) and the last car's +Z end. Cars face +Z
-        // outbound (line_point's yaw), so the first car's end is turned round.
+        // outbound (the track path's yaw), so the first car's end is turned round.
         let outer = 0.0
         if i == 0 { outer = -1.0 }
         if i == TRAIN_CARS - 1 { outer = 1.0 }
@@ -461,8 +519,10 @@ fn line_1_train(name: str, parent: any, stops: any, flares: any, bores: any, ben
     }
     fn place() {
         for i in range(TRAIN_CARS) {
-            let at = line_point(state.d + (i - (TRAIN_CARS - 1) / 2.0) * spacing, union, flares, bores, bend_end)
-            cars[i].update_transform([at[0], SUBWAY_SECTION.rail_y, at[1]], [0.0, at[2], 0.0], [1.0, 1.0, 1.0])
+            let frame = track_path.frame(state.d + (i - (TRAIN_CARS - 1) / 2.0) * spacing)
+            let p = frame[0]
+            let yaw = 2.0 * Math.atan2(frame[1][1], frame[1][3])
+            cars[i].update_transform([p[0], SUBWAY_SECTION.rail_y, p[2]], [0.0, yaw, 0.0], [1.0, 1.0, 1.0])
         }
     }
     fn chime() {

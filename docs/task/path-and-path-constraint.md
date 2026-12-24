@@ -10,7 +10,16 @@ is open and the row is on), and Line 1's path (`ttc_line_1_route.mms`: the
 train's `line_point` every metre, returned as `path`). Checked in the headset 2026-12-23: the tube follows the train's track
 from Union through the U bend, the flares, Davisville's three-track section
 and Eglinton up to Finch. The path is good to build from.
-Slices 2 and 3 not started.
+Slice 2 at today's length implemented 2026-12-23, unbuilt: the line is
+data in `ttc_line_1_route.mms` (`west` and `north`: each piece's kind, id
+and length out from Union), giving the corridor's centreline as a Path
+(segments: the west run heading -X, the west bend, Union, the east bend,
+the north run); every station, flare, bore, trench, tunnel piece and room is
+placed at a frame sampled from it (`at_line`). The train's track is a second
+Path, the centreline moved sideways by the track's offset (`track_offset`:
+Union's and each flared station's track and S curves, the twin bores' S),
+and the train is placed along it (`place()` reads `track.frame(d)`), so
+`line_point` is gone. The scene should look as before. Slice 3 not started.
 
 Open on the path itself: only the Yonge side (Union to Finch) is built.
 The University-Spadina side (Union to Vaughan Metropolitan Centre) isn't:

@@ -58,6 +58,14 @@ Both: (1) removes the trap, (2) keeps it visible until (1) has run through
 the existing scenes. The pass is also where the broader analyzer grows
 (types per binding, per-name stacks for shadowing, vector math).
 
+## A related trap: locals shadowing builders
+
+Inside a component body, a call like `height(...)` resolves to a local
+variable of that name before the builder: `let height = 1.05` in
+`engineer_console` made the text box's `Style { height(...) }` fail with
+"value is not callable: height". The check pass could report a local whose
+name matches a builder of a component whose body is in its scope.
+
 ## Later
 
 What still relies on component expressions staying AST nodes (the old UI
