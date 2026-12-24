@@ -79,6 +79,10 @@ let NORTH_STATIONS = [
 let MIN_GAP = 40.0
 let TRAIN_CARS = 3
 let CAR_GAP = 0.6
+// The engineer console's diagnostics line, rewritten every 0.25 s: paused
+// (each rewrite rebuilds the text and lays out its wrapping box, which
+// seemed to slow frames).
+let CONSOLE_DIAGNOSTICS = false
 let TRAIN_DELAY = 10.0
 // The Toronto Rocket in service: 75 km/h, 0.9 m/s^2 up, 1.35 m/s^2 braking
 // (docs/task/path-and-path-constraint.md, "Real speeds").
@@ -630,7 +634,7 @@ fn line_1_train(name: str, parent: any, stops: any, track_path: any, wait_at: f3
             show_doors()
         }
         diagnostics.elapsed = diagnostics.elapsed + dt
-        if diagnostics.elapsed >= 0.25 {
+        if CONSOLE_DIAGNOSTICS && diagnostics.elapsed >= 0.25 {
             diagnostics.elapsed = 0.0
             show_diagnostics()
         }
