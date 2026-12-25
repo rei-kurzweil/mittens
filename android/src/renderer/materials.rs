@@ -242,11 +242,14 @@ impl Materials {
     pub fn update_camera(&mut self, eye: usize, background: bool, data: &[u8]) -> Result<()> {
         self.cameras[eye * 2 + usize::from(background)].write(data)
     }
-    pub fn update_lights(&mut self, lights: &[VisualLight]) -> Result<()> {
-        if lights.len() > MAX_LIGHTS {
+    pub fn update_lights<'a>(
+        &mut self,
+        mut lights: impl Iterator<Item = &'a VisualLight>,
+    ) -> Result<()> {
+        let data = LightsSSBO::from_lights(lights.by_ref().take(MAX_LIGHTS));
+        if lights.next().is_some() {
             return Err("mobile light capacity (64) exceeded".into());
         }
-        let data = LightsSSBO::from_lights(lights);
         self.lights
             .as_mut()
             .unwrap()

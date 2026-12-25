@@ -1,5 +1,5 @@
 import { anime_surface_in } from "../materials/anime_surface.mms"
-import { emissive_surface } from "../materials/emissive_surface.mms"
+import { ui_unlit_material as unlit_surface } from "../materials/ui_unlit.mms"
 import { gaussian_glow_material, glow_line, keep_shared } from "../materials/glow_splat.mms"
 
 // A Toronto Rocket car's ceiling lights: two long fluorescent banks, one
@@ -40,7 +40,7 @@ let shared = { housing = null diffuser = null glare = null }
 fn materials() -> any {
     if !shared.housing {
         shared.housing = keep_shared(anime_surface_in("near"))
-        shared.diffuser = keep_shared(emissive_surface())
+        shared.diffuser = keep_shared(unlit_surface())
         shared.glare = keep_shared(gaussian_glow_material(1.0))
     }
     return shared

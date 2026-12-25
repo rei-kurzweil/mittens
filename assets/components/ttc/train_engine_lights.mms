@@ -1,4 +1,4 @@
-import { emissive_surface } from "../materials/emissive_surface.mms"
+import { ui_unlit_material as unlit_surface } from "../materials/ui_unlit.mms"
 import { gaussian_glow_material, glow_point, glow_rect, keep_shared } from "../materials/glow_splat.mms"
 import { brushed_metal } from "./ttc_materials.mms"
 
@@ -30,7 +30,7 @@ let shared = { glow = null lamp = null }
 fn materials() -> any {
     if !shared.glow {
         shared.glow = keep_shared(gaussian_glow_material(2.4))
-        shared.lamp = keep_shared(emissive_surface())
+        shared.lamp = keep_shared(unlit_surface())
     }
     return shared
 }

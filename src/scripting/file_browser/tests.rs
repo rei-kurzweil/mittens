@@ -349,6 +349,7 @@ fn launcher_launches_the_selected_script_through_the_host() {
         for _ in 0..3 {
             scene.update(0.01, &Default::default());
         }
+        crate::scripting::display_car_tests::wait_for_material_compilation(&scene.visuals);
         scene
     };
     let config = std::env::temp_dir().join(format!("mittens-launcher-pins-{}.json", std::process::id()));
@@ -379,7 +380,7 @@ fn launcher_launches_the_selected_script_through_the_host() {
         );
     }
     let initial_cards = cards(&scene);
-    assert_eq!(initial_cards.len(), 7);
+    assert_eq!(initial_cards.len(), 8);
     let position = |scene: &Universe, id| {
         scene.world.get_component_by_id_as::<crate::engine::ecs::component::TransformComponent>(id)
             .unwrap().transform.translation
@@ -396,6 +397,7 @@ fn launcher_launches_the_selected_script_through_the_host() {
         "android/examples/sakura-stage-lean.mms",
         "android/examples/sakura-stage-collision.mms",
         "android/examples/shell-server.mms",
+        "android/examples/ttc-union-check.mms",
         "android/examples/noise-bench.mms",
     ]) {
         assert!(scene.world.all_components().any(|id| {
@@ -442,13 +444,13 @@ fn launcher_launches_the_selected_script_through_the_host() {
     scene.world.set_parent(tack, Some(frame)).unwrap();
     scene.systems.rx.push_event(pointer, EventSignal::PointerGrabbed { pointer, target: tack });
     for _ in 0..3 { scene.update(0.01, &Default::default()); }
-    assert_eq!(cards(&scene).len(), 6);
+    assert_eq!(cards(&scene).len(), 7);
     let saved: serde_json::Value = serde_json::from_str(&app_launch::pins_json()).unwrap();
     assert!(saved.as_array().unwrap().iter().any(|record| {
         record["path"] == "android/examples/dreams-of-fountains-droid.mms" && record["hidden"] == true
     }));
     let mut scene = load();
-    assert_eq!(cards(&scene).len(), 6);
+    assert_eq!(cards(&scene).len(), 7);
     let tile = named(&scene, "browser_tile_0");
     let pointer = named(&scene, "launcher_left_pointer");
     let frame = named(&scene, "launcher_left_pointer_frame");
@@ -488,7 +490,7 @@ fn launcher_launches_the_selected_script_through_the_host() {
     assert!(app_launch::save_pins_json(&app_launch::pins_json().replace("android/examples/", "../")).is_err());
     let mut reopened = load();
     let restored = cards(&reopened)[0];
-    assert_eq!(cards(&reopened).len(), 7);
+    assert_eq!(cards(&reopened).len(), 8);
     reopened.systems.rx.push_event(restored, EventSignal::Click {
         raycaster: restored, renderable: restored, hit_point: [0.0; 3], screen_pos_px: None,
     });

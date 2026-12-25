@@ -1,5 +1,5 @@
 import { anime_surface } from "./materials/anime_surface.mms"
-import { emissive_surface } from "./materials/emissive_surface.mms"
+import { ui_unlit_material as unlit_surface } from "./materials/ui_unlit.mms"
 import { gaussian_glow_material, glow_line, keep_shared } from "./materials/glow_splat.mms"
 
 // A train platform's tube light fixture (subway_station_platform.mms): the
@@ -44,7 +44,7 @@ let shared = { glow = null tube = null metal = null }
 fn materials() -> any {
     if !shared.glow {
         shared.glow = keep_shared(gaussian_glow_material(2.6))
-        shared.tube = keep_shared(emissive_surface())
+        shared.tube = keep_shared(unlit_surface())
         shared.metal = keep_shared(anime_surface())
     }
     return shared
@@ -52,13 +52,10 @@ fn materials() -> any {
 
 // A cylinder of radius r along local Z from z0 to z1 at row (R.cylinder runs
 // from its origin up +Y; turned onto Z).
-// A combined mesh takes its emissive strength from its first source's
-// Emissive, so the lamps carry one (emissive) and the spacers don't.
-fn rod(row: vec3, z0: f32, z1: f32, r: f32, color: vec3, emissive: bool) -> any {
+fn rod(row: vec3, z0: f32, z1: f32, r: f32, color: vec3) -> any {
     return T.position(row[0], row[1], row[2] + z0).rotation(Math.pi / 2.0, 0.0, 0.0).scale(r * 2.0, z1 - z0, r * 2.0) {
         R.cylinder() {
             C.rgba(color[0], color[1], color[2], 1.0)
-            if emissive { Emissive.on() }
         }
     }
 }
@@ -116,7 +113,7 @@ export fn platform_tube_lights(name: str, rows: any, options: PlatformTubeLightO
             for row in rows {
                 for i in range(lamps) {
                     let z0 = start + gap + i * pitch
-                    rod(row, z0, z0 + lamp_length, radius, color, true)
+                    rod(row, z0, z0 + lamp_length, radius, color)
                 }
             }
         }
@@ -126,7 +123,7 @@ export fn platform_tube_lights(name: str, rows: any, options: PlatformTubeLightO
             for row in rows {
                 for i in range(lamps + 1) {
                     let z0 = start + i * pitch
-                    rod(row, z0, z0 + gap, radius * JOINT_SWELL, METAL, false)
+                    rod(row, z0, z0 + gap, radius * JOINT_SWELL, METAL)
                 }
             }
         }

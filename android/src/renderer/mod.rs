@@ -250,7 +250,7 @@ impl SceneRenderer {
         }
         let visuals = &*visuals;
         self.materials.collect(&visuals.materials)?;
-        self.materials.update_lights(visuals.lights())?;
+        self.materials.update_lights(visuals.drawn_lights())?;
         let (ops, indices) = visuals.opaque_stream();
         let (transparent_ops, transparent_indices) = visuals.transparent_single_stream();
         if ops

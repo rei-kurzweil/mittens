@@ -1,12 +1,11 @@
-import { emissive_surface } from "../materials/emissive_surface.mms"
+import { ui_unlit_material as unlit_surface } from "../materials/ui_unlit.mms"
 import { anime_surface } from "../materials/anime_surface.mms"
 import { gaussian_glow_material, glow_point, keep_shared } from "../materials/glow_splat.mms"
 
 // A subway wayside signal: round lenses stacked in a plain black head, no
 // hoods, on a short post or (mount "wall") fixed to a tunnel wall. TTC's aspects top to bottom are red, yellow and green.
-// The lit lens is emissive with a glow splat in front of it for its bloom,
-// since the renderer is forward and has no post bloom. Unlit lenses are a
-// dark tint of their colour.
+// The lit lens is drawn at full colour with an analytic glow splat in front.
+// Inactive lenses are a dark tint of their colour.
 //
 // Level of detail: past BOXES metres the post and head are two boxes (a
 // thin grey post, the head as one box; a wall mount only the head) and the
@@ -40,7 +39,7 @@ let GONE = 150.0
 let shared = { lens = null body = null glare = null }
 fn materials() -> any {
     if !shared.lens {
-        shared.lens = keep_shared(emissive_surface())
+        shared.lens = keep_shared(unlit_surface())
         shared.body = keep_shared(anime_surface())
         shared.glare = keep_shared(gaussian_glow_material(1.6))
     }

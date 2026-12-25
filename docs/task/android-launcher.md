@@ -144,3 +144,11 @@ adb logcat -v threadtime 'mitten-droid:I' '*:S' | grep -E 'launcher|LAUNCH|FAILE
   targets for the file browser and pinboard.
 - A per-file compatibility hint, so desktop-only scenes are marked before launch.
 - Optional: make the launcher the default APK scene.
+
+## Launcher test organization
+
+Move launcher pin and theme tests out of `src/scripting/file_browser/tests.rs`
+into a launcher-specific test module. Reuse the interaction fixtures and the
+headless engine path without adding scene updates or runtime work. Run both
+suites after the move and verify that pinning, reopening the launcher, and
+launching a pinned file still pass.

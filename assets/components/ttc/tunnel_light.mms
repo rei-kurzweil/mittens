@@ -1,4 +1,4 @@
-import { emissive_surface } from "../materials/emissive_surface.mms"
+import { ui_unlit_material as unlit_surface } from "../materials/ui_unlit.mms"
 import { gaussian_glow_material, glow_line, keep_shared } from "../materials/glow_splat.mms"
 
 // The tunnels' lights: single bare fluorescent tubes (60 cm, 4 cm across)
@@ -31,7 +31,7 @@ let LAMP_DISTANCE = 6.0
 let shared = { core = null glare = null }
 fn materials() -> any {
     if !shared.core {
-        shared.core = keep_shared(emissive_surface())
+        shared.core = keep_shared(unlit_surface())
         shared.glare = keep_shared(gaussian_glow_material(1.0))
     }
     return shared

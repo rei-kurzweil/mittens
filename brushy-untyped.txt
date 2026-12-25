@@ -359,8 +359,6 @@ assets/components/materials/monitor_static.mms
 assets/components/materials/ocean.mms
 assets/components/mitten_droid/launcher_clouds.mms
 assets/components/mitten_droid/launcher_environment.mms
-assets/components/mitten_droid/launcher_pins_panel.mms
-assets/components/mitten_droid/launcher_shortcuts.mms
 assets/components/motion_blending_board.mms
 assets/components/panels/launcher_theme_panel.mms
 assets/components/paper_towel_machine.mms

@@ -13,7 +13,7 @@ let TACK_ROTATION = [Math.pi / 2.0, 0.0, 0.0]
 let TACK_SCALE = [3.0, 3.0, 3.0]
 let MAX_PINS = 24
 
-export fn launcher_pins_panel(pointers, launch, starters) {
+export fn launcher_pins_panel(pointers: any, launch: any, starters: any) -> any {
     let size = UI.file_card_size()
     let card_width = size[0] * CARD_UNIT
     let card_height = size[1] * CARD_UNIT
@@ -66,14 +66,15 @@ export fn launcher_pins_panel(pointers, launch, starters) {
         App.save_launcher_pins(JSON.stringify(rows))
     }
 
-    fn card_for(entry) {
+    fn card_for(entry: any) -> any {
         let tile = UI.file_card(entry.name)
+        let ink = C.rgba(0.0, 0.0, 0.0, 1.0) {}
+        tile.query("#browser_filename_box").attach(ink)
         let node = T {
             name = "launcher_filename_card"
             T.position(-card_width / 2.0, card_height / 2.0, 0.0).scale(CARD_UNIT, CARD_UNIT, CARD_UNIT) {
                 LayoutRoot {
                     available_width(size[0]) available_height(size[1]) unit_scale(1.0)
-                    Style { color([0.12, 0.08, 0.025, 1.0]) }
                     tile
                 }
             }
@@ -84,14 +85,14 @@ export fn launcher_pins_panel(pointers, launch, starters) {
         return card
     }
 
-    fn tack_for(strength) {
+    fn tack_for(strength: f32) -> any {
         let record = { node = thumbtack({ strength = strength }) card = null strength = strength }
         panel.attach(record.node)
         tacks.push(record)
         return record
     }
 
-    fn park(card, x, y) {
+    fn park(card: any, x: f32, y: f32) {
         card.x = x
         card.y = y
         card.node.update_transform([x, y, CARD_DEPTH], [0.0, 0.0, 0.0], [1.0, 1.0, 1.0])
@@ -106,7 +107,7 @@ export fn launcher_pins_panel(pointers, launch, starters) {
         }
     }
 
-    fn attach_tack(card, tack) {
+    fn attach_tack(card: any, tack: any) {
         card.node.attach(tack.node)
         tack.node.update_transform([card_width / 2.0 - 0.04, card_height / 2.0 - 0.04, 0.009], TACK_ROTATION, TACK_SCALE)
         card.tack = tack
@@ -115,14 +116,14 @@ export fn launcher_pins_panel(pointers, launch, starters) {
         dismissed_paths[card.entry.path] = false
     }
 
-    fn tray_tack() {
+    fn tray_tack() -> any {
         let tack = tack_for(1.0)
         tack.node.update_transform([EDGE - PANEL_WIDTH / 2.0, 0.13 - PANEL_HEIGHT / 2.0, 0.009], TACK_ROTATION, TACK_SCALE)
         return tack
     }
     let spare = tray_tack()
 
-    fn follow(card, frame) {
+    fn follow(card: any, frame: any) {
         let aim = frame.world_trs()
         let target = fastening_world(aim, [0.0, 0.075, -0.34])
         let local = fastening_local(panel.world_trs(), target)
@@ -135,7 +136,7 @@ export fn launcher_pins_panel(pointers, launch, starters) {
         }
     }
 
-    fn bind_browser(browser) {
+    fn bind_browser(browser: any) {
         on(browser, "HoverStart", fn(event) {
             for hand in ["Left", "Right"] {
                 if event.pointer == pointers[hand].pointer { hover[hand] = { browser = browser hit = event.renderable } }
@@ -149,7 +150,7 @@ export fn launcher_pins_panel(pointers, launch, starters) {
     }
 
     fn clear_browser() { hover.Left = null hover.Right = null }
-    fn already_pinned(path) {
+    fn already_pinned(path: str) -> bool {
         for card in pinned { if card.entry.path == path { return true } }
         return false
     }
