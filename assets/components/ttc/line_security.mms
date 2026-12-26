@@ -4,8 +4,8 @@ import { subway_dark_surface } from "../towns/subway_loop_terrain.mms"
 import { shared_grabbable } from "../network/shared_grabbable.mms"
 import { hall_concrete, hall_sign, HALL_CONCRETE, HALL_CEILING } from "./hall_parts.mms"
 
-// Line 1's security: six pistol turrets, one on the east platform's ceiling
-// at each of TURRET_STATIONS (Bloor-Yonge down to College), two on the upper
+// Line 1's security: five pistol turrets, one on the east platform's ceiling
+// at each of TURRET_STATIONS (Bloor-Yonge and Wellesley), two on the upper
 // platform up Bloor-Yonge's stairs and one just outside the security room,
 // over its blast door; and the security room at the end of the
 // corridor up there (upper_wing.mms), with a monitor for each. A monitor's keyboard
@@ -18,7 +18,7 @@ import { hall_concrete, hall_sign, HALL_CONCRETE, HALL_CEILING } from "./hall_pa
 //
 // options: name, line (ttc_line_1's result), player (make_rooftop_player's
 // result, its locomotion attached), control (subway_control_state with
-// six cameras and monitors and two doors: the
+// five cameras and monitors and two doors: the
 // corridor's, and the silo's (shut = true: it starts shut)),
 // extra_targets (optional: fn() -> more target entries, { point, kind
 // ("npc" for a raider), alive() }), on_local_shot (optional: a shot landed
@@ -42,7 +42,7 @@ type LineSecurityOptions = {
     rank: f32
     bind_item?: any
 }
-export let TURRET_STATIONS: any = ["bloor_yonge", "wellesley", "college"]
+export let TURRET_STATIONS: any = ["bloor_yonge", "wellesley"]
 // A room stays drawn this long for a capture.
 let CAPTURE_HOLD = 5.0
 let WATCH_SECONDS = 0.2
@@ -171,14 +171,12 @@ export fn line_security(options: LineSecurityOptions) -> any {
         wall_color = HALL_CONCRETE ceiling_color = HALL_CEILING floor_color = HALL_CONCRETE
         scope = scope control = control mitten_spawner = false right_door = depths.side_door
         left_vent = depths.left_vent
-        // Three along the back wall; one each side of the doorway and one on
-        // the left-hand wall make six, clear of the headset on the right.
+        // Three along the back wall and one each side of the doorway make five;
+        // the left-hand wall, with the vent, stays clear.
         extra_stations = [
             // Clear of the frame the blast door slides into.
             { position = [(0.7 + hw) / 2.0, hd - 0.2] yaw = Math.pi },
-            { position = [-(0.7 + hw) / 2.0, hd] yaw = Math.pi },
-            // Leaves the way to the vent open.
-            { position = [-hw, 0.6] yaw = Math.pi / 2.0 }
+            { position = [-(0.7 + hw) / 2.0, hd] yaw = Math.pi }
         ]
     })
     let room_root = T.position(place.at[0], place.at[1], place.at[2]).rotation(0.0, place.yaw, 0.0) { room.root }

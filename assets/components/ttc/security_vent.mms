@@ -4,7 +4,7 @@ import { span } from "./hall_parts.mms"
 
 // The crawl-through duct from Line 1's security room to its boiler room, a
 // way round the blast door: out of the bottom of the security room's
-// left-hand wall, in the open between two desks, 6 m straight on, one corner,
+// left-hand wall, in the open past the desks, 6 m straight on, one corner,
 // then into the boiler room's west wall between its tanks. A grate covers each end:
 // pull it off to get through.
 //
