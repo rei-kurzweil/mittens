@@ -31,6 +31,13 @@ type TubeDetail = { pole_sides: f32, handle_sides: f32, bend_pieces: f32 }
 let NEAR_DETAIL = { pole_sides = 16 handle_sides = 12 bend_pieces = 12 }
 let FAR_DETAIL = { pole_sides = 6 handle_sides = 4 bend_pieces = 4 }
 
+// From further still, everything is boxes: the rail and poles one long one
+// each, and a handle a triangle of three, a silver bar on the rail and two
+// red ones from its ends, meeting this far out, where the grip's bend is.
+let BOX_HANDLE_REACH = 0.30
+let BOX_GRIP_THICK = 0.034
+let BOX_POLE_THICK = 0.031
+
 fn handle_count(car_length: f32) -> f32 { return Math.floor((car_length - 1.2) / 0.5) }
 fn handle_z(i: f32, car_length: f32) -> f32 {
     let span = car_length - 1.2
@@ -98,6 +105,41 @@ fn grip_parts(car_length: f32, ceiling: f32, detail: TubeDetail) -> any {
     }
 }
 
+// The boxes: the silver ones (rail, poles, handle bars), and the red ones.
+fn box_metal_parts(car_width: f32, car_length: f32, ceiling: f32, door_z: f32, door_width: f32) -> any {
+    return T {
+        T.position(0.0, ceiling - 0.10, 0.0).scale(BOX_POLE_THICK, BOX_POLE_THICK, car_length - 0.6) { R.cube() {} }
+        for side in [-1.0, 1.0] {
+            for door in [-door_z, door_z] {
+                for corner in [-1.0, 1.0] {
+                    T.position(side * (car_width / 2.0 - 0.35), ceiling / 2.0, door + corner * (door_width / 2.0 + 0.05))
+                        .scale(BOX_POLE_THICK, ceiling, BOX_POLE_THICK) { R.cube() {} }
+                }
+            }
+        }
+        for i in range(handle_count(car_length)) {
+            T.position(0.0, ceiling - 0.10, handle_z(i, car_length)).rotation(0.0, 0.0, handle_turn(i))
+                .scale(2.0 * HANDLE_HALF_WIDTH, 0.028, 0.028) { R.cube() {} }
+        }
+    }
+}
+fn box_grip_parts(car_length: f32, ceiling: f32) -> any {
+    let lean = Math.atan2(HANDLE_HALF_WIDTH, BOX_HANDLE_REACH)
+    let length = Math.sqrt(HANDLE_HALF_WIDTH * HANDLE_HALF_WIDTH + BOX_HANDLE_REACH * BOX_HANDLE_REACH)
+    return T {
+        for i in range(handle_count(car_length)) {
+            T.position(0.0, ceiling - 0.10, handle_z(i, car_length)).rotation(0.0, 0.0, handle_turn(i)) {
+                for side in [-1.0, 1.0] {
+                    T.position(side * HANDLE_HALF_WIDTH / 2.0, -BOX_HANDLE_REACH / 2.0, 0.0).rotation(0.0, 0.0, -side * lean)
+                        .scale(BOX_GRIP_THICK, length, BOX_GRIP_THICK) {
+                        R.cube() { C.rgba(GRIP_RED[0], GRIP_RED[1], GRIP_RED[2], 1.0) }
+                    }
+                }
+            }
+        }
+    }
+}
+
 // Frame at platform height in car space. Batch the rail, poles and handle
 // fittings together, with a separate batch for the red overmould. All of it
 // is Climbable: an XR grip on a pole or handle holds the hand there, so a
@@ -105,9 +147,10 @@ fn grip_parts(car_length: f32, ceiling: f32, detail: TubeDetail) -> any {
 // batches keep their parts (keep_transforms): a merged part is a raycast
 // target, and so grippable, only then.
 // From simple_from metres (to the car's middle) the same shapes are drawn
-// with fewer sides (FAR_DETAIL, about a fifth of the triangles); those are
-// only drawn, never gripped, so they don't keep their parts.
-export fn subway_train_handles(name: str, car_width: f32, car_length: f32, ceiling: f32, door_z: f32, door_width: f32, simple_from: f32) -> any {
+// with fewer sides (FAR_DETAIL, about a fifth of the triangles), and from
+// boxes_from metres as boxes (about a fifteenth); those are only drawn,
+// never gripped, so they don't keep their parts.
+export fn subway_train_handles(name: str, car_width: f32, car_length: f32, ceiling: f32, door_z: f32, door_width: f32, simple_from: f32, boxes_from: f32) -> any {
     let metal = chrome()
     if !shared.grip {
         shared.grip = keep_shared(Material(plastic_definition).inputs({
@@ -123,6 +166,8 @@ export fn subway_train_handles(name: str, car_width: f32, car_length: f32, ceili
     let near_grips = grip_parts(car_length, ceiling, NEAR_DETAIL)
     let far_metal = metal_parts(car_width, car_length, ceiling, door_z, door_width, FAR_DETAIL)
     let far_grips = grip_parts(car_length, ceiling, FAR_DETAIL)
+    let box_metal = box_metal_parts(car_width, car_length, ceiling, door_z, door_width)
+    let box_grips = box_grip_parts(car_length, ceiling)
     let near = T {
         Climbable {}
         CombineMesh.keep_transforms() {
@@ -151,11 +196,26 @@ export fn subway_train_handles(name: str, car_width: f32, car_length: f32, ceili
             far_grips
         }
     }
+    let boxes = T {
+        Raycastable.disabled()
+        CombineMesh {
+            name = name + "_box_chrome"
+            metal.material
+            Texture.with_uri(metal.uri)
+            box_metal
+        }
+        CombineMesh {
+            name = name + "_box_red_grips"
+            shared.grip
+            box_grips
+        }
+    }
     return T {
         name = name
         LOD {
             near
             LOD.level(simple_from) { far }
+            LOD.level(boxes_from) { boxes }
         }
     }
 }

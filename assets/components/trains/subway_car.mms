@@ -30,8 +30,9 @@ import { sliding_panel } from "./sliding_panel.mms"
 //
 // Level of detail: from FAR_BOXES metres the car draws as a few boxes (body,
 // window band, running gear) and from GONE nothing; its light goes with the
-// detail. The poles, handles and seats get simpler first, from
-// SIMPLE_FITTINGS.
+// detail. Before that the poles and handles draw with fewer sides
+// (SIMPLE_HANDLES), then they and the seats turn into boxes
+// (BOX_FITTINGS).
 // Only drawing switches: the deck, walls and zones keep colliding.
 // The shell is brushed metal (ttc_materials.mms) and the floor the TTC
 // car floor (ttc/car_floor.mms: grippy grey with a velvet line).
@@ -91,9 +92,11 @@ let WINDOWS = [-6.8, -5.7, -1.8, -0.65, 0.65, 1.8, 5.7, 6.8]
 let BOGIE_CENTRE = 5.0
 let FAR_BOXES = 38.0
 let GONE = 100.0
-// From a car and a half away (measured to this car's middle) the poles and
-// handles draw with fewer sides, and each seat bank as three boxes.
-let SIMPLE_FITTINGS = LENGTH * 1.5
+// Both measured to this car's middle: from a car and a half away the poles
+// and handles draw with fewer sides, and from two as a few boxes each, like
+// the seat banks.
+let SIMPLE_HANDLES = LENGTH * 1.5
+let BOX_FITTINGS = LENGTH * 2.0
 // The ceiling's two top edges are bevelled, CEILING_BEVEL across and
 // CEILING_BEVEL_RISE up (a 1:2 slope), from the walls' tops to the ceiling.
 let CEILING_BEVEL = 0.40
@@ -446,11 +449,11 @@ export fn subway_car(options: SubwayCarOptions) -> any {
     let seat_lod = T {
         LOD {
             seats
-            LOD.level(SIMPLE_FITTINGS) { far_seats }
+            LOD.level(BOX_FITTINGS) { far_seats }
         }
     }
     fittings.attach(seat_lod)
-    let handles = subway_train_handles(name + "_handles", WIDTH, LENGTH, CEILING - FLOOR_TOP, DOOR_Z, DOOR_WIDTH, SIMPLE_FITTINGS)
+    let handles = subway_train_handles(name + "_handles", WIDTH, LENGTH, CEILING - FLOOR_TOP, DOOR_Z, DOOR_WIDTH, SIMPLE_HANDLES, BOX_FITTINGS)
     // The poles and handles are reached for, not shot at from afar: they're
     // ray targets only in the car's RaycastContext, searched by rays that
     // start within REACH of the car (from the platform through a doorway,
