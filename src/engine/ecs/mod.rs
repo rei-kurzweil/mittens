@@ -133,6 +133,9 @@ pub struct World {
     transform_operator_revision: u64,
     spring_collider_ids: std::collections::HashSet<ComponentId>,
     spring_collider_revision: u64,
+    /// Typed writes to what a combined mesh reads besides transforms, meshes
+    /// and materials: UVs, cut markers, occlusion settings, the batch itself.
+    batch_input_revision: u64,
     /// Typed contact registry: discovery never walks unrelated scene components.
     collidable_ids: std::collections::HashSet<ComponentId>,
     drop_zone_ids: std::collections::BTreeSet<ComponentId>,
@@ -521,6 +524,12 @@ impl World {
         (self.query_revision, self.spring_collider_revision)
     }
 
+    /// Moves whenever a batch input without its own comparison may have
+    /// changed (`CombineMeshSystem`).
+    pub(crate) fn batch_input_revision(&self) -> u64 {
+        self.batch_input_revision
+    }
+
     pub(crate) fn collidable_ids(&self) -> impl Iterator<Item = ComponentId> + '_ {
         self.collidable_ids.iter().copied()
     }
@@ -797,6 +806,13 @@ impl World {
             || kind == std::any::TypeId::of::<component::GLTFComponent>()
         {
             self.spring_collider_revision = self.spring_collider_revision.wrapping_add(1);
+        }
+        if kind == std::any::TypeId::of::<component::UVComponent>()
+            || kind == std::any::TypeId::of::<component::destroyable::DestroyedSourceComponent>()
+            || kind == std::any::TypeId::of::<component::AmbientOcclusionComponent>()
+            || kind == std::any::TypeId::of::<component::CombineMeshComponent>()
+        {
+            self.batch_input_revision = self.batch_input_revision.wrapping_add(1);
         }
         Some(typed)
     }

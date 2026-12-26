@@ -3,7 +3,9 @@
 //! view's frame relative to the tracked first-person frame, from the last
 //! rendered frame), or on the source without one.
 use super::TransformSystem;
-use crate::engine::ecs::component::{QueryRootMode, ViewFollowComponent, resolve_component_ref};
+use crate::engine::ecs::component::{
+    ComponentRef, QueryRootMode, ViewFollowComponent, parse_scoped_query, resolve_component_ref,
+};
 use crate::engine::ecs::{ComponentId, IntentValue, SignalEmitter, World};
 use crate::engine::transform::TransformTrs;
 use crate::utils::math::{mat4_inverse, mat4_mul};
@@ -64,9 +66,58 @@ fn resolve(world: &mut World, id: ComponentId, revision: u64) -> Option<Componen
         }
     }
     let reference = follow.source.clone();
-    let resolved = resolve_component_ref(world, &reference, Some(id), QueryRootMode::WorldRoot);
+    let previous = follow.resolved.and_then(|(_, resolved)| resolved);
+    // Something in the world was added or removed. A source that is still
+    // there and still answers to the reference stays: looking it up again
+    // searches the whole world, and in a fight that's every frame.
+    let resolved = previous
+        .filter(|&source| still_named(world, &reference, source))
+        .or_else(|| resolve_component_ref(world, &reference, Some(id), QueryRootMode::WorldRoot));
     if let Some(follow) = world.get_component_by_id_as_mut::<ViewFollowComponent>(id) {
         follow.resolved = Some((revision, resolved));
     }
     resolved
+}
+
+/// Whether `source` is alive and is itself what `reference` names. False for
+/// a selector that depends on ancestors, which is then resolved afresh.
+fn still_named(world: &World, reference: &ComponentRef, source: ComponentId) -> bool {
+    let Some(node) = world.get_component_record(source) else {
+        return false;
+    };
+    match reference {
+        ComponentRef::Guid(guid) => node.guid == *guid,
+        ComponentRef::Query(query) => {
+            world.component_matches_selector(source, parse_scoped_query(query).selector.trim())
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::engine::ecs::component::TransformComponent;
+
+    #[test]
+    fn a_source_is_kept_through_unrelated_changes_and_found_again_once_removed() {
+        let mut world = World::default();
+        let hand = |world: &mut World| {
+            world.add_component_boxed_named("hand", Box::new(TransformComponent::new()))
+        };
+        let first = hand(&mut world);
+        let follow = world.add_component(ViewFollowComponent::new(ComponentRef::Query(
+            "[name='hand']".into(),
+        )));
+        let resolved = |world: &mut World| {
+            let revision = world.query_revision();
+            resolve(world, follow, revision)
+        };
+        assert_eq!(resolved(&mut world), Some(first));
+        let second = hand(&mut world);
+        assert_eq!(resolved(&mut world), Some(first));
+        world.remove_component_leaf(first).unwrap();
+        assert_eq!(resolved(&mut world), Some(second));
+        world.remove_component_leaf(second).unwrap();
+        assert_eq!(resolved(&mut world), None);
+    }
 }

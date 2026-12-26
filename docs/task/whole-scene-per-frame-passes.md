@@ -30,12 +30,44 @@ Changed 2026-12-26 for 0.13.1 (also unbuilt and unmeasured when written):
 - `prep_ms` and `record_ms` are split into `prep_*` and `record_*` phases, in
   `phases` of a performance recording and in the stats panel's slowest three.
 
+Recording of 2026-12-26 08:03 UTC (Line 1, 93,800 components, 1,035 of 11,298
+drawn), 66 s, means per frame:
+
+| | calm (33 s) | busy (30 s) |
+|---|---|---|
+| fps / frame ms | 29.9 / 33.8 | 21.8 / 46.3 |
+| update | 9.2 | 20.6 |
+| of it `layout` | 2.5 | 10.5 |
+| prep / record | 4.1 / 4.1 | 5.5 / 4.6 |
+| of prep `prep_combined_meshes` | 3.5 | 3.5 |
+| waiting for the GPU | 7.1 | 7.1 |
+
+- The calm frame's work is about 24 ms end to end (the CPU waits for the GPU),
+  just over the 22.2 ms a 45 fps frame has, so the headset holds it to 33.3.
+- The `layout` phase is mostly not layout: it includes `ViewFollowSystem` and
+  the main command flush. Its time follows `tree_patches`, i.e. components
+  added or removed (correlation 0.96, about 9 ms each). `ViewFollow` searched
+  the whole world for its source, once per controller, in every frame where the
+  topology had changed anywhere. It now keeps a source that is still alive and
+  still answers to its reference.
+- `prep_combined_meshes`: every drawn `keep_transforms` batch walked and hashed
+  its subtree each frame. A batch found current is now "settled": its meshes,
+  materials and local transforms are compared directly until the topology log
+  touches it.
+
+Both fixes are unbuilt and unmeasured, and the `ViewFollow` cost is read from
+the code and the correlation, not timed by itself. Compare `layout` against
+`tree_patches`, and `prep_combined_meshes`, in the next recording.
+
 Still grows with the scene, measure before changing:
+
+- `resolve_world_root_query` scans every component for the roots, then searches
+  below each: any reference resolved from the world root on a topology change
+  costs as `ViewFollow` did.
 
 - `prepare_draw_cache` classifies every instance whenever any one changes
   opacity, texture, material or registration (a fade does each frame).
-- `CombineMeshSystem::reconcile_and_build` visits every root each frame, and
-  drawn ones with `keep_transforms` hash all their sources.
+- `CombineMeshSystem::reconcile_and_build` visits every root each frame.
 - `sync_deformation_ranges`, `refresh_command_dependencies` and
   `prepare_custom_programs`: one pass each per eye.
 

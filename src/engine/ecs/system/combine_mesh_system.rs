@@ -6,7 +6,7 @@ use crate::engine::ecs::World;
 use crate::engine::ecs::component::destroyable::DestroyedSourceComponent;
 use crate::engine::ecs::component::{
     ColorComponent, CombineMeshComponent, EmissiveComponent, MeshComponent, RenderableComponent,
-    TransformGizmoComponent, UVComponent,
+    TransformComponent, TransformGizmoComponent, UVComponent,
 };
 use crate::engine::ecs::system::{
     MeshBoundsSystem, MeshOutputKind, RenderableSystem, TransformSystem,
@@ -30,6 +30,75 @@ pub struct CombineMeshSystem {
     unpacked: HashSet<ComponentId>,
     cut_batches: HashSet<ComponentId>,
     occlusion: CombinedOcclusion,
+    /// Kept batches known to match their output: checked by comparing the
+    /// inputs noted here, not by walking and hashing their subtrees.
+    settled: HashMap<ComponentId, SettledBatch>,
+    /// Where in the world's topology log, and at which input revision,
+    /// `settled` was last brought up to date.
+    settled_at: Option<(u64, u64)>,
+}
+
+/// The inputs of a `keep_transforms` batch when its output was last found
+/// current. Only batches of ordinary transforms and built-in meshes settle.
+#[derive(Debug)]
+struct SettledBatch {
+    sources: Vec<(ComponentId, CpuMeshHandle, MaterialHandle)>,
+    /// Every transform between a source and the root, with its local model.
+    transforms: Vec<(ComponentId, [[f32; 4]; 4])>,
+    /// The root's ancestors up to its nearest transform: an operator added
+    /// there changes how the sources are read.
+    above: Vec<ComponentId>,
+}
+
+impl SettledBatch {
+    fn of(world: &World, root: ComponentId, sources: &[ComponentId]) -> Option<Self> {
+        let mut settled = Self {
+            sources: Vec::with_capacity(sources.len()),
+            transforms: Vec::new(),
+            above: Vec::new(),
+        };
+        let mut seen = HashSet::new();
+        for &source in sources {
+            // An imported mesh can arrive under the same key at any time.
+            let imported = world
+                .children_of(source)
+                .iter()
+                .any(|&child| world.get_component_by_id_as::<MeshComponent>(child).is_some());
+            if imported || !structural_source_path(world, root, source) {
+                return None;
+            }
+            let renderable = &world.get_component_by_id_as::<RenderableComponent>(source)?.renderable;
+            settled.sources.push((source, renderable.mesh, renderable.material));
+            let mut node = Some(source);
+            while let Some(id) = node.filter(|&id| id != root && seen.insert(id)) {
+                if let Some(transform) = world.get_component_by_id_as::<TransformComponent>(id) {
+                    settled.transforms.push((id, transform.transform.model));
+                }
+                node = world.parent_of(id);
+            }
+        }
+        let mut node = world.parent_of(root);
+        while let Some(id) = node {
+            settled.above.push(id);
+            if world.get_component_by_id_as::<TransformComponent>(id).is_some() {
+                break;
+            }
+            node = world.parent_of(id);
+        }
+        Some(settled)
+    }
+
+    fn unchanged(&self, world: &World) -> bool {
+        self.sources.iter().all(|&(id, mesh, material)| {
+            world
+                .get_component_by_id_as::<RenderableComponent>(id)
+                .is_some_and(|r| r.renderable.mesh == mesh && r.renderable.material == material)
+        }) && self.transforms.iter().all(|(id, model)| {
+            world
+                .get_component_by_id_as::<TransformComponent>(*id)
+                .is_some_and(|t| t.transform.model == *model)
+        })
+    }
 }
 
 #[derive(Debug)]
@@ -84,6 +153,34 @@ impl CombineMeshSystem {
         None
     }
 
+    /// Drop the settled batches that a change since the last pass may have
+    /// touched: any component added, removed, moved or relabelled in one.
+    fn unsettle_changed(&mut self, world: &World) {
+        let inputs = world.batch_input_revision();
+        let changes = self
+            .settled_at
+            .filter(|&(_, at)| at == inputs)
+            .and_then(|(cursor, _)| world.topology_changes_since(cursor));
+        match changes {
+            None => self.settled.clear(),
+            Some(changes) if !changes.is_empty() && !self.settled.is_empty() => {
+                let mut climbed = HashSet::new();
+                let mut stack: Vec<_> = changes.to_vec();
+                while let Some(node) = stack.pop() {
+                    if climbed.insert(node) {
+                        self.settled.remove(&node);
+                        stack.extend(world.parents_of(node));
+                    }
+                }
+                let changed: HashSet<_> = changes.iter().copied().collect();
+                self.settled
+                    .retain(|_, batch| !batch.above.iter().any(|id| changed.contains(id)));
+            }
+            Some(_) => {}
+        }
+        self.settled_at = Some((world.topology_cursor(), inputs));
+    }
+
     pub fn reconcile_and_build(
         &mut self,
         world: &mut World,
@@ -115,6 +212,7 @@ impl CombineMeshSystem {
             mesh_bounds.remove(root);
         }
         self.swap_in_finished_occlusion(visuals, assets, uploader);
+        self.unsettle_changed(world);
 
         for root in roots {
             if self.unpacked.contains(&root) {
@@ -135,6 +233,35 @@ impl CombineMeshSystem {
                 }
                 continue;
             }
+            // Drawn, and nothing it was baked from has changed: only its
+            // place and shared material can differ.
+            if self.settled.get(&root).is_some_and(|batch| batch.unchanged(world))
+                && let Some(output) = self.outputs.get_mut(&root)
+                && let Some(root_model) = TransformSystem::world_model(world, root)
+            {
+                let sources = &self.settled[&root].sources;
+                let material_source = super::material_system::MaterialSystem::resolve_source(
+                    world,
+                    sources.first().map_or(root, |source| source.0),
+                );
+                if material_source.is_none_or(|source| {
+                    visuals.materials.source_instance(source).is_some()
+                }) {
+                    if output.root_model != root_model {
+                        let _ = visuals.update_model(output.handle, root_model);
+                        output.root_model = root_model;
+                        mesh_bounds.update_model(root, root_model);
+                    }
+                    Self::bind_material(visuals, output, material_source);
+                    // One registered again (its room came back, say) still
+                    // isn't drawn beside the batch.
+                    for &(source, ..) in sources {
+                        renderables.suppress_renderable(world, visuals, source);
+                    }
+                    continue;
+                }
+            }
+            self.settled.remove(&root);
             let sources = self.sources_for_root(world, root);
             let keep_transforms = world
                 .get_component_by_id_as::<CombineMeshComponent>(root)
@@ -216,6 +343,11 @@ impl CombineMeshSystem {
                     let _ = visuals.update_model(old.handle, root_model);
                     old.root_model = root_model;
                     mesh_bounds.update_model(root, root_model);
+                }
+                if keep_transforms
+                    && let Some(batch) = SettledBatch::of(world, root, &sources)
+                {
+                    self.settled.insert(root, batch);
                 }
                 continue;
             }
@@ -760,6 +892,73 @@ mod tests {
             uploader.0, 2,
             "internal geometry motion still rebuilds the retained batch"
         );
+    }
+
+    #[test]
+    fn a_settled_batch_is_skipped_until_something_in_it_changes() {
+        let mut world = World::default();
+        let parent = world.add_component(TransformComponent::new());
+        let root = world.add_component(CombineMeshComponent::keep_transforms());
+        let local = world.add_component(TransformComponent::new().with_position(1., 2., 3.));
+        let source = world.add_component(RenderableComponent::cube());
+        for (a, b) in [(parent, root), (root, local), (local, source)] {
+            world.add_child(a, b).unwrap();
+        }
+        let mut visuals = VisualWorld::default();
+        let mut assets = RenderAssets::new();
+        let mut uploader = TestUploader::default();
+        let mut renderables = RenderableSystem::default();
+        let mut bounds = MeshBoundsSystem::default();
+        let mut combine = CombineMeshSystem::default();
+        let mut systems = crate::engine::ecs::SystemWorld::default();
+        systems.transform_changed(&mut world, &mut visuals, parent);
+        // Whether the batch is settled after a pass, and its fingerprint.
+        let mut pass = |world: &mut World, visuals: &mut VisualWorld| {
+            combine.reconcile_and_build(
+                world,
+                visuals,
+                &mut assets,
+                &mut uploader,
+                &mut renderables,
+                &mut bounds,
+            );
+            let output = &combine.outputs[&root];
+            (
+                combine.settled.contains_key(&root),
+                output.fingerprint,
+                output.root_model[3][0],
+            )
+        };
+        let (_, built, _) = pass(&mut world, &mut visuals);
+        assert_eq!(pass(&mut world, &mut visuals), (true, built, 0.0));
+        let mut move_to = |world: &mut World, visuals: &mut VisualWorld, id, x| {
+            let transform = world
+                .get_component_by_id_as_mut::<TransformComponent>(id)
+                .unwrap();
+            transform.transform.translation[0] = x;
+            transform.transform.recompute_model();
+            systems.transform_changed(world, visuals, id);
+        };
+        // Carried along (a train car): settled, and it follows.
+        move_to(&mut world, &mut visuals, parent, 7.0);
+        assert_eq!(pass(&mut world, &mut visuals), (true, built, 7.0));
+        // Something elsewhere came: still settled.
+        world.add_component(TransformComponent::new());
+        assert_eq!(pass(&mut world, &mut visuals), (true, built, 7.0));
+        // A part moved inside it.
+        move_to(&mut world, &mut visuals, local, 5.0);
+        let moved = pass(&mut world, &mut visuals).1;
+        assert_ne!(moved, built);
+        assert!(pass(&mut world, &mut visuals).0);
+        // A part added to it.
+        let extra = world.add_component(RenderableComponent::cube());
+        world.add_child(local, extra).unwrap();
+        let grown = pass(&mut world, &mut visuals).1;
+        assert_ne!(grown, moved);
+        assert!(pass(&mut world, &mut visuals).0);
+        // And taken away again.
+        world.remove_component_leaf(extra).unwrap();
+        assert_eq!(pass(&mut world, &mut visuals).1, moved);
     }
 
     #[test]
