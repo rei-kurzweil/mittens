@@ -1,8 +1,8 @@
 import { train_glass_material } from "../materials/train_glass_material.mms"
 import { emissive_surface } from "../materials/emissive_surface.mms"
-import { seat_bank, simple_seat_bank } from "../ttc/seat.mms"
+import { seat_bank_parts, simple_seat_bank } from "../ttc/seat.mms"
 import { car_floor } from "../ttc/car_floor.mms"
-import { brushed_metal, chrome, velvet } from "../ttc/ttc_materials.mms"
+import { brushed_metal, chrome, velvet, VELVET_RED } from "../ttc/ttc_materials.mms"
 import { ttc_door } from "../ttc/door.mms"
 import { subway_train_handles } from "./subway_train_handle.mms"
 import { rocket_car_lights } from "../ttc/rocket_car_lights.mms"
@@ -409,17 +409,23 @@ export fn subway_car(options: SubwayCarOptions) -> any {
     let floor_spot = T.position(0.0, FLOOR_TOP, 0.0) { floor_surface.root }
     fittings.attach(floor_spot)
     let deck_parts = []
-    let seats = T { name = name + "_seats" }
+    let near_velvet = []
+    let near_chrome = []
+    let near_frame = []
     let far_velvet = []
     let far_chrome = []
     for side in [-1.0, 1.0] {
         for z in bench_spots {
-            let bench = seat_bank(2, { name = name + "_seats_" + side + "_" + z })
+            let bench = seat_bank_parts(2, VELVET_RED)
             // The bank's sitters face local +Z: turn that toward the aisle.
             let seat_x = side * (WIDTH / 2.0 - WALL - SEAT_INSET - bench.depth / 2.0)
             let turn = -side * Math.pi / 2.0
-            let place = T.position(seat_x, FLOOR_TOP, z).rotation(0.0, turn, 0.0) { bench.root }
-            seats.attach(place)
+            let velvet_near = T.position(seat_x, FLOOR_TOP, z).rotation(0.0, turn, 0.0) { bench.velvet }
+            let chrome_near = T.position(seat_x, FLOOR_TOP, z).rotation(0.0, turn, 0.0) { bench.chrome }
+            let frame_near = T.position(seat_x, FLOOR_TOP, z).rotation(0.0, turn, 0.0) { bench.frame }
+            near_velvet.push(velvet_near)
+            near_chrome.push(chrome_near)
+            near_frame.push(frame_near)
             let simple = simple_seat_bank(2)
             let velvet_place = T.position(seat_x, FLOOR_TOP, z).rotation(0.0, turn, 0.0) { simple.velvet }
             let chrome_place = T.position(seat_x, FLOOR_TOP, z).rotation(0.0, turn, 0.0) { simple.chrome }
@@ -429,8 +435,30 @@ export fn subway_car(options: SubwayCarOptions) -> any {
                 [bench.depth, bench.seat_height, bench.width]))
         }
     }
-    // From afar the car's banks are one red mesh and one silver one.
+    // All the car's banks are one mesh of each surface; from afar one red
+    // mesh and one silver one, of plain boxes.
     let silver = chrome()
+    let seats = T {
+        name = name + "_seats"
+        CombineMesh {
+            name = name + "_seats_velvet"
+            velvet()
+            for bank in near_velvet { bank }
+        }
+        CombineMesh {
+            name = name + "_seats_chrome"
+            silver.material
+            Texture.with_uri(silver.uri)
+            TextureFiltering.linear()
+            for bank in near_chrome { bank }
+        }
+        CombineMesh {
+            name = name + "_seats_frame"
+            // The car's shared anime material, untextured here.
+            brushed_metal().material
+            for bank in near_frame { bank }
+        }
+    }
     let far_seats = T {
         name = name + "_far_seats"
         Raycastable.disabled()

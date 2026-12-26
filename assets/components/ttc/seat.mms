@@ -12,10 +12,13 @@ import { velvet, chrome, brushed_metal, VELVET_RED } from "./ttc_materials.mms"
 // options (optional): name, color ([r, g, b] velvet).
 // Returns { root, width, depth, seat_height }.
 //
+// seat_bank_parts(count, color): the bank's { velvet, chrome, frame } parts
+// in its frame and its size, for the caller to combine many banks into one
+// mesh of each (subway_car.mms).
+//
 // simple_seat_bank(count): the same bank from afar, as three boxes: a red
 // cushion and backrest, and a silver frame behind them down to the floor.
-// Returns { velvet, chrome }, their parts in the bank's frame, for the
-// caller to combine many banks into one mesh of each (subway_car.mms).
+// Returns { velvet, chrome }, to combine the same way.
 type SeatOptions = { name?: str, color?: vec3 }
 
 export let SEAT_WIDTH: f32 = 0.46
@@ -46,18 +49,11 @@ fn back_frame(x: f32, contents: any) -> any {
     return frame
 }
 
-export fn seat_bank(count: f32, options: SeatOptions) -> any {
-    let name = "ttc_seat_bank"
-    let color = VELVET_RED
-    if options != null {
-        if options.name != null { name = options.name }
-        if options.color != null { color = options.color }
-    }
+export fn seat_bank_parts(count: f32, color: vec3) -> any {
     let width = count * SEAT_WIDTH + (count - 1) * SEAT_GAP
     let back_height = BACK_TOP - BACK_BOTTOM
     let cushion_y = SEAT_HEIGHT - CUSHION_THICK / 2.0
     let bezel_y = SEAT_HEIGHT - CUSHION_THICK
-    let chrome_surface = chrome()
     let velvet_parts = []
     let chrome_parts = []
     let frame_parts = []
@@ -83,28 +79,44 @@ export fn seat_bank(count: f32, options: SeatOptions) -> any {
         }
         frame_parts.push(block([x, PEDESTAL[1] / 2.0, 0.0], PEDESTAL, FRAME_COLOR))
     }
+    let velvet_root = T { for part in velvet_parts { part } }
+    let chrome_root = T { for part in chrome_parts { part } }
+    let frame_root = T { for part in frame_parts { part } }
+    return { velvet = velvet_root chrome = chrome_root frame = frame_root
+        width = width depth = CUSHION_DEPTH + BACK_THICK seat_height = SEAT_HEIGHT }
+}
+
+export fn seat_bank(count: f32, options: SeatOptions) -> any {
+    let name = "ttc_seat_bank"
+    let color = VELVET_RED
+    if options != null {
+        if options.name != null { name = options.name }
+        if options.color != null { color = options.color }
+    }
+    let parts = seat_bank_parts(count, color)
+    let chrome_surface = chrome()
     let root = T {
         name = name
         CombineMesh {
             name = name + "_velvet"
             velvet()
-            for part in velvet_parts { part }
+            parts.velvet
         }
         CombineMesh {
             name = name + "_chrome"
             chrome_surface.material
             Texture.with_uri(chrome_surface.uri)
             TextureFiltering.linear()
-            for part in chrome_parts { part }
+            parts.chrome
         }
         CombineMesh {
             name = name + "_frame"
             // The car's shared anime material, untextured here.
             brushed_metal().material
-            for part in frame_parts { part }
+            parts.frame
         }
     }
-    return { root = root width = width depth = CUSHION_DEPTH + BACK_THICK seat_height = SEAT_HEIGHT }
+    return { root = root width = parts.width depth = parts.depth seat_height = parts.seat_height }
 }
 
 export fn simple_seat_bank(count: f32) -> any {

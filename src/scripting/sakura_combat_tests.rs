@@ -383,6 +383,37 @@ fn full_auto_machine_pistol_holds_192_with_auto_and_a_shared_heat_sink() {
     assert_eq!(sinks[0], sinks[1]);
 }
 
+/// A burst's rays are drawn only while they fly.
+#[test]
+fn an_idle_glow_burst_is_not_drawn() {
+    let mut scene = Universe::new(World::default());
+    let clock = Arc::new(TestClock::default());
+    scene
+        .load_mms_source_at_path(
+            r#"
+            import { glow_burst } from "../assets/components/materials/glow_burst.mms"
+            let events = T { name = "combat_test_events" }
+            events
+            let burst = glow_burst({ name = "sparks" seconds = 0.4 delay = 0.1 })
+            burst.root
+            on(events, "DataEvent", fn(event) { burst.play() })
+            "#,
+            "examples/_idle_burst_test.mms",
+        )
+        .unwrap();
+    scene.systems.clock.set_driver(clock.clone());
+    let drawn_after = |scene: &mut Universe, frames| {
+        for _ in 0..frames {
+            advance(scene, &clock);
+        }
+        !scene.world.render_hidden_under(named(scene, "sparks"))
+    };
+    assert!(!drawn_after(&mut scene, 3), "idle");
+    event(&mut scene, "Play");
+    assert!(drawn_after(&mut scene, 36), "flying");
+    assert!(!drawn_after(&mut scene, 60), "over");
+}
+
 #[test]
 fn full_auto_machine_pistol_overheats_vents_and_fires_again() {
     let mut scene = Universe::new(World::default());

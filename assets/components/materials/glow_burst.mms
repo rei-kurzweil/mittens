@@ -19,6 +19,7 @@
 //   seconds (0.4) and delay (0): run time and wait after play(),
 //   beats_per_second (2): the scene's animation tempo,
 //   seed: varies the pattern between bursts built alike.
+// Its rays are drawn only while they fly: an idle burst costs no drawing.
 // Returns { root, play, stop }.
 import { f32, str } from "types"
 import { gaussian_glow_material, glow_line, keep_shared } from "./glow_splat.mms"
@@ -113,12 +114,14 @@ export fn glow_burst(options: any) -> any {
     }
     fn hide() {
         for ray in rays { ray.reach.update_transform([0.0, 0.0, 0.0], [0.0, 0.0, 0.0], [0.0, 0.0, 0.0]) }
+        root.set_rendered(false)
     }
     // progress 0..1: out, longer, fainter.
     fn at(progress: f32) {
         let distance = start + (end - start) * progress
         let grow = 1.0 + (stretch - 1.0) * progress
         let alpha = 1.0 - progress
+        root.set_rendered(true)
         for i in range(state.active) {
             let ray = rays[i]
             ray.reach.update_transform([distance, 0.0, 0.0], [0.0, 0.0, 0.0], [grow, 1.0, 1.0])
@@ -136,6 +139,7 @@ export fn glow_burst(options: any) -> any {
         Keyframe.at((delay + seconds) * bps) { hide() }
     }
     root.attach(animation)
+    root.set_rendered(false)
     fn play() {
         scatter()
         animation.play()

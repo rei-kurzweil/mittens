@@ -59,6 +59,13 @@ Both fixes are unbuilt and unmeasured, and the `ViewFollow` cost is read from
 the code and the correlation, not timed by itself. Compare `layout` against
 `tree_patches`, and `prep_combined_meshes`, in the next recording.
 
+The draw census (972 instances, front car at Union): a third were idle weapon
+effects of stations out of sight (muzzle rays, plasma vents and flashes, kept
+at scale zero, which still draws), a quarter the three train cars. Now idle
+effects are hidden (`set_rendered`) and a car's eight seat banks are one mesh
+per surface. The renderer has no view frustum culling: what's loaded draws,
+behind the viewer too. All unmeasured.
+
 Still grows with the scene, measure before changing:
 
 - `resolve_world_root_query` scans every component for the roots, then searches

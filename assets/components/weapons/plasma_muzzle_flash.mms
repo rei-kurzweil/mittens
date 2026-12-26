@@ -35,7 +35,8 @@ export fn plasma_muzzle_flash(options: any) -> any {
     let bps = option(options, "beats_per_second", 2.0)
     let pop_color = [0.75, 1.0, 1.0]
 
-    // The pop: a round glow at the tip, shown by scale (zero draws nothing).
+    // The pop: a round glow at the tip. It and the cone are drawn only while
+    // they show (set_rendered): at scale zero they'd still be drawn.
     let pop_glow = pop_material()
     let pop = T.scale(0.0, 0.0, 0.0) {
         name = label + "_flash_pop"
@@ -60,6 +61,8 @@ export fn plasma_muzzle_flash(options: any) -> any {
     // progress 0..1: the pop swells and fades; the cone shows for the first
     // half, shrinking.
     fn at(progress: f32) {
+        pop.set_rendered(true)
+        cone.set_rendered(progress < 0.5)
         let swell = 0.7 + 0.9 * progress
         pop.update_transform([0.0, 0.0, 0.0], [0.0, 0.0, 0.0], [swell, swell, swell])
         for part in pop_parts { part.set_color([pop_color[0], pop_color[1], pop_color[2], 1.0 - progress]) }
@@ -68,9 +71,13 @@ export fn plasma_muzzle_flash(options: any) -> any {
         cone.update_transform([0.0, 0.0, 0.0], [0.0, Math.pi, 0.0], [c, c, c])
     }
     fn hide() {
+        pop.set_rendered(false)
+        cone.set_rendered(false)
         pop.update_transform([0.0, 0.0, 0.0], [0.0, 0.0, 0.0], [0.0, 0.0, 0.0])
         cone.update_transform([0.0, 0.0, 0.0], [0.0, Math.pi, 0.0], [0.0, 0.0, 0.0])
     }
+    pop.set_rendered(false)
+    cone.set_rendered(false)
     let step = seconds / 4.0
     let animation = Animation.paused().length(seconds * bps) {
         name = label + "_flash_clip"

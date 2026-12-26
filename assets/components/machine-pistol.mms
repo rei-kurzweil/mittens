@@ -348,6 +348,12 @@ export fn machine_pistol(options: MachinePistolOptions) -> any {
             }
         }
     }
+    // The label the selector doesn't use belongs to nothing: keep it from
+    // being drawn at the scene's origin.
+    let unused_label = auto_label
+    if options["auto_selector"] { unused_label = burst_label }
+    let unused_spot = T { name = label + "_unused_label" unused_label }
+    unused_spot.set_rendered(false)
     if options["mode"] != null { set_mode(options.mode) }
     // options.selector_hidden: the selector starts hidden (not drawn). A
     // hand-held gun shows it while held (show_selector); a gun that never

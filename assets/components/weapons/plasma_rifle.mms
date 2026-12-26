@@ -435,6 +435,20 @@ export fn plasma_rifle(label: str, options: PlasmaRifleOptions) -> any {
         cell.remove_subtree()
         set_ammo(rounds)
     })
+    // The charge left, on the back of the top cover facing the holder;
+    // hidden from afar like the model.
+    let count_spot = T.position(-0.018, 0.12, 0.132).scale(0.018, 0.018, 0.018) { Raycastable.disabled() }
+    if !unlimited {
+        let count_text = Text {
+            name = label + "_ammo_count"
+            "" + state.ammo
+            C.rgba(0.45, 0.9, 1.0, 1.0)
+            emissive_surface()
+            EM.on().intensity(3.0)
+        }
+        count_spot.attach(count_text)
+    }
+    let ammo_view = T { count_spot }
     let grip = T.rotation_quat(0.5, -0.5, -0.5, 0.5) {
         name = label + "_grip"
         Selectable.off()
@@ -446,19 +460,7 @@ export fn plasma_rifle(label: str, options: PlasmaRifleOptions) -> any {
         // Hidden beyond options.hide_beyond (weapon_lod).
         weapon_lod(options["hide_beyond"], model)
         T.position(CELL_WELL[0], CELL_WELL[1], CELL_WELL[2]) { cell_well }
-        // The charge left, on the back of the top cover facing the holder.
-        if !unlimited {
-            T.position(-0.018, 0.12, 0.132).scale(0.018, 0.018, 0.018) {
-                Raycastable.disabled()
-                Text {
-                    name = label + "_ammo_count"
-                    "" + state.ammo
-                    C.rgba(0.45, 0.9, 1.0, 1.0)
-                    emissive_surface()
-                    EM.on().intensity(3.0)
-                }
-            }
-        }
+        weapon_lod(options["hide_beyond"], ammo_view)
     }
     if !unlimited {
         counter.text = grip.query("[name='" + label + "_ammo_count']")

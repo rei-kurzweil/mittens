@@ -97,7 +97,9 @@ export fn plasma_rifle_overheated(options: any) -> any {
             for part in puff.parts { part.set_color([puff.color[0], puff.color[1], puff.color[2], alpha]) }
         }
     }
+    // Not drawn at all until started again.
     fn hide() {
+        root.set_rendered(false)
         for puff in puffs { puff.reach.update_transform([0.0, 0.0, 0.0], [0.0, 0.0, 0.0], [0.0, 0.0, 0.0]) }
     }
     // Each keyframe advances one step through the cycle (in order, so the
@@ -115,8 +117,10 @@ export fn plasma_rifle_overheated(options: any) -> any {
         }
     }
     root.attach(clip)
+    root.set_rendered(false)
     fn start() {
         cycle.step = 0
+        root.set_rendered(true)
         clip.loop_anim()
     }
     fn stop() {

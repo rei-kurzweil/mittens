@@ -104,11 +104,16 @@ fn instance(index: f32) -> any {
     }
     let pop_parts = pop.query_all("renderable")
     fn pop_at(progress: f32) {
+        pop.set_rendered(true)
         let s = 0.6 + 0.9 * progress
         pop.update_transform([0.0, 0.0, 0.0], [0.0, 0.0, 0.0], [s, s, s])
         for part in pop_parts { part.set_color([POP[0], POP[1], POP[2], 1.0 - progress]) }
     }
-    fn pop_hide() { pop.update_transform([0.0, 0.0, 0.0], [0.0, 0.0, 0.0], [0.0, 0.0, 0.0]) }
+    fn pop_hide() {
+        pop.update_transform([0.0, 0.0, 0.0], [0.0, 0.0, 0.0], [0.0, 0.0, 0.0])
+        pop.set_rendered(false)
+    }
+    pop.set_rendered(false)
     // The pop is quicker than the streaks.
     let pop_seconds = SECONDS * 0.5
     let step = pop_seconds / 4.0
