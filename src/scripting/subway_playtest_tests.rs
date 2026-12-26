@@ -146,6 +146,34 @@ fn subway_machine_pistol_ray_carves_a_pillar_in_a_combined_batch() {
     assert!(cast(&scene.world, 2.0) < 2.76, "the adjacent pillar should stay intact");
 }
 
+/// A player flying up meets the sloped ceilings: a flare's, and the bevel
+/// over a platform's edge.
+#[test]
+fn subway_sloped_ceilings_are_solid() {
+    use crate::engine::ecs::system::world_raycast::raycast;
+    let mut scene = load(r#"
+        import { subway_station_flare } from "../assets/components/subway_station_flare.mms"
+        import { subway_station_platform } from "../assets/components/subway_station_platform.mms"
+        let flare = subway_station_flare({ name = "flare" length = 60.0 opening_half = 6.0 track_x = 4.6 })
+        flare.root
+        let station = subway_station_platform({ name = "station" length = 60.0 layout = "side" })
+        T.position(100.0, 0.0, 0.0) { station.root }
+        "#, "examples/_subway_ceiling_test.mms");
+    update(&mut scene, 2);
+    let up = |x: f32, z: f32| raycast(&scene.world, [x, 1.0, z], [0.0, 1.0, 0.0], 6.0);
+    // From 2.97 at the tunnel to 3.47 at the station, in 5 cm steps.
+    for z in [1.0, 27.0, 59.0] {
+        let height = 1.0 + up(0.0, z).expect("the flare's ceiling");
+        let drawn = 2.97 + 0.5 * z / 60.0;
+        assert!((-0.01..=0.06).contains(&(height - drawn)), "{height} at {z}, drawn at {drawn}");
+    }
+    // Just in from the platform's edge (3.5 m from the middle).
+    for x in [3.6, 4.2, 4.8] {
+        let height = 1.0 + up(100.0 + x, 0.0).expect("the bevel over the platform's edge");
+        assert!((3.4..4.4).contains(&height), "{height} at {x}");
+    }
+}
+
 /// Union's and Bloor-Yonge's stairs load whichever way they climb and open,
 /// and their steps turn into a ramp from afar.
 #[test]

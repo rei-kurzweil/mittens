@@ -92,6 +92,9 @@ let CEILING_STEP = 0.85
 let CEILING_SLOPE = Math.pi / 6.0
 let BEVEL_RUN = CEILING_STEP / Math.tan(CEILING_SLOPE)
 let BEVEL_THICK = 0.3
+// The bevel's collision, in level steps across it: nothing collides with a
+// tilted box.
+let BEVEL_STEPS = 6
 let PEDESTRIAN_CEILING = SUBWAY_SECTION.track_ceiling + CEILING_STEP
 // A track's lane: the track in the middle, a platform edge or wall 1.6 m
 // either side (a car is 3.1 m wide). Two tracks side by side are TRACK_GAP
@@ -322,6 +325,8 @@ export fn subway_station_platform(options: SubwayStationPlatformOptions) -> any 
 
     // The trackways (each run of tracks and dividers between platforms):
     // the trackbed and the ceiling over it, out under a side wall.
+    let opening = Math.max(-section.opening[0], section.opening[1])
+    let meets_tunnel = opening <= s.trackway_half + 0.01 && section.track_x <= s.track_x + 0.01
     let runs = []
     let run = { open = false x0 = 0.0 x1 = 0.0 }
     for lane in lanes {
@@ -340,6 +345,14 @@ export fn subway_station_platform(options: SubwayStationPlatformOptions) -> any 
         if x1 == section.right { x1 = x1 + t }
         add([x0, bottom, z0], [x1, s.slab_top, z1], ["dark", "dark", "dark", "trough_floor", "dark", "dark"])
         add([x0, s.track_ceiling, z0], [x1, roof, z1], ["dark", "dark", "track_ceiling", "dark", "dark", "dark"])
+        // A station as wide as the tunnel meets it with no flare between: a
+        // lintel at each end from its ceiling down to the tunnel's, which is
+        // lower.
+        if meets_tunnel {
+            let lintel = ["dark", "dark", "track_ceiling", "dark", "dark", "dark"]
+            add([x0, s.tunnel_ceiling, z0], [x1, s.track_ceiling, z0 + t], lintel)
+            add([x0, s.tunnel_ceiling, z1 - t], [x1, s.track_ceiling, z1], lintel)
+        }
     }
     // A track at the side: the wall across it, dark below the platforms'
     // height, tiled above.
@@ -555,6 +568,18 @@ export fn subway_station_platform(options: SubwayStationPlatformOptions) -> any 
             }
         }
         side.root.attach(bevels)
+        // Solid from just over the slope up to the ceiling's top.
+        for bevel in side.bevels {
+            for i in range(BEVEL_STEPS) {
+                let far = (i + 1) / BEVEL_STEPS
+                let under = s.track_ceiling + CEILING_STEP * far
+                let x = bevel.edge - bevel.out * BEVEL_RUN * (i + 0.5) / BEVEL_STEPS
+                let step = T.position(x, (under + ceiling_top) / 2.0, 0.0).scale(BEVEL_RUN / BEVEL_STEPS, ceiling_top - under, length - 2.0 * t) {
+                    Zone.cube([0.5, 0.5, 0.5]) { Collidable.static().friction(0.85) {} }
+                }
+                side.root.attach(step)
+            }
+        }
     }
     finish_side(east_half, "")
     if alcove { finish_side(west_half, "_west") }

@@ -36,6 +36,9 @@ export let FLARE_LENGTH: f32 = 60.0
 // Wall pieces and track steps this long (about).
 let WALL_STEP = 3.0
 let TRACK_STEP = 2.0
+// The pitched ceiling's collision, in level pieces about this long: nothing
+// collides with a pitched box.
+let ROOF_STEP = 6.0
 let DARK = [0.20, 0.20, 0.22]
 let FLOOR = [0.115, 0.075, 0.068]
 let CEILING = [0.12, 0.12, 0.13]
@@ -119,11 +122,16 @@ export fn subway_station_flare(options: SubwayStationFlareOptions) -> any {
         R.cube() { C.rgba(CEILING[0], CEILING[1], CEILING[2], 1.0) }
     }
     drawn.push(roof_piece)
-    let roof_contact = T.position(0.0, (top + tunnel_top) / 2.0 + 0.15, length / 2.0)
-        .rotation(pitch_angle, 0.0, 0.0) {
-        Zone.cube([outer, 0.15, roof_length / 2.0]) { Collidable.static() {} }
+    // Each piece's underside at the drawn ceiling's highest over it (at most
+    // rise * ROOF_STEP / length above the rest).
+    let roof_steps = Math.max(1, Math.ceil(length / ROOF_STEP))
+    let roof_top = Math.max(top, tunnel_top) + 0.3
+    for i in range(roof_steps) {
+        let za = length * i / roof_steps
+        let zb = length * (i + 1) / roof_steps
+        let under = tunnel_top + Math.max(rise * za, rise * zb) / length
+        solids.push(turned([0.0, (under + roof_top) / 2.0, (za + zb) / 2.0], 0.0, [2.0 * outer, roof_top - under, zb - za], null))
     }
-    solids.push(roof_contact)
     // Each wall in straight pieces along the S, its inside face on the S
     // (pieces overlap a little at their joints).
     let pieces = Math.max(2, Math.ceil(length / WALL_STEP))
