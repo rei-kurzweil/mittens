@@ -9,6 +9,12 @@
 //! MMS module (`export let snapshots = [...]`) and returns its path. The host
 //! names the file; scripts only supply the data.
 //!
+//! `Performance.mark(text)`: notes a moment (a playtest's button press, a
+//! wave coming out) for whoever is recording; `Performance.take_marks()`
+//! returns the texts since the last call, oldest first, and forgets them. A
+//! recorder takes them with each snapshot, so they sit beside the timings of
+//! their second. Nobody recording: only the latest MAX_MARKS are kept.
+//!
 //! `Performance.request_draw_census()`: at the end of the next frame's render
 //! preparation, a one-off count of its draw calls and instances by phase, by
 //! shape and material, and by owner, written to `benchmarks/draws-<unix
@@ -16,6 +22,8 @@
 use super::MittensHost;
 use crate::scripting::runtime_config::{MittensApi, MittensBinding};
 use meow_meow_script as mms;
+use std::cell::RefCell;
+use std::collections::VecDeque;
 
 pub(crate) fn register(builder: &mut mms::RuntimeSpecBuilder<MittensBinding>) {
     builder.namespace("Performance", |namespace| {
@@ -28,6 +36,16 @@ pub(crate) fn register(builder: &mut mms::RuntimeSpecBuilder<MittensBinding>) {
             "request_draw_census",
             mms::ValueSignature::new(vec![], mms::ValueType::Null),
             MittensBinding::Api(MittensApi::PerformanceRequestDrawCensus),
+        );
+        namespace.api(
+            "mark",
+            mms::ValueSignature::new(vec![mms::ValueType::String], mms::ValueType::Null),
+            MittensBinding::Api(MittensApi::PerformanceMark),
+        );
+        namespace.api(
+            "take_marks",
+            mms::ValueSignature::new(vec![], mms::ValueType::Array),
+            MittensBinding::Api(MittensApi::PerformanceTakeMarks),
         );
         namespace.api(
             "save_benchmark",
@@ -43,6 +61,8 @@ pub(super) fn supports(api: MittensApi) -> bool {
         MittensApi::PerformanceTimingsPerFrame
             | MittensApi::PerformanceSaveBenchmark
             | MittensApi::PerformanceRequestDrawCensus
+            | MittensApi::PerformanceMark
+            | MittensApi::PerformanceTakeMarks
     )
 }
 
@@ -134,6 +154,25 @@ fn timings_table(t: crate::engine::frame_timings::FrameTimings) -> mms::Transpor
         ("phases".into(), mms::TransportValue::String(phases)),
         ("profile".into(), mms::TransportValue::String(super::profile_api::last_report())),
     ])
+}
+
+const MAX_MARKS: usize = 64;
+
+thread_local! {
+    static MARKS: RefCell<VecDeque<String>> = const { RefCell::new(VecDeque::new()) };
+}
+
+fn mark(text: &str) {
+    MARKS.with_borrow_mut(|marks| {
+        if marks.len() == MAX_MARKS {
+            marks.pop_front();
+        }
+        marks.push_back(text.to_string());
+    });
+}
+
+fn take_marks() -> Vec<String> {
+    MARKS.with_borrow_mut(|marks| marks.drain(..).collect())
 }
 
 const BENCHMARK_DIR: &str = "benchmarks";
@@ -244,6 +283,17 @@ impl MittensHost<'_, '_> {
             crate::engine::graphics::draw_census::request();
             return Ok(mms::HostResponse::Unit);
         }
+        if api == MittensApi::PerformanceMark {
+            let [mms::TransportValue::String(text)] = args.as_slice() else {
+                return Err(mms::HostError::failure("Performance.mark", "expects one string"));
+            };
+            mark(text);
+            return Ok(mms::HostResponse::Unit);
+        }
+        if api == MittensApi::PerformanceTakeMarks {
+            let marks = take_marks().into_iter().map(mms::TransportValue::String).collect();
+            return Ok(mms::HostResponse::Transport(mms::TransportValue::Array(marks)));
+        }
         if api == MittensApi::PerformanceSaveBenchmark {
             let path = save_benchmark(&args)?;
             return Ok(mms::HostResponse::Transport(mms::TransportValue::String(path)));
@@ -280,6 +330,21 @@ mod tests {
         let text = benchmark_module(&[snapshot], "2026-12-04 21:03:11 UTC").unwrap();
         assert!(text.contains("export let snapshots = [\n    { second = 3 gpu_ms = null script_ms = 12.35 },\n]\n"), "{text}");
         assert!(benchmark_module(&[V::Number(1.0)], "x").is_err());
+    }
+
+    #[test]
+    fn marks_are_taken_once_in_order_and_only_the_latest_are_kept() {
+        take_marks();
+        mark("a");
+        mark("b");
+        assert_eq!(take_marks(), ["a", "b"]);
+        assert!(take_marks().is_empty());
+        for i in 0..MAX_MARKS + 2 {
+            mark(&i.to_string());
+        }
+        let marks = take_marks();
+        assert_eq!(marks.len(), MAX_MARKS);
+        assert_eq!(marks[0], "2");
     }
 
     #[test]

@@ -22,7 +22,9 @@
 //   - record (the red square at the title bar's right, glowing while on):
 //     click to start, again to stop. Every second's figures are kept and, on
 //     stop, written by Performance.save_benchmark to
-//     benchmarks/perf-<UTC time>.mms; the title shows the file for a while.
+//     benchmarks/perf-<UTC time>.mms; the log names the file. Moments noted
+//     with Performance.mark (tools/log_marker_pad.mms's buttons) go in their
+//     second's `marks`: grep -n 'marks = "[^"]' finds them.
 // A looping one-second clip drives it: no script runs between ticks.
 // The title bar drags the panel about in the HUD's plane (pointer and
 // trigger): down in front to read it, back up out of the way. The fps
@@ -188,8 +190,18 @@ export fn xr_fps_readout(position) {
         if state.mode == "minute" { return "Performance, 1 min" }
         return "Performance"
     }
+    // The moments marked since the last call, as one string.
+    fn new_marks() {
+        let text = ""
+        for mark in Performance.take_marks() {
+            if text != "" { text = text + ", " }
+            text = text + mark
+        }
+        return text
+    }
     fn snapshot(t) {
         state.snapshots.push({
+            marks = new_marks()
             second = len(state.snapshots) fps = t.fps frame_ms = t.frame_ms worst_frame_ms = t.worst_frame_ms
             gpu_ms = t["gpu_ms"] script_ms = t.script_ms systems_ms = t.systems_ms prep_ms = t.prep_ms record_ms = t.record_ms wait_ms = t.wait_ms
             components = t.components drawn = t.drawn renderables = t.renderables
@@ -309,6 +321,8 @@ export fn xr_fps_readout(position) {
             state.recording = true
             state.snapshots = []
             state.saved_title = 0
+            // Marks from before the recording aren't part of it.
+            new_marks()
             record_glow.set_rendered(true)
             title_text.set_text(base_title() + "  rec 0 s")
             return
@@ -318,6 +332,13 @@ export fn xr_fps_readout(position) {
         if len(state.snapshots) == 0 {
             title_text.set_text(base_title())
             return
+        }
+        // Marked since the last whole second: with that one.
+        let late = new_marks()
+        if late != "" {
+            let last = state.snapshots[len(state.snapshots) - 1]
+            if last.marks != "" { late = last.marks + ", " + late }
+            last.marks = late
         }
         let path = Performance.save_benchmark(state.snapshots)
         print("[perf] saved " + len(state.snapshots) + " s of timings to " + path)

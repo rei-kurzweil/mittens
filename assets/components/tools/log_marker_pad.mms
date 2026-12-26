@@ -5,6 +5,8 @@
 // and a running count, so a moment in a playtest is easy to find in the
 // log, e.g.
 //   💚💚💚💚 [marker] #3
+// It also marks the moment in a performance recording, if one is running
+// (xr_fps_readout.mms's record button), in plain words: "green triangle #3".
 // Grip it anywhere to carry it (set down in a train car, it rides along).
 // Frame: centred on the origin, the buttons facing +Z.
 // options: name; label (optional, printed after "[marker]", e.g. a scene).
@@ -20,10 +22,10 @@ let ICON = [0.97, 0.97, 0.99]
 let BAR = 0.0045
 
 let BUTTONS = [
-    { id = "circle" heart = "❤️" color = [0.86, 0.20, 0.22] at = [-1.0, 1.0] },
-    { id = "square" heart = "💛" color = [0.95, 0.80, 0.18] at = [1.0, 1.0] },
-    { id = "triangle" heart = "💚" color = [0.20, 0.72, 0.40] at = [-1.0, -1.0] },
-    { id = "cross" heart = "💙" color = [0.22, 0.42, 0.88] at = [1.0, -1.0] }
+    { id = "circle" tint = "red" heart = "❤️" color = [0.86, 0.20, 0.22] at = [-1.0, 1.0] },
+    { id = "square" tint = "yellow" heart = "💛" color = [0.95, 0.80, 0.18] at = [1.0, 1.0] },
+    { id = "triangle" tint = "green" heart = "💚" color = [0.20, 0.72, 0.40] at = [-1.0, -1.0] },
+    { id = "cross" tint = "blue" heart = "💙" color = [0.22, 0.42, 0.88] at = [1.0, -1.0] }
 ]
 
 fn bar(position: vec3, size: vec3, angle: f32) -> any {
@@ -84,6 +86,7 @@ export fn log_marker_pad(options: LogMarkerPadOptions) -> any {
             counts[button.id] = counts[button.id] + 1
             let hearts = button.heart + button.heart + button.heart + button.heart
             print(hearts + " " + tag + " #" + counts[button.id])
+            Performance.mark(button.tint + " " + button.id + " #" + counts[button.id])
         })
     }
     return { root = root }

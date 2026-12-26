@@ -114,5 +114,10 @@ script_ms systems_ms prep_ms record_ms components drawn renderables }, ...]`;
 the path prints and shows in the title. The host picks the file name;
 scripts only pass the data.
 
+Marks: `Performance.mark(text)` notes a moment, and the recorder puts it in
+that second's `marks` field (`Performance.take_marks()` hands them over
+once). The log marker pad's four buttons mark theirs as "red circle #1" and
+so on; `grep -n 'marks = "[^"]' benchmarks/perf-*.mms` finds them.
+
 Implementation: `src/engine/frame_timings.rs`,
 `src/engine/graphics/vulkano_gpu_timer.rs`, `src/scripting/performance_api.rs`.

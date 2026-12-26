@@ -44,6 +44,8 @@ pub enum MittensApi {
     PerformanceTimingsPerFrame,
     PerformanceSaveBenchmark,
     PerformanceRequestDrawCensus,
+    PerformanceMark,
+    PerformanceTakeMarks,
     Smoke,
     EmitData,
     BloomToggle,
