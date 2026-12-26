@@ -19,7 +19,28 @@ layout(set = 1, binding = 0, std140) uniform RocketExhaustInputs {
     float trail_radius;
     float tail_width_scale;
     float flame_length;
+    float drift;
 } exhaust;
+
+// How far out of the launcher this point is, for hiding smoke still behind
+// it. A drifting rocket's smoke grows from the nozzle instead (rocket.mms).
+float launched(float along) {
+    return exhaust.drift > 0.5 ? 1.0 : smoothstep(0.0, 0.12, along);
+}
+
+// The point's offset from the capsule's axis, from its normal: a rocket that
+// drifts isn't on its launch line. The normal's part along the axis is undone
+// for the capsule's widening (tail_width_scale).
+vec3 radial_from_normal(vec3 axis) {
+    vec3 n = normalize(v_normal);
+    float lengthwise = dot(n, axis);
+    vec3 out_axis = n - lengthwise * axis;
+    float across = length(out_axis);
+    if (across < 0.0001) return vec3(0.0);
+    float widened = across * exhaust.tail_width_scale;
+    float ring = widened / sqrt(widened * widened + lengthwise * lengthwise);
+    return out_axis / across * ring * exhaust.trail_radius * exhaust.tail_width_scale;
+}
 
 vec3 plume_color(float t, float shade) {
     vec3 smoke = mix(exhaust.shadow_color, exhaust.light_color, shade);
@@ -35,7 +56,7 @@ vec3 plume_color(float t, float shade) {
 vec4 ribbon_smoke(vec3 projected, vec3 center, vec3 axis, vec3 side) {
     float t = 0.5 - dot(projected - center, axis) / exhaust.trail_length;
     float along = dot(projected - exhaust.launch_origin, axis);
-    if (t < 0.0 || t > 1.0 || along <= 0.0) return vec4(exhaust.shadow_color, 0.0);
+    if (t < 0.0 || t > 1.0 || (along <= 0.0 && exhaust.drift <= 0.5)) return vec4(exhaust.shadow_color, 0.0);
 
     float expansion = smoothstep(0.0, 0.5, t * exhaust.trail_length);
     float phase = along * exhaust.wave_frequency;
@@ -51,7 +72,7 @@ vec4 ribbon_smoke(vec3 projected, vec3 center, vec3 axis, vec3 side) {
     float middle = 1.0 - smoothstep(0.63, 0.73, abs(across + 0.12 * expansion * secondary));
     float core = 1.0 - smoothstep(0.27, 0.37, abs(across - 0.10 * expansion * primary));
     vec3 color = plume_color(t, 0.5 * (middle + core));
-    float alpha = outer * (1.0 - smoothstep(0.2, 1.0, t)) * smoothstep(0.0, 0.12, along);
+    float alpha = outer * (1.0 - smoothstep(0.2, 1.0, t)) * launched(along);
     return vec4(color, alpha);
 }
 
@@ -62,7 +83,7 @@ vec4 cap_smoke(vec3 radial, vec3 to_eye, float t, float along) {
     float edge = (1.0 - smoothstep(0.60, 1.0, radius)) * smoothstep(0.0, 0.55, facing);
     float shade = 1.0 - smoothstep(0.15, 0.8, radius);
     vec3 color = plume_color(t, shade);
-    float alpha = edge * mix(0.8, 0.40, t) * smoothstep(0.0, 0.12, along);
+    float alpha = edge * mix(0.8, 0.40, t) * launched(along);
     if (exhaust.flame_length > 0.0) alpha *= 1.0 - smoothstep(0.2, 1.0, t);
     return vec4(color, alpha);
 }
@@ -72,7 +93,7 @@ void main() {
     vec3 axis = normalize(exhaust.flight_direction);
     vec3 offset = v_world_pos - exhaust.launch_origin;
     float along = dot(offset, axis);
-    vec3 radial = offset - along * axis;
+    vec3 radial = exhaust.drift > 0.5 ? radial_from_normal(axis) : offset - along * axis;
     // Capsule V is linear along the axis. It locates the mesh center without
     // using the cylindrical U coordinate or the surface normal for the bands.
     float t = v_uv.y;

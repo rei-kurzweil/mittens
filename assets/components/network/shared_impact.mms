@@ -2,11 +2,15 @@ import { f32, vec4 } from "types"
 
 // Each weapon has a fixed blast radius. A sample carries up to four
 // consecutive impacts so the latest-value transport can recover a burst.
+// oriented adds a rotation to each; velocity a world velocity too (shots
+// rather than hits), and apply then takes it as a fourth argument.
+// hit() applies here and on the peer; send() only on the peer.
 type SharedImpactOptions = {
     socket: any
     name: str
     apply: any
     oriented?: bool
+    velocity?: bool    // needs oriented
 }
 
 export fn shared_impact(options: SharedImpactOptions) -> any {
@@ -15,6 +19,11 @@ export fn shared_impact(options: SharedImpactOptions) -> any {
     if oriented {
         kind = { first: f32, count: f32, a: vec4, b: vec4, c: vec4, d: vec4,
             qa: vec4, qb: vec4, qc: vec4, qd: vec4 }
+    }
+    let moving = oriented && options["velocity"]
+    if moving {
+        kind = { first: f32, count: f32, a: vec4, b: vec4, c: vec4, d: vec4,
+            qa: vec4, qb: vec4, qc: vec4, qd: vec4, va: vec4, vb: vec4, vc: vec4, vd: vec4 }
     }
     let empty = [0.0, 0.0, 0.0, 0.0]
     let state = { generation = 0 outgoing = null queue = {} first = 1 next = 1 received = 0 elapsed = 0.0 pump = null }
@@ -40,18 +49,31 @@ export fn shared_impact(options: SharedImpactOptions) -> any {
             sample.qc = queued(first + 2, "rotation")
             sample.qd = queued(first + 3, "rotation")
         }
+        if moving {
+            sample.va = queued(first, "velocity")
+            sample.vb = queued(first + 1, "velocity")
+            sample.vc = queued(first + 2, "velocity")
+            sample.vd = queued(first + 3, "velocity")
+        }
         state.outgoing.write(sample)
     }
 
-    fn hit(position: vec3, amount: f32, rotation: any) {
-        options.apply(position, amount, rotation)
+    fn send_shot(position: vec3, amount: f32, rotation: any, velocity: any) {
         if !state.outgoing || state.next - state.first >= 64 { return }
+        let moved = empty
+        if velocity != null { moved = [velocity[0], velocity[1], velocity[2], 0.0] }
         state.queue[queue_key(state.next)] = {
-            impact = [position[0], position[1], position[2], amount] rotation = rotation
+            impact = [position[0], position[1], position[2], amount] rotation = rotation velocity = moved
         }
         state.next = state.next + 1
         if state.next == state.first + 1 { state.pump.bypass(false) }
         send()
+    }
+
+    fn hit(position: vec3, amount: f32, rotation: any) {
+        if moving { options.apply(position, amount, rotation, null) }
+        else { options.apply(position, amount, rotation) }
+        send_shot(position, amount, rotation, null)
     }
 
     fn disconnect() {
@@ -85,11 +107,17 @@ export fn shared_impact(options: SharedImpactOptions) -> any {
             let slots = [sample.a, sample.b, sample.c, sample.d]
             let rotations = []
             if oriented { rotations = [sample.qa, sample.qb, sample.qc, sample.qd] }
+            let velocities = []
+            if moving { velocities = [sample.va, sample.vb, sample.vc, sample.vd] }
             for i in range(Math.clamp(Math.floor(sample.count), 0, 4)) {
                 let sequence = sample.first + i
                 if sequence == state.received + 1 {
                     let impact = slots[i]
-                    options.apply([impact[0], impact[1], impact[2]], impact[3], rotations[i])
+                    let at = [impact[0], impact[1], impact[2]]
+                    if moving {
+                        let v = velocities[i]
+                        options.apply(at, impact[3], rotations[i], [v[0], v[1], v[2]])
+                    } else { options.apply(at, impact[3], rotations[i]) }
                     state.received = sequence
                 }
             }
@@ -113,5 +141,5 @@ export fn shared_impact(options: SharedImpactOptions) -> any {
         send()
     })
     state.pump.bypass(true)
-    return { hit = hit connect = connect disconnect = disconnect }
+    return { hit = hit send = send_shot connect = connect disconnect = disconnect }
 }

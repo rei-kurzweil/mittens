@@ -13,6 +13,7 @@
 //! local and world.
 use super::*;
 use crate::engine::ecs::component::VelocityComponent;
+use crate::engine::ecs::component::mountable::CarrierMotion;
 use crate::engine::ecs::system::static_contact_system::world_to_local;
 use crate::utils::math::{mat4_mul_vec4, quat_mul};
 
@@ -49,6 +50,7 @@ pub(crate) struct CarryContact {
 #[derive(Debug, Clone, Copy)]
 struct DeckMotion {
     vehicle: ComponentId,
+    frame: ComponentId,
     now: Frame,
     previous: Frame,
 }
@@ -57,12 +59,70 @@ impl DeckMotion {
     /// World velocity, over the last step, of the deck point at `point`:
     /// the deck's linear velocity plus its turning there.
     fn velocity_at(&self, point: [f32; 3], step_sec: f32) -> [f32; 3] {
-        let Some(inverse) = mat4_inverse(self.previous) else {
-            return [0.0; 3];
-        };
-        let step = mat4_mul(self.now, inverse);
-        let moved = mat4_mul_vec4(step, [point[0], point[1], point[2], 1.0]);
-        std::array::from_fn(|i| (moved[i] - point[i]) / step_sec)
+        frame_velocity(self.previous, self.now, point, step_sec)
+    }
+}
+
+fn frame_velocity(previous: Frame, now: Frame, point: [f32; 3], step_sec: f32) -> [f32; 3] {
+    let Some(inverse) = mat4_inverse(previous) else {
+        return [0.0; 3];
+    };
+    let step = mat4_mul(now, inverse);
+    let moved = mat4_mul_vec4(step, [point[0], point[1], point[2], 1.0]);
+    std::array::from_fn(|i| (moved[i] - point[i]) / step_sec)
+}
+
+/// Faster than this over one step, a carrier was moved, not driven.
+const TELEPORT_MPS: f32 = 200.0;
+
+/// What `node` rides on: the nearest ancestor (or itself) that is a carried
+/// rider's movement root, or the vehicle or mount frame of an occupied seat
+/// or a carry deck. None on the ground.
+pub(crate) fn carrier_of(world: &World, node: ComponentId) -> Option<CarrierMotion> {
+    let motions: Vec<(ComponentId, CarrierMotion)> = world
+        .ids_of::<MountableComponent>()
+        .filter_map(|id| {
+            let motion = world.get_component_by_id_as::<MountableComponent>(id)?.motion?;
+            Some((id, motion))
+        })
+        .collect();
+    if motions.is_empty() {
+        return None;
+    }
+    let carried: Vec<(ComponentId, ComponentId)> = world
+        .ids_of::<RiderComponent>()
+        .filter_map(|id| world.get_component_by_id_as::<RiderComponent>(id)?.carried_by)
+        .collect();
+    let mut cursor = Some(node);
+    while let Some(id) = cursor {
+        let deck = carried.iter().find(|(root, _)| *root == id).map(|&(_, deck)| deck);
+        let found = motions.iter().find(|(mountable, motion)| {
+            Some(*mountable) == deck || motion.frame == id || motion.vehicle == id
+        });
+        if let Some(&(_, motion)) = found {
+            return Some(motion);
+        }
+        cursor = world.parent_of(id);
+    }
+    None
+}
+
+/// World velocity (m/s) that `node` has from what carries it, turning
+/// included; zero on the ground. Its own motion on the carrier (walking, a
+/// swinging hand) is left out.
+pub(crate) fn carrier_velocity(world: &World, node: ComponentId) -> [f32; 3] {
+    let Some(motion) = carrier_of(world, node) else {
+        return [0.0; 3];
+    };
+    let Some(point) = TransformSystem::world_position(world, node) else {
+        return [0.0; 3];
+    };
+    let velocity = frame_velocity(motion.previous, motion.now, point, motion.step_sec);
+    let speed = velocity.iter().map(|v| v * v).sum::<f32>().sqrt();
+    if speed.is_finite() && speed < TELEPORT_MPS {
+        velocity
+    } else {
+        [0.0; 3]
     }
 }
 
@@ -117,12 +177,19 @@ impl AttachmentSystem {
                     .is_some_and(|mountable| mountable.enabled && mountable.carry)
             })
             .collect();
-        if decks.is_empty() && self.carries.is_empty() {
-            self.carrier_frames.clear();
+        // Occupied seats too: what a rider fires or presses there reads the
+        // vehicle's motion (carrier_of).
+        let mut tracked = decks.clone();
+        for edge in self.by_rider.values() {
+            if !tracked.contains(&edge.mountable) {
+                tracked.push(edge.mountable);
+            }
+        }
+        if tracked.is_empty() && self.carries.is_empty() && self.carrier_frames.is_empty() {
             return Vec::new();
         }
         let mut motion = HashMap::new();
-        for &deck in &decks {
+        for &deck in &tracked {
             let Some((vehicle, frame)) = deck_frame(world, deck) else {
                 continue;
             };
@@ -134,12 +201,33 @@ impl AttachmentSystem {
                 deck,
                 DeckMotion {
                     vehicle,
+                    frame,
                     now,
                     previous,
                 },
             );
         }
-        self.carrier_frames.retain(|deck, _| motion.contains_key(deck));
+        self.carrier_frames.retain(|&deck, _| {
+            let kept = motion.contains_key(&deck);
+            if !kept
+                && let Some(mountable) =
+                    world.get_component_by_id_as_mut::<MountableComponent>(deck)
+            {
+                mountable.motion = None;
+            }
+            kept
+        });
+        for (&deck, moved) in &motion {
+            if let Some(mountable) = world.get_component_by_id_as_mut::<MountableComponent>(deck) {
+                mountable.motion = Some(CarrierMotion {
+                    vehicle: moved.vehicle,
+                    frame: moved.frame,
+                    now: moved.now,
+                    previous: moved.previous,
+                    step_sec,
+                });
+            }
+        }
 
         let mut changed = Vec::new();
         let mut riders: Vec<ComponentId> = self.riders.iter().copied().collect();
@@ -220,6 +308,9 @@ impl AttachmentSystem {
             .and_then(|component| component.context.clone())
             .and_then(|source| resolve_required(world, mountable, Some(&source)));
         self.carries.insert(rider, ActiveCarry { mountable, root });
+        if let Some(component) = world.get_component_by_id_as_mut::<RiderComponent>(rider) {
+            component.carried_by = Some((root, mountable));
+        }
         self.carry_contacts.push(CarryContact {
             root,
             context,
@@ -250,6 +341,9 @@ impl AttachmentSystem {
             transform.transform.recompute_model();
         }
         self.carries.remove(&rider);
+        if let Some(component) = world.get_component_by_id_as_mut::<RiderComponent>(rider) {
+            component.carried_by = None;
+        }
         self.carry_contacts.push(CarryContact {
             root: carry.root,
             context: None,
@@ -347,5 +441,42 @@ fn add_world_velocity(world: &mut World, root: ComponentId, delta: [f32; 3]) {
     if let Some(velocity) = world.get_component_by_id_as_mut::<VelocityComponent>(owner) {
         let linear = velocity.linear_local_mps;
         let _ = velocity.set_linear_local(std::array::from_fn(|i| linear[i] + delta[i]));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_carried_riders_gun_has_the_decks_velocity_and_a_teleport_adds_none() {
+        let mut world = World::default();
+        let at = |x: f32, z: f32| {
+            let mut t = TransformComponent::new().with_position(x, 0.0, z);
+            t.transform.set_matrix_world(t.transform.model);
+            t
+        };
+        let still = at(0.0, 0.0).transform.model;
+        let ahead = at(0.0, 0.2).transform.model;
+        let far = at(0.0, 500.0).transform.model;
+        let vehicle = world.add_component(at(0.0, 0.2));
+        let deck = world.add_component(MountableComponent::new().carry());
+        world.add_child(vehicle, deck).unwrap();
+        let player = world.add_component(at(1.0, 0.0));
+        let gun = world.add_component(at(1.0, 0.0));
+        world.add_child(player, gun).unwrap();
+        let rider = world.add_component(RiderComponent::new());
+        let drive = |world: &mut World, now: Frame| {
+            world.get_component_by_id_as_mut::<MountableComponent>(deck).unwrap().motion =
+                Some(CarrierMotion { vehicle, frame: vehicle, now, previous: still, step_sec: 0.01 });
+        };
+        drive(&mut world, ahead);
+        assert_eq!(carrier_velocity(&world, gun), [0.0; 3], "not aboard");
+        world.get_component_by_id_as_mut::<RiderComponent>(rider).unwrap().carried_by =
+            Some((player, deck));
+        let v = carrier_velocity(&world, gun);
+        assert!((v[2] - 20.0).abs() < 1e-3 && v[0].abs() < 1e-3, "{v:?}");
+        drive(&mut world, far);
+        assert_eq!(carrier_velocity(&world, gun), [0.0; 3]);
     }
 }

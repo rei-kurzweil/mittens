@@ -15,6 +15,7 @@
 // frame in MMS.
 import { f32, str, vec3 } from "types"
 import { gaussian_glow_material, glow_line, glow_point, keep_shared } from "../materials/glow_splat.mms"
+import { launch_motion } from "./inherited_velocity.mms"
 import { plasma_explosion, plasma_splash_rotation } from "./plasma_explosion.mms"
 
 let START_SPEED = 12.0
@@ -120,7 +121,8 @@ fn bolt_part(part: any, index: f32) -> any {
 
 // spec: { pose (muzzle world TRS; flies along its -Z), impact(point, amount,
 // rotation) to apply or share a hit (default apply_plasma_impact), on_hit(hit),
-// source_tool, source_user }. Returns the bolt's root.
+// source_tool, source_user, source_velocity (the gun's carrier_velocity(),
+// added to the bolt's own) }. Returns the bolt's root.
 export fn launch_plasma_bolt(spec: any) -> any {
     let state = { alive = true }
     let zone = Zone.sphere(HIT_RADIUS) { ProjectileImpact {} }
@@ -163,16 +165,17 @@ export fn launch_plasma_bolt(spec: any) -> any {
         for part in parts { part }
         shape
     }
+    let start = launch_motion(spec.pose.rotation_quat_xyzw, spec["source_velocity"], START_SPEED, MAX_SPEED)
     let motion = Velocity {}
     let root = T {
         name = "plasma_bolt"
         Raycastable.disabled()
-        Acceleration.local([0.0, 0.0, -ACCELERATION]).max_speed(MAX_SPEED) { motion }
+        Acceleration.local([0.0, 0.0, -ACCELERATION]).max_speed(start.max_speed) { motion }
     }
     root
     motion.attach(head)
     root.world_trs({ translation = spec.pose.translation rotation_quat_xyzw = spec.pose.rotation_quat_xyzw scale = [1.0, 1.0, 1.0] })
-    motion.translate([0.0, 0.0, -START_SPEED])
+    motion.translate(start.local)
     shape.play()
     let expiry = Animation.paused().length(LIFETIME_SECONDS * beats) {
         Keyframe.at(0.0) {}

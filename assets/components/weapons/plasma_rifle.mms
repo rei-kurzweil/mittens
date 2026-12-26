@@ -194,21 +194,19 @@ export fn plasma_rifle(label: str, options: PlasmaRifleOptions) -> any {
     fn tune(changes: PlasmaTuningOptions) { apply_tuning(tuning, changes) }
     let impacts = null
     let bolts = null
-    // sending: this machine's own shot going out (its real bolt is already flying).
-    let echo = { sending = false }
     // The peer's shot: its flash and sound on this copy (set once they're built).
     let remote = { shot = null }
     if options["socket"] {
         // Oriented: each hit carries its splash frame to the peer.
         impacts = shared_impact({ socket = options.socket name = options.weapon_id + ".plasma" apply = apply_plasma_impact
             oriented = true })
-        // Shots in order, each its muzzle pose: the peer's bolt only shows
+        // Shots in order, each its muzzle pose and the velocity of what the
+        // gun rides: the peer's bolt only shows
         // (its flash and sound play on this copy of the rifle).
-        bolts = shared_impact({ socket = options.socket name = options.weapon_id + ".bolts" oriented = true
-            apply = fn(position, amount, rotation) {
-                if echo.sending { return }
+        bolts = shared_impact({ socket = options.socket name = options.weapon_id + ".bolts" oriented = true velocity = true
+            apply = fn(position, amount, rotation, velocity) {
                 if remote.shot { remote.shot() }
-                launch_plasma_bolt({ pose = { translation = position rotation_quat_xyzw = rotation }
+                launch_plasma_bolt({ pose = { translation = position rotation_quat_xyzw = rotation } source_velocity = velocity
                     impact = fn(point, damage, splash) {} })
             } })
     }
@@ -343,12 +341,12 @@ export fn plasma_rifle(label: str, options: PlasmaRifleOptions) -> any {
             let impact = null
             if impacts { impact = fn(point, amount, rotation) { impacts.hit(point, amount, rotation) } }
             else if options["world_damage"] == false { impact = fn(point, amount, rotation) { show_plasma_impact(point, rotation) } }
-            launch_plasma_bolt({ pose = pose impact = impact on_hit = options["on_hit"]
+            // From a moving vehicle, the bolt keeps its speed.
+            let velocity = muzzle.carrier_velocity()
+            launch_plasma_bolt({ pose = pose source_velocity = velocity impact = impact on_hit = options["on_hit"]
                 source_tool = tool source_user = user })
             if bolts && user != null {
-                echo.sending = true
-                bolts.hit(pose.translation, 0.0, pose.rotation_quat_xyzw)
-                echo.sending = false
+                bolts.send(pose.translation, 0.0, pose.rotation_quat_xyzw, velocity)
             }
         }
         if user == null && script.shot { script.shot(pose, script.mode) }

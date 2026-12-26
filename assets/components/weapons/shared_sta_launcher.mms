@@ -29,7 +29,7 @@ type SharedStaLauncherOptions = {
 let LAUNCH_SMOKE_SECONDS = 2.0
 
 // The grip and impacts share the scene's peer lifecycle. Only the holder
-// creates a rocket; its final contact is replicated by the launcher device.
+// decides a rocket's hit; the peer flies a copy of it (shared_rockets).
 export fn shared_sta_launcher(label: str, options: SharedStaLauncherOptions) -> any {
     let barrel_smoke = { trail = null }
     let restock_rate = options["restock_beats_per_second"]

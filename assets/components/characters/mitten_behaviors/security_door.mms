@@ -45,7 +45,9 @@ export fn security_door_attack(control, room, frame, impacts) {
             let sy = Math.sin(yaw / 2.0)
             let cp = Math.cos(pitch / 2.0)
             let sp = Math.sin(pitch / 2.0)
-            rocket({ pose = { translation = launch rotation_quat_xyzw = [cy*sp, sy*cp, -sy*sp, cy*cp] }
+            let pose = { translation = launch rotation_quat_xyzw = [cy*sp, sy*cp, -sy*sp, cy*cp] scale = [1.0, 1.0, 1.0] }
+            if impacts["launch"] { impacts.launch(pose, [0.0, 0.0, 0.0], false) }
+            rocket({ pose = pose
                 impact = impacts.hit fast = false })
         }
         return { yaw = yaw }

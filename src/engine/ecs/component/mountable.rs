@@ -1,6 +1,18 @@
 use super::{Component, ComponentRef};
 use crate::engine::ecs::{ComponentId, IntentValue, SignalEmitter};
 
+/// The last fixed step of a mountable that carries someone (a carry deck, or
+/// a seat with a rider): its frame's world matrix before and after. Runtime
+/// only, kept by attachment_carry.rs and read by `carrier_of`.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct CarrierMotion {
+    pub vehicle: ComponentId,
+    pub frame: ComponentId,
+    pub now: [[f32; 4]; 4],
+    pub previous: [[f32; 4]; 4],
+    pub step_sec: f32,
+}
+
 /// Declares a single-seat attachment destination for a Rider.
 #[derive(Debug, Clone, PartialEq)]
 pub struct MountableComponent {
@@ -24,6 +36,7 @@ pub struct MountableComponent {
     /// 1 an enclosed car (its air moves with it, so only riders' own motion
     /// moves their hair). Secondary motion follows the deck by this much.
     pub air: f32,
+    pub(crate) motion: Option<CarrierMotion>,
 }
 
 impl Default for MountableComponent {
@@ -44,6 +57,7 @@ impl MountableComponent {
             carry: false,
             context: None,
             air: 0.0,
+            motion: None,
         }
     }
 

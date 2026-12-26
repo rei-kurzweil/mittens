@@ -27,8 +27,7 @@ import { train_vehicle_impact } from "./trains/train_vehicle_impact.mms"
 import { radio_tower_paths } from "./radio_tower_paths.mms"
 import { mitten_rocket_supply } from "./characters/mitten_leg_rockets.mms"
 import { radio_tower_rocket_cabinet } from "./radio_tower_rocket_cabinet.mms"
-import { shared_impact } from "./network/shared_impact.mms"
-import { apply_rocket_impact } from "./projectiles/rocket.mms"
+import { shared_rockets } from "./network/shared_rockets.mms"
 import { sta_ammo_cabinet } from "./sta_ammo_cabinet.mms"
 import { shared_mounts } from "./network/shared_mounts.mms"
 import { arena_shields } from "./network/arena_shields.mms"
@@ -259,11 +258,8 @@ export fn radio_tower_scene(options: RadioTowerOptions) {
         if dx * dx + dy * dy + dz * dz <= 9.0 { health.local_hit(6.0) }
         if raiders.group { raiders.group.rocket_splash(point) }
     }
-    let raider_rocket_impacts = shared_impact({ socket = socket name = "radio.raider_launcher" oriented = true
-        apply = fn(point, amount, rotation) {
-            apply_rocket_impact(point, amount, rotation)
-            rocket_splash(point)
-        } })
+    let raider_rocket_impacts = shared_rockets({ socket = socket name = "radio.raider_launcher"
+        on_explosion = rocket_splash launcher_exhaust = true })
     let stock = shared_ammo_stock(socket, host, 300.0, 2.0)
     // Shared attachment frames: truck beds' and both players' equipment
     // slots. Each player's slots register as SLOT_IDS + 10 * rank + slot,

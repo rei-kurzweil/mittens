@@ -57,6 +57,7 @@ pub(crate) fn legacy_supports_component_method(component_type: &str, method: &st
                 | "rest_relative_rotation"
                 | "look_at"
                 | "translation"
+                | "carrier_velocity"
                 | "trs"
                 | "local_bounds"
                 | "set_particle_emission"
@@ -1280,6 +1281,17 @@ pub(crate) fn invoke_component_method(
                 .translation;
             Ok(Value::Array(
                 translation
+                    .into_iter()
+                    .map(|value| Value::Number(value as f64))
+                    .collect(),
+            ))
+        }
+        ("T" | "Transform" | "transform", "carrier_velocity") => {
+            if !args.is_empty() {
+                return Err("carrier_velocity(): expected no arguments".into());
+            }
+            Ok(Value::Array(
+                crate::engine::ecs::system::attachment_system::carrier_velocity(world, id)
                     .into_iter()
                     .map(|value| Value::Number(value as f64))
                     .collect(),

@@ -8,6 +8,9 @@ pub struct RiderComponent {
     pub movement_root: Option<ComponentRef>,
     pub input: Option<ComponentRef>,
     pub enabled: bool,
+    /// Runtime: the movement root and the carry deck it is standing on
+    /// (attachment_carry.rs).
+    pub(crate) carried_by: Option<(ComponentId, ComponentId)>,
 }
 
 impl Default for RiderComponent {
@@ -23,6 +26,7 @@ impl RiderComponent {
             movement_root: None,
             input: None,
             enabled: true,
+            carried_by: None,
         }
     }
 

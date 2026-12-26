@@ -268,6 +268,12 @@ pub fn build_mittens_runtime() -> Result<MittensRuntime, mms::RuntimeSpecError> 
                     host_method(
                         component,
                         canonical,
+                        "carrier_velocity",
+                        method(vec![], mms::ValueType::Array),
+                    );
+                    host_method(
+                        component,
+                        canonical,
                         "trs",
                         mms::ValueSignature::with_optional(
                             vec![mms::ValueType::Any],

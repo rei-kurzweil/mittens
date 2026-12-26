@@ -277,3 +277,21 @@ seated flag on the same state.
 `Seated` mode with procedural seated legs, a head-height re-centre policy
 (continuous, or set on entry plus a button), and an authored seated pose once
 pose layers exist.
+
+## What a node rides on (2026-12-25, unbuilt)
+
+`carrier_of(world, node)` (`attachment_carry.rs`) finds the carry deck or
+occupied seat a node rides, with that frame's last fixed step. It serves:
+
+- **Presses** (`gesture_carry.rs`): a held press's remembered ray, hit and
+  drag plane move with the vehicle each frame. They were world-space, so at
+  20 m/s every spatial click exceeded `click_max_origin_distance` (0.075 m)
+  and the throttle's drag plane was left behind.
+- **Shots**: `T.carrier_velocity()` gives scripts the world velocity at a
+  point; `launch_motion` (`projectiles/inherited_velocity.mms`) adds it once
+  to a plasma bolt or rocket at launch and raises its speed cap by the part
+  along the flight.
+
+Peers fly a copy of each rocket from the same pose and velocity
+(`network/shared_rockets.mms`), on the channel that carries its hit. A moving
+platform with no Mountable isn't a carrier: neither applies there.

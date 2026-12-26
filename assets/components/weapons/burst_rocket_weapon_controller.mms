@@ -95,6 +95,7 @@ export fn burst_rocket_weapon_controller(options: BurstRocketOptions) -> any {
         launch_sound.play()
         rocket({
             pose = { translation = pose.translation rotation_quat_xyzw = rotation scale = [1.0, 1.0, 1.0] }
+            source_velocity = muzzle.carrier_velocity()
             source_tool = options["source_tool"] source_user = user
             on_hit = options["on_hit"] impact = options["impact"] fast = options["fast_rocket"]
         })

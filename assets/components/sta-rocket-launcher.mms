@@ -4,7 +4,7 @@
 // Optional can_fire(user) gates trigger and launch. on_hit(hit) receives the contact.
 import { launch_rocket, apply_rocket_impact } from "./projectiles/rocket.mms"
 import { sta_rocket_body, claim_sta_rocket_ammo } from "./projectiles/sta_rocket_ammo.mms"
-import { shared_impact } from "./network/shared_impact.mms"
+import { shared_rockets } from "./network/shared_rockets.mms"
 
 let chambered_rocket_material = MaterialDefinition.toon().opaque_bucket("far")
 
@@ -17,6 +17,8 @@ export fn sta_rocket_launcher(options) {
     let on_ammo = options["on_ammo"]
     let can_reload = options["can_reload"]
     let fast = options["fast_rocket"]
+    // sound: set once it's built.
+    let launch = { sound = null }
     // A socket-enabled caller connects network to its peer channel group.
     let network = null
     fn apply_impact(point, amount, rotation) {
@@ -26,11 +28,17 @@ export fn sta_rocket_launcher(options) {
     if options["socket"] {
         let weapon_id = label
         if options["weapon_id"] { weapon_id = options.weapon_id }
-        network = shared_impact({ socket = options.socket name = weapon_id apply = apply_impact oriented = true })
+        // The peer's shot: this copy's sound and smoke, and a rocket to watch.
+        network = shared_rockets({ socket = options.socket name = weapon_id on_explosion = on_explosion launcher_exhaust = true
+            on_launch = fn(pose) {
+                launch.sound.play()
+                if options["on_launch"] != null { options.on_launch({ pose = pose source_tool = null source_user = null }) }
+            } })
     }
+    let rockets = network
+    if options["shared_impacts"] { rockets = options.shared_impacts }
     fn impact(point, amount, rotation) {
-        if options["shared_impacts"] { options.shared_impacts.hit(point, amount, rotation) }
-        else if network { network.hit(point, amount, rotation) }
+        if rockets { rockets.hit(point, amount, rotation) }
         else { apply_impact(point, amount, rotation) }
     }
     let initial_round = sta_rocket_body(label + "_initial_round", fast)
@@ -94,6 +102,7 @@ export fn sta_rocket_launcher(options) {
         return hinge.axis_angle().angle <= Math.pi / 90.0
     }
     let launch_sound = AudioClip.wav("assets/audio/rocket_launcher.wav") { name = label + "_launch_sound" }
+    launch.sound = launch_sound
     let muzzle = T.position(0.00031, 0.12039, -0.18366) {
         name = label + "_muzzle"
         AudioOutput { launch_sound }
@@ -121,8 +130,12 @@ export fn sta_rocket_launcher(options) {
             let round = state.round
             state.round = null
             launch_sound.play()
-            launch_rocket(round, { pose = muzzle.world_trs() source_tool = root source_user = state.user
+            let pose = muzzle.world_trs()
+            // From a moving vehicle, the rocket keeps its speed.
+            let velocity = muzzle.carrier_velocity()
+            launch_rocket(round, { pose = pose source_velocity = velocity source_tool = root source_user = state.user
                 impact = impact on_hit = on_hit fast = round.fast linger_trail = true launcher_exhaust = true })
+            if rockets && rockets["launch"] { rockets.launch(pose, velocity, round.fast) }
             if on_ammo { on_ammo(0) }
             if options["on_launch"] != null {
                 options.on_launch({ pose = muzzle.world_trs() source_tool = root source_user = state.user })

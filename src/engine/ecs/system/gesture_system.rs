@@ -1,3 +1,5 @@
+#[path = "gesture_carry.rs"]
+mod gesture_carry;
 #[path = "gesture_grip.rs"]
 mod gesture_grip;
 
@@ -20,6 +22,7 @@ use std::sync::OnceLock;
 use std::sync::{Arc, Mutex};
 
 pub use gesture_grip::GrabToggle;
+use gesture_carry::PressCarrier;
 use gesture_grip::PointerHit;
 
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]
@@ -86,6 +89,8 @@ pub struct GestureState {
     pub press_pointer_class: Option<GesturePointerClass>,
     pub press_ray_origin: Option<[f32; 3]>,
     pub press_ray_direction: Option<[f32; 3]>,
+    /// The moving vehicle the press was made on, if any.
+    carrier: Option<PressCarrier>,
 }
 
 #[derive(Debug)]
@@ -393,6 +398,7 @@ impl GestureSystem {
         rx: &mut RxWorld,
     ) {
         let hits = self.snapshot_pointer_hits();
+        self.carry_presses(world);
 
         let desktop_grab_consumed = self.process_grips(
             world,
@@ -469,8 +475,15 @@ impl GestureSystem {
             } else {
                 GesturePointerClass::Spatial
             };
+            let carrier = PressCarrier::at_press(
+                world,
+                pointer_cid,
+                click_hit.map(|hit| hit.3),
+                drag_hit.map(|hit| hit.3),
+            );
             if let Some(&&(_, t, raycaster, renderable, origin, dir, _)) = click_hit {
                 let state = self.states.entry(pointer_cid).or_default();
+                state.carrier = carrier;
                 state.click_raycaster = Some(raycaster);
                 state.click_renderable = Some(renderable);
                 state.click_hit_point = Some(std::array::from_fn(|i| origin[i] + dir[i] * t));
@@ -578,6 +591,7 @@ impl GestureSystem {
 
             let state = self.states.entry(pointer_cid).or_default();
             state.dragging = true;
+            state.carrier = carrier;
             state.drag_raycaster = Some(raycaster);
             state.drag_renderable = Some(renderable);
             state.last_hit_point = drag_hit_point;
@@ -1041,6 +1055,7 @@ static EMPTY_GESTURE_STATE: GestureState = GestureState {
     press_pointer_class: None,
     press_ray_origin: None,
     press_ray_direction: None,
+    carrier: None,
 };
 
 impl Default for GestureSystem {
