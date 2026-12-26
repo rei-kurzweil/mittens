@@ -4,10 +4,9 @@ import { shared_rockets } from "../network/shared_rockets.mms"
 import { station_place } from "./station_place.mms"
 import { line_mitten_journey } from "./line_mitten_journey.mms"
 import { line_truck_patrol } from "./line_truck_patrol.mms"
-import { mitten_spawner } from "./mitten_spawner.mms"
 
 // Raider Mittens on Line 1: up to the control state's max_mittens, sent from
-// a panel on Union's east wall (mitten_spawner.mms). The Subway Station's
+// the paw buttons on the security room's desk (control_room's mitten_spawner). The Subway Station's
 // raiders (subway_mitten_raiders.mms: their bodies, guns, fighting, breaching
 // the security room's door, working its desks, and the peer's copies) with
 // Line 1's own errands (line_mitten_journey.mms) and truck patrol
@@ -35,8 +34,6 @@ type LineMittensOptions = {
     remote_head: any
 }
 
-// On Union's east wall, along its platform.
-let PANEL_Z = 6.0
 // npc_mitten's run; leg rockets make it 1.6 times that.
 let RUN_SPEED = 1.94
 let RESPAWN_SECONDS = 40.0
@@ -90,10 +87,6 @@ export fn line_mittens(options: LineMittensOptions) -> any {
     })
     made.group = group
     let group_root = group.root
-    let panel = mitten_spawner({ name = options.name + "_spawner" control = options.control })
-    let union = line.stops[0]
-    let panel_spot = T.position(union.east_wall - 0.02, 1.35, PANEL_Z).rotation(0.0, -Math.pi / 2.0, 0.0) { panel }
-    union.room.attach(panel_spot)
     let root = T { name = options.name group_root }
     return { group = group root = root
         tick = fn(dt: f32) { if options.host { road.tick(dt) } }

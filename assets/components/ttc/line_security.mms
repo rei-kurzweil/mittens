@@ -12,7 +12,8 @@ import { hall_concrete, hall_sign, HALL_CONCRETE, HALL_CEILING } from "./hall_pa
 // nearest the room, and each can show any. A monitor's keyboard
 // captures a picture, changes camera, arms its turret and turns scanning on
 // and off; the covered red switch beside it lets the turret shoot players
-// and the paw button raider Mittens. The wired headset looks through them.
+// and the paw button raider Mittens. Two more paws at the desk's right end
+// send a raider Mitten and take one away, from here only. The wired headset looks through them.
 // Both blast doors, the corridor's and the silo's (security_depths.mms), shut
 // and open only from buttons in here: shut out, you need rockets, or the
 // crawl-through vents by the boiler room.
@@ -171,7 +172,7 @@ export fn line_security(options: LineSecurityOptions) -> any {
         name = name + "_room" cameras = cameras width = place.width depth = place.depth height = place.height
         material = subway_dark_surface() surface = hall_concrete()
         wall_color = HALL_CONCRETE ceiling_color = HALL_CEILING floor_color = HALL_CONCRETE
-        scope = scope control = control mitten_spawner = false right_door = depths.side_door
+        scope = scope control = control mitten_spawner = true right_door = depths.side_door
         left_vent = depths.left_vent
         // Three along the back wall and one each side of the doorway make five;
         // the left-hand wall, with the vent, stays clear.

@@ -64,8 +64,8 @@ import { log_marker_pad } from "../assets/components/tools/log_marker_pad.mms"
 //
 // A pickup with a machine gun on its bed stands on College's west platform,
 // and comes back there 12 s after it's wrecked (ttc/college_truck.mms).
-// Up to four raider Mittens come from the paw panel on Union's east wall
-// (ttc/line_mittens.mms): by train or up the tunnel to Bloor-Yonge, where
+// Up to four raider Mittens come out at Union, sent with the paw buttons on
+// the security room's desk (ttc/line_mittens.mms): by train or up the tunnel to Bloor-Yonge, where
 // they take the security room and turn the turrets on you; then all but one
 // crew College's truck and hunt along the track the train doesn't use. They
 // fight whoever hurts them, turrets included.
@@ -235,7 +235,7 @@ let security = line_security({ name = "ttc_line_1_security" line = line player =
     on_local_shot = fn() { health.local_hit(0.4) }
     extra_targets = fn() { if raiders.group { return raiders.group.targets() } return [] }
     on_turret_hit = fn(hit, turret) { if raiders.group { raiders.group.pistol_hit(hit, turret) } } })
-// Raider Mittens, sent from the panel on Union's east wall.
+// Raider Mittens, sent from the security room's desk.
 let peer = { head = null }
 let mittens = line_mittens({ name = "ttc_line_1_mittens" line = line control = control player = local host = host socket = socket
     truck = truck health = health security = security on_rocket = combat.splash_player
