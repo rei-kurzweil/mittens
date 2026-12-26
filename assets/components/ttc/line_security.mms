@@ -4,11 +4,12 @@ import { subway_dark_surface } from "../towns/subway_loop_terrain.mms"
 import { shared_grabbable } from "../network/shared_grabbable.mms"
 import { hall_concrete, hall_sign, HALL_CONCRETE, HALL_CEILING } from "./hall_parts.mms"
 
-// Line 1's security: five pistol turrets, one on the east platform's ceiling
-// at each of TURRET_STATIONS (Bloor-Yonge and Wellesley), two on the upper
+// Line 1's security: seven pistol turrets, one on the east platform's ceiling
+// at each of TURRET_STATIONS (Bloor-Yonge, Wellesley, College and King), two on the upper
 // platform up Bloor-Yonge's stairs and one just outside the security room,
 // over its blast door; and the security room at the end of the
-// corridor up there (upper_wing.mms), with a monitor for each. A monitor's keyboard
+// corridor up there (upper_wing.mms), with five monitors: they start on the turrets
+// nearest the room, and each can show any. A monitor's keyboard
 // captures a picture, changes camera, arms its turret and turns scanning on
 // and off; the covered red switch beside it lets the turret shoot players
 // and the paw button raider Mittens. The wired headset looks through them.
@@ -18,7 +19,7 @@ import { hall_concrete, hall_sign, HALL_CONCRETE, HALL_CEILING } from "./hall_pa
 //
 // options: name, line (ttc_line_1's result), player (make_rooftop_player's
 // result, its locomotion attached), control (subway_control_state with
-// five cameras and monitors and two doors: the
+// seven cameras, five monitors and two doors: the
 // corridor's, and the silo's (shut = true: it starts shut)),
 // extra_targets (optional: fn() -> more target entries, { point, kind
 // ("npc" for a raider), alive() }), on_local_shot (optional: a shot landed
@@ -42,7 +43,7 @@ type LineSecurityOptions = {
     rank: f32
     bind_item?: any
 }
-export let TURRET_STATIONS: any = ["bloor_yonge", "wellesley"]
+export let TURRET_STATIONS: any = ["bloor_yonge", "wellesley", "college", "king"]
 // A room stays drawn this long for a capture.
 let CAPTURE_HOLD = 5.0
 let WATCH_SECONDS = 0.2
@@ -58,9 +59,15 @@ export fn line_security(options: LineSecurityOptions) -> any {
     let graph = line.graph
     let control = options.control
     let player = options.player
-    // Where the turrets are, in the monitors' order: { id, label, room, turret
+    // Where the turrets are, nearest the security room first (the monitors
+    // start on the first five; Camera steps to the rest): { id, label, room, turret
     // ({ at, yaw, pitch, arm }, in the room's frame) }.
     let posts = []
+    let upstairs = line.security.platform_turrets
+    for i in range(len(upstairs)) {
+        posts.push({ id = "upper_" + (i + 1) label = "Upper platform " + (i + 1) room = line.security.platform_room turret = upstairs[i] })
+    }
+    posts.push({ id = "security_door" label = "Security door" room = line.security.hallway_room turret = line.security.turret })
     for id in TURRET_STATIONS {
         for stop in line.stops {
             if stop.id != id { continue }
@@ -70,11 +77,6 @@ export fn line_security(options: LineSecurityOptions) -> any {
                 yaw = 0.0 pitch = -0.2 arm = 0.0 } })
         }
     }
-    let upstairs = line.security.platform_turrets
-    for i in range(len(upstairs)) {
-        posts.push({ id = "upper_" + (i + 1) label = "Upper platform " + (i + 1) room = line.security.platform_room turret = upstairs[i] })
-    }
-    posts.push({ id = "security_door" label = "Security door" room = line.security.hallway_room turret = line.security.turret })
 
     let cameras = []
     // Who the turrets may notice, with their rooms: looked up once for all

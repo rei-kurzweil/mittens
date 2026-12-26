@@ -84,8 +84,8 @@ import { log_marker_pad } from "../assets/components/tools/log_marker_pad.mms"
 // missile silo, its mouth barred, with stars over it. Both blast doors open
 // and shut only from inside the security room. Crawl-through vents join the
 // security room to the boiler room and the boiler room to the silo: pull the
-// grates off. Five monitors there watch five turrets, one each at
-// Wellesley and Bloor-Yonge, two on the upper platform and one over the
+// grates off. Five monitors there watch seven turrets, one each at
+// King, College, Wellesley and Bloor-Yonge, two on the upper platform and one over the
 // corridor's blast door:
 // Capture, Camera, Arm and Scan on each keyboard, and beside it who the
 // turret may shoot (the covered red switch: players; the paw: raider
@@ -227,7 +227,7 @@ let xr_gamepad = query("#local_xr_locomotion")
 if xr_gamepad { require_leg_rockets_for_flight(local.root, xr_gamepad) }
 // The turrets and the security room, its state shared with the peer. The
 // room's door is the first; fifteen rockets break it open.
-let control = subway_control_state({ socket = socket host = host doors = [{ timed = false }, { timed = false shut = true }] cameras = 5 monitors = 5
+let control = subway_control_state({ socket = socket host = host doors = [{ timed = false }, { timed = false shut = true }] cameras = 7 monitors = 5
     max_mittens = 4 security_door = 0 security_door_hits = 15 })
 control.root
 let security = line_security({ name = "ttc_line_1_security" line = line player = local control = control socket = socket rank = rank
