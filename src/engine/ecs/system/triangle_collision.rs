@@ -439,7 +439,13 @@ impl TriangleMesh {
                     }
                     break;
                 }
-                t += gap / speed;
+                // The triangle lies behind the plane through its nearest
+                // point: only motion toward that plane can close the gap.
+                let closing = -dot(motion, diff) / distance;
+                if closing <= 1e-7 {
+                    break;
+                }
+                t += gap / closing;
                 if t > 1. || result.as_ref().is_some_and(|r| t >= r.fraction) {
                     break;
                 }

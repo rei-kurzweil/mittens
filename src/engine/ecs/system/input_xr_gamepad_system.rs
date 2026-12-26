@@ -71,11 +71,17 @@ pub struct InputXRGamepadSystem {
     components: HashSet<ComponentId>,
     previous: HashMap<ComponentId, ComponentEventState>,
     xr_active_last_frame: bool,
+    /// The last tick moved a rig by stick or button.
+    moved: bool,
     logged_missing_owner: HashSet<ComponentId>,
     logged_missing_locomotion_target: HashSet<ComponentId>,
 }
 
 impl InputXRGamepadSystem {
+    pub(crate) fn moved(&self) -> bool {
+        self.moved
+    }
+
     pub fn register_input_xr_gamepad(&mut self, component: ComponentId) {
         self.components.insert(component);
     }
@@ -147,6 +153,7 @@ impl InputXRGamepadSystem {
         emit: &mut dyn SignalEmitter,
         dt_sec: f32,
     ) {
+        self.moved = false;
         self.flying.advance(dt_sec);
         if !xr_state.active {
             self.flying.suspend(world);
@@ -256,6 +263,7 @@ impl InputXRGamepadSystem {
                 );
                 if let Some(translating) = moved {
                     if translating {
+                        self.moved = true;
                         movement = Some(if cfg.flying {
                             LocomotionMode::Flying
                         } else {

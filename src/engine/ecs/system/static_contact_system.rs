@@ -10,6 +10,9 @@ use crate::engine::ecs::system::{TransformSystem, VelocitySystem, collision_geom
 use crate::engine::ecs::{ComponentId, World};
 use crate::utils::math::{mat4_inverse, mat4_mul_vec4};
 
+#[path = "static_contact_sweep.rs"]
+mod sweep;
+
 type Frame = [[f32; 4]; 4];
 
 /// Spaces one mover queries: its home (the world or its outbound context),
@@ -104,6 +107,8 @@ pub struct StaticContactSystem {
     /// Rider roots whose carry began since their capsule last resolved: they
     /// settle onto their deck's floor first.
     settling: HashSet<ComponentId>,
+    /// This pass follows stick movement: sweep the fast movers.
+    sweep_moves: bool,
     traversal: Vec<usize>,
     found: Vec<usize>,
     candidates: Vec<(usize, usize)>,
@@ -136,6 +141,7 @@ impl Default for StaticContactSystem {
             overlay_spaces: Vec::new(),
             riders: HashMap::new(),
             settling: HashSet::new(),
+            sweep_moves: false,
             traversal: Vec::new(),
             found: Vec::new(),
             candidates: Vec::new(),
@@ -320,6 +326,21 @@ impl StaticContactSystem {
         self.tick_contacts(world, mounts, false)
     }
 
+    /// The pass after the player's own movement (walking or flying by stick):
+    /// a fast move stops at the first surface on its way instead of passing
+    /// it between frames. Other passes keep scripted jumps free of what lies
+    /// between.
+    pub fn tick_locomotion(
+        &mut self,
+        world: &mut World,
+        mounts: &super::AttachmentSystem,
+    ) -> Vec<ComponentId> {
+        self.sweep_moves = true;
+        let changed = self.tick_contacts(world, mounts, false);
+        self.sweep_moves = false;
+        changed
+    }
+
     /// Friction consumes the normal velocity impulse from one fixed physics step.
     /// Pose-only contact passes do not consume additional friction budgets.
     pub fn tick_substep(
@@ -481,6 +502,28 @@ impl StaticContactSystem {
                 resolve_contact_velocity(world, target, displacement, 0.0);
                 desired_center = std::array::from_fn(|i| center[i] + displacement[i]);
                 previous = desired_center;
+            }
+            if self.sweep_moves && !read_only && !horizontal_only {
+                let mover = sweep::SweptMover {
+                    collidable: collidable_id,
+                    zone: moving,
+                    owner,
+                    target,
+                    carried,
+                };
+                if let Some(end) = self.sweep_fast_move(
+                    world,
+                    &spaces,
+                    &mover,
+                    previous,
+                    desired_center,
+                    shape,
+                    apply_friction,
+                    &mut candidates,
+                ) {
+                    desired_center = end;
+                    previous = end;
+                }
             }
             for iteration in 0..6 {
                 let mut corrected = false;

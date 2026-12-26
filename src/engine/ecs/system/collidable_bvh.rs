@@ -217,6 +217,42 @@ impl Surface {
         None
     }
 
+    /// Continuous contact of an upright capsule or a sphere against a mesh or
+    /// an upright box, from any side. Other surfaces report none.
+    pub(crate) fn capsule_cast(
+        &self,
+        moving: ComponentId,
+        start: [f32; 3],
+        end: [f32; 3],
+        shape: CollisionShape,
+    ) -> Option<zone_query::ZoneSweepHit> {
+        if let Some(mesh) = &self.mesh {
+            return mesh.sweep(moving, self.zone, end, shape, start);
+        }
+        let (radius, half_segment) = match shape {
+            CollisionShape::CapsuleY {
+                radius,
+                half_segment,
+            } => (radius, half_segment),
+            CollisionShape::Sphere { radius } => (radius, 0.0),
+            CollisionShape::Cube { .. } => return None,
+        };
+        let hit = super::box_sweep::capsule_cast(
+            start,
+            end,
+            radius,
+            half_segment,
+            self.yaw_box.as_ref()?,
+        )?;
+        Some(zone_query::ZoneSweepHit {
+            moving,
+            surface: self.zone,
+            fraction: hit.fraction,
+            point: hit.point,
+            normal: hit.normal,
+        })
+    }
+
     /// Continuous oriented-box contact against box surfaces. Damaged meshes
     /// and non-box shapes are not box-swept; they report no contact.
     pub(crate) fn box_sweep(

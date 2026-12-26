@@ -1240,3 +1240,72 @@ fn a_rider_boarding_sunk_into_its_decks_floor_settles_onto_it() {
     system.tick(&mut world);
     assert_eq!(translation(&world, above), [12.0, 0.95, 0.0]);
 }
+
+/// Where a capsule (radius 0.25, half segment 0.6) at `from` ends after one
+/// stick move to `to`, among boxes given as (center, half extents).
+fn fly(boxes: &[([f32; 3], [f32; 3])], from: [f32; 3], to: [f32; 3]) -> [f32; 3] {
+    let mut world = World::default();
+    for &(center, half) in boxes {
+        add_zone(
+            &mut world,
+            center,
+            CollisionShape::cube_half_extents(half),
+            CollidableMode::Static,
+        );
+    }
+    let (mover, _) = add_zone(
+        &mut world,
+        from,
+        CollisionShape::capsule_y(0.25, 0.6),
+        CollidableMode::Slide,
+    );
+    let mounts = super::super::AttachmentSystem::default();
+    let mut system = StaticContactSystem::default();
+    system.tick(&mut world);
+    move_to(&mut world, mover, to);
+    system.tick_locomotion(&mut world, &mounts);
+    translation(&world, mover)
+}
+
+fn near(a: [f32; 3], b: [f32; 3]) -> bool {
+    a.iter().zip(b).all(|(a, b)| (a - b).abs() < 1.0e-3)
+}
+
+#[test]
+fn a_fast_move_stops_at_thin_walls_and_ceilings_and_slides_along_them() {
+    let wall = ([0.0, 0.0, 0.0], [0.05, 5.0, 5.0]);
+    let across = ([0.0, 0.0, 0.0], [5.0, 5.0, 0.05]);
+    let ceiling = ([0.0, 3.0, 0.0], [5.0, 0.05, 5.0]);
+    let head_on = fly(&[wall], [-1.0, 0.0, 0.0], [1.0, 0.0, 0.0]);
+    assert!(near(head_on, [-0.3, 0.0, 0.0]), "{head_on:?}");
+    let up = fly(&[ceiling], [0.0, 1.5, 0.0], [0.0, 5.0, 0.0]);
+    assert!(near(up, [0.0, 2.1, 0.0]), "{up:?}");
+    let sliding = fly(&[wall], [-1.0, 0.0, 0.0], [1.0, 0.0, 1.5]);
+    assert!(near(sliding, [-0.3, 0.0, 1.5]), "{sliding:?}");
+    let corner = fly(&[wall, across], [-1.0, 0.0, -1.0], [1.0, 0.0, 1.0]);
+    assert!(near(corner, [-0.3, 0.0, -0.3]), "{corner:?}");
+    let clear = fly(&[wall], [-1.0, 0.0, 0.0], [-1.0, 0.0, 3.0]);
+    assert!(near(clear, [-1.0, 0.0, 3.0]), "{clear:?}");
+}
+
+#[test]
+fn a_scripted_jump_is_not_stopped_by_the_wall_between() {
+    let mut world = World::default();
+    add_zone(
+        &mut world,
+        [0.0; 3],
+        CollisionShape::cube_half_extents([0.05, 5.0, 5.0]),
+        CollidableMode::Static,
+    );
+    let (mover, _) = add_zone(
+        &mut world,
+        [-1.0, 0.0, 0.0],
+        CollisionShape::capsule_y(0.25, 0.6),
+        CollidableMode::Slide,
+    );
+    let mut system = StaticContactSystem::default();
+    system.tick(&mut world);
+    move_to(&mut world, mover, [1.0, 0.0, 0.0]);
+    system.tick(&mut world);
+    assert_eq!(translation(&world, mover), [1.0, 0.0, 0.0]);
+}

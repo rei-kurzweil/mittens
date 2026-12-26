@@ -68,6 +68,61 @@ pub(crate) fn swept_bounds(moving: &OrientedBox, delta: [f32; 3]) -> ([f32; 3], 
     )
 }
 
+/// Earliest contact in `[0, 1]` of an upright capsule moving from `start` to
+/// `end` into an upright box (its second axis is up). Moving away from or
+/// along the box is no contact, nor is starting with the center line in it.
+pub(crate) fn capsule_cast(
+    start: [f32; 3],
+    end: [f32; 3],
+    radius: f32,
+    half_segment: f32,
+    fixed: &OrientedBox,
+) -> Option<BoxSweepHit> {
+    // A capsule against a box is a sphere against a box taller by its segment.
+    let (center, mut extents, axes) = *fixed;
+    extents[1] += half_segment;
+    let motion: [f32; 3] = std::array::from_fn(|i| end[i] - start[i]);
+    let mut t = 0.0;
+    let mut hit = None;
+    for _ in 0..32 {
+        let position: [f32; 3] = std::array::from_fn(|i| start[i] + motion[i] * t);
+        let relative: [f32; 3] = std::array::from_fn(|i| position[i] - center[i]);
+        let mut point = center;
+        for axis in 0..3 {
+            let d = dot(relative, axes[axis]).clamp(-extents[axis], extents[axis]);
+            for i in 0..3 {
+                point[i] += axes[axis][i] * d;
+            }
+        }
+        let delta: [f32; 3] = std::array::from_fn(|i| position[i] - point[i]);
+        let distance = dot(delta, delta).sqrt();
+        if distance <= AXIS_EPSILON {
+            return None;
+        }
+        let normal = delta.map(|v| v / distance);
+        // The box is all behind the plane through its nearest point, so this
+        // much of the move is safe, and none closing in on it never touches.
+        let closing = -dot(motion, normal);
+        if closing <= AXIS_EPSILON {
+            return None;
+        }
+        hit = Some(BoxSweepHit {
+            fraction: t,
+            point,
+            normal,
+        });
+        let gap = distance - radius;
+        if gap <= 1.0e-5 {
+            break;
+        }
+        t += gap / closing;
+        if t > 1.0 {
+            return None;
+        }
+    }
+    hit
+}
+
 /// Earliest contact in `[0, 1]` of `moving` translated by `delta` against
 /// `fixed`. Initial overlap reports fraction 0 with the shallowest axis.
 pub(crate) fn sweep(

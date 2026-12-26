@@ -392,7 +392,11 @@ impl SystemWorld {
         }
         self.tick_transition_runtime(world, visuals);
         self.prepare_avatar_capsule_contact(world, visuals);
-        let targets = self.static_contact.tick_excluding(world, &self.attachment);
+        let targets = if self.input_xr_gamepad.moved() {
+            self.static_contact.tick_locomotion(world, &self.attachment)
+        } else {
+            self.static_contact.tick_excluding(world, &self.attachment)
+        };
         self.transform_changed_batch(world, visuals, targets);
 
         cpu_profile.mark(Phase::XrInputContact);

@@ -39,6 +39,19 @@ the per-context sets, and tests. Proposed:
 Constraints: `Surface` stays a plain struct in a contiguous `Vec` the BVH
 indexes; no per-query allocation.
 
+## `src/engine/ecs/system/static_contact_system.rs` (about 1,110 lines)
+
+The fast-move sweep already sits in `static_contact_sweep.rs`. Also proposed:
+
+- `static_contact_spaces.rs`: `Space`, `home_spaces`, `add_overlays` and the
+  outbound/rider bookkeeping.
+- `static_contact_velocity.rs`: `resolve_contact_velocity` and
+  `movement_target`.
+- `static_contact_system.rs` keeps the pass and its profiling.
+
+Constraints: the candidate buffers stay on the system and are reused; no
+allocation per mover.
+
 ## Validation
 
 `cargo test --release --lib` with the same failure set; the battle
