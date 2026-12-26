@@ -52,7 +52,18 @@ replace with it. In
 blast doors' frames are the next parts to move out; keep their one mesh per
 surface.
 
-Validate (unbuilt so far): up Union's stairs, across the bridge and through
+Weapons and shields (`ttc/line_armories.mms`), health (`ttc/line_health.mms`),
+College's truck (`ttc/college_truck.mms`) and the front car's turret
+(`ttc/cab_turret.mms`) are built by the scene from the route's result
+(`stops`, `graph`, `train.front`), not by the route. The car's opening front
+window and gun port (`front_opens`) are `trains/sliding_panel.mms` in the
+car's deck; when the car is split, move its end walls and front out together.
+
+Validate (unbuilt so far): the front window and gun port slide and stay
+put on a moving train and on the peer; the cab turret's bolts leave through
+the open port and stop at the shut one; the truck returns to College once
+wrecked, on both machines, and drives there without clipping; the cabinets
+at the five stations stand clear of walls, doorways and turrets; up Union's stairs, across the bridge and through
 the gates, and from Line 2 down to the security corridor, the boiler room and
 the silo (its grille holds a flying player in; stars show in its top room),
 without falls or z-fighting; the six turrets'

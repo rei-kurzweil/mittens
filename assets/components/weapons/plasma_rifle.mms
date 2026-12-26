@@ -207,7 +207,7 @@ export fn plasma_rifle(label: str, options: PlasmaRifleOptions) -> any {
             apply = fn(position, amount, rotation, velocity) {
                 if remote.shot { remote.shot() }
                 launch_plasma_bolt({ pose = { translation = position rotation_quat_xyzw = rotation } source_velocity = velocity
-                    impact = fn(point, damage, splash) {} })
+                    ghost = true impact = fn(point, damage, splash) {} })
             } })
     }
     let flash = plasma_muzzle_flash({ name = label })

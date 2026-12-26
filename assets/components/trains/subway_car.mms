@@ -6,6 +6,7 @@ import { brushed_metal } from "../ttc/ttc_materials.mms"
 import { ttc_door } from "../ttc/door.mms"
 import { subway_train_handles } from "./subway_train_handle.mms"
 import { rocket_car_lights } from "../ttc/rocket_car_lights.mms"
+import { sliding_panel } from "./sliding_panel.mms"
 
 // A plain subway car you can walk around inside while it moves. Local +Z
 // runs along the car; the origin is on the rail tops under its middle.
@@ -36,8 +37,14 @@ import { rocket_car_lights } from "../ttc/rocket_car_lights.mms"
 // beige-white, the trim grey), light (false leaves out the car's light or
 // lights), rocket_lights (true: the Toronto Rocket's two ceiling banks,
 // ttc/rocket_car_lights.mms, instead of the strips and point light).
+// front_opens (true: the closed +Z end's window slides down into the wall
+// below it, dragged by hand, and right of it (+X) so does the panel of a gun
+// port, sliding_panel.mms).
 // Returns { root, length, width, floor_top, roof_top, set_doors, contacts
-// (its bogie centres along local Z, where it meets a track) }.
+// (its bogie centres along local Z, where it meets a track), deck (the carry
+// deck's CollisionContext, for solid fittings), front (with front_opens:
+// { window, port } (sliding_panel's results), port_x (the port's middle) and
+// on_open(callback(index, open, done)): 0 the window, 1 the port; else null) }.
 let LENGTH = 15.0
 let WIDTH = 3.0
 let WALL = 0.08
@@ -65,6 +72,13 @@ let REACH = 0.8
 // it and still ride.
 let ROOF_BOARD = 1.0
 let ROOF_STAY = 2.2
+// The front's gun port: between the window and the side wall, under the
+// lamps. The window drops its own height, the port too: both hide in the
+// wall, thicker than they are.
+let PORT_X = [0.54, 1.22]
+let PORT_Y = [2.10, 3.00]
+let PORT_THICK = 0.03
+let PANEL_GRIP_OUT = -0.065
 // Window centres along one side (the same on both). Each open door leaf
 // slides a doorway half (0.7 m) into the wall beside it; the windows
 // either side of a doorway stop 5 cm short of that pocket, so a leaf never
@@ -234,7 +248,7 @@ fn gangway_half(end: f32, half: f32, color: vec3, material: any) -> any {
     }
 }
 
-type SubwayCarOptions = { name?: str, body?: vec3, trim?: vec3, light?: bool, doors?: bool, rocket_lights?: bool, gangway_minus?: bool, gangway_plus?: bool }
+type SubwayCarOptions = { name?: str, body?: vec3, trim?: vec3, light?: bool, doors?: bool, rocket_lights?: bool, gangway_minus?: bool, gangway_plus?: bool, front_opens?: bool }
 
 export fn subway_car(options: SubwayCarOptions) -> any {
     let name = "subway_car"
@@ -256,6 +270,7 @@ export fn subway_car(options: SubwayCarOptions) -> any {
         if options["gangway_minus"] == true { gangway.minus = true }
         if options["gangway_plus"] == true { gangway.plus = true }
     }
+    let front_opens = options && options["front_opens"] == true && !gangway.plus
     fn open_end(end: f32) -> bool {
         if end < 0.0 { return gangway.minus }
         return gangway.plus
@@ -331,8 +346,21 @@ export fn subway_car(options: SubwayCarOptions) -> any {
             }
             if !open_end(end) {
                 for s in [-1.0, 1.0] {
-                    breakable([s * (WIDTH / 2.0 + WINDOW_WIDTH / 2.0) / 2.0, (SKIRT + ROOF_EDGE) / 2.0, z],
-                        [WIDTH / 2.0 - WINDOW_WIDTH / 2.0, ROOF_EDGE - SKIRT, WALL], body, material)
+                    if front_opens && end > 0.0 && s > 0.0 {
+                        // Round the gun port: a strip either side of it, and
+                        // the wall under and over it.
+                        for strip in [[WINDOW_WIDTH / 2.0, PORT_X[0]], [PORT_X[1], WIDTH / 2.0]] {
+                            breakable([(strip[0] + strip[1]) / 2.0, (SKIRT + ROOF_EDGE) / 2.0, z],
+                                [strip[1] - strip[0], ROOF_EDGE - SKIRT, WALL], body, material)
+                        }
+                        for level in [[SKIRT, PORT_Y[0]], [PORT_Y[1], ROOF_EDGE]] {
+                            breakable([(PORT_X[0] + PORT_X[1]) / 2.0, (level[0] + level[1]) / 2.0, z],
+                                [PORT_X[1] - PORT_X[0], level[1] - level[0], WALL], body, material)
+                        }
+                    } else {
+                        breakable([s * (WIDTH / 2.0 + WINDOW_WIDTH / 2.0) / 2.0, (SKIRT + ROOF_EDGE) / 2.0, z],
+                            [WIDTH / 2.0 - WINDOW_WIDTH / 2.0, ROOF_EDGE - SKIRT, WALL], body, material)
+                    }
                     breakable([s * (END_WALL_SHOULDER + WINDOW_WIDTH / 2.0) / 2.0, (ROOF_EDGE + CEILING) / 2.0, z],
                         [END_WALL_SHOULDER - WINDOW_WIDTH / 2.0, CEILING - ROOF_EDGE, WALL], body, material)
                 }
@@ -353,7 +381,7 @@ export fn subway_car(options: SubwayCarOptions) -> any {
             }
         }
         for end in [-1.0, 1.0] {
-            if !open_end(end) {
+            if !open_end(end) && !(front_opens && end > 0.0) {
                 window_pane([0.0, (WINDOW_BOTTOM + WINDOW_TOP) / 2.0, end * end_z],
                     [WINDOW_WIDTH, WINDOW_TOP - WINDOW_BOTTOM, 0.01], glass_material)
             }
@@ -442,6 +470,31 @@ export fn subway_car(options: SubwayCarOptions) -> any {
     }
     for end in [-1.0, 1.0] {
         if open_end(end) { deck.attach(gangway_half(end, half, trim, material)) }
+    }
+    // The front's window and gun port, in the deck like the panes: solid to
+    // riders and to shots, shut or open.
+    let front = null
+    if front_opens {
+        let opened = { callback = null }
+        fn moved(index: f32) -> any {
+            return fn(open: f32, done: bool) { if opened.callback { opened.callback(index, open, done) } }
+        }
+        let pane_height = WINDOW_TOP - WINDOW_BOTTOM
+        let pane = window_pane([0.0, 0.0, 0.0], [WINDOW_WIDTH, pane_height, 0.01], glass_material)
+        let window = sliding_panel({ name = name + "_front_window" at = [0.0, (WINDOW_BOTTOM + WINDOW_TOP) / 2.0, end_z]
+            drop = pane_height contents = pane grip = [0.0, pane_height / 2.0 - 0.05, PANEL_GRIP_OUT] grip_width = 0.4 on_open = moved(0) })
+        let port_height = PORT_Y[1] - PORT_Y[0]
+        let plate = T.scale(PORT_X[1] - PORT_X[0], port_height, PORT_THICK) {
+            R.cube() { material C.rgba(trim[0], trim[1], trim[2], 1.0) }
+            Zone.cube([0.5, 0.5, 0.5]) { Collidable.static().friction(0.85) {} Raycastable.enabled() }
+        }
+        // Its grip off to the side, clear of a gun's muzzle in the middle.
+        let port_x = (PORT_X[0] + PORT_X[1]) / 2.0
+        let port = sliding_panel({ name = name + "_gun_port" at = [port_x, (PORT_Y[0] + PORT_Y[1]) / 2.0, end_z]
+            drop = port_height contents = plate grip = [-0.24, port_height / 2.0 - 0.06, PANEL_GRIP_OUT] grip_width = 0.14 on_open = moved(1) })
+        deck.attach(window.root)
+        deck.attach(port.root)
+        front = { window = window port = port port_x = port_x on_open = fn(callback: any) { opened.callback = callback } }
     }
     // A gangway end's board box reaches into the gap (see GANGWAY_BOARD).
     let board_minus = half - WALL
@@ -582,5 +635,5 @@ export fn subway_car(options: SubwayCarOptions) -> any {
         for door in doors { door.set_open(t) }
     }
     return { root = root length = LENGTH width = WIDTH floor_top = FLOOR_TOP roof_top = SUBWAY_CAR_ROOF_TOP set_doors = set_doors
-        contacts = [-BOGIE_CENTRE, BOGIE_CENTRE] }
+        contacts = [-BOGIE_CENTRE, BOGIE_CENTRE] deck = deck front = front }
 }

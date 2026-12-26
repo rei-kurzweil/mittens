@@ -2528,7 +2528,16 @@ fn create_component(
             }
             Ok(id)
         }
-        "ProjectileImpact" => add!(crate::engine::ecs::component::ProjectileImpactComponent),
+        "ProjectileImpact" => {
+            let mut c = crate::engine::ecs::component::ProjectileImpactComponent::default();
+            if ctor == Some("target") {
+                c.target_radius = arg_f32(args, 0)?;
+                if !c.target_radius.is_finite() || c.target_radius < 0.0 {
+                    return Err("ProjectileImpact.target requires a finite nonnegative radius".into());
+                }
+            }
+            add!(c)
+        }
         "PointerLock" => {
             let id = world.add_component(crate::engine::ecs::component::PointerLockComponent::new());
             if let Some(method) = ctor {

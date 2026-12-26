@@ -3,7 +3,8 @@ import { f32, vec4 } from "types"
 // Each weapon has a fixed blast radius. A sample carries up to four
 // consecutive impacts so the latest-value transport can recover a burst.
 // oriented adds a rotation to each; velocity a world velocity too (shots
-// rather than hits), and apply then takes it as a fourth argument.
+// rather than hits), and apply then takes it as a fourth argument, and
+// send()'s tag (a number of the caller's, 0 without one) as a fifth.
 // hit() applies here and on the peer; send() only on the peer.
 type SharedImpactOptions = {
     socket: any
@@ -58,10 +59,11 @@ export fn shared_impact(options: SharedImpactOptions) -> any {
         state.outgoing.write(sample)
     }
 
-    fn send_shot(position: vec3, amount: f32, rotation: any, velocity: any) {
+    fn send_shot(position: vec3, amount: f32, rotation: any, velocity: any, tag: any) {
         if !state.outgoing || state.next - state.first >= 64 { return }
         let moved = empty
         if velocity != null { moved = [velocity[0], velocity[1], velocity[2], 0.0] }
+        if tag != null { moved = [moved[0], moved[1], moved[2], tag] }
         state.queue[queue_key(state.next)] = {
             impact = [position[0], position[1], position[2], amount] rotation = rotation velocity = moved
         }
@@ -71,9 +73,9 @@ export fn shared_impact(options: SharedImpactOptions) -> any {
     }
 
     fn hit(position: vec3, amount: f32, rotation: any) {
-        if moving { options.apply(position, amount, rotation, null) }
+        if moving { options.apply(position, amount, rotation, null, 0.0) }
         else { options.apply(position, amount, rotation) }
-        send_shot(position, amount, rotation, null)
+        send_shot(position, amount, rotation, null, null)
     }
 
     fn disconnect() {
@@ -116,7 +118,7 @@ export fn shared_impact(options: SharedImpactOptions) -> any {
                     let at = [impact[0], impact[1], impact[2]]
                     if moving {
                         let v = velocities[i]
-                        options.apply(at, impact[3], rotations[i], [v[0], v[1], v[2]])
+                        options.apply(at, impact[3], rotations[i], [v[0], v[1], v[2]], v[3])
                     } else { options.apply(at, impact[3], rotations[i]) }
                     state.received = sequence
                 }

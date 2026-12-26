@@ -1,38 +1,49 @@
 import { loose_rocket_exhaust } from "./rocket_exhaust.mms"
 import { rocket_blast, sta_rocket_damage } from "./rocket_explosion.mms"
-import { shared_events } from "../network/shared_events.mms"
 
 let ammo_zone_name = "sta_rocket_ammo_zone"
 
-// Handled rounds explode when shot: a machine pistol's single shot does 3.0
-// (2.0 in bursts, machine-pistol.mms), so three single shots set one off. A round is inert until it is first grabbed, worn in
-// an equipment slot or burned as a booster, and live from then on, even
-// after it is put back down. Stored ammo (cabinets, the truck's pile) never
-// goes up, but any Damage counts on a live round, blasts included.
-let round_health = 9.0
-let detonation = { listeners = [] }
-// Arming syncs by round name: every peer builds the same rounds under the
-// same names (cabinet and pile labels must be unique in the scene).
-let arming = { share = null armed = [] }
+// Any round explodes when shot, on a shelf or carried: a machine pistol's
+// single shot does 3.0 (2.0 in bursts, machine-pistol.mms), so the fourth
+// sets one off, where a rocket in flight takes one hit (rocket.mms). A bit
+// more than one rocket's blast (sta_rocket_damage), so a single near miss
+// doesn't empty a cabinet; a second does. Shot rounds call on_consumed, so
+// a shelf's restocks.
+let round_health = 10.0
+// Rounds that go together (a cabinet's) go off one after another, this far
+// apart: each blast is a sound, a flash and a cut of the world around it.
+let CHAIN_SECONDS = 0.09
+let detonation = { listeners = [] waiting = [] wait = 0.0 tick = null }
 
 // Scenes add their blast rules (player splash, NPCs): callback(point, fast).
 export fn on_sta_round_detonated(callback) {
     detonation.listeners.push(callback)
 }
 
-// Shares arming with the peer; connect and disconnect it with the scene's
-// peer lifecycle. On connect, every round armed so far is sent again.
-export fn share_sta_round_arming(socket) {
-    let events = shared_events({ socket = socket name = "sta.rounds.armed" apply = fn(name) {
-        let round = query("[name='" + name + "']")
-        if round && round.arm { round.arm(true) }
-    } })
-    arming.share = events
-    fn connect(group, address) {
-        events.connect(group, address)
-        for name in arming.armed { events.send(name) }
+fn set_off(detonate: any) {
+    if detonation.wait > 0.0 {
+        detonation.waiting.push(detonate)
+        return
     }
-    return { connect = connect disconnect = events.disconnect }
+    detonation.wait = CHAIN_SECONDS
+    if !detonation.tick {
+        detonation.tick = on(world, "FrameTick", fn(event) {
+            detonation.wait = detonation.wait - event.dt_sec
+            if detonation.wait > 0.0 { return }
+            if len(detonation.waiting) == 0 {
+                detonation.tick.bypass(true)
+                return
+            }
+            let next = detonation.waiting[0]
+            let rest = []
+            for i in range(len(detonation.waiting)) { if i > 0 { rest.push(detonation.waiting[i]) } }
+            detonation.waiting = rest
+            detonation.wait = CHAIN_SECONDS
+            next()
+        })
+    }
+    detonation.tick.bypass(false)
+    detonate()
 }
 
 fn sta_rocket_model(fast) {
@@ -87,7 +98,8 @@ export fn sta_rocket_ammo(name, fast) {
     }
     round.attach(probe)
     fn detonate() {
-        if state.claimed { return }
+        // Waiting its turn, it may have been loaded or taken away.
+        if state.claimed || !round.is_alive() { return }
         state.claimed = true
         if round["on_consumed"] { round.on_consumed() }
         // Read everything before the round is gone.
@@ -98,24 +110,14 @@ export fn sta_rocket_ammo(name, fast) {
         rocket_blast(pose.translation, sta_rocket_damage(fast), pose.rotation_quat_xyzw)
         for listener in detonation.listeners { listener(pose.translation, fast) }
     }
-    // One-way: once live, a round stays live. from_peer: armed by the peer's
-    // message, so it isn't sent back.
-    fn arm(from_peer) {
-        if state.claimed || state.integrity { return }
-        arming.armed.push(name)
-        if from_peer != true && arming.share { arming.share.send(name) }
-        let integrity = Integrity.max(round_health).reach(0.05).threshold("detonate", 0.0) { name = name + "_integrity" }
-        round.attach(integrity)
-        state.integrity = integrity
-        on(integrity, "DataEvent", fn(event) { if event == "detonate" { detonate() } })
-    }
-    on(round, "GrabStart", fn(event) { if event.target == round { arm() } })
-    round.arm = arm
+    let integrity = Integrity.max(round_health).reach(0.05).threshold("detonate", 0.0) { name = name + "_integrity" }
+    round.attach(integrity)
+    state.integrity = integrity
+    on(integrity, "DataEvent", fn(event) { if event == "detonate" { set_off(detonate) } })
     round.align_to_equipment_slot = true
     round.equipment_kind = "rocket"
     round.activate = fn(mode) {
         if state.claimed { return }
-        arm()
         if !state.exhaust { state.exhaust = loose_rocket_exhaust(round) }
         state.exhaust.activate(mode)
     }

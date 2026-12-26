@@ -1,13 +1,20 @@
 import { rocket_heat, rocket_heat_bar } from "./rocket_heat.mms"
 
 let ROCKET_FLIGHT_SPEED_BONUS = 1.3
+// Keep thrusting and the rockets build up to BOOST_TOP times that speed over
+// BOOST_SECONDS, easing in and out, so short hops stay slow and precise.
+// Hovering sheds it BOOST_FALL times as fast; landing or overheating drops
+// it. The stick still scales it all: half a push is half the speed.
+let BOOST_TOP = 3.0
+let BOOST_SECONDS = 3.0
+let BOOST_FALL = 3.0
 
 // One loose STA rocket must be attached to each thigh. Thrust builds heat;
 // hovering and rail recharge zones cool it. A full bar shuts off flight until
 // the cooldown ends. Cold equipment on the ground needs no frame listener.
 export fn require_leg_rockets_for_flight(avatar_root, gamepad, bar_parent, recharge_at) {
     let state = { equipped = false speed_scale = 1.0 moving = false mode = null left = null right = null departures = null
-        heat_tick = null }
+        heat_tick = null boost = 0.0 }
     let heat = rocket_heat()
     gamepad.set_flight_enabled(false)
     let bar = null
@@ -15,10 +22,23 @@ export fn require_leg_rockets_for_flight(avatar_root, gamepad, bar_parent, recha
         bar = rocket_heat_bar()
         bar_parent.add_stacked(bar)
     }
+    // boost runs 0 to 1 over the build-up; this is its speed factor.
+    fn boosted() -> f32 {
+        let t = state.boost
+        return 1.0 + (BOOST_TOP - 1.0) * t * t * (3.0 - 2.0 * t)
+    }
+    fn build_boost(thrusting: bool, dt: f32) {
+        let rate = -BOOST_FALL
+        if thrusting { rate = 1.0 }
+        let next = Math.clamp(state.boost + rate * dt / BOOST_SECONDS, 0.0, 1.0)
+        if next == state.boost { return }
+        state.boost = next
+        update_permission()
+    }
     fn update_permission() {
         if gamepad.is_alive() {
             let speed = 1.0
-            if state.equipped { speed = state.speed_scale * ROCKET_FLIGHT_SPEED_BONUS }
+            if state.equipped { speed = state.speed_scale * ROCKET_FLIGHT_SPEED_BONUS * boosted() }
             gamepad.set_flight_enabled(state.equipped && heat.cooldown == 0.0, speed)
         }
     }
@@ -50,6 +70,10 @@ export fn require_leg_rockets_for_flight(avatar_root, gamepad, bar_parent, recha
         state.left = left
         state.right = right
         state.mode = mode
+        if mode == null && state.boost > 0.0 {
+            state.boost = 0.0
+            update_permission()
+        }
         state.heat_tick.bypass(mode == null && heat.level == 0.0 && heat.cooldown == 0.0)
     }
     fn refresh() {
@@ -81,6 +105,7 @@ export fn require_leg_rockets_for_flight(avatar_root, gamepad, bar_parent, recha
     state.heat_tick = on(world, "FrameTick", fn(event) {
         if !avatar_root.is_alive() || !gamepad.is_alive() { state.heat_tick.remove() return }
         let moving = state.mode == "thrust"
+        if state.mode != null { build_boost(moving, event.dt_sec) }
         if moving && recharge_at && recharge_at(avatar_root.world_trs().translation) { moving = false }
         let locked = heat.cooldown > 0.0
         heat.step(moving, event.dt_sec)

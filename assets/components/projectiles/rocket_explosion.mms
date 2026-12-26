@@ -1,3 +1,4 @@
+import { f32, vec3 } from "types"
 import { emissive_surface } from "../materials/emissive_surface.mms"
 import { glow_burst } from "../materials/glow_burst.mms"
 import { explosion_sound } from "../explosion_sound.mms"
@@ -117,9 +118,45 @@ export fn sta_rocket_damage(fast) {
     return 9.6
 }
 
+let CUT_REACH = 3.0
+
+// Rockets in flight (rocket.mms's root.flight), which a blast within its cut
+// sets off too.
+// source: whose blast is going off, while one from a launcher is: its own
+// other rockets fly on, so a burst's first hit doesn't end the rest.
+let flights = { list = [] known = false source = null }
+export fn track_flight(flight: any) { flights.list.push(flight) }
+export fn blast_from(source: any, blast: any) {
+    let known = flights.known
+    let previous = flights.source
+    flights.known = true
+    flights.source = source
+    blast()
+    flights.known = known
+    flights.source = previous
+}
+fn set_off_flights(point: vec3) {
+    if len(flights.list) == 0 { return }
+    let flying = []
+    let caught = []
+    for flight in flights.list {
+        if !flight.flying() { continue }
+        flying.push(flight)
+        if !flight.armed() || (flights.known && flight.source == flights.source) { continue }
+        let at = flight.flight_point()
+        let dx = at[0] - point[0]
+        let dy = at[1] - point[1]
+        let dz = at[2] - point[2]
+        if dx * dx + dy * dy + dz * dz <= CUT_REACH * CUT_REACH { caught.push(flight) }
+    }
+    flights.list = flying
+    for flight in caught { flight.shoot_down() }
+}
+
 // The cut reaches 3 m; the blast pushes debris and Blastable bodies out
 // to 12 m (the outer blast ring), at up to 9 m/s and 8 rad/s.
-export fn rocket_blast(point, amount, rotation) {
-    Damage.at(point[0], point[1], point[2], 3.0, amount).blast(12.0, 9.0, 8.0)
+export fn rocket_blast(point: vec3, amount: f32, rotation: any) {
+    Damage.at(point[0], point[1], point[2], CUT_REACH, amount).blast(12.0, 9.0, 8.0)
     rocket_explosion(point, rotation)
+    set_off_flights(point)
 }

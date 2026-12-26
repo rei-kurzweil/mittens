@@ -65,7 +65,6 @@ fn place_in_slot(anchor, holder, target, slot, fitted) {
     }
     // Worn: it rides its wearer (fall_respawn leaves it alone).
     target.worn_slot = slot
-    if target.arm { target.arm() }
     emit_data(target, "EquipmentAdded:" + slot)
     // A shared item on a shared slot (share_equipment_slots) tells its peer,
     // which puts it on its copy of this slot at the same local pose.

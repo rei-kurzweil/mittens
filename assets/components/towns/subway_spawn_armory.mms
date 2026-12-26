@@ -3,7 +3,6 @@ import { anime_surface } from "../materials/anime_surface.mms"
 import { shared_mounts } from "../network/shared_mounts.mms"
 import { shared_impact } from "../network/shared_impact.mms"
 import { sta_ammo_cabinet } from "../sta_ammo_cabinet.mms"
-import { share_sta_round_arming } from "../projectiles/sta_rocket_ammo.mms"
 import { bullet_magazine } from "../weapons/bullet_magazine.mms"
 import { plasma_rifle } from "../weapons/plasma_rifle.mms"
 import { plasma_rifle_ammo } from "../weapons/plasma_rifle_ammo.mms"
@@ -85,7 +84,6 @@ export fn subway_spawn_armory(options: SubwaySpawnArmoryOptions) -> any {
         if options["on_plasma_hit"] { rifle_options.on_hit = options.on_plasma_hit }
         rifles.push(plasma_rifle("subway_plasma_rifle_" + i, rifle_options))
     }
-    let round_arming = share_sta_round_arming(socket)
 
     let rack = T.position(-2.2, 0.0, 0.0) {
         name = "subway_pistol_rack"
@@ -189,12 +187,10 @@ export fn subway_spawn_armory(options: SubwaySpawnArmoryOptions) -> any {
     fn connect(group: any, address: any) {
         for item in shared { item.connect(group, address) }
         pistol_impacts.connect(group, address)
-        round_arming.connect(group, address)
     }
     fn disconnect() {
         for item in shared { item.disconnect() }
         pistol_impacts.disconnect()
-        round_arming.disconnect()
     }
     return { root = root launcher_stands = launcher_stands pistol_rack_stands = pistol_rack_stands launchers = launchers pistols = pistols rifles = rifles
         grips = grips shared = shared connect = connect disconnect = disconnect }

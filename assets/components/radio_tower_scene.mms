@@ -29,6 +29,7 @@ import { mitten_rocket_supply } from "./characters/mitten_leg_rockets.mms"
 import { radio_tower_rocket_cabinet } from "./radio_tower_rocket_cabinet.mms"
 import { shared_rockets } from "./network/shared_rockets.mms"
 import { sta_ammo_cabinet } from "./sta_ammo_cabinet.mms"
+import { on_sta_round_detonated } from "./projectiles/sta_rocket_ammo.mms"
 import { shared_mounts } from "./network/shared_mounts.mms"
 import { arena_shields } from "./network/arena_shields.mms"
 import { radio_tower_benchmark } from "./radio_tower_benchmark.mms"
@@ -258,6 +259,8 @@ export fn radio_tower_scene(options: RadioTowerOptions) {
         if dx * dx + dy * dy + dz * dz <= 9.0 { health.local_hit(6.0) }
         if raiders.group { raiders.group.rocket_splash(point) }
     }
+    // A round shot on its shelf, or wherever it lies, splashes the same.
+    on_sta_round_detonated(fn(point: vec3, fast: any) { rocket_splash(point) })
     let raider_rocket_impacts = shared_rockets({ socket = socket name = "radio.raider_launcher"
         on_explosion = rocket_splash launcher_exhaust = true })
     let stock = shared_ammo_stock(socket, host, 300.0, 2.0)

@@ -9,7 +9,7 @@ import { vehicle_respawn_pedestal } from "../vehicles/vehicle_respawn_pedestal.m
 import { ship_input_controller } from "../ship_input_controller.mms"
 import { shared_sta_launcher } from "../weapons/shared_sta_launcher.mms"
 import { sta_ammo_cabinet } from "../sta_ammo_cabinet.mms"
-import { on_sta_round_detonated, share_sta_round_arming } from "../projectiles/sta_rocket_ammo.mms"
+import { on_sta_round_detonated } from "../projectiles/sta_rocket_ammo.mms"
 import { bullet_magazine } from "../weapons/bullet_magazine.mms"
 import { plasma_rifle } from "../weapons/plasma_rifle.mms"
 import { plasma_rifle_ammo } from "../weapons/plasma_rifle_ammo.mms"
@@ -204,7 +204,6 @@ export fn minimal_town_arena(options: any) -> any {
     root.attach(rifle_stand("minimal_town_rifle_stand", [roof_x, roof_height, -3.1], rifles[0]))
     root.attach(rifle_stand("minimal_town_row_rifle_stand", [row[1].x + 1.0, storey_height, row[1].z + 1.3], rifles[1]))
     // Rounds go live when first handled; the peer arms its copy by name.
-    let round_arming = share_sta_round_arming(socket)
     // A shot round's blast hurts players and the squad like a fired rocket's.
     on_sta_round_detonated(fn(point, fast) {
         arena_sounds.damage(1.0)
@@ -300,7 +299,6 @@ export fn minimal_town_arena(options: any) -> any {
     fn connect(group: any, address: any) {
         combat_health.connect(group, address)
         shields.connect(group, address)
-        round_arming.connect(group, address)
         for item in shared_items { item.connect(group, address) }
         for item in pistols { item.connect(group, address) }
         pistol_impacts.connect(group, address)
@@ -310,7 +308,6 @@ export fn minimal_town_arena(options: any) -> any {
     fn disconnect() {
         combat_health.disconnect()
         shields.disconnect()
-        round_arming.disconnect()
         for item in shared_items { item.disconnect() }
         for item in pistols { item.disconnect() }
         pistol_impacts.disconnect()

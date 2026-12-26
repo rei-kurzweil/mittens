@@ -19,7 +19,11 @@ import { subway_control_state } from "../assets/components/towns/subway_control_
 import { peer_players } from "../assets/components/network/peer_players.mms"
 import { shared_mounts } from "../assets/components/network/shared_mounts.mms"
 import { shared_ammo_stock } from "../assets/components/network/shared_ammo_stock.mms"
-import { radio_tower_armory } from "../assets/components/radio_tower_armory.mms"
+import { line_armories } from "../assets/components/ttc/line_armories.mms"
+import { line_health } from "../assets/components/ttc/line_health.mms"
+import { college_truck } from "../assets/components/ttc/college_truck.mms"
+import { cab_turret } from "../assets/components/ttc/cab_turret.mms"
+import { xr_fps_readout } from "../assets/components/xr_fps_readout.mms"
 import { ship_input_controller } from "../assets/components/ship_input_controller.mms"
 import { require_leg_rockets_for_flight } from "../assets/components/characters/rocket_flight_equipment.mms"
 import { log_marker_pad } from "../assets/components/tools/log_marker_pad.mms"
@@ -43,11 +47,24 @@ import { log_marker_pad } from "../assets/components/tools/log_marker_pad.mms"
 //
 // Two players: run it on two machines with the usual session environment
 // (MultiplayerSession.from_env; UDP 7061 host / 7062 peer). Each sees the
-// other's Mitten. On Union's east back wall, halfway along the platform's
-// +Z half, a weapon cabinet and an ammo cabinet (rockets, magazines,
-// plasma cells) are shared: a gun or round taken on one machine is gone on
-// the other, and restocks for both. The host runs the train; the peer sees
-// it where the host's is.
+// other's Mitten. The host runs the train; the peer sees it where the
+// host's is.
+//
+// Weapons: Union (halfway along the east platform's +Z half), College,
+// Bloor-Yonge, Eglinton and Finch each have a weapon cabinet (an STA
+// launcher, a plasma rifle, a machine pistol), an ammo cabinet, silver
+// rockets and a shield or two (ttc/line_armories.mms). Guns and ammo are
+// shared: taken on one machine, gone on the other, and restocked for both.
+// A rocket on each thigh flies (XR), up to three times as fast the longer
+// you thrust. Rockets can be shot: in the air one hit does it, on a shelf
+// about four. Health and your frame rate show over your view; at 0 you're
+// down for 15 s, then back at Union (ttc/line_health.mms).
+//
+// A pickup with a machine gun on its bed stands on College's west platform,
+// and comes back there 12 s after it's wrecked (ttc/college_truck.mms).
+// The train's front car has a plasma turret across from the engineer's
+// console: drag the panel in front of it down to fire out, and the front
+// window too (ttc/cab_turret.mms).
 //
 // Up the stairs in Union's east recess is its concourse, over the two
 // platforms, with a line of fare gates. Bloor-Yonge's east platform has two
@@ -103,26 +120,29 @@ line.root
 let east_wall = line.union_east_wall
 let SPAWN = [east_wall - 1.2, 0.0, 0.0]
 let PEER_SPAWN = [east_wall - 1.2, 0.0, 2.0]
-let local = make_rooftop_player({ prefix = "local" local_player = true avatar = "mitten" use_xr = use_xr use_desktop = use_desktop voice_level = voice_level mouth_tuning = mouth_tuning })
+let local = make_rooftop_player({ prefix = "local" local_player = true avatar = "mitten" use_xr = use_xr use_desktop = use_desktop voice_level = voice_level mouth_tuning = mouth_tuning
+    // Health and shield, with the fps number beside them (click it for the
+    // stats panel).
+    show_health = true hud_extra = xr_fps_readout([0.24, 0.0215, 0.0]) })
 local.label.set_text(net.local_name())
 local.root.update_transform(SPAWN)
 
-// Shared cabinets on Union's east back wall, facing the tracks,
-// centred halfway along the platform's +Z half: Radio Tower's armory (a
-// weapon cabinet: an STA launcher, two plasma rifles, two machine pistols;
-// and an ammo cabinet: magazines, plasma cells, red and silver rockets),
-// shared and restocking. No combat health here yet: guns always fire and
-// hits aren't scored.
-let ARMORY_Z = 22.5
+// Weapons, ammo and shields along the line, shared and restocking; hits on
+// either player count.
 let stock = shared_ammo_stock(socket, host, 300.0, 2.0)
 let mounts = shared_mounts()
 let SLOT_IDS = 1000
 local.share_equipment(mounts, SLOT_IDS + 10 * rank)
-let health = { can_fire = fn(user) { return true } plasma_hit = fn(hit) {} pistol_hit = fn(hit) {} }
+let combat = line_health({ name = "ttc_line_1_health" socket = socket rank = rank mounts = mounts local = local spawn = SPAWN })
+combat.root
+let health = combat.health
 let raiders = { group = null }
-let armory_layout = { armory_spots = [{ side = "union" x = east_wall - 0.38 y = 0.0 z = ARMORY_Z - 0.9 yaw = -Math.pi / 2.0 ammo_z = ARMORY_Z + 0.9 }] }
-let armory = radio_tower_armory(armory_layout, socket, rank, stock, health, fn(point) {}, raiders, mounts)
+let armory = line_armories({ line = line socket = socket rank = rank stock = stock health = health on_rocket = combat.splash raiders = raiders mounts = mounts })
 armory.root
+combat.add_shields(armory.shield_spots)
+let truck = college_truck({ name = "ttc_college_truck" line = line socket = socket rank = rank can_fire = health.can_fire on_hit = health.pistol_hit })
+truck.root
+let cab = cab_turret({ name = "ttc_cab_turret" car = line.train.front socket = socket can_fire = health.can_fire on_hit = health.plasma_hit })
 if use_desktop && !use_xr {
     // WASD moves (Shift runs), the mouse turns the root and pitches the
     // head target, so the body stays upright.
@@ -186,27 +206,42 @@ for pointer in pointers { armory.bind_pointer(pointer) }
 let xr_gamepad = query("#local_xr_locomotion")
 if xr_gamepad { require_leg_rockets_for_flight(local.root, xr_gamepad, local.health, null) }
 // The turrets and the security room, its state shared with the peer. No
-// raiders here yet, and (as with the armory's guns) hits on you aren't scored.
+// raiders here yet.
 let control = subway_control_state({ socket = socket host = host doors = [{ timed = false }, { timed = false shut = true }] cameras = 6 monitors = 6 max_mittens = 0 })
 control.root
-let security = line_security({ name = "ttc_line_1_security" line = line player = local control = control })
-ship_input_controller(false, armory.grips, armory.pistols, fn(kind, event) {})
+let security = line_security({ name = "ttc_line_1_security" line = line player = local control = control
+    on_local_shot = fn() { health.local_hit(0.4) } })
+// Triggers reach the held guns, and the truck's and the cab's turrets.
+ship_input_controller(false, armory.grips, armory.pistols, fn(kind, event) {
+    truck.ship_input(kind, event)
+    cab.ship_input(kind, event)
+})
 
 // The other player: built when they join; the cabinets travel on the same
 // channel group.
 let players = peer_players({
     net = net socket = socket remote_port = remote_port local = local use_xr = use_xr use_desktop = use_desktop
-    remote_avatar = "mitten" remote_spawn = PEER_SPAWN blend_root = true
+    remote_avatar = "mitten" remote_spawn = PEER_SPAWN blend_root = true remote_shield_mount = true
     on_status = fn(text) { print("[ttc_line_1] " + text) }
-    on_remote = fn(remote) { remote.share_equipment(mounts, SLOT_IDS + 10 * (3 - rank)) }
+    on_remote = fn(remote) {
+        remote.share_equipment(mounts, SLOT_IDS + 10 * (3 - rank))
+        combat.bind_remote(remote)
+    }
+    on_remote_removed = combat.unbind_remote
     on_connect = fn(group, address) {
+        combat.connect(group, address)
         armory.connect(group, address)
+        truck.connect(group, address)
+        cab.connect(group, address)
         line.train.connect(group, address)
         line.connect(group, address)
         control.connect(group, address)
     }
     on_disconnect = fn() {
+        combat.disconnect()
         armory.disconnect()
+        truck.disconnect()
+        cab.disconnect()
         line.train.disconnect()
         line.disconnect()
         control.disconnect()
@@ -216,6 +251,7 @@ players.root
 on_global("FrameTick", fn(event) {
     players.tick(event.dt_sec)
     stock.tick(event.dt_sec)
+    truck.tick(event.dt_sec)
     line.train.tick(event.dt_sec)
     control.tick(event.dt_sec)
 })

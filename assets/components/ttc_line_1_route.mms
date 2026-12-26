@@ -614,7 +614,7 @@ fn line_1_train(name: str, parent: any, stops: any, track_path: any, wait_at: f3
     for i in range(TRAIN_CARS) {
         // Open gangways between the cars; the train's two ends stay closed.
         let car = subway_car({ name = name + "_train_car_" + i doors = true rocket_lights = true
-            gangway_minus = i > 0 gangway_plus = i < TRAIN_CARS - 1 })
+            gangway_minus = i > 0 gangway_plus = i < TRAIN_CARS - 1 front_opens = i == TRAIN_CARS - 1 })
         spacing = car.length + CAR_GAP
         root.attach(car.root)
         cars.push(car.root)
@@ -905,6 +905,6 @@ fn line_1_train(name: str, parent: any, stops: any, track_path: any, wait_at: f3
             send()
         }
     }
-    return { root = root cars = cars set_door_sides = set_door_sides doors = doors
+    return { root = root cars = cars front = front set_door_sides = set_door_sides doors = doors
         connect = connect disconnect = disconnect tick = tick }
 }

@@ -113,6 +113,10 @@ export fn laser(options) {
         show(event.distance, event.hit_point)
         if flight_state.pending_hit {
             flight_state.pending_hit = false
+            // A rocket in flight (projectiles/rocket.mms) goes up where it
+            // is; last, since its target is gone then.
+            let shot_down = null
+            if event.renderable.is_alive() { shot_down = event.renderable["shot_down"] }
             let context = flight_state.context
             let hit = {
                 projectile = root raycaster = raycaster renderable = event.renderable
@@ -121,6 +125,7 @@ export fn laser(options) {
                 damage = context.damage
             }
             if context.on_hit != null { context.on_hit(hit) }
+            if shot_down != null { shot_down() }
         }
     })
     on(raycaster, "RayMissed", fn(event) {

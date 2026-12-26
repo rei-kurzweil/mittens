@@ -8,11 +8,19 @@ import { shield_power_ups } from "../shield_power_ups.mms"
 // peer's shield, worn on remote.shield_mount while they're connected) and
 // syncs shield damage by wear key; power-up uses and new lives travel as
 // events, so both machines agree on each shield's layers.
+// options (optional): kinds and hide_beyond, as shield_power_ups'.
 // rank and mounts are kept for the callers' signature; shields no longer
 // travel between players, so they aren't used.
-export fn arena_shields(socket: any, rank: any, mounts: any, local: any, remote: any, positions: any, can_equip: any) -> any {
+export fn arena_shields(socket: any, rank: any, mounts: any, local: any, remote: any, positions: any, can_equip: any, options: any) -> any {
+    let kinds = null
+    let hide_beyond = null
+    if options {
+        kinds = options["kinds"]
+        hide_beyond = options["hide_beyond"]
+    }
     let power_ups = shield_power_ups({
         prefix = "arena" positions = positions local = local socket = socket can_use = can_equip
+        kinds = kinds hide_beyond = hide_beyond
     })
     // One shield per player for the whole session: a constant wear key, so
     // cumulative shield damage keeps adding up across lives.

@@ -18,10 +18,8 @@ Status: first slice written, not yet built or run. The magazine model
   `equipment_kind`: a weapon (pistol or launcher grip, kept at its release
   pose), a rocket booster and a magazine (both snapped to the slot; the
   magazine sits `thigh_offset` beside the rocket).
-- STA rounds are inert until first grabbed, worn in an equipment slot or
-  burned as a booster, and live from then on (even when put back down), so
-  stored ammo never goes up. A live round has an `Integrity` of 9.0, so three
-  single pistol shots (3.0 each; 2.0 in bursts) set one off: the round is removed and blows up with
+- Every loose STA round, on a shelf or carried, has an `Integrity` of 10, so
+  four single pistol shots (3.0 each; 2.0 in bursts) set one off: the round is removed and blows up with
   `rocket_blast` at `sta_rocket_damage(fast)` (9.6 for both colours today).
   `on_sta_round_detonated(callback(point, fast))` lets a scene add its splash
   rules; the Sakura scene applies player and squad rocket splash.
@@ -34,20 +32,19 @@ Status: first slice written, not yet built or run. The magazine model
 - Model placement is a guess until the GLB lands: `model_position`,
   `model_rotation`, `model_scale` and `thigh_offset` in
   `bullet_magazine.mms`, and `magazine_well_position` in the pistol.
-- Any `Damage` counts toward a live round's integrity, so a blast within
-  3 m (including another round's) sets off every live round in reach, such
-  as a player's thigh boosters. Untouched stored rounds are unaffected.
-- Arming syncs by round name over `share_sta_round_arming(socket)` (a
-  reliable event channel, `network/shared_events.mms`); a peer that connects
-  later receives every name armed so far. Round names must be unique in the
-  scene (the truck's pile is named per truck life). Rounds themselves are
-  still local, so a handled round may sit in different places on the two
-  machines.
+- Every loose round is live, on a shelf or carried (there is no arming and
+  nothing to sync by name any more). Any `Damage` counts toward its
+  integrity (`round_health`, 10): four pistol shots, or two rocket blasts
+  within 3 m, so a single near miss doesn't empty a cabinet. Rounds that go
+  up together go one after another (`CHAIN_SECONDS`), and a shot round
+  restocks as a used one does (`on_consumed`).
 - Rounds and magazines are local to each peer. Pistol hits are shared, so
   a live round goes up on each machine where a hit reaches its local copy;
   where the copies sit apart (one was carried off, or worn by the other
-  player), only the machine whose copy was hit sets it off. Chambered and
-  flying rockets don't take damage.
+  player), only the machine whose copy was hit sets it off. Chambered
+  rockets don't take damage. A flying one goes up at one hit
+  (`projectiles/rocket.mms`): a pistol's ray, a plasma bolt or another
+  rocket within 17.5 cm (`ProjectileImpact.target`), or another blast.
 - Magazines aren't shared items yet: each peer has its own on the racks.
 
 ## Validation
@@ -56,5 +53,4 @@ Status: first slice written, not yet built or run. The magazine model
   shows 128 and the magazine is gone; the peer sees 128 after a shot.
 - Wear a pistol, a rocket and a magazine on each thigh; a second item of a
   kind is refused.
-- Shoot a cabinet round: nothing. Pick it up, put it down and shoot it three
-  times: one explosion with rocket splash.
+- Shoot a cabinet round (or one put down) four times: one explosion with rocket splash.

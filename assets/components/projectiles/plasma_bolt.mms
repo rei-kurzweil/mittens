@@ -122,7 +122,8 @@ fn bolt_part(part: any, index: f32) -> any {
 // spec: { pose (muzzle world TRS; flies along its -Z), impact(point, amount,
 // rotation) to apply or share a hit (default apply_plasma_impact), on_hit(hit),
 // source_tool, source_user, source_velocity (the gun's carrier_velocity(),
-// added to the bolt's own) }. Returns the bolt's root.
+// added to the bolt's own), ghost (a copy of a peer's bolt: it only shows) }.
+// A bolt sets off a rocket it meets in flight. Returns the bolt's root.
 export fn launch_plasma_bolt(spec: any) -> any {
     let state = { alive = true }
     let zone = Zone.sphere(HIT_RADIUS) { ProjectileImpact {} }
@@ -197,10 +198,13 @@ export fn launch_plasma_bolt(spec: any) -> any {
         let rotation = plasma_splash_rotation(event.normal, heading)
         if spec["impact"] != null { spec.impact(point, PLASMA_DAMAGE, rotation) }
         else { apply_plasma_impact(point, PLASMA_DAMAGE, rotation) }
+        let shot_down = null
+        if spec["ghost"] != true && event.other_zone.is_alive() { shot_down = event.other_zone["shot_down"] }
         if spec["on_hit"] != null {
             spec.on_hit({ hit_point = point normal = event.normal other_zone = event.other_zone
                 source_tool = spec["source_tool"] source_user = spec["source_user"] projectile = root damage = PLASMA_DAMAGE })
         }
+        if shot_down != null { shot_down() }
         expiry.pause()
         root.remove_subtree()
     })

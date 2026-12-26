@@ -98,7 +98,6 @@ export fn npc_rocket_gunner(c, can_attack) {
             let round = state.round
             npc.left.attach(round)
             round.update_transform([0.0, 0.0, -0.05], [0.0, 0.0, 0.0], [1.0, 1.0, 1.0])
-            round.arm()
         }
         if step == 4 {
             if !tool.has_ammo() && !tool.load_round(state.round) { stop_reload() return }

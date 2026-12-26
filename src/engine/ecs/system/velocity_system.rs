@@ -941,7 +941,9 @@ impl VelocitySystem {
                 world_velocity[1] * elapsed,
                 world_velocity[2] * elapsed,
             ];
-            if let Some((zone, hit)) = self.projectile_motion.sweep(world, target, delta_world) {
+            if let Some((zone, hit)) = self
+                .projectile_motion
+                .sweep(world, target, delta_world, elapsed) {
                 delta_world = delta_world.map(|v| v * hit.fraction);
                 linear = [0.0; 3];
                 world

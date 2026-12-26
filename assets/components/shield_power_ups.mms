@@ -21,6 +21,7 @@ import { npc_action_window } from "./network/npc_replication.mms"
 //     of two or more is yellow, the rest blue
 //   stands (optional): true puts each on a short stand, raised RAISED above
 //     its position; otherwise the device floats at the position
+//   hide_beyond (optional): metres past which a device isn't drawn
 //   socket (optional): share with one peer. Using a power-up, or this
 //     player's shield starting a new life (reset_local), is an event; the
 //     peer then hides that power-up for the same time, applies it to its
@@ -110,7 +111,12 @@ export fn shield_power_ups(options) {
                     Zone.cube([0.5, 0.5, 0.5]) { Collidable.static() {} }
                 }
             }
-            holder
+            if options["hide_beyond"] != null {
+                LOD.hysteresis(1.0) {
+                    holder
+                    LOD.level(options.hide_beyond) {}
+                }
+            } else { holder }
         }
         if options["stands"] == true { holder.update_transform([0.0, RAISED, 0.0]) }
         let timer = Animation.paused().length(RESPAWN_SECONDS * BEATS_PER_SECOND) {

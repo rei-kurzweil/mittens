@@ -1370,6 +1370,9 @@ pub fn build_mittens_runtime() -> Result<MittensRuntime, mms::RuntimeSpecError> 
                     host_method(component, canonical, "bind_wheel", mms::ValueSignature::new(
                         vec![mms::ValueType::Component, mms::ValueType::Component, mms::ValueType::F32, mms::ValueType::Bool], mms::ValueType::Null));
                 }
+                "ProjectileImpact" => {
+                    component.constructor("target", floats(1));
+                }
                 "Gravity" => gravity_binding::register(component, canonical),
                 // Desktop pointer lock; see PointerLockComponent.
                 "PointerLock" => {

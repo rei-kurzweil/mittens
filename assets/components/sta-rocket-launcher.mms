@@ -37,8 +37,8 @@ export fn sta_rocket_launcher(options) {
     }
     let rockets = network
     if options["shared_impacts"] { rockets = options.shared_impacts }
-    fn impact(point, amount, rotation) {
-        if rockets { rockets.hit(point, amount, rotation) }
+    fn impact(point, amount, rotation, flight) {
+        if rockets { rockets.hit(point, amount, rotation, flight) }
         else { apply_impact(point, amount, rotation) }
     }
     let initial_round = sta_rocket_body(label + "_initial_round", fast)
@@ -133,9 +133,9 @@ export fn sta_rocket_launcher(options) {
             let pose = muzzle.world_trs()
             // From a moving vehicle, the rocket keeps its speed.
             let velocity = muzzle.carrier_velocity()
-            launch_rocket(round, { pose = pose source_velocity = velocity source_tool = root source_user = state.user
+            let shot = launch_rocket(round, { pose = pose source_velocity = velocity source_tool = root source_user = state.user
                 impact = impact on_hit = on_hit fast = round.fast linger_trail = true launcher_exhaust = true })
-            if rockets && rockets["launch"] { rockets.launch(pose, velocity, round.fast) }
+            if rockets && rockets["launch"] { rockets.launch(pose, velocity, round.fast, shot.flight) }
             if on_ammo { on_ammo(0) }
             if options["on_launch"] != null {
                 options.on_launch({ pose = muzzle.world_trs() source_tool = root source_user = state.user })

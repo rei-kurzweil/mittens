@@ -106,8 +106,14 @@ impl AccelerationComponent {
         Ok(())
     }
 }
+/// Under a projectile's sphere zone: its Velocity stops at the first contact
+/// and reports it (`ProjectileHit`).
 #[derive(Debug, Clone, Default)]
-pub struct ProjectileImpactComponent;
+pub struct ProjectileImpactComponent {
+    /// `ProjectileImpact.target(radius)`: other projectiles hit this one
+    /// within this radius (metres) of its zone's centre. 0: they pass by.
+    pub target_radius: f32,
+}
 impl Component for AccelerationComponent {
     fn name(&self) -> &'static str {
         "acceleration"
@@ -151,6 +157,10 @@ impl Component for ProjectileImpactComponent {
         &self,
         _: &crate::engine::ecs::World,
     ) -> crate::scripting::ast::ComponentExpression {
-        super::ce_helpers::ce("ProjectileImpact")
+        use super::ce_helpers::*;
+        if self.target_radius > 0.0 {
+            return ce_call("ProjectileImpact", "target", vec![num(self.target_radius as f64)]);
+        }
+        ce("ProjectileImpact")
     }
 }
