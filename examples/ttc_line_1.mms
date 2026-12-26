@@ -65,7 +65,7 @@ import { log_marker_pad } from "../assets/components/tools/log_marker_pad.mms"
 // A pickup with a machine gun on its bed stands on College's west platform,
 // and comes back there 12 s after it's wrecked (ttc/college_truck.mms).
 // Up to four raider Mittens come out at Union, sent with the paw buttons on
-// the security room's desk (ttc/line_mittens.mms): by train or up the tunnel to Bloor-Yonge, where
+// the security room's desk (ttc/line_mittens.mms): by train, or flying up the tunnel, to Bloor-Yonge, where
 // they take the security room and turn the turrets on you; then all but one
 // crew College's truck and hunt along the track the train doesn't use. They
 // fight whoever hurts them, turrets included.

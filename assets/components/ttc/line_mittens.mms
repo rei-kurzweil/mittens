@@ -59,7 +59,7 @@ export fn line_mittens(options: LineMittensOptions) -> any {
         }
         local_point = fn(p: vec3) -> vec3 { return hallway.to_layout(place.local(p)) }
     }
-    let journey = line_mitten_journey({ line = line control = options.control truck = options.truck players = players })
+    let journey = line_mitten_journey({ line = line control = options.control truck = options.truck })
     let road = line_truck_patrol({ line = line truck = options.truck players = players })
     let made = { group = null }
     // Their breaching rounds hurt players and the door, not each other.

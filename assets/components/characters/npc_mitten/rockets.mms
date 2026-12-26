@@ -1,3 +1,4 @@
+import { vec3 } from "types"
 import { after_seconds } from "../target_combat.mms"
 import { mitten_leg_rockets, install_silver_leg_rockets, mount_silver_leg_rockets } from "../mitten_leg_rockets.mms"
 import { RESUPPLY_RETRY_SECONDS } from "./movement.mms"
@@ -15,7 +16,9 @@ let FLIGHT_COOLDOWN_SECONDS = 6.0
 // npc_mitten's shared context c: a round on each thigh from the supply,
 // then faster running and a short flight when attacked. Rockets burn
 // "thrust" while enabled and "hover" in the air. Sets hooks.evade,
-// hooks.fly(dt), hooks.resupply(dt) and hooks.wants_rockets().
+// hooks.fly(dt), hooks.resupply(dt), hooks.wants_rockets() and hooks.cruise
+// (flight somebody else steers: { begin() -> whether it took off,
+// to(point) -> whether it still flies, stop() }).
 export fn npc_rockets(c) {
     let options = c.options
     let npc = c.npc
@@ -58,7 +61,7 @@ export fn npc_rockets(c) {
         flight_cooldown.play()
     }
     hooks.evade = fn() {
-        if flight.phase || !flight.ready || state.seated || !health.alive() || !legs.enabled() { return }
+        if flight.phase || state.cruising || !flight.ready || state.seated || !health.alive() || !legs.enabled() { return }
         flight.base = npc.root.trs().translation[1]
         flight.ceiling = FLIGHT_HEIGHT
         if starter_leg_rockets {
@@ -76,6 +79,38 @@ export fn npc_rockets(c) {
         }
         c.set_activity("flying", true)
         update_rockets()
+    }
+    // Cruising: no gravity and no walking of its own; whoever began it moves
+    // it. It goes on aiming and shooting.
+    fn stop_cruise() {
+        if !state.cruising { return }
+        state.cruising = false
+        if c.gravity_walker { npc.locomotion.set_enabled(true) }
+        if health.alive() { npc.set_legs_enabled(true) }
+    }
+    hooks.cruise = {
+        begin = fn() -> bool {
+            if flight.phase || state.cruising || state.seated || !health.alive() || !legs.enabled() { return false }
+            state.cruising = true
+            npc.set_legs_enabled(false)
+            if c.gravity_walker {
+                npc.velocity.reset()
+                npc.locomotion.set_enabled(false)
+            }
+            return true
+        }
+        to = fn(point: vec3) -> bool {
+            // A round taken off a leg brings it down.
+            if state.cruising && !legs.enabled() { stop_cruise() }
+            if !state.cruising { return false }
+            let here = npc.root.world_trs().translation
+            let dx = point[0] - here[0]
+            let dz = point[2] - here[2]
+            if !c.activity.attacking_target && dx * dx + dz * dz > 0.0001 { c.face(Math.atan2(-dx, -dz) - c.frame_yaw()) }
+            npc.root.set_translation(point, "world")
+            return true
+        }
+        stop = stop_cruise
     }
     hooks.fly = fn(dt) {
         // A round taken off a leg mid-flight brings the NPC down.
@@ -137,6 +172,7 @@ export fn npc_rockets(c) {
     hooks.death = fn() {
         if previous_death { previous_death() }
         if flight.phase { end_flight(true) }
+        stop_cruise()
         resupply.route = null
         update_rockets()
     }

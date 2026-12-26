@@ -1,11 +1,17 @@
+import { f32, str } from "types"
+
 let ROCKET_FLIGHT_SPEED_BONUS = 1.3
 // Keep thrusting and the rockets build up to BOOST_TOP times that speed over
 // BOOST_SECONDS, easing in and out, so short hops stay slow and precise.
 // Hovering sheds it BOOST_FALL times as fast; landing drops it. The stick
 // still scales it all: half a push is half the speed.
-let BOOST_TOP = 3.0
-let BOOST_SECONDS = 3.0
+export let BOOST_TOP: f32 = 3.0
+export let BOOST_SECONDS: f32 = 3.0
 let BOOST_FALL = 3.0
+// How fast a player gets (m/s) on two silver rockets, fully built up, at full
+// stick: rooftop_player's 1.875, doubled in flight by the engine, half again
+// for the two silver rounds. The NPCs' flight goes by it.
+export let SILVER_FLIGHT_TOP: f32 = 1.875 * 2.0 * 1.5 * ROCKET_FLIGHT_SPEED_BONUS * BOOST_TOP
 
 // One loose STA rocket must be attached to each thigh. With both, flight has
 // no limit. On the ground it needs no frame listener.

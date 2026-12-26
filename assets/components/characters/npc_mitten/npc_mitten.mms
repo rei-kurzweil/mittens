@@ -87,7 +87,7 @@ let RUN_SPEED = 1.94
 //
 // Returns { root, npc, remove(), set_presented(on) (whether anyone can see
 // it: see aim.mms), pistol_hit, plasma_hit, rocket_splash, take_damage,
-// alive, health_fraction, lying, armed, seated, can_attack, reload_spare, wants_leg_rockets,
+// alive, health_fraction, lying, armed, seated, can_attack, reload_spare, wants_leg_rockets, cruise,
 // leave_vehicle, set_vehicle_chassis, center, shield_integrity }.
 export fn npc_mitten(options) {
     let physics = options["physics"] == true
@@ -148,13 +148,13 @@ export fn npc_mitten(options) {
     // world heading of the last aim, for the shot check; frame is the NPC's
     // root frame once built, whose parent may turn.
     let state = { shield = null time = 0.0 yaw = options.yaw aim_yaw = options.yaw pitch = 0.0 steps = 0
-        walk_x = 0.0 walk_z = 0.0 frame = null seated = false waiting_for_seat = false speed_scale = 1.0 stepped = false
+        walk_x = 0.0 walk_z = 0.0 frame = null seated = false waiting_for_seat = false speed_scale = 1.0 cruising = false stepped = false
         yaw_rate = 0.0 pitch_rate = 0.0 error_yaw = 0.0 error_pitch = 0.0 error_time = 0.0 error_rolls = 0 }
     // Arrival (options.arrival): waiting on the ledge, then falling; null once landed.
     let arrival = { phase = null time = 0.0 from = null fall_seconds = 0.0 }
     let hooks = { death = null respawn = null set_chassis = null remove_ground = null eject = null approach = null
         refresh_motion = null resume_motion = null attacked = null evade = null resupply = null fly = null home = null
-        wants_rockets = null }
+        wants_rockets = null cruise = null }
     // Each fall alternates lying on the back and curling on the side. The
     // body lies down a moment after going down, once a vehicle has let go.
     let fall = { count = 0 kind = null }
@@ -250,7 +250,7 @@ export fn npc_mitten(options) {
         }
         state.stepped = false
         state.turned = false
-        if activity.moving_to_destination && !activity.flying {
+        if activity.moving_to_destination && !activity.flying && !state.cruising {
             c.advance_movement(event.dt_sec)
             // A frame without a step stops a gravity walker.
             if gravity_walker && !state.stepped { c.steer(0.0, 0.0) }
@@ -302,6 +302,9 @@ export fn npc_mitten(options) {
         }
         // Still on its way to (or about to set off for) leg rockets.
         wants_leg_rockets = fn() { return hooks.wants_rockets != null && hooks.wants_rockets() }
+        // Leg-rocket flight steered from outside (rockets.mms), or null
+        // without leg rockets.
+        cruise = hooks.cruise
         leave_vehicle = fn() { if hooks.eject { hooks.eject() c.refresh_motion() } }
         // Riding standing (vehicle.stand): work a mountable turret's npc
         // table with both hands each frame, or null to let go.

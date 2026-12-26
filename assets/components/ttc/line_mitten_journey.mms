@@ -1,4 +1,5 @@
 import { f32, str, vec3 } from "types"
+import { BOOST_SECONDS, BOOST_TOP, SILVER_FLIGHT_TOP } from "../characters/rocket_flight_equipment.mms"
 import { station_place } from "./station_place.mms"
 import { SUBWAY_SECTION, TRACK_LANE } from "../subway_station_platform.mms"
 
@@ -12,12 +13,13 @@ import { SUBWAY_SECTION, TRACK_LANE } from "../subway_station_platform.mms"
 //
 // They come out at Union. If the train is there or nearly, they ride it;
 // otherwise they run up the tunnel on the track it doesn't use, hopping
-// between platforms and tracks. Far from every player, where nobody sees
-// them, they cover the tunnels at RUSH_SPEED.
+// between platforms and tracks. In the tunnels they fly on their leg rockets,
+// at FLY_THROTTLE of a player's top speed: from one station's end to the next,
+// landing to run through the station, or to fight.
 //
 // options: line (ttc_line_1's result), control (subway_control_state), truck
-// (college_truck's result), players() ([{ point }]).
-type LineMittenJourneyOptions = { line: any, control: any, truck: any, players: any }
+// (college_truck's result).
+type LineMittenJourneyOptions = { line: any, control: any, truck: any }
 
 let ROOM = "bloor_yonge"
 let TRUCK = "college"
@@ -26,8 +28,20 @@ let LANE_X = -SUBWAY_SECTION.track_x
 // The way past Union is on the train's own track; it crosses to the other
 // one over this many metres after Union's flare.
 let CROSS_OVER = 30.0
-let RUSH_SPEED = 12.0
-let UNSEEN = 80.0
+// Flying: the speed (built up as a player's is, over BOOST_SECONDS, from
+// FLY_START), braking (m/s^2) down to FLY_LAND to land, the height of their
+// feet over the trackbed, the climb (m/s), the shortest flight worth taking
+// off for, and how long without orders (they're fighting) before landing.
+let FLY_THROTTLE = 0.75
+let FLY_SPEED = SILVER_FLIGHT_TOP * FLY_THROTTLE
+let FLY_START = FLY_SPEED / BOOST_TOP
+let FLY_ACCEL = (FLY_SPEED - FLY_START) / BOOST_SECONDS
+let FLY_BRAKE = 8.0
+let FLY_LAND = 3.0
+let FLY_HEIGHT = 0.8
+let FLY_CLIMB = 2.5
+let FLY_LEAST = 25.0
+let FLY_UNASKED = 0.8
 // They wait on the platform for a train this close; else they go on foot.
 let TRAIN_NEAR = 900.0
 // And step in front of one only this far off.
@@ -76,7 +90,7 @@ export fn line_mitten_journey(options: LineMittenJourneyOptions) -> any {
     }
     way_out.push(places[room_stop].point(room_edge + 1.6, 0.0, line.security.way[0][2]))
 
-    let state = { slots = [] transport = null consoles = null guard = null think = 0.0 now = 0.0 hops = [] }
+    let state = { slots = [] transport = null consoles = null guard = null think = 0.0 now = 0.0 hops = [] flights = [] }
 
     fn edge(i: f32) -> f32 { return stops[i].track_x + TRACK_LANE / 2.0 }
     fn half(i: f32) -> f32 {
@@ -145,33 +159,96 @@ export fn line_mitten_journey(options: LineMittenJourneyOptions) -> any {
         }
         return best
     }
-    fn unseen(here: vec3) -> bool {
-        for player in options.players() {
-            let dy = player.point[1] - here[1]
-            if flat(player.point, here) < UNSEEN && Math.abs(dy) < 40.0 { return false }
+
+    // ---- Flying the tunnels on their leg rockets, along the same lane. ----
+    // Where the tunnel at d ends going `way`: at the next station's flare (d
+    // itself when d is inside a station).
+    fn tunnel_end(d: f32, way: f32) -> f32 {
+        let end = null
+        for stop in stops {
+            let reach = stop.length / 2.0
+            if Math.abs(stop.d - d) < reach { return d }
+            let to = stop.d - way * reach
+            if (to - d) * way > 0.0 && (end == null || (end - to) * way > 0.0) { end = to }
         }
+        if end == null { return d }
+        return end
+    }
+    fn way_to(d: f32, goal: f32) -> f32 {
+        if stops[goal].d < d { return -1.0 }
+        return 1.0
+    }
+    fn take_off(slot: any, i: f32, here: vec3, d: f32, way: f32) -> bool {
+        let end = tunnel_end(d, way)
+        if (end - d) * way < FLY_LEAST { return false }
+        let cruise = slot.current.cruise
+        if !cruise || !cruise.begin() { return false }
+        let lane = lane_at(d)
+        slot.path = null
+        slot.flight = { slot = slot target = slot.current d = d way = way end = end speed = FLY_START
+            altitude = Math.max(here[1] - TRACKBED, 0.0) height = FLY_HEIGHT + 0.2 * i
+            aside = [here[0] - lane[0], here[2] - lane[2]] time = 0.0 unasked = 0.0 landing = false }
+        state.flights.push(slot.flight)
         return true
     }
-    fn run_lane(slot: any, at: any, here: vec3, goal: f32) -> any {
-        let target = stops[goal].d
-        if slot["lane_d"] == null || slot.lane_seen < state.now - 2.0 {
-            slot.lane_d = lane_distance(at, here)
-            slot.lane_time = state.now
+    // Down as soon as it can brake, to run or fight from there.
+    fn land(one: any) {
+        if one.landing { return }
+        one.landing = true
+        let run_out = Math.max(one.speed * one.speed - FLY_LAND * FLY_LAND, 0.0) / (2.0 * FLY_BRAKE) + 1.0
+        if (one.end - one.d) * one.way > run_out { one.end = one.d + one.way * run_out }
+    }
+    // One frame of a flight; false once it's over.
+    fn fly(one: any, dt: f32) -> bool {
+        let slot = one.slot
+        if slot.current != one.target || !one.target.alive() { return false }
+        one.time = one.time + dt
+        // No orders: it has somebody to fight.
+        one.unasked = one.unasked + dt
+        if one.unasked > FLY_UNASKED { land(one) }
+        let left = Math.max((one.end - one.d) * one.way, 0.0)
+        let most = Math.sqrt(FLY_LAND * FLY_LAND + 2.0 * FLY_BRAKE * left)
+        one.speed = Math.min(Math.min(one.speed + FLY_ACCEL * dt, FLY_SPEED), most)
+        let step = Math.min(one.speed * dt, left)
+        one.d = one.d + one.way * step
+        left = left - step
+        let up = Math.min(one.height, 0.05 + left * 0.15)
+        one.altitude = one.altitude + Math.clamp(up - one.altitude, -FLY_CLIMB * dt, FLY_CLIMB * dt)
+        // From where it took off over into the lane.
+        let aside = Math.max(1.0 - one.time, 0.0)
+        let at = lane_at(one.d)
+        let to = [at[0] + one.aside[0] * aside, TRACKBED + one.altitude, at[2] + one.aside[1] * aside]
+        if !one.target.cruise.to(to) { return false }
+        if left > 0.01 { return true }
+        one.target.cruise.stop()
+        return false
+    }
+    fn advance_flights(dt: f32) {
+        if len(state.flights) == 0 { return }
+        Profile.begin("raiders.flights")
+        let going = []
+        for one in state.flights {
+            if fly(one, dt) {
+                going.push(one)
+                continue
+            }
+            // Running on from here (a new body has its own flight, or none).
+            if one.slot["flight"] == one {
+                one.slot.flight = null
+                one.slot.lane_d = one.d
+                one.slot.lane_seen = state.now
+            }
         }
+        state.flights = going
+        Profile.end("raiders.flights")
+    }
+
+    fn run_lane(slot: any, i: f32, at: any, here: vec3, goal: f32) -> any {
+        if slot["lane_d"] == null || slot.lane_seen < state.now - 2.0 { slot.lane_d = lane_distance(at, here) }
         slot.lane_seen = state.now
-        let way = 1.0
-        if target < slot.lane_d { way = -1.0 }
-        let left = Math.abs(target - slot.lane_d)
-        if left > 50.0 && at.area == "tunnel" && unseen(here) {
-            let ahead = Math.min(RUSH_SPEED * Math.clamp(state.now - slot.lane_time, 0.0, 0.5), left - 40.0)
-            slot.lane_d = slot.lane_d + way * ahead
-            slot.lane_time = state.now
-            let to = lane_at(slot.lane_d)
-            slot.current.npc.root.set_translation([to[0], here[1], to[2]], "world")
-            return { walk = lane_at(slot.lane_d + way * 4.0) }
-        }
-        slot.lane_time = state.now
-        for i in range(3) {
+        let way = way_to(slot.lane_d, goal)
+        if at.area == "tunnel" && take_off(slot, i, here, slot.lane_d, way) { return null }
+        for k in range(3) {
             if flat(here, lane_at(slot.lane_d)) < 2.5 { slot.lane_d = slot.lane_d + way * 3.0 }
         }
         return { walk = lane_at(slot.lane_d) }
@@ -287,14 +364,20 @@ export fn line_mitten_journey(options: LineMittenJourneyOptions) -> any {
     fn order(slot: any, i: f32, here: vec3, now: f32) -> any {
         if slot["hop"] || state.transport.on_trip(slot) { return null }
         state.now = now
-        let at = where(here)
         let goal = goal_of(slot)
+        if slot["flight"] {
+            slot.flight.unasked = 0.0
+            // Wanted the other way now: down, and off again.
+            if way_to(slot.flight.d, goal) != slot.flight.way { land(slot.flight) }
+            return null
+        }
+        let at = where(here)
         if at.area == "wing" {
             if goal == room_stop { return follow(slot, "in", way_in, here) }
             return follow(slot, "out", way_out, here)
         }
         if at.area == "line_2" { return follow(slot, "line_2", from_line_2, here) }
-        if at.area == "tunnel" { return run_lane(slot, at, here, goal) }
+        if at.area == "tunnel" { return run_lane(slot, i, at, here, goal) }
         let place = places[at.index]
         let out = edge(at.index)
         let reach = half(at.index) - 3.0
@@ -318,7 +401,7 @@ export fn line_mitten_journey(options: LineMittenJourneyOptions) -> any {
             return hop(slot, at.index, here, place.point(-out - 0.7, 0.0, z), place.point(lane_x, TRACKBED + 0.05, z))
         }
         // On the tracks in a station: up onto the platform they want, or on.
-        if at.index != goal || Math.abs(at.local[2]) > reach { return run_lane(slot, at, here, goal) }
+        if at.index != goal || Math.abs(at.local[2]) > reach { return run_lane(slot, i, at, here, goal) }
         let to = place.point(out + 0.9, 0.05, z)
         if goal == truck_stop { to = place.point(-out - 0.9, 0.05, z) }
         return hop(slot, at.index, here, place.point(lane_x, TRACKBED, z), to)
@@ -355,6 +438,7 @@ export fn line_mitten_journey(options: LineMittenJourneyOptions) -> any {
     }
     fn tick(dt: f32) {
         advance_hops(dt)
+        advance_flights(dt)
         state.think = state.think + dt
         if state.think < THINK_SECONDS { return }
         state.think = 0.0
