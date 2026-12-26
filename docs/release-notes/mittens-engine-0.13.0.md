@@ -460,6 +460,14 @@ and names. Desktop builds need cmake and a C compiler for libopus.
 
 ## Release validation
 
-Controller vibration was tried in a headset. Results of the test suites
-(`cargo test --release --workspace`) are not recorded for this release, and
-the performance changes marked "not measured" have no before and after.
+Controller vibration was tried in a headset.
+
+`cargo test --release --workspace` on 2026-12-26 stopped at the engine's
+library tests: 1759 passed, 105 failed, 43 ignored. One failure, a signal
+missing from the guide, has been fixed since. Of the 105, 67 also failed just
+before 0.12.0 (2026-11-29: 1482 passed, 111 failed), 17 are tests added since,
+and 21 existed at 0.12.0 and weren't failing then; those 21 have not been
+sorted into regressions and tests that are out of date. The other crates' and
+integration tests did not run.
+
+The performance changes marked "not measured" have no before and after.

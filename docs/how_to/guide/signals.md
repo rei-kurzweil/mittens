@@ -1330,6 +1330,14 @@ let mirror = Mirror {}
 mirror.set_enabled(false)
 ```
 
+#### `SetHapticVibration`
+<!-- catalog:signal source="SetHapticVibration" kind="intent" mms="action" -->
+**Intent — Available through a live method/builtin.** Starts, replaces or stops a `HapticActuator`'s vibration, from `vibrate(...)` and `stop()`. It is scoped to the affected component and executes at an explicit drain point; the haptic system plays it at the end of the frame's update. Sources: [intent definition](../../../src/engine/ecs/signals/signal.rs), [mutation execution](../../../src/engine/ecs/signals/mutation_executor.rs), and [haptic system](../../../src/engine/ecs/system/haptic_system.rs).
+```mms parse-only
+let actuator = HapticActuator {}
+actuator.vibrate({ seconds = 0.03 strength = 0.8 })
+```
+
 #### `SetParticleEmission`
 <!-- catalog:signal source="SetParticleEmission" kind="intent" mms="action" -->
 **Intent — Available through a live method/builtin.** Starts, replaces or (with no config) stops the particle emission attached to a transform, from `Transform.set_particle_emission(...)`. It is scoped to the affected component and executes at an explicit drain point. Sources: [intent definition](../../../src/engine/ecs/signals/signal.rs), [intent interpretation](../../../src/engine/ecs/signals/intent_executor.rs), [mutation execution](../../../src/engine/ecs/signals/mutation_executor.rs), and [MMS component registry](../../../src/scripting/component_registry.rs).
