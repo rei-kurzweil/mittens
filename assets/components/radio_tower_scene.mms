@@ -350,8 +350,7 @@ export fn radio_tower_scene(options: RadioTowerOptions) {
         }
     })
     station.security_room_extras.attach(armory.security_rack)
-    // Flying over either train line (between its chevrons) cools leg rockets.
-    if xr_gamepad { require_leg_rockets_for_flight(local.root, xr_gamepad, local.health, station.rail_recharge) }
+    if xr_gamepad { require_leg_rockets_for_flight(local.root, xr_gamepad) }
     // Shield power-ups (as the Subway Station's): blue by the spawn, by each
     // armory and at the outdoor halt, yellow on the roofs block; click one to
     // use it. The other player sees it and their copy of your shield follows.

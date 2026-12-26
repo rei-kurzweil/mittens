@@ -401,7 +401,7 @@ fn bind_local_item(item: any) {
 }
 for item in armory.shared { bind_local_item(item) }
 let xr_gamepad = query("#local_xr_locomotion")
-if xr_gamepad { require_leg_rockets_for_flight(local.root, xr_gamepad, local.health) }
+if xr_gamepad { require_leg_rockets_for_flight(local.root, xr_gamepad) }
 // The Mittens' truck's plasma cannon takes the weapon input too; nobody
 // holding it, it ignores it.
 let truck_turrets = { list = [] }

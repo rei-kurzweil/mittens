@@ -1,27 +1,18 @@
-import { rocket_heat, rocket_heat_bar } from "./rocket_heat.mms"
-
 let ROCKET_FLIGHT_SPEED_BONUS = 1.3
 // Keep thrusting and the rockets build up to BOOST_TOP times that speed over
 // BOOST_SECONDS, easing in and out, so short hops stay slow and precise.
-// Hovering sheds it BOOST_FALL times as fast; landing or overheating drops
-// it. The stick still scales it all: half a push is half the speed.
+// Hovering sheds it BOOST_FALL times as fast; landing drops it. The stick
+// still scales it all: half a push is half the speed.
 let BOOST_TOP = 3.0
 let BOOST_SECONDS = 3.0
 let BOOST_FALL = 3.0
 
-// One loose STA rocket must be attached to each thigh. Thrust builds heat;
-// hovering and rail recharge zones cool it. A full bar shuts off flight until
-// the cooldown ends. Cold equipment on the ground needs no frame listener.
-export fn require_leg_rockets_for_flight(avatar_root, gamepad, bar_parent, recharge_at) {
+// One loose STA rocket must be attached to each thigh. With both, flight has
+// no limit. On the ground it needs no frame listener.
+export fn require_leg_rockets_for_flight(avatar_root: any, gamepad: any) {
     let state = { equipped = false speed_scale = 1.0 moving = false mode = null left = null right = null departures = null
-        heat_tick = null boost = 0.0 }
-    let heat = rocket_heat()
+        boost_tick = null boost = 0.0 }
     gamepad.set_flight_enabled(false)
-    let bar = null
-    if bar_parent {
-        bar = rocket_heat_bar()
-        bar_parent.add_stacked(bar)
-    }
     // boost runs 0 to 1 over the build-up; this is its speed factor.
     fn boosted() -> f32 {
         let t = state.boost
@@ -39,29 +30,24 @@ export fn require_leg_rockets_for_flight(avatar_root, gamepad, bar_parent, recha
         if gamepad.is_alive() {
             let speed = 1.0
             if state.equipped { speed = state.speed_scale * ROCKET_FLIGHT_SPEED_BONUS * boosted() }
-            gamepad.set_flight_enabled(state.equipped && heat.cooldown == 0.0, speed)
+            gamepad.set_flight_enabled(state.equipped, speed)
         }
     }
-    fn show_heat() {
-        if !bar { return }
-        if state.equipped { bar.show(heat.level, heat.cooldown) }
-        else { bar.hide() }
-    }
-    fn equipped_rocket(selector) {
+    fn equipped_rocket(selector: str) -> any {
         for item in avatar_root.query_all(selector) {
             if item.claim_sta_round && item.query("#sta_rocket_ammo_zone") { return item }
         }
         return null
     }
-    fn update_round(previous, next, mode) {
+    fn update_round(previous: any, next: any, mode: any) {
         if previous && previous.is_alive() && (previous != next || !mode) { previous.deactivate() }
         if next && next.is_alive() && mode && (previous != next || state.mode != mode) {
             next.activate(mode)
         }
     }
-    fn update_exhaust(left, right) {
+    fn update_exhaust(left: any, right: any) {
         let mode = null
-        if left && right && heat.cooldown == 0.0 && gamepad.is_alive() && gamepad.flying() {
+        if left && right && gamepad.is_alive() && gamepad.flying() {
             mode = "hover"
             if state.moving { mode = "thrust" }
         }
@@ -74,13 +60,13 @@ export fn require_leg_rockets_for_flight(avatar_root, gamepad, bar_parent, recha
             state.boost = 0.0
             update_permission()
         }
-        state.heat_tick.bypass(mode == null && heat.level == 0.0 && heat.cooldown == 0.0)
+        state.boost_tick.bypass(mode == null)
     }
     fn refresh() {
         if !avatar_root.is_alive() || !gamepad.is_alive() {
             update_exhaust(null, null)
             state.departures.remove()
-            state.heat_tick.remove()
+            state.boost_tick.remove()
             return
         }
         let left = equipped_rocket("#equipment_left_thigh > transform")
@@ -95,28 +81,15 @@ export fn require_leg_rockets_for_flight(avatar_root, gamepad, bar_parent, recha
         let speed_changed = speed_scale != state.speed_scale
         state.equipped = equipped
         state.speed_scale = speed_scale
-        if changed {
-            state.departures.bypass(!equipped)
-            show_heat()
-        }
+        if changed { state.departures.bypass(!equipped) }
         if changed || speed_changed { update_permission() }
         if equipped { update_exhaust(left, right) } else { update_exhaust(null, null) }
     }
-    state.heat_tick = on(world, "FrameTick", fn(event) {
-        if !avatar_root.is_alive() || !gamepad.is_alive() { state.heat_tick.remove() return }
-        let moving = state.mode == "thrust"
-        if state.mode != null { build_boost(moving, event.dt_sec) }
-        if moving && recharge_at && recharge_at(avatar_root.world_trs().translation) { moving = false }
-        let locked = heat.cooldown > 0.0
-        heat.step(moving, event.dt_sec)
-        if locked != (heat.cooldown > 0.0) {
-            update_permission()
-            update_exhaust(state.left, state.right)
-        }
-        show_heat()
-        if state.mode == null && heat.level == 0.0 { state.heat_tick.bypass(true) }
+    state.boost_tick = on(world, "FrameTick", fn(event) {
+        if !avatar_root.is_alive() || !gamepad.is_alive() { state.boost_tick.remove() return }
+        if state.mode != null { build_boost(state.mode == "thrust", event.dt_sec) }
     })
-    state.heat_tick.bypass(true)
+    state.boost_tick.bypass(true)
 
     // A pickup or deletion can move a rocket out of the avatar's signal scope.
     state.departures = on_global("ParentChanged", fn(event) { refresh() })

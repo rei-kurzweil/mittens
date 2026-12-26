@@ -385,10 +385,6 @@ export fn radio_tower_station(options: RadioTowerStationOptions) -> any {
         outside_view = fn() { return outside.drawn }
         // The room graph's current room's name ("outside" out of the building).
         room = fn() { return inside.name_of(inside.graph.current()) }
-        // Over either open line: leg rockets cool there, even under thrust.
-        rail_recharge = fn(point) {
-            return lower.in_recharge(point) || upper.in_recharge(point) || (west != null && west.in_recharge(point))
-        }
         connect = fn(group, address) {
             lower.train.connect(group, address)
             control.connect(group, address)

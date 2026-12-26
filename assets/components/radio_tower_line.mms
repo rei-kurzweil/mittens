@@ -32,11 +32,9 @@ import { chevron_strip } from "./chevron_strip.mms"
 // [start, end] along the line. Its station_track can be hidden independently.
 // clear ([start, end] along the line) leaves out the support towers there
 // (beside an outdoor platform).
-// recharge = true makes the open line a leg-rocket recharge zone. Chevrons
-// along both edges switch to white strips when the sleepers disappear.
-// in_recharge(point) is true over the track (RECHARGE_HALF_WIDTH either side
-// of it, from the bed to RECHARGE_HEIGHT above).
-// Returns { root, train, station_track, in_recharge(point) }. Attach and tick
+// recharge = true draws chevrons along both edges of the open line, which
+// switch to white strips when the sleepers disappear.
+// Returns { root, train, station_track }. Attach and tick
 // train.root if present.
 let SUPPORT = 50.0
 let GIRDER = 25.0
@@ -51,8 +49,6 @@ let TOWER_OFFSET = 5.0
 let TOWER_BELOW = 12.0
 let TOWER_ABOVE = 10.0
 let STEEL = [0.26, 0.30, 0.40]
-let RECHARGE_HALF_WIDTH = 4.0
-let RECHARGE_HEIGHT = 14.0
 let RECHARGE_COLOR = [0.12, 0.92, 0.86, 1.0]
 // Each strip's width, inset from the bed's edge, and chevron spacing (m).
 let RECHARGE_STRIP = 0.30
@@ -272,22 +268,5 @@ export fn radio_tower_line(options) {
             }
         })
     }
-    // The point in the line's frame (+Z along the track, +X across).
-    let cos_yaw = Math.cos(yaw)
-    let sin_yaw = Math.sin(yaw)
-    fn in_recharge(point) {
-        if options["recharge"] != true { return false }
-        let dx = point[0] - at[0]
-        let dz = point[2] - at[2]
-        let across = dx * cos_yaw - dz * sin_yaw
-        if Math.abs(across) > RECHARGE_HALF_WIDTH { return false }
-        let up = point[1] - at[1]
-        if up < -1.0 || up > RECHARGE_HEIGHT { return false }
-        let along = dx * sin_yaw + dz * cos_yaw
-        for part in outside {
-            if along >= part[0] && along <= part[1] { return true }
-        }
-        return false
-    }
-    return { root = root train = train station_track = station_track in_recharge = in_recharge }
+    return { root = root train = train station_track = station_track }
 }

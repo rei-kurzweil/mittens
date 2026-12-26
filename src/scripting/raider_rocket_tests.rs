@@ -4,7 +4,7 @@ use crate::engine::{
     Universe,
     ecs::{
         ComponentId, EventSignal, SignalEmitter, World,
-        component::{ColorComponent, TransformComponent, TransformOperatorComponent},
+        component::{TransformComponent, TransformOperatorComponent},
         system::TransformSystem,
     },
 };
@@ -36,77 +36,6 @@ fn prepare(scene: &mut Universe, uploader: &mut Uploader) {
         uploader,
         &mut scene.command_queue,
     );
-}
-
-#[test]
-fn rocket_heat_bar_fills_then_flashes_for_two_seconds() {
-    let (mut scene, clock, mut uploader) = fixture(
-        r#"
-        import { rocket_heat, rocket_heat_bar, ROCKET_HEAT_SECONDS } from "../assets/components/characters/rocket_heat.mms"
-        let heat = rocket_heat()
-        let bar = rocket_heat_bar()
-        bar
-        bar.show(0.0, 0.0)
-        let events = T { name = "heat_test_events" }
-        events
-        on(events, "DataEvent", fn(event) {
-            if event == "Warm" { heat.step(true, ROCKET_HEAT_SECONDS * 0.25) }
-            if event == "Overheat" { heat.step(true, ROCKET_HEAT_SECONDS * 0.75) }
-            if event == "Flash" { heat.step(true, 0.25) }
-            if event == "AlmostCool" { heat.step(true, 1.70) }
-            if event == "Cool" { heat.step(true, 0.05) }
-            bar.show(heat.level, heat.cooldown)
-        })
-        "#,
-    );
-    prepare(&mut scene, &mut uploader);
-    wait_for_material_compilation(&scene.visuals);
-    let events = find(&scene, "heat_test_events").unwrap();
-    let fill = find(&scene, "rocket_heat_fill").unwrap();
-    let warning = find(&scene, "rocket_heat_warning").unwrap();
-    let send = |scene: &mut Universe, name: &str| {
-        scene.command_queue.push_event(
-            events,
-            EventSignal::DataEvent {
-                name: name.into(),
-                payload: None,
-            },
-        );
-        advance(scene, &clock);
-    };
-    let color = |scene: &Universe, id| {
-        let color = scene.world.find_component(id, "color").unwrap();
-        scene
-            .world
-            .get_component_by_id_as::<ColorComponent>(color)
-            .unwrap()
-            .rgba
-    };
-    let width = |scene: &Universe| {
-        scene
-            .world
-            .get_component_by_id_as::<TransformComponent>(fill)
-            .unwrap()
-            .transform
-            .scale[0]
-    };
-    assert!(scene.world.render_hidden_under(fill));
-    assert!(scene.world.render_hidden_under(warning));
-    send(&mut scene, "Warm");
-    assert!((width(&scene) - 2.4).abs() < 1e-5);
-    assert_eq!(color(&scene, fill), [0.18, 0.55, 1.0, 1.0]);
-    send(&mut scene, "Overheat");
-    assert!(!scene.world.render_hidden_under(warning));
-    assert!((width(&scene) - 4.8).abs() < 1e-5);
-    assert_eq!(color(&scene, fill), [0.06, 0.17, 0.49, 1.0]);
-    assert_eq!(color(&scene, warning), [1.0, 0.12, 0.16, 1.0]);
-    send(&mut scene, "Flash");
-    assert_eq!(color(&scene, warning), [0.36, 0.025, 0.04, 1.0]);
-    send(&mut scene, "AlmostCool");
-    assert!(!scene.world.render_hidden_under(warning));
-    send(&mut scene, "Cool");
-    assert!(scene.world.render_hidden_under(warning));
-    assert!(scene.world.render_hidden_under(fill));
 }
 
 #[test]

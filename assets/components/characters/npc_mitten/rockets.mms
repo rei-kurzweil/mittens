@@ -1,4 +1,3 @@
-import { rocket_heat, rocket_heat_bar } from "../rocket_heat.mms"
 import { after_seconds } from "../target_combat.mms"
 import { mitten_leg_rockets, install_silver_leg_rockets, mount_silver_leg_rockets } from "../mitten_leg_rockets.mms"
 import { RESUPPLY_RETRY_SECONDS } from "./movement.mms"
@@ -15,9 +14,7 @@ let FLIGHT_COOLDOWN_SECONDS = 6.0
 // Leg rockets (options.rocket_supply or options.starter_leg_rockets), on
 // npc_mitten's shared context c: a round on each thigh from the supply,
 // then faster running and a short flight when attacked. Rockets burn
-// "thrust" while enabled and "hover" in the air. Climbing adds heat and
-// hovering cools it. Overheated rockets shut off and the NPC comes down.
-// The heat bar shows under the health bar during flight and lockout. Sets hooks.evade,
+// "thrust" while enabled and "hover" in the air. Sets hooks.evade,
 // hooks.fly(dt), hooks.resupply(dt) and hooks.wants_rockets().
 export fn npc_rockets(c) {
     let options = c.options
@@ -32,16 +29,10 @@ export fn npc_rockets(c) {
     let starter_leg_rockets = options["starter_leg_rockets"]
     let legs = mitten_leg_rockets(npc.model)
     let flight = { phase = null altitude = 0.0 base = 0.0 ceiling = FLIGHT_HEIGHT hover = 0.0 ready = true }
-    let heat = rocket_heat()
-    let heat_bar = null
-    if npc.health {
-        heat_bar = rocket_heat_bar()
-        npc.health.add_stacked(heat_bar)
-    }
     let flight_cooldown = after_seconds(events, FLIGHT_COOLDOWN_SECONDS, "FlightReady")
     c.frame.attach(flight_cooldown)
     fn update_rockets() {
-        let enabled = health.alive() && legs.enabled() && heat.cooldown == 0.0
+        let enabled = health.alive() && legs.enabled()
         state.speed_scale = 1.0
         let mode = null
         if enabled {
@@ -63,32 +54,11 @@ export fn npc_rockets(c) {
         if falling { flight.altitude = 0.0 } else { set_altitude(0.0) }
         if c.gravity_walker { npc.locomotion.set_enabled(true) }
         c.set_activity("flying", false)
-        if heat_bar && heat.cooldown == 0.0 { heat_bar.hide() }
         flight.ready = false
         flight_cooldown.play()
     }
-    let heat_tick = on(world, "FrameTick", fn(event) {
-        let locked = heat.cooldown > 0.0
-        heat.step(flight.phase == "up", event.dt_sec)
-        if locked != (heat.cooldown > 0.0) {
-            if heat.cooldown > 0.0 && flight.phase {
-                if c.gravity_walker {
-                    end_flight(true)
-                    npc.set_legs_enabled(true)
-                } else { flight.phase = "down" }
-            }
-            update_rockets()
-        }
-        if heat_bar {
-            if flight.phase || heat.cooldown > 0.0 { heat_bar.show(heat.level, heat.cooldown) }
-            else { heat_bar.hide() }
-        }
-        if !flight.phase && heat.level == 0.0 { hooks.rocket_heat_tick.bypass(true) }
-    })
-    hooks.rocket_heat_tick = heat_tick
-    heat_tick.bypass(true)
     hooks.evade = fn() {
-        if flight.phase || !flight.ready || state.seated || !health.alive() || !legs.enabled() || heat.cooldown > 0.0 { return }
+        if flight.phase || !flight.ready || state.seated || !health.alive() || !legs.enabled() { return }
         flight.base = npc.root.trs().translation[1]
         flight.ceiling = FLIGHT_HEIGHT
         if starter_leg_rockets {
@@ -105,7 +75,6 @@ export fn npc_rockets(c) {
             npc.velocity.translate([-linear[0], -linear[1], -linear[2]])
         }
         c.set_activity("flying", true)
-        heat_tick.bypass(false)
         update_rockets()
     }
     hooks.fly = fn(dt) {

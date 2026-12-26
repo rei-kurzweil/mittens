@@ -276,7 +276,6 @@ export fn npc_mitten(options) {
             c.sight_tick.remove()
             if combat.controller { combat.controller.stop() }
             activity.tick.remove()
-            if hooks["rocket_heat_tick"] { hooks.rocket_heat_tick.remove() }
             if driver { driver.stop() }
             if state.seated && vehicle["claim_driver"] { vehicle.truck.release_script_driver() }
             if state.seated && vehicle["on_seated"] { vehicle.on_seated(false) }

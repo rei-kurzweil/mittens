@@ -46,7 +46,6 @@ assets/components/characters/mitten_driver.mms
 assets/components/characters/mitten_equipment.mms
 assets/components/characters/mitten_leg_rockets.mms
 assets/components/characters/player_hitbox.mms
-assets/components/characters/rocket_flight_equipment.mms
 assets/components/characters/secondary_motion_visibility.mms
 assets/components/characters/target_combat.mms
 assets/components/characters/tda_miku_rig.mms
@@ -330,7 +329,6 @@ assets/components/characters/npc_mitten/rocket_gunner.mms
 assets/components/characters/npc_mitten/rockets.mms
 assets/components/characters/npc_mitten/util.mms
 assets/components/characters/npc_mitten/vehicle.mms
-assets/components/characters/rocket_heat.mms
 assets/components/chevron_strip.mms
 assets/components/control_room/attack_switch.mms
 assets/components/control_room/camera_scope.mms

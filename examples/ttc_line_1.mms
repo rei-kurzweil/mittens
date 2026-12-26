@@ -220,7 +220,7 @@ for pointer in pointers { armory.bind_pointer(pointer) }
 // on, with its heat bar on the health HUD. No recharge zones here; heat
 // cools while hovering.
 let xr_gamepad = query("#local_xr_locomotion")
-if xr_gamepad { require_leg_rockets_for_flight(local.root, xr_gamepad, local.health, null) }
+if xr_gamepad { require_leg_rockets_for_flight(local.root, xr_gamepad) }
 // The turrets and the security room, its state shared with the peer. The
 // room's door is the first; fifteen rockets break it open.
 let control = subway_control_state({ socket = socket host = host doors = [{ timed = false }, { timed = false shut = true }] cameras = 6 monitors = 6
