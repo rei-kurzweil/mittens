@@ -5,8 +5,8 @@ import { hall_concrete, HALL_CONCRETE, HALL_CEILING } from "./hall_parts.mms"
 
 // Line 1's security: a pistol turret on the east platform's ceiling at each
 // of TURRET_STATIONS (Bloor-Yonge down to King; none at Union or north of
-// Bloor), and the security room on Union's second floor
-// (union_concourse.mms), with a monitor for each. A monitor's keyboard
+// Bloor), and the security room off Bloor-Yonge's washroom hall
+// (security_hallway.mms), with a monitor for each. A monitor's keyboard
 // captures a picture, changes camera, arms its turret and turns scanning on
 // and off; the covered red switch beside it lets the turret shoot players
 // and the paw button raider Mittens. The wired headset looks through them.
@@ -105,7 +105,7 @@ export fn line_security(options: LineSecurityOptions) -> any {
         if kind == "capture" && index < len(stops) { graph.hold(stops[index].room, CAPTURE_HOLD) }
     })
 
-    let place = line.concourse.security
+    let place = line.security.room
     let hw = place.width / 2.0
     let hd = place.depth / 2.0
     let scope = null
@@ -136,7 +136,7 @@ export fn line_security(options: LineSecurityOptions) -> any {
     let contents = T { name = name + "_security" room_root }
 
     // The blast door follows the shared control state's first door.
-    let door = line.concourse.door
+    let door = line.security.door
     let lamps = []
     fn button(spec: any) -> any {
         let cap = R.cube() {
@@ -151,10 +151,10 @@ export fn line_security(options: LineSecurityOptions) -> any {
             press
         }
     }
-    let outside_button = button(line.concourse.buttons[0])
-    let inside_button = button(line.concourse.buttons[1])
+    let outside_button = button(line.security.buttons[0])
+    let inside_button = button(line.security.buttons[1])
     contents.attach(inside_button)
-    line.concourse.hallway_room.attach(outside_button)
+    line.security.hallway_room.attach(outside_button)
     fn apply_door() {
         let shut = control.state.doors[0].shut
         let color = OPEN_COLOR
@@ -164,10 +164,10 @@ export fn line_security(options: LineSecurityOptions) -> any {
     apply_door()
     let door_watch = control.listen(fn(kind, index) { if kind == "door" && index == 0 { apply_door() } })
 
-    rooms.security = line.concourse.add_room("union_security", "Security", contents,
+    rooms.security = line.security.add_room("bloor_yonge_security", "Security", contents,
         [[place.at[0], place.at[1] + place.height / 2.0, place.at[2]], [hw, place.height / 2.0 + 0.2, hd], 0.0])
     rooms.control_room = room
-    graph.link(line.concourse.hallway_room, rooms.security)
+    graph.link(line.security.hallway_room, rooms.security)
 
     fn dispose() {
         watch_tick.remove()

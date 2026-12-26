@@ -50,14 +50,15 @@ import { log_marker_pad } from "../assets/components/tools/log_marker_pad.mms"
 // it where the host's is.
 //
 // Up the stairs in Union's east recess is its concourse, over the two
-// platforms, and off that a hallway to the security room behind a blast
-// door (a button each side). Six monitors watch six ceiling turrets, one at
-// each station from King to Bloor-Yonge: Capture, Camera, Arm and Scan on
-// each keyboard, and beside it who the turret may shoot (the covered red
-// switch: players; the paw: raider Mittens). They start disarmed. Through
-// Bloor-Yonge's east wall is a hall with two washrooms, and stairs down to
-// a bit of Line 2 crossing underneath: its centre platform and a stretch of
-// tunnel each way (no trains on it yet).
+// platforms, with a line of fare gates. Bloor-Yonge's east platform has two
+// doorways: stairs down to a bit of Line 2 crossing underneath (its centre
+// platform and a stretch of tunnel each way, no trains on it yet), and a
+// hall with two washrooms and, at its far end, the hallway to the security
+// room behind a blast door (a button each side). Six monitors there watch
+// six ceiling turrets, one at each station from King to Bloor-Yonge:
+// Capture, Camera, Arm and Scan on each keyboard, and beside it who the
+// turret may shoot (the covered red switch: players; the paw: raider
+// Mittens). They start disarmed.
 //
 // The line: assets/components/ttc_line_1_route.mms (stations:
 // subway_station_platform.mms and their flares subway_station_flare.mms,

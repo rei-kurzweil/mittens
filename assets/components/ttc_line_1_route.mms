@@ -11,6 +11,7 @@ import { platform_signal, SIGNAL_HEAD_WIDTH } from "./ttc/platform_signal.mms"
 import { engineer_console } from "./ttc/engineer_console.mms"
 import { washroom_hall } from "./ttc/washroom_hall.mms"
 import { union_concourse } from "./ttc/union_concourse.mms"
+import { security_hallway, SECURITY_HALLWAY_WIDTH } from "./ttc/security_hallway.mms"
 import { line_2_crossing, LINE_2_DOORWAY_WIDTH } from "./ttc/line_2_crossing.mms"
 
 // TTC Line 1 blocked out underground (examples/ttc_line_1.mms). Union is a
@@ -52,17 +53,19 @@ import { line_2_crossing, LINE_2_DOORWAY_WIDTH } from "./ttc/line_2_crossing.mms
 // Returns { root, graph, union_room, union_east_wall (x of Union's east
 // back wall), train, path (the line's centreline Path), track (the train's
 // track Path), stops ([{ id, label, room, platform_wall, platform_ceiling,
-// platform_half, ... }], Union to Finch), concourse (Union's second floor:
-// union_concourse's security, door and buttons, hallway_room, and
+// platform_half, ... }], Union to Finch), security (Bloor-Yonge's
+// security_hallway: its room, door and buttons, hallway_room, and
 // add_room(id, label, contents, region) in its frame), connect(group,
 // address) and disconnect() (the washrooms' doors and taps; the train's are
 // its own) }.
 //
-// Off the platforms: Bloor-Yonge has a washroom hall (ttc/washroom_hall.mms)
-// and stairs down to a bit of Line 2 crossing under it (ttc/line_2_crossing.mms),
-// and Union a second floor over its platforms (ttc/union_concourse.mms) with
-// the way to the security room, which ttc/line_security.mms builds with the
-// stations' turrets (attach it, or the hallway ends at an empty floor).
+// Off the platforms: Union has a concourse over its platforms
+// (ttc/union_concourse.mms); Bloor-Yonge has stairs down to a bit of Line 2
+// crossing under it (ttc/line_2_crossing.mms) and a washroom hall
+// (ttc/washroom_hall.mms), with the security hallway off its far end
+// (ttc/security_hallway.mms). ttc/line_security.mms builds the security
+// room there and the stations' turrets (attach it, or the hallway ends at
+// an empty floor).
 type TtcLine1Options = { name: str, socket?: any, host?: bool, ambient?: any }
 
 export let UNION_LENGTH: f32 = 90.0
@@ -365,16 +368,10 @@ export fn ttc_line_1(options: TtcLine1Options) -> any {
         [[(west_edge + split) / 2.0, room_y, 0.0], [(split - west_edge) / 2.0, room_half_y, half], 0.0])
     let east_room = make_room(union_frame, "union", "Union east", built.east,
         [[(split + east_edge) / 2.0, room_y, 0.0], [(east_edge - split) / 2.0, room_half_y, half], 0.0, recess])
-    // The second floor: the concourse, then the security hallway, a room
-    // each, so the security room past them draws only from upstairs.
+    // The second floor.
     let upstairs = union_concourse({ name = name + "_union_concourse" alcove = alcove })
-    let concourse_room = make_room(union_frame, "union_concourse", "Union concourse", upstairs.concourse.root, upstairs.concourse.region)
-    let hallway_room = make_room(union_frame, "union_hallway", "Security hallway", upstairs.hallway.root, upstairs.hallway.region)
-    hallway_room.attach(upstairs.door_root)
+    let concourse_room = make_room(union_frame, "union_concourse", "Union concourse", upstairs.root, upstairs.region)
     graph.link(east_room, concourse_room)
-    graph.link(concourse_room, hallway_room)
-    upstairs.hallway_room = hallway_room
-    upstairs.add_room = fn(id, label, contents, region) { return make_room(union_frame, id, label, contents, region) }
     let approaches = []
     let entrance = 16.0
     let opening = Math.max(-union_section.opening[0], union_section.opening[1])
@@ -415,6 +412,7 @@ export fn ttc_line_1(options: TtcLine1Options) -> any {
     let flared = []
     let bores = []
     let washrooms = []
+    let to_security = { hallway = null }
     let along = s_north
     for piece in north {
         if piece.kind == "station" {
@@ -429,9 +427,23 @@ export fn ttc_line_1(options: TtcLine1Options) -> any {
                 graph.link(stop.room, stairwell)
                 graph.link(stairwell, lower)
                 let hall = washroom_hall({ name = name + "_" + stop.id + "_washrooms" wall = stop.platform_wall wall_thick = s.wall
-                    doorway = WASHROOM_DOORWAY })
+                    doorway = WASHROOM_DOORWAY end_width = SECURITY_HALLWAY_WIDTH })
                 let hall_room = make_room(stop.frame, stop.id + "_hall", "Washrooms", hall.hall.root, hall.hall.region)
                 graph.link(stop.room, hall_room)
+                // On from the hall's far end, running east. A room of its
+                // own, so the security room past it isn't drawn from the
+                // platform.
+                let hallway = security_hallway({ name = name + "_security_hallway" })
+                let hallway_frame = T.position(hall.end[0], 0.0, hall.end[1]).rotation(0.0, Math.pi / 2.0, 0.0) {
+                    name = name + "_security_hallway_at"
+                }
+                stop.frame.attach(hallway_frame)
+                let hallway_room = make_room(hallway_frame, stop.id + "_security_hallway", "Security hallway", hallway.root, hallway.region)
+                hallway_room.attach(hallway.door_root)
+                graph.link(hall_room, hallway_room)
+                hallway.hallway_room = hallway_room
+                hallway.add_room = fn(id, label, contents, region) { return make_room(hallway_frame, id, label, contents, region) }
+                to_security.hallway = hallway
                 for one in [["women", "Women", hall.women], ["men", "Men", hall.men]] {
                     let room = make_room(stop.frame, stop.id + "_" + one[0], one[1], one[2].root, one[2].region)
                     graph.link(hall_room, room)
@@ -542,7 +554,7 @@ export fn ttc_line_1(options: TtcLine1Options) -> any {
     let wait_at = track_at(s_union + union_half + arc / 2.0)
     let train = line_1_train(name, root, stops, track_path, wait_at, options.socket, host)
     return { root = root graph = graph union_room = union.room union_east_wall = union.east_wall train = train
-        path = line_path track = track_path stops = stops concourse = upstairs connect = connect disconnect = disconnect }
+        path = line_path track = track_path stops = stops security = to_security.hallway connect = connect disconnect = disconnect }
 }
 
 fn line_1_train(name: str, parent: any, stops: any, track_path: any, wait_at: f32, socket: any, host: bool) -> any {
