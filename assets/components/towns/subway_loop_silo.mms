@@ -24,7 +24,7 @@ import { subway_silo_vent_plan } from "./subway_silo_vent.mms"
 // you reach the top the mouth shows a glow of the sky (set_sky_glow).
 //
 // subway_silo_plan(layout) is the shared geometry: { silo, vent (the
-// duct plan), room_door (control_room's right_door), door_spec
+// duct plan, or null with no layout.silo.vent_z: then no vent or opening), room_door (control_room's right_door), door_spec
 // (a blast door spec for the security wing), volumes ([[x0, x1, y0, y1,
 // z0, z1]] for a building shell), mouth ([x0, x1, z0, z1] and y: the
 // shell's opening) }.
@@ -105,7 +105,14 @@ export fn subway_silo_plan(layout) {
         let dz = z - silo.z
         return Math.atan2(dz, Math.sqrt(Math.max(0.0, r * r - dz * dz)))
     }
-    let vent = subway_silo_vent_plan(layout)
+    let vent = null
+    let vent_volumes = []
+    let vent_face = null
+    if silo["vent_z"] != null {
+        vent = subway_silo_vent_plan(layout)
+        vent_volumes = vent.volumes
+        vent_face = vent.silo_face
+    }
     // The security room is turned a quarter round (its local x is world
     // -z, local z world x), centred at room.x, room.z: its right-hand wall
     // is its -z side.
@@ -126,9 +133,9 @@ export fn subway_silo_plan(layout) {
         [silo.x - outer, silo.x + outer, silo.floor, silo.top, silo.z - outer, silo.z + outer],
         [hall.start_x - 0.6, hall.end_x + WALL + 0.12, 0.0, HALL_HEIGHT + WALL + 0.12, hall.z0 - WALL - 0.12, wall_inner + 0.12],
     ]
-    for volume in vent.volumes { volumes.push(volume) }
+    for volume in vent_volumes { volumes.push(volume) }
     return {
-        silo = silo vent = vent hall = hall gaps = gaps volumes = volumes face = vent.silo_face
+        silo = silo vent = vent hall = hall gaps = gaps volumes = volumes face = vent_face
         mouth = { rect = [silo.x - outer, silo.x + outer, silo.z - outer, silo.z + outer] y = silo.top half = outer }
         room_door = { z = DOOR_LOCAL_Z width = DOOR_WIDTH height = DOOR_HEIGHT }
         door_spec = { label = "Silo" rooms = ["security_room", "silo_hall"] position = [door_x, DOOR_HEIGHT / 2.0, wall_inner - WALL / 2.0]
@@ -156,8 +163,10 @@ export fn subway_loop_silo(plan, options) {
         let a0 = i * step - Math.pi
         let a1 = a0 + step
         // The vent's flat face replaces the panels it spans.
-        let off = (a0 + a1) / 2.0 - face.theta
-        if Math.abs(Math.atan2(Math.sin(off), Math.cos(off))) < face.half_angle { continue }
+        if face {
+            let off = (a0 + a1) / 2.0 - face.theta
+            if Math.abs(Math.atan2(Math.sin(off), Math.cos(off))) < face.half_angle { continue }
+        }
         let bottom = 0.0
         for gap in plan.gaps {
             if a1 > gap.a0 && a0 < gap.a1 { bottom = Math.max(bottom, gap.top) }
@@ -167,9 +176,13 @@ export fn subway_loop_silo(plan, options) {
     // The flat face: a chord of the inner circle, with the vent's opening
     // in its middle (left and right of it full height, a lintel over it),
     // and a cap over the sliver between its top and the round wall above.
-    let face_n = [Math.cos(face.theta), Math.sin(face.theta)]
+    let face_n = [1.0, 0.0]
+    let face_half = 0.0
+    if face {
+        face_n = [Math.cos(face.theta), Math.sin(face.theta)]
+        face_half = r * Math.sin(face.half_angle) + 0.02
+    }
     let face_t = [-face_n[1], face_n[0]]
-    let face_half = r * Math.sin(face.half_angle) + 0.02
     fn face_piece(u0, u1, y0, y1, radius, depth, kind) {
         let u = (u0 + u1) / 2.0
         let x = silo.x + face_n[0] * radius + face_t[0] * u
@@ -186,6 +199,7 @@ export fn subway_loop_silo(plan, options) {
         }
     }
     fn face_pieces(kind) {
+        if !face { return [] }
         let w = face.width / 2.0
         let mid = face.apothem + WALL / 2.0
         let cap_depth = r + WALL - face.apothem

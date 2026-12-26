@@ -1,81 +1,138 @@
-import { hall_concrete, hall_shell, span, HALL_CONCRETE, HALL_CEILING } from "./hall_parts.mms"
 import { fluorescent_light } from "../fluorescent_light.mms"
-import { blast_door } from "../blast_door.mms"
+import { framed_blast_door } from "../blast_door_frame.mms"
+import { pipe_bundle } from "../pipe_bundle.mms"
+import { hall_concrete, hall_shell, span, HALL_CONCRETE, HALL_CEILING } from "./hall_parts.mms"
 
-// The way to Line 1's security room, off Bloor-Yonge's washroom hall: a
-// concrete hallway to a blast door in a thick bulkhead, and the floor on
-// under the room past it (ttc/line_security.mms builds the room).
+// Line 1's security corridor, laid out as the Subway Station's and Radio
+// Morning's (subway_loop_layout's security, which places it): a concrete
+// corridor west (-X), open on its +Z side partway along onto the boiler
+// room's hall, then two flights down to a blast door and the security room.
+// Pipes run along its ceiling and down into the room.
 //
-// Frame: the hallway runs from the origin along local +Z, floor at y = 0;
-// its opening is SECURITY_HALLWAY_WIDTH wide. options: name.
-// Returns { root, region ([centre, half size, yaw], for a Room), room ({ at
-// (the middle of a control_room's floor, its doorway facing -Z), width,
-// depth, height }), door (the blast_door, open), door_root (its node, with
-// its housing), buttons ([{ at, yaw }]: a spot each side of the door for
-// its button) }.
-type SecurityHallwayOptions = { name: str }
-export let SECURITY_HALLWAY_WIDTH: f32 = 2.4
-let HALF = SECURITY_HALLWAY_WIDTH / 2.0
-let WALL = 0.3
-let SLAB = 0.3
-let LENGTH = 6.0
-let HEIGHT = 2.8
-// The blast door's bulkhead: DOOR_DEPTH thick, the slab sliding (+X) into
-// the pocket between its two skins.
-let DOOR_WIDTH = 1.4
-let DOOR_HEIGHT = 2.4
-let DOOR_DEPTH = 0.7
-let SKIN = 0.1
-let ROOM = [8.0, 7.0, 3.4]
-let CONTROL_ROOM_WALL = 0.3
+// In the layout's frame. options: name, layout.
+// Returns { root, region ([centre, half size, yaw] and a second box, for a
+// Room), entrance ([x, y, z]: the middle of its open east end, on the
+// floor), room ({ at (the middle of a control_room's floor), yaw, width,
+// depth, height }), door (its blast_door, open), door_root, buttons ({
+// outside, inside }: a { at, yaw } each side of the door for its button) }.
+type SecurityHallwayOptions = { name: str, layout: any }
+let T_WALL = 0.3
+let DOOR = [1.4, 2.4]
+// Glide rises per step.
+let FINE = 5
+
+fn drawn(part: any) -> any {
+    return T.position(part.at[0], part.at[1], part.at[2]).scale(part.size[0], part.size[1], part.size[2]) {
+        R.cube() { C.rgba(HALL_CONCRETE[0], HALL_CONCRETE[1], HALL_CONCRETE[2], 1.0) }
+    }
+}
 
 export fn security_hallway(options: SecurityHallwayOptions) -> any {
     let name = options.name
+    let layout = options.layout
+    let wing = layout.security
+    let place = wing.room
+    let side_hall = layout.boiler.hall
+    let top = layout.upper.platform_top
+    let ceiling = wing.ceiling
+    let z0 = wing.min_z
+    let z1 = wing.max_z
+    let z = (z0 + z1) / 2.0
+    let east = layout.upper.hall.min_x - T_WALL
+    let stair_x = wing.stair_top_x
+    let door_x = place.x + place.depth / 2.0
+
+    // The flights: solid to the floor, a landing between.
+    let flight = wing.steps * wing.step_run
+    let drop = top / (2.0 * wing.steps)
+    let middle = top / 2.0
+    let landing_x = [stair_x - flight - wing.landing, stair_x - flight]
+    let bottom_x = landing_x[0] - flight
+    let treads = []
+    let glide = []
+    for start in [[stair_x, top], [landing_x[0], middle]] {
+        for i in range(wing.steps) {
+            let x = start[0] - i * wing.step_run
+            treads.push(span(x - wing.step_run, x, 0.0, start[1] - (i + 1) * drop, z0, z1))
+            for k in range(FINE) {
+                let f = x - k * wing.step_run / FINE
+                glide.push(span(f - wing.step_run / FINE, f, 0.0, start[1] - (i + (k + 1.0) / FINE) * drop, z0, z1))
+            }
+        }
+    }
+
     let concrete = hall_concrete()
-    let end = LENGTH + DOOR_DEPTH
-    let door_half = DOOR_WIDTH / 2.0
-    let pocket = door_half + 1.8
-    let room_half = ROOM[0] / 2.0 + CONTROL_ROOM_WALL
+    let hw = place.width / 2.0 + T_WALL
+    let hd = place.depth / 2.0 + T_WALL
+    let low = top - 0.5
     let shell = hall_shell(name + "_shell", [
         { surface = concrete parts = [
             { color = HALL_CONCRETE boxes = [
-                span(-HALF - WALL, -HALF, 0.0, HEIGHT, 0.0, LENGTH),
-                span(HALF, HALF + WALL, 0.0, HEIGHT, 0.0, LENGTH),
-                span(-HALF - WALL, HALF + WALL, -SLAB, 0.0, 0.0, end),
-                span(-room_half, room_half, -SLAB, 0.0, end, end + ROOM[1] + 2.0 * CONTROL_ROOM_WALL)
+                // The corridor's floor and walls, the +Z one round the
+                // boiler room's hall.
+                span(stair_x, east, low, top, z0, z1),
+                span(stair_x, side_hall.min_x, low, ceiling, z1, z1 + T_WALL),
+                span(side_hall.max_x, east, low, ceiling, z1, z1 + T_WALL),
+                span(side_hall.min_x, side_hall.max_x, top + 2.4, ceiling, z1, z1 + T_WALL),
+                span(stair_x, east, low, ceiling, z0 - T_WALL, z0),
+                // The stairwell's, its landing, and the end wall over the
+                // room's.
+                span(door_x, stair_x, 0.0, ceiling, z1, z1 + T_WALL),
+                span(door_x, stair_x, 0.0, ceiling, z0 - T_WALL, z0),
+                span(landing_x[0], landing_x[1], 0.0, middle, z0, z1),
+                span(door_x, door_x + T_WALL, place.height + T_WALL, ceiling, z0, z1),
+                // Under the lower hallway and the room.
+                span(door_x + T_WALL, bottom_x, -T_WALL, 0.0, z0 - T_WALL, z1 + T_WALL),
+                span(place.x - hd, place.x + hd, -T_WALL, 0.0, place.z - hw, place.z + hw)
             ] },
-            { color = HALL_CEILING boxes = [span(-HALF - WALL, HALF + WALL, HEIGHT, HEIGHT + SLAB, 0.0, LENGTH)] }
+            { color = HALL_CEILING boxes = [span(door_x, east, ceiling, ceiling + T_WALL, z0 - T_WALL, z1 + T_WALL)] }
         ] }
     ])
-    let housing = hall_shell(name + "_door_housing", [
-        { surface = concrete parts = [{ color = HALL_CONCRETE boxes = [
-            span(-HALF - WALL, -door_half, 0.0, HEIGHT + SLAB, LENGTH, end),
-            span(-door_half, door_half, DOOR_HEIGHT, HEIGHT + SLAB, LENGTH, end),
-            span(door_half, pocket, 0.0, HEIGHT + SLAB, LENGTH, LENGTH + SKIN),
-            span(door_half, pocket, 0.0, HEIGHT + SLAB, end - SKIN, end)
-        ] }] }
-    ])
-    // 5 cm into the jamb and the pocket when shut, clear of the opening
-    // when open.
-    let door = blast_door({ name = name + "_blast_door" size = [DOOR_WIDTH + 0.1, DOOR_HEIGHT, DOOR_DEPTH - 2.0 * SKIN - 0.1]
-        slide = [DOOR_WIDTH + 0.2, 0.0, 0.0] })
-    let door_root = T {
-        name = name + "_door"
-        housing
-        T.position(0.0, DOOR_HEIGHT / 2.0, LENGTH + DOOR_DEPTH / 2.0) { door.root }
+    let framed = framed_blast_door({ name = name + "_blast_door" width = DOOR[0] height = DOOR[1] side = 1.0
+        surface = concrete color = HALL_CONCRETE })
+    let door_root = T.position(door_x + T_WALL / 2.0, DOOR[1] / 2.0, place.z).rotation(0.0, Math.pi / 2.0, 0.0) { framed.root }
+    let pipe_z = z0 + 0.3
+    let pipes = pipe_bundle([
+        [east - 0.1, ceiling - 0.25, pipe_z], [door_x + 0.7, ceiling - 0.25, pipe_z],
+        [door_x + 0.7, place.height - 0.4, pipe_z], [place.x - 1.5, place.height - 0.4, pipe_z]
+    ], { name = name + "_pipes" })
+    let root = T {
+        name = name
+        shell
+        pipes
+        CombineMesh {
+            name = name + "_steps"
+            concrete.material
+            Texture.with_uri(concrete.uri)
+            TextureFiltering.linear()
+            for part in treads { drawn(part) }
+        }
+        // Feet stand on the steps; the capsule glides up finer rises.
+        for part in treads {
+            T.position(part.at[0], part.at[1], part.at[2]).scale(part.size[0], part.size[1], part.size[2]) {
+                Zone.cube([0.5, 0.5, 0.5]) { Collidable.static().friction(0.85).support_only() {} }
+            }
+        }
+        for part in glide {
+            T.position(part.at[0], part.at[1], part.at[2]).scale(part.size[0], part.size[1], part.size[2]) {
+                Zone.cube([0.5, 0.5, 0.5]) { Collidable.static().friction(0.85).movement_only() {} }
+            }
+        }
     }
-    let root = T { name = name shell }
-    for z in [1.5, 4.5] {
-        let lamp = fluorescent_light({ name = name + "_light_" + z intensity = 1.6 distance = 9.0 })
-        let spot = T.position(0.0, HEIGHT, z) { lamp }
+    for x in [(stair_x + east) / 2.0, stair_x - flight / 2.0, bottom_x + 1.0] {
+        let lamp = fluorescent_light({ name = name + "_light_" + x intensity = 1.8 distance = 10.0 })
+        let spot = T.position(x, ceiling, z).rotation(0.0, Math.pi / 2.0, 0.0) { lamp }
         root.attach(spot)
     }
-    // The region starts back through the wall it opens off.
     return {
-        root = root region = [[0.0, HEIGHT / 2.0, (end - WALL) / 2.0], [HALF, HEIGHT / 2.0 + 0.2, (end + WALL) / 2.0], 0.0]
-        room = { at = [0.0, 0.0, end + CONTROL_ROOM_WALL + ROOM[1] / 2.0] width = ROOM[0] depth = ROOM[1] height = ROOM[2] }
-        door = door door_root = door_root
-        buttons = [{ at = [-0.95, 1.2, LENGTH - 0.03] yaw = Math.pi },
-            { at = [-1.05, 1.2, end + CONTROL_ROOM_WALL + 0.03] yaw = 0.0 }]
+        root = root entrance = [east, top, z]
+        region = [[(stair_x + east) / 2.0, (top - 1.5 + ceiling) / 2.0, z], [(east - stair_x) / 2.0, (ceiling - top + 1.5) / 2.0, (z1 - z0) / 2.0], 0.0,
+            [[(door_x + stair_x) / 2.0, (ceiling - 1.0) / 2.0, z], [(stair_x - door_x) / 2.0, (ceiling + 1.0) / 2.0, (z1 - z0) / 2.0], 0.0]]
+        room = { at = [place.x, 0.0, place.z] yaw = Math.pi / 2.0 width = place.width depth = place.depth height = place.height }
+        door = framed.door door_root = door_root
+        buttons = {
+            outside = { at = [door_x + 1.3, 1.2, z1 - 0.03] yaw = Math.pi }
+            inside = { at = [door_x - 0.03, 1.2, place.z + 1.15] yaw = -Math.pi / 2.0 }
+        }
     }
 }

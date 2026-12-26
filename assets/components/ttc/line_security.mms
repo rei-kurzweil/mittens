@@ -1,20 +1,22 @@
 import { control_room } from "../control_room/control_room.mms"
 import { surveillance_camera } from "../control_room/surveillance_camera.mms"
 import { subway_dark_surface } from "../towns/subway_loop_terrain.mms"
-import { hall_concrete, HALL_CONCRETE, HALL_CEILING } from "./hall_parts.mms"
+import { hall_concrete, hall_sign, HALL_CONCRETE, HALL_CEILING } from "./hall_parts.mms"
 
 // Line 1's security: a pistol turret on the east platform's ceiling at each
 // of TURRET_STATIONS (Bloor-Yonge down to King; none at Union or north of
-// Bloor), and the security room off Bloor-Yonge's washroom hall
-// (security_hallway.mms), with a monitor for each. A monitor's keyboard
+// Bloor), and the security room at the bottom of the security corridor under
+// Bloor-Yonge's Line 2 platform (security_hallway.mms), with a monitor for each. A monitor's keyboard
 // captures a picture, changes camera, arms its turret and turns scanning on
 // and off; the covered red switch beside it lets the turret shoot players
 // and the paw button raider Mittens. The wired headset looks through them.
-// A button each side of the blast door shuts and opens it.
+// A button each side of the corridor's blast door shuts and opens it, and
+// two more the door to the silo (security_depths.mms).
 //
 // options: name, line (ttc_line_1's result), player (make_rooftop_player's
 // result, its locomotion attached), control (subway_control_state with
-// TURRET_STATIONS' count of cameras and monitors and one door),
+// TURRET_STATIONS' count of cameras and monitors and two doors: the
+// corridor's, and the silo's (shut = true: it starts shut)),
 // extra_targets (optional: fn() -> more target entries, { point, kind
 // ("npc" for a raider), alive() }), on_local_shot (optional: a shot landed
 // on you), on_turret_hit (optional: fn(hit), a turret's hit that may hurt
@@ -114,6 +116,7 @@ export fn line_security(options: LineSecurityOptions) -> any {
     })
 
     let place = line.security.room
+    let depths = line.security.depths
     let hw = place.width / 2.0
     let hd = place.depth / 2.0
     let scope = null
@@ -130,52 +133,62 @@ export fn line_security(options: LineSecurityOptions) -> any {
         name = name + "_room" cameras = cameras width = place.width depth = place.depth height = place.height
         material = subway_dark_surface() surface = hall_concrete()
         wall_color = HALL_CONCRETE ceiling_color = HALL_CEILING floor_color = HALL_CONCRETE
-        scope = scope control = control mitten_spawner = false
+        scope = scope control = control mitten_spawner = false right_door = depths.side_door
         // Three along the back wall; one each side of the doorway and one on
         // the left-hand wall make six, clear of the headset on the right.
         extra_stations = [
-            { position = [(0.7 + hw) / 2.0, hd] yaw = Math.pi },
+            // Clear of the frame the blast door slides into.
+            { position = [(0.7 + hw) / 2.0, hd - 0.2] yaw = Math.pi },
             { position = [-(0.7 + hw) / 2.0, hd] yaw = Math.pi },
             { position = [-hw, 0.4] yaw = Math.pi / 2.0 }
         ]
     })
-    // Turned so its doorway faces the hallway (-Z).
-    let room_root = T.position(place.at[0], place.at[1], place.at[2]).rotation(0.0, Math.pi, 0.0) { room.root }
+    let room_root = T.position(place.at[0], place.at[1], place.at[2]).rotation(0.0, place.yaw, 0.0) { room.root }
     let contents = T { name = name + "_security" room_root }
 
-    // The blast door follows the shared control state's first door.
-    let door = line.security.door
-    let lamps = []
-    fn button(spec: any) -> any {
+    // The blast doors follow the shared control state's: the corridor's,
+    // then the silo's.
+    let doors = [line.security.door, depths.door]
+    let lamps = [[], []]
+    fn button(index: f32, spec: any) -> any {
         let cap = R.cube() {
             C.rgba(OPEN_COLOR[0], OPEN_COLOR[1], OPEN_COLOR[2], 1.0)
             Raycastable.click_only() { interaction_priority(180) }
         }
-        lamps.push(cap)
+        lamps[index].push(cap)
         let press = T.position(0.0, 0.0, 0.03).scale(0.12, 0.12, 0.04) { cap }
-        on(press, "Click", fn(event) { control.press_door(0) })
+        on(press, "Click", fn(event) { control.press_door(index) })
         return T.position(spec.at[0], spec.at[1], spec.at[2]).rotation(0.0, spec.yaw, 0.0) {
             T.scale(0.2, 0.2, 0.04) { R.cube() { C.rgba(0.15, 0.16, 0.18, 1.0) } }
             press
         }
     }
-    let outside_button = button(line.security.buttons[0])
-    let inside_button = button(line.security.buttons[1])
-    contents.attach(inside_button)
-    line.security.hallway_room.attach(outside_button)
-    fn apply_door() {
-        let shut = control.state.doors[0].shut
+    let corridor_button = button(0, line.security.buttons.outside)
+    let room_button = button(0, line.security.buttons.inside)
+    let silo_button = button(1, depths.buttons.outside)
+    let silo_hall_button = button(1, depths.buttons.inside)
+    line.security.hallway_room.attach(corridor_button)
+    contents.attach(room_button)
+    contents.attach(silo_button)
+    let silo_at = depths.buttons.outside.at
+    let silo_sign = hall_sign("Silo", [silo_at[0] + 1.0, 2.75, silo_at[2]], 0.0, 0.16)
+    contents.attach(silo_sign)
+    depths.silo_hall.attach(silo_hall_button)
+    fn apply_door(index: f32) {
+        let shut = control.state.doors[index].shut
         let color = OPEN_COLOR
-        if shut { door.shut() color = SHUT_COLOR } else { door.open() }
-        for lamp in lamps { lamp.set_color(color) }
+        if index == 1 { depths.set_silo_open(!shut) }
+        if shut { doors[index].shut() color = SHUT_COLOR } else { doors[index].open() }
+        for lamp in lamps[index] { lamp.set_color(color) }
     }
-    apply_door()
-    let door_watch = control.listen(fn(kind, index) { if kind == "door" && index == 0 { apply_door() } })
+    for i in range(2) { apply_door(i) }
+    let door_watch = control.listen(fn(kind, index) { if kind == "door" && index < 2 { apply_door(index) } })
 
     rooms.security = line.security.add_room("bloor_yonge_security", "Security", contents,
-        [[place.at[0], place.at[1] + place.height / 2.0, place.at[2]], [hw, place.height / 2.0 + 0.2, hd], 0.0])
+        [[place.at[0], place.at[1] + place.height / 2.0, place.at[2]], [hw, place.height / 2.0 + 0.2, hd], place.yaw])
     rooms.control_room = room
     graph.link(line.security.hallway_room, rooms.security)
+    graph.link(rooms.security, depths.silo_hall, depths.door_root)
     room.set_active(false)
     let loaded_watch = on(rooms.security, "RoomLoaded", fn(event) { room.set_active(event.loaded) })
 
@@ -185,7 +198,7 @@ export fn line_security(options: LineSecurityOptions) -> any {
         door_watch.remove()
         loaded_watch.remove()
         room.dispose()
-        door.dispose()
+        for door in doors { door.dispose() }
     }
     return { room = room cameras = cameras security_room = rooms.security dispose = dispose }
 }

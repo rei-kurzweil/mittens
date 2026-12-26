@@ -17,7 +17,8 @@ import { destroyable_boxes } from "../destroyable_boxes.mms"
 // ceiling.
 //
 // Returns { root (attach it; collision stays with it), rooms ({ boiler_hall,
-// boiler }: native Rooms) and links ([[room, room]]) for the scene's
+// boiler }: native Rooms), view (the room's drawing, for set_rendered) and
+// links ([[room, room]]) for the scene's
 // RoomGraph (the hall's link to the security corridor is the scene's) }.
 let WALL = [0.40, 0.40, 0.41]
 let CEILING = [0.16, 0.17, 0.18]
@@ -310,5 +311,5 @@ export fn subway_loop_boiler_room(layout, options) {
         solid(room_ceiling)
         for part in railings { solid(part) }
     }
-    return { root = root rooms = { boiler_hall = hall_room boiler = boiler_room } links = [[hall_room, boiler_room]] }
+    return { root = root view = room_view rooms = { boiler_hall = hall_room boiler = boiler_room } links = [[hall_room, boiler_room]] }
 }

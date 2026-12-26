@@ -4,19 +4,23 @@ import { subway_line_tunnel } from "../subway_line_tunnel.mms"
 import { platform_concrete_surface } from "../materials/subway_platform_surfaces.mms"
 import { fluorescent_light } from "../fluorescent_light.mms"
 import { union_stairs, union_stairs_landing } from "./union_stairs.mms"
+import { SECURITY_DOORWAY, SECURITY_SHAFT } from "./security_stairs.mms"
 import { hall_tiles, hall_concrete, hall_shell, hall_sign, span, HALL_WALL, HALL_CEILING } from "./hall_parts.mms"
 
 // A bit of Line 2 under Bloor-Yonge, crossing Line 1 square on directly
 // beneath it, as the real lines do: its centre platform (Yonge) between its
 // two tracks, a flare and a walled-off stretch of tunnel each way, and
-// stairs from it up to a doorway in Line 1's east platform. No trains yet.
+// stairs from it up to a doorway in Line 1's east platform. A doorway in the platform's end wall, across from the foot
+// of those stairs, is for the stairs on down to the security corridor
+// (security_stairs.mms). No trains yet.
 //
 // In Line 1's station frame (its tracks along Z, its platforms at y = 0);
 // Line 2 runs along X. options: name, wall (the east platform's back wall's
 // inside face), wall_thick, doorway (one of subway_station_platform's
 // east_doorways, LINE_2_DOORWAY_WIDTH wide).
 // Returns { station, stairwell } (each { root, region ([centre, half size,
-// yaw]) }; the flight itself draws with the station). The stairwell's has a
+// yaw]) }, end ({ x, z, level }: that end wall's outside, for
+// security_stairs) }; the flight itself draws with the station). The stairwell's has a
 // second box, on Line 1's platform in front of the doorway: from further
 // back nothing of Line 2 shows down the stairs, so it needn't be drawn.
 type Line2CrossingOptions = { name: str, wall: f32, wall_thick: f32, doorway: any }
@@ -52,6 +56,7 @@ export fn line_2_crossing(options: Line2CrossingOptions) -> any {
     // Built along local Z, then turned a quarter so +Z runs along +X.
     let platform = subway_station_platform({
         name = name + "_station" label = "Yonge" length = LENGTH wall_tiles = "brick" layout = "island"
+        end_doorway = SECURITY_DOORWAY
         ceiling_opening = { half_width = SHAFT_HALF z0 = top_x - CENTRE_X z1 = hole_x - CENTRE_X }
     })
     let section = subway_station_section("island", STATION_PLATFORM_WIDTH)
@@ -63,7 +68,10 @@ export fn line_2_crossing(options: Line2CrossingOptions) -> any {
     }
     for end in [-1.0, 1.0] {
         // A flare is built from its tunnel end in, a tunnel from the flare out.
-        let flare = subway_station_flare({ name = name + "_flare_" + end length = FLARE_LENGTH opening_half = opening track_x = section.track_x })
+        let hole = null
+        if end > 0.0 { hole = SECURITY_SHAFT }
+        let flare = subway_station_flare({ name = name + "_flare_" + end length = FLARE_LENGTH opening_half = opening track_x = section.track_x
+            floor_opening = hole })
         let tunnel = subway_line_tunnel({ name = name + "_tunnel_" + end length = STUB alcove_side = 1.0 end_wall = true })
         let inward = 0.0
         let outward = Math.pi
@@ -115,6 +123,7 @@ export fn line_2_crossing(options: Line2CrossingOptions) -> any {
     // under that, so walking the stairs is never outside both.
     let bottom = level - 2.0
     return {
+        end = { x = CENTRE_X + LENGTH / 2.0 z = z level = level }
         station = { root = station region = [[CENTRE_X, (bottom + roof) / 2.0, z], [half + STUB, (roof - bottom) / 2.0, opening + 1.0], 0.0] }
         stairwell = { root = stairwell region = [[(x0 + hole_x) / 2.0, (roof - 0.4 + HEIGHT) / 2.0, z],
             [(hole_x - x0) / 2.0, (HEIGHT - roof + 0.4) / 2.0, SHAFT_HALF], 0.0,

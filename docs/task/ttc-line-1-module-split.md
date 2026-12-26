@@ -41,14 +41,20 @@ hall (`ttc/washroom_hall.mms`), Line 2's crossing under it
 (`ttc/security_hallway.mms`), the turrets and security room
 (`ttc/line_security.mms`) and the shared washroom (`station_washroom.mms`)
 are already modules of their own; the route only places them and links
-their rooms. The line uses 63 of the graph's 64 rooms: another room needs
-`MAX_ROOMS` raised (a u128 mask) or tunnel pieces merged. In
+their rooms. The line uses 69 rooms of
+the graph's 128 (`MAX_ROOMS`, a u128 mask). The stairs down from Line 2
+(`ttc/security_stairs.mms`) and the boiler room and silo
+(`ttc/security_depths.mms`) are modules too, laid out by
+`towns/subway_loop_layout.mms`. `blast_door_frame.mms` is the blast doors'
+frame on its own; `towns/subway_loop_security.mms` still has its own copy to
+replace with it. In
 `towns/subway_loop_security.mms`, still oversized, the tiled hallway and the
 blast doors' frames are the next parts to move out; keep their one mesh per
 surface.
 
 Validate (unbuilt so far): up Union's stairs, across the bridge and through
-the gates, and at Bloor-Yonge through the washroom hall and the blast door,
+the gates, and from Line 2 down to the security corridor, the boiler room and
+the silo (its grille holds a flying player in; stars show in its top room),
 without falls or z-fighting; the six turrets'
 Capture, Camera, Arm, Scan and target switches on host and peer; both
 washrooms' mirrors and taps; the stairs down to Line 2 and headroom under

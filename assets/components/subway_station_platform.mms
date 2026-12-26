@@ -47,6 +47,8 @@ import { platform_tube_lights, platform_tube_light_length } from "./platform_tub
 // centred across it, for stairs up. union_concourse (with
 // union_east_alcove): the recess's stairs open west at the top onto a
 // doorway through the wall over the platform, for union_concourse.mms.
+// end_doorway (optional: { width, height }): a doorway through the middle of
+// an island platform's +Z end wall.
 // Also returned: platform_ceiling (its height) and alcove (Union's: { wall,
 // back, z0, z1, landing, door_z }, or null).
 // Returns { root, length, track_x, section } (attach root; track_x is the
@@ -63,7 +65,8 @@ type SubwayStationPlatformOptions = {
     union_east_alcove?: bool,
     union_concourse?: bool,
     east_doorways?: any,
-    ceiling_opening?: any
+    ceiling_opening?: any,
+    end_doorway?: any
 }
 
 // The cross-section stations and tunnels share. Track centres sit
@@ -452,7 +455,14 @@ export fn subway_station_platform(options: SubwayStationPlatformOptions) -> any 
             }
             if east == "divider" { trim_run(x1, 0.0, Math.pi, length - 2.0 * t) }
             trim_run((x0 + x1) / 2.0, z0 + t, -Math.pi / 2.0, x1 - x0)
-            trim_run((x0 + x1) / 2.0, z1 - t, Math.pi / 2.0, x1 - x0)
+            let end_door = options.end_doorway
+            if end_door {
+                let side = (x1 - x0 - end_door.width) / 2.0
+                trim_run(x0 + side / 2.0, z1 - t, Math.pi / 2.0, side)
+                trim_run(x1 - side / 2.0, z1 - t, Math.pi / 2.0, side)
+            } else {
+                trim_run((x0 + x1) / 2.0, z1 - t, Math.pi / 2.0, x1 - x0)
+            }
             // The ceiling, flat between the bevels down to the tracks'
             // ceiling at each edge beside a trackway. Both stop at the end
             // walls.
@@ -482,7 +492,17 @@ export fn subway_station_platform(options: SubwayStationPlatformOptions) -> any 
             // the station's length: a wall reaching past its end shared a
             // tunnel wall's space and z-fought its start face.
             add([xa, 0.0, z0], [xb, ceiling_top, z0 + t], ["dark", "dark", "dark", "dark", "dark", "wall"])
-            add([xa, 0.0, z1 - t], [xb, ceiling_top, z1], ["dark", "dark", "dark", "dark", "wall", "dark"])
+            let end_faces = ["dark", "dark", "dark", "dark", "wall", "dark"]
+            if end_door {
+                let a = (x0 + x1 - end_door.width) / 2.0
+                let b = a + end_door.width
+                let round = ["wall", "wall", "wall", "dark", "wall", "dark"]
+                add([xa, 0.0, z1 - t], [a, ceiling_top, z1], round)
+                add([b, 0.0, z1 - t], [xb, ceiling_top, z1], round)
+                add([a, end_door.height, z1 - t], [b, ceiling_top, z1], round)
+            } else {
+                add([xa, 0.0, z1 - t], [xb, ceiling_top, z1], end_faces)
+            }
         }
     }
 

@@ -23,11 +23,14 @@ import { tunnel_tubes, tunnel_lamp_string, TUBE_SPACING } from "./ttc/tunnel_lig
 // pitched ceiling), and one lamp string along the ceiling's middle
 // (ttc/tunnel_light.mms).
 //
+// floor_opening (optional: { half_width, length }): a hole through the
+// middle of its floor, that long from the station's end, for stairs down.
+//
 // Frame: from the origin (the tunnel's end) along local +Z to the
 // station's end at `length`; y = 0 is platform height. Returns { root,
 // length, region } (region as subway_line_tunnel's: [centre, half size]
 // of a box filling its inside, for a Room's region zone).
-type SubwayStationFlareOptions = { name: str, length: f32, opening_half: f32, track_x: f32 }
+type SubwayStationFlareOptions = { name: str, length: f32, opening_half: f32, track_x: f32, floor_opening?: any }
 
 export let FLARE_LENGTH: f32 = 60.0
 // Wall pieces and track steps this long (about).
@@ -96,8 +99,17 @@ export fn subway_station_flare(options: SubwayStationFlareOptions) -> any {
     let solids = []
     // Trackbed and ceiling as wide as the wide end (outside the walls
     // they're hidden).
-    drawn.push(tinted([-outer, bottom, 0.0], [outer, floor, length], FLOOR))
-    solids.push(turned([0.0, (bottom + floor) / 2.0, length / 2.0], 0.0, [2.0 * outer, floor - bottom, length], null))
+    let beds = [[-outer, outer, 0.0, length]]
+    let hole = options.floor_opening
+    if hole {
+        let z = length - hole.length
+        beds = [[-outer, outer, 0.0, z], [-outer, -hole.half_width, z, length], [hole.half_width, outer, z, length]]
+    }
+    for bed in beds {
+        drawn.push(tinted([bed[0], bottom, bed[2]], [bed[1], floor, bed[3]], FLOOR))
+        solids.push(turned([(bed[0] + bed[1]) / 2.0, (bottom + floor) / 2.0, (bed[2] + bed[3]) / 2.0], 0.0,
+            [bed[1] - bed[0], floor - bottom, bed[3] - bed[2]], null))
+    }
     let tunnel_top = s.tunnel_ceiling
     let rise = top - tunnel_top
     let pitch_angle = -Math.atan2(rise, length)

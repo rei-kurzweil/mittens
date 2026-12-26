@@ -92,7 +92,7 @@ This keeps "N links away" well defined.
 
 There is no `RoomAgent` component in the first version. The viewer is the
 active rendering camera (the desktop camera, or the XR head), and each frame
-`RoomSystem` tests its position against the region boxes (at most 64 per
+`RoomSystem` tests its position against the region boxes (at most 128 per
 graph, a flat loop rather than a BVH query). Using the head rather than the
 body is right for visibility: a head through a doorway sees the next room.
 Mounting, teleports and free-camera mode need nothing extra, and hands or
@@ -144,7 +144,7 @@ if room != null { room.add(item) }
 Detection uses whole-area regions only, with the mock's rule: a room left
 with no replacement stays current, so gaps between zones unload nothing.
 Doorway arrival mode and the "leave the graph" rule come later. Output is a
-loaded bitmask per graph (up to 64 rooms to start). Loading switches
+loaded bitmask per graph (up to 128 rooms). Loading switches
 presentation, not existence; factories, shells and unloading are the later
 streaming slices.
 

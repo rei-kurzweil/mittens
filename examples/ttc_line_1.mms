@@ -53,8 +53,12 @@ import { log_marker_pad } from "../assets/components/tools/log_marker_pad.mms"
 // platforms, with a line of fare gates. Bloor-Yonge's east platform has two
 // doorways: stairs down to a bit of Line 2 crossing underneath (its centre
 // platform and a stretch of tunnel each way, no trains on it yet), and a
-// hall with two washrooms and, at its far end, the hallway to the security
-// room behind a blast door (a button each side). Six monitors there watch
+// hall with two washrooms (women's, non-binary). On Line 2's platform, the
+// doorway across from the stairs leads down to the security corridor, laid
+// out as the Subway Station's: the boiler room's hall off its side, then
+// two flights down to the security room behind a blast door (a button each
+// side), and off that, behind another (shut at first), the missile silo,
+// its mouth barred, with stars over it. Six monitors there watch
 // six ceiling turrets, one at each station from King to Bloor-Yonge:
 // Capture, Camera, Arm and Scan on each keyboard, and beside it who the
 // turret may shoot (the covered red switch: players; the paw: raider
@@ -183,7 +187,7 @@ let xr_gamepad = query("#local_xr_locomotion")
 if xr_gamepad { require_leg_rockets_for_flight(local.root, xr_gamepad, local.health, null) }
 // The turrets and the security room, its state shared with the peer. No
 // raiders here yet, and (as with the armory's guns) hits on you aren't scored.
-let control = subway_control_state({ socket = socket host = host doors = [{ timed = false }] cameras = 6 monitors = 6 max_mittens = 0 })
+let control = subway_control_state({ socket = socket host = host doors = [{ timed = false }, { timed = false shut = true }] cameras = 6 monitors = 6 max_mittens = 0 })
 control.root
 let security = line_security({ name = "ttc_line_1_security" line = line player = local control = control })
 ship_input_controller(false, armory.grips, armory.pistols, fn(kind, event) {})

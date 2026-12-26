@@ -20,10 +20,10 @@
 use std::collections::HashMap;
 use std::hash::Hash;
 
-pub(crate) const MAX_ROOMS: usize = 64;
+pub(crate) const MAX_ROOMS: usize = 128;
 
 /// One bit per room slot.
-pub(crate) type RoomMask = u64;
+pub(crate) type RoomMask = u128;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum RoomGraphError {

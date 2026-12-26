@@ -11,7 +11,10 @@ import { platform_signal, SIGNAL_HEAD_WIDTH } from "./ttc/platform_signal.mms"
 import { engineer_console } from "./ttc/engineer_console.mms"
 import { washroom_hall } from "./ttc/washroom_hall.mms"
 import { union_concourse } from "./ttc/union_concourse.mms"
-import { security_hallway, SECURITY_HALLWAY_WIDTH } from "./ttc/security_hallway.mms"
+import { security_hallway } from "./ttc/security_hallway.mms"
+import { security_stairs } from "./ttc/security_stairs.mms"
+import { security_depths } from "./ttc/security_depths.mms"
+import { subway_loop_layout } from "./towns/subway_loop_layout.mms"
 import { line_2_crossing, LINE_2_DOORWAY_WIDTH } from "./ttc/line_2_crossing.mms"
 
 // TTC Line 1 blocked out underground (examples/ttc_line_1.mms). Union is a
@@ -33,8 +36,8 @@ import { line_2_crossing, LINE_2_DOORWAY_WIDTH } from "./ttc/line_2_crossing.mms
 // six-car train, and this three-car train is about 47 m. Every
 // station (with its flares), bend piece and tunnel piece is a Room in one
 // RoomGraph (only rooms within LOAD_DISTANCE links of yours are drawn; the
-// Room depth graphics setting shifts that). A graph holds at most 64
-// rooms; this line has 63.
+// Room depth graphics setting shifts that). A graph holds at most 128
+// rooms; this line has 69.
 //
 // The line is data: the pieces each side of Union (`west`, `north`) give
 // the corridor's centreline as a Path (`line`: the west run, its bend,
@@ -54,7 +57,7 @@ import { line_2_crossing, LINE_2_DOORWAY_WIDTH } from "./ttc/line_2_crossing.mms
 // back wall), train, path (the line's centreline Path), track (the train's
 // track Path), stops ([{ id, label, room, platform_wall, platform_ceiling,
 // platform_half, ... }], Union to Finch), security (Bloor-Yonge's
-// security_hallway: its room, door and buttons, hallway_room, and
+// security_hallway: its room, door and buttons, hallway_room, depths (security_depths), and
 // add_room(id, label, contents, region) in its frame), connect(group,
 // address) and disconnect() (the washrooms' doors and taps; the train's are
 // its own) }.
@@ -62,9 +65,11 @@ import { line_2_crossing, LINE_2_DOORWAY_WIDTH } from "./ttc/line_2_crossing.mms
 // Off the platforms: Union has a concourse over its platforms
 // (ttc/union_concourse.mms); Bloor-Yonge has stairs down to a bit of Line 2
 // crossing under it (ttc/line_2_crossing.mms) and a washroom hall
-// (ttc/washroom_hall.mms), with the security hallway off its far end
-// (ttc/security_hallway.mms). ttc/line_security.mms builds the security
-// room there and the stations' turrets (attach it, or the hallway ends at
+// (ttc/washroom_hall.mms). From Line 2's platform more stairs
+// (ttc/security_stairs.mms) go down to the security corridor
+// (ttc/security_hallway.mms), the boiler room and the missile silo
+// (ttc/security_depths.mms). ttc/line_security.mms builds the security
+// room there and the stations' turrets (attach it, or the corridor ends at
 // an empty floor).
 type TtcLine1Options = { name: str, socket?: any, host?: bool, ambient?: any }
 
@@ -72,13 +77,15 @@ export let UNION_LENGTH: f32 = 90.0
 let UNION_LAYOUT = "divided"
 let STATION_LENGTH = 54.0
 let BEND_RADIUS = 90.0
-// Few long pieces: a room each, and the graph holds 64.
+// Few long pieces: a room each.
 let PIECE = 120.0
 let LEFT_PIECES = 4
 let END_STUB = 20.0
 let LOAD_DISTANCE = 2
 // Bloor-Yonge: the washroom hall, and the stairs down to Line 2.
 let CROSSING_STATION = "bloor_yonge"
+// The silo's mouth from below.
+let NIGHT_GLOW = [0.30, 0.38, 0.75]
 let WASHROOM_DOORWAY = { z = -10.0 width = 3.0 height = 2.4 }
 let LINE_2_DOORWAY = { z = 8.0 width = LINE_2_DOORWAY_WIDTH height = 2.4 }
 // [label, id (in component names), layout, spacing], south to north.
@@ -221,7 +228,7 @@ export fn ttc_line_1(options: TtcLine1Options) -> any {
         if k % 2 == 1 { side = -1.0 }
         let gap = "north_tunnel_" + k
         let stop = station_piece(one[1], one[0], one[2])
-        // One piece for the whole gap (one room: the graph holds 64).
+        // One piece for the whole gap (one room).
         let gap_length = Math.max(MIN_GAP, one[3] - behind - stop.length / 2.0)
         if one[1] == "eglinton" {
             north.push({ kind = "trench" id = gap length = gap_length })
@@ -447,34 +454,46 @@ export fn ttc_line_1(options: TtcLine1Options) -> any {
                 let lower = make_room(stop.frame, stop.id + "_line_2", "Yonge (Line 2)", crossing.station.root, crossing.station.region)
                 graph.link(stop.room, stairwell)
                 graph.link(stairwell, lower)
-                draw_near(crossing.station.root, [stairwell, lower])
                 let hall = washroom_hall({ name = name + "_" + stop.id + "_washrooms" wall = stop.platform_wall wall_thick = s.wall
-                    doorway = WASHROOM_DOORWAY end_width = SECURITY_HALLWAY_WIDTH })
+                    doorway = WASHROOM_DOORWAY })
                 let hall_room = make_room(stop.frame, stop.id + "_hall", "Washrooms", hall.hall.root, hall.hall.region)
                 graph.link(stop.room, hall_room)
-                // On from the hall's far end, running east. A room of its
-                // own, so the security room past it isn't drawn from the
-                // platform.
-                let hallway = security_hallway({ name = name + "_security_hallway" })
-                let hallway_frame = T.position(hall.end[0], 0.0, hall.end[1]).rotation(0.0, Math.pi / 2.0, 0.0) {
-                    name = name + "_security_hallway_at"
-                }
-                stop.frame.attach(hallway_frame)
-                let hallway_room = make_room(hallway_frame, stop.id + "_security_hallway", "Security hallway", hallway.root, hallway.region)
-                hallway_room.attach(hallway.door_root)
-                graph.link(hall_room, hallway_room)
-                hallway.hallway_room = hallway_room
-                hallway.add_room = fn(id, label, contents, region) { return make_room(hallway_frame, id, label, contents, region) }
-                to_security.hallway = hallway
                 let inside = [hall_room]
-                for one in [["women", "Women", hall.women], ["men", "Men", hall.men]] {
+                for one in [["women", "Women", hall.women], ["non_binary", "Non-binary", hall.non_binary]] {
                     let room = make_room(stop.frame, stop.id + "_" + one[0], one[1], one[2].root, one[2].region)
                     graph.link(hall_room, room)
                     washrooms.push({ room = room washroom = one[2].washroom })
                     inside.push(room)
                 }
                 // The washrooms show only from their hall.
-                for one in [hall.women, hall.men] { draw_near(one.root, inside) }
+                for one in [hall.women, hall.non_binary] { draw_near(one.root, inside) }
+                // Down from Line 2's far end, across from its stairs: the
+                // security corridor, the boiler room and the silo, laid out
+                // as the Subway Station's (no vents), placed so the
+                // corridor's east end is the stairs' lobby's opening. The
+                // corridor runs on along the station's +Z.
+                let down = security_stairs({ name = name + "_security_stairs" x = crossing.end.x z = crossing.end.z level = crossing.end.level })
+                let down_room = make_room(stop.frame, stop.id + "_security_stairs", "Stairs to security", down.root, down.region)
+                graph.link(lower, down_room)
+                draw_near(crossing.station.root, [stairwell, lower, down_room])
+                let layout = subway_loop_layout()
+                layout.silo.vent_z = null
+                let corridor = security_hallway({ name = name + "_security_hallway" layout = layout })
+                let from = corridor.entrance
+                let security_frame = T.position(down.exit[0] - from[2], down.exit[1] - from[1], down.exit[2] + from[0]).rotation(0.0, Math.pi / 2.0, 0.0) {
+                    name = name + "_security_at"
+                }
+                stop.frame.attach(security_frame)
+                let corridor_room = make_room(security_frame, stop.id + "_security_hallway", "Security corridor", corridor.root, corridor.region)
+                corridor_room.attach(corridor.door_root)
+                graph.link(down_room, corridor_room)
+                let depths = security_depths({ name = name + "_security_depths" layout = layout graph = graph corridor = corridor_room
+                    sky = NIGHT_GLOW })
+                security_frame.attach(depths.root)
+                corridor.hallway_room = corridor_room
+                corridor.depths = depths
+                corridor.add_room = fn(id, label, contents, region) { return make_room(security_frame, id, label, contents, region) }
+                to_security.hallway = corridor
             }
         } else if piece.kind == "trench" {
             let outside = davisville_trench(name + "_davisville_trench", piece.length)
