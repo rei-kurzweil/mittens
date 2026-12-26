@@ -132,7 +132,7 @@ export fn subway_interior(options: SubwayInteriorOptions) -> any {
     let silo_grates = []
     let boiler_options = { west_vent = vent.boiler_opening }
     if silo_plan {
-        silo_vent = subway_silo_vent(silo_plan.vent)
+        silo_vent = subway_silo_vent(silo_plan.vent, true)
         silo_grates = attach_vent(silo_vent, "subway.silo.vent.grate.")
         boiler_options.north_vent = silo_plan.vent.boiler_opening
     }

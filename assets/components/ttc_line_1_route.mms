@@ -9,11 +9,9 @@ import { subway_car } from "./trains/subway_car.mms"
 import { train_engine_lights } from "./ttc/train_engine_lights.mms"
 import { platform_signal, SIGNAL_HEAD_WIDTH } from "./ttc/platform_signal.mms"
 import { engineer_console } from "./ttc/engineer_console.mms"
-import { washroom_hall } from "./ttc/washroom_hall.mms"
+import { UPPER_DOORWAY_WIDTH } from "./ttc/upper_stairs.mms"
+import { upper_wing } from "./ttc/upper_wing.mms"
 import { union_concourse } from "./ttc/union_concourse.mms"
-import { security_hallway, line_security_layout } from "./ttc/security_hallway.mms"
-import { security_stairs } from "./ttc/security_stairs.mms"
-import { security_depths } from "./ttc/security_depths.mms"
 import { line_2_crossing, LINE_2_DOORWAY_WIDTH } from "./ttc/line_2_crossing.mms"
 
 // TTC Line 1 blocked out underground (examples/ttc_line_1.mms). Union is a
@@ -55,21 +53,18 @@ import { line_2_crossing, LINE_2_DOORWAY_WIDTH } from "./ttc/line_2_crossing.mms
 // Returns { root, graph, union_room, union_east_wall (x of Union's east
 // back wall), train, path (the line's centreline Path), track (the train's
 // track Path), stops ([{ id, label, room, platform_wall, platform_ceiling,
-// platform_half, ... }], Union to Finch), security (Bloor-Yonge's
-// security_hallway: its room, door and buttons, hallway_room, depths (security_depths), and
-// add_room(id, label, contents, region) in its frame), connect(group,
-// address) and disconnect() (the washrooms' doors and taps; the train's are
-// its own) }.
+// platform_half, ... }], Union to Finch), security (ttc/upper_wing.mms's
+// result: Bloor-Yonge's security corridor, its room, door and what's off it),
+// connect(group, address) and disconnect() (the washrooms' doors and taps; the
+// train's are its own) }.
 //
 // Off the platforms: Union has a concourse over its platforms
 // (ttc/union_concourse.mms); Bloor-Yonge has stairs down to a bit of Line 2
-// crossing under it (ttc/line_2_crossing.mms) and a washroom hall
-// (ttc/washroom_hall.mms). From Line 2's platform more stairs
-// (ttc/security_stairs.mms) go down to the security corridor
-// (ttc/security_hallway.mms), the boiler room and the missile silo
-// (ttc/security_depths.mms). ttc/line_security.mms builds the security
-// room there and the stations' turrets (attach it, or the corridor ends at
-// an empty floor).
+// crossing under it (ttc/line_2_crossing.mms) and stairs up to the old upper
+// station (ttc/upper_wing.mms): its platform, washrooms, pool hall, security
+// corridor, boiler room and missile silo. ttc/line_security.mms builds the
+// security room there and the stations' turrets (attach it, or the corridor
+// ends at an empty floor).
 type TtcLine1Options = { name: str, socket?: any, host?: bool, ambient?: any }
 
 export let UNION_LENGTH: f32 = 90.0
@@ -81,11 +76,9 @@ let PIECE = 120.0
 let LEFT_PIECES = 4
 let END_STUB = 20.0
 let LOAD_DISTANCE = 2
-// Bloor-Yonge: the washroom hall, and the stairs down to Line 2.
+// Bloor-Yonge: the stairs up to the old upper station, and down to Line 2.
 let CROSSING_STATION = "bloor_yonge"
-// The silo's mouth from below.
-let NIGHT_GLOW = [0.30, 0.38, 0.75]
-let WASHROOM_DOORWAY = { z = -10.0 width = 3.0 height = 2.4 }
+let UPPER_DOORWAY = { z = -10.0 width = UPPER_DOORWAY_WIDTH height = 2.4 }
 let LINE_2_DOORWAY = { z = 8.0 width = LINE_2_DOORWAY_WIDTH height = 2.4 }
 // [label, id (in component names), layout, spacing], south to north.
 // spacing: metres from the previous station's centre to this one's along
@@ -282,7 +275,7 @@ export fn ttc_line_1(options: TtcLine1Options) -> any {
     // the platforms, a flare. Its room follows its frame.
     fn station(centre: f32, turn: f32, id: str, label: str, layout: str, length: f32) -> any {
         let doorways = null
-        if id == CROSSING_STATION { doorways = [WASHROOM_DOORWAY, LINE_2_DOORWAY] }
+        if id == CROSSING_STATION { doorways = [UPPER_DOORWAY, LINE_2_DOORWAY] }
         let built = subway_station_platform({
             name = name + "_" + id + "_station" label = label length = length wall_tiles = "brick" layout = layout
             east_doorways = doorways
@@ -438,7 +431,6 @@ export fn ttc_line_1(options: TtcLine1Options) -> any {
     let stops = [union]
     let flared = []
     let bores = []
-    let washrooms = []
     let to_security = { hallway = null }
     let along = s_north
     for piece in north {
@@ -453,60 +445,11 @@ export fn ttc_line_1(options: TtcLine1Options) -> any {
                 let lower = make_room(stop.frame, stop.id + "_line_2", "Yonge (Line 2)", crossing.station.root, crossing.station.region)
                 graph.link(stop.room, stairwell)
                 graph.link(stairwell, lower)
-                let hall = washroom_hall({ name = name + "_" + stop.id + "_washrooms" wall = stop.platform_wall wall_thick = s.wall
-                    doorway = WASHROOM_DOORWAY })
-                let hall_room = make_room(stop.frame, stop.id + "_hall", "Washrooms", hall.hall.root, hall.hall.region)
-                graph.link(stop.room, hall_room)
-                let inside = [hall_room]
-                for one in [["women", "Women", hall.women], ["non_binary", "Non-binary", hall.non_binary]] {
-                    let room = make_room(stop.frame, stop.id + "_" + one[0], one[1], one[2].root, one[2].region)
-                    graph.link(hall_room, room)
-                    washrooms.push({ room = room washroom = one[2].washroom })
-                    inside.push(room)
-                }
-                // The washrooms show only from their hall.
-                for one in [hall.women, hall.non_binary] { draw_near(one.root, inside) }
-                // Down from Line 2's far end, across from its stairs: the
-                // security corridor, the boiler room and the silo, laid out
-                // as the Subway Station's (no vents), placed so the
-                // corridor's east end is the stairs' lobby's opening. The
-                // corridor runs on along the station's +Z.
-                let down = security_stairs({ name = name + "_security_stairs" x = crossing.end.x z = crossing.end.z level = crossing.end.level })
-                let down_room = make_room(stop.frame, stop.id + "_security_stairs", "Stairs to security", down.root, down.region)
-                graph.link(lower, down_room)
-                draw_near(crossing.station.root, [stairwell, lower, down_room])
-                let layout = line_security_layout()
-                let corridor = security_hallway({ name = name + "_security_hallway" layout = layout })
-                let from = corridor.entrance
-                let security_frame = T.position(down.exit[0] - from[2], down.exit[1] - from[1], down.exit[2] + from[0]).rotation(0.0, Math.pi / 2.0, 0.0) {
-                    name = name + "_security_at"
-                }
-                stop.frame.attach(security_frame)
-                let corridor_room = make_room(security_frame, stop.id + "_security_hallway", "Security corridor", corridor.root, corridor.region)
-                corridor_room.attach(corridor.door_root)
-                graph.link(down_room, corridor_room)
-                let depths = security_depths({ name = name + "_security_depths" layout = layout graph = graph corridor = corridor_room
-                    sky = NIGHT_GLOW })
-                security_frame.attach(depths.root)
-                // Where the layout's frame is in the station's, and the way
-                // down on foot from Line 1's platform to the security room
-                // (both in the station's coordinates).
-                let origin = [down.exit[0] - from[2], down.exit[1] - from[1], down.exit[2] + from[0]]
-                corridor.origin = origin
-                corridor.layout = layout
-                corridor.stop = stop
-                let way = []
-                for point in crossing.walk { way.push(point) }
-                for point in down.walk { way.push(point) }
-                way.push([down.exit[0], down.exit[1], down.exit[2] + 0.6])
-                for point in corridor.walk { way.push([origin[0] + point[2], origin[1] + point[1], origin[2] - point[0]]) }
-                corridor.way = way
-                corridor.hallway_room = corridor_room
-                // Where line_security hangs a turret on the way down.
-                corridor.stairwell = { room = stairwell turret = crossing.stairwell.turret }
-                corridor.depths = depths
-                corridor.add_room = fn(id, label, contents, region) { return make_room(security_frame, id, label, contents, region) }
-                to_security.hallway = corridor
+                draw_near(crossing.station.root, [stairwell, lower])
+                // Up: the old upper platform, its washrooms, pool hall and
+                // security corridor.
+                to_security.hallway = upper_wing({ name = name + "_upper" stop = stop doorway = UPPER_DOORWAY wall_thick = s.wall
+                    graph = graph socket = options.socket make_room = make_room draw_near = draw_near line_2 = crossing })
             }
         } else if piece.kind == "trench" {
             let outside = davisville_trench(name + "_davisville_trench", piece.length)
@@ -533,19 +476,8 @@ export fn ttc_line_1(options: TtcLine1Options) -> any {
         along = along + piece.length
     }
 
-    // A washroom's mirror and taps run only while you're in it.
-    on(graph, "RoomChanged", fn(event) {
-        for entry in washrooms {
-            if event.to == entry.room { entry.washroom.set_active(true) }
-            else if event.from == entry.room { entry.washroom.set_active(false) }
-        }
-    })
-    fn connect(group: any, address: any) {
-        for entry in washrooms { for part in entry.washroom.synced { part.connect(options.socket, group, address) } }
-    }
-    fn disconnect() {
-        for entry in washrooms { for part in entry.washroom.synced { part.disconnect() } }
-    }
+    fn connect(group: any, address: any) { to_security.hallway.connect(group, address) }
+    fn disconnect() { to_security.hallway.disconnect() }
 
     // The train's track: the centreline moved sideways (along the line's
     // local +X) by the track's offset there: Union's track and the S into

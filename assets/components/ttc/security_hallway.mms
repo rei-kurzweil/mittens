@@ -20,35 +20,24 @@ import { hall_concrete, hall_shell, span, HALL_CONCRETE, HALL_CEILING } from "./
 // pitch, arm (its bracket's length back to the wall) }), walk (points on the floors, entrance to room) }.
 type SecurityHallwayOptions = { name: str, layout: any }
 let T_WALL = 0.3
-// Line 1's corridor is much shorter than the Subway Station's: from the
-// stairs' lobby it's a couple of metres to the boiler room's hall, and the
-// flights to the security room start just past that.
-let ENTRANCE_X = -17.0
-let STAIR_TOP_X = -22.6
-let STAIR_STEPS = 22
-let STAIR_RUN = 0.26
-let STAIR_LANDING = 1.4
 let DOOR = [1.4, 2.4]
 // A turret over the blast door stands this far off the wall.
 let TURRET_ARM = 0.45
 // Glide rises per step.
 let FINE = 5
 
-// The Subway Station's layout tightened up for Line 1, without the silo's
-// vent; the security room and the silo move up behind the shorter flights.
+// The Subway Station's layout as it is, but for the crawl-through vents
+// (security_vent.mms and towns/subway_silo_vent.mms): shorter, clear of the
+// desks, and both into the boiler room's west wall, between its tanks.
 export fn line_security_layout() -> any {
     let layout = subway_loop_layout()
     let wing = layout.security
-    let end = wing.stair_top_x - 2.0 * wing.steps * wing.step_run - wing.landing
-    let moved = STAIR_TOP_X - 2.0 * STAIR_STEPS * STAIR_RUN - STAIR_LANDING - end
-    wing.stair_top_x = STAIR_TOP_X
-    wing.steps = STAIR_STEPS
-    wing.step_run = STAIR_RUN
-    wing.landing = STAIR_LANDING
-    wing.entrance_x = ENTRANCE_X
-    wing.room.x = wing.room.x + moved
-    layout.silo.x = layout.silo.x + moved
-    layout.silo.vent_z = null
+    // From the upper hall's wall.
+    wing.entrance_x = layout.upper.hall.min_x - T_WALL
+    wing.vent = { local_z = -1.45 boiler_z = -40.2 }
+    // Out of the silo clear of its lowest ladder.
+    layout.silo.vent_theta = 0.3 * Math.pi
+    layout.silo.vent_z = -38.0
     return layout
 }
 

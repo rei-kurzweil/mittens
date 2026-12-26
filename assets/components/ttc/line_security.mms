@@ -1,18 +1,20 @@
 import { control_room } from "../control_room/control_room.mms"
 import { surveillance_camera } from "../control_room/surveillance_camera.mms"
 import { subway_dark_surface } from "../towns/subway_loop_terrain.mms"
+import { shared_grabbable } from "../network/shared_grabbable.mms"
 import { hall_concrete, hall_sign, HALL_CONCRETE, HALL_CEILING } from "./hall_parts.mms"
 
 // Line 1's security: six pistol turrets, one on the east platform's ceiling
 // at each of TURRET_STATIONS (Bloor-Yonge down to TMU), one just inside
-// Bloor-Yonge's doorway to the stairs to Line 2 and one just outside the
-// security room, over its blast door; and the security room at the bottom of the security corridor under
-// Bloor-Yonge's Line 2 platform (security_hallway.mms), with a monitor for each. A monitor's keyboard
+// Bloor-Yonge's doorway to the stairs up and one just outside the security
+// room, over its blast door; and the security room at the end of the
+// corridor up there (upper_wing.mms), with a monitor for each. A monitor's keyboard
 // captures a picture, changes camera, arms its turret and turns scanning on
 // and off; the covered red switch beside it lets the turret shoot players
 // and the paw button raider Mittens. The wired headset looks through them.
-// A button inside shuts and opens the corridor's blast door (there's none
-// outside: shut out, you need rockets), and one each side the door to the silo (security_depths.mms).
+// Both blast doors, the corridor's and the silo's (security_depths.mms), shut
+// and open only from buttons in here: shut out, you need rockets, or the
+// crawl-through vents by the boiler room.
 //
 // options: name, line (ttc_line_1's result), player (make_rooftop_player's
 // result, its locomotion attached), control (subway_control_state with
@@ -20,10 +22,13 @@ import { hall_concrete, hall_sign, HALL_CONCRETE, HALL_CEILING } from "./hall_pa
 // corridor's, and the silo's (shut = true: it starts shut)),
 // extra_targets (optional: fn() -> more target entries, { point, kind
 // ("npc" for a raider), alive() }), on_local_shot (optional: a shot landed
-// on you), on_turret_hit (optional: fn(hit, turret), a turret's hit that may hurt
+// on you), socket and rank (the vents' grates move for both players),
+// bind_item (optional: fn(item), a grate's shared_grabbable, to bind the local
+// pointers), on_turret_hit (optional: fn(hit, turret), a turret's hit that may hurt
 // raiders; turret is the attacker entry raiders hold it against: { kind,
 // index, at(), alive() }).
 // Returns { room (the control_room), cameras, security_room (its Room),
+// connect(group, address), disconnect(),
 // dispose() }.
 type LineSecurityOptions = {
     name: str
@@ -33,6 +38,9 @@ type LineSecurityOptions = {
     extra_targets?: any
     on_local_shot?: any
     on_turret_hit?: any
+    socket: any
+    rank: f32
+    bind_item?: any
 }
 export let TURRET_STATIONS: any = ["bloor_yonge", "wellesley", "college", "tmu"]
 // A room stays drawn this long for a capture.
@@ -63,7 +71,7 @@ export fn line_security(options: LineSecurityOptions) -> any {
         }
     }
     let stairs = line.security.stairwell
-    posts.push({ id = "line_2_stairs" label = "Line 2 stairs" room = stairs.room turret = stairs.turret })
+    posts.push({ id = "stairs_up" label = "Stairs up" room = stairs.room turret = stairs.turret })
     posts.push({ id = "security_door" label = "Security door" room = line.security.hallway_room turret = line.security.turret })
 
     let cameras = []
@@ -160,13 +168,15 @@ export fn line_security(options: LineSecurityOptions) -> any {
         material = subway_dark_surface() surface = hall_concrete()
         wall_color = HALL_CONCRETE ceiling_color = HALL_CEILING floor_color = HALL_CONCRETE
         scope = scope control = control mitten_spawner = false right_door = depths.side_door
+        left_vent = depths.left_vent
         // Three along the back wall; one each side of the doorway and one on
         // the left-hand wall make six, clear of the headset on the right.
         extra_stations = [
             // Clear of the frame the blast door slides into.
             { position = [(0.7 + hw) / 2.0, hd - 0.2] yaw = Math.pi },
             { position = [-(0.7 + hw) / 2.0, hd] yaw = Math.pi },
-            { position = [-hw, 0.4] yaw = Math.pi / 2.0 }
+            // Leaves the way to the vent open.
+            { position = [-hw, 0.6] yaw = Math.pi / 2.0 }
         ]
     })
     let room_root = T.position(place.at[0], place.at[1], place.at[2]).rotation(0.0, place.yaw, 0.0) { room.root }
@@ -190,14 +200,12 @@ export fn line_security(options: LineSecurityOptions) -> any {
         }
     }
     let room_button = button(0, line.security.buttons.inside)
-    let silo_button = button(1, depths.buttons.outside)
-    let silo_hall_button = button(1, depths.buttons.inside)
+    let silo_button = button(1, depths.button)
     contents.attach(room_button)
     contents.attach(silo_button)
-    let silo_at = depths.buttons.outside.at
+    let silo_at = depths.button.at
     let silo_sign = hall_sign("Silo", [silo_at[0] + 1.0, 2.75, silo_at[2]], 0.0, 0.16)
     contents.attach(silo_sign)
-    depths.silo_hall.attach(silo_hall_button)
     fn apply_door(index: f32) {
         let shut = control.state.doors[index].shut
         let color = OPEN_COLOR
@@ -212,10 +220,21 @@ export fn line_security(options: LineSecurityOptions) -> any {
         [[place.at[0], place.at[1] + place.height / 2.0, place.at[2]], [hw, place.height / 2.0 + 0.2, hd], place.yaw])
     rooms.control_room = room
     graph.link(line.security.hallway_room, rooms.security)
-    graph.link(rooms.security, depths.silo_hall, depths.door_root)
+    // The vents' grates: whoever pulls one off moves it for both players.
+    let grates = []
+    let grate_roots = []
+    for i in range(len(depths.grates)) {
+        let grate = shared_grabbable({ socket = options.socket rank = options.rank name = name + ".grate." + i target = depths.grates[i].target })
+        if options["bind_item"] { options.bind_item(grate) }
+        grates.push(grate)
+        grate_roots.push(grate.root)
+    }
+    depths.link_security(rooms.security, grate_roots)
     room.set_active(false)
     let loaded_watch = on(rooms.security, "RoomLoaded", fn(event) { room.set_active(event.loaded) })
 
+    fn connect(group: any, address: any) { for grate in grates { grate.connect(group, address) } }
+    fn disconnect() { for grate in grates { grate.disconnect() } }
     fn dispose() {
         watch_tick.remove()
         capture_watch.remove()
@@ -224,5 +243,5 @@ export fn line_security(options: LineSecurityOptions) -> any {
         room.dispose()
         for door in doors { door.dispose() }
     }
-    return { room = room cameras = cameras security_room = rooms.security dispose = dispose }
+    return { room = room cameras = cameras security_room = rooms.security connect = connect disconnect = disconnect dispose = dispose }
 }

@@ -75,16 +75,18 @@ import { log_marker_pad } from "../assets/components/tools/log_marker_pad.mms"
 //
 // Up the stairs in Union's east recess is its concourse, over the two
 // platforms, with a line of fare gates. Bloor-Yonge's east platform has two
-// doorways: stairs down to a bit of Line 2 crossing underneath (its centre
-// platform and a stretch of tunnel each way, no trains on it yet), and a
-// hall with two washrooms (women's, non-binary). On Line 2's platform, the
-// doorway across from the stairs leads down to the security corridor, laid
-// out as the Subway Station's: the boiler room's hall off its side, then
-// two flights down to the security room behind a blast door (a button each
-// side), and off that, behind another (shut at first), the missile silo,
-// its mouth barred, with stars over it. Six monitors there watch
-// six turrets, one at each station from TMU to Bloor-Yonge, one inside
-// Bloor-Yonge's doorway to the Line 2 stairs and one over the blast door:
+// staircases. One goes down to a bit of Line 2 crossing underneath (its
+// centre platform and a stretch of tunnel each way, no trains on it yet). The
+// other goes up to Radio Morning's old upper station (ttc/upper_wing.mms):
+// its platform, two washrooms (women's, non-binary), the pool hall, and the
+// security corridor, past the boiler room and down to the security room
+// behind a blast door; off that, behind another (shut at first), is the
+// missile silo, its mouth barred, with stars over it. Both blast doors open
+// and shut only from inside the security room. Crawl-through vents join the
+// security room to the boiler room and the boiler room to the silo: pull the
+// grates off. Six monitors there watch six turrets, one at each station from
+// TMU to Bloor-Yonge, one inside Bloor-Yonge's doorway to the stairs up and
+// one over the corridor's blast door:
 // Capture, Camera, Arm and Scan on each keyboard, and beside it who the
 // turret may shoot (the covered red switch: players; the paw: raider
 // Mittens). They start disarmed.
@@ -228,7 +230,8 @@ if xr_gamepad { require_leg_rockets_for_flight(local.root, xr_gamepad) }
 let control = subway_control_state({ socket = socket host = host doors = [{ timed = false }, { timed = false shut = true }] cameras = 6 monitors = 6
     max_mittens = 4 security_door = 0 security_door_hits = 15 })
 control.root
-let security = line_security({ name = "ttc_line_1_security" line = line player = local control = control
+let security = line_security({ name = "ttc_line_1_security" line = line player = local control = control socket = socket rank = rank
+    bind_item = fn(item) { for pointer in pointers { item.bind_pointer(pointer) } }
     on_local_shot = fn() { health.local_hit(0.4) }
     extra_targets = fn() { if raiders.group { return raiders.group.targets() } return [] }
     on_turret_hit = fn(hit, turret) { if raiders.group { raiders.group.pistol_hit(hit, turret) } } })
@@ -266,6 +269,7 @@ let players = peer_players({
         armory.connect(group, address)
         truck.connect(group, address)
         mittens.connect(group, address)
+        security.connect(group, address)
         cab.connect(group, address)
         line.train.connect(group, address)
         line.connect(group, address)
@@ -276,6 +280,7 @@ let players = peer_players({
         armory.disconnect()
         truck.disconnect()
         mittens.disconnect()
+        security.disconnect()
         cab.disconnect()
         line.train.disconnect()
         line.disconnect()

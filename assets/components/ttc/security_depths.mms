@@ -3,29 +3,36 @@ import { kawaii_stars_glow } from "../backgrounds/kawaii_stars_glow.mms"
 import { framed_blast_door } from "../blast_door_frame.mms"
 import { subway_loop_boiler_room } from "../towns/subway_loop_boiler_room.mms"
 import { subway_loop_silo, subway_silo_plan } from "../towns/subway_loop_silo.mms"
+import { subway_silo_vent } from "../towns/subway_silo_vent.mms"
+import { security_vent } from "./security_vent.mms"
 import { hall_concrete, HALL_CONCRETE } from "./hall_parts.mms"
 
 // What's off Line 1's security corridor and room, as in the Subway Station:
-// the boiler room and the missile silo (its hall behind a blast door in the
-// security room's right-hand wall), without the crawl-through vents. The
-// silo's mouth is closed by a grille: it looks out on a night sky, whose
-// glowing stars show once you're in its top room, and nobody gets out.
+// the boiler room, the missile silo (its hall behind a blast door in the
+// security room's right-hand wall) and the crawl-through vents, from the
+// security room to the boiler room and on from there to the silo. The silo's
+// mouth is closed by a grille: it looks out on a night sky, dark but for its
+// glowing stars, and nobody gets out.
 //
-// In the layout's frame. options: name, layout (subway_loop_layout's, its
-// silo.vent_z null), graph (the RoomGraph: links its own rooms), corridor
-// (the corridor's Room), sky ([r, g, b], the mouth's glow from below).
+// In the layout's frame. options: name, layout (line_security_layout()),
+// graph (the RoomGraph: links its own rooms), corridor (the corridor's Room).
 // The boiler room and silo draw only where they can be seen from: call
 // set_silo_open when the silo's door opens or shuts.
-// Returns { root, silo_hall (its Room), side_door (control_room's
-// right_door), door (the silo's blast_door, open), door_root (link it
-// between the security room and silo_hall), buttons ({ outside (the
-// security room's side), inside }: { at, yaw }), set_silo_open(on) }.
-type SecurityDepthsOptions = { name: str, layout: any, graph: any, corridor: any, sky: vec3 }
+// Returns { root, side_door, left_vent (control_room's right_door and
+// left_vent), door (the silo's blast_door, open), button ({ at, yaw }: the
+// silo door's, on the security room's side; there's none in the silo),
+// set_silo_open(on), grates ([{ target, a, b }]: the vents' grates and the
+// two rooms each is between (a null: the security room), for
+// link_security), link_security(room, grate_roots) (once the security room is
+// a Room: links it, and hangs each grate, shared by the scene or not, between
+// its rooms) }.
+type SecurityDepthsOptions = { name: str, layout: any, graph: any, corridor: any }
 let CHROME = "assets/textures/pool/chrome-matcap.png"
 // The grille: this far under the mouth, bars this far apart.
 let GRILLE_DROP = 0.45
 let BAR_SPACING = 1.0
 let STAR_RADIUS = 60.0
+let STARS = 360
 
 // A floor to stand on (drawn by the room it's under): x0, x1, z0, z1, its top.
 fn floor_solid(x0: f32, x1: f32, z0: f32, z1: f32, top: f32) -> any {
@@ -63,9 +70,13 @@ export fn security_depths(options: SecurityDepthsOptions) -> any {
     let name = options.name
     let layout = options.layout
     let graph = options.graph
-    let boiler = subway_loop_boiler_room(layout, null)
     let plan = subway_silo_plan(layout)
-    let silo = subway_loop_silo(plan, { sky = options.sky })
+    let vent = security_vent(name + "_vent", layout)
+    let silo_vent = subway_silo_vent(plan.vent, false)
+    let boiler = subway_loop_boiler_room(layout, { west_vents = [vent.boiler_opening, plan.vent.boiler_west_opening] })
+    let silo = subway_loop_silo(plan, {})
+    // No glow in the mouth: it's night out there.
+    silo.set_sky_glow(false)
     let shaft = layout.silo
     let boiler_room = layout.boiler.room
     let hall = plan.hall
@@ -77,15 +88,18 @@ export fn security_depths(options: SecurityDepthsOptions) -> any {
 
     let grille = silo_grille(name + "_silo_grille", shaft)
     silo.view.attach(grille)
-    // Fixed stars: twinkling would tick every frame.
-    let stars = kawaii_stars_glow({ count = 220 radius = STAR_RADIUS center = [shaft.x, shaft.top, shaft.z]
+    // Fixed stars: twinkling would tick every frame. Enough of them that a
+    // couple of dozen show from the silo's floor.
+    let stars = kawaii_stars_glow({ count = STARS radius = STAR_RADIUS center = [shaft.x, shaft.top, shaft.z]
         size = [0.3, 1.0] lowest = 0.1 twinkle = 0.0 })
-    silo.rooms.silo_top.attach(stars.root)
+    silo.view.attach(stars.root)
 
     let root = T {
         name = name
         boiler.root
         silo.root
+        vent.root
+        silo_vent.root
         door_root
         floor_solid(boiler_room.min_x, boiler_room.max_x, boiler_room.min_z, boiler_room.max_z, boiler_room.floor)
         floor_solid(shaft.x - shaft.radius, shaft.x + shaft.radius, shaft.z - shaft.radius, shaft.z + shaft.radius, shaft.floor)
@@ -100,15 +114,19 @@ export fn security_depths(options: SecurityDepthsOptions) -> any {
 
     // The boiler room is round its hall's corner from the corridor, the
     // silo behind its door: neither draws until it could be seen.
+    // The stars show from anywhere in the silo, down to its floor.
     let state = { room = null silo_open = true }
+    let from_silo = [silo.rooms.silo_hall, silo.rooms.silo, silo.rooms.silo_top, silo_vent.room]
+    let from_boiler = [boiler.rooms.boiler_hall, boiler.rooms.boiler, vent.room, silo_vent.room]
+    fn in_one_of(rooms: any) -> bool {
+        for room in rooms { if state.room == room { return true } }
+        return false
+    }
     fn show() {
-        let in_silo = false
-        for id in ["silo_hall", "silo", "silo_top"] { if state.room == silo.rooms[id] { in_silo = true } }
-        let at_top = state.room == silo.rooms.silo_top
+        let in_silo = in_one_of(from_silo)
         silo.view.set_rendered(in_silo || state.silo_open)
-        silo.set_sky_glow(!at_top)
-        stars.root.set_rendered(at_top)
-        boiler.view.set_rendered(state.room == boiler.rooms.boiler_hall || state.room == boiler.rooms.boiler)
+        stars.root.set_rendered(in_silo)
+        boiler.view.set_rendered(in_one_of(from_boiler))
     }
     show()
     on(graph, "RoomChanged", fn(event) {
@@ -124,12 +142,24 @@ export fn security_depths(options: SecurityDepthsOptions) -> any {
         show()
     }
     let beside = at[0] - plan.door_spec.width / 2.0 - 0.4
-    return {
-        root = root silo_hall = silo.rooms.silo_hall side_door = plan.room_door door = framed.door door_root = door_root
-        buttons = {
-            outside = { at = [beside, 1.2, hall.wall_inner + 0.03] yaw = 0.0 }
-            inside = { at = [beside, 1.2, hall.z1 - 0.03] yaw = Math.pi }
+    let grates = [
+        { target = vent.grates[0] a = null b = vent.room },
+        { target = vent.grates[1] a = vent.room b = boiler.rooms.boiler },
+        { target = silo_vent.grates[0] a = silo.rooms.silo b = silo_vent.room },
+        { target = silo_vent.grates[1] a = silo_vent.room b = boiler.rooms.boiler }
+    ]
+    fn link_security(room: any, grate_roots: any) {
+        graph.link(room, silo.rooms.silo_hall, door_root)
+        for i in range(len(grates)) {
+            let a = grates[i].a
+            if a == null { a = room }
+            root.attach(grate_roots[i])
+            graph.link(a, grates[i].b, grate_roots[i])
         }
-        set_silo_open = set_silo_open
+    }
+    return {
+        root = root side_door = plan.room_door left_vent = vent.room_opening door = framed.door
+        button = { at = [beside, 1.2, hall.wall_inner + 0.03] yaw = 0.0 }
+        set_silo_open = set_silo_open grates = grates link_security = link_security
     }
 }

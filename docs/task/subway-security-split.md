@@ -2,7 +2,10 @@
 
 Date: 2026-12-02
 
-Status: proposed (not started).
+Status: started. The tiled wing is out (2026-12-26, unbuilt:
+`towns/subway_tiled_wing.mms`), as Line 1 now uses it too; the upper station
+also left `subway_loop_stations.mms` (`towns/subway_upper_station.mms`). The
+doors, cameras and control room parts below are still to do.
 
 `assets/components/towns/subway_loop_security.mms` is about 540 lines and
 holds several rooms' worth of responsibilities:
@@ -15,7 +18,7 @@ holds several rooms' worth of responsibilities:
 
 Proposed split, by room family:
 
-- `subway_loop_tiled_wing.mms`: the tiled hallway geometry and lights, the
+- `subway_tiled_wing.mms` (done): the tiled hallway geometry and lights, the
   washroom builder, the pool hall build and roof cap, their room-graph
   specs, and the stall doors' connect/disconnect.
 - `subway_loop_security.mms` keeps the corridor, stairs, room, doors,

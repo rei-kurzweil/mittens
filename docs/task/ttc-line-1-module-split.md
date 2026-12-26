@@ -35,22 +35,26 @@ render submission. Preserve the shared divider, portal approach rooms and
 platform collision. Validate the default two-link view from both platforms
 and approaches, then compare visible draws and lights at Union.
 
-Union's second floor (`ttc/union_concourse.mms`), Bloor-Yonge's washroom
-hall (`ttc/washroom_hall.mms`), Line 2's crossing under it
-(`ttc/line_2_crossing.mms`), the security hallway
-(`ttc/security_hallway.mms`), the turrets and security room
-(`ttc/line_security.mms`) and the shared washroom (`station_washroom.mms`)
-are already modules of their own; the route only places them and links
-their rooms. The line uses 69 rooms of
-the graph's 128 (`MAX_ROOMS`, a u128 mask). The stairs down from Line 2
-(`ttc/security_stairs.mms`) and the boiler room and silo
-(`ttc/security_depths.mms`) are modules too, laid out by
-`towns/subway_loop_layout.mms`. `blast_door_frame.mms` is the blast doors'
+Union's second floor (`ttc/union_concourse.mms`), Line 2's crossing under
+Bloor-Yonge (`ttc/line_2_crossing.mms`), the wing up its other stairs
+(`ttc/upper_wing.mms`, with `ttc/upper_stairs.mms`, the security corridor
+`ttc/security_hallway.mms`, and the boiler room, vents and silo
+`ttc/security_depths.mms`), and the turrets and security room
+(`ttc/line_security.mms`) are already modules of their own; the route only
+places them and links their rooms. The line uses about 75 rooms of the
+graph's 128 (`MAX_ROOMS`, a u128 mask). The wing is laid out by
+`towns/subway_loop_layout.mms` and shares the Subway Station's upper platform
+(`towns/subway_upper_station.mms`) and tiled hallway, washrooms and pool hall
+(`towns/subway_tiled_wing.mms`). `blast_door_frame.mms` is the blast doors'
 frame on its own; `towns/subway_loop_security.mms` still has its own copy to
-replace with it. In
-`towns/subway_loop_security.mms`, still oversized, the tiled hallway and the
-blast doors' frames are the next parts to move out; keep their one mesh per
-surface.
+replace with it.
+
+Validate (unbuilt so far): the climb from Bloor-Yonge to the upper platform
+and back, headroom where the stairs go under its floor; both vents crawled in
+both directions with the grates off, on both players' machines; the silo's
+mouth dark with stars from its floor; the wing's rooms not drawn from Line 1's
+platform; the first entry to the tiled hallway, which builds the washrooms and
+the pool hall at once (a hitch to measure).
 
 Weapons and shields (`ttc/line_armories.mms`), health (`ttc/line_health.mms`),
 College's truck (`ttc/college_truck.mms`) and the front car's turret

@@ -56,7 +56,7 @@ fn ladder_rail(position, height, chrome) {
 }
 
 // options (optional): west_vent ({ z0, z1, top }: an opening at the floor
-// in the west wall) and north_vent ({ x0, x1, top }: the silo duct opening).
+// in the west wall; or west_vents, several by rising z) and north_vent ({ x0, x1, top }: the silo duct opening).
 export fn subway_loop_boiler_room(layout, options) {
     let concrete = ground_surface("concrete", "middle")
     let metal = anime_surface()
@@ -104,16 +104,17 @@ export fn subway_loop_boiler_room(layout, options) {
         box_span(gap.x0, gap.x1, floor_y, gap.y0, room.min_z - t, room.min_z),
         box_span(gap.x0, gap.x1, gap.y1, height, room.min_z - t, room.min_z),
     ]
-    // The west wall: whole, or round the vent's opening.
-    let vent = null
-    if options { vent = options["west_vent"] }
-    if vent {
-        walls.push(box_span(room.min_x - t, room.min_x, floor_y, height, room.min_z - t, vent.z0))
-        walls.push(box_span(room.min_x - t, room.min_x, floor_y, height, vent.z1, room.max_z + t))
+    // The west wall, round any vents' openings.
+    let vents = []
+    if options && options["west_vent"] { vents = [options.west_vent] }
+    if options && options["west_vents"] { vents = options.west_vents }
+    let west_from = room.min_z - t
+    for vent in vents {
+        walls.push(box_span(room.min_x - t, room.min_x, floor_y, height, west_from, vent.z0))
         walls.push(box_span(room.min_x - t, room.min_x, floor_y + vent.top, height, vent.z0, vent.z1))
-    } else {
-        walls.push(box_span(room.min_x - t, room.min_x, floor_y, height, room.min_z - t, room.max_z + t))
+        west_from = vent.z1
     }
+    walls.push(box_span(room.min_x - t, room.min_x, floor_y, height, west_from, room.max_z + t))
     let north_vent = null
     if options { north_vent = options["north_vent"] }
     if north_vent {

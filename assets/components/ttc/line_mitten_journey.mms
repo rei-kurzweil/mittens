@@ -6,7 +6,7 @@ import { SUBWAY_SECTION, TRACK_LANE } from "../subway_station_platform.mms"
 // what order of importance:
 //   1. whoever is shooting at them, or a player in sight (the raiders' own
 //      fighting: an order here only stands while there's nobody to fight);
-//   2. the security room under Bloor-Yonge, until every turret is theirs;
+//   2. the security room up the stairs from Bloor-Yonge, until every turret is theirs;
 //   3. then, all but one who stays there, College's truck and its patrol
 //      (line_truck_patrol.mms).
 //
@@ -35,6 +35,10 @@ let TRAIN_CLEAR = 80.0
 let HOP_SECONDS = 1.1
 let HOP_HEIGHT = 1.1
 let THINK_SECONDS = 0.5
+// Bloor-Yonge's wing upstairs: nothing of it is lower than this (Line 2
+// is), and over the platforms only it is higher than this.
+let WING_FLOOR = -2.5
+let OVERHEAD = 4.5
 
 fn flat(a: vec3, b: vec3) -> f32 {
     let dx = a[0] - b[0]
@@ -58,12 +62,19 @@ export fn line_mitten_journey(options: LineMittenJourneyOptions) -> any {
         places.push(station_place(stop))
     }
     let union = stops[0]
-    let down = []
-    let up = []
-    for p in line.security.way { down.push(places[room_stop].point(p[0], p[1], p[2])) }
+    // To the security room and back to the platform, and up from Line 2.
+    let way_in = []
+    let way_out = []
+    let from_line_2 = []
+    for p in line.security.way { way_in.push(places[room_stop].point(p[0], p[1], p[2])) }
     let room_edge = stops[room_stop].track_x + TRACK_LANE / 2.0
-    for i in range(len(down)) { up.push(down[len(down) - 1 - i]) }
-    up.push(places[room_stop].point(room_edge + 1.6, 0.0, line.security.way[0][2]))
+    for i in range(len(way_in)) { way_out.push(way_in[len(way_in) - 1 - i]) }
+    let below = line.security.line_2.walk
+    for i in range(len(below)) {
+        let p = below[len(below) - 1 - i]
+        from_line_2.push(places[room_stop].point(p[0], p[1], p[2]))
+    }
+    way_out.push(places[room_stop].point(room_edge + 1.6, 0.0, line.security.way[0][2]))
 
     let state = { slots = [] transport = null consoles = null guard = null think = 0.0 now = 0.0 hops = [] }
 
@@ -73,13 +84,19 @@ export fn line_mitten_journey(options: LineMittenJourneyOptions) -> any {
         return stops[i].platform_half
     }
     // Which part of the line a point is in: { index (a stop, or -1), area
-    // ("east" or "west" platform, "track", "below" Bloor-Yonge, or "tunnel"),
+    // ("east" or "west" platform, "track", "wing": up the stairs from
+    // Bloor-Yonge, "line_2": down the others, or "tunnel"),
     // local }.
     fn where(here: vec3) -> any {
         let r = places[room_stop].local(here)
-        if Math.abs(r[0]) < 75.0 && Math.abs(r[2]) < 90.0 && r[1] > -30.0
-            && (r[1] < -2.5 || r[0] > stops[room_stop].east_wall + 0.1) {
-            return { index = room_stop area = "below" local = r }
+        if Math.abs(r[0]) < 95.0 && Math.abs(r[2]) < 90.0 && r[1] > -30.0 {
+            let stairs = line.security.line_2.stairs
+            if r[1] < WING_FLOOR || (r[0] > stairs.x0 + 0.1 && r[0] < stairs.x1 && r[2] > stairs.z0 && r[2] < stairs.z1 && r[1] < stairs.top) {
+                return { index = room_stop area = "line_2" local = r }
+            }
+            if r[1] > OVERHEAD || r[0] > stops[room_stop].east_wall + 0.1 {
+                return { index = room_stop area = "wing" local = r }
+            }
         }
         for i in range(len(stops)) {
             let p = places[i].local(here)
@@ -160,7 +177,7 @@ export fn line_mitten_journey(options: LineMittenJourneyOptions) -> any {
         return { walk = lane_at(slot.lane_d) }
     }
 
-    // ---- Along points on the floors (the way down and up). ----
+    // ---- Along points on the floors (to the security room and back). ----
     fn follow(slot: any, key: str, points: any, here: vec3) -> any {
         if !slot["path"] || slot.path.key != key {
             let best = null
@@ -272,10 +289,11 @@ export fn line_mitten_journey(options: LineMittenJourneyOptions) -> any {
         state.now = now
         let at = where(here)
         let goal = goal_of(slot)
-        if at.area == "below" {
-            if goal == room_stop { return follow(slot, "down", down, here) }
-            return follow(slot, "up", up, here)
+        if at.area == "wing" {
+            if goal == room_stop { return follow(slot, "in", way_in, here) }
+            return follow(slot, "out", way_out, here)
         }
+        if at.area == "line_2" { return follow(slot, "line_2", from_line_2, here) }
         if at.area == "tunnel" { return run_lane(slot, at, here, goal) }
         let place = places[at.index]
         let out = edge(at.index)
@@ -285,7 +303,7 @@ export fn line_mitten_journey(options: LineMittenJourneyOptions) -> any {
         if at.index == 0 { lane_x = union.track_x }
         if at.area == "east" {
             if at.index == goal {
-                if goal == room_stop { return follow(slot, "down", down, here) }
+                if goal == room_stop { return follow(slot, "in", way_in, here) }
                 // Across to the truck, a little apart, behind it.
                 z = 3.5 + 1.2 * i
                 return hop(slot, at.index, here, place.point(out + 0.7, 0.0, z), place.point(-out - 0.9, 0.05, z))
@@ -308,8 +326,8 @@ export fn line_mitten_journey(options: LineMittenJourneyOptions) -> any {
 
     fn living(slot: any) -> bool { return slot.current != null && slot.current.alive() }
     fn in_room(slot: any) -> bool {
-        return flat(slot.current.npc.root.world_trs().translation, down[len(down) - 1]) < 4.0
-            && Math.abs(slot.current.npc.root.world_trs().translation[1] - down[len(down) - 1][1]) < 2.0
+        return flat(slot.current.npc.root.world_trs().translation, way_in[len(way_in) - 1]) < 4.0
+            && Math.abs(slot.current.npc.root.world_trs().translation[1] - way_in[len(way_in) - 1][1]) < 2.0
     }
     // Who keeps the security room: someone in it, else whoever is out.
     fn choose_guard() {

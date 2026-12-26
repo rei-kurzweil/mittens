@@ -54,14 +54,13 @@ export fn line_mittens(options: LineMittensOptions) -> any {
     // The security layout's coordinates in the scene, for the march's room
     // and the breach at its door.
     let place = station_place(hallway.stop)
-    let origin = hallway.origin
     let march_frame = {
         approach = []
-        world_point = fn(p: vec3) -> vec3 { return place.point(origin[0] + p[2], origin[1] + p[1], origin[2] - p[0]) }
-        local_point = fn(p: vec3) -> vec3 {
-            let s = place.local(p)
-            return [origin[2] - s[2], s[1] - origin[1], s[0] - origin[0]]
+        world_point = fn(p: vec3) -> vec3 {
+            let at = hallway.to_station(p)
+            return place.point(at[0], at[1], at[2])
         }
+        local_point = fn(p: vec3) -> vec3 { return hallway.to_layout(place.local(p)) }
     }
     let journey = line_mitten_journey({ line = line control = options.control truck = options.truck players = players })
     let road = line_truck_patrol({ line = line truck = options.truck players = players })

@@ -1,7 +1,7 @@
 import { ground_surface } from "../materials/ground_surfaces.mms"
 import { pool_tile_material } from "../materials/pool_tiles.mms"
 
-// Boxes for Line 1's halls and rooms off the platforms (washroom_hall.mms,
+// Boxes for Line 1's halls and rooms off the platforms (upper_stairs.mms,
 // union_concourse.mms): spans, a shell drawn as one mesh per surface and
 // solid from the start, and signs.
 let TILES = "assets/textures/pool/white-tiles-surface.png"

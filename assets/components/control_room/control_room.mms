@@ -47,6 +47,8 @@ import { paw_print } from "../internal/paw.mms"
 //   (true, with control: paw-print Add and Remove buttons and the count of
 //   NPC Mittens out, at the desk's right end); vent (optional: { x, width,
 //   height }, an opening at the floor in the back wall, centred at x);
+//   left_vent (optional: { z, width, height }, one in the left-hand wall,
+//   centred at z);
 //   right_door (optional: { z, width, height }, a doorway at the floor in
 //   the right-hand wall, centred at z: the caller hangs a door in it);
 //   surface (optional: a ground_surface result, { material, uri }: the
@@ -148,7 +150,17 @@ export fn control_room(options) {
     // and the ceiling.
     let shell = []
     for part in back { shell.push({ position = part.position size = part.size color = wall solid = true }) }
-    shell.push({ position = [-hw - WALL / 2.0, height / 2.0, 0.0] size = [WALL, height, depth] color = wall solid = true })
+    let left_vent = options["left_vent"]
+    if left_vent {
+        let a = left_vent.z - left_vent.width / 2.0
+        let b = left_vent.z + left_vent.width / 2.0
+        shell.push({ position = [-hw - WALL / 2.0, height / 2.0, (-hd + a) / 2.0] size = [WALL, height, a + hd] color = wall solid = true })
+        shell.push({ position = [-hw - WALL / 2.0, height / 2.0, (b + hd) / 2.0] size = [WALL, height, hd - b] color = wall solid = true })
+        shell.push({ position = [-hw - WALL / 2.0, (left_vent.height + height) / 2.0, left_vent.z] size = [WALL, height - left_vent.height, left_vent.width]
+            color = wall solid = true })
+    } else {
+        shell.push({ position = [-hw - WALL / 2.0, height / 2.0, 0.0] size = [WALL, height, depth] color = wall solid = true })
+    }
     let right_door = options["right_door"]
     if right_door {
         let a = right_door.z - right_door.width / 2.0
