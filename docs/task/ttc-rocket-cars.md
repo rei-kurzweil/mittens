@@ -336,6 +336,15 @@ Done: `ceiling_bevel` in `subway_car.mms` (CEILING_BEVEL, CEILING_BEVEL_RISE),
 two trim-coloured slabs in the shell batch, drawing only (no collision).
 The door poles' tops (x ±1.15) end inside the slab.
 
+Outside (done, unbuilt): the roof's long edges slope down 25 cm over 44 cm
+(1:1.75), from 3.55 to 3.30 where the walls now stop (`roof_bevel`,
+ROOF_BEVEL_DROP). Breakable and solid like the flat roof, in the same six
+sections; the far LOD has the slope too. The roof's board and stay boxes
+start lower so a rider landing on the slope boards.
+
+Validate: no gaps at the end walls' top corners or above the doors, inside
+and out; standing on and walking off the slope while the train moves.
+
 ### 5. Cab car and middle car (middle cars' ends done, unbuilt)
 
 The Rockets are electric multiple units: every car is motored, and the

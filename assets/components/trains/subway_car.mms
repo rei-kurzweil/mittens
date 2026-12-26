@@ -79,6 +79,17 @@ let GONE = 100.0
 // CEILING_BEVEL_RISE up (a 1:2 slope), from the walls' tops to the ceiling.
 let CEILING_BEVEL = 0.40
 let CEILING_BEVEL_RISE = 0.20
+// Outside, the roof's two long edges slope down to its sides: ROOF_BEVEL_DROP
+// down over ROOF_BEVEL across (1:1.75), ending at ROOF_EDGE, where the walls
+// stop. The slope clears the ceiling bevels' slabs.
+let ROOF_HALF = WIDTH / 2.0 + 0.03
+let ROOF_BEVEL_DROP = 0.25
+let ROOF_BEVEL = ROOF_BEVEL_DROP * 1.75
+let ROOF_BEVEL_THICK = 0.14
+let ROOF_EDGE = SUBWAY_CAR_ROOF_TOP - ROOF_BEVEL_DROP
+// How far out an end wall can reach at full ceiling height and stay under
+// the slope (its corners above ROOF_EDGE are the slope's slab).
+let END_WALL_SHOULDER = 1.34
 // Seat banks stand this far in from the side walls (their backs' tops clear
 // the windows).
 let SEAT_INSET = 0.10
@@ -126,6 +137,28 @@ fn breakable(position: vec3, size: vec3, color: vec3, material: any) -> any {
         Destroyable.threshold(6.0).chunk_size(0.65).remove_below(0.25)
         R.cube() { material C.rgba(color[0], color[1], color[2], 1.0) }
         Zone.cube([0.5, 0.5, 0.5]) { Collidable.static().friction(0.85) {} Raycastable.enabled() }
+    }
+}
+
+// One section of the roof's sloped edges (side 1 the +X one), centred at z: a
+// slab whose top is the plane from the flat roof's edge down to ROOF_EDGE.
+// solid: breakable like the flat roof; otherwise only drawn.
+fn roof_bevel(side: f32, z: f32, length: f32, color: vec3, material: any, solid: bool) -> any {
+    let span = Math.sqrt(ROOF_BEVEL * ROOF_BEVEL + ROOF_BEVEL_DROP * ROOF_BEVEL_DROP)
+    // Into the car along the plane's normal.
+    let inward = [-side * ROOF_BEVEL_DROP / span, -ROOF_BEVEL / span]
+    let x = side * (ROOF_HALF - ROOF_BEVEL / 2.0) + inward[0] * ROOF_BEVEL_THICK / 2.0
+    let y = SUBWAY_CAR_ROOF_TOP - ROOF_BEVEL_DROP / 2.0 + inward[1] * ROOF_BEVEL_THICK / 2.0
+    let tilt = -side * Math.atan2(ROOF_BEVEL_DROP, ROOF_BEVEL)
+    if solid {
+        return T.position(x, y, z).rotation(0.0, 0.0, tilt).scale(span, ROOF_BEVEL_THICK, length) {
+            Destroyable.threshold(6.0).chunk_size(0.65).remove_below(0.25)
+            R.cube() { material C.rgba(color[0], color[1], color[2], 1.0) }
+            Zone.cube([0.5, 0.5, 0.5]) { Collidable.static().friction(0.85) {} Raycastable.enabled() }
+        }
+    }
+    return T.position(x, y, z).rotation(0.0, 0.0, tilt).scale(span, ROOF_BEVEL_THICK, length) {
+        R.cube() { material C.rgba(color[0], color[1], color[2], 1.0) }
     }
 }
 
@@ -250,7 +283,10 @@ export fn subway_car(options: SubwayCarOptions) -> any {
         let roof_length = (LENGTH + 0.04) / 6.0
         for i in range(6) {
             breakable([0.0, (CEILING + SUBWAY_CAR_ROOF_TOP) / 2.0, (i - 2.5) * roof_length],
-                [WIDTH + 0.06, SUBWAY_CAR_ROOF_TOP - CEILING, roof_length], trim, material)
+                [2.0 * (ROOF_HALF - ROOF_BEVEL), SUBWAY_CAR_ROOF_TOP - CEILING, roof_length], trim, material)
+            for side in [-1.0, 1.0] {
+                roof_bevel(side, (i - 2.5) * roof_length, roof_length, trim, material, true)
+            }
         }
         for side in [-1.0, 1.0] { ceiling_bevel(side, trim, material) }
         for side in [-1.0, 1.0] {
@@ -265,7 +301,7 @@ export fn subway_car(options: SubwayCarOptions) -> any {
                     breakable([x, (SKIRT + stripe_bottom) / 2.0, mid], [WALL, stripe_bottom - SKIRT, length], body, material)
                     breakable([x, (stripe_bottom + stripe_top) / 2.0, mid], [WALL, stripe_top - stripe_bottom, length], trim, material)
                     breakable([x, (stripe_top + WINDOW_BOTTOM) / 2.0, mid], [WALL, WINDOW_BOTTOM - stripe_top, length], body, material)
-                    breakable([x, (WINDOW_TOP + CEILING) / 2.0, mid], [WALL, CEILING - WINDOW_TOP, length], body, material)
+                    breakable([x, (WINDOW_TOP + ROOF_EDGE) / 2.0, mid], [WALL, ROOF_EDGE - WINDOW_TOP, length], body, material)
                 }
             }
             // Pillars between the windows.
@@ -276,7 +312,7 @@ export fn subway_car(options: SubwayCarOptions) -> any {
             // Each doorway: the skirt under its sill and the lintel over it.
             for door_z in [-DOOR_Z, DOOR_Z] {
                 breakable([x, (SKIRT + FLOOR_TOP) / 2.0, door_z], [WALL, FLOOR_TOP - SKIRT, DOOR_WIDTH], trim, material)
-                breakable([x, (DOOR_TOP + CEILING) / 2.0, door_z], [WALL, CEILING - DOOR_TOP, DOOR_WIDTH], body, material)
+                breakable([x, (DOOR_TOP + ROOF_EDGE) / 2.0, door_z], [WALL, ROOF_EDGE - DOOR_TOP, DOOR_WIDTH], body, material)
             }
         }
         // End walls, each round a central window, or (a gangway end) round
@@ -285,16 +321,20 @@ export fn subway_car(options: SubwayCarOptions) -> any {
             let z = end * end_z
             if open_end(end) {
                 for s in [-1.0, 1.0] {
-                    breakable([s * (WIDTH / 2.0 + GANGWAY_WIDTH / 2.0) / 2.0, (SKIRT + CEILING) / 2.0, z],
-                        [WIDTH / 2.0 - GANGWAY_WIDTH / 2.0, CEILING - SKIRT, WALL], body, material)
+                    breakable([s * (WIDTH / 2.0 + GANGWAY_WIDTH / 2.0) / 2.0, (SKIRT + ROOF_EDGE) / 2.0, z],
+                        [WIDTH / 2.0 - GANGWAY_WIDTH / 2.0, ROOF_EDGE - SKIRT, WALL], body, material)
+                    breakable([s * (END_WALL_SHOULDER + GANGWAY_WIDTH / 2.0) / 2.0, (ROOF_EDGE + CEILING) / 2.0, z],
+                        [END_WALL_SHOULDER - GANGWAY_WIDTH / 2.0, CEILING - ROOF_EDGE, WALL], body, material)
                 }
                 breakable([0.0, (SKIRT + FLOOR_TOP) / 2.0, z], [GANGWAY_WIDTH, FLOOR_TOP - SKIRT, WALL], trim, material)
                 breakable([0.0, (GANGWAY_TOP + CEILING) / 2.0, z], [GANGWAY_WIDTH, CEILING - GANGWAY_TOP, WALL], body, material)
             }
             if !open_end(end) {
                 for s in [-1.0, 1.0] {
-                    breakable([s * (WIDTH / 2.0 + WINDOW_WIDTH / 2.0) / 2.0, (SKIRT + CEILING) / 2.0, z],
-                        [WIDTH / 2.0 - WINDOW_WIDTH / 2.0, CEILING - SKIRT, WALL], body, material)
+                    breakable([s * (WIDTH / 2.0 + WINDOW_WIDTH / 2.0) / 2.0, (SKIRT + ROOF_EDGE) / 2.0, z],
+                        [WIDTH / 2.0 - WINDOW_WIDTH / 2.0, ROOF_EDGE - SKIRT, WALL], body, material)
+                    breakable([s * (END_WALL_SHOULDER + WINDOW_WIDTH / 2.0) / 2.0, (ROOF_EDGE + CEILING) / 2.0, z],
+                        [END_WALL_SHOULDER - WINDOW_WIDTH / 2.0, CEILING - ROOF_EDGE, WALL], body, material)
                 }
                 breakable([0.0, (SKIRT + WINDOW_BOTTOM) / 2.0, z], [WINDOW_WIDTH, WINDOW_BOTTOM - SKIRT, WALL], body, material)
                 breakable([0.0, (WINDOW_TOP + CEILING) / 2.0, z], [WINDOW_WIDTH, CEILING - WINDOW_TOP, WALL], body, material)
@@ -441,17 +481,18 @@ export fn subway_car(options: SubwayCarOptions) -> any {
         drop.target.world_trs(pose)
     })
     // The roof carries too, on the same deck (the roof slabs are in the
-    // shell). Its board box starts just under the roof's top and reaches
-    // ROOF_BOARD above it, over the roof's footprint, so a rider dropping
+    // shell). Its board box starts just under the sloped edges' low side and
+    // reaches ROOF_BOARD above the roof's top, over the roof's footprint, so a rider dropping
     // onto it boards before their feet reach the slab (falling 20 m/s is
     // about 0.2 m a step); its stay box lets them jump on the roof and still
     // ride, and walk a little past its edges and ends before they're off.
-    let roof_low = SUBWAY_CAR_ROOF_TOP - 0.1
-    let roof_board_frame = T.position(0.0, roof_low + ROOF_BOARD / 2.0, 0.0) { name = name + "_roof_board_frame" }
-    let roof_board = Zone.cube([WIDTH / 2.0 + 0.03, ROOF_BOARD / 2.0, half - WALL]).at(roof_board_frame) {
+    let roof_low = ROOF_EDGE - 0.1
+    let roof_high = SUBWAY_CAR_ROOF_TOP + ROOF_BOARD - 0.1
+    let roof_board_frame = T.position(0.0, (roof_low + roof_high) / 2.0, 0.0) { name = name + "_roof_board_frame" }
+    let roof_board = Zone.cube([ROOF_HALF, (roof_high - roof_low) / 2.0, half - WALL]).at(roof_board_frame) {
         name = name + "_roof_board_zone"
     }
-    let roof_stay_low = CEILING - 0.2
+    let roof_stay_low = ROOF_EDGE - 0.2
     let roof_stay_frame = T.position(0.0, (roof_stay_low + SUBWAY_CAR_ROOF_TOP + ROOF_STAY) / 2.0, 0.0) {
         name = name + "_roof_stay_frame"
     }
@@ -464,13 +505,16 @@ export fn subway_car(options: SubwayCarOptions) -> any {
     // Seen from afar: the body, its window band and the running gear. The
     // band is dark like the glass over the dim inside (with the pillars
     // between), so the far car reads no lighter than the near one.
+    let far_body = [body[0] * 0.62, body[1] * 0.65, body[2] * 0.70]
     let far = T {
         name = name + "_far"
         Raycastable.disabled()
         CombineMesh {
             material
-            part([0.0, (SKIRT + SUBWAY_CAR_ROOF_TOP) / 2.0, 0.0], [WIDTH, SUBWAY_CAR_ROOF_TOP - SKIRT, LENGTH],
-                [body[0] * 0.62, body[1] * 0.65, body[2] * 0.70], material)
+            part([0.0, (SKIRT + ROOF_EDGE) / 2.0, 0.0], [WIDTH, ROOF_EDGE - SKIRT, LENGTH], far_body, material)
+            part([0.0, (ROOF_EDGE + SUBWAY_CAR_ROOF_TOP) / 2.0, 0.0],
+                [2.0 * (ROOF_HALF - ROOF_BEVEL), ROOF_BEVEL_DROP, LENGTH], far_body, material)
+            for side in [-1.0, 1.0] { roof_bevel(side, 0.0, LENGTH, far_body, material, false) }
             part([0.0, (WINDOW_BOTTOM + WINDOW_TOP) / 2.0, 0.0], [WIDTH + 0.02, WINDOW_TOP - WINDOW_BOTTOM, LENGTH - 0.6],
                 [0.17, 0.17, 0.18], material)
             part([0.0, 0.5, 0.0], [WIDTH - 0.5, 0.6, LENGTH - 1.4], [0.22, 0.23, 0.25], material)
