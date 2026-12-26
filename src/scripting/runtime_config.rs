@@ -1444,6 +1444,15 @@ pub fn build_mittens_runtime() -> Result<MittensRuntime, mms::RuntimeSpecError> 
                         host_method(component, canonical, name, method(vec![], mms::ValueType::Bool));
                     }
                 }
+                "HapticActuator" => {
+                    no_arg_constructors(component, &["default"]);
+                    component
+                        .constructor("device_number", unsigned(1))
+                        .constructor("device", strings(1));
+                    host_method(component, canonical, "vibrate", mms::ValueSignature::with_optional(
+                        vec![mms::ValueType::Table], 0, mms::ValueType::Null));
+                    host_method(component, canonical, "stop", method(vec![], mms::ValueType::Null));
+                }
                 "AudioInput" => {
                     no_arg_constructors(component, &["default"]);
                     component
@@ -1881,6 +1890,7 @@ mod tests {
         );
         for (component, binding) in [
             ("AudioInput", MittensApi::AudioInputDevices),
+            ("HapticActuator", MittensApi::HapticActuatorDevices),
             ("AudioOutput", MittensApi::AudioOutputDevices),
         ] {
             let id = spec.api(Some(component), "devices").unwrap().operation_id();

@@ -172,6 +172,7 @@ pub const SUPPORTED_COMPONENT_NAMES: &[&str] = &[
     "Acceleration",
     "ProjectileImpact",
     "Grabbable",
+    "HapticActuator",
     "Grid",
     "Group",
     "GridBinding",
@@ -2612,6 +2613,22 @@ fn create_component(
             Some("off") => add!(AudioObserverComponent::off()),
             _ => add!(AudioObserverComponent::new()),
         },
+        "HapticActuator" => {
+            use crate::engine::ecs::component::{HapticActuatorComponent, HapticDeviceSelector};
+            let device = match ctor {
+                None | Some("default") => HapticDeviceSelector::Number(0),
+                Some("device_number") => {
+                    let index = arg_f32(args, 0)?;
+                    if !index.is_finite() || index < 0.0 || index.fract() != 0.0 {
+                        return Err("HapticActuator.device_number(index) requires a non-negative integer".into());
+                    }
+                    HapticDeviceSelector::Number(index as usize)
+                }
+                Some("device") => HapticDeviceSelector::Id(arg_str(args, 0)?.to_string()),
+                Some(other) => return Err(format!("unknown HapticActuator constructor '.{other}'")),
+            };
+            add!(HapticActuatorComponent { device })
+        }
         "AudioInput" => match ctor {
             None | Some("default") => add!(AudioInputComponent::new()),
             Some("device_number") => {

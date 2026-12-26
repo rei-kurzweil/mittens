@@ -131,5 +131,6 @@ pub enum MittensApi {
     JsonTryParseObject,
     JsonStringify,
     AudioInputDevices,
+    HapticActuatorDevices,
     AudioOutputDevices,
 }

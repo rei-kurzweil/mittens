@@ -748,6 +748,8 @@ impl SystemWorld {
         cpu_profile.mark(Phase::Burning);
         // Deliver observer events before the runtime services this frame's callbacks.
         let _ = self.process_signals(world, visuals, render_assets, queue, 100_000);
+        // After the signals, so a vibration asked for by now starts this frame.
+        self.haptics.tick(world, dt_sec, &mut [&mut self.xr]);
         cpu_profile.mark(Phase::PublishSignals);
 
         self.light.tick(world, visuals, input, dt_sec);

@@ -679,6 +679,11 @@ pub enum IntentValue {
         component_id: ComponentId,
         enabled: bool,
     },
+    /// A HapticActuator's vibration; `None` stops it.
+    SetHapticVibration {
+        component_id: ComponentId,
+        vibration: Option<crate::engine::ecs::component::HapticVibration>,
+    },
     VelocityReset {
         component_id: ComponentId,
     },
@@ -1257,6 +1262,7 @@ impl IntentValue {
             IntentValue::SetEmissiveIntensity { .. } => "set_emissive_intensity",
             IntentValue::SetPosition { .. } => "set_position",
             IntentValue::MirrorSetEnabled { .. } => "mirror_set_enabled",
+            IntentValue::SetHapticVibration { .. } => "set_haptic_vibration",
             IntentValue::VelocityReset { .. } => "velocity_reset",
             IntentValue::VelocityTranslate { .. } => "velocity_translate",
             IntentValue::VelocityRotate { .. } => "velocity_rotate",

@@ -2,6 +2,8 @@
 mod camera_projection;
 #[path = "openxr_tracked_frame.rs"]
 mod tracked_frame;
+#[path = "openxr_haptics.rs"]
+mod haptics;
 
 use super::hand_tracking::{
     HandCoordinateSpace, HandDataSource, HandJoint, HandJointLocation, HandOrientationProvenance,
@@ -1278,6 +1280,7 @@ struct ControllerInput {
     button_b: openxr::Action<bool>,
     button_x: openxr::Action<bool>,
     button_y: openxr::Action<bool>,
+    haptics: haptics::HapticOutput,
 
     left: openxr::Path,
     right: openxr::Path,
@@ -2480,6 +2483,17 @@ impl OpenXRSystem {
                 openxr::Event::EventsLost(e) => {
                     eprintln!("[OpenXR] Event: EventsLost ({})", e.lost_event_count());
                 }
+                openxr::Event::InteractionProfileChanged(_) => {
+                    // A controller picked up or put down: poll at the next
+                    // sync, not when the count comes round.
+                    if let Some(input) = state
+                        .session
+                        .as_mut()
+                        .and_then(|session| session.controller_input.as_mut())
+                    {
+                        input.profile_poll_counter = 0;
+                    }
+                }
                 openxr::Event::ReferenceSpaceChangePending(_) => {
                     self.hand_tracking_frame = None;
                     self.hand_tracking_epoch = self.hand_tracking_epoch.wrapping_add(1);
@@ -3388,6 +3402,7 @@ If this fails with Vulkan extension errors, the Vulkan instance/device created b
         let button_y = action_set
             .create_action::<bool>("button_y", "Button Y", &hand_subaction_paths)
             .map_err(|e| format!("create_action(button_y): {e:?}"))?;
+        let haptics = haptics::HapticOutput::create(&action_set, &hand_subaction_paths)?;
 
         let left_aim_space = aim_pose
             .create_space(session.clone(), left, openxr::Posef::IDENTITY)
@@ -3437,7 +3452,7 @@ If this fails with Vulkan extension errors, the Vulkan instance/device created b
                 profile_path: spec.profile.to_string(),
                 suggestions: Vec::new(),
             };
-            let mut accepted_bindings = Vec::new();
+            let mut accepted_bindings = haptics.bindings(instance, profile, spec.profile);
             for (binding_label, binding_path, binding) in [
                 (
                     "aim_pose_left",
@@ -3607,6 +3622,7 @@ If this fails with Vulkan extension errors, the Vulkan instance/device created b
             button_b,
             button_x,
             button_y,
+            haptics,
             left,
             right,
             left_aim_space,
@@ -4120,6 +4136,10 @@ impl OpenXRSystem {
                     ci.right,
                     "/user/hand/right",
                     &mut ci.last_logged_right_profile,
+                );
+                ci.haptics.follow_profiles(
+                    &state.instance,
+                    [ci.last_logged_left_profile, ci.last_logged_right_profile],
                 );
             }
             let update_pose = |space: &openxr::Space, base: &openxr::Space, t: openxr::Time| {

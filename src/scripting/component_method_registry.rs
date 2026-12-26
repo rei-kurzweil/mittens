@@ -143,6 +143,8 @@ pub(crate) fn legacy_supports_component_method(component_type: &str, method: &st
             component_type,
             "AudioBandPassFilter" | "audio_band_pass_filter"
         ) && method == "set_center_hz")
+        || (matches!(component_type, "HapticActuator" | "haptic_actuator")
+            && matches!(method, "vibrate" | "stop"))
         || (matches!(component_type, "AudioInput" | "audio_input")
             && method == "select_device_number")
         || (matches!(component_type, "VoiceChat" | "voice_chat")
@@ -1528,6 +1530,17 @@ pub(crate) fn invoke_component_method(
                 "is_muted" => return Ok(Value::Bool(gate.muted())),
                 other => return Err(format!("unknown VoiceChat method '{other}'")),
             }
+            Ok(Value::Null)
+        }
+        ("HapticActuator" | "haptic_actuator", "vibrate" | "stop") => {
+            let vibration = match method {
+                "vibrate" => Some(crate::scripting::haptic_api::vibration(args)?),
+                _ => None,
+            };
+            emit_intent(IntentValue::SetHapticVibration {
+                component_id: id,
+                vibration,
+            });
             Ok(Value::Null)
         }
         ("AudioInput" | "audio_input", "select_device_number") => {

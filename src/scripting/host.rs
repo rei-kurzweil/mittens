@@ -445,6 +445,9 @@ impl mms::Host for MittensHost<'_, '_> {
                         super::runtime_config::MittensApi::JsonStringify,
                     ) => super::json_api::stringify(args),
                     super::runtime_config::MittensBinding::Api(
+                        super::runtime_config::MittensApi::HapticActuatorDevices,
+                    ) => Ok(super::haptic_api::devices()),
+                    super::runtime_config::MittensBinding::Api(
                         super::runtime_config::MittensApi::AudioInputDevices,
                     ) => audio_input_devices(args),
                     super::runtime_config::MittensBinding::Api(

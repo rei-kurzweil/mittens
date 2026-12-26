@@ -110,6 +110,10 @@ impl RxMutationExecutor {
         match &intent.value {
             IntentValue::MirrorSetEnabled {component_id,enabled} =>
                 mirror_mutation::apply(systems,world,visuals,*component_id,*enabled),
+            IntentValue::SetHapticVibration {
+                component_id,
+                vibration,
+            } => systems.haptics.set_vibration(*component_id, *vibration),
             IntentValue::VelocityReset { component_id } => {
                 let target = crate::engine::ecs::system::VelocitySystem::driven_transform(
                     world,

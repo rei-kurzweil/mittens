@@ -1350,6 +1350,15 @@ A microphone capture request: which input device, and whether capture is enabled
 AudioInput {}
 ```
 
+### `HapticActuatorComponent`
+<!-- catalog:component source="HapticActuatorComponent" mms="direct" names="HapticActuator" -->
+A reference to one haptic motor, such as a VR controller's. `HapticActuator.devices()` lists them as `{ index, id, name, provider, connected, hand? }`; `HapticActuator {}` is number 0, `.device_number(index)` another for this session, and `.device(id)` one to keep in settings. `vibrate({ seconds, strength, frequency })` replaces the component's last vibration (without `seconds` it lasts until `stop()`; strength is 0 to 1, frequency in Hz is a hint), and `vibrate()` is a short buzz. Several components can share a motor: the strongest plays. With no such device the calls do nothing, and removing the component stops it. `assets/components/haptics.mms` finds a hand's.
+**Directly constructible** as `HapticActuator`. Sources: [Rust implementation](../../../src/engine/ecs/component/haptic_actuator.rs) and [MMS registry](../../../src/scripting/component_registry.rs).
+```mms parse-only
+let actuator = HapticActuator.device("openxr:right") {}
+actuator.vibrate({ seconds = 0.03 strength = 0.8 })
+```
+
 ### `AmplitudeComponent`
 <!-- catalog:component source="AmplitudeComponent" mms="direct" names="Amplitude" -->
 A rolling RMS level of an audio source such as an `AudioInput`, with an optional high-pass. Only the reference and window are saved; measurement state is runtime only.

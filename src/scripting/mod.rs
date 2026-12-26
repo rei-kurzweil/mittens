@@ -28,6 +28,7 @@ mod rigging_binding;
 mod controller_pose_api;
 pub use file_browser::interaction::scroll as scroll_file_browser;
 pub mod host;
+mod haptic_api;
 mod json_api;
 pub mod lowering {
     pub use meow_meow_script::lowering::*;

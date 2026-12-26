@@ -1,7 +1,18 @@
 # XR haptic actuators and tool recoil
 
 Date: 2026-10-26
-Status: proposed API and task sequence; **documentation only**.
+Status: first slice written 2026-12-26, not yet built or tried on hardware.
+
+What was built differs from the proposal below: actuators are enumerated
+(`HapticActuator.devices()`) and referenced by number or id instead of
+`HapticActuator.xr()` under a controller, `vibrate` replaces `pulse`, and the
+strongest of several vibrations on one motor plays. Providers implement
+`HapticProvider` (`src/engine/ecs/system/haptic_system.rs`); OpenXR is the
+only one (`openxr_haptics.rs`). The machine pistol and machine gun kick the
+hand holding them.
+
+Left: `play([...])` patterns with fades, a `HapticDevicesChanged` event, and
+a Bluetooth provider.
 
 The first use is a brief vibration in the holding Vive controller for each shot
 of the pistol's burst. This output should also support UI clicks, contact and

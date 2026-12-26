@@ -837,3 +837,64 @@ fn tapping_the_trigger_keeps_the_kick_and_a_pause_settles_it() {
     assert!((off[1].to_degrees() - 0.4).abs() < 0.01, "{off:?}");
     assert!((0.0096..0.012).contains(&off[2]) && off[3] > 0.018, "{off:?}");
 }
+
+#[test]
+fn each_machine_gun_shot_kicks_the_hand_holding_it() {
+    use crate::engine::ecs::system::haptic_system::HapticDevice;
+    let mut scene = Universe::new(World::default());
+    let clock = Arc::new(TestClock::default());
+    // A vest without a hand comes first, so number 0 would be wrong.
+    for (id, hand) in [
+        ("vest", None),
+        ("openxr:left", Some("left")),
+        ("openxr:right", Some("right")),
+    ] {
+        scene.systems.haptics.add_test_device(HapticDevice {
+            id: id.into(),
+            name: id.into(),
+            provider: "test",
+            hand,
+            connected: true,
+        });
+    }
+    scene
+        .load_mms_source_at_path(
+            r##"
+            import { ship_machine_pistol } from "../assets/components/weapons/ship_machine_pistol.mms"
+            let events = T { name = "combat_test_events" }
+            events
+            let pointer = T { name = "right_test_pointer" }
+            pointer
+            let gun = ship_machine_pistol("kick", { full_auto = true
+                left_pointer = "#left_test_pointer" right_pointer = "#right_test_pointer" })
+            gun
+            on(events, "DataEvent", fn(event) {
+                if event == "Grab" { gun.player_grab(pointer) }
+                if event == "Press" { gun.fire_start() }
+                if event == "Release" { gun.fire_end() }
+            })
+            "##,
+            "examples/_machine_gun_kick_test.mms",
+        )
+        .unwrap();
+    scene.systems.audio = Default::default();
+    scene.systems.clock.set_driver(clock.clone());
+    let kicked = |scene: &mut Universe, frames| {
+        let mut devices = std::collections::BTreeSet::new();
+        for _ in 0..frames {
+            advance(scene, &clock);
+            devices.extend(scene.systems.haptics.requested_devices(&scene.world));
+        }
+        devices.into_iter().collect::<Vec<_>>()
+    };
+    event(&mut scene, "Press");
+    assert!(kicked(&mut scene, 60).is_empty(), "nobody holds it");
+    event(&mut scene, "Release");
+    kicked(&mut scene, 60);
+    event(&mut scene, "Grab");
+    event(&mut scene, "Press");
+    assert_eq!(kicked(&mut scene, 60), ["openxr:right"]);
+    event(&mut scene, "Release");
+    kicked(&mut scene, 60);
+    assert!(kicked(&mut scene, 60).is_empty(), "the kick ends");
+}

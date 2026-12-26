@@ -40,6 +40,7 @@ pub(super) fn register(builder: &mut mms::RuntimeSpecBuilder<MittensBinding>) {
     crate::scripting::file_browser::register(builder);
     crate::scripting::host::ui_api::register(builder);
     crate::scripting::json_api::register(builder);
+    crate::scripting::haptic_api::register(builder);
 
     builder.namespace("AudioInput", |namespace| {
         namespace.api(

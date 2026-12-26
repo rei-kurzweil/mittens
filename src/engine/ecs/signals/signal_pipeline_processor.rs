@@ -55,6 +55,7 @@ impl SignalPipelineProcessor {
             | IntentValue::SetEmissiveIntensity { component_id, .. }
             | IntentValue::SetPosition { component_id, .. }
             | IntentValue::MirrorSetEnabled { component_id, .. }
+            | IntentValue::SetHapticVibration { component_id, .. }
             | IntentValue::VelocityReset { component_id }
             | IntentValue::VelocityTranslate { component_id, .. }
             | IntentValue::VelocityRotate { component_id, .. }
@@ -220,6 +221,7 @@ impl SignalPipelineProcessor {
             | IntentValue::SetEmissiveIntensity { component_id, .. }
             | IntentValue::SetPosition { component_id, .. }
             | IntentValue::MirrorSetEnabled { component_id, .. }
+            | IntentValue::SetHapticVibration { component_id, .. }
             | IntentValue::VelocityReset { component_id }
             | IntentValue::VelocityTranslate { component_id, .. }
             | IntentValue::VelocityRotate { component_id, .. }

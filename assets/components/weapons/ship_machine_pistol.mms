@@ -11,6 +11,10 @@ import { weapon_smoke } from "./weapon_smoke.mms"
 import { weapon_lod } from "./weapon_lod.mms"
 import { gaussian_glow_material, glow_line, keep_shared } from "../materials/glow_splat.mms"
 import { PLASMA_SHIELD } from "../projectiles/plasma_bolt.mms"
+import { hand_actuator } from "../haptics.mms"
+
+// Each shot kicks the controller of the hand holding the gun.
+let KICK = { seconds = 0.03 strength = 0.8 }
 
 // Where a magazine's top enters the handle, in the grip's frame (the hand at
 // the origin, +Y up, the barrel along -Z). Tune with the magazine model.
@@ -347,7 +351,9 @@ export fn ship_machine_pistol(label: str, options: ShipMachinePistolOptions) -> 
         Keyframe.at(0.0) {}
         Keyframe.at(2.0) { emit_data(tool.completion,"AmmoRefreshDue") }
     }
+    let held = { active = false hand = "" pointer = null actuator = null }
     on(tool.completion,"DataEvent",fn(event) {
+        if event == "ShotFired" && held.active && held.actuator { held.actuator.vibrate(KICK) }
         if event == "AmmoRefreshDue" {
             show_ammo(tool.device_state.ammunition)
             ammo_display.pending = false
@@ -366,7 +372,6 @@ export fn ship_machine_pistol(label: str, options: ShipMachinePistolOptions) -> 
             ammo_refresh.play()
         }
     })
-    let held = { active = false hand = "" pointer = null }
     // A magazine refills to 128 even when the pistol started with fewer (and
     // the full-auto one's box holds its 192).
     let capacity = ammunition
@@ -445,8 +450,17 @@ export fn ship_machine_pistol(label: str, options: ShipMachinePistolOptions) -> 
         held.active = true
         held.pointer = pointer
         held.hand = "Desktop"
-        if pointer == query(left_pointer) { held.hand = "Left" }
-        if pointer == query(right_pointer) { held.hand = "Right" }
+        if held.actuator { held.actuator.remove_subtree() }
+        held.actuator = null
+        if pointer == query(left_pointer) {
+            held.hand = "Left"
+            held.actuator = hand_actuator("left")
+        }
+        if pointer == query(right_pointer) {
+            held.hand = "Right"
+            held.actuator = hand_actuator("right")
+        }
+        if held.actuator { grip.attach(held.actuator) }
         show_ammo(tool.device_state.ammunition)
         tool.show_selector(true)
     }
