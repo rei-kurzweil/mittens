@@ -412,12 +412,13 @@ pub(crate) fn invoke_component_method(
         ("Gravity" | "gravity", "set_enabled" | "on" | "off" | "auto") =>
             super::component_registry::gravity_registry::call(world, id, method, args),
         ("Acceleration" | "acceleration", "set_drive") => {
-            let [_, _, Value::Bool(braking)] = args else {
-                return Err("Acceleration.set_drive expects throttle, steering, and braking".into());
+            let [_, _, Value::Bool(braking), limit @ ..] = args else {
+                return Err("Acceleration.set_drive expects throttle, steering, braking and an optional speed limit".into());
             };
+            let limit = if limit.is_empty() { None } else { Some(arg_f32(args, 3)?) };
             let acceleration = world.get_component_by_id_as_mut::<crate::engine::ecs::component::AccelerationComponent>(id)
                 .ok_or("set_drive requires Acceleration")?;
-            acceleration.set_drive(arg_f32(args, 0)?, arg_f32(args, 1)?, *braking)?;
+            acceleration.set_drive(arg_f32(args, 0)?, arg_f32(args, 1)?, *braking, limit)?;
             Ok(Value::Null)
         }
         ("Acceleration" | "acceleration", "set_drag") => {

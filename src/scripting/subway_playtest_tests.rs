@@ -337,7 +337,7 @@ fn subway_pickup_can_drive_over_the_crossing() {
         T.position(120.0, -0.5, 42.0).scale(20.0, 1.0, 42.0) {
             Zone.cube([0.5, 0.5, 0.5]) { Collidable.static().friction(0.85) {} }
         }
-        let truck = pickup_truck(null, null, true, { acceleration_drive = true })
+        let truck = pickup_truck(null, null, true, null)
         T.position(120.0, 0.1, 50.0) { truck }
         let events = T { name = "crossing_events" }
         events

@@ -21,6 +21,16 @@ pub(crate) struct DriveAcceleration {
     /// corner). Slows it along the ground and weakens its acceleration and
     /// top speed; it can still be pushed.
     pub drag: f32,
+    /// `Acceleration.drive().reach_in(seconds)`: how long an unlimited
+    /// `set_drive` takes to its top speed, whatever the ground's friction.
+    /// 0: the full push at once.
+    pub reach_seconds: f32,
+    /// The last command's own top speed (m/s). A limited command pushes in
+    /// proportion to its throttle, without `reach_seconds`.
+    pub speed_limit: Option<f32>,
+    /// The speed aimed for at the last paced step, so what friction took off
+    /// since is put back; its sign is the throttle's.
+    pub paced: Option<f32>,
     pub wheels: [Option<DriveWheel>; 4],
 }
 
@@ -50,9 +60,13 @@ impl AccelerationComponent {
         throttle: f32,
         steering: f32,
         braking: bool,
+        speed_limit: Option<f32>,
     ) -> Result<(), String> {
         if !(-1.0..=1.0).contains(&throttle) || !(-1.0..=1.0).contains(&steering) {
             return Err("Acceleration.set_drive expects throttle and steering in [-1, 1]".into());
+        }
+        if speed_limit.is_some_and(|limit| !limit.is_finite() || limit < 0.0) {
+            return Err("Acceleration.set_drive expects a nonnegative speed limit".into());
         }
         let drive = self
             .drive
@@ -61,6 +75,19 @@ impl AccelerationComponent {
         drive.throttle = throttle;
         drive.steering = steering;
         drive.braking = braking;
+        drive.speed_limit = speed_limit;
+        Ok(())
+    }
+
+    pub(crate) fn set_reach_seconds(&mut self, seconds: f32) -> Result<(), String> {
+        if !seconds.is_finite() || seconds < 0.0 {
+            return Err("Acceleration.reach_in expects nonnegative seconds".into());
+        }
+        let drive = self
+            .drive
+            .as_mut()
+            .ok_or("reach_in requires Acceleration.drive()")?;
+        drive.reach_seconds = seconds;
         Ok(())
     }
 
@@ -129,9 +156,14 @@ impl Component for AccelerationComponent {
         _: &crate::engine::ecs::World,
     ) -> crate::scripting::ast::ComponentExpression {
         use super::ce_helpers::*;
-        if self.drive.is_some() {
-            return ce_call("Acceleration", "drive", vec![])
+        if let Some(drive) = &self.drive {
+            let expression = ce_call("Acceleration", "drive", vec![])
                 .with_call("max_speed", vec![num(self.max_speed as f64)]);
+            return if drive.reach_seconds > 0.0 {
+                expression.with_call("reach_in", vec![num(drive.reach_seconds as f64)])
+            } else {
+                expression
+            };
         }
         ce_call(
             "Acceleration",

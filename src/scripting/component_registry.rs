@@ -3597,6 +3597,7 @@ fn apply_call(
             "drive" => a.configure_drive(),
             "local" => a.local = arg_f32_arr::<3>(args, 0)?,
             "max_speed" => a.max_speed = arg_f32(args, 0)?,
+            "reach_in" => a.set_reach_seconds(arg_f32(args, 0)?)?,
             _ => return Err(format!("Acceleration: unknown builder {method}")),
         }
         if !a.local.iter().all(|x| x.is_finite()) || !a.max_speed.is_finite() || a.max_speed < 0.0 {

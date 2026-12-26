@@ -71,7 +71,7 @@ export fn sakura_pickup_fleet(socket, rank, mounts, ground_y, single_pickup, par
             footing = slot.cargo["footing"]
         }
         slot.motion = pickup_truck(slot.color, cargo_root, true, {
-            socket = socket vehicle_id = name rank = rank mounts = mounts bed_mount = slot.id acceleration_drive = true
+            socket = socket vehicle_id = name rank = rank mounts = mounts bed_mount = slot.id
             bed_footing = footing
         })
         slot.frame.attach(slot.motion)

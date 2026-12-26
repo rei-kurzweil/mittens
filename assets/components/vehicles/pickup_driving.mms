@@ -18,7 +18,7 @@ export fn pickup_driving(truck,motion,driver_eye,power_changed,mount_changed,acc
         if !refresh && throttle==state.last_throttle && steering==state.last_steering && state.brake==state.last_brake {return}
         state.last_throttle=throttle state.last_steering=steering state.last_brake=state.brake
         // The stick goes through the truck's common vehicle input.
-        truck.set_control_input({throttle=throttle steering=steering brake=state.brake})
+        truck.set_control_input({throttle=throttle steering=steering brake=state.brake full_speed=true})
     }
     // Clear input latches without changing existing physical velocity.
     fn reset_inputs() {

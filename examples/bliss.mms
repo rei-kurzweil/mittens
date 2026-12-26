@@ -228,7 +228,7 @@ T.position(hilltop[0], hilltop[1], hilltop[2]) {
 
 // A light yellow pickup (it bakes its own ambient occlusion) to drive over
 // the hills. Colours are linear: this shows as a soft butter yellow.
-let truck_motion = pickup_truck([1.0, 0.86, 0.34], null, true, { acceleration_drive = true vehicle_id = "bliss_pickup" })
+let truck_motion = pickup_truck([1.0, 0.86, 0.34], null, true, { vehicle_id = "bliss_pickup" })
 T.position(7.0, 0.0, -3.0).rotation(0.0, -2.2, 0.0) {
     name = "bliss_truck_place"
     truck_motion

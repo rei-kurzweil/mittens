@@ -161,7 +161,7 @@ let truck_ride = {
     turn_bounds = { min_x = -44.0 max_x = 44.0 min_z = -20.0 max_z = 5.0 }
 }
 fn spawn_truck() {
-    let motion = pickup_truck([1.0, 0.86, 0.34], null, true, { acceleration_drive = true vehicle_id = "demo_pickup" })
+    let motion = pickup_truck([1.0, 0.86, 0.34], null, true, { vehicle_id = "demo_pickup" })
     let place = T.position(-12.0, 0.0, road_z).rotation(0.0, -Math.pi / 2.0, 0.0) {
         name = "demo_truck_place"
         motion
@@ -348,7 +348,7 @@ if use_desktop && !use_xr {
 } else { local.locomotion }
 if use_xr { XR.on() } else { XR.off() }
 let xr_gamepad = query("#local_xr_locomotion")
-if xr_gamepad { require_leg_rockets_for_flight(local.root, xr_gamepad, local.health) }
+if xr_gamepad { require_leg_rockets_for_flight(local.root, xr_gamepad) }
 let xr_calibration_file = null
 if use_xr {
     xr_calibration_file = XrSettings.floor.default_file()

@@ -35,6 +35,7 @@ pub(super) fn step(
     let speed = vec3_dot(*linear, direction);
 
     if drive.braking {
+        drive.paced = None;
         // Brake in the contact plane and retain gravity/normal motion.
         if support_up.is_some() {
             let tangent_velocity = vec3_sub(*linear, vec3_scale(normal, vec3_dot(*linear, normal)));
@@ -61,12 +62,32 @@ pub(super) fn step(
                 );
             }
         }
+        let mut paced = None;
         if support_up.is_some() && drive.throttle != 0.0 {
-            let along = direction.map(|axis| axis * drive.throttle.signum());
-            let delta = (drive.throttle.abs() * 16.0 * pull * dt)
-                .min((provider.max_speed * pull - vec3_dot(*linear, along)).max(0.0));
+            let sign = drive.throttle.signum();
+            let amount = drive.throttle.abs();
+            let along = direction.map(|axis| axis * sign);
+            let current = vec3_dot(*linear, along);
+            let delta = if drive.speed_limit.is_none() && drive.reach_seconds > 0.0 {
+                // Gains the same speed each second on any ground: aim a step
+                // past the last aim, not past what friction left of it, with
+                // at most the full push. Throttle scales gain and top speed.
+                let top = provider.max_speed * pull * amount;
+                let gain = provider.max_speed / drive.reach_seconds * pull * amount * dt;
+                let last = drive.paced.filter(|last| last.signum() == sign);
+                let aim = last.map_or(current, |last| last.abs().max(current)) + gain;
+                let delta = (aim.min(top) - current).clamp(0.0, 16.0 * pull * dt);
+                paced = Some((current + delta).max(f32::MIN_POSITIVE) * sign);
+                delta
+            } else {
+                let top = drive
+                    .speed_limit
+                    .map_or(provider.max_speed, |limit| limit.min(provider.max_speed));
+                (amount * 16.0 * pull * dt).min((top * pull - current).max(0.0))
+            };
             *linear = vec3_add(*linear, vec3_scale(along, delta));
         }
+        drive.paced = paced;
     }
 
     if support_up.is_some() {
@@ -126,7 +147,7 @@ mod tests {
         let velocity = world.add_component(VelocityComponent::new());
         let mut acceleration = AccelerationComponent::default();
         acceleration.configure_drive();
-        acceleration.set_drive(1.0, 0.0, false).unwrap();
+        acceleration.set_drive(1.0, 0.0, false, None).unwrap();
         acceleration.set_drive_drag(drag).unwrap();
         let provider = world.add_component(acceleration);
         world.add_child(velocity, provider).unwrap();
@@ -138,7 +159,7 @@ mod tests {
                 world
                     .get_component_by_id_as_mut::<AccelerationComponent>(provider)
                     .unwrap()
-                    .set_drive(0.0, 0.0, false)
+                    .set_drive(0.0, 0.0, false, None)
                     .unwrap();
             }
             step(&mut world, velocity, target, Some([0.0, 1.0, 0.0]), &mut linear, &mut angular, dt, &mut emit);
@@ -155,5 +176,43 @@ mod tests {
         // Coasting: no drag keeps its speed; drag brings it to rest.
         assert!((run(0.0, 60, 60) - clean).abs() < 1e-4);
         assert_eq!(run(0.5, 120, 240), 0.0);
+    }
+
+    /// Speed along -Z after `seconds` of `throttle` with a 26 m/s drive that
+    /// reaches it in 3.5 s, on ground whose friction takes `friction` m/s^2.
+    fn paced(throttle: f32, limit: Option<f32>, friction: f32, seconds: f32) -> f32 {
+        let mut world = World::default();
+        let target = world.add_component(TransformComponent::new());
+        let velocity = world.add_component(VelocityComponent::new());
+        let mut acceleration = AccelerationComponent::default();
+        acceleration.configure_drive();
+        acceleration.max_speed = 26.0;
+        acceleration.set_reach_seconds(3.5).unwrap();
+        acceleration.set_drive(throttle, 0.0, false, limit).unwrap();
+        let provider = world.add_component(acceleration);
+        world.add_child(velocity, provider).unwrap();
+        let mut emit = CommandQueue::new();
+        let (mut linear, mut angular) = ([0.0; 3], [0.0; 3]);
+        let dt = 1.0 / 90.0;
+        for _ in 0..(seconds / dt).round() as usize {
+            step(&mut world, velocity, target, Some([0.0, 1.0, 0.0]), &mut linear, &mut angular, dt, &mut emit);
+            linear[2] += (friction * dt).min(-linear[2]);
+        }
+        -linear[2]
+    }
+
+    #[test]
+    fn a_paced_drive_reaches_top_speed_in_its_time_on_any_ground() {
+        for friction in [0.0, 2.5, 8.3] {
+            let halfway = paced(1.0, None, friction, 1.75);
+            assert!((halfway - 13.0).abs() < 0.5, "{friction}: {halfway}");
+            let early = paced(1.0, None, friction, 3.0);
+            assert!(early < 23.0, "{friction}: {early}");
+            let top = paced(1.0, None, friction, 3.7);
+            assert!((top - 26.0).abs() < 0.2, "{friction}: {top}");
+        }
+        // Half throttle: half the top speed. A limited command keeps to it.
+        assert!((paced(0.5, None, 8.3, 5.0) - 13.0).abs() < 0.2);
+        assert!((paced(1.0, Some(6.5), 2.5, 5.0) - 6.5).abs() < 0.2);
     }
 }

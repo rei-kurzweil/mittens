@@ -383,9 +383,9 @@ fn sakura_twilight_loads_its_city_without_the_train() {
             if event == "DriveRamp" {
                 truck.set_translation([roof_x + 3.0, roof_height, ramp_entry_z], "world")
                 truck.set_powered(true)
-                truck.drive_command(1,0,false)
+                truck.set_control_input({ throttle = 1.0 })
             }
-            if event == "TurnLeft" { truck.drive_command(1,-0.63,false) }
+            if event == "TurnLeft" { truck.set_control_input({ throttle = 1.0 steering = -0.63 }) }
         })
     "##,
     );
@@ -913,7 +913,7 @@ fn sakura_twilight_pickup_coasts_and_follows_an_incline() {
         .load_mms_source_at_path(
             r##"
         import { pickup_truck } from "../assets/components/vehicles/pickup_truck.mms"
-        let motion = pickup_truck(null, null, true, {acceleration_drive = true})
+        let motion = pickup_truck(null, null, true, null)
         T { motion }
         T.position(0, -0.15, 1).scale(16, 0.30, 10) {
             Zone.cube([0.5,0.5,0.5]) { Collidable.static().friction(0.55) {} }
@@ -986,7 +986,7 @@ fn sakura_twilight_pickup_coasts_and_follows_an_incline() {
         "coasting: {coasting} from {driven}"
     );
     command(&mut scene, "Drive");
-    tick(&mut scene, 105);
+    tick(&mut scene, 75);
     let chassis = named(&scene, "pickup_truck");
     let position = TransformSystem::world_position(&scene.world, chassis).unwrap();
     assert!(

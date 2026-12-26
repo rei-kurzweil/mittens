@@ -17,6 +17,12 @@ import { attach_drops } from "../network/shared_mounts.mms"
 import { pickup_doors } from "./pickup_doors.mms"
 import { light_headlights, pickup_headlight_glows } from "./pickup_headlights.mms"
 
+// A player's truck gets to TOP_SPEED (m/s) in TOP_SPEED_SECONDS. Scripted
+// drivers steer for SCRIPT_TOP_SPEED unless they pass their own speed_limit.
+let TOP_SPEED=26.0
+let TOP_SPEED_SECONDS=3.5
+let SCRIPT_TOP_SPEED=6.5
+
 // Original procedural geometry remains in pickup_truck_prototype.mms.
 fn make_pickup(color, cargo, gravity_enabled, options) {
     let paint_color = color
@@ -31,11 +37,7 @@ fn make_pickup(color, cargo, gravity_enabled, options) {
     let doors=pickup_doors(vehicle_id)
     let network={link=null group=null address=null}
     let bindings=pickup_model_suspension_bindings()
-    let drive=null
-    if options && options["acceleration_drive"] {
-        // Top speed 6.5 m/s (the drive default is 5).
-        drive=Acceleration.drive().max_speed(6.5) {name="pickup_drive_acceleration"}
-    }
+    let drive=Acceleration.drive().max_speed(TOP_SPEED).reach_in(TOP_SPEED_SECONDS) {name="pickup_drive_acceleration"}
     let damage=pickup_damage({})
     let batch=CombineMesh.keep_transforms() {
         name="pickup_painted_body"
@@ -167,12 +169,13 @@ fn make_pickup(color, cargo, gravity_enabled, options) {
     // A direct child is an existing body-local Velocity gravity override.
     let gravity=Gravity.enabled(gravity_enabled!=false) {name="pickup_gravity"}
     motion.attach(gravity)
-    if drive {motion.attach(drive)}
+    motion.attach(drive)
     // The common vehicle input: { throttle steering brake } from any source,
     // a mounted player's stick, a control script or events. Throttle and
-    // steering are -1 to 1. With the native drive (acceleration_drive) the
-    // values hold until the next call; without it, each call sets velocity.
-    fn set_control_input(input) {
+    // steering are -1 to 1, and hold until the next call. speed_limit (m/s)
+    // defaults to SCRIPT_TOP_SPEED; full_speed=true (the driver's seat) uses
+    // the truck's whole range.
+    fn set_control_input(input: any) {
         let throttle=0.0 let steering=0.0 let brake=false
         if input["throttle"]!=null {throttle=input.throttle}
         if input["steering"]!=null {steering=input.steering}
@@ -184,18 +187,13 @@ fn make_pickup(color, cargo, gravity_enabled, options) {
         throttle=throttle*damage.traction()
         if !damage.drivable() {throttle=0.0 steering=0.0}
         if damage.wrecked() {brake=true}
-        if drive {
+        if input["full_speed"]==true {
             drive.set_drive(throttle,steering,brake)
             return
         }
-        // The motion frame stays upright: keep gravity/contact velocity on Y.
-        let vertical=motion.linear()[1]
-        motion.reset()
-        motion.translate([0,vertical,0])
-        if !brake {
-            motion.translate([0,0,-throttle*5.0])
-            motion.rotate([0,-steering*throttle*1.2,0])
-        }
+        let limit=SCRIPT_TOP_SPEED
+        if input["speed_limit"]!=null {limit=input.speed_limit}
+        drive.set_drive(throttle,steering,brake,limit)
     }
     truck.set_control_input=set_control_input
     motion.set_control_input=set_control_input
@@ -239,7 +237,7 @@ fn make_pickup(color, cargo, gravity_enabled, options) {
         let node=bindings[index]["wheel_node"]
         if node {node.set_rendered(!dead)}
         ride.set_dropped(["fl","fr","rl","rr"][index],dead)
-        if drive {drive.set_drag(damage.drag())}
+        drive.set_drag(damage.drag())
     })
     truck.repair_damage=damage.repair
     truck.set_on_wrecked=damage.set_on_wrecked
@@ -273,7 +271,7 @@ fn make_pickup(color, cargo, gravity_enabled, options) {
             truck.set_remote_occupied(occupied)
             if following {
                 motion.reset()
-                if drive {drive.set_drive(0,0,false)}
+                drive.set_drive(0,0,false)
             }
             gravity.set_enabled(!following && gravity_enabled!=false)
         }

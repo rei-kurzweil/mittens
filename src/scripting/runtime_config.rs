@@ -1363,8 +1363,9 @@ pub fn build_mittens_runtime() -> Result<MittensRuntime, mms::RuntimeSpecError> 
                     constructor_and_builder(component, "drive", no_args());
                     constructor_and_builder(component, "local", any(1));
                     constructor_and_builder(component, "max_speed", any(1));
-                    host_method(component, canonical, "set_drive", mms::ValueSignature::new(
-                        vec![mms::ValueType::F32, mms::ValueType::F32, mms::ValueType::Bool], mms::ValueType::Null));
+                    constructor_and_builder(component, "reach_in", any(1));
+                    host_method(component, canonical, "set_drive", mms::ValueSignature::with_optional(
+                        vec![mms::ValueType::F32, mms::ValueType::F32, mms::ValueType::Bool, mms::ValueType::F32], 3, mms::ValueType::Null));
                     host_method(component, canonical, "set_drag", mms::ValueSignature::new(
                         vec![mms::ValueType::F32], mms::ValueType::Null));
                     host_method(component, canonical, "bind_wheel", mms::ValueSignature::new(

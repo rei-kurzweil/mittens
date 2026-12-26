@@ -267,7 +267,7 @@ fn engine_damage_smokes_then_wrecks_the_truck_and_stops_its_drive() {
     let mut scene = scene(
         r##"
         import { pickup_truck } from "../assets/components/vehicles/pickup_truck.mms"
-        let motion = pickup_truck(null, null, false, { acceleration_drive = true })
+        let motion = pickup_truck(null, null, false, null)
         T { name = "truck_place" motion }
         let truck = motion.query("#pickup_truck")
         let events = T { name = "damage_test_events" }
