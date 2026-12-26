@@ -117,6 +117,7 @@ fn damage(scene: &mut Universe, point: [f32; 3], amount: f32) {
         blast: None,
         dent: None,
         ragdoll_push: None,
+        carve: None,
     });
 }
 fn finish_cut(scene: &mut Universe, upload: &mut Upload, before: u64) {

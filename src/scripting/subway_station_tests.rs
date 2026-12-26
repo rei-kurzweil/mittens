@@ -49,7 +49,7 @@ fn subway_station_floors_take_more_damage_than_walls_pillars_and_ceilings() {
     let intact_floor = floor(world).unwrap();
     let impact = |scene: &mut Universe, position, amount| {
         scene.world.add_component(DamageComponent {
-            position, radius: 0.65, amount, blast: None, dent: None, ragdoll_push: None,
+            position, radius: 0.65, amount, blast: None, dent: None, ragdoll_push: None, carve: None,
         });
     };
     impact(&mut scene, [-12.0, 3.0, -26.4], 2.0);
@@ -126,6 +126,7 @@ fn subway_train_panels_carve_and_windows_break_away() {
             blast: None,
             dent: None,
             ragdoll_push: None,
+            carve: None,
         });
     }
     let intact_count = scene.visuals.instance_count();
@@ -149,6 +150,7 @@ fn subway_train_panels_carve_and_windows_break_away() {
         blast: None,
         dent: None,
         ragdoll_push: None,
+        carve: None,
     });
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(3);
     while wall(&scene.world).is_some() && std::time::Instant::now() < deadline {
@@ -642,6 +644,7 @@ fn subway_turrets_stun_explode_and_invalidate_monitor_feeds() {
             blast: None,
             dent: None,
             ragdoll_push: None,
+            carve: None,
         });
         for _ in 0..3 {
             tick(&mut scene);

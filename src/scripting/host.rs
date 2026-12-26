@@ -105,6 +105,7 @@ impl<'a, 'bindings> MittensHost<'a, 'bindings> {
         let mut blast = None;
         let mut dent = None;
         let mut ragdoll_push = None;
+        let mut carve = None;
         for call in &tree.initializer_calls {
             let values: Vec<f32> = call
                 .arguments
@@ -124,6 +125,18 @@ impl<'a, 'bindings> MittensHost<'a, 'bindings> {
                     continue;
                 }
                 return Err(mms::HostError::failure(operation, "Damage.at(...) takes one .ragdoll_push(x, y, z) with finite components"));
+            }
+            if call.name == "carve" {
+                if let [amount] = values.as_slice()
+                    && carve.is_none()
+                    && call.arguments.len() == 1
+                    && amount.is_finite()
+                    && *amount > 0.0
+                {
+                    carve = Some(*amount);
+                    continue;
+                }
+                return Err(mms::HostError::failure(operation, "Damage.at(...) takes one .carve(amount) with a positive amount"));
             }
             if call.name == "dent" {
                 let parsed = (dent.is_none() && values.len() == 4)
@@ -172,6 +185,7 @@ impl<'a, 'bindings> MittensHost<'a, 'bindings> {
                 blast,
                 dent,
                 ragdoll_push,
+                carve,
             });
         Ok(Self::inert_component("Damage".into()))
     }

@@ -87,6 +87,7 @@ fn event(world: &mut World, position: [f32; 3], amount: f32) {
         blast: None,
         dent: None,
         ragdoll_push: None,
+        carve: None,
     });
 }
 fn pump(
@@ -253,6 +254,36 @@ fn failed_upload_keeps_previous_geometry_and_can_retry() {
     assert_eq!(d.cuts, 1);
 }
 
+/// `carve` alone decides whether a hit cuts: a weak hit with a big carve does.
+#[test]
+fn carve_counts_toward_the_threshold_instead_of_the_amount() {
+    let (mut w, mut v, mut a, mut u, mut s, mut d) = (
+        World::default(),
+        VisualWorld::default(),
+        RenderAssets::new(),
+        Uploader::default(),
+        SystemWorld::default(),
+        DestroyableSystem::default(),
+    );
+    surface(&mut w, &mut v, &mut a, &mut u, 0.);
+    let mut hit = |d: &mut DestroyableSystem, amount, carve| {
+        w.add_component(DamageComponent {
+            position: [0.; 3],
+            radius: 2.,
+            amount,
+            blast: None,
+            dent: None,
+            ragdoll_push: None,
+            carve: Some(carve),
+        });
+        pump(d, &mut s, &mut w, &mut v, &mut a, &mut u);
+        finish(d, &mut s, &mut w, &mut v, &mut a, &mut u);
+        d.cuts
+    };
+    assert_eq!(hit(&mut d, 30., 0.1), 0);
+    assert_eq!(hit(&mut d, 0.1, 3.), 1);
+}
+
 #[test]
 fn fully_consumed_surface_releases_state_and_cannot_resurrect() {
     let (mut w, mut v, mut a, mut u, mut s, mut d) = (
@@ -271,6 +302,7 @@ fn fully_consumed_surface_releases_state_and_cannot_resurrect() {
         blast: None,
         dent: None,
         ragdoll_push: None,
+        carve: None,
     });
     pump(&mut d, &mut s, &mut w, &mut v, &mut a, &mut u);
     finish(&mut d, &mut s, &mut w, &mut v, &mut a, &mut u);
@@ -540,6 +572,7 @@ fn empty_cells_retire_immediately_and_sources_cannot_reenter_the_bvh() {
         blast: None,
         dent: None,
         ragdoll_push: None,
+        carve: None,
     });
     pump(&mut d, &mut s, &mut w, &mut v, &mut a, &mut u);
     finish(&mut d, &mut s, &mut w, &mut v, &mut a, &mut u);

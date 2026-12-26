@@ -41,10 +41,16 @@ let PIN_RADIUS = 0.04
 let PIN_DEPTH = 0.06
 // The pinhole's share of the damage (the dish takes the rest).
 let PIN_SHARE = 0.25
+// A hit counts at least this much toward cutting a wall (Destroyable,
+// threshold 3.0), however little it hurts: two full-auto hits on one spot
+// cut its dish, unless they skim. What has Integrity (a truck, a turret)
+// still takes the hit's own amount.
+let CARVE_MIN = 2.4
 let GLANCING_SHARE = 0.5
 let RAGDOLL_PUSH_PER_DAMAGE = 0.55
 
 export fn apply_machine_pistol_impact(point: vec3, amount: f32, facing: vec4) {
+    let carve = Math.max(amount, CARVE_MIN)
     let n = null
     let square = 1.0
     if facing {
@@ -59,11 +65,11 @@ export fn apply_machine_pistol_impact(point: vec3, amount: f32, facing: vec4) {
         let pin = PIN_DEPTH * scale
         let push = -Math.min(amount * RAGDOLL_PUSH_PER_DAMAGE * scale, 3.0)
         Damage.at(point[0], point[1], point[2], DAMAGE_RADIUS * scale, amount * scale * (1.0 - PIN_SHARE)).dent(n[0], n[1], n[2], DENT_DEPTH * scale)
-            .ragdoll_push(n[0] * push, n[1] * push, n[2] * push)
+            .ragdoll_push(n[0] * push, n[1] * push, n[2] * push).carve(carve * scale * (1.0 - PIN_SHARE))
         // The normal faces out of the surface, so the pinhole goes against it.
-        Damage.at(point[0] - n[0] * pin, point[1] - n[1] * pin, point[2] - n[2] * pin, PIN_RADIUS * scale, amount * scale * PIN_SHARE)
+        Damage.at(point[0] - n[0] * pin, point[1] - n[1] * pin, point[2] - n[2] * pin, PIN_RADIUS * scale, amount * scale * PIN_SHARE).carve(carve * scale * PIN_SHARE)
     } else {
-        Damage.at(point[0], point[1], point[2], DAMAGE_RADIUS, amount)
+        Damage.at(point[0], point[1], point[2], DAMAGE_RADIUS, amount).carve(carve)
     }
     play_impact(point)
 }
@@ -118,7 +124,7 @@ export fn machine_pistol_shield_damage(hit: any) -> f32 {
 // while the trigger is held (its selector offers Auto instead of Burst),
 // holds FULL_AUTO_ROUNDS by default, and wears a perforated heat sink round
 // the front of the barrel and a light-grey ammo box on its right side.
-let AUTO_SHOTS_PER_SECOND = 9.6
+let AUTO_SHOTS_PER_SECOND = 12.0
 let FULL_AUTO_ROUNDS = 192
 
 // Heat (full auto): each shot adds HEAT_PER_SHOT of the way to overheating;
@@ -126,8 +132,9 @@ let FULL_AUTO_ROUNDS = 192
 // clip that runs only while the sink is warm (no frame tick). At full heat
 // it overheats: no firing for VENT_SECONDS while the sink vents grey and
 // white smoke (plasma_rifle_overheated's puffs), cooling VENT_COOLING times
-// faster. Holding the trigger from cold overheats it in about 6 s.
-let HEAT_PER_SHOT = 1.0 / 30.0
+// faster. Holding the trigger from cold overheats it in about 5 s
+// (60 shots).
+let HEAT_PER_SHOT = 1.0 / 37.5
 // A smoke trail from the barrel's end (weapon_smoke): for VENT_SECONDS
 // after an overheat, and TRAIL_SECONDS after each shot from the
 // TRAIL_AFTER_SHOTS-th of one trigger press on.

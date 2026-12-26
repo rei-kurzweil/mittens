@@ -125,6 +125,7 @@ mod tests {
             blast: None,
             dent: None,
             ragdoll_push: None,
+            carve: None,
         };
         let mut emit = CommandQueue::new();
         let fraction = |world: &World| {

@@ -46,6 +46,7 @@ fn pool_interior_cuts_walls_and_breaks_fixtures_but_keeps_deck_and_water() {
             blast: None,
             dent: None,
             ragdoll_push: None,
+            carve: None,
         });
     };
     tick(&mut scene);

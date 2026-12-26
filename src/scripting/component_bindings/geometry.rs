@@ -12,7 +12,7 @@ pub(super) fn register(
             ("remove_below", 1),
             ("breakaway", 0),
         ],
-        "Damage" => &[("at", 5), ("blast", 3), ("dent", 4), ("ragdoll_push", 3)],
+        "Damage" => &[("at", 5), ("blast", 3), ("dent", 4), ("ragdoll_push", 3), ("carve", 1)],
         "Blastable" => &[("mass", 1), ("spin", 1), ("tumble", 0)],
         "ImplicitSurface" => &[
             ("bounds", 6),

@@ -593,7 +593,7 @@ impl DestroyableSystem {
                 || !event
                     .position
                     .into_iter()
-                    .chain([event.radius, event.amount])
+                    .chain([event.radius, event.amount, event.carving()])
                     .all(f32::is_finite)
             {
                 continue;
@@ -728,7 +728,7 @@ impl DestroyableSystem {
                             continue;
                         }
                         let value = surface.damage.entry(key).or_default();
-                        *value += event.amount;
+                        *value += event.carving();
                         crossed |= *value >= config.threshold;
                         covered.push(key);
                     }
@@ -848,7 +848,7 @@ impl DestroyableSystem {
                 // Backpressure retries the event without counting its damage twice.
                 for key in covered {
                     if let Some(value) = surface.damage.get_mut(&key) {
-                        *value = (*value - event.amount).max(0.);
+                        *value = (*value - event.carving()).max(0.);
                     }
                 }
                 surface.damage.retain(|_, value| *value > 0.);

@@ -423,7 +423,7 @@ fn full_auto_machine_pistol_overheats_vents_and_fires_again() {
         report.text.parse::<usize>().unwrap()
     };
     event(&mut scene, "Press");
-    // Held from cold it overheats after about 7 s (some 50 shots at 8 a
+    // Held from cold it overheats after about 5 s (some 60 shots at 12 a
     // second, cooling as it goes) and stops, though still held.
     tick(&mut scene, 120 * 10);
     let hot = shots(&mut scene);

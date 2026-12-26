@@ -42,6 +42,16 @@ pub struct DamageComponent {
     pub dent: Option<Dent>,
     /// A local velocity kick for nearby ragdoll particles, in world m/s.
     pub ragdoll_push: Option<[f32; 3]>,
+    /// Counts toward a Destroyable's threshold instead of `amount` (a weapon
+    /// that cuts walls more easily than it hurts things); Integrity still
+    /// takes `amount`.
+    pub carve: Option<f32>,
+}
+impl DamageComponent {
+    /// The damage a Destroyable counts.
+    pub fn carving(&self) -> f32 {
+        self.carve.unwrap_or(self.amount)
+    }
 }
 /// A shallow cut: the sphere squashed to `depth` along `normal` (the hit
 /// surface's, either way round), keeping `radius` across the surface, so a
@@ -158,8 +168,12 @@ component!(DamageComponent, "damage", |s: &DamageComponent| {
         ),
         None => expression,
     };
-    match s.ragdoll_push {
+    let expression = match s.ragdoll_push {
         Some(delta) => expression.with_call("ragdoll_push", nums(delta.map(f64::from))),
+        None => expression,
+    };
+    match s.carve {
+        Some(carve) => expression.with_call("carve", nums([f64::from(carve)])),
         None => expression,
     }
 });

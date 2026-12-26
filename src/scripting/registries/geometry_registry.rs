@@ -19,6 +19,7 @@ pub(super) fn create(
             blast: None,
             dent: None,
             ragdoll_push: None,
+            carve: None,
         }),
         "ImplicitSurface" => world.add_component(ImplicitSurfaceComponent::default()),
         "ImplicitSphere" => world.add_component(ImplicitSphereComponent::default()),
@@ -86,6 +87,14 @@ pub(super) fn apply(
             d.ragdoll_push = Some(delta);
             return Ok(());
         }
+        if method == "carve" {
+            let carve = arg_f32(args, 0)?;
+            if !carve.is_finite() || carve <= 0. {
+                return Err("Damage.carve expects a positive finite amount".into());
+            }
+            d.carve = Some(carve);
+            return Ok(());
+        }
         if method == "blast" {
             d.blast = Some(crate::engine::ecs::component::Blast::new(
                 arg_f32(args, 0)?,
@@ -123,6 +132,7 @@ pub(super) fn apply(
             blast: d.blast,
             dent: d.dent,
             ragdoll_push: d.ragdoll_push,
+            carve: d.carve,
         };
         return Ok(());
     }

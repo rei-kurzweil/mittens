@@ -64,7 +64,7 @@ pub(super) fn apply(
     let marker = world
         .get_component_by_id_as_mut::<DestroyableComponent>(owner)
         .unwrap();
-    marker.breakaway_damage += damage.amount;
+    marker.breakaway_damage += damage.carving();
     if marker.breakaway_damage >= marker.threshold {
         systems.remove_subtree_immediate(world, visuals, fixture);
     }
