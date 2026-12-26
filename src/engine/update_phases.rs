@@ -1,6 +1,7 @@
 //! The update's phases, in order: what the test-only CPU profile times
 //! (update_cpu_profile) and what the live frame timings break the systems
-//! time into (update_cpu_profile_off's Timer, frame_timings).
+//! time into (update_cpu_profile_off's Timer, frame_timings). The last few
+//! are the render's, timed live only.
 #[derive(Clone, Copy)]
 #[repr(usize)]
 // Some phases are marked only in the test profile's universe hooks.
@@ -74,8 +75,21 @@ pub(crate) enum Phase {
     StaticContact,
     ContactPropagation,
     Ragdoll,
+    // Rendering, after the update (frame_timings::PhaseLaps): prep_ms split
+    // up, then every view's recording (record_ms).
+    PrepHiddenRooms,
+    PrepDamage,
+    PrepMaterialsParticles,
+    PrepImplicitSurfaces,
+    PrepCombinedMeshes,
+    PrepUploads,
+    RecordMaterialSync,
+    RecordDrawCache,
+    RecordInstanceBuffers,
+    RecordTargetsLights,
+    RecordCommands,
 }
-pub(crate) const COUNT: usize = 66;
+pub(crate) const COUNT: usize = 77;
 pub(crate) const NAMES: [&str; COUNT] = [
     "universe_start",
     "systems_tick_total",
@@ -145,4 +159,15 @@ pub(crate) const NAMES: [&str; COUNT] = [
     "static_contact",
     "contact_propagation",
     "ragdoll",
+    "prep_hidden_rooms",
+    "prep_damage",
+    "prep_materials_particles",
+    "prep_implicit_surfaces",
+    "prep_combined_meshes",
+    "prep_uploads",
+    "record_material_sync",
+    "record_draw_cache",
+    "record_instance_buffers",
+    "record_targets_lights",
+    "record_commands",
 ];

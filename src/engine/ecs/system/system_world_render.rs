@@ -16,9 +16,12 @@ impl SystemWorld {
         uploader: &mut dyn RenderUploader,
         queue: &mut crate::engine::ecs::CommandQueue,
     ) {
+        use crate::engine::update_phases::Phase;
+        let mut laps = crate::engine::frame_timings::PhaseLaps::new(Phase::PrepUploads);
         self.rigging.flush_retired(render_assets, uploader);
         // Switched-off subtrees, renderables added later under one included.
         visuals.sync_hidden_components(world);
+        laps.mark(Phase::PrepHiddenRooms);
         let mut destruction = std::mem::take(&mut self.destroyable);
         destruction.prepare(self, world, visuals, render_assets, uploader);
         // The same impacts lower Integrity on any part they reach, cut or not.
@@ -28,6 +31,7 @@ impl SystemWorld {
         self.blast.apply(world, &impacts, queue);
         self.ragdoll.record_impacts(&impacts);
         self.destroyable = destruction;
+        laps.mark(Phase::PrepDamage);
 
         // MMS callbacks are serviced after simulation tick. Publish their
         // coalesced material updates before this frame's draw preparation.
@@ -35,9 +39,11 @@ impl SystemWorld {
         self.renderable.refresh_material_topology(world, visuals);
         self.particles.prepare(world, visuals, render_assets, uploader);
         self.tube_trails.prepare(world, visuals, render_assets, uploader);
+        laps.mark(Phase::PrepMaterialsParticles);
         // Ensure any imported assets are registered before renderables try to resolve meshes/textures.
         self.gltf
             .flush_imports(render_assets, &mut self.texture, uploader);
+        laps.mark(Phase::PrepUploads);
 
         self.implicit_surface.reconcile_and_build(
             world,
@@ -47,6 +53,7 @@ impl SystemWorld {
             &mut self.mesh_bounds,
         );
 
+        laps.mark(Phase::PrepImplicitSurfaces);
         let collapse_roots = self.combine_mesh.reconcile_and_build(
             world,
             visuals,
@@ -69,6 +76,8 @@ impl SystemWorld {
             }
             self.remove_subtree_immediate(world, visuals, source_root);
         }
+
+        laps.mark(Phase::PrepCombinedMeshes);
 
         let flushed_renderables =
             self.renderable

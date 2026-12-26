@@ -19,12 +19,23 @@ Changed (unbuilt and unmeasured when written):
 - `sync_material_instances` re-copied every material per eye; now only the
   changed. A map of every mesh's vertex count was built per eye; gone.
 
+Changed 2026-12-26 for 0.13.1 (also unbuilt and unmeasured when written):
+
+- `CombineMeshSystem::reconcile_and_build` skips batches in hidden subtrees
+  (unloaded rooms) once built: they only follow their parent. An edit made
+  while hidden is built when they're drawn again.
+- It also removed every kept source's draw instance again each frame: about
+  ten map lookups and a pass over all morph target links per source. Now it
+  stops at the first check when there is nothing to remove.
+- `prep_ms` and `record_ms` are split into `prep_*` and `record_*` phases, in
+  `phases` of a performance recording and in the stats panel's slowest three.
+
 Still grows with the scene, measure before changing:
 
 - `prepare_draw_cache` classifies every instance whenever any one changes
   opacity, texture, material or registration (a fade does each frame).
 - `CombineMeshSystem::reconcile_and_build` visits every root each frame, and
-  those with `keep_transforms` hash all their sources.
+  drawn ones with `keep_transforms` hash all their sources.
 - `sync_deformation_ranges`, `refresh_command_dependencies` and
   `prepare_custom_programs`: one pass each per eye.
 

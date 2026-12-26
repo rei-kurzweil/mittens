@@ -11,7 +11,7 @@
 //! and summed per frame. It stops again when nothing has asked for
 //! timings for GPU_LAPSE (a hidden readout costs nothing).
 use crate::engine::ecs::SignalKind;
-use crate::engine::update_phases::{COUNT as PHASES, NAMES as PHASE_NAMES};
+use crate::engine::update_phases::{COUNT as PHASES, NAMES as PHASE_NAMES, Phase};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
@@ -161,8 +161,9 @@ pub struct FrameTimings {
     pub tree_rebuilds: f64,
     pub tree_patches: f64,
     pub tree_nodes: f64,
-    /// The update's phases (update_phases::NAMES), ms per frame: where the
-    /// systems' time goes. Zero in test builds (the test profile has them).
+    /// The update's and the render's phases (update_phases::NAMES), ms per
+    /// frame: where the CPU's time goes. The update's are zero in test builds
+    /// (the test profile has them).
     pub phases_ms: PhaseTimes,
 }
 
@@ -369,7 +370,31 @@ pub fn add_phases(sums: &[Duration; PHASES]) {
     }
 }
 
-/// One Physics.raycast call.
+/// Splits a stretch of rendering into phases: each `mark` gives the time
+/// since the last one to a phase, and what's left when it drops (an early
+/// return included) goes to `rest`.
+pub(crate) struct PhaseLaps {
+    last: Instant,
+    rest: Phase,
+    sums: [Duration; PHASES],
+}
+impl PhaseLaps {
+    pub(crate) fn new(rest: Phase) -> Self {
+        Self { last: Instant::now(), rest, sums: [Duration::ZERO; PHASES] }
+    }
+    pub(crate) fn mark(&mut self, phase: Phase) {
+        let now = Instant::now();
+        self.sums[phase as usize] += now.duration_since(self.last);
+        self.last = now;
+    }
+}
+impl Drop for PhaseLaps {
+    fn drop(&mut self) {
+        self.mark(self.rest);
+        add_phases(&self.sums);
+    }
+}
+
 /// One frame's transform tree upkeep: full rebuilds, patches, components visited.
 pub fn add_transform_tree(rebuilds: usize, patches: usize, nodes: usize) {
     if let Ok(mut state) = STATE.lock() {
@@ -379,6 +404,7 @@ pub fn add_transform_tree(rebuilds: usize, patches: usize, nodes: usize) {
     }
 }
 
+/// One Physics.raycast call.
 pub fn add_raycast() {
     if let Ok(mut state) = STATE.lock() {
         state.window.raycasts += 1;

@@ -82,9 +82,10 @@ let t = Performance.get_timings_per_frame()
   and every lit pixel loops over them).
 
 - `systems` ([{ name, ms }]) and `systems_top` (the same as a string):
-  the update's six most expensive phases in ms per frame (the phases of
+  the frame's six most expensive phases in ms per frame (the phases of
   `src/engine/update_phases.rs`: velocity contacts, transforms, skinning,
-  avatar IK, ...), timed live by the system update's phase marks. With
+  avatar IK, ...), timed live by the system update's phase marks. The
+  `prep_*` and `record_*` phases split up `prep_ms` and `record_ms`. With
   `MITTENS_PROFILE=1` a `[Frame] systems:` line prints them each second.
 
 - `skinned`, `drawn_skinned`: skinned renderables, all and drawn (tallied

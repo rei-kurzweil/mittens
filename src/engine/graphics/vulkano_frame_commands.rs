@@ -51,6 +51,8 @@ impl VulkanoState {
         scene_snapshot: Option<RefractionSnapshotViews>,
         rough_transmission_pyramid: Option<RoughTransmissionPyramidViews>,
     ) -> Result<ViewCommands, Box<dyn std::error::Error>> {
+        use crate::engine::update_phases::Phase;
+        let mut laps = crate::engine::frame_timings::PhaseLaps::new(Phase::RecordCommands);
         #[cfg(test)]
         let mut cpu_stage_clock = self.profile.as_ref().map(|_| std::time::Instant::now());
 
@@ -67,6 +69,7 @@ impl VulkanoState {
             .prepare(visual_world, &render_view.kind);
 
         profile_cpu_stage!(self, cpu_stage_clock, "material_sync");
+        laps.mark(Phase::RecordMaterialSync);
 
         let (camera_target, eye) = match render_view.kind {
             RenderViewKind::Window => (crate::engine::graphics::CameraTarget::Window, 0),
@@ -119,6 +122,7 @@ impl VulkanoState {
         let _bones_palette_dirty = !dirty_bones_ranges.is_empty();
 
         profile_cpu_stage!(self, cpu_stage_clock, "draw_cache_and_transparency_sort");
+        laps.mark(Phase::RecordDrawCache);
 
         // --- Opaque pass ---
         // Buffer indexed by opaque_stream().1; use its length for cache invalidation.
@@ -400,6 +404,7 @@ impl VulkanoState {
         )?;
 
         profile_cpu_stage!(self, cpu_stage_clock, "instance_buffers");
+        laps.mark(Phase::RecordInstanceBuffers);
 
         #[cfg(test)]
         if let Some(profile) = self.profile.as_mut() {
@@ -703,6 +708,7 @@ impl VulkanoState {
         };
 
         profile_cpu_stage!(self, cpu_stage_clock, "camera_lights_global_descriptors");
+        laps.mark(Phase::RecordTargetsLights);
 
         let mut preceding_commands = Vec::with_capacity(2);
         let (mut cbb, rig_set) = self.record_deformation_commands(

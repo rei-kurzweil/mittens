@@ -79,7 +79,7 @@ pub(super) fn supports(api: MittensApi) -> bool {
 /// { fps, frame_ms, worst_frame_ms, update_ms, script_ms, systems_ms (update less scripts),
 /// prep_ms, record_ms, wait_ms (blocked on the XR runtime), gpu_ms (or null), views, components, renderables,
 /// drawn, lights, drawn_lights, skinned, drawn_skinned, skins_updated and
-/// joints_updated (per frame), systems ([{ name, ms }]: the update's six
+/// joints_updated (per frame), systems ([{ name, ms }]: the frame's six
 /// most expensive phases, most first), systems_top (the same as one string,
 /// "name ms, ...", for recordings), signals (dispatched per frame),
 /// signals_top ("kind count ms, ...": the signal kinds taking the most time,
@@ -94,7 +94,7 @@ pub(super) fn supports(api: MittensApi) -> bool {
 /// renders), raycasts (Physics.raycast calls per frame), tree_rebuilds,
 /// tree_patches and tree_nodes (transform tree upkeep per frame: full
 /// rebuilds, per-root patches, components walked), phases (every
-/// update phase over 0.05 ms, "name ms, ...", most first) and profile (the
+/// phase over 0.05 ms, "name ms, ...", most first) and profile (the
 /// last second's Profile sections, "label ms/s xcalls worst ms, ...";
 /// empty unless MITTENS_PROFILE=1) }.
 fn timings_table(t: crate::engine::frame_timings::FrameTimings) -> mms::TransportValue {

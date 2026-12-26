@@ -204,7 +204,13 @@ fn main() -> Result<(), Box<dyn Error>> {
     // Where the update goes: scripts (runtime callbacks, outside the
     // system phases), the IK phase's parts (each includes the flush that
     // applies and propagates its transforms), and what no phase covers.
-    let phases_total: f64 = timings.phases_ms.0.iter().sum();
+    // Render preparation is outside the update this is taken from.
+    let phases_total: f64 = timings
+        .top_phases(usize::MAX)
+        .iter()
+        .filter(|(name, _)| !name.starts_with("prep_") && !name.starts_with("record_"))
+        .map(|(_, ms)| ms)
+        .sum();
     println!(
         "SPLIT case={case} npcs={npcs} script_ms={:.4} ik_avatar_control_ms={:.4} ik_body_and_torso_ms={:.4} ik_head_neck_ms={:.4} ik_legs_ms={:.4} ik_hand_targets_ms={:.4} ik_arms_and_flush_ms={:.4} ik_deferred_visuals_ms={:.4} ik_writes={:.1} ik_transforms={:.1} ik_deferral={} phases_total_ms={phases_total:.4} unphased_ms={:.4}",
         timings.script_ms,

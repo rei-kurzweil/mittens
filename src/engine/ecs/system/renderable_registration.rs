@@ -72,12 +72,22 @@ impl RenderableSystem {
     }
 
     /// Remove a source that is represented by a CombineMesh output instead.
+    /// Asked for every retained source each frame, so it returns early when
+    /// there is nothing to remove (all but the first time).
     pub fn suppress_renderable(
         &mut self,
         world: &mut World,
         visuals: &mut VisualWorld,
         component: ComponentId,
     ) {
+        let registered = self.renderables.contains(&component)
+            || self.pending.contains_key(&component)
+            || world
+                .get_component_by_id_as::<RenderableComponent>(component)
+                .is_some_and(|renderable| renderable.handle.is_some());
+        if !registered {
+            return;
+        }
         self.remove_renderable(world, visuals, component);
     }
 

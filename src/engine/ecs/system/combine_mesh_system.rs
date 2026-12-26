@@ -120,6 +120,21 @@ impl CombineMeshSystem {
             if self.unpacked.contains(&root) {
                 continue;
             }
+            // In a room that isn't loaded (or anything else switched off):
+            // keep its place up to date and leave the rest until it is drawn
+            // again, which this pass sees before that frame is recorded.
+            if visuals.is_component_hidden(root)
+                && let Some(output) = self.outputs.get_mut(&root)
+            {
+                if let Some(root_model) = TransformSystem::world_model(world, root)
+                    && output.root_model != root_model
+                {
+                    let _ = visuals.update_model(output.handle, root_model);
+                    output.root_model = root_model;
+                    mesh_bounds.update_model(root, root_model);
+                }
+                continue;
+            }
             let sources = self.sources_for_root(world, root);
             let keep_transforms = world
                 .get_component_by_id_as::<CombineMeshComponent>(root)
@@ -745,6 +760,53 @@ mod tests {
             uploader.0, 2,
             "internal geometry motion still rebuilds the retained batch"
         );
+    }
+
+    #[test]
+    fn a_hidden_batch_waits_with_its_rebuild_until_it_is_drawn_again() {
+        let mut world = World::default();
+        let parent = world.add_component(TransformComponent::new());
+        let root = world.add_component(CombineMeshComponent::keep_transforms());
+        let local = world.add_component(TransformComponent::new().with_position(1., 2., 3.));
+        let source = world.add_component(RenderableComponent::cube());
+        for (a, b) in [(parent, root), (root, local), (local, source)] {
+            world.add_child(a, b).unwrap();
+        }
+        let mut visuals = VisualWorld::default();
+        let mut assets = RenderAssets::new();
+        let mut uploader = TestUploader::default();
+        let mut renderables = RenderableSystem::default();
+        let mut bounds = MeshBoundsSystem::default();
+        let mut combine = CombineMeshSystem::default();
+        let mut systems = crate::engine::ecs::SystemWorld::default();
+        systems.transform_changed(&mut world, &mut visuals, parent);
+        let mut run = |world: &mut World, visuals: &mut VisualWorld| {
+            visuals.sync_hidden_components(world);
+            combine.reconcile_and_build(
+                world,
+                visuals,
+                &mut assets,
+                &mut uploader,
+                &mut renderables,
+                &mut bounds,
+            );
+            let output = &combine.outputs[&root];
+            (output.fingerprint, output.root_model[3][0])
+        };
+        let (built, _) = run(&mut world, &mut visuals);
+        world.set_subtree_rendered(parent, false);
+        for (id, x) in [(local, 5.0), (parent, 7.0)] {
+            let transform = world
+                .get_component_by_id_as_mut::<TransformComponent>(id)
+                .unwrap();
+            transform.transform.translation[0] = x;
+            transform.transform.recompute_model();
+            systems.transform_changed(&mut world, &mut visuals, id);
+        }
+        // Hidden: it follows its parent, but isn't rebuilt.
+        assert_eq!(run(&mut world, &mut visuals), (built, 7.0));
+        world.set_subtree_rendered(parent, true);
+        assert_ne!(run(&mut world, &mut visuals).0, built);
     }
 
     #[test]
