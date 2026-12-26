@@ -6,14 +6,17 @@ import { bullet_magazine } from "./weapons/bullet_magazine.mms"
 import { ammo_restock_slot } from "./weapons/weapon_restock.mms"
 import { plasma_rifle_ammo } from "./weapons/plasma_rifle_ammo.mms"
 import { sta_rocket_ammo } from "./projectiles/sta_rocket_ammo.mms"
+import { ROCKET_RESTOCK_SECONDS } from "./sta_ammo_cabinet.mms"
 
 // Cabinets by the spawn stop drawing this far away (their colliders stay),
 // so they're gone before the platforms turn to boxes (PLATFORM_LOD). The
 // guns hide at the same distance by their own LODs (weapon_lod), which move
 // with them: a dropped one can stay parented to its cabinet.
 export let EQUIPMENT_HIDE: f32 = 40.0
+let AMMO_RESTOCK_SECONDS = 300.0
 
-// layout may also set guns_per_kind (2: that many plasma rifles and pistols a
+// Every weapon cabinet has a machine gun (the full-auto pistol) beside its
+// pistol. layout may also set guns_per_kind (2: that many plasma rifles a
 // weapon cabinet), ammo_per_kind (6: of each kind an ammo cabinet),
 // ammo_rockets (false leaves its rocket shelf out) and security_rack (false:
 // no rack for a security room).
@@ -21,6 +24,7 @@ export let EQUIPMENT_HIDE: f32 = 40.0
 // equipment slot (share_equipment_slots) rides it on the peer too.
 export fn radio_tower_armory(layout: any, socket: any, rank: f32, stock: any, health: any, on_rocket: any, raiders: any, mounts: any) -> any {
     let material = anime_surface()
+    let root = T { name = "radio_tower_armories" }
     let guns = []
     let pistols = []
     let grips = []
@@ -71,10 +75,12 @@ export fn radio_tower_armory(layout: any, socket: any, rank: f32, stock: any, he
             // Each gun hides by its own distance, wherever it is (weapon_lod).
             hide_beyond = EQUIPMENT_HIDE }
     }
-    fn weapons(side: str) -> any {
+    // loose: null, or (a cabinet that moves) where its things go once taken.
+    fn weapons(side: str, loose: any) -> any {
         let name = "radio_" + side
         let launcher_options = weapon_options(name + "_sta")
         launcher_options.on_explosion = on_rocket
+        launcher_options.loose = loose
         let launcher = shared_sta_launcher(name + "_sta", launcher_options)
         guns.push(launcher)
         grips.push(launcher.grip)
@@ -82,6 +88,7 @@ export fn radio_tower_armory(layout: any, socket: any, rank: f32, stock: any, he
             T.position(0.0, 1.04, 0.14) { launcher.root }
             for i in range(guns_per_kind) {
                 let rifle_options = weapon_options(name + "_plasma_" + i)
+                rifle_options.loose = loose
                 rifle_options.on_hit = fn(hit) {
                     health.plasma_hit(hit)
                     if raiders.group { raiders.group.plasma_hit(hit) }
@@ -89,24 +96,28 @@ export fn radio_tower_armory(layout: any, socket: any, rank: f32, stock: any, he
                 let rifle = plasma_rifle(name + "_plasma_" + i, rifle_options)
                 guns.push(rifle)
                 grips.push(rifle.grip)
-                let pistol_options = weapon_options(name + "_pistol_" + i)
-                // The spawn cabinet's first pistol is the full-auto machine
-                // gun, as on the security room's rack.
-                if side == "spawn" && i == 0 { pistol_options.full_auto = true }
-                pistol_options.on_hit = fn(hit) {
-                    health.pistol_hit(hit)
-                    if raiders.group { raiders.group.pistol_hit(hit) }
-                }
-                let pistol = ship_machine_pistol(name + "_pistol_" + i, pistol_options)
-                guns.push(pistol)
-                pistols.push(pistol)
-                let x = -0.46 + 0.92 * i
-                T.position(x, 0.69, 0.12) { rifle.root }
-                // A lone pistol goes on the other side from the rifle.
-                let pistol_x = x
-                if guns_per_kind == 1 { pistol_x = -x }
-                T.position(pistol_x, 1.03, 0.15) { pistol }
+                T.position(-0.46 + 0.92 * i, 0.69, 0.12) { rifle.root }
             }
+        }
+        // Either side of the launcher: the machine gun, as on the security
+        // room's rack, and a pistol.
+        for i in range(2) {
+            let pistol_options = weapon_options(name + "_pistol_" + i)
+            if i == 0 { pistol_options.full_auto = true }
+            pistol_options.loose = loose
+            pistol_options.on_hit = fn(hit) {
+                health.pistol_hit(hit)
+                if raiders.group { raiders.group.pistol_hit(hit) }
+            }
+            let pistol = ship_machine_pistol(name + "_pistol_" + i, pistol_options)
+            guns.push(pistol)
+            pistols.push(pistol)
+            let spot = T.position(-0.46 + 0.92 * i, 1.03, 0.15) {}
+            contents.attach(spot)
+            if loose {
+                root.attach(pistol)
+                spot.attach(pistol.stand)
+            } else { spot.attach(pistol) }
         }
         return cabinet(name + "_weapon_cabinet", 1.55, [0.48, 0.84], contents)
     }
@@ -114,17 +125,17 @@ export fn radio_tower_armory(layout: any, socket: any, rank: f32, stock: any, he
     fn rounds(label: str) -> any { return sta_rocket_ammo(label, false) }
     fn silver_rounds(label: str) -> any { return sta_rocket_ammo(label, true) }
     let round_kinds = [rounds, silver_rounds]
-    fn ammo(side: str) -> any {
+    fn ammo(side: str, loose: any) -> any {
         let name = "radio_" + side + "_ammo"
         let contents = LOD.radius(0.0).hysteresis(0.0) {
             LOD.level(8.0) {}
             for i in range(ammo_per_kind) {
                 let x = -0.52 + 1.05 / Math.max(1.0, ammo_per_kind - 1.0) * i
-                T.position(x, 0.44, 0.13) { stock.add(name + "_bullet_" + i, bullet_magazine) }
-                T.position(x, 0.80, 0.13) { stock.add(name + "_plasma_" + i, plasma_rifle_ammo) }
+                T.position(x, 0.44, 0.13) { stock.add_slot(name + "_bullet_" + i, bullet_magazine, AMMO_RESTOCK_SECONDS, loose) }
+                T.position(x, 0.80, 0.13) { stock.add_slot(name + "_plasma_" + i, plasma_rifle_ammo, AMMO_RESTOCK_SECONDS, loose) }
                 if ammo_rockets {
                     T.position(x, 1.19, 0.13).rotation(Math.pi / 2.0, 0.0, 0.0) {
-                        stock.add(name + "_rocket_" + i, round_kinds[i % 2])
+                        stock.add_slot(name + "_rocket_" + i, round_kinds[i % 2], ROCKET_RESTOCK_SECONDS, loose)
                     }
                 }
             }
@@ -168,7 +179,8 @@ export fn radio_tower_armory(layout: any, socket: any, rank: f32, stock: any, he
     // One weapon cabinet and one ammo cabinet on the east and west blocks,
     // or the layout's own armory_spots ({ side, x, y, z, yaw, ammo_z, ammo_x }:
     // a weapon cabinet, and an ammo cabinet at ammo_z (and ammo_x, x by
-    // default) if it has one). Each
+    // default) if it has one, and parent (optional): something that moves
+    // to put them on, x, y, z and yaw being in its frame. Each
     // weapon cabinet stands under its own transform (spots, by side), which
     // a scene can move once it knows where it goes.
     let placements = []
@@ -187,20 +199,25 @@ export fn radio_tower_armory(layout: any, socket: any, rank: f32, stock: any, he
             placements.push({ side = side yaw = yaw x = x y = platform.top z = -0.85 ammo_z = 1.25 })
         }
     }
-    let root = T { name = "radio_tower_armories" }
     let spots = []
     for spot in placements {
+        let parent = root
+        let loose = null
+        if spot["parent"] {
+            parent = spot.parent
+            loose = root
+        }
         let weapon_spot = T.position(spot.x, spot.y, spot.z).rotation(0.0, spot.yaw, 0.0) {
             name = "radio_armory_" + spot.side
-            weapons(spot.side)
+            weapons(spot.side, loose)
         }
-        root.attach(weapon_spot)
+        parent.attach(weapon_spot)
         spots.push({ side = spot.side root = weapon_spot })
         if spot["ammo_z"] != null {
             let ammo_x = spot.x
             if spot["ammo_x"] != null { ammo_x = spot.ammo_x }
-            let ammo_spot = T.position(ammo_x, spot.y, spot.ammo_z).rotation(0.0, spot.yaw, 0.0) { ammo(spot.side) }
-            root.attach(ammo_spot)
+            let ammo_spot = T.position(ammo_x, spot.y, spot.ammo_z).rotation(0.0, spot.yaw, 0.0) { ammo(spot.side, loose) }
+            parent.attach(ammo_spot)
         }
     }
     fn bind_pointer(pointer: any) {

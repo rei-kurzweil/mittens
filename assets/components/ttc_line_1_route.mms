@@ -502,6 +502,8 @@ export fn ttc_line_1(options: TtcLine1Options) -> any {
                 for point in corridor.walk { way.push([origin[0] + point[2], origin[1] + point[1], origin[2] - point[0]]) }
                 corridor.way = way
                 corridor.hallway_room = corridor_room
+                // Where line_security hangs a turret on the way down.
+                corridor.stairwell = { room = stairwell turret = crossing.stairwell.turret }
                 corridor.depths = depths
                 corridor.add_room = fn(id, label, contents, region) { return make_room(security_frame, id, label, contents, region) }
                 to_security.hallway = corridor

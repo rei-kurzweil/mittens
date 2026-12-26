@@ -211,6 +211,7 @@ type ShipMachinePistolOptions = {
     restock_beats_per_second?: f32
     restock_seconds?: f32
     return_when_taken?: bool
+    loose?: any   // its stand moves (shared_grabbable's loose)
 }
 
 export fn ship_machine_pistol(label: str, options: ShipMachinePistolOptions) -> any {
@@ -226,7 +227,7 @@ export fn ship_machine_pistol(label: str, options: ShipMachinePistolOptions) -> 
     let on_hit = null
     let script = { shot = null can_fire = null }
     let full_auto = options && options["full_auto"] == true
-    let ammunition = 75
+    let ammunition = 128
     if full_auto { ammunition = FULL_AUTO_ROUNDS }
     let left_pointer = "#ship_left_hand_pointer"
     let right_pointer = "#ship_right_hand_pointer"
@@ -372,7 +373,7 @@ export fn ship_machine_pistol(label: str, options: ShipMachinePistolOptions) -> 
             ammo_refresh.play()
         }
     })
-    // A magazine refills to 128 even when the pistol started with fewer (and
+    // A magazine refills to 128 even when the pistol was given fewer (and
     // the full-auto one's box holds its 192).
     let capacity = ammunition
     if capacity < 128 { capacity = 128 }
@@ -398,10 +399,12 @@ export fn ship_machine_pistol(label: str, options: ShipMachinePistolOptions) -> 
             sharing.grab.set_ammo(amount)
         }
     }
-    // Pushing a magazine into the handle uses it up and refills the pistol.
+    // Pushing a magazine into the handle uses it up and refills the pistol,
+    // but only while a player holds it (as the selector shows only then): one
+    // on a shelf or worn leaves ammo that touches it alone.
     let magazine_well = Zone.cube([0.03, 0.045, 0.04]).enable_events() { name = label + "_magazine_well" }
     on(magazine_well, "ZoneEntered", fn(event) {
-        if !locally_owned() { return }
+        if !held.active || !locally_owned() { return }
         let magazine = claim_bullet_magazine(event)
         if !magazine { return }
         let rounds = magazine.rounds
@@ -501,7 +504,7 @@ export fn ship_machine_pistol(label: str, options: ShipMachinePistolOptions) -> 
         } on_released = fn(due) {
             if restock.timer { restock.timer.restart(due) }
         } } }
-        let grab = shared_grabbable({ socket = sharing.socket name = sharing.id + ".grip" target = grip rank = options.rank mounts = options["mounts"] stock = stock })
+        let grab = shared_grabbable({ socket = sharing.socket name = sharing.id + ".grip" target = grip rank = options.rank mounts = options["mounts"] stock = stock loose = options["loose"] })
         sharing.grab = grab
         grip_mount = grab.root
         if stock { restock.timer = weapon_restock(label, restock_rate, grab.restock, options["restock_seconds"]) }
@@ -547,6 +550,9 @@ export fn ship_machine_pistol(label: str, options: ShipMachinePistolOptions) -> 
     assembly.health_scale = MACHINE_PISTOL_HEALTH
     assembly.muzzle_pose = fn() { return tool.root.world_trs() }
     if sharing.socket {
+        // What stands on the shelf: with a moving one, attach it there and
+        // the assembly (its beams) to the scene.
+        assembly.stand = sharing.grab.root
         assembly.bind_pointer = sharing.grab.bind_pointer
         assembly.connect = fn(group, address) {
             sharing.grab.connect(group, address)

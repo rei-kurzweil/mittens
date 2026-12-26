@@ -1,9 +1,11 @@
-import { sta_ammo_cabinet } from "./sta_ammo_cabinet.mms"
+import { sta_ammo_cabinet, ROCKET_RESTOCK_SECONDS } from "./sta_ammo_cabinet.mms"
 
-export fn radio_tower_rocket_cabinet(name: str, at: vec3, yaw: f32, hide_beyond: f32) -> any {
+// loose: null, or, for a cabinet on something that moves (at and yaw in its
+// frame), a T at the scene's origin (weapon_restock's hold_until_taken).
+export fn radio_tower_rocket_cabinet(name: str, at: vec3, yaw: f32, hide_beyond: f32, loose: any) -> any {
     let label = name + "_silver"
     let stock = sta_ammo_cabinet(label, {
-        shelves = 3 fast = true restock_seconds = 300.0 beats_per_second = 2.0
+        shelves = 3 fast = true restock_seconds = ROCKET_RESTOCK_SECONDS beats_per_second = 2.0 loose = loose
     })
     let root = T.position(at[0], at[1], at[2]).rotation(0.0, yaw, 0.0) {
         name = name

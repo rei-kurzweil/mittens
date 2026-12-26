@@ -28,7 +28,7 @@ import { radio_tower_paths } from "./radio_tower_paths.mms"
 import { mitten_rocket_supply } from "./characters/mitten_leg_rockets.mms"
 import { radio_tower_rocket_cabinet } from "./radio_tower_rocket_cabinet.mms"
 import { shared_rockets } from "./network/shared_rockets.mms"
-import { sta_ammo_cabinet } from "./sta_ammo_cabinet.mms"
+import { sta_ammo_cabinet, ROCKET_RESTOCK_SECONDS } from "./sta_ammo_cabinet.mms"
 import { on_sta_round_detonated } from "./projectiles/sta_rocket_ammo.mms"
 import { shared_mounts } from "./network/shared_mounts.mms"
 import { arena_shields } from "./network/arena_shields.mms"
@@ -278,7 +278,7 @@ export fn radio_tower_scene(options: RadioTowerOptions) {
     // silver rounds only (one on each thigh to fly), restocking.
     let spawn_cabinet_at = [-3.0, 0.0, -layout.center_size[1] / 2.0 + 0.4 + spawn_z]
     let spawn_cabinet = sta_ammo_cabinet("radio_spawn_sta_silver", { shelves = 3 fast = true
-        restock_seconds = 300.0 beats_per_second = 2.0 })
+        restock_seconds = ROCKET_RESTOCK_SECONDS beats_per_second = 2.0 })
     let spawn_rockets = T.position(spawn_cabinet_at[0], spawn_cabinet_at[1], spawn_cabinet_at[2]) {
         name = "radio_spawn_rocket_cabinet"
         LOD.hysteresis(1.0) {
@@ -373,7 +373,7 @@ export fn radio_tower_scene(options: RadioTowerOptions) {
         let j = street.junction
         let lowrise_at = [j[0] - 4.3, j[1], j[2] - street.road_half - 2.85]
         if simple { lowrise_at = [j[0] - street.road_half + 0.8, j[1], j[2] - street.road_half - 6.0] }
-        lowrise_rockets = radio_tower_rocket_cabinet("radio_lowrise_rocket_cabinet", lowrise_at, Math.pi / 2.0, EQUIPMENT_HIDE)
+        lowrise_rockets = radio_tower_rocket_cabinet("radio_lowrise_rocket_cabinet", lowrise_at, Math.pi / 2.0, EQUIPMENT_HIDE, null)
         exterior.attach(lowrise_rockets.root)
         for spot in armory.spots {
             if spot.side == "lowrise" {

@@ -285,7 +285,7 @@ fn make_pistol(index) {
     let label = "rooftop_machine_pistol"
     if index > 1 { label = label + "_" + index }
     let options = weapon_options("arena.pistol." + index)
-    options.ammunition = 96
+    options.ammunition = 128
     options.shared_impacts = pistol_impacts
     options.on_hit = fn(hit) {
         combat_health.pistol_hit(hit)

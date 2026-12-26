@@ -477,7 +477,7 @@ fn sakura_twilight_loads_its_city_without_the_train() {
                     .get_component_by_id_as::<TextComponent>(ammo)
                     .unwrap()
                     .text,
-                "96"
+                "128"
             );
         }
     }

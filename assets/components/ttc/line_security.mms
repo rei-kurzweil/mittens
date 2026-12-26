@@ -3,9 +3,10 @@ import { surveillance_camera } from "../control_room/surveillance_camera.mms"
 import { subway_dark_surface } from "../towns/subway_loop_terrain.mms"
 import { hall_concrete, hall_sign, HALL_CONCRETE, HALL_CEILING } from "./hall_parts.mms"
 
-// Line 1's security: a pistol turret on the east platform's ceiling at each
-// of TURRET_STATIONS (Bloor-Yonge down to King; none at Union or north of
-// Bloor), and the security room at the bottom of the security corridor under
+// Line 1's security: six pistol turrets, one on the east platform's ceiling
+// at each of TURRET_STATIONS (Bloor-Yonge down to TMU), one just inside
+// Bloor-Yonge's doorway to the stairs to Line 2 and one just outside the
+// security room, over its blast door; and the security room at the bottom of the security corridor under
 // Bloor-Yonge's Line 2 platform (security_hallway.mms), with a monitor for each. A monitor's keyboard
 // captures a picture, changes camera, arms its turret and turns scanning on
 // and off; the covered red switch beside it lets the turret shoot players
@@ -15,7 +16,7 @@ import { hall_concrete, hall_sign, HALL_CONCRETE, HALL_CEILING } from "./hall_pa
 //
 // options: name, line (ttc_line_1's result), player (make_rooftop_player's
 // result, its locomotion attached), control (subway_control_state with
-// TURRET_STATIONS' count of cameras and monitors and two doors: the
+// six cameras and monitors and two doors: the
 // corridor's, and the silo's (shut = true: it starts shut)),
 // extra_targets (optional: fn() -> more target entries, { point, kind
 // ("npc" for a raider), alive() }), on_local_shot (optional: a shot landed
@@ -33,8 +34,8 @@ type LineSecurityOptions = {
     on_local_shot?: any
     on_turret_hit?: any
 }
-export let TURRET_STATIONS: any = ["bloor_yonge", "wellesley", "college", "tmu", "queen", "king"]
-// A station stays drawn this long for a capture.
+export let TURRET_STATIONS: any = ["bloor_yonge", "wellesley", "college", "tmu"]
+// A room stays drawn this long for a capture.
 let CAPTURE_HOLD = 5.0
 let WATCH_SECONDS = 0.2
 // From the platform's back wall, and from its +Z end.
@@ -49,10 +50,21 @@ export fn line_security(options: LineSecurityOptions) -> any {
     let graph = line.graph
     let control = options.control
     let player = options.player
-    let stops = []
+    // Where the turrets are, in the monitors' order: { id, label, room, turret
+    // ({ at, yaw, pitch, arm }, in the room's frame) }.
+    let posts = []
     for id in TURRET_STATIONS {
-        for stop in line.stops { if stop.id == id { stops.push(stop) } }
+        for stop in line.stops {
+            if stop.id != id { continue }
+            // At the +Z end, looking back along the whole platform.
+            posts.push({ id = id label = stop.label room = stop.room turret = {
+                at = [stop.platform_wall - TURRET_INSET, stop.platform_ceiling, stop.platform_half - TURRET_FROM_END]
+                yaw = 0.0 pitch = -0.2 arm = 0.0 } })
+        }
     }
+    let stairs = line.security.stairwell
+    posts.push({ id = "line_2_stairs" label = "Line 2 stairs" room = stairs.room turret = stairs.turret })
+    posts.push({ id = "security_door" label = "Security door" room = line.security.hallway_room turret = line.security.turret })
 
     let cameras = []
     // Who the turrets may notice, with their rooms: looked up once for all
@@ -67,10 +79,10 @@ export fn line_security(options: LineSecurityOptions) -> any {
         if options["extra_targets"] { for entry in options.extra_targets() { entries.push(entry) } }
         for entry in entries { entry.room = graph.locate(entry.point) }
         watch.entries = entries
-        // A turret runs only while its station is drawn (you're near, or its
+        // A turret runs only while its room is drawn (you're near, or its
         // picture or the headset wants it) or someone is in it.
         for i in range(len(cameras)) {
-            let room = stops[i].room
+            let room = posts[i].room
             let awake = graph.loaded(room)
             for entry in entries { if entry.room == room { awake = true } }
             cameras[i].set_awake(awake)
@@ -79,15 +91,15 @@ export fn line_security(options: LineSecurityOptions) -> any {
     })
 
     let rooms = { security = null control_room = null }
-    fn add_turret(index: f32, stop: any) {
+    fn add_turret(index: f32, post: any) {
         let mounted = { camera = null }
         let entry = { kind = "turret" index = index
             at = fn() -> vec3 { return mounted.camera.eye.world_trs().translation }
             alive = fn() -> bool { return mounted.camera.alive() } }
         let camera = surveillance_camera({
-            name = name + "_turret_" + stop.id label = stop.label yaw = 0.0 pitch = -0.2 gun = "pistol"
+            name = name + "_turret_" + post.id label = post.label yaw = 0.0 pitch = post.turret.pitch gun = "pistol"
             targets = fn() { return watch.entries }
-            in_area = fn(entry) { return entry.room == stop.room }
+            in_area = fn(entry) { return entry.room == post.room }
             hostile = fn(entry) {
                 let turret = control.state.turrets[index]
                 if entry.kind == "local" { return turret.attack_players }
@@ -101,24 +113,32 @@ export fn line_security(options: LineSecurityOptions) -> any {
             // monitors could be seen.
             on_sighting = fn() {
                 if !rooms.control_room || !graph.loaded(rooms.security) { return }
-                graph.hold(stop.room, CAPTURE_HOLD)
+                graph.hold(post.room, CAPTURE_HOLD)
                 rooms.control_room.capture(index)
             }
             on_stun = fn() { control.stun_camera(index) }
             on_destroy = fn(ammo) { control.destroy_camera(index, ammo) }
         })
         mounted.camera = camera
-        // At the +Z end, looking back along the whole platform; drawn with
-        // its station.
-        let spot = T.position(stop.platform_wall - TURRET_INSET, stop.platform_ceiling, stop.platform_half - TURRET_FROM_END) { camera.root }
-        stop.room.attach(spot)
+        // Drawn with its room.
+        let at = post.turret.at
+        let spot = T.position(at[0], at[1], at[2]).rotation(0.0, post.turret.yaw, 0.0) { camera.root }
+        if post.turret.arm > 0.0 {
+            // On a bracket from the wall behind it instead of a ceiling.
+            let arm = post.turret.arm
+            let bracket = T.position(0.0, 0.02, arm / 2.0 - 0.03).scale(0.08, 0.04, arm + 0.06) {
+                R.cube() { C.rgba(0.30, 0.31, 0.33, 1.0) }
+            }
+            spot.attach(bracket)
+        }
+        post.room.attach(spot)
         cameras.push(camera)
     }
-    for i in range(len(stops)) { add_turret(i, stops[i]) }
+    for i in range(len(posts)) { add_turret(i, posts[i]) }
 
-    // Before the control room listens: a capture draws its station first.
+    // Before the control room listens: a capture draws its room first.
     let capture_watch = control.listen(fn(kind, index) {
-        if kind == "capture" && index < len(stops) { graph.hold(stops[index].room, CAPTURE_HOLD) }
+        if kind == "capture" && index < len(posts) { graph.hold(posts[index].room, CAPTURE_HOLD) }
     })
 
     let place = line.security.room
@@ -132,7 +152,7 @@ export fn line_security(options: LineSecurityOptions) -> any {
         scope = { head = player.head head_target = player.head_target left = player.left right = player.right
             player_view = player.xr_camera rider = rider camera_view = player.camera_view
             on_view = fn(index) {
-                if index >= 0 && index < len(stops) { graph.view_from(stops[index].room) } else { graph.view_from(null) }
+                if index >= 0 && index < len(posts) { graph.view_from(posts[index].room) } else { graph.view_from(null) }
             } }
     }
     let room = control_room({

@@ -5,9 +5,11 @@ import { station_place } from "./station_place.mms"
 
 // Line 1's weapon stops: at each of ARMORY_STATIONS, side by side against a
 // platform wall, Radio Tower's weapon cabinet (one STA launcher, one plasma
-// rifle, one machine pistol), its ammo cabinet (three magazines, three
+// rifle, one machine gun, one machine pistol), its ammo cabinet (three magazines, three
 // plasma cells) and its silver rocket cabinet, with one or two shields by
-// them. The guns, magazines and cells are shared and restock on both
+// them. Union's cabinets ride the train instead, in its middle car (Union
+// keeps its shields): what's taken from them stays where it's put down, and
+// guns put down in a car ride it on both machines. The guns, magazines and cells are shared and restock on both
 // machines; rounds restock too, shot or used.
 //
 // They stand in the scene rather than in the station's room (a gun put down
@@ -32,7 +34,8 @@ type LineArmoriesOptions = {
 // at: the row's middle, along the east wall (wall = "east": z) or the
 // platform's +Z end wall (an island has no side wall: x).
 let ARMORY_STATIONS = [
-    { id = "union" wall = "east" at = 22.5 shields = 2 },
+    // cabinets = false: only its shields (its cabinets are on the train).
+    { id = "union" wall = "east" at = 22.5 shields = 2 cabinets = false },
     { id = "college" wall = "east" at = 14.0 shields = 1 },
     { id = "bloor_yonge" wall = "east" at = 16.5 shields = 2 },
     { id = "eglinton" wall = "end" at = 0.0 shields = 1 },
@@ -50,6 +53,16 @@ let SHIELD_OUT = 0.8
 let SHIELD_Y = 0.24
 // Stations' end walls stand this far inside their length.
 let END_WALL = 0.4
+// The train's, in its car's frame: weapons and ammo side by side along the
+// +X wall between the seat banks, rockets across the aisle.
+let TRAIN_CAR = 1
+let TRAIN_CABINET_X = 1.0
+let TRAIN_WEAPONS_Z = -0.85
+let TRAIN_AMMO_Z = 0.80
+let TRAIN_ROCKETS_X = -1.18
+// The cars' shared mount ids (shared_mounts), one each from here; clear of
+// the players' equipment slots.
+let CAR_MOUNTS = 2000
 
 export fn line_armories(options: LineArmoriesOptions) -> any {
     let armory_spots = []
@@ -66,17 +79,38 @@ export fn line_armories(options: LineArmoriesOptions) -> any {
         }
         let yaw = station.yaw - Math.pi / 2.0
         if place.wall == "end" { yaw = station.yaw + Math.pi }
-        let weapons = spot(WEAPONS_AT, CABINET_OUT, 0.0)
-        let ammo = spot(AMMO_AT, CABINET_OUT, 0.0)
-        armory_spots.push({ side = place.id x = weapons[0] y = 0.0 z = weapons[2] yaw = yaw ammo_x = ammo[0] ammo_z = ammo[2] })
-        rocket_spots.push({ id = place.id at = spot(ROCKETS_AT, ROCKETS_OUT, 0.0) yaw = yaw })
+        if place["cabinets"] != false {
+            let weapons = spot(WEAPONS_AT, CABINET_OUT, 0.0)
+            let ammo = spot(AMMO_AT, CABINET_OUT, 0.0)
+            armory_spots.push({ side = place.id x = weapons[0] y = 0.0 z = weapons[2] yaw = yaw ammo_x = ammo[0] ammo_z = ammo[2] })
+            rocket_spots.push({ id = place.id at = spot(ROCKETS_AT, ROCKETS_OUT, 0.0) yaw = yaw })
+        }
         for i in range(place.shields) { shield_spots.push(spot(SHIELDS_AT[i], SHIELD_OUT, SHIELD_Y)) }
     }
+    // In the car's deck, so riders bump into them.
+    let cars = options.line.train.parts
+    let car = cars[TRAIN_CAR]
+    armory_spots.push({ side = "train" parent = car.deck x = TRAIN_CABINET_X y = car.floor_top z = TRAIN_WEAPONS_Z yaw = -Math.pi / 2.0
+        ammo_x = TRAIN_CABINET_X ammo_z = TRAIN_AMMO_Z })
     let armory = radio_tower_armory({ armory_spots = armory_spots guns_per_kind = 1 ammo_per_kind = 3 ammo_rockets = false security_rack = false },
         options.socket, options.rank, options.stock, options.health, options.on_rocket, options.raiders, options.mounts)
     for one in rocket_spots {
-        let cabinet = radio_tower_rocket_cabinet("ttc_" + one.id + "_rocket_cabinet", one.at, one.yaw, EQUIPMENT_HIDE)
+        let cabinet = radio_tower_rocket_cabinet("ttc_" + one.id + "_rocket_cabinet", one.at, one.yaw, EQUIPMENT_HIDE, null)
         armory.root.attach(cabinet.root)
+    }
+    let train_rockets = radio_tower_rocket_cabinet("ttc_train_rocket_cabinet", [TRAIN_ROCKETS_X, car.floor_top, 0.0], Math.pi / 2.0,
+        EQUIPMENT_HIDE, armory.root)
+    car.deck.attach(train_rockets.root)
+    // A gun let go inside a car rides it on the peer's machine too. The car
+    // itself has attached it by now (subway_car's hold).
+    if options["mounts"] {
+        for i in range(len(cars)) {
+            let id = CAR_MOUNTS + i
+            options.mounts.register(id, cars[i].hold)
+            on(cars[i].hold, "ZoneDropped", fn(drop) {
+                if drop.target.shared_mount_changed { drop.target.shared_mount_changed(id) }
+            })
+        }
     }
     armory.shield_spots = shield_spots
     return armory

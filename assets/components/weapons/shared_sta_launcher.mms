@@ -23,6 +23,7 @@ type SharedStaLauncherOptions = {
     restock_beats_per_second?: f32
     restock_seconds?: f32
     return_when_taken?: bool
+    loose?: any   // its stand moves (shared_grabbable's loose)
 }
 
 // How long the barrel smokes after a shot (weapon_smoke).
@@ -42,11 +43,14 @@ export fn shared_sta_launcher(label: str, options: SharedStaLauncherOptions) -> 
         restock.grab.set_ammo(amount)
         if amount == 0 { restock.timer.start() }
     }
+    let held = { pointer = null hand = "" }
+    // A round touching the breech goes in only while the launcher is held.
+    fn takes_rounds() -> bool { return held.pointer != null }
     fn can_reload() -> bool { return !restock.timer || restock.grab.state.owner == options.rank }
     let tool = sta_rocket_launcher({
         name = label socket = options["socket"] weapon_id = options.weapon_id
         can_fire = options["can_fire"] on_hit = options["on_hit"] on_explosion = options["on_explosion"]
-        on_ammo = on_ammo can_reload = can_reload fast_rocket = options["fast_rocket"]
+        on_ammo = on_ammo can_reload = can_reload takes_rounds = takes_rounds fast_rocket = options["fast_rocket"]
         // The barrel smokes a moment after each shot.
         on_launch = fn(launch) { if barrel_smoke.trail { barrel_smoke.trail.puff(LAUNCH_SMOKE_SECONDS) } }
     })
@@ -65,7 +69,6 @@ export fn shared_sta_launcher(label: str, options: SharedStaLauncherOptions) -> 
     }
     // One weapon fits on each thigh slot (avatar_equipment.mms).
     grip.equipment_kind = "weapon"
-    let held = { pointer = null hand = "" }
     let breech = { pointer = null target = null outgoing = null incoming = null }
     fn update_hinge_bindings() {
         let local = breech.pointer != null
@@ -90,7 +93,7 @@ export fn shared_sta_launcher(label: str, options: SharedStaLauncherOptions) -> 
         } on_released = fn(due) {
             if restock.timer { restock.timer.restart(due) }
         } } }
-        grab = shared_grabbable({ socket = options.socket name = options.weapon_id + ".grip" target = grip rank = options.rank mounts = options["mounts"] stock = stock })
+        grab = shared_grabbable({ socket = options.socket name = options.weapon_id + ".grip" target = grip rank = options.rank mounts = options["mounts"] stock = stock loose = options["loose"] })
         if stock {
             restock.grab = grab
             restock.timer = weapon_restock(label, restock_rate, grab.restock, options["restock_seconds"])

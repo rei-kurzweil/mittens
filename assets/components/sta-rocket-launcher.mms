@@ -16,6 +16,9 @@ export fn sta_rocket_launcher(options) {
     let on_explosion = options["on_explosion"]
     let on_ammo = options["on_ammo"]
     let can_reload = options["can_reload"]
+    // Optional: whether a round pushed into the breech goes in now
+    // (load_round, for scripts, doesn't ask).
+    let takes_rounds = options["takes_rounds"]
     let fast = options["fast_rocket"]
     // sound: set once it's built.
     let launch = { sound = null }
@@ -93,7 +96,7 @@ export fn sta_rocket_launcher(options) {
         return true
     }
     on(reload_zone, "ZoneEntered", fn(event) {
-        if !can_insert() { return }
+        if (takes_rounds && !takes_rounds()) || !can_insert() { return }
         let round = claim_sta_rocket_ammo(event)
         if !round { return }
         chamber_round(round)

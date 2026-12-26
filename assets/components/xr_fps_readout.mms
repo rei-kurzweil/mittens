@@ -1,7 +1,7 @@
 // Small XR frame-rate readout: the smoothed number with a static "fps" label,
 // fixed beside the health bar, and above it a stats panel (kept out of the
 // middle of the view) that drags on its own, top to bottom: a title bar
-// (drag handle, with the record button), then a line each, a small label
+// (with the record button), then a line each, a small label
 // and a larger value: components, renderables drawn / all, lights in the
 // light buffer / all, skinned meshes drawn / all, joints posed a frame
 // (hidden rigs are posed too), then where a frame's time goes in
@@ -26,8 +26,8 @@
 //     with Performance.mark (tools/log_marker_pad.mms's buttons) go in their
 //     second's `marks`: grep -n 'marks = "[^"]' finds them.
 // A looping one-second clip drives it: no script runs between ticks.
-// The title bar drags the panel about in the HUD's plane (pointer and
-// trigger): down in front to read it, back up out of the way. The fps
+// Anywhere on the panel but its buttons drags it about in the HUD's plane
+// (pointer and trigger): down in front to read it, back up out of the way. The fps
 // number stays put.
 // RendererStats rebuilds only the fps number's glyphs; labels are built once.
 // Mount it inside an existing hud() display so it adds no spring of its own.
@@ -40,6 +40,7 @@ let SAVED_TITLE_SECONDS = 8
 let RECORD_RED = [0.85, 0.08, 0.08, 1.0]
 let WHITE = [1.0, 1.0, 1.0, 1.0]
 let OPTION_BACK = [0.12, 0.13, 0.16, 0.85]
+let BACKGROUND = [0.05, 0.06, 0.08, 0.45]
 let FIELDS = ["gpu_ms", "script_ms", "prep_ms", "record_ms"]
 // The panel is one layout, downward from its top: the title, rows of fixed
 // height, then the controls; it starts just clear above the fps number.
@@ -357,8 +358,8 @@ export fn xr_fps_readout(position) {
         body
         clock
     }
-    // The stats panel, above the fps number; its title bar drags it (only
-    // it: the number stays beside the health bar). In the body, so hiding
+    // The stats panel, above the fps number; its title bar and its
+    // background drag it (only it: the number stays beside the health bar). In the body, so hiding
     // hides it too.
     let panel = T.position(0.0, PANEL_TOP, 0.0) { name = "xr_fps_readout_panel" }
     body.attach(panel)
@@ -377,6 +378,26 @@ export fn xr_fps_readout(position) {
             Style { width(COLUMN_WIDTH - 2.0 * PAD_X - TITLE_HEIGHT) font_size(TITLE_SIZE) color(WHITE) }
             title_text
         }
+    }
+    // Behind the rows (which let rays through) and the buttons (which take
+    // them first). There only while the panel is open: hidden, it would still
+    // stop pointer rays.
+    let backing = { root = null }
+    fn show_background(on: bool) {
+        if backing.root { backing.root.remove_subtree() }
+        backing.root = null
+        if !on { return }
+        let background = T.position(COLUMN_WIDTH / 2.0, -PANEL_HEIGHT / 2.0, -0.03) {
+            name = "xr_fps_readout_background"
+            Draggable.target(panel).plane("object")
+            Grabbable.off()
+            Raycastable.enabled()
+            T.scale(COLUMN_WIDTH, PANEL_HEIGHT, 1.0) {
+                R.plane() { C.rgba(BACKGROUND[0], BACKGROUND[1], BACKGROUND[2], BACKGROUND[3]) }
+            }
+        }
+        backing.root = background
+        panel.attach(background)
     }
     let system_rows = []
     for i in range(SYSTEM_ROWS) {
@@ -418,6 +439,7 @@ export fn xr_fps_readout(position) {
     fn set_open(open) {
         state.open = open
         clear_minute()
+        show_background(open)
         panel.set_rendered(open)
     }
     on(hide, "Click", fn(event) { set_open(false) })

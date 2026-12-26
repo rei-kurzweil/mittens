@@ -51,10 +51,11 @@ import { log_marker_pad } from "../assets/components/tools/log_marker_pad.mms"
 // other's Mitten. The host runs the train; the peer sees it where the
 // host's is.
 //
-// Weapons: Union (halfway along the east platform's +Z half), College,
-// Bloor-Yonge, Eglinton and Finch each have a weapon cabinet (an STA
-// launcher, a plasma rifle, a machine pistol), an ammo cabinet, silver
-// rockets and a shield or two (ttc/line_armories.mms). Guns and ammo are
+// Weapons: the train's middle car, College, Bloor-Yonge, Eglinton and Finch
+// each have a weapon cabinet (an STA launcher, a plasma rifle, a machine gun,
+// a machine pistol), an ammo cabinet and silver rockets, and Union and those
+// stations a shield or two (ttc/line_armories.mms). Ammo goes only into a gun
+// you're holding. Guns and ammo are
 // shared: taken on one machine, gone on the other, and restocked for both.
 // A rocket on each thigh flies (XR), up to three times as fast the longer
 // you thrust. Rockets can be shot: in the air one hit does it, on a shelf
@@ -82,7 +83,8 @@ import { log_marker_pad } from "../assets/components/tools/log_marker_pad.mms"
 // two flights down to the security room behind a blast door (a button each
 // side), and off that, behind another (shut at first), the missile silo,
 // its mouth barred, with stars over it. Six monitors there watch
-// six ceiling turrets, one at each station from King to Bloor-Yonge:
+// six turrets, one at each station from TMU to Bloor-Yonge, one inside
+// Bloor-Yonge's doorway to the Line 2 stairs and one over the blast door:
 // Capture, Camera, Arm and Scan on each keyboard, and beside it who the
 // turret may shoot (the covered red switch: players; the paw: raider
 // Mittens). They start disarmed.

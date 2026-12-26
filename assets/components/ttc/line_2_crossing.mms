@@ -19,7 +19,8 @@ import { hall_tiles, hall_concrete, hall_shell, hall_sign, span, HALL_WALL, HALL
 // inside face), wall_thick, doorway (one of subway_station_platform's
 // east_doorways, LINE_2_DOORWAY_WIDTH wide).
 // Returns { station, stairwell } (each { root, region ([centre, half size,
-// yaw]) }, end ({ x, z, level }: that end wall's outside, for
+// yaw]) }; the stairwell's also turret: where one hangs just inside the doorway,
+// looking down the stairs), end ({ x, z, level }: that end wall's outside, for
 // security_stairs), walk (points on the floors from Line 1's platform to that
 // doorway) }; the flight itself draws with the station). The stairwell's has a
 // second box, on Line 1's platform in front of the doorway: from further
@@ -131,7 +132,8 @@ export fn line_2_crossing(options: Line2CrossingOptions) -> any {
         walk = walk
         end = { x = CENTRE_X + LENGTH / 2.0 z = z level = level }
         station = { root = station region = [[CENTRE_X, (bottom + roof) / 2.0, z], [half + STUB, (roof - bottom) / 2.0, opening + 1.0], 0.0] }
-        stairwell = { root = stairwell region = [[(x0 + hole_x) / 2.0, (roof - 0.4 + HEIGHT) / 2.0, z],
+        stairwell = { root = stairwell turret = { at = [x0 + NECK / 2.0, HEIGHT, z] yaw = -Math.pi / 2.0 pitch = -0.45 arm = 0.0 }
+            region = [[(x0 + hole_x) / 2.0, (roof - 0.4 + HEIGHT) / 2.0, z],
             [(hole_x - x0) / 2.0, (HEIGHT - roof + 0.4) / 2.0, SHAFT_HALF], 0.0,
             [[(options.wall - APPROACH + x0) / 2.0, HEIGHT / 2.0, z], [(x0 - options.wall + APPROACH) / 2.0, HEIGHT / 2.0 + 0.5, SHAFT_HALF + 1.5], 0.0]] }
     }

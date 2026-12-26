@@ -251,7 +251,7 @@ export fn radio_tower_station(options: RadioTowerStationOptions) -> any {
     let sky_glow = [0.55, 0.50, 0.85]
     if options["morning"] { sky_glow = [0.82, 0.89, 1.0] }
     let silo_stock = radio_tower_rocket_cabinet("radio_silo_rocket_cabinet",
-        [silo.x, silo.floor + 0.012, silo.z - silo.radius + 1.1], 0.0, EQUIPMENT_HIDE)
+        [silo.x, silo.floor + 0.012, silo.z - silo.radius + 1.1], 0.0, EQUIPMENT_HIDE, null)
     let inside = subway_interior({
         layout = layout dark = subway_dark_surface() player = options.player control = control
         frame = frame

@@ -257,6 +257,11 @@ fn mms_shared_grab_late_receiver_gets_final_release_snapshot() {
 
 /// Like `load`, plus a moving "cart" whose zone is shared mount 7.
 fn load_with_cart(port: u16, other: u16, rank: u32) -> Universe {
+    load_cart_scene(port, other, rank, "", "shared.root")
+}
+
+/// `options` are more of the prop's shared_grabbable options; `stand` places it.
+fn load_cart_scene(port: u16, other: u16, rank: u32, options: &str, stand: &str) -> Universe {
     let mut scene = Universe::new(World::default());
     scene
         .load_mms_source_at_path(
@@ -266,6 +271,8 @@ import {{ shared_grabbable }} from "../assets/components/network/shared_grabbabl
 import {{ shared_mounts, attach_drops }} from "../assets/components/network/shared_mounts.mms"
 let socket = UdpSocket.bind("127.0.0.1:{port}") {{}}
 socket
+let scene_root = T {{ name = "scene_root" }}
+scene_root
 let mounts = shared_mounts()
 let pointer = Pointer {{ name = "pointer" }}
 T.position(0.0, 1.0, 2.0) {{ name = "driver" pointer }}
@@ -278,8 +285,8 @@ let bed = Zone.cube([0.5, 0.5, 0.5]).receive_drops(0) {{ name = "cart_bed" }}
 let cart = T.position(3.0, 1.0, 0.0) {{ name = "cart" bed }}
 cart
 attach_drops(bed, mounts, 7)
-let shared = shared_grabbable({{ socket = socket name = "prop.1" target = prop rank = {rank} mounts = mounts }})
-shared.root
+let shared = shared_grabbable({{ socket = socket name = "prop.1" target = prop rank = {rank} mounts = mounts {options} }})
+{stand}
 shared.bind_pointer(pointer)
 let channels = T {{ name = "channels" }}
 channels
@@ -366,6 +373,55 @@ fn mms_shared_mount_drop_attaches_on_both_peers_and_rides_without_streaming() {
     set_world_translation(&mut a, "cart", [9.0, 1.0, 0.0]);
     tick(&mut a, &mut b, 5);
     assert_eq!(position(&a, "prop"), resting, "an unmounted prop stays put");
+}
+
+/// On a stand that moves (a cabinet on a train) a resting item rides it; taken
+/// and put down elsewhere it stays there on both peers.
+#[test]
+fn an_item_taken_from_a_moving_stand_is_left_where_its_put_down() {
+    let a = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
+    let b = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
+    let ports = (
+        a.local_addr().unwrap().port(),
+        b.local_addr().unwrap().port(),
+    );
+    drop((a, b));
+    let load = |port, other, rank| {
+        load_cart_scene(
+            port,
+            other,
+            rank,
+            "loose = scene_root",
+            "cart.attach(shared.root)",
+        )
+    };
+    let (mut a, mut b) = (load(ports.0, ports.1, 1), load(ports.1, ports.0, 2));
+    tick(&mut a, &mut b, 100);
+    for scene in [&mut a, &mut b] {
+        let p = position(scene, "prop");
+        assert!((p[0] - 3.0).abs() < 1e-3, "rests on the cart: {p:?}");
+        set_world_translation(scene, "cart", [6.0, 1.0, 0.0]);
+    }
+    tick(&mut a, &mut b, 20);
+    for scene in [&a, &b] {
+        let p = position(scene, "prop");
+        assert!((p[0] - 6.0).abs() < 1e-3, "rides the cart: {p:?}");
+    }
+
+    grab(&mut a);
+    tick(&mut a, &mut b, 5);
+    move_driver(&mut a, -2.0);
+    tick(&mut a, &mut b, 10);
+    release(&mut a);
+    tick(&mut a, &mut b, 30);
+    same_pose(&a, &b);
+    let resting = position(&a, "prop");
+    for scene in [&mut a, &mut b] {
+        set_world_translation(scene, "cart", [12.0, 1.0, 0.0]);
+    }
+    tick(&mut a, &mut b, 20);
+    assert_eq!(position(&a, "prop"), resting, "left where it was put down");
+    same_pose(&a, &b);
 }
 
 /// A hand's own drop receiver (its wrist slot) refuses what that hand lets

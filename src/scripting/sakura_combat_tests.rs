@@ -898,3 +898,84 @@ fn each_machine_gun_shot_kicks_the_hand_holding_it() {
     kicked(&mut scene, 60);
     assert!(kicked(&mut scene, 60).is_empty(), "the kick ends");
 }
+
+/// A magazine that touches a pistol nobody holds (on its shelf, say) stays;
+/// one pushed into a held pistol is used up.
+#[test]
+fn a_magazine_is_used_up_only_by_a_pistol_in_the_hand() {
+    let mut scene = Universe::new(World::default());
+    let clock = Arc::new(TestClock::default());
+    scene
+        .load_mms_source_at_path(
+            r##"
+            import { ship_machine_pistol } from "../assets/components/weapons/ship_machine_pistol.mms"
+            import { bullet_magazine } from "../assets/components/weapons/bullet_magazine.mms"
+            let gun = ship_machine_pistol("held_pistol", { ammunition = 5 })
+            T.position(2, 1, 0) { gun }
+            let magazine = bullet_magazine("spare_magazine")
+            T.position(5, 1, 0) { magazine }
+            let pointer_frame = T { Pointer { name = "test_pointer" } }
+            pointer_frame
+            "##,
+            "examples/_held_reload_test.mms",
+        )
+        .unwrap();
+    scene.systems.audio = Default::default();
+    scene.systems.clock.set_driver(clock.clone());
+    let tick = |scene: &mut Universe, frames| {
+        for _ in 0..frames {
+            advance(scene, &clock);
+        }
+    };
+    tick(&mut scene, 3);
+    let pointer = named(&scene, "test_pointer");
+    let pistol = named(&scene, "held_pistol_grip");
+    let well = named(&scene, "held_pistol_magazine_well");
+    let ammo = named(&scene, "held_pistol_ammo_count");
+    let magazine = named(&scene, "spare_magazine");
+    let probe = scene
+        .world
+        .find_component(magazine, "#bullet_magazine_zone")
+        .unwrap();
+    let rounds = |scene: &Universe| {
+        scene
+            .world
+            .get_component_by_id_as::<TextComponent>(ammo)
+            .unwrap()
+            .text
+            .clone()
+    };
+    let push_in = |scene: &mut Universe| {
+        scene.command_queue.push_event(
+            well,
+            EventSignal::ZoneEntered {
+                zone: well,
+                other_zone: probe,
+                collidable: probe,
+                movement_target: magazine,
+                movement_target_offset: [0.0; 3],
+            },
+        );
+    };
+    push_in(&mut scene);
+    tick(&mut scene, 3);
+    assert_eq!(rounds(&scene), "5");
+    assert!(scene.world.get_component_record(magazine).is_some());
+
+    scene.command_queue.push_event(
+        pistol,
+        EventSignal::GrabStart {
+            pointer,
+            raycaster: pointer,
+            renderable: pistol,
+            target: pistol,
+            ray_origin_world: [0.0; 3],
+            ray_dir_world: [0.0, 0.0, -1.0],
+        },
+    );
+    tick(&mut scene, 3);
+    push_in(&mut scene);
+    tick(&mut scene, 3);
+    assert_eq!(rounds(&scene), "128");
+    assert!(scene.world.get_component_record(magazine).is_none());
+}

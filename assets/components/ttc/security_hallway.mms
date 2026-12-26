@@ -16,7 +16,8 @@ import { hall_concrete, hall_shell, span, HALL_CONCRETE, HALL_CEILING } from "./
 // floor), room ({ at (the middle of a control_room's floor), yaw, width,
 // depth, height }), door (its blast_door, open), door_root, buttons ({
 // inside }: a { at, yaw } on the room's side for its button; there's none in
-// the corridor), walk (points on the floors, entrance to room) }.
+// the corridor), turret (where one goes just outside that door: { at, yaw,
+// pitch, arm (its bracket's length back to the wall) }), walk (points on the floors, entrance to room) }.
 type SecurityHallwayOptions = { name: str, layout: any }
 let T_WALL = 0.3
 // Line 1's corridor is much shorter than the Subway Station's: from the
@@ -28,6 +29,8 @@ let STAIR_STEPS = 22
 let STAIR_RUN = 0.26
 let STAIR_LANDING = 1.4
 let DOOR = [1.4, 2.4]
+// A turret over the blast door stands this far off the wall.
+let TURRET_ARM = 0.45
 // Glide rises per step.
 let FINE = 5
 
@@ -160,6 +163,8 @@ export fn security_hallway(options: SecurityHallwayOptions) -> any {
         door = framed.door door_root = door_root
         walk = [[stair_x + 0.4, top, z], [landing_x[1] - 0.2, middle, z], [landing_x[0] + 0.2, middle, z],
             [bottom_x - 0.3, 0.0, z], [place.x, 0.0, place.z]]
+        // On the wall over the blast door, looking up the stairs.
+        turret = { at = [door_x + T_WALL + TURRET_ARM, 3.2, z] yaw = -Math.pi / 2.0 pitch = 0.2 arm = TURRET_ARM }
         buttons = {
             inside = { at = [door_x - 0.03, 1.2, place.z + 1.15] yaw = -Math.pi / 2.0 }
         }

@@ -1,4 +1,4 @@
-import { ammo_restock_slot } from "./weapons/weapon_restock.mms"
+import { moving_restock_slot } from "./weapons/weapon_restock.mms"
 import { sta_rocket_ammo } from "./projectiles/sta_rocket_ammo.mms"
 
 fn panel(position, size, color) {
@@ -7,8 +7,13 @@ fn panel(position, size, color) {
     }
 }
 
+// How long a used round takes to come back in the scenes' cabinets.
+export let ROCKET_RESTOCK_SECONDS: f32 = 60.0
+
 // options (optional): shelves (default 4, five rounds each) and fast (true
-// for all silver, false for all red; by default they alternate).
+// for all silver, false for all red; by default they alternate),
+// restock_seconds (rounds come back), beats_per_second, and loose (for a
+// cabinet that moves, weapon_restock's hold_until_taken).
 export fn sta_ammo_cabinet(label, options) {
     let frame = [0.27, 0.30, 0.33]
     let shelves = [0.43, 0.46, 0.49]
@@ -16,11 +21,13 @@ export fn sta_ammo_cabinet(label, options) {
     let fast = null
     let restock_seconds = null
     let beats_per_second = 2.0
+    let loose = null
     if options {
         restock_seconds = options["restock_seconds"]
         if options["beats_per_second"] != null { beats_per_second = options.beats_per_second }
         if options["shelves"] != null { rows = options.shelves }
         fast = options["fast"]
+        loose = options["loose"]
     }
     let height = 0.24 + 0.43 * rows
     fn is_fast(row, column) {
@@ -42,8 +49,8 @@ export fn sta_ammo_cabinet(label, options) {
                 for column in range(5) {
                     T.position((column - 2) * 0.15, 0.179, 0.10).rotation(Math.pi / 2, 0.0, 0.0) {
                         let silver = is_fast(row, column)
-                        ammo_restock_slot(label + "_round_" + row + "_" + column, restock_seconds, beats_per_second,
-                            fn(name) { return sta_rocket_ammo(name, silver) })
+                        moving_restock_slot(label + "_round_" + row + "_" + column, restock_seconds, beats_per_second,
+                            fn(name) { return sta_rocket_ammo(name, silver) }, loose)
                     }
                 }
             }

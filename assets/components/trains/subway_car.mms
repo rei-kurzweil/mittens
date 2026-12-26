@@ -45,7 +45,8 @@ import { sliding_panel } from "./sliding_panel.mms"
 // port, sliding_panel.mms).
 // Returns { root, length, width, floor_top, roof_top, set_doors, contacts
 // (its bogie centres along local Z, where it meets a track), deck (the carry
-// deck's CollisionContext, for solid fittings), front (with front_opens:
+// deck's CollisionContext, for solid fittings), hold (the zone that takes
+// things let go inside), front (with front_opens:
 // { window, port } (sliding_panel's results), port_x (the port's middle) and
 // on_open(callback(index, open, done)): 0 the window, 1 the port; else null) }.
 let LENGTH = 15.0
@@ -677,5 +678,5 @@ export fn subway_car(options: SubwayCarOptions) -> any {
         for door in doors { door.set_open(t) }
     }
     return { root = root length = LENGTH width = WIDTH floor_top = FLOOR_TOP roof_top = SUBWAY_CAR_ROOF_TOP set_doors = set_doors
-        contacts = [-BOGIE_CENTRE, BOGIE_CENTRE] deck = deck front = front }
+        contacts = [-BOGIE_CENTRE, BOGIE_CENTRE] deck = deck hold = hold front = front }
 }

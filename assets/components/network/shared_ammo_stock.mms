@@ -1,5 +1,5 @@
 import { vec4 } from "types"
-import { weapon_restock } from "../weapons/weapon_restock.mms"
+import { weapon_restock, hold_until_taken } from "../weapons/weapon_restock.mms"
 
 // One packet covers Radio Tower's two sets of 18 shelf slots.
 let STOCK_FIELDS = 9
@@ -43,19 +43,24 @@ export fn shared_ammo_stock(socket: any, host: bool, seconds: f32, beats_per_sec
             }
             state.dt = 1.0
         }
-        slot.anchor.attach(item)
+        if slot.loose { hold_until_taken(item, slot.holder, slot.anchor, slot.loose) }
+        else { slot.anchor.attach(item) }
     }
-    fn add(name: str, make: any) -> any {
+    fn add(name: str, make: any) -> any { return add_slot(name, make, seconds, null) }
+    // A slot with its own restock time, and (loose, a T at the scene's
+    // origin) on a shelf that moves: see weapon_restock's hold_until_taken.
+    fn add_slot(name: str, make: any, restock_seconds: f32, loose: any) -> any {
         let anchor = T { name = name + "_stock" }
         let slot = { name = name make = make anchor = anchor item = null version = 0.0
-            pending = false synced = false timer = null }
+            pending = false synced = false timer = null loose = loose holder = null }
+        if loose { slot.holder = T { name = name + "_holder" } }
         slots.push(slot)
         if host {
             slot.timer = weapon_restock(name, beats_per_second, fn() {
                 slot.version = slot.version + 1
                 ensure_pickup(slot)
                 state.dt = 1.0
-            }, seconds)
+            }, restock_seconds)
             anchor.attach(slot.timer.root)
         }
         ensure_pickup(slot)
@@ -170,5 +175,5 @@ export fn shared_ammo_stock(socket: any, host: bool, seconds: f32, beats_per_sec
             if request { state.requests.write(request) }
         }
     }
-    return { add = add connect = connect disconnect = disconnect tick = tick shelved = shelved take = take }
+    return { add = add add_slot = add_slot connect = connect disconnect = disconnect tick = tick shelved = shelved take = take }
 }

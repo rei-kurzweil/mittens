@@ -179,6 +179,7 @@ type PlasmaRifleOptions = {
     restock_beats_per_second?: f32
     restock_seconds?: f32
     return_when_taken?: bool
+    loose?: any   // its stand moves (shared_grabbable's loose)
     start_rate?: f32
     max_rate?: f32
     ramp_seconds?: f32
@@ -423,10 +424,11 @@ export fn plasma_rifle(label: str, options: PlasmaRifleOptions) -> any {
         return { root = root use_start = use_start use_end = use_end connect = connect_mounted disconnect = disconnect_mounted tune = tune }
     }
 
-    // Pushing a plasma cell into the handle uses it up and refills the rifle.
+    // Pushing a plasma cell into the handle uses it up and refills the rifle,
+    // but only while a player holds it.
     let cell_well = Zone.cube([0.03, 0.045, 0.04]).enable_events() { name = label + "_cell_well" }
     on(cell_well, "ZoneEntered", fn(event) {
-        if unlimited || (state.grab && state.grab.state.owner != options.rank) { return }
+        if unlimited || !state.pointer || (state.grab && state.grab.state.owner != options.rank) { return }
         let cell = claim_magazine(event, PLASMA_AMMO_KIND)
         if !cell { return }
         let rounds = cell.rounds
@@ -555,7 +557,7 @@ export fn plasma_rifle(label: str, options: PlasmaRifleOptions) -> any {
         } }
     }
     let grab = shared_grabbable({ socket = options.socket name = options.weapon_id + ".grip" target = grip
-        rank = options.rank mounts = options["mounts"] stock = stock })
+        rank = options.rank mounts = options["mounts"] stock = stock loose = options["loose"] })
     state.grab = grab
     if stock && restock_rate != null {
         restock.timer = weapon_restock(label, restock_rate, grab.restock, options["restock_seconds"])

@@ -8,6 +8,8 @@
 import { f32, vec3, vec4 } from "types"
 
 let world_mount = 0
+// Resting on a stand that moves (options.loose).
+let stand_mount = -1
 // Event records repeat on the 50 ms send cadence: about 200 ms in total.
 let event_repeats = 4
 
@@ -15,11 +17,18 @@ let event_repeats = 4
 // shared_mounts() and is shared by every item and mount in the scene.
 // Weapons can also pass stock: { capacity, apply(amount, restocked) } and
 // optionally on_taken() and on_released(due) (see `released`).
+// loose (optional): for a stand that moves (a cabinet on a train), a T at the
+// scene's origin. Once taken the item belongs there, so it's left where it's
+// put down instead of following its stand; a restock brings it back. While it
+// rests its pose travels relative to the stand.
 export fn shared_grabbable(options) {
     let target = options.target
     // Identity mount: incoming world poses are also local here. Reattaching a
     // losing local hold invalidates native following through existing lifecycle.
     let mount = T { name = options.name + "_mount" target }
+    let loose = options["loose"]
+    let root = mount
+    if loose { root = T { name = options.name + "_stand" mount } }
     let stock = options["stock"]
     let on_mount = options["on_mount"]
     let home = null
@@ -32,6 +41,14 @@ export fn shared_grabbable(options) {
         state.ammo = stock.capacity
         kind = { revision: f32, owner: f32, held: f32, mount: f32, translation: vec3, rotation: vec4, ammo: f32, restocks: f32 }
     }
+    if loose { state.mount = stand_mount }
+    // Where `mount` is: on the stand, or loose in the scene.
+    let place_of = { stand = true }
+    fn put_mount(on_stand) {
+        if !loose || place_of.stand == on_stand { return }
+        place_of.stand = on_stand
+        if on_stand { root.attach(mount) } else { loose.attach(mount) }
+    }
     fn own() { return state.owner == options.rank }
     fn sync_pump() {
         let ready_return = state.restock_due && !state.held
@@ -40,10 +57,12 @@ export fn shared_grabbable(options) {
         state.pump.bypass(!active)
     }
     fn mount_frame(id) {
+        if id == stand_mount && loose { return mount }
         if id == world_mount || !options.mounts { return null }
         return options.mounts.frame(id)
     }
     fn mark_mount(id) {
+        put_mount(id == stand_mount)
         if state.mount == id { return }
         state.mount = id
         if on_mount { on_mount(id) }
@@ -85,6 +104,7 @@ export fn shared_grabbable(options) {
         let frame = mount
         if id != world_mount { frame = mount_frame(id) }
         if !frame { return }
+        put_mount(id == stand_mount)
         frame.attach(target)
         if id == world_mount { target.world_trs(pose) }
         else { target.trs(pose) }
@@ -122,7 +142,7 @@ export fn shared_grabbable(options) {
         state.owner = options.rank
         state.pointer = null
         state.held = false
-        mark_mount(world_mount)
+        if loose { mark_mount(stand_mount) } else { mark_mount(world_mount) }
         state.ammo = stock.capacity
         if target.leave_inventory { target.leave_inventory(false) }
         mount.attach(target)
@@ -192,6 +212,7 @@ export fn shared_grabbable(options) {
                 if value.revision == state.revision && value.owner < state.owner { return }
             }
             let frame = mount_frame(value.mount)
+            if value.mount == world_mount || frame { put_mount(value.mount == stand_mount) }
             // An unknown mount leaves the revision unconsumed: a later repeat
             // or (a slot whose avatar is still loading) its registration
             // applies it, if nothing newer came in first.
@@ -259,6 +280,6 @@ export fn shared_grabbable(options) {
         if !state.held && state.repeats == 0 { sync_pump() }
     })
     state.pump.bypass(true)
-    return { root = mount target = target state = state bind_pointer = bind_pointer connect = connect disconnect = disconnect
+    return { root = root target = target state = state bind_pointer = bind_pointer connect = connect disconnect = disconnect
         set_ammo = set_ammo restock = restock place = place }
 }
