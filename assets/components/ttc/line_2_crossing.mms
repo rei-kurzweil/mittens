@@ -16,7 +16,9 @@ import { hall_tiles, hall_concrete, hall_shell, hall_sign, span, HALL_WALL, HALL
 // inside face), wall_thick, doorway (one of subway_station_platform's
 // east_doorways, LINE_2_DOORWAY_WIDTH wide).
 // Returns { station, stairwell } (each { root, region ([centre, half size,
-// yaw]) }; the flight itself draws with the station).
+// yaw]) }; the flight itself draws with the station). The stairwell's has a
+// second box, on Line 1's platform in front of the doorway: from further
+// back nothing of Line 2 shows down the stairs, so it needn't be drawn.
 type Line2CrossingOptions = { name: str, wall: f32, wall_thick: f32, doorway: any }
 let STAIR_WIDTH = 2.4
 // The stairwell hugs the stairs' 10 cm guards.
@@ -32,6 +34,7 @@ let NECK = 1.2
 // The platform's ceiling starts over the stairs' lower flight this far up
 // from their foot (2.3 m clear over the step there).
 let UNDER_CEILING = 3.0
+let APPROACH = 3.0
 let HEIGHT = 3.0
 let T_WALL = 0.3
 let FLOOR_COLOR = [0.66, 0.67, 0.67]
@@ -114,6 +117,7 @@ export fn line_2_crossing(options: Line2CrossingOptions) -> any {
     return {
         station = { root = station region = [[CENTRE_X, (bottom + roof) / 2.0, z], [half + STUB, (roof - bottom) / 2.0, opening + 1.0], 0.0] }
         stairwell = { root = stairwell region = [[(x0 + hole_x) / 2.0, (roof - 0.4 + HEIGHT) / 2.0, z],
-            [(hole_x - x0) / 2.0, (HEIGHT - roof + 0.4) / 2.0, SHAFT_HALF], 0.0] }
+            [(hole_x - x0) / 2.0, (HEIGHT - roof + 0.4) / 2.0, SHAFT_HALF], 0.0,
+            [[(options.wall - APPROACH + x0) / 2.0, HEIGHT / 2.0, z], [(x0 - options.wall + APPROACH) / 2.0, HEIGHT / 2.0 + 0.5, SHAFT_HALF + 1.5], 0.0]] }
     }
 }

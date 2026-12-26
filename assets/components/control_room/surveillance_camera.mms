@@ -55,7 +55,9 @@ import { status_light } from "./status_light.mms"
 // local player, who has no hit zone).
 // Returns { root, feed, view, eye (the view's frame), label, aim(yaw, pitch), turn(dyaw, dpitch),
 // angles(), fire_start(), fire_end(), armed(), set_armed(on), scanning(),
-// set_scanning(on), set_manual(on), dispose() } (the fire calls do nothing
+// set_scanning(on), set_manual(on), set_awake(on) (off: it stops ticking
+// and firing and keeps its aim, for a scene to use while nobody could see
+// it or be seen by it), dispose() } (the fire calls do nothing
 // without a gun; dispose before removing it).
 let PITCH_LIMIT = 1.52
 // The turret: how far it sees, how far round from its aim it notices, how
@@ -96,12 +98,12 @@ let shared_tick = { turrets = [] handle = null }
 fn tick_all(event: any) {
     Profile.begin("turret.tick")
     for entry in shared_tick.turrets {
-        if entry.alive { entry.tick(event) }
+        if entry.alive && entry.awake { entry.tick(event) }
     }
     Profile.end("turret.tick")
 }
 fn register_tick(tick: any) -> any {
-    let entry = { tick = tick alive = true }
+    let entry = { tick = tick alive = true awake = true }
     shared_tick.turrets.push(entry)
     if !shared_tick.handle { shared_tick.handle = on(world, "FrameTick", tick_all) }
     return entry
@@ -521,6 +523,16 @@ export fn surveillance_camera(options: SurveillanceCameraOptions) -> any {
         set_manual = fn(on) {
             turret.manual = on == true || condition.offline
             if turret.manual { hold_fire(false) }
+        }
+        set_awake = fn(on) {
+            if tick.awake == on { return }
+            tick.awake = on
+            if !on {
+                hold_fire(false)
+                turret.target = null
+                turret.in_sight = false
+                turret.look = 0.0
+            }
         }
         // Before removing it: stop firing and the turret's ticking.
         dispose = fn() {

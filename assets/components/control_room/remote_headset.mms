@@ -434,6 +434,8 @@ export fn remote_headset(options) {
     }
     return {
         root = root headset = headset plug = plug socket = socket feed_changed = feed_changed dispose = dispose
+        // Off while nobody's near it: the cord stops following (never while worn).
+        set_active = fn(on) { tick.bypass(!on && !state.worn) }
         wearing = fn() { return state.worn } viewing = fn() { return state.viewing }
     }
 }

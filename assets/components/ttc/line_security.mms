@@ -51,6 +51,7 @@ export fn line_security(options: LineSecurityOptions) -> any {
         for stop in line.stops { if stop.id == id { stops.push(stop) } }
     }
 
+    let cameras = []
     // Who the turrets may notice, with their rooms: looked up once for all
     // of them. Each machine's turrets watch its own player.
     let watch = { entries = [] wait = 0.0 }
@@ -63,11 +64,18 @@ export fn line_security(options: LineSecurityOptions) -> any {
         if options["extra_targets"] { for entry in options.extra_targets() { entries.push(entry) } }
         for entry in entries { entry.room = graph.locate(entry.point) }
         watch.entries = entries
+        // A turret runs only while its station is drawn (you're near, or its
+        // picture or the headset wants it) or someone is in it.
+        for i in range(len(cameras)) {
+            let room = stops[i].room
+            let awake = graph.loaded(room)
+            for entry in entries { if entry.room == room { awake = true } }
+            cameras[i].set_awake(awake)
+        }
         Profile.end("line_security.watch")
     })
 
     let rooms = { security = null control_room = null }
-    let cameras = []
     fn add_turret(index: f32, stop: any) {
         let camera = surveillance_camera({
             name = name + "_turret_" + stop.id label = stop.label yaw = 0.0 pitch = -0.2 gun = "pistol"
@@ -168,11 +176,14 @@ export fn line_security(options: LineSecurityOptions) -> any {
         [[place.at[0], place.at[1] + place.height / 2.0, place.at[2]], [hw, place.height / 2.0 + 0.2, hd], 0.0])
     rooms.control_room = room
     graph.link(line.security.hallway_room, rooms.security)
+    room.set_active(false)
+    let loaded_watch = on(rooms.security, "RoomLoaded", fn(event) { room.set_active(event.loaded) })
 
     fn dispose() {
         watch_tick.remove()
         capture_watch.remove()
         door_watch.remove()
+        loaded_watch.remove()
         room.dispose()
         door.dispose()
     }

@@ -61,7 +61,8 @@ import { paw_print } from "../internal/paw.mms"
 // add_unit({ label, camera (a surveillance_camera result), drive(input)
 // (optional), alive() (optional) }) (a drone: a feed every monitor can show,
 // local to this room: its captures, Arm and Scan aren't in the control
-// state), headset, dispose() } (dispose before removing it).
+// state), headset, set_active(on) (off while the room is unloaded: the
+// monitors' lights and the headset's cord stop), dispose() } (dispose before removing it).
 let MONITORS = 3
 // An extra station's own desk (options.extra_stations).
 let EXTRA_DESK_WIDTH = 1.8
@@ -562,6 +563,10 @@ export fn control_room(options) {
         watch(f, unit.camera.feed)
         capture(f)
     }
+    fn set_active(on) {
+        light_tick.bypass(!on)
+        if scope_handle.scope { scope_handle.scope.set_active(on) }
+    }
     // Before removing the room: release the scope.
     fn dispose() {
         if watching.handle { watching.handle.remove() }
@@ -571,5 +576,5 @@ export fn control_room(options) {
         for switch in switches { switch.dispose() }
     }
     return { root = root monitors = monitors console_approaches = console_approaches
-        capture = capture add_unit = add_unit dispose = dispose headset = scope_handle.scope }
+        capture = capture add_unit = add_unit set_active = set_active dispose = dispose headset = scope_handle.scope }
 }

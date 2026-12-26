@@ -141,6 +141,25 @@ export fn ttc_line_1(options: TtcLine1Options) -> any {
     root.attach(graph)
     let chain = { previous = null }
 
+    // What draws only while you're in one of `rooms`, though it's within
+    // the graph's two links from further off: big or lit places out of
+    // sight until then (a loaded light costs every pixel drawn).
+    let near_only = []
+    fn draw_near(node: any, rooms: any) {
+        node.set_rendered(false)
+        near_only.push({ node = node rooms = rooms shown = false })
+    }
+    on(graph, "RoomChanged", fn(event) {
+        for entry in near_only {
+            let shown = false
+            for room in entry.rooms { if event.to == room { shown = true } }
+            if shown != entry.shown {
+                entry.shown = shown
+                entry.node.set_rendered(shown)
+            }
+        }
+    })
+
     // A room round `contents` (placed in `frame`), its region the box
     // [centre, half size, yaw] in that frame (and, optionally fourth, one
     // more such box), linked after the last one.
@@ -349,8 +368,7 @@ export fn ttc_line_1(options: TtcLine1Options) -> any {
     let west_edge = built.section.left - s.wall
     let east_edge = built.east_extent + s.wall
     let half = UNION_LENGTH / 2.0
-    // Each side's region stops under the second floor; the recess with the
-    // stairs goes up past it.
+    // Each side's region stops under the second floor.
     let room_y = 1.5
     let room_half_y = 3.5
     let alcove = built.alcove
@@ -367,10 +385,13 @@ export fn ttc_line_1(options: TtcLine1Options) -> any {
     let west_room = make_room(union_frame, "union_west", "Union west", built.west,
         [[(west_edge + split) / 2.0, room_y, 0.0], [(split - west_edge) / 2.0, room_half_y, half], 0.0])
     let east_room = make_room(union_frame, "union", "Union east", built.east,
-        [[(split + east_edge) / 2.0, room_y, 0.0], [(east_edge - split) / 2.0, room_half_y, half], 0.0, recess])
-    // The second floor.
+        [[(split + east_edge) / 2.0, room_y, 0.0], [(east_edge - split) / 2.0, room_half_y, half], 0.0])
+    // The second floor, its room taking in the recess with the stairs: it's
+    // out of sight from the platform.
     let upstairs = union_concourse({ name = name + "_union_concourse" alcove = alcove })
-    let concourse_room = make_room(union_frame, "union_concourse", "Union concourse", upstairs.root, upstairs.region)
+    let concourse_room = make_room(union_frame, "union_concourse", "Union concourse", upstairs.root,
+        [upstairs.region[0], upstairs.region[1], upstairs.region[2], recess])
+    draw_near(upstairs.root, [concourse_room])
     graph.link(east_room, concourse_room)
     let approaches = []
     let entrance = 16.0
@@ -426,6 +447,7 @@ export fn ttc_line_1(options: TtcLine1Options) -> any {
                 let lower = make_room(stop.frame, stop.id + "_line_2", "Yonge (Line 2)", crossing.station.root, crossing.station.region)
                 graph.link(stop.room, stairwell)
                 graph.link(stairwell, lower)
+                draw_near(crossing.station.root, [stairwell, lower])
                 let hall = washroom_hall({ name = name + "_" + stop.id + "_washrooms" wall = stop.platform_wall wall_thick = s.wall
                     doorway = WASHROOM_DOORWAY end_width = SECURITY_HALLWAY_WIDTH })
                 let hall_room = make_room(stop.frame, stop.id + "_hall", "Washrooms", hall.hall.root, hall.hall.region)
@@ -444,11 +466,15 @@ export fn ttc_line_1(options: TtcLine1Options) -> any {
                 hallway.hallway_room = hallway_room
                 hallway.add_room = fn(id, label, contents, region) { return make_room(hallway_frame, id, label, contents, region) }
                 to_security.hallway = hallway
+                let inside = [hall_room]
                 for one in [["women", "Women", hall.women], ["men", "Men", hall.men]] {
                     let room = make_room(stop.frame, stop.id + "_" + one[0], one[1], one[2].root, one[2].region)
                     graph.link(hall_room, room)
                     washrooms.push({ room = room washroom = one[2].washroom })
+                    inside.push(room)
                 }
+                // The washrooms show only from their hall.
+                for one in [hall.women, hall.men] { draw_near(one.root, inside) }
             }
         } else if piece.kind == "trench" {
             let outside = davisville_trench(name + "_davisville_trench", piece.length)
