@@ -1487,7 +1487,7 @@ dependencies = [
 
 [[package]]
 name = "meow-meow-script"
-version = "0.12.0"
+version = "0.13.0"
 
 [[package]]
 name = "microfft"
@@ -1545,7 +1545,7 @@ dependencies = [
 
 [[package]]
 name = "mittens-engine"
-version = "0.12.0"
+version = "0.13.0"
 dependencies = [
  "ash",
  "brushy-brushy",

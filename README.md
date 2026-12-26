@@ -1,5 +1,5 @@
 
-# mittens 0.12.0
+# mittens 0.13.0
 
 <video height="420" alt="Screenshot_20260303_015535" src="assets/videos/clip_001.mp4" controls></video>
 
@@ -10,33 +10,37 @@ mittens aims to provide a similar -although more opinionated- developer experien
 
 ### Workspace crates
 
-- `mittens-engine` 0.12.0 at the workspace root: Vulkan/OpenXR rendering, ECS,
+- `mittens-engine` 0.13.0 at the workspace root: Vulkan/OpenXR rendering, ECS,
   engine component materialization, and the Mittens-specific scripting host.
-- [`meow-meow-script`](crates/meow-meow-script/README.md) 0.12.0:
+- [`meow-meow-script`](crates/meow-meow-script/README.md) 0.13.0:
   host-neutral syntax, parser, runtime/session evaluator, configurable
   component/API catalogs, and the generic host protocol.
 - [`mittens-query`](crates/mittens-query/README.md) 0.6.1: CSS/MMQ parsing and
   host-neutral query-tree evaluation.
+- `brushy-brushy` 0.1.0 at `crates/brushy-brushy`: the MMS lint for required
+  type annotations, run through the engine's `brushy` subcommand
+  (`cargo run --release -- brushy check <files>`).
 - [`mitten-droid`](android/README.md) 0.1.0 at `android/`: Android NativeActivity
   host with a native Vulkan/OpenXR renderer for custom opaque materials.
   Initial MMS scenes and head-driven views have been verified on Focus 3;
   see the Android documentation for supported features and validation limits.
 
-The dependency graph is acyclic: `mittens-engine` depends on both standalone
-crates; neither standalone crate depends on the engine. The Android host
+The dependency graph is acyclic: `mittens-engine` depends on the three
+standalone crates, and `brushy-brushy` on `meow-meow-script`; none of them
+depends on the engine. The Android host
 depends on `mittens-engine` only when targeting Android.
 
 `mittens-engine` 0.8 removes the deprecated `ActionComponent`, `ActionSystem`,
 and `Action.*` MMS constructors. Deferred animation now uses executable
 `Keyframe.at(...) { ... }` blocks that capture live component handles. The
-standalone `meow-meow-script` crate is now at 0.12.0 and `mittens-query` at
+standalone `meow-meow-script` crate is now at 0.13.0 and `mittens-query` at
 0.6.1.
 
-The current release pairs `mittens-engine 0.12.0` with
-`meow-meow-script 0.12.0`. 0.12 removes the legacy MMS evaluator, and MMS
-closures now capture variables by reference and arrays are shared like
-tables; see the
-[0.12.0 release notes](docs/release-notes/mittens-engine-0.12.0.md).
+The current release pairs `mittens-engine 0.13.0` with
+`meow-meow-script 0.13.0`. 0.13 adds MMS type annotations, controller
+vibration, paths and levels of detail, and removes `.new(...)`, `|>` and the
+`->` query operator from MMS; see the
+[0.13.0 release notes](docs/release-notes/mittens-engine-0.13.0.md).
 
 For scripting, see the [MMS language guide](crates/meow-meow-script/docs/guide/language.md), the
 [`meow-meow-script` crate and its Mittens integration](crates/meow-meow-script/README.md),

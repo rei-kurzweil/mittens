@@ -19,10 +19,14 @@ assets/models/STA_rocket_bullet.glb
 assets/models/bisket.glb
 assets/models/broom.glb
 assets/models/broomstick.glb
+assets/models/bullet_ammo.glb
 assets/models/capsule_stick_figure.glb
 assets/models/car.glb
 assets/models/color-cat.2.glb
 assets/models/estradiol-tablet.glb
+assets/models/interceptor..glb
+assets/models/interceptor.1.glb
+assets/models/interceptor.glb
 assets/models/kawaii_wings.glb
 assets/models/kawaii_wings_line_art.glb
 assets/models/mitten.glb
@@ -34,6 +38,7 @@ assets/models/smoke-rounded-box.glb
 assets/models/straw.glb
 assets/models/sub-machinegun.glb
 assets/models/suspension-spring.glb
+assets/models/teddy_bear.glb
 "
 
 download_one() {

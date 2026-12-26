@@ -7,6 +7,20 @@ private Android host (`0.1.0`) is a workspace member that is not published. The 
 
 These highlights cover changes since the 0.12.0 release.
 
+In short:
+
+- **Meow Meow Script** gets type annotations and a linter for them, and drops
+  `.new(...)`, `|>` and the `->` query operator. An opt-in bytecode VM runs
+  the whole language.
+- **Controller vibration**: scripts list haptic motors and vibrate them.
+- **Paths**: `Path` and `PathConstraint` put trains (or anything) on a track.
+- **Rendering**: glow splats, levels of detail, rooms, tube lights, cube
+  probes and in-scene cameras.
+- **Physics and avatars**: riding and climbing moving vehicles, stairs,
+  ragdolls, simulated hands, desktop holding.
+- **Multiplayer**: voice chat, spatial audio and more replicated state.
+- **`ttc_line_1`**: a rideable subway line, with raiders.
+
 ## Breaking changes
 
 ### Meow Meow Script syntax
@@ -126,6 +140,9 @@ These highlights cover changes since the 0.12.0 release.
 - The `desktop` feature now enables the new `voice` feature, which builds
   libopus from source through `opus 0.4`: desktop builds need cmake and a C
   compiler. Unix builds also depend on `libc` (for the run log).
+- Pickup trucks reach 26 m/s in about 3.5 s on any ground
+  (`Acceleration.reach_in(seconds)`). Scripted drivers keep to 6.5 m/s.
+- Leg rockets no longer overheat; their heat, cooldown and bar are gone.
 - `assets/images/flash_red_0.png` and `flash_red_1.png` are removed.
 
 ## Meow Meow Script (`meow-meow-script`)
@@ -241,6 +258,33 @@ checker yet.
 - Legacy toon shading softens its band edges. Sky shaders no longer draw a
   black line opposite the sun on NVIDIA (NaN from `pow`).
 
+## Paths
+
+- `Path`: one centreline resampled by arc length, from points or from
+  straight and arc segments. Scripts read frames along it (`frame(s)`,
+  `frames(from, to, every)`, `closest(point)`) to build along it; the
+  editor's "show paths" draws it.
+- `PathConstraint`: keeps a transform on a path and moves it in the physics
+  step: `go_to(s)` with braking, `run(speed)`, `hold()`, `follow(lead,
+  offset)` for coupled cars, and `contacts([...])` for a body resting on two
+  bogies.
+
+## Haptics
+
+- `HapticActuator.devices()` lists the haptic motors, one each:
+  `{ index, id, name, provider, connected, hand? }`. OpenXR controllers are
+  the only provider so far.
+- `HapticActuator {}` is number 0; `.device_number(n)` and `.device(id)` pick
+  another. `vibrate({ seconds, strength, frequency })` and `stop()` play it;
+  the strongest of several vibrations on one motor is the one felt. Calls do
+  nothing while the device is missing.
+- The machine pistol and machine gun kick the hand that holds them.
+
+  ```mms parse-only
+  let actuator = HapticActuator.device("openxr:right") {}
+  actuator.vibrate({ seconds = 0.03 strength = 0.8 })
+  ```
+
 ## Performance and profiling
 
 - Transform tree patches only the world roots that changed instead of
@@ -258,6 +302,12 @@ checker yet.
   prep, recording, GPU, XR wait, counts), `Performance.save_benchmark`, and
   `Performance.request_draw_census()` (a one-off draw-call breakdown written
   to `benchmarks/`). The fps readout panel shows them and records them.
+- `Performance.mark(text)` puts a moment into a performance recording (the
+  log marker pad's buttons do), and `Performance.now_seconds()` is the scene
+  clock.
+- The hidden set of unloaded rooms is patched per change instead of rebuilt,
+  and per-eye passes skip instances and materials that didn't change
+  (not measured).
 - `Profile.begin/end` section timing for scripts under `MITTENS_PROFILE=1`.
 - Stale-handle errors name the removed component (type, label, ancestor).
 
@@ -284,6 +334,15 @@ checker yet.
   reach zone. Line 1's poles and handles use one.
 - Climbing holds on to a moving surface: the hand's anchor is kept in the
   held surface's frame, so a pole in a moving car can be climbed or held.
+- Moving between two carry decks hands over in the same physics step, so
+  walking between train cars never loses the floor.
+- Presses ride with their vehicle, so buttons and sliders work on a moving
+  train. `T.carrier_velocity()` reads the vehicle's velocity; bolts and
+  rockets fired aboard keep it.
+- Fast stick movement and rocket flight are swept against static boxes and
+  meshes, so they can't pass through a wall between frames. Static spheres
+  and capsules aren't swept.
+- Rockets in flight, and loose or shelved rounds, blow up when shot.
 - `Integrity.burns_below`: burning parts burn down to a wreck on a timer.
 - Particle ragdolls (`Ragdoll`, an XPBD particle solver) for skinned
   avatars; raider deaths in Radio Morning Simple use them.
@@ -319,6 +378,7 @@ checker yet.
 - Spatial audio (`AudioObserver`), `AudioClip.play_for(beats)`, and an
   explosion sound pool audible to 300 m.
 - `MotionBlend` / `MotionProbe` (multiplayer motion blending, slice 1).
+- Peers see each other's rockets fly (`network/shared_rockets.mms`).
 - Projectiles, raiders, shields, worn items, emotes and control-room state
   replicate. UDP channels allow 256 publications and subscriptions per socket
   (was 64). Multiplayer sessions print join, wait and error diagnostics.
@@ -336,7 +396,11 @@ checker yet.
 New: `ttc_line_1` (Line 1 from Union north to Finch: stations with their
 real platform layouts, tunnels, and a three-car Toronto Rocket train you can
 ride and walk through: open gangways, level boarding from the platforms,
-ceiling light banks, seats, and climbable poles and handles),
+ceiling light banks, seats, and climbable poles and handles; an engineer's
+console that stops, sends or drives the train; Union's concourse, and
+Bloor-Yonge's washrooms, Line 2 crossing and security room; weapons, a truck
+and raider Mittens that ride the train),
+`transform-fan-out` (a 3D graph of what a transform write sets off),
 `subway-station`, `radio-tower`, `radio-morning`,
 `radio-morning-simple`, `minimal-town` (and `minimal-town-headless`),
 `interceptor-glow`, `dreams-of-fountains`, `fountain-night-multiplayer`,
@@ -364,10 +428,13 @@ uses `query()` and checks its result.
 - Diagnostics: `MITTENS_COLLIDER_FULL_REFRESH=1`, `MITTENS_TRANSFORM_WALK=1`,
   `MITTENS_FLOOR_DEBUG=1`.
 - The crate package excludes `.glb.textures` sidecars, ASTC textures, noise
-  inputs and model previews (0.12.0's package was too large for crates.io).
+  inputs, model previews, benchmark recordings, logs and a few unused sounds
+  and textures, to stay under crates.io's 10 MiB limit.
 
 ## Known issues / not in this release
 
+- Haptics has no vibration patterns, no event when devices change, and no
+  Bluetooth provider yet.
 - The meowbyte VM is opt-in and has not replaced the tree walker; typed
   instructions and vector values are not started.
 - Voice chat is PC only; it has been heard working in loopback, but
@@ -387,10 +454,12 @@ uses `query()` and checks its result.
 Use `mittens-engine = "0.13.0"` and, for standalone script hosts,
 `meow-meow-script = "0.13.0"`. Cargo treats 0.13 as a new compatibility
 boundary from 0.12. Replace `->` queries with `query()` / `query_all()`,
-remove any `|>`, and write return types as `-> Type`. Scripts importing
+write `Type.new(args)` as `Type(args)`, remove any `|>`, and write return types as `-> Type`. Scripts importing
 `laser-machine-pistol.mms` or `target_practice.mms` move to the new paths
 and names. Desktop builds need cmake and a C compiler for libopus.
 
 ## Release validation
 
-Not yet recorded for this release.
+Controller vibration was tried in a headset. Results of the test suites
+(`cargo test --release --workspace`) are not recorded for this release, and
+the performance changes marked "not measured" have no before and after.

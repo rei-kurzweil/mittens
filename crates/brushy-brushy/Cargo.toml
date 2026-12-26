@@ -8,4 +8,4 @@ repository.workspace = true
 description = "Lints Meow Meow Script: required type annotations, with a shrink-only list of exempt files"
 
 [dependencies]
-meow-meow-script = { path = "../meow-meow-script", version = "0.12.0" }
+meow-meow-script = { path = "../meow-meow-script", version = "0.13.0" }

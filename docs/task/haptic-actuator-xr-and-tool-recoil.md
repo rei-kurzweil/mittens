@@ -1,7 +1,7 @@
 # XR haptic actuators and tool recoil
 
 Date: 2026-10-26
-Status: first slice written 2026-12-26, not yet built or tried on hardware.
+Status: first slice written 2026-12-26 and tried in a headset; ships in 0.13.0.
 
 What was built differs from the proposal below: actuators are enumerated
 (`HapticActuator.devices()`) and referenced by number or id instead of
