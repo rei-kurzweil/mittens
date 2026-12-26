@@ -241,8 +241,11 @@ pub struct VisualWorld {
     /// Skinned instances, and those drawn, at the same rebuild.
     skinned_instances: usize,
     drawn_skinned: usize,
-    // (World render_hidden_revision, query_revision) the set was built for.
-    hidden_sync_key: Option<(u64, u64)>,
+    // What the hidden set was last synced to.
+    hidden_sync: crate::engine::ecs::system::render_visibility::HiddenSync,
+    /// Candidates for the sorted multi-layer pass, in index order; every eye
+    /// sorts these for its own view.
+    transparent_multi_candidates: Vec<u32>,
 
     // Frame timing stats captured from the main loop (window) and the XR render path.
     // These are best-effort diagnostics and are not used for simulation.
@@ -557,7 +560,8 @@ impl Default for VisualWorld {
             drawn_instances: 0,
             skinned_instances: 0,
             drawn_skinned: 0,
-            hidden_sync_key: None,
+            hidden_sync: Default::default(),
+            transparent_multi_candidates: Vec::new(),
             window_frame_dt_sec: 0.0,
             xr_frame_dt_sec: None,
 
@@ -2209,6 +2213,7 @@ impl VisualWorld {
         self.transparent_single_stream.clear();
         self.transparent_single_stream_instances.clear();
         self.transparent_multi_draw_order.clear();
+        self.transparent_multi_candidates.clear();
         self.transparent_multi_draw_batches.clear();
 
         self.active_xr_camera = None;
@@ -2457,14 +2462,12 @@ impl VisualWorld {
         }
     }
 
-    /// Whether the hidden set is current for these world revisions; records
-    /// them as current.
-    pub(crate) fn hidden_set_current(&mut self, key: (u64, u64)) -> bool {
-        if self.hidden_sync_key == Some(key) {
-            return true;
+    /// Follow the world's switched-off subtrees (render_visibility.rs).
+    pub(crate) fn sync_hidden_components(&mut self, world: &crate::engine::ecs::World) {
+        if self.hidden_sync.update(world, &mut self.hidden_components) {
+            self.dirty_draw_cache = true;
+            self.dirty_lights = true;
         }
-        self.hidden_sync_key = Some(key);
-        false
     }
 
     pub(crate) fn is_component_hidden(&self, component: ComponentId) -> bool {
@@ -2571,15 +2574,20 @@ impl VisualWorld {
         &mut self,
         mesh_vertex_counts: &HashMap<crate::engine::graphics::MeshHandle, u32>,
     ) -> bool {
+        self.sync_deformation_ranges_with(|mesh| mesh_vertex_counts.get(&mesh).copied())
+    }
+
+    /// The same, asking for a mesh's vertex count only where one is needed.
+    pub fn sync_deformation_ranges_with(
+        &mut self,
+        vertex_count: impl Fn(crate::engine::graphics::MeshHandle) -> Option<u32>,
+    ) -> bool {
         let mut grew = false;
         for index in 0..self.instances.len() {
             let desired = if self.instances[index].bones_count == 0 {
                 0
             } else {
-                mesh_vertex_counts
-                    .get(&self.instances[index].renderable.mesh)
-                    .copied()
-                    .unwrap_or(0)
+                vertex_count(self.instances[index].renderable.mesh).unwrap_or(0)
             };
             if self.instances[index].deformed_count == desired {
                 continue;
@@ -2621,7 +2629,8 @@ impl VisualWorld {
     pub fn mark_deformations_clean(&mut self) {
         let hidden = &self.hidden_components;
         for instance in &mut self.instances {
-            if !hidden.contains(&instance.component) {
+            // Few are dirty: only those pay for the lookup.
+            if instance.deformation_dirty && !hidden.contains(&instance.component) {
                 instance.deformation_dirty = false;
             }
         }

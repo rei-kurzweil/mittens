@@ -374,6 +374,9 @@ impl World {
             .chain(self.room_hidden_roots.iter())
             .copied()
     }
+    pub(crate) fn is_render_hidden_root(&self, id: ComponentId) -> bool {
+        self.render_hidden_roots.contains(&id) || self.room_hidden_roots.contains(&id)
+    }
     /// Replace the subtrees hidden by unloaded rooms.
     pub(crate) fn set_room_hidden_roots(&mut self, roots: std::collections::HashSet<ComponentId>) {
         if roots != self.room_hidden_roots {

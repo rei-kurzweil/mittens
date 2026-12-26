@@ -100,6 +100,7 @@ pub mod pointer_system;
 pub mod pose_capture_system;
 pub mod raycast_system;
 pub mod render_to_texture_system;
+pub(crate) mod render_visibility;
 pub mod renderable_system;
 pub mod renderer_stats_system;
 pub mod rest_attachment;

@@ -61,6 +61,15 @@ impl VulkanoState {
         self.material_instances
             .retain(|id, _| visuals.materials.instance(id).is_some());
         for (id, record) in visuals.materials.instances() {
+            // Every change to a record bumps its revision, and a definition's
+            // schema and shader never change.
+            if self.material_instances.get(id).is_some_and(|entry| {
+                entry.record.revision == record.revision
+                    && entry.record.definition == record.definition
+                    && Arc::ptr_eq(&entry.record.values, &record.values)
+            }) {
+                continue;
+            }
             let custom = visuals
                 .materials
                 .definition(record.definition)

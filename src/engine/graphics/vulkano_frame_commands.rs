@@ -93,12 +93,9 @@ impl VulkanoState {
         let instance_order_changed = self.last_instance_exclusion != excluded_instance;
         self.last_instance_exclusion = excluded_instance;
         let queue = self.context.graphics_queue().clone();
-        let mesh_vertex_counts: HashMap<_, _> = self
-            .meshes
-            .iter()
-            .map(|(handle, mesh)| (*handle, mesh.vertex_count))
-            .collect();
-        visual_world.sync_deformation_ranges(&mesh_vertex_counts);
+        visual_world.sync_deformation_ranges_with(|mesh| {
+            self.meshes.get(&mesh).map(|mesh| mesh.vertex_count)
+        });
 
         // Reuse draw topology until its structural inputs change.
         let draw_cache_rebuilt = visual_world.prepare_draw_cache();

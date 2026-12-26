@@ -95,6 +95,7 @@ impl VisualWorld {
                 self.transparent_single_draw_order.push(i as u32);
             }
         }
+        self.collect_transparent_multi_candidates();
         self.stencil_clip_order
             .sort_by_key(|&i| self.instances[i as usize].stencil_ref);
         let has_stencil_clips = !self.stencil_clip_order.is_empty();
@@ -395,12 +396,10 @@ impl VisualWorld {
         self.prepare_transparent_multi_draw_cache_for_view(view);
     }
 
-    /// Rebuild multi-layer transparent draw order/batches for a specific view matrix.
-    pub fn prepare_transparent_multi_draw_cache_for_view(&mut self, view: [[f32; 4]; 4]) {
-        #[cfg(test)]
-        self.draw_cache_profile.transparency();
-        self.transparent_multi_draw_order.clear();
-
+    /// The instances the sorted multi-layer pass draws. Everything read here
+    /// marks the draw cache dirty when it changes, as for the other streams.
+    fn collect_transparent_multi_candidates(&mut self) {
+        self.transparent_multi_candidates.clear();
         for i in 0..self.instances.len() {
             let inst = &self.instances[i];
             if inst.overlay {
@@ -425,9 +424,18 @@ impl VisualWorld {
                     .state_profile
                     != crate::engine::graphics::materials::MaterialStateProfile::AdditiveSplat
             {
-                self.transparent_multi_draw_order.push(i as u32);
+                self.transparent_multi_candidates.push(i as u32);
             }
         }
+    }
+
+    /// Rebuild multi-layer transparent draw order/batches for a specific view matrix.
+    pub fn prepare_transparent_multi_draw_cache_for_view(&mut self, view: [[f32; 4]; 4]) {
+        #[cfg(test)]
+        self.draw_cache_profile.transparency();
+        self.transparent_multi_draw_order.clear();
+        self.transparent_multi_draw_order
+            .extend_from_slice(&self.transparent_multi_candidates);
 
         if self.transparent_multi_draw_order.is_empty() {
             self.transparent_multi_draw_batches.clear();
