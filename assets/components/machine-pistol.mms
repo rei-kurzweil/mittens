@@ -19,10 +19,10 @@ let SAMPLE_SECONDS = 0.490
 let AUTO_INTERVAL = 1.0 / 6.0
 // Every shot's aim offset is scaled by this (0.8: 20% tighter).
 let SPREAD = 0.8
-// Full auto opens up: a rested gun's first STEADY_SHOTS go straight (a burst's
-// second is already off), the next is a little wider than a burst's second,
-// and the rest take the recoil offsets in turn, each AUTO_BLOOM_PER_SHOT wider
-// than the last, up to AUTO_BLOOM_MAX times.
+// Full auto opens up: a rested gun's first shot goes straight, its second is
+// 0.4 degrees off (SECOND_SHOT of a burst's second, 0.55), its third a little
+// wider than a burst's second, and the rest take the recoil offsets in turn,
+// each AUTO_BLOOM_PER_SHOT wider than the last, up to AUTO_BLOOM_MAX times.
 // How far it has opened (the kick, in shots) settles KICK_RECOVERY shots a
 // second, counted from how long ago the last shot was, past the firing
 // interval and KICK_REST seconds (a slow frame's delay is no pause). Holding
@@ -30,8 +30,8 @@ let SPREAD = 0.8
 // pause does (from fully open, about a second).
 let AUTO_BLOOM_PER_SHOT = 0.12
 let AUTO_BLOOM_MAX = 2.0
-let STEADY_SHOTS = 2.0
-let KICK_MAX = STEADY_SHOTS - 1.0 + (AUTO_BLOOM_MAX - 1.0) / AUTO_BLOOM_PER_SHOT
+let SECOND_SHOT = 0.727
+let KICK_MAX = 1.0 + (AUTO_BLOOM_MAX - 1.0) / AUTO_BLOOM_PER_SHOT
 let KICK_RECOVERY = 8.0
 let KICK_REST = 0.05
 
@@ -191,15 +191,17 @@ export fn machine_pistol(options: MachinePistolOptions) -> any {
         let shot = device_state.auto_shots
         let index = shot % 6
         device_state.auto_shots = shot + 1
-        // Straight while steady; otherwise the next recoil offset, wider with
-        // the kick past that (and, under one shot of it, that much of it).
+        // Straight from rest. Up to one shot of kick: that much of the second
+        // shot's offset, to the other side of the third's. Past it: the next
+        // recoil offset, wider with the kick.
         let now = Performance.now_seconds()
         let kick = settled_kick(now)
-        let opened = kick - (STEADY_SHOTS - 1.0)
-        let offset = [0.0, 0.0]
-        if opened > 0.0 {
+        let offset = [aim_offsets[1][0] * kick * SECOND_SHOT, -aim_offsets[1][1] * kick * SECOND_SHOT]
+        if kick > 1.0 {
+            let opened = kick - 1.0
             let pattern = aim_offsets[1 + device_state.sprayed % 5]
-            let bloom = Math.min(opened, 1.0) * (1.0 + AUTO_BLOOM_PER_SHOT * Math.max(opened, 1.0))
+            let bloom = 1.0 + AUTO_BLOOM_PER_SHOT * opened
+            if opened < 1.0 { bloom = SECOND_SHOT + (1.0 + AUTO_BLOOM_PER_SHOT - SECOND_SHOT) * opened }
             offset = [pattern[0] * bloom, pattern[1] * bloom]
             device_state.sprayed = device_state.sprayed + 1
         } else { device_state.sprayed = 0 }

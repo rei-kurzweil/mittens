@@ -812,8 +812,8 @@ fn tapping_the_trigger_keeps_the_kick_and_a_pause_settles_it() {
     tap(&mut scene);
     assert_eq!(kick(&mut scene), 1.0, "a pause settled the kick");
 
-    // Held from rest: two straight shots, one a little wider than a burst's
-    // second (0.0096 rad), then wider.
+    // Held from rest: a straight shot, one 0.4 degrees off, one a little
+    // wider than a burst's second (0.0096 rad), then wider.
     for _ in 0..240 {
         advance(&mut scene, &clock);
     }
@@ -833,6 +833,7 @@ fn tapping_the_trigger_keeps_the_kick_and_a_pause_settles_it() {
             .rotation;
         2.0 * (x * x + y * y + z * z).sqrt()
     });
-    assert!(off[0] < 1e-5 && off[1] < 1e-5, "{off:?}");
+    assert!(off[0] < 1e-5, "{off:?}");
+    assert!((off[1].to_degrees() - 0.4).abs() < 0.01, "{off:?}");
     assert!((0.0096..0.012).contains(&off[2]) && off[3] > 0.018, "{off:?}");
 }
