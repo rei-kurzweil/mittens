@@ -104,8 +104,9 @@ fn ttc_line_1_serves_every_platform_in_both_directions() {
     let left_leaf = labelled(&scene, "test_line_train_car_1_door_-1_-3.75_left");
     let right_leaf = labelled(&scene, "test_line_train_car_1_door_1_-3.75_left");
     let mut observed = [train, left_leaf, right_leaf].map(|id| translation(&scene, id));
-    // The route writes poses directly. Observe its transform intents without
-    // updating the entire station scene for each simulated train frame.
+    // The script opens the doors with transform intents and commands the
+    // train's PathConstraint, which moves the car. Run just those two,
+    // without updating the entire station scene for each simulated second.
     let mut tick = |scene: &mut Universe, dt_sec| {
         scene.systems.rx.begin_frame();
         scene.systems.rx.dispatch_event_handlers(
@@ -130,6 +131,8 @@ fn ttc_line_1_serves_every_platform_in_both_directions() {
                 observed[index] = translation;
             }
         }
+        crate::engine::ecs::system::path_constraint_system::step(&mut scene.world, dt_sec);
+        observed[0] = translation(scene, train);
         observed
     };
     for &(station, track, left, right) in stations
@@ -141,25 +144,32 @@ fn ttc_line_1_serves_every_platform_in_both_directions() {
             &format!("test_line_{station}_station_track_{track}_electric_track_lod"),
         );
         let track = TransformSystem::world_model(&scene.world, track).unwrap()[3];
-        let mut poses = tick(&mut scene, 5.0);
-        for _ in 0..25 {
+        // The longest gap is under 3 km at 20.8 m/s, after a 30 s stop.
+        let mut poses = tick(&mut scene, 1.0);
+        for _ in 0..300 {
             if poses[1][0] < -0.65 || poses[2][0] < -0.65 {
                 break;
             }
-            poses = tick(&mut scene, 5.0);
+            poses = tick(&mut scene, 1.0);
         }
         let [position, left_leaf, right_leaf] = poses;
         assert!(
-            (position[0] - track[0]).abs() < 0.01 && (position[2] - track[2]).abs() < 0.01,
+            (position[0] - track[0]).abs() < 0.05 && (position[2] - track[2]).abs() < 0.05,
             "{station}: {position:?} vs {track:?}"
         );
         assert_eq!(left_leaf[0] < -0.65, left, "{station}: left");
         assert_eq!(right_leaf[0] < -0.65, right, "{station}: right");
-        tick(&mut scene, 15.0);
-        tick(&mut scene, 3.0);
-        let [_, left_leaf, right_leaf] = tick(&mut scene, 2.0);
-        assert_eq!(left_leaf[0], 0.0);
-        assert_eq!(right_leaf[0], 0.0);
+        // They close again before it leaves.
+        let mut closed = false;
+        for _ in 0..40 {
+            let [now, left_leaf, right_leaf] = tick(&mut scene, 1.0);
+            assert_eq!(now, position, "{station}: left with its doors open");
+            closed = left_leaf[0] == 0.0 && right_leaf[0] == 0.0;
+            if closed {
+                break;
+            }
+        }
+        assert!(closed, "{station}: doors stayed open");
     }
 }
 

@@ -433,6 +433,9 @@ uses `query()` and checks its result.
 
 ## Known issues / not in this release
 
+- Pickup trucks have no working suspension: the springs are only drawn, and
+  the body follows the slope under it but doesn't tip going off a ledge
+  ([ticket](../task/pickup-two-layer-suspension.md)).
 - Haptics has no vibration patterns, no event when devices change, and no
   Bluetooth provider yet.
 - The meowbyte VM is opt-in and has not replaced the tree walker; typed
@@ -466,8 +469,12 @@ Controller vibration was tried in a headset.
 library tests: 1759 passed, 105 failed, 43 ignored. One failure, a signal
 missing from the guide, has been fixed since. Of the 105, 67 also failed just
 before 0.12.0 (2026-11-29: 1482 passed, 111 failed), 17 are tests added since,
-and 21 existed at 0.12.0 and weren't failing then; those 21 have not been
-sorted into regressions and tests that are out of date. The other crates' and
+and 21 existed at 0.12.0 and weren't failing then. Eight had not failed in any
+earlier recorded run: six were tests behind deliberate scene changes and have
+been updated (not rerun yet), one loads a local file that isn't in the
+repository, and `sakura_twilight_pickup_coasts_and_follows_an_incline` still
+fails (the trucks' suspension, above). The rest have not been sorted into
+regressions and tests that are out of date. The other crates' and
 integration tests did not run.
 
 The performance changes marked "not measured" have no before and after.

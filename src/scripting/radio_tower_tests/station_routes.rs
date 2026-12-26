@@ -73,7 +73,7 @@ fn check_station(example: &str, source: &str) {
         ([45.5, 3.0, 50.25], true),   // security room, back at ground level
         ([35.0, 3.0, 39.15], true),   // boiler room
         ([0.0, 11.05, 51.0], true),   // upper platform
-        ([0.0, 16.85, 51.0], true),   // just past the ceiling edge
+        ([0.0, 16.85, 51.0], false),  // standing on the roof, which is outside
         ([-31.0, 2.85, 30.0], false), // back outside
     ] {
         move_to(&mut scene, player, point);

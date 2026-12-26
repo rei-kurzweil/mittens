@@ -362,7 +362,6 @@ fn subway_station_loads_with_the_rocket_launcher_on_the_second_camera() {
         "subway_lower_west_tunnel_zone",
         "subway_west_entrance_room_zone",
         "subway_upper_tunnel_room_zone",
-        "subway_station_map",
         "subway_lower_station",
         "subway_washroom_holder",
     ] {
@@ -374,6 +373,18 @@ fn subway_station_loads_with_the_rocket_launcher_on_the_second_camera() {
             "{label}"
         );
     }
+    // The map reads the room zones, so it's built once the scene has run for
+    // a couple of frames.
+    for _ in 0..4 {
+        scene.update(1.0 / 60.0, &Default::default());
+    }
+    assert!(
+        scene
+            .world
+            .all_components()
+            .any(|id| scene.world.component_label(id) == Some("subway_station_map")),
+        "subway_station_map"
+    );
 }
 
 #[test]

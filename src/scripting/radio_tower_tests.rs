@@ -231,13 +231,13 @@ fn radio_morning_simple_has_less_by_the_spawn() {
     for i in 1..6 {
         assert!(named(&scene, &format!("fountain_ring_{i}")).is_none(), "ring block {i} is still there");
     }
-    // One weapon cabinet on the spawn platform, one by the low-rises (on
-    // the side street's plot by the road), none on the blocks; the silver
+    // One weapon cabinet on the spawn platform (30 m south of the other
+    // scenes'), one on the crossing's south arm, none on the blocks; the silver
     // rounds and the security room's rack stay.
     let spawn = position(&scene, "radio_spawn_weapon_cabinet");
-    assert!(spawn[0].abs() < 10.0 && spawn[2].abs() < 6.0 && spawn[1].abs() < 0.1, "spawn cabinet at {spawn:?}");
+    assert!(spawn[0].abs() < 10.0 && (spawn[2] + 30.0).abs() < 6.0 && spawn[1].abs() < 0.1, "spawn cabinet at {spawn:?}");
     let lowrise = position(&scene, "radio_lowrise_weapon_cabinet");
-    assert!(lowrise[0] < -105.0 && lowrise[0] > -112.0 && lowrise[2] > 4.0 && lowrise[2] < 9.0 && lowrise[1] > 3.0,
+    assert!(lowrise[0] < -105.0 && lowrise[0] > -112.0 && lowrise[2] > -31.0 && lowrise[2] < -26.0 && lowrise[1] > 3.0,
         "low-rise cabinet at {lowrise:?}");
     assert!(raycast(&scene.world, [lowrise[0] + 0.6, lowrise[1] + 0.5, lowrise[2]], [0.0, -1.0, 0.0], 1.0).is_some(),
         "nothing under the low-rise cabinet");

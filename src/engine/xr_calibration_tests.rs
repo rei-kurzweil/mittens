@@ -147,7 +147,6 @@ fn xr_calibration_panel_commits_share_across_scenes_restarts_and_reset() {
 fn xr_calibration_two_real_demos_load_the_shared_saved_default() {
     let fixture = Fixture::new();
     calibration_file::save(&fixture.file(), -0.075).unwrap();
-    let mut universe = Universe::new(ecs::World::default());
     for (source, path) in [
         (
             include_str!("../../examples/xr-settings.mms"),
@@ -160,8 +159,12 @@ fn xr_calibration_two_real_demos_load_the_shared_saved_default() {
     ] {
         // Exercise authored startup without reading or modifying personal config.
         let source = source.replace("XrSettings.floor.default_file()", &fixture.quoted());
+        let mut universe = Universe::new(ecs::World::default());
         universe.load_mms_source_at_path(&source, path).unwrap();
         assert!((universe.systems.xr_settings.floor_correction_meters() + 0.075).abs() < 1e-6);
+        // The dock builds the panel, and its slider, when its item is clicked.
+        let item = labelled(&universe, "dock_xr");
+        click(&mut universe, item);
         let slider = universe
             .world
             .get_component_by_id_as::<ecs::component::SliderComponent>(labelled(
