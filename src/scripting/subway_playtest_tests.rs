@@ -146,6 +146,29 @@ fn subway_machine_pistol_ray_carves_a_pillar_in_a_combined_batch() {
     assert!(cast(&scene.world, 2.0) < 2.76, "the adjacent pillar should stay intact");
 }
 
+/// Union's and Bloor-Yonge's stairs load whichever way they climb and open,
+/// and their steps turn into a ramp from afar.
+#[test]
+fn subway_stairs_draw_a_ramp_from_afar_in_place_of_their_steps() {
+    let mut scene = load(r#"
+        import { union_stairs } from "../assets/components/ttc/union_stairs.mms"
+        import { platform_concrete_surface } from "../assets/components/materials/subway_platform_surfaces.mms"
+        let concrete = platform_concrete_surface("middle", 3.0)
+        let up = union_stairs({ name = "up" center_x = 0.0 start_z = 0.0 direction = 1.0 width = 2.4 concrete = concrete open_end = true })
+        let back = union_stairs({ name = "back" center_x = 0.0 start_z = 0.0 direction = -1.0 width = 1.7 concrete = concrete open_top = true })
+        up
+        back
+        "#, "examples/_subway_stairs_lod_test.mms");
+    update(&mut scene, 1);
+    let mut drawn_from = |z: f32| {
+        scene.systems.lod.tick(&mut scene.world, Some([0.0, 1.6, z]));
+        ["up_steps", "up_ramp", "back_steps", "back_ramp"]
+            .map(|name| !scene.world.render_hidden_under(named(&scene, name)))
+    };
+    assert_eq!(drawn_from(0.0), [true, false, true, false]);
+    assert_eq!(drawn_from(60.0), [false, true, false, true]);
+}
+
 #[test]
 fn wrist_inventory_restores_scale_after_native_grab_and_frees_the_cell() {
     let mut scene = load(
