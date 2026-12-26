@@ -753,3 +753,62 @@ fn player_death_plays_24_bursts_over_six_seconds_and_cleans_up() {
             .any(|id| { scene.world.component_label(id) == Some("mini_explosion") })
     );
 }
+
+#[test]
+fn tapping_the_trigger_keeps_the_kick_and_a_pause_settles_it() {
+    let mut scene = Universe::new(World::default());
+    let clock = Arc::new(TestClock::default());
+    scene
+        .load_mms_source_at_path(
+            r#"
+            import { machine_pistol } from "../assets/components/machine-pistol.mms"
+            let events = T { name = "combat_test_events" }
+            events
+            let pistol = machine_pistol({ name = "tap_pistol" mode = "auto" })
+            pistol.root
+            for shot in pistol.projectiles { shot }
+            let report = Text { name = "kick_report" "" }
+            report
+            on(events, "DataEvent", fn(event) {
+                if event == "Press" { pistol.use_start({ user = null }) }
+                if event == "Release" { pistol.use_end() }
+                if event == "Report" { report.set_text("" + pistol.device_state.kick) }
+            })
+            "#,
+            "examples/_machine_pistol_tap_test.mms",
+        )
+        .unwrap();
+    scene.systems.audio = Default::default();
+    scene.systems.clock.set_driver(clock.clone());
+    let tap = |scene: &mut Universe| {
+        event(scene, "Press");
+        for _ in 0..3 {
+            advance(scene, &clock);
+        }
+        event(scene, "Release");
+        for _ in 0..24 {
+            advance(scene, &clock);
+        }
+    };
+    let kick = |scene: &mut Universe| {
+        event(scene, "Report");
+        advance(scene, &clock);
+        scene
+            .world
+            .get_component_by_id_as::<TextComponent>(named(scene, "kick_report"))
+            .unwrap()
+            .text
+            .parse::<f32>()
+            .unwrap()
+    };
+    for _ in 0..4 {
+        tap(&mut scene);
+    }
+    let tapped = kick(&mut scene);
+    assert!(tapped > 3.0, "four quick taps: {tapped}");
+    for _ in 0..240 {
+        advance(&mut scene, &clock);
+    }
+    tap(&mut scene);
+    assert_eq!(kick(&mut scene), 1.0, "a rested gun's shot goes straight");
+}

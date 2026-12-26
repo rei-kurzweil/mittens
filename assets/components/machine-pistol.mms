@@ -19,11 +19,19 @@ let SAMPLE_SECONDS = 0.490
 let AUTO_INTERVAL = 1.0 / 6.0
 // Every shot's aim offset is scaled by this (0.8: 20% tighter).
 let SPREAD = 0.8
-// Full auto opens up: the first shot of a press goes straight, the rest
-// take the recoil offsets in turn (never the straight one again), each
+// Full auto opens up: a rested gun's first shot goes straight, the rest take
+// the recoil offsets in turn (never the straight one again), each
 // AUTO_BLOOM_PER_SHOT wider than the last, up to AUTO_BLOOM_MAX times.
+// How far it has opened (the kick, in shots) settles KICK_RECOVERY shots a
+// second, counted from how long ago the last shot was, past the firing
+// interval and KICK_REST seconds (a slow frame's delay is no pause). Holding
+// the trigger doesn't settle it, and neither does tapping it as fast: only a
+// pause does (from fully open, about a second).
 let AUTO_BLOOM_PER_SHOT = 0.12
 let AUTO_BLOOM_MAX = 2.0
+let KICK_MAX = 1.0 + (AUTO_BLOOM_MAX - 1.0) / AUTO_BLOOM_PER_SHOT
+let KICK_RECOVERY = 8.0
+let KICK_REST = 0.05
 
 type MachinePistolOptions = {
     length: f32
@@ -64,7 +72,7 @@ export fn machine_pistol(options: MachinePistolOptions) -> any {
     if options["shot_sound"] != null { shot_sound_uri = options.shot_sound }
     let sample_seconds = SAMPLE_SECONDS
     if options["sample_seconds"] != null { sample_seconds = options.sample_seconds }
-    let device_state = { firing = false cancelled = false trigger_held = false mode = "semi" burst_mode = "semi" bursts_fired = 0 shots_fired = 0 auto_shots = 0 ammunition = null user = null requested_user = null tool = null }
+    let device_state = { firing = false cancelled = false trigger_held = false mode = "semi" burst_mode = "semi" bursts_fired = 0 shots_fired = 0 auto_shots = 0 kick = 0.0 sprayed = 0 last_auto = null ammunition = null user = null requested_user = null tool = null }
     // A null limit preserves unlimited ammunition for existing callers.
     if options["ammunition"] != null {
         device_state.ammunition = Math.floor(options.ammunition)
@@ -169,20 +177,32 @@ export fn machine_pistol(options: MachinePistolOptions) -> any {
         Keyframe.at(2.0 * step) { request_shot(lasers[2], aims[2], "Fire2") }
         Keyframe.at(burst_interval * beats_per_second) { emit_data(completion, "BurstComplete") }
     }
+    // The kick left at this shot, from the time since the last one.
+    fn settled_kick(now: f32) -> f32 {
+        if device_state.last_auto == null { return 0.0 }
+        let rest = Math.max(0.0, now - device_state.last_auto - auto_interval - KICK_REST)
+        return Math.max(0.0, device_state.kick - rest * KICK_RECOVERY)
+    }
     // One auto shot per run, through the six slots in turn (their aim
     // offsets make the spray); AutoCycle runs it again while held.
     fn auto_shot() {
         let shot = device_state.auto_shots
         let index = shot % 6
         device_state.auto_shots = shot + 1
-        // The press's first shot is straight; the rest cycle the recoil
-        // offsets, widening (AUTO_BLOOM_PER_SHOT).
+        // Straight from rest; otherwise the next recoil offset, wider with
+        // the kick (and, under one shot of it, that much of the offset).
+        let now = Performance.now_seconds()
+        let kick = settled_kick(now)
         let offset = [0.0, 0.0]
-        if shot > 0 {
-            let pattern = aim_offsets[1 + (shot - 1) % 5]
-            let bloom = Math.min(AUTO_BLOOM_MAX, 1.0 + AUTO_BLOOM_PER_SHOT * (shot - 1))
+        if kick > 0.0 {
+            let pattern = aim_offsets[1 + device_state.sprayed % 5]
+            let bloom = kick
+            if kick > 1.0 { bloom = 1.0 + AUTO_BLOOM_PER_SHOT * (kick - 1.0) }
             offset = [pattern[0] * bloom, pattern[1] * bloom]
-        }
+            device_state.sprayed = device_state.sprayed + 1
+        } else { device_state.sprayed = 0 }
+        device_state.kick = Math.min(kick + 1.0, KICK_MAX)
+        device_state.last_auto = now
         aims[index].update_transform([0.0, 0.0, 0.0], [offset[0], offset[1], 0.0], [1.0, 1.0, 1.0])
         shot_sound(index, 2.0)
         request_shot(lasers[index], aims[index], "Fire" + index)

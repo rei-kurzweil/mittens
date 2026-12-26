@@ -15,6 +15,10 @@
 //! recorder takes them with each snapshot, so they sit beside the timings of
 //! their second. Nobody recording: only the latest MAX_MARKS are kept.
 //!
+//! `Performance.now_seconds()`: the scene clock at the start of this frame, in
+//! seconds from an arbitrary start. Subtract two to see how long ago
+//! something was, with nothing running in between.
+//!
 //! `Performance.request_draw_census()`: at the end of the next frame's render
 //! preparation, a one-off count of its draw calls and instances by phase, by
 //! shape and material, and by owner, written to `benchmarks/draws-<unix
@@ -48,6 +52,11 @@ pub(crate) fn register(builder: &mut mms::RuntimeSpecBuilder<MittensBinding>) {
             MittensBinding::Api(MittensApi::PerformanceTakeMarks),
         );
         namespace.api(
+            "now_seconds",
+            mms::ValueSignature::new(vec![], mms::ValueType::F64),
+            MittensBinding::Api(MittensApi::PerformanceNowSeconds),
+        );
+        namespace.api(
             "save_benchmark",
             mms::ValueSignature::new(vec![mms::ValueType::Array], mms::ValueType::String),
             MittensBinding::Api(MittensApi::PerformanceSaveBenchmark),
@@ -63,6 +72,7 @@ pub(super) fn supports(api: MittensApi) -> bool {
             | MittensApi::PerformanceRequestDrawCensus
             | MittensApi::PerformanceMark
             | MittensApi::PerformanceTakeMarks
+            | MittensApi::PerformanceNowSeconds
     )
 }
 
@@ -282,6 +292,10 @@ impl MittensHost<'_, '_> {
         if api == MittensApi::PerformanceRequestDrawCensus {
             crate::engine::graphics::draw_census::request();
             return Ok(mms::HostResponse::Unit);
+        }
+        if api == MittensApi::PerformanceNowSeconds {
+            let now = crate::engine::ecs::system::clock_system::frame_time_sec();
+            return Ok(mms::HostResponse::Transport(mms::TransportValue::Number(now)));
         }
         if api == MittensApi::PerformanceMark {
             let [mms::TransportValue::String(text)] = args.as_slice() else {

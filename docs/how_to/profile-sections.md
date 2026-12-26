@@ -119,5 +119,8 @@ that second's `marks` field (`Performance.take_marks()` hands them over
 once). The log marker pad's four buttons mark theirs as "red circle #1" and
 so on; `grep -n 'marks = "[^"]' benchmarks/perf-*.mms` finds them.
 
+`Performance.now_seconds()` is the scene clock at the start of the frame:
+subtract two readings to see how long ago something was.
+
 Implementation: `src/engine/frame_timings.rs`,
 `src/engine/graphics/vulkano_gpu_timer.rs`, `src/scripting/performance_api.rs`.

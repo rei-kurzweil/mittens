@@ -8,6 +8,16 @@ use crate::engine::ecs::system::System;
 use crate::engine::graphics::VisualWorld;
 use crate::engine::user_input::InputState;
 
+thread_local! {
+    static FRAME_TIME_SEC: std::cell::Cell<f64> = const { std::cell::Cell::new(0.0) };
+}
+
+/// The clock's time (seconds) as last sampled: the start of this frame. For
+/// scripts (`Performance.now_seconds()`), which don't reach the systems.
+pub(crate) fn frame_time_sec() -> f64 {
+    FRAME_TIME_SEC.get()
+}
+
 pub trait ClockDriver: Send + Sync {
     fn name(&self) -> &'static str;
     fn time_now_sec(&self) -> f64;
@@ -144,6 +154,7 @@ impl ClockSystem {
         let now = self.driver.time_now_sec();
         self.last_time_sec = now;
         self.last_beat = self.beat_at_time(now);
+        FRAME_TIME_SEC.set(now);
     }
 }
 
