@@ -11,11 +11,12 @@ import { on_sta_round_detonated } from "../projectiles/sta_rocket_ammo.mms"
 // on a shelf) splash whoever is within 3 m.
 //
 // options: name, socket, rank, mounts, local (make_rooftop_player with
-// show_health), spawn.
+// show_health), spawn, on_splash(point) (optional: each blast, for others).
 // Returns { root, health (shared_player_health), splash(point),
+// splash_player(point) (without on_splash),
 // add_shields(positions) (once, before anyone connects), bind_remote(remote),
 // unbind_remote(), connect(group, address), disconnect() }.
-type LineHealthOptions = { name: str, socket: any, rank: f32, mounts: any, local: any, spawn: vec3 }
+type LineHealthOptions = { name: str, socket: any, rank: f32, mounts: any, local: any, spawn: vec3, on_splash?: any }
 
 let RESPAWN_SECONDS = 15.0
 let SPLASH_REACH = 3.0
@@ -45,12 +46,16 @@ export fn line_health(options: LineHealthOptions) -> any {
         if local_player { down.down() respawn.play() }
     })
     // Rocket hits replay on both machines: each checks its own player.
-    fn splash(point: vec3) {
+    fn splash_player(point: vec3) {
         let at = local.head.world_trs().translation
         let dx = at[0] - point[0]
         let dy = at[1] - point[1]
         let dz = at[2] - point[2]
         if dx * dx + dy * dy + dz * dz <= SPLASH_REACH * SPLASH_REACH { health.local_hit(SPLASH_POINTS) }
+    }
+    fn splash(point: vec3) {
+        splash_player(point)
+        if options["on_splash"] { options.on_splash(point) }
     }
     on_sta_round_detonated(fn(point: vec3, fast: any) { splash(point) })
 
@@ -84,6 +89,6 @@ export fn line_health(options: LineHealthOptions) -> any {
         health.disconnect()
         if worn.shields { worn.shields.disconnect() }
     }
-    return { root = root health = health splash = splash add_shields = add_shields
+    return { root = root health = health splash = splash splash_player = splash_player add_shields = add_shields
         bind_remote = bind_remote unbind_remote = unbind_remote connect = connect disconnect = disconnect }
 }

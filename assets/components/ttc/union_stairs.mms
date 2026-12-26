@@ -28,6 +28,14 @@ export fn union_stairs_landing(start_z: f32, direction: f32) -> any {
     return { y = 2.0 * STEPS * STEP_RISE near = near far = near + direction * LANDING }
 }
 
+// A walker's way down them: [metres out from the first tread along
+// `direction`, height] from the upper landing to just off the foot.
+export fn union_stairs_walk() -> any {
+    let run = STEPS * STEP_RUN
+    let rise = STEPS * STEP_RISE
+    return [[2.0 * run + LANDING + 0.6, 2.0 * rise], [run + LANDING - 0.2, rise], [run + 0.2, rise], [-0.3, 0.0]]
+}
+
 export fn union_stairs(options: UnionStairsOptions) -> any {
     let treads = []
     let glide = []

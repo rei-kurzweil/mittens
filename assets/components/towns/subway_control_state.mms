@@ -24,7 +24,9 @@ import { f32 } from "types"
 // Alone, a player is its own host.
 //
 // options: socket, host, doors ([{ timed, shut (optional: starts shut) }]), cameras (count), monitors
-// (count), door_seconds (30), max_mittens (4), repair_seconds (30).
+// (count), door_seconds (30), max_mittens (4), repair_seconds (30),
+// security_door (1: the security room's door, by index, which rockets breach
+// for good) and security_door_hits (10: how many it takes).
 // Returns { root (attach it), state, press_door(i), toggle_armed(c),
 // toggle_scanning(c), select(m, c), capture(c), add_mitten(),
 // remove_mitten(), toggle_cover(m), toggle_attack(m) (m's cover must be
@@ -52,6 +54,8 @@ type SubwayControlStateOptions = {
     door_seconds?: f32   // default 30.0
     max_mittens?: f32   // default 4
     repair_seconds?: f32   // default 30.0
+    security_door?: f32   // default 1
+    security_door_hits?: f32   // default 10
 }
 
 export fn subway_control_state(options: SubwayControlStateOptions) -> any {
@@ -155,20 +159,23 @@ export fn subway_control_state(options: SubwayControlStateOptions) -> any {
 
     // Only the host counts impacts. The normal door snapshot and map
     // listeners carry the resulting open state to everyone.
-    let security = { hits = 0 }
+    let security = { hits = 0 door = 1 most = 10 }
+    if options["security_door"] != null { security.door = options.security_door }
+    if options["security_door_hits"] != null { security.most = options.security_door_hits }
+    fn security_door_shut() -> bool { return len(state.doors) > security.door && state.doors[security.door].shut }
     fn hit_security_door() {
-        if !net.host || len(state.doors) < 2 || !state.doors[1].shut { return }
+        if !net.host || !security_door_shut() { return }
         security.hits = security.hits + 1
-        if security.hits < 10 { return }
-        state.doors[1].shut = false
+        if security.hits < security.most { return }
+        state.doors[security.door].shut = false
         net.urgent = true
-        notify("door", 1)
+        notify("door", security.door)
     }
 
     // What each press does, on the deciding side.
     fn apply_press(kind: f32, a: f32, b: f32) {
         if kind == 1 {
-            if a == 1 && security.hits >= 10 { return }
+            if a == security.door && security.hits >= security.most { return }
             let door = state.doors[a]
             if !door.timed {
                 door.shut = !door.shut
@@ -455,7 +462,7 @@ export fn subway_control_state(options: SubwayControlStateOptions) -> any {
     let root = T { name = "subway_control_state" events }
     return {
         root = root state = state listen = listen connect = connect disconnect = disconnect tick = tick
-        hit_security_door = hit_security_door
+        hit_security_door = hit_security_door security_door_shut = security_door_shut
         press_door = fn(i) { press(1, i, 0) }
         toggle_armed = fn(c) { press(2, c, 0) }
         toggle_scanning = fn(c) { press(3, c, 0) }

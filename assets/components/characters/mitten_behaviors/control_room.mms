@@ -1,5 +1,6 @@
 // One living raider operates the desks in order. A different raider can
-// finish the job if the operator goes down.
+// finish the job if the operator goes down. Once done they start over if a
+// turret is turned back on them (or disarmed).
 export fn mitten_control_room(control, approaches, inside) {
     let state = { operator = null camera = 0 step = 0 elapsed = 0.0 }
     fn destination(slot) {
@@ -8,7 +9,15 @@ export fn mitten_control_room(control, approaches, inside) {
         if !desks || len(desks) == 0 || state.camera >= len(control.state.turrets) { return null }
         return desks[Math.min(state.camera, len(desks) - 1)].world_trs().translation
     }
+    // Every turret still working is armed, against players and not raiders.
+    fn captured() {
+        for turret in control.state.turrets {
+            if !turret.broken && (!turret.armed || !turret.attack_players || turret.attack_raiders) { return false }
+        }
+        return true
+    }
     fn tick(slots, dt) {
+        if state.camera >= len(control.state.turrets) && !captured() { state.camera = 0 state.step = 0 }
         let desks = approaches()
         if !desks || len(desks) == 0 || state.camera >= len(control.state.turrets) { return }
         if state.operator {
@@ -46,5 +55,5 @@ export fn mitten_control_room(control, approaches, inside) {
         state.camera = state.camera + 1
         if state.camera >= len(control.state.turrets) { state.operator = null }
     }
-    return { tick = tick destination = destination }
+    return { tick = tick destination = destination captured = captured }
 }

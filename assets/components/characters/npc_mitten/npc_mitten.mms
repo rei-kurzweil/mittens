@@ -87,7 +87,7 @@ let RUN_SPEED = 1.94
 //
 // Returns { root, npc, remove(), set_presented(on) (whether anyone can see
 // it: see aim.mms), pistol_hit, plasma_hit, rocket_splash, take_damage,
-// alive, health_fraction, lying, armed, seated, wants_leg_rockets,
+// alive, health_fraction, lying, armed, seated, can_attack, reload_spare, wants_leg_rockets,
 // leave_vehicle, set_vehicle_chassis, center, shield_integrity }.
 export fn npc_mitten(options) {
     let physics = options["physics"] == true
@@ -294,6 +294,13 @@ export fn npc_mitten(options) {
         lying = fn() { return fall.kind }
         armed = fn() { return combat.gun != null && combat.gun.ready() }
         seated = fn() { return state.seated }
+        // Its target is in sight and it's free to shoot at it.
+        can_attack = c.can_attack
+        // A fresh magazine or cell if its gun is low, from what it carries.
+        reload_spare = fn() {
+            let gun = combat.gun
+            if gun && health.alive() && gun.ready() && gun.low_on_ammo() { gun.refill() }
+        }
         // Still on its way to (or about to set off for) leg rockets.
         wants_leg_rockets = fn() { return hooks.wants_rockets != null && hooks.wants_rockets() }
         leave_vehicle = fn() { if hooks.eject { hooks.eject() c.refresh_motion() } }

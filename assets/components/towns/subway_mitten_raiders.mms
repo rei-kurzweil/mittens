@@ -73,7 +73,16 @@ import { PLASMA_HEALTH, PLASMA_SHIELD, launch_plasma_bolt, show_plasma_impact } 
 // ragdoll_deaths (optional): raiders killed off the train and the truck fall
 // as ragdolls (downed.mms ragdoll_down) on the host; the other player still
 // sees the puppet lie down.
-// Returns { root, positions() ([[x, y, z]] of those out, puppets on the
+// journey (optional, in place of halt and the march; ttc/line_mitten_journey.mms):
+// where each raider goes on another map. { begin(slots, transport,
+// consoles), order(slot, i, feet, now) (a patrol order, { walk } or { yaw },
+// or null), boards(slot, i, feet) (the train standing there), alights(slot,
+// i, at) (where to step off, or null), watch_stuck(feet), tick(dt) },
+// retaliate (true: a raider that's hurt goes for whoever did it first: the
+// attacker given with the hit, else the nearest player), travel_speed (m/s).
+// pistol_hit(hit, attacker), plasma_hit(hit, attacker): attacker (optional)
+// is { kind, index, at(), alive() }, such as the turret that fired.
+// Returns { breach_impact(point), root, positions() ([[x, y, z]] of those out, puppets on the
 // other player's side), connect, disconnect, ... }.
 let MAX = 4
 let DRIVER_SLOT = 2
@@ -101,6 +110,12 @@ let BOARD_REACH = 4.0
 // stuck (beside the raised road, off the map): it starts a new life.
 let STUCK_RADIUS = 1.0
 let STUCK_SECONDS = 20.0
+// A raider goes for whoever hurt it for this long after the last hit, up to
+// this far; others this close to it join in.
+let GRUDGE_SECONDS = 10.0
+let GRUDGE_RANGE = 60.0
+let GRUDGE_SHARED = 12.0
+let STRAY = { kind = "stray" }
 // Guns taken off downed raiders kept at once; past this the oldest one
 // nobody holds is removed.
 let MAX_LOOSE_WEAPONS = 6
@@ -135,6 +150,9 @@ type SubwayMittenRaidersOptions = {
     march_frame?: any
     breach_impacts?: any
     console_approaches?: any
+    journey?: any
+    retaliate?: bool   // default false
+    travel_speed?: f32   // default RAIDER_SPEED
 }
 
 export fn subway_mitten_raiders(options: SubwayMittenRaidersOptions) -> any {
@@ -199,7 +217,8 @@ export fn subway_mitten_raiders(options: SubwayMittenRaidersOptions) -> any {
         let ride = { truck = null chassis = null priority = true manual_drive = true
             board_enabled = false ground_y = layout.terrace.y }
         let slot = { weapon = weapon boarding = false current = null spawns = 0 aboard = false replace = false marker = marker kind = null
-            target = null walk_from = null truck_deployment = false drawn = true ride = ride link = null linked = false puppet = null }
+            target = null walk_from = null truck_deployment = false drawn = true ride = ride link = null linked = false puppet = null
+            attacker = null grudge_until = 0.0 condition = 0.0 }
         // linked (host): whether the link has this raider spawned. A raider
         // replaced in place (off the train, a respawn) is a new life on the
         // same puppet, not a remove and spawn, so the puppet isn't rebuilt.
@@ -282,6 +301,12 @@ export fn subway_mitten_raiders(options: SubwayMittenRaidersOptions) -> any {
         let along = -3.0 + Math.floor(i / len(cars)) * 6.0
         return { car = car position = [side, car.floor_top, along] }
     }
+    let clock = { now = 0.0 turn = 0 }
+    // Health and worn shield together, as hit points.
+    fn condition(slot: any) -> f32 {
+        if !slot.current { return 0.0 }
+        return slot.current.health_fraction() * 10.0 + slot.current.shield_integrity() / 10.0
+    }
     fn spawn(i: f32) {
         let slot = slots[i]
         if slot.current { return }
@@ -320,9 +345,10 @@ export fn subway_mitten_raiders(options: SubwayMittenRaidersOptions) -> any {
             on_taken_weapon_hit = fn(hit, kind) {
                 if kind == "plasma" { plasma_hit(hit) } else { pistol_hit(hit) }
             }
-            // A raider's miss can hit another raider.
+            // A raider's miss can hit another raider (who doesn't hold it
+            // against anyone).
             on_stray_hit = fn(hit, kind) {
-                if kind == "plasma" { plasma_hit(hit) } else { pistol_hit(hit) }
+                if kind == "plasma" { plasma_hit(hit, STRAY) } else { pistol_hit(hit, STRAY) }
             }
             // A landing shot hurts whoever it was aimed at: either player or
             // a turret.
@@ -359,6 +385,8 @@ export fn subway_mitten_raiders(options: SubwayMittenRaidersOptions) -> any {
             let route = null
             let outside = halt && !halt.inside(here)
             if destination { route = mitten_route(here, [destination]) }
+            // A journey moves them by orders (retarget).
+            else if options["journey"] { return null }
             else if outside { route = halt_route(here, i) }
             else { route = plan(here, goal) }
             if route && !walking { route.follow_height = true }
@@ -372,6 +400,7 @@ export fn subway_mitten_raiders(options: SubwayMittenRaidersOptions) -> any {
         }
         slot.patrol = settings.patrol
         settings.travel_speed = RAIDER_SPEED
+        if options["travel_speed"] != null { settings.travel_speed = options.travel_speed }
         let target = npc_mitten(settings)
         if ride {
             ride.car.root.attach(target.root)
@@ -381,6 +410,8 @@ export fn subway_mitten_raiders(options: SubwayMittenRaidersOptions) -> any {
             slot.aboard = false
         }
         slot.current = target
+        slot.attacker = null
+        slot.condition = condition(slot)
         slot.drawn = true
         if slot.linked { slot.link.respawned() } else {
             let pose = target.root.world_trs()
@@ -457,7 +488,75 @@ export fn subway_mitten_raiders(options: SubwayMittenRaidersOptions) -> any {
         spawn(i)
     }
 
-    // Who to fight: the nearest hostile within range, four times a second.
+    // Off a train standing at a station, onto its platform.
+    fn step_off(i: f32, at: vec3) {
+        remove(i)
+        slots[i].walk_from = at
+        spawn(i)
+    }
+
+    // ---- Who hurt it (options.retaliate). ----
+    fn nearest_player(here: vec3) -> any {
+        let found = null
+        let best = GRUDGE_RANGE
+        for hostile in hostiles() {
+            if hostile.kind == "turret" || (hostile["alive"] && !hostile.alive()) { continue }
+            let d = [hostile.point[0] - here[0], hostile.point[1] - here[1], hostile.point[2] - here[2]]
+            let distance = Math.sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2])
+            if distance < best {
+                best = distance
+                found = hostile
+            }
+        }
+        if !found { return null }
+        // Followed as it moves: looked up again by kind.
+        let kind = found.kind
+        fn now() -> any {
+            for hostile in hostiles() { if hostile.kind == kind { return hostile } }
+            return null
+        }
+        return { kind = kind
+            at = fn() { let one = now() if one { return one.point } return null }
+            alive = fn() { let one = now() return one != null && (!one["alive"] || one.alive()) } }
+    }
+    // A slot lost health or shield since it was last looked at: whoever did
+    // it (attacker, else the nearest player) is who it and those by it fight.
+    fn check_hurt(slot: any, attacker: any) {
+        if !options["retaliate"] || !slot.current { return }
+        let left = condition(slot)
+        let hurt = left < slot.condition - 0.001
+        slot.condition = left
+        if !hurt || !slot.current.alive() || (attacker && attacker.kind == "stray") { return }
+        let here = slot.current.center()
+        let who = attacker
+        if !who { who = nearest_player(here) }
+        if !who { return }
+        for one in slots {
+            if !one.current || !one.current.alive() { continue }
+            let c = one.current.center()
+            if one != slot && (one.attacker || flat_distance(c, here) > GRUDGE_SHARED || Math.abs(c[1] - here[1]) > 3.0) { continue }
+            one.attacker = who
+            one.grudge_until = clock.now + GRUDGE_SECONDS
+            one.decided = -1.0
+        }
+    }
+    // Its attacker as a hostile entry, while it still has a grudge.
+    fn grudge(slot: any, here: vec3) -> any {
+        let who = slot.attacker
+        if !who { return null }
+        let point = null
+        if clock.now < slot.grudge_until && (!who["alive"] || who.alive()) { point = who.at() }
+        if point {
+            let d = [point[0] - here[0], point[1] - here[1], point[2] - here[2]]
+            if d[0] * d[0] + d[1] * d[1] + d[2] * d[2] <= GRUDGE_RANGE * GRUDGE_RANGE {
+                return { point = point kind = who.kind index = who["index"] alive = who["alive"] }
+            }
+        }
+        slot.attacker = null
+        return null
+    }
+
+    // Who to fight: whoever hurt it, else the nearest hostile within range, four times a second.
     let RANGE = 40.0
     fn hostiles() -> any {
         if options["hostiles"] { return options.hostiles() }
@@ -465,21 +564,22 @@ export fn subway_mitten_raiders(options: SubwayMittenRaidersOptions) -> any {
         if alive && !alive() { return [] }
         return [{ point = options.player.head.world_trs().translation kind = "local" alive = alive }]
     }
-    fn retarget(slot: any, list: any, now: f32) {
+    fn retarget(slot: any, i: f32, list: any, now: f32) {
         if !slot.current || !slot.current.alive() { return }
         let here = slot.current.center()
-        let best = null
+        let best = grudge(slot, here)
+        let provoked = best != null
         let best_distance = RANGE
-        let operating = consoles && consoles.destination(slot)
-        if breach {
-            slot.patrol.order = null
+        let operating = !provoked && consoles && consoles.destination(slot)
+        slot.patrol.order = null
+        if breach && !provoked {
             if !slot.aboard && !slot.current.seated() && !slot.truck_deployment {
                 slot.patrol.order = breach.order(slot.current.npc.root.world_trs().translation, now)
                 if slot.patrol.order { operating = true }
             }
         }
         for hostile in list {
-            if operating { break }
+            if operating || provoked { break }
             let d = [hostile.point[0] - here[0], hostile.point[1] - here[1], hostile.point[2] - here[2]]
             let distance = Math.sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2])
             if distance < best_distance {
@@ -497,6 +597,13 @@ export fn subway_mitten_raiders(options: SubwayMittenRaidersOptions) -> any {
             slot.kind = null
             slot.target = null
         }
+        // On its way, unless it's fighting someone in sight.
+        let journey = options["journey"]
+        if !journey || operating || slot.aboard || slot.truck_deployment || slot.current.seated() { return }
+        if best && slot.current.can_attack() { return }
+        // Orders come before looking for ammo, so it carries spares.
+        slot.current.reload_spare()
+        slot.patrol.order = journey.order(slot, i, slot.current.npc.root.world_trs().translation, now)
     }
     // Drawn only where options.visible_at says (switched only when that
     // changes).
@@ -514,14 +621,16 @@ export fn subway_mitten_raiders(options: SubwayMittenRaidersOptions) -> any {
     // dispatch, each at most four times a second. The work is spread over
     // frames rather than all four landing on one. Off (bypassed) while
     // none are out.
-    let clock = { now = 0.0 turn = 0 }
     for slot in slots { slot.decided = -1.0 }
     // See STUCK_SECONDS. Kept to walkers outside the station: inside, a
     // raider holds at the end of its march.
     fn stuck_outside(slot: any) -> bool {
         let here = slot.current.root.world_trs().translation
+        let journey = options["journey"]
+        let unwatched = !halt || slot["at_halt"] == true || on_halt_platform(here) || halt.inside(here)
+        if journey { unwatched = !journey.watch_stuck(here) }
         let busy = !slot.current.alive() || slot.aboard || slot.truck_deployment || slot.kind != null
-            || !halt || slot["at_halt"] == true || on_halt_platform(here) || (slot.ride && slot.ride["chassis"]) || halt.inside(here)
+            || unwatched || (slot.ride && slot.ride["chassis"])
             || (consoles && consoles.destination(slot))
         if busy {
             slot.still_at = null
@@ -551,16 +660,30 @@ export fn subway_mitten_raiders(options: SubwayMittenRaidersOptions) -> any {
             board(turn)
             return
         }
+        let journey = options["journey"]
+        if journey && due.current.alive() {
+            if due.aboard {
+                let off = journey.alights(due, turn, due.current.root.world_trs().translation)
+                if off {
+                    step_off(turn, off)
+                    return
+                }
+            } else if !due.truck_deployment && journey.boards(due, turn, due.current.npc.root.world_trs().translation) {
+                board(turn)
+                return
+            }
+        }
         if stuck_outside(due) {
             print("[raiders] raider " + turn + " stuck outside the station for " + STUCK_SECONDS + " s: respawning")
             due.replace = true
             return
         }
-        if turn == driver_slot && due.truck_deployment && due.current.alive() && !due.current.wants_leg_rockets() {
+        if !journey && turn == driver_slot && due.truck_deployment && due.current.alive() && !due.current.wants_leg_rockets() {
             transport.dispatch_driver(due)
         }
         Profile.begin("raiders.retarget")
-        retarget(due, hostiles(), clock.now)
+        check_hurt(due, null)
+        retarget(due, turn, hostiles(), clock.now)
         Profile.end("raiders.retarget")
         Profile.begin("raiders.visibility")
         update_drawn(due)
@@ -601,10 +724,12 @@ export fn subway_mitten_raiders(options: SubwayMittenRaidersOptions) -> any {
         // the raiders boarding the train or fighting.
         Profile.begin("raiders.transport")
         transport.tick(event.dt_sec)
+        if options["journey"] { options.journey.tick(event.dt_sec) }
         if consoles { consoles.tick(slots, event.dt_sec) }
         Profile.end("raiders.transport")
     })
     ticking.handle.bypass(true)
+    if options["journey"] { options.journey.begin(slots, transport, consoles) }
     if train {
         on(train.root, "DataEvent", fn(event) {
             if !options.host { return }
@@ -725,15 +850,21 @@ export fn subway_mitten_raiders(options: SubwayMittenRaidersOptions) -> any {
     // each raider out checks whether it's the one hit. On the other
     // player's side the puppets report pistol and plasma hits to the host
     // (rockets replay on both sides, so the host applies their splash).
-    fn pistol_hit(hit: any) {
+    fn pistol_hit(hit: any, attacker: any) {
         for slot in slots {
-            if slot.current { slot.current.pistol_hit(hit) }
+            if slot.current {
+                slot.current.pistol_hit(hit)
+                check_hurt(slot, attacker)
+            }
             if !options.host { slot.link.pistol_hit(hit) }
         }
     }
-    fn plasma_hit(hit: any) {
+    fn plasma_hit(hit: any, attacker: any) {
         for slot in slots {
-            if slot.current { slot.current.plasma_hit(hit) }
+            if slot.current {
+                slot.current.plasma_hit(hit)
+                check_hurt(slot, attacker)
+            }
             if !options.host && hit["hit_point"] {
                 slot.link.area_hit(hit.hit_point, PLASMA_RADIUS, PLASMA_HEALTH, PLASMA_SHIELD)
             }
@@ -743,7 +874,9 @@ export fn subway_mitten_raiders(options: SubwayMittenRaidersOptions) -> any {
         if breach { breach.impact(point) }
         for slot in slots { if slot.current { slot.current.rocket_splash(point) } }
     }
-    return { root = root positions = positions targets = targets connect = connect disconnect = disconnect
+    // A breaching round of their own: it only wears the door down.
+    fn breach_impact(point: vec3) { if breach { breach.impact(point) } }
+    return { breach_impact = breach_impact root = root positions = positions targets = targets connect = connect disconnect = disconnect
         pistol_hit = pistol_hit plasma_hit = plasma_hit rocket_splash = rocket_splash forward_input = forward_input }
 }
 

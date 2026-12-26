@@ -11,10 +11,9 @@ import { platform_signal, SIGNAL_HEAD_WIDTH } from "./ttc/platform_signal.mms"
 import { engineer_console } from "./ttc/engineer_console.mms"
 import { washroom_hall } from "./ttc/washroom_hall.mms"
 import { union_concourse } from "./ttc/union_concourse.mms"
-import { security_hallway } from "./ttc/security_hallway.mms"
+import { security_hallway, line_security_layout } from "./ttc/security_hallway.mms"
 import { security_stairs } from "./ttc/security_stairs.mms"
 import { security_depths } from "./ttc/security_depths.mms"
-import { subway_loop_layout } from "./towns/subway_loop_layout.mms"
 import { line_2_crossing, LINE_2_DOORWAY_WIDTH } from "./ttc/line_2_crossing.mms"
 
 // TTC Line 1 blocked out underground (examples/ttc_line_1.mms). Union is a
@@ -476,8 +475,7 @@ export fn ttc_line_1(options: TtcLine1Options) -> any {
                 let down_room = make_room(stop.frame, stop.id + "_security_stairs", "Stairs to security", down.root, down.region)
                 graph.link(lower, down_room)
                 draw_near(crossing.station.root, [stairwell, lower, down_room])
-                let layout = subway_loop_layout()
-                layout.silo.vent_z = null
+                let layout = line_security_layout()
                 let corridor = security_hallway({ name = name + "_security_hallway" layout = layout })
                 let from = corridor.entrance
                 let security_frame = T.position(down.exit[0] - from[2], down.exit[1] - from[1], down.exit[2] + from[0]).rotation(0.0, Math.pi / 2.0, 0.0) {
@@ -490,6 +488,19 @@ export fn ttc_line_1(options: TtcLine1Options) -> any {
                 let depths = security_depths({ name = name + "_security_depths" layout = layout graph = graph corridor = corridor_room
                     sky = NIGHT_GLOW })
                 security_frame.attach(depths.root)
+                // Where the layout's frame is in the station's, and the way
+                // down on foot from Line 1's platform to the security room
+                // (both in the station's coordinates).
+                let origin = [down.exit[0] - from[2], down.exit[1] - from[1], down.exit[2] + from[0]]
+                corridor.origin = origin
+                corridor.layout = layout
+                corridor.stop = stop
+                let way = []
+                for point in crossing.walk { way.push(point) }
+                for point in down.walk { way.push(point) }
+                way.push([down.exit[0], down.exit[1], down.exit[2] + 0.6])
+                for point in corridor.walk { way.push([origin[0] + point[2], origin[1] + point[1], origin[2] - point[0]]) }
+                corridor.way = way
                 corridor.hallway_room = corridor_room
                 corridor.depths = depths
                 corridor.add_room = fn(id, label, contents, region) { return make_room(security_frame, id, label, contents, region) }
@@ -905,6 +916,13 @@ fn line_1_train(name: str, parent: any, stops: any, track_path: any, wait_at: f3
             send()
         }
     }
-    return { root = root cars = cars front = front set_door_sides = set_door_sides doors = doors
+    // For who rides it by script: where it is along the track, the stop it's
+    // at or making for, which way it's going, and whether it stands there
+    // with its doors open. held: paused or driven by hand.
+    fn status() -> any {
+        return { d = state.d stop = state.stop direction = state.direction phase = state.phase
+            open = state.phase == "dwell" && doors.open > 0.9 && doors.direction >= 0.0 held = state.paused || state.manual }
+    }
+    return { root = root cars = cars parts = car_parts status = status front = front set_door_sides = set_door_sides doors = doors
         connect = connect disconnect = disconnect tick = tick }
 }

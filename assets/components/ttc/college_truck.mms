@@ -12,7 +12,8 @@ import { station_place } from "./station_place.mms"
 // options: name, line (ttc_line_1's result), socket, rank, can_fire(user),
 // on_hit(hit).
 // Returns { root, ship_input(kind, event), tick(dt), connect(group, address),
-// disconnect() }.
+// disconnect(), home (where it stands), replace() (a fresh one there), fleet
+// ({ truck_at(index), bind_riders_at(index, hooks) }, for a crew of NPCs) }.
 type CollegeTruckOptions = { name: str, line: any, socket: any, rank: f32, can_fire: any, on_hit: any }
 
 let STATION = "college"
@@ -31,7 +32,7 @@ export fn college_truck(options: CollegeTruckOptions) -> any {
     let station = station_place(stop)
     // A side-platform station is even: its west wall is as far out as its east.
     let at = station.point(PLATFORM_HALF - stop.east_wall, 0.0, 0.0)
-    let state = { turret = null wrecked = false look = 0.0 }
+    let state = { turret = null wrecked = false look = 0.0 crew = null }
 
     fn cargo(vehicle_id: str) -> any {
         let turret = mountable_turret(options.name + "_turret", {
@@ -48,7 +49,7 @@ export fn college_truck(options: CollegeTruckOptions) -> any {
             T.position(TURRET_AT[0], TURRET_AT[1], TURRET_AT[2]).rotation(0.0, Math.pi, 0.0) { turret_root }
         }
         let footing = T.position(TURRET_AT[0], TURRET_AT[1], TURRET_AT[2]).rotation(0.0, Math.pi, 0.0) { turret_footing }
-        return { root = mounted footing = footing connect = turret.connect disconnect = turret.disconnect }
+        return { root = mounted footing = footing connect = turret.connect disconnect = turret.disconnect turret_npc = turret.npc }
     }
     let fleet = sakura_pickup_fleet(options.socket, options.rank, null, at[1], true, null, {
         slots = [{ x = at[0] y = at[1] z = at[2] yaw = station.yaw color = COLOR }]
@@ -69,8 +70,9 @@ export fn college_truck(options: CollegeTruckOptions) -> any {
                 state.wrecked = true
                 delay.play()
             })
+            if state.crew { state.crew.spawn(truck, chassis) }
         }
-        retire = fn() {}
+        retire = fn() { if state.crew { state.crew.retire() } }
     })
     fn visible_at(point: any) -> bool {
         let room = graph.locate(point)
@@ -78,7 +80,9 @@ export fn college_truck(options: CollegeTruckOptions) -> any {
     }
     let fleet_root = fleet.root
     let root = T { name = options.name fleet_root events }
-    return { root = root connect = fleet.connect disconnect = fleet.disconnect
+    return { home = at replace = fn() { fleet.respawn_one(0) }
+        fleet = { truck_at = fleet.truck_at bind_riders_at = fn(index: f32, hooks: any) { state.crew = hooks } }
+        root = root connect = fleet.connect disconnect = fleet.disconnect
         ship_input = fn(kind: str, event: any) { if state.turret { state.turret.ship_input(kind, event) } }
         tick = fn(dt: f32) {
             fleet.tick(dt)

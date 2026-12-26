@@ -22,6 +22,7 @@ import { shared_ammo_stock } from "../assets/components/network/shared_ammo_stoc
 import { line_armories } from "../assets/components/ttc/line_armories.mms"
 import { line_health } from "../assets/components/ttc/line_health.mms"
 import { college_truck } from "../assets/components/ttc/college_truck.mms"
+import { line_mittens } from "../assets/components/ttc/line_mittens.mms"
 import { cab_turret } from "../assets/components/ttc/cab_turret.mms"
 import { xr_fps_readout } from "../assets/components/xr_fps_readout.mms"
 import { ship_input_controller } from "../assets/components/ship_input_controller.mms"
@@ -62,6 +63,11 @@ import { log_marker_pad } from "../assets/components/tools/log_marker_pad.mms"
 //
 // A pickup with a machine gun on its bed stands on College's west platform,
 // and comes back there 12 s after it's wrecked (ttc/college_truck.mms).
+// Up to four raider Mittens come from the paw panel on Union's east wall
+// (ttc/line_mittens.mms): by train or up the tunnel to Bloor-Yonge, where
+// they take the security room and turn the turrets on you; then all but one
+// crew College's truck and hunt along the track the train doesn't use. They
+// fight whoever hurts them, turrets included.
 // The train's front car has a plasma turret across from the engineer's
 // console: drag the panel in front of it down to fire out, and the front
 // window too (ttc/cab_turret.mms).
@@ -133,16 +139,26 @@ let stock = shared_ammo_stock(socket, host, 300.0, 2.0)
 let mounts = shared_mounts()
 let SLOT_IDS = 1000
 local.share_equipment(mounts, SLOT_IDS + 10 * rank)
-let combat = line_health({ name = "ttc_line_1_health" socket = socket rank = rank mounts = mounts local = local spawn = SPAWN })
+// The raider Mittens' group, once built.
+let raiders = { group = null }
+let combat = line_health({ name = "ttc_line_1_health" socket = socket rank = rank mounts = mounts local = local spawn = SPAWN
+    on_splash = fn(point) { if raiders.group { raiders.group.rocket_splash(point) } } })
 combat.root
 let health = combat.health
-let raiders = { group = null }
 let armory = line_armories({ line = line socket = socket rank = rank stock = stock health = health on_rocket = combat.splash raiders = raiders mounts = mounts })
 armory.root
 combat.add_shields(armory.shield_spots)
-let truck = college_truck({ name = "ttc_college_truck" line = line socket = socket rank = rank can_fire = health.can_fire on_hit = health.pistol_hit })
+let truck = college_truck({ name = "ttc_college_truck" line = line socket = socket rank = rank can_fire = health.can_fire
+    on_hit = fn(hit) {
+        health.pistol_hit(hit)
+        if raiders.group { raiders.group.pistol_hit(hit) }
+    } })
 truck.root
-let cab = cab_turret({ name = "ttc_cab_turret" car = line.train.front socket = socket can_fire = health.can_fire on_hit = health.plasma_hit })
+let cab = cab_turret({ name = "ttc_cab_turret" car = line.train.front socket = socket can_fire = health.can_fire
+    on_hit = fn(hit) {
+        health.plasma_hit(hit)
+        if raiders.group { raiders.group.plasma_hit(hit) }
+    } })
 if use_desktop && !use_xr {
     // WASD moves (Shift runs), the mouse turns the root and pitches the
     // head target, so the body stays upright.
@@ -205,14 +221,25 @@ for pointer in pointers { armory.bind_pointer(pointer) }
 // cools while hovering.
 let xr_gamepad = query("#local_xr_locomotion")
 if xr_gamepad { require_leg_rockets_for_flight(local.root, xr_gamepad, local.health, null) }
-// The turrets and the security room, its state shared with the peer. No
-// raiders here yet.
-let control = subway_control_state({ socket = socket host = host doors = [{ timed = false }, { timed = false shut = true }] cameras = 6 monitors = 6 max_mittens = 0 })
+// The turrets and the security room, its state shared with the peer. The
+// room's door is the first; fifteen rockets break it open.
+let control = subway_control_state({ socket = socket host = host doors = [{ timed = false }, { timed = false shut = true }] cameras = 6 monitors = 6
+    max_mittens = 4 security_door = 0 security_door_hits = 15 })
 control.root
 let security = line_security({ name = "ttc_line_1_security" line = line player = local control = control
-    on_local_shot = fn() { health.local_hit(0.4) } })
+    on_local_shot = fn() { health.local_hit(0.4) }
+    extra_targets = fn() { if raiders.group { return raiders.group.targets() } return [] }
+    on_turret_hit = fn(hit, turret) { if raiders.group { raiders.group.pistol_hit(hit, turret) } } })
+// Raider Mittens, sent from the panel on Union's east wall.
+let peer = { head = null }
+let mittens = line_mittens({ name = "ttc_line_1_mittens" line = line control = control player = local host = host socket = socket
+    truck = truck health = health security = security on_rocket = combat.splash_player
+    remote_head = fn() { if peer.head { return peer.head.world_trs().translation } return null } })
+mittens.root
+raiders.group = mittens.group
 // Triggers reach the held guns, and the truck's and the cab's turrets.
 ship_input_controller(false, armory.grips, armory.pistols, fn(kind, event) {
+    raiders.group.forward_input(kind, event)
     truck.ship_input(kind, event)
     cab.ship_input(kind, event)
 })
@@ -226,12 +253,17 @@ let players = peer_players({
     on_remote = fn(remote) {
         remote.share_equipment(mounts, SLOT_IDS + 10 * (3 - rank))
         combat.bind_remote(remote)
+        peer.head = remote.head
     }
-    on_remote_removed = combat.unbind_remote
+    on_remote_removed = fn() {
+        peer.head = null
+        combat.unbind_remote()
+    }
     on_connect = fn(group, address) {
         combat.connect(group, address)
         armory.connect(group, address)
         truck.connect(group, address)
+        mittens.connect(group, address)
         cab.connect(group, address)
         line.train.connect(group, address)
         line.connect(group, address)
@@ -241,6 +273,7 @@ let players = peer_players({
         combat.disconnect()
         armory.disconnect()
         truck.disconnect()
+        mittens.disconnect()
         cab.disconnect()
         line.train.disconnect()
         line.disconnect()
@@ -252,6 +285,7 @@ on_global("FrameTick", fn(event) {
     players.tick(event.dt_sec)
     stock.tick(event.dt_sec)
     truck.tick(event.dt_sec)
+    mittens.tick(event.dt_sec)
     line.train.tick(event.dt_sec)
     control.tick(event.dt_sec)
 })

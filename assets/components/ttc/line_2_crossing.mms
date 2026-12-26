@@ -3,7 +3,7 @@ import { subway_station_flare, FLARE_LENGTH } from "../subway_station_flare.mms"
 import { subway_line_tunnel } from "../subway_line_tunnel.mms"
 import { platform_concrete_surface } from "../materials/subway_platform_surfaces.mms"
 import { fluorescent_light } from "../fluorescent_light.mms"
-import { union_stairs, union_stairs_landing } from "./union_stairs.mms"
+import { union_stairs, union_stairs_landing, union_stairs_walk } from "./union_stairs.mms"
 import { SECURITY_DOORWAY, SECURITY_SHAFT } from "./security_stairs.mms"
 import { hall_tiles, hall_concrete, hall_shell, hall_sign, span, HALL_WALL, HALL_CEILING } from "./hall_parts.mms"
 
@@ -20,7 +20,8 @@ import { hall_tiles, hall_concrete, hall_shell, hall_sign, span, HALL_WALL, HALL
 // east_doorways, LINE_2_DOORWAY_WIDTH wide).
 // Returns { station, stairwell } (each { root, region ([centre, half size,
 // yaw]) }, end ({ x, z, level }: that end wall's outside, for
-// security_stairs) }; the flight itself draws with the station). The stairwell's has a
+// security_stairs), walk (points on the floors from Line 1's platform to that
+// doorway) }; the flight itself draws with the station). The stairwell's has a
 // second box, on Line 1's platform in front of the doorway: from further
 // back nothing of Line 2 shows down the stairs, so it needn't be drawn.
 type Line2CrossingOptions = { name: str, wall: f32, wall_thick: f32, doorway: any }
@@ -122,7 +123,12 @@ export fn line_2_crossing(options: Line2CrossingOptions) -> any {
     // The station's region up to its roof, the stairwell's on from a little
     // under that, so walking the stairs is never outside both.
     let bottom = level - 2.0
+    // On foot from Line 1's platform down to the end wall's doorway.
+    let walk = [[options.wall - 1.2, 0.0, z], [x0 + NECK / 2.0, 0.0, z]]
+    for step in union_stairs_walk() { walk.push([foot_x - step[0], level + step[1], z]) }
+    walk.push([CENTRE_X + LENGTH / 2.0 - 1.0, level, z])
     return {
+        walk = walk
         end = { x = CENTRE_X + LENGTH / 2.0 z = z level = level }
         station = { root = station region = [[CENTRE_X, (bottom + roof) / 2.0, z], [half + STUB, (roof - bottom) / 2.0, opening + 1.0], 0.0] }
         stairwell = { root = stairwell region = [[(x0 + hole_x) / 2.0, (roof - 0.4 + HEIGHT) / 2.0, z],

@@ -1,6 +1,6 @@
 import { platform_concrete_surface } from "../materials/subway_platform_surfaces.mms"
 import { fluorescent_light } from "../fluorescent_light.mms"
-import { union_stairs, union_stairs_landing } from "./union_stairs.mms"
+import { union_stairs, union_stairs_landing, union_stairs_walk } from "./union_stairs.mms"
 import { hall_concrete, hall_shell, hall_sign, span, HALL_CONCRETE, HALL_CEILING } from "./hall_parts.mms"
 
 // The stairs down from Line 2's platform to the security corridor: through a
@@ -12,7 +12,7 @@ import { hall_concrete, hall_shell, hall_sign, span, HALL_CONCRETE, HALL_CEILING
 // outside face), z (the platform's middle), level (Line 2's platform).
 // Returns { root, region ([centre, half size, yaw] and a second box, for a
 // Room), exit ([x, y, z]: the middle of the lobby's opening, on the floor,
-// at the wall's outside) }. The opening is SECURITY_LOBBY_OPENING wide and
+// at the wall's outside), walk (points on the floors, doorway to lobby) }. The opening is SECURITY_LOBBY_OPENING wide and
 // SECURITY_LOBBY_HEIGHT high.
 type SecurityStairsOptions = { name: str, x: f32, z: f32, level: f32 }
 let WIDTH = 2.4
@@ -83,8 +83,11 @@ export fn security_stairs(options: SecurityStairsOptions) -> any {
     // On Line 2's side of the doorway.
     let sign = hall_sign("Security", [x0 - 0.42, roof + 0.25, z], -Math.pi / 2.0, 0.16)
     root.attach(sign)
+    let walk = []
+    for step in union_stairs_walk() { walk.push([foot - step[0], floor + step[1], z]) }
+    walk.push([exit_x, floor, z])
     return {
-        root = root exit = [exit_x, floor, b + T_WALL]
+        walk = walk root = root exit = [exit_x, floor, b + T_WALL]
         region = [[(x0 + shaft_x) / 2.0, (under + roof) / 2.0, z], [(shaft_x - x0) / 2.0, (roof - under) / 2.0 + 0.1, SHAFT_HALF], 0.0,
             [[(x0 + x1) / 2.0, (floor - 1.0 + under) / 2.0, z], [(x1 - x0) / 2.0, (under - floor + 1.0) / 2.0, SHAFT_HALF], 0.0]]
     }

@@ -15,7 +15,7 @@ export fn security_door_attack(control, room, frame, impacts) {
     let aim = world_at(door_x + 0.4, 1.2, room.z)
     let stand = world_at(door_x + 7.0, 0.0, room.z)
     let state = { next = 0.0 }
-    fn shut() { return len(control.state.doors) > 1 && control.state.doors[1].shut }
+    let shut = control.security_door_shut
     // Count impacts at the slab, including player rockets. A shot at the
     // adjacent wall or one fired through the open doorway does no damage.
     fn impact(point) {

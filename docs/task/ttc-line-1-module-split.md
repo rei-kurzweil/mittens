@@ -59,6 +59,18 @@ College's truck (`ttc/college_truck.mms`) and the front car's turret
 window and gun port (`front_opens`) are `trains/sliding_panel.mms` in the
 car's deck; when the car is split, move its end walls and front out together.
 
+Raider Mittens (`ttc/line_mittens.mms`, their errands in
+`ttc/line_mitten_journey.mms`, the truck's patrol in
+`ttc/line_truck_patrol.mms`) reuse the Subway Station's group; its own split
+is `mitten-raiders-module-split.md`. `station_place.mms` converts between a
+station's coordinates and the scene's.
+
+Not started: a blast door that rockets carve (15 silver rounds to get
+through, a hole smaller than their usual cut). `Destroyable.threshold` can
+hold the count, since damage adds up per cell; the hole's size needs a limit
+on the cut radius in `DestroyableComponent`, as the cut always uses the
+impact's own. Until then the door opens for good after 15 hits.
+
 Validate (unbuilt so far): the front window and gun port slide and stay
 put on a moving train and on the peer; the cab turret's bolts leave through
 the open port and stop at the shut one; the truck returns to College once

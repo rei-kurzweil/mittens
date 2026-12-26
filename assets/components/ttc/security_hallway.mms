@@ -1,3 +1,4 @@
+import { subway_loop_layout } from "../towns/subway_loop_layout.mms"
 import { fluorescent_light } from "../fluorescent_light.mms"
 import { framed_blast_door } from "../blast_door_frame.mms"
 import { pipe_bundle } from "../pipe_bundle.mms"
@@ -9,17 +10,44 @@ import { hall_concrete, hall_shell, span, HALL_CONCRETE, HALL_CEILING } from "./
 // room's hall, then two flights down to a blast door and the security room.
 // Pipes run along its ceiling and down into the room.
 //
-// In the layout's frame. options: name, layout.
+// In the layout's frame. options: name, layout (line_security_layout()).
 // Returns { root, region ([centre, half size, yaw] and a second box, for a
 // Room), entrance ([x, y, z]: the middle of its open east end, on the
 // floor), room ({ at (the middle of a control_room's floor), yaw, width,
 // depth, height }), door (its blast_door, open), door_root, buttons ({
-// outside, inside }: a { at, yaw } each side of the door for its button) }.
+// inside }: a { at, yaw } on the room's side for its button; there's none in
+// the corridor), walk (points on the floors, entrance to room) }.
 type SecurityHallwayOptions = { name: str, layout: any }
 let T_WALL = 0.3
+// Line 1's corridor is much shorter than the Subway Station's: from the
+// stairs' lobby it's a couple of metres to the boiler room's hall, and the
+// flights to the security room start just past that.
+let ENTRANCE_X = -17.0
+let STAIR_TOP_X = -22.6
+let STAIR_STEPS = 22
+let STAIR_RUN = 0.26
+let STAIR_LANDING = 1.4
 let DOOR = [1.4, 2.4]
 // Glide rises per step.
 let FINE = 5
+
+// The Subway Station's layout tightened up for Line 1, without the silo's
+// vent; the security room and the silo move up behind the shorter flights.
+export fn line_security_layout() -> any {
+    let layout = subway_loop_layout()
+    let wing = layout.security
+    let end = wing.stair_top_x - 2.0 * wing.steps * wing.step_run - wing.landing
+    let moved = STAIR_TOP_X - 2.0 * STAIR_STEPS * STAIR_RUN - STAIR_LANDING - end
+    wing.stair_top_x = STAIR_TOP_X
+    wing.steps = STAIR_STEPS
+    wing.step_run = STAIR_RUN
+    wing.landing = STAIR_LANDING
+    wing.entrance_x = ENTRANCE_X
+    wing.room.x = wing.room.x + moved
+    layout.silo.x = layout.silo.x + moved
+    layout.silo.vent_z = null
+    return layout
+}
 
 fn drawn(part: any) -> any {
     return T.position(part.at[0], part.at[1], part.at[2]).scale(part.size[0], part.size[1], part.size[2]) {
@@ -38,7 +66,7 @@ export fn security_hallway(options: SecurityHallwayOptions) -> any {
     let z0 = wing.min_z
     let z1 = wing.max_z
     let z = (z0 + z1) / 2.0
-    let east = layout.upper.hall.min_x - T_WALL
+    let east = wing.entrance_x
     let stair_x = wing.stair_top_x
     let door_x = place.x + place.depth / 2.0
 
@@ -130,8 +158,9 @@ export fn security_hallway(options: SecurityHallwayOptions) -> any {
             [[(door_x + stair_x) / 2.0, (ceiling - 1.0) / 2.0, z], [(stair_x - door_x) / 2.0, (ceiling + 1.0) / 2.0, (z1 - z0) / 2.0], 0.0]]
         room = { at = [place.x, 0.0, place.z] yaw = Math.pi / 2.0 width = place.width depth = place.depth height = place.height }
         door = framed.door door_root = door_root
+        walk = [[stair_x + 0.4, top, z], [landing_x[1] - 0.2, middle, z], [landing_x[0] + 0.2, middle, z],
+            [bottom_x - 0.3, 0.0, z], [place.x, 0.0, place.z]]
         buttons = {
-            outside = { at = [door_x + 1.3, 1.2, z1 - 0.03] yaw = Math.pi }
             inside = { at = [door_x - 0.03, 1.2, place.z + 1.15] yaw = -Math.pi / 2.0 }
         }
     }

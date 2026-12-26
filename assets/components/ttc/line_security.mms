@@ -10,8 +10,8 @@ import { hall_concrete, hall_sign, HALL_CONCRETE, HALL_CEILING } from "./hall_pa
 // captures a picture, changes camera, arms its turret and turns scanning on
 // and off; the covered red switch beside it lets the turret shoot players
 // and the paw button raider Mittens. The wired headset looks through them.
-// A button each side of the corridor's blast door shuts and opens it, and
-// two more the door to the silo (security_depths.mms).
+// A button inside shuts and opens the corridor's blast door (there's none
+// outside: shut out, you need rockets), and one each side the door to the silo (security_depths.mms).
 //
 // options: name, line (ttc_line_1's result), player (make_rooftop_player's
 // result, its locomotion attached), control (subway_control_state with
@@ -19,8 +19,9 @@ import { hall_concrete, hall_sign, HALL_CONCRETE, HALL_CEILING } from "./hall_pa
 // corridor's, and the silo's (shut = true: it starts shut)),
 // extra_targets (optional: fn() -> more target entries, { point, kind
 // ("npc" for a raider), alive() }), on_local_shot (optional: a shot landed
-// on you), on_turret_hit (optional: fn(hit), a turret's hit that may hurt
-// raiders).
+// on you), on_turret_hit (optional: fn(hit, turret), a turret's hit that may hurt
+// raiders; turret is the attacker entry raiders hold it against: { kind,
+// index, at(), alive() }).
 // Returns { room (the control_room), cameras, security_room (its Room),
 // dispose() }.
 type LineSecurityOptions = {
@@ -79,6 +80,10 @@ export fn line_security(options: LineSecurityOptions) -> any {
 
     let rooms = { security = null control_room = null }
     fn add_turret(index: f32, stop: any) {
+        let mounted = { camera = null }
+        let entry = { kind = "turret" index = index
+            at = fn() -> vec3 { return mounted.camera.eye.world_trs().translation }
+            alive = fn() -> bool { return mounted.camera.alive() } }
         let camera = surveillance_camera({
             name = name + "_turret_" + stop.id label = stop.label yaw = 0.0 pitch = -0.2 gun = "pistol"
             targets = fn() { return watch.entries }
@@ -90,7 +95,7 @@ export fn line_security(options: LineSecurityOptions) -> any {
             }
             on_shot = fn(entry) { if entry.kind == "local" && options["on_local_shot"] { options.on_local_shot() } }
             on_hit = fn(hit) {
-                if control.state.turrets[index].attack_raiders && options["on_turret_hit"] { options.on_turret_hit(hit) }
+                if control.state.turrets[index].attack_raiders && options["on_turret_hit"] { options.on_turret_hit(hit, entry) }
             }
             // Someone in sight: a picture now and every 2 s, while the
             // monitors could be seen.
@@ -102,6 +107,7 @@ export fn line_security(options: LineSecurityOptions) -> any {
             on_stun = fn() { control.stun_camera(index) }
             on_destroy = fn(ammo) { control.destroy_camera(index, ammo) }
         })
+        mounted.camera = camera
         // At the +Z end, looking back along the whole platform; drawn with
         // its station.
         let spot = T.position(stop.platform_wall - TURRET_INSET, stop.platform_ceiling, stop.platform_half - TURRET_FROM_END) { camera.root }
@@ -163,11 +169,9 @@ export fn line_security(options: LineSecurityOptions) -> any {
             press
         }
     }
-    let corridor_button = button(0, line.security.buttons.outside)
     let room_button = button(0, line.security.buttons.inside)
     let silo_button = button(1, depths.buttons.outside)
     let silo_hall_button = button(1, depths.buttons.inside)
-    line.security.hallway_room.attach(corridor_button)
     contents.attach(room_button)
     contents.attach(silo_button)
     let silo_at = depths.buttons.outside.at
