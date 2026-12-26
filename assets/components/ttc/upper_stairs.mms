@@ -14,8 +14,8 @@ import { hall_tiles, hall_concrete, hall_shell, hall_sign, span, HALL_WALL, HALL
 // (the upper platform's floor: union_stairs_landing's height).
 // Returns { root, region ([centre, half size, yaw] and a second box, on the
 // platform in front of the doorway: from further back nothing upstairs
-// shows), hole ({ x0, x1, half_width }: the hole they come up through), turret
-// (where one hangs just inside the doorway, looking up the stairs), walk
+// shows), hole ({ x0, x1, half_width }: the hole they come up through),
+// walk
 // (points on the floors from the platform to the top) }.
 type UpperStairsOptions = { name: str, wall: f32, wall_thick: f32, doorway: any, underside: f32, platform: f32 }
 export let UPPER_DOORWAY_WIDTH: f32 = 2.62
@@ -79,7 +79,6 @@ export fn upper_stairs(options: UpperStairsOptions) -> any {
     let high = options.platform - 1.0
     return {
         root = root walk = walk hole = { x0 = hole_x x1 = top_x half_width = SHAFT_HALF }
-        turret = { at = [x0 + NECK / 2.0, ceiling, z] yaw = -Math.pi / 2.0 pitch = -0.1 arm = 0.0 }
         region = [[(x0 + top_x) / 2.0, high / 2.0, z], [(top_x - x0) / 2.0, high / 2.0 + 0.5, SHAFT_HALF], 0.0,
             [[(options.wall - APPROACH + x0) / 2.0, ceiling / 2.0, z], [(x0 - options.wall + APPROACH) / 2.0, ceiling / 2.0 + 0.5, SHAFT_HALF + 1.5], 0.0]]
     }

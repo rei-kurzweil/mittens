@@ -24,9 +24,11 @@ import { security_depths } from "./security_depths.mms"
 // Returns { stop, layout, to_station(p), to_layout(p) (between the layout's
 // coordinates and the station's), room (the security room's place), door,
 // turret and buttons (security_hallway's), hallway_room (the corridor's Room),
-// stairwell ({ room, turret }: just inside the doorway from the platform),
+// platform_room and platform_turrets (the upper platform's Room, and where two
+// hang from its ceiling: [{ at, yaw, pitch, arm }]),
 // depths (security_depths' result), add_room(id, label, contents, region)
-// (in the layout's frame), way (points on the floors, station coordinates,
+// (in the layout's frame: for the security room, whose monitors watch the
+// upper platform, so it draws from there too), way (points on the floors, station coordinates,
 // from the platform to the security room), line_2 (the same way back up from
 // Line 2: { walk, stairs }), connect(group, address), disconnect() (the
 // washrooms' doors and taps) }.
@@ -47,6 +49,8 @@ let STAIRS_Z = -45.2
 let ARRIVAL = 3.5
 // The second washroom's doorway along the tiled hallway.
 let SECOND_WASHROOM_Z = -67.2
+// The upper platform's turrets, this far in from its corners.
+let TURRET_INSET = 2.0
 
 export fn upper_wing(options: UpperWingOptions) -> any {
     let name = options.name
@@ -95,7 +99,8 @@ export fn upper_wing(options: UpperWingOptions) -> any {
     // The platform shows from its stairs and the two halls off it, not from
     // Line 1's; the washrooms and the pool hall from the tiled hallway.
     let tiled_hall = tiled.rooms.tiled_hall
-    draw_near(station.view, [stair_room, upper_room, corridor_room, tiled_hall])
+    let platform_shows_from = [stair_room, upper_room, corridor_room, tiled_hall]
+    draw_near(station.view, platform_shows_from)
     for holder in tiled.holders.washrooms { draw_near(holder, [tiled_hall, tiled.rooms.washroom, tiled.rooms.second_washroom]) }
     draw_near(tiled.holders.pool, [tiled_hall, tiled.rooms.pool])
     // Built the first time you're in the hallway (the graph loads rooms from
@@ -123,8 +128,19 @@ export fn upper_wing(options: UpperWingOptions) -> any {
     return {
         stop = stop layout = layout to_station = to_station to_layout = to_layout
         room = corridor.room door = corridor.door turret = corridor.turret buttons = corridor.buttons
-        hallway_room = corridor_room stairwell = { room = stair_room turret = stairs.turret } depths = depths
-        add_room = fn(id, label, contents, region) { return make_room(frame, id, label, contents, region) }
+        hallway_room = corridor_room depths = depths
+        platform_room = upper_room
+        // In the two corners by the hallways' wall, each looking along it past
+        // the security corridor's mouth to where the stairs come up.
+        platform_turrets = [
+            { at = [hall.min_x + TURRET_INSET, upper.ceiling, hall.min_z + TURRET_INSET] yaw = Math.pi - 0.2 pitch = -0.35 arm = 0.0 },
+            { at = [hall.min_x + TURRET_INSET, upper.ceiling, hall.max_z - TURRET_INSET / 2.0] yaw = -0.2 pitch = -0.45 arm = 0.0 }
+        ]
+        add_room = fn(id, label, contents, region) {
+            let room = make_room(frame, id, label, contents, region)
+            platform_shows_from.push(room)
+            return room
+        }
         way = way line_2 = { walk = options.line_2.walk stairs = options.line_2.stairs }
         connect = tiled.connect disconnect = tiled.disconnect
     }

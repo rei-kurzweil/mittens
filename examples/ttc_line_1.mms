@@ -85,8 +85,8 @@ import { log_marker_pad } from "../assets/components/tools/log_marker_pad.mms"
 // and shut only from inside the security room. Crawl-through vents join the
 // security room to the boiler room and the boiler room to the silo: pull the
 // grates off. Six monitors there watch six turrets, one at each station from
-// TMU to Bloor-Yonge, one inside Bloor-Yonge's doorway to the stairs up and
-// one over the corridor's blast door:
+// College to Bloor-Yonge, two on the upper platform and one over the
+// corridor's blast door:
 // Capture, Camera, Arm and Scan on each keyboard, and beside it who the
 // turret may shoot (the covered red switch: players; the paw: raider
 // Mittens). They start disarmed.

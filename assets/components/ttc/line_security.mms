@@ -5,9 +5,9 @@ import { shared_grabbable } from "../network/shared_grabbable.mms"
 import { hall_concrete, hall_sign, HALL_CONCRETE, HALL_CEILING } from "./hall_parts.mms"
 
 // Line 1's security: six pistol turrets, one on the east platform's ceiling
-// at each of TURRET_STATIONS (Bloor-Yonge down to TMU), one just inside
-// Bloor-Yonge's doorway to the stairs up and one just outside the security
-// room, over its blast door; and the security room at the end of the
+// at each of TURRET_STATIONS (Bloor-Yonge down to College), two on the upper
+// platform up Bloor-Yonge's stairs and one just outside the security room,
+// over its blast door; and the security room at the end of the
 // corridor up there (upper_wing.mms), with a monitor for each. A monitor's keyboard
 // captures a picture, changes camera, arms its turret and turns scanning on
 // and off; the covered red switch beside it lets the turret shoot players
@@ -42,7 +42,7 @@ type LineSecurityOptions = {
     rank: f32
     bind_item?: any
 }
-export let TURRET_STATIONS: any = ["bloor_yonge", "wellesley", "college", "tmu"]
+export let TURRET_STATIONS: any = ["bloor_yonge", "wellesley", "college"]
 // A room stays drawn this long for a capture.
 let CAPTURE_HOLD = 5.0
 let WATCH_SECONDS = 0.2
@@ -70,8 +70,10 @@ export fn line_security(options: LineSecurityOptions) -> any {
                 yaw = 0.0 pitch = -0.2 arm = 0.0 } })
         }
     }
-    let stairs = line.security.stairwell
-    posts.push({ id = "stairs_up" label = "Stairs up" room = stairs.room turret = stairs.turret })
+    let upstairs = line.security.platform_turrets
+    for i in range(len(upstairs)) {
+        posts.push({ id = "upper_" + (i + 1) label = "Upper platform " + (i + 1) room = line.security.platform_room turret = upstairs[i] })
+    }
     posts.push({ id = "security_door" label = "Security door" room = line.security.hallway_room turret = line.security.turret })
 
     let cameras = []
