@@ -8,11 +8,7 @@ import { pool_cube_water } from "../rooms/pool_cube_water.mms"
 import { blast_door } from "../blast_door.mms"
 import { surveillance_camera } from "../control_room/surveillance_camera.mms"
 import { control_room } from "../control_room/control_room.mms"
-import { toilet } from "../toilet.mms"
-import { hand_dryer } from "../washroom_fixtures.mms"
-import { sink_counter } from "../sink_counter.mms"
-import { paper_towel_machine } from "../paper_towel_machine.mms"
-import { stall_door } from "../stall_door.mms"
+import { station_washroom } from "../station_washroom.mms"
 import { room_box } from "../room_graph.mms"
 import { destroyable_boxes } from "../destroyable_boxes.mms"
 import { subway_pool_footprint } from "./subway_loop_layout.mms"
@@ -102,101 +98,6 @@ fn tread_solid(part) {
     return T.position(part.position[0], part.position[1], part.position[2]).scale(part.size[0], part.size[1], part.size[2]) {
         Zone.cube([0.5, 0.5, 0.5]) { Collidable.static().support_only() {} }
     }
-}
-
-// The washroom: walls with a doorway in its +Z side, a row of stalls with
-// toilets along the back (each with a hinged door, synced between players),
-// sinks with a mirror over them and a dryer by the door. Built in its own
-// frame (spec: its middle x, z, width and depth) turned so the doorway faces
-// east, onto the hallway. Returns { root, mirror (its Mirror, off until
-// enabled), doors (stall_door results) }.
-fn washroom(spec, floor_y, ceiling, dark, tiles) {
-    let room = { min_x = -spec.width / 2.0 max_x = spec.width / 2.0 min_z = -spec.depth / 2.0 max_z = spec.depth / 2.0 }
-    let t = 0.3
-    let door = [(room.min_x + room.max_x) / 2.0 - 0.7, (room.min_x + room.max_x) / 2.0 + 0.7]
-    let walls = [
-        box_span(room.min_x - t, room.max_x + t, floor_y, ceiling, room.min_z - t, room.min_z),
-        box_span(room.min_x - t, room.min_x, floor_y, ceiling, room.min_z, room.max_z),
-        box_span(room.max_x, room.max_x + t, floor_y, ceiling, room.min_z, room.max_z),
-        box_span(room.min_x - t, door[0], floor_y, ceiling, room.max_z, room.max_z + t),
-        box_span(door[1], room.max_x + t, floor_y, ceiling, room.max_z, room.max_z + t),
-        box_span(door[0], door[1], floor_y + 2.4, ceiling, room.max_z, room.max_z + t),
-    ]
-    let ceiling_part = box_span(room.min_x - t, room.max_x + t, ceiling, ceiling + t, room.min_z - t, room.max_z + t)
-    let floor = box_span(room.min_x, room.max_x, floor_y - 2.5, floor_y, room.min_z, room.max_z)
-    // Three stalls along the back wall, 1.2 m wide, partitions between.
-    let stall_parts = []
-    let fixtures = T { name = "subway_washroom_fixtures" }
-    let doors = []
-    for i in range(3) {
-        let x0 = room.min_x + 0.4 + i * 1.3
-        stall_parts.push(box_span(x0, x0 + 0.04, floor_y + 0.15, floor_y + 2.0, room.min_z, room.min_z + 1.6))
-        // The front: a narrow panel either side of a 0.7 m door hung from
-        // the left one.
-        let front_z = room.min_z + 1.6
-        stall_parts.push(box_span(x0 + 0.04, x0 + 0.32, floor_y + 0.15, floor_y + 2.0, front_z - 0.03, front_z))
-        stall_parts.push(box_span(x0 + 1.02, x0 + 1.3, floor_y + 0.15, floor_y + 2.0, front_z - 0.03, front_z))
-        let door = stall_door({ name = "subway_stall_door_" + i width = 0.7 material = dark })
-        let door_spot = T.position(x0 + 0.32, floor_y, front_z - 0.015) { door.root }
-        fixtures.attach(door_spot)
-        doors.push(door)
-        let seat = T.position(x0 + 0.65, floor_y, room.min_z + 0.45).rotation(0.0, Math.pi, 0.0) { toilet() }
-        fixtures.attach(seat)
-    }
-    stall_parts.push(box_span(room.min_x + 0.4 + 3.0 * 1.3, room.min_x + 0.44 + 3.0 * 1.3, floor_y + 0.15, floor_y + 2.0,
-        room.min_z, room.min_z + 1.6))
-    // Two basins set into a counter along the east wall, facing west (its
-    // back to the wall); one box stands for it in collision.
-    let counter = box_span(room.max_x - 0.6, room.max_x, floor_y, floor_y + 0.85, room.min_z + 2.0, room.min_z + 5.0)
-    // Their faucets' valves sync like the stall doors and are read only
-    // while the washroom is your room.
-    let basins = sink_counter({ name = "subway_washroom_sinks" length = 3.0 depth = 0.6 height = 0.85 basins = 2 color = [0.62, 0.64, 0.66] })
-    for tap in basins.faucets { tap.set_active(false) }
-    let sinks = T.position(room.max_x - 0.3, floor_y, room.min_z + 3.5).rotation(0.0, -Math.pi / 2.0, 0.0) { basins }
-    fixtures.attach(sinks)
-    let dryer = T.position(room.max_x - 0.05, floor_y + 1.2, room.max_z - 1.0).rotation(0.0, -Math.pi / 2.0, 0.0) { hand_dryer() }
-    fixtures.attach(dryer)
-    let towels = T.position(room.max_x - 0.05, floor_y + 1.3, room.min_z + 5.6).rotation(0.0, -Math.pi / 2.0, 0.0) { paper_towel_machine({ name = "subway_paper_towels" }) }
-    fixtures.attach(towels)
-    // A mirror over the sinks (switched on while someone's in the room).
-    let mirror = Mirror.quality(512).enabled(false) { name = "subway_washroom_mirror" }
-    let mirror_spot = T.position(room.max_x - 0.02, floor_y + 1.75, room.min_z + 3.5).rotation(0.0, -Math.pi / 2.0, 0.0) {
-        T.scale(2.6, 0.9, 1.0) { R.plane() { mirror Raycastable.enabled() } }
-    }
-    fixtures.attach(mirror_spot)
-    // Dimmer than the halls: a small tiled room is easily over-lit.
-    let lamp = fluorescent_light({ name = "subway_washroom_light" intensity = 1.0 distance = 7.0 haze = 0.12 })
-    let lamp_spot = T.position((room.min_x + room.max_x) / 2.0, ceiling, (room.min_z + room.max_z) / 2.0) { lamp }
-    let sign = Text { "Women" C.rgba(0.95, 0.75, 0.85, 1.0) }
-    let sign_spot = T.position(door[0], floor_y + 2.5, room.max_z + t + 0.01).scale(0.12, 0.12, 0.12) { Raycastable.disabled() sign }
-    let root = T.position(spec.x, 0.0, spec.z).rotation(0.0, Math.pi / 2.0, 0.0) {
-        name = "subway_washroom"
-        CombineMesh {
-            name = "subway_washroom_walls"
-            tiles
-            Texture.with_uri(TILES)
-            TextureFiltering.linear()
-            for part in walls { cube(part, TILE_COLOR) }
-        }
-        CombineMesh {
-            name = "subway_washroom_fittings"
-            dark
-            for part in stall_parts { cube(part, [0.70, 0.72, 0.76]) }
-            cube(ceiling_part, CEILING)
-        }
-        destroyable_boxes("subway_washroom_floor", [floor], TILE_COLOR, tiles, TILES, 1.0)
-        for part in walls { solid(part) }
-        for part in stall_parts { solid(part) }
-        solid(counter)
-        fixtures
-        lamp_spot
-        sign_spot
-    }
-    // Everything synced between players: the stall doors and the faucets.
-    let synced = []
-    for door in doors { synced.push(door) }
-    for tap in basins.faucets { synced.push(tap) }
-    return { root = root mirror = mirror doors = doors faucets = basins.faucets synced = synced }
 }
 
 export fn subway_loop_security(layout, dark, player, options) {
@@ -680,8 +581,10 @@ export fn subway_loop_security(layout, dark, player, options) {
     }
     fn build_washroom() {
         if state.washroom { return }
-        let washroom_built = washroom(washroom_spec, top, ceiling, dark, tiles)
-        let washroom_root = washroom_built.root
+        let washroom_built = station_washroom({ name = "subway" sign = "Women" width = washroom_spec.width depth = washroom_spec.depth
+            floor_y = top ceiling = ceiling dark = dark tiles = tiles })
+        // Turned so its doorway faces east, onto the hallway.
+        let washroom_root = T.position(washroom_spec.x, 0.0, washroom_spec.z).rotation(0.0, Math.pi / 2.0, 0.0) { washroom_built.root }
         washroom_holder.attach(washroom_root)
         state.washroom = washroom_built
         if state.group && options["socket"] {

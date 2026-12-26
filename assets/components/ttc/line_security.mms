@@ -1,0 +1,180 @@
+import { control_room } from "../control_room/control_room.mms"
+import { surveillance_camera } from "../control_room/surveillance_camera.mms"
+import { subway_dark_surface } from "../towns/subway_loop_terrain.mms"
+import { hall_concrete, HALL_CONCRETE, HALL_CEILING } from "./hall_parts.mms"
+
+// Line 1's security: a pistol turret on the east platform's ceiling at each
+// of TURRET_STATIONS (Bloor-Yonge down to King; none at Union or north of
+// Bloor), and the security room on Union's second floor
+// (union_concourse.mms), with a monitor for each. A monitor's keyboard
+// captures a picture, changes camera, arms its turret and turns scanning on
+// and off; the covered red switch beside it lets the turret shoot players
+// and the paw button raider Mittens. The wired headset looks through them.
+// A button each side of the blast door shuts and opens it.
+//
+// options: name, line (ttc_line_1's result), player (make_rooftop_player's
+// result, its locomotion attached), control (subway_control_state with
+// TURRET_STATIONS' count of cameras and monitors and one door),
+// extra_targets (optional: fn() -> more target entries, { point, kind
+// ("npc" for a raider), alive() }), on_local_shot (optional: a shot landed
+// on you), on_turret_hit (optional: fn(hit), a turret's hit that may hurt
+// raiders).
+// Returns { room (the control_room), cameras, security_room (its Room),
+// dispose() }.
+type LineSecurityOptions = {
+    name: str
+    line: any
+    player: any
+    control: any
+    extra_targets?: any
+    on_local_shot?: any
+    on_turret_hit?: any
+}
+export let TURRET_STATIONS: any = ["bloor_yonge", "wellesley", "college", "tmu", "queen", "king"]
+// A station stays drawn this long for a capture.
+let CAPTURE_HOLD = 5.0
+let WATCH_SECONDS = 0.2
+// From the platform's back wall, and from its +Z end.
+let TURRET_INSET = 1.5
+let TURRET_FROM_END = 3.0
+let OPEN_COLOR = [0.25, 0.80, 0.35, 1.0]
+let SHUT_COLOR = [0.90, 0.18, 0.14, 1.0]
+
+export fn line_security(options: LineSecurityOptions) -> any {
+    let name = options.name
+    let line = options.line
+    let graph = line.graph
+    let control = options.control
+    let player = options.player
+    let stops = []
+    for id in TURRET_STATIONS {
+        for stop in line.stops { if stop.id == id { stops.push(stop) } }
+    }
+
+    // Who the turrets may notice, with their rooms: looked up once for all
+    // of them. Each machine's turrets watch its own player.
+    let watch = { entries = [] wait = 0.0 }
+    let watch_tick = on(world, "FrameTick", fn(event) {
+        watch.wait = watch.wait - event.dt_sec
+        if watch.wait > 0.0 { return }
+        watch.wait = WATCH_SECONDS
+        Profile.begin("line_security.watch")
+        let entries = [{ point = player.head_target().world_trs().translation kind = "local" room = null }]
+        if options["extra_targets"] { for entry in options.extra_targets() { entries.push(entry) } }
+        for entry in entries { entry.room = graph.locate(entry.point) }
+        watch.entries = entries
+        Profile.end("line_security.watch")
+    })
+
+    let rooms = { security = null control_room = null }
+    let cameras = []
+    fn add_turret(index: f32, stop: any) {
+        let camera = surveillance_camera({
+            name = name + "_turret_" + stop.id label = stop.label yaw = 0.0 pitch = -0.2 gun = "pistol"
+            targets = fn() { return watch.entries }
+            in_area = fn(entry) { return entry.room == stop.room }
+            hostile = fn(entry) {
+                let turret = control.state.turrets[index]
+                if entry.kind == "local" { return turret.attack_players }
+                return turret.attack_raiders
+            }
+            on_shot = fn(entry) { if entry.kind == "local" && options["on_local_shot"] { options.on_local_shot() } }
+            on_hit = fn(hit) {
+                if control.state.turrets[index].attack_raiders && options["on_turret_hit"] { options.on_turret_hit(hit) }
+            }
+            // Someone in sight: a picture now and every 2 s, while the
+            // monitors could be seen.
+            on_sighting = fn() {
+                if !rooms.control_room || !graph.loaded(rooms.security) { return }
+                graph.hold(stop.room, CAPTURE_HOLD)
+                rooms.control_room.capture(index)
+            }
+            on_stun = fn() { control.stun_camera(index) }
+            on_destroy = fn(ammo) { control.destroy_camera(index, ammo) }
+        })
+        // At the +Z end, looking back along the whole platform; drawn with
+        // its station.
+        let spot = T.position(stop.platform_wall - TURRET_INSET, stop.platform_ceiling, stop.platform_half - TURRET_FROM_END) { camera.root }
+        stop.room.attach(spot)
+        cameras.push(camera)
+    }
+    for i in range(len(stops)) { add_turret(i, stops[i]) }
+
+    // Before the control room listens: a capture draws its station first.
+    let capture_watch = control.listen(fn(kind, index) {
+        if kind == "capture" && index < len(stops) { graph.hold(stops[index].room, CAPTURE_HOLD) }
+    })
+
+    let place = line.concourse.security
+    let hw = place.width / 2.0
+    let hd = place.depth / 2.0
+    let scope = null
+    let view = player.xr_camera()
+    let rider = query("#local_xr_rider")
+    if view {
+        scope = { head = player.head head_target = player.head_target left = player.left right = player.right
+            player_view = player.xr_camera rider = rider camera_view = player.camera_view
+            on_view = fn(index) {
+                if index >= 0 && index < len(stops) { graph.view_from(stops[index].room) } else { graph.view_from(null) }
+            } }
+    }
+    let room = control_room({
+        name = name + "_room" cameras = cameras width = place.width depth = place.depth height = place.height
+        material = subway_dark_surface() surface = hall_concrete()
+        wall_color = HALL_CONCRETE ceiling_color = HALL_CEILING floor_color = HALL_CONCRETE
+        scope = scope control = control mitten_spawner = false
+        // Three along the back wall; one each side of the doorway and one on
+        // the left-hand wall make six, clear of the headset on the right.
+        extra_stations = [
+            { position = [(0.7 + hw) / 2.0, hd] yaw = Math.pi },
+            { position = [-(0.7 + hw) / 2.0, hd] yaw = Math.pi },
+            { position = [-hw, 0.4] yaw = Math.pi / 2.0 }
+        ]
+    })
+    // Turned so its doorway faces the hallway (-Z).
+    let room_root = T.position(place.at[0], place.at[1], place.at[2]).rotation(0.0, Math.pi, 0.0) { room.root }
+    let contents = T { name = name + "_security" room_root }
+
+    // The blast door follows the shared control state's first door.
+    let door = line.concourse.door
+    let lamps = []
+    fn button(spec: any) -> any {
+        let cap = R.cube() {
+            C.rgba(OPEN_COLOR[0], OPEN_COLOR[1], OPEN_COLOR[2], 1.0)
+            Raycastable.click_only() { interaction_priority(180) }
+        }
+        lamps.push(cap)
+        let press = T.position(0.0, 0.0, 0.03).scale(0.12, 0.12, 0.04) { cap }
+        on(press, "Click", fn(event) { control.press_door(0) })
+        return T.position(spec.at[0], spec.at[1], spec.at[2]).rotation(0.0, spec.yaw, 0.0) {
+            T.scale(0.2, 0.2, 0.04) { R.cube() { C.rgba(0.15, 0.16, 0.18, 1.0) } }
+            press
+        }
+    }
+    let outside_button = button(line.concourse.buttons[0])
+    let inside_button = button(line.concourse.buttons[1])
+    contents.attach(inside_button)
+    line.concourse.hallway_room.attach(outside_button)
+    fn apply_door() {
+        let shut = control.state.doors[0].shut
+        let color = OPEN_COLOR
+        if shut { door.shut() color = SHUT_COLOR } else { door.open() }
+        for lamp in lamps { lamp.set_color(color) }
+    }
+    apply_door()
+    let door_watch = control.listen(fn(kind, index) { if kind == "door" && index == 0 { apply_door() } })
+
+    rooms.security = line.concourse.add_room("union_security", "Security", contents,
+        [[place.at[0], place.at[1] + place.height / 2.0, place.at[2]], [hw, place.height / 2.0 + 0.2, hd], 0.0])
+    rooms.control_room = room
+    graph.link(line.concourse.hallway_room, rooms.security)
+
+    fn dispose() {
+        watch_tick.remove()
+        capture_watch.remove()
+        door_watch.remove()
+        room.dispose()
+        door.dispose()
+    }
+    return { room = room cameras = cameras security_room = rooms.security dispose = dispose }
+}

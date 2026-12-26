@@ -2,7 +2,7 @@ import { SUBWAY_CAR_ROOF_TOP } from "./trains/subway_car.mms"
 import { union_divider } from "./ttc/union_divider.mms"
 import { platform_floor_surface, tactile_strip_surface, platform_wall_surface, platform_brick_wall_surface, platform_concrete_surface, TACTILE_DOME_PITCH, PLATFORM_TILE_WIDTH } from "./materials/subway_platform_surfaces.mms"
 import { subway_platform_trim, PLATFORM_BORDER } from "./subway_platform_trim.mms"
-import { union_alcove_fittings, UNION_ALCOVE_CEILING } from "./ttc/union_alcove.mms"
+import { union_alcove_fittings, union_alcove_landing, UNION_ALCOVE_CEILING } from "./ttc/union_alcove.mms"
 import { anime_surface } from "./materials/anime_surface.mms"
 import { electric_track_lod, PLATE_COLOR, RAIL_COLOR } from "./trains/electric_track.mms"
 import { platform_tube_lights, platform_tube_light_length } from "./platform_tube_light.mms"
@@ -40,6 +40,15 @@ import { platform_tube_lights, platform_tube_light_length } from "./platform_tub
 // "brick" (seven offset courses to the platform ceiling). layout (optional):
 // a STATION_LAYOUTS key (default "side"). platform_width (6 m) sizes the
 // platforms the layout doesn't.
+// east_doorways (optional: [{ z, width, height }], by rising z): openings in
+// the east platform's back wall, centred at z, for halls behind it (their
+// floors start at the wall's inside face). ceiling_opening (optional:
+// { half_width, z0, z1 }): a hole in the ceiling over an island platform,
+// centred across it, for stairs up. union_concourse (with
+// union_east_alcove): the recess's stairs open west at the top onto a
+// doorway through the wall over the platform, for union_concourse.mms.
+// Also returned: platform_ceiling (its height) and alcove (Union's: { wall,
+// back, z0, z1, landing, door_z }, or null).
 // Returns { root, length, track_x, section } (attach root; track_x is the
 // outer tracks' distance from the middle; section is
 // subway_station_section's).
@@ -51,7 +60,10 @@ type SubwayStationPlatformOptions = {
     length?: f32,
     platform_width?: f32,
     ceiling_color?: vec3,
-    union_east_alcove?: bool
+    union_east_alcove?: bool,
+    union_concourse?: bool,
+    east_doorways?: any,
+    ceiling_opening?: any
 }
 
 // The cross-section stations and tunnels share. Track centres sit
@@ -247,6 +259,9 @@ export fn subway_station_platform(options: SubwayStationPlatformOptions) -> any 
         section.right = wall
         // As deep as the platform is wide, plus two floor tiles.
         alcove = { back = wall + (wall - edge) + 2.0 * PLATFORM_TILE_WIDTH z0 = -length / 4.0 z1 = 0.0 }
+        alcove.wall = wall
+        alcove.landing = union_alcove_landing(alcove.back, alcove.z1)
+        alcove.door_z = [alcove.z0 + t, alcove.landing.z1]
         room_top = UNION_ALCOVE_CEILING
     }
 
@@ -391,7 +406,19 @@ export fn subway_station_platform(options: SubwayStationPlatformOptions) -> any 
                 add([x1, 0.0, a - t], [back, high, a], ["wall", "dark", "dark", "dark", "dark", "wall"])
                 add([x1, 0.0, b], [back, high, b + t], ["wall", "dark", "dark", "dark", "wall", "dark"])
                 add([x1, bottom, a], [back, 0.0, b], ["dark", "dark", "dark", "floor", "dark", "dark"])
-                add([x1, PEDESTRIAN_CEILING, a], [x1 + 0.48, high, b], ["dark", "wall", "ceiling", "dark", "dark", "dark"])
+                let over = ["dark", "wall", "ceiling", "dark", "wall", "wall"]
+                if options.union_concourse == true {
+                    // Round the doorway to the concourse, its floor slab
+                    // (0.3 m) running through under it.
+                    let low = alcove.landing.y - 0.3
+                    let head = alcove.landing.y + 2.4
+                    add([x1, PEDESTRIAN_CEILING, a], [x1 + 0.48, low, b], over)
+                    add([x1, low, a], [x1 + 0.48, head, alcove.door_z[0]], over)
+                    add([x1, low, alcove.door_z[1]], [x1 + 0.48, head, b], over)
+                    add([x1, head, a], [x1 + 0.48, high, b], over)
+                } else {
+                    add([x1, PEDESTRIAN_CEILING, a], [x1 + 0.48, high, b], ["dark", "wall", "ceiling", "dark", "dark", "dark"])
+                }
                 add([x1 + 0.48, high, a], [back + t, high + 0.3, b], ["dark", "dark", "ceiling", "dark", "dark", "dark"])
                 trim_run(x1, (z0 + t + a) / 2.0, Math.pi, a - z0 - t)
                 trim_run(x1, (b + z1 - t) / 2.0, Math.pi, z1 - t - b)
@@ -401,8 +428,27 @@ export fn subway_station_platform(options: SubwayStationPlatformOptions) -> any 
                 trim_corner(x1, a, Math.pi, Math.pi / 2.0)
                 trim_corner(x1, b, Math.pi / 2.0, Math.pi / 2.0)
             } else if east == "wall" {
-                add([x1, 0.0, z0], [x1 + t, PEDESTRIAN_CEILING, z1], ["wall", "dark", "dark", "dark", "dark", "dark"])
-                trim_run(x1, 0.0, Math.pi, length - 2.0 * t)
+                let faces = ["wall", "dark", "dark", "dark", "wall", "wall"]
+                if options.east_doorways {
+                    // The wall on from the last doorway (or the end), and
+                    // its skirting, which stops at the end walls.
+                    let from = z0
+                    let skirt = z0 + t
+                    for doorway in options.east_doorways {
+                        let a = doorway.z - doorway.width / 2.0
+                        let b = doorway.z + doorway.width / 2.0
+                        add([x1, 0.0, from], [x1 + t, PEDESTRIAN_CEILING, a], faces)
+                        add([x1, doorway.height, a], [x1 + t, PEDESTRIAN_CEILING, b], faces)
+                        trim_run(x1, (skirt + a) / 2.0, Math.pi, a - skirt)
+                        from = b
+                        skirt = b
+                    }
+                    add([x1, 0.0, from], [x1 + t, PEDESTRIAN_CEILING, z1], faces)
+                    trim_run(x1, (skirt + z1 - t) / 2.0, Math.pi, z1 - t - skirt)
+                } else {
+                    add([x1, 0.0, z0], [x1 + t, PEDESTRIAN_CEILING, z1], ["wall", "dark", "dark", "dark", "dark", "dark"])
+                    trim_run(x1, 0.0, Math.pi, length - 2.0 * t)
+                }
             }
             if east == "divider" { trim_run(x1, 0.0, Math.pi, length - 2.0 * t) }
             trim_run((x0 + x1) / 2.0, z0 + t, -Math.pi / 2.0, x1 - x0)
@@ -420,7 +466,17 @@ export fn subway_station_platform(options: SubwayStationPlatformOptions) -> any 
                 flat1 = x1 - BEVEL_RUN
                 side_at(x1).bevels.push({ edge = x1 out = 1.0 })
             }
-            add([flat0, PEDESTRIAN_CEILING, z0 + t], [flat1, ceiling_top, z1 - t], ["dark", "dark", "ceiling", "dark", "dark", "dark"])
+            let hole = options.ceiling_opening
+            if hole {
+                let mid = (x0 + x1) / 2.0
+                let edges = ["ceiling", "ceiling", "ceiling", "dark", "ceiling", "ceiling"]
+                add([flat0, PEDESTRIAN_CEILING, z0 + t], [flat1, ceiling_top, hole.z0], edges)
+                add([flat0, PEDESTRIAN_CEILING, hole.z1], [flat1, ceiling_top, z1 - t], edges)
+                add([flat0, PEDESTRIAN_CEILING, hole.z0], [mid - hole.half_width, ceiling_top, hole.z1], edges)
+                add([mid + hole.half_width, PEDESTRIAN_CEILING, hole.z0], [flat1, ceiling_top, hole.z1], edges)
+            } else {
+                add([flat0, PEDESTRIAN_CEILING, z0 + t], [flat1, ceiling_top, z1 - t], ["dark", "dark", "ceiling", "dark", "dark", "dark"])
+            }
             // End walls, tiled inside, up to the platform's ceiling (a platform between
             // tracks faces the tunnel or flare beyond). They stand inside
             // the station's length: a wall reaching past its end shared a
@@ -486,7 +542,7 @@ export fn subway_station_platform(options: SubwayStationPlatformOptions) -> any 
         let additions = union_alcove_fittings({
             name = name + "_east_alcove" wall = section.right back = alcove.back
             start_z = alcove.z0 end_z = alcove.z1 pillar_height = PEDESTRIAN_CEILING
-            concrete = trackway
+            concrete = trackway concourse = options.union_concourse == true
         })
         east_half.root.attach(additions)
         let recess_floor = T.position((section.right + alcove.back) / 2.0, -0.25, (alcove.z0 + alcove.z1) / 2.0) {
@@ -538,5 +594,6 @@ export fn subway_station_platform(options: SubwayStationPlatformOptions) -> any 
     let east_extent = section.right
     if alcove { east_extent = alcove.back }
     return { root = root length = length track_x = section.track_x section = section east_extent = east_extent room_top = room_top
-        east = east_half.root west = west_half["root"] divider_x = divider_x }
+        east = east_half.root west = west_half["root"] divider_x = divider_x
+        platform_ceiling = PEDESTRIAN_CEILING alcove = alcove }
 }

@@ -1,5 +1,5 @@
 import { PLATFORM_BORDER_COLOR } from "../subway_platform_trim.mms"
-import { union_stairs } from "./union_stairs.mms"
+import { union_stairs, union_stairs_landing } from "./union_stairs.mms"
 
 export let UNION_ALCOVE_CEILING: f32 = 9.6
 let PILLAR_RADIUS = 0.225
@@ -9,8 +9,15 @@ let STAIR_WIDTH = 1.7
 // The stairs' first tread starts this far in from the recess's +Z end and
 // they climb toward -Z, the way you face at spawn.
 let STAIR_FOOT = 6.0
+let STAIR_IN = 0.95
 
-type UnionAlcoveFittings = { name: str, wall: f32, back: f32, start_z: f32, end_z: f32, pillar_height: f32, concrete: any }
+type UnionAlcoveFittings = { name: str, wall: f32, back: f32, start_z: f32, end_z: f32, pillar_height: f32, concrete: any, concourse?: bool }
+
+// The stairs' upper landing: { x0 (its -X edge), y, z0, z1 }.
+export fn union_alcove_landing(back: f32, end_z: f32) -> any {
+    let top = union_stairs_landing(end_z - STAIR_FOOT, -1.0)
+    return { x0 = back - STAIR_IN - STAIR_WIDTH / 2.0 y = top.y z0 = top.far z1 = top.near }
+}
 
 export fn union_alcove_fittings(options: UnionAlcoveFittings) -> any {
     let span = options.end_z - options.start_z
@@ -19,11 +26,12 @@ export fn union_alcove_fittings(options: UnionAlcoveFittings) -> any {
     let concrete = options.concrete
     let stairs = union_stairs({
         name = options.name + "_stairs"
-        center_x = options.back - 0.95
+        center_x = options.back - STAIR_IN
         start_z = options.end_z - STAIR_FOOT
         direction = -1.0
         width = STAIR_WIDTH
         concrete = concrete
+        open_top = options.concourse == true
     })
     return T {
         name = options.name

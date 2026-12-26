@@ -14,6 +14,8 @@ if requested_view == "desktop" || requested_view == "flat" {
 import { make_rooftop_player } from "../assets/components/characters/rooftop_player.mms"
 import { player_dock } from "../assets/components/ui/player_dock.mms"
 import { ttc_line_1 } from "../assets/components/ttc_line_1_route.mms"
+import { line_security } from "../assets/components/ttc/line_security.mms"
+import { subway_control_state } from "../assets/components/towns/subway_control_state.mms"
 import { peer_players } from "../assets/components/network/peer_players.mms"
 import { shared_mounts } from "../assets/components/network/shared_mounts.mms"
 import { shared_ammo_stock } from "../assets/components/network/shared_ammo_stock.mms"
@@ -25,7 +27,7 @@ import { log_marker_pad } from "../assets/components/tools/log_marker_pad.mms"
 // TTC Line 1, blocked out underground: Union (full length: a track, a
 // platform, a divider of panels, a track and the east platform) in the
 // middle of a U. From each end a big quarter bend turns the line north: on
-// the left twelve tunnel pieces to St Andrew, on the right the Yonge side,
+// the left four tunnel pieces to St Andrew, on the right the Yonge side,
 // King to Finch, a tunnel piece before each (shorter stations for now).
 // Each station has its real kind of platforms: side, island, Davisville's
 // centre track, Sheppard-Yonge's island and sides; wider stations flare
@@ -46,6 +48,16 @@ import { log_marker_pad } from "../assets/components/tools/log_marker_pad.mms"
 // plasma cells) are shared: a gun or round taken on one machine is gone on
 // the other, and restocks for both. The host runs the train; the peer sees
 // it where the host's is.
+//
+// Up the stairs in Union's east recess is its concourse, over the two
+// platforms, and off that a hallway to the security room behind a blast
+// door (a button each side). Six monitors watch six ceiling turrets, one at
+// each station from King to Bloor-Yonge: Capture, Camera, Arm and Scan on
+// each keyboard, and beside it who the turret may shoot (the covered red
+// switch: players; the paw: raider Mittens). They start disarmed. Through
+// Bloor-Yonge's east wall is a hall with two washrooms, and stairs down to
+// a bit of Line 2 crossing underneath: its centre platform and a stretch of
+// tunnel each way (no trains on it yet).
 //
 // The line: assets/components/ttc_line_1_route.mms (stations:
 // subway_station_platform.mms and their flares subway_station_flare.mms,
@@ -168,6 +180,11 @@ for pointer in pointers { armory.bind_pointer(pointer) }
 // cools while hovering.
 let xr_gamepad = query("#local_xr_locomotion")
 if xr_gamepad { require_leg_rockets_for_flight(local.root, xr_gamepad, local.health, null) }
+// The turrets and the security room, its state shared with the peer. No
+// raiders here yet, and (as with the armory's guns) hits on you aren't scored.
+let control = subway_control_state({ socket = socket host = host doors = [{ timed = false }] cameras = 6 monitors = 6 max_mittens = 0 })
+control.root
+let security = line_security({ name = "ttc_line_1_security" line = line player = local control = control })
 ship_input_controller(false, armory.grips, armory.pistols, fn(kind, event) {})
 
 // The other player: built when they join; the cabinets travel on the same
@@ -180,10 +197,14 @@ let players = peer_players({
     on_connect = fn(group, address) {
         armory.connect(group, address)
         line.train.connect(group, address)
+        line.connect(group, address)
+        control.connect(group, address)
     }
     on_disconnect = fn() {
         armory.disconnect()
         line.train.disconnect()
+        line.disconnect()
+        control.disconnect()
     }
 })
 players.root
@@ -191,4 +212,5 @@ on_global("FrameTick", fn(event) {
     players.tick(event.dt_sec)
     stock.tick(event.dt_sec)
     line.train.tick(event.dt_sec)
+    control.tick(event.dt_sec)
 })

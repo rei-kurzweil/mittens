@@ -35,8 +35,9 @@ import { f32 } from "types"
 // disconnect(), tick(dt) }. Listeners hear "door", "turret", "monitor",
 // "capture", "aim", "mittens", "camera_status" (out of order or broken
 // changed), "cover" (by monitor) and "attack" (by camera).
-let MAX_CAMERAS = 4
-let MAX_MONITORS = 4
+// The most a snapshot carries (its m and c fields).
+let MAX_CAMERAS = 6
+let MAX_MONITORS = 6
 // Rockets that put a camera out of order, and in all that break it.
 
 let POWERS = [1.0, 2.0, 4.0, 8.0, 16.0, 32.0, 64.0, 128.0]
@@ -92,7 +93,8 @@ export fn subway_control_state(options: SubwayControlStateOptions) -> any {
     }
     let snapshot_kind = {
         seq: f32, ack: f32, doors_shut: f32, doors_waiting: f32, armed: f32, scanning: f32,
-        m0: f32, m1: f32, m2: f32, m3: f32, c0: f32, c1: f32, c2: f32, c3: f32, mittens: f32,
+        m0: f32, m1: f32, m2: f32, m3: f32, m4: f32, m5: f32,
+        c0: f32, c1: f32, c2: f32, c3: f32, c4: f32, c5: f32, mittens: f32,
         offline: f32, broken: f32, ammo_destroyed: f32, covers: f32, attack_players: f32, attack_raiders: f32
     }
     let request_kind = { seq: f32, kind: f32, a: f32, b: f32 }
@@ -281,15 +283,16 @@ export fn subway_control_state(options: SubwayControlStateOptions) -> any {
     fn send_snapshot() {
         if !net.out || !net.out.ready() { return }
         net.sent_seq = net.sent_seq + 1
-        let m = [0.0, 0.0, 0.0, 0.0]
+        let m = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
         for i in range(len(state.monitors)) { if i < MAX_MONITORS { m[i] = state.monitors[i] } }
-        let c = [0.0, 0.0, 0.0, 0.0]
+        let c = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
         for i in range(len(state.captures)) { if i < MAX_CAMERAS { c[i] = state.captures[i] } }
         net.out.write({
             seq = net.sent_seq ack = net.last_request
             doors_shut = mask(state.doors, "shut") doors_waiting = mask(state.doors, "waiting")
             armed = mask(state.turrets, "armed") scanning = mask(state.turrets, "scanning")
-            m0 = m[0] m1 = m[1] m2 = m[2] m3 = m[3] c0 = c[0] c1 = c[1] c2 = c[2] c3 = c[3] mittens = state.mittens
+            m0 = m[0] m1 = m[1] m2 = m[2] m3 = m[3] m4 = m[4] m5 = m[5]
+            c0 = c[0] c1 = c[1] c2 = c[2] c3 = c[3] c4 = c[4] c5 = c[5] mittens = state.mittens
             offline = mask(state.turrets, "offline") broken = mask(state.turrets, "broken")
             ammo_destroyed = mask(state.turrets, "ammo_destroyed")
             covers = mask(state.covers, "open") attack_players = mask(state.turrets, "attack_players")
@@ -326,14 +329,14 @@ export fn subway_control_state(options: SubwayControlStateOptions) -> any {
                 notify("camera_status", i)
             }
         }
-        let m = [value.m0, value.m1, value.m2, value.m3]
+        let m = [value.m0, value.m1, value.m2, value.m3, value.m4, value.m5]
         for i in range(len(state.monitors)) {
             if i < MAX_MONITORS && m[i] != state.monitors[i] {
                 state.monitors[i] = m[i]
                 notify("monitor", i)
             }
         }
-        let c = [value.c0, value.c1, value.c2, value.c3]
+        let c = [value.c0, value.c1, value.c2, value.c3, value.c4, value.c5]
         for i in range(len(state.captures)) {
             if i < MAX_CAMERAS && c[i] > state.captures[i] {
                 state.captures[i] = c[i]

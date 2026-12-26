@@ -34,3 +34,22 @@ Keep Union's platform bakes separate so either side can be hidden before
 render submission. Preserve the shared divider, portal approach rooms and
 platform collision. Validate the default two-link view from both platforms
 and approaches, then compare visible draws and lights at Union.
+
+Union's second floor (`ttc/union_concourse.mms`), Bloor-Yonge's washroom
+hall (`ttc/washroom_hall.mms`), Line 2's crossing under it
+(`ttc/line_2_crossing.mms`), the turrets and security room
+(`ttc/line_security.mms`) and the shared washroom (`station_washroom.mms`)
+are already modules of their own; the route only places them and links
+their rooms. The line uses 63 of the graph's 64 rooms: another room needs
+`MAX_ROOMS` raised (a u128 mask) or tunnel pieces merged. In
+`towns/subway_loop_security.mms`, still oversized, the tiled hallway and the
+blast doors' frames are the next parts to move out; keep their one mesh per
+surface.
+
+Validate (unbuilt so far): up Union's stairs, across the bridge and through
+the gates and the blast door without falls or z-fighting; the six turrets'
+Capture, Camera, Arm, Scan and target switches on host and peer; both
+washrooms' mirrors and taps; the stairs down to Line 2 and headroom under
+its ceiling's edge; frame cost on Bloor-Yonge's platform with Line 2 loaded
+below; frame cost of a capture (its station draws for
+5 s) and of the security room's six monitors.

@@ -2,7 +2,9 @@
 // tread catches feet, and five smaller rises let the movement capsule glide.
 // Both flights climb along `direction` (+1 toward +Z, -1 toward -Z) from
 // the first tread at start_z. The second ends at a short guarded upper
-// landing.
+// landing, its -X side open with open_top (Union's concourse, over the
+// platforms), or its far end with open_end (Bloor-Yonge's stairs up from
+// Line 2).
 let STEPS = 20
 let STEP_RUN = 0.28
 let STEP_RISE = 0.175
@@ -12,12 +14,18 @@ let GUARD_WIDTH = 0.10
 let STEP_COLOR = [0.62, 0.62, 0.62, 1.0]
 let GUARD_COLOR = [0.49, 0.49, 0.48, 1.0]
 
-type UnionStairsOptions = { name: str, center_x: f32, start_z: f32, direction: f32, width: f32, concrete: any }
+type UnionStairsOptions = { name: str, center_x: f32, start_z: f32, direction: f32, width: f32, concrete: any, open_top?: bool, open_end?: bool }
 
 fn drawn(piece: any, color: vec4) -> any {
     return T.position(piece.at[0], piece.at[1], piece.at[2]).scale(piece.size[0], piece.size[1], piece.size[2]) {
         R.cube() { C.rgba(color[0], color[1], color[2], color[3]) }
     }
+}
+
+// The upper landing: its height and its near and far ends along Z.
+export fn union_stairs_landing(start_z: f32, direction: f32) -> any {
+    let near = start_z + direction * (2.0 * STEPS * STEP_RUN + LANDING)
+    return { y = 2.0 * STEPS * STEP_RISE near = near far = near + direction * LANDING }
 }
 
 export fn union_stairs(options: UnionStairsOptions) -> any {
@@ -57,9 +65,10 @@ export fn union_stairs(options: UnionStairsOptions) -> any {
         let top = base + rise
         landings.push(part(x, end, end + LANDING, 0.0, top, width))
         for side in [-1.0, 1.0] {
+            if flight == 1 && side < 0.0 && options.open_top == true { continue }
             guards.push(part(x + side * (width + GUARD_WIDTH) / 2.0, end, end + LANDING, 0.0, top + GUARD_HEIGHT, GUARD_WIDTH))
         }
-        if flight == 1 {
+        if flight == 1 && options.open_end != true {
             guards.push(part(x, end + LANDING, end + LANDING + GUARD_WIDTH, 0.0, top + GUARD_HEIGHT, width + 2.0 * GUARD_WIDTH))
         }
     }
