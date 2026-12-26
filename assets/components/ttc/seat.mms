@@ -11,6 +11,11 @@ import { velvet, chrome, brushed_metal, VELVET_RED } from "./ttc_materials.mms"
 // -Z. Each bank is three combined meshes (velvet, chrome, pedestals).
 // options (optional): name, color ([r, g, b] velvet).
 // Returns { root, width, depth, seat_height }.
+//
+// simple_seat_bank(count): the same bank from afar, as three boxes: a red
+// cushion and backrest, and a silver frame behind them down to the floor.
+// Returns { velvet, chrome }, their parts in the bank's frame, for the
+// caller to combine many banks into one mesh of each (subway_car.mms).
 type SeatOptions = { name?: str, color?: vec3 }
 
 export let SEAT_WIDTH: f32 = 0.46
@@ -100,6 +105,21 @@ export fn seat_bank(count: f32, options: SeatOptions) -> any {
         }
     }
     return { root = root width = width depth = CUSHION_DEPTH + BACK_THICK seat_height = SEAT_HEIGHT }
+}
+
+export fn simple_seat_bank(count: f32) -> any {
+    let width = count * SEAT_WIDTH + (count - 1) * SEAT_GAP
+    let back_height = BACK_TOP - BACK_BOTTOM
+    let cushion = block([0.0, SEAT_HEIGHT - CUSHION_THICK / 2.0, 0.0], [width, CUSHION_THICK, CUSHION_DEPTH], VELVET_RED)
+    let back = back_frame(0.0, block([0.0, back_height / 2.0, 0.0], [width, back_height, BACK_THICK], VELVET_RED))
+    // From the floor to a bezel's height over the backrest, its front set
+    // back 2 cm from the velvet's.
+    let frame_height = BACK_TOP + BEZEL
+    let frame = back_frame(0.0, block([0.0, frame_height / 2.0 - BACK_BOTTOM, -0.015],
+        [width + 2.0 * BEZEL, frame_height, BACK_THICK - 0.01], [1.0, 1.0, 1.0]))
+    let velvet_parts = T { cushion back }
+    let chrome_parts = T { frame }
+    return { velvet = velvet_parts chrome = chrome_parts }
 }
 
 export fn seat(options: SeatOptions) -> any {

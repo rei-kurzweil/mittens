@@ -1,8 +1,8 @@
 import { train_glass_material } from "../materials/train_glass_material.mms"
 import { emissive_surface } from "../materials/emissive_surface.mms"
-import { seat_bank } from "../ttc/seat.mms"
+import { seat_bank, simple_seat_bank } from "../ttc/seat.mms"
 import { car_floor } from "../ttc/car_floor.mms"
-import { brushed_metal } from "../ttc/ttc_materials.mms"
+import { brushed_metal, chrome, velvet } from "../ttc/ttc_materials.mms"
 import { ttc_door } from "../ttc/door.mms"
 import { subway_train_handles } from "./subway_train_handle.mms"
 import { rocket_car_lights } from "../ttc/rocket_car_lights.mms"
@@ -30,7 +30,8 @@ import { sliding_panel } from "./sliding_panel.mms"
 //
 // Level of detail: from FAR_BOXES metres the car draws as a few boxes (body,
 // window band, running gear) and from GONE nothing; its light goes with the
-// detail. The poles and handles get simpler first, from SIMPLE_HANDLES.
+// detail. The poles, handles and seats get simpler first, from
+// SIMPLE_FITTINGS.
 // Only drawing switches: the deck, walls and zones keep colliding.
 // The shell is brushed metal (ttc_materials.mms) and the floor the TTC
 // car floor (ttc/car_floor.mms: grippy grey with a velvet line).
@@ -90,9 +91,9 @@ let WINDOWS = [-6.8, -5.7, -1.8, -0.65, 0.65, 1.8, 5.7, 6.8]
 let BOGIE_CENTRE = 5.0
 let FAR_BOXES = 38.0
 let GONE = 100.0
-// The poles and handles draw with fewer sides from a car and a half away
-// (measured to this car's middle).
-let SIMPLE_HANDLES = LENGTH * 1.5
+// From a car and a half away (measured to this car's middle) the poles and
+// handles draw with fewer sides, and each seat bank as three boxes.
+let SIMPLE_FITTINGS = LENGTH * 1.5
 // The ceiling's two top edges are bevelled, CEILING_BEVEL across and
 // CEILING_BEVEL_RISE up (a 1:2 slope), from the walls' tops to the ceiling.
 let CEILING_BEVEL = 0.40
@@ -404,18 +405,52 @@ export fn subway_car(options: SubwayCarOptions) -> any {
     let floor_spot = T.position(0.0, FLOOR_TOP, 0.0) { floor_surface.root }
     fittings.attach(floor_spot)
     let deck_parts = []
+    let seats = T { name = name + "_seats" }
+    let far_velvet = []
+    let far_chrome = []
     for side in [-1.0, 1.0] {
         for z in bench_spots {
             let bench = seat_bank(2, { name = name + "_seats_" + side + "_" + z })
             // The bank's sitters face local +Z: turn that toward the aisle.
-            let place = T.position(side * (WIDTH / 2.0 - WALL - SEAT_INSET - bench.depth / 2.0), FLOOR_TOP, z)
-                .rotation(0.0, -side * Math.pi / 2.0, 0.0) { bench.root }
-            fittings.attach(place)
+            let seat_x = side * (WIDTH / 2.0 - WALL - SEAT_INSET - bench.depth / 2.0)
+            let turn = -side * Math.pi / 2.0
+            let place = T.position(seat_x, FLOOR_TOP, z).rotation(0.0, turn, 0.0) { bench.root }
+            seats.attach(place)
+            let simple = simple_seat_bank(2)
+            let velvet_place = T.position(seat_x, FLOOR_TOP, z).rotation(0.0, turn, 0.0) { simple.velvet }
+            let chrome_place = T.position(seat_x, FLOOR_TOP, z).rotation(0.0, turn, 0.0) { simple.chrome }
+            far_velvet.push(velvet_place)
+            far_chrome.push(chrome_place)
             deck_parts.push(deck_box([side * (WIDTH / 2.0 - WALL - SEAT_INSET - bench.depth / 2.0), FLOOR_TOP + bench.seat_height / 2.0, z],
                 [bench.depth, bench.seat_height, bench.width]))
         }
     }
-    let handles = subway_train_handles(name + "_handles", WIDTH, LENGTH, CEILING - FLOOR_TOP, DOOR_Z, DOOR_WIDTH, SIMPLE_HANDLES)
+    // From afar the car's banks are one red mesh and one silver one.
+    let silver = chrome()
+    let far_seats = T {
+        name = name + "_far_seats"
+        Raycastable.disabled()
+        CombineMesh {
+            name = name + "_far_seats_velvet"
+            velvet()
+            for bank in far_velvet { bank }
+        }
+        CombineMesh {
+            name = name + "_far_seats_chrome"
+            silver.material
+            Texture.with_uri(silver.uri)
+            TextureFiltering.linear()
+            for bank in far_chrome { bank }
+        }
+    }
+    let seat_lod = T {
+        LOD {
+            seats
+            LOD.level(SIMPLE_FITTINGS) { far_seats }
+        }
+    }
+    fittings.attach(seat_lod)
+    let handles = subway_train_handles(name + "_handles", WIDTH, LENGTH, CEILING - FLOOR_TOP, DOOR_Z, DOOR_WIDTH, SIMPLE_FITTINGS)
     // The poles and handles are reached for, not shot at from afar: they're
     // ray targets only in the car's RaycastContext, searched by rays that
     // start within REACH of the car (from the platform through a doorway,
