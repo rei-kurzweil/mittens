@@ -79,26 +79,35 @@ fn subway_headset_releases_to_the_current_player_xr_camera_on_b_and_y() {
 }
 
 #[test]
-fn subway_train_front_strikes_the_track_and_spares_the_roof() {
+fn a_moving_train_hurts_in_front_and_under_but_not_beside_on_top_or_inside() {
     use crate::engine::ecs::component::TextComponent;
     let mut scene = load(r#"
         import { subway_loop_train } from "../assets/components/trains/subway_loop_train.mms"
+        import { train_strikes } from "../assets/components/trains/train_strikes.mms"
         let train = subway_loop_train({ name = "test_train" cars = 1 dwell = 0.0
             line = { length = 80.0 station = 15.0 rail_y = 0.0 point = fn(s) { return [0.0, s, 0.0] } } })
         train.root
-        let track = Text { name = "track_strike" "clear" }
-        let roof = Text { name = "roof_strike" "clear" }
-        let side = Text { name = "side_strike" "clear" }
-        T { track roof side }
-        train.on_front_strike(fn() { return [0.0, 0.0, 23.0] }, fn() { track.set_text("hit") })
-        train.on_front_strike(fn() { return [0.0, 3.55, 23.0] }, fn() { roof.set_text("hit") })
-        train.on_front_strike(fn() { return [2.0, 0.0, 23.0] }, fn() { side.set_text("hit") })
+        let strikes = train_strikes({ name = "test_strikes" socket = null train = train.motion })
+        // The car reaches from z = 7.5 to 22.5, and pulls away toward +Z.
+        let spots = [["front", [0.0, 0.0, 23.0]], ["under", [0.0, 0.0, 15.0]], ["roof", [0.0, 3.55, 23.0]],
+            ["side", [2.0, 0.0, 23.0]], ["beside", [1.8, 0.0, 15.0]], ["inside", [0.0, 1.08, 15.0]], ["behind", [0.0, 0.0, 7.0]]]
+        fn stand(name, at) {
+            let text = Text { name = name + "_strike" "clear" }
+            strikes.add_player(fn() { return at }, fn(points) { text.set_text("" + points) })
+            return T { text }
+        }
+        for spot in spots { stand(spot[0], spot[1]) }
         "#, "examples/_subway_train_front_test.mms");
     update(&mut scene, 100);
-    let read = |name| &scene.world.get_component_by_id_as::<TextComponent>(named(&scene, name)).unwrap().text;
-    assert_eq!(read("track_strike"), "hit");
-    assert_eq!(read("roof_strike"), "clear");
-    assert_eq!(read("side_strike"), "clear");
+    let read = |name: &str| {
+        let id = named(&scene, &format!("{name}_strike"));
+        scene.world.get_component_by_id_as::<TextComponent>(id).unwrap().text.clone()
+    };
+    assert_eq!(read("front"), "12", "two rockets");
+    assert_eq!(read("under"), "6", "one rocket");
+    for safe in ["roof", "side", "beside", "inside", "behind"] {
+        assert_eq!(read(safe), "clear", "{safe}");
+    }
 }
 
 /// The car's walls are in its RaycastContext, not the world index: rays from

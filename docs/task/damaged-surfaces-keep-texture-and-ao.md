@@ -32,7 +32,8 @@ and 7), [AO re-bake after damage](damaged-ao-rebake.md),
   every surviving chunk, intact or cut, is concatenated into **one** view mesh
   (`csg_system.rs` `batch_render_mesh`) drawn in one style
   (`destroyable_appearance.rs` `cut_appearance`):
-  - with a cut material under the marker (the pickup), the whole view takes
+  - with a cut material under the marker (the pickup until 2026-12-27; it
+    now keeps its own paint, unbuilt), the whole view takes
     it and drops the texture, so intact chunks lose their texture too;
   - without one (the subway walls, `destroyable_boxes.mms`), the whole view
     keeps the batch's texture, but intact chunks are `Solid::box_between`

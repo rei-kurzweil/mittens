@@ -17,10 +17,10 @@ let SAMPLE_SECONDS = 0.490
 // full-auto pistol passes its own options.auto_interval). The selector
 // offers Burst, or Auto in its place with options.auto_selector.
 let AUTO_INTERVAL = 1.0 / 6.0
-// Every shot's aim offset is scaled by this (0.8: 20% tighter).
-let SPREAD = 0.8
+// Every shot's aim offset is scaled by this.
+let SPREAD = 0.4
 // Full auto opens up: a rested gun's first shot goes straight, its second is
-// 0.4 degrees off (SECOND_SHOT of a burst's second, 0.55), its third a little
+// 0.2 degrees off (SECOND_SHOT of a burst's second, 0.28), its third a little
 // wider than a burst's second, and the rest take the recoil offsets in turn,
 // each AUTO_BLOOM_PER_SHOT wider than the last, up to AUTO_BLOOM_MAX times.
 // How far it has opened (the kick, in shots) settles KICK_RECOVERY shots a

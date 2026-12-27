@@ -303,6 +303,12 @@ fn trucks_cut_imported_parts_keep_cabin_and_other_instance_and_follow_motion() {
         .unwrap();
     let intact_material = intact_paint.material_instance;
     let intact_ao = intact_paint.texture.expect("intact truck's AO atlas");
+    let door_paint = *scene
+        .visuals
+        .instances()
+        .iter()
+        .find(|v| v.component == source)
+        .expect("the intact door is drawn");
     let (point, local, normal) = target_point(&scene, source);
     damage(&mut scene, point, 8.0);
     for _ in 0..3 {
@@ -358,28 +364,15 @@ fn trucks_cut_imported_parts_keep_cabin_and_other_instance_and_follow_motion() {
         .iter()
         .find(|v| v.component == visible)
         .unwrap();
-    let material = scene
-        .visuals
-        .materials
-        .instance(cut.material_instance.unwrap())
-        .unwrap();
-    let definition = scene
-        .visuals
-        .materials
-        .definition(material.definition)
-        .unwrap();
-    let shader = definition.custom.as_ref().unwrap();
     assert_eq!(
-        shader.fragment_uri,
-        "assets/shaders/pickup-cut-lambert.frag"
+        (cut.material_instance, cut.renderable.material),
+        (door_paint.material_instance, door_paint.renderable.material),
+        "a holed part keeps the paint it had"
     );
-    assert_eq!(
-        shader.base,
-        mittens_engine::engine::graphics::materials::MaterialBaseKind::VertexLambert
-    );
-    assert!(shader.compiled.get().unwrap().is_ok());
-    assert!(
-        cut.texture.is_none(),
+    assert!(cut.material_instance.is_some());
+    assert_ne!(
+        cut.texture,
+        Some(intact_ao),
         "the cut mesh must not reuse the intact AO atlas"
     );
     let intact = scene

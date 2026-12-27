@@ -23,7 +23,7 @@ import { sunrise_sky } from "./backgrounds/mountain_sunrise.mms"
 import { subway_mitten_raiders } from "./towns/subway_mitten_raiders.mms"
 import { sakura_pickup_fleet } from "./vehicles/sakura_pickup_fleet.mms"
 import { mountable_turret } from "./mountable_turret.mms"
-import { train_vehicle_impact } from "./trains/train_vehicle_impact.mms"
+import { train_strikes } from "./trains/train_strikes.mms"
 import { radio_tower_paths } from "./radio_tower_paths.mms"
 import { mitten_rocket_supply } from "./characters/mitten_leg_rockets.mms"
 import { radio_tower_rocket_cabinet } from "./radio_tower_rocket_cabinet.mms"
@@ -388,14 +388,14 @@ export fn radio_tower_scene(options: RadioTowerOptions) {
         { root = remote_shield_anchor shield_mount = remote_shield_anchor }, shield_spots, health.can_fire)
     exterior.attach(shields.root)
     health.bind_shields(shields)
-    station.train.on_front_strike(fn() { return local.root.world_trs().translation }, health.kill_local)
+    let strikes = train_strikes({ name = "radio.train" socket = socket train = station.train.motion })
+    strikes.add_player(fn() { return local.root.world_trs().translation }, health.local_hit)
     // Y toggles the camera view (rooftop_player), except while the remote
     // headset has you in a camera (its Y leaves it).
     local.block_camera_toggle(fn() { return station.headset && station.headset.viewing() })
 
     let visibility = { indoors = false remote = null remote_head = null remote_drawn = true }
     let fleet = null
-    let train_impacts = null
     fn visible_at(point: vec3) -> bool { return !station.indoors() || station.outside_view() || station.contains(point) }
     if simple && station.road {
         // Across the road from the station: two tile plinths (tile_plinths,
@@ -449,7 +449,8 @@ export fn radio_tower_scene(options: RadioTowerOptions) {
             bed_cargo = cargo_builder
         })
         fleet.root
-        train_impacts = train_vehicle_impact(station.train, fleet, socket, "radio.train")
+        strikes.add_trucks(fleet)
+        strikes.add_raiders(fn() { return raiders.group })
         fn remote_head() -> any {
             if visibility.remote_head { return visibility.remote_head.world_trs().translation }
             return null
@@ -528,7 +529,7 @@ export fn radio_tower_scene(options: RadioTowerOptions) {
             if fleet {
                 fleet.connect(group, address)
                 raiders.group.connect(group, address)
-                train_impacts.connect(group, address)
+                strikes.connect(group, address)
                 raider_rocket_impacts.connect(group, address)
             }
         }
@@ -541,7 +542,7 @@ export fn radio_tower_scene(options: RadioTowerOptions) {
             if fleet {
                 fleet.disconnect()
                 raiders.group.disconnect()
-                train_impacts.disconnect()
+                strikes.disconnect()
                 raider_rocket_impacts.disconnect()
             }
         }

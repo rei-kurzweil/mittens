@@ -339,12 +339,20 @@ pub fn build_mittens_runtime() -> Result<MittensRuntime, mms::RuntimeSpecError> 
                         );
                     }
                 }
-                "Raycast" => host_method(
-                    component,
-                    canonical,
-                    "request_raycast",
-                    method(vec![], mms::ValueType::Null),
-                ),
+                "Raycast" => {
+                    host_method(
+                        component,
+                        canonical,
+                        "request_raycast",
+                        method(vec![], mms::ValueType::Null),
+                    );
+                    host_method(
+                        component,
+                        canonical,
+                        "request_raycast_from",
+                        method(vec![mms::ValueType::Component], mms::ValueType::Null),
+                    );
+                }
                 "AudioBandPassFilter" => host_method(
                     component,
                     canonical,

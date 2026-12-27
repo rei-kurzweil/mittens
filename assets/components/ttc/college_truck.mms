@@ -13,7 +13,8 @@ import { station_place } from "./station_place.mms"
 // on_hit(hit).
 // Returns { root, ship_input(kind, event), tick(dt), connect(group, address),
 // disconnect(), home (where it stands), replace() (a fresh one there), fleet
-// ({ truck_at(index), bind_riders_at(index, hooks) }, for a crew of NPCs) }.
+// ({ truck_at(index), bind_riders_at(index, hooks) } for a crew of NPCs,
+// { truck_pose(index), slot_count } for the train) }.
 type CollegeTruckOptions = { name: str, line: any, socket: any, rank: f32, can_fire: any, on_hit: any }
 
 let STATION = "college"
@@ -81,7 +82,8 @@ export fn college_truck(options: CollegeTruckOptions) -> any {
     let fleet_root = fleet.root
     let root = T { name = options.name fleet_root events }
     return { home = at replace = fn() { fleet.respawn_one(0) }
-        fleet = { truck_at = fleet.truck_at bind_riders_at = fn(index: f32, hooks: any) { state.crew = hooks } }
+        fleet = { truck_at = fleet.truck_at truck_pose = fleet.truck_pose slot_count = fleet.slot_count
+            bind_riders_at = fn(index: f32, hooks: any) { state.crew = hooks } }
         root = root connect = fleet.connect disconnect = fleet.disconnect
         ship_input = fn(kind: str, event: any) { if state.turret { state.turret.ship_input(kind, event) } }
         tick = fn(dt: f32) {

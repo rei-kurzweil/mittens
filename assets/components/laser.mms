@@ -2,7 +2,9 @@ import { emissive_surface } from "./materials/emissive_surface.mms"
 
 // Independent hitscan projectile slot. The caller owns muzzle, sound and cadence.
 // launch({ pose, source_tool, source_user, on_hit, follow? }) takes copied world TRS.
-// follow (the aim transform the pose came from) starts the visible beam at
+// follow (the aim transform the pose came from) starts the ray where the muzzle
+// is when it's cast, or a shooter running forward would be hit by their own
+// ray, cast a frame later from where the muzzle was. It also starts the visible beam at
 // where the muzzle is when the ray answers, so a shooter on the move doesn't
 // leave it behind (see show); the beam then stays put in the world, running
 // to where the shot landed. The raycaster stays in this independent root,
@@ -145,7 +147,7 @@ export fn laser(options) {
         flight_state.follow = spec["follow"]
         flight_state.pose = spec.pose
         root.world_trs(spec.pose)
-        raycaster.request_raycast()
+        if spec["follow"] { raycaster.request_raycast_from(spec.follow) } else { raycaster.request_raycast() }
     }
 
     // A remote shot: its own raycast sets the beam's length, but no hit is

@@ -273,6 +273,12 @@ export fn sakura_pickup_fleet(socket, rank, mounts, ground_y, single_pickup, par
         if slot.stage || !slot.motion || !slot.truck || !slot.truck.is_alive() { return null }
         return { truck = slot.truck chassis = slot.motion.query("#pickup_chassis_frame") cargo = slot.cargo }
     }
+    // Where that truck is (world TRS), or null: for asking every frame.
+    fn truck_pose(index) {
+        let slot = slots[index]
+        if slot.stage || !slot.truck || !slot.truck.is_alive() { return null }
+        return slot.truck.world_trs()
+    }
     fn available_trucks() {
         let trucks = []
         for slot in slots {
@@ -295,7 +301,7 @@ export fn sakura_pickup_fleet(socket, rank, mounts, ground_y, single_pickup, par
         }
     }
     return { root = fleet tick = tick connect = connect disconnect = disconnect respawn = respawn bind_riders = bind_riders
-        truck_index = truck_index respawn_one = respawn_one available_trucks = available_trucks truck_at = truck_at
+        truck_index = truck_index respawn_one = respawn_one available_trucks = available_trucks truck_at = truck_at truck_pose = truck_pose slot_count = len(slots)
         update_visibility = update_visibility
         bind_riders_at = bind_riders_at
         add = add remove = remove count = count }

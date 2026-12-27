@@ -857,6 +857,9 @@ fn line_1_train(name: str, parent: any, stops: any, track_path: any, wait_at: f3
         return { d = state.d stop = state.stop direction = state.direction phase = state.phase
             open = state.phase == "dwell" && doors.open > 0.9 && doors.direction >= 0.0 held = state.paused || state.manual }
     }
-    return { root = root cars = cars parts = car_parts status = status front = front set_door_sides = set_door_sides doors = doors
+    // For trains/train_strikes.mms: its front, and what's under it.
+    let motion = { cars = car_parts velocity = fn() -> f32 { return state.speed * state.direction }
+        following = fn() -> bool { return net.following } }
+    return { root = root cars = cars parts = car_parts motion = motion status = status front = front set_door_sides = set_door_sides doors = doors
         connect = connect disconnect = disconnect tick = tick }
 }

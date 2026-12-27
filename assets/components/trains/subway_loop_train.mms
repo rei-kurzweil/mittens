@@ -27,7 +27,7 @@ import { subway_line_length, subway_line_point, subway_line_station } from "../t
 //   point(s) ([x, z, yaw] s metres from its west end, as subway_line_point) };
 //   default the Subway Station's line from layout)
 // Returns { root, connect(group, address), disconnect(), tick(dt),
-// position(), on_strike(listener), on_front_strike(position, hit), speed(), cars() ([{ root, length, width,
+// position(), motion (train_strikes.mms's train), speed(), cars() ([{ root, length, width,
 // floor_top }], east car first: ride by attaching to a car's root),
 // stopped_at() ("East", "Central", "West" or null while moving: where it
 // stands now, as at the start, at Central), on_stop(listener(where)) (where
@@ -84,26 +84,12 @@ export fn subway_loop_train(options: SubwayLoopTrainOptions) -> any {
     let root = T { name = name }
     let cars = []
     let spacing = 15.0 + GAP
-    // Each car carries a sensor round its body: what drives or slides into
-    // it (a pickup, say) is reported to on_strike listeners, on the machine
-    // running the train (not while following the host).
-    let strikes = { listeners = [] front = [] }
     let stops = { listeners = [] }
     let car_info = []
     let net = { host = options["host"] != false out = null following = false elapsed = 0.0 urgent = false }
-    fn watch_strikes(sensor: any, index: f32) {
-        on(sensor, "ZoneEntered", fn(event) {
-            if net.following { return }
-            for listener in strikes.listeners { listener(event, index) }
-        })
-    }
     for i in range(count) {
         let car = subway_car({ name = name + "_car_" + i })
         spacing = car.length + GAP
-        let sensor = Zone.cube([car.width / 2.0 + 0.1, 1.9, car.length / 2.0 + 0.2]).enable_events() { name = name + "_car_" + i + "_strike_zone" }
-        let sensor_spot = T.position(0.0, 1.9, 0.0) { sensor }
-        car.root.attach(sensor_spot)
-        watch_strikes(sensor, i)
         root.attach(car.root)
         cars.push(car.root)
         car_info.push(car)
@@ -154,27 +140,6 @@ export fn subway_loop_train(options: SubwayLoopTrainOptions) -> any {
         if station != null && station < state.s - 1.0 { return station }
         return reach
     }
-    fn nose(s: f32) -> vec4 {
-        let car = car_info[0]
-        let at = line.point(s + state.direction * (count - 1) * spacing / 2.0)
-        let dx = Math.sin(at[2]) * state.direction
-        let dz = Math.cos(at[2]) * state.direction
-        return [at[0] + dx * car.length / 2.0, at[1] + dz * car.length / 2.0, dx, dz]
-    }
-    fn check_front(previous: f32) {
-        if len(strikes.front) == 0 || state.speed < 0.5 || previous == state.s { return }
-        let from = nose(previous)
-        let to = nose(state.s)
-        let car = car_info[0]
-        for struck in strikes.front {
-            let p = struck.position()
-            if !p || p[1] < line.rail_y - 0.65 || p[1] >= line.rail_y + car.roof_top - 0.08 { continue }
-            let before = (p[0] - from[0]) * from[2] + (p[2] - from[1]) * from[3]
-            let after = (p[0] - to[0]) * to[2] + (p[2] - to[1]) * to[3]
-            let side = (p[0] - to[0]) * to[3] - (p[2] - to[1]) * to[2]
-            if before > 0.22 && after <= 0.22 && Math.abs(side) < car.width / 2.0 + 0.22 { struck.hit() }
-        }
-    }
     fn place() {
         for i in range(count) {
             // The first car is the east one.
@@ -182,16 +147,17 @@ export fn subway_loop_train(options: SubwayLoopTrainOptions) -> any {
             cars[i].update_transform([at[0], line.rail_y, at[1]], [0.0, at[2], 0.0], [1.0, 1.0, 1.0])
         }
     }
+    // Along the line, the way the cars face (+Z).
+    let west_to_east = []
+    for i in range(count) { west_to_east.push(car_info[count - 1 - i]) }
     place()
     on(world, "FrameTick", fn(event) {
         let dt = event.dt_sec
-        let previous = state.s
         // Following the host: carry on between its samples.
         if net.following {
             if state.phase != "dwell" {
                 state.s = Math.clamp(state.s + state.direction * state.speed * dt, reach, total - reach)
                 place()
-                check_front(previous)
             }
             return
         }
@@ -230,7 +196,6 @@ export fn subway_loop_train(options: SubwayLoopTrainOptions) -> any {
         } else { state.speed = want }
         state.s = state.s + state.direction * state.speed * dt
         place()
-        check_front(previous)
     })
     fn connect(group: any, address: any) {
         if !options["socket"] { return }
@@ -276,11 +241,9 @@ export fn subway_loop_train(options: SubwayLoopTrainOptions) -> any {
         }
     }
     return { root = root connect = connect disconnect = disconnect tick = tick
-        // Something entered a car: listener(event, car_index) (ZoneEntered's
-        // event), on the machine running the train.
-        on_strike = fn(listener) { strikes.listeners.push(listener) }
-        on_front_strike = fn(position, hit) { strikes.front.push({ position = position hit = hit }) }
-        nose_direction = fn() { let at = nose(state.s) return [at[2], at[3]] }
+        // For train_strikes.mms: its front, and what's under it.
+        motion = { cars = west_to_east velocity = fn() -> f32 { return state.speed * state.direction }
+            following = fn() -> bool { return net.following } }
         // Its speed along the line, m/s.
         speed = fn() { return state.speed }
         cars = fn() { return car_info }
