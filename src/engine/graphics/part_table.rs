@@ -2,8 +2,7 @@
 //! whether it is still drawn.
 //!
 //! A part is one range of the index list
-//! ([`ComposedMesh`](super::composed_mesh::ComposedMesh)). A pass that keeps triangles in order (the AO
-//! bake) can renumber vertices without invalidating the table.
+//! ([`ComposedMesh`](super::composed_mesh::ComposedMesh)).
 use std::ops::Range;
 
 use super::composed_mesh::ComposedMesh;
@@ -35,6 +34,14 @@ impl PartTable {
                 })
                 .collect(),
         )
+    }
+
+    /// The same parts in `mesh`, which has them at other places.
+    pub fn move_to(&mut self, mesh: &ComposedMesh) {
+        debug_assert_eq!(mesh.parts().len(), self.0.len());
+        for (part, indices) in self.0.iter_mut().zip(mesh.parts()) {
+            part.indices = indices.clone();
+        }
     }
 
     /// Mark a part as no longer drawn; its indices, unless there's no such

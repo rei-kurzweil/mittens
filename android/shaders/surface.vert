@@ -23,5 +23,9 @@ void main() {
     v_world_pos = world.xyz;
     v_normal = normalize(transpose(inverse(mat3(model))) * normal);
     v_uv = uv; v_color = color;
+    // Baked occlusion is the normal's length (ao_bake/vertices.rs); 1 without
+    // any. Too short to be one: no normal at all.
+    float open = length(normal);
+    v_color.rgb *= open > 0.02 ? min(open, 1.0) : 1.0;
     v_emissive = 0.0; v_transmission = vec4(0.0); v_roughness = 0.0;
 }

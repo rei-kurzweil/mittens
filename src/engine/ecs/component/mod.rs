@@ -150,7 +150,7 @@ pub mod uv;
 pub use self::gltf::GLTFComponent;
 pub use crate::engine::ecs::system::model::collision_types::CollisionShape;
 pub use ambient_light::AmbientLightComponent;
-pub use ambient_occlusion::{AmbientOcclusionComponent, AoUvChannel};
+pub use ambient_occlusion::{AmbientOcclusionComponent, AoStorage};
 pub use amplitude::{AmplitudeComponent, AmplitudeSample, AmplitudeStatus};
 pub use volume_normalization::{VolumeNormalizationComponent, VolumeNormalizationReason};
 

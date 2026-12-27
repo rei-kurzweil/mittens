@@ -1,13 +1,14 @@
 //! Ambient occlusion for `CombineMesh` outputs.
 //!
 //! An `AmbientOcclusionComponent` directly under a `CombineMesh` root bakes
-//! the combined mesh into an atlas-UV copy plus an AO texture. Bakes are
-//! keyed by mesh content and settings, so identical batches (several trucks)
-//! share one mesh and one uploaded texture.
+//! the combined mesh: into its vertices, or into an atlas-UV copy plus an AO
+//! texture. Bakes are keyed by mesh content and settings, so identical
+//! batches (several trucks) share one mesh and one uploaded texture.
 //!
-//! Bakes run on worker threads (seconds for a truck): the batch draws
-//! without AO meanwhile, and `CombineMeshSystem` swaps in the atlas-UV mesh
-//! and texture once its bake finishes (`take_finished`). Batches with the
+//! Bakes run on worker threads (seconds for a truck's texture): the batch
+//! draws without AO meanwhile, and `CombineMeshSystem` swaps in the baked
+//! mesh, and its texture if it has one, once its bake finishes
+//! (`take_finished`). Batches with the
 //! same mesh wait on one job. The disk cache is a later slice of
 //! `docs/task/ambient-occlusion-baking.md`.
 
@@ -15,10 +16,10 @@ use std::collections::{HashMap, HashSet};
 use std::hash::{Hash, Hasher};
 use std::sync::mpsc::{Receiver, TryRecvError};
 
-use crate::engine::ecs::component::{AmbientOcclusionComponent, AoUvChannel, TextureComponent};
+use crate::engine::ecs::component::{AmbientOcclusionComponent, AoStorage, TextureComponent};
 use crate::engine::ecs::{ComponentId, World};
-use crate::engine::graphics::ao_bake::{self, AoBakeOutput, AoBakeSettings, BuiltinUvGenerator};
-use crate::engine::graphics::mesh::CpuMesh;
+use crate::engine::graphics::ao_bake::{self, AoBakeSettings, BuiltinUvGenerator};
+use crate::engine::graphics::composed_mesh::ComposedMesh;
 use crate::engine::graphics::primitives::InstanceHandle;
 use crate::engine::graphics::{TextureHandle, TextureUploader, VisualWorld};
 
@@ -28,7 +29,7 @@ pub(super) struct CombinedOcclusion {
     /// Published instances waiting for their bake's texture.
     pending: Vec<(InstanceHandle, u64)>,
     /// Bakes running on worker threads, by key.
-    jobs: HashMap<u64, Receiver<Result<AoBakeOutput, String>>>,
+    jobs: HashMap<u64, Receiver<Result<Baked, String>>>,
     /// Roots whose configuration error has been reported once.
     reported: HashSet<ComponentId>,
 }
@@ -38,7 +39,7 @@ pub(super) struct CombinedOcclusion {
 pub(super) enum Occlusion {
     /// No AO (none asked for, or it can't be baked).
     None,
-    /// Baked: the returned mesh has atlas UVs; bind this key's texture.
+    /// The returned mesh is the baked one; bind this key's texture, if any.
     Ready(u64),
     /// Baking: the returned mesh is the plain one; swap when finished.
     Baking(u64),
@@ -46,8 +47,8 @@ pub(super) enum Occlusion {
 
 #[derive(Debug)]
 struct Baked {
-    mesh: CpuMesh,
-    /// Released after upload.
+    mesh: ComposedMesh,
+    /// None for AO in the vertices. Released after upload.
     image: Option<(u32, u32, Vec<u8>)>,
     texture: Option<TextureHandle>,
 }
@@ -60,8 +61,32 @@ fn component(world: &World, root: ComponentId) -> Option<AmbientOcclusionCompone
         .copied()
 }
 
-fn hash_settings(uv: AoUvChannel, settings: &AoBakeSettings, hasher: &mut impl Hasher) {
-    uv.hash(hasher);
+fn bake(
+    mesh: ComposedMesh,
+    storage: AoStorage,
+    settings: &AoBakeSettings,
+) -> Result<Baked, String> {
+    if storage == AoStorage::Vertices {
+        return Ok(Baked {
+            mesh: ao_bake::bake_vertices(mesh, settings),
+            image: None,
+            texture: None,
+        });
+    }
+    // The atlas renumbers vertices and leaves the triangles in order.
+    let parts = mesh.parts().to_vec();
+    let output =
+        ao_bake::bake_texcoord0(&mesh.into_mesh(), settings, &BuiltinUvGenerator::default())
+            .map_err(|error| error.to_string())?;
+    Ok(Baked {
+        mesh: ComposedMesh::from_parts(output.mesh.vertices, output.mesh.indices_u32, parts),
+        image: Some((output.width, output.height, output.rgba)),
+        texture: None,
+    })
+}
+
+fn hash_settings(storage: AoStorage, settings: &AoBakeSettings, hasher: &mut impl Hasher) {
+    storage.hash(hasher);
     settings.resolution.hash(hasher);
     settings.padding.hash(hasher);
     for value in [
@@ -95,44 +120,47 @@ impl CombinedOcclusion {
         };
         let mut hasher = std::collections::hash_map::DefaultHasher::new();
         fingerprint.hash(&mut hasher);
-        hash_settings(ao.uv, &ao.settings, &mut hasher);
+        hash_settings(ao.storage, &ao.settings, &mut hasher);
         hasher.finish()
     }
 
     /// Returns the mesh to publish for `root` and its AO state. A first
     /// bake of this mesh starts on a worker thread and the plain mesh is
     /// published meanwhile.
-    pub fn apply(&mut self, world: &World, root: ComponentId, mesh: CpuMesh) -> (CpuMesh, Occlusion) {
+    pub fn apply(
+        &mut self,
+        world: &World,
+        root: ComponentId,
+        mesh: ComposedMesh,
+    ) -> (ComposedMesh, Occlusion) {
         let Some(ao) = component(world, root) else {
             self.reported.remove(&root);
             return (mesh, Occlusion::None);
         };
-        let problem = if ao.uv == AoUvChannel::Texcoord1 {
-            Some("uv1 mode is not implemented yet; use AmbientOcclusion.texcoord0()".to_string())
-        } else if world
-            .children_of(root)
-            .iter()
-            .any(|&child| world.get_component_by_id_as::<TextureComponent>(child).is_some())
+        if ao.storage == AoStorage::Texcoord0
+            && world
+                .children_of(root)
+                .iter()
+                .any(|&child| world.get_component_by_id_as::<TextureComponent>(child).is_some())
         {
-            Some("texcoord0 on a textured batch needs albedo transfer, which is not implemented yet".to_string())
-        } else {
-            None
-        };
-        if let Some(problem) = problem {
             if self.reported.insert(root) {
-                eprintln!("[AmbientOcclusion] {problem}; drawing without AO");
+                eprintln!(
+                    "[AmbientOcclusion] texcoord0 can't share a batch with its own texture; \
+                     use AmbientOcclusion.vertices(). Drawing without AO"
+                );
             }
             return (mesh, Occlusion::None);
         }
 
         let mut hasher = std::collections::hash_map::DefaultHasher::new();
-        mesh.indices_u32.hash(&mut hasher);
-        for vertex in &mesh.vertices {
-            for value in vertex.pos.into_iter().chain(vertex.normal) {
+        mesh.indices().hash(&mut hasher);
+        mesh.parts().hash(&mut hasher);
+        for vertex in mesh.vertices() {
+            for value in vertex.pos.into_iter().chain(vertex.normal).chain(vertex.uv) {
                 value.to_bits().hash(&mut hasher);
             }
         }
-        hash_settings(ao.uv, &ao.settings, &mut hasher);
+        hash_settings(ao.storage, &ao.settings, &mut hasher);
         let key = hasher.finish();
 
         if let Some(baked) = self.bakes.get(&key) {
@@ -141,19 +169,21 @@ impl CombinedOcclusion {
         if !self.jobs.contains_key(&key) {
             let (sender, receiver) = std::sync::mpsc::channel();
             let source = mesh.clone();
-            let settings = ao.settings;
+            let AmbientOcclusionComponent { storage, settings } = ao;
             let spawned = std::thread::Builder::new()
                 .name("ao-bake".into())
                 .spawn(move || {
                     let started = std::time::Instant::now();
-                    let result = ao_bake::bake_texcoord0(&source, &settings, &BuiltinUvGenerator::default())
-                        .map_err(|error| error.to_string());
-                    if let Ok(output) = &result {
+                    let triangles = source.indices().len() / 3;
+                    let result = bake(source, storage, &settings);
+                    if let Ok(baked) = &result {
+                        let into = match &baked.image {
+                            Some((width, height, _)) => format!("a {width}x{height} texture"),
+                            None => format!("{} vertices", baked.mesh.vertices().len()),
+                        };
                         eprintln!(
-                            "[AmbientOcclusion] baked {} triangles at {}x{} in {:.1} ms (worker)",
-                            source.indices_u32.len() / 3,
-                            output.width,
-                            output.height,
+                            "[AmbientOcclusion] baked {triangles} triangles (now {}) into {into} in {:.1} ms (worker)",
+                            baked.mesh.indices().len() / 3,
                             started.elapsed().as_secs_f64() * 1000.0
                         );
                     }
@@ -180,15 +210,8 @@ impl CombinedOcclusion {
         let mut failed = Vec::new();
         for (&key, receiver) in &self.jobs {
             match receiver.try_recv() {
-                Ok(Ok(output)) => {
-                    self.bakes.insert(
-                        key,
-                        Baked {
-                            mesh: output.mesh,
-                            image: Some((output.width, output.height, output.rgba)),
-                            texture: None,
-                        },
-                    );
+                Ok(Ok(baked)) => {
+                    self.bakes.insert(key, baked);
                     finished.push(key);
                 }
                 Ok(Err(error)) => {
@@ -208,8 +231,8 @@ impl CombinedOcclusion {
         finished
     }
 
-    /// The baked (atlas-UV) mesh for `key`, once finished.
-    pub(super) fn baked_mesh(&self, key: u64) -> Option<&CpuMesh> {
+    /// The baked mesh for `key`, once finished.
+    pub(super) fn baked_mesh(&self, key: u64) -> Option<&ComposedMesh> {
         self.bakes.get(&key).map(|baked| &baked.mesh)
     }
 

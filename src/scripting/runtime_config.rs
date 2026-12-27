@@ -1289,6 +1289,7 @@ pub fn build_mittens_runtime() -> Result<MittensRuntime, mms::RuntimeSpecError> 
                     no_arg_constructors_and_builders(
                         component,
                         &[
+                            "vertices",
                             "texcoord0",
                             "one_sided",
                             "debug_checker",

@@ -41,9 +41,9 @@ fn make_pickup(color, cargo, gravity_enabled, options) {
     let damage=pickup_damage({})
     let batch=CombineMesh.keep_transforms() {
         name="pickup_painted_body"
-        // Untextured body: the baked atlas replaces uv0 and paint colour stays
+        // Kept in the vertices, so uv0 stays free for a texture. Paint colour is
         // an instance multiplier, so every truck shares one bake.
-        AmbientOcclusion.texcoord0().proximity_radius(1.20).cavity_radius(0.56).strength(0.34)
+        AmbientOcclusion.vertices().proximity_radius(1.20).cavity_radius(0.56).strength(0.34)
     }
     let model=GLTF("assets/models/mitten_pickup.glb") {
         name="pickup_model"

@@ -278,3 +278,65 @@ fn triangle_bvh_visits_each_triangle_once_and_prunes_far_nodes() {
     bvh.search(p, &mut stack, |distance_sq| distance_sq < 0.01, |_| near += 1);
     assert!(near > 0 && near < surface.triangles.len() / 4, "{near}");
 }
+
+#[test]
+fn vertex_occlusion_splits_only_where_it_is_needed_and_leaves_no_cracks() {
+    use crate::engine::graphics::composed_mesh::ComposedMesh;
+    use crate::utils::math::{mat4_identity, vec3_len};
+    // A 4 m floor, and a small panel 5 cm above its middle facing down.
+    let mut composed = ComposedMesh::default();
+    for (origin, u, v) in [
+        ([-2.0, 0.0, -2.0], [0.0, 0.0, 4.0], [4.0, 0.0, 0.0]),
+        ([-0.25, 0.05, -0.25], [0.5, 0.0, 0.0], [0.0, 0.0, 0.5]),
+    ] {
+        let (mut vertices, mut indices) = (Vec::new(), Vec::new());
+        push_quad(&mut vertices, &mut indices, origin, u, v);
+        composed.push(mat4_identity(), vertices, &indices);
+    }
+    let baked = bake_vertices(
+        composed,
+        &AoBakeSettings {
+            two_sided: false,
+            strength: 1.0,
+            ..AoBakeSettings::default()
+        },
+    );
+    let [floor, panel] = baked.parts() else {
+        panic!("two parts in, {} out", baked.parts().len());
+    };
+    assert_eq!((floor.start, floor.end, panel.end), (0, panel.start, baked.indices().len()));
+    assert!(floor.len() > 6, "the floor is split");
+
+    let vertices = baked.vertices();
+    let open_at = |x: f32, z: f32| {
+        baked.indices()[floor.clone()]
+            .iter()
+            .map(|&i| vertices[i as usize])
+            .find(|v| (v.pos[0] - x).abs() < 1e-4 && (v.pos[2] - z).abs() < 1e-4)
+            .map(|v| vec3_len(v.normal))
+            .unwrap()
+    };
+    // As the texture bake: (1 - 5 / 15)^2 = 0.44 occlusion under the panel.
+    assert!(open_at(0.0, 0.0) < 0.6);
+    assert!(open_at(2.0, 2.0) > 0.99);
+
+    // An edge with a triangle on one side only is the floor's own border.
+    let key = |i: u32| vertices[i as usize].pos.map(|x| (x * 1e4).round() as i32);
+    let mut edges = std::collections::HashMap::new();
+    let mut area = 0.0;
+    for t in baked.indices()[floor.clone()].chunks_exact(3) {
+        let [a, b, c] = [t[0], t[1], t[2]].map(|i| vertices[i as usize].pos);
+        let cross = vec3_cross(vec3_sub(b, a), vec3_sub(c, a));
+        assert!(cross[1] > 0.0, "still wound upward");
+        area += cross[1] * 0.5;
+        for (from, to) in [(t[0], t[1]), (t[1], t[2]), (t[2], t[0])] {
+            let (from, to) = (key(from), key(to));
+            *edges.entry((from.min(to), from.max(to))).or_insert(0) += 1;
+        }
+    }
+    assert!((area - 16.0).abs() < 1e-3);
+    for ((from, to), uses) in edges {
+        let border = [0, 2].iter().any(|&k| from[k] == to[k] && from[k].abs() == 20_000);
+        assert_eq!(uses, if border { 1 } else { 2 }, "{from:?} to {to:?}");
+    }
+}

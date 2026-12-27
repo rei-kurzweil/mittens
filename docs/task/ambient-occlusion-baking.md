@@ -1,5 +1,11 @@
 # Ambient occlusion baking
 
+Since 2026-12-27 AO goes in the vertices by default (`ao_bake/vertices.rs`,
+`AmbientOcclusion.vertices()`), which leaves `uv0` to an albedo texture; the
+pickup uses it. The texture bake below stays for high-poly meshes, and its
+never-built `Texcoord1` mode is dropped. Progress:
+[mesh pipeline tracker](mesh-pipeline-tracker.md).
+
 Status: slices 2–4 implemented for case B (untextured `Texcoord0`) with the
 built-in UV generator, unbuilt and unvalidated in the engine. The pickup truck
 body enables it. Nothing is cached on disk yet. Since 2026-12-03 bakes run on

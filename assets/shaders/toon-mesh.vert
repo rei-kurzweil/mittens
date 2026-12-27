@@ -48,6 +48,10 @@ void main() {
     v_uv = in_uv;
     v_color = i_color;
     v_color.a *= i_opacity;
+    // Baked occlusion is the normal's length (ao_bake/vertices.rs); 1 without
+    // any. Too short to be one: no normal at all.
+    float open = length(in_normal);
+    v_color.rgb *= open > 0.02 ? min(open, 1.0) : 1.0;
     v_emissive = i_emissive;
     v_transmission = i_transmission;
     v_transmission_roughness = i_transmission_roughness;

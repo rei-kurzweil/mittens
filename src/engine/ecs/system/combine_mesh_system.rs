@@ -315,8 +315,9 @@ impl CombineMeshSystem {
         else {
             return false;
         };
+        let (composed, ao) = self.occlusion.apply(world, root, composed);
         let parts = PartTable::new(&composed, &composed_of);
-        let (mesh, ao) = self.occlusion.apply(world, root, composed.into_mesh());
+        let mesh = composed.into_mesh();
         let (occlusion, baking) = match ao {
             Occlusion::None => (None, None),
             Occlusion::Ready(key) => (Some(key), None),
@@ -403,7 +404,7 @@ impl CombineMeshSystem {
     }
 
     /// Batches whose AO bake finished on its worker: publish the baked
-    /// (atlas-UV) mesh in place of the plain one and bind its texture once
+    /// mesh in place of the plain one and bind its texture, if it has one, once
     /// uploaded (`flush_occlusion_textures`).
     fn swap_in_finished_occlusion(
         &mut self,
@@ -424,11 +425,14 @@ impl CombineMeshSystem {
             let Some(mesh) = occlusion.baked_mesh(key) else {
                 continue;
             };
-            let mut mesh = mesh.clone();
-            output.parts.blank_hidden(&mut mesh);
+            let mut parts = output.parts.clone();
+            parts.move_to(mesh);
+            let mut mesh = mesh.clone().into_mesh();
+            parts.blank_hidden(&mut mesh);
             if !output.swap_mesh(visuals, assets, uploader, mesh) {
                 continue;
             }
+            output.parts = parts;
             output.occlusion = Some(key);
             occlusion.bind_when_uploaded(output.handle, key);
         }
@@ -1384,6 +1388,67 @@ mod tests {
             assert!(baked.vertices.len() >= cube_vertices);
             assert!(baked.vertices.iter().all(|v| v.uv.iter().all(|c| (0.0..=1.0).contains(c))));
         }
+    }
+
+    #[test]
+    fn vertex_occlusion_needs_no_texture_and_its_parts_can_still_be_hidden() {
+        use crate::engine::ecs::component::AmbientOcclusionComponent;
+        let mut world = World::default();
+        let scene = world.add_component(TransformComponent::new());
+        let root = world.add_component(CombineMeshComponent::keep_transforms());
+        let ao = world.add_component(AmbientOcclusionComponent::new().with_one_sided());
+        let table = world.add_component(RenderableComponent::cube());
+        // A small cube 8 cm above the table, over the middle of its top.
+        let place = world.add_component(
+            TransformComponent::new()
+                .with_position(0.0, 0.73, 0.0)
+                .with_scale(0.3, 0.3, 0.3),
+        );
+        let lamp = world.add_component(RenderableComponent::cube());
+        for (a, b) in [(scene, root), (root, ao), (root, table), (root, place), (place, lamp)] {
+            world.add_child(a, b).unwrap();
+        }
+        let mut visuals = VisualWorld::default();
+        let mut assets = RenderAssets::new();
+        let mut uploader = TestUploader::default();
+        let mut textures = TestTextureUploader::default();
+        let mut renderables = RenderableSystem::default();
+        let mut bounds = MeshBoundsSystem::default();
+        let mut combine = CombineMeshSystem::default();
+        let mut systems = crate::engine::ecs::SystemWorld::default();
+        systems.transform_changed(&mut world, &mut visuals, scene);
+        let started = std::time::Instant::now();
+        loop {
+            combine.reconcile_and_build(
+                &mut world,
+                &mut visuals,
+                &mut assets,
+                &mut uploader,
+                &mut renderables,
+                &mut bounds,
+            );
+            combine.flush_occlusion_textures(&mut visuals, &mut textures);
+            if combine.outputs[&root].baking.is_none() {
+                break;
+            }
+            assert!(started.elapsed() < std::time::Duration::from_secs(30), "bake never finished");
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        assert!(textures.uploads.is_empty());
+        let output = &combine.outputs[&root];
+        assert_eq!(visuals.instance(output.handle).unwrap().texture, None);
+        let cube = assets.cpu_mesh(CpuMeshHandle::CUBE).unwrap().indices_u32.len();
+        let baked = assets.cpu_mesh(output.mesh).unwrap().clone();
+        let table_indices = output.parts.clone().hide(table).unwrap();
+        let lamp_indices = output.parts.clone().hide(lamp).unwrap();
+        assert!(table_indices.len() > cube, "split under the lamp");
+        assert_eq!(lamp_indices, table_indices.end..baked.indices_u32.len());
+
+        assert!(combine.hide_part(&world, &mut visuals, &mut assets, &mut uploader, table));
+        let cut = assets.cpu_mesh(combine.outputs[&root].mesh).unwrap();
+        let point = baked.indices_u32[0];
+        assert!(cut.indices_u32[table_indices].iter().all(|&i| i == point));
+        assert_eq!(cut.indices_u32[lamp_indices.clone()], baked.indices_u32[lamp_indices]);
     }
 
     #[test]

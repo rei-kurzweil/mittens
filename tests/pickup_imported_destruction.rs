@@ -3,7 +3,7 @@ use mittens_engine::engine::{
     ecs::{
         ComponentId, World,
         component::{
-            AmbientOcclusionComponent, CutGeometryComponent, DamageComponent, DestroyableComponent,
+            AmbientOcclusionComponent, AoStorage, CutGeometryComponent, DamageComponent, DestroyableComponent,
             EditorComponent, EditorUIComponent, MeshComponent, RenderableComponent,
             TransformComponent,
         },
@@ -151,8 +151,9 @@ fn trucks_cut_imported_parts_keep_cabin_and_other_instance_and_follow_motion() {
             "examples/_pickup_imported_damage.mms",
         )
         .unwrap();
-    // The cut test verifies atlas ownership, not the proximity-occlusion trace.
-    // A checker still creates the remapped UVs and the same texture binding.
+    // The cut test verifies atlas ownership, not the proximity-occlusion trace,
+    // so AO goes in a texture here. A checker still creates the remapped UVs
+    // and the same texture binding.
     let ao_components: Vec<_> = scene
         .world
         .all_components()
@@ -165,12 +166,12 @@ fn trucks_cut_imported_parts_keep_cabin_and_other_instance_and_follow_motion() {
         .collect();
     assert_eq!(ao_components.len(), 2);
     for id in ao_components {
-        scene
+        let ao = scene
             .world
             .get_component_by_id_as_mut::<AmbientOcclusionComponent>(id)
-            .unwrap()
-            .settings
-            .debug = mittens_engine::engine::graphics::ao_bake::AoDebug::Checker;
+            .unwrap();
+        ao.storage = AoStorage::Texcoord0;
+        ao.settings.debug = mittens_engine::engine::graphics::ao_bake::AoDebug::Checker;
     }
     // Material compilation is asynchronous. Let every job finish before this
     // short-lived fixture can exit and tear down shader compiler process state.

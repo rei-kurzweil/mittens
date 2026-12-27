@@ -2,24 +2,24 @@ use crate::engine::ecs::World;
 use crate::engine::ecs::component::Component;
 use crate::engine::graphics::ao_bake::{AoBakeSettings, AoDebug};
 
-/// Which UV set carries the baked atlas.
+/// Where the baked occlusion is kept.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum AoUvChannel {
-    /// Replace `uv0`; the AO image becomes the surface's only texture.
+pub enum AoStorage {
+    /// In the vertices, which are added where the shading needs them. Costs no
+    /// texture, and the surface can have one of its own.
+    Vertices,
+    /// In a texture that replaces `uv0` and becomes the surface's only one.
+    /// For high-poly meshes.
     Texcoord0,
-    /// A separate `uv1` set alongside the existing texture. Not implemented
-    /// yet; see `docs/task/ambient-occlusion-baking.md` slice 7.
-    Texcoord1,
 }
 
 /// Bakes ambient occlusion for the `CombineMesh` output it is attached to.
 ///
-/// The combined mesh draws unshaded until the bake finishes, then switches
-/// to an atlas-UV copy textured with the AO image. Identical batches share
-/// one bake.
+/// The combined mesh draws without it until the bake finishes, then switches
+/// to the baked copy. Identical batches share one bake.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct AmbientOcclusionComponent {
-    pub uv: AoUvChannel,
+    pub storage: AoStorage,
     pub settings: AoBakeSettings,
 }
 
@@ -32,7 +32,7 @@ impl Default for AmbientOcclusionComponent {
 impl AmbientOcclusionComponent {
     pub fn new() -> Self {
         Self {
-            uv: AoUvChannel::Texcoord1,
+            storage: AoStorage::Vertices,
             settings: AoBakeSettings::default(),
         }
     }
@@ -42,7 +42,7 @@ impl AmbientOcclusionComponent {
     }
 
     pub fn with_texcoord0(mut self) -> Self {
-        self.uv = AoUvChannel::Texcoord0;
+        self.storage = AoStorage::Texcoord0;
         self
     }
 
@@ -93,7 +93,8 @@ impl AmbientOcclusionComponent {
             }
         };
         match method {
-            "texcoord0" => self.uv = AoUvChannel::Texcoord0,
+            "vertices" => self.storage = AoStorage::Vertices,
+            "texcoord0" => self.storage = AoStorage::Texcoord0,
             "one_sided" => self.settings.two_sided = false,
             "debug_checker" => self.settings.debug = AoDebug::Checker,
             "debug_proximity" => self.settings.debug = AoDebug::Proximity,
@@ -151,7 +152,7 @@ impl Component for AmbientOcclusionComponent {
         let defaults = AoBakeSettings::default();
         let s = self.settings;
         let mut node = ce("AmbientOcclusion");
-        if self.uv == AoUvChannel::Texcoord0 {
+        if self.storage == AoStorage::Texcoord0 {
             node = node.with_call("texcoord0", vec![]);
         }
         if !s.two_sided {

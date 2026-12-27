@@ -18,8 +18,23 @@ pub struct ComposedMesh {
 }
 
 impl ComposedMesh {
+    /// An operator's result. `parts` cover `indices` in order.
+    pub(crate) fn from_parts(
+        vertices: Vec<CpuVertex>,
+        indices: Vec<u32>,
+        parts: Vec<Range<usize>>,
+    ) -> Self {
+        debug_assert_eq!(parts.last().map_or(0, |part| part.end), indices.len());
+        Self {
+            vertices,
+            indices,
+            parts,
+        }
+    }
+
     /// Add a triangle list as the next part, carried into this mesh's frame
-    /// by `model`.
+    /// by `model`. Normals come out at unit length, so without any baked
+    /// occlusion (`ao_bake::bake_vertices`): that is worked out for the whole.
     pub fn push(
         &mut self,
         model: [[f32; 4]; 4],
@@ -60,6 +75,14 @@ impl ComposedMesh {
 
     pub fn is_empty(&self) -> bool {
         self.vertices.is_empty()
+    }
+
+    pub fn vertices(&self) -> &[CpuVertex] {
+        &self.vertices
+    }
+
+    pub fn indices(&self) -> &[u32] {
+        &self.indices
     }
 
     /// Each part's triangles, as a range of the mesh's indices.
@@ -107,6 +130,7 @@ mod tests {
         assert_eq!(moved.pos[0], original.pos[0] + 5.0);
         assert_eq!(moved.uv, original.uv);
     }
+
     #[test]
     fn normals_stay_square_to_a_stretched_mirrored_or_flattened_surface() {
         // The slope x + y = const, facing out along (1, 1, 0).

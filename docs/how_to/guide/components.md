@@ -125,10 +125,10 @@ TOP.fork_trs().smooth("rotation", 220.0) { T {} }
 
 ### `AmbientOcclusionComponent`
 <!-- catalog:component source="AmbientOcclusionComponent" mms="direct" names="AmbientOcclusion" -->
-Bakes ambient occlusion for the `CombineMesh` it is attached to: an automatic UV atlas, proximity between nearby surfaces, and darkening around concave creases. `texcoord0()` replaces `uv0` and uses the AO image as the surface's only texture; the default `uv1` mode is not implemented yet. Builders: `resolution`, `strength`, `proximity_radius`, `cavity_radius`, `cavity_angle`, `one_sided`, and `debug_checker` / `debug_proximity` / `debug_cavity`. Design: [AO baking task](../../task/ambient-occlusion-baking.md).
+Bakes ambient occlusion for the `CombineMesh` it is attached to: proximity between nearby surfaces, and darkening around concave creases. By default (`vertices()`) the result is kept in the vertices, adding some where the shading needs them, so the surface can have a texture of its own. `texcoord0()` makes an automatic UV atlas instead, replaces `uv0` and uses the AO image as the surface's only texture; use it for high-poly meshes. Flat-shaded `vertex_lambert` materials don't show AO kept in the vertices. Builders: `vertices`, `texcoord0`, `resolution`, `strength`, `proximity_radius`, `cavity_radius`, `cavity_angle`, `one_sided`, and `debug_checker` / `debug_proximity` / `debug_cavity`. Design: [AO baking task](../../task/ambient-occlusion-baking.md).
 **Directly constructible** as `AmbientOcclusion`. Sources: [Rust implementation](../../../src/engine/ecs/component/ambient_occlusion.rs), [bake](../../../src/engine/graphics/ao_bake/mod.rs) and [MMS registry](../../../src/scripting/component_registry.rs).
 ```mms parse-only
-AmbientOcclusion.texcoord0()
+AmbientOcclusion.vertices().proximity_radius(1.2)
 ```
 
 ### `BackgroundColorComponent`

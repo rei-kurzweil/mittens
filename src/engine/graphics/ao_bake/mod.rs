@@ -8,6 +8,9 @@
 //! - cavity: concave creases sharper than `cavity_angle_deg`, fading out over
 //!   `cavity_radius`.
 //!
+//! Or keeps the same two terms in the vertices ([`bake_vertices`]), which
+//! costs no texture; that suits all but high-poly meshes.
+//!
 //! Design and slices: `docs/task/ambient-occlusion-baking.md`.
 
 mod atlas;
@@ -15,10 +18,12 @@ mod occlusion;
 mod surface;
 mod texels;
 mod triangle_bvh;
+mod vertices;
 #[cfg(test)]
 mod tests;
 
 pub use atlas::{BuiltinUvGenerator, UvAtlas, UvGenError, UvGenOptions, UvGenerator};
+pub use vertices::bake_vertices;
 
 use std::fmt;
 
@@ -145,13 +150,7 @@ pub fn bake_texcoord0(
             .collect();
         let occlusion = occlusion::evaluate(&surface, &samples, settings, atlas.texels_per_unit);
         for (texel, term) in covered.iter().zip(occlusion) {
-            let amount = match settings.debug {
-                AoDebug::Proximity => term.proximity,
-                AoDebug::Cavity => term.cavity,
-                _ => term.proximity.max(term.cavity),
-            };
-            let ao = (1.0 - settings.strength * amount).clamp(0.0, 1.0);
-            values[texel.pixel as usize] = [ao; 3];
+            values[texel.pixel as usize] = [openness(term, settings); 3];
             filled[texel.pixel as usize] = true;
         }
     }
@@ -180,6 +179,16 @@ pub fn bake_texcoord0(
         height: atlas.height,
         rgba,
     })
+}
+
+/// Brightness an occlusion leaves, from 0 to 1.
+fn openness(term: occlusion::Occlusion, settings: &AoBakeSettings) -> f32 {
+    let amount = match settings.debug {
+        AoDebug::Proximity => term.proximity,
+        AoDebug::Cavity => term.cavity,
+        _ => term.proximity.max(term.cavity),
+    };
+    (1.0 - settings.strength * amount).clamp(0.0, 1.0)
 }
 
 fn chart_colour(chart: u32) -> [f32; 3] {

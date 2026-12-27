@@ -78,23 +78,32 @@ way. Android's use the inverse transpose. Not changed here.
 
 ## 1b. Vertex AO on a ComposedMesh
 
-Vertex AO works only on box shells today (`box_shell.rs`), which know where
-their boxes touch. For any composed mesh:
-
-- [ ] Parts carry their material, so one bake sees the whole object (a pole
-  darkens the floor under it even if the two are drawn separately).
-- [ ] Find where parts meet, and split triangles along those lines and a
-  little way out, so shading fades over a short distance. Ranges grow with
-  their part.
-- [ ] Darkness per vertex, against every part; reuse
-  `ao_bake/occlusion.rs`. On a worker, as texture AO is.
-- [ ] Where the value is stored. Box shells put it in `uv.x`, which only fits
-  untextured surfaces whose shader reads it (`pool-tiles.frag`,
-  `cartoon-grass.frag`). A field of its own in the vertex works for textured
-  surfaces too, but makes every vertex bigger.
-- [ ] Split by material afterwards.
-- [ ] Move the pickup and `mountain_sunrise.mms` off texture AO, comparing
-  look, triangle count and GPU time. The interceptor examples too.
+- [x] `bake_vertices` (`ao_bake/vertices.rs`): takes a `ComposedMesh`, splits
+  edges where a straight blend between vertices misses the real occlusion,
+  and gives back the same parts with new ranges. Same two terms as the texture
+  bake. At most 4 times the triangles (plus 256).
+- [x] Stored as the length of the vertex normal, which shaders normalise away
+  anyway: no texture, no second UV set, no larger vertex. `toon-mesh.vert` and
+  Android's `surface.vert` multiply it into the vertex colour, so every
+  fragment shader paired with them shows it unchanged. Meshes without AO have
+  unit normals and read as fully open.
+- [x] `AmbientOcclusion.vertices()`, now the default; `texcoord0()` is still
+  the texture.
+- [x] The pickup's body uses it, with the same radii and strength as before.
+- [ ] Look at the pickup beside the old one, and compare its bake line in the
+  log (triangles before and after, ms) and GPU time. `debug_proximity()` and
+  `debug_cavity()` still work.
+- [ ] An albedo texture on the pickup's body.
+- [ ] `mountain_sunrise.mms` and the interceptor examples.
+- [ ] Contact shadows between parts that only touch. As in the texture bake, a
+  wall standing on a floor darkens it only if they share an edge: a pole in the
+  middle of a floor doesn't yet. Box shells do find these contacts
+  (`box_shell.rs`), and still keep AO in `uv.x`.
+- [ ] Parts carry their material, so one bake sees a whole object of several
+  materials and is split by material afterwards. Today AO sees one
+  `CombineMesh`, which has one.
+- [ ] `vertex-lambert-mesh.vert` shades each triangle flat, so it ignores
+  vertex AO.
 
 ## 2. Extrude with a chamfer
 
