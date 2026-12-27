@@ -55,6 +55,7 @@ struct Phase {
     worst_flush: Duration,
     moved: usize,
     targets: usize,
+    in_contexts: usize,
 }
 
 fn run(scene: &mut Universe, frames: usize) -> Phase {
@@ -64,6 +65,7 @@ fn run(scene: &mut Universe, frames: usize) -> Phase {
         worst_flush: Duration::ZERO,
         moved: 0,
         targets: scene.systems.bvh.target_count(),
+        in_contexts: scene.systems.bvh.context_target_count(),
     };
     scene.systems.bvh.take_flush_totals();
     for _ in 0..frames {
@@ -81,8 +83,9 @@ fn run(scene: &mut Universe, frames: usize) -> Phase {
 fn report(name: &str, phase: &Phase, frames: usize) {
     let per = |d: Duration| d.as_secs_f64() * 1000.0 / frames as f64;
     println!(
-        "[raycast-refit] {name}: targets {} moved/frame {:.0} flush avg {:.4} ms worst {:.4} ms frame avg {:.3} ms",
+        "[raycast-refit] {name}: world targets {} in contexts {} moved/frame {:.0} flush avg {:.4} ms worst {:.4} ms frame avg {:.3} ms",
         phase.targets,
+        phase.in_contexts,
         phase.moved as f64 / frames as f64,
         per(phase.flush),
         phase.worst_flush.as_secs_f64() * 1000.0,
@@ -106,6 +109,8 @@ fn moving_train_raycast_refit_profile() {
 
     let a = run(&mut scene, frames);
     report("A moving, poles and handles in raycast contexts", &a, frames);
+
+    assert!(a.in_contexts > 0, "the cars' targets are in their contexts");
 
     // The handles' Climbable generated a Raycastable on their near level (below
     // the `_handles` root): turning it off takes every pole and handle part out of the index.

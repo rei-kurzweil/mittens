@@ -458,6 +458,11 @@ impl BvhSystem {
         self.shapes.len()
     }
 
+    /// Targets kept in RaycastContexts, out of the world index.
+    pub fn context_target_count(&self) -> usize {
+        self.contexts.len()
+    }
+
     /// Moved targets (refitted, or rebuilt with the rest) and time, summed
     /// over every flush since the last call, for profiles.
     pub fn take_flush_totals(&mut self) -> (usize, std::time::Duration) {

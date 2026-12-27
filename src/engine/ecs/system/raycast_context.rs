@@ -70,6 +70,10 @@ impl RaycastContexts {
         self.sets.is_empty()
     }
 
+    pub(super) fn len(&self) -> usize {
+        self.by_target.len()
+    }
+
     pub(super) fn contains(&self, target: ComponentId) -> bool {
         self.by_target.contains_key(&target)
     }

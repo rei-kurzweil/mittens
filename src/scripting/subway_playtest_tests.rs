@@ -101,6 +101,52 @@ fn subway_train_front_strikes_the_track_and_spares_the_roof() {
     assert_eq!(read("side_strike"), "clear");
 }
 
+/// The car's walls are in its RaycastContext, not the world index: rays from
+/// outside still hit them, and follow the car when it moves.
+#[test]
+fn subway_car_walls_are_ray_targets_wherever_the_car_is() {
+    use crate::engine::ecs::component::TransformComponent;
+    let mut scene = load(
+        r#"
+        import { subway_car } from "../assets/components/trains/subway_car.mms"
+        let car = subway_car({ name = "ray_car" light = false })
+        car.root
+        "#,
+        "examples/_subway_car_ray_test.mms",
+    );
+    update(&mut scene, 4);
+    let car = named(&scene, "ray_car");
+    let structure = named(&scene, "ray_car_structure");
+    // Across the car's side, at knee height above the floor.
+    let hits = |scene: &Universe, z: f32| {
+        let mut parts = 0;
+        for (target, ..) in scene.systems.bvh.raycast_target_candidates_in(
+            &scene.world,
+            [6.0, 1.5, z],
+            [-1.0, 0.0, 0.0],
+            6.0,
+        ) {
+            let mut above = scene.world.parent_of(target);
+            while let Some(id) = above {
+                if id == structure {
+                    parts += 1;
+                    break;
+                }
+                above = scene.world.parent_of(id);
+            }
+        }
+        parts
+    };
+    assert!(hits(&scene, 0.0) > 0, "the parked car's wall");
+    let transform = scene.world.get_component_by_id_as_mut::<TransformComponent>(car).unwrap();
+    transform.transform.translation = [0.0, 0.0, 100.0];
+    transform.transform.recompute_model();
+    scene.systems.transform_changed(&mut scene.world, &mut scene.visuals, car);
+    update(&mut scene, 2);
+    assert!(hits(&scene, 100.0) > 0, "the wall where the car went");
+    assert_eq!(hits(&scene, 0.0), 0, "nothing left where it was");
+}
+
 #[test]
 fn subway_machine_pistol_ray_carves_a_pillar_in_a_combined_batch() {
     use crate::engine::ecs::system::world_raycast::raycast;
