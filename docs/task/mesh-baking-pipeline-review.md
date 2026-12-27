@@ -75,7 +75,7 @@ What follows from it:
 
 ### One value between stages: a mesh with a part table
 
-`PartMesh`: vertices, indices, and per part its source, triangle range,
+`CombinedMesh`: vertices, indices, and per part its source, triangle range,
 surface (material, texture, colour) and bounds. Every operator takes one and
 returns one, and says what became of each part (kept, changed, split, gone).
 Baked boxes and imported pieces enter it alike. No GPU format change: the
@@ -143,7 +143,7 @@ script per copy. A stage 2 operator, and the one Line 1 track asked for.
 ## Order of work
 
 1. Events instead of checks in `combine_mesh_system.rs`. No visual change.
-2. `PartMesh` and the table out of `CombineMesh`'s bake; one shared merge
+2. `CombinedMesh` and the table out of `CombineMesh`'s bake; one shared merge
    function for it and `batch_render_mesh`. Table done; the bake is still in
    `combine_mesh_system.rs` and the merge isn't shared, because the two treat
    normals differently (`bake` applies the model matrix, `Batch::push` its
@@ -152,7 +152,7 @@ script per copy. A stage 2 operator, and the one Line 1 track asked for.
 3. `separate` by part, and damage using it instead of unpacking the section.
    Done for damage; no `separate` for scripts yet.
 4. Extrude with chamfer; array along a path.
-5. Box shells and vertex AO as stages over `PartMesh`
+5. Box shells and vertex AO as stages over `CombinedMesh`
    ([phases](geometry-bake-phases-and-vertex-ao.md)).
 
 Each lands and is measured alone. `combine_mesh_system.rs` is about 800 lines
