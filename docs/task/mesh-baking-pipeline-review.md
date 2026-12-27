@@ -1,6 +1,7 @@
 # Mesh baking and mesh transformation pipeline review
 
-Status: survey done 2026-12-27, design proposed; no code changed yet.
+Status: survey done 2026-12-27, design proposed. Step 1 written 2026-12-27,
+unbuilt and unmeasured; the rest not started.
 
 Related: [paths and PathConstraint](path-and-path-constraint.md) (building
 track along a path), the room streaming discussion (baked pieces shared and
@@ -44,7 +45,7 @@ What follows from it:
 - **The authored pieces are already the right cutting unit.** `discover` and
   `partition` cut one source box in its own frame. What's missing is taking
   that one piece out of the merged mesh.
-- **The every-frame check.** Since `d23dfb81` an unchanged kept batch isn't
+- **The every-frame check** (as it was before step 1). Since `d23dfb81` an unchanged kept batch isn't
   walked and hashed, but its sources, materials and local transforms are still
   compared each frame, and each source suppressed again. Batches without
   `keep_transforms` never settle: each visible one has its children searched
@@ -65,6 +66,10 @@ What follows from it:
   log names, batches coming out of hiding, and finished AO bakes. Batches that
   moved get their model matrix; nothing else is visited.
 - Collapsed batches settle too: they have nothing left to compare.
+- As built: `combine_mesh_tracking.rs` keeps each batch settled, dirty or
+  unpacked, and `ecs/batch_watch.rs` notes writes to watched parts and frames
+  only. Batches whose parts follow an operator or layout still can't settle and
+  are checked every frame they draw.
 
 ### One value between stages: a mesh with a part table
 

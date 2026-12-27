@@ -398,7 +398,7 @@ impl TransformSystem {
             Some((processed_world, outputs)) => {
                 // Camera-specific anchors own the effective cached matrix as well as the
                 // inherited basis supplied to their direct children.
-                if let Some(t) = world.get_component_by_id_as_mut::<TransformComponent>(node) {
+                if let Some(t) = world.carried_transform_mut(node) {
                     t.transform.set_matrix_world(processed_world);
                 }
                 (processed_world, Some(outputs))
@@ -560,7 +560,7 @@ impl TransformSystem {
             let written = if steps.rode {
                 world.ridden_transform_mut(child)
             } else {
-                world.get_component_by_id_as_mut::<TransformComponent>(child)
+                world.carried_transform_mut(child)
             };
             if let Some(t) = written {
                 t.transform.set_matrix_world(w);
@@ -1195,7 +1195,7 @@ impl TransformSystem {
             };
             let effective_local = Self::effective_local_model(world, tid, authored_local);
             chain_world = Self::mat4_mul(chain_world, effective_local);
-            if let Some(t) = world.get_component_by_id_as_mut::<TransformComponent>(tid) {
+            if let Some(t) = world.carried_transform_mut(tid) {
                 t.transform.set_matrix_world(chain_world);
             }
         }

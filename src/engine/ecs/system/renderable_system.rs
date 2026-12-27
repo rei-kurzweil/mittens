@@ -41,6 +41,9 @@ pub struct RenderableSystem {
     /// Renderables that have been discovered/registered in ECS but not yet inserted into
     /// VisualWorld because their GPU mesh isn't ready.
     pending: HashMap<ComponentId, PendingRenderable>,
+    /// Combined meshes under a changed surface declaration (material, Unlit),
+    /// for CombineMeshSystem.
+    shaded_batches: std::collections::HashSet<ComponentId>,
 
     /// Per-vertex UV overrides for a renderable.
     ///
@@ -1072,6 +1075,12 @@ impl RenderableSystem {
             {
                 stack.extend(world.scripting_query_roots(node));
             }
+            if world
+                .get_component_by_id_as::<crate::engine::ecs::component::CombineMeshComponent>(node)
+                .is_some()
+            {
+                self.shaded_batches.insert(node);
+            }
             let Some(renderable) = world.get_component_by_id_as::<RenderableComponent>(node) else {
                 continue;
             };
@@ -1094,6 +1103,15 @@ impl RenderableSystem {
             }
         }
         self.apply_pending_material_bindings(world, visuals);
+    }
+
+    pub(super) fn take_shaded_batches(&mut self) -> std::collections::HashSet<ComponentId> {
+        std::mem::take(&mut self.shaded_batches)
+    }
+
+    /// Renderables registered but not yet drawn.
+    pub(super) fn pending_ids(&self) -> impl Iterator<Item = ComponentId> + '_ {
+        self.pending.keys().copied()
     }
 
     pub fn register_toon_outline(

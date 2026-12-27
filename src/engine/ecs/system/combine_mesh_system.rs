@@ -1,4 +1,4 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::hash::{Hash, Hasher};
 
 use crate::engine::ecs::ComponentId;
@@ -22,6 +22,9 @@ use crate::utils::math::{mat4_inverse, mat4_mul, mat4_mul_vec4, vec3_normalize};
 #[path = "combine_mesh_occlusion.rs"]
 mod occlusion;
 use occlusion::{CombinedOcclusion, Occlusion};
+#[path = "combine_mesh_tracking.rs"]
+mod tracking;
+use tracking::{Seen, SettledBatch};
 
 #[derive(Debug, Default)]
 pub struct CombineMeshSystem {
@@ -30,75 +33,18 @@ pub struct CombineMeshSystem {
     unpacked: HashSet<ComponentId>,
     cut_batches: HashSet<ComponentId>,
     occlusion: CombinedOcclusion,
-    /// Kept batches known to match their output: checked by comparing the
-    /// inputs noted here, not by walking and hashing their subtrees.
+    /// Batches whose output is current, with what it was baked from.
     settled: HashMap<ComponentId, SettledBatch>,
-    /// Where in the world's topology log, and at which input revision,
-    /// `settled` was last brought up to date.
-    settled_at: Option<(u64, u64)>,
-}
-
-/// The inputs of a `keep_transforms` batch when its output was last found
-/// current. Only batches of ordinary transforms and built-in meshes settle.
-#[derive(Debug)]
-struct SettledBatch {
-    sources: Vec<(ComponentId, CpuMeshHandle, MaterialHandle)>,
-    /// Every transform between a source and the root, with its local model.
-    transforms: Vec<(ComponentId, [[f32; 4]; 4])>,
-    /// The root's ancestors up to its nearest transform: an operator added
-    /// there changes how the sources are read.
-    above: Vec<ComponentId>,
-}
-
-impl SettledBatch {
-    fn of(world: &World, root: ComponentId, sources: &[ComponentId]) -> Option<Self> {
-        let mut settled = Self {
-            sources: Vec::with_capacity(sources.len()),
-            transforms: Vec::new(),
-            above: Vec::new(),
-        };
-        let mut seen = HashSet::new();
-        for &source in sources {
-            // An imported mesh can arrive under the same key at any time.
-            let imported = world
-                .children_of(source)
-                .iter()
-                .any(|&child| world.get_component_by_id_as::<MeshComponent>(child).is_some());
-            if imported || !structural_source_path(world, root, source) {
-                return None;
-            }
-            let renderable = &world.get_component_by_id_as::<RenderableComponent>(source)?.renderable;
-            settled.sources.push((source, renderable.mesh, renderable.material));
-            let mut node = Some(source);
-            while let Some(id) = node.filter(|&id| id != root && seen.insert(id)) {
-                if let Some(transform) = world.get_component_by_id_as::<TransformComponent>(id) {
-                    settled.transforms.push((id, transform.transform.model));
-                }
-                node = world.parent_of(id);
-            }
-        }
-        let mut node = world.parent_of(root);
-        while let Some(id) = node {
-            settled.above.push(id);
-            if world.get_component_by_id_as::<TransformComponent>(id).is_some() {
-                break;
-            }
-            node = world.parent_of(id);
-        }
-        Some(settled)
-    }
-
-    fn unchanged(&self, world: &World) -> bool {
-        self.sources.iter().all(|&(id, mesh, material)| {
-            world
-                .get_component_by_id_as::<RenderableComponent>(id)
-                .is_some_and(|r| r.renderable.mesh == mesh && r.renderable.material == material)
-        }) && self.transforms.iter().all(|(id, model)| {
-            world
-                .get_component_by_id_as::<TransformComponent>(*id)
-                .is_some_and(|t| t.transform.model == *model)
-        })
-    }
+    /// Batches to look at once they draw: new, changed, or of a kind that
+    /// can't settle.
+    dirty: BTreeSet<ComponentId>,
+    /// The settled batch each source and inner transform is baked into.
+    part_of: HashMap<ComponentId, ComponentId>,
+    /// What each drawn batch hangs from, up to its nearest transform, and
+    /// the other way round.
+    above: HashMap<ComponentId, Vec<ComponentId>>,
+    below: HashMap<ComponentId, Vec<ComponentId>>,
+    seen: Seen,
 }
 
 #[derive(Debug)]
@@ -153,34 +99,6 @@ impl CombineMeshSystem {
         None
     }
 
-    /// Drop the settled batches that a change since the last pass may have
-    /// touched: any component added, removed, moved or relabelled in one.
-    fn unsettle_changed(&mut self, world: &World) {
-        let inputs = world.batch_input_revision();
-        let changes = self
-            .settled_at
-            .filter(|&(_, at)| at == inputs)
-            .and_then(|(cursor, _)| world.topology_changes_since(cursor));
-        match changes {
-            None => self.settled.clear(),
-            Some(changes) if !changes.is_empty() && !self.settled.is_empty() => {
-                let mut climbed = HashSet::new();
-                let mut stack: Vec<_> = changes.to_vec();
-                while let Some(node) = stack.pop() {
-                    if climbed.insert(node) {
-                        self.settled.remove(&node);
-                        stack.extend(world.parents_of(node));
-                    }
-                }
-                let changed: HashSet<_> = changes.iter().copied().collect();
-                self.settled
-                    .retain(|_, batch| !batch.above.iter().any(|id| changed.contains(id)));
-            }
-            Some(_) => {}
-        }
-        self.settled_at = Some((world.topology_cursor(), inputs));
-    }
-
     pub fn reconcile_and_build(
         &mut self,
         world: &mut World,
@@ -190,252 +108,212 @@ impl CombineMeshSystem {
         renderables: &mut RenderableSystem,
         mesh_bounds: &mut MeshBoundsSystem,
     ) -> Vec<ComponentId> {
-        self.unpacked.retain(|&id| {
-            world
-                .get_component_by_id_as::<CombineMeshComponent>(id)
-                .is_some()
-        });
-        let mut collapse_roots = Vec::new();
-        let roots: Vec<_> = world.ids_of::<CombineMeshComponent>().collect();
-        let live: std::collections::HashSet<_> = roots.iter().copied().collect();
-        self.cut_batches.retain(|root| live.contains(root));
-        let removed_roots: Vec<_> = self
-            .outputs
-            .keys()
-            .copied()
-            .filter(|root| !live.contains(root))
-            .collect();
-        for root in removed_roots {
-            if let Some(output) = self.outputs.remove(&root) {
-                output.retire(visuals, assets, uploader);
-            }
-            mesh_bounds.remove(root);
-        }
         self.swap_in_finished_occlusion(visuals, assets, uploader);
-        self.unsettle_changed(world);
-
-        for root in roots {
-            if self.unpacked.contains(&root) {
-                continue;
-            }
+        self.note_changes(world, visuals, assets, uploader, renderables, mesh_bounds);
+        let mut collapse_roots = Vec::new();
+        for root in std::mem::take(&mut self.dirty) {
             // In a room that isn't loaded (or anything else switched off):
-            // keep its place up to date and leave the rest until it is drawn
-            // again, which this pass sees before that frame is recorded.
-            if visuals.is_component_hidden(root)
-                && let Some(output) = self.outputs.get_mut(&root)
-            {
-                if let Some(root_model) = TransformSystem::world_model(world, root)
-                    && output.root_model != root_model
-                {
-                    let _ = visuals.update_model(output.handle, root_model);
-                    output.root_model = root_model;
-                    mesh_bounds.update_model(root, root_model);
-                }
-                continue;
-            }
-            // Drawn, and nothing it was baked from has changed: only its
-            // place and shared material can differ.
-            if self.settled.get(&root).is_some_and(|batch| batch.unchanged(world))
-                && let Some(output) = self.outputs.get_mut(&root)
-                && let Some(root_model) = TransformSystem::world_model(world, root)
-            {
-                let sources = &self.settled[&root].sources;
-                let material_source = super::material_system::MaterialSystem::resolve_source(
+            // leave it until it is drawn again, which this pass sees before
+            // that frame is recorded.
+            let waits = visuals.is_component_hidden(root) && self.outputs.contains_key(&root);
+            if waits
+                || !self.build(
                     world,
-                    sources.first().map_or(root, |source| source.0),
-                );
-                if material_source.is_none_or(|source| {
-                    visuals.materials.source_instance(source).is_some()
-                }) {
-                    if output.root_model != root_model {
-                        let _ = visuals.update_model(output.handle, root_model);
-                        output.root_model = root_model;
-                        mesh_bounds.update_model(root, root_model);
-                    }
-                    Self::bind_material(visuals, output, material_source);
-                    // One registered again (its room came back, say) still
-                    // isn't drawn beside the batch.
-                    for &(source, ..) in sources {
-                        renderables.suppress_renderable(world, visuals, source);
-                    }
-                    continue;
-                }
-            }
-            self.settled.remove(&root);
-            let sources = self.sources_for_root(world, root);
-            let keep_transforms = world
-                .get_component_by_id_as::<CombineMeshComponent>(root)
-                .is_some_and(|component| component.keep_transforms);
-            let material_source = super::material_system::MaterialSystem::resolve_source(
-                world,
-                sources.first().copied().unwrap_or(root),
-            );
-            if let Some(source) = material_source {
-                if visuals.materials.source_instance(source).is_none() {
-                    if let Err(error) = super::material_system::MaterialSystem::ensure_source(
-                        world, visuals, source,
-                    ) {
-                        eprintln!("[CombineMesh] cannot resolve material: {error}");
-                    }
-                }
-            }
-            if !keep_transforms {
-                if let Some(source) = material_source {
-                    // Preserve the first source's shared material when the source
-                    // geometry is discarded. Its retained values keep updating.
-                    let mut ancestor = world.parent_of(source);
-                    let mut source_inside_batch = false;
-                    while let Some(parent) = ancestor {
-                        if parent == root {
-                            source_inside_batch = true;
-                            break;
-                        }
-                        ancestor = world.parent_of(parent);
-                    }
-                    if source_inside_batch && !world.children_of(root).contains(&source) {
-                        if let Err(error) = world.add_child(root, source) {
-                            eprintln!("[CombineMesh] cannot retain material: {error}");
-                            continue;
-                        }
-                    }
-                }
-            }
-            if let Some(output) = self.outputs.get(&root) {
-                Self::bind_material(visuals, output, material_source);
-            }
-            for &source in &sources {
-                renderables.suppress_renderable(world, visuals, source);
-            }
-            if sources.is_empty() {
-                if let Some(output) = self.outputs.get_mut(&root)
-                    && output.collapsed
-                {
-                    if let Some(root_model) = TransformSystem::world_model(world, root)
-                        && output.root_model != root_model
-                    {
-                        let _ = visuals.update_model(output.handle, root_model);
-                        output.root_model = root_model;
-                        mesh_bounds.update_model(root, root_model);
-                    }
-                    continue;
-                }
-                if let Some(old) = self.outputs.remove(&root) {
-                    old.retire(visuals, assets, uploader);
-                }
-                mesh_bounds.remove(root);
-                continue;
-            }
-            let Some(root_model) = TransformSystem::world_model(world, root) else {
-                continue;
-            };
-            let Some(root_inverse) = mat4_inverse(root_model) else {
-                continue;
-            };
-            let fingerprint = CombinedOcclusion::fingerprint(
-                world,
-                root,
-                fingerprint(world, assets, root, &sources, keep_transforms),
-            );
-            if let Some(old) = self.outputs.get_mut(&root)
-                && old.fingerprint == fingerprint
+                    visuals,
+                    assets,
+                    uploader,
+                    renderables,
+                    mesh_bounds,
+                    root,
+                    &mut collapse_roots,
+                )
             {
-                if old.root_model != root_model {
-                    let _ = visuals.update_model(old.handle, root_model);
-                    old.root_model = root_model;
-                    mesh_bounds.update_model(root, root_model);
-                }
-                if keep_transforms
-                    && let Some(batch) = SettledBatch::of(world, root, &sources)
-                {
-                    self.settled.insert(root, batch);
-                }
-                continue;
-            }
-
-            let Some((mesh, material)) = bake(world, assets, root_inverse, &sources) else {
-                continue;
-            };
-            let (mesh, ao) = self.occlusion.apply(world, root, mesh);
-            let (occlusion, baking) = match ao {
-                Occlusion::None => (None, None),
-                Occlusion::Ready(key) => (Some(key), None),
-                Occlusion::Baking(key) => (None, Some(key)),
-            };
-            let Some(local_bounds) = local_bounds(&mesh) else {
-                continue;
-            };
-            let transient = self.cut_batches.contains(&root);
-            let cpu_mesh = if transient {
-                assets.register_transient_mesh(mesh)
-            } else {
-                assets.register_combined_mesh(mesh)
-            };
-            let Ok(gpu_mesh) = assets.gpu_mesh_handle(uploader, cpu_mesh) else {
-                if transient {
-                    assets.release_transient_mesh(uploader, cpu_mesh);
-                }
-                continue;
-            };
-            if let Some(old) = self.outputs.remove(&root) {
-                old.retire(visuals, assets, uploader);
-            }
-            mesh_bounds.register_or_update(
-                root,
-                local_bounds,
-                root_model,
-                MeshOutputKind::CombineMesh,
-            );
-            let (color, emissive) = first_source_appearance(world, sources[0]);
-            let material = match (material, emissive > 0.0) {
-                (MaterialHandle::TOON_MESH, true) => MaterialHandle::EMISSIVE_TOON_MESH,
-                (MaterialHandle::EMISSIVE_TOON_MESH, false) => MaterialHandle::TOON_MESH,
-                _ => material,
-            };
-            let handle = visuals.register(
-                root,
-                GpuRenderable::new(gpu_mesh, material),
-                Transform::from_model(root_model),
-                color,
-                1.0,
-                false,
-                world.children_of(root).iter().any(|&id| world.get_component_by_id_as::<crate::engine::ecs::component::TransparentCutoutComponent>(id).is_some_and(|c| c.enabled)),
-                false,
-                false,
-                false,
-                emissive,
-                None,
-                3.0,
-            );
-            let output = CombinedOutput {
-                handle,
-                transient_mesh: transient.then_some(cpu_mesh),
-                fingerprint,
-                root_model,
-                collapsed: !keep_transforms,
-                fallback_material: material,
-                occlusion,
-                baking,
-            };
-            Self::bind_material(visuals, &output, material_source);
-            if let Some(key) = occlusion {
-                self.occlusion.bind_when_uploaded(handle, key);
-            }
-            self.outputs.insert(root, output);
-            if !keep_transforms {
-                collapse_roots.extend(
-                    world
-                        .children_of(root)
-                        .iter()
-                        .copied()
-                        .filter(|child| Some(*child) != material_source
-                            && world.get_component_by_id_as::<crate::engine::ecs::component::TextureComponent>(*child).is_none()
-                            && world.get_component_by_id_as::<crate::engine::ecs::component::TextureFilteringComponent>(*child).is_none()
-                            && world.get_component_by_id_as::<crate::engine::ecs::component::TransparentCutoutComponent>(*child).is_none()
-                            && !CombinedOcclusion::is_occlusion_component(world, *child)),
-                );
+                self.dirty.insert(root);
             }
         }
         collapse_roots
+    }
+
+    /// Bring one batch's output up to date with its sources. True once it is
+    /// settled: nothing to do until something it depends on changes.
+    #[allow(clippy::too_many_arguments)]
+    fn build(
+        &mut self,
+        world: &mut World,
+        visuals: &mut VisualWorld,
+        assets: &mut RenderAssets,
+        uploader: &mut dyn MeshUploader,
+        renderables: &mut RenderableSystem,
+        mesh_bounds: &mut MeshBoundsSystem,
+        root: ComponentId,
+        collapse_roots: &mut Vec<ComponentId>,
+    ) -> bool {
+        let sources = self.sources_for_root(world, root);
+        let keep_transforms = world
+            .get_component_by_id_as::<CombineMeshComponent>(root)
+            .is_some_and(|component| component.keep_transforms);
+        let material_source = super::material_system::MaterialSystem::resolve_source(
+            world,
+            sources.first().copied().unwrap_or(root),
+        );
+        if let Some(source) = material_source {
+            if visuals.materials.source_instance(source).is_none() {
+                if let Err(error) = super::material_system::MaterialSystem::ensure_source(
+                    world, visuals, source,
+                ) {
+                    eprintln!("[CombineMesh] cannot resolve material: {error}");
+                }
+            }
+        }
+        if !keep_transforms {
+            if let Some(source) = material_source {
+                // Preserve the first source's shared material when the source
+                // geometry is discarded. Its retained values keep updating.
+                let mut ancestor = world.parent_of(source);
+                let mut source_inside_batch = false;
+                while let Some(parent) = ancestor {
+                    if parent == root {
+                        source_inside_batch = true;
+                        break;
+                    }
+                    ancestor = world.parent_of(parent);
+                }
+                if source_inside_batch && !world.children_of(root).contains(&source) {
+                    if let Err(error) = world.add_child(root, source) {
+                        eprintln!("[CombineMesh] cannot retain material: {error}");
+                        return false;
+                    }
+                }
+            }
+        }
+        if let Some(output) = self.outputs.get(&root) {
+            Self::bind_material(visuals, output, material_source);
+        }
+        for &source in &sources {
+            renderables.suppress_renderable(world, visuals, source);
+        }
+        let material_ready =
+            material_source.is_none_or(|source| visuals.materials.source_instance(source).is_some());
+        if sources.is_empty() {
+            if !self.outputs.get(&root).is_some_and(|output| output.collapsed) {
+                if let Some(old) = self.outputs.remove(&root) {
+                    old.retire(visuals, assets, uploader);
+                }
+                self.unwatch_above(world, root);
+                mesh_bounds.remove(root);
+            }
+            if material_ready {
+                self.settle(world, root, SettledBatch::default());
+            }
+            return material_ready;
+        }
+        let Some(root_model) = TransformSystem::world_model(world, root) else {
+            return false;
+        };
+        let Some(root_inverse) = mat4_inverse(root_model) else {
+            return false;
+        };
+        let fingerprint = CombinedOcclusion::fingerprint(
+            world,
+            root,
+            fingerprint(world, assets, root, &sources, keep_transforms),
+        );
+        if self.outputs.get(&root).is_some_and(|old| old.fingerprint == fingerprint) {
+            if keep_transforms
+                && material_ready
+                && let Some(batch) = SettledBatch::of(world, assets, root, &sources)
+            {
+                self.settle(world, root, batch);
+                return true;
+            }
+            return false;
+        }
+
+        let Some((mesh, material)) = bake(world, assets, root_inverse, &sources) else {
+            return false;
+        };
+        let (mesh, ao) = self.occlusion.apply(world, root, mesh);
+        let (occlusion, baking) = match ao {
+            Occlusion::None => (None, None),
+            Occlusion::Ready(key) => (Some(key), None),
+            Occlusion::Baking(key) => (None, Some(key)),
+        };
+        let Some(local_bounds) = local_bounds(&mesh) else {
+            return false;
+        };
+        let transient = self.cut_batches.contains(&root);
+        let cpu_mesh = if transient {
+            assets.register_transient_mesh(mesh)
+        } else {
+            assets.register_combined_mesh(mesh)
+        };
+        let Ok(gpu_mesh) = assets.gpu_mesh_handle(uploader, cpu_mesh) else {
+            if transient {
+                assets.release_transient_mesh(uploader, cpu_mesh);
+            }
+            return false;
+        };
+        if let Some(old) = self.outputs.remove(&root) {
+            old.retire(visuals, assets, uploader);
+        }
+        mesh_bounds.register_or_update(
+            root,
+            local_bounds,
+            root_model,
+            MeshOutputKind::CombineMesh,
+        );
+        let (color, emissive) = first_source_appearance(world, sources[0]);
+        let material = match (material, emissive > 0.0) {
+            (MaterialHandle::TOON_MESH, true) => MaterialHandle::EMISSIVE_TOON_MESH,
+            (MaterialHandle::EMISSIVE_TOON_MESH, false) => MaterialHandle::TOON_MESH,
+            _ => material,
+        };
+        let handle = visuals.register(
+            root,
+            GpuRenderable::new(gpu_mesh, material),
+            Transform::from_model(root_model),
+            color,
+            1.0,
+            false,
+            world.children_of(root).iter().any(|&id| world.get_component_by_id_as::<crate::engine::ecs::component::TransparentCutoutComponent>(id).is_some_and(|c| c.enabled)),
+            false,
+            false,
+            false,
+            emissive,
+            None,
+            3.0,
+        );
+        let output = CombinedOutput {
+            handle,
+            transient_mesh: transient.then_some(cpu_mesh),
+            fingerprint,
+            root_model,
+            collapsed: !keep_transforms,
+            fallback_material: material,
+            occlusion,
+            baking,
+        };
+        Self::bind_material(visuals, &output, material_source);
+        if let Some(key) = occlusion {
+            self.occlusion.bind_when_uploaded(handle, key);
+        }
+        self.outputs.insert(root, output);
+        self.watch_above(world, root);
+        if !keep_transforms {
+            collapse_roots.extend(
+                world
+                    .children_of(root)
+                    .iter()
+                    .copied()
+                    .filter(|child| Some(*child) != material_source
+                        && world.get_component_by_id_as::<crate::engine::ecs::component::TextureComponent>(*child).is_none()
+                        && world.get_component_by_id_as::<crate::engine::ecs::component::TextureFilteringComponent>(*child).is_none()
+                        && world.get_component_by_id_as::<crate::engine::ecs::component::TransparentCutoutComponent>(*child).is_none()
+                        && !CombinedOcclusion::is_occlusion_component(world, *child)),
+            );
+        }
+        // Settles next time, once the source changes this made are in.
+        false
     }
 
     /// Batches whose AO bake finished on its worker: publish the baked
@@ -503,12 +381,16 @@ impl CombineMeshSystem {
     pub(crate) fn unpack(
         &mut self,
         root: ComponentId,
+        world: &mut World,
         visuals: &mut VisualWorld,
         mesh_bounds: &mut MeshBoundsSystem,
         assets: &mut RenderAssets,
         uploader: &mut dyn MeshUploader,
     ) {
         self.unpacked.insert(root);
+        self.unsettle(world, root);
+        self.unwatch_above(world, root);
+        self.dirty.remove(&root);
         if let Some(output) = self.outputs.remove(&root) {
             output.retire(visuals, assets, uploader);
         }
@@ -959,6 +841,108 @@ mod tests {
         // And taken away again.
         world.remove_component_leaf(extra).unwrap();
         assert_eq!(pass(&mut world, &mut visuals).1, moved);
+    }
+
+    /// Changes that reach a settled batch from outside its transforms.
+    #[test]
+    fn settled_batches_hear_of_imports_materials_and_registrations() {
+        use crate::engine::ecs::component::{ShadingModel, material::MaterialComponent};
+        let mut world = World::default();
+        let scene = world.add_component(TransformComponent::new());
+        let room = world.add_component(TransformComponent::new());
+        let kept = world.add_component(CombineMeshComponent::keep_transforms());
+        let source = world.add_component(RenderableComponent::cube());
+        let key = world.add_component(MeshComponent::new("body"));
+        let baked_away = world.add_component(CombineMeshComponent::default());
+        let gone = world.add_component(RenderableComponent::cube());
+        for (a, b) in [
+            (scene, room),
+            (room, kept),
+            (kept, source),
+            (source, key),
+            (room, baked_away),
+            (baked_away, gone),
+        ] {
+            world.add_child(a, b).unwrap();
+        }
+        let mut visuals = VisualWorld::default();
+        let mut assets = RenderAssets::new();
+        assets.register_imported_mesh("body", crate::engine::graphics::mesh::MeshFactory::cube());
+        let mut uploader = TestUploader::default();
+        let mut renderables = RenderableSystem::default();
+        let mut bounds = MeshBoundsSystem::default();
+        let mut combine = CombineMeshSystem::default();
+        let mut systems = crate::engine::ecs::SystemWorld::default();
+        systems.transform_changed(&mut world, &mut visuals, scene);
+        macro_rules! pass {
+            () => {{
+                renderables.refresh_material_topology(&mut world, &mut visuals);
+                let collapsed = combine.reconcile_and_build(
+                    &mut world,
+                    &mut visuals,
+                    &mut assets,
+                    &mut uploader,
+                    &mut renderables,
+                    &mut bounds,
+                );
+                for root in collapsed {
+                    world.remove_component_subtree(root).unwrap();
+                }
+            }};
+        }
+        for _ in 0..3 {
+            pass!();
+        }
+        assert!(combine.dirty.is_empty(), "both kinds settle");
+        assert_eq!(combine.settled.len(), 2);
+
+        // The mesh under its key is replaced.
+        let built = combine.outputs[&kept].fingerprint;
+        assets.register_imported_mesh("body", crate::engine::graphics::mesh::MeshFactory::sphere());
+        pass!();
+        assert_ne!(combine.outputs[&kept].fingerprint, built);
+        pass!();
+        assert!(combine.dirty.is_empty());
+
+        // A material arrives well above them: bound, nothing rebuilt.
+        let uploads = uploader.0;
+        let material = MaterialComponent::spawn_builtin(&mut world, ShadingModel::Anime);
+        world.add_child(scene, material).unwrap();
+        for _ in 0..3 {
+            pass!();
+        }
+        let binding = visuals.materials.source_instance(material);
+        assert!(binding.is_some());
+        for root in [kept, baked_away] {
+            let instance = visuals.instance(combine.outputs[&root].handle).unwrap();
+            assert_eq!(instance.material_instance, binding);
+        }
+        assert_eq!(uploader.0, uploads);
+
+        // A source registered on its own doesn't draw beside the batch.
+        renderables.register_renderable(&mut world, &mut visuals, source);
+        pass!();
+        assert_eq!(renderables.pending_ids().count(), 0);
+
+        // The room moves away, and then the batch is taken out of it.
+        let mut move_to = |world: &mut World, visuals: &mut VisualWorld, id, x| {
+            let transform = world.get_component_by_id_as_mut::<TransformComponent>(id).unwrap();
+            transform.transform.translation[0] = x;
+            transform.transform.recompute_model();
+            systems.transform_changed(world, visuals, id);
+        };
+        move_to(&mut world, &mut visuals, room, 4.0);
+        pass!();
+        assert_eq!(combine.outputs[&baked_away].root_model[3][0], 4.0);
+        assert!(combine.dirty.is_empty(), "moving isn't work");
+        world.set_parent(baked_away, Some(scene)).unwrap();
+        pass!();
+        assert_eq!(combine.outputs[&baked_away].root_model[3][0], 0.0);
+
+        world.remove_component_subtree(kept).unwrap();
+        pass!();
+        assert!(!combine.outputs.contains_key(&kept));
+        assert!(combine.part_of.is_empty());
     }
 
     #[test]

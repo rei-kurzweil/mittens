@@ -72,8 +72,7 @@ impl RenderableSystem {
     }
 
     /// Remove a source that is represented by a CombineMesh output instead.
-    /// Asked for every retained source each frame, so it returns early when
-    /// there is nothing to remove (all but the first time).
+    /// Returns early when there is nothing to remove.
     pub fn suppress_renderable(
         &mut self,
         world: &mut World,

@@ -35,6 +35,8 @@ pub struct RenderAssets {
 
     /// Imported CPU meshes keyed by a stable string (e.g. "{gltf_name}:{mesh_name_or_index}:{prim_index}").
     imported_meshes: HashMap<String, CpuMeshHandle>,
+    /// Moves with every import: a key's mesh may be new or replaced.
+    imports_revision: u64,
 
     /// Built-in CPU mesh handles (stable ids) keyed by mesh kind.
     ///
@@ -372,7 +374,12 @@ impl RenderAssets {
         let key = key.into();
         let h = self.register_mesh(mesh);
         self.imported_meshes.insert(key, h);
+        self.imports_revision += 1;
         h
+    }
+
+    pub(crate) fn imports_revision(&self) -> u64 {
+        self.imports_revision
     }
 
     /// Look up an imported mesh handle by key.

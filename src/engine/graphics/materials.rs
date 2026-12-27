@@ -345,6 +345,9 @@ pub struct MaterialRegistry {
     custom_by_key: std::collections::HashMap<String, MaterialDefinitionId>,
     custom_users: SecondaryMap<MaterialDefinitionId, u32>,
     next_custom_program: u32,
+    /// Moves when a source gets or loses its instance, or an instance its
+    /// definition; not with values.
+    bindings_revision: u64,
     pub surface_base: MaterialBaseId,
     pub extracted_emissive_base: MaterialBaseId,
     pub planar_reflective_base: MaterialBaseId,
@@ -445,6 +448,7 @@ impl Default for MaterialRegistry {
             sources: SecondaryMap::new(),
             definition_sources: SecondaryMap::new(),
             custom_by_key: std::collections::HashMap::new(),
+            bindings_revision: 0,
             custom_users: SecondaryMap::new(),
             next_custom_program: 1024,
             surface_base,
@@ -549,6 +553,9 @@ impl MaterialRegistry {
     pub fn instance(&self, id: MaterialInstanceId) -> Option<&MaterialInstance> {
         self.instances.get(id)
     }
+    pub(crate) fn bindings_revision(&self) -> u64 {
+        self.bindings_revision
+    }
     pub fn source_instance(&self, source: ComponentId) -> Option<MaterialInstanceId> {
         self.sources.get(source).copied()
     }
@@ -562,6 +569,7 @@ impl MaterialRegistry {
     pub fn clear_instances(&mut self) {
         // Keep the arena's generation history; replacing it with a new arena
         // could make a retained GPU binding mistake a new source for an old ID.
+        self.bindings_revision += 1;
         self.instances.clear();
         self.sources.clear();
         let anime = self.anime_definition;
@@ -595,6 +603,9 @@ impl MaterialRegistry {
         );
         if let Some(id) = self.source_instance(source) {
             let record = self.instances.get_mut(id).expect("live source material");
+            if record.definition != definition {
+                self.bindings_revision += 1;
+            }
             if record.definition != definition || record.values != values {
                 record.definition = definition;
                 record.values = values;
@@ -613,6 +624,7 @@ impl MaterialRegistry {
             environment: None,
         });
         self.sources.insert(source, id);
+        self.bindings_revision += 1;
         id
     }
 
@@ -632,6 +644,7 @@ impl MaterialRegistry {
 
     pub fn remove_source(&mut self, source: ComponentId) -> Option<MaterialInstanceId> {
         let id = self.sources.remove(source)?;
+        self.bindings_revision += 1;
         self.instances.remove(id);
         Some(id)
     }
@@ -655,6 +668,7 @@ impl MaterialRegistry {
             .filter_map(|(_, record)| (record.definition == definition).then_some(record.source))
             .collect();
         self.definitions.remove(definition);
+        self.bindings_revision += 1;
         sources
     }
 

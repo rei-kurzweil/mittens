@@ -145,3 +145,8 @@ Still grows with the scene, measure before changing:
 
 Compare `prep_ms`, `record_ms` and `worst_frame_ms` in recordings from the
 same spot before and after; then a station platform against the front car.
+
+`prep_combined_meshes` (1.6 ms in every recording, moving or not) looked at each
+batch every frame. It now visits only batches something touched
+([mesh pipeline](mesh-baking-pipeline-review.md), step 1). Unbuilt and unmeasured
+when written.

@@ -1,3 +1,4 @@
+mod batch_watch;
 pub mod command_queue;
 pub mod component;
 pub mod signals;
@@ -147,9 +148,8 @@ pub struct World {
     transform_operator_revision: u64,
     spring_collider_ids: std::collections::HashSet<ComponentId>,
     spring_collider_revision: u64,
-    /// Typed writes to what a combined mesh reads besides transforms, meshes
-    /// and materials: UVs, cut markers, occlusion settings, the batch itself.
-    batch_input_revision: u64,
+    /// Writes to what the combined meshes were baked from or are placed by.
+    pub(crate) batch_watch: batch_watch::BatchWatch,
     /// Typed contact registry: discovery never walks unrelated scene components.
     collidable_ids: std::collections::HashSet<ComponentId>,
     drop_zone_ids: std::collections::BTreeSet<ComponentId>,
@@ -538,12 +538,6 @@ impl World {
         (self.query_revision, self.spring_collider_revision)
     }
 
-    /// Moves whenever a batch input without its own comparison may have
-    /// changed (`CombineMeshSystem`).
-    pub(crate) fn batch_input_revision(&self) -> u64 {
-        self.batch_input_revision
-    }
-
     pub(crate) fn collidable_ids(&self) -> impl Iterator<Item = ComponentId> + '_ {
         self.collidable_ids.iter().copied()
     }
@@ -824,6 +818,24 @@ impl World {
                 feed.note(c);
             }
         }
+        self.batch_watch.carried(c);
+        Some(transform)
+    }
+
+    /// A transform whose world matrix is being brought up to date because
+    /// something above it moved. Its own place hasn't changed, so a combined
+    /// mesh it is baked into needn't look at it.
+    pub(crate) fn carried_transform_mut(
+        &mut self,
+        c: ComponentId,
+    ) -> Option<&mut component::TransformComponent> {
+        let node = self.components.get_mut(c)?;
+        let transform = node
+            .component
+            .as_any_mut()
+            .downcast_mut::<component::TransformComponent>()?;
+        note_contact_change(self.contact_changes.get_mut(), c);
+        self.batch_watch.carried(c);
         Some(transform)
     }
 
@@ -845,12 +857,18 @@ impl World {
         {
             self.spring_collider_revision = self.spring_collider_revision.wrapping_add(1);
         }
+        if kind == std::any::TypeId::of::<component::TransformComponent>()
+            || kind == std::any::TypeId::of::<component::RenderableComponent>()
+        {
+            self.batch_watch.edit(c);
+        }
         if kind == std::any::TypeId::of::<component::UVComponent>()
+            || kind == std::any::TypeId::of::<component::MeshComponent>()
             || kind == std::any::TypeId::of::<component::destroyable::DestroyedSourceComponent>()
             || kind == std::any::TypeId::of::<component::AmbientOcclusionComponent>()
             || kind == std::any::TypeId::of::<component::CombineMeshComponent>()
         {
-            self.batch_input_revision = self.batch_input_revision.wrapping_add(1);
+            self.batch_watch.input(c);
         }
         Some(typed)
     }
