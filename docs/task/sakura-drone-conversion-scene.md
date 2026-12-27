@@ -70,9 +70,9 @@ and trim CombineMesh outputs, and its own collision boxes. Columns are split at
 storey boundaries; the stairs belong to floor 7, while the roof slab/opening and
 parapets belong to the roof section. Each section has a Destroyable that
 inherits its settings to retained cube/collider pairs. Its first successful CSG
-cut retires both combined outputs and reveals the surviving individual pieces.
+cut takes that piece out of its combined output, which keeps the others.
 Pending cuts and failed uploads preserve the combined rendering. Other floors
-remain combined, and activated floors stay unpacked. Structural collapse is not
+remain combined. Structural collapse is not
 simulated. This bounds edits to the affected section. A regression edits one floor's source geometry
 and verifies that every other output retains its render handle.
 
@@ -83,8 +83,8 @@ outputs and 110 neighbor outputs (128 total). The prior solid lower-block LOD is
 not used in these two demos; it would prevent floor-local destruction. Static
 Android stage examples retain their existing non-per-floor configuration.
 Tile textures and filtering remain attached to the combined outputs, and intact
-source boxes remain individual ray targets. Unchanged sections stay combined;
-activating one section does not unpack the rest of its building.
+source boxes remain individual ray targets. Every section stays combined;
+a cut only takes the piece it reached out of its batch.
 The player's tower remains outside the regenerated neighborhood subtree. The Sakura detail panel and its
 aggregate can-hit readout have been removed. Both desktop and XR examples expose
 only the Settings panel from EditorUI, including BVH snapshot and refresh

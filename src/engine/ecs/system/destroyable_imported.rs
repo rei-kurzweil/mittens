@@ -208,17 +208,7 @@ impl ImportedSources {
         if !blast_overlaps_bounds(event, model, bounds) {
             return None;
         }
-        let mut ancestor = Some(source);
-        let mut style = None;
-        while let Some(id) = ancestor {
-            style = combine_mesh.unpacked_appearance(id, visuals).or_else(|| {
-                visuals.instance_handle_for_component(id).and_then(|h| visuals.instance(h)).copied()
-            });
-            if style.is_some() {
-                break;
-            }
-            ancestor = world.parent_of(id);
-        }
+        let style = source_style(world, visuals, combine_mesh, source)?;
         let config = world.get_component_by_id_as::<DestroyableComponent>(owner)?;
         let damage_step = std::array::from_fn(|i| {
             let scale = dot3([model[i][0], model[i][1], model[i][2]])
@@ -232,7 +222,7 @@ impl ImportedSources {
             source,
             zone,
             frame,
-            style: style?,
+            style,
             damage_step,
             local_bounds: bounds,
             initial_mesh: Some(record.geometry.mesh.clone()),

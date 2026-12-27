@@ -327,57 +327,7 @@ fn fully_consumed_surface_releases_state_and_cannot_resurrect() {
 }
 
 #[test]
-fn unpacking_damage_group_preserves_imported_mesh_overrides() {
-    let (mut w, mut v, mut a, mut u, mut s) = (
-        World::default(),
-        VisualWorld::default(),
-        RenderAssets::new(),
-        Uploader::default(),
-        SystemWorld::default(),
-    );
-    let root = w.add_component(TransformComponent::new());
-    let group = attach(&mut w, root, DestroyableComponent::default());
-    let batch = attach(&mut w, root, CombineMeshComponent::keep_transforms());
-    // Match a suppressed imported body: its Renderable has never resolved the
-    // GLTF MeshComponent override and still contains a placeholder CPU handle.
-    let source = attach(
-        &mut w,
-        batch,
-        RenderableComponent::new(crate::engine::graphics::primitives::Renderable::new(
-            CpuMeshHandle(0),
-            crate::engine::graphics::MaterialHandle::TOON_MESH,
-        )),
-    );
-    attach(&mut w, source, MeshComponent::new("imported_body"));
-    let cpu = a.register_imported_mesh(
-        "imported_body",
-        crate::engine::graphics::mesh::MeshFactory::cube(),
-    );
-    let gpu = a.gpu_mesh_handle(&mut u, cpu).unwrap();
-    s.combine_mesh.reconcile_and_build(
-        &mut w,
-        &mut v,
-        &mut a,
-        &mut u,
-        &mut s.renderable,
-        &mut s.mesh_bounds,
-    );
-    assert!(v.instance_handle_for_component(batch).is_some());
-    let mut groups = super::super::destroyable_group::DestroyableGroups::default();
-    groups.reconcile(&mut w);
-    assert!(groups.activate(group, &mut s, &mut w, &mut v, &mut a, &mut u));
-    assert!(v.instance_handle_for_component(batch).is_none());
-    let intact = v
-        .instance(v.instance_handle_for_component(source).unwrap())
-        .unwrap();
-    assert_eq!(
-        intact.renderable.mesh, gpu,
-        "unpacking must publish the imported body, not its placeholder"
-    );
-}
-
-#[test]
-fn floor_batches_unpack_only_after_success_and_leave_other_floors_combined() {
+fn a_cut_takes_only_its_piece_out_of_the_batch() {
     let (mut w, mut v, mut a, mut u, mut s, mut d) = (
         World::default(),
         VisualWorld::default(),
@@ -436,6 +386,10 @@ fn floor_batches_unpack_only_after_success_and_leave_other_floors_combined() {
         .collect::<Vec<_>>()
     };
     let before = authored(&w);
+    let intact_batches: Vec<_> = batches
+        .iter()
+        .map(|&batch| v.instance_handle_for_component(batch))
+        .collect();
     event(&mut w, [0., 0.05, 0.], 1.);
     pump(&mut d, &mut s, &mut w, &mut v, &mut a, &mut u);
     assert_eq!(v.instance_count(), 4, "sub-threshold hits keep every batch");
@@ -472,9 +426,11 @@ fn floor_batches_unpack_only_after_success_and_leave_other_floors_combined() {
     pump(&mut d, &mut s, &mut w, &mut v, &mut a, &mut u);
     finish(&mut d, &mut s, &mut w, &mut v, &mut a, &mut u);
     assert_eq!(d.cuts, 1);
-    for (i, &batch) in batches.iter().enumerate() {
-        assert_eq!(v.instance_handle_for_component(batch).is_some(), i >= 2);
-    }
+    let drawn: Vec<_> = batches
+        .iter()
+        .map(|&batch| v.instance_handle_for_component(batch))
+        .collect();
+    assert_eq!(drawn, intact_batches, "every batch keeps its instance");
     assert!(
         w.get_component_by_id_as::<RenderableComponent>(sources[0])
             .unwrap()
@@ -482,18 +438,15 @@ fn floor_batches_unpack_only_after_success_and_leave_other_floors_combined() {
             .is_none(),
         "cut source remains suppressed"
     );
-    let intact = w
-        .get_component_by_id_as::<RenderableComponent>(sources[1])
-        .unwrap()
-        .handle
-        .unwrap();
-    assert_eq!(v.instance(intact).unwrap().color, [1., 1., 0., 1.]);
-    assert!(
-        w.get_component_by_id_as::<RenderableComponent>(sources[2])
-            .unwrap()
-            .handle
-            .is_none()
-    );
+    for &source in &sources[1..] {
+        assert!(
+            w.get_component_by_id_as::<RenderableComponent>(source)
+                .unwrap()
+                .handle
+                .is_none(),
+            "intact pieces stay in their batch"
+        );
+    }
     assert_eq!(before, authored(&w));
     let count = v.instance_count();
     s.combine_mesh.reconcile_and_build(
@@ -506,8 +459,8 @@ fn floor_batches_unpack_only_after_success_and_leave_other_floors_combined() {
     );
     assert_eq!(
         v.instance_count(),
-        count,
-        "unpacked floor must never recombine"
+        count - 1,
+        "a batch with nothing left to draw goes; the rest stay"
     );
     s.bvh.flush_pending(&w);
     assert!(
@@ -532,7 +485,7 @@ fn floor_batches_unpack_only_after_success_and_leave_other_floors_combined() {
                     .is_none()),
         "spatial chunks must not add individual draw instances"
     );
-    // Intact pieces remain independently damageable after the floor activates.
+    // Intact pieces remain independently damageable.
     event(&mut w, [3., 0.05, 0.], 3.);
     pump(&mut d, &mut s, &mut w, &mut v, &mut a, &mut u);
     finish(&mut d, &mut s, &mut w, &mut v, &mut a, &mut u);
@@ -546,6 +499,14 @@ fn floor_batches_unpack_only_after_success_and_leave_other_floors_combined() {
     assert!(
         d.surfaces.is_empty(),
         "removing a floor retires its inherited surfaces"
+    );
+    s.combine_mesh.reconcile_and_build(
+        &mut w,
+        &mut v,
+        &mut a,
+        &mut u,
+        &mut s.renderable,
+        &mut s.mesh_bounds,
     );
     assert_eq!(
         v.instance_count(),

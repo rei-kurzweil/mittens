@@ -1,7 +1,8 @@
 # Mesh baking and mesh transformation pipeline review
 
-Status: survey done 2026-12-27, design proposed. Step 1 written 2026-12-27,
-unbuilt and unmeasured; the rest not started.
+Status: survey done 2026-12-27, design proposed. Steps 1 and 3 and the part
+table of step 2 written 2026-12-27, unbuilt and unmeasured; the rest not
+started.
 
 Related: [paths and PathConstraint](path-and-path-constraint.md) (building
 track along a path), the room streaming discussion (baked pieces shared and
@@ -37,7 +38,8 @@ and `append_rounded_corner_points` only rounds the 2D star's outline.
 
 What follows from it:
 
-- **Separation is done by keeping the scene, not by the mesh.** With
+- **Separation is done by keeping the scene, not by the mesh** (as it was
+  before step 3). With
   `keep_transforms` every source component stays in the world, suppressed, so
   damage can go back to it. On the first committed cut
   `DestroyableGroups::activate` unpacks every combined mesh in the damage
@@ -66,8 +68,8 @@ What follows from it:
   log names, batches coming out of hiding, and finished AO bakes. Batches that
   moved get their model matrix; nothing else is visited.
 - Collapsed batches settle too: they have nothing left to compare.
-- As built: `combine_mesh_tracking.rs` keeps each batch settled, dirty or
-  unpacked, and `ecs/batch_watch.rs` notes writes to watched parts and frames
+- As built: `combine_mesh_tracking.rs` keeps each batch settled or
+  dirty, and `ecs/batch_watch.rs` notes writes to watched parts and frames
   only. Batches whose parts follow an operator or layout still can't settle and
   are checked every frame they draw.
 
@@ -109,6 +111,15 @@ batch keeps its draw, texture and AO. Damage re-enters at stage 2 for that
 part only. Later, off the frame, stages 3 and 4 can fold the cut part back in
 ([damaged AO](damaged-ao-rebake.md)).
 
+As built (`graphics/part_table.rs`, `CombineMeshSystem::hide_part`): the
+table holds each part's source, index range and whether it is hidden; surface
+and bounds wait for an operator that needs them. Hiding a part copies the
+whole batch's mesh with that part's triangles collapsed and uploads it, once
+per part cut, on the frame the cut lands. The copy belongs to that batch alone;
+identical undamaged batches keep sharing theirs. A later edit to the batch
+bakes it without the cut parts, AO included. The hit part comes from its
+source, which damage already knows, not from a triangle.
+
 Once damage reads the table, a batch needn't keep its source draw components
 alive; colliders stay as they are. That is a separate step: raycasts against
 merged parts use the sources today.
@@ -130,8 +141,13 @@ script per copy. A stage 2 operator, and the one Line 1 track asked for.
 
 1. Events instead of checks in `combine_mesh_system.rs`. No visual change.
 2. `PartMesh` and the table out of `CombineMesh`'s bake; one shared merge
-   function for it and `batch_render_mesh`.
+   function for it and `batch_render_mesh`. Table done; the bake is still in
+   `combine_mesh_system.rs` and the merge isn't shared, because the two treat
+   normals differently (`bake` applies the model matrix, `Batch::push` its
+   inverse transpose), so sharing changes the shading of unevenly scaled
+   curved parts and wants a look on screen.
 3. `separate` by part, and damage using it instead of unpacking the section.
+   Done for damage; no `separate` for scripts yet.
 4. Extrude with chamfer; array along a path.
 5. Box shells and vertex AO as stages over `PartMesh`
    ([phases](geometry-bake-phases-and-vertex-ao.md)).

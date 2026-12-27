@@ -57,11 +57,10 @@ contact and downward support use the surviving triangles, including hole rims.
 Each storey and roof of all nine Sakura buildings owns an aggregate Destroyable.
 Its white/trim CombineMesh.keep_transforms batches initially draw the intact
 floor. Derived, unsaved piece markers inherit the floor's settings; each source
-cube shares its transform with its own box collider. The first successful cut
-unpacks both batches in that section, revealing the intact pieces and generated
-cut cells together. Sub-threshold hits, pending cuts and failed uploads leave
+cube shares its transform with its own box collider. A successful cut takes
+that piece out of its batch and draws what is left of it on its own. Sub-threshold hits, pending cuts and failed uploads leave
 the intact batches visible. Untouched sections in every building stay combined.
-Activated sections remain unpacked; structural support/collapse is not simulated. Both
+Structural support/collapse is not simulated. Both
 Sakura desktop and XR scripts opt in the backing wall and layered tabletops.
 Existing custom materials are reused; no renderer/material pipeline is added.
 Pool tiles use world-space projection. General attribute/UV preservation is not

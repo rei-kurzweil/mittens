@@ -10,7 +10,12 @@ A pickup's painted body is a `CombineMesh.keep_transforms()` batch with
 `AmbientOcclusion.texcoord0()`: one combined instance, an atlas-UV mesh and a
 baked AO texture (on a worker since 2026-12-03,
 `combine_mesh_occlusion.rs`; shared by every intact truck). Each imported
-part carries its own `Destroyable`. On the first cut the batch unpacks
+part carries its own `Destroyable`.
+
+Since 2026-12-27 (unbuilt) a cut only takes the cut part out of the batch
+(`CombineMeshSystem::hide_part`); the other parts keep their AO, and what is
+left to bring back is the cut parts' own. Before that, on the first cut the
+batch unpacked
 (`destroyable_group.rs` / `destroyable_imported.rs`): every part becomes its
 own instance with the batch's style minus the AO texture
 (`CombineMeshSystem::unpacked_appearance`, because the texture only matches

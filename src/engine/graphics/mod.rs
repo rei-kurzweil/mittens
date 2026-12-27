@@ -15,6 +15,7 @@ mod material_binding_key;
 pub mod materials;
 pub mod mesh;
 pub mod mipmaps;
+pub mod part_table;
 pub mod pipeline_descriptor_set_layouts;
 pub mod planar_transparency_optimizer;
 pub mod post_processing;

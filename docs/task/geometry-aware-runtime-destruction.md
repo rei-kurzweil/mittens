@@ -33,16 +33,14 @@ Related trackers:
 
 - [x] `DestroyableComponent` supplies settings; `DamageComponent` supplies impact volumes.
 - [x] `DestroyableSystem` accumulates local damage and manages derived geometry.
-- [x] `DestroyableGroups` unpacks affected aggregate batches after a successful cut.
+- [x] A cut takes its piece out of the combined batch (`CombineMeshSystem::hide_part`);
+  the batch keeps the other pieces, their texture and AO.
 - [x] `CsgSystem` performs bounded worker-side solid subtraction and fragment generation.
 - [x] Box cuts update visible geometry and precise triangle collision/raycast data.
 - [x] Surviving chunks are batched into one render mesh per damaged source surface.
-- [x] Unpacking resolves imported mesh overrides rather than publishing GLTF placeholders;
-  regression: `unpacking_damage_group_preserves_imported_mesh_overrides`.
 - [ ] Destroyable automatically cuts imported GLB geometry. Runtime opt-in still only
   cuts cube sources with cube zones; the CSG mesh-input path is now tested independently.
 - [ ] Implicit terrain accepts subtractive damage fields.
-- [ ] An unpacked aggregate is recombined. Intact sources currently remain separate draws.
 - [ ] General cuts preserve imported UVs/material assignments. Current CSG output uses
   generated flat normals and planar UVs.
 
@@ -297,7 +295,7 @@ exports standalone fragments with outward winding. Authored positions are unchan
 
 All three ship pickups opt their supported parts into native imported-mesh
 destruction. Panel colliders follow replacement triangle geometry, precise hit
-queries include the excluded cabin, and the first cut unpacks only the affected
+queries include the excluded cabin, and a cut takes only its own part out of the
 body batch. The immutable imported geometry is shared between truck instances.
 Material scope is retained; exterior UV preservation and aggregate rebatching
 remain future work.

@@ -39,9 +39,9 @@ and 7), [AO re-bake after damage](damaged-ao-rebake.md),
     cells whose UVs are a planar projection in the *cell's* frame, not the
     source box's UVs (to check on device: the tiling likely jumps at chunk
     borders).
-- **A batch loses all AO on the first cut.** The batch unpacks and every
-  part draws without the AO texture (its UVs only match the combined atlas);
-  see [AO re-bake after damage](damaged-ao-rebake.md).
+- **A cut part loses its AO.** Since 2026-12-27 (unbuilt) the batch only
+  stops drawing that part and the others keep theirs; before, the whole batch
+  unpacked and lost it. See [AO re-bake after damage](damaged-ao-rebake.md).
 
 ## Design
 
@@ -74,6 +74,9 @@ smaller `chunk_size` trades more chunks (≤ 512 per surface) for tighter
 damaged patches.
 
 ### 2. Batch unpack keeps AO on untouched parts
+
+Written 2026-12-27, unbuilt: the batch no longer unpacks at all
+([pipeline](mesh-baking-pipeline-review.md)). The plan was:
 
 When a batch unpacks on its first cut, untouched parts keep their slice of
 the batch's atlas-UV mesh and the AO texture instead of dropping it. The

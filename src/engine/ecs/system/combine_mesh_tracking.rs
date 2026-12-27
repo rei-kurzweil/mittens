@@ -1,8 +1,8 @@
 //! Which combined meshes need work: every batch is settled (its output is
-//! current), dirty (to be looked at when it next draws) or unpacked by
-//! damage, and only a noted change moves a settled one to dirty. A frame in
-//! which nothing changed visits no batch; one in which only their frames
-//! moved updates those batches' place.
+//! current) or dirty (to be looked at when it next draws), and only a noted
+//! change moves a settled one to dirty. A frame in which nothing changed
+//! visits no batch; one in which only their frames moved updates those
+//! batches' place.
 //!
 //! The changes: the world's topology log (parts added, removed, reparented),
 //! `BatchWatch` (writes to parts, frames and what hangs on them), meshes
@@ -188,7 +188,6 @@ impl CombineMeshSystem {
         self.unsettle(world, root);
         self.unwatch_above(world, root);
         self.dirty.remove(&root);
-        self.unpacked.remove(&root);
         self.cut_batches.remove(&root);
         if let Some(output) = self.outputs.remove(&root) {
             output.retire(visuals, assets, uploader);
@@ -222,7 +221,6 @@ impl CombineMeshSystem {
                     self.forget(world, visuals, assets, uploader, mesh_bounds, id);
                 } else if world.get_component_by_id_as::<CombineMeshComponent>(id).is_some()
                     && !self.settled.contains_key(&id)
-                    && !self.unpacked.contains(&id)
                 {
                     self.dirty.insert(id);
                 }
@@ -254,7 +252,6 @@ impl CombineMeshSystem {
                 .outputs
                 .keys()
                 .chain(self.settled.keys())
-                .chain(&self.unpacked)
                 .chain(&self.cut_batches)
                 .copied()
                 .collect();
@@ -268,7 +265,7 @@ impl CombineMeshSystem {
                     moved.insert(root);
                 }
             }
-            self.dirty = live.difference(&self.unpacked).copied().collect();
+            self.dirty = live.into_iter().collect();
         }
         let mut climbed = HashSet::new();
         while let Some(node) = touched.pop() {

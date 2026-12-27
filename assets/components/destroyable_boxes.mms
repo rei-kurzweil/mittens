@@ -1,7 +1,6 @@
 // Destroyable architecture: floors, slabs and pillars made of boxes, each
-// with its own collision, drawn as one CombineMesh until the first cut
-// unpacks them into pieces (a hit anywhere in the set unpacks the set, so
-// keep each set to one floor or one row of pillars).
+// with its own collision, drawn as one CombineMesh. A cut box is drawn on
+// its own from then on; the others stay in the batch.
 //
 // parts: [{ position, size }] (centre and size, as a box_span makes);
 // color: [r, g, b]; material: the batch's material (or null); texture: a

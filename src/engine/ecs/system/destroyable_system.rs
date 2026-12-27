@@ -315,23 +315,16 @@ impl DestroyableSystem {
                     }
                 }
             };
-            let pending_group = self.groups.pending_group(result.owner).or_else(|| {
-                systems
-                    .combine_mesh
-                    .owner_of(world, surface.source)
-                    .and_then(|_| self.groups.pending_source_group(world, surface.source))
-            });
-            if let Some(group) = pending_group {
-                if !self
-                    .groups
-                    .activate(group, systems, world, visuals, assets, uploader)
-                {
-                    if let Some((cpu, _)) = render_upload {
-                        assets.release_transient_mesh(uploader, cpu);
-                    }
-                    surface.clear.clear();
-                    continue;
+            if !systems
+                .combine_mesh
+                .hide_part(world, visuals, assets, uploader, surface.source)
+            {
+                if let Some((cpu, _)) = render_upload {
+                    assets.release_transient_mesh(uploader, cpu);
                 }
+                surface.clear.clear();
+                eprintln!("[Destroyable] batch upload failed; previous geometry retained");
+                continue;
             }
             let prepared: Vec<_> = changes
                 .cells
@@ -628,7 +621,7 @@ impl DestroyableSystem {
                     if let Some(surface) = self
                         .imported
                         .discover(world, visuals, &systems.combine_mesh, owner, event)
-                        .or_else(|| discover(world, visuals, owner, event))
+                        .or_else(|| discover(world, visuals, &systems.combine_mesh, owner, event))
                     {
                         self.surfaces.insert(owner, surface);
                     }
@@ -899,9 +892,24 @@ fn blast_overlaps_bounds(event: DamageComponent, model: TransformMatrix, bounds:
         .sum::<f32>()
         <= event.radius * event.radius
 }
+/// How a source is drawn: by itself or, combined, as part of its batch.
+fn source_style(
+    world: &World,
+    visuals: &VisualWorld,
+    combine_mesh: &super::combine_mesh_system::CombineMeshSystem,
+    source: ComponentId,
+) -> Option<VisualInstance> {
+    std::iter::successors(Some(source), |&id| world.parent_of(id)).find_map(|id| {
+        combine_mesh.part_appearance(id, visuals).or_else(|| {
+            let handle = visuals.instance_handle_for_component(id)?;
+            visuals.instance(handle).copied()
+        })
+    })
+}
 fn discover(
     world: &World,
     visuals: &VisualWorld,
+    combine_mesh: &super::combine_mesh_system::CombineMeshSystem,
     owner: ComponentId,
     event: DamageComponent,
 ) -> Option<Surface> {
@@ -920,21 +928,7 @@ fn discover(
     if !blast_overlaps(event, TransformSystem::world_model(world, frame)?) {
         return None;
     }
-    // Combined sources deliberately have no individual draw handle. Their
-    // batch carries the shared appearance until this floor is unpacked.
-    let mut visual_source = Some(source);
-    let mut style = None;
-    while let Some(id) = visual_source {
-        if let Some(instance) = visuals
-            .instance_handle_for_component(id)
-            .and_then(|h| visuals.instance(h))
-        {
-            style = Some(*instance);
-            break;
-        }
-        visual_source = world.parent_of(id);
-    }
-    let style = style?;
+    let style = source_style(world, visuals, combine_mesh, source)?;
     let model = TransformSystem::world_model(world, frame)?;
     let config = world.get_component_by_id_as::<DestroyableComponent>(owner)?;
     let damage_step = std::array::from_fn(|i| {

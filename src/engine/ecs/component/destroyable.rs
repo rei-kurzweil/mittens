@@ -3,8 +3,8 @@ use crate::engine::ecs::system::triangle_collision::TriangleMesh;
 use std::sync::Arc;
 
 /// Opts sibling cube/box pairs, descendant section pieces, or a parent imported
-/// rigid Renderable into runtime destruction. Retained CombineMesh batches
-/// unpack on the first successful cut. Damage state is per instance and never
+/// rigid Renderable into runtime destruction. A retained CombineMesh batch stops
+/// drawing the piece a cut reached and keeps the rest. Damage state is per instance and never
 /// enters authored serialization. Imported collision is a separate opt-in.
 #[derive(Debug, Clone, Copy)]
 pub struct DestroyableComponent {

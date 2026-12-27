@@ -1,18 +1,15 @@
-//! Floor-sized destruction owners retain their authored batches until a cut commits.
+//! Floor-sized destruction owners pass their settings on to their pieces.
 use std::collections::HashMap;
 
-use super::destroyable_system::{attach, register_visual};
-use super::{SystemWorld, TransformSystem};
+use super::destroyable_system::attach;
 use crate::engine::ecs::component::*;
 use crate::engine::ecs::{ComponentId, World};
 use crate::engine::graphics::primitives::CpuMeshHandle;
-use crate::engine::graphics::{RenderAssets, RenderUploader, VisualWorld};
 
 #[derive(Debug)]
 struct Group {
     pieces: Vec<ComponentId>,
     members: Vec<ComponentId>,
-    active: bool,
 }
 
 #[derive(Debug, Default)]
@@ -109,121 +106,9 @@ impl DestroyableGroups {
             }
             self.groups.insert(
                 id,
-                Group {
-                    pieces,
-                    members,
-                    active: false,
-                },
+                Group { pieces, members },
             );
         }
-    }
-
-    pub fn pending_group(&self, piece: ComponentId) -> Option<ComponentId> {
-        let group = *self.owners.get(&piece)?;
-        (!self.groups.get(&group)?.active).then_some(group)
-    }
-
-    pub(super) fn pending_source_group(
-        &self,
-        world: &World,
-        source: ComponentId,
-    ) -> Option<ComponentId> {
-        let mut ancestor = world.parent_of(source);
-        while let Some(frame) = ancestor {
-            if let Some(owner) = world
-                .children_of(frame)
-                .iter()
-                .copied()
-                .find(|id| self.groups.get(id).is_some_and(|group| !group.active))
-            {
-                return Some(owner);
-            }
-            ancestor = world.parent_of(frame);
-        }
-        None
-    }
-
-    /// Prepare every source before retiring combined outputs. Most reuse the
-    /// uploaded cube; additional non-destroyable meshes are preserved too.
-    pub fn activate(
-        &mut self,
-        group: ComponentId,
-        systems: &mut SystemWorld,
-        world: &mut World,
-        visuals: &mut VisualWorld,
-        assets: &mut RenderAssets,
-        uploader: &mut dyn RenderUploader,
-    ) -> bool {
-        let Some(state) = self.groups.get_mut(&group) else {
-            return false;
-        };
-        if state.active {
-            return true;
-        }
-        let Some(frame) = world.parent_of(group) else {
-            return false;
-        };
-        let combines: Vec<_> = world
-            .owned_subtree(frame)
-            .into_iter()
-            .filter(|&id| {
-                world
-                    .get_component_by_id_as::<CombineMeshComponent>(id)
-                    .is_some()
-            })
-            .collect();
-        // Preflight the whole section before publishing any instance changes.
-        let mut prepared = Vec::new();
-        for &combine in &combines {
-            let sources = systems.combine_mesh.sources_for_root(world, combine);
-            if sources.is_empty() {
-                continue;
-            }
-            let Some(style) = systems.combine_mesh.unpacked_appearance(combine, visuals)
-            else {
-                return false;
-            };
-            for source in sources {
-                if let Some((_, zone)) = world
-                    .parent_of(source)
-                    .and_then(|frame| piece_source(world, frame))
-                {
-                    if crate::engine::ecs::component::destroyable::zone_suppressed(world, zone) {
-                        continue;
-                    }
-                }
-                let Some(model) = TransformSystem::world_model(world, source) else {
-                    return false;
-                };
-                // Suppressed GLTF sources may still carry a placeholder on the
-                // Renderable. Resolve the same imported override used to bake it.
-                let Some(cpu) = super::combine_mesh_system::source_mesh(world, assets, source)
-                else {
-                    return false;
-                };
-                let Ok(gpu) = assets.gpu_mesh_handle(uploader, cpu) else {
-                    return false;
-                };
-                prepared.push((source, gpu, model, style));
-            }
-        }
-        for (source, gpu, model, style) in prepared {
-            let handle = register_visual(visuals, source, gpu, model, style);
-            world
-                .get_component_by_id_as_mut::<RenderableComponent>(source)
-                .unwrap()
-                .handle = Some(handle);
-            systems
-                .renderable
-                .register_renderable(world, visuals, source);
-        }
-        for combine in combines {
-            systems
-                .combine_mesh
-                .unpack(combine, world, visuals, &mut systems.mesh_bounds, assets, uploader);
-        }
-        state.active = true;
-        true
     }
 }
 

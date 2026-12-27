@@ -141,7 +141,7 @@ fn subway_train_panels_carve_and_windows_break_away() {
     assert!(roof(&scene.world).is_none());
     assert!(raycast(&scene.world, [0.45, 4.0, 1.25], [0., -1., 0.], 0.8).is_some());
     let updated_batch = scene.visuals.instance_handle_for_component(shell).unwrap();
-    assert_ne!(updated_batch, original_batch);
+    assert_eq!(updated_batch, original_batch, "the shell only stops drawing the cut slab");
 
     scene.world.add_component(DamageComponent {
         position: [1.46, 1.10, 0.45],

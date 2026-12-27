@@ -13,6 +13,7 @@ use crate::engine::ecs::system::{
 };
 use crate::engine::graphics::bounds::Aabb;
 use crate::engine::graphics::mesh::CpuMesh;
+use crate::engine::graphics::part_table::PartTable;
 use crate::engine::graphics::primitives::{
     CpuMeshHandle, GpuRenderable, InstanceHandle, MaterialHandle, Transform,
 };
@@ -29,8 +30,8 @@ use tracking::{Seen, SettledBatch};
 #[derive(Debug, Default)]
 pub struct CombineMeshSystem {
     outputs: HashMap<ComponentId, CombinedOutput>,
-    // Runtime only: damage unpacks retained sources without editing authored state.
-    unpacked: HashSet<ComponentId>,
+    /// Batches with a cut source: their meshes are their own, freed when
+    /// replaced.
     cut_batches: HashSet<ComponentId>,
     occlusion: CombinedOcclusion,
     /// Batches whose output is current, with what it was baked from.
@@ -50,7 +51,10 @@ pub struct CombineMeshSystem {
 #[derive(Debug)]
 struct CombinedOutput {
     handle: InstanceHandle,
-    transient_mesh: Option<CpuMeshHandle>,
+    mesh: CpuMeshHandle,
+    /// `mesh` is this batch's own, not shared with identical ones.
+    transient: bool,
+    parts: PartTable,
     fingerprint: u64,
     root_model: [[f32; 4]; 4],
     collapsed: bool,
@@ -68,9 +72,43 @@ impl CombinedOutput {
         uploader: &mut dyn MeshUploader,
     ) {
         visuals.remove(self.handle);
-        if let Some(mesh) = self.transient_mesh {
-            assets.release_transient_mesh(uploader, mesh);
+        if self.transient {
+            assets.release_transient_mesh(uploader, self.mesh);
         }
+    }
+
+    /// Draw `mesh` from now on, in the same instance.
+    fn swap_mesh(
+        &mut self,
+        visuals: &mut VisualWorld,
+        assets: &mut RenderAssets,
+        uploader: &mut dyn MeshUploader,
+        mesh: CpuMesh,
+        transient: bool,
+    ) -> bool {
+        let cpu_mesh = if transient {
+            assets.register_transient_mesh(mesh)
+        } else {
+            assets.register_combined_mesh(mesh)
+        };
+        let instance = visuals.instance(self.handle).copied();
+        let (Some(instance), Ok(gpu_mesh)) =
+            (instance, assets.gpu_mesh_handle(uploader, cpu_mesh))
+        else {
+            if transient {
+                assets.release_transient_mesh(uploader, cpu_mesh);
+            }
+            return false;
+        };
+        let mut renderable = instance.renderable;
+        renderable.mesh = gpu_mesh;
+        visuals.update(self.handle, renderable, instance.transform);
+        if self.transient {
+            assets.release_transient_mesh(uploader, self.mesh);
+        }
+        self.mesh = cpu_mesh;
+        self.transient = transient;
+        true
     }
 }
 
@@ -92,7 +130,7 @@ impl CombineMeshSystem {
                 .get_component_by_id_as::<CombineMeshComponent>(node)
                 .is_some()
             {
-                return (!self.unpacked.contains(&node)).then_some(node);
+                return Some(node);
             }
             current = world.parent_of(node);
         }
@@ -229,7 +267,7 @@ impl CombineMeshSystem {
             return false;
         }
 
-        let Some((mesh, material)) = bake(world, assets, root_inverse, &sources) else {
+        let Some((mesh, material, parts)) = bake(world, assets, root_inverse, &sources) else {
             return false;
         };
         let (mesh, ao) = self.occlusion.apply(world, root, mesh);
@@ -285,7 +323,9 @@ impl CombineMeshSystem {
         );
         let output = CombinedOutput {
             handle,
-            transient_mesh: transient.then_some(cpu_mesh),
+            mesh: cpu_mesh,
+            transient,
+            parts,
             fingerprint,
             root_model,
             collapsed: !keep_transforms,
@@ -338,30 +378,10 @@ impl CombineMeshSystem {
             let Some(mesh) = occlusion.baked_mesh(key) else {
                 continue;
             };
-            let transient = output.transient_mesh.is_some();
-            let cpu_mesh = if transient {
-                assets.register_transient_mesh(mesh.clone())
-            } else {
-                assets.register_combined_mesh(mesh.clone())
-            };
-            let Ok(gpu_mesh) = assets.gpu_mesh_handle(uploader, cpu_mesh) else {
-                if transient {
-                    assets.release_transient_mesh(uploader, cpu_mesh);
-                }
+            let mut mesh = mesh.clone();
+            output.parts.blank_hidden(&mut mesh);
+            if !output.swap_mesh(visuals, assets, uploader, mesh, output.transient) {
                 continue;
-            };
-            let Some(instance) = visuals.instance(output.handle) else {
-                if transient {
-                    assets.release_transient_mesh(uploader, cpu_mesh);
-                }
-                continue;
-            };
-            let mut renderable = instance.renderable;
-            let transform = instance.transform;
-            renderable.mesh = gpu_mesh;
-            visuals.update(output.handle, renderable, transform);
-            if transient && let Some(old) = output.transient_mesh.replace(cpu_mesh) {
-                assets.release_transient_mesh(uploader, old);
             }
             output.occlusion = Some(key);
             occlusion.bind_when_uploaded(output.handle, key);
@@ -378,23 +398,52 @@ impl CombineMeshSystem {
         self.occlusion.flush_textures(visuals, uploader);
     }
 
-    pub(crate) fn unpack(
+    /// Stop drawing `source` as part of its batch, now that something else
+    /// draws what a cut left of it. The rest of the batch stays as it is, its
+    /// texture and AO included. False if the batch still draws it.
+    pub(crate) fn hide_part(
         &mut self,
-        root: ComponentId,
-        world: &mut World,
+        world: &World,
         visuals: &mut VisualWorld,
-        mesh_bounds: &mut MeshBoundsSystem,
         assets: &mut RenderAssets,
         uploader: &mut dyn MeshUploader,
-    ) {
-        self.unpacked.insert(root);
-        self.unsettle(world, root);
-        self.unwatch_above(world, root);
-        self.dirty.remove(&root);
-        if let Some(output) = self.outputs.remove(&root) {
-            output.retire(visuals, assets, uploader);
+        source: ComponentId,
+    ) -> bool {
+        let Some(root) = self.owner_of(world, source) else {
+            return true;
+        };
+        let Some(mut parts) = self.outputs.get(&root).map(|output| output.parts.clone()) else {
+            return true;
+        };
+        if !parts.hide(source) {
+            return true;
         }
-        mesh_bounds.remove(root);
+        let keep = world
+            .get_component_by_id_as::<CombineMeshComponent>(root)
+            .is_some_and(|component| component.keep_transforms);
+        let mut sources = self.sources_for_root(world, root);
+        let print = |assets: &RenderAssets, sources: &[ComponentId]| {
+            let sources = fingerprint(world, assets, root, sources, keep);
+            CombinedOcclusion::fingerprint(world, root, sources)
+        };
+        let Some(output) = self.outputs.get_mut(&root) else {
+            return true;
+        };
+        let Some(mut mesh) = assets.cpu_mesh(output.mesh).cloned() else {
+            return false;
+        };
+        // Otherwise an edit is waiting to be baked: leave it to that.
+        let current = print(assets, &sources) == output.fingerprint;
+        parts.blank_hidden(&mut mesh);
+        if !output.swap_mesh(visuals, assets, uploader, mesh, true) {
+            return false;
+        }
+        output.parts = parts;
+        if current {
+            sources.retain(|&id| id != source);
+            output.fingerprint = print(assets, &sources);
+        }
+        true
     }
 
     pub(crate) fn note_committed_cut(&mut self, world: &World, source: ComponentId) {
@@ -403,8 +452,9 @@ impl CombineMeshSystem {
         }
     }
 
-    /// The baked texture only matches the combined mesh's atlas UVs.
-    pub(crate) fn unpacked_appearance(
+    /// How a part of this batch looks drawn on its own: the baked texture
+    /// only matches the combined mesh's atlas UVs, so without that.
+    pub(crate) fn part_appearance(
         &self,
         root: ComponentId,
         visuals: &VisualWorld,
@@ -524,11 +574,12 @@ fn bake(
     assets: &RenderAssets,
     root_inverse: [[f32; 4]; 4],
     sources: &[ComponentId],
-) -> Option<(CpuMesh, crate::engine::graphics::MaterialHandle)> {
+) -> Option<(CpuMesh, crate::engine::graphics::MaterialHandle, PartTable)> {
     let first = world.get_component_by_id_as::<RenderableComponent>(*sources.first()?)?;
     let material = first.renderable.material;
     let mut vertices = Vec::new();
-    let mut indices = Vec::new();
+    let mut indices: Vec<u32> = Vec::new();
+    let mut parts = PartTable::default();
     for &source in sources {
         let mesh = assets.cpu_mesh(source_mesh(world, assets, source)?)?;
         if mesh.joints0.is_some() || mesh.weights0.is_some() {
@@ -549,9 +600,11 @@ fn bake(
                 uv: uv.map_or(v.uv, |uv| uv.uvs.get(index).copied().unwrap_or([0.0, 0.0])),
             }
         }));
+        let start = indices.len();
         indices.extend(mesh.indices_u32.iter().map(|index| base + index));
+        parts.push(source, start..indices.len());
     }
-    (!vertices.is_empty()).then(|| (CpuMesh::new(vertices, indices), material))
+    (!vertices.is_empty()).then(|| (CpuMesh::new(vertices, indices), material, parts))
 }
 
 fn local_bounds(mesh: &CpuMesh) -> Option<Aabb> {
@@ -946,6 +999,61 @@ mod tests {
     }
 
     #[test]
+    fn a_hidden_part_leaves_the_batch_without_a_rebake() {
+        let mut world = World::default();
+        let parent = world.add_component(TransformComponent::new());
+        let root = world.add_component(CombineMeshComponent::keep_transforms());
+        let [left, right] = [(); 2].map(|()| world.add_component(RenderableComponent::cube()));
+        for (a, b) in [(parent, root), (root, left), (root, right)] {
+            world.add_child(a, b).unwrap();
+        }
+        let mut visuals = VisualWorld::default();
+        let mut assets = RenderAssets::new();
+        let mut uploader = TestUploader::default();
+        let mut renderables = RenderableSystem::default();
+        let mut bounds = MeshBoundsSystem::default();
+        let mut combine = CombineMeshSystem::default();
+        macro_rules! pass {
+            () => {
+                combine.reconcile_and_build(
+                    &mut world,
+                    &mut visuals,
+                    &mut assets,
+                    &mut uploader,
+                    &mut renderables,
+                    &mut bounds,
+                )
+            };
+        }
+        pass!();
+        pass!();
+        let handle = combine.outputs[&root].handle;
+        let whole = assets.cpu_mesh(combine.outputs[&root].mesh).unwrap().clone();
+        assert!(combine.hide_part(&world, &mut visuals, &mut assets, &mut uploader, left));
+        let marker = world.add_component(DestroyedSourceComponent {
+            cut_committed: true,
+        });
+        world.add_child(left, marker).unwrap();
+        combine.note_committed_cut(&world, left);
+        let uploads = uploader.0;
+        assert!(combine.hide_part(&world, &mut visuals, &mut assets, &mut uploader, left));
+        pass!();
+        assert_eq!(uploader.0, uploads, "neither a second hit nor the pass uploads");
+        assert!(combine.settled.contains_key(&root));
+        assert_eq!(combine.outputs[&root].handle, handle);
+        let count = whole.indices_u32.len() / 2;
+        let cut = assets.cpu_mesh(combine.outputs[&root].mesh).unwrap();
+        assert!(cut.indices_u32[..count].iter().all(|&i| i == whole.indices_u32[0]));
+        assert_eq!(cut.indices_u32[count..], whole.indices_u32[count..]);
+
+        // Whole again: baked with it.
+        world.remove_component_subtree(marker).unwrap();
+        pass!();
+        let healed = assets.cpu_mesh(combine.outputs[&root].mesh).unwrap();
+        assert_eq!(healed.indices_u32, whole.indices_u32);
+    }
+
+    #[test]
     fn a_hidden_batch_waits_with_its_rebuild_until_it_is_drawn_again() {
         let mut world = World::default();
         let parent = world.add_component(TransformComponent::new());
@@ -1197,7 +1305,7 @@ mod tests {
         let assets = RenderAssets::new();
         let system = CombineMeshSystem::default();
         let sources = system.sources_for_root(&world, combine);
-        let (mesh, material) = bake(
+        let (mesh, material, _) = bake(
             &world,
             &assets,
             crate::utils::math::mat4_identity(),
@@ -1239,7 +1347,7 @@ mod tests {
         assets.register_imported_mesh("imported-body", imported.clone());
         let ready = fingerprint(&world, &assets, batch, &[source], true);
         assert_ne!(missing, ready);
-        let (baked, _) = bake(
+        let (baked, ..) = bake(
             &world,
             &assets,
             crate::utils::math::mat4_identity(),
@@ -1451,7 +1559,7 @@ mod tests {
             .materials
             .upsert_source(material, definition, vec![0.5]);
         let mut assets = RenderAssets::new();
-        let (mesh, _) = bake(
+        let (mesh, ..) = bake(
             &world,
             &assets,
             crate::utils::math::mat4_identity(),
