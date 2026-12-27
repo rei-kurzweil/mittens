@@ -7,7 +7,6 @@ import { truck_damage_readout } from "./truck_damage_readout.mms"
 import { pickup_model_suspension_bindings, bind_pickup_model_suspension } from "./pickup_model_suspension.mms"
 import { pickup_model_colliders } from "./pickup_model_colliders.mms"
 import { pickup_anime_material } from "../materials/pickup_anime.mms"
-import { pickup_cut_lambert } from "../materials/pickup_cut_lambert.mms"
 import { pickup_dashboard_gauges } from "./pickup_dashboard_gauges.mms"
 import { pickup_sliding_colliders } from "./pickup_sliding_colliders.mms"
 import { pickup_ride_height, pickup_ride_transition } from "./pickup_ride_height.mms"
@@ -134,7 +133,8 @@ fn make_pickup(color, cargo, gravity_enabled, options) {
     let truck=T {
         name="pickup_truck"
         // Owns the static batches and the separate procedural dashboard pieces.
-        Destroyable.threshold(damage_threshold).remove_below(0.67) { pickup_cut_lambert() }
+        // No cut material: a holed part keeps the truck's own paint.
+        Destroyable.threshold(damage_threshold).remove_below(0.67) {}
         pose
         // Rounded movement zones and static proxies remain an upright collision
         // approximation while the visible chassis is raised or tilted.
