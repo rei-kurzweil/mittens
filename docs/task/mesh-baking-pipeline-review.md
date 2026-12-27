@@ -1,8 +1,8 @@
 # Mesh baking and mesh transformation pipeline review
 
 Status: survey done 2026-12-27, design proposed. Steps 1 and 3 and the part
-table of step 2 written 2026-12-27, unbuilt and unmeasured; the rest not
-started.
+table of step 2 written 2026-12-27; the rest not started. Progress is kept in
+the [tracker](mesh-pipeline-tracker.md).
 
 Related: [paths and PathConstraint](path-and-path-constraint.md) (building
 track along a path), the room streaming discussion (baked pieces shared and
@@ -163,9 +163,6 @@ other mesh code.
 
 - MMS form for stage 2: child components of `CombineMesh` in order, or methods
   (`CombineMesh.mirror("x")`)?
-- Whether a hit part blanks its triangles in place (one small index upload) or
-  the merged mesh is re-uploaded without it. Shared batches need a copy of
-  their own first either way.
 
 ## Validation
 
