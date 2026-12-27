@@ -106,6 +106,18 @@ fn sweep_to_point(
     })
 }
 
+/// The zone that makes `target`, a transform a Velocity drives, a projectile.
+pub(super) fn impact_zone(world: &World, target: ComponentId) -> Option<ComponentId> {
+    world.children_of(target).iter().copied().find(|&id| {
+        world.get_component_by_id_as::<ZoneComponent>(id).is_some()
+            && world.children_of(id).iter().any(|&child| {
+                world
+                    .get_component_by_id_as::<ProjectileImpactComponent>(child)
+                    .is_some()
+            })
+    })
+}
+
 #[derive(Debug, Default)]
 pub(super) struct ProjectileMotion {
     /// Shared with the generic swept-zone producer: one draining consumer.
@@ -159,14 +171,7 @@ impl ProjectileMotion {
         delta: [f32; 3],
         elapsed: f32,
     ) -> Option<(ComponentId, ZoneSweepHit)> {
-        let zone = world.children_of(target).iter().copied().find(|&id| {
-            world.get_component_by_id_as::<ZoneComponent>(id).is_some()
-                && world.children_of(id).iter().any(|&child| {
-                    world
-                        .get_component_by_id_as::<ProjectileImpactComponent>(child)
-                        .is_some()
-                })
-        })?;
+        let zone = impact_zone(world, target)?;
         let definition = world.get_component_by_id_as::<ZoneComponent>(zone)?;
         if !definition.enabled {
             return None;

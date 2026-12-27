@@ -1060,7 +1060,7 @@ Zone.cube([0.5, 0.5, 0.5]) { Collidable.static().friction(0.85) {} }
 
 ### `CollisionContextComponent`
 <!-- catalog:component source="CollisionContextComponent" mms="direct" names="CollisionContext" -->
-A local collision space for the zones beneath it, kept in its nearest transform's coordinates (usually a vehicle body). Its zones are a separate local tree, so moving the vehicle never refits them, and only movers whose context is this one collide with them; `passthrough` lets those movers also collide with the world.
+A local collision space for the zones beneath it, kept in its nearest transform's coordinates (usually a vehicle body). Its zones are a separate local tree, so moving the vehicle never refits them, and only movers whose context is this one collide with them; `passthrough` lets those movers also collide with the world. `step_barrier(true)` (train cars) updates what's inside once a frame, after the physics steps, instead of on every step; what the steps move themselves still updates each step.
 **Directly constructible** as `CollisionContext`. Sources: [Rust implementation](../../../src/engine/ecs/component/collision_context.rs) and [MMS registry](../../../src/scripting/component_registry.rs).
 ```mms parse-only
 CollisionContext {}

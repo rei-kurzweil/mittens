@@ -286,7 +286,13 @@ impl SystemWorld {
         // The steps move bodies' world matrices only (contacts, sweeps and
         // carry decks read them); renderables, cameras, lights, skinning and
         // BVH refits follow once, after the last step (transform_deferral.rs).
+        // What's inside a moving train car waits for the last step too, unless
+        // a rocket is flying: its sweeps read the car's walls in the world.
+        let hold = velocity_steps > 0
+            && crate::engine::ecs::system::transform_deferral::barriers_enabled()
+            && !self.velocity.sweeps_world(world);
         crate::engine::ecs::system::transform_deferral::defer_visuals();
+        crate::engine::ecs::system::transform_deferral::hold_barriers(hold);
         for _ in 0..velocity_steps {
             self.velocity.step(world, queue);
             cpu_profile.mark(Phase::VelocityIntegrate);

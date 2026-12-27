@@ -35,10 +35,13 @@ use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 
 use crate::engine::ecs::component::{
-    Camera2DComponent, Camera3DComponent, LayoutVisualPlacementComponent, RenderableComponent,
-    TransformComponent, TransformOperatorComponent, ZoneComponent,
+    Camera2DComponent, Camera3DComponent, CollidableComponent, CollidableMode,
+    LayoutVisualPlacementComponent, MountableComponent, PathConstraintComponent,
+    RenderableComponent, TransformComponent, TransformOperatorComponent, VelocityComponent,
+    ZoneComponent,
 };
 use crate::engine::ecs::{ComponentId, World};
+use crate::engine::ecs::system::transform_deferral::is_barrier;
 use crate::engine::update_cpu_profile::{TransformCount, transform_count};
 
 pub(crate) const NO_PARENT: u32 = u32::MAX;
@@ -55,24 +58,28 @@ const PENDING_LIMIT: usize = 8192;
 
 pub(crate) mod flag {
     /// A `TransformComponent`.
-    pub(crate) const TRANSFORM: u8 = 1 << 0;
+    pub(crate) const TRANSFORM: u16 = 1 << 0;
     /// The world-tree parent is a `TransformComponent` (camera updates).
-    pub(crate) const WORLD_PARENT_IS_TRANSFORM: u8 = 1 << 1;
+    pub(crate) const WORLD_PARENT_IS_TRANSFORM: u16 = 1 << 1;
     /// A transform with a layout visual placement child or the `__bg` label:
     /// needs `effective_local_model` and the layout traces.
-    pub(crate) const LAYOUT: u8 = 1 << 2;
+    pub(crate) const LAYOUT: u16 = 1 << 2;
     /// May sit under a traced layout visual root (render-model trace).
-    pub(crate) const MAY_TRACE: u8 = 1 << 3;
+    pub(crate) const MAY_TRACE: u16 = 1 << 3;
     /// A transform operator or camera-specific anchor: its subtree goes
     /// through the world walk, which owns operator semantics.
-    pub(crate) const SPECIAL: u8 = 1 << 4;
+    pub(crate) const SPECIAL: u16 = 1 << 4;
     /// A transform-parent follower: its inherited world comes from its
     /// target, and it is skipped while that target is unresolved.
-    pub(crate) const FOLLOWER: u8 = 1 << 5;
+    pub(crate) const FOLLOWER: u16 = 1 << 5;
     /// A `Camera2DComponent` or `Camera3DComponent`.
-    pub(crate) const CAMERA: u8 = 1 << 6;
+    pub(crate) const CAMERA: u16 = 1 << 6;
     /// A `RenderableComponent`.
-    pub(crate) const RENDERABLE: u8 = 1 << 7;
+    pub(crate) const RENDERABLE: u16 = 1 << 7;
+    /// Between this node and its tree parent is a `CollisionContext` with a
+    /// step barrier: the physics steps leave it and all below it for after
+    /// them (transform_deferral.rs). Not set on parts the steps need.
+    pub(crate) const HELD: u16 = 1 << 8;
 }
 
 #[derive(Debug, Clone)]
@@ -83,7 +90,7 @@ pub(crate) struct TreeNode {
     pub(crate) parent: u32,
     /// World-tree parent, as the walk names it to camera updates.
     pub(crate) world_parent: Option<ComponentId>,
-    pub(crate) flags: u8,
+    pub(crate) flags: u16,
     /// This node's descendants, in walk order.
     pub(crate) descendants: Range<u32>,
     /// The events after this node's own pop up to the end of its subtree.
@@ -93,7 +100,7 @@ pub(crate) struct TreeNode {
 }
 
 impl TreeNode {
-    pub(crate) fn has(&self, flag: u8) -> bool {
+    pub(crate) fn has(&self, flag: u16) -> bool {
         self.flags & flag != 0
     }
 }
@@ -323,6 +330,8 @@ impl Segment {
                 /// Segment index of `node` itself if it is included.
                 own: Option<u32>,
                 may_trace: bool,
+                /// The nearest held node at or above it.
+                held: Option<u32>,
             },
             /// `node`'s subtree is done.
             Close(u32),
@@ -340,9 +349,10 @@ impl Segment {
             parent: own.unwrap_or(NO_PARENT),
             own,
             may_trace,
+            held: None,
         });
         while let Some(step) = stack.pop() {
-            let (node, parent, own, may_trace) = match step {
+            let (node, parent, own, may_trace, held) = match step {
                 Step::Close(at) => {
                     let ends = segment.ends();
                     let node = &mut segment.nodes[at as usize];
@@ -356,7 +366,8 @@ impl Segment {
                     parent,
                     own,
                     may_trace,
-                } => (node, parent, own, may_trace),
+                    held,
+                } => (node, parent, own, may_trace, held),
             };
             if let Some(at) = own {
                 if segment.nodes[at as usize].has(flag::SPECIAL) {
@@ -375,6 +386,14 @@ impl Segment {
             pending.clear();
             for &child in children {
                 let own = segment.include(world, index, root, child, Some(node), parent, child_may_trace);
+                let child_held = own
+                    .filter(|&at| segment.nodes[at as usize].has(flag::HELD))
+                    .or(held);
+                if let Some(at) = child_held
+                    && needed_by_steps(world, child)
+                {
+                    segment.release(at);
+                }
                 // As in the walk: a leaf that is not an operator is done.
                 if world.children_of(child).is_empty() && !is_operator(world, child) {
                     if let Some(at) = own {
@@ -391,11 +410,38 @@ impl Segment {
                     parent: own.unwrap_or(parent),
                     own,
                     may_trace: child_may_trace,
+                    held: child_held,
                 });
             }
             stack.append(&mut pending);
         }
         segment
+    }
+
+    /// Whether a step barrier lies between a node under `world_parent` and its
+    /// tree parent, with nothing on the way that a physics step moves.
+    fn behind_barrier(&self, world: &World, world_parent: Option<ComponentId>, parent: u32) -> bool {
+        let stop = (parent != NO_PARENT).then(|| self.nodes[parent as usize].id);
+        let mut found = false;
+        let mut cursor = world_parent;
+        while let Some(node) = cursor.filter(|&node| Some(node) != stop) {
+            if needed_by_steps(world, node) {
+                return false;
+            }
+            found |= is_barrier(world, node);
+            cursor = world.parent_of(node);
+        }
+        found
+    }
+
+    /// Something a physics step needs is below `at`: nothing above it can be
+    /// held back.
+    fn release(&mut self, mut at: u32) {
+        while at != NO_PARENT {
+            let node = &mut self.nodes[at as usize];
+            node.flags &= !flag::HELD;
+            at = node.parent;
+        }
     }
 
     /// Current lengths of the node, event and target arrays.
@@ -434,8 +480,8 @@ impl Segment {
             }
             return None;
         }
-        let mut flags: u8 = 0;
-        let mut set = |condition: bool, bit: u8| {
+        let mut flags: u16 = 0;
+        let mut set = |condition: bool, bit: u16| {
             if condition {
                 flags |= bit;
             }
@@ -453,6 +499,10 @@ impl Segment {
         set(follower, flag::FOLLOWER);
         set(camera, flag::CAMERA);
         set(renderable, flag::RENDERABLE);
+        set(
+            self.behind_barrier(world, world_parent, parent) && !needed_by_steps(world, node),
+            flag::HELD,
+        );
         let (at, event, targets) = self.ends();
         self.nodes.push(TreeNode {
             id: node,
@@ -473,6 +523,16 @@ impl Segment {
             .or_insert(Entry { root, index: at });
         Some(at)
     }
+}
+
+/// Components the physics steps move, or whose world pose they read.
+fn needed_by_steps(world: &World, node: ComponentId) -> bool {
+    world.get_component_by_id_as::<VelocityComponent>(node).is_some()
+        || world.get_component_by_id_as::<PathConstraintComponent>(node).is_some()
+        || world.get_component_by_id_as::<MountableComponent>(node).is_some()
+        || world
+            .get_component_by_id_as::<CollidableComponent>(node)
+            .is_some_and(|collidable| collidable.mode == CollidableMode::Slide)
 }
 
 fn is_operator(world: &World, node: ComponentId) -> bool {

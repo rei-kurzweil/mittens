@@ -2330,6 +2330,10 @@ fn create_component(
                 crate::engine::ecs::component::CollisionContextComponent::new()
                     .overlay(arg_bool(args, 0)?)
             ),
+            Some("step_barrier") => add!(
+                crate::engine::ecs::component::CollisionContextComponent::new()
+                    .step_barrier(arg_bool(args, 0)?)
+            ),
             _ => add!(crate::engine::ecs::component::CollisionContextComponent::new()),
         },
         "RaycastContext" => match ctor {
@@ -3915,6 +3919,7 @@ fn apply_call(
             "passthrough" => context.passthrough = arg_bool(args, 0)?,
             "enabled" => context.enabled = arg_bool(args, 0)?,
             "overlay" => context.overlay = arg_bool(args, 0)?,
+            "step_barrier" => context.step_barrier = arg_bool(args, 0)?,
             "exclude" => {
                 use crate::engine::ecs::component::CollisionContextComponent as Context;
                 let reference = arg_component_ref(world, args, 0)?;

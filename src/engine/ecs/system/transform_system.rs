@@ -293,6 +293,7 @@ impl TransformSystem {
         let base = descendants.start;
         let mut passed = vec![Passed::None; descendants.len()];
         let mut visited = 0;
+        let holding = super::transform_deferral::holding();
         for &event in &tree_events[event_range] {
             let index = (event & !POP) as usize;
             if event & POP != 0 {
@@ -313,6 +314,10 @@ impl TransformSystem {
                 continue;
             }
             let node = &nodes[index];
+            if holding && node.has(flag::HELD) {
+                // Its subtree is skipped with it: `passed` stays `None`.
+                continue;
+            }
             let parent = node.parent as usize;
             let current_world = if parent == root {
                 root_world

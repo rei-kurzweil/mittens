@@ -106,7 +106,7 @@ impl SystemWorld {
         self.transform.transform_changed(
             world,
             visuals,
-            component,
+            super::transform_deferral::held_top(world, component),
             &mut self.transform_operator,
             &mut self.camera,
             &mut self.light,
@@ -168,5 +168,61 @@ mod tests {
         };
         assert_eq!(run(true), run(false));
         assert_eq!(run(true)[0], [1.0, 2.0, 3.0]);
+    }
+
+    #[test]
+    fn a_step_barrier_holds_its_parts_until_the_steps_are_done() {
+        use crate::engine::ecs::component::{
+            CollidableComponent, CollisionContextComponent, ZoneComponent,
+        };
+        use crate::engine::ecs::system::transform_deferral;
+        let mut world = World::default();
+        let mut systems = SystemWorld::default();
+        let mut visuals = VisualWorld::default();
+        let mut at =
+            |x, y, z| world.add_component(TransformComponent::new().with_position(x, y, z));
+        let [car, wall, tip, sliding] =
+            [at(0.0, 0.0, 0.0), at(0.0, 1.0, 0.0), at(0.0, 0.0, 1.0), at(0.0, 0.0, 2.0)];
+        let context = world.add_component(CollisionContextComponent::new().step_barrier(true));
+        let zone = world.add_component(ZoneComponent::sphere(0.1));
+        let slider = world.add_component(CollidableComponent::slide());
+        for (parent, child) in [
+            (car, context),
+            (context, wall),
+            (wall, tip),
+            (context, sliding),
+            (sliding, zone),
+            (zone, slider),
+        ] {
+            world.add_child(parent, child).unwrap();
+        }
+        systems.transform_changed(&mut world, &mut visuals, car);
+        let set = |world: &mut World, id, translation| {
+            let component = world.get_component_by_id_as_mut::<TransformComponent>(id).unwrap();
+            component.transform.translation = translation;
+            component.transform.recompute_model();
+        };
+        let position = |world: &World, id| TransformSystem::world_position(world, id).unwrap();
+
+        transform_deferral::defer_visuals();
+        transform_deferral::hold_barriers(true);
+        set(&mut world, car, [5.0, 0.0, 0.0]);
+        systems.transform_changed_batch(&mut world, &mut visuals, [car]);
+        assert_eq!(position(&world, car), [5.0, 0.0, 0.0]);
+        assert_eq!(position(&world, tip), [0.0, 1.0, 1.0], "a held part waits");
+        assert_eq!(position(&world, sliding), [5.0, 0.0, 2.0], "a sliding body does not");
+        // A write below a held part starts from the car's current place.
+        set(&mut world, tip, [0.0, 0.0, 3.0]);
+        systems.transform_changed(&mut world, &mut visuals, tip);
+        assert_eq!(position(&world, tip), [5.0, 1.0, 3.0]);
+        set(&mut world, car, [6.0, 0.0, 0.0]);
+        systems.transform_changed_batch(&mut world, &mut visuals, [car]);
+
+        let moved = transform_deferral::finish();
+        assert!(!transform_deferral::holding());
+        systems.transform_changed_batch(&mut world, &mut visuals, moved);
+        assert_eq!(position(&world, wall), [6.0, 1.0, 0.0]);
+        assert_eq!(position(&world, tip), [6.0, 1.0, 3.0]);
+        assert_eq!(position(&world, sliding), [6.0, 0.0, 2.0]);
     }
 }

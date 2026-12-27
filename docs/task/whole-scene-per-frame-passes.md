@@ -86,6 +86,37 @@ the drop in objects drawn (1,035 to 502) isn't a like-for-like result:
   tests and their corrections. Compare its old figures with the sum.
 - Each second's worst frame is about 33 ms, one missed frame. Cause unknown.
 
+Recordings of 2026-12-27 01:03 (train stopped) and 01:06 UTC (moving from
+second 5), on the train, means per frame:
+
+| | stopped | moving |
+|---|---|---|
+| fps | 44.4 | 40.4 |
+| update | 5.6 | 9.0 |
+| `contact_index_sync` | 0.43 | 1.39 |
+| `path_propagation` | 0 | 0.93 |
+| `physics_visuals_once` | 0.16 | 0.57 |
+| `ray_gesture_input` + `xr_input_and_contact` | 0.54 | 1.27 |
+| `velocity_contacts` | 0.26 | 0.49 |
+
+Changed for it (unbuilt and unmeasured when written):
+
+- `CollisionContext.step_barrier(true)`, set on the train cars' decks: a moving
+  car's walls, roof, windows and cabinets get their world matrices once a
+  frame, after the last physics step (`transform_deferral.rs`, `flag::HELD` in
+  `transform_tree.rs`). `MITTENS_STEP_BARRIER=0` turns it off to compare.
+- Frames with a projectile in flight (or a swept `ZoneContact` zone) don't hold
+  anything: `ProjectileMotion` sweeps against its own index of every collider
+  in the world, contexts included. Open: sweep contexts in their own space, as
+  movers do, and drop the exception.
+- `follow_pose` inverted the vehicle's matrix once per collider; now once per
+  vehicle and sync. Its "hasn't moved in the vehicle" test allows for float
+  noise growing with distance from the origin.
+- Outside the decks, so still updated each step: doors, lights, handles, seats.
+
+Compare `path_propagation` and `contact_index_sync` with the train moving, and
+whether `xr_input_and_contact` and `ray_gesture_input` fall with them.
+
 Still grows with the scene, measure before changing:
 
 - `resolve_world_root_query` scans every component for the roots, then searches

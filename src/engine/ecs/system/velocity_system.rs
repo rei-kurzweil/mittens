@@ -805,6 +805,21 @@ impl VelocitySystem {
         Ok(())
     }
 
+    /// Whether a step now would sweep a body's path against the world's
+    /// colliders (a projectile in flight, or a zone with a `ZoneContact`
+    /// listener): those must then be where the last step left them.
+    pub(crate) fn sweeps_world(&mut self, world: &World) -> bool {
+        world.ids_of::<VelocityComponent>().any(|id| {
+            world
+                .get_component_by_id_as::<VelocityComponent>(id)
+                .is_some_and(|velocity| velocity.enabled)
+                && (self.swept_zones.observes(world, id)
+                    || Self::driven_transform(world, id).is_ok_and(|target| {
+                        super::projectile_motion::impact_zone(world, target).is_some()
+                    }))
+        })
+    }
+
     /// Standalone integration. Runtime scheduling uses `take_steps` and
     /// `step` so propagation and contact can commit between fixed substeps.
     pub fn tick(&mut self, world: &mut World, emit: &mut dyn SignalEmitter, dt_sec: f32) {

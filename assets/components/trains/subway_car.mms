@@ -532,7 +532,9 @@ export fn subway_car(options: SubwayCarOptions) -> any {
     // stays outside it). A rider who boards sunk into the floor anyway is
     // lifted onto it. Leaving the stay box (the car plus a little past its
     // doorways and under its floor) puts you off.
-    let deck = CollisionContext {
+    // step_barrier: while the train moves, what's in here follows once a frame,
+    // not on every physics step.
+    let deck = CollisionContext.step_barrier(true) {
         name = name + "_deck_context"
         deck_box([0.0, FLOOR_TOP - 0.1, 0.0], [WIDTH, 0.2, LENGTH])
         shell

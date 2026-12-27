@@ -12,12 +12,21 @@
 //! The avatar IK phase uses the same: its solvers write bones one after
 //! another and read only world matrices, so each write would otherwise
 //! re-propagate the visuals of everything under it (fingers, held guns).
+//!
+//! The physics steps can also hold back whole parts of a moved body: what's
+//! under a `CollisionContext.step_barrier` keeps its world matrices from
+//! before the steps (`hold_barriers`), and `finish`'s full change brings them
+//! up to date. Contacts there use the context's own coordinates. A write to a
+//! held part during a step starts at the part's top transform under the
+//! barrier, whose parent is current (`held_top`).
 //! The update runs on one thread, so the state is thread-local.
-use crate::engine::ecs::ComponentId;
+use crate::engine::ecs::component::{CollisionContextComponent, TransformComponent};
+use crate::engine::ecs::{ComponentId, World};
 use std::cell::{Cell, RefCell};
 
 thread_local! {
     static ACTIVE: Cell<bool> = const { Cell::new(false) };
+    static HOLDING: Cell<bool> = const { Cell::new(false) };
     static CHANGED: RefCell<Vec<ComponentId>> = const { RefCell::new(Vec::new()) };
 }
 
@@ -29,6 +38,61 @@ pub(crate) fn matrices_only() -> bool {
 /// Start deferring the visual side of transform changes.
 pub(crate) fn defer_visuals() {
     ACTIVE.with(|active| active.set(true));
+}
+
+/// Until `finish`, leave what's under step barriers alone when the body above
+/// moves. Call after `defer_visuals`.
+pub(crate) fn hold_barriers(hold: bool) {
+    HOLDING.with(|holding| holding.set(hold));
+}
+
+/// Whether what's under step barriers is being held back right now.
+pub(crate) fn holding() -> bool {
+    HOLDING.with(Cell::get)
+}
+
+/// Step barriers work unless `MITTENS_STEP_BARRIER=0`, for comparison.
+pub(crate) fn barriers_enabled() -> bool {
+    #[cfg(test)]
+    if BARRIERS_OFF.with(Cell::get) {
+        return false;
+    }
+    static ENABLED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ENABLED.get_or_init(|| !std::env::var("MITTENS_STEP_BARRIER").is_ok_and(|v| v == "0"))
+}
+
+#[cfg(test)]
+thread_local! {
+    /// Tests compare a ride with and without barriers.
+    pub(crate) static BARRIERS_OFF: Cell<bool> = const { Cell::new(false) };
+}
+
+/// Whether `node` is a context whose contents the steps hold back.
+pub(crate) fn is_barrier(world: &World, node: ComponentId) -> bool {
+    world
+        .get_component_by_id_as::<CollisionContextComponent>(node)
+        .is_some_and(|context| context.enabled && context.step_barrier)
+}
+
+/// Where a write to `component` must propagate from: itself, or while
+/// barriers hold, the topmost transform between it and the outermost barrier
+/// above it, since those in between may be stale.
+pub(crate) fn held_top(world: &World, component: ComponentId) -> ComponentId {
+    if !holding() {
+        return component;
+    }
+    let mut top = component;
+    let mut held = component;
+    let mut cursor = Some(component);
+    while let Some(node) = cursor {
+        if is_barrier(world, node) {
+            held = top;
+        } else if world.get_component_by_id_as::<TransformComponent>(node).is_some() {
+            top = node;
+        }
+        cursor = world.parent_of(node);
+    }
+    held
 }
 
 /// Note a component whose change was matrices-only.
@@ -54,6 +118,7 @@ pub(crate) fn ik_deferral_enabled() -> bool {
 /// Stop deferring; the components changed meanwhile, in order, each once.
 pub(crate) fn finish() -> Vec<ComponentId> {
     ACTIVE.with(|active| active.set(false));
+    hold_barriers(false);
     let mut changed = CHANGED.with_borrow_mut(std::mem::take);
     let mut seen = std::collections::HashSet::with_capacity(changed.len());
     changed.retain(|&id| seen.insert(id));

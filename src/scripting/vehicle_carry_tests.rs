@@ -150,6 +150,95 @@ fn a_rider_follows_a_moving_deck_and_leaves_with_its_speed() {
     );
 }
 
+/// The same ride, two physics steps a frame, with the deck's contents held
+/// until the last step (`CollisionContext.step_barrier`) and without.
+#[test]
+fn a_ride_is_the_same_with_and_without_a_step_barrier() {
+    use crate::engine::ecs::system::transform_deferral::BARRIERS_OFF;
+    let source = r#"
+        let deck = CollisionContext.step_barrier(true) {
+            name = "carry_test_deck"
+            T.position(0.0, -0.1, 0.0).scale(6.0, 0.2, 4.0) {
+                Zone.cube([0.5, 0.5, 0.5]) { Collidable.static().friction(0.85) {} }
+            }
+            // A wall the rider walks into.
+            T.position(1.5, 0.5, 0.0).scale(0.2, 1.0, 4.0) {
+                Zone.cube([0.5, 0.5, 0.5]) { Collidable.static() {} }
+            }
+            T.position(-1.0, 0.0, 0.0) { T.position(0.0, 0.5, 0.0) { name = "carry_test_crate" R.cube() } }
+        }
+        let board = Zone.cube([3.0, 0.6, 2.0])
+        let stay = Zone.cube([3.6, 2.0, 2.6])
+        let carrier = Mountable.carry().entry_zone(stay).auto_mount_zone(board).context(deck) {}
+        let platform = T.position(0.0, 1.0, 0.0) {
+            name = "carry_test_platform"
+            deck
+            T.position(0.0, 0.6, 0.0) { board }
+            T.position(0.0, 1.5, 0.0) { stay }
+            carrier
+        }
+        let platform_motion = Velocity { platform }
+        platform_motion
+        let rider_root = T.position(0.5, 1.35, 0.0) {
+            name = "carry_test_rider"
+            Zone.sphere(0.3) { Collidable.slide() {} }
+        }
+        let rider_velocity = Velocity { rider_root }
+        Gravity { rider_velocity }
+        let rider = Rider.anchor(rider_root).movement_root(rider_root) {}
+        rider_root.attach(rider)
+        let events = T { name = "carry_test_events" }
+        events
+        on(events, "DataEvent", fn(event) {
+            if event == "Go" { platform_motion.translate([12.0, 0.0, 0.0]) }
+            if event == "Turn" { platform_motion.rotate([0.0, 0.4, 0.0]) }
+            if event == "Walk" { rider_velocity.translate([1.5, 0.0, 0.0]) }
+        })
+    "#;
+    let ride = |off: bool| {
+        BARRIERS_OFF.with(|flag| flag.set(off));
+        let clock = Arc::new(TestClock::default());
+        let mut scene = Universe::new(World::default());
+        scene.systems.clock.set_driver(clock.clone());
+        scene
+            .load_mms_source_at_path(source, "examples/_vehicle_carry_test.mms")
+            .unwrap();
+        let mut path = Vec::new();
+        for frame in 0..180 {
+            match frame {
+                20 => event(&mut scene, "Go"),
+                60 => event(&mut scene, "Turn"),
+                90 => event(&mut scene, "Walk"),
+                _ => {}
+            }
+            clock.advance_frames(2);
+            scene.update(2.0 / 120.0, &Default::default());
+            path.push(
+                ["carry_test_platform", "carry_test_rider", "carry_test_crate"]
+                    .map(|label| position(&scene, label)),
+            );
+        }
+        let rider = named(&scene, "carry_test_rider");
+        assert_eq!(
+            scene.systems.static_contact.outbound_context(rider),
+            Some(named(&scene, "carry_test_deck")),
+            "still aboard"
+        );
+        BARRIERS_OFF.with(|flag| flag.set(false));
+        path
+    };
+    let (held, full) = (ride(false), ride(true));
+    assert!(full.last().unwrap()[0][0] > 10.0, "the platform moved");
+    for (frame, (a, b)) in held.iter().zip(&full).enumerate() {
+        for (a, b) in a.iter().zip(b) {
+            assert!(
+                (0..3).all(|i| (a[i] - b[i]).abs() < 1e-3),
+                "frame {frame}: {a:?} with the barrier, {b:?} without"
+            );
+        }
+    }
+}
+
 #[test]
 fn a_rider_dropping_onto_a_subway_car_roof_rides_it() {
     let source = r#"

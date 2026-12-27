@@ -378,11 +378,16 @@ fn role_of(world: &World, id: ComponentId) -> CollidableRole {
 /// A context with at most this many surfaces is scanned instead of indexed.
 const SCANNED_CONTEXT_SURFACES: usize = 32;
 
-fn frames_match(a: &Frame, b: &Frame) -> bool {
-    a.iter()
-        .flatten()
-        .zip(b.iter().flatten())
-        .all(|(x, y)| (x - y).abs() <= 1.0e-5)
+/// Whether two context-local frames are the same within float noise. They come
+/// from world matrices, whose translations round more coarsely the farther
+/// `world` (the surface's world frame) is from the origin.
+fn frames_match(a: &Frame, b: &Frame, world: &Frame) -> bool {
+    let far = world[3][..3].iter().fold(0.0f32, |far, v| far.max(v.abs()));
+    let translation = 1.0e-5f32.max(far * 5.0e-7);
+    a.iter().zip(b).enumerate().all(|(column, (a, b))| {
+        let tolerance = if column == 3 { translation } else { 1.0e-5 };
+        a.iter().zip(b).all(|(x, y)| (x - y).abs() <= tolerance)
+    })
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -614,8 +619,9 @@ impl CollidableBvh {
         let mut changed = HashSet::new();
         let mut moved: Vec<_> = moved.difference(&affected).copied().collect();
         moved.sort();
+        let mut inverses = HashMap::new();
         for id in moved {
-            if self.follow_pose(world, id, &mut changed) {
+            if self.follow_pose(world, id, &mut changed, &mut inverses) {
                 self.posed += 1;
             } else {
                 affected.insert(id);
@@ -809,6 +815,7 @@ impl CollidableBvh {
         world: &World,
         id: ComponentId,
         changed: &mut HashSet<usize>,
+        inverses: &mut HashMap<ComponentId, Option<Frame>>,
     ) -> bool {
         let world_frame = |frame_id| {
             TransformSystem::world_model(world, frame_id).filter(|m| mat4_inverse(*m).is_some())
@@ -848,16 +855,23 @@ impl CollidableBvh {
                 return false;
             };
             let s = &tree.surfaces[index];
-            let Some(local_frame) = world_frame(s.frame_id).and_then(|frame| {
-                let inverse = mat4_inverse(TransformSystem::world_model(world, tree.frame)?)?;
-                Some(mat4_mul(inverse, frame))
-            }) else {
+            // One inverse per vehicle and sync, not one per surface.
+            let inverse = *inverses.entry(tree.frame).or_insert_with(|| {
+                TransformSystem::world_model(world, tree.frame).and_then(mat4_inverse)
+            });
+            let (Some(inverse), Some(frame)) =
+                (inverse, TransformSystem::world_model(world, s.frame_id))
+            else {
                 return false;
             };
+            let local_frame = mat4_mul(inverse, frame);
             // A vehicle moving carries its surfaces: equal local poses
             // within float noise leave the context untouched.
-            if frames_match(&s.frame, &local_frame) {
+            if frames_match(&s.frame, &local_frame, &frame) {
                 return true;
+            }
+            if mat4_inverse(frame).is_none() {
+                return false;
             }
             let Some(surface) = build_surface(
                 id,
@@ -928,7 +942,7 @@ impl CollidableBvh {
             s.zone == zone
                 && s.frame_id == frame_id
                 && s.shape == shape
-                && frames_match(&s.frame, &local_frame)
+                && frames_match(&s.frame, &local_frame, &frame)
                 && s.friction == friction
                 && s.motion == motion
                 && s.response == response
@@ -1185,6 +1199,19 @@ mod tests {
         support.sort();
         assert_eq!(zones(false), movement);
         assert_eq!(zones(true), support);
+    }
+
+    #[test]
+    fn context_frames_match_within_the_noise_of_a_far_world_position() {
+        let mut local = crate::utils::math::mat4_identity();
+        let near = local;
+        local[3][0] = 2.0e-4;
+        let mut far = near;
+        far[3][2] = 1000.0;
+        assert!(!frames_match(&near, &local, &near));
+        assert!(frames_match(&near, &local, &far));
+        local[3][0] = 2.0e-3;
+        assert!(!frames_match(&near, &local, &far));
     }
 
     #[test]

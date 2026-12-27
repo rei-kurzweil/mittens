@@ -13,12 +13,22 @@ use super::{Component, ComponentRef};
 /// addition to the mover's own space: a layer of extra colliders, such as an
 /// avatar's limbs, that only matter up close. A mover never collides with
 /// overlay zones under its own body.
+///
+/// With `step_barrier`, a vehicle moved by a physics step doesn't update the
+/// world matrices of what's under its context until the frame's last step is
+/// done: once a frame, not once a step (system/transform_deferral.rs). The
+/// steps' contacts already use the context's own coordinates. Anything under
+/// it that a step moves or needs in the world (a `Velocity`, `PathConstraint`,
+/// `Mountable` or sliding collider) still updates every step. Set it where
+/// the context is made; keep zones that are outside the context from taking
+/// their frame (`Zone.at`) from inside it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CollisionContextComponent {
     pub passthrough: bool,
     pub enabled: bool,
     pub exclude: Option<ComponentRef>,
     pub overlay: bool,
+    pub step_barrier: bool,
 }
 
 impl Default for CollisionContextComponent {
@@ -34,11 +44,17 @@ impl CollisionContextComponent {
             enabled: true,
             exclude: None,
             overlay: false,
+            step_barrier: false,
         }
     }
 
     pub fn overlay(mut self, value: bool) -> Self {
         self.overlay = value;
+        self
+    }
+
+    pub fn step_barrier(mut self, value: bool) -> Self {
+        self.step_barrier = value;
         self
     }
 
@@ -85,6 +101,9 @@ impl Component for CollisionContextComponent {
         }
         if self.overlay {
             expression = expression.with_call("overlay", vec![b(true)]);
+        }
+        if self.step_barrier {
+            expression = expression.with_call("step_barrier", vec![b(true)]);
         }
         if let Some(value) = &self.exclude {
             let reference = match value {
