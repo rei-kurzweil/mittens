@@ -35,6 +35,12 @@ pub struct RayCastComponent {
     /// This is intentionally not serialized; it is a transient runtime signal.
     pub cast_requests: u32,
 
+    /// A transform the requested ray's start moves with until it is cast, and
+    /// where that was at the request (`request_raycast_from`). The cast comes
+    /// about a frame after the request, and a fast shooter would by then have
+    /// run into a ray left where it was asked for. Transient, as above.
+    pub start_moves_with: Option<(ComponentId, [f32; 3])>,
+
     component: Option<ComponentId>,
 }
 
@@ -47,6 +53,7 @@ impl RayCastComponent {
             min_distance: 0.0,
             max_distance: 200.0,
             cast_requests: 0,
+            start_moves_with: None,
             component: None,
         }
     }

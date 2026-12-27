@@ -40,6 +40,7 @@ impl RayCastSystem {
                 let min_distance = rc.min_distance;
                 let max_distance = rc.max_distance;
                 let cast_requested = rc.cast_requests > 0;
+                let start_moves_with = rc.start_moves_with.filter(|_| cast_requested);
 
                 let source = Self::inferred_source_kind(world, rcid);
 
@@ -62,7 +63,14 @@ impl RayCastSystem {
                         let Some((o, d)) = Self::ray_from_parent_forward(world, rcid) else {
                             continue;
                         };
-                        (o, d)
+                        // Start where the shooter has got to since the request.
+                        let moved = start_moves_with
+                            .and_then(|(source, was)| {
+                                TransformSystem::world_position(world, source)
+                                    .map(|now| math::vec3_sub(now, was))
+                            })
+                            .unwrap_or([0.0; 3]);
+                        (math::vec3_add(o, moved), d)
                     }
                 };
 
@@ -246,6 +254,7 @@ impl RayCastSystem {
                 if cast_requested {
                     if let Some(rc) = world.get_component_by_id_as_mut::<RayCastComponent>(rcid) {
                         rc.cast_requests = 0;
+                        rc.start_moves_with = None;
                     }
                 }
             }

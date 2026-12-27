@@ -138,7 +138,7 @@ pub(crate) fn legacy_supports_component_method(component_type: &str, method: &st
                 | "set_peak_headroom"
         ))
         || (matches!(component_type, "Raycast" | "RayCast" | "raycast")
-            && method == "request_raycast")
+            && matches!(method, "request_raycast" | "request_raycast_from"))
         || (matches!(
             component_type,
             "AudioBandPassFilter" | "audio_band_pass_filter"
@@ -1484,6 +1484,24 @@ pub(crate) fn invoke_component_method(
             world
                 .get_component_by_id_as::<RayCastComponent>(id)
                 .ok_or_else(|| "request_raycast(): not a RayCastComponent".to_string())?;
+            emit_intent(IntentValue::RequestRaycast { component_id: id });
+            Ok(Value::Null)
+        }
+        // The ray starts as far from `source` as it does now, wherever that
+        // has moved to by the time it is cast.
+        ("Raycast" | "RayCast" | "raycast", "request_raycast_from") => {
+            let [Value::ComponentObject { id: source, .. }] = args else {
+                return Err(format!(
+                    "request_raycast_from(source): expected a transform, got {args:?}"
+                ));
+            };
+            let at = crate::engine::ecs::system::TransformSystem::world_trs(world, *source)
+                .map_err(|e| format!("request_raycast_from(): {e:?}"))?
+                .translation;
+            world
+                .get_component_by_id_as_mut::<RayCastComponent>(id)
+                .ok_or_else(|| "request_raycast_from(): not a RayCastComponent".to_string())?
+                .start_moves_with = Some((*source, at));
             emit_intent(IntentValue::RequestRaycast { component_id: id });
             Ok(Value::Null)
         }

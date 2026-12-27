@@ -1039,6 +1039,57 @@ mod tests {
             0
         );
     }
+    /// Asked for by someone running forward, a ray left where it was asked for
+    /// would start behind them and hit their own body.
+    #[test]
+    fn a_requested_ray_starts_where_the_shooter_has_got_to() {
+        use crate::engine::ecs::EventSignal;
+        use crate::engine::ecs::component::RayCastComponent;
+        for (carried, expected) in [(false, 0), (true, 1)] {
+            let mut world = World::default();
+            // The shooter's body, which has run past where the shot was asked
+            // for (their gun is ahead of it), and the target beyond.
+            let body = add_raycastable_cube(&mut world, -2.);
+            let target = add_raycastable_cube(&mut world, -8.);
+            let parts = [body, target];
+            let muzzle = world.add_component(TransformComponent::new());
+            let mut now = TransformComponent::new().with_position(0., 0., -3.);
+            now.transform.set_matrix_world(now.transform.model);
+            let gun = world.add_component(now);
+            let mut ray = RayCastComponent::event_driven();
+            ray.parent_forward = true;
+            ray.nearest_hit_only = true;
+            ray.cast_requests = 1;
+            ray.start_moves_with = carried.then_some((gun, [0.; 3]));
+            let ray = world.add_component(ray);
+            world.add_child(muzzle, ray).unwrap();
+            let mut system = RayCastSystem::default();
+            for part in parts {
+                system.notify_renderable_added(&world, part);
+            }
+            let mut visuals = VisualWorld::default();
+            let mut rx = RxWorld::default();
+            system.register_raycast(&mut world, &mut visuals, ray);
+            system.tick_with_queue(
+                &mut world,
+                &mut visuals,
+                &InputState::default(),
+                &mut rx,
+                &BvhSystem::default(),
+                &PointerActivations::default(),
+                &PointerSystem::default(),
+                0.016,
+            );
+            let hits = rx.drain_ready_events();
+            assert_eq!(hits.len(), 1);
+            assert!(matches!(
+                hits[0].event,
+                Some(EventSignal::RayIntersected { renderable, .. }) if renderable == parts[expected]
+            ));
+            let ray = world.get_component_by_id_as::<RayCastComponent>(ray).unwrap();
+            assert!(ray.start_moves_with.is_none());
+        }
+    }
     #[test]
     fn a_requested_ray_that_hits_nothing_reports_one_miss() {
         use crate::engine::ecs::EventSignal;
