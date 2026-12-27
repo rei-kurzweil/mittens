@@ -144,20 +144,14 @@ script per copy. A stage 2 operator, and the one Line 1 track asked for.
 
 1. Events instead of checks in `combine_mesh_system.rs`. No visual change.
 2. `ComposedMesh` and the table out of `CombineMesh`'s bake; one shared merge
-   function for it and `batch_render_mesh`. Table done; the bake is still in
-   `combine_mesh_system.rs` and the merge isn't shared, because the two treat
-   normals differently (`bake` applies the model matrix, `Batch::push` its
-   inverse transpose), so sharing changes the shading of unevenly scaled
-   curved parts and wants a look on screen.
+   for it and `batch_render_mesh`. Done (`graphics/composed_mesh.rs`).
 3. `separate` by part, and damage using it instead of unpacking the section.
    Done for damage; no `separate` for scripts yet.
 4. Extrude with chamfer; array along a path.
 5. Box shells and vertex AO as stages over `ComposedMesh`
    ([phases](geometry-bake-phases-and-vertex-ao.md)).
 
-Each lands and is measured alone. `combine_mesh_system.rs` is about 800 lines
-without its tests: the bake moves out in step 2, into `graphics/` beside the
-other mesh code.
+Each lands and is measured alone.
 
 ## Open questions
 

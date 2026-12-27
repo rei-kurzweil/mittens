@@ -1,6 +1,6 @@
 //! Bounded worker; no boolean or triangulation executes in the render loop.
 use crate::engine::ecs::ComponentId;
-use crate::engine::graphics::{csg_mesh::Solid, mesh::CpuMesh};
+use crate::engine::graphics::{composed_mesh::ComposedMesh, csg_mesh::Solid, mesh::CpuMesh};
 use std::sync::{
     Arc,
     mpsc::{self, Receiver, SyncSender, TrySendError},
@@ -201,7 +201,8 @@ fn batch_render_mesh(
     let whole: Vec<bool> = (0..intact.len())
         .map(|i| intact[i] && live.contains(&i) && !changes.contains_key(&i))
         .collect();
-    let mut batch = Batch::default();
+    // All one part: what is left of the source.
+    let mut batch = ComposedMesh::default();
     for (index, solid, model) in &cells {
         if solid.empty() || whole.get(*index) == Some(&true) {
             continue;
@@ -220,7 +221,7 @@ fn batch_render_mesh(
                 .collect(),
             None => mesh.indices_u32,
         };
-        batch.push(*model, mesh.vertices, indices);
+        batch.extend(*model, mesh.vertices, &indices);
     }
     if let Some(grid) = grid {
         let models: std::collections::HashMap<usize, [[f32; 4]; 4]> =
@@ -231,37 +232,7 @@ fn batch_render_mesh(
             }
         }
     }
-    CpuMesh::new(batch.vertices, batch.indices)
-}
-
-/// Draw geometry gathered in the owner's frame.
-#[derive(Default)]
-struct Batch {
-    vertices: Vec<crate::engine::graphics::mesh::CpuVertex>,
-    indices: Vec<u32>,
-}
-
-impl Batch {
-    /// Add a cell-frame mesh, carried into the owner's frame by `model`.
-    fn push(
-        &mut self,
-        model: [[f32; 4]; 4],
-        vertices: Vec<crate::engine::graphics::mesh::CpuVertex>,
-        indices: Vec<u32>,
-    ) {
-        use crate::utils::math::{mat4_inverse, mat4_mul_vec4, vec3_normalize};
-        let inverse = mat4_inverse(model).expect("valid retained grid frame");
-        let base = self.vertices.len() as u32;
-        self.vertices.extend(vertices.into_iter().map(|mut v| {
-            let p = mat4_mul_vec4(model, [v.pos[0], v.pos[1], v.pos[2], 1.]);
-            v.pos = [p[0], p[1], p[2]];
-            v.normal = vec3_normalize(std::array::from_fn(|i| {
-                (0..3).map(|j| inverse[i][j] * v.normal[j]).sum()
-            }));
-            v
-        }));
-        self.indices.extend(indices.into_iter().map(|i| base + i));
-    }
+    batch.into_mesh()
 }
 
 fn grid_index(grid: [usize; 3], key: [usize; 3]) -> usize {
@@ -274,7 +245,7 @@ fn grid_index(grid: [usize; 3], key: [usize; 3]) -> usize {
 /// inside the surface and left out; one with none is one quad; a face with
 /// some live neighbours keeps a cell-sized quad wherever its neighbour isn't.
 fn block_faces(
-    batch: &mut Batch,
+    batch: &mut ComposedMesh,
     model: [[f32; 4]; 4],
     grid: [usize; 3],
     lo: [usize; 3],
@@ -322,18 +293,16 @@ fn block_faces(
                 if side < 0 {
                     corners.reverse();
                 }
-                let vertices = corners
-                    .map(|[cu, cv]| {
-                        let mut pos = [0.0; 3];
-                        pos[axis] = plane;
-                        pos[u] = cu;
-                        pos[v] = cv;
-                        // The cells' own planar mapping, continued across the block.
-                        let uv = [pos[u] + 0.5, 0.5 - pos[v]];
-                        CpuVertex { pos, normal, uv }
-                    })
-                    .to_vec();
-                batch.push(model, vertices, vec![0, 1, 2, 0, 2, 3]);
+                let vertices = corners.map(|[cu, cv]| {
+                    let mut pos = [0.0; 3];
+                    pos[axis] = plane;
+                    pos[u] = cu;
+                    pos[v] = cv;
+                    // The cells' own planar mapping, continued across the block.
+                    let uv = [pos[u] + 0.5, 0.5 - pos[v]];
+                    CpuVertex { pos, normal, uv }
+                });
+                batch.extend(model, vertices, &[0, 1, 2, 0, 2, 3]);
             }
         }
     }

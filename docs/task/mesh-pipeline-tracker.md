@@ -27,18 +27,26 @@ unbroken run of the index list. The table has a row per run:
 - A merged mesh holds one material, so one object can be several merged
   meshes, each with its own table.
 
-`ComposedMesh` (not written) is the flat mesh and its table held as one value.
-It is what every mesh operator takes and returns; a plain mesh is one with a
-single part. (`CombineMesh` is the component that merges its children.)
-Today they travel separately, so an operator that changed the mesh would leave
-the table wrong. With one value every operator takes a `ComposedMesh` and returns
-a `ComposedMesh`, and operators can be chained:
+`ComposedMesh` (`graphics/composed_mesh.rs`) is the flat mesh and its parts'
+ranges held as one value. It is what every mesh operator takes and returns; a
+plain mesh is one with a single part. (`CombineMesh` is the component that
+merges its children.) An operator that changes triangles updates the ranges
+with them, so operators can be chained:
 
-    gather -> array -> extrude -> AO -> merge -> GPU
+    gather -> compose -> array, cut, bevel -> vertex AO -> split by material -> GPU
 
-One thing to settle when writing it: identical batches share one mesh, but
-their components differ. So rows in a shared result should be numbered parts,
-and each batch keeps its own list from part number to component.
+Its parts are numbers, not components, so identical objects can share the
+result. Each `CombineMesh` batch keeps its own `PartTable` from those numbers
+to its components, and which of them are hidden.
+
+Parts don't carry a material yet: a batch still has one. That comes with the
+first operator that needs to see several, which is vertex AO.
+
+## AO goes in the vertices
+
+Vertex AO is the default (decided 2026-12-27): texture AO costs memory
+bandwidth for every pixel drawn. Texture AO stays for high-poly models, where
+splitting triangles would cost more than the texture.
 
 ## Done
 
@@ -55,18 +63,38 @@ and each batch keeps its own list from part number to component.
 
 ## 1. ComposedMesh and one merge
 
-- [ ] `ComposedMesh` in `graphics/part_table.rs`: `CpuMesh` + table, numbered
-  parts.
-- [ ] Move the merge out of `combine_mesh_system.rs` (`bake`) into `graphics/`,
-  taking plain meshes, matrices and UVs, so it doesn't need the `World`.
-- [ ] Use it for cut pieces too (`Batch::push` in `csg_system.rs`). The two
-  treat normals differently: `bake` uses the model matrix, `Batch::push` its
-  inverse transpose, which is the correct one under uneven scale. Boxes look
-  the same either way; stretched curved parts will be shaded differently.
-- [ ] AO bake takes and returns a `ComposedMesh`.
+- [x] `ComposedMesh`: vertices, indices, numbered parts. The merge moved into
+  it out of `combine_mesh_system.rs`, and doesn't need the `World`.
+- [x] Cut pieces use the same merge (`batch_render_mesh` in `csg_system.rs`).
+  Normals follow the inverse transpose for both now. Boxes look the same;
+  curved or sloped parts stretched unevenly are shaded differently.
+- [ ] Tests on the user's machine: `composed_mesh`, `part_table`,
+  `combine_mesh`, `csg`, `destroyable`, `subway`.
+- [ ] Look: stretched curved parts in combined meshes, and cut pieces.
 
-Check: same vertex, index and draw counts as before; look at stretched curved
-parts; no slower to bake.
+Desktop shaders (`toon-mesh.vert` and others) still turn normals by the plain
+model matrix, so the same stretched curve drawn uncombined is shaded the old
+way. Android's use the inverse transpose. Not changed here.
+
+## 1b. Vertex AO on a ComposedMesh
+
+Vertex AO works only on box shells today (`box_shell.rs`), which know where
+their boxes touch. For any composed mesh:
+
+- [ ] Parts carry their material, so one bake sees the whole object (a pole
+  darkens the floor under it even if the two are drawn separately).
+- [ ] Find where parts meet, and split triangles along those lines and a
+  little way out, so shading fades over a short distance. Ranges grow with
+  their part.
+- [ ] Darkness per vertex, against every part; reuse
+  `ao_bake/occlusion.rs`. On a worker, as texture AO is.
+- [ ] Where the value is stored. Box shells put it in `uv.x`, which only fits
+  untextured surfaces whose shader reads it (`pool-tiles.frag`,
+  `cartoon-grass.frag`). A field of its own in the vertex works for textured
+  surfaces too, but makes every vertex bigger.
+- [ ] Split by material afterwards.
+- [ ] Move the pickup and `mountain_sunrise.mms` off texture AO, comparing
+  look, triangle count and GPU time. The interceptor examples too.
 
 ## 2. Extrude with a chamfer
 
@@ -90,7 +118,7 @@ Check: load time against the script loop.
 
 - [ ] `separate` for scripts: by part, by connected piece, by plane.
 - [ ] Mirror (must also flip the triangles' winding).
-- [ ] Box shells, vertex AO and edge lines as steps over `ComposedMesh`
+- [ ] Box shells and edge lines as steps over `ComposedMesh`
   ([phases](geometry-bake-phases-and-vertex-ao.md)).
 - [ ] Fold cut parts back in, with fresh AO
   ([damaged AO](damaged-ao-rebake.md)).
@@ -98,8 +126,8 @@ Check: load time against the script loop.
 
 ## File sizes
 
-- `combine_mesh_system.rs`: about 780 lines without tests. Section 1 takes the
-  merge out.
+- `combine_mesh_system.rs`: about 780 lines without tests. Little left in it is
+  mesh work now: `bake` finds the sources' meshes and hands them over.
 - `destroyable_system.rs`: 1,261 lines with its tests. Needs its own split
   ticket before more is added.
 
