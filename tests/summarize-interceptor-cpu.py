@@ -31,7 +31,8 @@ SYSTEMS = ["input_and_signals", "gltf_imports_and_flush", "pre_frame_flush", "fr
            "debug_visualizations", "layout", "selection_overlays", "lod", "renderables_particles_text",
            "zone_observation", "publish_signals", "lights_and_cameras", "physics_visuals_once",
            "animation_signals", "animation_command_flush", "capsule_prepare", "static_contact",
-           "contact_propagation"]
+           "contact_propagation", "path_step", "path_propagation", "carry_riders", "step_capsules",
+           "contact_index_sync"]
 FINAL = ["final_command_flush", "final_signal_drain", "final_command_flush_after_signals",
          "final_material_audio_settings"]
 CALLBACK = ["callback_lease_enter", "callback_invoke", "callback_lease_exit"]

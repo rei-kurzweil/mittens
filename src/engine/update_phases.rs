@@ -88,8 +88,17 @@ pub(crate) enum Phase {
     RecordInstanceBuffers,
     RecordTargetsLights,
     RecordCommands,
+    // The parts of a fixed physics step around its contact pass, split out of
+    // VelocityContact: bodies on paths (trains) advancing, their subtrees'
+    // world matrices, riders carried by moving decks, avatar capsules, and
+    // the collider index taking in what moved.
+    PathStep,
+    PathPropagation,
+    CarryRiders,
+    StepCapsules,
+    ContactIndexSync,
 }
-pub(crate) const COUNT: usize = 77;
+pub(crate) const COUNT: usize = 82;
 pub(crate) const NAMES: [&str; COUNT] = [
     "universe_start",
     "systems_tick_total",
@@ -170,4 +179,9 @@ pub(crate) const NAMES: [&str; COUNT] = [
     "record_instance_buffers",
     "record_targets_lights",
     "record_commands",
+    "path_step",
+    "path_propagation",
+    "carry_riders",
+    "step_capsules",
+    "contact_index_sync",
 ];

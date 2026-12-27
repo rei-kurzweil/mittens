@@ -169,6 +169,13 @@ impl StaticContactSystem {
         &self.contacts
     }
 
+    /// Bring the collider index up to date with what moved. The contact
+    /// passes do this themselves; calling it first leaves them nothing to sync
+    /// (and `index_update_time` near zero).
+    pub(crate) fn sync_index(&mut self, world: &World) {
+        self.broad_phase.sync(world);
+    }
+
     /// Share the retained index with read-only pose consumers after propagation.
     /// Synchronize once at their phase boundary; never build a per-avatar index.
     pub(crate) fn support_index(&mut self, world: &World) -> &CollidableBvh {

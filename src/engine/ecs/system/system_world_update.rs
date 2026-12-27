@@ -296,7 +296,9 @@ impl SystemWorld {
             // Bodies on paths (train cars) move this step, before the carry
             // reads their decks (path_constraint_system.rs).
             let railed = crate::engine::ecs::system::path_constraint_system::step(world, step_sec);
+            cpu_profile.mark(Phase::PathStep);
             self.transform_changed_batch(world, visuals, railed);
+            cpu_profile.mark(Phase::PathPropagation);
             // Riders on a moving deck follow this step's deck motion before
             // contacts resolve against the deck (see attachment_carry.rs).
             let roots = self.attachment.step_carries(world, queue, step_sec);
@@ -304,7 +306,13 @@ impl SystemWorld {
             for change in self.attachment.take_carry_contacts() {
                 self.static_contact.apply_carry(change);
             }
+            cpu_profile.mark(Phase::CarryRiders);
             self.prepare_avatar_capsule_contact(world, visuals);
+            cpu_profile.mark(Phase::StepCapsules);
+            // The contact pass syncs too, then with nothing left to take in:
+            // done here only so it is timed apart.
+            self.static_contact.sync_index(world);
+            cpu_profile.mark(Phase::ContactIndexSync);
             let targets = self.static_contact.tick_substep(world, &self.attachment);
             self.transform_changed_batch(world, visuals, targets);
             cpu_profile.mark(Phase::VelocityContact);

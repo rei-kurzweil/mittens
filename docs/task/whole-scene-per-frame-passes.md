@@ -66,6 +66,26 @@ effects are hidden (`set_rendered`) and a car's eight seat banks are one mesh
 per surface. The renderer has no view frustum culling: what's loaded draws,
 behind the viewer too. All unmeasured.
 
+Recording of 2026-12-27 00:06 UTC (Line 1, around Union, 94,354 components,
+29 s, no shooting), means per frame. Not the same spot as the one before, so
+the drop in objects drawn (1,035 to 502) isn't a like-for-like result:
+
+| | seconds 0-10 | seconds 12-28 |
+|---|---|---|
+| fps | 33-44 | 44.0 |
+| update | 9.0 | 5.6 |
+| of it `velocity_contacts` | 2.9 | 0.7 |
+
+- `layout` is under 0.1 ms and `prep_combined_meshes` 1.6 ms.
+- The first stretch is probably the train running into Union (it leaves 10 s
+  after the start), inferred from the timing, not recorded.
+- `velocity_contacts` covered more than contacts. Now split, per physics step:
+  `path_step` (bodies on paths advance), `path_propagation` (their subtrees'
+  world matrices), `carry_riders`, `step_capsules`, `contact_index_sync` (the
+  collider index takes in what moved); `velocity_contacts` keeps the contact
+  tests and their corrections. Compare its old figures with the sum.
+- Each second's worst frame is about 33 ms, one missed frame. Cause unknown.
+
 Still grows with the scene, measure before changing:
 
 - `resolve_world_root_query` scans every component for the roots, then searches
