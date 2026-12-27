@@ -534,15 +534,24 @@ export fn subway_car(options: SubwayCarOptions) -> any {
     // doorways and under its floor) puts you off.
     // step_barrier: while the train moves, what's in here follows once a frame,
     // not on every physics step.
-    let deck = CollisionContext.step_barrier(true) {
-        name = name + "_deck_context"
+    // structure: what never leaves the car or moves in it is a ray target in
+    // the car's own coordinates, so the moving car refits none of it in the
+    // world's raycast index. Rays from anywhere search it (no reach zone).
+    // Cabinets, guns and the front's sliding panels go in the deck directly,
+    // outside it: a part taken out of a RaycastContext stays in its index.
+    let structure = RaycastContext {
+        name = name + "_structure"
         deck_box([0.0, FLOOR_TOP - 0.1, 0.0], [WIDTH, 0.2, LENGTH])
         shell
         glass
         for piece in deck_parts { piece }
     }
+    let deck = CollisionContext.step_barrier(true) {
+        name = name + "_deck_context"
+        structure
+    }
     for end in [-1.0, 1.0] {
-        if open_end(end) { deck.attach(gangway_half(end, half, trim, material)) }
+        if open_end(end) { structure.attach(gangway_half(end, half, trim, material)) }
     }
     // The front's window and gun port, in the deck like the panes: solid to
     // riders and to shots, shut or open.

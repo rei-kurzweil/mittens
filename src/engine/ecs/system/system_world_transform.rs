@@ -224,5 +224,68 @@ mod tests {
         assert_eq!(position(&world, wall), [6.0, 1.0, 0.0]);
         assert_eq!(position(&world, tip), [6.0, 1.0, 3.0]);
         assert_eq!(position(&world, sliding), [6.0, 0.0, 2.0]);
+        transform_deferral::settled();
+    }
+
+    /// A car whose wall rides behind a step barrier: after held steps the
+    /// contact index has only what's outside the barrier to look at, and
+    /// still sees the wall when it moves in the car.
+    #[test]
+    fn parts_that_rode_their_context_are_not_rechecked_after_held_steps() {
+        use crate::engine::ecs::component::{
+            CollidableComponent, CollisionContextComponent, ZoneComponent,
+        };
+        use crate::engine::ecs::system::collidable_bvh::CollidableBvh;
+        use crate::engine::ecs::system::transform_deferral;
+        let mut world = World::default();
+        let mut systems = SystemWorld::default();
+        let mut visuals = VisualWorld::default();
+        let car = world.add_component(TransformComponent::new());
+        let context = world.add_component(CollisionContextComponent::new().step_barrier(true));
+        world.add_child(car, context).unwrap();
+        let mut part = |parent, x| {
+            let frame = world.add_component(TransformComponent::new().with_position(x, 0.0, 0.0));
+            let zone = world.add_component(ZoneComponent::cube([0.5; 3]));
+            let collider = world.add_component(CollidableComponent::static_());
+            world.add_child(parent, frame).unwrap();
+            world.add_child(frame, zone).unwrap();
+            world.add_child(zone, collider).unwrap();
+            frame
+        };
+        let wall = part(context, 1.0);
+        let _step_plate = part(car, 2.0);
+        systems.transform_changed(&mut world, &mut visuals, car);
+        let mut local = CollidableBvh::with_contexts();
+        let mut in_world = CollidableBvh::default();
+        local.sync(&world);
+        in_world.sync(&world);
+        let set = |world: &mut World, id, translation| {
+            let component = world.get_component_by_id_as_mut::<TransformComponent>(id).unwrap();
+            component.transform.translation = translation;
+            component.transform.recompute_model();
+        };
+
+        transform_deferral::defer_visuals();
+        transform_deferral::hold_barriers(true);
+        set(&mut world, car, [5.0, 0.0, 0.0]);
+        systems.transform_changed_batch(&mut world, &mut visuals, [car]);
+        local.sync(&world);
+        let moved = transform_deferral::finish();
+        systems.transform_changed_batch(&mut world, &mut visuals, moved);
+        transform_deferral::settled();
+        assert_eq!(TransformSystem::world_position(&world, wall).unwrap(), [6.0, 0.0, 0.0]);
+
+        let posed = local.posed;
+        local.sync(&world);
+        assert_eq!(local.posed - posed, 1, "only the plate outside the barrier");
+        let posed = in_world.posed;
+        in_world.sync(&world);
+        assert_eq!(in_world.posed - posed, 2, "a world index follows both");
+
+        set(&mut world, wall, [1.0, 2.0, 0.0]);
+        systems.transform_changed(&mut world, &mut visuals, wall);
+        let posed = local.posed;
+        local.sync(&world);
+        assert_eq!(local.posed - posed, 1, "the wall moved in its car");
     }
 }

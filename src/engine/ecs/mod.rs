@@ -108,16 +108,30 @@ const CONTACT_CHANGE_LIMIT: usize = 65_536;
 
 /// Note `id` in every contact feed (`World::contact_changes`). A function
 /// of the field so typed writes can call it while holding their component.
-fn note_contact_change(
-    feeds: &mut [Option<std::collections::HashSet<ComponentId>>],
-    id: ComponentId,
-) {
+fn note_contact_change(feeds: &mut [ContactFeed], id: ComponentId) {
     for feed in feeds.iter_mut() {
-        if let Some(changes) = feed
+        feed.note(id);
+    }
+}
+
+/// One collision index's unread contact changes.
+#[derive(Debug)]
+struct ContactFeed {
+    /// `None` once it overflowed (`CONTACT_CHANGE_LIMIT`).
+    changes: Option<std::collections::HashSet<ComponentId>>,
+    /// The index keeps `CollisionContext` surfaces in their context's
+    /// coordinates, so it needn't hear of parts that only rode along with
+    /// their context's frame (`World::ridden_transform_mut`).
+    context_local: bool,
+}
+
+impl ContactFeed {
+    fn note(&mut self, id: ComponentId) {
+        if let Some(changes) = &mut self.changes
             && changes.insert(id)
             && changes.len() > CONTACT_CHANGE_LIMIT
         {
-            *feed = None;
+            self.changes = None;
         }
     }
 }
@@ -163,9 +177,9 @@ pub struct World {
     ids_by_type: HashMap<std::any::TypeId, std::collections::BTreeSet<ComponentId>>,
     /// Components a collision index must re-resolve (`CollidableBvh::sync`),
     /// one set per index (`contact_feed`), so each sees every change however
-    /// often the others sync. `None` once a set overflowed
-    /// (`CONTACT_CHANGE_LIMIT`): that index then refreshes in full.
-    contact_changes: RefCell<Vec<Option<std::collections::HashSet<ComponentId>>>>,
+    /// often the others sync. An overflowed set (`CONTACT_CHANGE_LIMIT`)
+    /// makes that index refresh in full.
+    contact_changes: RefCell<Vec<ContactFeed>>,
     /// Components whose record changed (added, reparented, children or
     /// label/GUID edited) or that were removed, in order with repeats, for
     /// the caches that patch themselves per change instead of rebuilding on
@@ -550,10 +564,13 @@ impl World {
     }
 
     /// A new reader of contact changes, starting from now; see
-    /// `take_contact_changes`.
-    pub(crate) fn contact_feed(&self) -> usize {
+    /// `take_contact_changes`. `context_local`: see `ContactFeed`.
+    pub(crate) fn contact_feed(&self, context_local: bool) -> usize {
         let mut feeds = self.contact_changes.borrow_mut();
-        feeds.push(Some(std::collections::HashSet::new()));
+        feeds.push(ContactFeed {
+            changes: Some(std::collections::HashSet::new()),
+            context_local,
+        });
         feeds.len() - 1
     }
 
@@ -567,7 +584,7 @@ impl World {
     ) -> bool {
         out.clear();
         let mut feeds = self.contact_changes.borrow_mut();
-        match feeds.get_mut(feed) {
+        match feeds.get_mut(feed).map(|feed| &mut feed.changes) {
             Some(Some(changes)) => {
                 std::mem::swap(changes, out);
                 true
@@ -787,6 +804,27 @@ impl World {
         let node = self.components.get_mut(c)?;
         let gltf = node.component.as_any_mut().downcast_mut::<component::GLTFComponent>()?;
         Some((&gltf.morph_targets, &mut gltf.morph_factors))
+    }
+
+    /// A transform whose world matrix is being brought up to date after it
+    /// rode along with its `CollisionContext`'s frame: its place in the
+    /// context hasn't changed, so only the indexes that keep every surface in
+    /// the world are told.
+    pub(crate) fn ridden_transform_mut(
+        &mut self,
+        c: ComponentId,
+    ) -> Option<&mut component::TransformComponent> {
+        let node = self.components.get_mut(c)?;
+        let transform = node
+            .component
+            .as_any_mut()
+            .downcast_mut::<component::TransformComponent>()?;
+        for feed in self.contact_changes.get_mut() {
+            if !feed.context_local {
+                feed.note(c);
+            }
+        }
+        Some(transform)
     }
 
     pub fn get_component_by_id_as_mut<T: 'static>(&mut self, c: ComponentId) -> Option<&mut T> {

@@ -368,6 +368,16 @@ pub(crate) fn home_context(world: &World, zone: ComponentId) -> Option<(Componen
     None
 }
 
+/// Whether `frame` is behind a step barrier that `zone` is not.
+fn framed_in_barrier(world: &World, zone: ComponentId, frame: ComponentId) -> bool {
+    let above = |node: ComponentId| {
+        std::iter::successors(world.parent_of(node), move |&id| world.parent_of(id))
+    };
+    above(frame).any(|id| {
+        super::transform_deferral::is_barrier(world, id) && !above(zone).any(|other| other == id)
+    })
+}
+
 fn role_of(world: &World, id: ComponentId) -> CollidableRole {
     world
         .get_component_by_id_as::<CollidableComponent>(id)
@@ -478,6 +488,13 @@ pub(crate) struct CollidableBvh {
     /// add anywhere may resolve it elsewhere, so any topology change
     /// re-resolves them.
     ref_framed: HashSet<ComponentId>,
+    /// Collidables outside a step barrier whose zone names a frame inside
+    /// one. That frame's moves with its context aren't noted
+    /// (`transform_deferral::settling`), so they are checked every sync.
+    framed_in_barrier: HashSet<ComponentId>,
+    /// Collidables synced while step barriers held, when parts behind one
+    /// can lag the frame above them: checked again by the next sync.
+    recheck: HashSet<ComponentId>,
     pub rebuilds: u64,
     pub refits: u64,
     pub refreshed: u64,
@@ -564,7 +581,7 @@ impl CollidableBvh {
     /// (their zone frame, context or suppression may resolve differently),
     /// and on any topology change those with a named frame.
     pub fn sync(&mut self, world: &World) {
-        let feed = *self.feed.get_or_insert_with(|| world.contact_feed());
+        let feed = *self.feed.get_or_insert_with(|| world.contact_feed(self.split_contexts));
         let mut dirty = std::mem::take(&mut self.changes);
         let fed = world.take_contact_changes(feed, &mut dirty);
         let mut topology = self
@@ -615,6 +632,13 @@ impl CollidableBvh {
         }
         self.cursor = Some(world.topology_cursor());
         self.changes = dirty;
+        if self.split_contexts {
+            moved.extend(self.recheck.drain());
+            moved.extend(self.framed_in_barrier.iter().copied());
+            if super::transform_deferral::holding() {
+                self.recheck.extend(moved.iter().chain(&affected).copied());
+            }
+        }
         let mut rebuild = false;
         let mut changed = HashSet::new();
         let mut moved: Vec<_> = moved.difference(&affected).copied().collect();
@@ -642,6 +666,7 @@ impl CollidableBvh {
                 }
             }
             self.movers.remove(&id);
+            self.framed_in_barrier.remove(&id);
             if world
                 .parent_of(id)
                 .and_then(|zone| world.get_component_by_id_as::<ZoneComponent>(zone))
@@ -667,6 +692,9 @@ impl CollidableBvh {
                         frame_id.or_else(|| zone_query::zone_frame_candidate(world, zone_id, z))
                     {
                         dependencies.push(frame);
+                        if z.frame_source.is_some() && framed_in_barrier(world, zone_id, frame) {
+                            self.framed_in_barrier.insert(id);
+                        }
                     }
                     if !c.enabled
                         || !z.enabled

@@ -114,8 +114,22 @@ Changed for it (unbuilt and unmeasured when written):
   noise growing with distance from the origin.
 - Outside the decks, so still updated each step: doors, lights, handles, seats.
 
-Compare `path_propagation` and `contact_index_sync` with the train moving, and
-whether `xr_input_and_contact` and `ray_gesture_input` fall with them.
+Measured 2026-12-27 on one ride each (10:27 with the barrier, 10:34 without),
+train moving, means per frame: 41.0 against 37.7 fps, update 8.04 against 9.05
+ms, `contact_index_sync` 0.72 against 1.34, `path_propagation` 0.54 against
+1.02. `physics_visuals_once` and `xr_input_and_contact` rose 0.13 each. Stopped,
+both rides are at 42 to 43 fps.
+
+Then, for the input phases (unbuilt and unmeasured when written; 0.77 and 0.59
+ms moving, 0.38 and 0.17 stopped):
+
+- `xr_input_and_contact` ends with a contact pass whose sync rechecked every
+  collider of every car after `physics_visuals_once` wrote their matrices. Parts
+  held through the steps can't have moved in their car, so that write no longer
+  tells the contact index (`transform_deferral::settling`,
+  `World::ridden_transform_mut`); the projectiles' index still hears.
+- `ray_gesture_input` refits the raycast index: the cars' fixed structure is now
+  in a RaycastContext ([raycast contexts](raycast-contexts.md)).
 
 Still grows with the scene, measure before changing:
 

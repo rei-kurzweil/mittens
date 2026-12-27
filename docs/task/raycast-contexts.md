@@ -39,7 +39,14 @@ doesn't ride the move), rebuilt when the world's topology
 (`query_revision`) or the index's membership changes: a car moving every
 frame queues its ~125 entries and checks nothing.
 
-Known limits: a context added or enabled after its targets registered
+2026-12-27, unbuilt: the cars' fixed structure (floor, shell, glass, seats,
+gangways) is in a second context per car with no reach zone, so every ray
+searches it. The cars' pointer index refits were most of what the moving train
+added to `ray_gesture_input` (0.17 to 0.59 ms). Cabinets, guns and the front's
+sliding panels stay out of it, for the first limit below.
+
+Known limits: a target reparented out of its context stays in that context's
+index, so don't put anything that can be picked up in one; a context added or enabled after its targets registered
 doesn't take them (they stay in the world index); the brute-force fallback
 (used only with no index at all) ignores reach zones.
 

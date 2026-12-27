@@ -328,6 +328,7 @@ impl SystemWorld {
             .filter(|&id| world.get_component_record(id).is_some())
             .collect();
         self.transform_changed_batch(world, visuals, moved);
+        crate::engine::ecs::system::transform_deferral::settled();
 
         cpu_profile.mark(Phase::DeferredTransformVisuals);
         // Publish post-physics owned poses; apply received ones before cameras.

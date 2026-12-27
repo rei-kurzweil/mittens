@@ -27,6 +27,7 @@ use std::cell::{Cell, RefCell};
 thread_local! {
     static ACTIVE: Cell<bool> = const { Cell::new(false) };
     static HOLDING: Cell<bool> = const { Cell::new(false) };
+    static SETTLING: Cell<bool> = const { Cell::new(false) };
     static CHANGED: RefCell<Vec<ComponentId>> = const { RefCell::new(Vec::new()) };
 }
 
@@ -49,6 +50,18 @@ pub(crate) fn hold_barriers(hold: bool) {
 /// Whether what's under step barriers is being held back right now.
 pub(crate) fn holding() -> bool {
     HOLDING.with(Cell::get)
+}
+
+/// Whether the full change after held steps is running (`finish` to
+/// `settled`): held parts get the matrices they missed. None moved in its
+/// context, so the contact index isn't told (`World::ridden_transform_mut`).
+pub(crate) fn settling() -> bool {
+    SETTLING.with(Cell::get)
+}
+
+/// The full change after `finish` is done.
+pub(crate) fn settled() {
+    SETTLING.with(|settling| settling.set(false));
 }
 
 /// Step barriers work unless `MITTENS_STEP_BARRIER=0`, for comparison.
@@ -116,8 +129,10 @@ pub(crate) fn ik_deferral_enabled() -> bool {
 }
 
 /// Stop deferring; the components changed meanwhile, in order, each once.
+/// Call `settled` after changing them in full if barriers held.
 pub(crate) fn finish() -> Vec<ComponentId> {
     ACTIVE.with(|active| active.set(false));
+    SETTLING.with(|settling| settling.set(holding()));
     hold_barriers(false);
     let mut changed = CHANGED.with_borrow_mut(std::mem::take);
     let mut seen = std::collections::HashSet::with_capacity(changed.len());

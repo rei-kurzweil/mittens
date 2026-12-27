@@ -39,6 +39,9 @@ struct ChildSteps {
     camera: bool,
     renderable: bool,
     may_trace: bool,
+    /// It only catches up with its CollisionContext's frame
+    /// (`transform_deferral::settling`).
+    rode: bool,
 }
 
 /// Where the world walk starts: a node to pop, or a node the caller already
@@ -60,6 +63,7 @@ impl ChildSteps {
         camera: true,
         renderable: true,
         may_trace: true,
+        rode: false,
     };
 
     fn for_node(node: &TreeNode) -> Self {
@@ -69,6 +73,7 @@ impl ChildSteps {
             camera: node.has(flag::CAMERA),
             renderable: node.has(flag::RENDERABLE),
             may_trace: node.has(flag::MAY_TRACE),
+            rode: false,
         }
     }
 }
@@ -294,6 +299,9 @@ impl TransformSystem {
         let mut passed = vec![Passed::None; descendants.len()];
         let mut visited = 0;
         let holding = super::transform_deferral::holding();
+        // After held steps: which descendants are at or below a held node.
+        let settling = super::transform_deferral::settling();
+        let mut rode = vec![false; if settling { descendants.len() } else { 0 }];
         for &event in &tree_events[event_range] {
             let index = (event & !POP) as usize;
             if event & POP != 0 {
@@ -329,6 +337,11 @@ impl TransformSystem {
                 }
             };
             visited += 1;
+            let mut steps = ChildSteps::for_node(node);
+            if settling {
+                steps.rode = node.has(flag::HELD) || (parent != root && rode[parent - base]);
+                rode[index - base] = steps.rode;
+            }
             let Some(next_world) = Self::visit_child(
                 world,
                 visuals,
@@ -337,7 +350,7 @@ impl TransformSystem {
                 node.has(flag::WORLD_PARENT_IS_TRANSFORM),
                 node.id,
                 current_world,
-                ChildSteps::for_node(node),
+                steps,
             ) else {
                 continue;
             };
@@ -544,7 +557,12 @@ impl TransformSystem {
                 authored_local
             };
             let w = Self::mat4_mul(inherited, effective_local);
-            if let Some(t) = world.get_component_by_id_as_mut::<TransformComponent>(child) {
+            let written = if steps.rode {
+                world.ridden_transform_mut(child)
+            } else {
+                world.get_component_by_id_as_mut::<TransformComponent>(child)
+            };
+            if let Some(t) = written {
                 t.transform.set_matrix_world(w);
             }
             if steps.layout {
