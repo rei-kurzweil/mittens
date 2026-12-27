@@ -27,10 +27,12 @@ unbroken run of the index list. The table has a row per run:
 - A merged mesh holds one material, so one object can be several merged
   meshes, each with its own table.
 
-`CombinedMesh` (not written) is the flat mesh and its table held as one value.
+`ComposedMesh` (not written) is the flat mesh and its table held as one value.
+It is what every mesh operator takes and returns; a plain mesh is one with a
+single part. (`CombineMesh` is the component that merges its children.)
 Today they travel separately, so an operator that changed the mesh would leave
-the table wrong. With one value every operator takes a `CombinedMesh` and returns
-a `CombinedMesh`, and operators can be chained:
+the table wrong. With one value every operator takes a `ComposedMesh` and returns
+a `ComposedMesh`, and operators can be chained:
 
     gather -> array -> extrude -> AO -> merge -> GPU
 
@@ -51,9 +53,9 @@ and each batch keeps its own list from part number to component.
   `destroyable`, `subway`, and
   `a_mesh_is_overwritten -- --ignored`.
 
-## 1. CombinedMesh and one merge
+## 1. ComposedMesh and one merge
 
-- [ ] `CombinedMesh` in `graphics/part_table.rs`: `CpuMesh` + table, numbered
+- [ ] `ComposedMesh` in `graphics/part_table.rs`: `CpuMesh` + table, numbered
   parts.
 - [ ] Move the merge out of `combine_mesh_system.rs` (`bake`) into `graphics/`,
   taking plain meshes, matrices and UVs, so it doesn't need the `World`.
@@ -61,7 +63,7 @@ and each batch keeps its own list from part number to component.
   treat normals differently: `bake` uses the model matrix, `Batch::push` its
   inverse transpose, which is the correct one under uneven scale. Boxes look
   the same either way; stretched curved parts will be shaded differently.
-- [ ] AO bake takes and returns a `CombinedMesh`.
+- [ ] AO bake takes and returns a `ComposedMesh`.
 
 Check: same vertex, index and draw counts as before; look at stretched curved
 parts; no slower to bake.
@@ -78,7 +80,7 @@ Check: the car looks right inside and out, and those edges still take damage.
 
 ## 3. Array along a path
 
-- [ ] Repeat a `CombinedMesh` at each step along a path, no script per copy
+- [ ] Repeat a `ComposedMesh` at each step along a path, no script per copy
   ([paths](path-and-path-constraint.md)).
 - [ ] Use it for Line 1's track and tunnels.
 
@@ -88,7 +90,7 @@ Check: load time against the script loop.
 
 - [ ] `separate` for scripts: by part, by connected piece, by plane.
 - [ ] Mirror (must also flip the triangles' winding).
-- [ ] Box shells, vertex AO and edge lines as steps over `CombinedMesh`
+- [ ] Box shells, vertex AO and edge lines as steps over `ComposedMesh`
   ([phases](geometry-bake-phases-and-vertex-ao.md)).
 - [ ] Fold cut parts back in, with fresh AO
   ([damaged AO](damaged-ao-rebake.md)).
