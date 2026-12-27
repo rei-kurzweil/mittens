@@ -9,8 +9,9 @@
 //! Phases:
 //!   A  moving, poles and handles raycastable (Climbable, keep_transforms),
 //!      in each car's RaycastContext: the current cars.
-//!   B  moving, the poles' and handles' raycastables removed: only the cars'
-//!      walls, windows and doors in the world index. With raycast contexts
+//!      The cars' fixed structure (walls, floor, seats) is in another, so
+//!      moved/frame should be near zero.
+//!   B  moving, the poles' and handles' raycastables removed. With raycast contexts
 //!      working, A matches B (before them, A refitted every pole and
 //!      handle part each frame: commit 5e9fea6f measures that).
 //!   C  stopped: the floor.
@@ -106,18 +107,16 @@ fn moving_train_raycast_refit_profile() {
     let a = run(&mut scene, frames);
     report("A moving, poles and handles in raycast contexts", &a, frames);
 
-    // The handles' Climbable generated a Raycastable on their root: turning
-    // it off takes every pole and handle part out of the index.
+    // The handles' Climbable generated a Raycastable on their near level (below
+    // the `_handles` root): turning it off takes every pole and handle part out of the index.
     let markers: Vec<_> = scene
         .world
         .all_components()
         .filter(|&id| scene.world.component_label(id) == Some("grabbable_generated_raycastable"))
         .filter(|&id| {
-            scene
-                .world
-                .parent_of(id)
-                .and_then(|parent| scene.world.component_label(parent))
-                .is_some_and(|label| label.ends_with("_handles"))
+            std::iter::successors(scene.world.parent_of(id), |&above| scene.world.parent_of(above))
+                .filter_map(|above| scene.world.component_label(above))
+                .any(|label| label.ends_with("_handles"))
         })
         .collect();
     assert_eq!(markers.len(), 3, "one handles root per car");
