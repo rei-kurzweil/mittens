@@ -1,6 +1,7 @@
 pub mod ao_bake;
 pub mod bounds;
 pub(crate) mod box_shell;
+pub mod composed_mesh;
 pub mod csg_mesh;
 pub mod custom_material;
 pub mod deformation;

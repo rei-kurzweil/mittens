@@ -1,10 +1,12 @@
-//! Which triangles of a merged mesh came from which part.
+//! Which component each part of a batch's composed mesh came from, and
+//! whether it is still drawn.
 //!
-//! Merging appends one part's triangles after another's, so a part is one
-//! range of the index list. A pass that keeps triangles in order (the AO
+//! A part is one range of the index list
+//! ([`ComposedMesh`](super::composed_mesh::ComposedMesh)). A pass that keeps triangles in order (the AO
 //! bake) can renumber vertices without invalidating the table.
 use std::ops::Range;
 
+use super::composed_mesh::ComposedMesh;
 use super::mesh::CpuMesh;
 use crate::engine::ecs::ComponentId;
 
@@ -19,13 +21,20 @@ struct Part {
 pub struct PartTable(Vec<Part>);
 
 impl PartTable {
-    /// `source`'s triangles are the mesh's `indices`.
-    pub fn push(&mut self, source: ComponentId, indices: Range<usize>) {
-        self.0.push(Part {
-            source,
-            indices,
-            hidden: false,
-        });
+    /// `sources` names `mesh`'s parts, in their order.
+    pub fn new(mesh: &ComposedMesh, sources: &[ComponentId]) -> Self {
+        debug_assert_eq!(mesh.parts().len(), sources.len());
+        Self(
+            sources
+                .iter()
+                .zip(mesh.parts())
+                .map(|(&source, indices)| Part {
+                    source,
+                    indices: indices.clone(),
+                    hidden: false,
+                })
+                .collect(),
+        )
     }
 
     /// Mark a part as no longer drawn; its indices, unless there's no such
@@ -63,12 +72,13 @@ mod tests {
         let cube = MeshFactory::cube();
         let count = cube.indices_u32.len();
         let base = cube.vertices.len() as u32;
-        let mut mesh = cube.clone();
-        mesh.vertices.extend(cube.vertices.iter().copied());
-        mesh.indices_u32.extend(cube.indices_u32.iter().map(|index| index + base));
-        let mut parts = PartTable::default();
-        parts.push(left, 0..count);
-        parts.push(right, count..count * 2);
+        let mut composed = ComposedMesh::default();
+        for _ in 0..2 {
+            let identity = crate::utils::math::mat4_identity();
+            composed.push(identity, cube.vertices.iter().copied(), &cube.indices_u32);
+        }
+        let mut parts = PartTable::new(&composed, &[left, right]);
+        let mut mesh = composed.into_mesh();
 
         assert_eq!(parts.hide(other), None);
         assert_eq!(parts.hide(right), Some(count..count * 2));

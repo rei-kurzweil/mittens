@@ -12,13 +12,14 @@ use crate::engine::ecs::system::{
     MeshBoundsSystem, MeshOutputKind, RenderableSystem, TransformSystem,
 };
 use crate::engine::graphics::bounds::Aabb;
-use crate::engine::graphics::mesh::CpuMesh;
+use crate::engine::graphics::composed_mesh::ComposedMesh;
+use crate::engine::graphics::mesh::{CpuMesh, CpuVertex};
 use crate::engine::graphics::part_table::PartTable;
 use crate::engine::graphics::primitives::{
     CpuMeshHandle, GpuRenderable, InstanceHandle, MaterialHandle, Transform,
 };
 use crate::engine::graphics::{MeshUploader, RenderAssets, VisualWorld};
-use crate::utils::math::{mat4_inverse, mat4_mul, mat4_mul_vec4, vec3_normalize};
+use crate::utils::math::{mat4_inverse, mat4_mul};
 
 #[path = "combine_mesh_occlusion.rs"]
 mod occlusion;
@@ -309,10 +310,13 @@ impl CombineMeshSystem {
             return false;
         }
 
-        let Some((mesh, material, parts)) = bake(world, assets, root_inverse, &sources) else {
+        let Some((composed, material, composed_of)) =
+            bake(world, assets, root_inverse, &sources)
+        else {
             return false;
         };
-        let (mesh, ao) = self.occlusion.apply(world, root, mesh);
+        let parts = PartTable::new(&composed, &composed_of);
+        let (mesh, ao) = self.occlusion.apply(world, root, composed.into_mesh());
         let (occlusion, baking) = match ao {
             Occlusion::None => (None, None),
             Occlusion::Ready(key) => (Some(key), None),
@@ -607,17 +611,18 @@ pub(super) fn source_mesh(
     )
 }
 
+/// Compose the sources' meshes in the root's frame. Also the material, and the
+/// source of each part (skinned ones are left out).
 fn bake(
     world: &World,
     assets: &RenderAssets,
     root_inverse: [[f32; 4]; 4],
     sources: &[ComponentId],
-) -> Option<(CpuMesh, crate::engine::graphics::MaterialHandle, PartTable)> {
+) -> Option<(ComposedMesh, MaterialHandle, Vec<ComponentId>)> {
     let first = world.get_component_by_id_as::<RenderableComponent>(*sources.first()?)?;
     let material = first.renderable.material;
-    let mut vertices = Vec::new();
-    let mut indices: Vec<u32> = Vec::new();
-    let mut parts = PartTable::default();
+    let mut composed = ComposedMesh::default();
+    let mut composed_of = Vec::with_capacity(sources.len());
     for &source in sources {
         let mesh = assets.cpu_mesh(source_mesh(world, assets, source)?)?;
         if mesh.joints0.is_some() || mesh.weights0.is_some() {
@@ -628,21 +633,14 @@ fn bake(
             .children_of(source)
             .iter()
             .find_map(|&child| world.get_component_by_id_as::<UVComponent>(child));
-        let base = vertices.len() as u32;
-        vertices.extend(mesh.vertices.iter().enumerate().map(|(index, v)| {
-            let p = mat4_mul_vec4(model, [v.pos[0], v.pos[1], v.pos[2], 1.0]);
-            let n = mat4_mul_vec4(model, [v.normal[0], v.normal[1], v.normal[2], 0.0]);
-            crate::engine::graphics::mesh::CpuVertex {
-                pos: [p[0], p[1], p[2]],
-                normal: vec3_normalize([n[0], n[1], n[2]]),
-                uv: uv.map_or(v.uv, |uv| uv.uvs.get(index).copied().unwrap_or([0.0, 0.0])),
-            }
-        }));
-        let start = indices.len();
-        indices.extend(mesh.indices_u32.iter().map(|index| base + index));
-        parts.push(source, start..indices.len());
+        let vertices = mesh.vertices.iter().enumerate().map(|(index, v)| CpuVertex {
+            uv: uv.map_or(v.uv, |uv| uv.uvs.get(index).copied().unwrap_or([0.0, 0.0])),
+            ..*v
+        });
+        composed.push(model, vertices, &mesh.indices_u32);
+        composed_of.push(source);
     }
-    (!vertices.is_empty()).then(|| (CpuMesh::new(vertices, indices), material, parts))
+    (!composed.is_empty()).then_some((composed, material, composed_of))
 }
 
 fn local_bounds(mesh: &CpuMesh) -> Option<Aabb> {
@@ -1418,6 +1416,7 @@ mod tests {
             &sources,
         )
         .unwrap();
+        let mesh = mesh.into_mesh();
         assert_eq!(sources, vec![left, right]);
         assert_eq!(material, MaterialHandle::TOON_MESH);
         assert_eq!(
@@ -1460,6 +1459,7 @@ mod tests {
             &[source],
         )
         .unwrap();
+        let baked = baked.into_mesh();
         assert_eq!(
             baked.indices_u32.len(),
             3,
@@ -1672,6 +1672,7 @@ mod tests {
             &[first, second],
         )
         .unwrap();
+        let mesh = mesh.into_mesh();
         assert_eq!(mesh.vertices.len(), 48);
         assert!(
             mesh.vertices[..24]
