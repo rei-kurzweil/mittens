@@ -9,6 +9,9 @@ mod ship_startup;
 #[path = "vulkano_mirror_orientation_tests.rs"]
 mod mirror_orientation;
 
+#[path = "vulkano_mesh_transfer_tests.rs"]
+mod mesh_transfers;
+
 #[path = "vulkano_twilight_sky_tests.rs"]
 mod twilight_sky;
 

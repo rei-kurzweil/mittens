@@ -97,8 +97,11 @@ pub(crate) enum Phase {
     CarryRiders,
     StepCapsules,
     ContactIndexSync,
+    // Sending mesh data to the GPU, whichever phase asked for it: that phase
+    // counts this time too.
+    MeshUploads,
 }
-pub(crate) const COUNT: usize = 82;
+pub(crate) const COUNT: usize = 83;
 pub(crate) const NAMES: [&str; COUNT] = [
     "universe_start",
     "systems_tick_total",
@@ -184,4 +187,5 @@ pub(crate) const NAMES: [&str; COUNT] = [
     "carry_riders",
     "step_capsules",
     "contact_index_sync",
+    "mesh_uploads",
 ];

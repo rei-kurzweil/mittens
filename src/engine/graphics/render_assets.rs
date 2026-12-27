@@ -171,6 +171,70 @@ impl RenderAssets {
         self.transient_free.push(handle);
     }
 
+    /// A transient copy of `base` with other indices; the GPU shares the
+    /// vertices where it can.
+    pub fn copy_mesh_with_indices(
+        &mut self,
+        uploader: &mut dyn MeshUploader,
+        base: CpuMeshHandle,
+        indices: Vec<u32>,
+    ) -> Result<(CpuMeshHandle, MeshHandle), Box<dyn std::error::Error>> {
+        let source = self.cpu_mesh(base).ok_or("invalid CpuMeshHandle")?;
+        let mut mesh = CpuMesh::new(source.vertices.clone(), indices);
+        mesh.primitive_topology = source.primitive_topology;
+        let shared = self.gpu_meshes.get(&base).and_then(|&base| {
+            uploader.upload_mesh_indices(base, &mesh.indices_u32).ok()
+        });
+        let copy = self.register_transient_mesh(mesh);
+        if let Some(gpu) = shared {
+            self.gpu_meshes.insert(copy, gpu);
+        }
+        match self.gpu_mesh_handle(uploader, copy) {
+            Ok(gpu) => Ok((copy, gpu)),
+            Err(error) => {
+                self.release_transient_mesh(uploader, copy);
+                Err(error)
+            }
+        }
+    }
+
+    /// Overwrite some of a transient mesh's indices, from `first` on. Returns
+    /// its GPU mesh: another one if the renderer had to upload it again.
+    pub fn write_mesh_indices(
+        &mut self,
+        uploader: &mut dyn MeshUploader,
+        handle: CpuMeshHandle,
+        first: usize,
+        indices: &[u32],
+    ) -> Result<MeshHandle, Box<dyn std::error::Error>> {
+        if !self.transient_live.contains(&handle) {
+            return Err("only a transient mesh can be overwritten".into());
+        }
+        let gpu = self.gpu_mesh_handle(uploader, handle)?;
+        let range = first..first + indices.len();
+        let mesh = &mut self.cpu_meshes[handle.0 as usize];
+        let written = mesh
+            .indices_u32
+            .get_mut(range.clone())
+            .ok_or("indices do not fit the mesh")?;
+        let before = written.to_vec();
+        written.copy_from_slice(indices);
+        if uploader.write_mesh_indices(gpu, first, indices).is_ok() {
+            return Ok(gpu);
+        }
+        match uploader.upload_mesh(mesh) {
+            Ok(new) => {
+                uploader.release_mesh(gpu);
+                self.gpu_meshes.insert(handle, new);
+                Ok(new)
+            }
+            Err(error) => {
+                mesh.indices_u32[range].copy_from_slice(&before);
+                Err(error)
+            }
+        }
+    }
+
     /// Reuse immutable static geometry when a scene regenerates the same building.
     pub(crate) fn register_combined_mesh(&mut self, mesh: CpuMesh) -> CpuMeshHandle {
         debug_assert!(

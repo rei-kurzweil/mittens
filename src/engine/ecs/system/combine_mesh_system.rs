@@ -84,9 +84,8 @@ impl CombinedOutput {
         assets: &mut RenderAssets,
         uploader: &mut dyn MeshUploader,
         mesh: CpuMesh,
-        transient: bool,
     ) -> bool {
-        let cpu_mesh = if transient {
+        let cpu_mesh = if self.transient {
             assets.register_transient_mesh(mesh)
         } else {
             assets.register_combined_mesh(mesh)
@@ -95,7 +94,7 @@ impl CombinedOutput {
         let (Some(instance), Ok(gpu_mesh)) =
             (instance, assets.gpu_mesh_handle(uploader, cpu_mesh))
         else {
-            if transient {
+            if self.transient {
                 assets.release_transient_mesh(uploader, cpu_mesh);
             }
             return false;
@@ -107,7 +106,50 @@ impl CombinedOutput {
             assets.release_transient_mesh(uploader, self.mesh);
         }
         self.mesh = cpu_mesh;
-        self.transient = transient;
+        true
+    }
+
+    /// Collapse the triangles of `indices` to a point: a write to this batch's
+    /// own mesh, which it gets here if it was drawing a shared one.
+    fn collapse(
+        &mut self,
+        visuals: &mut VisualWorld,
+        assets: &mut RenderAssets,
+        uploader: &mut dyn MeshUploader,
+        indices: std::ops::Range<usize>,
+    ) -> bool {
+        if indices.is_empty() {
+            return true;
+        }
+        let Some(instance) = visuals.instance(self.handle).copied() else {
+            return false;
+        };
+        let Some(mesh) = assets.cpu_mesh(self.mesh) else {
+            return false;
+        };
+        let Some(&point) = mesh.indices_u32.get(indices.start) else {
+            return false;
+        };
+        let result = if self.transient {
+            let points = vec![point; indices.len()];
+            assets
+                .write_mesh_indices(uploader, self.mesh, indices.start, &points)
+                .map(|gpu| (self.mesh, gpu))
+        } else {
+            let mut all = mesh.indices_u32.clone();
+            all[indices].fill(point);
+            assets.copy_mesh_with_indices(uploader, self.mesh, all)
+        };
+        let Ok((mesh, gpu_mesh)) = result else {
+            return false;
+        };
+        self.mesh = mesh;
+        self.transient = true;
+        if instance.renderable.mesh != gpu_mesh {
+            let mut renderable = instance.renderable;
+            renderable.mesh = gpu_mesh;
+            visuals.update(self.handle, renderable, instance.transform);
+        }
         true
     }
 }
@@ -380,7 +422,7 @@ impl CombineMeshSystem {
             };
             let mut mesh = mesh.clone();
             output.parts.blank_hidden(&mut mesh);
-            if !output.swap_mesh(visuals, assets, uploader, mesh, output.transient) {
+            if !output.swap_mesh(visuals, assets, uploader, mesh) {
                 continue;
             }
             output.occlusion = Some(key);
@@ -415,9 +457,9 @@ impl CombineMeshSystem {
         let Some(mut parts) = self.outputs.get(&root).map(|output| output.parts.clone()) else {
             return true;
         };
-        if !parts.hide(source) {
+        let Some(indices) = parts.hide(source) else {
             return true;
-        }
+        };
         let keep = world
             .get_component_by_id_as::<CombineMeshComponent>(root)
             .is_some_and(|component| component.keep_transforms);
@@ -429,13 +471,9 @@ impl CombineMeshSystem {
         let Some(output) = self.outputs.get_mut(&root) else {
             return true;
         };
-        let Some(mut mesh) = assets.cpu_mesh(output.mesh).cloned() else {
-            return false;
-        };
         // Otherwise an edit is waiting to be baked: leave it to that.
         let current = print(assets, &sources) == output.fingerprint;
-        parts.blank_hidden(&mut mesh);
-        if !output.swap_mesh(visuals, assets, uploader, mesh, true) {
+        if !output.collapse(visuals, assets, uploader, indices) {
             return false;
         }
         output.parts = parts;
@@ -1051,6 +1089,74 @@ mod tests {
         pass!();
         let healed = assets.cpu_mesh(combine.outputs[&root].mesh).unwrap();
         assert_eq!(healed.indices_u32, whole.indices_u32);
+    }
+
+    /// One that can share vertices and overwrite indices, noting each call.
+    #[derive(Default)]
+    struct WritingUploader(Vec<(&'static str, usize)>);
+
+    impl MeshUploader for WritingUploader {
+        fn upload_mesh(
+            &mut self,
+            mesh: &CpuMesh,
+        ) -> Result<MeshHandle, Box<dyn std::error::Error>> {
+            self.0.push(("mesh", mesh.indices_u32.len()));
+            Ok(MeshHandle(self.0.len() as u32))
+        }
+        fn upload_mesh_indices(
+            &mut self,
+            _base: MeshHandle,
+            indices: &[u32],
+        ) -> Result<MeshHandle, Box<dyn std::error::Error>> {
+            self.0.push(("indices", indices.len()));
+            Ok(MeshHandle(self.0.len() as u32))
+        }
+        fn write_mesh_indices(
+            &mut self,
+            _mesh: MeshHandle,
+            _first: usize,
+            indices: &[u32],
+        ) -> Result<(), Box<dyn std::error::Error>> {
+            self.0.push(("write", indices.len()));
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn a_batch_takes_its_own_indices_once_then_only_the_cut_parts_are_sent() {
+        let mut world = World::default();
+        let parent = world.add_component(TransformComponent::new());
+        let root = world.add_component(CombineMeshComponent::keep_transforms());
+        let parts = [(); 3].map(|()| world.add_component(RenderableComponent::cube()));
+        world.add_child(parent, root).unwrap();
+        for part in parts {
+            world.add_child(root, part).unwrap();
+        }
+        let mut visuals = VisualWorld::default();
+        let mut assets = RenderAssets::new();
+        let mut uploader = WritingUploader::default();
+        let mut combine = CombineMeshSystem::default();
+        combine.reconcile_and_build(
+            &mut world,
+            &mut visuals,
+            &mut assets,
+            &mut uploader,
+            &mut RenderableSystem::default(),
+            &mut MeshBoundsSystem::default(),
+        );
+        let shared = combine.outputs[&root].mesh;
+        let all = assets.cpu_mesh(shared).unwrap().indices_u32.len();
+        uploader.0.clear();
+        for part in &parts[..2] {
+            assert!(combine.hide_part(&world, &mut visuals, &mut assets, &mut uploader, *part));
+        }
+        assert_eq!(uploader.0, [("indices", all), ("write", all / 3)]);
+        let output = &combine.outputs[&root];
+        let own = assets.cpu_mesh(output.mesh).unwrap();
+        let whole = assets.cpu_mesh(shared).unwrap();
+        assert_ne!(own.indices_u32[..all / 3], whole.indices_u32[..all / 3]);
+        assert_eq!(own.indices_u32[all / 3 * 2..], whole.indices_u32[all / 3 * 2..]);
+        assert!(own.indices_u32[..all / 3].iter().all(|&index| index == own.indices_u32[0]));
     }
 
     #[test]

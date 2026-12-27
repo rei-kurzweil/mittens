@@ -25,7 +25,8 @@ use std::sync::Arc;
 use view::{CameraUniform, EyeCamera};
 
 struct Mesh {
-    vertices: Buffer,
+    /// Shared by meshes that differ only in their indices.
+    vertices: Arc<Buffer>,
     indices: Buffer,
     count: u32,
 }
@@ -461,6 +462,21 @@ impl SceneRenderer {
                 .is_some_and(|instances| instances.iter().all(|&deformed| deformed))
     }
 }
+impl SceneRenderer {
+    fn free_mesh_slot(&self) -> usize {
+        self.meshes
+            .iter()
+            .position(Option::is_none)
+            .unwrap_or(self.meshes.len())
+    }
+    fn place(&mut self, index: usize, mesh: Mesh) {
+        if index == self.meshes.len() {
+            self.meshes.push(Some(mesh));
+        } else {
+            self.meshes[index] = Some(mesh);
+        }
+    }
+}
 impl MeshUploader for SceneRenderer {
     fn release_mesh(&mut self, handle: MeshHandle) {
         // render() waits for submission completion before returning. Uploads
@@ -484,11 +500,7 @@ impl MeshUploader for SceneRenderer {
         {
             return Err("invalid triangle mesh".into());
         }
-        let index = self
-            .meshes
-            .iter()
-            .position(Option::is_none)
-            .unwrap_or(self.meshes.len());
+        let index = self.free_mesh_slot();
         let handle = MeshHandle(u32::try_from(index)?);
         // Skinned meshes also keep their static buffers for the bind pose.
         self.deformation.upload(handle, mesh)?;
@@ -505,16 +517,54 @@ impl MeshUploader for SceneRenderer {
         )?;
         indices.write(unsafe { bytes(&mesh.indices_u32) })?;
         let mesh = Mesh {
-            vertices,
+            vertices: Arc::new(vertices),
             indices,
             count: u32::try_from(mesh.indices_u32.len())?,
         };
-        if index == self.meshes.len() {
-            self.meshes.push(Some(mesh));
-        } else {
-            self.meshes[index] = Some(mesh);
-        }
+        self.place(index, mesh);
         Ok(handle)
+    }
+    fn upload_mesh_indices(
+        &mut self,
+        base: MeshHandle,
+        indices: &[u32],
+    ) -> std::result::Result<MeshHandle, Box<dyn std::error::Error>> {
+        let vertices = match self.meshes.get(base.0 as usize) {
+            Some(Some(mesh)) => mesh.vertices.clone(),
+            _ => return Err("no such mesh".into()),
+        };
+        if self.deformation.is_skinned(base) || indices.is_empty() {
+            return Err("cannot share this mesh's vertices".into());
+        }
+        let mut buffer = Buffer::new(
+            self.gpu.clone(),
+            std::mem::size_of_val(indices),
+            vk::BufferUsageFlags::INDEX_BUFFER,
+        )?;
+        buffer.write(unsafe { bytes(indices) })?;
+        let index = self.free_mesh_slot();
+        let handle = MeshHandle(u32::try_from(index)?);
+        let mesh = Mesh {
+            vertices,
+            indices: buffer,
+            count: u32::try_from(indices.len())?,
+        };
+        self.place(index, mesh);
+        Ok(handle)
+    }
+    fn write_mesh_indices(
+        &mut self,
+        mesh: MeshHandle,
+        first: usize,
+        indices: &[u32],
+    ) -> std::result::Result<(), Box<dyn std::error::Error>> {
+        // As for release_mesh: no frame is in flight here.
+        let Some(Some(mesh)) = self.meshes.get_mut(mesh.0 as usize) else {
+            return Err("no such mesh".into());
+        };
+        let offset = first * std::mem::size_of::<u32>();
+        mesh.indices.write_at(offset, unsafe { bytes(indices) })?;
+        Ok(())
     }
 }
 impl TextureUploader for SceneRenderer {

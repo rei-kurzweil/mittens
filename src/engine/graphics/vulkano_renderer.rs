@@ -210,6 +210,7 @@ mod vulkano_backend {
     include!(concat!(env!("CARGO_MANIFEST_DIR"), "/src/engine/graphics/vulkano_material_bindings.rs"));
 
     include!(concat!(env!("CARGO_MANIFEST_DIR"), "/src/engine/graphics/vulkano_retained_uploads.rs"));
+    include!(concat!(env!("CARGO_MANIFEST_DIR"), "/src/engine/graphics/vulkano_mesh_transfers.rs"));
     include!(concat!(env!("CARGO_MANIFEST_DIR"), "/src/engine/graphics/vulkano_bloom_commands.rs"));
     include!(concat!(env!("CARGO_MANIFEST_DIR"), "/src/engine/graphics/vulkano_command_reuse.rs"));
     include!(concat!(env!("CARGO_MANIFEST_DIR"), "/src/engine/graphics/vulkano_gpu_timer.rs"));
@@ -690,6 +691,7 @@ mod vulkano_backend {
         // Stable view uploads and retained commands; replace busy storage without waiting.
         command_reuse: CommandReuse,
         retained_uploads: std::cell::RefCell<RetainedUploads>,
+        mesh_transfers: MeshTransfers,
         retained_rig: Option<RigBinding>,
         last_instance_exclusion: Option<crate::engine::graphics::primitives::InstanceHandle>,
 
@@ -2273,6 +2275,7 @@ mod vulkano_backend {
                 window_rough_transmission_targets: None,
 
                 retained_uploads: std::cell::RefCell::new(RetainedUploads::default()),
+                mesh_transfers: MeshTransfers::default(),
                 command_reuse: CommandReuse::default(),
                 retained_rig: None,
                 last_instance_exclusion: None,
@@ -4111,35 +4114,38 @@ mod vulkano_backend {
             };
 
             // Copy staging -> device-local.
-            let mut cbb = AutoCommandBufferBuilder::primary(
-                self.command_buffer_allocator.clone(),
-                queue.queue_family_index(),
-                CommandBufferUsage::OneTimeSubmit,
-            )?;
-
-            cbb.copy_buffer(CopyBufferInfo::buffers(vertices_src, vertices_dst.clone()))?;
+            let mut copies = vec![CopyBufferInfo::buffers(vertices_src, vertices_dst.clone())];
             if let (Some(src), Some(dst)) = (skin_src, skin_dst.as_ref()) {
-                cbb.copy_buffer(CopyBufferInfo::buffers(src, dst.clone()))?;
+                copies.push(CopyBufferInfo::buffers(src, dst.clone()));
             }
-            cbb.copy_buffer(CopyBufferInfo::buffers(indices_src, indices_dst.clone()))?;
+            copies.push(CopyBufferInfo::buffers(indices_src, indices_dst.clone()));
             if let Some((base_src, skin_src_global, base_dst, skin_dst_global)) =
                 deformation_replacement.as_ref()
             {
-                cbb.copy_buffer(CopyBufferInfo::buffers(base_src.clone(), base_dst.clone()))?;
-                cbb.copy_buffer(CopyBufferInfo::buffers(
+                copies.push(CopyBufferInfo::buffers(base_src.clone(), base_dst.clone()));
+                copies.push(CopyBufferInfo::buffers(
                     skin_src_global.clone(),
                     skin_dst_global.clone(),
-                ))?;
+                ));
+                if let Some((src, dst)) = morph_replacement.as_ref() {
+                    copies.push(CopyBufferInfo::buffers(src.clone(), dst.clone()));
+                }
+                // The shared skinning buffers are replaced whole, so these wait.
+                let mut cbb = AutoCommandBufferBuilder::primary(
+                    self.command_buffer_allocator.clone(),
+                    queue.queue_family_index(),
+                    CommandBufferUsage::OneTimeSubmit,
+                )?;
+                for copy in copies {
+                    cbb.copy_buffer(copy)?;
+                }
+                cbb.build()?
+                    .execute(queue.clone())?
+                    .then_signal_fence_and_flush()?
+                    .wait(None)?;
+            } else {
+                self.queue_mesh_copies(copies)?;
             }
-            if let Some((src, dst)) = morph_replacement.as_ref() {
-                cbb.copy_buffer(CopyBufferInfo::buffers(src.clone(), dst.clone()))?;
-            }
-
-            let cb = cbb.build()?;
-
-            cb.execute(queue.clone())?
-                .then_signal_fence_and_flush()?
-                .wait(None)?;
 
             if let Some((_, _, base_dst, skin_dst_global)) = deformation_replacement {
                 self.deformation_base_buffer = Some(base_dst);

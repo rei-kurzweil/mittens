@@ -1,7 +1,11 @@
 // Preserve access provenance through a sequence of primary command buffers.
 // Vulkano 0.35 returns Unknown immediately for a buffer/image absent from its
 // most recent command buffer. Forward Unknown to the preceding future, without
-// overriding a denial or claiming access ourselves.
+// overriding a denial.
+// It also answers Unknown for a write to a buffer that earlier commands of the
+// chain only read, which it then refuses while they run. The chain is one
+// queue's, in order, and a primary command buffer starts with a barrier on
+// every buffer it uses, so such a write is safe: grant it.
 use std::ops::Range;
 use vulkano::device::{Device, DeviceOwned, Queue};
 use vulkano::image::ImageLayout;
@@ -108,7 +112,8 @@ unsafe impl DeviceOwned for AccessChain {
     }
 }
 // SAFETY: No work is added, removed or independently submitted here. Unknown
-// access is resolved only by asking the actual preceding work on the same queue;
+// access is resolved only by asking the actual preceding work on the same queue
+// (a write after its reads included, see above);
 // explicit denials and image-layout mismatches are always preserved.
 unsafe impl GpuFuture for AccessChain {
     fn cleanup_finished(&mut self) {
@@ -142,12 +147,22 @@ unsafe impl GpuFuture for AccessChain {
             .current
             .check_buffer_access(buffer, range.clone(), exclusive, queue)
         {
-            Err(AccessCheckError::Unknown) => self
-                .previous
-                .inner
-                .lock()
-                .unwrap()
-                .check_buffer_access(buffer, range, exclusive, queue),
+            Err(AccessCheckError::Unknown) => {
+                let earlier = self
+                    .previous
+                    .inner
+                    .lock()
+                    .unwrap()
+                    .check_buffer_access(buffer, range.clone(), exclusive, queue);
+                match earlier {
+                    Err(AccessCheckError::Unknown)
+                        if exclusive && self.queue().is_some_and(|own| *own == *queue) =>
+                    {
+                        self.check_buffer_access(buffer, range, false, queue)
+                    }
+                    result => result,
+                }
+            }
             result => result,
         }
     }

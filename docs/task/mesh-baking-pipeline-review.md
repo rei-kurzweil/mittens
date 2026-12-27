@@ -113,10 +113,13 @@ part only. Later, off the frame, stages 3 and 4 can fold the cut part back in
 
 As built (`graphics/part_table.rs`, `CombineMeshSystem::hide_part`): the
 table holds each part's source, index range and whether it is hidden; surface
-and bounds wait for an operator that needs them. Hiding a part copies the
-whole batch's mesh with that part's triangles collapsed and uploads it, once
-per part cut, on the frame the cut lands. The copy belongs to that batch alone;
-identical undamaged batches keep sharing theirs. A later edit to the batch
+and bounds wait for an operator that needs them. The first part hidden gives
+the batch its own index buffer over the vertices it still shares with
+identical ones (`MeshUploader::upload_mesh_indices`); each later one overwrites
+its own indices there (`write_mesh_indices`), and recorded draws stay valid.
+Neither waits for the GPU (`graphics/vulkano_mesh_transfers.rs`: mesh copies
+run ahead of the next frame, skinned meshes excepted). The live timings'
+`mesh_uploads` is the CPU time all mesh uploads take. A later edit to the batch
 bakes it without the cut parts, AO included. The hit part comes from its
 source, which damage already knows, not from a triangle.
 

@@ -16,6 +16,12 @@ impl VulkanoState {
         scene_snapshot: Option<RefractionSnapshotViews>,
         rough_transmission_pyramid: Option<RoughTransmissionPyramidViews>,
     ) -> Result<ViewCommands, Box<dyn std::error::Error>> {
+        if !self.mesh_transfers.copies.is_empty() {
+            let _time = crate::engine::frame_timings::PhaseLaps::new(
+                crate::engine::update_phases::Phase::MeshUploads,
+            );
+            self.submit_mesh_transfers(false)?;
+        }
         let commands = {
             let _record = crate::engine::frame_timings::scope(crate::engine::frame_timings::Part::Record);
             self.record_view_commands(

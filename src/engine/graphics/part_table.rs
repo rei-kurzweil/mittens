@@ -28,12 +28,11 @@ impl PartTable {
         });
     }
 
-    /// Mark a part as no longer drawn; false if there's none or it already is.
-    pub fn hide(&mut self, source: ComponentId) -> bool {
-        match self.0.iter_mut().find(|part| part.source == source) {
-            Some(part) => !std::mem::replace(&mut part.hidden, true),
-            None => false,
-        }
+    /// Mark a part as no longer drawn; its indices, unless there's no such
+    /// part or it already was.
+    pub fn hide(&mut self, source: ComponentId) -> Option<Range<usize>> {
+        let part = self.0.iter_mut().find(|part| part.source == source)?;
+        (!std::mem::replace(&mut part.hidden, true)).then(|| part.indices.clone())
     }
 
     /// Collapse the hidden parts' triangles to points, which draw nothing.
@@ -71,9 +70,9 @@ mod tests {
         parts.push(left, 0..count);
         parts.push(right, count..count * 2);
 
-        assert!(!parts.hide(other));
-        assert!(parts.hide(right));
-        assert!(!parts.hide(right), "already hidden");
+        assert_eq!(parts.hide(other), None);
+        assert_eq!(parts.hide(right), Some(count..count * 2));
+        assert_eq!(parts.hide(right), None, "already hidden");
         parts.blank_hidden(&mut mesh);
         assert_eq!(mesh.indices_u32[..count], cube.indices_u32[..]);
         assert_eq!(mesh.indices_u32.len(), count * 2);

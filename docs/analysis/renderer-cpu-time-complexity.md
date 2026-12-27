@@ -46,9 +46,12 @@ Our texture upload helpers also perform a flush + wait:
 
 - `src/engine/graphics/vulkano_texture_upload.rs`
 
-We also do the same pattern for mesh uploads (staging -> device-local buffer copy):
+Skinned mesh uploads do the same, as they replace the shared skinning buffers:
 
 - `src/engine/graphics/vulkano_renderer.rs` (`upload_mesh`)
+
+Other mesh uploads don't wait: their copies are submitted ahead of the next
+frame (`src/engine/graphics/vulkano_mesh_transfers.rs`).
 
 This is fine for “load at startup”, but it will be very noticeable if used during gameplay frames or in bursts.
 

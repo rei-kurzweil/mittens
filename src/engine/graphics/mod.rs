@@ -89,6 +89,25 @@ pub trait MeshUploader {
     /// Release exclusively owned runtime geometry after removing its instances.
     fn release_mesh(&mut self, _handle: MeshHandle) {}
     fn upload_mesh(&mut self, mesh: &CpuMesh) -> Result<MeshHandle, Box<dyn std::error::Error>>;
+    /// A mesh that shares `base`'s vertices and has its own indices. An error
+    /// means the caller has to upload the whole mesh.
+    fn upload_mesh_indices(
+        &mut self,
+        _base: MeshHandle,
+        _indices: &[u32],
+    ) -> Result<MeshHandle, Box<dyn std::error::Error>> {
+        Err("sharing vertices is not supported by this renderer".into())
+    }
+    /// Overwrite some of a mesh's indices, from `first` on. An error means
+    /// nothing was written.
+    fn write_mesh_indices(
+        &mut self,
+        _mesh: MeshHandle,
+        _first: usize,
+        _indices: &[u32],
+    ) -> Result<(), Box<dyn std::error::Error>> {
+        Err("updating a mesh is not supported by this renderer".into())
+    }
 }
 
 /// Trait for uploading decoded textures to the GPU.
