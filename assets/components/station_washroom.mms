@@ -110,7 +110,7 @@ export fn station_washroom(options: StationWashroomOptions) -> any {
     }
     fixtures.attach(mirror_spot)
     // Dimmer than the halls: a small tiled room is easily over-lit.
-    let lamp = fluorescent_light({ name = name + "_washroom_light" intensity = 1.0 distance = 7.0 haze = 0.12 })
+    let lamp = fluorescent_light({ name = name + "_washroom_light" intensity = 1.0 distance = 7.0 haze = 0.03 })
     let lamp_spot = T.position((room.min_x + room.max_x) / 2.0, ceiling, (room.min_z + room.max_z) / 2.0) { lamp }
     let label = options.sign
     let sign = Text { label C.rgba(0.95, 0.75, 0.85, 1.0) }

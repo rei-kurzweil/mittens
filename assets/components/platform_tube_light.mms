@@ -32,7 +32,11 @@ type PlatformTubeLightOptions = {
     glow?: f32,
     haze?: f32
 }
-let GLOW_RADIUS = 0.22
+// The glows add up, and anything over 1 clips to white (alpha times the
+// material's 2.6): a lamp's glow peaks at 0.7 and the haze at 0.1, so where
+// two lamps' glows meet on the dark spacer between them it stays near 0.3
+// and the lamps read one by one.
+let GLOW_RADIUS = 0.2
 let HAZE_RADIUS = 0.8
 let LIGHT_DROP = -0.4
 // The short spacers between the lamps: dark metal.
@@ -86,8 +90,8 @@ export fn platform_tube_lights(name: str, rows: any, options: PlatformTubeLightO
     let with_light = true
     let intensity = 2.4
     let distance = 11.0
-    let glow_alpha = 0.85
-    let haze_alpha = 0.2
+    let glow_alpha = 0.27
+    let haze_alpha = 0.04
     if options.lamps != null { lamps = options.lamps }
     if options.lamp_length != null { lamp_length = options.lamp_length }
     if options.gap != null { gap = options.gap }

@@ -160,7 +160,8 @@ tubes, 6. Every pixel also loops over fewer lights.
   only the lower half shows. There's no half-cylinder primitive (see below).
 - Metal joints between lamps are slightly fatter cylinders, batched
   separately (emissive lamps in one `CombineMesh`, metal in another).
-- One gaussian glow line per lamp and a wide faint haze per row, all one
+- One gaussian glow line per lamp and a wide faint haze per row (kept under full
+  brightness where they add up, so the dark spacers show between lamps), all one
   instanced draw.
 
 ### Half cylinders

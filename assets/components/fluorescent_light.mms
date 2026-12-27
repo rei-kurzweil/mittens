@@ -1,9 +1,9 @@
 import { anime_surface } from "./materials/anime_surface.mms"
-import { emissive_surface } from "./materials/emissive_surface.mms"
+import { ui_unlit_material as unlit_surface } from "./materials/ui_unlit.mms"
 import { gaussian_glow_material, glow_line, keep_shared } from "./materials/glow_splat.mms"
 
 // A ceiling fluorescent fixture: two tube lamps under a silver reflector in
-// an open-bottomed box housing. The tubes are emissive cylinders, each with
+// an open-bottomed box housing. The tubes are unlit cylinders, each with
 // a soft gaussian glow line along it (one instanced draw for every fixture);
 // a point light under the middle lights the room, as lights from strips
 // aren't modelled yet. Where fixtures hang in clusters, give them
@@ -15,14 +15,15 @@ import { gaussian_glow_material, glow_line, keep_shared } from "./materials/glow
 //   name, length (tube length, m; 1.2), color ([r, g, b] of the tubes),
 //   intensity and distance of the point light (2.2, 9.0), light (false
 //   leaves out the point light, e.g. to light every other fixture),
-//   glow (alpha of the glow lines, 0.8), haze (alpha of the wider, fainter
-//   glow round the fixture, 0.22; 0 for none)
+//   glow (alpha of the glow lines, 0.3), haze (alpha of the wider, fainter
+//   glow round the fixture, 0.05; 0 for none)
 let HOUSING = [0.30, 0.09]
 let TUBE_RADIUS = 0.016
 let TUBE_SPACING = 0.12
 // The glow lines hang just under the housing (inside it, its walls hid
-// them), wide enough to read from the platform.
-let GLOW_RADIUS = 0.26
+// them). Glows add up and clip to white over 1 (alpha times the material's
+// 2.6), so each is narrow enough to leave a darker strip between the tubes.
+let GLOW_RADIUS = 0.09
 let GLOW_DROP = 0.03
 // A wider, fainter haze round the whole fixture, under the tube glows.
 let HAZE_RADIUS = 0.75
@@ -34,7 +35,7 @@ let shared = { glow = null tube = null housing = null }
 fn materials() {
     if !shared.glow {
         shared.glow = keep_shared(gaussian_glow_material(2.6))
-        shared.tube = keep_shared(emissive_surface())
+        shared.tube = keep_shared(unlit_surface())
         shared.housing = keep_shared(anime_surface())
     }
     return shared
@@ -53,8 +54,8 @@ export fn fluorescent_light(options) {
     let intensity = 2.2
     let distance = 9.0
     let with_light = true
-    let glow_alpha = 0.8
-    let haze_alpha = 0.22
+    let glow_alpha = 0.3
+    let haze_alpha = 0.05
     if options {
         if options["name"] != null { name = options.name }
         if options["length"] != null { length = options.length }

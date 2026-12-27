@@ -228,7 +228,7 @@ export fn subway_loop_boiler_room(layout, options) {
         PL.color(1.0, 0.55, 0.30).intensity(1.0).distance(14.0) { name = "subway_boiler_glow" }
     }
     lights.attach(glow_spot)
-    let deck_light = fluorescent_light({ name = "subway_boiler_deck_light" intensity = 0.9 distance = 8.0 haze = 0.1 })
+    let deck_light = fluorescent_light({ name = "subway_boiler_deck_light" intensity = 0.9 distance = 8.0 haze = 0.025 })
     let deck_light_spot = T.position((deck.x0 + deck.x1) / 2.0, door_top + 0.8, ladder_z).rotation(0.0, Math.pi / 2.0, 0.0) { deck_light }
     lights.attach(deck_light_spot)
     let hall_lights = T { name = "subway_boiler_hall_lights" }
