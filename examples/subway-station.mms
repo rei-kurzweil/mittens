@@ -72,7 +72,7 @@ import { subway_mitten_raiders } from "../assets/components/towns/subway_mitten_
 import { shared_player_health } from "../assets/components/network/shared_player_health.mms"
 import { player_death } from "../assets/components/player_death.mms"
 import { player_down_hooks } from "../assets/components/characters/downed.mms"
-import { train_vehicle_impact } from "../assets/components/trains/train_vehicle_impact.mms"
+import { train_strikes } from "../assets/components/trains/train_strikes.mms"
 import { mountable_turret } from "../assets/components/mountable_turret.mms"
 import { on_sta_round_detonated } from "../assets/components/projectiles/sta_rocket_ammo.mms"
 import { shared_mounts } from "../assets/components/network/shared_mounts.mms"
@@ -500,8 +500,10 @@ raider_hits.pistol_hit = raiders.pistol_hit
 raider_hits.rocket_splash = raiders.rocket_splash
 raider_hits.plasma_hit = raiders.plasma_hit
 
-let train_impacts = train_vehicle_impact(train, pickups, socket, "subway.train")
-train.on_front_strike(fn() { return local.root.world_trs().translation }, combat_health.kill_local)
+let strikes = train_strikes({ name = "subway.train" socket = socket train = train.motion })
+strikes.add_player(fn() { return local.root.world_trs().translation }, combat_health.local_hit)
+strikes.add_trucks(pickups)
+strikes.add_raiders(fn() { return raiders })
 
 // The other player, and what travels with them.
 // Built further down (the security wing's stall doors), joined to the
@@ -548,7 +550,7 @@ let players = peer_players({
         combat_health.connect(group, address)
         train.connect(group, address)
         pickups.connect(group, address)
-        train_impacts.connect(group, address)
+        strikes.connect(group, address)
         control.connect(group, address)
         armory.connect(group, address)
         for link in late_links.list { link.connect(group, address) }
@@ -557,7 +559,7 @@ let players = peer_players({
         combat_health.disconnect()
         train.disconnect()
         pickups.disconnect()
-        train_impacts.disconnect()
+        strikes.disconnect()
         control.disconnect()
         armory.disconnect()
         for link in late_links.list { link.disconnect() }

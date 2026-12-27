@@ -23,6 +23,7 @@ import { line_armories } from "../assets/components/ttc/line_armories.mms"
 import { line_health } from "../assets/components/ttc/line_health.mms"
 import { college_truck } from "../assets/components/ttc/college_truck.mms"
 import { line_mittens } from "../assets/components/ttc/line_mittens.mms"
+import { train_strikes } from "../assets/components/trains/train_strikes.mms"
 import { cab_turret } from "../assets/components/ttc/cab_turret.mms"
 import { xr_fps_readout } from "../assets/components/xr_fps_readout.mms"
 import { ship_input_controller } from "../assets/components/ship_input_controller.mms"
@@ -69,6 +70,8 @@ import { log_marker_pad } from "../assets/components/tools/log_marker_pad.mms"
 // they take the security room and turn the turrets on you; then all but one
 // crew College's truck and hunt along the track the train doesn't use. They
 // fight whoever hurts them, turrets included.
+// The train hurts whatever its front hits or it runs over while it moves
+// (trains/train_strikes.mms).
 // The train's front car has a plasma turret across from the engineer's
 // console: drag the panel in front of it down to fire out, and the front
 // window too (ttc/cab_turret.mms).
@@ -242,6 +245,12 @@ let mittens = line_mittens({ name = "ttc_line_1_mittens" line = line control = c
     remote_head = fn() { if peer.head { return peer.head.world_trs().translation } return null } })
 mittens.root
 raiders.group = mittens.group
+// The train's front hits like two rockets and being under it like one; its
+// sides, roof and inside are safe.
+let strikes = train_strikes({ name = "ttc_line_1_train_strike" socket = socket train = line.train.motion })
+strikes.add_player(fn() { return local.root.world_trs().translation }, health.local_hit)
+strikes.add_trucks(truck.fleet)
+strikes.add_raiders(fn() { return raiders.group })
 // Triggers reach the held guns, and the truck's and the cab's turrets.
 ship_input_controller(false, armory.grips, armory.pistols, fn(kind, event) {
     raiders.group.forward_input(kind, event)
@@ -272,6 +281,7 @@ let players = peer_players({
         security.connect(group, address)
         cab.connect(group, address)
         line.train.connect(group, address)
+        strikes.connect(group, address)
         line.connect(group, address)
         control.connect(group, address)
     }
@@ -283,6 +293,7 @@ let players = peer_players({
         security.disconnect()
         cab.disconnect()
         line.train.disconnect()
+        strikes.disconnect()
         line.disconnect()
         control.disconnect()
     }
