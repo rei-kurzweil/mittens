@@ -625,7 +625,7 @@ mod tests {
     /// Each descendant with its tree parent and flags, the events, and the
     /// BVH targets: what the tree serves for `id`, by component ids, so trees
     /// built differently compare.
-    type Served = (Vec<(ComponentId, Option<ComponentId>, u8)>, Vec<(ComponentId, bool)>, Vec<ComponentId>);
+    type Served = (Vec<(ComponentId, Option<ComponentId>, u16)>, Vec<(ComponentId, bool)>, Vec<ComponentId>);
 
     fn served(tree: &mut TransformTree, world: &World, id: ComponentId) -> Option<Served> {
         let range = tree.range(world, id)?;
