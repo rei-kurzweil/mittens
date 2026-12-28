@@ -295,9 +295,9 @@ let dock_items = {
                 status = picker_status.text
                 choices = [
                     { id = "mitten" label = "Mitten" },
-                    { id = "lumae" label = "Lumae" },
                     { id = "miku" label = "Miku" },
                     { id = "succubus" label = "Succubus" },
+                    { id = "flandre" label = "flandre" },
                 ]
                 on_select = select_local_avatar
             })

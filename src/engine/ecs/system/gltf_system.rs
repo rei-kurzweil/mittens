@@ -256,6 +256,10 @@ impl GLTFSystem {
         }
     }
 
+    pub(crate) fn local_asset_exists(uri: &str) -> bool {
+        Self::candidate_paths(uri).iter().any(|path| Path::new(path).is_file())
+    }
+
     fn candidate_paths(uri: &str) -> Vec<String> {
         let mut paths = vec![uri.to_string()];
         let uri_path = Path::new(uri);

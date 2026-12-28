@@ -45,7 +45,7 @@ fall_respawn("puppy_droid_fall_respawn", { min_x = room.spawn[0] - 0.3 max_x = r
 // The Panels dock in the hall's left leg, round the corner from the spawn.
 let panels = player_dock({
     prefix = "puppy_droid" at = room.dock_at yaw = room.dock_yaw local = local use_xr = true use_desktop = false
-    choices = [{ id = "mitten" label = "Mitten" }, { id = "lumae" label = "Lumae" },
+    choices = [{ id = "mitten" label = "Mitten" },
         { id = "miku" label = "Miku" }, { id = "succubus" label = "Succubus" }]
     panels = ["avatar", "input", "humanoid", "graphics"]
     material = shell_ui_material()

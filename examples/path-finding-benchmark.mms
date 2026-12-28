@@ -289,8 +289,9 @@ T.position(spawn_x - 0.8, roof_y + 1.6, spawn_z - 1.65) {
                 position = [spawn_x - 0.95, roof_y + 2.3, 4.82], build = fn() {
                     let picker = avatar_picker_panel({
                         root_name = "interceptor_avatar_picker", status = picker_status.text,
-                        choices = [{ id = "mitten" label = "Mitten" }, { id = "lumae" label = "Lumae" },
-                            { id = "miku" label = "Miku" }, { id = "succubus" label = "Succubus" }],
+                        choices = [{ id = "mitten" label = "Mitten" },
+                            { id = "miku" label = "Miku" }, { id = "succubus" label = "Succubus" },
+                            { id = "flandre" label = "flandre" }],
                         on_select = fn(choice) { local.select_avatar(choice, report_avatar) }
                     })
                     return T.position(-picker.width / 2.0, 0.0, 0.0) { picker.root }

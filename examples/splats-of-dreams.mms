@@ -98,7 +98,8 @@ fall_respawn("fountain_fall_respawn", { min_x = 3.0 max_x = 6.0 min_z = -1.0 max
 // input, humanoid (height and floor), graphics and network.
 let panels = player_dock({
     prefix = "fountain" at = spawn yaw = Math.pi / 2.0 local = local use_xr = use_xr use_desktop = use_desktop
-    choices = [{ id = "mitten" label = "Mitten" }, { id = "lumae" label = "Lumae" },
-        { id = "miku" label = "Miku" }, { id = "succubus" label = "Succubus" }]
+    choices = [{ id = "mitten" label = "Mitten" },
+        { id = "miku" label = "Miku" }, { id = "succubus" label = "Succubus" },
+        { id = "flandre" label = "flandre" }]
 })
 panels.root

@@ -577,8 +577,9 @@ on_global("FrameTick", fn(event) {
 // floor), graphics and network.
 let panels = player_dock({
     prefix = "subway" at = spawn yaw = 0.0 local = local use_xr = use_xr use_desktop = use_desktop
-    choices = [{ id = "mitten" label = "Mitten" }, { id = "lumae" label = "Lumae" },
-        { id = "miku" label = "Miku" }, { id = "succubus" label = "Succubus" }]
+    choices = [{ id = "mitten" label = "Mitten" },
+        { id = "miku" label = "Miku" }, { id = "succubus" label = "Succubus" },
+        { id = "flandre" label = "flandre" }]
 })
 panels.root
 

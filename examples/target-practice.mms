@@ -220,8 +220,8 @@ let dock_items = {
                 status = picker_status.text
                 choices = [
                     { id = "mitten" label = "Mitten" },
-                    { id = "lumae" label = "Lumae" },
                     { id = "miku" label = "Miku" },
+                    { id = "flandre" label = "flandre" },
                 ]
                 on_select = fn(choice) { local.select_avatar(choice, report_avatar_status) }
             })

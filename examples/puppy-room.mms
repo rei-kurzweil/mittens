@@ -83,8 +83,9 @@ fall_respawn("puppy_room_fall_respawn", { min_x = spawn[0] - 0.3 max_x = spawn[0
 // mirror, input, humanoid (height and floor), graphics and network.
 let panels = player_dock({
     prefix = "puppy_room" at = room.dock_at yaw = room.dock_yaw local = local use_xr = use_xr use_desktop = use_desktop
-    choices = [{ id = "mitten" label = "Mitten" }, { id = "lumae" label = "Lumae" },
-        { id = "miku" label = "Miku" }, { id = "succubus" label = "Succubus" }]
+    choices = [{ id = "mitten" label = "Mitten" },
+        { id = "miku" label = "Miku" }, { id = "succubus" label = "Succubus" },
+        { id = "flandre" label = "flandre" }]
 })
 panels.root
 

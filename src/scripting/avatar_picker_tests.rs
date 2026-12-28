@@ -195,11 +195,15 @@ fn rooftop_avatar_picker_accepts_standing_rays_through_its_labels() {
         prepare(&mut scene, &mut uploader);
     }
     open_dock(&mut scene, &mut uploader, "avatar");
+    // Let the lazily created style geometry enter the raycast index.
+    for _ in 0..2 {
+        prepare(&mut scene, &mut uploader);
+    }
     let camera = named(&scene, "local_desktop_camera_anchor");
     let eye = TransformSystem::world_position(&scene.world, camera).unwrap();
     let hand = [eye[0] + 0.22, eye[1] - 0.40, eye[2] - 0.25];
-    let mut lumae_click = None;
-    for choice in ["mitten", "lumae", "miku", "succubus"] {
+    let mut mitten_click = None;
+    for choice in ["mitten", "miku", "succubus", "flandre"] {
         let world = &scene.world;
         let button = named(&scene, &format!("avatar_picker_{choice}"));
         let background = world.find_component(button, "#__bg").unwrap();
@@ -234,11 +238,11 @@ fn rooftop_avatar_picker_accepts_standing_rays_through_its_labels() {
                 "{choice}: ray from {origin:?} at {label_center:?}"
             );
         }
-        if choice == "lumae" {
-            lumae_click = Some((face, face_center));
+        if choice == "mitten" {
+            mitten_click = Some((face, face_center));
         }
     }
-    let (renderable, hit_point) = lumae_click.unwrap();
+    let (renderable, hit_point) = mitten_click.unwrap();
     scene.command_queue.push_event(
         renderable,
         EventSignal::Click {
@@ -258,8 +262,147 @@ fn rooftop_avatar_picker_accepts_standing_rays_through_its_labels() {
             .get_component_by_id_as::<TextComponent>(status)
             .unwrap()
             .text,
-        "lumae is active"
+        "mitten is active"
     );
+}
+
+#[test]
+fn rooftop_flandre_swap_resolves_the_rig_and_equipment() {
+    use crate::engine::ecs::system::external_xr_frame::NativeEyeSample;
+    use crate::engine::ecs::component::{
+        AvatarControlComponent, HumanoidSlot, XREyeTrackingComponent,
+    };
+
+    let asset = "assets/models/local/third_party/flandre_scarlet/flandre_scarlet.glb";
+    let has_asset = std::path::Path::new(asset).is_file();
+    let path = "examples/twilight_rooftop.mms";
+    let source = std::fs::read_to_string(path).unwrap();
+    let mut scene = Universe::new(World::default());
+    scene.load_mms_source_at_path(&source, path).unwrap();
+    let view = openxr::View {
+        pose: openxr::Posef {
+            orientation: openxr::Quaternionf { x: 0.0, y: 0.0, z: 0.0, w: 1.0 },
+            position: openxr::Vector3f { x: 0.0, y: 1.58, z: 0.0 },
+        },
+        fov: openxr::Fovf { angle_left: -0.7, angle_right: 0.7, angle_up: 0.7, angle_down: -0.7 },
+    };
+    scene.systems.xr.set_external_frame(Some(ExternalXrFrame {
+        views: Some([view; 2]),
+        eyes: Some(NativeEyeSample { closure: [Some(0.75), Some(0.25)] }),
+        ..Default::default()
+    }));
+    let mut uploader = Uploader::default();
+    for _ in 0..4 {
+        prepare(&mut scene, &mut uploader);
+    }
+    open_dock(&mut scene, &mut uploader, "avatar");
+    let button = named(&scene, "avatar_picker_flandre");
+    let camera = named(&scene, "local_xr_camera");
+    let original_model = named(&scene, "local_model");
+    let background = scene.world.find_component(button, "#__bg").unwrap();
+    let renderable = scene
+        .world
+        .find_component(background, "renderable")
+        .unwrap();
+    scene.command_queue.push_event(
+        renderable,
+        EventSignal::Click {
+            raycaster: named(&scene, "local_right_pointer"),
+            renderable,
+            hit_point: TransformSystem::world_position(&scene.world, renderable).unwrap(),
+            screen_pos_px: None,
+        },
+    );
+    if !has_asset {
+        for _ in 0..2 {
+            prepare(&mut scene, &mut uploader);
+        }
+        let status = named(&scene, "avatar_picker_status");
+        let status = scene.world.get_component_by_id_as::<TextComponent>(status).unwrap();
+        assert!(status.text.contains("https://3d.nicovideo.jp/works/td92128"));
+        assert_eq!(original_model, named(&scene, "local_model"));
+        assert_eq!(camera, named(&scene, "local_xr_camera"));
+        return;
+    }
+    for _ in 0..12 {
+        prepare(&mut scene, &mut uploader);
+    }
+
+    let model_id = named(&scene, "local_model");
+    let model = scene
+        .world
+        .get_component_by_id_as::<GLTFComponent>(model_id)
+        .unwrap();
+    assert_eq!(model.uri, asset);
+    assert!(model.spawned);
+    for target in ["ウィンク２", "ｳｨﾝｸ２右", "あ"] {
+        assert!(
+            model
+                .morph_targets
+                .iter()
+                .any(|info| info.label.as_deref() == Some(target))
+        );
+    }
+    assert!(
+        model
+            .morph_factors
+            .values()
+            .all(|factor| factor.base == 0.0)
+    );
+    for (target, closure) in [("ウィンク２", 0.75), ("ｳｨﾝｸ２右", 0.25)] {
+        assert!(model.morph_targets.iter().filter(|info| info.label.as_deref() == Some(target))
+            .all(|info| model.morph_factors[&info.key].driver == Some(closure)));
+    }
+    let avatar_id = named(&scene, "local_avatar");
+    let avatar = scene
+        .world
+        .get_component_by_id_as::<AvatarControlComponent>(avatar_id)
+        .unwrap();
+    assert!(avatar.capsule_ready);
+    assert_eq!(camera, named(&scene, "local_xr_camera"));
+    assert!(scene.world.children_of(avatar_id).iter().any(|&id| {
+        scene
+            .world
+            .get_component_by_id_as::<XREyeTrackingComponent>(id)
+            .is_some_and(|tracking| tracking.enable_pupil_direction_tracking)
+    }));
+    let map = scene.systems.humanoid_bone_map.report(model_id).unwrap();
+    for [upper, lower, hand, eye] in [
+        [
+            HumanoidSlot::LeftUpperArm,
+            HumanoidSlot::LeftLowerArm,
+            HumanoidSlot::LeftHand,
+            HumanoidSlot::LeftEye,
+        ],
+        [
+            HumanoidSlot::RightUpperArm,
+            HumanoidSlot::RightLowerArm,
+            HumanoidSlot::RightHand,
+            HumanoidSlot::RightEye,
+        ],
+    ] {
+        let upper = map.target(upper).unwrap().component;
+        let lower = map.target(lower).unwrap().component;
+        let hand = map.target(hand).unwrap().component;
+        assert_eq!(scene.world.parent_of(lower), Some(upper));
+        assert_eq!(scene.world.parent_of(hand), Some(lower));
+        assert!(map.target(eye).is_some());
+    }
+    let head_target = named(&scene, "local_head_target");
+    for slot in [
+        "left_thigh",
+        "right_thigh",
+        "back",
+        "head",
+        "left_wrist",
+        "right_wrist",
+    ] {
+        let selector = format!("[name='equipment_{slot}']");
+        assert!(
+            scene.world.find_component(head_target, &selector).is_some(),
+            "missing {slot}"
+        );
+    }
 }
 
 #[test]

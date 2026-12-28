@@ -103,6 +103,7 @@ pub enum MittensApi {
     GeometryVertexAo,
     FileReadText,
     FileListDir,
+    FileAssetExists,
     AppLaunch,
     AppHome,
     AppLastError,

@@ -5,7 +5,8 @@
 // (docs/task/actors-and-agents.md): a row of chips picks who is choosing
 // (the local player first), each card lists the actors using that avatar,
 // and a card sets the chosen actor's avatar. The caller loads avatars from
-// the actors' ActorChanged signals.
+// the actors' ActorChanged signals. An optional unavailable_reason(choice_id)
+// returns a status message when a choice cannot be applied.
 let UNIT_SCALE = 0.06
 let CARD_WIDTH = 6.5
 let CHIP_HEIGHT = 0.95
@@ -99,13 +100,23 @@ export fn avatar_picker_panel(options) {
             Style { display("flex") flex_direction("column") width(CARD_WIDTH) row_gap(0.2) }
         }
     }
-    fn select(id) {
+    fn select(id: str) {
         if !show_actors {
             options.on_select(id)
             return
         }
         let actor = state.selected
-        if actor && actor.is_alive() { actor.set_avatar(id) }
+        if actor && actor.is_alive() {
+            let unavailable_reason = options["unavailable_reason"]
+            if unavailable_reason {
+                let message = unavailable_reason(id)
+                if message {
+                    status.set_text(message)
+                    return
+                }
+            }
+            actor.set_avatar(id)
+        }
     }
     let cards = T {
         Style { display("flex") flex_direction("row") width(100%) gap(0.45) }

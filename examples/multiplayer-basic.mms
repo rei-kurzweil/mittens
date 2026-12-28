@@ -4,18 +4,14 @@ let use_xr = false
 let use_desktop = true
 
 import { f32, vec3, vec4 } from "types"
-import { bisket_anime_shading } from "../assets/components/materials/bisket_anime_shading.mms"
-import { vroid_arm_ik_bend_plane_prototype } from "../assets/components/arm_ik/vroid.mms"
-
-import { ambient_eye_saccades } from "../assets/components/animations/ambient_eye_saccades.mms"
+import { make_rooftop_player } from "../assets/components/characters/rooftop_player.mms"
 import { gohei_black_spring } from "../assets/components/paper_craft/gohei_black_spring.mms"
 import { shared_grabbable } from "../assets/components/network/shared_grabbable.mms"
 import { settings_dock } from "../assets/components/ui/settings_dock.mms"
 import { pool_tile_material } from "../assets/components/materials/pool_tiles.mms"
 import { ceramic_box } from "../assets/components/buildings/pool_building.mms"
 import { kawaii_twilight_sky } from "../assets/components/backgrounds/kawaii-twilight-sky.mms"
-import { looping_blink } from "../assets/components/animations/looping_blink.mms"
-import { mitten_model } from "../assets/components/characters/mitten.mms"
+import { player_dock } from "../assets/components/ui/player_dock.mms"
 
 // Two-player LAN/loopback multiplayer: one host, one client, same arena.
 // The host owns physics (the bouncing ball); each player owns their own pose.
@@ -102,95 +98,27 @@ let socket = UdpSocket.bind("0.0.0.0:" + channel_port) {}
 socket
 let pose_type = { translation: vec3, rotation_quat_xyzw: vec4, scale: vec3 }
 
-fn make_mitten(prefix: str, local_player: bool) -> any {
-    let model = mitten_model(prefix + "_model", {
-        xr = false
-    }).model
-    let left = T.position(-0.35, -0.35, -0.25) {
-        name = prefix + "_left_target"
-        if local_player && use_xr { Pointer { name = "local_left_pointer" } }
-    }
-    let right = T.position(0.35, -0.35, -0.25) {
-        name = prefix + "_right_target"
-        if local_player && use_xr { Pointer { name = "local_right_pointer" } }
-    }
-    let external_hands = !local_player || !use_xr
-    let left_driver = XRHand(true, "Left", "GripAim").external(external_hands) { left }
-    let right_driver = XRHand(true, "Right", "GripAim").external(external_hands) { right }
-    let root_name = prefix + "_root"
-    let avatar = AVC.movement_target("[name='" + root_name + "']") {
-        name = prefix + "_avatar"
-        // Desktop owns an authored clip; XR closure comes only from tracking.
-        idle_blink(false)
-        // Same calibrated Mitten sole landmarks and local gait as paper-craft.
-        // Match camera-bearing and camera-free rigs' eye-to-head calibration.
-        eye_offset([0.0, 0.08, 0.12])
-        crouch_enabled(true)
-        crouch_sole_offsets([0.0, 0.0530325, 0.0874534], [0.0, 0.0530325, 0.0874534])
-        WalkingIK { step_scale(1.3) }
-        if !local_player { collision_response("read_only") }
-        initial_yaw(3.14159)
-        arm_ik(vroid_arm_ik_bend_plane_prototype())
-        hand_rotation_smoothing(220.0)
-        T { model }
-        left_driver
-        right_driver
-        if local_player && use_desktop {
-            // AVC mounts this at the mapped head, with desktop yaw correction.
-            T.position(0.0, 0.08, 0.12) {
-                name = "local_desktop_camera_anchor"
-                C3D {
-                    fov(65.0) near(0.01)
-                    Pointer {
-                        name = "local_desktop_pointer"
-                        Raycast.event_driven().min_distance(0.75) {}
-                    }
-                }
-            }
-        }
-        if local_player && use_xr {
-            // Match Mitten's established head-relative eye/view offset.
-            T.position(0.0, 0.08, 0.12) {
-                name = "local_xr_camera_anchor"
-                CXR {}
-            }
-            XREyeTracking.on().priority(["htc", "vrchat_osc"]).enable_pupil_direction_tracking(false)
-        }
-    }
-    on(model, "GLTFInitialized", fn(event) {
-        let left_eye = event.gltf.query("[name='J_Adj_L_FaceEye']")
-        let right_eye = event.gltf.query("[name='J_Adj_R_FaceEye']")
-        if left_eye && right_eye {
-            let gaze = ambient_eye_saccades(left_eye, right_eye, 2.0)
-            avatar.attach(gaze)
-        } else { print("multiplayer: mapped eyes not found for " + prefix) }
-        if local_player && !use_xr {
-            let blink = looping_blink(event.gltf, 2.0)
-            avatar.attach(blink)
-        }
+fn make_player(prefix: str, local_player: bool) -> any {
+    return make_rooftop_player({
+        prefix = prefix local_player = local_player avatar = "mitten"
+        use_xr = use_xr use_desktop = use_desktop shield_mount = false relaxed_pose = false
     })
-    // Mitten's desktop eye-to-sole height; using a generic 1.65 m leaves
-    // this model's soles about 6.6 cm above the floor. XR replaces this pose.
-    let head = T.position(0.0, 1.58, 0.0) { name = prefix + "_head_target" avatar }
-    let label = Text { prefix C.rgba(0.12, 0.14, 0.20, 1.0) }
-    let root = T { name = root_name T.position(-0.25, 2.2, 0.0).scale(0.1, 0.1, 0.1) { label } }
-    if local_player && use_xr {
-        let driver = InputXR.on() { InputXRGamepad { locomotion() speed(1.5) } head }
-        root.attach(driver)
-    } else { let driver = PoseInput { head } root.attach(driver) }
-    return { root = root head = head left = left right = right model = model avatar = avatar left_driver = left_driver right_driver = right_driver label = label }
 }
 
-let local = make_mitten("local", true)
-let remote = make_mitten("remote", false)
+let local = make_player("local", true)
+let remote = make_player("remote", false)
 local.label.set_text(net.local_name())
 let spawn_x = -1.5
 if !net.is_host() { spawn_x = 1.5 }
 local.root.update_transform([spawn_x, 0.0, 0.0])
 remote.root.update_transform([-spawn_x, 0.0, 0.0])
 if use_desktop && !use_xr {
-    I.speed(2.0) { InputTransformMode.forward_z() { fps_rotation() roll_axis_y() } local.root }
-} else { local.root }
+    I.speed(2.0) {
+        name = "local_desktop_locomotion"
+        InputTransformMode.forward_z() { fps_rotation() roll_axis_y() pitch_target("../#local_head_target") }
+        local.locomotion
+    }
+} else { local.locomotion }
 if use_xr { XR.on() } else { XR.off() }
 remote.root
 if use_xr {
@@ -200,6 +128,13 @@ if use_xr {
         settings_dock({ prefix = "multiplayer", calibration_file = xr_calibration_file })
     }
 }
+let panels = player_dock({
+    prefix = "arena" at = [spawn_x, 0.0, 0.0] local = local use_xr = use_xr use_desktop = use_desktop
+    choices = [{ id = "mitten" label = "Mitten" }, { id = "flandre" label = "flandre" }]
+    panels = ["avatar"]
+})
+panels.root
+
 // Grab this cyan cube with the desktop pointer or either XR hand. The latest
 // grab/release transition wins; simultaneous claims favor the client in this demo.
 let shared_prop = T.position(0.0, 1.1, 0.0) {
@@ -218,16 +153,20 @@ gohei.update_transform([1.1, 1.1, 0.0])
 let shared_gohei = shared_grabbable({ socket = socket name = "arena.gohei.1" target = gohei rank = grab_rank })
 shared_gohei.root
 let shared_objects = [shared, shared_gohei]
+let desktop_pointer = query("#local_desktop_pointer")
+let left_pointer = query("#local_left_pointer")
+let right_pointer = query("#local_right_pointer")
+if desktop_pointer { local.watch_pointer(desktop_pointer, "desktop") }
+if left_pointer { local.watch_pointer(left_pointer, "left") }
+if right_pointer { local.watch_pointer(right_pointer, "right") }
 for item in shared_objects {
-    if use_desktop { item.bind_pointer(query("[name='local_desktop_pointer']")) }
-    if use_xr {
-        item.bind_pointer(query("[name='local_left_pointer']"))
-        item.bind_pointer(query("[name='local_right_pointer']"))
-    }
+    if desktop_pointer { item.bind_pointer(desktop_pointer) }
+    if left_pointer { item.bind_pointer(left_pointer) }
+    if right_pointer { item.bind_pointer(right_pointer) }
 }
 let links = { root = null head = null left = null right = null blink_left = null blink_right = null left_valid = null right_valid = null ball = null }
-let channel_state = { ticks = 0.0 send_elapsed = 0.0 }
-let connection = { root = null }
+let channel_state = { ticks = 0.0 send_elapsed = 0.0 avatar_repeats = 0 }
+let connection = { root = null avatar_group = null address = null }
 let channel_groups = T { name = "channel_groups" }
 channel_groups
 
@@ -236,11 +175,36 @@ fn publish(name: str, address: str, kind: any) -> any {
     connection.root.attach(channel)
     return channel
 }
-fn receive_transform(name: str, address: str, target: any, space: str) {
+fn receive_transform(group: any, name: str, address: str, target: any, space: str) {
     let channel = socket.subscribe(name).from(address).type(pose_type)
     let configured = channel.bind_transform(target, { space = space })
-    connection.root.attach(configured)
+    group.attach(configured)
 }
+
+// The head and morph bindings follow the swapped body. The root and hand
+// bindings keep their targets for the lifetime of the connection.
+remote.on_avatar_changed(fn(head, model, choice) {
+    if !connection.root { return }
+    if connection.avatar_group { connection.avatar_group.remove_subtree() }
+    let group = T { name = "peer_avatar_channels" }
+    connection.root.attach(group)
+    connection.avatar_group = group
+    let address = connection.address
+    receive_transform(group, "head", address, head, "local")
+    let blink_left = socket.subscribe("blink.left").from(address).type(f32)
+    group.attach(blink_left.bind_morph(model, "left_eye_blink"))
+    let blink_right = socket.subscribe("blink.right").from(address).type(f32)
+    group.attach(blink_right.bind_morph(model, "right_eye_blink"))
+})
+local.on_avatar_changed(fn(head, model, choice) { channel_state.avatar_repeats = 4 })
+
+on(net, "MultiplayerMessage", fn(event) {
+    if event.name == "avatar" {
+        remote.select_avatar(event.text, fn(message, success) {
+            if success == false { show_status(message) }
+        })
+    }
+})
 
 on(net, "MultiplayerConnected", fn(event) { show_status("connected; waiting for typed channels") })
 on(net, "MultiplayerPeerJoined", fn(event) {
@@ -252,6 +216,9 @@ on(net, "MultiplayerPeerJoined", fn(event) {
     channel_groups.attach(group)
     connection.root = group
     let address = ip + ":" + remote_port
+    connection.address = address
+    connection.avatar_group = null
+    channel_state.avatar_repeats = 4
     for item in shared_objects { item.connect(group, address) }
     links.root = publish("root", address, pose_type)
     links.head = publish("head", address, pose_type)
@@ -261,30 +228,25 @@ on(net, "MultiplayerPeerJoined", fn(event) {
     links.blink_right = publish("blink.right", address, f32)
     links.left_valid = publish("left-hand.valid", address, f32)
     links.right_valid = publish("right-hand.valid", address, f32)
-    receive_transform("root", address, remote.root, "world")
-    receive_transform("head", address, remote.head, "local")
-    receive_transform("left-hand", address, remote.left, "local")
-    receive_transform("right-hand", address, remote.right, "local")
+    receive_transform(group, "root", address, remote.root, "world")
+    receive_transform(group, "left-hand", address, remote.left, "local")
+    receive_transform(group, "right-hand", address, remote.right, "local")
     let left_valid = socket.subscribe("left-hand.valid").from(address).type(f32)
     connection.root.attach(left_valid)
     on(left_valid, "UdpSample", fn(sample) { remote.left_driver.set_pose_valid(sample.value > 0.5) })
     let right_valid = socket.subscribe("right-hand.valid").from(address).type(f32)
     connection.root.attach(right_valid)
     on(right_valid, "UdpSample", fn(sample) { remote.right_driver.set_pose_valid(sample.value > 0.5) })
-    let blink_left = socket.subscribe("blink.left").from(address).type(f32)
-    let left_binding = blink_left.bind_morph(remote.model, "left_eye_blink")
-    connection.root.attach(left_binding)
-    let blink_right = socket.subscribe("blink.right").from(address).type(f32)
-    let right_binding = blink_right.bind_morph(remote.model, "right_eye_blink")
-    connection.root.attach(right_binding)
+    remote.bind_avatar()
     if net.is_host() { links.ball = publish("ball", address, pose_type) }
-    else { receive_transform("ball", address, ball, "world") }
+    else { receive_transform(group, "ball", address, ball, "world") }
     roster.count = 1
     show_status(event.name + " joined; typed pose and face channels")
 })
 on(net, "MultiplayerPeerLeft", fn(event) {
     for item in shared_objects { item.disconnect() }
     if connection.root { connection.root.remove_subtree() connection.root = null }
+    connection.avatar_group = null
     links.root = null
     roster.count = 0
     show_status(event.name + " left; holding last received pose")
@@ -304,13 +266,17 @@ on_global("FrameTick", fn(event) {
     channel_state.send_elapsed = channel_state.send_elapsed + event.dt_sec
     if channel_state.send_elapsed < 0.05 { return }
     channel_state.send_elapsed = 0.0
+    if connection.root && channel_state.avatar_repeats > 0 {
+        net.send("avatar", local.avatar_id())
+        channel_state.avatar_repeats = channel_state.avatar_repeats - 1
+    }
     if links.root && links.root.ready() {
         links.root.write(local.root.world_trs())
         if links.head.ready() { links.head.write(local.head.trs()) }
         if links.left.ready() { links.left.write(local.left.trs()) }
         if links.right.ready() { links.right.write(local.right.trs()) }
-        if links.blink_left.ready() { links.blink_left.write(local.model.morph_weight("left_eye_blink")) }
-        if links.blink_right.ready() { links.blink_right.write(local.model.morph_weight("right_eye_blink")) }
+        if links.blink_left.ready() { links.blink_left.write(local.blink("left_eye_blink")) }
+        if links.blink_right.ready() { links.blink_right.write(local.blink("right_eye_blink")) }
         let left_tracked = 0.0
         let right_tracked = 0.0
         if local.left_driver.pose_valid() { left_tracked = 1.0 }

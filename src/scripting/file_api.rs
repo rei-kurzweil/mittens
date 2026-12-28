@@ -14,7 +14,27 @@ pub(super) fn register(builder: &mut mms::RuntimeSpecBuilder<MittensBinding>) {
             mms::ValueSignature::new(vec![mms::ValueType::String], mms::ValueType::Array),
             MittensBinding::Api(MittensApi::FileListDir),
         );
+        namespace.api(
+            "asset_exists",
+            mms::ValueSignature::new(vec![mms::ValueType::String], mms::ValueType::Bool),
+            MittensBinding::Api(MittensApi::FileAssetExists),
+        );
     });
+}
+
+/// Check a local asset with the same path lookup as GLTF imports.
+pub(super) fn asset_exists(
+    args: Vec<mms::TransportValue>,
+) -> Result<mms::HostResponse, mms::HostError> {
+    let [mms::TransportValue::String(uri)] = args.as_slice() else {
+        return Err(mms::HostError::failure(
+            "File.asset_exists",
+            "expected one string path argument",
+        ));
+    };
+    Ok(mms::HostResponse::Transport(mms::TransportValue::Bool(
+        crate::engine::ecs::system::GLTFSystem::local_asset_exists(uri),
+    )))
 }
 
 pub(super) fn read_text(

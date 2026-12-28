@@ -20,6 +20,9 @@ Across a LAN, the host binds `0.0.0.0:7010` by default; set
 `MITTENS_MULTIPLAYER_ADDR=<host-ip>:7010` on the client and allow UDP 7010 on the host.
 Addresses are numeric; hostnames are not resolved.
 
+The **Avatar** panel can load Flandre from a local GLB. See the
+[Flandre avatar setup guide](flandre-avatar.md).
+
 ### Two computers over Tailscale
 
 Use the same example on both computers; no separate scene is required. Both

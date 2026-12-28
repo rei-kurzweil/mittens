@@ -12,6 +12,7 @@ import { truss } from "../assets/components/truss.mms"
 import { fall_respawn } from "../assets/components/fall_respawn.mms"
 import { make_rooftop_player } from "../assets/components/characters/rooftop_player.mms"
 import { require_leg_rockets_for_flight } from "../assets/components/characters/rocket_flight_equipment.mms"
+import { flandre_missing_notice } from "../assets/components/characters/flandre.mms"
 import { avatar_picker_panel } from "../assets/components/panels/avatar_picker_panel.mms"
 import { graphics_settings_panel } from "../assets/components/panels/graphics_settings_panel.mms"
 import { input_settings_panel } from "../assets/components/panels/input_settings_panel.mms"
@@ -435,8 +436,10 @@ T.position(spawn_x - 0.8, roof_y + 1.6, spawn_z - 1.65) {
                 position = [spawn_x - 0.95, roof_y + 2.3, 4.82], build = fn() {
                     let picker = avatar_picker_panel({
                         root_name = "interceptor_avatar_picker", status = picker_status.text, show_actors = true,
-                        choices = [{ id = "mitten" label = "Mitten" }, { id = "lumae" label = "Lumae" },
-                            { id = "miku" label = "Miku" }, { id = "succubus" label = "Succubus" }],
+                        unavailable_reason = flandre_missing_notice,
+                        choices = [{ id = "mitten" label = "Mitten" },
+                            { id = "miku" label = "Miku" }, { id = "succubus" label = "Succubus" },
+                            { id = "flandre" label = "flandre" }],
                         on_select = fn(choice) { local.select_avatar(choice, report_avatar) }
                     })
                     return T.position(-picker.width / 2.0, 0.0, 0.0) { picker.root }

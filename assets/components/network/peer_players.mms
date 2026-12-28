@@ -135,7 +135,7 @@ export fn peer_players(options: PeerPlayersOptions) -> any {
             if event == "XrEmote_" + preset.id { send.emote = preset.id return }
         }
     })
-    // The peer's emote on their model (VRoid targets; not on Miku), split as
+    // The peer's emote on a model with the VRoid targets, split as
     // the wheel's mixer does: brows and eyes full, the emote's mouth at the
     // share it sends (their voice opens the mouth through the visemes).
     fn play_peer_emote() {
@@ -154,6 +154,7 @@ export fn peer_players(options: PeerPlayersOptions) -> any {
     }
     // A local morph's weight (0 on Miku, or a target the model lacks).
     fn local_morph(label: str) -> f32 {
+        if local.avatar_id() == "flandre" && label != "viseme_aa" { return 0.0 }
         let weight = local.blink(label)
         if weight == null { return 0.0 }
         return weight
@@ -186,8 +187,10 @@ export fn peer_players(options: PeerPlayersOptions) -> any {
         connection.emote_model = null
         connection.emote_applied = null
         if choice != "miku" {
-            connection.emote_model = model
-            play_peer_emote()
+            if choice != "flandre" {
+                connection.emote_model = model
+                play_peer_emote()
+            }
             for viseme in VISEMES {
                 let mouth = socket.subscribe("mouth." + viseme).from(address).type(f32)
                 group.attach(mouth.bind_morph(model, viseme))

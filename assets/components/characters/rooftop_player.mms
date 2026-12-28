@@ -1,5 +1,6 @@
 import { bisket_anime_shading } from "../materials/bisket_anime_shading.mms"
 import { mitten_model } from "mitten.mms"
+import { flandre_uri, flandre_missing_notice, make_flandre } from "./flandre.mms"
 import { vroid_arm_ik_bend_plane_prototype } from "../arm_ik/vroid.mms"
 import { ambient_eye_saccades } from "../animations/ambient_eye_saccades.mms"
 import { looping_blink } from "../animations/looping_blink.mms"
@@ -44,6 +45,7 @@ let model_uris = {
     lumae = "assets/components/characters/lumae/lumae.glb"
     miku = "assets/models/local/third_party/TDA_Hatsune_Miku/tda_miku_with_bones.glb"
     succubus = "assets/models/local/succubus.glb"
+    flandre = flandre_uri
 }
 // The model file an avatar choice loads, or null for one built in (Mitten),
 // e.g. to check an optional model loads before building a body with it.
@@ -105,7 +107,7 @@ fn make_succubus(model_name: str, track_hands: bool, bucket: any, target_meters:
     return { model = model eye_height = 1.659 sole_offset = [0.0, 0.055684, 0.091826] }
 }
 
-let factories = { mitten = make_mitten lumae = make_lumae miku = make_miku succubus = make_succubus }
+let factories = { mitten = make_mitten lumae = make_lumae miku = make_miku succubus = make_succubus flandre = make_flandre }
 
 type RooftopPlayerOptions = {
     prefix: str
@@ -161,6 +163,8 @@ export fn make_rooftop_player(options: RooftopPlayerOptions) -> any {
     if seated { relaxed_pose = "seated" }
     let view = { third_person = local_player && options["third_person"] == true }
     let initial_factory = factories[options.avatar]
+    let initial_missing = flandre_missing_notice(options.avatar)
+    if initial_missing { print(initial_missing) }
     // Optional opaque depth bucket for every body this player wears.
     let bucket = options["opaque_bucket"]
     let initial = initial_factory(prefix + "_model", track_hands, bucket, null, relaxed_pose)
@@ -283,6 +287,11 @@ export fn make_rooftop_player(options: RooftopPlayerOptions) -> any {
         right_driver.set_pose_valid(false)
     }
     let root_name = prefix + "_root"
+    let default_eye_offset = [0.0, 0.08, 0.12]
+    fn eye_offset_for(spec: any) -> vec3 {
+        if spec["eye_offset"] != null { return spec.eye_offset }
+        return default_eye_offset
+    }
     fn build_body(spec: any, choice: str) -> any {
         let avatar = AVC.movement_target("[name='" + root_name + "']") {
             name = prefix + "_avatar"
@@ -292,7 +301,7 @@ export fn make_rooftop_player(options: RooftopPlayerOptions) -> any {
             idle_blink(false)
             // Per-model sole landmarks with paper-craft's local gait.
             // Match camera-bearing and camera-free rigs' eye-to-head calibration.
-            eye_offset([0.0, 0.08, 0.12])
+            eye_offset(eye_offset_for(spec))
             crouch_enabled(!seated)
             walking_enabled(!seated)
             // Get low enough and crouching gives way to hands and knees.
@@ -317,7 +326,9 @@ export fn make_rooftop_player(options: RooftopPlayerOptions) -> any {
                 avatar_height(spec.eye_height)
             } else {
                 crouch_sole_offsets(spec.sole_offset, spec.sole_offset)
-                arm_ik(vroid_arm_ik_bend_plane_prototype())
+                if choice == "flandre" {
+                    arm_ik({ left = { pole_direction = [1.0, -1.5, 0.6] } right = { pole_direction = [-1.0, -1.5, 0.6] } })
+                } else { arm_ik(vroid_arm_ik_bend_plane_prototype()) }
             }
             WalkingIK {
                 if gait {
@@ -387,7 +398,6 @@ export fn make_rooftop_player(options: RooftopPlayerOptions) -> any {
             CXR { name = prefix + "_xr_camera" if camera_far != null { far(camera_far) } }
         }
     }
-    let eye_tracking = XREyeTracking.on().priority(["htc", "vrchat_osc"]).enable_pupil_direction_tracking(false)
     // Every player has a shield mount unless shield_mount = false; a local
     // player wears its built-in shield there (below).
     let shield_mount = null
@@ -442,23 +452,37 @@ export fn make_rooftop_player(options: RooftopPlayerOptions) -> any {
             // The desktop camera faces back along Miku's converted axes.
             let yaw = 0.0
             if choice == "miku" && use_desktop && !use_xr { yaw = Math.pi }
-            camera.update_transform([0.0, 0.08, 0.12], [0.0, yaw, 0.0])
+            camera.update_transform(eye_offset_for(spec), [0.0, yaw, 0.0])
             avatar.attach(camera)
-            if use_xr { avatar.attach(eye_tracking) }
+            if use_xr {
+                if choice == "flandre" {
+                    let tracker = XREyeTracking.on().priority(["openxr", "htc", "vrchat_osc"])
+                        .rotation_limits(0.16, 0.16, 0.16, 0.16)
+                    avatar.attach(tracker)
+                } else {
+                    let tracker = XREyeTracking.on().priority(["htc", "vrchat_osc"])
+                        .enable_pupil_direction_tracking(false)
+                    avatar.attach(tracker)
+                }
+            }
         }
     }
 
-    fn animate_face(model: any, avatar: any) {
-        let left_eye = model.query("[name='J_Adj_L_FaceEye']")
-        let right_eye = model.query("[name='J_Adj_R_FaceEye']")
-        if left_eye && right_eye { avatar.attach(ambient_eye_saccades(left_eye, right_eye, 2.0)) }
+    fn animate_face(model: any, avatar: any, choice: str) {
+        if choice != "flandre" || !track_hands {
+            let eyes = ["[name='J_Adj_L_FaceEye']", "[name='J_Adj_R_FaceEye']"]
+            if choice == "flandre" { eyes = ["[name='左目']", "[name='右目']"] }
+            let left_eye = model.query(eyes[0])
+            let right_eye = model.query(eyes[1])
+            if left_eye && right_eye { avatar.attach(ambient_eye_saccades(left_eye, right_eye, 2.0)) }
+        }
         if local_player && !use_xr { avatar.attach(looping_blink(model, 2.0)) }
     }
 
     let avatar = build_body(initial, options.avatar)
     mount_body(avatar, initial, options.avatar)
     on(initial.model, "GLTFInitialized", fn(event) {
-        animate_face(event.gltf, avatar)
+        animate_face(event.gltf, avatar, options.avatar)
         if !track_hands { relaxed_hands(event.gltf) }
     })
     let head = T.position(0.0, initial.eye_height, 0.0) { name = prefix + "_head_target" avatar }
@@ -629,6 +653,12 @@ export fn make_rooftop_player(options: RooftopPlayerOptions) -> any {
         }
         if choice == state.choice && target_meters == state.height { report(choice + " is active", true) return }
         if !factories[choice] { report("Avatar unavailable", false) return }
+        let missing = flandre_missing_notice(choice)
+        if missing {
+            if !local_player { print(missing) }
+            report(missing, false)
+            return
+        }
         if !can_swap(report) { return }
         // Load and validate away from the play area while the live body and camera stay mounted.
         let model_meters = target_meters
@@ -661,6 +691,10 @@ export fn make_rooftop_player(options: RooftopPlayerOptions) -> any {
                 let sole = spec.sole_offset
                 spec.sole_offset = [sole[0] * scale, sole[1] * scale, sole[2] * scale]
                 spec.eye_height = spec.eye_height * scale
+                if spec["eye_offset"] != null {
+                    let offset = spec.eye_offset
+                    spec.eye_offset = [offset[0] * scale, offset[1] * scale, offset[2] * scale]
+                }
             }
             if choice == "miku" && !prepare_miku_arms(event.gltf, spec.import_scale) {
                 staging.remove_subtree()
@@ -671,7 +705,7 @@ export fn make_rooftop_player(options: RooftopPlayerOptions) -> any {
             let body = build_body(spec, choice)
             if gravity { gravity.set_enabled(false) }
             enable_gravity_when_ready(body)
-            if choice != "miku" { animate_face(spec.model, body) }
+            if choice != "miku" { animate_face(spec.model, body, choice) }
             if !track_hands { relaxed_hands(spec.model) }
             if hitbox { hitbox.tag_model(spec.model) }
             // Move the camera and hands before disposing of their old rig.

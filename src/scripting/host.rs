@@ -444,6 +444,9 @@ impl mms::Host for MittensHost<'_, '_> {
                     super::runtime_config::MittensBinding::Api(
                         super::runtime_config::MittensApi::FileListDir,
                     ) => super::file_api::list_dir(args),
+                    super::runtime_config::MittensBinding::Api(
+                        super::runtime_config::MittensApi::FileAssetExists,
+                    ) => super::file_api::asset_exists(args),
                     super::runtime_config::MittensBinding::Api(api)
                         if super::app_api::supports(*api) =>
                     {

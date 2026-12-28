@@ -204,8 +204,9 @@ let editor_item = { id = "editor" label = "Editor" root_name = "ttc_line_1_edito
 let panels = player_dock({
     prefix = "ttc_line_1" at = [east_wall + 2.4, 0.0, -4.0] yaw = Math.pi / 2.0 local = local use_xr = use_xr use_desktop = use_desktop
     extra_items = [editor_item]
-    choices = [{ id = "mitten" label = "Mitten" }, { id = "lumae" label = "Lumae" },
-        { id = "miku" label = "Miku" }, { id = "succubus" label = "Succubus" }]
+    choices = [{ id = "mitten" label = "Mitten" },
+        { id = "miku" label = "Miku" }, { id = "succubus" label = "Succubus" },
+        { id = "flandre" label = "flandre" }]
 })
 panels.root
 // A log marker pad by the dock: click a shape to print a findable line

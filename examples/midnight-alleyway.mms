@@ -63,8 +63,9 @@ if use_desktop && !use_xr {
 if use_xr { XR.on() } else { XR.off() }
 let panels = player_dock({
     prefix = "midnight_alleyway" at = [2.0, top_floor_y, 0.5] local = local use_xr = use_xr use_desktop = use_desktop
-    choices = [{ id = "mitten" label = "Mitten" }, { id = "lumae" label = "Lumae" },
-        { id = "miku" label = "Miku" }, { id = "succubus" label = "Succubus" }]
+    choices = [{ id = "mitten" label = "Mitten" },
+        { id = "miku" label = "Miku" }, { id = "succubus" label = "Succubus" },
+        { id = "flandre" label = "flandre" }]
 })
 panels.root
 if !use_xr {

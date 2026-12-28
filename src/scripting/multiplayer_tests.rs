@@ -133,7 +133,7 @@ fn multiplayer_basic_example_runs_as_host_and_client() {
         named(&host, "remote_model").unwrap(),
         named(&client, "remote_model").unwrap(),
     ];
-    for _ in 0..90 {
+    for _ in 0..120 {
         host.update(1.0 / 60.0, &Default::default());
         std::thread::sleep(Duration::from_millis(1));
         client.update(1.0 / 60.0, &Default::default());
@@ -867,8 +867,8 @@ fn twilight_rooftop_runs_as_host_and_client_on_the_roof() {
 }
 
 /// Host and desktop client of Twilight Rooftop on free local ports.
-fn twilight_rooftop_pair() -> (Universe, Universe) {
-    let source = twilight_rooftop_source()
+fn twilight_rooftop_pair(source: &str) -> (Universe, Universe) {
+    let source = source
         .replace("let use_xr = true", "let use_xr = false")
         .replace("let use_desktop = false", "let use_desktop = true");
     let host_data = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
@@ -909,16 +909,26 @@ fn run_pair(host: &mut Universe, client: &mut Universe, frames: usize) {
     }
 }
 
-const LUMAE: &str = "assets/components/characters/lumae/lumae.glb";
-
 #[test]
 fn twilight_rooftop_avatar_choice_reaches_the_peer() {
     use crate::engine::ecs::{EventSignal, SignalEmitter};
-    let (mut host, mut client) = twilight_rooftop_pair();
+    let flandre = "assets/models/local/third_party/flandre_scarlet/flandre_scarlet.glb";
+    let mut source = twilight_rooftop_source();
+    let (choice, expected) = if std::path::Path::new(flandre).is_file() {
+        ("flandre", flandre)
+    } else {
+        // Exercise the same swap on checkouts without the optional local asset.
+        source = source.replace(
+            r#"{ id = "flandre" label = "flandre" }"#,
+            r#"{ id = "lumae" label = "Lumae" }"#,
+        );
+        ("lumae", "assets/components/characters/lumae/lumae.glb")
+    };
+    let (mut host, mut client) = twilight_rooftop_pair(&source);
     run_pair(&mut host, &mut client, 120);
     assert_eq!(model_uri(&client, "remote_model"), MITTEN);
 
-    // The host opens its avatar picker from the dock and clicks Lumae.
+    // The host opens its avatar picker and selects a different model.
     let dock_avatar = named(&host, "dock_avatar").unwrap();
     host.command_queue.push_event(
         dock_avatar,
@@ -930,7 +940,7 @@ fn twilight_rooftop_avatar_choice_reaches_the_peer() {
         },
     );
     run_pair(&mut host, &mut client, 2);
-    let button = named(&host, "avatar_picker_lumae").unwrap();
+    let button = named(&host, &format!("avatar_picker_{choice}")).unwrap();
     let background = host.world.find_component(button, "#__bg").unwrap();
     let face = host.world.find_component(background, "renderable").unwrap();
     let hit_point = TransformSystem::world_position(&host.world, face).unwrap();
@@ -946,10 +956,10 @@ fn twilight_rooftop_avatar_choice_reaches_the_peer() {
     );
     run_pair(&mut host, &mut client, 180);
 
-    assert_eq!(model_uri(&host, "local_model"), LUMAE);
+    assert_eq!(model_uri(&host, "local_model"), expected);
     assert_eq!(
         model_uri(&client, "remote_model"),
-        LUMAE,
+        expected,
         "the client must show the host's new avatar"
     );
     assert_eq!(model_uri(&client, "local_model"), MITTEN, "the client's own avatar is unchanged");

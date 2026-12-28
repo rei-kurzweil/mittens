@@ -23,3 +23,7 @@ arms. `Grabbable.set_enabled`/`is_enabled` and the `Ragdoll` grab methods
 belong with an interaction family module (Grabbable, Climbable, Ragdoll
 bindings), dispatched from the central match as `Ragdoll` already is through
 `component_bindings/ragdoll.rs`.
+
+Keep the File namespace's asset preflight with filesystem services. Reuse
+the import resolver and test it through a picker click so it requires no
+filesystem work on a frame callback.

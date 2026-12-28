@@ -602,8 +602,9 @@ export fn radio_tower_scene(options: RadioTowerOptions) {
     let panels = player_dock({
         prefix = "radio_tower" at = spawn yaw = Math.pi / 2.0 local = local use_xr = use_xr use_desktop = use_desktop
         extra_items = [editor_item]
-        choices = [{ id = "mitten" label = "Mitten" }, { id = "lumae" label = "Lumae" },
-            { id = "miku" label = "Miku" }, { id = "succubus" label = "Succubus" }]
+        choices = [{ id = "mitten" label = "Mitten" },
+            { id = "miku" label = "Miku" }, { id = "succubus" label = "Succubus" },
+            { id = "flandre" label = "flandre" }]
     })
     exterior.attach(panels.root)
 }

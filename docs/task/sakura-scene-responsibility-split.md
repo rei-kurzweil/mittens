@@ -70,3 +70,14 @@ building assembly. Keep one shader definition per opaque bucket, preserve the
 street and building batches, and share material instances across their surfaces.
 Check the lighting slider across its range and compare draw counts and frame
 timing before and after the split.
+
+Keep per-avatar rig calibration and model factories with the character
+assets. Keep the replacement transaction in the player component, alongside
+the stable camera and hand handles. Keep rig preparation on model
+initialization and reuse the imported resources. Validate arm and foot IK,
+equipment mounts, camera continuity, and networked morphs after each swap.
+
+Keep optional-avatar download metadata with the character modules and
+availability checks at the picker and swap entry points. Preserve lazy
+imports and validate that a missing model leaves the live camera and rig
+mounted, with a download link where the player made the selection.

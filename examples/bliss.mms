@@ -283,8 +283,9 @@ let dock_items = {
             let picker = avatar_picker_panel({
                 root_name = "bliss_avatar_picker"
                 status = picker_status.text
-                choices = [{ id = "mitten" label = "Mitten" }, { id = "lumae" label = "Lumae" },
-                    { id = "miku" label = "Miku" }, { id = "succubus" label = "Succubus" }]
+                choices = [{ id = "mitten" label = "Mitten" },
+                    { id = "miku" label = "Miku" }, { id = "succubus" label = "Succubus" },
+                    { id = "flandre" label = "flandre" }]
                 on_select = fn(choice) { local.select_avatar(choice, report_avatar_status) }
             })
             return T.position(-picker.width / 2.0, 0.0, 0.0) { picker.root }
