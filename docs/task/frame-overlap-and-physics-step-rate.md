@@ -1,7 +1,8 @@
 # Frame overlap (CPU/GPU) and the physics step rate
 
-Status: investigating. Measurement added (`gpu_done_ms`, `end_frame_ms`,
-`MITTENS_PHYSICS_HZ`); no behaviour change yet.
+Status: overlap scoped 2026-12-27 ([plan](#overlap-plan-2026-12-27)), not
+started. Measurement is in (`gpu_done_ms`, `end_frame_ms`,
+`MITTENS_PHYSICS_HZ`).
 
 Related: [OpenXR render submission pipelining](openxr-render-submission-pipelining.md)
 (Phases 1-4 done: one completion wait per XR frame).
@@ -67,6 +68,123 @@ c. **Update during the wait.** Without (a): start the next update (not
 
 Validate on the headset: validation layers, 2,000 frames, session
 restart, and fps/tail frame time against the same recording spots.
+
+## Overlap plan (2026-12-27)
+
+Replaces options a-c above. Step 1 is option (a) with the wait moved only as
+far as the next frame's render, which needs none of (b)'s second copies.
+
+### What it's worth
+
+Averages at Union, standing still (`benchmarks/perf-2026-12-27_23-*.mms`,
+recorded on `27cac1b3`), ms:
+
+| train | frame | update | prep | record | GPU wait | end of frame | all but end of frame |
+|---|---|---|---|---|---|---|---|
+| undamaged | 22.5 | 5.6 | 1.3 | 3.6 | 6.0 | 5.5 | 17.0 |
+| damaged | 22.9 | 6.2 | 1.2 | 4.3 | 6.0 | 4.6 | 18.4 |
+
+A steady 45 fps allows 22.2. The update (5.6-6.2) is about as long as the GPU
+wait (6.0), so running the two together could hide most of the wait: up to
+about 5-6 ms a frame, if the runtime doesn't take it back (see Risks). It is
+spare time at 45 fps, not 90: update, prep and record alone are 10.5-11.7 of
+a 90 fps frame's 11.1.
+
+### What OpenXR allows
+
+- **Releasing with GPU work pending is allowed.** The Vulkan binding has the
+  runtime treat a released image as "being referenced by command buffers
+  submitted to the VkQueue ... which have not yet completed execution"
+  ([XR_KHR_vulkan_enable2, swapchain image layout](https://github.com/KhronosGroup/OpenXR-Docs/blob/main/specification/sources/chapters/extensions/khr/khr_vulkan_enable2.adoc)).
+  The work must already be submitted, on the binding's queue, and leave the
+  image in COLOR_ATTACHMENT_OPTIMAL. So the statement in the
+  [pipelining ticket](openxr-render-submission-pipelining.md) that a
+  completion wait is needed before release is stricter than the spec.
+- `xrEndFrame`: no requirement found that the GPU has finished.
+- `xrWaitFrame` for the next frame may run once this one has begun. We call
+  it after `xrEndFrame`, so our order doesn't change.
+- The runtime may use the queue in `xrBeginFrame`, `xrEndFrame`,
+  `xrAcquireSwapchainImage` and `xrReleaseSwapchainImage`; no other thread of
+  ours may submit during those. All our submissions are on the main thread.
+
+### Step 1: wait before the next render, not before release
+
+```text
+now:    update  prep  record+submit  WAIT  release  end frame | update ...
+step 1: update  WAIT (what's left)  prep  record+submit  release  end frame | update ...
+```
+
+The GPU draws frame N while the CPU updates frame N+1. `Universe::update`
+never touches the renderer: uploads, mesh edits, texture publication and
+descriptor changes all start in `Universe::render` (`prepare_render`). So
+with the wait at the top of `render`, nothing the GPU reads can change under
+it, and no buffer, attachment or command buffer needs a second copy.
+
+Changes:
+
+1. `xr_renderer.rs`: split `submit_xr_completion_and_wait` into submit and
+   wait-and-reset.
+2. A small new module beside `openxr_system.rs` (which is oversized: see
+   [its boundaries ticket](openxr-system-module-boundaries.md)) holding the
+   pending batch: fence submitted or not, and its image index.
+3. `render_xr`: with the switch on, submit the fence, release, end the frame,
+   and leave the batch pending. `finish_xr_batch_after_external_wait` moves
+   to the wait: it retires Vulkano's submission chain and
+   `xr_image_in_flight`, so neither may be touched earlier.
+4. `Universe::render`: finish the pending batch before `prepare_render`.
+   Frames that render nothing (`should_render` false, lost tracking, no XR
+   camera) go through the same call.
+5. Still wait at once, as today: when a window camera is drawn too (its
+   submissions join the same chain, after the fence), on the clear path for a
+   format mismatch, and when a batch fails.
+6. Session stop, restart and teardown: finish or idle the pending batch
+   before the fence, swapchain or views go. Drop already idles the device;
+   the stop and restart paths need reading.
+7. Switch: `MITTENS_FRAME_OVERLAP=1`, off by default. `gpu_done_ms` then
+   reads what is left of the wait, timed in `render`.
+
+Size: about four files. The delicate part is the error and session paths.
+
+### Step 2, only if step 1 leaves a wait: overlap recording too
+
+Two frames in flight, waiting only for the one before last. From the code:
+
+| resource | today | needs |
+|---|---|---|
+| instance, camera, light buffers (`vulkano_retained_uploads.rs`) | a busy buffer is replaced, never overwritten | safe, but would allocate every frame and throw away the retained scene commands keyed on it: key by frame slot |
+| retained command buffers | `SimultaneousUse` | a slot in their key |
+| bones, deformed vertices | staged copies into one GPU buffer | order on the queue is enough; check the barriers across frames |
+| material snapshots | up to 8 a binding, an error past that | free ones as frames finish |
+| MSAA, depth, post targets | one set | one queue: check the barriers across frames |
+| mesh edits, damage | copies in queue order | fine |
+| new skinned meshes | `device.wait_idle()` | stalls, not wrong; hitch on load |
+| fence, `xr_image_in_flight` | one | two |
+
+Much more work for at most what step 1 leaves (`gpu_done_ms`).
+
+### Risks
+
+- **The runtime may wait for the GPU itself** in release, end frame or the
+  next `xrWaitFrame`. Then the time moves to `end_frame_ms` or `wait_ms` and
+  nothing is gained. Not knowable from the spec; step 1 is the cheap way to
+  find out.
+- **`end_frame_ms` may not all be spare.** It gets smaller as frames get
+  heavier (5.5 to 3.1), so part of it looks like pacing, but it hasn't been
+  seen near zero.
+- **Delay:** step 1 should add none. Poses are still located in the same
+  frame that draws them, and the GPU starts no later. Step 2 could add some.
+- A GPU error shows up a frame later, after the image was released.
+
+### Checks
+
+- Fence and chain test on the GPU (`xr_renderer_tests.rs`, ignored by
+  default): submit, don't wait, finish later, reuse the image views.
+- Headset, switch off then on, same spot at Union, standing still and as the
+  train arrives: fps, `worst_frame_ms`, and the sum `gpu_done_ms` +
+  `end_frame_ms` + `wait_ms` (a gain only counts if the sum falls or fps
+  rises).
+- Validation layers once; shooting the train and truck; headset off and on;
+  session restart; desktop window alongside XR; quit mid-frame.
 
 ## 2. The 120 Hz physics step
 

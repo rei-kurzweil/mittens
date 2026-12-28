@@ -46,6 +46,9 @@ runtime consume an image while application GPU work still references it. Unless 
 verified runtime synchronization mechanism provides that handoff, retain one completion wait
 before `xrReleaseSwapchainImage`.
 
+Corrected 2026-12-27: the Vulkan binding does allow release with submitted work
+still pending; see the [overlap plan](frame-overlap-and-physics-step-rate.md#overlap-plan-2026-12-27).
+
 ## Direct-output checks (2026-10-20)
 
 - Focused graphics/OpenXR/mirror checks: 81 passed; the hardware-only test is ignored in that run.
