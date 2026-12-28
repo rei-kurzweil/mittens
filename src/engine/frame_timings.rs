@@ -102,10 +102,15 @@ pub struct FrameTimings {
     /// window's (recording, present); Record and Wait are inside these.
     pub xr_ms: f64,
     /// Inside xr_ms: blocked until the GPU finished the views (the CPU and
-    /// GPU don't overlap while it waits; with MITTENS_FRAME_OVERLAP=1 it is
+    /// GPU don't overlap while it waits; with frame overlap it is
     /// what's left of the last frame's), and the runtime's end of frame.
     pub gpu_done_ms: f64,
     pub end_frame_ms: f64,
+    /// From reading a frame's head and hand poses to the time the XR runtime
+    /// predicts it is displayed; None without XR or the runtime's clock.
+    pub display_lead_ms: Option<f64>,
+    /// Share of frames whose GPU work was left running into the next update.
+    pub overlapped: f64,
     pub window_ms: f64,
     /// The rest of the frame, in no part: the event loop and whatever runs
     /// between one frame's render and the next update.
@@ -238,6 +243,9 @@ struct Window {
     parts: [Duration; PARTS],
     gpu_ms: f64,
     gpu_samples: u32,
+    display_lead_ms: f64,
+    display_leads: u32,
+    overlapped: u32,
     views: u32,
     worst: Duration,
     skins: u64,
@@ -261,9 +269,9 @@ struct State {
 }
 
 static STATE: Mutex<State> = Mutex::new(State {
-    window: Window { started: None, frames: 0, parts: [Duration::ZERO; PARTS], gpu_ms: 0.0, gpu_samples: 0, views: 0, worst: Duration::ZERO, skins: 0, joints: 0, ik_writes: 0, ik_written: 0,
+    window: Window { started: None, frames: 0, parts: [Duration::ZERO; PARTS], gpu_ms: 0.0, gpu_samples: 0, display_lead_ms: 0.0, display_leads: 0, overlapped: 0, views: 0, worst: Duration::ZERO, skins: 0, joints: 0, ik_writes: 0, ik_written: 0,
         phases: PhaseSums([Duration::ZERO; PHASES]), signals: Vec::new(), zones: [0; 4], velocity: [0; 4], raycasts: 0, tree: [0; 3] },
-    latest: FrameTimings { fps: 0.0, frame_ms: 0.0, worst_frame_ms: 0.0, update_ms: 0.0, script_ms: 0.0, prep_ms: 0.0, record_ms: 0.0, wait_ms: 0.0, xr_ms: 0.0, gpu_done_ms: 0.0, end_frame_ms: 0.0, window_ms: 0.0, between_ms: 0.0, gpu_ms: None, views: 0.0, components: 0, renderables: 0, drawn: 0,
+    latest: FrameTimings { fps: 0.0, frame_ms: 0.0, worst_frame_ms: 0.0, update_ms: 0.0, script_ms: 0.0, prep_ms: 0.0, record_ms: 0.0, wait_ms: 0.0, xr_ms: 0.0, gpu_done_ms: 0.0, end_frame_ms: 0.0, display_lead_ms: None, overlapped: 0.0, window_ms: 0.0, between_ms: 0.0, gpu_ms: None, views: 0.0, components: 0, renderables: 0, drawn: 0,
         lights: 0, drawn_lights: 0, skinned: 0, drawn_skinned: 0, skins_updated: 0.0, joints_updated: 0.0, ik_transform_writes: 0.0, ik_transforms_written: 0.0,
         signals: 0.0, signals_top: [None; SIGNALS_TOP], zone_sensors: 0.0, zone_movers: 0.0, zone_pairs: 0.0, zone_overlaps: 0.0,
         physics_steps: 0.0, step_bodies: 0.0, step_resting: 0.0, step_moved: 0.0, raycasts: 0.0,
@@ -314,6 +322,21 @@ pub fn add_gpu_ms(ms: f64) {
     if let Ok(mut state) = STATE.lock() {
         state.window.gpu_ms += ms;
         state.window.gpu_samples += 1;
+    }
+}
+
+/// One XR frame's time from reading its poses to its predicted display.
+pub fn add_display_lead_ms(ms: f64) {
+    if let Ok(mut state) = STATE.lock() {
+        state.window.display_lead_ms += ms;
+        state.window.display_leads += 1;
+    }
+}
+
+/// A frame ended with its GPU work still running (frame overlap).
+pub fn add_overlapped_frame() {
+    if let Ok(mut state) = STATE.lock() {
+        state.window.overlapped += 1;
     }
 }
 
@@ -498,6 +521,9 @@ fn summarize(window: &Window, seconds: f64, previous_gpu: Option<f64>, gpu_on: b
         xr_ms: per_frame(window.parts[Part::Xr as usize]),
         gpu_done_ms: per_frame(window.parts[Part::GpuDone as usize]),
         end_frame_ms: per_frame(window.parts[Part::EndFrame as usize]),
+        display_lead_ms: (window.display_leads > 0)
+            .then(|| window.display_lead_ms / window.display_leads as f64),
+        overlapped: window.overlapped as f64 / frames,
         window_ms: per_frame(window.parts[Part::Window as usize]),
         between_ms: (seconds * 1000.0 / frames
             - per_frame(window.parts[Part::Update as usize])
@@ -574,10 +600,16 @@ mod tests {
         window.parts[Part::Script as usize] = Duration::from_millis(180);
         window.gpu_ms = 3.0 * 40.0;
         window.gpu_samples = 40;
+        window.display_lead_ms = 45.0 * 30.0;
+        window.display_leads = 45;
+        window.overlapped = 45;
         let timings = summarize(&window, 1.0, None, true);
         assert!((timings.fps - 90.0).abs() < 1e-9);
         assert!((timings.script_ms - 2.0).abs() < 1e-9);
         assert!((timings.views - 3.0).abs() < 1e-9);
+        // Averaged over the frames that had one.
+        assert!((timings.display_lead_ms.unwrap() - 30.0).abs() < 1e-9);
+        assert!((timings.overlapped - 0.5).abs() < 1e-9);
         // 3 ms a view, three views a frame.
         assert!((timings.gpu_ms.unwrap() - 9.0).abs() < 1e-9);
     }

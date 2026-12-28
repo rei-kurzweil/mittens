@@ -89,7 +89,9 @@ pub(super) fn supports(api: MittensApi) -> bool {
 /// bodies, grounded and still ones, moved ones), xr_ms and window_ms (each
 /// output's whole render, record and wait included), gpu_done_ms and
 /// end_frame_ms (inside xr_ms: blocked until the GPU finished the views, and
-/// the runtime's end of frame), between_ms (the frame
+/// the runtime's end of frame), display_lead_ms (from reading a frame's head
+/// and hand poses to its predicted display time, or null), overlapped (share
+/// of frames whose GPU work ran on into the next update), between_ms (the frame
 /// left over: event loop and anything outside update, prep and the
 /// renders), raycasts (Physics.raycast calls per frame), tree_rebuilds,
 /// tree_patches and tree_nodes (transform tree upkeep per frame: full
@@ -155,6 +157,8 @@ fn timings_table(t: crate::engine::frame_timings::FrameTimings) -> mms::Transpor
         ("xr_ms".into(), number(t.xr_ms)),
         ("gpu_done_ms".into(), number(t.gpu_done_ms)),
         ("end_frame_ms".into(), number(t.end_frame_ms)),
+        ("display_lead_ms".into(), t.display_lead_ms.map_or(mms::TransportValue::Null, number)),
+        ("overlapped".into(), number(t.overlapped)),
         ("window_ms".into(), number(t.window_ms)),
         ("between_ms".into(), number(t.between_ms)),
         ("raycasts".into(), number(t.raycasts)),

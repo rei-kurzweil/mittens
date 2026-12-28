@@ -36,6 +36,7 @@ export fn radio_tower_benchmark(options: RadioTowerBenchmarkOptions) -> any {
             update_ms = t.update_ms script_ms = t.script_ms systems_ms = t.systems_ms
             prep_ms = t.prep_ms record_ms = t.record_ms wait_ms = t.wait_ms
             xr_ms = t.xr_ms gpu_done_ms = t.gpu_done_ms end_frame_ms = t.end_frame_ms
+            display_lead_ms = t["display_lead_ms"] overlapped = t.overlapped
             window_ms = t.window_ms between_ms = t.between_ms
             gpu_ms = t["gpu_ms"] views = t.views
             components = t.components drawn = t.drawn renderables = t.renderables

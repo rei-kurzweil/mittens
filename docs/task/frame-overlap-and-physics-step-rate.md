@@ -1,8 +1,9 @@
 # Frame overlap (CPU/GPU) and the physics step rate
 
 Status: overlap step 1 written 2026-12-27 ([plan](#overlap-plan-2026-12-27)),
-off unless `MITTENS_FRAME_OVERLAP=1`; measured 2026-12-28 ([results](#step-1-results-2026-12-28)),
-session and damage checks still to do. Measurement is in (`gpu_done_ms`, `end_frame_ms`,
+on by default since 2026-12-28 ([results](#step-1-results-2026-12-28));
+`MITTENS_FRAME_OVERLAP=0` turns it off. Session and damage checks, and the
+display lead below, are still to do. Measurement is in (`gpu_done_ms`, `end_frame_ms`,
 `MITTENS_PHYSICS_HZ`).
 
 Related: [OpenXR render submission pipelining](openxr-render-submission-pipelining.md)
@@ -146,7 +147,7 @@ Changes:
 6. Session stop, restart and teardown: finish or idle the pending batch
    before the fence, swapchain or views go. Drop already idles the device;
    the stop and restart paths need reading.
-7. Switch: `MITTENS_FRAME_OVERLAP=1`, off by default. `gpu_done_ms` then
+7. Switch: `MITTENS_FRAME_OVERLAP` (`0` is off). With it on, `gpu_done_ms`
    reads what is left of the wait, timed in `render`.
 
 Size: about four files. The delicate part is the error and session paths.
@@ -170,6 +171,13 @@ about as much. With fps held at 45 that is expected whether the time is
 spare or the runtime is waiting for the GPU, so the sum can't tell them
 apart; the missing dips are the evidence of a gain. Step 2 has at most 0.8 ms
 of wait left to win here, so it isn't worth doing for this scene.
+
+Delay: our own order adds none, but the runtime could start frames earlier
+now that images arrive earlier. Recordings hold `display_lead_ms` (from
+reading a frame's poses to its predicted display time) and `overlapped` (1
+when every frame overlapped, 0 when none did): record the same spot with the
+switch on and off and compare the lead. It is the runtime's prediction, so a
+frame that misses its refresh is later than it says.
 
 ### Step 2, only if step 1 leaves a wait: overlap recording too
 

@@ -6,16 +6,46 @@
 use super::*;
 use crate::engine::frame_timings;
 
-/// `MITTENS_FRAME_OVERLAP=1` turns it on; off by default until measured.
+/// On unless `MITTENS_FRAME_OVERLAP=0` (to compare, or if a runtime minds).
 pub(super) fn enabled() -> bool {
     static ENABLED: OnceLock<bool> = OnceLock::new();
     *ENABLED.get_or_init(|| {
-        let enabled = std::env::var("MITTENS_FRAME_OVERLAP").is_ok_and(|v| v == "1");
-        if enabled {
-            println!("[OpenXR] Frame overlap on: the CPU updates while the GPU draws");
-        }
+        let enabled = !std::env::var("MITTENS_FRAME_OVERLAP").is_ok_and(|v| v == "0");
+        println!("[OpenXR] Frame overlap {}", if enabled { "on" } else { "off" });
         enabled
     })
+}
+
+/// Ask for the extension that gives the current time on the runtime's clock.
+pub(super) fn enable_clock(
+    available: &openxr::ExtensionSet,
+    extensions: &mut openxr::ExtensionSet,
+) {
+    #[cfg(not(windows))]
+    {
+        extensions.khr_convert_timespec_time = available.khr_convert_timespec_time;
+    }
+    #[cfg(windows)]
+    {
+        extensions.khr_win32_convert_performance_counter_time =
+            available.khr_win32_convert_performance_counter_time;
+    }
+}
+
+/// Note how far ahead of its predicted display time a frame reads its poses.
+/// Call right before locating them; does nothing without the clock.
+pub(super) fn note_display_lead(instance: &openxr::Instance, display: openxr::Time) {
+    // Instance::now panics if its extension isn't loaded.
+    #[cfg(not(windows))]
+    let has_clock = instance.exts().khr_convert_timespec_time.is_some();
+    #[cfg(windows)]
+    let has_clock = instance.exts().khr_win32_convert_performance_counter_time.is_some();
+    if !has_clock {
+        return;
+    }
+    if let Ok(now) = instance.now() {
+        frame_timings::add_display_lead_ms((display.as_nanos() - now.as_nanos()) as f64 * 1e-6);
+    }
 }
 
 /// The batch left drawing when its frame ended, and the last wait for one.

@@ -3083,6 +3083,7 @@ impl OpenXRSystem {
         if available_extensions.htc_hand_interaction {
             extensions.htc_hand_interaction = true;
         }
+        frame_overlap::enable_clock(&available_extensions, &mut extensions);
         let layers: [&str; 0] = [];
 
         let instance = entry
@@ -3926,6 +3927,7 @@ impl OpenXRSystem {
 
         let tracking_started = profile.then(Instant::now);
 
+        frame_overlap::note_display_lead(&state.instance, frame_state.predicted_display_time);
         let views = match sess.session.locate_views(
             state.view_type,
             frame_state.predicted_display_time,
@@ -4692,6 +4694,7 @@ impl OpenXRSystem {
                         if overlap {
                             // Still drawing: finish_pending_batch waits for it.
                             sess.overlap.pending = Some(batch_generation);
+                            crate::engine::frame_timings::add_overlapped_frame();
                         } else {
                             // The completion fence proves completion of every preceding
                             // Vulkano submission on this queue. Only now may Vulkano release
