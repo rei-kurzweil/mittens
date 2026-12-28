@@ -102,7 +102,8 @@ pub struct FrameTimings {
     /// window's (recording, present); Record and Wait are inside these.
     pub xr_ms: f64,
     /// Inside xr_ms: blocked until the GPU finished the views (the CPU and
-    /// GPU don't overlap while it waits), and the runtime's end of frame.
+    /// GPU don't overlap while it waits; with MITTENS_FRAME_OVERLAP=1 it is
+    /// what's left of the last frame's), and the runtime's end of frame.
     pub gpu_done_ms: f64,
     pub end_frame_ms: f64,
     pub window_ms: f64,

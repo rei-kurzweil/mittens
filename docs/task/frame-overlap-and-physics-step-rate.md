@@ -1,7 +1,7 @@
 # Frame overlap (CPU/GPU) and the physics step rate
 
-Status: overlap scoped 2026-12-27 ([plan](#overlap-plan-2026-12-27)), not
-started. Measurement is in (`gpu_done_ms`, `end_frame_ms`,
+Status: overlap step 1 written 2026-12-27 ([plan](#overlap-plan-2026-12-27)),
+off unless `MITTENS_FRAME_OVERLAP=1`; not yet built or measured. Measurement is in (`gpu_done_ms`, `end_frame_ms`,
 `MITTENS_PHYSICS_HZ`).
 
 Related: [OpenXR render submission pipelining](openxr-render-submission-pipelining.md)
@@ -119,6 +119,11 @@ never touches the renderer: uploads, mesh edits, texture publication and
 descriptor changes all start in `Universe::render` (`prepare_render`). So
 with the wait at the top of `render`, nothing the GPU reads can change under
 it, and no buffer, attachment or command buffer needs a second copy.
+
+Written 2026-12-27: the pending batch lives in `openxr_frame_overlap.rs`, and
+`Universe::finish_frame_in_flight` waits for it at the top of `render` and
+before the hosts exit. Session stop needs nothing extra: `xrEndSession` is
+called during an update, and the next render or the exit does the wait.
 
 Changes:
 

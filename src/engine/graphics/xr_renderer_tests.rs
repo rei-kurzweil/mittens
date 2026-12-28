@@ -253,9 +253,17 @@ fn borrowed_stereo_outputs_render_resolve_composite_and_reuse()
                 .boxed();
             // SAFETY: the guard locks the same queue used above; this test owns
             // and resets the fence before each reuse on this live device.
-            queue.with(|_| unsafe {
-                submit_xr_completion_and_wait(&raw_device, queue.handle(), fence)
-            })?;
+            // Odd frames wait apart from the submission, as frame overlap does.
+            if frame % 2 == 0 {
+                queue.with(|_| unsafe {
+                    submit_xr_completion_and_wait(&raw_device, queue.handle(), fence)
+                })?;
+            } else {
+                queue.with(|_| unsafe {
+                    submit_xr_completion(&raw_device, queue.handle(), fence)
+                })?;
+                unsafe { wait_xr_completion(&raw_device, fence) }?;
+            }
             unsafe { future.signal_finished() };
             future.cleanup_finished();
             drop(future);

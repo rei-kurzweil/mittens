@@ -2,6 +2,8 @@
 mod camera_projection;
 #[path = "openxr_tracked_frame.rs"]
 mod tracked_frame;
+#[path = "openxr_frame_overlap.rs"]
+mod frame_overlap;
 #[path = "openxr_haptics.rs"]
 mod haptics;
 
@@ -1090,6 +1092,7 @@ struct OpenXRSessionState {
     vk_command_buffer: ash::vk::CommandBuffer,
     vk_completion_fence: ash::vk::Fence,
     vk_completion_fence_usable: bool,
+    overlap: frame_overlap::FrameOverlap,
 
     hand_tracking: Option<HandTrackingState>,
     hand_root_pose_cache: HandRootPoseCache,
@@ -3325,6 +3328,7 @@ If this fails with Vulkan extension errors, the Vulkan instance/device created b
             vk_command_buffer,
             vk_completion_fence,
             vk_completion_fence_usable: true,
+            overlap: Default::default(),
 
             hand_tracking,
             hand_root_pose_cache: HandRootPoseCache::default(),
@@ -4464,12 +4468,17 @@ impl OpenXRSystem {
         }
     }
 
+    /// Call `finish_pending_batch` first, before the frame's first renderer
+    /// change. `window_follows`: a window view is drawn after this, on the
+    /// same submission chain, so the batch has to be finished here.
     pub fn render_xr(
         &mut self,
         world: &World,
         visuals: &mut VisualWorld,
         renderer: &mut VulkanoRenderer,
+        window_follows: bool,
     ) {
+        let overlap = !window_follows && frame_overlap::enabled();
         let profile = Self::profile_systems_enabled();
         let perf_enabled = self.vr_perf.is_some();
         if !self.publish_eye_cameras(world, visuals) {
@@ -4493,12 +4502,15 @@ impl OpenXRSystem {
         let perf_renderer_before = renderer.perf_counters();
         let perf_pre_xr = self.vr_perf_pre_xr;
         let mut perf_eye_render = Duration::ZERO;
-        let mut perf_completion_wait = Duration::ZERO;
+        // With overlap, the wait for the batch before this one.
+        let mut perf_completion_wait = sess.overlap.waited.unwrap_or_default();
         let mut perf_raw_queue_submissions = 0;
-        let mut perf_raw_fence_waits = 0;
+        let mut perf_raw_fence_waits = u64::from(sess.overlap.waited.is_some());
         let mut image_ready_for_projection = false;
         let mut image_waited = false;
-        let mut gpu_work_complete = true;
+        // No GPU work on the image that OpenXR can't be handed: finished, or
+        // with overlap, all submitted.
+        let mut image_releasable = true;
 
         // Acquire XR swapchain image.
         let acquire_started = profile.then(Instant::now);
@@ -4563,7 +4575,7 @@ impl OpenXRSystem {
                     eprintln!("[OpenXR] clear skipped: XR completion fence is not reusable");
                 } else if let Err(e) = renderer
                     .with_xr_graphics_queue_lock(|| {
-                        gpu_work_complete = false;
+                        image_releasable = false;
                         xr_renderer::submit_clear_xr_swapchain_image_and_wait(
                             &sess.vk_device,
                             sess.vk_queue,
@@ -4579,9 +4591,9 @@ impl OpenXRSystem {
                 {
                     sess.vk_completion_fence_usable = false;
                     eprintln!("[OpenXR] clear XR image failed: {e:?}");
-                    gpu_work_complete = renderer.wait_for_xr_batch_on_error().is_ok();
+                    image_releasable = renderer.wait_for_xr_batch_on_error().is_ok();
                 } else {
-                    gpu_work_complete = true;
+                    image_releasable = true;
                     perf_raw_queue_submissions += 1;
                     perf_raw_fence_waits += 1;
                     image_ready_for_projection = true;
@@ -4598,7 +4610,7 @@ impl OpenXRSystem {
                     }
                 }
             } else {
-                gpu_work_complete = false;
+                image_releasable = false;
                 let eye_render_started = (profile || perf_enabled).then(Instant::now);
                 let mut batch_error = None;
                 if !sess.vk_completion_fence_usable {
@@ -4633,7 +4645,7 @@ impl OpenXRSystem {
                 if let Some(error) = batch_error {
                     eprintln!("[OpenXR] XR batch {batch_generation} aborted: {error}");
                     match renderer.wait_for_xr_batch_on_error() {
-                        Ok(()) => gpu_work_complete = true,
+                        Ok(()) => image_releasable = true,
                         Err(wait_error) => eprintln!(
                             "[OpenXR] XR batch {batch_generation} recovery wait failed: {wait_error}"
                         ),
@@ -4647,11 +4659,19 @@ impl OpenXRSystem {
                             // SAFETY: the queue guard provides synchronization;
                             // this session owns the live, reusable fence.
                             unsafe {
-                                xr_renderer::submit_xr_completion_and_wait(
-                                    &sess.vk_device,
-                                    sess.vk_queue,
-                                    sess.vk_completion_fence,
-                                )
+                                if overlap {
+                                    xr_renderer::submit_xr_completion(
+                                        &sess.vk_device,
+                                        sess.vk_queue,
+                                        sess.vk_completion_fence,
+                                    )
+                                } else {
+                                    xr_renderer::submit_xr_completion_and_wait(
+                                        &sess.vk_device,
+                                        sess.vk_queue,
+                                        sess.vk_completion_fence,
+                                    )
+                                }
                             }
                         })
                         .unwrap_or(Err(ash::vk::Result::ERROR_DEVICE_LOST))
@@ -4661,23 +4681,28 @@ impl OpenXRSystem {
                             "[OpenXR] XR batch {batch_generation} completion submission/wait failed: {e:?}"
                         );
                         match renderer.wait_for_xr_batch_on_error() {
-                            Ok(()) => gpu_work_complete = true,
+                            Ok(()) => image_releasable = true,
                             Err(wait_error) => eprintln!(
                                 "[OpenXR] XR batch {batch_generation} recovery wait failed: {wait_error}"
                             ),
                         }
                     } else {
-                        gpu_work_complete = true;
+                        image_releasable = true;
                         perf_raw_queue_submissions += 1;
-                        // The completion fence proves completion of every preceding
-                        // Vulkano submission on this queue. Only now may Vulkano release
-                        // the retained resource-use chain.
-                        unsafe {
-                            if let Err(e) = renderer.finish_xr_batch_after_external_wait() {
-                                eprintln!("[OpenXR] failed to finish XR render batch: {e}");
+                        if overlap {
+                            // Still drawing: finish_pending_batch waits for it.
+                            sess.overlap.pending = Some(batch_generation);
+                        } else {
+                            // The completion fence proves completion of every preceding
+                            // Vulkano submission on this queue. Only now may Vulkano release
+                            // the retained resource-use chain.
+                            unsafe {
+                                if let Err(e) = renderer.finish_xr_batch_after_external_wait() {
+                                    eprintln!("[OpenXR] failed to finish XR render batch: {e}");
+                                }
                             }
+                            perf_raw_fence_waits += 1;
                         }
-                        perf_raw_fence_waits += 1;
                         image_ready_for_projection = true;
                         if openxr_debug_enabled() {
                             let batch_counters = renderer
@@ -4686,11 +4711,12 @@ impl OpenXRSystem {
                             eprintln!(
                                 "[OpenXR][batch] generation={batch_generation} image={image_index} \
                                  eyes={} mirrors={} queue=0x{:x} vulkano_submissions={} \
-                                 raw_submissions=1 completion_waits=1",
+                                 raw_submissions=1 completion_waits={}",
                                 batch_counters.xr_eyes,
                                 batch_counters.mirror_captures,
                                 sess.vk_queue.as_raw(),
                                 batch_counters.queue_submissions,
+                                u8::from(!overlap),
                             );
                         }
                         if let Some(slot) =
@@ -4702,7 +4728,7 @@ impl OpenXRSystem {
                     drop(gpu_done_timing);
                     if let Some(started) = completion_started {
                         let elapsed = started.elapsed();
-                        perf_completion_wait = elapsed;
+                        perf_completion_wait += elapsed;
                         if profile {
                             self.render_profile.completion_wait += elapsed;
                         }
@@ -4711,7 +4737,7 @@ impl OpenXRSystem {
             }
         }
 
-        if image_waited && gpu_work_complete {
+        if image_waited && image_releasable {
             if let Err(e) = sess.xr_swapchain.release_image() {
                 image_ready_for_projection = false;
                 eprintln!("[OpenXR] release_image failed: {e:?}");
@@ -4719,8 +4745,8 @@ impl OpenXRSystem {
                 sess.render_failed = true;
             }
         } else {
-            // Never release an unwaited image or one still referenced by GPU
-            // work. Stop producing frames and let session teardown recover.
+            // Never release an unwaited image or one whose GPU work failed.
+            // Stop producing frames and let session teardown recover.
             image_ready_for_projection = false;
             let _ = sess.session.request_exit();
             sess.render_failed = true;

@@ -632,7 +632,15 @@ impl Universe {
         cpu_profile.mark(crate::engine::update_cpu_profile::Phase::UniverseTail);
     }
 
+    /// Wait for GPU work left from the last frame (frame overlap). Hosts call
+    /// it before they exit, so teardown starts with nothing in flight.
+    pub fn finish_frame_in_flight(&mut self) {
+        self.systems.xr.finish_pending_batch(&mut self.renderer);
+    }
+
     pub fn render(&mut self) {
+        // Before the first change to anything the GPU may still be reading.
+        self.finish_frame_in_flight();
         let vr_prepare_started = self.systems.vr_perf_enabled().then(Instant::now);
         // Prepare render (mesh uploads) - cast renderer to trait
         {
@@ -652,19 +660,22 @@ impl Universe {
         self.systems.xr.set_vr_perf_pre_xr(vr_perf_pre_xr);
         log_startup_progress(StartupCheckpoint::RenderPrepared);
 
+        // XR-only startup has no window output. Windowed startup also skips
+        // presentation when there is no active Camera3D/Camera2D.
+        let draw_window =
+            self.renderer.has_window_output() && self.systems.camera.has_active_window_camera();
+
         // Render XR (if enabled) before the window present.
         {
             let _xr_timing = crate::engine::frame_timings::scope(crate::engine::frame_timings::Part::Xr);
             self.systems
                 .xr
-                .render_xr(&self.world, &mut self.visuals, &mut self.renderer);
+                .render_xr(&self.world, &mut self.visuals, &mut self.renderer, draw_window);
         }
         log_startup_progress(StartupCheckpoint::XrRenderCompleted);
 
-        // XR-only startup has no window output. Windowed startup also skips
-        // presentation when there is no active Camera3D/Camera2D.
         #[cfg(feature = "desktop")]
-        if self.renderer.has_window_output() && self.systems.camera.has_active_window_camera() {
+        if draw_window {
             // TODO: rebuild inspector around component graph instead of entities.
             let _window_timing = crate::engine::frame_timings::scope(crate::engine::frame_timings::Part::Window);
             self.renderer

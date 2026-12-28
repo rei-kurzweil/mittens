@@ -324,6 +324,12 @@ impl ApplicationHandler for App {
         }
     }
 
+    fn exiting(&mut self, _event_loop: &ActiveEventLoop) {
+        if let Some(universe) = self.universe.as_mut() {
+            universe.finish_frame_in_flight();
+        }
+    }
+
     fn window_event(&mut self, event_loop: &ActiveEventLoop, _id: WindowId, event: WindowEvent) {
         // Feed input events into our input handler, but keep window lifecycle/render events here.
         // This intentionally ignores resize/draw.

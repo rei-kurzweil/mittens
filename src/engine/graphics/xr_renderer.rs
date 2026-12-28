@@ -180,7 +180,7 @@ pub fn submit_clear_xr_swapchain_image_and_wait(
 
 /// Establishes completion of the preceding same-queue eye/mirror submissions.
 /// No image copy or extra output image is needed. The wait must complete before
-/// releasing the acquired image to OpenXR or retiring Vulkano's resource chain.
+/// retiring Vulkano's resource chain.
 ///
 /// # Safety
 /// Queue and fence must belong to the live device, the fence must be unsignaled
@@ -191,11 +191,37 @@ pub unsafe fn submit_xr_completion_and_wait(
     completion_fence: vk::Fence,
 ) -> Result<(), vk::Result> {
     unsafe {
-        vk_device.queue_submit(vk_queue, &[vk::SubmitInfo::default()], completion_fence)?;
-        vk_device.wait_for_fences(&[completion_fence], true, u64::MAX)?;
-        vk_device.reset_fences(&[completion_fence])?;
+        submit_xr_completion(vk_device, vk_queue, completion_fence)?;
+        wait_xr_completion(vk_device, completion_fence)
     }
-    Ok(())
+}
+
+/// The first half: the fence signals once the queue's earlier work is done.
+/// The acquired image may be released to OpenXR from here on.
+///
+/// # Safety
+/// As `submit_xr_completion_and_wait`.
+pub unsafe fn submit_xr_completion(
+    vk_device: &ash::Device,
+    vk_queue: vk::Queue,
+    completion_fence: vk::Fence,
+) -> Result<(), vk::Result> {
+    unsafe { vk_device.queue_submit(vk_queue, &[vk::SubmitInfo::default()], completion_fence) }
+}
+
+/// The second half: wait for the fence and make it reusable.
+///
+/// # Safety
+/// The fence must belong to the live device and have been submitted by
+/// `submit_xr_completion`, with no wait or reset since.
+pub unsafe fn wait_xr_completion(
+    vk_device: &ash::Device,
+    completion_fence: vk::Fence,
+) -> Result<(), vk::Result> {
+    unsafe {
+        vk_device.wait_for_fences(&[completion_fence], true, u64::MAX)?;
+        vk_device.reset_fences(&[completion_fence])
+    }
 }
 
 #[cfg(test)]

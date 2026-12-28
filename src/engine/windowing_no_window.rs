@@ -39,6 +39,7 @@ pub(super) fn run(
             }
         }
         if universe.exit_requested() || universe.systems.xr.runtime_exit_requested() {
+            universe.finish_frame_in_flight();
             return Ok(());
         }
         if !xr_enabled || !universe.systems.xr.session_running() {
