@@ -1,7 +1,8 @@
 # Frame overlap (CPU/GPU) and the physics step rate
 
 Status: overlap step 1 written 2026-12-27 ([plan](#overlap-plan-2026-12-27)),
-off unless `MITTENS_FRAME_OVERLAP=1`; not yet built or measured. Measurement is in (`gpu_done_ms`, `end_frame_ms`,
+off unless `MITTENS_FRAME_OVERLAP=1`; measured 2026-12-28 ([results](#step-1-results-2026-12-28)),
+session and damage checks still to do. Measurement is in (`gpu_done_ms`, `end_frame_ms`,
 `MITTENS_PHYSICS_HZ`).
 
 Related: [OpenXR render submission pipelining](openxr-render-submission-pipelining.md)
@@ -149,6 +150,26 @@ Changes:
    reads what is left of the wait, timed in `render`.
 
 Size: about four files. The delicate part is the error and session paths.
+
+### Step 1 results (2026-12-28)
+
+One recording each at Union, same build (`benchmarks/perf-2026-12-28_00-*.mms`):
+
+| | train arrives, off | on | paused, off | on |
+|---|---|---|---|---|
+| seconds recorded | 19 | 19 | 36 | 32 |
+| fps, average | 44.1 | 44.5 | 44.0 | 44.9 |
+| fps, worst second | 39.1 | 44.4 | 42.1 | 44.5 |
+| seconds under 44.4 fps | 4 | 0 | 17 | 0 |
+| seconds with no frame over 30 ms | 0 | 1 | 0 | 25 |
+| `gpu_done_ms` | 5.0 | 0.6 | 6.6 | 0.8 |
+| `end_frame_ms` | 5.3 | 9.6 | 4.4 | 10.3 |
+
+The wait before the next render is nearly gone and `end_frame_ms` grew by
+about as much. With fps held at 45 that is expected whether the time is
+spare or the runtime is waiting for the GPU, so the sum can't tell them
+apart; the missing dips are the evidence of a gain. Step 2 has at most 0.8 ms
+of wait left to win here, so it isn't worth doing for this scene.
 
 ### Step 2, only if step 1 leaves a wait: overlap recording too
 
