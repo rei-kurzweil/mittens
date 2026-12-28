@@ -29,6 +29,7 @@ pub(crate) fn invoke_constraint(
         Ok(match method {
             "s" => Value::Number(constraint.s),
             "speed" => Value::Number(f64::from(constraint.speed)),
+            "velocity" => Value::Number(f64::from(constraint.speed * constraint.direction)),
             "arrived" => Value::Bool(constraint.arrived),
             "go_to" => {
                 constraint.command(PathCommand::GoTo(f64::from(number(args, 0, method)?)));
@@ -50,6 +51,14 @@ pub(crate) fn invoke_constraint(
                 constraint.speed = number(args, 0, method)?.abs();
                 Value::Null
             }
+            "set_velocity" => {
+                let velocity = number(args, 0, method)?;
+                constraint.speed = velocity.abs();
+                if velocity != 0.0 {
+                    constraint.direction = velocity.signum();
+                }
+                Value::Null
+            }
             "set_max_speed" => {
                 constraint.max_speed = number(args, 0, method)?.max(0.0);
                 Value::Null
@@ -60,8 +69,19 @@ pub(crate) fn invoke_constraint(
     Some(result)
 }
 
-pub(crate) const CONSTRAINT_METHODS: &[&str] =
-    &["s", "speed", "arrived", "go_to", "run", "hold", "set_s", "set_speed", "set_max_speed"];
+pub(crate) const CONSTRAINT_METHODS: &[&str] = &[
+    "s",
+    "speed",
+    "velocity",
+    "arrived",
+    "go_to",
+    "run",
+    "hold",
+    "set_s",
+    "set_speed",
+    "set_velocity",
+    "set_max_speed",
+];
 
 /// Handle a Path method; `None` for anything else.
 pub(crate) fn invoke(

@@ -2,7 +2,7 @@ import { f32, str, vec3, vec4 } from "types"
 import { shared_impact } from "../network/shared_impact.mms"
 import { rocket_explosion, sta_rocket_damage } from "../projectiles/rocket_explosion.mms"
 
-// What a moving train does to whatever it hits:
+// What a moving train does to whatever it hits at full strength:
 //   its front, the way it's going: two rockets' worth of damage;
 //   under it (between the track and the floor of a car): one rocket's worth,
 //     again every UNDER_REST seconds.
@@ -12,7 +12,7 @@ import { rocket_explosion, sta_rocket_damage } from "../projectiles/rocket_explo
 // options: name, socket (or null), train (a train's `motion`: { cars
 // (subway_car results from the train's -Z end to its +Z end), velocity() (m/s
 // toward +Z, negative the other way), following() (true while another machine
-// runs the train) }).
+// runs the train), optional max_speed (m/s, scales strikes by speed / max_speed) }).
 // Each machine looks after its own player. Trucks and raiders are struck by
 // whoever runs the train, and the blast on a truck is shared.
 // Returns { add_player(position, hit) (position(): where their feet are;
@@ -33,8 +33,11 @@ let FRONT_REST = 2.0
 let UNDER_REST = 1.0
 // Player points; 6 is a rocket (shared_player_health).
 let ROCKET_POINTS = 6.0
+// The inner rocket blast against a raider (npc_mitten/health.mms).
+let RAIDER_ROCKET_POINTS = 5.88
+let RAIDER_ROCKET_SHIELD = 60.0
 let BODY_HALF = 0.22
-// positions() gives a raider's middle, this far over their feet.
+// The shield mount is this far above a raider's feet.
 let RAIDER_MIDDLE = 0.96
 let MAX_RAIDERS = 4
 let TRUCK_HALF_WIDTH = 0.95
@@ -57,10 +60,10 @@ fn seen_from(pose: any, p: vec3) -> vec3 {
 export fn train_strikes(options: TrainStrikesOptions) -> any {
     let train = options.train
     let cars = train.cars
+    let max_speed = train["max_speed"]
     let span = 0.0
     for car in cars { span = span + car.length + 2.0 }
     let targets = []
-    let raiders = { group = null targets = [] }
     let trucks = { impact = null }
     let clock = { now = 0.0 }
 
@@ -70,7 +73,7 @@ export fn train_strikes(options: TrainStrikesOptions) -> any {
         return { shared = shared strike = strike gap = null ready_at = 0.0 }
     }
     // feet: a world position. facing: a truck's rotation, or null for a body.
-    fn check(one: any, feet: vec3, facing: any, poses: any, speed: f32, way: f32, dt: f32) {
+    fn check(one: any, feet: vec3, facing: any, poses: any, speed: f32, strength: f32, way: f32, dt: f32) {
         let nose = 0
         if way > 0.0 { nose = len(cars) - 1 }
         let car = cars[nose]
@@ -105,7 +108,7 @@ export fn train_strikes(options: TrainStrikesOptions) -> any {
             let closing = before != null && before - gap > 0.3 * speed * dt
             if (low && (ahead > 0.0 || met)) || (met && closing) {
                 one.ready_at = clock.now + FRONT_REST
-                one.strike(2.0, feet, forward)
+                one.strike(2.0 * strength, feet, forward)
                 return
             }
         }
@@ -114,7 +117,7 @@ export fn train_strikes(options: TrainStrikesOptions) -> any {
             if Math.abs(under[0]) < cars[i].width / 2.0 && Math.abs(under[2]) < cars[i].length / 2.0
                 && under[1] > -BED_DROP && under[1] < cars[i].floor_top - BELOW_FLOOR {
                 one.ready_at = clock.now + UNDER_REST
-                one.strike(1.0, feet, forward)
+                one.strike(strength, feet, forward)
                 return
             }
         }
@@ -125,9 +128,10 @@ export fn train_strikes(options: TrainStrikesOptions) -> any {
         let speed = Math.abs(velocity)
         if speed < MIN_SPEED {
             for one in targets { one.gap = null }
-            for one in raiders.targets { one.gap = null }
             return
         }
+        let strength = 1.0
+        if max_speed { strength = Math.min(speed / max_speed, 1.0) }
         let way = 1.0
         if velocity < 0.0 { way = -1.0 }
         let poses = []
@@ -136,15 +140,8 @@ export fn train_strikes(options: TrainStrikesOptions) -> any {
         for one in targets {
             if one.shared && following { continue }
             let pose = one.pose()
-            if pose { check(one, pose.translation, pose.facing, poses, speed, way, event.dt_sec) } else { one.gap = null }
-        }
-        if following || !raiders.group { return }
-        let group = raiders.group()
-        if !group { return }
-        let spots = group.positions()
-        for i in range(Math.min(len(spots), MAX_RAIDERS)) {
-            let p = spots[i]
-            check(raiders.targets[i], [p[0], p[1] - RAIDER_MIDDLE, p[2]], null, poses, speed, way, event.dt_sec)
+            if pose { check(one, pose.translation, pose.facing, poses, speed, strength, way, event.dt_sec) }
+            else { one.gap = null }
         }
     })
 
@@ -154,10 +151,12 @@ export fn train_strikes(options: TrainStrikesOptions) -> any {
         targets.push(one)
     }
     fn add_trucks(fleet: any) {
-        // Two rockets clear the pickup's 16-point carving threshold and leave
-        // a healthy pickup's wheels and engine operable.
+        let rocket_damage = sta_rocket_damage(false)
         let impact = shared_impact({ socket = options.socket name = options.name apply = fn(point: vec3, amount: f32, rotation: any) {
-            Damage.at(point[0], point[1], point[2], 2.5, amount).blast(10.0, 14.0, 8.0)
+            // Both peers derive the shove from the same replicated damage.
+            let strength = 1.0
+            if max_speed { strength = amount / (2.0 * rocket_damage) }
+            Damage.at(point[0], point[1], point[2], 2.5, amount).blast(10.0, 14.0 * strength, 8.0 * strength)
             rocket_explosion(point, rotation)
         } })
         trucks.impact = impact
@@ -165,7 +164,7 @@ export fn train_strikes(options: TrainStrikesOptions) -> any {
             let one = target(true, fn(rockets: f32, at: vec3, forward: vec3) {
                 // From the train's side of it, so it's thrown forward.
                 impact.hit([at[0] - forward[0] * 0.65, at[1] + 0.5, at[2] - forward[2] * 0.65],
-                    rockets * sta_rocket_damage(false), null)
+                    rockets * rocket_damage, null)
             })
             one.pose = fn() -> any {
                 let pose = fleet.truck_pose(index)
@@ -177,12 +176,30 @@ export fn train_strikes(options: TrainStrikesOptions) -> any {
         for i in range(fleet.slot_count) { add(i) }
     }
     fn add_raiders(group: any) {
-        raiders.group = group
-        for i in range(MAX_RAIDERS) {
-            raiders.targets.push(target(true, fn(rockets: f32, at: vec3, forward: vec3) {
-                for hit in range(rockets) { group().rocket_splash([at[0], at[1] + RAIDER_MIDDLE, at[2]]) }
-            }))
+        fn add(index: f32) {
+            fn current() -> any {
+                let squad = group()
+                if squad { return squad.train_target(index) }
+                return null
+            }
+            let one = target(true, fn(rockets: f32, at: vec3, forward: vec3) {
+                if !max_speed {
+                    for hit in range(rockets) { group().rocket_splash([at[0], at[1] + RAIDER_MIDDLE, at[2]]) }
+                    return
+                }
+                let npc = current()
+                let shield = Math.min(npc.shield_integrity(), rockets * RAIDER_ROCKET_SHIELD)
+                npc.take_damage(rockets * RAIDER_ROCKET_POINTS, shield)
+            })
+            one.pose = fn() -> any {
+                let npc = current()
+                if !npc || !npc.alive() { return null }
+                let p = npc.center()
+                return { translation = [p[0], p[1] - RAIDER_MIDDLE, p[2]] facing = null }
+            }
+            targets.push(one)
         }
+        for i in range(MAX_RAIDERS) { add(i) }
     }
     return { add_player = add_player add_trucks = add_trucks add_raiders = add_raiders
         connect = fn(group: any, address: any) { if trucks.impact { trucks.impact.connect(group, address) } }

@@ -1135,12 +1135,14 @@ pub fn build_mittens_runtime() -> Result<MittensRuntime, mms::RuntimeSpecError> 
                     use mms::ValueType::{Bool, F32, Null};
                     host_method(component, canonical, "s", method(vec![], F32));
                     host_method(component, canonical, "speed", method(vec![], F32));
+                    host_method(component, canonical, "velocity", method(vec![], F32));
                     host_method(component, canonical, "arrived", method(vec![], Bool));
                     host_method(component, canonical, "go_to", method(vec![F32], Null));
                     host_method(component, canonical, "run", method(vec![F32], Null));
                     host_method(component, canonical, "hold", method(vec![], Null));
                     host_method(component, canonical, "set_s", method(vec![F32], Null));
                     host_method(component, canonical, "set_speed", method(vec![F32], Null));
+                    host_method(component, canonical, "set_velocity", method(vec![F32], Null));
                     host_method(component, canonical, "set_max_speed", method(vec![F32], Null));
                 }
                 "RaycastContext" => {

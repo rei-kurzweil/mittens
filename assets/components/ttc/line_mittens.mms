@@ -82,7 +82,7 @@ export fn line_mittens(options: LineMittensOptions) -> any {
         pickups = options.truck.fleet mitten_truck = 0 road = road
         breach_impacts = impacts
         console_approaches = fn() -> any { return options.security.room.console_approaches }
-        visible_at = visible_at remote_head = options.remote_head respawn_seconds = RESPAWN_SECONDS
+        visible_at = visible_at remote_head = options.remote_head respawn_seconds = RESPAWN_SECONDS ragdoll_deaths = true
         hostiles = players on_player_hit = health.local_hit on_remote_hit = health.remote_hit
     })
     made.group = group

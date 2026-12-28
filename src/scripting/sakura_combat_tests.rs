@@ -375,12 +375,30 @@ fn full_auto_machine_pistol_holds_192_with_auto_and_a_shared_heat_sink() {
     let sinks: Vec<_> = scene
         .world
         .all_components()
-        .filter_map(|id| scene.world.get_component_by_id_as::<RenderableComponent>(id))
-        .filter(|r| matches!(r.authored_shape, Some(AuthoredRenderableShape::PerforatedTube(_))))
-        .map(|r| r.renderable.mesh)
+        .filter_map(|id| {
+            let r = scene.world.get_component_by_id_as::<RenderableComponent>(id)?;
+            matches!(r.authored_shape, Some(AuthoredRenderableShape::PerforatedTube(_)))
+                .then_some((id, r.renderable.mesh))
+        })
         .collect();
     assert_eq!(sinks.len(), 2);
-    assert_eq!(sinks[0], sinks[1]);
+    assert_eq!(sinks[0].1, sinks[1].1);
+    let local_position = |id| {
+        scene.world.get_component_by_id_as::<TransformComponent>(id).unwrap().translation()
+    };
+    for (sink, _) in sinks {
+        let frame = scene.world.parent_of(sink).unwrap();
+        assert!((local_position(frame)[2] + 0.23).abs() < 0.0001);
+    }
+    let world_position =
+        |name: &str| TransformSystem::world_position(&scene.world, named(&scene, name)).unwrap();
+    for gun in ["auto_a", "auto_b"] {
+        let flash = world_position(&format!("{gun}_laser_muzzle_flash"));
+        let tip = world_position(&format!("{gun}_trail_anchor"));
+        assert!(flash.into_iter().zip(tip).all(|(a, b)| (a - b).abs() < 0.0001));
+    }
+    assert_eq!(local_position(label("burst_c_laser_muzzle_flash").unwrap()), [0.0; 3]);
+    crate::scripting::display_car_tests::wait_for_material_compilation(&scene.visuals);
 }
 
 /// A burst's rays are drawn only while they fly.

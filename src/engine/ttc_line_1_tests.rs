@@ -15,6 +15,214 @@ fn translation(scene: &Universe, id: ComponentId) -> [f32; 3] {
 }
 
 #[test]
+fn ttc_override_slider_brakes_through_neutral_to_reverse() {
+    use crate::engine::ecs::component::{PathConstraintComponent, SliderComponent};
+
+    let source = concat!(
+        include_str!("../../assets/components/ttc_line_1_route.mms"),
+        r#"
+        let frame = T { name = "override_test_frame" }
+        let track = Path.spacing(0.5) { points([[0.0, 0.0, 0.0], [0.0, 0.0, 240.0]]) }
+        frame
+        frame.attach(track)
+        line_1_train("override_test", frame, [
+            { d = 20.0 left = false right = true label = "Union" },
+            { d = 220.0 left = true right = false label = "Finch" }
+        ], track, 120.0, null, true).root
+        "#
+    );
+    let mut scene = Universe::new(World::default());
+    scene
+        .load_mms_source_at_path(source, "assets/components/_ttc_override_test.mms")
+        .unwrap();
+    crate::scripting::display_car_tests::wait_for_material_compilation(&scene.visuals);
+    let slider = labelled(&scene, "override_test_engineer_console_throttle");
+    let slider_def = scene.get_component_by_id_as::<SliderComponent>(slider).unwrap();
+    assert_eq!((slider_def.min(), slider_def.value(), slider_def.max()), (-1.0, 0.0, 1.0));
+    labelled(&scene, "override_test_engineer_console_throttle_neutral");
+    let button = labelled(&scene, "override_test_engineer_console_override");
+    click(&mut scene, button);
+
+    let rail = labelled(&scene, "override_test_train_rail");
+    let tick = |scene: &mut Universe| {
+        scene.command_queue.push_event(
+            ComponentId::default(),
+            EventSignal::FrameTick { dt_sec: 0.1 },
+        );
+        pump_settings_callbacks(scene);
+        crate::engine::ecs::system::path_constraint_system::step(&mut scene.world, 0.1);
+        let rail = scene.get_component_by_id_as::<PathConstraintComponent>(rail).unwrap();
+        (rail.s, rail.speed * rail.direction)
+    };
+    let throttle = |scene: &mut Universe, value| {
+        scene.command_queue.push_event(slider, EventSignal::SliderChanged { slider, value });
+        pump_settings_callbacks(scene);
+    };
+    assert_eq!(tick(&mut scene), (120.0, 0.0));
+    throttle(&mut scene, 0.5);
+    for _ in 0..20 {
+        tick(&mut scene);
+    }
+    let (position, forward) = tick(&mut scene);
+    assert!(position > 120.0 && forward > 0.0);
+
+    throttle(&mut scene, -0.5);
+    let (braking_position, braking) = tick(&mut scene);
+    assert!(braking_position > position && braking > 0.0 && braking < forward);
+    assert!((0..40).any(|_| tick(&mut scene).1 < 0.0));
+    throttle(&mut scene, 0.0);
+    assert!((0..40).any(|_| tick(&mut scene).1 == 0.0));
+    let stopped = tick(&mut scene);
+    assert_eq!(tick(&mut scene), stopped);
+}
+
+#[test]
+fn ttc_concourse_rocket_supply_waits_for_the_player() {
+    let mut scene = Universe::new(World::default());
+    scene
+        .load_mms_source_at_path(
+            r#"
+            import { concourse_rockets } from "../assets/components/ttc/concourse_rockets.mms"
+            let player = T { name = "supply_test_player" }
+            let frame = T { name = "supply_test_frame" }
+            T { player frame }
+            concourse_rockets({
+                concourse = { frame = frame region = [[0.0, 7.5, 0.0], [5.0, 1.7, 5.0], 0.0]
+                    supply_at = [-4.4, 6.0, 0.0] }
+                player = player pointers = [] grips = [] socket = null rank = 1.0 mounts = null
+                can_fire = null on_explosion = null
+            })
+            "#,
+            "examples/_ttc_concourse_supply_test.mms",
+        )
+        .unwrap();
+    let trigger = labelled(&scene, "ttc_union_concourse_supply_trigger");
+    let player = labelled(&scene, "supply_test_player");
+    let other = labelled(&scene, "supply_test_frame");
+    let enter = |scene: &mut Universe, movement_target| {
+        scene.command_queue.push_event(
+            trigger,
+            EventSignal::ZoneEntered {
+                zone: trigger,
+                other_zone: ComponentId::default(),
+                collidable: ComponentId::default(),
+                movement_target,
+                movement_target_offset: [0.0; 3],
+            },
+        );
+        pump_settings_callbacks(scene);
+    };
+    let supply_count = |scene: &Universe, name: &str| {
+        scene
+            .world
+            .all_components()
+            .filter(|&id| scene.world.component_label(id).is_some_and(|label| label.ends_with(name)))
+            .count()
+    };
+    assert_eq!(supply_count(&scene, "_rocket_supply"), 0);
+    enter(&mut scene, other);
+    assert_eq!(supply_count(&scene, "_rocket_supply"), 0);
+    enter(&mut scene, player);
+    crate::scripting::display_car_tests::wait_for_material_compilation(&scene.visuals);
+    assert_eq!(supply_count(&scene, "_rocket_crate"), 1);
+    for i in 0..2 {
+        assert_eq!(supply_count(&scene, &format!("_launcher_{i}_grip")), 1);
+        for j in 0..5 {
+            assert_eq!(supply_count(&scene, &format!("_round_{i}_{j}_stock")), 1);
+        }
+    }
+    enter(&mut scene, player);
+    assert_eq!(supply_count(&scene, "_rocket_supply"), 1);
+}
+
+#[test]
+fn ttc_train_contact_scales_damage_and_truck_blast_with_speed() {
+    use crate::engine::ecs::component::TextComponent;
+
+    for (speed, z, rockets) in [
+        (0.0, 5.1, 0.0),
+        (10.4, 5.1, 1.0),
+        (20.8, 5.1, 2.0),
+        (-10.4, -5.1, 1.0),
+        (10.4, 0.0, 0.5),
+        (20.8, 0.0, 1.0),
+    ] {
+        let mut scene = Universe::new(World::default());
+        let source = format!(
+            r#"
+            import {{ train_strikes }} from "../assets/components/trains/train_strikes.mms"
+            let car = T {{}}
+            let player = Text {{ name = "player_damage" "0" }}
+            let npc = Text {{ name = "npc_damage" "0" }}
+            let shield = Text {{ name = "shield_damage" "0" }}
+            car
+            T {{ player npc shield }}
+            let train = {{ cars = [{{ root = car length = 10.0 width = 2.0 floor_top = 1.0 roof_top = 3.0 }}]
+                max_speed = 20.8 velocity = fn() -> f32 {{ return {speed} }}
+                following = fn() -> bool {{ return false }} }}
+            let strikes = train_strikes({{ name = "test_strikes" socket = null train = train }})
+            strikes.add_player(fn() -> vec3 {{ return [0.0, 0.0, {z}] }},
+                fn(points: f32) {{ player.set_text("" + points) }})
+            strikes.add_trucks({{ slot_count = 1 truck_pose = fn(index: f32) -> any {{
+                return {{ translation = [0.0, 0.0, {z}] rotation_quat_xyzw = [0.0, 0.0, 0.0, 1.0] }}
+            }} }})
+            let raider = {{ alive = fn() -> bool {{ return true }}
+                center = fn() -> vec3 {{ return [0.0, 0.96, {z}] }}
+                shield_integrity = fn() -> f32 {{ return 150.0 }}
+                take_damage = fn(points: f32, integrity: f32) {{
+                    npc.set_text("" + points)
+                    shield.set_text("" + integrity)
+                }} }}
+            let squad = {{ train_target = fn(index: f32) -> any {{
+                if index == 2 {{ return raider }}
+                return null
+            }} }}
+            strikes.add_raiders(fn() -> any {{ return squad }})
+            "#
+        );
+        scene
+            .load_mms_source_at_path(&source, "examples/_ttc_strike_test.mms")
+            .unwrap();
+        scene.command_queue.push_event(
+            ComponentId::default(),
+            EventSignal::FrameTick { dt_sec: 1.0 / 60.0 },
+        );
+        pump_settings_callbacks(&mut scene);
+        crate::scripting::display_car_tests::wait_for_material_compilation(&scene.visuals);
+
+        let read_damage = |name| {
+            scene
+                .world
+                .get_component_by_id_as::<TextComponent>(labelled(&scene, name))
+                .unwrap()
+                .text
+                .parse::<f32>()
+                .unwrap()
+        };
+        let near = |actual: f32, expected: f32| {
+            assert!(
+                (actual - expected).abs() < 0.001,
+                "{speed} m/s at z={z}: {actual} vs {expected}"
+            );
+        };
+        near(read_damage("player_damage"), 6.0 * rockets);
+        near(read_damage("npc_damage"), 5.88 * rockets);
+        near(read_damage("shield_damage"), 60.0 * rockets);
+
+        let impacts = scene.world.take_queued_damage();
+        if rockets == 0.0 {
+            assert!(impacts.is_empty());
+        } else {
+            assert_eq!(impacts.len(), 1);
+            near(impacts[0].amount, 9.6 * rockets);
+            let blast = impacts[0].blast.unwrap();
+            near(blast.speed, 7.0 * rockets);
+            near(blast.spin, 4.0 * rockets);
+        }
+    }
+}
+
+#[test]
 fn ttc_line_1_serves_every_platform_in_both_directions() {
     let mut scene = Universe::new(World::default());
     scene

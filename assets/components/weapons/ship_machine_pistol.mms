@@ -156,15 +156,16 @@ let SMOKE_COLORS = [[0.55, 0.56, 0.58], [1.0, 1.0, 1.0]]
 // The sink's frame: its back end at SINK_Z, SINK_LENGTH long toward -Z,
 // SINK_RADIUS round, its axis SINK_Y up.
 let SINK_Y = 0.089
-let SINK_Z = -0.20
+let SINK_Z = -0.23
 let SINK_RADIUS = 0.022
 let SINK_LENGTH = 4.5 * 0.022
+let SINK_TIP_Z = SINK_Z - SINK_LENGTH
 // Smoke vents round the sink's upper half, each pointing out from its axis.
 let SINK_VENTS = [
-    { position = [Math.cos(1.0) * 0.022, 0.089 + Math.sin(1.0) * 0.022, -0.225] angle = 1.0 phase = 0.0 },
-    { position = [Math.cos(2.14) * 0.022, 0.089 + Math.sin(2.14) * 0.022, -0.225] angle = 2.14 phase = 0.5 },
-    { position = [Math.cos(2.14) * 0.022, 0.089 + Math.sin(2.14) * 0.022, -0.275] angle = 2.14 phase = 0.62 },
-    { position = [Math.cos(1.0) * 0.022, 0.089 + Math.sin(1.0) * 0.022, -0.275] angle = 1.0 phase = 0.12 },
+    { position = [Math.cos(1.0) * SINK_RADIUS, SINK_Y + Math.sin(1.0) * SINK_RADIUS, SINK_Z - 0.025] angle = 1.0 phase = 0.0 },
+    { position = [Math.cos(2.14) * SINK_RADIUS, SINK_Y + Math.sin(2.14) * SINK_RADIUS, SINK_Z - 0.025] angle = 2.14 phase = 0.5 },
+    { position = [Math.cos(2.14) * SINK_RADIUS, SINK_Y + Math.sin(2.14) * SINK_RADIUS, SINK_Z - 0.075] angle = 2.14 phase = 0.62 },
+    { position = [Math.cos(1.0) * SINK_RADIUS, SINK_Y + Math.sin(1.0) * SINK_RADIUS, SINK_Z - 0.075] angle = 1.0 phase = 0.12 },
 ]
 
 let shared_heat = { sink = null halo = null }
@@ -224,6 +225,8 @@ type ShipMachinePistolOptions = {
 export fn ship_machine_pistol(label: str, options: ShipMachinePistolOptions) -> any {
     let scale = 0.085
     let hand_offset = 0.05
+    let muzzle_y = 1.048425 * scale
+    let muzzle_z = hand_offset - 3.342659 * scale - 0.015
     // options.opaque_bucket draws a hand-held pistol before the scenery.
     let bucket = null
     if options { bucket = options["opaque_bucket"] }
@@ -279,7 +282,10 @@ export fn ship_machine_pistol(label: str, options: ShipMachinePistolOptions) -> 
         // Shown only while a player holds it (player_grab, GrabEnd).
         selector_hidden = true
     })
-    if full_auto { tool.set_mode("auto") }
+    if full_auto {
+        tool.set_mode("auto")
+        tool.flash.root.set_translation([0.0, SINK_Y - muzzle_y, SINK_TIP_Z - muzzle_z], "local")
+    }
     let cool_step = 1.0 / COOL_STEPS
     let heat_emission = Emissive.on().intensity(0.0) {
         Transition { duration_beats(cool_step * 2.0) linear() replace_same_target() }
@@ -290,7 +296,7 @@ export fn ship_machine_pistol(label: str, options: ShipMachinePistolOptions) -> 
         T.rotation(0.0, Math.pi / 2.0, 0.0) { glow_line(SINK_LENGTH, SINK_RADIUS * 2.5, HALO_COLOR) }
     }
     let smoke = plasma_rifle_overheated({ name = label + "_heat_sink" vents = SINK_VENTS colors = SMOKE_COLORS })
-    let trail_anchor = T.position(0.0, SINK_Y, SINK_Z - SINK_LENGTH) { name = label + "_trail_anchor" }
+    let trail_anchor = T.position(0.0, SINK_Y, SINK_TIP_Z) { name = label + "_trail_anchor" }
     let trail = weapon_smoke(label, trail_anchor)
     fn show_heat() {
         heat_emission.set_intensity(HOT_EMISSION * heat.value * Math.sqrt(heat.value))
@@ -448,7 +454,7 @@ export fn ship_machine_pistol(label: str, options: ShipMachinePistolOptions) -> 
         Grabbable.to_hand(true).hand_offset([0.0, 0.0, -0.105]).tool(true) {}
         ammo_refresh
         T.position(magazine_well_position[0], magazine_well_position[1], magazine_well_position[2]) { magazine_well }
-        T.position(0.0, 1.048425 * scale, hand_offset - 3.342659 * scale - 0.015) { tool.root }
+        T.position(0.0, muzzle_y, muzzle_z) { tool.root }
         weapon_lod(hide_beyond, visuals)
         if full_auto {
             smoke.root

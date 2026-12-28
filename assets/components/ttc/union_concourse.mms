@@ -9,7 +9,7 @@ import { emissive_surface } from "../materials/emissive_surface.mms"
 //
 // In Union's frame. options: name, alcove (subway_station_platform's:
 // wall, z0, landing, door_z).
-// Returns { root, region ([centre, half size, yaw], for a Room) }.
+// Returns { root, region ([centre, half size, yaw], for a Room), supply_at }.
 type UnionConcourseOptions = { name: str, alcove: any }
 let WALL = 0.3
 let SLAB = 0.3
@@ -107,5 +107,6 @@ export fn union_concourse(options: UnionConcourseOptions) -> any {
     }
     for x in [-2.0, 5.0] { concourse.attach(cluster_light(name + "_light_" + x, [x, top, mid_z], 2.4, 12.0)) }
     return { root = concourse region = [[(WEST + east) / 2.0, y + HEIGHT / 2.0, mid_z],
-        [(east - WEST) / 2.0, HEIGHT / 2.0 + 0.2, (NORTH - SOUTH) / 2.0], 0.0] }
+        [(east - WEST) / 2.0, HEIGHT / 2.0 + 0.2, (NORTH - SOUTH) / 2.0], 0.0]
+        supply_at = [WEST + 0.6, y, mid_z] }
 }

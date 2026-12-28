@@ -544,6 +544,7 @@ export fn ttc_line_1(options: TtcLine1Options) -> any {
     let wait_at = track_at(s_union + union_half + arc / 2.0)
     let train = line_1_train(name, root, stops, track_path, wait_at, options.socket, host)
     return { root = root graph = graph union_room = union.room union_east_wall = union.east_wall train = train
+        union_concourse = { frame = union_frame region = upstairs.region supply_at = upstairs.supply_at }
         path = line_path track = track_path stops = stops security = to_security.hallway connect = connect disconnect = disconnect }
 }
 
@@ -591,7 +592,7 @@ fn line_1_train(name: str, parent: any, stops: any, track_path: any, wait_at: f3
     }
     // `stop` is the station being approached or served. The sign and next
     // stop follow `direction`, independent of the cars' fixed orientation.
-    let state = { d = wait_at speed = 0.0 phase = "waiting" timer = TRAIN_DELAY stop = 0 direction = -1.0 chimed = false
+    let state = { d = wait_at velocity = 0.0 phase = "waiting" timer = TRAIN_DELAY stop = 0 direction = -1.0 chimed = false
         paused = false manual = false throttle = 0.0 }
     let doors = { left = union.left right = union.right open = 0.0 direction = 0.0 }
     let shown = { left = 0.0 right = 0.0 }
@@ -599,7 +600,8 @@ fn line_1_train(name: str, parent: any, stops: any, track_path: any, wait_at: f3
     // 0.1 s, and at once when it changes phase or its doors move); the peer
     // follows, carrying on between samples.
     let net = { host = host out = null following = false elapsed = 0.0 urgent = false }
-    let kind = { d: f32, speed: f32, phase: f32, timer: f32, stop: f32, travel: f32, open: f32, direction: f32, left: f32, right: f32, chimed: f32 }
+    let kind = { d: f32, velocity: f32, phase: f32, timer: f32, stop: f32, travel: f32, open: f32, direction: f32,
+        left: f32, right: f32, chimed: f32, manual: f32, paused: f32, throttle: f32 }
     fn show_doors() {
         let left = 0.0
         let right = 0.0
@@ -660,7 +662,8 @@ fn line_1_train(name: str, parent: any, stops: any, track_path: any, wait_at: f3
             return
         }
         // Back to the run: the next station ahead in the direction of travel.
-        let next = state.stop
+        let next = 0
+        if state.direction > 0.0 { next = len(stops) - 1 }
         for i in range(len(stops)) {
             let k = i
             if state.direction < 0.0 { k = len(stops) - 1 - i }
@@ -689,7 +692,12 @@ fn line_1_train(name: str, parent: any, stops: any, track_path: any, wait_at: f3
         }
         on_next = fn() { if net.host { skip_dwell() } }
         on_override = fn(manual) { if net.host { set_manual(manual) } }
-        on_throttle = fn(value) { state.throttle = value }
+        on_throttle = fn(value: f32) {
+            if net.host {
+                state.throttle = value
+                if state.manual { net.urgent = true }
+            }
+        }
     })
     let console_spot = T.position(-(front.width / 2.0 - 0.4), front.floor_top, front.length / 2.0 - 0.5) {
         name = name + "_engineer_console_spot"
@@ -704,7 +712,7 @@ fn line_1_train(name: str, parent: any, stops: any, track_path: any, wait_at: f3
         let paused = ""
         if state.paused { paused = " | PAUSED" }
         if state.manual { paused = paused + " | MANUAL throttle " + Math.round(state.throttle * 100.0) + "%" }
-        console.set_text(state.phase + " | " + Math.round(state.speed * 3.6) + " km/h | next " + label + " in "
+        console.set_text(state.phase + " | " + Math.round(Math.abs(state.velocity) * 3.6) + " km/h | next " + label + " in "
             + Math.round(Math.abs(stop.d - state.d)) + " m | timer " + Math.round(state.timer) + " s" + paused)
     }
     on(world, "FrameTick", fn(event) {
@@ -720,12 +728,12 @@ fn line_1_train(name: str, parent: any, stops: any, track_path: any, wait_at: f3
             show_diagnostics()
         }
         state.d = lead.s()
-        state.speed = lead.speed()
+        state.velocity = lead.velocity()
         let target = stops[state.stop].d
-        // Following the host: the same commands, corrected by its samples.
-        if net.following {
-            if state.phase == "moving" { lead.go_to(target) } else { lead.hold() }
-            return
+        if state.manual && !net.following && state.velocity * state.direction < 0.0 {
+            state.direction = -state.direction
+            destination(state.direction)
+            net.urgent = true
         }
         if state.paused {
             // Paused: brake to a stop where it is and hold; timers wait.
@@ -733,15 +741,21 @@ fn line_1_train(name: str, parent: any, stops: any, track_path: any, wait_at: f3
             return
         }
         if state.manual {
-            // Override: the throttle sets the speed wanted (up to
-            // TRAIN_SPEED), reached at the rail's acceleration and braking;
-            // held at a stop until the doors are shut; stopped at the ends.
-            let wanted = state.throttle * TRAIN_SPEED
-            if doors.open > 0.0 { wanted = 0.0 }
-            let low = stops[0].d
-            let high = stops[len(stops) - 1].d
-            if (state.direction > 0.0 && state.d >= high) || (state.direction < 0.0 && state.d <= low) { wanted = 0.0 }
-            lead.run(state.direction * wanted)
+            // The signed target goes straight to the rail, which brakes
+            // before changing direction. Ease off as the terminus approaches.
+            let wanted = 0.0
+            if doors.open == 0.0 {
+                let to_union = Math.max(0.0, state.d - stops[0].d)
+                let to_finch = Math.max(0.0, stops[len(stops) - 1].d - state.d)
+                wanted = Math.clamp(state.throttle * TRAIN_SPEED, -Math.sqrt(2.0 * TRAIN_BRAKE * to_union),
+                    Math.sqrt(2.0 * TRAIN_BRAKE * to_finch))
+            }
+            lead.run(wanted)
+            return
+        }
+        // Following the host: the same commands, corrected by its samples.
+        if net.following {
+            if state.phase == "moving" { lead.go_to(target) } else { lead.hold() }
             return
         }
         if state.phase == "waiting" || state.phase == "dwell" {
@@ -797,8 +811,13 @@ fn line_1_train(name: str, parent: any, stops: any, track_path: any, wait_at: f3
         let right = 0.0
         if doors.left { left = 1.0 }
         if doors.right { right = 1.0 }
-        net.out.write({ d = state.d speed = state.speed phase = phase timer = state.timer stop = state.stop travel = state.direction
-            open = doors.open direction = doors.direction left = left right = right chimed = chimed })
+        let manual = 0.0
+        if state.manual { manual = 1.0 }
+        let paused = 0.0
+        if state.paused { paused = 1.0 }
+        net.out.write({ d = state.d velocity = state.velocity phase = phase timer = state.timer stop = state.stop travel = state.direction
+            open = doors.open direction = doors.direction left = left right = right chimed = chimed
+            manual = manual paused = paused throttle = state.throttle })
         net.urgent = false
     }
     fn connect(group: any, address: any) {
@@ -818,10 +837,18 @@ fn line_1_train(name: str, parent: any, stops: any, track_path: any, wait_at: f3
             if value.travel != state.direction { destination(value.travel) }
             // Corrections only when it's drifted: the rail runs the same
             // commands here between samples.
-            if Math.abs(lead.s() - value.d) > 0.5 {
+            if Math.abs(lead.s() - value.d) > 0.5 || lead.velocity() * value.velocity < 0.0 {
                 lead.set_s(value.d)
-                lead.set_speed(value.speed)
+                lead.set_velocity(value.velocity)
             }
+            let manual = value.manual > 0.5
+            let paused = value.paused > 0.5
+            if manual != state.manual { console.set_override(manual) }
+            if paused != state.paused { console.set_paused(paused) }
+            if value.throttle != state.throttle { console.set_throttle(value.throttle) }
+            state.manual = manual
+            state.paused = paused
+            state.throttle = value.throttle
             state.timer = value.timer
             state.stop = value.stop
             state.direction = value.travel
@@ -840,6 +867,14 @@ fn line_1_train(name: str, parent: any, stops: any, track_path: any, wait_at: f3
     fn disconnect() {
         net.out = null
         // Alone again: run it from where it is.
+        if net.following {
+            if state.manual {
+                set_manual(false)
+                console.set_override(false)
+            }
+            state.paused = false
+            console.set_paused(false)
+        }
         net.following = false
     }
     fn tick(dt: f32) {
@@ -858,7 +893,7 @@ fn line_1_train(name: str, parent: any, stops: any, track_path: any, wait_at: f3
             open = state.phase == "dwell" && doors.open > 0.9 && doors.direction >= 0.0 held = state.paused || state.manual }
     }
     // For trains/train_strikes.mms: its front, and what's under it.
-    let motion = { cars = car_parts velocity = fn() -> f32 { return state.speed * state.direction }
+    let motion = { cars = car_parts max_speed = TRAIN_SPEED velocity = fn() -> f32 { return state.velocity }
         following = fn() -> bool { return net.following } }
     return { root = root cars = cars parts = car_parts motion = motion status = status front = front set_door_sides = set_door_sides doors = doors
         connect = connect disconnect = disconnect tick = tick }

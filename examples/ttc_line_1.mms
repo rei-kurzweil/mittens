@@ -20,6 +20,7 @@ import { peer_players } from "../assets/components/network/peer_players.mms"
 import { shared_mounts } from "../assets/components/network/shared_mounts.mms"
 import { shared_ammo_stock } from "../assets/components/network/shared_ammo_stock.mms"
 import { line_armories } from "../assets/components/ttc/line_armories.mms"
+import { concourse_rockets } from "../assets/components/ttc/concourse_rockets.mms"
 import { line_health } from "../assets/components/ttc/line_health.mms"
 import { college_truck } from "../assets/components/ttc/college_truck.mms"
 import { line_mittens } from "../assets/components/ttc/line_mittens.mms"
@@ -72,12 +73,15 @@ import { log_marker_pad } from "../assets/components/tools/log_marker_pad.mms"
 // fight whoever hurts them, turrets included.
 // The train hurts whatever its front hits or it runs over while it moves
 // (trains/train_strikes.mms).
+// The override throttle runs toward Finch above its white centre mark,
+// holds at neutral, and runs toward Union below it.
 // The train's front car has a plasma turret across from the engineer's
 // console: drag the panel in front of it down to fire out, and the front
 // window too (ttc/cab_turret.mms).
 //
 // Up the stairs in Union's east recess is its concourse, over the two
-// platforms, with a line of fare gates. Bloor-Yonge's east platform has two
+// platforms, with a line of fare gates, a rocket crate, and two launchers.
+// Bloor-Yonge's east platform has two
 // staircases. One goes down to a bit of Line 2 crossing underneath (its
 // centre platform and a stretch of tunnel each way, no trains on it yet). The
 // other goes up to Radio Morning's old upper station (ttc/upper_wing.mms):
@@ -223,6 +227,8 @@ if use_xr {
     pointers.push(query("#local_right_pointer"))
 }
 for pointer in pointers { armory.bind_pointer(pointer) }
+let upstairs_supply = concourse_rockets({ concourse = line.union_concourse player = local.root pointers = pointers
+    grips = armory.grips socket = socket rank = rank mounts = mounts can_fire = health.can_fire on_explosion = combat.splash })
 // Leg rockets fly (XR): a rocket from the armory on each thigh turns flight
 // on, with its heat bar on the health HUD. No recharge zones here; heat
 // cools while hovering.
@@ -245,8 +251,8 @@ let mittens = line_mittens({ name = "ttc_line_1_mittens" line = line control = c
     remote_head = fn() { if peer.head { return peer.head.world_trs().translation } return null } })
 mittens.root
 raiders.group = mittens.group
-// The train's front hits like two rockets and being under it like one; its
-// sides, roof and inside are safe.
+// At top speed the front hits like two rockets and the underside like one.
+// Both scale with speed; the sides, roof and inside are safe.
 let strikes = train_strikes({ name = "ttc_line_1_train_strike" socket = socket train = line.train.motion })
 strikes.add_player(fn() { return local.root.world_trs().translation }, health.local_hit)
 strikes.add_trucks(truck.fleet)
@@ -276,6 +282,7 @@ let players = peer_players({
     on_connect = fn(group, address) {
         combat.connect(group, address)
         armory.connect(group, address)
+        upstairs_supply.connect(group, address)
         truck.connect(group, address)
         mittens.connect(group, address)
         security.connect(group, address)
@@ -288,6 +295,7 @@ let players = peer_players({
     on_disconnect = fn() {
         combat.disconnect()
         armory.disconnect()
+        upstairs_supply.disconnect()
         truck.disconnect()
         mittens.disconnect()
         security.disconnect()

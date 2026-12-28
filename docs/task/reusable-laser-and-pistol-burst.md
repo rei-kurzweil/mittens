@@ -193,6 +193,14 @@ this separate from the current B/C recording selection; no effects are added yet
 
 ## Full-auto heat (ship_machine_pistol)
 
+When splitting `weapons/ship_machine_pistol.mms`, keep the full-auto shroud,
+flash placement, cooling, and smoke together. Leave trigger and shot dispatch
+in the reusable pistol tool. Preserve the shared shroud mesh and clip-driven
+cooling cadence. Check shroud, flash, and smoke alignment on host and peer
+and compare full-auto frame cost through an overheat cycle.
+Keep the shroud and flash transform assertions with the shared weapon
+construction tests if the Sakura combat fixtures are split.
+
 The full-auto pistol (`full_auto = true`) heats: each shot adds 1/30, it
 cools 0.12 a second, so holding the trigger from cold overheats it in about
 7 s (some 50 shots). Overheated, it stops and can't fire for 2.5 s while the

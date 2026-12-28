@@ -272,3 +272,8 @@ Component short names (`T`, `R`, `PL`, `SL`, `TL`, ...) moved out of the
 MMS crate (2026-12-22) into `src/scripting/component_shortforms.rs`: one
 table that the alias registration (`runtime_component_common.rs`) and
 `resolve_type_name` share. The crate names no components.
+
+Keep Path and PathConstraint constructor and method signatures together in
+a path family registry. Keep direct dispatch for signed train velocity
+reads and corrections. Verify that playback and script-driven reversal
+preserve the path update cadence and component method types.

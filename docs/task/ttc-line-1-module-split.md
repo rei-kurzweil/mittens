@@ -11,6 +11,10 @@ during door animation, keeping the existing room graph and network cadence.
 Validate the whole shuttle in both directions and compare door timing and
 platform alignment on host and peer.
 
+Keep the strike damage reference speed on the train's motion interface,
+derived from the same limit as its path constraint. Verify damage at half and
+full throttle in both directions, including the front and underfloor zones.
+
 If the subway car grows further, extract its carry-deck and boarding assembly
 from `assets/components/trains/subway_car.mms`. Preserve the shell batching,
 the local-space deck collision index and the door leaves' shared transforms.
@@ -62,6 +66,11 @@ College's truck (`ttc/college_truck.mms`) and the front car's turret
 (`stops`, `graph`, `train.front`), not by the route. The car's opening front
 window and gun port (`front_opens`) are `trains/sliding_panel.mms` in the
 car's deck; when the car is split, move its end walls and front out together.
+
+Keep Union's concourse placement in the route result and its rocket supply
+with the scene's weapons. Check that the launchers and rounds are absent
+before the first upstairs visit, then spawn once on host and peer. Preserve
+the event-driven trigger and idle network state before the first visit.
 
 Raider Mittens (`ttc/line_mittens.mms`, their errands in
 `ttc/line_mitten_journey.mms`, the truck's patrol in

@@ -92,6 +92,150 @@ fn impact_scene(local_player: bool) -> (Universe, Arc<TestClock>, Uploader) {
 }
 
 #[test]
+fn ttc_raider_falls_and_takes_local_weapon_damage_after_respawn() {
+    use crate::engine::ecs::component::TextComponent;
+
+    let clock = Arc::new(TestClock::default());
+    let mut scene = Universe::new(World::default());
+    scene.systems.clock.set_driver(clock.clone());
+    scene
+        .load_mms_source_at_path(
+            r#"
+            import { subway_control_state } from "../assets/components/towns/subway_control_state.mms"
+            import { subway_loop_layout } from "../assets/components/towns/subway_loop_layout.mms"
+            import { subway_mitten_raiders } from "../assets/components/towns/subway_mitten_raiders.mms"
+            import { launch_plasma_bolt } from "../assets/components/projectiles/plasma_bolt.mms"
+            import { laser } from "../assets/components/laser.mms"
+            XR.off()
+            T.position(0.0, -0.5, 0.0) { Zone.cube([15.0, 0.5, 15.0]) { Collidable.static() } }
+            let control = subway_control_state({ host = true doors = [] cameras = 0 monitors = 0 })
+            let train = T {}
+            control.root
+            train
+            let start = [0.0, 0.0, -3.0]
+            let squad = subway_mitten_raiders({
+                layout = subway_loop_layout() control = control host = true
+                spawn_spots = [start, start, start, start]
+                train = { root = train } respawn_seconds = 11.0 ragdoll_deaths = true
+                hostiles = fn() -> any { return [] }
+            })
+            squad.root
+            control.add_mitten()
+            let gun = laser({ name = "raider_test_laser" length = 10.0 })
+            let events = T { name = "raider_test_events" }
+            let health = Text { name = "raider_test_health" "" }
+            let shield = Text { name = "raider_test_shield" "" }
+            T { events health shield }
+            on(events, "DataEvent", fn(event) {
+                let raider = squad.train_target(0)
+                if event == "Pistol" || event == "Plasma" {
+                    let c = raider.center()
+                    let aim = { translation = [c[0], c[1], c[2] + 2.0]
+                        rotation_quat_xyzw = [0.0, 0.0, 0.0, 1.0] scale = [1.0, 1.0, 1.0] }
+                    if event == "Pistol" { gun.launch({ pose = aim on_hit = squad.pistol_hit }) }
+                    else { launch_plasma_bolt({ pose = aim on_hit = squad.plasma_hit }) }
+                }
+                if event == "Kill" {
+                    raider.npc.root.set_translation([0.0, 3.0, -3.0], "world")
+                    raider.npc.velocity.reset()
+                    let c = [0.0, 3.96, -3.0]
+                    squad.rocket_splash(c)
+                    squad.rocket_splash(c)
+                }
+                if event == "Read" {
+                    health.set_text("" + raider.health_fraction())
+                    shield.set_text("" + raider.shield_integrity())
+                }
+            })
+            "#,
+            "examples/_ttc_raider_damage_test.mms",
+        )
+        .unwrap();
+    let events = named(&scene.world, "raider_test_events");
+    let send = |scene: &mut Universe, name: &str| {
+        scene.command_queue.push_event(
+            events,
+            EventSignal::DataEvent {
+                name: name.into(),
+                payload: None,
+            },
+        );
+        advance(scene, &clock);
+    };
+    let mut uploader = Uploader::default();
+    let mut ready = |scene: &mut Universe| {
+        let avatar = named(&scene.world, "subway_mitten_0_avatar");
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while !scene
+            .world
+            .get_component_by_id_as::<AvatarControlComponent>(avatar)
+            .unwrap()
+            .capsule_ready
+        {
+            assert!(Instant::now() < deadline, "raider capsule did not initialize");
+            advance(scene, &clock);
+            scene.systems.prepare_render(
+                &mut scene.world,
+                &mut scene.visuals,
+                &mut scene.render_assets,
+                &mut uploader,
+                &mut scene.command_queue,
+            );
+        }
+        for _ in 0..30 {
+            advance(scene, &clock);
+        }
+        avatar
+    };
+    let read = |scene: &mut Universe, name| {
+        send(scene, "Read");
+        scene
+            .world
+            .get_component_by_id_as::<TextComponent>(named(&scene.world, name))
+            .unwrap()
+            .text
+            .parse::<f32>()
+            .unwrap()
+    };
+    let fire = |scene: &mut Universe, weapon| {
+        send(scene, weapon);
+        for _ in 0..50 {
+            advance(scene, &clock);
+        }
+        read(scene, "raider_test_shield")
+    };
+
+    let first = ready(&mut scene);
+    assert_eq!(read(&mut scene, "raider_test_shield"), 100.0);
+    assert!(fire(&mut scene, "Pistol") < 100.0);
+    send(&mut scene, "Kill");
+    let head = named(&scene.world, "subway_mitten_0_head_target");
+    for _ in 0..1050 {
+        advance(&mut scene, &clock);
+    }
+    assert_eq!(read(&mut scene, "raider_test_health"), 0.0);
+    let ragdoll = scene
+        .world
+        .all_components()
+        .find_map(|id| scene.world.get_component_by_id_as::<RagdollComponent>(id))
+        .expect("the raider should ragdoll on death");
+    assert!(ragdoll.frozen, "{:?}", ragdoll.diagnostic);
+    let head_y = TransformSystem::world_position(&scene.world, head).unwrap()[1];
+    assert!(head_y < 0.5, "raider head settled at {head_y} m");
+
+    for _ in 0..310 {
+        advance(&mut scene, &clock);
+    }
+    assert_ne!(ready(&mut scene), first, "respawn should replace the old rig");
+    assert_eq!(read(&mut scene, "raider_test_health"), 1.0);
+    assert_eq!(read(&mut scene, "raider_test_shield"), 100.0);
+    let after_pistol = fire(&mut scene, "Pistol");
+    assert!(after_pistol < 100.0);
+    assert_eq!(fire(&mut scene, "Plasma"), after_pistol - 20.0);
+    wait_for_material_compilation(&scene.visuals);
+}
+
+#[test]
 fn lethal_bullet_impacts_a_local_player_ragdoll() {
     let (mut scene, clock, mut uploader) = impact_scene(true);
     let ragdoll = shoot_before_death(&mut scene, &clock, &mut uploader);

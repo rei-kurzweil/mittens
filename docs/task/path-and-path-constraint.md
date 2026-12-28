@@ -32,7 +32,9 @@ a car's bogie centres from `subway_car`) lie on the path (two: a chord),
 in the transform's parent frame. The path system knows nothing of bogies.
 MMS: `PathConstraint.path(p).at(s).max_speed(..).accel(..).brake(..)
 .contacts([z, ..])`, `.follow(lead, offset)`; methods `s`, `speed`, `arrived`,
-`go_to`, `run`, `hold`, `set_s`, `set_speed`, `set_max_speed`. Line 1's cars
+`go_to`, `run`, `hold`, `set_s`, `set_speed`, `set_max_speed`. The
+`velocity()` and `set_velocity(mps)` methods read and correct signed speed
+in the path's direction. Line 1's cars
 each carry one (the middle car leads); the frame handler only decides
 (go_to the next stop, hold while dwelling or paused, run by the console's
 throttle in override) and the peer runs the same commands, corrected when it

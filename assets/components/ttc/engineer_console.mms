@@ -9,13 +9,13 @@
 //   next:     a skip icon (a triangle and a bar).
 //   override: under those two; manual mode, the throttle drives (a lamp on
 //             the button lights while it's on).
-//   throttle: 0 at the bottom to 1 at the top.
+//   throttle: -1 at the bottom, neutral in the middle, 1 at the top.
 //
 // Frame: the post's foot on the floor at the origin; the panel faces -Z (a
 // driver standing behind it faces +Z, out of the front window).
 // options (all but name optional): name, on_stop(paused), on_next(),
 // on_override(manual), on_throttle(value), height (post height, 1.05).
-// Returns { root, set_paused(paused), set_override(manual),
+// Returns { root, set_paused(paused), set_override(manual), set_throttle(value),
 // set_text(text) }.
 type EngineerConsoleOptions = { name: str, on_stop?: any, on_next?: any, on_override?: any,
     on_throttle?: any, height?: f32 }
@@ -121,18 +121,24 @@ export fn engineer_console(options: EngineerConsoleOptions) -> any {
     lamp.set_rendered(false)
 
     // The throttle slider runs along its local X; turned a quarter round it
-    // runs up the panel, 0 at the bottom.
+    // runs up the panel, with a white neutral mark beside the centre.
     let throttle_length = THROTTLE_HIGH - THROTTLE_LOW
+    let neutral_y = (THROTTLE_LOW + THROTTLE_HIGH) / 2.0
     let throttle_track = T.scale(throttle_length, 0.012, 0.01) {
         R.cube() { C.rgba(BACKING_GREY[0], BACKING_GREY[1], BACKING_GREY[2], 1.0) Raycastable.enabled() { interaction_priority(40.0) } }
     }
     let throttle_thumb = T.scale(0.02, 0.04, 0.03) {
         R.cube() { C.rgba(BUTTON_GREY[0], BUTTON_GREY[1], BUTTON_GREY[2], 1.0) Raycastable.enabled() { interaction_priority(41.0) } }
     }
-    let throttle = Slider.range(0.0, 1.0).step(0.05).value(0.0).width(throttle_length)
+    let throttle = Slider.range(-1.0, 1.0).step(0.05).value(0.0).width(throttle_length)
         .track(throttle_track).thumb(throttle_thumb) { name = name + "_throttle" }
-    let throttle_spot = T.position(THROTTLE_X, (THROTTLE_LOW + THROTTLE_HIGH) / 2.0, PANEL[2] / 2.0 + 0.008).rotation(0.0, 0.0, Math.pi / 2.0) {
+    let throttle_spot = T.position(THROTTLE_X, neutral_y, PANEL[2] / 2.0 + 0.008).rotation(0.0, 0.0, Math.pi / 2.0) {
         throttle
+    }
+    let neutral_mark = T.position(THROTTLE_X + 0.043, neutral_y, PANEL[2] / 2.0 + 0.002).scale(0.028, 0.007, 1.0) {
+        name = name + "_throttle_neutral"
+        Raycastable.disabled()
+        R.square() { C.rgba(1.0, 1.0, 1.0, 1.0) Emissive.on() }
     }
     let throttle_label = label("THR", [THROTTLE_X - 0.016, THROTTLE_HIGH + 0.03, PANEL[2] / 2.0 + 0.002], 0.012)
 
@@ -170,6 +176,7 @@ export fn engineer_console(options: EngineerConsoleOptions) -> any {
                 next
                 override_button
                 throttle_spot
+                neutral_mark
                 throttle_label
                 text_box
             }
@@ -203,6 +210,7 @@ export fn engineer_console(options: EngineerConsoleOptions) -> any {
         root = root
         set_paused = set_paused
         set_override = set_override
+        set_throttle = fn(value: f32) { throttle.sync_value(value) }
         set_text = fn(value) { text.set_text(value) }
     }
 }

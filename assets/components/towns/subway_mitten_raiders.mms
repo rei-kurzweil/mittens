@@ -877,7 +877,8 @@ export fn subway_mitten_raiders(options: SubwayMittenRaidersOptions) -> any {
     // A breaching round of their own: it only wears the door down.
     fn breach_impact(point: vec3) { if breach { breach.impact(point) } }
     return { breach_impact = breach_impact root = root positions = positions targets = targets connect = connect disconnect = disconnect
-        pistol_hit = pistol_hit plasma_hit = plasma_hit rocket_splash = rocket_splash forward_input = forward_input }
+        pistol_hit = pistol_hit plasma_hit = plasma_hit rocket_splash = rocket_splash forward_input = forward_input
+        train_target = fn(index: f32) -> any { return slots[index].current } }
 }
 
 // A plasma raider's shot replay on the other player's side, or null.

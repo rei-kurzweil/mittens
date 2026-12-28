@@ -19,3 +19,8 @@ four times a second each; one 20 Hz beat for the links; `Profile` marks as
 they are. Compare `raiders.decide`, `raiders.transport` and `npc.tick` before
 and after with four raiders out, and play all three maps' marches, the truck
 run and a respawn on host and peer.
+
+Keep train contact queries keyed by the existing squad slots so the strike
+cooldown stays with the same raider when another slot empties. Read the local
+NPC directly without creating a target list each frame. Validate with a
+sparse squad and two raiders near the same train car.
