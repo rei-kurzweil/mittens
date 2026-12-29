@@ -178,9 +178,9 @@ impl From<AnimeShadingParams> for std::sync::Arc<[f32]> {
 impl Default for AnimeShadingParams {
     fn default() -> Self {
         Self {
-            shade_color_strength: [0.72, 0.50, 0.54, 0.30],
-            rim_color: [1.0, 0.85, 0.92, 0.0],
-            controls: [0.35, 0.55, 0.18, 4.0],
+            shade_color_strength: [0.0, 0.0, 0.0, 0.45],
+            rim_color: [1.0, 1.0, 1.0, 0.0],
+            controls: [0.30, 0.60, 0.30, 3.5],
         }
     }
 }

@@ -575,7 +575,20 @@ impl RenderableSystem {
             let _ = visuals.update_emissive(handle, emissive);
 
             if let Some(inst) = visuals.instance(handle) {
-                let material = MaterialSystem::with_emissive(inst.renderable.material, emissive);
+                let base = renderable_comp.renderable.material;
+                let program = inst.renderable.material;
+                let material = if inst.material_instance.is_none()
+                    && matches!(
+                        base,
+                        MaterialHandle::ANIME_MESH | MaterialHandle::SKINNED_ANIME_MESH
+                    )
+                    && (program == base
+                        || program == MaterialSystem::fallback_with_emissive(base, 1.0))
+                {
+                    MaterialSystem::fallback_with_emissive(base, emissive)
+                } else {
+                    MaterialSystem::with_emissive(program, emissive)
+                };
                 let _ = visuals.update_material(handle, material);
             }
             let _ = self.pending_emissive.remove(&renderable_cid);
@@ -1092,7 +1105,7 @@ impl RenderableSystem {
                 self.pending_material_bindings.remove(&node);
                 if let Some(handle) = handle {
                     if let Some(instance) = visuals.instance(handle) {
-                        let material = MaterialSystem::with_emissive(
+                        let material = MaterialSystem::fallback_with_emissive(
                             Self::resolved_surface_material(world, visuals, node, base_material),
                             instance.emissive,
                         );
@@ -1540,13 +1553,15 @@ impl RenderableSystem {
                 .copied()
                 .unwrap_or(0.0);
 
-            let program = self
+            let material = self
                 .pending_material_bindings
                 .get(&p.renderable_cid)
                 .and_then(|&instance| MaterialSystem::program(visuals, instance, p.material))
-                .unwrap_or(gpu_r.material);
-            let gpu_r =
-                GpuRenderable::new(gpu_r.mesh, MaterialSystem::with_emissive(program, emissive));
+                .map_or_else(
+                    || MaterialSystem::fallback_with_emissive(gpu_r.material, emissive),
+                    |program| MaterialSystem::with_emissive(program, emissive),
+                );
+            let gpu_r = GpuRenderable::new(gpu_r.mesh, material);
 
             let quant_steps = self
                 .pending_quant_steps

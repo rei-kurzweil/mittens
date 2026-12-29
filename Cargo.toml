@@ -123,7 +123,7 @@ opus = { version = "0.4", optional = true }
 bvh = "0.7"
 
 # glTF 2.0 import (used by GLTFSystem to load .glb models and embedded images)
-gltf = { version = "1", features = ["import", "extras"] }
+gltf = { version = "1", features = ["import", "extras", "KHR_materials_unlit"] }
 
 # The run log copies stdout/stderr through pipes (utils/logger.rs).
 [target.'cfg(unix)'.dependencies]

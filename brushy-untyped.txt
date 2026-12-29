@@ -48,7 +48,6 @@ assets/components/characters/mitten_leg_rockets.mms
 assets/components/characters/player_hitbox.mms
 assets/components/characters/secondary_motion_visibility.mms
 assets/components/characters/target_combat.mms
-assets/components/characters/tda_miku_rig.mms
 assets/components/colliders/bisket.mms
 assets/components/colliders/pc-rei.mms
 assets/components/colored_box_pile.mms

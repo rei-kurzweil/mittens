@@ -2,26 +2,49 @@ import { install_avatar_equipment, install_wrist_slots } from "./avatar_equipmen
 
 // Runtime adaptation for the optional TDA export. Joint names are the names
 // retained by its importer; the numeric suffixes distinguish the two sides.
-export fn miku_twintails() {
+export fn miku_secondary_motion() -> any {
     return SecondaryMotion {
         for root in ["[name='������.R_032']", "[name='������.L_041']"] {
             SpringBone.from_root(root).stiffness(2.4).drag_force(0.55)
-                .colliders(["#miku_hand_colliders"])
+                .colliders(["#miku_hand_colliders", "#miku_head_collider"])
                 .hit_radius(0.025)
                 .gravity(0.8, [0, -1, 0]).virtual_end_length_ratio(1.0)
+        }
+        // The exported skirt tips point up. Extend each chain downward from
+        // its last weighted joint with a virtual endpoint.
+        for panel in [
+            ["0_0_0176", "1_0_0177", "2_0_0178"],
+            ["0_1_0179", "1_1_0180", "2_1_0181"],
+            ["0_2_0182", "1_2_0163", "2_2_0184"],
+            ["0_3_0185", "1_3_0186", "2_3_0187"],
+            ["0_4_0188", "1_4_0189", "2_4_0190"],
+            ["0_5_0191", "1_5_0192", "2_5_0193"],
+            ["0_6_0194", "1_6_0195", "2_6_0196"],
+            ["0_7_0197", "1_7_00", "2_7_0198"],
+        ] {
+            SpringBone("miku_skirt_" + panel[0]).virtual_end_length_ratio(1.0) {
+                for joint in panel {
+                    SpringJoint("[name='������������_" + joint + "']")
+                        .stiffness(4.0).drag_force(0.65).max_swing(12)
+                }
+            }
         }
     }
 }
 
-export fn miku_hand_colliders() {
+export fn miku_spring_colliders() -> any {
     return SpringColliders {
         SpringCollider.spheres(["[name='������.L_0104']", "[name='������.R_059']"], 0.11) {
             name = "miku_hand_colliders"
         }
+        // The center bang root follows the head and sits above the eye line.
+        SpringCollider.sphere("[name='���������_021']", 0.13) {
+            name = "miku_head_collider"
+        }
     }
 }
 
-export fn install_miku_equipment(model) {
+export fn install_miku_equipment(model: any) {
     let down = -Math.pi / 2.0
     install_avatar_equipment(model, [
         ["���D.L_0162", [1.55, -2.0, 0.0], 2.05, down],
@@ -41,7 +64,7 @@ export fn install_miku_equipment(model) {
 // helpers on the arm while giving the solver direct parents. Each new local
 // pose is inverse(new parent bind matrix) * joint bind matrix, in GLB units,
 // so translations multiply by the import scale baked into the rig.
-export fn prepare_miku_arms(model, import_scale) {
+export fn prepare_miku_arms(model: any, import_scale: f32) -> bool {
     let links = [
         ["���������2_010", "���.R_054", [-0.234880, 2.184774, -0.003031], [-0.528596, 0.388626, 0.585067, 0.476710]],
         ["���.R_055", "������.R_057", [0, 2.742810, 0], [0.001809, -0.000006, 0.015105, 0.999884]],

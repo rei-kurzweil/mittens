@@ -282,6 +282,17 @@ impl MaterialSystem {
         )
     }
 
+    pub(crate) fn fallback_with_emissive(
+        material: MaterialHandle,
+        emissive_intensity: f32,
+    ) -> MaterialHandle {
+        match (material, emissive_intensity > 0.0) {
+            (MaterialHandle::ANIME_MESH, true) => MaterialHandle::EMISSIVE_TOON_MESH,
+            (MaterialHandle::SKINNED_ANIME_MESH, true) => MaterialHandle::SKINNED_EMISSIVE_TOON_MESH,
+            _ => Self::with_emissive(material, emissive_intensity),
+        }
+    }
+
     pub(crate) fn retire_source(visuals: &mut VisualWorld, source: ComponentId) {
         for instance_source in visuals.materials.remove_definition_source(source) {
             visuals.remove_material_source(instance_source);

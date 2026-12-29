@@ -111,12 +111,8 @@ void main() {
 
         float amount = max(intensity, 0.0) * attenuation;
         float ndotl = dot(N, L);
-        // Fixed 90-degree eligibility gate. Once facing a light, the Anime
-        // ramp receives its full distance/cone-attenuated intensity, without
-        // cosine weighting. Tangent and back-facing surfaces receive none.
-        if (ndotl > 0.0) {
-            facing_amount += amount;
-        }
+        // Soften the terminator while keeping the lit side flat.
+        facing_amount += amount * smoothstep(0.0, 0.25, ndotl);
     }
 
     vec3 base = base_rgba.rgb;

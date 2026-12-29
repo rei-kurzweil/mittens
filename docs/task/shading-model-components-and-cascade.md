@@ -101,17 +101,20 @@ serializing generated projections as additional user declarations.
 
 ## Defaults and renderer behavior
 
-Use the generic Anime defaults, not the Bisket-specific preset:
+GLTF imports without a mapped or scene-authored material use built-in Anime.
+The built-in shader softens the transition near the light terminator and
+evaluates one shade-to-lit ramp for the light contributions. The rim is capped
+at the authored albedo.
 
 | Parameter | Default |
 | --- | --- |
-| Shade color | [0.72, 0.50, 0.54] |
-| Shade strength | 0.30 |
-| Shade threshold | 0.35 |
-| Lit threshold | 0.55 |
-| Rim color | [1.0, 0.85, 0.92] |
-| Rim strength | 0.18 |
-| Rim power | 4.0 |
+| Shade color | [0.0, 0.0, 0.0] |
+| Shade strength | 0.45 |
+| Shade threshold | 0.30 |
+| Lit threshold | 0.60 |
+| Rim color | [1.0, 1.0, 1.0] |
+| Rim strength | 0.30 |
+| Rim power | 3.5 |
 
 Keep one canonical definition for component and GPU defaults. Preserve current
 Anime normalization, including coupled threshold ordering, in construction,

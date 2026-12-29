@@ -490,11 +490,11 @@ fn miku_equipment_zones_follow_the_scaled_rig() {
     }
     let mut scene = scene(&format!(
         r#"
-        import {{ install_miku_equipment, miku_twintails, miku_hand_colliders }} from "../assets/components/characters/tda_miku_rig.mms"
+        import {{ install_miku_equipment, miku_secondary_motion, miku_spring_colliders }} from "../assets/components/characters/tda_miku_rig.mms"
         import {{ sta_rocket_ammo }} from "../assets/components/projectiles/sta_rocket_ammo.mms"
         let model = GLTF("{MODEL}").default_height_if_outside(1.0, 3.0, 1.7) {{
-            miku_twintails()
-            miku_hand_colliders()
+            miku_secondary_motion()
+            miku_spring_colliders()
         }}
         T {{ model }}
         install_miku_equipment(model)
@@ -519,15 +519,23 @@ fn miku_equipment_zones_follow_the_scaled_rig() {
         scene.update(1.0 / 60.0, &Default::default());
     }
     let chains = scene.systems.secondary_motion.bound_snapshot(&scene.world);
-    assert_eq!(chains.len(), 2);
-    for chain in chains {
-        assert_eq!(chain.colliders.len(), 2);
-        assert!(
-            chain
-                .colliders
-                .iter()
-                .all(|collider| (collider.scaled_base_radius - 0.11).abs() < 1e-4)
-        );
+    let (skirts, hair): (Vec<_>, Vec<_>) = chains
+        .into_iter()
+        .partition(|chain| chain.colliders.is_empty());
+    assert_eq!(skirts.len(), 8);
+    assert!(skirts.iter().all(|chain| chain.segments.len() == 3));
+    assert_eq!(hair.len(), 2);
+    for chain in hair {
+        let mut radii: Vec<_> = chain
+            .colliders
+            .iter()
+            .map(|collider| collider.scaled_base_radius)
+            .collect();
+        radii.sort_by(f32::total_cmp);
+        assert_eq!(radii.len(), 3);
+        for (radius, expected) in radii.into_iter().zip([0.11, 0.11, 0.13]) {
+            assert!((radius - expected).abs() < 1e-4);
+        }
     }
     let prop = named(&scene, "prop");
     grab(&mut scene, prop);

@@ -523,14 +523,24 @@ impl CombineMeshSystem {
         let binding = source.and_then(|source| visuals.materials.source_instance(source));
         let program = binding
             .and_then(|id| visuals.materials.instance(id))
-            .and_then(|instance| visuals.materials.definition(instance.definition))
-            .map_or(output.fallback_material, |definition| {
-                definition.static_program
-            });
+            .and_then(|instance| visuals.materials.definition(instance.definition));
         let emissive = visuals
             .instance(output.handle)
             .map_or(0.0, |instance| instance.emissive);
-        let program = super::material_system::MaterialSystem::with_emissive(program, emissive);
+        let program = program.map_or_else(
+            || {
+                super::material_system::MaterialSystem::fallback_with_emissive(
+                    output.fallback_material,
+                    emissive,
+                )
+            },
+            |definition| {
+                super::material_system::MaterialSystem::with_emissive(
+                    definition.static_program,
+                    emissive,
+                )
+            },
+        );
         visuals.update_material(output.handle, program);
         visuals.bind_material_instance(output.handle, binding);
     }

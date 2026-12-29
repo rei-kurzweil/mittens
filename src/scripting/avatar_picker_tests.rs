@@ -335,6 +335,16 @@ fn rooftop_flandre_swap_resolves_the_rig_and_equipment() {
         .unwrap();
     assert_eq!(model.uri, asset);
     assert!(model.spawned);
+    let mut spring_segments: Vec<_> = scene
+        .systems
+        .secondary_motion
+        .bound_snapshot(&scene.world)
+        .into_iter()
+        .filter(|chain| chain.armature_owner == model_id)
+        .map(|chain| chain.segments.len())
+        .collect();
+    spring_segments.sort_unstable();
+    assert_eq!(spring_segments, [7, 7, 7, 7, 7, 7, 7, 7, 7, 8]);
     for target in ["ウィンク２", "ｳｨﾝｸ２右", "あ"] {
         assert!(
             model

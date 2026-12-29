@@ -25,6 +25,8 @@ scheduled; implement it only when approved.
   `MirrorSystem`.
 - `visual_world/anime_shading.rs`: `AnimeShadingParams`,
   `ToonOutlineParams`.
+  Keep parameter packing and cache keys identical and validate that unbound
+  imports and explicit built-in Anime materials get the same defaults.
 - The root keeps the `VisualWorld` and `VisualInstance` structs, `new`,
   `clear` and the plain config accessors.
 

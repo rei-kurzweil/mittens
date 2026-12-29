@@ -11,7 +11,7 @@ import { pose as lumae_relaxed_pose } from "../characters/lumae/poses/000-relaxe
 import { pose as bisket_relaxed_pose } from "../poses/bisket/000-relaxed.pose.mms"
 import { relaxed_hands } from "../poses/relaxed_hands.mms"
 import { pose as mitten_seated_pose } from "../poses/mitten/floor-seated.pose.mms"
-import { miku_twintails, miku_hand_colliders, prepare_miku_arms, install_miku_equipment } from "./tda_miku_rig.mms"
+import { miku_secondary_motion, miku_spring_colliders, prepare_miku_arms, install_miku_equipment } from "./tda_miku_rig.mms"
 import { detach_avatar_equipment, install_vroid_equipment, share_equipment_slots } from "./avatar_equipment.mms"
 import { miku_humanoid_bone_map } from "../humanoid_bone_maps/tda_miku.mms"
 import { health_bar } from "../health_bar.mms"
@@ -87,8 +87,8 @@ fn make_miku(model_name: str, track_hands: bool, bucket: any, target_meters: any
         if track_hands { HandTracking().source("openxr") }
         bisket_anime_shading(bucket)
         miku_humanoid_bone_map()
-        miku_twintails()
-        miku_hand_colliders()
+        miku_secondary_motion()
+        miku_spring_colliders()
     }
     install_miku_equipment(model)
     return { model = model eye_height = MIKU_EYE_GLB * MIKU_ASSUMED_SCALE import_scale = MIKU_ASSUMED_SCALE }

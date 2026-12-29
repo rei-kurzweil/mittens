@@ -53,3 +53,9 @@ Keep the asset lookup used by the avatar picker with import path resolution.
 The picker should check for local files only when requested and should use
 the same paths as import. Validate both a missing local avatar and one found
 through the project-root fallback.
+
+Keep fallback material selection with instance spawn and authored material
+resolution in the renderable system. Reuse the built-in programs without
+creating a material per primitive. Validate static and skinned imports,
+inherited material overrides and emission with the same mesh and pipeline
+cache behavior.

@@ -95,12 +95,26 @@ fn prepare_arms(model: any) {
     }
 }
 
+fn flandre_secondary_motion() -> any {
+    return SecondaryMotion {
+        // The nine skirt panels each have a straight chain beneath 下半身.
+        for panel in ["0", "1", "2", "3", "4", "5", "6", "7", "8"] {
+            SpringBone.from_root("[name='スカート_0_" + panel + "']")
+                .stiffness(5.0).drag_force(0.7).max_swing(8).virtual_end_length_ratio(0.4)
+        }
+        SpringBone.from_root("[name='サイドテール1']")
+            .stiffness(2.4).drag_force(0.55).max_swing(22)
+            .gravity(0.65, [0, -1, 0]).virtual_end_length_ratio(0.5)
+    }
+}
+
 export fn make_flandre(model_name: str, track_hands: bool, bucket: any, target_meters: any, pose: any) -> any {
     let model = GLTF(flandre_uri) {
         name = model_name
         if target_meters != null { target_height(target_meters) }
         if track_hands { HandTracking().source("openxr") }
         flandre_bones()
+        flandre_secondary_motion()
         // The local export is prepared by tools/models/repair_flandre_glb.py.
         MorphTargetMap()
             .slot("left_eye_blink", "ウィンク２")

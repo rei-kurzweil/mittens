@@ -1222,10 +1222,13 @@ impl GLTFSystem {
 
                 // Create a renderable with a placeholder mesh; RenderableSystem will block flush
                 // until MeshComponent resolves to an imported mesh.
+                let material = prim.material();
                 let material_handle = if node_skin_index.is_some() {
-                    MaterialHandle::SKINNED_TOON_MESH
+                    MaterialHandle::SKINNED_ANIME_MESH
+                } else if material.unlit() {
+                    MaterialHandle::UNLIT_MESH
                 } else {
-                    MaterialHandle::TOON_MESH
+                    MaterialHandle::ANIME_MESH
                 };
                 let renderable = world.add_component(RenderableComponent::new(Renderable::new(
                     CpuMeshHandle(0),
@@ -1268,7 +1271,6 @@ impl GLTFSystem {
                     }
                 }
 
-                let material = prim.material();
 
                 // Attach base-color texture if present.
                 let base_color_tex = material
@@ -1965,6 +1967,85 @@ mod tests {
                 .instances()
                 .iter()
                 .all(|instance| instance.material_instance == Some(source_instance))
+        );
+
+        world.detach_child(anchor, modifier);
+        renderable_system.refresh_material_topology(&mut world, &mut visuals);
+        for instance in visuals.instances() {
+            assert!(instance.material_instance.is_none());
+            assert!(matches!(
+                instance.renderable.material,
+                MaterialHandle::ANIME_MESH | MaterialHandle::SKINNED_ANIME_MESH
+            ));
+            assert_eq!(
+                instance.anime_shading(&visuals.materials),
+                AnimeShadingParams::default()
+            );
+        }
+
+        let emissive = world.add_component(EmissiveComponent::on());
+        world.add_child(first, emissive).unwrap();
+        renderable_system.register_emissive(&mut world, &mut visuals, emissive);
+        let base = visuals.instance(first_handle).unwrap().renderable.material;
+        renderable_system.flush_pending(
+            &mut world,
+            &mut visuals,
+            &mut render_assets,
+            &mut uploader,
+            &mut queue,
+        );
+        assert!(matches!(
+            visuals.instance(first_handle).unwrap().renderable.material,
+            MaterialHandle::EMISSIVE_TOON_MESH | MaterialHandle::SKINNED_EMISSIVE_TOON_MESH
+        ));
+        world
+            .get_component_by_id_as_mut::<EmissiveComponent>(emissive)
+            .unwrap()
+            .intensity = 0.0;
+        renderable_system.register_emissive(&mut world, &mut visuals, emissive);
+        renderable_system.flush_pending(
+            &mut world,
+            &mut visuals,
+            &mut render_assets,
+            &mut uploader,
+            &mut queue,
+        );
+        assert_eq!(
+            visuals.instance(first_handle).unwrap().renderable.material,
+            base
+        );
+    }
+
+    #[test]
+    fn imported_primitives_use_anime_unless_their_material_is_mapped() {
+        let mut world = World::default();
+        let anchor = world.add_component(TransformComponent::new());
+        let gltf = world.add_component(GLTFComponent::new("assets/models/mitten.glb"));
+        world.add_child(anchor, gltf).unwrap();
+        let mut system = GLTFSystem::new();
+        system.register_component(gltf);
+        system.tick_with_queue(
+            &mut world,
+            &mut VisualWorld::default(),
+            &mut SkinnedMeshSystem::new(),
+            &mut RenderableSystem::default(),
+            &mut RecordingEmitter::default(),
+            0.0,
+        );
+
+        let programs: HashSet<_> = world
+            .all_components()
+            .filter_map(|id| world.get_component_by_id_as::<RenderableComponent>(id))
+            .filter(|renderable| renderable.material_scope == Some(gltf))
+            .map(|renderable| renderable.renderable.material)
+            .collect();
+        assert_eq!(
+            programs,
+            HashSet::from([
+                MaterialHandle::ANIME_MESH,
+                MaterialHandle::SKINNED_ANIME_MESH,
+                MaterialHandle::UNLIT_MESH,
+            ])
         );
     }
 

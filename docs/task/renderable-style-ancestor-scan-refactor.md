@@ -216,3 +216,11 @@ That reduces the chance of:
   perform separate ad hoc style ancestry lookups for the same renderable
 - existing render appearance remains unchanged
 - the result leaves a clear insertion point for `VisibilityComponent`
+
+## Imported fallback material updates
+
+Keep material program resolution and emission transitions together when moving
+style resolution out of the renderable and combine-mesh systems. Reuse the
+registered draw and its material binding. Re-resolve at style changes only.
+Verify emission toggles return imported meshes to Anime and that an explicit
+material or transmission retains its own program.
