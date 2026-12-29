@@ -11,21 +11,22 @@ export fn miku_secondary_motion() -> any {
                 .gravity(0.8, [0, -1, 0]).virtual_end_length_ratio(1.0)
         }
         // The exported skirt tips point up. Extend each chain downward from
-        // its last weighted joint with a virtual endpoint.
+        // its last weighted joint with a virtual endpoint. Limit the front
+        // around +Z more tightly so it holds its flare over the inner layers.
         for panel in [
-            ["0_0_0176", "1_0_0177", "2_0_0178"],
-            ["0_1_0179", "1_1_0180", "2_1_0181"],
-            ["0_2_0182", "1_2_0163", "2_2_0184"],
-            ["0_3_0185", "1_3_0186", "2_3_0187"],
-            ["0_4_0188", "1_4_0189", "2_4_0190"],
-            ["0_5_0191", "1_5_0192", "2_5_0193"],
-            ["0_6_0194", "1_6_0195", "2_6_0196"],
-            ["0_7_0197", "1_7_00", "2_7_0198"],
+            { joints = ["0_0_0176", "1_0_0177", "2_0_0178"] swing = 3 },
+            { joints = ["0_1_0179", "1_1_0180", "2_1_0181"] swing = 6 },
+            { joints = ["0_2_0182", "1_2_0163", "2_2_0184"] swing = 12 },
+            { joints = ["0_3_0185", "1_3_0186", "2_3_0187"] swing = 12 },
+            { joints = ["0_4_0188", "1_4_0189", "2_4_0190"] swing = 12 },
+            { joints = ["0_5_0191", "1_5_0192", "2_5_0193"] swing = 12 },
+            { joints = ["0_6_0194", "1_6_0195", "2_6_0196"] swing = 12 },
+            { joints = ["0_7_0197", "1_7_00", "2_7_0198"] swing = 6 },
         ] {
-            SpringBone("miku_skirt_" + panel[0]).virtual_end_length_ratio(1.0) {
-                for joint in panel {
+            SpringBone("miku_skirt_" + panel.joints[0]).virtual_end_length_ratio(1.0) {
+                for joint in panel.joints {
                     SpringJoint("[name='������������_" + joint + "']")
-                        .stiffness(4.0).drag_force(0.65).max_swing(12)
+                        .stiffness(4.0).drag_force(0.65).max_swing(panel.swing)
                 }
             }
         }

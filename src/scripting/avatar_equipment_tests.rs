@@ -484,6 +484,10 @@ fn mitten_equipment_attaches_on_release_and_stays_grabbable() {
 
 #[test]
 fn miku_equipment_zones_follow_the_scaled_rig() {
+    use crate::engine::ecs::component::SpringBoneComponent;
+    use crate::engine::ecs::system::secondary_motion_system::SecondaryMotionSegmentSnapshot;
+    use crate::utils::math::{vec3_dot, vec3_normalize, vec3_sub};
+
     const MODEL: &str = "assets/models/local/third_party/TDA_Hatsune_Miku/tda_miku_with_bones.glb";
     if !std::path::Path::new(MODEL).is_file() {
         return;
@@ -496,7 +500,7 @@ fn miku_equipment_zones_follow_the_scaled_rig() {
             miku_secondary_motion()
             miku_spring_colliders()
         }}
-        T {{ model }}
+        T {{ name = "miku_rig" model }}
         install_miku_equipment(model)
         T {{ name = "hand" Pointer {{ name = "test_pointer" }} }}
         T.position(3, 0, 0).scale(0.1, 0.2, 0.3) {{
@@ -555,6 +559,45 @@ fn miku_equipment_zones_follow_the_scaled_rig() {
         let zone = named(&scene, name);
         drop_round_into(&mut scene, round, zone);
         assert_round_hangs_at_slot(&scene, round, zone);
+    }
+
+    // A forward step pulls the front panels inward. Compare the first
+    // segment of each panel before the move and during the spring response.
+    let rig = named(&scene, "miku_rig");
+    move_to(&mut scene, rig, [0.0, 0.0, 0.065]);
+    scene.update(1.0 / 60.0, &Default::default());
+    let moved = scene.systems.secondary_motion.bound_snapshot(&scene.world);
+    let direction = |segment: &SecondaryMotionSegmentSnapshot| {
+        vec3_normalize(vec3_sub(segment.end, segment.head))
+    };
+    for (panel, expected) in [
+        ("0_0_0176", 3.0),
+        ("0_1_0179", 6.0),
+        ("0_7_0197", 6.0),
+        ("0_4_0188", 12.0),
+    ] {
+        let name = format!("miku_skirt_{panel}");
+        let rest = skirts
+            .iter()
+            .find(|chain| {
+                scene
+                    .world
+                    .get_component_by_id_as::<SpringBoneComponent>(chain.chain)
+                    .is_some_and(|spring| spring.stable_name == name)
+            })
+            .unwrap();
+        let displaced = moved
+            .iter()
+            .find(|chain| chain.chain == rest.chain)
+            .unwrap();
+        let bend = vec3_dot(
+            direction(&rest.segments[0]),
+            direction(&displaced.segments[0]),
+        )
+        .clamp(-1.0, 1.0)
+        .acos()
+        .to_degrees();
+        assert!((bend - expected).abs() < 0.5, "{name} bent {bend} degrees");
     }
 }
 
