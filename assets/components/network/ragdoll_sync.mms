@@ -2,8 +2,11 @@ import { f32, str, vec3 } from "types"
 
 // Keeps a peer's copy of a ragdoll close to its owner's. Both simulate the
 // fall themselves; this channel only corrects the copy, a little at a time:
-//   <name>.ragdoll  owner -> peer, latest value, 10 Hz while the body moves,
-//                   once a second after it has come to rest
+//   <name>.ragdoll      owner -> peer, latest value, 10 Hz while the body
+//                       moves; nothing once it rests and the peer has it
+//   <name>.ragdoll.ack  peer -> owner: which rest it has settled into, or 0
+//                       to ask for the body again
+// A body that is picked up or blown about moves again, and so do the samples.
 // Every sample has the torso (hips, both shoulders, head: enough to fix its
 // place and which way it's turned) and two of the eight elbows, hands, knees
 // and feet, taking turns, so the whole body goes out every 0.4 s and no
@@ -28,7 +31,7 @@ let HELD = 1.0
 let RESTING = 2.0
 let HIDDEN = 3.0
 // In 20 Hz beats: a sample every MOVING_BEATS; at rest, REST_SAMPLES more
-// (each limb twice) and then one every RESTING_BEATS.
+// (each limb twice), then one every RESTING_BEATS until the peer answers.
 let MOVING_BEATS = 2
 let RESTING_BEATS = 20
 let REST_SAMPLES = 8
@@ -38,11 +41,13 @@ let FREE_SAMPLES = 7
 // A part is pulled from PULL_FROM metres off until it's within PULL_UNTIL.
 let PULL_FROM = 0.06
 let PULL_UNTIL = 0.02
-// A body that has settled here is woken when its hips are this far off.
-let WAKE_FROM = 0.3
+// Peer: a settled body this far from where it settled (a blast only felt
+// here, say) asks the owner for its place again.
+let LOST = 0.3
 
 let ragdoll_sample = {
-    life: f32, state: f32, floor: f32,
+    // rest: counts the times a body came to rest (or was hidden).
+    life: f32, state: f32, rest: f32, floor: f32,
     hips: vec3, head: vec3, left_shoulder: vec3, right_shoulder: vec3,
     limb_a: f32, limb_a_pos: vec3, limb_b: f32, limb_b_pos: vec3,
 }
@@ -66,14 +71,17 @@ fn distance(a: vec3, b: vec3) -> f32 {
     return Math.sqrt(x * x + y * y + z * z)
 }
 
-// { connect(group, address), disconnect(), beat() (owner: call at 20 Hz) }.
+// { connect(group, address), disconnect(), beat() (the owner calls it at 20 Hz,
+// the peer once a second) }.
 export fn ragdoll_sync(options: RagdollSyncOptions) -> any {
     let state = {
-        generation = 0 outgoing = null beats = 0 next_limb = 0 rest_samples = 0
+        generation = 0 outgoing = null ack = null beats = 0 next_limb = 0 rest_samples = 0
+        // Owner: the last sample's body state, its rest and the one the peer has.
+        code = FALLING rest = 0.0 acknowledged = 0.0
         // The downed state (downed.mms) the bones below belong to.
         fall = null bones = {} complete = false
         // Peer.
-        anchors = {} pulled = {} samples = 0 settled = false
+        anchors = {} pulled = {} samples = 0 samples_seen = 0 settled = false settled_at = null
     }
 
     // The fall in progress, or null. A new one starts over.
@@ -89,8 +97,10 @@ export fn ragdoll_sync(options: RagdollSyncOptions) -> any {
             for part in TORSO { find_bone(player, part) }
             for part in LIMBS { find_bone(player, part) }
             state.beats = 0
+            state.code = FALLING
             state.rest_samples = 0
             state.samples = 0
+            state.samples_seen = 0
             state.settled = false
             state.pulled = {}
         }
@@ -125,23 +135,52 @@ export fn ragdoll_sync(options: RagdollSyncOptions) -> any {
         if ragdoll.grab_count() > 0 { code = HELD }
         else if fall.despawned { code = HIDDEN }
         else if ragdoll.frozen() { code = RESTING }
+        if code != state.code {
+            state.code = code
+            state.rest_samples = 0
+            state.beats = MOVING_BEATS
+            if code >= RESTING { state.rest = state.rest + 1.0 }
+        }
+        if code >= RESTING && state.acknowledged == state.rest { return }
         state.beats = state.beats + 1
         let period = MOVING_BEATS
         if code >= RESTING && state.rest_samples >= REST_SAMPLES { period = RESTING_BEATS }
         if state.beats < period || !state.outgoing.ready() { return }
         state.beats = 0
-        if code >= RESTING { state.rest_samples = state.rest_samples + 1 } else { state.rest_samples = 0 }
+        if code >= RESTING { state.rest_samples = state.rest_samples + 1 }
         let limbs = choose_limbs(fall)
         state.outgoing.write({
-            life = options.life() state = code floor = fall.floor
+            life = options.life() state = code rest = state.rest floor = fall.floor
             hips = place("hips") head = place("head")
             left_shoulder = place("left_shoulder") right_shoulder = place("right_shoulder")
             limb_a = limbs[0] limb_a_pos = place(LIMBS[limbs[0]][0])
             limb_b = limbs[1] limb_b_pos = place(LIMBS[limbs[1]][0])
         })
     }
+    fn acknowledge(rest: f32) {
+        if state.ack && state.ack.ready() { state.ack.write(rest) }
+    }
+    // Peer: ask again when nothing has come for a body that hasn't settled,
+    // or a settled one has been moved here.
+    fn check_place() {
+        let fall = current_fall()
+        if !fall || fall.despawned { return }
+        if state.settled {
+            if !fall.ragdoll.frozen() || distance(place("hips"), state.settled_at) < LOST { return }
+            state.settled = false
+            state.rest_samples = 0
+        } else if state.samples != state.samples_seen {
+            state.samples_seen = state.samples
+            return
+        }
+        acknowledge(0.0)
+    }
     fn beat() {
-        if !options.owner || !state.outgoing { return }
+        if !options.owner {
+            check_place()
+            return
+        }
+        if !state.outgoing { return }
         Profile.begin("ragdoll_sync.send")
         let fall = current_fall()
         if fall { send(fall) }
@@ -191,6 +230,7 @@ export fn ragdoll_sync(options: RagdollSyncOptions) -> any {
                 let player = options.player()
                 if player.lay.model_frame { player.lay.model_frame.set_rendered(false) }
             }
+            acknowledge(sample.rest)
             return
         }
         ragdoll.set_floor(sample.floor)
@@ -202,7 +242,12 @@ export fn ragdoll_sync(options: RagdollSyncOptions) -> any {
             state.settled = false
             state.rest_samples = 0
         } else if state.settled {
-            if distance(place("hips"), sample.hips) < WAKE_FROM { return }
+            // The answer was lost, or it came to rest again before this heard
+            // it had moved.
+            if distance(state.settled_at, sample.hips) < PULL_FROM {
+                acknowledge(sample.rest)
+                return
+            }
             state.settled = false
             state.rest_samples = 0
         }
@@ -215,16 +260,20 @@ export fn ragdoll_sync(options: RagdollSyncOptions) -> any {
         correct(ragdoll, b, sample.limb_b_pos, held)
         if !resting { return }
         state.rest_samples = state.rest_samples + 1
-        if state.rest_samples > REST_SAMPLES {
+        if state.rest_samples >= REST_SAMPLES {
             state.settled = true
+            state.settled_at = sample.hips
             let_go_all(ragdoll)
             ragdoll.freeze()
+            acknowledge(sample.rest)
         }
     }
 
     fn disconnect() {
         state.generation = state.generation + 1
         state.outgoing = null
+        state.ack = null
+        state.acknowledged = 0.0
         if state.fall && state.fall.ragdoll.is_alive() { let_go_all(state.fall.ragdoll) }
         state.fall = null
     }
@@ -235,8 +284,20 @@ export fn ragdoll_sync(options: RagdollSyncOptions) -> any {
         if options.owner {
             state.outgoing = options.socket.publish(name).to(address).type(ragdoll_sample)
             group.attach(state.outgoing)
+            let answers = options.socket.subscribe(name + ".ack").from(address).type(f32)
+            group.attach(answers)
+            on(answers, "UdpSample", fn(event) {
+                if generation != state.generation { return }
+                state.acknowledged = event.value
+                if event.value == 0.0 {
+                    state.rest_samples = 0
+                    state.beats = MOVING_BEATS
+                }
+            })
             return
         }
+        state.ack = options.socket.publish(name + ".ack").to(address).type(f32)
+        group.attach(state.ack)
         let incoming = options.socket.subscribe(name).from(address).type(ragdoll_sample)
         group.attach(incoming)
         on(incoming, "UdpSample", fn(event) {

@@ -10,14 +10,15 @@
 //! Each frame, after the primary pose and before secondary motion, it steps
 //! the body at a fixed rate and writes the skeleton: the hips' world pose, the
 //! limbs' rotations, and (when AvatarControl has spliced the head under its
-//! head target) the head target, which carries the rest of the body. After
-//! `max_seconds` the pose freezes where it lies and the avatar's root moves
-//! under the body, so the root's velocity can carry it on. Removing the
-//! component puts the bones it wrote back (a frame later); the head target
+//! head target) the head target, which carries the rest of the body. Once it
+//! has stopped moving, or after `max_seconds`, the pose freezes where it lies
+//! and the avatar's root moves under the body, so the root's velocity can carry
+//! it on. A grab or an impact wakes it. Removing the component puts the bones it wrote back (a frame later); the head target
 //! and root are the script's to put back, as it already does for lie_down.
 mod capsule_handoff;
 mod head_limit;
 mod impacts;
+mod stillness;
 
 use std::collections::HashMap;
 
@@ -139,6 +140,7 @@ struct Simulation {
     default_floor: f32,
     accumulator: f32,
     elapsed: f32,
+    stillness: stillness::Stillness,
     frozen: bool,
     hips: ComponentId,
     hips_bound: Mat4,
@@ -273,6 +275,7 @@ impl RagdollSystem {
                 }
                 simulation.frozen = false;
                 simulation.elapsed = 0.0;
+                simulation.stillness.reset();
                 simulation.accumulator = 0.0;
                 if let Some(capsule) = body.capsule.take() {
                     dirty.extend(capsule.restore(world));
@@ -325,12 +328,14 @@ impl Simulation {
         }
         if held {
             self.elapsed = 0.0;
+            self.stillness.reset();
         }
         while self.accumulator >= STEP {
             self.solver.step(STEP);
             self.accumulator -= STEP;
         }
-        Some(!held && (freeze_requested || self.elapsed >= max_seconds))
+        let still = !held && self.stillness.advance(&self.solver.particles, dt);
+        Some(!held && (freeze_requested || still || self.elapsed >= max_seconds))
     }
 
     /// Writes the solved pose. Returns the transform to propagate from.
@@ -678,6 +683,7 @@ fn bind(
             default_floor,
             accumulator: 0.0,
             elapsed: 0.0,
+            stillness: Default::default(),
             frozen: false,
             hips,
             hips_bound: worlds[&hips],

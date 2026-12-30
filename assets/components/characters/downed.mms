@@ -48,7 +48,7 @@ let LIFT = 0.12
 // How much of the headset's motion a downed XR player's view follows.
 let VIEW_TRANSLATION_FOLLOW = 0.0
 let VIEW_ROTATION_FOLLOW = 0.25
-// ragdoll_down: seconds the body falls freely before its pose holds, the
+// ragdoll_down: the most seconds the body moves before its pose holds, the
 // shove (m/s at the chest) that tips it over, and how far below the head to
 // look for the floor.
 let RAGDOLL_SECONDS = 8.0
@@ -178,7 +178,8 @@ export fn lie_down(player, kind, controls) {
 // Going down as a ragdoll instead (docs/draft/particle-ragdolls.md), for a
 // body without a local XR view (an NPC): it falls under its own weight,
 // shoved over backwards ("back") or to its right ("side"), onto a floor plane
-// at the ground under its head. After RAGDOLL_SECONDS the pose holds, the
+// at the ground under its head. Once it stops moving (RAGDOLL_SECONDS at
+// most) the pose holds, until a hand or an impact moves it again, the
 // root moves under the body (RagdollSystem) and the body's fall carries on
 // as the root's velocity: a body still dropping off something keeps going,
 // one at rest stays put. Returns false when the player is already down or has

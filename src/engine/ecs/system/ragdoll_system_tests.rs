@@ -47,6 +47,17 @@ fn rotation_matrix_matches_the_quaternion() {
 }
 
 #[test]
+fn freezing_a_frozen_body_does_not_undo_its_next_wake() {
+    let mut ragdoll = RagdollComponent::new();
+    ragdoll.freeze();
+    assert!(ragdoll.freeze_requested);
+    ragdoll.freeze_requested = false;
+    ragdoll.frozen = true;
+    ragdoll.freeze();
+    assert!(!ragdoll.freeze_requested);
+}
+
+#[test]
 fn grabbable_part_names_match_the_particles() {
     use crate::engine::ecs::component::ragdoll::RAGDOLL_PARTS;
     let expected = [

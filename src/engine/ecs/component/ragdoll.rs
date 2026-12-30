@@ -3,8 +3,8 @@ use crate::engine::ecs::ComponentId;
 
 /// A passive particle ragdoll for the humanoid avatar it is attached under
 /// (docs/draft/particle-ragdolls.md). Attach it under a paused AvatarControl:
-/// RagdollSystem seeds the body from the current pose, simulates it for at
-/// most `max_seconds` and writes the skeleton. Frozen, the pose holds and
+/// RagdollSystem seeds the body from the current pose, simulates it until
+/// it stops moving (at most `max_seconds`) and writes the skeleton. Frozen, the pose holds and
 /// the avatar's root moves under the body. Removing the component puts the
 /// bones it wrote back as they were; the head target and root are left to
 /// the script.
@@ -98,7 +98,8 @@ impl RagdollComponent {
     }
 
     pub fn freeze(&mut self) {
-        self.freeze_requested = true;
+        // Left pending on a frozen body, it would undo the next wake.
+        self.freeze_requested = !self.frozen;
     }
 
     /// Holds `part` (a RAGDOLL_PARTS name) at `anchor`'s world position

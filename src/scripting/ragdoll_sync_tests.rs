@@ -56,6 +56,10 @@ const SOURCE: &str = r#"
             let p = state.body.head_target().world_trs().translation
             state.body.downed.ragdoll.push(p, [6.0, 1.0, 0.0])
         }
+        if event == "Blast" {
+            let p = state.body.head_target().world_trs().translation
+            Damage.at(p[0] - 1.0, p[1], p[2], 1.0, 0.0).blast(8.0, 6.0, 4.0)
+        }
         if event == "Up" {
             get_up(state.body)
             link.respawned()
@@ -179,6 +183,37 @@ fn a_peers_ragdoll_follows_its_owners_and_gets_up_with_it() {
         let gap = apart(&scenes[0], &scenes[1], label);
         assert!(gap < 0.15, "{label} is {gap} m from the owner's");
     }
+
+    // Both come to rest well before the 8 s limit would stop them.
+    let resting = |scene: &Universe| {
+        let body = ragdolls(scene)[0];
+        scene
+            .world
+            .get_component_by_id_as::<RagdollComponent>(body)
+            .unwrap()
+            .frozen
+    };
+    let mut frames = 0;
+    while !scenes.iter().all(resting) {
+        frames += 1;
+        assert!(frames < 480, "the bodies never came to rest");
+        step(&mut scenes);
+    }
+    // A blast only the owner's body feels wakes it, and the peer's follows.
+    let lying = bone(&scenes[0], "J_Bip_C_Hips");
+    event(&mut scenes[0], "Blast");
+    for _ in 0..30 {
+        step(&mut scenes);
+    }
+    assert!(!resting(&scenes[0]), "the blast left the owner's body asleep");
+    for _ in 0..720 {
+        step(&mut scenes);
+    }
+    let thrown = bone(&scenes[0], "J_Bip_C_Hips");
+    assert!((thrown[0] - lying[0]).abs() > 0.3, "the blast moved it: {lying:?} {thrown:?}");
+    assert!(scenes.iter().all(resting), "both rest again");
+    let gap = apart(&scenes[0], &scenes[1], "J_Bip_C_Hips");
+    assert!(gap < 0.15, "after the blast the hips are {gap} m from the owner's");
 
     event(&mut scenes[0], "Up");
     for _ in 0..60 {

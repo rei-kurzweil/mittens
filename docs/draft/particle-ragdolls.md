@@ -202,11 +202,14 @@ milestone order above.
 6. **Multiplayer** (script prototype, NPCs only, unbuilt). The host's DOWN
    event says it's a ragdoll and carries the launch velocity and shove, and
    the client's puppet runs its own. `network/ragdoll_sync.mms` then corrects
-   it: 10 Hz samples of 92 bytes with the hips, both shoulders and the head,
+   it: 10 Hz samples of 96 bytes with the hips, both shoulders and the head,
    plus two of the eight elbows, hands, knees and feet in turn (held ones
    every time), so the whole body goes out every 0.4 s with no burst. The
    client has `Ragdoll.grab` pull parts more than 6 cm off toward their
-   reported places; it writes no bones. At rest it drops to 1 Hz. One record
+   reported places; it writes no bones. Once the body rests and the client
+   has answered that it settled there, nothing is sent until a hand or an
+   impact moves it, or the client asks (its copy was moved, or it has heard
+   nothing). One record
    channel, not a channel group or `bind_transform`: the points aren't a
    subtree, they must arrive together, and they are targets for the solver
    rather than poses to write. Still to do: players' ragdolls
@@ -232,6 +235,10 @@ milestone order above.
    held by a still hand (about 1 J with the limits off), which showed as
    parts jittering and flying off. There is no limb-to-limb collision. The
    limits themselves still add energy; these two only contain it.
+
+A body freezes once no part has strayed 1.5 cm in 0.75 s
+(`ragdoll_system/stillness.rs`, unbuilt), or after `max_seconds`; a hand, a
+bullet or a blast wakes it.
 
 Each frozen body costs nothing until respawn. Profile up to four bodies
 falling at once on the Focus 3 under the `ragdoll` update phase.

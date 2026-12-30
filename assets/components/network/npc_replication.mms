@@ -22,7 +22,8 @@ import { secondary_motion_visibility } from "../characters/secondary_motion_visi
 //                   NPC's current life, the latest spawn/remove request and
 //                   the latest avatar request
 //   <name>.ragdoll  host -> client while a body lies as a ragdoll: small
-//                   corrections to the puppet's own (ragdoll_sync.mms)
+//                   corrections to the puppet's own, until both rest
+//                   (ragdoll_sync.mms; <name>.ragdoll.ack answers)
 // The pose also carries the NPC's avatar; a change rebuilds the puppet.
 // Cumulative counters survive loss like shared_player_health's reports.
 let ONE = [1.0, 1.0, 1.0]
@@ -605,7 +606,10 @@ export fn shared_npc(options) {
             return
         }
         if !slow { return }
-        if host { send_pose() } else { send_report() }
+        if host { send_pose() } else {
+            send_report()
+            ragdolls.beat()
+        }
     }
     if options["pump"] != false {
         link.pump = on_global("FrameTick", fn(event) {
@@ -616,7 +620,7 @@ export fn shared_npc(options) {
             if link.elapsed < period { return }
             link.elapsed = 0.0
             if host { send_pose() } else { send_report() }
-            if host && options.current() { ragdolls.beat() }
+            if !host || options.current() { ragdolls.beat() }
         })
         link.pump.bypass(true)
     }
