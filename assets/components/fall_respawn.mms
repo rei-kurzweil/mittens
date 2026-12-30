@@ -29,10 +29,11 @@ export fn fall_respawn(name: str, area: FallRespawnArea, floor_y: f32, depth: f3
         // Something removed as it fell (debris, an old truck's parts).
         if !target || !target.is_alive() { return }
         // Worn equipment (a round in a thigh slot) has its own sensor but
-        // rides its wearer, who is caught on their own. Moving it too would
-        // shift it off the bone: the parent-origin guess below assumes an
-        // upright, unscaled parent, which a bone isn't.
+        // rides its wearer, who is caught on their own.
         if target.worn_slot { return }
+        // Something with a respawn of its own (a fleet's truck goes back to
+        // its parking spot): this area is the players'.
+        if target.own_respawn { return }
         print("[fall_respawn] caught a fall below " + floor_y + ": back up")
         state.respawns = state.respawns + 1
         let step = state.respawns * 2.0
@@ -40,12 +41,7 @@ export fn fall_respawn(name: str, area: FallRespawnArea, floor_y: f32, depth: f3
         let z = area.min_z + (area.max_z - area.min_z) * noise(step + 1.0)
         let velocity = target.query("../Velocity")
         if velocity { velocity.reset() }
-        // The target moves in its parent's space; assume an upright,
-        // unscaled parent and shift by the parent's world origin.
-        let world = target.world_trs().translation
-        let local = target.trs().translation
-        let parent = [world[0] - local[0], world[1] - local[1], world[2] - local[2]]
-        target.update_transform([x - parent[0], floor_y + drop - parent[1], z - parent[2]])
+        target.set_translation([x, floor_y + drop, z], "world")
     })
     let cx = (area.min_x + area.max_x) * 0.5
     let cz = (area.min_z + area.max_z) * 0.5

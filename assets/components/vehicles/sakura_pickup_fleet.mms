@@ -82,6 +82,8 @@ export fn sakura_pickup_fleet(socket, rank, mounts, ground_y, single_pickup, par
         })
         slot.frame.attach(slot.motion)
         slot.truck = slot.motion.query("#pickup_truck")
+        // check_bounds replaces a fallen truck; fall_respawn leaves it alone.
+        slot.truck.own_respawn = true
         slot.drawn = null
         slot.stage = null
         slot.wreck_left = null

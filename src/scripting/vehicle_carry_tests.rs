@@ -290,3 +290,48 @@ fn a_rider_dropping_onto_a_subway_car_roof_rides_it() {
         "rider kept its spot on the roof: {carried:?} on {car:?}"
     );
 }
+
+/// Both bodies hang under a turned, moved parent, as a parked truck does.
+#[test]
+fn a_fall_respawn_leaves_a_fleets_truck_and_lands_the_rest_in_its_area() {
+    let mut scene = Universe::new(World::default());
+    scene
+        .load_mms_source_at_path(
+            r#"
+            import { fall_respawn } from "../assets/components/fall_respawn.mms"
+            XR.off()
+            fall_respawn("test_fall", { min_x = 3.0 max_x = 6.0 min_z = -1.0 max_z = 1.0 }, 0.0, 25.0)
+            fn body(name: str) -> any {
+                let root = T { name = name }
+                let sphere = Zone.sphere(0.5) { Collidable.slide().movement_target(root) {} }
+                root.attach(sphere)
+                let frame = T.position(40.0, 0.0, 10.0).rotation(0.0, -1.5707963, 0.0) { root }
+                frame
+                return root
+            }
+            let truck = body("fallen_truck")
+            truck.own_respawn = true
+            let walker = body("fallen_walker")
+            let events = T { name = "carry_test_events" }
+            events
+            on(events, "DataEvent", fn(event) {
+                truck.set_translation([60.0, -30.0, 0.0], "world")
+                walker.set_translation([80.0, -30.0, 0.0], "world")
+            })
+            "#,
+            "examples/_fall_respawn_test.mms",
+        )
+        .unwrap();
+    let clock = TestClock::default();
+    step(&mut scene, &clock, 5);
+    event(&mut scene, "Fall");
+    step(&mut scene, &clock, 10);
+    let truck = position(&scene, "fallen_truck");
+    assert!((truck[1] + 30.0).abs() < 0.01, "the truck was moved to {truck:?}");
+    let [x, y, z] = position(&scene, "fallen_walker");
+    assert!(
+        (3.0..=6.0).contains(&x) && (y - 1.0).abs() < 0.01 && (-1.0..=1.0).contains(&z),
+        "landed at {:?}",
+        [x, y, z]
+    );
+}
