@@ -791,8 +791,8 @@ fn generated_capsule_uses_height_once_and_routes_desktop_movement() {
     attach(&mut world, wide_mesh, renderable);
 
     let mut queue = CommandQueue::new();
-    try_init_or_route_capsule(avc, &mut world, &assets, &mut queue);
-    try_init_or_route_capsule(avc, &mut world, &assets, &mut queue);
+    try_init_or_route_capsule(avc, &mut world, &assets, None, &mut queue);
+    try_init_or_route_capsule(avc, &mut world, &assets, None, &mut queue);
 
     let state = world
         .get_component_by_id_as::<AvatarControlComponent>(avc)
@@ -860,8 +860,8 @@ fn read_only_rig_without_xr_takes_capsule_height_from_its_movement_target() {
     attach(&mut world, model, mesh_t);
     attach(&mut world, mesh_t, renderable);
     let mut queue = CommandQueue::new();
-    try_init_or_route_capsule(avc, &mut world, &assets, &mut queue);
-    try_init_or_route_capsule(avc, &mut world, &assets, &mut queue);
+    try_init_or_route_capsule(avc, &mut world, &assets, None, &mut queue);
+    try_init_or_route_capsule(avc, &mut world, &assets, None, &mut queue);
     let state = world.get_component_by_id_as::<AvatarControlComponent>(avc).unwrap();
     assert!(state.capsule_sample_id.is_some(), "read-only rig should sample its capsule height");
     assert_eq!(state.capsule_vertical_source, Some(root));
@@ -881,7 +881,7 @@ fn read_only_rig_without_xr_takes_capsule_height_from_its_movement_target() {
     attach(&mut world, avc, model);
     attach(&mut world, model, mesh_t);
     attach(&mut world, mesh_t, renderable);
-    try_init_or_route_capsule(avc, &mut world, &assets, &mut queue);
+    try_init_or_route_capsule(avc, &mut world, &assets, None, &mut queue);
     let state = world.get_component_by_id_as::<AvatarControlComponent>(avc).unwrap();
     assert!(state.capsule_collidable_id.is_some());
     assert!(state.capsule_sample_id.is_none());
@@ -912,7 +912,7 @@ fn generated_desktop_capsule_follows_a_scaled_rig() {
     attach(&mut world, tall_mesh, renderable);
 
     let mut queue = CommandQueue::new();
-    try_init_or_route_capsule(avc, &mut world, &assets, &mut queue);
+    try_init_or_route_capsule(avc, &mut world, &assets, None, &mut queue);
 
     let state = world
         .get_component_by_id_as::<AvatarControlComponent>(avc)
@@ -949,7 +949,7 @@ fn disabled_and_delayed_fallback_behave_deterministically() {
     let avc = disabled_world.add_component(AvatarControlComponent::new().with_collision_disabled());
     let model = disabled_world.add_component(TransformComponent::new());
     attach(&mut disabled_world, avc, model);
-    try_init_or_route_capsule(avc, &mut disabled_world, &assets, &mut queue);
+    try_init_or_route_capsule(avc, &mut disabled_world, &assets, None, &mut queue);
     assert!(
         disabled_world
             .get_component_by_id_as::<AvatarControlComponent>(avc)
@@ -964,7 +964,7 @@ fn disabled_and_delayed_fallback_behave_deterministically() {
     let gltf = world.add_component(GLTFComponent::new("missing.glb"));
     attach(&mut world, avc, model);
     attach(&mut world, model, gltf);
-    try_init_or_route_capsule(avc, &mut world, &assets, &mut queue);
+    try_init_or_route_capsule(avc, &mut world, &assets, None, &mut queue);
     assert!(
         world
             .get_component_by_id_as::<AvatarControlComponent>(avc)
@@ -976,7 +976,7 @@ fn disabled_and_delayed_fallback_behave_deterministically() {
         .get_component_by_id_as_mut::<GLTFComponent>(gltf)
         .unwrap()
         .spawned = true;
-    try_init_or_route_capsule(avc, &mut world, &assets, &mut queue);
+    try_init_or_route_capsule(avc, &mut world, &assets, None, &mut queue);
     assert!(
         world
             .get_component_by_id_as::<AvatarControlComponent>(avc)
@@ -1004,7 +1004,7 @@ fn generated_capsule_uses_imported_mesh_bounds() {
     attach(&mut world, renderable, mesh);
 
     assets.register_imported_mesh("avatar:body:prim0", MeshFactory::cube());
-    try_init_or_route_capsule(avc, &mut world, &assets, &mut queue);
+    try_init_or_route_capsule(avc, &mut world, &assets, None, &mut queue);
 
     let capsule_t = world
         .get_component_by_id_as::<AvatarControlComponent>(avc)

@@ -143,10 +143,59 @@ pub(super) fn capsule_contact_valid(
             == super::super::transform_operator::TranslationSampleStatus::Ready
 }
 
+/// The rest pose's lower sole and its neck (heights in the model root's
+/// space), for an avatar with calibrated soles.
+fn rest_landmarks(
+    world: &World,
+    model_root: ComponentId,
+    avatar: &AvatarControlComponent,
+    rig: &HumanoidBoneMapReport,
+) -> Option<(f32, f32)> {
+    let offsets = avatar.crouch_sole_offsets?;
+    let height = |slot, [x, y, z]: [f32; 3]| {
+        let bone = rest_model_relative_to(world, model_root, map_target(rig, slot)?)?;
+        Some(mat4_mul_vec4(bone, [x, y, z, 1.0])[1]).filter(|y| y.is_finite())
+    };
+    let sole = height(HumanoidSlot::LeftFoot, offsets[0])?
+        .min(height(HumanoidSlot::RightFoot, offsets[1])?);
+    Some((sole, height(HumanoidSlot::Neck, [0.0; 3])?)).filter(|(sole, neck)| neck > sole)
+}
+
+/// Mesh bounds further than this from the soles aren't where the feet are.
+const SOLE_TOLERANCE: f32 = 0.05;
+
+/// Mesh bounds can miss the body: a skinned mesh's are its raw vertices',
+/// before its joints place them, and hair or a skirt can hang below the
+/// feet. The capsule rests on the floor, so a bottom below the soles holds
+/// the whole avatar up in the air (Miku on desktop). The calibrated soles
+/// win when the two disagree; the top at least clears the neck.
+fn fit_bounds_to_rig(
+    mut bounds: crate::engine::graphics::bounds::Aabb,
+    sole: f32,
+    neck: f32,
+) -> crate::engine::graphics::bounds::Aabb {
+    let measured = [bounds.min[1], bounds.max[1]];
+    if (bounds.min[1] - sole).abs() > SOLE_TOLERANCE {
+        bounds.min[1] = sole;
+    }
+    if bounds.max[1] < neck {
+        // A head is about a fifth of the height below it.
+        bounds.max[1] = neck + (neck - sole) * 0.2;
+    }
+    if measured != [bounds.min[1], bounds.max[1]] {
+        eprintln!(
+            "[AVC][capsule][fitted] mesh bounds y {measured:?} -> {:?} (soles {sole:.4}, neck {neck:.4})",
+            [bounds.min[1], bounds.max[1]]
+        );
+    }
+    bounds
+}
+
 pub(super) fn try_init_or_route_capsule(
     avc_id: ComponentId,
     world: &mut World,
     render_assets: &RenderAssets,
+    rig: Option<&HumanoidBoneMapReport>,
     emit: &mut dyn SignalEmitter,
 ) {
     let Some(avatar) = world.get_component_by_id_as::<AvatarControlComponent>(avc_id) else {
@@ -203,6 +252,10 @@ pub(super) fn try_init_or_route_capsule(
     );
     let measured_inference = match measured_bounds {
         RenderableBoundsMeasure::Measured(bounds) => {
+            let bounds = match rig.and_then(|rig| rest_landmarks(world, model_root_id, &avc, rig)) {
+                Some((sole, neck)) => fit_bounds_to_rig(bounds, sole, neck),
+                None => bounds,
+            };
             infer_upright_capsule(&bounds, avc.capsule_radius).map(|inferred| (bounds, inferred))
         }
         RenderableBoundsMeasure::Unmeasurable => None,
@@ -599,4 +652,27 @@ pub(super) fn ancestor_input_xr_is_ready(world: &World, start: ComponentId) -> b
         current = world.parent_of(component);
     }
     true
+}
+
+#[cfg(test)]
+mod tests {
+    use super::fit_bounds_to_rig;
+    use crate::engine::graphics::bounds::Aabb;
+
+    #[test]
+    fn a_capsule_ends_at_the_soles_when_the_mesh_bounds_miss_them() {
+        let aabb = |low: f32, high: f32| Aabb {
+            min: [-0.3, low, -0.2],
+            max: [0.3, high, 0.2],
+        };
+        let fitted = |low, high| {
+            let bounds = fit_bounds_to_rig(aabb(low, high), 0.01, 1.3);
+            [bounds.min[1], bounds.max[1]]
+        };
+        assert_eq!(fitted(0.029, 1.86), [0.029, 1.86], "close enough: as measured");
+        assert_eq!(fitted(-0.25, 1.7), [0.01, 1.7], "hair below the feet");
+        let [low, high] = fitted(-0.29, 0.29);
+        assert_eq!(low, 0.01);
+        assert!((high - 1.558).abs() < 1e-4, "taller than the neck: {high}");
+    }
 }

@@ -242,7 +242,14 @@ fn tick_one(
 
     refresh_map_camera_anchor(id, world, humanoid_maps, emit);
 
-    try_init_or_route_capsule(id, world, render_assets, emit);
+    // The bone map is only needed while there is no capsule yet.
+    let rig = world
+        .get_component_by_id_as::<AvatarControlComponent>(id)
+        .is_some_and(|avatar| avatar.collision_enabled && avatar.capsule_collidable_id.is_none())
+        .then(|| humanoid_maps.request_for_avc(world, id))
+        .flatten()
+        .and_then(|gltf| humanoid_maps.report(gltf));
+    try_init_or_route_capsule(id, world, render_assets, rig, emit);
     ensure_detail_spheres(id, world, humanoid_maps);
     ensure_limb_obstacles(id, world, humanoid_maps);
 
