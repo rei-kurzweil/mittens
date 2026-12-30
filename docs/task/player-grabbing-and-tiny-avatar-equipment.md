@@ -54,6 +54,45 @@ collision path alongside it.
   Keep attachment eligibility independent of the peer tie-break rank in
   `shared_grabbable.mms`.
 
+## Pulling a same-size player's limb (proposed, 2026-12-29)
+
+How far a limb is pulled is the hand's movement since the grab started, in
+the grabbed player's body space, less the limb's own movement:
+
+- Body space is the grabbed avatar's root position and yaw. Head pitch and
+  crouching don't count as pull, and walking or turning together adds none.
+- At grab start, store the hand's position relative to the grabbed bone, in
+  body space. There is no snap, wherever on the limb the hand landed.
+- `pull = hand - (free_bone + stored_offset)`, all in body space. `free_bone`
+  is where the owner's own tracking or animation puts the bone before the
+  pull is applied. Using the pulled bone would feed the pull back into
+  itself. Using the bone's grab-start position instead would count the
+  owner waving their arm as being pulled.
+
+Limits, as starting values to tune, scaled by the grabbed avatar's height:
+
+| Limit | Start | Effect |
+| --- | --- | --- |
+| Applied pull | 0.25 m | The limb follows up to here, easing in toward it. |
+| Break distance | 0.6 m | The raw pull past this lets go. |
+| Reach to start | 0.15 m | Hand to grab point; no grabbing from afar with the pointer. |
+| Cooldown | 1.5 s | Per grabber and target, after any release. |
+| Hold time | 5 s | Then it lets go, into the cooldown. |
+
+Start with translation of the wrists only. IK already limits the elbow and
+shoulder; an angular limit comes with grabs of other bones.
+
+Messages: grab start and end are reliable events (`shared_events.mms`) with
+the bone, the hand, a grab id and the stored offset. No pose stream is needed,
+because the grabber's hands are already replicated. The grabbed player's
+machine decides: it checks reach, cooldown and a "can be grabbed" setting,
+applies the pull to its own hand target, and may end the grab. The result
+goes out in its ordinary hand pose. A disconnect or invalid hand ends it.
+The grabbed player's camera and root never move in this slice.
+
+Open: whether the grabber sees the pull at once (predicted) or a round trip
+later, and whether the grabbed player's own held item stays in that hand.
+
 ## Carry and wear in v1
 
 - Keep the carried player's pose at the moment the grip is accepted, whether
