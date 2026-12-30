@@ -250,6 +250,33 @@ fn lethal_bullet_impacts_a_local_player_ragdoll() {
     );
 }
 
+/// The capsule hangs from the falling head: its contacts used to push the
+/// player's root up out of the floor for as long as the body moved.
+#[test]
+fn a_falling_players_root_waits_where_they_stood() {
+    let (mut scene, clock, mut uploader) = impact_scene(true);
+    let root = named(&scene.world, "raider_root");
+    let height = |scene: &Universe| TransformSystem::world_position(&scene.world, root).unwrap()[1];
+    let standing = height(&scene);
+    let ragdoll = shoot_before_death(&mut scene, &clock, &mut uploader);
+    for frame in 0..1000 {
+        let status = scene
+            .world
+            .get_component_by_id_as::<RagdollComponent>(ragdoll)
+            .unwrap();
+        if status.frozen {
+            return;
+        }
+        let y = height(&scene);
+        assert!(
+            (y - standing).abs() < 0.1,
+            "frame {frame}: root went from {standing} m to {y} m"
+        );
+        advance(&mut scene, &clock);
+    }
+    panic!("ragdoll did not freeze");
+}
+
 #[test]
 fn fallen_mitten_stays_on_the_floor_after_freezing() {
     let (mut scene, clock, mut uploader) = impact_scene(false);

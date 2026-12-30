@@ -199,7 +199,7 @@ milestone order above.
    crawl) is eased within them (`ragdoll_system/head_limit.rs`).
 5. **Static world contacts.** Replace the plane with world queries (stairs,
    platform edges, walls).
-6. **Multiplayer** (script prototype, NPCs only, unbuilt). The host's DOWN
+6. **Multiplayer** (script prototype, unbuilt). The host's DOWN
    event says it's a ragdoll and carries the launch velocity and shove, and
    the client's puppet runs its own. `network/ragdoll_sync.mms` then corrects
    it: 10 Hz samples of 96 bytes with the hips, both shoulders and the head,
@@ -212,9 +212,9 @@ milestone order above.
    nothing). One record
    channel, not a channel group or `bind_transform`: the points aren't a
    subtree, they must arrive together, and they are targets for the solver
-   rather than poses to write. Still to do: players' ragdolls
-   (`player_ragdoll_hooks`), and a client's hands on the body, which need a
-   grab request to the owner.
+   rather than poses to write. Players' ragdolls use the same channel through
+   `network/peer_ragdoll.mms`. Still to do: a client's hands on
+   the body, which need a grab request to the owner.
 7. **Hand grabs** (implemented, untested). `ParticleConstraintSolver` has
    `Attachment`s: a particle pulled toward a world point each iteration,
    mass-weighted, so a wrist follows a hand within a step or two and the

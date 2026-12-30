@@ -3,8 +3,9 @@
 Date: 2026-12-07
 
 Status: slice 1 written (system, components, script bindings, tests;
-unbuilt where it was written, so build and run the tests first); slices 2–6
-to do. Replaces the interpolation buffer
+unbuilt where it was written, so build and run the tests first); slices 3
+(pickups; not the attack drone) and 4 (the other player) written in the
+scripts, unbuilt; slices 2, 5 and 6 to do. Replaces the interpolation buffer
 planned as [roadmap](multiplayer-roadmap.md) follow-up 1 and
 [full-body tracking](multiplayer-full-body-tracking.md) slice 4.
 
@@ -145,6 +146,8 @@ Other access:
 - Deliberate jumps (respawns, seats, teleports) use `blend.snap_to(...)`.
 - `blend.set_enabled(false)` hands the transform back to local code; on
   re-enable it starts from wherever the transform is.
+- Contacts never move a body with an enabled blend: its owner's machine
+  resolves them (static_contact_system.rs). It is still an obstacle to others.
 - Another writer on an enabled blend's target (an AVC root, a `Velocity`, a
   bound channel without the blend, a stray `update_transform()`) is a setup
   error, reported once; the blend overwrites it on its next pass rather than
@@ -157,7 +160,8 @@ Attached under any transform on the sender, registered and resolved the
 same way as a blend. Each frame it differences that
 transform against last frame (world, or local to the parent) and keeps
 linear velocity, acceleration and angular velocity, smoothed over a few
-frames so a single uneven frame doesn't spike the acceleration. Needed
+frames so a single uneven frame doesn't spike the acceleration. A jump of
+over 1 m at over 100 m/s reads as a teleport: no motion. Needed
 because most of what we send (a VR head, hands, an animated raider root)
 moves by having its transform set, not through a `Velocity`.
 
@@ -237,10 +241,16 @@ receive, then blends apply what has arrived and write their transforms
    hands and sends their motion; the client's puppets get blends and
    `correct()` instead of `world_trs()` / `trs()`. Puppets keep physics off.
 3. **Pickups and the attack drone.** Same in `pickup_replication.mms`; check
-   wheels and other local animation read the blended motion.
+   wheels and other local animation read the blended motion. (Pickups done:
+   `pickup_truck.mms` has the probe and blend; the blend is on only while the
+   peer drives.)
 4. **The other player.** `peer_players.mms`: root, head and hand channels
    switch to `motion_type`, with probes on the sender and blends on the
-   receiver.
+   receiver. (Done; the head and hands send only their mean speed since the
+   last send, as a desktop hand's pose isn't a transform to probe. Held items
+   hang on the peer's copy of the hand, `shared_grabbable.mms`, so they need
+   no blend. A dead player's blends pause while `peer_ragdoll.mms` lets
+   their copy fall.)
 5. **Bound-channel path** (if not done in slice 4): subscriptions feed blends
    and publications fill from probes natively.
 6. **Train.** `trains/subway_loop_train.mms`: its root gets a blend fed by

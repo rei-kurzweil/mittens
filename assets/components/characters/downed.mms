@@ -278,6 +278,13 @@ fn track_release(player, state, ragdoll, dt) {
     if player.lay.model_frame { player.lay.model_frame.set_rendered(false) }
 }
 
+// While the body moves by itself its root waits where it stood: it has no
+// contacts then (AvatarControl), so gravity would drop it through the floor.
+fn hold_root(player, held) {
+    if held && player.velocity { player.velocity.reset() }
+    if player["gravity"] { player.gravity.set_enabled(!held) }
+}
+
 fn ragdoll_down_with_controls(player, kind, controls, grabbable, start) {
     if player["downed"] { return false }
     let avatar = player.avatar()
@@ -317,6 +324,7 @@ fn ragdoll_down_with_controls(player, kind, controls, grabbable, start) {
         floor = ground push_at = push_at start = { velocity = velocity push = push }
         grips = [] grab_binding = null release_binding = null held = false released_for = 0.0 despawned = false }
     if grabbable { add_grab_points(player, ragdoll, state) }
+    hold_root(player, true)
     state.handoff = on(world, "FrameTick", fn(event) {
         if !ragdoll.is_alive() {
             state.handoff.remove()
@@ -327,6 +335,7 @@ fn ragdoll_down_with_controls(player, kind, controls, grabbable, start) {
         }
         track_release(player, state, ragdoll, event.dt_sec)
         let frozen = ragdoll.frozen()
+        if frozen != state.was_frozen { hold_root(player, !frozen) }
         if frozen && !state.was_frozen && player.velocity {
             let v = ragdoll.velocity()
             let linear = player.velocity.linear()
@@ -351,6 +360,7 @@ export fn get_up(player) {
         // Removing it puts the bones back (RagdollSystem).
         state.ragdoll.remove_subtree()
         player.head_target().trs(state.standing_local)
+        hold_root(player, false)
         if player.gamepad { player.gamepad.enable() }
         if state.controls && state.controls["desktop"] { state.controls.desktop.enable() }
         player.avatar().set_paused(false)

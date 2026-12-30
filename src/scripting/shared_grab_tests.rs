@@ -424,6 +424,62 @@ fn an_item_taken_from_a_moving_stand_is_left_where_its_put_down() {
     same_pose(&a, &b);
 }
 
+/// A held item hangs on the peer's copy of the hand that holds it, and rides
+/// it between records; let go, it's back in the world.
+#[test]
+fn a_held_item_rides_the_peers_copy_of_the_hand() {
+    let a = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
+    let b = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
+    let ports = (
+        a.local_addr().unwrap().port(),
+        b.local_addr().unwrap().port(),
+    );
+    drop((a, b));
+    // Turned, so a world pose wouldn't do.
+    let hand = r#"shared.root
+let hand = T.position(1.0, 1.0, 0.0).rotation(0.0, 1.5707963, 0.0) { name = "hand" }
+hand
+hand.hand_frame = true
+mounts.register(9, hand)
+mounts.set_hands(fn(pointer) { return 9 })"#;
+    let (mut a, mut b) = (
+        load_cart_scene(ports.0, ports.1, 1, "", hand),
+        load_cart_scene(ports.1, ports.0, 2, "", hand),
+    );
+    tick(&mut a, &mut b, 100);
+    grab(&mut a);
+    tick(&mut a, &mut b, 5);
+    set_world_translation(&mut a, "prop", [1.0, 1.2, 0.3]);
+    tick(&mut a, &mut b, 25);
+    assert_eq!(b.world.parent_of(named(&b, "prop")), Some(named(&b, "hand")));
+    same_pose(&a, &b);
+
+    // B's hand moves: its copy goes along in the same frame.
+    let before = position(&b, "prop");
+    set_world_translation(&mut b, "hand", [3.0, 1.0, 0.0]);
+    b.update(1.0 / 60.0, &Default::default());
+    let after = position(&b, "prop");
+    assert!((after[0] - before[0] - 2.0).abs() < 1e-3, "{before:?} -> {after:?}");
+
+    release(&mut a);
+    tick(&mut a, &mut b, 30);
+    assert_eq!(
+        b.world.parent_of(named(&b, "prop")),
+        Some(named(&b, "prop.1_mount"))
+    );
+    same_pose(&a, &b);
+
+    // B takes it out of A's hand and puts it down: it stays off the hand.
+    grab(&mut a);
+    tick(&mut a, &mut b, 25);
+    grab(&mut b);
+    tick(&mut a, &mut b, 25);
+    release(&mut b);
+    tick(&mut a, &mut b, 30);
+    assert_ne!(b.world.parent_of(named(&b, "prop")), Some(named(&b, "hand")));
+    same_pose(&a, &b);
+}
+
 /// A hand's own drop receiver (its wrist slot) refuses what that hand lets
 /// go of; another receiver the item is in still takes it.
 #[test]

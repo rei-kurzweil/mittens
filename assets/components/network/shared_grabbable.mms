@@ -5,6 +5,9 @@
 // drops onto a shared mount are events: one record, repeated briefly so a lost
 // packet does not matter. A mounted item's pose is local to its mount, so each
 // peer's copy then rides its own copy of that mount with no further traffic.
+// While a player whose hands are shared (rooftop_player's share_equipment)
+// holds it, the pose is local to that hand: the peer hangs its copy on the
+// same hand of its copy of that player, so it moves exactly as the hand does.
 import { f32, vec3, vec4 } from "types"
 
 let world_mount = 0
@@ -12,6 +15,24 @@ let world_mount = 0
 let stand_mount = -1
 // Event records repeat on the 50 ms send cadence: about 200 ms in total.
 let event_repeats = 4
+
+fn qmul(a: any, b: any) -> any {
+    return [a[3] * b[0] + a[0] * b[3] + a[1] * b[2] - a[2] * b[1],
+        a[3] * b[1] - a[0] * b[2] + a[1] * b[3] + a[2] * b[0],
+        a[3] * b[2] + a[0] * b[1] - a[1] * b[0] + a[2] * b[3],
+        a[3] * b[3] - a[0] * b[0] - a[1] * b[1] - a[2] * b[2]]
+}
+// pose (world) as seen from frame (world).
+fn relative_pose(frame: any, pose: any) -> any {
+    let q = frame.rotation_quat_xyzw
+    let back = [-q[0], -q[1], -q[2], q[3]]
+    let a = pose.translation
+    let b = frame.translation
+    let offset = qmul(qmul(back, [a[0] - b[0], a[1] - b[1], a[2] - b[2], 0.0]), q)
+    let s = frame.scale
+    return { translation = [offset[0] / s[0], offset[1] / s[1], offset[2] / s[2]]
+        rotation_quat_xyzw = qmul(back, pose.rotation_quat_xyzw) }
+}
 
 // options: { socket, name, target, rank, mounts? } where mounts comes from
 // shared_mounts() and is shared by every item and mount in the scene.
@@ -35,7 +56,14 @@ export fn shared_grabbable(options) {
     let kind = { revision: f32, owner: f32, held: f32, mount: f32, translation: vec3, rotation: vec4 }
     let state = { revision = 0 owner = 1 held = false mount = world_mount pointer = null outgoing = null
         elapsed = 0.0 generation = 0 repeats = 0 pump = null ammo = null restocks = 0
-        restock_due = false }
+        restock_due = false
+        // The local hand holding it (a mount id), or null.
+        hand = null
+        // The peer's hand frame it hangs on here, or null; its own scale
+        // from before that; and whether a local grab took it from there.
+        hand_frame = null own_scale = null from_hand = false
+        // The latest record that waits for a mount to register.
+        late = null }
     if stock {
         home = target.trs()
         state.ammo = stock.capacity
@@ -67,23 +95,51 @@ export fn shared_grabbable(options) {
         state.mount = id
         if on_mount { on_mount(id) }
     }
+    // Back under the item's own mount, where it is now.
+    fn leave_hand() {
+        let pose = target.world_trs()
+        mount.attach(target)
+        target.world_trs(pose)
+        state.hand_frame = null
+        state.own_scale = null
+    }
     fn apply_pose(value) {
+        let own_scale = state.own_scale
+        if state.hand_frame {
+            let s = state.hand_frame.world_trs().scale
+            target.trs({ translation = value.translation rotation_quat_xyzw = value.rotation
+                scale = [own_scale[0] / s[0], own_scale[1] / s[1], own_scale[2] / s[2]] })
+            return
+        }
+        state.own_scale = null
         if value.mount == world_mount {
+            if own_scale {
+                target.trs({ translation = value.translation rotation_quat_xyzw = value.rotation scale = own_scale })
+            }
             target.set_translation(value.translation, "world")
             target.set_rotation_quat(value.rotation, "world")
             return
         }
-        let scale = target.trs().scale
+        let scale = own_scale
+        if !scale { scale = target.trs().scale }
         target.trs({ translation = value.translation rotation_quat_xyzw = value.rotation scale = scale })
     }
     // Returns whether a record was written; channels need a moment to declare.
     fn send() {
         if !own() || !state.outgoing || !state.outgoing.ready() { return false }
         let pose = target.world_trs()
-        if state.mount != world_mount { pose = target.trs() }
+        let place = state.mount
+        if place != world_mount { pose = target.trs() }
+        if state.held && state.hand != null {
+            let frame = mount_frame(state.hand)
+            if frame && frame.is_alive() {
+                pose = relative_pose(frame.world_trs(), pose)
+                place = state.hand
+            }
+        }
         let held = 0.0
         if state.held { held = 1.0 }
-        let sample = { revision = state.revision owner = state.owner held = held mount = state.mount
+        let sample = { revision = state.revision owner = state.owner held = held mount = place
             translation = pose.translation rotation = pose.rotation_quat_xyzw }
         if stock { sample.ammo = state.ammo sample.restocks = state.restocks }
         state.outgoing.write(sample)
@@ -145,6 +201,8 @@ export fn shared_grabbable(options) {
         if loose { mark_mount(stand_mount) } else { mark_mount(world_mount) }
         state.ammo = stock.capacity
         if target.leave_inventory { target.leave_inventory(false) }
+        state.hand_frame = null
+        state.own_scale = null
         mount.attach(target)
         target.trs(home)
         stock.apply(state.ammo, true)
@@ -159,6 +217,11 @@ export fn shared_grabbable(options) {
         state.held = true
         mark_mount(world_mount)
         state.pointer = event.pointer
+        state.hand = null
+        if options.mounts { state.hand = options.mounts.hand(event.pointer) }
+        state.from_hand = state.hand_frame != null
+        state.hand_frame = null
+        state.own_scale = null
         // Taken off a slot (here, or the peer's copy of one).
         worn_on(null)
         if stock && stock["on_taken"] { stock.on_taken() }
@@ -167,6 +230,13 @@ export fn shared_grabbable(options) {
     fn released(event) {
         if event.target != target || event.pointer != state.pointer { return }
         state.pointer = null
+        state.hand = null
+        // Letting go gives it back to its parent from before the grab: not
+        // the peer's hand it was taken from.
+        if state.from_hand {
+            state.from_hand = false
+            if own() { leave_hand() }
+        }
         if !own() { return }
         // Put down: the weapon restarts its restock countdown, including one
         // that came due while held, instead of returning home now.
@@ -217,7 +287,19 @@ export fn shared_grabbable(options) {
             // or (a slot whose avatar is still loading) its registration
             // applies it, if nothing newer came in first.
             if value.mount != world_mount && !frame {
-                if options.mounts { options.mounts.wait(value.mount, fn() { receive(value) }) }
+                if !options.mounts { return }
+                // Held items keep sending: only the latest record waits.
+                let waiting = state.late
+                state.late = value
+                if !waiting || waiting.mount != value.mount {
+                    let id = value.mount
+                    options.mounts.wait(id, fn() {
+                        let latest = state.late
+                        if !latest || latest.mount != id { return }
+                        state.late = null
+                        receive(latest)
+                    })
+                }
                 return
             }
             if own() && state.held {
@@ -230,8 +312,15 @@ export fn shared_grabbable(options) {
                 mount.attach(target)
                 target.trs(home)
             }
+            state.late = null
+            let hand_frame = null
+            if frame && frame.hand_frame { hand_frame = frame }
+            if hand_frame && !state.own_scale { state.own_scale = target.trs().scale }
+            // It stays on the hand between records.
+            let on_hand = hand_frame != null && hand_frame == state.hand_frame
+            state.hand_frame = hand_frame
             if value.mount != world_mount {
-                frame.attach(target)
+                if !on_hand { frame.attach(target) }
             } else if (state.mount != world_mount) && !(own() && state.held) {
                 mount.attach(target)
             }
@@ -258,6 +347,12 @@ export fn shared_grabbable(options) {
         state.generation = state.generation + 1
         state.outgoing = null
         state.repeats = 0
+        state.late = null
+        // The peer's player goes, and everything on it.
+        if state.hand_frame {
+            leave_hand()
+            mark_mount(world_mount)
+        }
         if !own() {
             state.revision = state.revision + 1
             state.owner = options.rank

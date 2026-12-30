@@ -221,3 +221,110 @@ fn a_peers_ragdoll_follows_its_owners_and_gets_up_with_it() {
     }
     assert!(scenes.iter().all(|scene| ragdolls(scene).is_empty()), "both got up");
 }
+
+/// One player's machine and the peer's copy of them (peer_ragdoll.mms).
+const PLAYER_SOURCE: &str = r#"
+    import { make_rooftop_player } from "../assets/components/characters/rooftop_player.mms"
+    import { get_up, ragdoll_down } from "../assets/components/characters/downed.mms"
+    import { peer_ragdoll } from "../assets/components/network/peer_ragdoll.mms"
+    XR.off()
+    let socket = UdpSocket.bind("__LOCAL__") {}
+    socket
+    let owner = __HOST__
+    let body = make_rooftop_player({
+        prefix = "player" avatar = "mitten" local_player = false use_xr = true use_desktop = false
+    })
+    body.root
+    let nobody = {}
+    let local = nobody
+    if owner { local = body }
+    let root = T { name = "sync_test_events" }
+    root
+    let ragdolls = peer_ragdoll({ socket = socket local = local root = root
+        remote = fn() -> any { if owner { return null } return body } on_down = fn() {} })
+    let beat = { elapsed = 0.0 }
+    on_global("FrameTick", fn(event) {
+        beat.elapsed = beat.elapsed + event.dt_sec
+        if beat.elapsed < 0.05 { return }
+        beat.elapsed = 0.0
+        ragdolls.beat()
+    })
+    on(root, "DataEvent", fn(event) {
+        if event == "Connect" { ragdolls.connect(root, "__REMOTE__") }
+        if event == "Down" { ragdoll_down(body, "back") }
+        if event == "Up" { get_up(body) }
+    })
+"#;
+
+#[test]
+fn a_players_death_falls_and_gets_up_on_the_peers_machine_too() {
+    let first = UdpSocket::bind("127.0.0.1:0").unwrap();
+    let second = UdpSocket::bind("127.0.0.1:0").unwrap();
+    let addresses = [first.local_addr().unwrap(), second.local_addr().unwrap()];
+    drop((first, second));
+    let clock = Arc::new(TestClock::default());
+    let mut scenes = [0, 1].map(|index: usize| {
+        let source = PLAYER_SOURCE
+            .replace("__LOCAL__", &addresses[index].to_string())
+            .replace("__REMOTE__", &addresses[1 - index].to_string())
+            .replace("__HOST__", if index == 0 { "true" } else { "false" });
+        let mut scene = Universe::new(World::default());
+        scene.systems.clock.set_driver(clock.clone());
+        scene
+            .load_mms_source_at_path(&source, "examples/_peer_ragdoll_test.mms")
+            .unwrap();
+        scene
+    });
+    let mut uploaders = [Uploader::default(), Uploader::default()];
+    let mut step = |scenes: &mut [Universe; 2]| {
+        for (scene, uploader) in scenes.iter_mut().zip(&mut uploaders) {
+            advance(scene, &clock);
+            scene.systems.prepare_render(
+                &mut scene.world,
+                &mut scene.visuals,
+                &mut scene.render_assets,
+                uploader,
+                &mut scene.command_queue,
+            );
+        }
+        std::thread::sleep(Duration::from_millis(1));
+    };
+    step(&mut scenes);
+    for scene in &mut scenes {
+        event(scene, "Connect");
+    }
+    let deadline = Instant::now() + Duration::from_secs(20);
+    while !scenes
+        .iter()
+        .all(|scene| named(scene, "J_Bip_C_Hips").is_some())
+    {
+        assert!(Instant::now() < deadline, "a body never loaded");
+        step(&mut scenes);
+    }
+    for _ in 0..90 {
+        step(&mut scenes);
+    }
+
+    // Twice: the second death must not be taken for a repeat of the first.
+    for death in 1..=2 {
+        event(&mut scenes[0], "Down");
+        for _ in 0..240 {
+            step(&mut scenes);
+        }
+        for scene in &scenes {
+            assert_eq!(ragdolls(scene).len(), 1, "death {death}: both bodies fall");
+        }
+        for label in ["J_Bip_C_Hips", "J_Bip_C_Head"] {
+            let gap = apart(&scenes[0], &scenes[1], label);
+            assert!(gap < 0.15, "death {death}: {label} is {gap} m from the owner's");
+        }
+        event(&mut scenes[0], "Up");
+        for _ in 0..60 {
+            step(&mut scenes);
+        }
+        assert!(
+            scenes.iter().all(|scene| ragdolls(scene).is_empty()),
+            "death {death}: both got up"
+        );
+    }
+}

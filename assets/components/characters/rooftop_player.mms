@@ -12,7 +12,7 @@ import { pose as bisket_relaxed_pose } from "../poses/bisket/000-relaxed.pose.mm
 import { relaxed_hands } from "../poses/relaxed_hands.mms"
 import { pose as mitten_seated_pose } from "../poses/mitten/floor-seated.pose.mms"
 import { miku_secondary_motion, miku_spring_colliders, prepare_miku_arms, install_miku_equipment } from "./tda_miku_rig.mms"
-import { detach_avatar_equipment, install_vroid_equipment, share_equipment_slots } from "./avatar_equipment.mms"
+import { detach_avatar_equipment, install_vroid_equipment, share_equipment_slots, LEFT_HAND_MOUNT, RIGHT_HAND_MOUNT } from "./avatar_equipment.mms"
 import { miku_humanoid_bone_map } from "../humanoid_bone_maps/tda_miku.mms"
 import { health_bar } from "../health_bar.mms"
 import { shield_hud } from "../shield_hud.mms"
@@ -830,7 +830,7 @@ export fn make_rooftop_player(options: RooftopPlayerOptions) -> any {
     // time get the current one.
     let rig = {
         dispose = fn() { cancel_avatar_load() state.avatar_timeout.remove() }
-        root = root locomotion = locomotion velocity = velocity head = head left = left right = right model = initial.model
+        root = root locomotion = locomotion velocity = velocity gravity = gravity head = head left = left right = right model = initial.model
         left_driver = left_driver right_driver = right_driver label = label health = health health_view = health_view hit_zone = hit_zone
         shield_mount = shield_mount shield_meter = shield_meter shield = shield
         select_avatar = select_avatar watch_pointer = watch_pointer blink = blink head_pose = head_pose hand_pose = hand_pose
@@ -843,6 +843,15 @@ export fn make_rooftop_player(options: RooftopPlayerOptions) -> any {
         share_equipment = fn(mounts, base) {
             state.equipment_share = { mounts = mounts base = base }
             share_equipment_slots(state.model, mounts, base)
+            if !local_player { return }
+            // Which hand a pointer holds things in; a desktop mouse uses the
+            // right one (right_proxy).
+            mounts.set_hands(fn(pointer: any) -> any {
+                if !track_hands { return base + RIGHT_HAND_MOUNT }
+                if pointer == left.query("#local_left_pointer") { return base + LEFT_HAND_MOUNT }
+                if pointer == right.query("#local_right_pointer") { return base + RIGHT_HAND_MOUNT }
+                return null
+            })
         }
         // false holds the legs in their authored pose (seated); true walks.
         set_legs_enabled = fn(enabled) { state.avatar.set_legs_enabled(enabled) }

@@ -2,6 +2,11 @@ import { inventory_grid } from "../ui/inventory_grid.mms"
 
 let slot_names = ["equipment_left_thigh", "equipment_right_thigh", "equipment_back", "equipment_head",
     "equipment_left_wrist", "equipment_right_wrist"]
+// Frames on the hand bones, for what a peer's player holds
+// (shared_grabbable). Shared as base + 4 (left) and base + 5 (right).
+let hand_names = ["held_in_left_hand", "held_in_right_hand"]
+export let LEFT_HAND_MOUNT = 4
+export let RIGHT_HAND_MOUNT = 5
 let avatar_attachment_index = 0
 // Anything goes on a wrist: it's shrunk to fit (TOP.fit) while it's there.
 export let WRIST_SIZE = 0.06
@@ -95,7 +100,8 @@ fn place_in_slot(anchor, holder, target, slot, fitted) {
 // slot (shared_grabbable) rides the same slot on the peer's copy of that
 // avatar at the same local pose: the angle it was put on at, or the slot's
 // rest pose for items that align to it. Wrist slots (fitted rows) aren't
-// shared.
+// shared. The hand frames register too, as base + LEFT_HAND_MOUNT and
+// base + RIGHT_HAND_MOUNT.
 export fn share_equipment_slots(model, mounts, base) {
     let share = { mounts = mounts base = base }
     model.equipment_share = share
@@ -104,6 +110,19 @@ export fn share_equipment_slots(model, mounts, base) {
         let zone = model.query("[name='" + slot_names[i] + "']")
         if zone { register_slot(zone, share, i) }
     }
+    for i in range(2) {
+        let frame = model.query("[name='" + hand_names[i] + "']")
+        if frame { mounts.register(base + LEFT_HAND_MOUNT + i, frame) }
+    }
+}
+// Under the hand bone, at the bone's own pose. What hangs there can still be
+// clicked on a body that isn't clickable.
+fn add_hand_frame(model, hand, i) {
+    let frame = T { name = hand_names[i] Raycastable.enabled() }
+    hand.attach(frame)
+    frame.hand_frame = true
+    let share = model.equipment_share
+    if share { share.mounts.register(share.base + LEFT_HAND_MOUNT + i, frame) }
 }
 fn register_slot(zone, share, i) {
     let id = share.base + i
@@ -194,6 +213,9 @@ export fn install_wrist_slots(model, hands) {
         for spec in hands {
             let left = spec[0] == "left"
             let hand = event.gltf.query("[name='" + spec[1] + "']")
+            if hand {
+                if left { add_hand_frame(model, hand, 0) } else { add_hand_frame(model, hand, 1) }
+            }
             let middle = event.gltf.query("[name='" + spec[2] + "']")
             let index = event.gltf.query("[name='" + spec[3] + "']")
             let little = event.gltf.query("[name='" + spec[4] + "']")
@@ -245,6 +267,13 @@ export fn mount_equipment(root, slot, item) {
 }
 
 export fn detach_avatar_equipment(root) {
+    for name in hand_names {
+        for item in root.query_all("[name='" + name + "'] > transform") {
+            let pose = item.world_trs()
+            item.detach()
+            item.world_trs(pose)
+        }
+    }
     for name in slot_names {
         let items = root.query_all("[name='" + name + "'] > transform")
         for item in items {

@@ -194,6 +194,15 @@ impl RagdollSystem {
         })
     }
 
+    /// Whether a ragdoll is moving this avatar's body: attached and not frozen.
+    pub(crate) fn simulating(world: &World, avatar: ComponentId) -> bool {
+        world.children_of(avatar).iter().any(|&id| {
+            world
+                .get_component_by_id_as::<RagdollComponent>(id)
+                .is_some_and(|ragdoll| ragdoll.diagnostic.is_none() && !ragdoll.frozen)
+        })
+    }
+
     pub(crate) fn record_impacts(&mut self, impacts: &[crate::engine::ecs::component::DamageComponent]) {
         self.impacts.record(impacts);
     }

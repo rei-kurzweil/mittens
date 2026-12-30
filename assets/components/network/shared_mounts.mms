@@ -23,7 +23,15 @@ export fn shared_mounts() -> any {
         if !waiting[key] { waiting[key] = [] }
         waiting[key].push(callback)
     }
-    return { register = register frame = frame wait = wait }
+    // The local player's hands (rooftop_player's share_equipment): find(pointer)
+    // is the id of the hand frame that pointer holds things in, or null.
+    let hands = { find = null }
+    fn set_hands(find: any) { hands.find = find }
+    fn hand(pointer: any) -> any {
+        if !hands.find { return null }
+        return hands.find(pointer)
+    }
+    return { register = register frame = frame wait = wait set_hands = set_hands hand = hand }
 }
 
 // Releases into `zone` attach the item there at its release pose, with no

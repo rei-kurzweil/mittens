@@ -149,7 +149,11 @@ impl AvatarControlSystem {
             let Some(avatar) = world.get_component_by_id_as::<AvatarControlComponent>(id) else {
                 continue;
             };
-            let enabled = capsule_contact_valid(world, avatar, operators);
+            // A moving ragdoll carries the capsule down with the head: contact
+            // would push the root up out of the floor every pass. It takes
+            // over again once the body freezes (ragdoll_system/capsule_handoff.rs).
+            let enabled = capsule_contact_valid(world, avatar, operators)
+                && !super::ragdoll_system::RagdollSystem::simulating(world, id);
             let response = avatar.collision_response;
             let collidable = avatar.capsule_collidable_id;
             let reset = avatar.capsule_reset_contact_history

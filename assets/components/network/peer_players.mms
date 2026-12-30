@@ -2,6 +2,7 @@ import { f32, str, vec3, vec4 } from "types"
 import { make_rooftop_player } from "../characters/rooftop_player.mms"
 import { controller_hand_curls } from "./controller_hand_curls.mms"
 import { vroid_facial_emotes } from "../animations/facial_emotes.mms"
+import { peer_ragdoll } from "./peer_ragdoll.mms"
 
 // Two-player sessions: the local player sent to the peer and the peer's
 // player built here, over typed UDP channels (the scheme Minimal Town uses).
@@ -13,6 +14,10 @@ import { vroid_facial_emotes } from "../animations/facial_emotes.mms"
 // they change: the voice-driven visemes (VISEMES) and the emote's mouth
 // share, so the peer sees the same emote/voice mix and a still mouth costs
 // nothing.
+//
+// The head and hands arrive at 20 Hz with their speed and are smoothed by a
+// MotionBlend each. A player who dies as a ragdoll falls as one here too
+// (peer_ragdoll); their poses pause until they get up.
 //
 // The peer's player is built when they join and removed when they leave.
 // Scene state that also travels (a train, pickups, ...) connects through the
@@ -92,11 +97,13 @@ export fn peer_players(options: PeerPlayersOptions) -> any {
     let remote_avatar = "mitten"
     if options["remote_avatar"] != null { remote_avatar = options.remote_avatar }
     let pose_type = { translation: vec3, rotation_quat_xyzw: vec4, scale: vec3 }
+    // A head or hand in its root's space, with its speed there.
+    let limb_type = { translation: vec3, rotation_quat_xyzw: vec4, scale: vec3, linear: vec3 }
     // The root with its motion, measured by a MotionProbe on the sender.
     let motion_type = { translation: vec3, rotation_quat_xyzw: vec4, scale: vec3,
         linear: vec3, acceleration: vec3, angular: vec3 }
     let blend_root = options["blend_root"] == true
-    let blending = { on = true probe = null blend = null }
+    let blending = { on = true probe = null }
     if blend_root {
         blending.probe = MotionProbe.space("world") { name = "peer_players_root_probe" }
         local.root.attach(blending.probe)
@@ -107,6 +114,25 @@ export fn peer_players(options: PeerPlayersOptions) -> any {
     let channel_groups = T { name = "peer_players_channels" }
     let root = T { name = "peer_players" remote_scene channel_groups }
     let peer = { player = null }
+    // The peer's smoothed poses. snap: the next one is shown at once (the
+    // first, or the first after a pause).
+    let shown = {
+        root = { blend = null snap = true }
+        head = { blend = null snap = true }
+        left = { blend = null snap = true }
+        right = { blend = null snap = true }
+    }
+    // The local poses sent last, for their speed.
+    let sent_limbs = { head = null left = null right = null }
+    fn pause_poses() {
+        for part in ["root", "head", "left", "right"] {
+            let track = shown[part]
+            track.snap = true
+            if track.blend { track.blend.set_enabled(false) }
+        }
+    }
+    let ragdolls = peer_ragdoll({ socket = socket local = local root = root
+        remote = fn() -> any { return peer.player } on_down = pause_poses })
     let links = {
         root = null head = null left = null right = null blink_left = null blink_right = null
         left_valid = null right_valid = null avatar = null height = null flight = null head_mode = null emote = null
@@ -170,10 +196,33 @@ export fn peer_players(options: PeerPlayersOptions) -> any {
         connection.root.attach(channel)
         return channel
     }
-    fn receive_transform(group: any, name: str, address: str, target: any, space: str) {
-        let channel = socket.subscribe(name).from(address).type(pose_type)
-        let configured = channel.bind_transform(target, { space = space })
-        group.attach(configured)
+    fn show_pose(track: any, pose: any) {
+        if !track.blend || !ragdolls.showing() { return }
+        if track.snap {
+            track.snap = false
+            track.blend.set_enabled(true)
+            track.blend.snap_to(pose)
+            return
+        }
+        if blending.on { track.blend.correct(pose) } else { track.blend.snap_to(pose) }
+    }
+    fn receive_pose(group: any, name: str, address: str, kind: any, track: any) {
+        let channel = socket.subscribe(name).from(address).type(kind)
+        group.attach(channel)
+        on(channel, "UdpSample", fn(sample) { show_pose(track, sample.value) })
+    }
+    // A hand that comes back starts where it is, not from where it last was.
+    fn show_valid(driver: any, track: any, valid: bool) {
+        driver.set_pose_valid(valid)
+        if !valid { track.snap = true }
+    }
+    // The blend is the limb's only writer from the first pose on.
+    fn blend_limb(track: any, limb: any, label: str) {
+        if track.blend && track.blend.is_alive() { track.blend.remove_subtree() }
+        let blend = MotionBlend.over(0.075).snap(1.0).settle(0.15).space("local").enabled(false) { name = label }
+        limb.attach(blend)
+        track.blend = blend
+        track.snap = true
     }
     fn bind_peer_avatar(head: any, model: any, choice: str) {
         if !connection.root { return }
@@ -183,7 +232,10 @@ export fn peer_players(options: PeerPlayersOptions) -> any {
         connection.root.attach(group)
         connection.avatar_group = group
         let address = connection.address
-        receive_transform(group, "head", address, head, "local")
+        // The head target is new with each avatar.
+        blend_limb(shown.head, head, "remote_head_blend")
+        ragdolls.body_changed()
+        receive_pose(group, "head", address, limb_type, shown.head)
         connection.emote_model = null
         connection.emote_applied = null
         if choice != "miku" {
@@ -213,9 +265,13 @@ export fn peer_players(options: PeerPlayersOptions) -> any {
         if options["remote_spawn"] != null { remote.root.update_transform(options.remote_spawn) }
         if blend_root {
             // The blend is the root's only writer from here on.
-            blending.blend = MotionBlend.over(0.075).snap(2.0).settle(0.15) { name = "remote_root_blend" }
-            remote.root.attach(blending.blend)
+            let blend = MotionBlend.over(0.075).snap(2.0).settle(0.15) { name = "remote_root_blend" }
+            remote.root.attach(blend)
+            shown.root.blend = blend
+            shown.root.snap = true
         }
+        blend_limb(shown.left, remote.left, "remote_left_hand_blend")
+        blend_limb(shown.right, remote.right, "remote_right_hand_blend")
         remote.on_avatar_changed(bind_peer_avatar)
         remote_scene.attach(remote.root)
         peer.player = remote
@@ -226,7 +282,7 @@ export fn peer_players(options: PeerPlayersOptions) -> any {
         let remote = peer.player
         if !remote { return }
         peer.player = null
-        blending.blend = null
+        for part in ["root", "head", "left", "right"] { shown[part].blend = null }
         if options["on_remote_removed"] { options.on_remote_removed() }
         remote.dispose()
         remote.root.remove_subtree()
@@ -243,6 +299,7 @@ export fn peer_players(options: PeerPlayersOptions) -> any {
     }
     fn disconnect() {
         hand_curls.disconnect()
+        ragdolls.disconnect()
         if options["on_disconnect"] { options.on_disconnect() }
         connection.avatar_retry = null
         if connection.root { connection.root.remove_subtree() connection.root = null }
@@ -299,9 +356,9 @@ export fn peer_players(options: PeerPlayersOptions) -> any {
         } else {
             links.root = publish("root", address, pose_type)
         }
-        links.head = publish("head", address, pose_type)
-        links.left = publish("left-hand", address, pose_type)
-        links.right = publish("right-hand", address, pose_type)
+        links.head = publish("head", address, limb_type)
+        links.left = publish("left-hand", address, limb_type)
+        links.right = publish("right-hand", address, limb_type)
         links.blink_left = publish("blink.left", address, f32)
         links.blink_right = publish("blink.right", address, f32)
         links.left_valid = publish("left-hand.valid", address, f32)
@@ -364,25 +421,24 @@ export fn peer_players(options: PeerPlayersOptions) -> any {
             remote.select_avatar(sample.value, receive_avatar_status)
         })
         if blend_root {
-            let root_channel = socket.subscribe("root.motion").from(address).type(motion_type)
+            receive_pose(group, "root.motion", address, motion_type, shown.root)
+        } else {
+            let root_channel = socket.subscribe("root").from(address).type(pose_type)
             group.attach(root_channel)
             on(root_channel, "UdpSample", fn(sample) {
-                let blend = blending.blend
-                if !blend { return }
-                if blending.on { blend.correct(sample.value) } else { blend.snap_to(sample.value) }
+                if ragdolls.showing() { remote.root.world_trs(sample.value) }
             })
-        } else {
-            receive_transform(group, "root", address, remote.root, "world")
         }
-        receive_transform(group, "left-hand", address, remote.left, "local")
-        receive_transform(group, "right-hand", address, remote.right, "local")
+        receive_pose(group, "left-hand", address, limb_type, shown.left)
+        receive_pose(group, "right-hand", address, limb_type, shown.right)
         let left_valid = socket.subscribe("left-hand.valid").from(address).type(f32)
         group.attach(left_valid)
-        on(left_valid, "UdpSample", fn(sample) { remote.left_driver.set_pose_valid(sample.value > 0.5) })
+        on(left_valid, "UdpSample", fn(sample) { show_valid(remote.left_driver, shown.left, sample.value > 0.5) })
         let right_valid = socket.subscribe("right-hand.valid").from(address).type(f32)
         group.attach(right_valid)
-        on(right_valid, "UdpSample", fn(sample) { remote.right_driver.set_pose_valid(sample.value > 0.5) })
+        on(right_valid, "UdpSample", fn(sample) { show_valid(remote.right_driver, shown.right, sample.value > 0.5) })
         remote.bind_avatar()
+        ragdolls.connect(group, address)
         if options["on_connect"] { options.on_connect(group, address) }
         status(event.name + " joined")
     })
@@ -459,19 +515,36 @@ export fn peer_players(options: PeerPlayersOptions) -> any {
         send_changing(send.emote_mouth, mouth)
         for i in range(len(VISEMES)) { send_changing(send.visemes[i], local_morph(VISEMES[i])) }
     }
+    // A limb's pose with its mean speed since the last send, dt seconds ago.
+    fn send_limb(part: str, pose: any, dt: f32) {
+        let before = sent_limbs[part]
+        sent_limbs[part] = pose
+        if pose == null || !links[part].ready() { return }
+        let linear = [0.0, 0.0, 0.0]
+        if before != null && dt > 0.001 {
+            let a = before.translation
+            let b = pose.translation
+            linear = [(b[0] - a[0]) / dt, (b[1] - a[1]) / dt, (b[2] - a[2]) / dt]
+        }
+        links[part].write({ translation = pose.translation rotation_quat_xyzw = pose.rotation_quat_xyzw
+            scale = pose.scale linear = linear })
+    }
     // A tracked hand, or a desktop one reaching or holding, goes out as the
     // same pose. A hand at rest (null) sends only that it's invalid: the peer
     // keeps its last pose to ease the arm down from.
-    fn send_hand(pose: any, link: any, valid_link: any) {
+    fn send_hand(side: str, valid_link: any, dt: f32) {
+        let pose = local.hand_pose(side)
         let valid = 0.0
-        if pose != null {
-            valid = 1.0
-            if link.ready() { link.write(pose) }
-        }
+        if pose != null { valid = 1.0 }
+        send_limb(side, pose, dt)
         if valid_link.ready() { valid_link.write(valid) }
     }
-    fn send_poses() {
+    fn send_poses(dt: f32) {
         if !links.root || !links.root.ready() { return }
+        if !ragdolls.sending() {
+            for part in ["head", "left", "right"] { sent_limbs[part] = null }
+            return
+        }
         let pose = local.root.world_trs()
         if blend_root {
             let probe = blending.probe
@@ -482,11 +555,11 @@ export fn peer_players(options: PeerPlayersOptions) -> any {
         } else {
             links.root.write(pose)
         }
-        if links.head.ready() { links.head.write(local.head_pose()) }
+        send_limb("head", local.head_pose(), dt)
         if links.blink_left.ready() { links.blink_left.write(local.blink("left_eye_blink")) }
         if links.blink_right.ready() { links.blink_right.write(local.blink("right_eye_blink")) }
-        send_hand(local.hand_pose("left"), links.left, links.left_valid)
-        send_hand(local.hand_pose("right"), links.right, links.right_valid)
+        send_hand("left", links.left_valid, dt)
+        send_hand("right", links.right_valid, dt)
     }
     // Call every frame: retries, and the 20 Hz send.
     fn tick(dt: f32) {
@@ -504,10 +577,13 @@ export fn peer_players(options: PeerPlayersOptions) -> any {
         hand_curls.tick(send.elapsed)
         send.flight_elapsed = send.flight_elapsed + send.elapsed
         send.emote_elapsed = send.emote_elapsed + send.elapsed
+        let since_send = send.elapsed
         send.elapsed = 0.0
+        // Before the poses: they stop as the local player goes down.
+        ragdolls.beat()
         send_events()
         send_emote()
-        send_poses()
+        send_poses(since_send)
     }
     return {
         root = root
