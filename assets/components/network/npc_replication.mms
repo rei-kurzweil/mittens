@@ -1,7 +1,8 @@
 import { install_silver_leg_rockets } from "../characters/mitten_leg_rockets.mms"
 import { f32, str, vec2, vec3, vec4 } from "types"
 import { make_rooftop_player } from "../characters/rooftop_player.mms"
-import { lie_down, get_up } from "../characters/downed.mms"
+import { get_up, is_ragdoll, lie_down, ragdoll_follow, ragdoll_shove, ragdoll_start } from "../characters/downed.mms"
+import { ragdoll_sync } from "./ragdoll_sync.mms"
 import { mitten_right_wrist_basis, pistol_grip } from "../poses/bisket/pistol_grip.mms"
 import { seated_lower_body_pose } from "../poses/mitten/floor-seated.pose.mms"
 import { splat_shield } from "../splat_shield.mms"
@@ -20,6 +21,8 @@ import { secondary_motion_visibility } from "../characters/secondary_motion_visi
 //   <name>.peer     client -> host, latest value: cumulative damage to the
 //                   NPC's current life, the latest spawn/remove request and
 //                   the latest avatar request
+//   <name>.ragdoll  host -> client while a body lies as a ragdoll: small
+//                   corrections to the puppet's own (ragdoll_sync.mms)
 // The pose also carries the NPC's avatar; a change rebuilds the puppet.
 // Cumulative counters survive loss like shared_player_health's reports.
 let ONE = [1.0, 1.0, 1.0]
@@ -53,14 +56,15 @@ let action_sample = {
     k2: vec2, p2: vec3, q2: vec4, k3: vec2, p3: vec3, q3: vec4,
 }
 
-// Lying kinds on the wire: 0 standing, 1 on the back, 2 on the side.
+// Lying kinds on the wire: 0 standing, 1 on the back, 2 on the side; 3 and 4
+// the same as a ragdoll.
 fn lying_code(kind) {
     if kind == "back" { return 1.0 }
     if kind == "side" { return 2.0 }
     return 0.0
 }
 fn lying_kind(code) {
-    if code == 2.0 { return "side" }
+    if code == 2.0 || code == 4.0 { return "side" }
     return "back"
 }
 // Fire modes on the wire, as pistol_replication sends them.
@@ -325,13 +329,16 @@ export fn shared_npc(options) {
         }
     }
     // Retried by later poses until the body has loaded (lie_down refuses).
-    fn set_lying(puppet, code) {
+    // start: how a ragdoll's fall began, or null (a pose came first).
+    fn set_lying(puppet, code, start) {
         if code == puppet.lying { return }
         if puppet.lying != 0 {
             get_up(puppet.player)
             puppet.lying = 0
         }
-        if code != 0 && lie_down(puppet.player, lying_kind(code), null) { puppet.lying = code }
+        if code >= 3 {
+            if ragdoll_follow(puppet.player, lying_kind(code), start) { puppet.lying = code }
+        } else if code != 0 && lie_down(puppet.player, lying_kind(code), null) { puppet.lying = code }
     }
     fn set_seated(puppet, seated) {
         if seated == puppet.seated { return }
@@ -457,20 +464,40 @@ export fn shared_npc(options) {
             link.shots.play(position, rotation, arg, link.clock)
         }
         if kind == DOWN {
+            let start = null
+            if arg >= 3.0 { start = { velocity = position push = [rotation[0], rotation[1], rotation[2]] } }
             player_death(puppet.player.shield_mount.world_trs().translation, 2.0)
             if current {
                 set_seated(puppet, false)
                 set_alive(puppet, false)
-                set_lying(puppet, Math.floor(arg))
+                set_lying(puppet, Math.floor(arg), start)
+            } else if start && puppet.lying == Math.floor(arg) {
+                ragdoll_shove(puppet.player, start)
             }
         }
         if kind == RESPAWN && current {
-            set_lying(puppet, 0)
+            set_lying(puppet, 0, null)
             set_alive(puppet, true)
             puppet.player.health.set_health(1.0)
         }
     }
     let actions = npc_action_window({ socket = options.socket name = options.name apply = apply_action })
+
+    let ragdolls = ragdoll_sync({ socket = options.socket name = options.name owner = host root = root
+        player = fn() {
+            if !host {
+                if link.puppet { return link.puppet.player }
+                return null
+            }
+            let target = options.current()
+            if target { return target.npc }
+            return null
+        }
+        life = fn() {
+            if host { return link.life }
+            return link.report_life
+        }
+    })
 
     fn receive_pose(sample) {
         if sample.avatar != "" && sample.avatar != link.avatar {
@@ -488,17 +515,20 @@ export fn shared_npc(options) {
             if link.puppet {
                 set_alive(link.puppet, sample.alive > 0.5)
                 set_seated(link.puppet, sample.seated > 0.5)
-                set_lying(link.puppet, Math.clamp(Math.floor(sample.lying + 0.5), 0, 2))
+                set_lying(link.puppet, Math.clamp(Math.floor(sample.lying + 0.5), 0, 4), null)
             }
         }
         let puppet = link.puppet
         if !puppet { return }
         see_life(sample.life)
         let player = puppet.player
-        player.root.world_trs({ translation = sample.root_pos rotation_quat_xyzw = sample.root_rot scale = ONE })
-        player.head.trs({ translation = sample.head_pos rotation_quat_xyzw = sample.head_rot scale = ONE })
-        player.left.trs({ translation = sample.left_pos rotation_quat_xyzw = sample.left_rot scale = ONE })
-        player.right.trs({ translation = sample.right_pos rotation_quat_xyzw = sample.right_rot scale = ONE })
+        // A ragdoll moves its own root and head.
+        if !is_ragdoll(player) {
+            player.root.world_trs({ translation = sample.root_pos rotation_quat_xyzw = sample.root_rot scale = ONE })
+            player.head.trs({ translation = sample.head_pos rotation_quat_xyzw = sample.head_rot scale = ONE })
+            player.left.trs({ translation = sample.left_pos rotation_quat_xyzw = sample.left_rot scale = ONE })
+            player.right.trs({ translation = sample.right_pos rotation_quat_xyzw = sample.right_rot scale = ONE })
+        }
         player.right_driver.set_pose_valid(sample.holding > 0.5)
         player.health.set_health(Math.clamp(sample.health, 0.0, 1.0))
         // The host's shield is the truth: follow it down (rockets, the host's
@@ -537,6 +567,7 @@ export fn shared_npc(options) {
             sample.health = target.health_fraction()
             sample.shield = target.shield_integrity()
             sample.lying = lying_code(target.lying())
+            if sample.lying > 0.0 && is_ragdoll(npc) { sample.lying = sample.lying + 2.0 }
             if target.armed() { sample.holding = 1.0 }
             if target["seated"] && target.seated() { sample.seated = 1.0 }
         }
@@ -570,6 +601,7 @@ export fn shared_npc(options) {
         link.clock = link.clock + dt
         if host && options.current() {
             send_pose()
+            ragdolls.beat()
             return
         }
         if !slow { return }
@@ -584,6 +616,7 @@ export fn shared_npc(options) {
             if link.elapsed < period { return }
             link.elapsed = 0.0
             if host { send_pose() } else { send_report() }
+            if host && options.current() { ragdolls.beat() }
         })
         link.pump.bypass(true)
     }
@@ -604,6 +637,7 @@ export fn shared_npc(options) {
         link.avatar_request = 0.0
         link.avatar_request_seen = 0.0
         actions.disconnect()
+        ragdolls.disconnect()
         link.connected = false
         if link.pump { link.pump.bypass(true) }
         // Without the host there is no NPC to show.
@@ -613,6 +647,7 @@ export fn shared_npc(options) {
         disconnect()
         let generation = link.generation
         actions.connect(group, address)
+        ragdolls.connect(group, address)
         let pose_name = options.name + ".pose"
         let peer_name = options.name + ".peer"
         if host {
@@ -658,7 +693,18 @@ export fn shared_npc(options) {
         send_pose()
     }
     fn shot(pose, mode) { actions.push(SHOT, mode_code(mode), pose.translation, pose.rotation_quat_xyzw) }
-    fn down(kind) { actions.push(DOWN, lying_code(kind), [0.0, 0.0, 0.0], IDENTITY) }
+    // A ragdoll's event carries how its fall began, in the pose's place.
+    fn down(kind) {
+        let target = options.current()
+        let start = null
+        if target { start = ragdoll_start(target.npc) }
+        if start {
+            let push = start.push
+            actions.push(DOWN, lying_code(kind) + 2.0, start.velocity, [push[0], push[1], push[2], 0.0])
+        } else {
+            actions.push(DOWN, lying_code(kind), [0.0, 0.0, 0.0], IDENTITY)
+        }
+    }
     fn respawned() {
         new_life()
         actions.push(RESPAWN, 0.0, [0.0, 0.0, 0.0], IDENTITY)

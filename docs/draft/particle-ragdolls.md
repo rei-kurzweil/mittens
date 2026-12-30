@@ -199,8 +199,19 @@ milestone order above.
    crawl) is eased within them (`ragdoll_system/head_limit.rs`).
 5. **Static world contacts.** Replace the plane with world queries (stairs,
    platform edges, walls).
-6. **Multiplayer.** The client still sees `lie_down` on the puppet. Run a
-   local ragdoll there from the replicated death and impulse.
+6. **Multiplayer** (script prototype, NPCs only, unbuilt). The host's DOWN
+   event says it's a ragdoll and carries the launch velocity and shove, and
+   the client's puppet runs its own. `network/ragdoll_sync.mms` then corrects
+   it: 10 Hz samples of 92 bytes with the hips, both shoulders and the head,
+   plus two of the eight elbows, hands, knees and feet in turn (held ones
+   every time), so the whole body goes out every 0.4 s with no burst. The
+   client has `Ragdoll.grab` pull parts more than 6 cm off toward their
+   reported places; it writes no bones. At rest it drops to 1 Hz. One record
+   channel, not a channel group or `bind_transform`: the points aren't a
+   subtree, they must arrive together, and they are targets for the solver
+   rather than poses to write. Still to do: players' ragdolls
+   (`player_ragdoll_hooks`), and a client's hands on the body, which need a
+   grab request to the owner.
 7. **Hand grabs** (implemented, untested). `ParticleConstraintSolver` has
    `Attachment`s: a particle pulled toward a world point each iteration,
    mass-weighted, so a wrist follows a hand within a step or two and the
@@ -214,8 +225,8 @@ milestone order above.
    handle is a `Grabbable` zone, so grabbing one carries it in the hand and
    the body part follows. One hand or two both work, and so do several
    players' hands. 15 s after the last hand lets go, the body is hidden
-   until it gets up. Host only so far; the client's puppet has no ragdoll
-   (6). While held, the body gets extra damping and a speed cap
+   until it gets up. Host only so far: the client sees the body move but
+   can't grab it (6). While held, the body gets extra damping and a speed cap
    (`HELD_DAMPING`, `HELD_MAX_SPEED`; unbuilt). In a Python port of the
    solver, the bend and direction limits added a median of 21-27 J to a body
    held by a still hand (about 1 J with the limits off), which showed as

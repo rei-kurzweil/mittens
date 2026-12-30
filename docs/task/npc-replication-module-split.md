@@ -38,6 +38,10 @@ component-family facade unless later changes show another natural boundary.
 replay, e.g. a plasma bolt) beside the pistol's `npc_shot_effects`; the
 shot effect helpers move together in the split.
 
+2026-12-30: ragdoll corrections went straight into their own module,
+`ragdoll_sync.mms`; `shared_npc` only starts the puppet's ragdoll from the DOWN
+event and calls `beat()`. Keep it beside the pose transport in the split.
+
 ### Puppet equipment
 
 Keep puppet loadout setup with rig initialization when extracting the

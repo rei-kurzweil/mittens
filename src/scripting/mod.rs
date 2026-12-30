@@ -183,6 +183,8 @@ mod raider_rocket_tests;
 #[cfg(test)]
 mod ragdoll_scene_tests;
 #[cfg(test)]
+mod ragdoll_sync_tests;
+#[cfg(test)]
 mod npc_combat_tests;
 #[cfg(test)]
 mod puppy_room_tests;

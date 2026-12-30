@@ -188,7 +188,33 @@ export fn lie_down(player, kind, controls) {
 // both). While held it keeps moving; DESPAWN_AFTER_RELEASE seconds after the
 // last hand lets go it is hidden, until get_up.
 export fn ragdoll_down(player, kind) {
-    return ragdoll_down_with_controls(player, kind, null, true)
+    return ragdoll_down_with_controls(player, kind, null, true, null)
+}
+
+// A peer's copy of a body its owner put down with ragdoll_down: the same
+// fall, without grab points. start: { velocity, push } as the owner's
+// (ragdoll_start), or null when they aren't known yet (then it drops where it
+// stands; see ragdoll_shove). ragdoll_sync.mms keeps the two together.
+export fn ragdoll_follow(player, kind, start) {
+    if !start { start = { velocity = [0.0, 0.0, 0.0] push = [0.0, 0.0, 0.0] } }
+    return ragdoll_down_with_controls(player, kind, null, false, start)
+}
+export fn is_ragdoll(player) {
+    let state = player["downed"]
+    return state != null && state["ragdoll"] != null
+}
+// How a ragdoll's fall began: { velocity, push } (world, m/s), or null.
+export fn ragdoll_start(player) {
+    if !is_ragdoll(player) { return null }
+    return player.downed.start
+}
+// The owner's start, for a body already falling without one.
+export fn ragdoll_shove(player, start) {
+    if !is_ragdoll(player) { return }
+    let state = player.downed
+    state.ragdoll.launch(start.velocity)
+    state.ragdoll.push(state.push_at, start.push)
+    state.start = start
 }
 
 fn add_grab_points(player, ragdoll, state) {
@@ -204,13 +230,14 @@ fn add_grab_points(player, ragdoll, state) {
                 Zone.sphere(point[2]) { Raycastable.drag_only() { interaction_priority(GRAB_PRIORITY) } }
             }
             bone.attach(handle)
-            state.grips.push({ handle = handle part = point[0] })
+            state.grips.push({ handle = handle part = point[0] held = false })
         }
     }
     state.grab_binding = on(world, "PointerGrabbed", fn(event) {
         for grip in state.grips {
             if event.target == grip.handle && ragdoll.is_alive() {
                 ragdoll.grab(grip.part, grip.handle)
+                grip.held = true
                 state.held = true
                 state.released_for = 0.0
             }
@@ -220,6 +247,7 @@ fn add_grab_points(player, ragdoll, state) {
         for grip in state.grips {
             if event.target == grip.handle {
                 if ragdoll.is_alive() { ragdoll.release(grip.handle) }
+                grip.held = false
                 // Back on its bone (letting go kept it where the hand was).
                 grip.handle.update_transform([0.0, 0.0, 0.0], [0.0, 0.0, 0.0], [1.0, 1.0, 1.0])
             }
@@ -249,7 +277,7 @@ fn track_release(player, state, ragdoll, dt) {
     if player.lay.model_frame { player.lay.model_frame.set_rendered(false) }
 }
 
-fn ragdoll_down_with_controls(player, kind, controls, grabbable) {
+fn ragdoll_down_with_controls(player, kind, controls, grabbable, start) {
     if player["downed"] { return false }
     let avatar = player.avatar()
     let head = player.head_target()
@@ -271,15 +299,21 @@ fn ragdoll_down_with_controls(player, kind, controls, grabbable) {
             if hit { ground = h[1] - hit.distance }
         }
     }
+    if start {
+        velocity = start.velocity
+        push = start.push
+    }
+    let push_at = [h[0], ground + (h[1] - ground) * 0.75, h[2]]
     let ragdoll = Ragdoll.max_seconds(RAGDOLL_SECONDS).floor(ground)
     avatar.attach(ragdoll)
     ragdoll.launch(velocity)
-    ragdoll.push([h[0], ground + (h[1] - ground) * 0.75, h[2]], push)
+    ragdoll.push(push_at, push)
 
     // The head target carries the body while it falls; get_up puts it back
     // where it was on the root.
     let state = { standing = pose standing_local = head.trs() marker = null bones = [] controls = controls
         ragdoll = ragdoll handoff = null was_frozen = false
+        floor = ground push_at = push_at start = { velocity = velocity push = push }
         grips = [] grab_binding = null release_binding = null held = false released_for = 0.0 despawned = false }
     if grabbable { add_grab_points(player, ragdoll, state) }
     state.handoff = on(world, "FrameTick", fn(event) {
@@ -356,7 +390,7 @@ fn down_hooks(player, controls, use_ragdoll) {
         fall.count = fall.count + 1
         let held = null
         if controls { held = controls() }
-        if use_ragdoll && ragdoll_down_with_controls(player, kind, held, false) {
+        if use_ragdoll && ragdoll_down_with_controls(player, kind, held, false, null) {
             // Watch your own body fall: third person until you get up.
             if player["camera_view"] {
                 fall.view_was = player.camera_view.enabled()
