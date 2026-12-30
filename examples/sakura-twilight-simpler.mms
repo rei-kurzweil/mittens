@@ -270,7 +270,11 @@ fn truck_cargo(vehicle_id) {
     let footing = T.position(0.0, -0.04, 0.52).rotation(0.0, Math.pi, 0.0) { turret_footing }
     return { root = cargo footing = footing connect = turret.connect disconnect = turret.disconnect }
 }
-let pickups = sakura_pickup_fleet(socket, grab_rank, mounts, -0.23, true, pickup_parking, { bed_cargo = truck_cargo })
+let pickups = sakura_pickup_fleet(socket, grab_rank, mounts, -0.23, true, pickup_parking, {
+    bed_cargo = truck_cargo
+    // A truck whose engine blew up is replaced this many seconds later.
+    respawn_wrecks = 8.0
+})
 pickups.root
 T.position(roof_x + 2.55, roof_height, -1.35) {
     vehicle_respawn_pedestal(hardware, pickups.respawn)
@@ -356,6 +360,7 @@ on_sta_round_detonated(fn(point, fast) {
 })
 ship_input_controller(false, [launcher.grip, street_launcher.grip], pistols, fn(kind, event) {
     if turret_state.current { turret_state.current.ship_input(kind, event) }
+    if encounter.squad { encounter.squad.forward_input(kind, event) }
 })
 
 let local_avatar = client_avatar
@@ -438,9 +443,17 @@ let spawn_x = -1.5
 if !net.is_host() { spawn_x = 1.5 }
 local.root.update_transform([roof_x + spawn_x, roof_height, 0.0])
 
+// The Mittens' drive: east along the road, round in the open past the last
+// building, back west past the bridge and round again. Clear of the buildings
+// and the player ramp by about 3.5 m at the truck's scripted speed.
+let truck_route = []
+for corner in [[6.0, -14.0], [26.0, -14.0], [42.0, -17.0], [49.0, -12.0], [42.0, -7.0], [28.0, -12.0],
+    [4.0, -13.0], [-20.0, -13.0], [-38.0, -16.0], [-46.0, -12.0], [-38.0, -8.0], [-24.0, -13.0]] {
+    truck_route.push([corner[0], -0.23, corner[1]])
+}
 // The host runs the squad. Both peers can add or remove Mittens from the roof.
 let squad = sakura_mitten_squad({
-    base = mitten_base parking = pickup_parking ground_y = -0.23 pickups = pickups layout = rooftop
+    base = mitten_base parking = pickup_parking ground_y = -0.23 route = truck_route pickups = pickups layout = rooftop
     socket = socket host = net.is_host() health_view = local.health_view on_damage = arena_sounds.damage
     players = [
         { mount = local.shield_mount alive = combat_health.alive hit = combat_health.local_hit },

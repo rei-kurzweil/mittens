@@ -4,8 +4,8 @@
 //! bones into a ParticleConstraintSolver body: one rigid torso (hips, chest,
 //! neck, head and the shoulder and hip joints) and two-segment arms and legs,
 //! with hinge limits on the knees and elbows, swing limits on the hips and a
-//! floor plane. Hands, feet, fingers and the spine's inner bones keep their
-//! local pose.
+//! floor plane. The head turns and tilts from the torso only so far. Hands,
+//! feet, fingers and the spine's inner bones keep their local pose.
 //!
 //! Each frame, after the primary pose and before secondary motion, it steps
 //! the body at a fixed rate and writes the skeleton: the hips' world pose, the
@@ -16,6 +16,7 @@
 //! component puts the bones it wrote back (a frame later); the head target
 //! and root are the script's to put back, as it already does for lie_down.
 mod capsule_handoff;
+mod head_limit;
 mod impacts;
 
 use std::collections::HashMap;
@@ -153,6 +154,7 @@ struct Carrier {
     mount: ComponentId,
     head: ComponentId,
     head_bound: Mat4,
+    head_limit: head_limit::HeadLimit,
     /// Its world matrix as last written.
     world: Option<Mat4>,
 }
@@ -318,6 +320,9 @@ impl Simulation {
             self.accumulator = (self.accumulator + dt).min(STEP * MAX_STEPS_PER_FRAME);
             self.elapsed += dt;
         }
+        if let Some(carrier) = &mut self.carrier {
+            carrier.head_limit.advance(dt);
+        }
         if held {
             self.elapsed = 0.0;
         }
@@ -339,7 +344,7 @@ impl Simulation {
         let root = match &mut self.carrier {
             Some(carrier) => {
                 // Carrier first: its subtree, the hips' parent included, moves with it.
-                let head_world = mat4_mul(rigid, carrier.head_bound);
+                let head_world = mat4_mul(rigid, carrier.head_limit.apply(carrier.head_bound));
                 let head_local = local_matrix(world, carrier.head)?;
                 let mount_local = local_matrix(world, carrier.mount)?;
                 let carrier_world = mat4_mul(
@@ -640,11 +645,19 @@ fn bind(
                 "the head hangs from a transform that doesn't carry the hips".into(),
             ));
         }
+        let mount_world = TransformSystem::transform_world(world, mount)
+            .ok_or_else(|| BindError::Invalid("the head's mount has no transform".into()))?;
+        // The mount faces +Z with its left along +X, so match it.
+        let mut body = mat4_identity();
+        for (column, axis) in [vec3_scale(across, -1.0), up, forward].into_iter().enumerate() {
+            body[column][..3].copy_from_slice(&axis);
+        }
         Some(Carrier {
             id,
             mount,
             head,
             head_bound: worlds[&head],
+            head_limit: head_limit::HeadLimit::new(mat_to_quat(body), mat_to_quat(mount_world)),
             world: None,
         })
     };

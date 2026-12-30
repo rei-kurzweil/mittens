@@ -59,6 +59,13 @@ export fn npc_vehicle(c, ride) {
         let r = rotate(pose.rotation_quat_xyzw, local)
         return [pose.translation[0] + r[0], pose.translation[1] + r[1], pose.translation[2] + r[2]]
     }
+    // A truck that can't drive (ride.damage, or its own damage state) isn't
+    // boarded.
+    fn drivable() -> bool {
+        let damage = ride["damage"]
+        if !damage && ride["truck"] { damage = ride.truck["damage"] }
+        return !damage || damage.drivable()
+    }
     // On foot beside the driver's door.
     fn place_at_door() {
         let door = chassis_point(ride.door)
@@ -74,7 +81,10 @@ export fn npc_vehicle(c, ride) {
         if driver { driver.stop() }
         state.seated = false
         if ride["on_seated"] { ride.on_seated(false) }
-        if driver { bearing.pause() }
+        if driver {
+            bearing.pause()
+            if ride.truck["set_powered"] { ride.truck.set_powered(false) }
+        }
         // A claimed truck is released whoever drove it (a friendly
         // driver has no mitten_driver).
         if ride.truck && ride["claim_driver"] { ride.truck.release_script_driver() }
@@ -107,12 +117,14 @@ export fn npc_vehicle(c, ride) {
         if driver {
             driver.stop()
             if !ride["claim_driver"] { ride.truck.set_remote_occupied(true) }
+            // Lights and dash on, as for a player driver.
+            if ride.truck["set_powered"] { ride.truck.set_powered(true) }
             bearing.play()
         }
         hooks.refresh_motion()
     }
     hooks.approach = fn(dt) {
-        if !ride.chassis || ride["board_enabled"] == false { return false }
+        if !ride.chassis || ride["board_enabled"] == false || !drivable() { return false }
         let door = chassis_point(ride.door)
         let here = npc.root.world_trs().translation
         let dx = door[0] - here[0]
@@ -120,7 +132,7 @@ export fn npc_vehicle(c, ride) {
         if dx * dx + dz * dz > BOARD_DISTANCE * BOARD_DISTANCE {
             let follow_height = ride["priority"] && !c.gravity_walker
             if follow_height { door[1] = ride.ground_y }
-            c.walk_to(door, dt, follow_height)
+            c.walk_to(door, dt, follow_height, null)
             return false
         }
         let occupied = driver && ride.truck.drive_status().mounted

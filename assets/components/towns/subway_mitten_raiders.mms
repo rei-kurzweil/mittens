@@ -1,3 +1,4 @@
+import { taken_weapons } from "../characters/taken_weapons.mms"
 import { security_door_attack } from "../characters/mitten_behaviors/security_door.mms"
 import { npc_mitten } from "../characters/npc_mitten/npc_mitten.mms"
 import { mitten_antagonist } from "../characters/target_combat.mms"
@@ -116,9 +117,6 @@ let GRUDGE_SECONDS = 10.0
 let GRUDGE_RANGE = 60.0
 let GRUDGE_SHARED = 12.0
 let STRAY = { kind = "stray" }
-// Guns taken off downed raiders kept at once; past this the oldest one
-// nobody holds is removed.
-let MAX_LOOSE_WEAPONS = 6
 
 type SubwayMittenRaidersOptions = {
     layout: any
@@ -183,31 +181,9 @@ export fn subway_mitten_raiders(options: SubwayMittenRaidersOptions) -> any {
     if options["console_approaches"] { consoles = mitten_control_room(control, options.console_approaches, march.in_room) }
     let root = T { name = "subway_mitten_raiders" }
     let slots = []
-    // Guns players took off downed raiders: parked under the raiders' root
-    // (they outlive the raider), their triggers reaching them through
-    // forward_input and their hits landing on raiders.
-    let loose_weapons = []
-    fn keep_weapon(weapon: any) {
-        let pose = weapon.world_trs()
-        root.attach(weapon)
-        weapon.world_trs(pose)
-        loose_weapons.push(weapon)
-        if len(loose_weapons) <= MAX_LOOSE_WEAPONS { return }
-        let kept = []
-        let dropped = false
-        for loose in loose_weapons {
-            if !dropped && !loose.player_holds() {
-                loose.remove_subtree()
-                dropped = true
-            } else {
-                kept.push(loose)
-            }
-        }
-        loose_weapons = kept
-    }
-    fn forward_input(kind: str, event: any) {
-        for loose in loose_weapons { loose.grip.ship_input(kind, event) }
-    }
+    // Guns players took off downed raiders outlive them, their triggers
+    // reaching them through forward_input and their hits landing on raiders.
+    let taken = taken_weapons(root)
     for i in range(MAX) {
         let weapon = default_weapon(i)
         if options["weapons"] { weapon = options.weapons[i] }
@@ -341,7 +317,7 @@ export fn subway_mitten_raiders(options: SubwayMittenRaidersOptions) -> any {
             rocket_supply = options["rocket_supply"]
             resupply_before_combat = options["resupply_before_combat"]
             weapon = slot.weapon weapon_name = name + "_" + slot.weapon + "_" + slot.spawns
-            on_weapon_taken = keep_weapon
+            on_weapon_taken = taken.keep
             on_taken_weapon_hit = fn(hit, kind) {
                 if kind == "plasma" { plasma_hit(hit) } else { pistol_hit(hit) }
             }
@@ -877,7 +853,7 @@ export fn subway_mitten_raiders(options: SubwayMittenRaidersOptions) -> any {
     // A breaching round of their own: it only wears the door down.
     fn breach_impact(point: vec3) { if breach { breach.impact(point) } }
     return { breach_impact = breach_impact root = root positions = positions targets = targets connect = connect disconnect = disconnect
-        pistol_hit = pistol_hit plasma_hit = plasma_hit rocket_splash = rocket_splash forward_input = forward_input
+        pistol_hit = pistol_hit plasma_hit = plasma_hit rocket_splash = rocket_splash forward_input = taken.forward_input
         train_target = fn(index: f32) -> any { return slots[index].current } }
 }
 

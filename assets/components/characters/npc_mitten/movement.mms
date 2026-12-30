@@ -22,7 +22,7 @@ export let RESUPPLY_RETRY_SECONDS = 2.0
 
 // Getting about, on npc_mitten's shared context c: the ground probe
 // (c.probe), c.steer(vx, vz) for gravity walkers, c.walk_to(destination, dt,
-// follow_height), c.follow(path, route, dt) along a route,
+// follow_height, height_at), c.follow(path, route, dt) along a route,
 // c.refresh_motion() and c.resume_motion() (whether it should be moving,
 // and picking up where it left off), c.player_alive(), and
 // c.advance_movement(dt): the vehicle, rearming, cover, the walk to loose
@@ -87,13 +87,16 @@ export fn npc_movement(c) {
         let linear = npc.velocity.linear()
         npc.velocity.translate([vx - linear[0], 0.0, vz - linear[2]])
     }
-    fn walk_to(destination, dt, follow_height) {
+    // height_at(x, z) (or null) is the walking surface's height, for routes that
+    // know it: always on it, whatever height the walk began at.
+    fn walk_to(destination, dt, follow_height, height_at) {
         let here = npc.root.world_trs().translation
         let dx = destination[0] - here[0]
         let dz = destination[2] - here[2]
         let distance = Math.sqrt(dx * dx + dz * dz)
         if distance < 0.08 {
-            if follow_height { npc.root.set_translation(destination, "world") }
+            if height_at { npc.root.set_translation([destination[0], height_at(destination[0], destination[2]), destination[2]], "world") }
+            else if follow_height { npc.root.set_translation(destination, "world") }
             return true
         }
         let step = Math.clamp(c.travel_speed * state.speed_scale * dt / distance, 0.0, 1.0)
@@ -115,6 +118,7 @@ export fn npc_movement(c) {
         }
         let y = here[1]
         if follow_height { y = y + (destination[1] - y) * step }
+        if height_at { y = height_at(here[0] + dx * step, here[2] + dz * step) }
         npc.root.set_translation([here[0] + dx * step, y, here[2] + dz * step], "world")
         return false
     }
@@ -143,7 +147,7 @@ export fn npc_movement(c) {
                 return false
             }
         }
-        if walk_to(route.point(path.waypoint), dt, route["follow_height"]) { path.waypoint = path.waypoint + 1 }
+        if walk_to(route.point(path.waypoint), dt, route["follow_height"], route["height_at"]) { path.waypoint = path.waypoint + 1 }
         return path.waypoint == route.count
     }
 
@@ -229,7 +233,7 @@ export fn npc_movement(c) {
         }
         if alive && patrol_options && patrol_options["order"] {
             let order = patrol_options.order
-            if order["walk"] { walk_to(order.walk, dt, false) }
+            if order["walk"] { walk_to(order.walk, dt, false, null) }
             else { c.face(order.yaw - c.frame_yaw()) }
             return
         }

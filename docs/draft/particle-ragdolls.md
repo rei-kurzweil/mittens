@@ -194,7 +194,9 @@ milestone order above.
 3. **Hit impulses.** Push from the pistol, plasma or rocket hit point and
    direction instead of the fixed back/side shove.
 4. **Floppy head and spine.** Split the torso cluster at the chest and give
-   the head a swing cone.
+   the head a swing cone. Until then the head is rigid with the torso, but
+   an angle past its limits at death (turned backward, bent back from a
+   crawl) is eased within them (`ragdoll_system/head_limit.rs`).
 5. **Static world contacts.** Replace the plane with world queries (stairs,
    platform edges, walls).
 6. **Multiplayer.** The client still sees `lie_down` on the puppet. Run a

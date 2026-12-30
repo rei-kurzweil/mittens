@@ -121,6 +121,12 @@ export fn pool_cube_water(settings) {
 
         let state = { time = 0.0 tick = null }
         state.tick = on(world, "FrameTick", fn(event) {
+            // Taken away with its hall before it baked.
+            if !probe_node.is_alive() {
+                state.tick.remove()
+                state.tick = null
+                return
+            }
             state.time = state.time + event.dt_sec
             if state.time < BAKE_DELAY { return }
             let a = corner_min.world_trs().translation

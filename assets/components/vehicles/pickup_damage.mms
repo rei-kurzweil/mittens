@@ -4,7 +4,7 @@ import { core_damage } from "./core_damage.mms"
 // Integrity (damage received, whether or not the part can be cut).
 //   engine block: smoking at 50%, burning at 30% (then burns down to a
 //                 wreck in 10 s unless repaired), wrecked at 0 (explodes,
-//                 stops driving); see core_damage. ENGINE_HP, 4.5 times a
+//                 stops driving); see core_damage. ENGINE_HP, twice a
 //                 door's, and it reaches over the whole hood and grille, so
 //                 any hit on the front counts
 //   each wheel:   inoperable at 30%; every dead wheel costs a quarter of
@@ -43,7 +43,7 @@ let PANEL_HP = 16.0
 let DOOR_HP = PANEL_HP * 1.5
 // Three times its old 40, so the bed outlasts a few hits near the back.
 let BED_HP = 120.0
-let ENGINE_HP = DOOR_HP * 4.5
+let ENGINE_HP = DOOR_HP * 2.0
 let WHEEL_HP = 30.0
 // The rear pair sit under the bed, where most hits on the back land.
 let REAR_WHEEL_HP = 60.0

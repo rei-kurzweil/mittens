@@ -14,6 +14,10 @@ import { pickup_truck } from "./pickup_truck.mms"
 // options.on_demand: the slots start empty; add() fills the first empty one
 // and remove() empties the last filled one (both synced to the peer), so the
 // fleet holds 0 to len(slots) trucks. respawn() still replaces the ones out.
+//
+// options.respawn_wrecks: seconds after a truck's engine explodes until a new
+// one takes its place (default: wrecks stay). Either peer may count it down;
+// the first replaces the truck on both.
 export fn sakura_pickup_fleet(socket, rank, mounts, ground_y, single_pickup, parking, options) {
     let state = { group = null address = null outgoing = null repeats = 0 sync_elapsed = 0.0 }
     // Each slot's respawn generation, in slot order.
@@ -27,8 +31,10 @@ export fn sakura_pickup_fleet(socket, rank, mounts, ground_y, single_pickup, par
     fn placed_slot(id, name, position, yaw, color) {
         let frame = T.position(position[0], position[1], position[2]).rotation(0, yaw, 0) { name = name }
         return { id = id color = color frame = frame truck = null motion = null channels = null generation = 0 stage = null cargo = null
-            want = true rider_hooks = null bed_cargo = null }
+            want = true rider_hooks = null bed_cargo = null wreck_left = null }
     }
+    let respawn_wrecks = null
+    if options && options["respawn_wrecks"] != null { respawn_wrecks = options.respawn_wrecks }
     let on_demand = options && options["on_demand"] == true
     if parking == null { parking = [-5.0, 4.5] }
     let paint = [1.0, 0.86, 0.34]
@@ -78,6 +84,8 @@ export fn sakura_pickup_fleet(socket, rank, mounts, ground_y, single_pickup, par
         slot.truck = slot.motion.query("#pickup_truck")
         slot.drawn = null
         slot.stage = null
+        slot.wreck_left = null
+        if respawn_wrecks != null { slot.truck.set_on_wrecked(fn() { slot.wreck_left = respawn_wrecks }) }
         connect_truck(slot)
         if slot.rider_hooks { slot.rider_hooks.spawn(slot.truck, slot.motion.query("#pickup_chassis_frame")) }
     }
@@ -129,6 +137,14 @@ export fn sakura_pickup_fleet(socket, rank, mounts, ground_y, single_pickup, par
         if !last { return }
         queue_respawn(last, last.generation + 1, false)
         state.repeats = 4
+    }
+    fn count_down_wreck(index: any, dt: any) {
+        let slot = slots[index]
+        if slot.wreck_left == null || slot.stage { return }
+        slot.wreck_left = slot.wreck_left - dt
+        if slot.wreck_left > 0.0 { return }
+        slot.wreck_left = null
+        respawn_one(index)
     }
     fn check_bounds(slot) {
         if slot.stage || !slot.motion || !slot.motion.owns_motion() { return }
@@ -191,6 +207,7 @@ export fn sakura_pickup_fleet(socket, rank, mounts, ground_y, single_pickup, par
         }
     }
     fn tick(dt) {
+        for i in range(len(slots)) { count_down_wreck(i, dt) }
         for slot in slots {
             // Also catches a fast mover that skips the box or goes beyond its footprint.
             check_bounds(slot)

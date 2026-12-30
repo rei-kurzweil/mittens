@@ -103,7 +103,14 @@ export fn npc_aim(c) {
         }
         if !look.presented && look.yaw != null && Math.abs(head_yaw - look.yaw) < HIDDEN_STEP { return }
         look.yaw = head_yaw
-        npc.head.update_transform(npc.head.trs().translation, [0.0, head_yaw, 0.0], [1.0, 1.0, 1.0])
+        // Getting up moves the head back and turns it in the same step, and
+        // reads don't see writes until the step ends: read here, the head
+        // would still be on the ground and stay there, leaving the NPC
+        // crawling, sunk into its floor. So a downed NPC's standing head
+        // position is the one from before it fell.
+        let at = state["standing_head"]
+        if !at { at = npc.head.trs().translation }
+        npc.head.update_transform(at, [0.0, head_yaw, 0.0], [1.0, 1.0, 1.0])
     }
     face(options.yaw)
     // Idle scanning: base is the heading it stopped at, null while not idle.

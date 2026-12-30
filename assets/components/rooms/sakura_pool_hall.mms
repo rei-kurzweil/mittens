@@ -1,10 +1,11 @@
 import { ceramic_parts, building_box, combined_ceramic, building_collisions, destroyable_section } from "../buildings/pool_building.mms"
 import { indoor_pool } from "./indoor-pool.mms"
+import { pool_cube_water } from "./pool_cube_water.mms"
 
 // A 14 x 12 m pool building whose hall is sunk 3.1 m below the street, so the
 // 8.9 m hall fits under a two-storey roof. The street side is +Z. The closed
 // shell, stair hallway and excavation walls always exist; the hall itself
-// (tiles, slide, lights and the reflective water with its material) is built
+// (tiles, slide, lights and the water, reflecting a cubemap baked once) is built
 // when the player comes within about 3 m of the building, however they
 // arrive, and removed once they are more than about 6 m away. Pass this footprint to sakura_twilight_street
 // as a ground hole: the hall's floor is below the terrain.
@@ -125,7 +126,8 @@ export fn sakura_pool_hall(label, origin, tiles, trim_color, player_probe) {
 
     fn load() {
         if state.hall { return }
-        let pool = indoor_pool([0.0, 0.0, 0.0], HALL.width, HALL.length, HALL.basin_width, HALL.basin_length, true, true)
+        let pool = indoor_pool([0.0, 0.0, 0.0], HALL.width, HALL.length, HALL.basin_width, HALL.basin_length, true, true,
+            { water = pool_cube_water({ size = 256 }) })
         state.stop_water = pool.stop_water
         let hall = T {
             name = label + "_interior"

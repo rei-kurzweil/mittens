@@ -78,7 +78,9 @@ let RUN_SPEED = 1.94
 //                moving, and gets back in, aiming and firing throughout.
 //                ground_y (default 0) is her root's height off the truck.
 //                truck is the optional drive input target. turn_bounds marks
-//                the limits of the driving area for repositioning.
+//                the limits of the driving area for repositioning; route
+//                (ground points) has it drive around instead (mitten_driver).
+//                damage (default truck.damage): not boarded unless drivable().
 //                Without seated the NPC walks to the door first. claim_driver
 //                reserves a networked truck; board_enabled can gate boarding.
 //                set_vehicle_chassis(chassis) moves her to another vehicle
@@ -149,7 +151,10 @@ export fn npc_mitten(options) {
     // root frame once built, whose parent may turn.
     let state = { shield = null time = 0.0 yaw = options.yaw aim_yaw = options.yaw pitch = 0.0 steps = 0
         walk_x = 0.0 walk_z = 0.0 frame = null seated = false waiting_for_seat = false speed_scale = 1.0 cruising = false stepped = false
-        yaw_rate = 0.0 pitch_rate = 0.0 error_yaw = 0.0 error_pitch = 0.0 error_time = 0.0 error_rolls = 0 }
+        yaw_rate = 0.0 pitch_rate = 0.0 error_yaw = 0.0 error_pitch = 0.0 error_time = 0.0 error_rolls = 0
+        // The head target's place on the root before it last went down (see
+        // aim.mms face); null until it has.
+        standing_head = null }
     // Arrival (options.arrival): waiting on the ledge, then falling; null once landed.
     let arrival = { phase = null time = 0.0 from = null fall_seconds = 0.0 }
     let hooks = { death = null respawn = null set_chassis = null remove_ground = null eject = null approach = null
@@ -233,6 +238,7 @@ export fn npc_mitten(options) {
             let kind = "back"
             if fall.count % 2 == 1 { kind = "side" }
             fall.count = fall.count + 1
+            state.standing_head = npc.head.trs().translation
             let ragdoll = options["ragdoll"] && !state.seated && options.ragdoll()
             let down = false
             if ragdoll { down = ragdoll_down(npc, kind) } else { down = lie_down(npc, kind, null) }
@@ -276,7 +282,10 @@ export fn npc_mitten(options) {
             c.sight_tick.remove()
             if combat.controller { combat.controller.stop() }
             activity.tick.remove()
-            if driver { driver.stop() }
+            if driver {
+                driver.remove()
+                if state.seated && vehicle.truck.is_alive() && vehicle.truck["set_powered"] { vehicle.truck.set_powered(false) }
+            }
             if state.seated && vehicle["claim_driver"] { vehicle.truck.release_script_driver() }
             if state.seated && vehicle["on_seated"] { vehicle.on_seated(false) }
             if c["withdraw_loot"] { c.withdraw_loot() }

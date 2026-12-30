@@ -86,11 +86,18 @@ export fn sakura_rooftop_paths(layout) {
             [player - 6.0, player - 3.15, 0.95, 5.45]
         ]
     }) { name = "sakura_twilight_mitten_paths" }
+    // The roofs and bridge are level; only the ramp slopes, to the ground.
+    fn height_at(at_x: f32, at_z: f32) -> f32 {
+        if at_z >= layout.ramp_top_z || Math.abs(at_x - ramp) > layout.width / 2.0 { return y }
+        let up = Math.clamp((at_z - layout.ramp_bottom_z) / (layout.ramp_top_z - layout.ramp_bottom_z), 0.0, 1.0)
+        return layout.ground_y + (y - layout.ground_y) * up
+    }
     fn plan(here, goal) {
         let route = graph.route(here, goal)
         if !route { return null }
         let waypoints = route.points
-        return { count = len(waypoints) point = fn(i) { return waypoints[i] } follow_height = true }
+        return { count = len(waypoints) point = fn(i) { return waypoints[i] } follow_height = true
+            height_at = height_at }
     }
     return { root = graph
         bridge = { plan = plan points = [npc_front, player_roof, npc_front, east_roof, npc_back] }
