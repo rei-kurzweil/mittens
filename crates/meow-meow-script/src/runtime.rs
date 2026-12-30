@@ -2852,6 +2852,38 @@ mod tests {
     }
 
     #[test]
+    fn an_imported_module_does_not_see_its_importers_names() {
+        struct SourceHost;
+
+        impl crate::Host for SourceHost {
+            fn dispatch(&mut self, request: HostRequest) -> Result<HostResponse, HostError> {
+                let HostRequest::LoadSource { specifier, .. } = request else {
+                    return Err(HostError::unsupported(request.operation_name()));
+                };
+                let source = match specifier.as_str() {
+                    // Declares `laser` and is the first to load the player.
+                    "gun.mms" => {
+                        "import { read } from \"player.mms\"; let laser = 7; export fn gun() { return read() }"
+                    }
+                    "player.mms" => "export fn read() { return laser }",
+                    _ => return Err(HostError::failure("load_source", "unknown fixture")),
+                };
+                Ok(HostResponse::Source(crate::LoadedSource {
+                    identity: crate::SourceId::new(specifier),
+                    source: source.into(),
+                }))
+            }
+        }
+
+        let mut session = Runtime::standard().session(SourceHost);
+        let value = session
+            .eval("import { gun } from \"gun.mms\"; let laser = 8; gun()")
+            .unwrap()
+            .value;
+        assert_eq!(value, Some(Value::Identifier("laser".into())));
+    }
+
+    #[test]
     fn ordinary_and_ast_imports_keep_separate_component_views() {
         #[derive(Default)]
         struct SourceHost {

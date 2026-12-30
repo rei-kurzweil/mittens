@@ -600,7 +600,13 @@ impl<'a, H: Host> Evaluator<'a, H> {
         })?;
         let previous_source = self.source_id.replace(identity);
         self.module_depth += 1;
-        self.scopes.push(Scope::new());
+        // A module sees only its own names. Nested in the importer's scopes, a
+        // name it leaves to the host (a builder call like `laser()`) would
+        // resolve to whatever the first importer happened to declare.
+        let importer_scopes = std::mem::replace(
+            &mut self.scopes,
+            vec![Scope::from([("null".into(), Binding::new(Value::Null))])],
+        );
         let emitted_start = self.emitted.len();
         let result = (|| {
             self.hoist(&statements)?;
@@ -641,7 +647,7 @@ impl<'a, H: Host> Evaluator<'a, H> {
         if result.is_err() {
             self.emitted.truncate(emitted_start);
         }
-        self.scopes.pop();
+        self.scopes = importer_scopes;
         self.module_depth -= 1;
         self.source_id = previous_source;
         result
