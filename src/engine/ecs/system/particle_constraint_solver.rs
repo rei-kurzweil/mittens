@@ -139,6 +139,10 @@ pub struct ParticleConstraintSolver {
     pub floor: Option<f32>,
     pub friction: f32,
     pub damping: f32,
+    /// The fastest (m/s) any particle carries on into the next step. Limits
+    /// correct positions, and a large correction would otherwise come back as
+    /// a kick.
+    pub max_speed: f32,
     pub iterations: usize,
     lambdas: Vec<f32>,
 }
@@ -157,6 +161,7 @@ impl Default for ParticleConstraintSolver {
             floor: None,
             friction: 0.6,
             damping: 0.1,
+            max_speed: f32::INFINITY,
             iterations: 4,
             lambdas: Vec::new(),
         }
@@ -256,6 +261,7 @@ impl ParticleConstraintSolver {
         }
         self.limit_attached_speed(dt);
         self.apply_friction();
+        self.limit_speed(dt);
     }
 
     fn solve_distances(&mut self, dt: f32) {
@@ -309,6 +315,22 @@ impl ParticleConstraintSolver {
             let limit = attachment.max_speed * dt;
             if length > limit && length > EPSILON {
                 p.position = vec3_add(p.previous, vec3_scale(moved, limit / length));
+            }
+        }
+    }
+
+    /// Trims velocity to max_speed, leaving positions where the constraints
+    /// put them.
+    fn limit_speed(&mut self, dt: f32) {
+        if !self.max_speed.is_finite() {
+            return;
+        }
+        let limit = self.max_speed * dt;
+        for p in &mut self.particles {
+            let moved = vec3_sub(p.position, p.previous);
+            let length = vec3_len(moved);
+            if length > limit && length > EPSILON {
+                p.previous = vec3_sub(p.position, vec3_scale(moved, limit / length));
             }
         }
     }

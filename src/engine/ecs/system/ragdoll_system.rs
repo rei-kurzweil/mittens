@@ -50,6 +50,11 @@ const GRAB_COMPLIANCE: f32 = 2e-5;
 /// The fastest a held part is dragged toward the hand (m/s): a slow hand is
 /// followed one to one, a fast yank about half as fast as the hand moved.
 const GRAB_MAX_SPEED: f32 = 3.0;
+/// Extra damping (per second) and the fastest any part may move (m/s) while
+/// a hand holds the body. The joint limits add energy when a hand works the
+/// body against them, and off the floor no friction takes it out again.
+const HELD_DAMPING: f32 = 2.0;
+const HELD_MAX_SPEED: f32 = 6.0;
 
 // Particles. The torso cluster is HIPS..=R_HIP.
 const HIPS: usize = 0;
@@ -302,7 +307,8 @@ impl Simulation {
         let component = world.get_component_by_id_as_mut::<RagdollComponent>(id)?;
         self.solver.floor = Some(component.floor.unwrap_or(self.default_floor));
         self.solver.friction = component.friction;
-        self.solver.damping = component.damping;
+        self.solver.damping = component.damping + if held { HELD_DAMPING } else { 0.0 };
+        self.solver.max_speed = if held { HELD_MAX_SPEED } else { f32::INFINITY };
         for (point, delta) in component.pending_pushes.drain(..) {
             self.solver.push(point, delta, self.height * PUSH_REACH, STEP);
         }

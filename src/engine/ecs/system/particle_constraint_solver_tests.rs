@@ -270,3 +270,19 @@ fn attachment_caps_how_fast_a_held_particle_is_pulled() {
     let y = solver.particles[held].position[1];
     assert!(close(y, 1.0, 1e-3), "held at {y}");
 }
+
+#[test]
+fn max_speed_trims_velocity_and_leaves_positions() {
+    let mut solver = ParticleConstraintSolver {
+        gravity: [0.0; 3],
+        damping: 0.0,
+        max_speed: 6.0,
+        ..Default::default()
+    };
+    let p = solver.add_particle(Particle::new([0.0; 3], 1.0, 0.0));
+    solver.set_velocity([30.0, 0.0, 0.0], STEP);
+    solver.step(STEP);
+    let x = solver.particles[p].position[0];
+    assert!(close(x, 30.0 * STEP, 1e-4), "moved to {x}");
+    assert!(close(solver.velocity(p, STEP)[0], 6.0, 1e-2));
+}

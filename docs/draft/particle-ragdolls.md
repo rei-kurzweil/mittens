@@ -213,7 +213,12 @@ milestone order above.
    the body part follows. One hand or two both work, and so do several
    players' hands. 15 s after the last hand lets go, the body is hidden
    until it gets up. Host only so far; the client's puppet has no ragdoll
-   (6).
+   (6). While held, the body gets extra damping and a speed cap
+   (`HELD_DAMPING`, `HELD_MAX_SPEED`; unbuilt). In a Python port of the
+   solver, the bend and direction limits added a median of 21-27 J to a body
+   held by a still hand (about 1 J with the limits off), which showed as
+   parts jittering and flying off. There is no limb-to-limb collision. The
+   limits themselves still add energy; these two only contain it.
 
 Each frozen body costs nothing until respawn. Profile up to four bodies
 falling at once on the Focus 3 under the `ragdoll` update phase.
