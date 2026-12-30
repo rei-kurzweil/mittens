@@ -1057,7 +1057,7 @@ Zone.cube([0.5, 0.5, 0.5]) {}
 
 ### `CollidableComponent`
 <!-- catalog:component source="CollidableComponent" mms="direct" names="Collidable" -->
-Opts its parent zone into collision: `static()` geometry (with `friction`, `support_only`, `movement_only`), a `slide()` collider that constrains a pose another system supplies, or a `sensor()` that only reports overlap.
+Opts its parent zone into collision: `static()` geometry (with `friction`, `support_only`, `movement_only`), a `slide()` collider that constrains a pose another system supplies, or a `sensor()` that only reports overlap. `hit_only()` leaves it to shots and zone sweeps: nothing is moved or blocked by it.
 **Directly constructible** as `Collidable`. Sources: [Rust implementation](../../../src/engine/ecs/component/collidable.rs) and [MMS registry](../../../src/scripting/component_registry.rs).
 ```mms parse-only
 Zone.cube([0.5, 0.5, 0.5]) { Collidable.static().friction(0.85) {} }

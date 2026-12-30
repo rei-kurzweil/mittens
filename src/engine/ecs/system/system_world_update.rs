@@ -349,6 +349,9 @@ impl SystemWorld {
         self.multiplayer_blending
             .tick_blends(world, &self.transform_operator, queue, dt_sec);
         queue.flush(world, self, visuals, render_assets);
+        // Riders standing on what a blend just moved go with it.
+        let roots = self.attachment.follow_blended_decks(world);
+        self.transform_changed_batch(world, visuals, roots);
         if let Some(started) = phase_started {
             let elapsed = started.elapsed();
             if profile_systems {

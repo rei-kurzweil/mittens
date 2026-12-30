@@ -23,6 +23,9 @@ pub enum CollidableRole {
     MovementOnly,
     /// Only foot support: invisible to movers, sweeps and projectiles.
     SupportOnly,
+    /// Only what shots and zone sweeps hit: never moves, blocks or holds up
+    /// anything (a player's hitbox).
+    HitOnly,
 }
 
 /// Collision participation is independent of permission to correct movement.
@@ -75,7 +78,8 @@ pub struct CollidableComponent {
     /// pass between its legs while the capsule still moves the avatar; its
     /// torso spheres always have it.
     pub mover_only: bool,
-    /// Movement, foot support or both (`.movement_only()`, `.support_only()`).
+    /// Movement, foot support or both (`.movement_only()`, `.support_only()`),
+    /// or neither (`.hit_only()`).
     pub role: CollidableRole,
 }
 
@@ -198,6 +202,7 @@ impl Component for CollidableComponent {
             CollidableRole::Both => {}
             CollidableRole::MovementOnly => ce = ce.with_call("movement_only", vec![]),
             CollidableRole::SupportOnly => ce = ce.with_call("support_only", vec![]),
+            CollidableRole::HitOnly => ce = ce.with_call("hit_only", vec![]),
         }
         if !self.enabled {
             ce = ce.with_call("enabled", vec![b(false)]);

@@ -17,6 +17,13 @@ up to four fifths of a rise below them. Applied to `ship_stairs`, the Subway
 stairwell and security stairs, and `low_rise_building`. Tested in
 `collidable_bvh` (movement_queries_skip_support_only...).
 
+`.hit_only()` (2026-12-30, unbuilt) is the third role: shots and zone sweeps
+meet it, contacts don't. `player_hitbox` uses it. As an ordinary read-only
+collider a passenger's hitbox was an obstacle inside the pickup's own slide
+spheres: the truck shook with a peer in the cab and was launched, rider and
+all, when they stood in the bed. The avatars' leg spheres still block other
+avatars.
+
 ## Why
 
 Collision contexts say *where* colliders live and who queries them (a

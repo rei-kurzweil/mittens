@@ -335,3 +335,103 @@ fn a_fall_respawn_leaves_a_fleets_truck_and_lands_the_rest_in_its_area() {
         [x, y, z]
     );
 }
+
+/// A peer at the wheel or in the bed is a hitbox inside the truck's own
+/// slide spheres here: nothing pushes the truck away from them.
+#[test]
+fn a_peers_hitbox_aboard_leaves_the_truck_alone() {
+    let mut scene = Universe::new(World::default());
+    scene
+        .load_mms_source_at_path(
+            r#"
+            import { pickup_sliding_colliders } from "../assets/components/vehicles/pickup_sliding_colliders.mms"
+            import { player_hitbox } from "../assets/components/characters/player_hitbox.mms"
+            XR.off()
+            let truck = T { name = "boarded_truck" }
+            truck.attach(pickup_sliding_colliders(truck))
+            truck
+            let passenger = player_hitbox("passenger_hit_zone")
+            T.position(0.33, 1.78, 0.30) { passenger.root }
+            let in_bed = player_hitbox("bed_hit_zone")
+            T.position(0.2, 2.1, 1.7) { in_bed.root }
+            "#,
+            "examples/_boarded_truck_test.mms",
+        )
+        .unwrap();
+    step(&mut scene, &TestClock::default(), 30);
+    let truck = position(&scene, "boarded_truck");
+    assert!(truck.iter().all(|v| v.abs() < 1e-4), "the truck was pushed to {truck:?}");
+}
+
+/// A deck a peer drives moves by its MotionBlend once a frame, two physics
+/// steps here: a rider landing on it at its speed stays where they landed,
+/// and keeps that place every frame.
+#[test]
+fn a_rider_lands_and_stays_put_on_a_deck_a_blend_moves() {
+    let source = r#"
+        let deck = CollisionContext {
+            T.position(0.0, -0.1, 0.0).scale(8.0, 0.2, 4.0) {
+                Zone.cube([0.5, 0.5, 0.5]) { Collidable.static().friction(0.85) {} }
+            }
+        }
+        let board = Zone.cube([4.0, 0.6, 2.0])
+        let stay = Zone.cube([4.6, 2.0, 2.6])
+        let carrier = Mountable.carry().entry_zone(stay).auto_mount_zone(board).context(deck) {}
+        let blend = MotionBlend.over(0.075).snap(4.0).settle(0.15) {}
+        let platform = T.position(0.0, 1.0, 0.0) {
+            name = "carry_test_platform"
+            deck
+            T.position(0.0, 0.6, 0.0) { board }
+            T.position(0.0, 1.5, 0.0) { stay }
+            carrier
+            blend
+        }
+        platform
+        let rider_root = T.position(0.5, 4.0, 0.0) {
+            name = "carry_test_rider"
+            Zone.sphere(0.3) { Collidable.slide() {} }
+        }
+        let rider_velocity = Velocity { rider_root }
+        Gravity { rider_velocity }
+        let rider = Rider.anchor(rider_root).movement_root(rider_root) {}
+        rider_root.attach(rider)
+        rider_velocity.translate([5.0, 0.0, 0.0])
+        let state = { x = 0.0 }
+        on_global("FrameTick", fn(event) {
+            state.x = state.x + 5.0 * event.dt_sec
+            blend.correct({ translation = [state.x, 1.0, 0.0] rotation_quat_xyzw = [0.0, 0.0, 0.0, 1.0]
+                linear = [5.0, 0.0, 0.0] acceleration = [0.0, 0.0, 0.0] angular = [0.0, 0.0, 0.0] })
+        })
+    "#;
+    let clock = Arc::new(TestClock::default());
+    let mut scene = Universe::new(World::default());
+    scene.systems.clock.set_driver(clock.clone());
+    scene
+        .load_mms_source_at_path(source, "examples/_blended_carry_test.mms")
+        .unwrap();
+    let mut offsets = Vec::new();
+    for _ in 0..150 {
+        clock.advance_frames(2);
+        scene.update(2.0 / 120.0, &Default::default());
+        let (deck, rider) = (
+            position(&scene, "carry_test_platform"),
+            position(&scene, "carry_test_rider"),
+        );
+        offsets.push([rider[0] - deck[0], rider[1] - deck[1]]);
+    }
+    assert!(position(&scene, "carry_test_platform")[0] > 8.0, "the deck moved");
+    let last = offsets[149];
+    assert!((last[1] - 0.3).abs() < 0.05, "standing on the deck: {last:?}");
+    // In the air just before landing (a 2.7 m drop: about 45 frames).
+    let falling = offsets[30];
+    assert!(
+        (last[0] - falling[0]).abs() < 0.5,
+        "thrown along the deck: {falling:?} -> {last:?}"
+    );
+    for pair in offsets[100..].windows(2) {
+        assert!(
+            (pair[1][0] - pair[0][0]).abs() < 5e-3,
+            "shakes on the deck: {pair:?}"
+        );
+    }
+}

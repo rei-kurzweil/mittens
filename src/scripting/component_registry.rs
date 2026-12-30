@@ -3863,6 +3863,7 @@ fn apply_call(
             "friction" => current.with_friction(arg_f32(args, 0)?)?,
             "movement_only" => CollidableComponent { role: crate::engine::ecs::component::CollidableRole::MovementOnly, ..current },
             "support_only" => CollidableComponent { role: crate::engine::ecs::component::CollidableRole::SupportOnly, ..current },
+            "hit_only" => CollidableComponent { role: crate::engine::ecs::component::CollidableRole::HitOnly, ..current },
             "response" => current.with_response(crate::engine::ecs::component::CollisionResponse::parse(arg_str(args, 0)?)?)?,
             _ => return Err(format!("Collidable: unknown builder '{method}'")),
         };

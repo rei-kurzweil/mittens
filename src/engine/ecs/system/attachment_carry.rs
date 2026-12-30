@@ -12,10 +12,10 @@
 //! stepping off adds it back, as re-parenting a transform converts between
 //! local and world.
 use super::*;
-use crate::engine::ecs::component::VelocityComponent;
+use crate::engine::ecs::component::{MotionBlendComponent, MotionSpace, VelocityComponent};
 use crate::engine::ecs::component::mountable::CarrierMotion;
 use crate::engine::ecs::system::static_contact_system::world_to_local;
-use crate::utils::math::{mat4_mul_vec4, quat_mul};
+use crate::utils::math::{mat4_mul_vec4, quat_mul, vec3_add, vec3_cross};
 
 type Frame = [[f32; 4]; 4];
 
@@ -58,8 +58,9 @@ struct DeckMotion {
 impl DeckMotion {
     /// World velocity, over the last step, of the deck point at `point`:
     /// the deck's linear velocity plus its turning there.
-    fn velocity_at(&self, point: [f32; 3], step_sec: f32) -> [f32; 3] {
-        frame_velocity(self.previous, self.now, point, step_sec)
+    fn velocity_at(&self, world: &World, point: [f32; 3], step_sec: f32) -> [f32; 3] {
+        blended_velocity(world, self.vehicle, point)
+            .unwrap_or_else(|| frame_velocity(self.previous, self.now, point, step_sec))
     }
 }
 
@@ -70,6 +71,34 @@ fn frame_velocity(previous: Frame, now: Frame, point: [f32; 3], step_sec: f32) -
     let step = mat4_mul(now, inverse);
     let moved = mat4_mul_vec4(step, [point[0], point[1], point[2], 1.0]);
     std::array::from_fn(|i| (moved[i] - point[i]) / step_sec)
+}
+
+/// The enabled world-space `MotionBlend` moving `vehicle` (one a peer drives).
+fn vehicle_blend(world: &World, vehicle: ComponentId) -> Option<&MotionBlendComponent> {
+    world
+        .children_of(vehicle)
+        .iter()
+        .filter_map(|&child| world.get_component_by_id_as::<MotionBlendComponent>(child))
+        .find(|blend| blend.enabled && blend.space == MotionSpace::World)
+}
+
+/// World velocity at `point` of a vehicle a blend moves: its driver's own,
+/// as sent. A blend moves it once a frame, not once a step, so a step's
+/// difference would be a whole frame's motion or none. `None` without one.
+fn blended_velocity(world: &World, vehicle: ComponentId, point: [f32; 3]) -> Option<[f32; 3]> {
+    let blend = vehicle_blend(world, vehicle)?;
+    let Some(state) = blend
+        .state
+        .as_ref()
+        .filter(|state| state.since < blend.settle + blend.over)
+    else {
+        return Some([0.0; 3]);
+    };
+    let arm: [f32; 3] = std::array::from_fn(|i| point[i] - state.shown_translation[i]);
+    Some(vec3_add(
+        state.follow_linear,
+        vec3_cross(state.follow_angular, arm),
+    ))
 }
 
 /// Faster than this over one step, a carrier was moved, not driven.
@@ -117,7 +146,8 @@ pub(crate) fn carrier_velocity(world: &World, node: ComponentId) -> [f32; 3] {
     let Some(point) = TransformSystem::world_position(world, node) else {
         return [0.0; 3];
     };
-    let velocity = frame_velocity(motion.previous, motion.now, point, motion.step_sec);
+    let velocity = blended_velocity(world, motion.vehicle, point)
+        .unwrap_or_else(|| frame_velocity(motion.previous, motion.now, point, motion.step_sec));
     let speed = velocity.iter().map(|v| v * v).sum::<f32>().sqrt();
     if speed.is_finite() && speed < TELEPORT_MPS {
         velocity
@@ -156,6 +186,46 @@ impl AttachmentSystem {
 
     pub(crate) fn is_carried(&self, rider: ComponentId) -> bool {
         self.carries.contains_key(&rider)
+    }
+
+    /// Blends move their vehicles after the fixed steps: take their carried
+    /// riders along in the same frame, or a rider trails the deck by a frame
+    /// that is never quite as long as the last. Returns the roots it moved.
+    pub(crate) fn follow_blended_decks(&mut self, world: &mut World) -> Vec<ComponentId> {
+        let mut changed = Vec::new();
+        if self.carries.is_empty() {
+            return changed;
+        }
+        let mut moved = Vec::new();
+        for carry in self.carries.values() {
+            let Some((vehicle, frame)) = deck_frame(world, carry.mountable) else {
+                continue;
+            };
+            if vehicle_blend(world, vehicle).is_none() {
+                continue;
+            }
+            let (Some(now), Some(&previous)) = (
+                TransformSystem::world_model(world, frame),
+                self.carrier_frames.get(&carry.mountable),
+            ) else {
+                continue;
+            };
+            if now == previous {
+                continue;
+            }
+            let deck = DeckMotion {
+                vehicle,
+                frame,
+                now,
+                previous,
+            };
+            if follow_deck(world, carry.root, deck).is_some() {
+                changed.push(carry.root);
+            }
+            moved.push((carry.mountable, now));
+        }
+        self.carrier_frames.extend(moved);
+        changed
     }
 
     /// Move carried riders with their decks, start carries for riders whose
@@ -301,7 +371,7 @@ impl AttachmentSystem {
         emit: &mut dyn SignalEmitter,
     ) {
         // Keep the rider's motion relative to the deck from here on.
-        let deck_velocity = deck.velocity_at(position, step_sec);
+        let deck_velocity = deck.velocity_at(world, position, step_sec);
         add_world_velocity(world, root, deck_velocity.map(|v| -v));
         let context = world
             .get_component_by_id_as::<MountableComponent>(mountable)
@@ -331,7 +401,8 @@ impl AttachmentSystem {
         // Stepping off keeps the deck's speed where the rider left it, and
         // levels the rider: heading kept, the deck's pitch and roll dropped.
         if let Some((deck, position)) = leaving {
-            add_world_velocity(world, carry.root, deck.velocity_at(position, step_sec));
+            let deck_velocity = deck.velocity_at(world, position, step_sec);
+            add_world_velocity(world, carry.root, deck_velocity);
         }
         if let Some(transform) =
             world.get_component_by_id_as_mut::<TransformComponent>(carry.root)

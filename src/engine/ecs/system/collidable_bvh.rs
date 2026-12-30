@@ -704,6 +704,11 @@ impl CollidableBvh {
                     {
                         return None;
                     }
+                    // The contact index has no use for what only shots hit; the
+                    // projectile and zone-sweep indexes keep it.
+                    if self.split_contexts && c.role == CollidableRole::HitOnly {
+                        return None;
+                    }
                     if c.mode == CollidableMode::Slide {
                         self.movers.insert(id, zone_id);
                         // Read-only moving geometry is queryable as an obstacle,
@@ -1227,6 +1232,33 @@ mod tests {
         support.sort();
         assert_eq!(zones(false), movement);
         assert_eq!(zones(true), support);
+    }
+
+    #[test]
+    fn hit_only_colliders_are_there_for_shots_but_not_for_contacts() {
+        let mut world = World::default();
+        let (_, _, wall) = surface(&mut world, 0.0);
+        let (_, _, hitbox) = surface(&mut world, 0.2);
+        let mut collider = CollidableComponent::slide()
+            .with_response(CollisionResponse::ReadOnly)
+            .unwrap();
+        collider.role = CollidableRole::HitOnly;
+        *world
+            .get_component_by_id_as_mut::<CollidableComponent>(hitbox)
+            .unwrap() = collider;
+        let found = |mut index: CollidableBvh| {
+            index.sync(&world);
+            let mut out = Vec::new();
+            index.query([-1.0; 3], [1.0; 3], &mut Vec::new(), &mut out);
+            let movers = index.movers.contains_key(&hitbox);
+            let mut found: Vec<_> = out.iter().map(|&i| index.surface(i).collidable).collect();
+            found.sort();
+            (found, movers)
+        };
+        let mut both = vec![wall, hitbox];
+        both.sort();
+        assert_eq!(found(CollidableBvh::default()), (both, true));
+        assert_eq!(found(CollidableBvh::with_contexts()), (vec![wall], false));
     }
 
     #[test]
