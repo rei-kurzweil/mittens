@@ -3,8 +3,8 @@ use std::collections::{HashMap, HashSet};
 use std::time::{Duration, Instant};
 
 use crate::engine::ecs::component::{
-    CollidableComponent, CollisionContextComponent, CollisionResponse, QueryRootMode,
-    TransformComponent, VelocityComponent, ZoneComponent, resolve_component_ref,
+    CollidableComponent, CollisionContextComponent, CollisionResponse, MotionBlendComponent,
+    QueryRootMode, TransformComponent, VelocityComponent, ZoneComponent, resolve_component_ref,
 };
 use crate::engine::ecs::system::{TransformSystem, VelocitySystem, collision_geometry, zone_query};
 use crate::engine::ecs::{ComponentId, World};
@@ -96,6 +96,10 @@ pub struct StaticContactSystem {
     /// it was recorded in (None: world), so a moving context never drags it.
     previous_centers: HashMap<ComponentId, (Option<ComponentId>, [f32; 3])>,
     body_offsets: HashMap<ComponentId, [f32; 3]>,
+    /// Transforms an enabled `MotionBlend` moves, listed once per pass. Their
+    /// owner's machine resolves their contacts; a second resolution here
+    /// would fight the network pose.
+    blended: Vec<ComponentId>,
     broad_phase: CollidableBvh,
     /// Outbound collision context per movement target (a rider's root).
     outbound: HashMap<ComponentId, ComponentId>,
@@ -136,6 +140,7 @@ impl Default for StaticContactSystem {
             contacts: Vec::new(),
             previous_centers: HashMap::new(),
             body_offsets: HashMap::new(),
+            blended: Vec::new(),
             broad_phase: CollidableBvh::with_contexts(),
             outbound: HashMap::new(),
             overlay_spaces: Vec::new(),
@@ -426,6 +431,14 @@ impl StaticContactSystem {
         let mut additional = std::mem::take(&mut self.additional);
         let mut changed = Vec::new();
         self.body_offsets.clear();
+        self.blended.clear();
+        self.blended
+            .extend(world.ids_of::<MotionBlendComponent>().filter_map(|id| {
+                world
+                    .get_component_by_id_as::<MotionBlendComponent>(id)
+                    .filter(|blend| blend.enabled)?;
+                world.parent_of(id)
+            }));
         for (collidable_id, moving) in movers {
             let read_only = world
                 .get_component_by_id_as::<CollidableComponent>(collidable_id)
@@ -488,7 +501,10 @@ impl StaticContactSystem {
                 Some((space, point)) if space == home.context => home.point_to_world(point),
                 _ => center,
             };
-            if !read_only && mounts.is_movement_root_mounted(world, target) {
+            if !read_only
+                && (mounts.is_movement_root_mounted(world, target)
+                    || self.blended.contains(&target))
+            {
                 self.previous_centers.remove(&moving);
                 continue;
             }

@@ -436,6 +436,56 @@ fn a_probe_reports_velocity_acceleration_and_spin() {
 }
 
 #[test]
+fn a_probe_reads_a_teleport_as_no_motion() {
+    let mut scene = load(SCENE);
+    for x in [0.0, 0.0, 30.0] {
+        set_world(&mut scene, "probed", [x, 0.0, 0.0], [0.0, 0.0, 0.0, 1.0]);
+        frame(&mut scene);
+    }
+    for _ in 0..3 {
+        frame(&mut scene);
+        let probe = named(&scene, "probe");
+        let probe = scene
+            .world
+            .get_component_by_id_as::<MotionProbeComponent>(probe)
+            .unwrap();
+        assert_eq!((probe.linear, probe.acceleration), ([0.0; 3], [0.0; 3]));
+    }
+}
+
+/// A peer's truck: its own contact spheres overlap something here, but only
+/// its owner's machine resolves that.
+#[test]
+fn contacts_leave_a_blended_body_alone() {
+    let mut scene = load(
+        r#"
+XR.off()
+let body = T { name = "remote" }
+let blend = MotionBlend.over(0.075) { name = "blend" }
+body.attach(blend)
+let sphere = Zone.sphere(0.5) { Collidable.slide().movement_target(body) {} }
+body.attach(sphere)
+body
+T.position(0.4, 0.0, 0.0) { Zone.cube([0.5, 2.0, 2.0]) { Collidable.static() {} } }
+"#,
+    );
+    // The first correction lands before the body has moved far.
+    blend(&mut scene, "blend").pending_snap = Some(([0.0; 3], [0.0, 0.0, 0.0, 1.0]));
+    for _ in 0..30 {
+        frame(&mut scene);
+        assert!(x(&scene, "remote").abs() < 1.0e-3, "pushed to {}", x(&scene, "remote"));
+    }
+    assert_eq!(scene.systems.multiplayer_blending.foreign_writer_reports(), 0);
+
+    // Handed back to this machine, it collides again.
+    blend(&mut scene, "blend").set_enabled(false);
+    for _ in 0..30 {
+        frame(&mut scene);
+    }
+    assert!(x(&scene, "remote") < -0.1, "still at {}", x(&scene, "remote"));
+}
+
+#[test]
 fn script_api_corrects_and_reads_back() {
     let mut scene = load(
         r#"

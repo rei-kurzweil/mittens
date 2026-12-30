@@ -288,15 +288,20 @@ fn make_pickup(color, cargo, gravity_enabled, options) {
         bed.context.attach(cargo_footing)
     }
     if options && options["socket"] {
+        // The driver's machine sends the truck's motion; the other one's copy
+        // is moved by the blend alone (network/pickup_replication.mms).
+        let probe=MotionProbe.space("world") {name="pickup_motion_probe"}
+        let blend=MotionBlend.over(0.075).snap(4.0).settle(0.15).enabled(false) {name="pickup_motion_blend"}
+        truck.attach(probe)
+        truck.attach(blend)
         fn follow_peer(following,occupied) {
             if following { scripted_driver.active = false }
             truck.set_remote_occupied(occupied)
             cab.remote=following && occupied
             refresh_hud()
-            if following {
-                motion.reset()
-                drive.set_drive(0,0,false)
-            }
+            blend.set_enabled(following)
+            motion.reset()
+            if following {drive.set_drive(0,0,false)}
             gravity.set_enabled(!following && gravity_enabled!=false)
         }
         fn apply_controls(powered,ratios) {
@@ -304,7 +309,7 @@ fn make_pickup(color, cargo, gravity_enabled, options) {
             if ride.apply_ratios(ratios) {hydraulics.refresh()}
         }
         let link=pickup_replication({
-            socket=options.socket name=options.vehicle_id rank=options.rank target=truck
+            socket=options.socket name=options.vehicle_id rank=options.rank target=truck probe=probe blend=blend
             powered=truck.powered mounted=fn() {return scripted_driver.active || truck.drive_status().mounted}
             hydraulics=ride.ratios apply_controls=apply_controls follow_peer=follow_peer
         })
@@ -325,6 +330,7 @@ fn make_pickup(color, cargo, gravity_enabled, options) {
             network.group=null
             network.address=null
             link.dispose()
+            blend.set_enabled(false)
             doors.disconnect()
         }
         motion.owns_motion=link.owns_motion

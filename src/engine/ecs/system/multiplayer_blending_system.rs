@@ -25,6 +25,10 @@ const WRITER_TOLERANCE_DOT: f32 = 1.0 - 1.0e-6;
 /// Probes smooth over a few frames so one uneven frame can't spike the
 /// acceleration.
 const PROBE_SMOOTHING_SECONDS: f32 = 0.05;
+/// A step this long at this speed is a teleport (a respawn, a settled
+/// ragdoll's root), not motion: peers must not carry on along it.
+const TELEPORT_METRES: f32 = 1.0;
+const TELEPORT_MPS: f32 = 100.0;
 /// `since` for a blend that has nothing left to do.
 const SETTLED: f32 = 1.0e6;
 
@@ -105,7 +109,15 @@ impl MultiplayerBlendingSystem {
                 probe.angular = [0.0; 3];
             }
             let rotation = quat_normalize(pose.rotation_quat_xyzw);
-            if let Some((translation, previous_rotation)) = probe.previous {
+            let teleported = probe.previous.is_some_and(|(translation, _)| {
+                let moved = vec3_len(vec3_sub(pose.translation, translation));
+                moved > TELEPORT_METRES && moved > TELEPORT_MPS * dt
+            });
+            if teleported {
+                probe.linear = [0.0; 3];
+                probe.acceleration = [0.0; 3];
+                probe.angular = [0.0; 3];
+            } else if let Some((translation, previous_rotation)) = probe.previous {
                 let raw_linear = vec3_scale(vec3_sub(pose.translation, translation), 1.0 / dt);
                 let raw_angular = vec3_scale(
                     rotation_vector(quat_mul(rotation, quat_conjugate(previous_rotation))),

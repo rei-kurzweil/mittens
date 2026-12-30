@@ -3,10 +3,14 @@ import { f32, vec3, vec4 } from "types"
 // Two peers publish only while they own the pickup. A mount or control change
 // claims it; simultaneous claims favor the host. The resting pose stays owned
 // by the last driver so a late peer receives it along with the hydraulic state.
+// options.probe (MotionProbe) and options.blend (MotionBlend) sit under the
+// target: the owner sends its motion, and while this peer follows, the blend is
+// the target's only writer (local contacts leave it alone then).
 export fn pickup_replication(options) {
     let kind = {
         revision: f32, owner: f32, occupied: f32, powered: f32,
         translation: vec3, rotation: vec4, hydraulics: vec4
+        linear: vec3, acceleration: vec3, angular: vec3
     }
     let state = { revision = 0 owner = 1 occupied = false elapsed = 0.0 outgoing = null generation = 0 }
     fn owns() { return state.owner == options.rank }
@@ -31,6 +35,7 @@ export fn pickup_replication(options) {
         state.outgoing.write({
             revision = state.revision owner = state.owner occupied = occupied powered = powered
             translation = pose.translation rotation = pose.rotation_quat_xyzw hydraulics = options.hydraulics()
+            linear = options.probe.linear() acceleration = options.probe.acceleration() angular = options.probe.angular()
         })
     }
     fn mount_changed(occupied) {
@@ -69,10 +74,8 @@ export fn pickup_replication(options) {
             state.revision = value.revision
             state.owner = value.owner
             state.occupied = occupied
-            // Reusing the decomposed scale on every packet accumulates rounding
-            // under rotated parking slots. Unequal axes disable sphere contacts.
-            options.target.world_trs({ translation = value.translation rotation_quat_xyzw = value.rotation
-                scale = [1.0, 1.0, 1.0] })
+            options.blend.correct({ translation = value.translation rotation_quat_xyzw = value.rotation
+                linear = value.linear acceleration = value.acceleration angular = value.angular })
             options.apply_controls(value.powered > 0.5, value.hydraulics)
         })
     }
