@@ -127,7 +127,8 @@ let player_motion = Velocity {
             T {
                 // Switch tail_wag to "feline" for the pause-between-swings wag.
                 let mitten_avatar = mitten_model(false, { xr = true tail_wag = "canine" }).model
-                mitten_avatar.attach(EM.on())
+                let mitten_glow = EM.on()
+                mitten_avatar.attach(mitten_glow)
                 let mitten_avatar_control = AVC.movement_target("[name='mitten_locomotion_root']") {
                     name = "mitten_avatar_control"
                     // Foot-local sole landmarks for the shared mitten/Bisket shoes.
