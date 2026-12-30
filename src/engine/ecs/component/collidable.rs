@@ -72,7 +72,8 @@ pub struct CollidableComponent {
     pub velocity_source: Option<ComponentRef>,
     /// Runtime: a read-only mover that is not also indexed as an obstacle.
     /// An avatar with limb obstacles sets it on its capsule, so others can
-    /// pass between its legs while the capsule still moves the avatar.
+    /// pass between its legs while the capsule still moves the avatar; its
+    /// torso spheres always have it.
     pub mover_only: bool,
     /// Movement, foot support or both (`.movement_only()`, `.support_only()`).
     pub role: CollidableRole,

@@ -1,6 +1,7 @@
 //! `CollisionDetail::Detailed`: sphere colliders on the torso bones, so a
 //! pitched body still collides where the upright capsule does not reach.
-//! They share the capsule's movement target, response, and enabled state.
+//! They share the capsule's movement target, response, and enabled state, and
+//! only move their own avatar: they are never obstacles (`mover_only`).
 //!
 //! Detailed avatars also carry leg and foot obstacles in an overlay
 //! CollisionContext of their own, so other avatars collide with their legs
@@ -81,6 +82,10 @@ pub(super) fn ensure_detail_spheres(
         collider.response = response;
         collider.query_owner = Some(id);
         collider.horizontal_correction = true;
+        // A read-only avatar's (a peer's) would be obstacles otherwise: seated
+        // in a truck, its chest sits inside the truck's own slide spheres and
+        // shoved the truck sideways every step.
+        collider.mover_only = true;
         collider.enabled = false;
         let collidable = world.add_component(collider);
         let _ = world.set_parent(frame, Some(bone));

@@ -247,6 +247,8 @@ fn detailed_collision_adds_torso_spheres_that_mirror_the_capsule() {
         assert_eq!(collider.response, capsule.response);
         assert_eq!(collider.enabled, capsule.enabled);
         assert_eq!(collider.query_owner, Some(avatar));
+        // A seated peer's torso must not push the truck around it.
+        assert!(collider.mover_only);
         let zone = world.parent_of(sphere).unwrap();
         assert!(matches!(
             world.get_component_by_id_as::<ZoneComponent>(zone).unwrap().shape,
