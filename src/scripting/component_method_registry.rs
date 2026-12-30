@@ -108,7 +108,8 @@ pub(crate) fn legacy_supports_component_method(component_type: &str, method: &st
             ))
         || (matches!(component_type, "Gravity" | "gravity") && matches!(method, "set_enabled" | "on" | "off" | "auto"))
         || (matches!(component_type, "PointerLock" | "pointer_lock") && matches!(method, "set_enabled" | "locked"))
-        || (matches!(component_type, "Grabbable" | "grabbable") && matches!(method, "set_enabled" | "is_enabled"))
+        || (matches!(component_type, "Grabbable" | "grabbable" | "Raycastable" | "raycastable")
+            && matches!(method, "set_enabled" | "is_enabled"))
         || (matches!(component_type, "Velocity" | "velocity")
             && matches!(
                 method,
@@ -411,6 +412,8 @@ pub(crate) fn invoke_component_method(
             }
             Ok(Value::Null)
         }
+        ("Raycastable" | "raycastable", "set_enabled" | "is_enabled") =>
+            super::component_registry::raycastable_registry::call(world, id, method, args, emit_intent),
         ("Gravity" | "gravity", "set_enabled" | "on" | "off" | "auto") =>
             super::component_registry::gravity_registry::call(world, id, method, args),
         ("Acceleration" | "acceleration", "set_drive") => {

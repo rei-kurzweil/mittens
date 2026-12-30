@@ -696,6 +696,9 @@ Raycastable {}
 Raycastable.drag_continuation("captured").drag_mapping("start_ray_plane") {}
 ```
 
+`raycastable.set_enabled(false)` takes what it governs out of ray picking at runtime (hidden
+renderables still take clicks), `set_enabled(true)` puts it back, and `is_enabled()` reads it.
+
 Drag continuation accepts `"auto"`, `"require_target_contact"`, or `"captured"`. Drag mapping
 accepts `"auto"`, `"contact_hit"`, or `"start_ray_plane"`. The two policies are independent.
 `"auto"` preserves legacy inference: controller `Draggable` targets follow captured controller

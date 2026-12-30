@@ -437,24 +437,13 @@ fn pickup_suspension_compresses_without_scaling_tyres() {
                 "headlights must point forward even with a rotated truck"
             );
         }
-        for gauge in ["rpm", "speed", "fuel", "odometer"] {
-            scene
-                .world
-                .find_component(scope, &format!("#pickup_gauge_{gauge}"))
-                .unwrap();
+        for hud in [
+            "#pickup_speedometer",
+            "#truck_damage_readout",
+            "#pickup_hydraulics_panel",
+        ] {
+            scene.world.find_component(scope, hud).unwrap();
         }
-        let gauges = scene
-            .world
-            .find_component(scope, "#pickup_dashboard_gauge_mesh")
-            .unwrap();
-        assert!(
-            scene
-                .visuals
-                .instances()
-                .iter()
-                .any(|instance| instance.component == gauges),
-            "the gauge geometry should be combined into one draw instance"
-        );
         assert!(
             !descendants(&scene.world, scope).into_iter().any(|id| {
                 scene

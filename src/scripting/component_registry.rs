@@ -81,6 +81,8 @@ mod editor_ui_registry;
 mod geometry_registry;
 #[path = "registries/gravity_registry.rs"]
 pub(super) mod gravity_registry;
+#[path = "registries/raycastable_registry.rs"]
+pub(super) mod raycastable_registry;
 #[path = "registries/multiplayer_registry.rs"]
 pub(super) mod multiplayer_registry;
 #[path = "registries/motion_blend_registry.rs"]

@@ -1266,6 +1266,18 @@ pub fn build_mittens_runtime() -> Result<MittensRuntime, mms::RuntimeSpecError> 
                         "interaction_priority",
                         component_signature([mms::ValueType::U8]),
                     );
+                    host_method(
+                        component,
+                        canonical,
+                        "set_enabled",
+                        mms::ValueSignature::new(vec![mms::ValueType::Bool], mms::ValueType::Null),
+                    );
+                    host_method(
+                        component,
+                        canonical,
+                        "is_enabled",
+                        mms::ValueSignature::new(vec![], mms::ValueType::Bool),
+                    );
                 }
                 "PoseCapture" => {
                     for method in ["with_label", "label", "with_asset_name", "asset_name"] {

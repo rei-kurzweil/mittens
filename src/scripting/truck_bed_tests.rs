@@ -339,3 +339,85 @@ fn has(scene: &Universe, name: &str) -> bool {
         .all_components()
         .any(|id| scene.world.component_label(id) == Some(name))
 }
+
+#[test]
+fn the_hud_shows_only_while_on_and_occupied() {
+    use crate::engine::ecs::component::{TextComponent, TransformComponent};
+    use crate::engine::ecs::system::BvhSystem;
+
+    let mut scene = scene(
+        r##"
+        import { pickup_truck } from "../assets/components/vehicles/pickup_truck.mms"
+        let vehicle = pickup_truck(null, null, false)
+        T { vehicle }
+        let control = T { name = "control" }
+        on(control, "DataEvent", fn(event) {
+            let truck = vehicle.query("#pickup_truck")
+            if event == "On" { truck.set_powered(true) }
+            if event == "Off" { truck.set_powered(false) }
+            if event == "Board" { truck.claim_script_driver() }
+            if event == "Leave" { truck.release_script_driver() }
+            if event == "Push" { vehicle.translate_world([10.0, 0.0, 0.0]) }
+        })
+    "##,
+    );
+    let send = |scene: &mut Universe, name: &str| {
+        let control = named(scene, "control");
+        scene.command_queue.push_event(
+            control,
+            EventSignal::DataEvent { name: name.into(), payload: None },
+        );
+        step(scene);
+        step(scene);
+    };
+    let check = |scene: &Universe, shown: bool, when: &str| {
+        for part in ["pickup_speedometer", "truck_damage_readout", "pickup_hydraulics_panel"] {
+            let hidden = scene.world.render_hidden_under(named(scene, part));
+            assert_eq!(!hidden, shown, "{part} {when}");
+        }
+        for (button, clickable) in [("pickup_hydraulics_raise", shown), ("pickup_power_button", true)] {
+            let face = scene
+                .world
+                .find_component(named(scene, button), "renderable")
+                .unwrap();
+            assert_eq!(
+                BvhSystem::renderable_is_raycastable(&scene.world, face),
+                clickable,
+                "{button} {when}"
+            );
+        }
+        let power = named(scene, "pickup_power_button");
+        assert!(!scene.world.render_hidden_under(power), "power button {when}");
+    };
+    check(&scene, false, "off and empty");
+    send(&mut scene, "On");
+    check(&scene, false, "on and empty");
+    send(&mut scene, "Board");
+    check(&scene, true, "on and occupied");
+
+    let readout = |scene: &Universe| {
+        let id = named(scene, "pickup_speedometer_readout");
+        let text = scene.world.get_component_by_id_as::<TextComponent>(id).unwrap();
+        text.text.parse::<f32>().unwrap()
+    };
+    let pointer = |scene: &Universe| {
+        let id = named(scene, "pickup_speedometer_pointer");
+        let pointer = scene.world.get_component_by_id_as::<TransformComponent>(id).unwrap();
+        pointer.rotation_quat_xyzw()
+    };
+    assert_eq!(readout(&scene), 0.0);
+    let resting = pointer(&scene);
+    send(&mut scene, "Push");
+    for _ in 0..12 {
+        scene.update(1.0 / 60.0, &Default::default());
+    }
+    assert!(readout(&scene) > 0.0, "the number follows the truck's speed");
+    assert_ne!(pointer(&scene), resting, "so does the pointer");
+
+    send(&mut scene, "Off");
+    check(&scene, false, "off and occupied");
+    send(&mut scene, "On");
+    check(&scene, true, "on again");
+    send(&mut scene, "Leave");
+    check(&scene, false, "on and left");
+}

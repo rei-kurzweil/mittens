@@ -44,8 +44,9 @@ releasing, dropping or changing fire mode does not refill it. A floating emissiv
 number above the scope shows remaining ammunition, refreshed at most once per
 second, including a final refresh after trigger release. Reloading is not yet
 implemented. Graphics controls are on the cafeteria wall. There are no Editor/ED
-wrappers or calibration controls in the ship. The authored gauge placement is
-retained; hydraulic controls are 20 cm higher, at chassis-local Y=1.80.
+wrappers or calibration controls in the ship. The pickups' speedometer,
+damage readout and hydraulic controls show only while the truck is on and
+someone is in the cab.
 All three pickups load `assets/models/mitten_pickup.glb`. Their closed imported
 parts are individually destroyable; the open lower cabin stays intact. Three
 nearby unit impacts trigger a local cut. Damage is independent per truck, with

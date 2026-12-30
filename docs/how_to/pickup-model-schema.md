@@ -102,9 +102,11 @@ make uniform lift pull the wheels through the deck. The raw compression method
 still directly scales the springs for model checks.
 
 The temporary layout editor, selection tabs and save panel have been removed.
-The authored gauge placement is embedded in its component; the hydraulic panel
-is at chassis-local [0.04, 1.80, -0.70], 20 cm above its previous position.
-Both widgets follow `pickup_chassis_frame`. The ship has no Editor/ED wrapper.
+The speedometer (`pickup_speedometer.mms`) sits behind the steering wheel at
+chassis-local [-0.38, 1.50, -0.52]; the hydraulic panel is at
+[0.04, 1.80, -0.70]. Both follow `pickup_chassis_frame`, and with the damage
+readout they draw and take clicks only while the truck is on and someone is in
+the cab. The ship has no Editor/ED wrapper.
 
 The four requested extensions fit an average body support plane: their mean
 raises/lowers the body, front/rear differences pitch it, and left/right

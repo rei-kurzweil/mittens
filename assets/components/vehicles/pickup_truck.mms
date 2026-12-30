@@ -7,7 +7,7 @@ import { truck_damage_readout } from "./truck_damage_readout.mms"
 import { pickup_model_suspension_bindings, bind_pickup_model_suspension } from "./pickup_model_suspension.mms"
 import { pickup_model_colliders } from "./pickup_model_colliders.mms"
 import { pickup_anime_material } from "../materials/pickup_anime.mms"
-import { pickup_dashboard_gauges } from "./pickup_dashboard_gauges.mms"
+import { pickup_speedometer } from "./pickup_speedometer.mms"
 import { pickup_sliding_colliders } from "./pickup_sliding_colliders.mms"
 import { pickup_ride_height, pickup_ride_transition } from "./pickup_ride_height.mms"
 import { pickup_hydraulics_panel } from "./pickup_hydraulics_panel.mms"
@@ -30,7 +30,6 @@ fn make_pickup(color, cargo, gravity_enabled, options) {
     if options && options["damage_threshold"] != null {
         damage_threshold = options.damage_threshold
     }
-    let gauges=pickup_dashboard_gauges()
     let vehicle_id="pickup"
     if options && options["vehicle_id"] {vehicle_id=options.vehicle_id}
     let doors=pickup_doors(vehicle_id)
@@ -121,8 +120,6 @@ fn make_pickup(color, cargo, gravity_enabled, options) {
         }
         pickup_headlight_glows()
         pickup_bed_rails()
-        // Rough placement behind the steering wheel on the new dashboard.
-        gauges
         T.position(0,0.64,1.50) {
             name="pickup_bed_cargo_mount"
             if cargo!=null { cargo }
@@ -132,7 +129,7 @@ fn make_pickup(color, cargo, gravity_enabled, options) {
     let pose=T.position(-0.047,0,0.568) {name="pickup_chassis_pose" pickup_ride_transition() body}
     let truck=T {
         name="pickup_truck"
-        // Owns the static batches and the separate procedural dashboard pieces.
+        // Owns the static batches and the separate dashboard pieces.
         // No cut material: a holed part keeps the truck's own paint.
         Destroyable.threshold(damage_threshold).remove_below(0.67) {}
         pose
@@ -199,17 +196,42 @@ fn make_pickup(color, cargo, gravity_enabled, options) {
     motion.set_control_input=set_control_input
     truck.attach(pickup_sliding_colliders(truck))
     let power=pickup_power_panel(fn() {if can_control() {truck.set_powered(!truck.powered())}})
-    // Its damage readout, beside the gauges and tilted up to the driver's
-    // eyes, runs only while someone drives.
+    // The HUD: speedometer, damage readout and hydraulics buttons. It draws,
+    // runs and takes clicks only while the truck is on and someone is in the
+    // cab (you, a peer or a script at the wheel, or you beside them). The
+    // power button is always there.
+    let scripted_driver = { active = false }
+    let cab={passenger=false remote=false hud=false}
+    fn following() {
+        if !network.link {return false}
+        return !network.link.owns_motion()
+    }
+    let speedometer=pickup_speedometer({
+        velocity=fn() {return motion.linear()} following=following
+        position=fn() {return truck.world_trs().translation}
+    })
+    // Behind the steering wheel, tilted up to the driver's eyes.
+    let speedometer_spot=T.position(-0.38,1.50,-0.52).rotation(-0.33,0,0) {name="pickup_speedometer_spot" speedometer.root}
+    body.attach(speedometer_spot)
+    // Beside it, tilted the same way.
     let damage_readout=truck_damage_readout(damage,{height=0.14})
     let readout_spot=T.position(-0.18,1.50,-0.52).rotation(-0.33,0,0) {name="pickup_damage_readout_spot" damage_readout.root}
     body.attach(readout_spot)
+    fn refresh_hud() {
+        let status=truck.drive_status()
+        let occupied=status.mounted || scripted_driver.active || cab.remote || cab.passenger
+        let shown=status.powered && occupied
+        if shown==cab.hud {return}
+        cab.hud=shown
+        speedometer.set_active(shown)
+        damage_readout.set_active(shown)
+        hydraulics.set_active(shown)
+    }
     fn mount_changed(occupied) {
         if network.link {network.link.mount_changed(occupied)}
-        damage_readout.set_active(occupied)
+        refresh_hud()
     }
-    body.attach(pickup_driving(truck,motion,[-0.33,1.78,0.30],fn(value) {power.show_power(value)},mount_changed,drive))
-    let scripted_driver = { active = false }
+    body.attach(pickup_driving(truck,motion,[-0.33,1.78,0.30],fn(value) {power.show_power(value) refresh_hud()},mount_changed,drive))
     truck.claim_script_driver = fn() {
         if scripted_driver.active || truck.drive_status().mounted || !can_control() { return false }
         scripted_driver.active = true
@@ -250,12 +272,12 @@ fn make_pickup(color, cargo, gravity_enabled, options) {
     // Whether this machine's player rides it anywhere: the driver's seat
     // (drive_status), the passenger seat or the bed. A seated or carried
     // rider isn't put under the truck, so a query for them finds nothing.
-    let aboard={passenger=false bed=false}
-    on(passenger.mountable,"MountStarted",fn(event) {aboard.passenger=true})
-    on(passenger.mountable,"MountEnded",fn(event) {aboard.passenger=false})
+    let aboard={bed=false}
+    on(passenger.mountable,"MountStarted",fn(event) {cab.passenger=true refresh_hud()})
+    on(passenger.mountable,"MountEnded",fn(event) {cab.passenger=false refresh_hud()})
     on(bed.mountable,"MountStarted",fn(event) {aboard.bed=true})
     on(bed.mountable,"MountEnded",fn(event) {aboard.bed=false})
-    truck.riders_aboard=fn() {return aboard.passenger || aboard.bed || truck.drive_status().mounted}
+    truck.riders_aboard=fn() {return cab.passenger || aboard.bed || truck.drive_status().mounted}
     body.attach(bed.context)
     // Solid parts of the cargo (a turret's disc), in the cargo mount's frame,
     // so bed riders can stand on them.
@@ -269,6 +291,8 @@ fn make_pickup(color, cargo, gravity_enabled, options) {
         fn follow_peer(following,occupied) {
             if following { scripted_driver.active = false }
             truck.set_remote_occupied(occupied)
+            cab.remote=following && occupied
+            refresh_hud()
             if following {
                 motion.reset()
                 drive.set_drive(0,0,false)
