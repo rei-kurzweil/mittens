@@ -958,7 +958,9 @@ arm) and the arm follows tracking. Untracked (desktop, NPCs), `HandPoseDriverSim
 moves it: the arm keeps its animated pose at rest and reaches toward what `.pointer(ref)` holds or
 points at nearby, easing in and out. While tracked but out of the arm's reach it reports
 `HandProxySeparated:<target name>` and `HandProxyJoined:<target name>` DataEvents (for controller
-ghosts). See [hand pose driver simulation](../../task/hand-pose-driver-simulation.md).
+ghosts). `simulated_pose()` is where an untracked hand reaches or holds, as its tracked transform's
+local pose (null at rest or tracked), for sending to peers like a tracked hand. `.ease_tracking(true)`
+eases the arm on and off its source as it becomes valid and invalid (a peer's hands). See [hand pose driver simulation](../../task/hand-pose-driver-simulation.md).
 **Directly constructible** as `HandProxy`. Sources: [Rust implementation](../../../src/engine/ecs/component/hand_proxy.rs) and [MMS registry](../../../src/scripting/component_registry.rs).
 ```mms parse-only
 T { name = "right_hand_target" HandProxy.right("[name='right_xr_hand']").pointer("[name='desktop_pointer']") }

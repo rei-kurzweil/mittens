@@ -89,6 +89,13 @@ by snapping.
    Mitten raiders' rifles) and scripted scenes use the same arms.
    Remote desktop players: their simulated targets travel as hand poses
    on the existing channels, so peers see them point and hold.
+   Landed 2026-12-30, unbuilt: `HandProxy.simulated_pose()` gives the
+   target as a tracked hand's pose, `rooftop_player`'s `hand_pose(side)`
+   picks it or the tracked one, and `peer_players` sends it on the tracked
+   hands' channels as valid (nothing but the invalid flag at rest). The
+   peer's proxies have `ease_tracking`. Still to do: a held item's pose
+   travels separately from the hand; mount it on the peer's hand grip
+   instead, as worn equipment is.
 
 ## Desktop hands with keyboard and mouse (2026-12-06, user plan)
 

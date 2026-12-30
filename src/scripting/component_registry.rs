@@ -4394,6 +4394,13 @@ fn apply_call(
         *proxy = proxy.clone().with_pointer(pointer);
         return Ok(());
     }
+    if method == "ease_tracking"
+        && let Some(proxy) = world
+            .get_component_by_id_as_mut::<crate::engine::ecs::component::HandProxyComponent>(id)
+    {
+        *proxy = proxy.clone().with_ease_tracking(arg_bool(args, 0)?);
+        return Ok(());
+    }
     if (method == "left_hand_target" || method == "right_hand_target")
         && world
             .get_component_by_id_as::<AvatarControlComponent>(id)

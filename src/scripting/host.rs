@@ -968,6 +968,11 @@ impl mms::Host for MittensHost<'_, '_> {
                         .map_err(|e| mms::HostError::failure("XRHand.get_grip_pose", e))?;
                     return Ok(S::Value(value));
                 }
+                if *component_type == "HandProxy" && *method == "simulated_pose" {
+                    let value = super::controller_pose_api::simulated_pose(self.world, id)
+                        .map_err(|e| mms::HostError::failure("HandProxy.simulated_pose", e))?;
+                    return Ok(S::Value(value));
+                }
                 if *component_type == "Material" && matches!(*method, "set_input" | "get_input") {
                     let value =
                         super::configured_registry::material_method(self.world, id, method, &args)

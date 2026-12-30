@@ -459,6 +459,17 @@ export fn peer_players(options: PeerPlayersOptions) -> any {
         send_changing(send.emote_mouth, mouth)
         for i in range(len(VISEMES)) { send_changing(send.visemes[i], local_morph(VISEMES[i])) }
     }
+    // A tracked hand, or a desktop one reaching or holding, goes out as the
+    // same pose. A hand at rest (null) sends only that it's invalid: the peer
+    // keeps its last pose to ease the arm down from.
+    fn send_hand(pose: any, link: any, valid_link: any) {
+        let valid = 0.0
+        if pose != null {
+            valid = 1.0
+            if link.ready() { link.write(pose) }
+        }
+        if valid_link.ready() { valid_link.write(valid) }
+    }
     fn send_poses() {
         if !links.root || !links.root.ready() { return }
         let pose = local.root.world_trs()
@@ -472,16 +483,10 @@ export fn peer_players(options: PeerPlayersOptions) -> any {
             links.root.write(pose)
         }
         if links.head.ready() { links.head.write(local.head_pose()) }
-        if links.left.ready() { links.left.write(local.left.trs()) }
-        if links.right.ready() { links.right.write(local.right.trs()) }
         if links.blink_left.ready() { links.blink_left.write(local.blink("left_eye_blink")) }
         if links.blink_right.ready() { links.blink_right.write(local.blink("right_eye_blink")) }
-        let left_tracked = 0.0
-        let right_tracked = 0.0
-        if local.left_driver.pose_valid() { left_tracked = 1.0 }
-        if local.right_driver.pose_valid() { right_tracked = 1.0 }
-        if links.left_valid.ready() { links.left_valid.write(left_tracked) }
-        if links.right_valid.ready() { links.right_valid.write(right_tracked) }
+        send_hand(local.hand_pose("left"), links.left, links.left_valid)
+        send_hand(local.hand_pose("right"), links.right, links.right_valid)
     }
     // Call every frame: retries, and the 20 Hz send.
     fn tick(dt: f32) {

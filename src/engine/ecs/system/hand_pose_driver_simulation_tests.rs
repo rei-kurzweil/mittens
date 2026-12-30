@@ -192,3 +192,40 @@ fn a_reach_pose_points_minus_z_along_the_direction_under_any_parent() {
     // Its +Y leans to world up.
     assert!(world_pose[1][1] > 0.99);
 }
+
+#[test]
+fn an_easing_hand_blends_onto_its_source_and_back_to_rest() {
+    let mut arm = arm(false, [0.3, 1.0, 0.0], [0.3, 1.0, 0.0]);
+    let easing = proxy(&arm).with_ease_tracking(true);
+    *arm.world
+        .get_component_by_id_as_mut::<HandProxyComponent>(arm.proxy)
+        .unwrap() = easing;
+    let mut system = HandPoseDriverSimulationSystem::default();
+    let mut recorder = Recorder::default();
+    let set_valid = |arm: &mut Arm, valid: bool| {
+        arm.world
+            .get_component_by_id_as_mut::<ControllerXRComponent>(arm.controller)
+            .unwrap()
+            .pose_valid = valid;
+    };
+    tick(&mut arm, &mut system, &mut recorder);
+    assert_eq!(proxy(&arm).arm_weight(), Some(0.0));
+
+    set_valid(&mut arm, true);
+    tick(&mut arm, &mut system, &mut recorder);
+    let first = proxy(&arm).arm_weight().unwrap();
+    assert!(first > 0.0 && first < 0.5, "{first}");
+    for _ in 0..90 {
+        tick(&mut arm, &mut system, &mut recorder);
+    }
+    assert_eq!(proxy(&arm).arm_weight(), Some(1.0));
+
+    set_valid(&mut arm, false);
+    tick(&mut arm, &mut system, &mut recorder);
+    let first = proxy(&arm).arm_weight().unwrap();
+    assert!(first > 0.5 && first < 1.0, "{first}");
+    for _ in 0..90 {
+        tick(&mut arm, &mut system, &mut recorder);
+    }
+    assert_eq!(proxy(&arm).arm_weight(), Some(0.0));
+}

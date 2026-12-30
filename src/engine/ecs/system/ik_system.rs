@@ -145,13 +145,12 @@ fn tick_chain(id: ComponentId, world: &mut World, emit: &mut dyn SignalEmitter) 
         )
     };
     // A simulated hand (its source untracked) solves at the proxy's weight.
-    let simulated = hand_proxy
-        .and_then(|proxy| {
-            world.get_component_by_id_as::<crate::engine::ecs::component::HandProxyComponent>(proxy)
-        })
-        .filter(|proxy| proxy.simulating)
-        .map(|proxy| proxy.weight);
-    if let Some(proxy_weight) = simulated {
+    // So does a tracked one whose proxy eases onto its source.
+    let proxy = hand_proxy.and_then(|proxy| {
+        world.get_component_by_id_as::<crate::engine::ecs::component::HandProxyComponent>(proxy)
+    });
+    let simulated = proxy.is_some_and(|proxy| proxy.simulating);
+    if let Some(proxy_weight) = proxy.and_then(|proxy| proxy.arm_weight()) {
         weight *= proxy_weight;
     }
     if let Some(chain) = world.get_component_by_id_as_mut::<IKChainComponent>(id) {
@@ -166,7 +165,7 @@ fn tick_chain(id: ComponentId, world: &mut World, emit: &mut dyn SignalEmitter) 
     {
         return;
     }
-    if let Some(driver) = xr_pose_driver.filter(|_| simulated.is_none()) {
+    if let Some(driver) = xr_pose_driver.filter(|_| !simulated) {
         let valid = world
             .get_component_by_id_as::<crate::engine::ecs::component::InputXRComponent>(driver)
             .map(|component| component.pose_valid)

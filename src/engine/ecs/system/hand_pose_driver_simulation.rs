@@ -17,6 +17,11 @@
 //! the avatar's grip frame under the solved hand, so a `Grabbable.to_hand`
 //! item goes into the hand as with a tracked controller.
 //!
+//! Peers: while a simulated hand reaches or holds, `HandProxy.simulated_pose()`
+//! is its target as a tracked hand's pose, so scenes send it on the channels
+//! tracked hands use, marked valid (peer_players.mms). The peer's copy has
+//! `ease_tracking`, so its arm eases in and out as validity changes.
+//!
 //! Runs after the body and head are placed (shoulders are current) and
 //! before arm IK reads the targets. Per frame: vector math for the arms of
 //! the avatars AVC runs, on ids retained at bind; pointer hits arrive as
@@ -177,8 +182,17 @@ impl HandPoseDriverSimulationSystem {
             if proxy.simulating {
                 set_local(emit, target, [0.0; 3], [0.0, 0.0, 0.0, 1.0]);
                 proxy.simulating = false;
-                proxy.weight = 0.0;
+                proxy.reaching = false;
+                if !proxy.ease_tracking {
+                    proxy.weight = 0.0;
+                }
                 proxy.aim = None;
+            }
+            if proxy.ease_tracking {
+                proxy.weight += (1.0 - proxy.weight) * (BLEND_RATE * dt_sec).min(1.0);
+                if proxy.weight > 0.999 {
+                    proxy.weight = 1.0;
+                }
             }
             let separated = match (
                 TransformSystem::world_position(world, arm.hand),
@@ -231,6 +245,7 @@ impl HandPoseDriverSimulationSystem {
                     proxy.hold_turn[1] = (proxy.hold_turn[1] - dy * HAND_TURN_PER_PX)
                         .clamp(-HAND_TURN_PITCH, HAND_TURN_PITCH);
                 }
+                proxy.reaching = true;
                 proxy.hold_distance += (proxy.hold_target - proxy.hold_distance)
                     * (HOLD_EASE * dt_sec).min(1.0);
                 proxy.weight += (1.0 - proxy.weight) * (BLEND_RATE * dt_sec).min(1.0);
@@ -253,7 +268,8 @@ impl HandPoseDriverSimulationSystem {
         if aim.is_some() {
             proxy.aim = aim;
         }
-        let goal = if aim.is_some() { 1.0 } else { 0.0 };
+        proxy.reaching = aim.is_some();
+        let goal = if proxy.reaching { 1.0 } else { 0.0 };
         proxy.weight += (goal - proxy.weight) * (BLEND_RATE * dt_sec).min(1.0);
         if proxy.weight < 0.001 {
             proxy.weight = 0.0;

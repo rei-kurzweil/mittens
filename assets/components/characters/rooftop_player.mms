@@ -193,6 +193,15 @@ export fn make_rooftop_player(options: RooftopPlayerOptions) -> any {
     // The arms chase these hand targets (AVC.left_hand_target), each riding
     // its hand's tracked transform: HandProxy's pass-through, which later
     // modes (reach, point, hold) take over (hand-pose-driver-simulation.md).
+    // A peer's hands arrive as its XRHand's GripAim pose: say so, so the
+    // arms read them in the same hand basis the sender's own arms do
+    // (without it the peer's palms faced forward and fingers pointed up).
+    // Set by peer_players (peer_hands = true). A scripted NPC's hand targets
+    // are already in the hand bone's basis.
+    // A peer's hands turn valid when they reach for or hold something and
+    // invalid when they stop, so its arms ease between that and rest.
+    let peer_hands = !local_player && options["peer_hands"] == true
+    let left_proxy = HandProxy.left("[name='" + prefix + "_left_xr_hand']").ease_tracking(peer_hands) {}
     let left = T.position(-0.35, -0.35, -0.25) {
         name = prefix + "_left_target"
         if track_hands {
@@ -201,9 +210,17 @@ export fn make_rooftop_player(options: RooftopPlayerOptions) -> any {
         }
         T {
             name = prefix + "_left_hand_ik"
-            HandProxy.left("[name='" + prefix + "_left_xr_hand']")
+            left_proxy
             if show_hand_targets { hand_target_marker([0.1, 0.9, 1.0]) }
         }
+    }
+    // Untracked (desktop), the right hand reaches for what the mouse
+    // pointer holds or points at among grabbable things.
+    let right_proxy = null
+    if local_player && use_desktop && !use_xr {
+        right_proxy = HandProxy.right("[name='" + prefix + "_right_xr_hand']").pointer("[name='local_desktop_pointer']") {}
+    } else {
+        right_proxy = HandProxy.right("[name='" + prefix + "_right_xr_hand']").ease_tracking(peer_hands) {}
     }
     let right = T.position(0.35, -0.35, -0.25) {
         name = prefix + "_right_target"
@@ -211,15 +228,9 @@ export fn make_rooftop_player(options: RooftopPlayerOptions) -> any {
             Pointer { name = "local_right_pointer" click_max_ray_angle_deg(12.0) click_max_origin_distance(0.16) }
             if pointer_material { pointer_beam() }
         }
-        // Untracked (desktop), the right hand reaches for what the mouse
-        // pointer holds or points at among grabbable things.
         T {
             name = prefix + "_right_hand_ik"
-            if local_player && use_desktop && !use_xr {
-                HandProxy.right("[name='" + prefix + "_right_xr_hand']").pointer("[name='local_desktop_pointer']")
-            } else {
-                HandProxy.right("[name='" + prefix + "_right_xr_hand']")
-            }
+            right_proxy
             if show_hand_targets { hand_target_marker([1.0, 0.2, 0.8]) }
         }
     }
@@ -251,12 +262,6 @@ export fn make_rooftop_player(options: RooftopPlayerOptions) -> any {
         show_ghosts()
     }
     let external_hands = !local_player || !use_xr
-    // A peer's hands arrive as its XRHand's GripAim pose: say so, so the
-    // arms read them in the same hand basis the sender's own arms do
-    // (without it the peer's palms faced forward and fingers pointed up).
-    // Set by peer_players (peer_hands = true). A scripted NPC's hand targets
-    // are already in the hand bone's basis.
-    let peer_hands = !local_player && options["peer_hands"] == true
     let gait = options["walking_ik"]
     // Webcam legs (tools/mediapipe): the sidecar's address, e.g. "127.0.0.1:7301".
     // The local player's legs then follow the camera under its XR-driven hips.
@@ -280,8 +285,8 @@ export fn make_rooftop_player(options: RooftopPlayerOptions) -> any {
     // them) but nothing tracks them either: invalid, so their HandProxies
     // simulate them (rest, reach, hold what the mouse grabs). external()
     // alone marks a hand valid, which pinned the arms on these fixed
-    // targets held out in front and kept a mouse grab out of the hand. Its
-    // peers receive the same invalid flag and rest the arms too.
+    // targets held out in front and kept a mouse grab out of the hand.
+    // Peers get the simulated hands as tracked ones (hand_pose below).
     if local_player && !use_xr {
         left_driver.set_pose_valid(false)
         right_driver.set_pose_valid(false)
@@ -773,6 +778,17 @@ export fn make_rooftop_player(options: RooftopPlayerOptions) -> any {
         return state.model.morph_weight(slot)
     }
     fn head_pose() -> any { return state.head.trs() }
+    // A hand ("left" or "right") as peers should show it, in the root's
+    // space: the tracked pose, else where a desktop hand is reaching or
+    // holding; null when it's at rest.
+    fn hand_pose(side: str) -> any {
+        let driver = right_driver
+        let tracked = right
+        let proxy = right_proxy
+        if side == "left" { driver = left_driver tracked = left proxy = left_proxy }
+        if driver.pose_valid() { return tracked.trs() }
+        return proxy.simulated_pose()
+    }
     fn third_person_enabled() -> bool { return view.third_person }
     fn set_third_person(enabled: bool) {
         if view.third_person == enabled { return }
@@ -817,7 +833,7 @@ export fn make_rooftop_player(options: RooftopPlayerOptions) -> any {
         root = root locomotion = locomotion velocity = velocity head = head left = left right = right model = initial.model
         left_driver = left_driver right_driver = right_driver label = label health = health health_view = health_view hit_zone = hit_zone
         shield_mount = shield_mount shield_meter = shield_meter shield = shield
-        select_avatar = select_avatar watch_pointer = watch_pointer blink = blink head_pose = head_pose
+        select_avatar = select_avatar watch_pointer = watch_pointer blink = blink head_pose = head_pose hand_pose = hand_pose
         apply_desired_height = apply_desired_height toggle_camera_view = toggle_camera_view
         block_camera_toggle = block_camera_toggle
         desired_height = desired_height set_remote_height = set_remote_height
