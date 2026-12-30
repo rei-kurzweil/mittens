@@ -173,9 +173,10 @@ impl SystemWorld {
         queue.flush(world, self, visuals, render_assets);
         cpu_profile.mark(Phase::DebugVisualizations);
 
-        // Audio clock takeover: once audio output is active, use it as the ClockDriver.
+        // Audio clock takeover: once audio output is active, it replaces the
+        // default ClockDriver. One set on purpose (a test's) stays.
         if let Some(driver) = self.audio.driver() {
-            if self.clock.driver_name() != driver.name() {
+            if self.clock.driver_name() == "system" {
                 self.clock.set_driver(driver);
             }
         }
