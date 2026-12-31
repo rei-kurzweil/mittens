@@ -4,7 +4,7 @@ use crate::engine::Universe;
 use crate::engine::ecs::component::{AvatarControlComponent, TransformComponent};
 use crate::engine::ecs::system::TransformSystem;
 use crate::engine::ecs::system::ik::BodyMode;
-use crate::engine::ecs::{ComponentId, EventSignal, World};
+use crate::engine::ecs::{ComponentId, EventSignal, SignalEmitter, World};
 use crate::utils::math::{quat_rotate_vec3, vec3_add, vec3_dot, vec3_len, vec3_scale, vec3_sub};
 
 fn named(scene: &Universe, name: &str) -> ComponentId {
