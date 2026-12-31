@@ -49,12 +49,14 @@ pub(super) fn configure(
                     method(vec![], mms::ValueType::Any),
                 );
             }
-            host_method(
-                component,
-                canonical,
-                "carrier",
-                method(vec![], mms::ValueType::String),
-            );
+            for name in ["carrier", "seat"] {
+                host_method(
+                    component,
+                    canonical,
+                    name,
+                    method(vec![], mms::ValueType::String),
+                );
+            }
             host_method(
                 component,
                 canonical,

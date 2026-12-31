@@ -1,9 +1,10 @@
+import { str, vec3 } from "types"
 import { hold_rider_walking } from "./seat_rider_walking.mms"
 
 // Ride-only places: the passenger seat in the cab, and the bed as a deck you
 // stand and walk on. Neither ever takes the driving controls.
-// Chassis space, like pickup_driving. Occupancy is not replicated; each peer's
-// rider is seen through their avatar pose.
+// Chassis space, like pickup_driving. A peer's rider sits in the seat on this
+// machine too (peer_players), but nothing stops both players taking it.
 //
 // Each Mountable goes on the truck root beside the driver's. A grip anywhere
 // on the truck mounts the free seat whose entry zone holds the rider's head,
@@ -13,33 +14,37 @@ import { hold_rider_walking } from "./seat_rider_walking.mms"
 
 // Builders run only in the constructor chain, not on a live component, so
 // each variant is its own chain; returning it from a function builds it.
-fn ride_mountable(prefix, entry, seat, dismount, auto_zone) {
+fn ride_mountable(prefix: str, entry: any, seat: any, dismount: any, auto_zone: any, hips: any) -> any {
     if auto_zone {
-        return Mountable.entry_zone(entry).mount_anchor(seat).dismount_anchor(dismount).auto_mount_zone(auto_zone).on_grip() {
+        return Mountable.entry_zone(entry).mount_anchor(seat).dismount_anchor(dismount).seat(hips).auto_mount_zone(auto_zone).on_grip() {
             name=prefix+"_mountable"
         }
     }
-    return Mountable.entry_zone(entry).mount_anchor(seat).dismount_anchor(dismount).on_grip() {
+    return Mountable.entry_zone(entry).mount_anchor(seat).dismount_anchor(dismount).seat(hips).on_grip() {
         name=prefix+"_mountable"
     }
 }
 
-fn ride_seat(prefix, entry_center, entry_half_extents, eye, exit, auto_zone) {
+// hips: where the rider's hip joints rest on the seat (they face the
+// truck's way); the peer finds it by its name, prefix + "_hips".
+fn ride_seat(prefix: str, entry_center: vec3, entry_half_extents: vec3, eye: vec3, exit: vec3, auto_zone: any, hip_joints: vec3) -> any {
     let entry_frame=T.position(entry_center[0],entry_center[1],entry_center[2]) { name=prefix+"_entry_frame" }
     let entry=Zone.cube(entry_half_extents).at(entry_frame).role("vehicle_entry") { name=prefix+"_entry_zone" }
     let seat=T.position(eye[0],eye[1],eye[2]) { name=prefix+"_rider_eye_anchor" }
     let dismount=T.position(exit[0],exit[1],exit[2]) { name=prefix+"_dismount_anchor" }
-    let mountable=ride_mountable(prefix, entry, seat, dismount, auto_zone)
+    let hips=T.position(hip_joints[0],hip_joints[1],hip_joints[2]) { name=prefix+"_hips" }
+    let mountable=ride_mountable(prefix, entry, seat, dismount, auto_zone, hips)
     hold_rider_walking(mountable)
     // Bind with let so the frames are built and callers can attach to them;
     // a component written inline in a table stays an unbuilt expression.
-    let frames=T { name=prefix+"_seat" entry_frame entry seat dismount }
+    let frames=T { name=prefix+"_seat" entry_frame entry seat dismount hips }
     return { frames=frames mountable=mountable }
 }
 
 // Mirrors the driver's entry, eye and exit across the cab.
-export fn pickup_passenger_seat() {
-    return ride_seat("pickup_passenger", [1.2,1.05,-0.25], [0.85,1.05,1.0], [0.33,1.78,0.30], [1.95,1.65,-0.25], null)
+// Its cushion's top is at y 1.03 and its backrest's face at z 0.34.
+export fn pickup_passenger_seat() -> any {
+    return ride_seat("pickup_passenger", [1.2,1.05,-0.25], [0.85,1.05,1.0], [0.33,1.78,0.30], [1.95,1.65,-0.25], null, [0.41,1.11,0.21])
 }
 
 // A solid box in the bed's collision context, in chassis space.

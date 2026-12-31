@@ -1222,6 +1222,7 @@ pub fn build_mittens_runtime() -> Result<MittensRuntime, mms::RuntimeSpecError> 
                         .builder_call("context", any(1))
                         .builder_call("air", floats(1))
                         .builder_call("shared", strings(1))
+                        .builder_call("seat", any(1))
                         .builder_call("on_grip", no_args())
                         .builder_call("enabled", booleans(1));
                 }
@@ -1664,6 +1665,15 @@ pub fn build_mittens_runtime() -> Result<MittensRuntime, mms::RuntimeSpecError> 
                         canonical,
                         "bind_body_mount",
                         method(vec![mms::ValueType::Component], mms::ValueType::Null),
+                    );
+                    host_method(
+                        component,
+                        canonical,
+                        "sit_on",
+                        method(
+                            vec![mms::ValueType::String, mms::ValueType::String],
+                            mms::ValueType::Bool,
+                        ),
                     );
                     host_method(
                         component,

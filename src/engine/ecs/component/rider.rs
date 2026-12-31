@@ -11,6 +11,8 @@ pub struct RiderComponent {
     /// Runtime: the movement root and the carry deck it is standing on
     /// (attachment_carry.rs).
     pub(crate) carried_by: Option<(ComponentId, ComponentId)>,
+    /// Runtime: the movement root and the `Mountable.seat` it sits on.
+    pub(crate) seat: Option<(ComponentId, ComponentId)>,
 }
 
 impl Default for RiderComponent {
@@ -27,6 +29,7 @@ impl RiderComponent {
             input: None,
             enabled: true,
             carried_by: None,
+            seat: None,
         }
     }
 

@@ -176,7 +176,9 @@ target rides (seated, carried or attached), and `correct({ ... carrier })`
 blends in that vehicle's space. Such blends run after the others are applied,
 as the vehicle may itself be blended. Boarding and stepping off convert the
 shown pose, so it doesn't jump. `peer_players.mms` sends the root this way
-with `blend_root`; raiders' and loose items' poses are still in world space.
+with `blend_root`, except that a pose carries only a ride number: `peer_rides.mms`
+announces each ride's vehicle and seat once, reliably, and poses of a ride not
+announced yet are dropped. Raiders' and loose items' poses are still in world space.
 
 ### Bound channels
 

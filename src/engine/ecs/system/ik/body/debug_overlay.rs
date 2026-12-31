@@ -221,6 +221,7 @@ impl BodySolverSystem {
             let posture = match sample.mode {
                 BodyMode::Vertical => "UPRIGHT",
                 BodyMode::Horizontal => "CRAWL",
+                BodyMode::Seated => "SEATED",
             };
             let motion = if sample.mounted { "MOUNTED" } else { motion(world, avatar) };
             let Some(floor) = sample.floor else {

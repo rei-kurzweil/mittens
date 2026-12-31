@@ -3973,6 +3973,9 @@ fn apply_call(
             "context" => current.context(arg_component_ref(world, args, 0)?),
             "air" => current.air(arg_f32(args, 0)?),
             "shared" => current.shared(arg_str(args, 0)?),
+            // Null is no seat, for a mountable built with an optional one.
+            "seat" if matches!(args, [Value::Null]) => current,
+            "seat" => current.seat(arg_component_ref(world, args, 0)?),
             "on_grip" => current.on_grip(),
             "enabled" => current.enabled(arg_bool(args, 0)?),
             _ => return Err(format!("Mountable: unknown builder '{method}'")),

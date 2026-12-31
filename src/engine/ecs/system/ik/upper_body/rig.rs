@@ -11,7 +11,7 @@ use crate::utils::math::{quat_conjugate, quat_from_axis_angle, quat_mul, vec3_le
 /// Pitch shares: the pelvis takes half, the spine bones above it split the rest.
 pub(crate) const PELVIS_SHARE: f32 = 0.5;
 /// Torso bones: hips, spine, chest and an optional upper chest.
-const MAX_BONES: usize = 4;
+pub(super) const MAX_BONES: usize = 4;
 
 #[derive(Debug, Clone)]
 pub(crate) struct SpineRig {
@@ -19,9 +19,16 @@ pub(crate) struct SpineRig {
     /// Hips, spine, chest, then upper chest when mapped; `count` are in use.
     pub(crate) bones: [ComponentId; MAX_BONES],
     pub(crate) count: usize,
-    rest: [TransformTrs; MAX_BONES],
+    pub(super) rest: [TransformTrs; MAX_BONES],
     /// Each bone's rest rotation in the model-root frame.
-    rest_in_root: [[f32; 4]; MAX_BONES],
+    pub(super) rest_in_root: [[f32; 4]; MAX_BONES],
+    pub(super) neck: ComponentId,
+    pub(super) neck_rest: TransformTrs,
+    pub(super) neck_in_root: [f32; 4],
+    /// Root-frame rest positions: the hips bone, and midway between the hip
+    /// joints.
+    pub(super) hips_in_root: [f32; 3],
+    pub(super) hip_joints_in_root: [f32; 3],
     /// Root-frame rest offsets between consecutive torso bones, then last
     /// torso bone→neck and neck→head; `count + 1` are in use.
     segments: [[f32; 3]; MAX_BONES + 1],
@@ -33,7 +40,10 @@ pub(crate) struct SpineRig {
     /// Root-frame axis that pitches the torso forward (the avatar's left).
     pub(crate) pitch_axis: [f32; 3],
     pub(crate) generation: u64,
-    active: bool,
+    pub(super) active: bool,
+    /// Sitting also turned the neck, which the head/neck constraint owns
+    /// otherwise.
+    pub(super) neck_turned: bool,
     body_mount: Option<ComponentId>,
 }
 
@@ -98,7 +108,10 @@ impl SpineRig {
         }
         // The head is spliced under its mount at runtime; its rest position
         // relative to the neck still comes from the rest pose.
-        points[count] = rest_in(world, root, neck)?.translation;
+        let neck_pose = rest_in(world, root, neck)?;
+        points[count] = neck_pose.translation;
+        let (t, r, s) = read_bone_rest_pose(world, neck);
+        let neck_rest = TransformTrs::new(t, r, s);
         let neck_to_head =
             rest_model_relative_to(world, neck, head).ok_or("head is not below mapped neck")?;
         let neck_matrix = rest_model_relative_to(world, root, neck).ok_or("neck outside root")?;
@@ -144,6 +157,11 @@ impl SpineRig {
             count,
             rest,
             rest_in_root,
+            neck,
+            neck_rest,
+            neck_in_root: neck_pose.rotation_quat_xyzw,
+            hips_in_root: points[0],
+            hip_joints_in_root: mid_hips,
             segments,
             hips_to_hip_joints: vec3_sub(mid_hips, points[0]),
             thigh_length: vec3_len(vec3_sub(left_knee, left_hip)),
@@ -151,6 +169,7 @@ impl SpineRig {
             pitch_axis: left.map(|v| v / width),
             generation: report.generation,
             active: false,
+            neck_turned: false,
             body_mount: None,
         })
     }
@@ -288,11 +307,19 @@ impl SpineRig {
                 emit_pose(emit, self.bones[i], self.rest[i]);
             }
         }
+        if self.neck_turned
+            && world
+                .get_component_by_id_as::<TransformComponent>(self.neck)
+                .is_some()
+        {
+            emit_pose(emit, self.neck, self.neck_rest);
+        }
+        self.neck_turned = false;
         self.active = false;
     }
 }
 
-fn emit_pose(emit: &mut dyn SignalEmitter, id: ComponentId, pose: TransformTrs) {
+pub(super) fn emit_pose(emit: &mut dyn SignalEmitter, id: ComponentId, pose: TransformTrs) {
     emit.push_intent_now(
         id,
         IntentValue::UpdateTransform {
@@ -305,7 +332,7 @@ fn emit_pose(emit: &mut dyn SignalEmitter, id: ComponentId, pose: TransformTrs) 
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::*;
     use crate::engine::ecs::system::ik::body::{KNEE_RADIUS, hip_joint_height, solve_pitch};
 
@@ -318,7 +345,7 @@ mod tests {
 
     /// An upright synthetic torso: `rises` are the segment heights from the
     /// hips up to the head, one more than the torso bone count.
-    fn rig(rises: &[f32]) -> SpineRig {
+    pub(in crate::engine::ecs::system::ik::upper_body) fn rig(rises: &[f32]) -> SpineRig {
         let mut world = World::default();
         let id = world.add_component(TransformComponent::new());
         let count = rises.len() - 1;
@@ -332,6 +359,11 @@ mod tests {
             count,
             rest: [TransformTrs::new([0.0; 3], [0.0, 0.0, 0.0, 1.0], [1.0; 3]); MAX_BONES],
             rest_in_root: [[0.0, 0.0, 0.0, 1.0]; MAX_BONES],
+            neck: id,
+            neck_rest: TransformTrs::new([0.0; 3], [0.0, 0.0, 0.0, 1.0], [1.0; 3]),
+            neck_in_root: [0.0, 0.0, 0.0, 1.0],
+            hips_in_root: [0.0, 0.9, 0.0],
+            hip_joints_in_root: [0.0, 0.82, 0.0],
             segments,
             hips_to_hip_joints: [0.0, -0.08, 0.0],
             thigh_length: 0.4,
@@ -339,6 +371,7 @@ mod tests {
             pitch_axis: [1.0, 0.0, 0.0],
             generation: 0,
             active: false,
+            neck_turned: false,
             body_mount: None,
         }
     }

@@ -51,6 +51,24 @@ and tiny avatar scales.
   target to 0.7 m and checks horizontal mode, knees and ankles on the roof, a
   near-horizontal torso, and a clean return to vertical.
 
+### Seated
+
+`"seated"` is a result only: `auto` picks it while the avatar has a seat
+(`Mountable.seat`, or `sit_on()` for a peer's copy); a forced posture still
+wins. The body hangs from the seat instead of the head:
+
+- **Hips** (`upper_body/seated.rs`): the model root is placed so the hip joints
+  are on the seat, facing its way. The spine and neck share one bend toward
+  the tracked head, up to 1.2 rad, and a small twist after it. Whatever they
+  can't reach moves the hips off the seat, so the neck never stretches and the
+  head stays where it's tracked.
+- **Legs** (`lower_body/seated.rs`): no IK. Turns from the rest pose about the
+  avatar's own axes, so they fit any skeleton. The angles are constants there.
+- Boarding puts the head where it is sitting upright, so eye height follows
+  the avatar's size instead of the mount anchor's height.
+- Entering and leaving is immediate, with no blend. The pickup's two front
+  seats have seats; turrets, the motorcycle and NPC drivers don't yet.
+
 ### MMS posture and worn equipment
 
 `avatar.posture_state()` reads the current solved `mode` and `pose`. Subscribe

@@ -1,12 +1,16 @@
 import { hold_rider_walking } from "./seat_rider_walking.mms"
 // Input and heading refreshes publish commands to existing native Velocity.
 // This removable asset registers no global callback or MMS pose integration.
-export fn pickup_driving(truck,motion,driver_eye,power_changed,mount_changed,acceleration) {
+// driver_hips: where the driver's hip joints rest on the seat, facing the
+// truck's way; null leaves them standing at the eye anchor.
+export fn pickup_driving(truck: any,motion: any,driver_eye: any,power_changed: any,mount_changed: any,acceleration: any,driver_hips: any) -> any {
     if driver_eye==null { driver_eye=[-0.48,1.90,-0.20] }
     let entry_frame=T.position(-1.2,1.05,-0.25) { name="pickup_entry_frame" }
     let entry=Zone.cube([0.85,1.05,1.0]).at(entry_frame).role("vehicle_entry") { name="pickup_entry_zone" }
     let seat=T.position(driver_eye[0],driver_eye[1],driver_eye[2]) { name="pickup_driver_eye_anchor" }
     let exit=T.position(-1.95,1.65,-0.25) { name="pickup_dismount_anchor" }
+    let hips=null
+    if driver_hips!=null { hips=T.position(driver_hips[0],driver_hips[1],driver_hips[2]) { name="pickup_driver_hips" } }
     let attachment={mountable=null}
     let state={powered=false mounted=false axis=[0,0] w=false a=false s=false d=false brake=false last_throttle=0 last_steering=0 last_brake=false}
     fn publish(refresh) {
@@ -46,7 +50,7 @@ export fn pickup_driving(truck,motion,driver_eye,power_changed,mount_changed,acc
         if controller {controller.clear_driver(truck)}
     }
     fn install_mountable() {
-        let mountable=Mountable.entry_zone(entry).mount_anchor(seat).dismount_anchor(exit).on_grip() {}
+        let mountable=Mountable.entry_zone(entry).mount_anchor(seat).dismount_anchor(exit).seat(hips).on_grip() {}
         hold_rider_walking(mountable)
         attachment.mountable=mountable
         on(mountable,"MountStarted",fn(event) {
@@ -96,5 +100,7 @@ export fn pickup_driving(truck,motion,driver_eye,power_changed,mount_changed,acc
         state.axis=[Math.clamp(steering,-1,1),Math.clamp(throttle,-1,1)] state.brake=braking publish(false)
     }
     truck.drive_status=fn() {return {powered=state.powered mounted=state.mounted linear=motion.linear() angular=motion.angular()}}
-    return T {name="pickup_driver_controls" entry_frame entry seat exit}
+    let controls=T {name="pickup_driver_controls" entry_frame entry seat exit}
+    if hips {controls.attach(hips)}
+    return controls
 }

@@ -296,7 +296,7 @@ impl LowerBodyIkSystem {
                 continue;
             }
             let mut node = Some(id);
-            let mounted = attachments.is_avatar_mounted(id);
+            let mounted = attachments.is_avatar_mounted(id) || avatar.seat.is_some();
             let mut tracking = None;
             let mut xr_tracked = false;
             let mut support_frame = None;
@@ -461,7 +461,11 @@ impl LowerBodyIkSystem {
                         eprintln!("[LowerBodyIK] webcam legs requested but leg IK is {status:?}");
                     }
                     if let Some(rig) = &mut instance.rig {
-                        rig.restore(world, emit);
+                        if avatar.solved_posture == super::super::BodyMode::Seated {
+                            rig.sit(emit);
+                        } else {
+                            rig.restore(world, emit);
+                        }
                     }
                     instance.walking.reset();
                     instance.airborne.reset();

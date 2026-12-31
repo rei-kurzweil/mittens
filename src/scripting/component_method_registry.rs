@@ -187,6 +187,7 @@ pub(crate) fn legacy_supports_component_method(component_type: &str, method: &st
                     | "capsule_ready"
                     | "posture_state"
                     | "bind_body_mount"
+                    | "sit_on"
                     | "set_third_person"
                     | "set_legs_enabled"
                     | "set_paused"
@@ -305,6 +306,26 @@ pub(crate) fn invoke_component_method(
                 .ok_or("bind_body_mount(): expected an AvatarControl")?;
             avatar.body_mount = Some(*mount);
             Ok(Value::Null)
+        }
+        ("AvatarControl" | "AVC" | "avatar_control", "sit_on") => {
+            let [Value::String(vehicle), Value::String(seat_name)] = args else {
+                return Err("sit_on(): expected a vehicle's shared id and a seat's name".into());
+            };
+            let current = world
+                .get_component_by_id_as::<AvatarControlComponent>(id)
+                .ok_or("sit_on(): expected an AvatarControl")?
+                .seat;
+            let seat = if vehicle.is_empty() || seat_name.is_empty() {
+                None
+            } else {
+                crate::engine::ecs::system::attachment_system::shared_seat_named(
+                    world, vehicle, seat_name, current,
+                )
+            };
+            if let Some(avatar) = world.get_component_by_id_as_mut::<AvatarControlComponent>(id) {
+                avatar.seat = seat;
+            }
+            Ok(Value::Bool(seat.is_some()))
         }
         ("AvatarControl" | "AVC" | "avatar_control", "capsule_ready") => {
             if !args.is_empty() {
@@ -1643,7 +1664,7 @@ pub(crate) fn invoke_component_method(
         )
         | (
             "MotionProbe" | "motion_probe",
-            "linear" | "acceleration" | "angular" | "carrier" | "pose",
+            "linear" | "acceleration" | "angular" | "carrier" | "seat" | "pose",
         ) => super::component_registry::motion_blend_registry::call(world, id, method, args),
         (
             "MediaPipeTracking" | "mediapipe_tracking",

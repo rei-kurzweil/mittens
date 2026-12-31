@@ -558,6 +558,7 @@ impl SystemWorld {
         self.body_solver.draw_debug(world, visuals, queue, dt_sec);
         self.body_solver.apply_body_yaw(world);
         self.body_solver.apply_posture_colliders(world);
+        self.upper_body_ik.release_seats(world, queue);
         self.upper_body_ik.tick(world, queue, &self.body_solver);
         self.lower_body_ik.sync_modes(&self.body_solver);
         queue.flush(world, self, visuals, render_assets);
@@ -580,6 +581,10 @@ impl SystemWorld {
             &self.humanoid_bone_map,
             dt_sec,
         );
+        if self.upper_body_ik.tick_seated(world, queue) {
+            // Hand targets and arms start from the shoulders this placed.
+            queue.flush(world, self, visuals, render_assets);
+        }
         // Locomotion contact: what gap the legs left between the posture's
         // contacts and their support shifts the tracked world (applied at
         // the next frame's XR prepare).

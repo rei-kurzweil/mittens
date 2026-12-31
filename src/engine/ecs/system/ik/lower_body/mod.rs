@@ -4,6 +4,7 @@ mod crouch;
 mod kneel;
 mod leg;
 mod rig;
+mod seated;
 mod support;
 mod system;
 mod tracked;

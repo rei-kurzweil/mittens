@@ -526,9 +526,10 @@ impl HeadNeckBodyConstraintSystem {
             if avatar.paused {
                 continue;
             }
+            let seated = avatar.solved_posture == super::BodyMode::Seated;
             let result = if !avatar.head_neck_body_enabled || !avatar.neck_pin_enabled {
                 Err(HeadNeckBodyConstraintStatus::Disabled)
-            } else if attachments.is_avatar_mounted(id) {
+            } else if attachments.is_avatar_mounted(id) || avatar.seat.is_some() {
                 Err(HeadNeckBodyConstraintStatus::Mounted)
             } else if let Some(constraint) = &avatar.head_neck_body_constraint {
                 constraint.candidate(world, avatar)
@@ -588,11 +589,14 @@ impl HeadNeckBodyConstraintSystem {
                     {
                         eprintln!("[HeadNeckBodyConstraint] {id:?}: fallback: {reason}");
                     }
-                    if !matches!(
-                        status,
-                        HeadNeckBodyConstraintStatus::Pending
-                            | HeadNeckBodyConstraintStatus::InvalidPose
-                    ) {
+                    // Seated bodies hang from the seat (upper_body/seated.rs).
+                    if !seated
+                        && !matches!(
+                            status,
+                            HeadNeckBodyConstraintStatus::Pending
+                                | HeadNeckBodyConstraintStatus::InvalidPose
+                        )
+                    {
                         super::head_pose_body_xz_follow::tick_one(id, world, emit, fallback_head);
                     }
                 }

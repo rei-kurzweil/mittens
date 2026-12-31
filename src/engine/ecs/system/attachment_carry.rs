@@ -156,6 +156,14 @@ pub(crate) fn carrier_velocity(world: &World, node: ComponentId) -> [f32; 3] {
     }
 }
 
+/// The seat a mounted movement root sits on.
+pub(crate) fn rider_seat(world: &World, root: ComponentId) -> Option<ComponentId> {
+    world.ids_of::<RiderComponent>().find_map(|rider| {
+        let (seated, seat) = world.get_component_by_id_as::<RiderComponent>(rider)?.seat?;
+        (seated == root).then_some(seat)
+    })
+}
+
 /// The vehicle a `Mountable.shared` id names here, if it's in the scene.
 pub(crate) fn shared_carrier_named(world: &World, shared_id: &str) -> Option<ComponentId> {
     world
@@ -167,6 +175,35 @@ pub(crate) fn shared_carrier_named(world: &World, shared_id: &str) -> Option<Com
         })
         .and_then(|id| world.parent_of(id))
         .filter(|&id| world.get_component_by_id_as::<TransformComponent>(id).is_some())
+}
+
+/// The seat transform named `seat` on the vehicle a shared id names. `current`
+/// is returned while it's still that seat, which saves searching the vehicle.
+pub(crate) fn shared_seat_named(
+    world: &World,
+    shared_id: &str,
+    seat: &str,
+    current: Option<ComponentId>,
+) -> Option<ComponentId> {
+    let vehicle = shared_carrier_named(world, shared_id)?;
+    let is_seat = |id: ComponentId| {
+        world.component_label(id) == Some(seat)
+            && world.get_component_by_id_as::<TransformComponent>(id).is_some()
+    };
+    if let Some(id) = current
+        && is_seat(id)
+        && is_descendant_or_self(world, vehicle, id)
+    {
+        return Some(id);
+    }
+    let mut pending = vec![vehicle];
+    while let Some(id) = pending.pop() {
+        if is_seat(id) {
+            return Some(id);
+        }
+        pending.extend(world.children_of(id).iter().copied());
+    }
+    None
 }
 
 /// The nearest vehicle with a shared id that `node` rides, seated, carried on

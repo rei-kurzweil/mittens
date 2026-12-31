@@ -18,12 +18,14 @@ mod paw_capture;
 mod support_outline;
 
 /// Vertical is everything an upright avatar does today. Horizontal is on hands
-/// and knees.
+/// and knees. Seated hangs from a seat instead of the head: hips on it, legs
+/// in a sitting pose.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum BodyMode {
     #[default]
     Vertical,
     Horizontal,
+    Seated,
 }
 
 impl BodyMode {
@@ -31,6 +33,7 @@ impl BodyMode {
         match self {
             Self::Vertical => "vertical",
             Self::Horizontal => "horizontal",
+            Self::Seated => "seated",
         }
     }
 
@@ -40,6 +43,7 @@ impl BodyMode {
         match self {
             Self::Vertical => "standing",
             Self::Horizontal => "hands_and_knees",
+            Self::Seated => "sitting",
         }
     }
 }
@@ -200,7 +204,10 @@ impl BodySolverSystem {
                 }
                 continue;
             };
-            let mounted = attachments.is_avatar_mounted(id);
+            let seated = avatar
+                .seat
+                .is_some_and(|seat| world_matrix(world, seat).is_some());
+            let mounted = seated || attachments.is_avatar_mounted(id);
             let flying = !mounted && avatar.posture == BodyPosture::Auto && is_flying(world, id);
             let feet = (!mounted && !flying).then(|| lower.feet(id)).flatten();
             let sampled = feet.and_then(|feet| {
@@ -242,9 +249,16 @@ impl BodySolverSystem {
                 ENTER_HEAD_FRACTION * standing
             };
             let exit = EXIT_HEAD_FRACTION * standing;
+            // Getting up starts from standing, floor or not.
+            let from = if instance.mode == BodyMode::Seated {
+                BodyMode::Vertical
+            } else {
+                instance.mode
+            };
             let (next, reason) = match avatar.posture {
                 BodyPosture::Vertical => (BodyMode::Vertical, "forced"),
                 BodyPosture::Horizontal => (BodyMode::Horizontal, "forced"),
+                BodyPosture::Auto if seated => (BodyMode::Seated, "seat"),
                 BodyPosture::Auto if mounted => (BodyMode::Vertical, "mounted"),
                 BodyPosture::Auto if flying => (BodyMode::Vertical, "flight"),
                 // Pitching relies on the head/neck constraint to place the
@@ -254,10 +268,10 @@ impl BodySolverSystem {
                 BodyPosture::Auto if !avatar.neck_pin_enabled || !avatar.head_neck_body_enabled => {
                     (BodyMode::Vertical, "no_neck_constraint")
                 }
-                BodyPosture::Auto => match (instance.mode, head_above) {
-                    (_, None) => (instance.mode, "no floor"),
-                    _ if instance.dwell < MIN_DWELL_SEC => (instance.mode, "minimum dwell"),
-                    (BodyMode::Vertical, Some(above)) => {
+                BodyPosture::Auto => match (from, head_above) {
+                    (_, None) => (from, "no floor"),
+                    _ if instance.dwell < MIN_DWELL_SEC => (from, "minimum dwell"),
+                    (BodyMode::Vertical | BodyMode::Seated, Some(above)) => {
                         if above < ENTER_HEAD_FRACTION * standing {
                             (BodyMode::Horizontal, "head_height")
                         } else if above < enter {
@@ -281,6 +295,16 @@ impl BodySolverSystem {
             }
             if avatar.solved_posture != instance.mode {
                 publish_posture(world, emit, id, instance.mode, reason);
+            }
+            let head_offset = Some(spine.seated_head_offset());
+            if let Some(avatar) = world.get_component_by_id_as_mut::<AvatarControlComponent>(id)
+                && (avatar.seated_head_offset != head_offset || avatar.seat.is_some() != seated)
+            {
+                avatar.seated_head_offset = head_offset;
+                if !seated {
+                    // Its seat went with the vehicle.
+                    avatar.seat = None;
+                }
             }
             let goal = if instance.mode == BodyMode::Horizontal {
                 1.0

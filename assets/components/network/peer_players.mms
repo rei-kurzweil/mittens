@@ -3,6 +3,7 @@ import { make_rooftop_player } from "../characters/rooftop_player.mms"
 import { controller_hand_curls } from "./controller_hand_curls.mms"
 import { vroid_facial_emotes } from "../animations/facial_emotes.mms"
 import { peer_ragdoll } from "./peer_ragdoll.mms"
+import { peer_rides } from "./peer_rides.mms"
 
 // Two-player sessions: the local player sent to the peer and the peer's
 // player built here, over typed UDP channels (the scheme Minimal Town uses).
@@ -21,7 +22,9 @@ import { peer_ragdoll } from "./peer_ragdoll.mms"
 //
 // Aboard a truck or a train, the root is sent relative to it (with
 // blend_root), so the peer sees the rider in place on their own copy of the
-// vehicle rather than where the vehicle was when the pose was sent.
+// vehicle rather than where the vehicle was when the pose was sent. The pose
+// carries only the ride's number; peer_rides says which vehicle and seat that
+// is, and sits the peer's avatar in it.
 //
 // The peer's player is built when they join and removed when they leave.
 // Scene state that also travels (a train, pickups, ...) connects through the
@@ -104,9 +107,9 @@ export fn peer_players(options: PeerPlayersOptions) -> any {
     // A head or hand in its root's space, with its speed there.
     let limb_type = { translation: vec3, rotation_quat_xyzw: vec4, scale: vec3, linear: vec3 }
     // The root with its motion, measured by a MotionProbe on the sender, both
-    // relative to the shared vehicle it rides (carrier; "" for the world).
+    // relative to the vehicle of the ride it's on (peer_rides; 0 for the world).
     let motion_type = { translation: vec3, rotation_quat_xyzw: vec4, scale: vec3,
-        linear: vec3, acceleration: vec3, angular: vec3, carrier: str }
+        linear: vec3, acceleration: vec3, angular: vec3, ride: f32 }
     let blend_root = options["blend_root"] == true
     let blending = { on = true probe = null }
     if blend_root {
@@ -138,6 +141,7 @@ export fn peer_players(options: PeerPlayersOptions) -> any {
     }
     let ragdolls = peer_ragdoll({ socket = socket local = local root = root
         remote = fn() -> any { return peer.player } on_down = pause_poses })
+    let rides = peer_rides({ socket = socket remote = fn() -> any { return peer.player } })
     let links = {
         root = null head = null left = null right = null blink_left = null blink_right = null
         left_valid = null right_valid = null avatar = null height = null flight = null head_mode = null emote = null
@@ -305,6 +309,7 @@ export fn peer_players(options: PeerPlayersOptions) -> any {
     fn disconnect() {
         hand_curls.disconnect()
         ragdolls.disconnect()
+        rides.disconnect()
         if options["on_disconnect"] { options.on_disconnect() }
         connection.avatar_retry = null
         if connection.root { connection.root.remove_subtree() connection.root = null }
@@ -426,7 +431,20 @@ export fn peer_players(options: PeerPlayersOptions) -> any {
             remote.select_avatar(sample.value, receive_avatar_status)
         })
         if blend_root {
-            receive_pose(group, "root.motion", address, motion_type, shown.root)
+            rides.connect(group, address)
+            let root_motion = socket.subscribe("root.motion").from(address).type(motion_type)
+            group.attach(root_motion)
+            on(root_motion, "UdpSample", fn(sample) {
+                let pose = sample.value
+                let vehicle = rides.vehicle(pose.ride)
+                // Its announcement is still on the way: hold the last pose.
+                if vehicle == null { return }
+                show_pose(shown.root, {
+                    translation = pose.translation rotation_quat_xyzw = pose.rotation_quat_xyzw
+                    linear = pose.linear acceleration = pose.acceleration angular = pose.angular carrier = vehicle
+                })
+                rides.sit()
+            })
         } else {
             let root_channel = socket.subscribe("root").from(address).type(pose_type)
             group.attach(root_channel)
@@ -558,7 +576,7 @@ export fn peer_players(options: PeerPlayersOptions) -> any {
                 links.root.write({
                     translation = pose.translation rotation_quat_xyzw = pose.rotation_quat_xyzw scale = world_pose.scale
                     linear = probe.linear() acceleration = probe.acceleration() angular = probe.angular()
-                    carrier = probe.carrier()
+                    ride = rides.current(probe.carrier(), probe.seat())
                 })
             }
         } else {

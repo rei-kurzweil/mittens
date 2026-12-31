@@ -17,6 +17,8 @@ pub(super) struct Leg {
     pub(super) rest_flexion: f32,
     /// Foot rest rotation in the model-root frame, for kneeling foot goals.
     pub(super) foot_in_root: [f32; 4],
+    /// Thigh, shin and foot rest rotations in the model-root frame.
+    pub(super) rest_in_root: [[f32; 4]; 3],
     pub(super) active: bool,
 }
 
@@ -26,6 +28,8 @@ pub(super) struct LowerBodyRig {
     pub(super) root: ComponentId,
     pub(super) hips: ComponentId,
     pub(super) legs: [Leg; 2],
+    /// Root-frame unit vector toward the avatar's left.
+    pub(super) left: [f32; 3],
     pub(super) ancestors: Vec<(ComponentId, Option<ComponentId>)>,
     pub(crate) generation: u64,
 }
@@ -113,11 +117,14 @@ impl LowerBodyRig {
             if vec3_len(rest[1].translation) < 1e-4 || vec3_len(rest[2].translation) < 1e-4 {
                 return Err("zero leg segment");
             }
-            let foot_in_root = TransformTrs::from_matrix(
-                rest_model_relative_to(world, root, joints[2]).ok_or("foot outside model root")?,
-            )
-            .map_err(|_| "invalid foot rest pose")?
-            .rotation_quat_xyzw;
+            let mut rest_in_root = [[0.0, 0.0, 0.0, 1.0]; 3];
+            for (rotation, joint) in rest_in_root.iter_mut().zip(joints) {
+                *rotation = TransformTrs::from_matrix(
+                    rest_model_relative_to(world, root, joint).ok_or("leg outside model root")?,
+                )
+                .map_err(|_| "invalid leg rest pose")?
+                .rotation_quat_xyzw;
+            }
             let mut node = joints[2];
             while node != root {
                 let parent = world.parent_of(node);
@@ -137,7 +144,8 @@ impl LowerBodyRig {
                 )
                 .clamp(-1.0, 1.0)
                 .acos(),
-                foot_in_root,
+                foot_in_root: rest_in_root[2],
+                rest_in_root,
                 active: false,
             })
         };
@@ -156,10 +164,20 @@ impl LowerBodyRig {
         if legs[0].joints.iter().any(|id| legs[1].joints.contains(id)) {
             return Err("leg maps share joints");
         }
+        let hip = |leg: &Leg| -> Result<[f32; 3], &'static str> {
+            let rest = rest_model_relative_to(world, root, leg.joints[0])
+                .ok_or("thigh outside model root")?;
+            Ok([rest[3][0], 0.0, rest[3][2]])
+        };
+        let across = crate::utils::math::vec3_sub(hip(&legs[0])?, hip(&legs[1])?);
+        if vec3_len(across) < 1e-4 {
+            return Err("hip joints coincide");
+        }
         Ok(Self {
             root,
             hips,
             legs,
+            left: vec3_normalize(across),
             ancestors,
             generation: report.generation,
         })

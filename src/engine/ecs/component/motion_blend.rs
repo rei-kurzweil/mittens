@@ -190,6 +190,9 @@ pub struct MotionProbeComponent {
     /// The shared vehicle this frame's measurements are relative to
     /// (`MotionSpace::Carrier`), and its id.
     pub carrier: Option<(ComponentId, String)>,
+    /// The name of the seat the target sits on aboard it, if any
+    /// (`Mountable.seat`).
+    pub seat: Option<String>,
     /// Last frame's pose, to difference against, and to send.
     pub previous: Option<([f32; 3], [f32; 4])>,
     component: Option<ComponentId>,

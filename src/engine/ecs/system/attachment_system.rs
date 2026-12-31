@@ -62,7 +62,7 @@ pub struct AttachmentSystem {
 
 #[path = "attachment_carry.rs"]
 mod carry;
-pub(crate) use carry::{AirFrame, CarryContact, carrier_of, carrier_velocity, shared_carrier_named, shared_carrier_of};
+pub(crate) use carry::{AirFrame, CarryContact, carrier_of, carrier_velocity, rider_seat, shared_carrier_named, shared_carrier_of, shared_seat_named};
 
 impl AttachmentSystem {
     pub fn mounted_relationship(
@@ -329,8 +329,15 @@ impl AttachmentSystem {
         let Some(mount_world) = TransformSystem::world_model(world, mount_anchor) else {
             return false;
         };
-        let Some(desired_root_world) =
-            horizontal_anchor_alignment(world, rider_root, rider_anchor, mount_world, mount_world)
+        let seat = resolve_required(world, mountable_id, mountable.seat.as_ref())
+            .and_then(|id| nearest_ancestor_transform(world, id));
+        let Some(desired_root_world) = seat
+            .and_then(|seat| seated_alignment(world, rider_root, seat, mount_world))
+            .or_else(|| {
+                horizontal_anchor_alignment(
+                    world, rider_root, rider_anchor, mount_world, mount_world,
+                )
+            })
         else {
             return false;
         };
@@ -405,6 +412,7 @@ impl AttachmentSystem {
         self.rider_by_mountable.insert(mountable_id, rider_id);
         self.rider_by_root.insert(rider_root, rider_id);
         self.mounted_this_frame.insert(rider_id);
+        set_seat(world, rider_id, rider_root, seat);
         emit.push_event(
             mountable_id,
             EventSignal::MountStarted {
@@ -562,6 +570,7 @@ impl AttachmentSystem {
         {
             let _ = world.remove_component_subtree(edge.attachment.parent());
         }
+        set_seat(world, rider, edge.attachment.child(), None);
         self.by_rider.remove(&rider);
         self.rider_by_mountable.remove(&edge.mountable);
         self.rider_by_root.remove(&edge.attachment.child());
@@ -729,6 +738,69 @@ fn horizontal_anchor_alignment(
     )
     .to_matrix()
     .ok()
+}
+
+/// The avatars under a movement root.
+fn avatars_under(world: &World, root: ComponentId) -> Vec<ComponentId> {
+    let mut found = Vec::new();
+    let mut pending = vec![root];
+    while let Some(id) = pending.pop() {
+        if world
+            .get_component_by_id_as::<AvatarControlComponent>(id)
+            .is_some()
+        {
+            found.push(id);
+        }
+        pending.extend(
+            world
+                .children_of(id)
+                .iter()
+                .copied()
+                .filter(|&child| world.parent_of(child) == Some(id)),
+        );
+    }
+    found
+}
+
+/// Sit the rider's avatars on `seat`, or stand them up again.
+fn set_seat(world: &mut World, rider: ComponentId, root: ComponentId, seat: Option<ComponentId>) {
+    if let Some(component) = world.get_component_by_id_as_mut::<RiderComponent>(rider) {
+        component.seat = seat.map(|seat| (root, seat));
+    }
+    for id in avatars_under(world, root) {
+        if let Some(avatar) = world.get_component_by_id_as_mut::<AvatarControlComponent>(id) {
+            avatar.seat = seat;
+        }
+    }
+}
+
+/// Like `horizontal_anchor_alignment`, with the avatar's head where it is
+/// sitting upright with its hips on the seat, so eye height follows the
+/// avatar's size. None without a bound avatar to measure.
+fn seated_alignment(
+    world: &World,
+    rider_root: ComponentId,
+    seat: ComponentId,
+    mount_world: [[f32; 4]; 4],
+) -> Option<[[f32; 4]; 4]> {
+    let avatar = avatars_under(world, rider_root).into_iter().find_map(|id| {
+        world
+            .get_component_by_id_as::<AvatarControlComponent>(id)
+            .filter(|avatar| avatar.seated_head_offset.is_some())
+    })?;
+    let head = avatar.displaced_head?;
+    let model = TransformTrs::from_matrix(TransformSystem::world_model(
+        world,
+        avatar.model_root_id?,
+    )?)
+    .ok()?;
+    let mut target = TransformSystem::world_model(world, seat)?;
+    let offset = avatar.seated_head_offset?.map(|v| v * model.scale[0]);
+    let offset = quat_rotate_vec3(quat_normalize(mat_to_quat(target)), offset);
+    for (i, value) in offset.into_iter().enumerate() {
+        target[3][i] += value;
+    }
+    horizontal_anchor_alignment(world, rider_root, head, target, mount_world)
 }
 
 fn is_descendant_or_self(world: &World, ancestor: ComponentId, mut node: ComponentId) -> bool {

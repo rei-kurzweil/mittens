@@ -2,6 +2,7 @@
 //! upper chest). It applies the torso pitch the body solver decides. Arms are
 //! still solved by `ik_system` chains; they move here with planted hands.
 mod rig;
+mod seated;
 
 pub(crate) use rig::SpineRig;
 
@@ -28,6 +29,8 @@ struct UpperBodyInstance {
     spine: Option<SpineRig>,
     binding_key: Option<(ComponentId, u64)>,
     bind_error: Option<&'static str>,
+    /// While seated: the model root and its local rotation from before.
+    standing: Option<(ComponentId, [f32; 4])>,
 }
 
 impl UpperBodyIkSystem {
@@ -111,7 +114,8 @@ impl UpperBodyIkSystem {
             if let Some(mount) = avatar.body_mount {
                 spine.attach_body_mount(world, emit, mount);
             }
-            if avatar.paused {
+            // Seated torsos are posed by `tick_seated`, after the head.
+            if avatar.paused || avatar.solved_posture == super::BodyMode::Seated {
                 continue;
             }
             let pitch = body.torso_pitch(id);

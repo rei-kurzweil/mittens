@@ -231,7 +231,7 @@ fn make_pickup(color, cargo, gravity_enabled, options) {
         if network.link {network.link.mount_changed(occupied)}
         refresh_hud()
     }
-    body.attach(pickup_driving(truck,motion,[-0.33,1.78,0.30],fn(value) {power.show_power(value) refresh_hud()},mount_changed,drive))
+    body.attach(pickup_driving(truck,motion,[-0.33,1.78,0.30],fn(value) {power.show_power(value) refresh_hud()},mount_changed,drive,[-0.325,1.11,0.21]))
     truck.claim_script_driver = fn() {
         if scripted_driver.active || truck.drive_status().mounted || !can_control() { return false }
         scripted_driver.active = true

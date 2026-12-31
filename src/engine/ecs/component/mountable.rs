@@ -40,6 +40,10 @@ pub struct MountableComponent {
     /// it sits on), so a rider's pose can be sent relative to the vehicle
     /// (`MotionProbe.space("carrier")`). Unique in the scene.
     pub shared_id: Option<String>,
+    /// Where a rider's hips go: a transform midway between the hip joints,
+    /// facing -Z. Riders sit there (`BodyMode::Seated`); without one they
+    /// stay standing at the mount anchor (a turret).
+    pub seat: Option<ComponentRef>,
     pub(crate) motion: Option<CarrierMotion>,
 }
 
@@ -62,6 +66,7 @@ impl MountableComponent {
             context: None,
             air: 0.0,
             shared_id: None,
+            seat: None,
             motion: None,
         }
     }
@@ -79,6 +84,11 @@ impl MountableComponent {
 
     pub fn air(mut self, value: f32) -> Self {
         self.air = if value.is_finite() { value.clamp(0.0, 1.0) } else { 0.0 };
+        self
+    }
+
+    pub fn seat(mut self, value: ComponentRef) -> Self {
+        self.seat = Some(value);
         self
     }
 
@@ -176,6 +186,9 @@ impl Component for MountableComponent {
         }
         if self.air != 0.0 {
             expression = expression.with_call("air", vec![num(self.air as f64)]);
+        }
+        if let Some(value) = &self.seat {
+            expression = expression.with_call("seat", vec![reference(value)]);
         }
         if let Some(id) = &self.shared_id {
             expression = expression.with_call("shared", vec![s(id)]);

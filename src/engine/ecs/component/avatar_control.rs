@@ -334,6 +334,12 @@ pub struct AvatarControlComponent {
     /// Body solver mode policy; see `BodyPosture`.
     pub posture: BodyPosture,
     pub(crate) solved_posture: crate::engine::ecs::system::ik::BodyMode,
+    /// Runtime: sit with the hip joints on this transform, facing its -Z. Set
+    /// by mounting a `Mountable.seat`, or `sit_on()` for a peer's copy.
+    pub(crate) seat: Option<ComponentId>,
+    /// Runtime: the head's offset from the hip joints sitting upright, in the
+    /// seat's axes and model metres. None until the torso rig is bound.
+    pub(crate) seated_head_offset: Option<[f32; 3]>,
     pub(crate) body_mount: Option<ComponentId>,
     /// Publish attached cameras from a view offset from the movement root.
     pub third_person: bool,
@@ -792,6 +798,8 @@ impl Default for AvatarControlComponent {
             head_neck_body_bind_error: None,
             posture: BodyPosture::Vertical,
             solved_posture: Default::default(),
+            seat: None,
+            seated_head_offset: None,
             body_mount: None,
             third_person: false,
             camera_follow_root: None,
