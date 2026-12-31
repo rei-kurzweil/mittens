@@ -36,6 +36,9 @@ export fn readme_book(name: str) -> any {
         name = name
         Grabbable {}
         Replicated.id(name) {}
+        // Its size, for body slots and the truck's bed: let go where any of it
+        // reaches one, not just its origin, it goes on.
+        T.position(0.0, THICKNESS / 2.0, 0.0) { Zone.cube([WIDTH / 2.0, THICKNESS / 2.0, LENGTH / 2.0]) {} }
         for y in [BOARD / 2.0, THICKNESS - BOARD / 2.0] {
             T.position(0.0, y, 0.0).scale(WIDTH, BOARD, LENGTH) {
                 R.cube() { cover C.rgba(GREEN[0], GREEN[1], GREEN[2], 1.0) }

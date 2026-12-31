@@ -14,12 +14,14 @@
 // doors, and either of you can take the book.
 // Desktop: WASD and mouse look, V toggles camera, right click grabs, sits and
 // stands up. XR: grips do. In the dock, Avatar has Flandre, who is small, and
-// Humanoid sets any avatar's height.
+// Humanoid sets any avatar's height. The truck on the ground drives: sit at the
+// wheel, press its power button, then WASD (Space brakes) or the left stick.
 
 import { multiplayer_player } from "../assets/components/multiplayer_player.mms"
 import { require_leg_rockets_for_flight } from "../assets/components/characters/rocket_flight_equipment.mms"
 import { repair_garage } from "../assets/components/rooms/repair_garage.mms"
 import { pickup_truck } from "../assets/components/vehicles/pickup_truck.mms"
+import { ship_input_controller } from "../assets/components/ship_input_controller.mms"
 import { jack_stand } from "../assets/components/vehicles/jack_stand.mms"
 import { workbench, rolling_table, ROLLING_TABLE_HEIGHT } from "../assets/components/furniture/garage_benches.mms"
 import { readme_book } from "../assets/components/props/readme_book.mms"
@@ -53,8 +55,13 @@ let raised = pickup_truck([0.55, 0.70, 0.88], null, false, {
     vehicle_id = "garage_raised_pickup", socket = player.socket, rank = player.rank
 })
 T.position(RAISED[0], RAISED[1], RAISED[2]) { name = "seat_adjustment_raised_truck" raised }
-raised.query("#pickup_truck").set_control_input({ brake = true })
+raised.set_control_input({ brake = true })
+// Whoever sits in it can switch it on, but it stays on its stands.
+let raised_truck = raised.query("#pickup_truck")
+raised_truck.set_control_input = fn(input: any) { raised.set_control_input({ brake = true }) }
 player.share(raised)
+// Passes the keys and the stick to the truck being driven.
+ship_input_controller(false, [], [], null)
 for x in [-0.42, 0.42] {
     for z in [-0.75, 1.55] {
         T.position(RAISED[0] + x, 0.0, RAISED[2] + z) {
