@@ -87,6 +87,8 @@ pub(super) mod raycastable_registry;
 pub(super) mod multiplayer_registry;
 #[path = "registries/motion_blend_registry.rs"]
 pub(super) mod motion_blend_registry;
+#[path = "registries/replicated_registry.rs"]
+pub(super) mod replicated_registry;
 #[path = "registries/mediapipe_tracking_registry.rs"]
 pub(super) mod mediapipe_tracking_registry;
 #[path = "registries/actor_registry.rs"]
@@ -189,6 +191,8 @@ pub const SUPPORTED_COMPONENT_NAMES: &[&str] = &[
     "MultiplayerSession",
     "MotionBlend",
     "MotionProbe",
+    "Replicated",
+    "ReplicationScope",
     "PathGraph",
     "Actor",
     "Player",
@@ -1847,6 +1851,7 @@ fn create_component(
         "UdpPublication" | "UdpSubscription" => Err("create channels through a socket's publish/subscribe methods".into()),
         "MultiplayerSession" => multiplayer_registry::create(world, type_name, ctor, args),
         "MotionBlend" | "MotionProbe" => motion_blend_registry::create(world, type_name, ctor, args),
+        "Replicated" | "ReplicationScope" => replicated_registry::create(world, type_name, ctor, args),
         "MediaPipeTracking" => mediapipe_tracking_registry::create(world, ctor, args),
         "Actor" | "Player" | "Agent" => actor_registry::create(world, type_name, ctor, args),
         "PathGraph" => super::path_graph_api::create(world, ctor, args),
@@ -3237,6 +3242,12 @@ fn apply_call(
             .is_some()
     {
         return motion_blend_registry::apply(world, id, method, args);
+    }
+    if world
+        .get_component_by_id_as::<crate::engine::ecs::component::ReplicatedComponent>(id)
+        .is_some()
+    {
+        return replicated_registry::apply(world, id, method, args);
     }
     if world
         .get_component_by_id_as::<crate::engine::ecs::component::MediaPipeTrackingComponent>(id)

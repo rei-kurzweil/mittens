@@ -4,6 +4,20 @@ use super::protocol::{MAX_DATAGRAM, Packet};
 use crate::engine::udp::{UdpEndpoint, UdpSystem};
 use std::{io, net::SocketAddr};
 
+/// Starts a datagram of replicated transforms: this, the sender's session id,
+/// then the replication table's bytes. Session packets are JSON.
+const REPLICATION_MAGIC: &[u8; 4] = b"MREP";
+const REPLICATION_HEADER: usize = 4 + 16;
+const _: () = assert!(REPLICATION_HEADER + crate::engine::replication::MAX_BODY <= MAX_DATAGRAM);
+
+/// A received datagram of replicated transforms.
+#[derive(Debug)]
+pub struct ReplicationPacket {
+    pub from: SocketAddr,
+    pub session: uuid::Uuid,
+    pub body: Vec<u8>,
+}
+
 /// Datagrams drained per poll; the rest wait for the next frame.
 const MAX_RECV_PER_POLL: usize = 256;
 
@@ -40,8 +54,24 @@ impl UdpTransport {
     }
 
     pub fn send(&mut self, packet: &Packet, to: SocketAddr) -> Result<(), String> {
-        let bytes = packet.encode()?;
-        match self.socket.send_to(&bytes, to) {
+        self.send_bytes(&packet.encode()?, to)
+    }
+
+    pub fn send_replication(
+        &mut self,
+        session: uuid::Uuid,
+        body: &[u8],
+        to: SocketAddr,
+    ) -> Result<(), String> {
+        let mut bytes = Vec::with_capacity(REPLICATION_HEADER + body.len());
+        bytes.extend_from_slice(REPLICATION_MAGIC);
+        bytes.extend_from_slice(session.as_bytes());
+        bytes.extend_from_slice(body);
+        self.send_bytes(&bytes, to)
+    }
+
+    fn send_bytes(&mut self, bytes: &[u8], to: SocketAddr) -> Result<(), String> {
+        match self.socket.send_to(bytes, to) {
             Ok(_) => {
                 self.stats.sent_packets += 1;
                 self.stats.sent_bytes += bytes.len() as u64;
@@ -57,12 +87,27 @@ impl UdpTransport {
     }
 
     /// Drain up to `MAX_RECV_PER_POLL` decodable packets.
-    pub fn recv_into(&mut self, out: &mut Vec<(SocketAddr, Packet)>) {
+    pub fn recv_into(
+        &mut self,
+        out: &mut Vec<(SocketAddr, Packet)>,
+        replication: &mut Vec<ReplicationPacket>,
+    ) {
         let report = self
             .udp
             .poll(&self.socket, MAX_RECV_PER_POLL, |from, bytes| {
                 self.stats.received_packets += 1;
                 self.stats.received_bytes += bytes.len() as u64;
+                if bytes.len() >= REPLICATION_HEADER && bytes.starts_with(REPLICATION_MAGIC) {
+                    let (header, body) = bytes.split_at(REPLICATION_HEADER);
+                    if let Ok(session) = uuid::Uuid::from_slice(&header[4..]) {
+                        replication.push(ReplicationPacket {
+                            from,
+                            session,
+                            body: body.to_vec(),
+                        });
+                    }
+                    return;
+                }
                 match Packet::decode(bytes) {
                     Some(packet) => out.push((from, packet)),
                     None => self.stats.decode_drops += 1,

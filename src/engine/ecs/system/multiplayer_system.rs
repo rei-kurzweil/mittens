@@ -159,6 +159,31 @@ impl MultiplayerSystem {
         Some((local, session.endpoint.is_host()))
     }
 
+    /// This peer's id and whether it hosts, with the peers it exchanges
+    /// replicated transforms with written to `peers` as (id, join). `None`
+    /// until the session has a local peer id.
+    pub(crate) fn replication_peers(&self, peers: &mut Vec<(u32, u64)>) -> Option<(u32, bool)> {
+        peers.clear();
+        let session = self.session.as_ref()?;
+        let local = session.endpoint.local_peer_id()?;
+        session.endpoint.replication_peers(peers);
+        Some((local, session.endpoint.is_host()))
+    }
+
+    /// This frame's replicated transforms, as (peer, body).
+    pub(crate) fn take_replication(&mut self, out: &mut Vec<(u32, Vec<u8>)>) {
+        out.clear();
+        if let Some(session) = &mut self.session {
+            session.endpoint.take_replication(out);
+        }
+    }
+
+    pub(crate) fn send_replication(&mut self, peer: u32, body: &[u8]) {
+        if let Some(session) = &mut self.session {
+            session.endpoint.send_replication(peer, body);
+        }
+    }
+
     /// Teardown for a removed `MultiplayerSession`.
     pub fn component_removed(&mut self, component: ComponentId) {
         if self

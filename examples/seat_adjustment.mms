@@ -11,7 +11,7 @@
 // Two players: add MITTENS_MULTIPLAYER_ROLE=host, or =client with
 // MITTENS_MULTIPLAYER_ADDR=<host ip>:7010 (not needed on the same machine), and
 // MITTENS_MULTIPLAYER_NAME. You see each other, who sits where, and the trucks'
-// doors; the book isn't shared yet (docs/task/replicated-transforms.md).
+// doors, and either of you can take the book.
 // Desktop: WASD and mouse look, V toggles camera, right click grabs, sits and
 // stands up. XR: grips do. In the dock, Avatar has Flandre, who is small, and
 // Humanoid sets any avatar's height.
@@ -69,11 +69,15 @@ for z in [-4.2, -1.2, 1.8] {
 }
 
 // The table, pulled up beside the parked truck's driver's door, a bit askew.
+// The scope shares what's Replicated in it: the book.
 let book = readme_book("readme_book")
 let note = paper_note("readme_note", [0.20, 0.25], "Put the green\nbook on the\nseat in the\ntruck, then\nsit on it.", 13.0)
-T.position(-0.25, 0.0, -0.7).rotation(0.0, 0.30, 0.0) {
-    name = "seat_adjustment_table"
-    rolling_table("rolling_table")
-    T.position(0.20, ROLLING_TABLE_HEIGHT, 0.02).rotation(0.0, -0.12, 0.0) { book.root }
-    T.position(-0.17, ROLLING_TABLE_HEIGHT, 0.05).rotation(0.0, 0.16, 0.0) { note }
+ReplicationScope {
+    name = "seat_adjustment_shared"
+    T.position(-0.25, 0.0, -0.7).rotation(0.0, 0.30, 0.0) {
+        name = "seat_adjustment_table"
+        rolling_table("rolling_table")
+        T.position(0.20, ROLLING_TABLE_HEIGHT, 0.02).rotation(0.0, -0.12, 0.0) { book.root }
+        T.position(-0.17, ROLLING_TABLE_HEIGHT, 0.05).rotation(0.0, 0.16, 0.0) { note }
+    }
 }

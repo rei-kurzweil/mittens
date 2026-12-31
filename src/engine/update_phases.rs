@@ -100,8 +100,10 @@ pub(crate) enum Phase {
     // Sending mesh data to the GPU, whichever phase asked for it: that phase
     // counts this time too.
     MeshUploads,
+    // Shared objects (ReplicationSystem), split out of CameraXr.
+    Replication,
 }
-pub(crate) const COUNT: usize = 83;
+pub(crate) const COUNT: usize = 84;
 pub(crate) const NAMES: [&str; COUNT] = [
     "universe_start",
     "systems_tick_total",
@@ -188,4 +190,5 @@ pub(crate) const NAMES: [&str; COUNT] = [
     "step_capsules",
     "contact_index_sync",
     "mesh_uploads",
+    "replication",
 ];

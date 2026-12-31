@@ -210,6 +210,7 @@ impl SignalPipelineProcessor {
             | IntentValue::RegisterMediaPipeTracking { .. }
             | IntentValue::RegisterMultiplayerSession { .. }
             | IntentValue::RegisterMotionBlending { .. }
+            | IntentValue::RegisterReplicated { .. }
             | IntentValue::MultiplayerSend { .. } => None,
         }
     }
@@ -377,6 +378,7 @@ impl SignalPipelineProcessor {
             | IntentValue::RegisterMediaPipeTracking { .. }
             | IntentValue::RegisterMultiplayerSession { .. }
             | IntentValue::RegisterMotionBlending { .. }
+            | IntentValue::RegisterReplicated { .. }
             | IntentValue::MultiplayerSend { .. } => None,
         }
     }

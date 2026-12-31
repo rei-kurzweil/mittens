@@ -87,6 +87,7 @@ pub mod model;
 pub mod morph_target_system;
 pub mod multiplayer_blending_system;
 pub mod multiplayer_system;
+pub mod replication_system;
 pub mod music_system;
 pub mod object_placement_preview;
 pub mod openxr_system;
@@ -221,6 +222,7 @@ pub use mesh_bounds_system::{MeshBoundsSystem, MeshOutputBounds, MeshOutputKind}
 pub use mirror_system::MirrorSystem;
 pub use multiplayer_blending_system::MultiplayerBlendingSystem;
 pub use multiplayer_system::MultiplayerSystem;
+pub use replication_system::ReplicationSystem;
 pub use music_system::MusicSystem;
 pub use openxr_system::OpenXRSystem as XrSystem;
 pub use pipeline_system::PipelineSystem;

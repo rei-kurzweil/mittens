@@ -209,6 +209,10 @@ pub(crate) fn legacy_supports_component_method(component_type: &str, method: &st
             && super::component_registry::motion_blend_registry::BLEND_METHODS.contains(&method))
         || (matches!(component_type, "MotionProbe" | "motion_probe")
             && super::component_registry::motion_blend_registry::PROBE_METHODS.contains(&method))
+        || (matches!(component_type, "Replicated" | "replicated")
+            && super::component_registry::replicated_registry::METHODS.contains(&method))
+        || (matches!(component_type, "ReplicationScope" | "replication_scope")
+            && super::component_registry::replicated_registry::SCOPE_METHODS.contains(&method))
 }
 
 fn transform_or_null(world: &World, id: Option<ComponentId>) -> Value {
@@ -1702,6 +1706,13 @@ pub(crate) fn invoke_component_method(
             "MotionProbe" | "motion_probe",
             "linear" | "acceleration" | "angular" | "carrier" | "seat" | "pose",
         ) => super::component_registry::motion_blend_registry::call(world, id, method, args),
+        (
+            "Replicated" | "replicated",
+            "claim" | "set_enabled" | "set_claimable" | "is_mine" | "owner",
+        )
+        | ("ReplicationScope" | "replication_scope", "objects") => {
+            super::component_registry::replicated_registry::call(world, id, method, args)
+        }
         (
             "MediaPipeTracking" | "mediapipe_tracking",
             "calibrate" | "tracking" | "calibrated" | "latency_ms",

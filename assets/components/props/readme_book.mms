@@ -4,7 +4,9 @@ import { page_stack_material } from "../materials/page_stack.mms"
 
 // A thick hardcover, README.md, lying closed on its back: shiny green boards
 // and a spine set slightly in from their edges, round one white box whose
-// sides are banded like pages. Grabbable; it stays where it's let go.
+// sides are banded like pages. Grabbable; it stays where it's let go. Under a
+// ReplicationScope other players see it move and can take it; its name is the
+// id they know it by, so it must be the same for everyone.
 //
 // The origin is under the middle of the back cover. The spine is at -X and
 // the title's top at -Z, so someone standing on its +Z side can read it.
@@ -33,6 +35,7 @@ export fn readme_book(name: str) -> any {
     let root = T {
         name = name
         Grabbable {}
+        Replicated.id(name) {}
         for y in [BOARD / 2.0, THICKNESS - BOARD / 2.0] {
             T.position(0.0, y, 0.0).scale(WIDTH, BOARD, LENGTH) {
                 R.cube() { cover C.rgba(GREEN[0], GREEN[1], GREEN[2], 1.0) }

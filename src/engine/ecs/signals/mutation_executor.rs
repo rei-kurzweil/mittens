@@ -272,6 +272,9 @@ impl RxMutationExecutor {
                     .multiplayer_blending
                     .register_component(world, *component_id);
             }
+            IntentValue::RegisterReplicated { component_id } => {
+                systems.replication.register(*component_id);
+            }
             IntentValue::RegisterMultiplayerSession { component_id } => {
                 systems
                     .multiplayer

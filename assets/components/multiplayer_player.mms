@@ -20,9 +20,11 @@ import { voice_controls } from "./network/voice_controls.mms"
 //
 // Players face -Z; the client starts 1.2 m to the host's right.
 //
-// Only the players are shared. Anything else with connect(group, address) and
-// disconnect() (a pickup truck, a shared_grabbable) goes to share(), given
-// this player's `socket` and `rank`. Both are there in single player too (the
+// Only the players are shared. Put other things in a ReplicationScope, each with
+// a Replicated under its transform. What still has its own networking, with
+// connect(group, address) and disconnect() (a pickup truck, a
+// shared_grabbable), goes to share(), given this player's `socket` and `rank`.
+// Both are there in single player too (the
 // socket null, which such things take as not shared), so a scene is written
 // once.
 //

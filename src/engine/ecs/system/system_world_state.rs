@@ -55,6 +55,8 @@ pub struct SystemWorld {
     pub multiplayer: MultiplayerSystem,
     /// Motion blends (receiving) and probes (sending) for replicated objects.
     pub multiplayer_blending: crate::engine::ecs::system::MultiplayerBlendingSystem,
+    /// Shared objects: `Replicated` under a `ReplicationScope`.
+    pub replication: crate::engine::ecs::system::ReplicationSystem,
     pub udp_channels: crate::engine::ecs::system::udp_channel_system::UdpChannelSystem,
     pub mediapipe_tracking:
         crate::engine::ecs::system::mediapipe_tracking_system::MediaPipeTrackingSystem,

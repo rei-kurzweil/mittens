@@ -1,8 +1,12 @@
 # Replicated transforms
 
-Status: design, nothing built. Agreed so far: one component replicates one
-transform, for objects that exist on both machines. Spawning, removing and
-reparenting objects over the network come later.
+Status: steps 1 to 3 of the [order](#order) are written; 2 and 3 have not been
+compiled or run yet. One component replicates one transform, for objects that
+exist on both machines. Spawning, removing and reparenting objects over the
+network come later. How to use it: [sharing objects](../how_to/multiplayer.md#share-objects).
+
+Code: `src/engine/replication/` (packets, ownership; no ECS or sockets) and
+`ReplicationSystem` (grabs, physics, blending, events).
 
 Today every shared object is wired by hand in MMS: `shared_grabbable.mms` for
 props and weapons, `pickup_replication.mms` for trucks. Each has its own channel,
@@ -12,7 +16,7 @@ call.
 ## Components
 
 ```mms
-let scope = ReplicationScope.socket(socket) {
+let scope = ReplicationScope {
     garage
     T {
         name = "book"
@@ -29,12 +33,14 @@ on(scope, "ReplicatedAdded", fn(event) { print("sharing " + event.id) })
   a transform's parent or direct children is unaffected. What hangs under the
   transform moves with it and isn't replicated itself.
 - `ReplicationScope` wraps the shared part of the scene once, near the top. It
-  has the socket, the peers and the table of objects. A `Replicated` registers
+  needs no socket or port: packets travel on the `MultiplayerSession`'s
+  connection, which already knows who is here and who sent what. A `Replicated`
+  registers
   with its nearest scope ancestor, once, when it's added; without a scope it
   does nothing, so a prefab can carry one and still work in single player.
 - Ids are written by the scene and must be the same on both machines. Component
-  ids never go over the network. Two objects with one id in a scope is an error
-  naming both.
+  ids never go over the network. Two objects with one id is an error naming
+  both; as there's one session, that holds across scopes too.
 
 ## Events on the scope
 
@@ -58,8 +64,8 @@ by prefabs the scene doesn't know the inside of.
 - `ReplicatedOwnerChanged` also goes to the `Replicated` itself, for a prefab
   that cares only about its own object.
 - A handler added after objects registered would miss them, so the scope also
-  has a method listing its objects. Check whether handlers added in the same
-  script run see objects from that run.
+  has a method listing its objects, `objects()`. Handlers added by the same
+  script do see its objects: they register on the next network pass.
 - Poses don't raise events: at 20 Hz per object that is what `MotionBlend` is
   for.
 
@@ -71,10 +77,11 @@ on both machines, and applying a received pose is a change too.
 - Each object has one owner. The host starts with all of them.
 - Grabbing, driving, or a script's `claim()` takes an object over. The new owner
   keeps it after letting go, so its machine simulates the throw.
-- Ownership has a revision; the newest wins, and a tie has one fixed winner (as
-  `shared_grabbable` and `pickup_replication` have now, though they disagree on
-  which side that is). The loser's grab ends as `shared_grabbable` ends it.
-- A script can refuse claims: an occupied truck can't be claimed.
+- Ownership has a revision. The host takes the first claim to reach it and
+  refuses the rest, so every machine ends up agreeing. The loser's grab ends as
+  `shared_grabbable` ends it.
+- `set_claimable(false)` keeps others from taking an object: an occupied truck
+  can't be claimed. A switch, because a callback would answer too late.
 - When the owner leaves, the host takes their objects where they were.
 
 ## Sending
@@ -86,7 +93,7 @@ on both machines, and applying a received pose is a change too.
 - The string id is sent, repeated until acknowledged, when an object is matched.
   After that a small number stands for it. No string ids in pose packets.
 - Only the owner sends, and only while the object moves. Once it settles, the
-  final pose repeats a few times, then nothing. A peer who joins gets every
+  final pose repeats until acknowledged, then nothing. A peer who joins gets every
   object's current pose and owner.
 - A pose has translation, rotation, velocity, acceleration and spin (as
   `MotionProbe` measures), and what it's relative to: the world, a vehicle, or a
@@ -98,8 +105,11 @@ on both machines, and applying a received pose is a change too.
 
 - Followers move through the same motion blending as `MotionBlend`. The first
   pose, one after a pause, and one with a new carrier snap.
-- Local physics must not move a followed object. `pickup_replication` turns off
-  gravity, resets the motion and lets the blend be the only writer.
+- Local physics must not move a followed object: the engine stops its `Velocity`
+  while following. `.physics("script")` opts out, leaving that to a handler of
+  `ReplicatedOwnerChanged`.
+- A follower's blend runs every frame, also at rest. Pause it once settled if
+  many objects make that show.
 
 ## The server is its own process
 
@@ -170,10 +180,11 @@ keeping their own ownership.
 
 ## Order
 
-1. The garage with two players, on what exists (`multiplayer_player.mms`,
-   `seat_adjustment.mms`). Built. The book isn't shared.
-2. Scope, `Replicated`, registration, ids, events. No poses yet.
+1. The garage with two players (`multiplayer_player.mms`,
+   `seat_adjustment.mms`). Works.
+2. Scope, `Replicated`, registration, ids, events. Written, unbuilt.
 3. Ownership and poses in the world, with blending, on the garage's book.
+   Written, unbuilt.
 4. Poses relative to hands and vehicles, then trucks, then retire what's
    replaced.
 5. More than two players: avatars, voice and the older grab scripts.
@@ -190,8 +201,6 @@ assumes two players or that the host is one of them.
 - Bumping into something you don't own, such as kicking a ball. First version:
   nothing until it's grabbed. Claiming on contact feels better, but two people
   pushing one box would keep swapping it.
-- Does the engine turn off a follower's physics by default, with a way for
-  scripts to opt out, or does each prefab do it on `ReplicatedOwnerChanged`?
 - Moving players over: `peer_players` handles one other player, and the grab and
   truck scripts take the other side to be `3 - rank`. Voice too: through the
   server, or straight between players?

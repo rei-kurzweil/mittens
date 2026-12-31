@@ -344,6 +344,18 @@ impl SystemWorld {
         // Webcam body pose for this frame, ahead of avatar control and IK.
         self.mediapipe_tracking.tick_with_udp(world, queue, &self.udp);
         queue.flush(world, self, visuals, render_assets);
+        cpu_profile.mark(Phase::CameraXr);
+        // Shared objects: claims, this frame's poses out, received ones to
+        // their blends.
+        self.replication.tick(
+            world,
+            &mut self.multiplayer,
+            &mut self.grabbable,
+            queue,
+            dt_sec,
+        );
+        queue.flush(world, self, visuals, render_assets);
+        cpu_profile.mark(Phase::Replication);
         // Blends take the corrections received so far and move their
         // transforms one frame, ahead of cameras and avatar solving.
         self.multiplayer_blending

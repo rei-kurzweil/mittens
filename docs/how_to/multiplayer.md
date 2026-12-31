@@ -22,6 +22,41 @@ The scene needs light, a solid floor, and no camera of its own. Only the players
 are shared; `player.share(item)` connects things that have their own networking.
 See `examples/seat_adjustment.mms`.
 
+## Share objects
+
+Put a `Replicated` directly under the transform to share, with an id that is the
+same on every machine, and wrap the shared part of the scene in a
+`ReplicationScope`:
+
+```mms
+ReplicationScope {
+    T {
+        name = "book"
+        Replicated.id("readme_book") {}
+        Grabbable {}
+        R.cube() {}
+    }
+}
+```
+
+- Both machines make the object themselves; its position and rotation are
+  shared, not its scale or what's under it.
+- The host owns everything at first. Whoever grabs an object owns it, also after
+  letting go, and the others follow. If two grab it at once, the first to reach
+  the host keeps it. When an owner leaves, the host takes over.
+- While another machine moves an object, its own `Velocity` is off here.
+  `.physics("script")` leaves that to a `ReplicatedOwnerChanged` handler.
+- `set_enabled(false)` stops sharing an object on this machine;
+  `set_claimable(false)` keeps others from taking one this machine owns.
+- An object that isn't moving sends nothing. Without a session there is no
+  connection, and no blending or measuring.
+- It uses the session's own connection, so there are no channels to make and no
+  other port to open.
+- Not yet: poses relative to a vehicle or a hand, so something held in a moving
+  truck lags behind it; pushing something you don't own.
+
+Its events are in the [signal guide](guide/signals.md#replicatedadded).
+
 ## Run the example
 
 Two processes on one machine:

@@ -98,6 +98,7 @@ pub mod overlay;
 pub mod pose_capture;
 pub mod ragdoll;
 pub mod render_graph;
+pub mod replicated;
 pub mod return_to_rest_when_still;
 pub mod router;
 pub mod scrolling;
@@ -376,6 +377,7 @@ pub use raycastable::{
 };
 pub use raycastable_shape::{RaycastableShapeComponent, RaycastableShapeType};
 pub use render_graph::RenderGraphComponent;
+pub use replicated::{ReplicatedComponent, ReplicatedPhysics, ReplicationScopeComponent};
 pub use renderable::RenderableComponent;
 pub use renderer_settings::RendererSettingsComponent;
 pub use renderer_stats::RendererStatsComponent;

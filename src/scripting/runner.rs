@@ -499,6 +499,20 @@ fn hover_event_payload(
     .collect()
 }
 
+fn replicated_event_payload(id: &str, target: Option<ComponentId>) -> HashMap<String, Value> {
+    let mut payload = HashMap::from([("id".to_string(), Value::String(id.to_string()))]);
+    if let Some(target) = target {
+        payload.insert(
+            "target".into(),
+            Value::ComponentObject {
+                id: target,
+                component_type: "transform".into(),
+            },
+        );
+    }
+    payload
+}
+
 fn grab_event_payload(pointer: ComponentId, target: ComponentId) -> HashMap<String, Value> {
     [
         ("pointer", pointer, "pointer"),
@@ -1185,6 +1199,40 @@ pub(crate) fn event_arg_value(signal: &crate::engine::ecs::Signal) -> Value {
                 ("phase".to_string(), Value::String(phase.clone())),
                 ("message".to_string(), Value::String(message.clone())),
             ]))
+        }
+        Some(crate::engine::ecs::EventSignal::ReplicatedAdded { id, target }) => {
+            Value::Map(replicated_event_payload(id, Some(*target)))
+        }
+        Some(crate::engine::ecs::EventSignal::ReplicatedRemoved { id }) => {
+            Value::Map(replicated_event_payload(id, None))
+        }
+        Some(crate::engine::ecs::EventSignal::ReplicatedMatched {
+            id,
+            target,
+            peer_id,
+        }) => {
+            let mut payload = replicated_event_payload(id, Some(*target));
+            payload.insert("peer_id".into(), Value::Number(*peer_id as f64));
+            Value::Map(payload)
+        }
+        Some(crate::engine::ecs::EventSignal::ReplicatedUnknown { id, peer_id }) => {
+            let mut payload = replicated_event_payload(id, None);
+            payload.insert("peer_id".into(), Value::Number(*peer_id as f64));
+            Value::Map(payload)
+        }
+        Some(crate::engine::ecs::EventSignal::ReplicatedOwnerChanged {
+            id,
+            target,
+            owner,
+            previous,
+            is_mine,
+        }) => {
+            let peer = |id: &Option<u32>| id.map_or(Value::Null, |id| Value::Number(id as f64));
+            let mut payload = replicated_event_payload(id, Some(*target));
+            payload.insert("owner".into(), peer(owner));
+            payload.insert("previous".into(), peer(previous));
+            payload.insert("is_mine".into(), Value::Bool(*is_mine));
+            Value::Map(payload)
         }
         Some(crate::engine::ecs::EventSignal::XrEyeTrackingUpdated {
             combined_look,

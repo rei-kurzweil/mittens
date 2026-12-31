@@ -1448,6 +1448,22 @@ Measures the motion of the transform it sits under, on the sending side: each fr
 T { MotionProbe.space("world") {} }
 ```
 
+### `ReplicationScopeComponent`
+<!-- catalog:component source="ReplicationScopeComponent" mms="direct" names="ReplicationScope" -->
+The part of a scene whose `Replicated` objects are shared with the other players in the `MultiplayerSession`. Wrap it around them once, near the top; without a session it does nothing. Method: `objects()` (an array of `{ id, target }`). Its events: `ReplicatedAdded`, `ReplicatedRemoved`, `ReplicatedMatched`, `ReplicatedUnknown` and `ReplicatedOwnerChanged`. Run by `ReplicationSystem`; see [sharing objects](../multiplayer.md#share-objects).
+**Directly constructible** as `ReplicationScope`. Sources: [Rust implementation](../../../src/engine/ecs/component/replicated.rs), [system](../../../src/engine/ecs/system/replication_system.rs) and [MMS registry](../../../src/scripting/registries/replicated_registry.rs).
+```mms parse-only
+ReplicationScope { T { Replicated.id("book") {} Grabbable {} } }
+```
+
+### `ReplicatedComponent`
+<!-- catalog:component source="ReplicatedComponent" mms="direct" names="Replicated" -->
+Shares the transform it sits directly under with the other players: whoever grabs it owns it, everyone else sees it move. `Replicated.id("book")` names it, the same on every machine and unique in the session; without a `ReplicationScope` above it does nothing. Builders: `physics("engine" | "script")` (by default the engine turns the object's `Velocity` off while another machine moves it; `"script"` leaves it to a `ReplicatedOwnerChanged` handler), `enabled`, `claimable`. Methods: `claim()` (take it over without grabbing), `is_mine()`, `owner()` (a peer id, or null while it isn't shared with anyone), `set_enabled(bool)` (stop sending and following it on this machine), `set_claimable(bool)` (while this machine owns it, keep others from taking it). Run by `ReplicationSystem`; see [sharing objects](../multiplayer.md#share-objects).
+**Directly constructible** as `Replicated`. Sources: [Rust implementation](../../../src/engine/ecs/component/replicated.rs), [system](../../../src/engine/ecs/system/replication_system.rs) and [MMS registry](../../../src/scripting/registries/replicated_registry.rs).
+```mms parse-only
+T { Replicated.id("book") {} }
+```
+
 ### `ActorComponent`
 <!-- catalog:component source="ActorComponent" mms="direct" names="Actor,Player,Agent" -->
 A participant in the scene and its roster entry. `Player.local()` is a person at this machine, `Agent.script()` is driven by script on this machine, and `Actor.replica(peer_id)` is a copy of another peer's actor (`.represents("player" | "agent")`); `Actor {}` takes part but decides nothing. Builders: `label`, `avatar`, `order`, `remember(key)` (restores the avatar last chosen under `key` from `actor-avatars.json` in the user config directory, and saves later `set_avatar` changes; put it after `avatar`). Methods: `label()`, `avatar()`, `kind()` (`actor`, `player`, `agent`, `replica`), `represents()`, `order()`, `peer()`, `body()`, `set_label(text)`, `set_avatar(id)`, `set_body(component | null)`. A label or avatar change pushes `ActorChanged` on the actor; adding or removing an actor pushes the unscoped `ActorsChanged`. `query_all("actor")` finds every kind. See [actors and agents](../../task/actors-and-agents.md).

@@ -1451,6 +1451,12 @@ impl SystemWorld {
             {
                 self.multiplayer_blending.component_removed(n);
             }
+            if world
+                .get_component_by_id_as::<crate::engine::ecs::component::ReplicatedComponent>(n)
+                .is_some()
+            {
+                self.replication.component_removed(world, n);
+            }
             // Retained secondary-motion indexes cover roots, chains, joint
             // configurations, owning GLTFs, and imported transforms.
             self.secondary_motion.component_removed(world, n);

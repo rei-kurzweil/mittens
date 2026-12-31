@@ -880,6 +880,51 @@ on(net, "MultiplayerError", fn(event) { print(event) })
 net
 ```
 
+#### `ReplicatedAdded`
+<!-- catalog:signal source="ReplicatedAdded" kind="event" mms="observable-payload" -->
+**Event.** A `Replicated` registered with its `ReplicationScope`, on this machine only; it says nothing about other players. Scoped to the scope. Handlers added by the script that made the objects hear of them. Payload: `id`, `target`. See [sharing objects](../multiplayer.md#share-objects).
+```mms parse-only
+let scope = ReplicationScope {}
+on(scope, "ReplicatedAdded", fn(event) { print(event.id) })
+scope
+```
+
+#### `ReplicatedRemoved`
+<!-- catalog:signal source="ReplicatedRemoved" kind="event" mms="observable-payload" -->
+**Event.** A `Replicated` of this scope was removed. Scoped to the scope. Payload: `id`. See [sharing objects](../multiplayer.md#share-objects).
+```mms parse-only
+let scope = ReplicationScope {}
+on(scope, "ReplicatedRemoved", fn(event) { print(event.id) })
+scope
+```
+
+#### `ReplicatedMatched`
+<!-- catalog:signal source="ReplicatedMatched" kind="event" mms="observable-payload" -->
+**Event.** A peer has this object too, so it is shared from here on. Scoped to the scope. Payload: `id`, `target`, `peer_id`. See [sharing objects](../multiplayer.md#share-objects).
+```mms parse-only
+let scope = ReplicationScope {}
+on(scope, "ReplicatedMatched", fn(event) { print(event.peer_id) })
+scope
+```
+
+#### `ReplicatedUnknown`
+<!-- catalog:signal source="ReplicatedUnknown" kind="event" mms="observable-payload" -->
+**Event.** The host shares an id that isn't in this scene (yet); if an object with it is added later, they are matched then. Sent to every scope. Payload: `id`, `peer_id`. See [sharing objects](../multiplayer.md#share-objects).
+```mms parse-only
+let scope = ReplicationScope {}
+on(scope, "ReplicatedUnknown", fn(event) { print(event.id) })
+scope
+```
+
+#### `ReplicatedOwnerChanged`
+<!-- catalog:signal source="ReplicatedOwnerChanged" kind="event" mms="observable-payload" -->
+**Event.** Somebody took a shared object over. Scoped to the `Replicated`, and reaches its scope. Payload: `id`, `target`, `owner` and `previous` (peer ids; null while it isn't shared with anyone), `is_mine`. See [sharing objects](../multiplayer.md#share-objects).
+```mms parse-only
+let scope = ReplicationScope {}
+on(scope, "ReplicatedOwnerChanged", fn(event) { if event.is_mine { print(event.id) } })
+scope
+```
+
 ## Intent catalog
 
 ### Runtime and routing
@@ -1991,6 +2036,13 @@ MultiplayerSession.host() {}
 **Intent — Indirectly emitted by component lifecycle.** Adds a `MotionBlend` or `MotionProbe` to `MultiplayerBlendingSystem`'s id sets when it initializes; removal takes it out again, so the system never searches the tree. Sources: [intent definition](../../../src/engine/ecs/signals/signal.rs), [mutation execution](../../../src/engine/ecs/signals/mutation_executor.rs), and [blending system](../../../src/engine/ecs/system/multiplayer_blending_system.rs).
 ```mms parse-only
 T { MotionBlend {} }
+```
+
+#### `RegisterReplicated`
+<!-- catalog:signal source="RegisterReplicated" kind="intent" mms="component-lifecycle" -->
+**Intent — Indirectly emitted by component lifecycle.** Adds a `Replicated` to `ReplicationSystem` when it initializes; it joins its scope on the system's next pass. Sources: [intent definition](../../../src/engine/ecs/signals/signal.rs), [mutation execution](../../../src/engine/ecs/signals/mutation_executor.rs), and [replication system](../../../src/engine/ecs/system/replication_system.rs).
+```mms parse-only
+T { Replicated.id("book") {} }
 ```
 
 #### `MultiplayerSend`

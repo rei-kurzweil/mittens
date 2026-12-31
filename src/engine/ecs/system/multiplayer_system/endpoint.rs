@@ -4,7 +4,7 @@
 //! The host owns the roster. Session control and app messages are independent
 //! of spatial telemetry, which uses typed UDP channels.
 use super::protocol::{HOST_PEER_ID, Message, Packet, PeerInfo, roster_fits, snapshot_chunks};
-use super::transport::UdpTransport;
+use super::transport::{ReplicationPacket, UdpTransport};
 use crate::engine::ecs::component::MultiplayerRole;
 use std::collections::{BTreeMap, HashMap};
 use std::net::SocketAddr;
@@ -48,6 +48,8 @@ struct ClientPeer {
     last_heard: Instant,
     /// It has sent something other than a Hello, so our Welcome arrived.
     welcomed: bool,
+    /// See `MultiplayerEndpoint::joins`.
+    join: u64,
 }
 
 #[derive(Debug)]
@@ -78,6 +80,11 @@ pub struct MultiplayerEndpoint {
     roster: BTreeMap<u32, String>,
     events: Vec<MultiplayerEvent>,
     recv_scratch: Vec<(SocketAddr, Packet)>,
+    /// Counts joins (a peer's here, or this client's to its host), so a peer
+    /// that starts over under the same id can be told from one that stayed.
+    joins: u64,
+    /// This poll's replicated transforms, not yet matched to peers.
+    replication: Vec<ReplicationPacket>,
 }
 
 impl MultiplayerEndpoint {
@@ -110,6 +117,65 @@ impl MultiplayerEndpoint {
                 ..
             } => out.push((HOST_PEER_ID, host_addr.ip())),
             RoleState::Client { .. } => {}
+        }
+    }
+
+    /// The peers this process exchanges replicated transforms with, into
+    /// `out`, as (id, join).
+    pub fn replication_peers(&self, out: &mut Vec<(u32, u64)>) {
+        out.clear();
+        match &self.state {
+            RoleState::Host { clients, .. } => {
+                out.extend(clients.values().map(|peer| (peer.id, peer.join)));
+                out.sort_unstable();
+            }
+            RoleState::Client {
+                host_session: Some(_),
+                ..
+            } => out.push((HOST_PEER_ID, self.joins)),
+            RoleState::Client { .. } => {}
+        }
+    }
+
+    /// The replicated transforms of the last poll that came from a peer in
+    /// this session, into `out`.
+    pub fn take_replication(&mut self, out: &mut Vec<(u32, Vec<u8>)>) {
+        out.clear();
+        for packet in self.replication.drain(..) {
+            let peer = match &self.state {
+                RoleState::Host { clients, .. } => clients
+                    .get(&packet.from)
+                    .filter(|client| client.session == packet.session)
+                    .map(|client| client.id),
+                RoleState::Client {
+                    host_addr,
+                    host_session,
+                    ..
+                } => (packet.from == *host_addr && *host_session == Some(packet.session))
+                    .then_some(HOST_PEER_ID),
+            };
+            if let Some(peer) = peer {
+                out.push((peer, packet.body));
+            }
+        }
+    }
+
+    pub fn send_replication(&mut self, peer: u32, body: &[u8]) {
+        let to = match &self.state {
+            RoleState::Host { clients, .. } => clients
+                .iter()
+                .find(|(_, client)| client.id == peer)
+                .map(|(addr, _)| *addr),
+            RoleState::Client { host_addr, .. } => (peer == HOST_PEER_ID).then_some(*host_addr),
+        };
+        let Some(to) = to else {
+            return;
+        };
+        if let Err(message) = self.transport.send_replication(self.session, body, to) {
+            self.events.push(MultiplayerEvent::Error {
+                phase: "replication",
+                message,
+            });
         }
     }
 
@@ -174,6 +240,8 @@ impl MultiplayerEndpoint {
             roster: BTreeMap::new(),
             events: Vec::new(),
             recv_scratch: Vec::new(),
+            joins: 0,
+            replication: Vec::new(),
         };
         if role == MultiplayerRole::Host {
             endpoint.local_peer_id = Some(HOST_PEER_ID);
@@ -203,7 +271,8 @@ impl MultiplayerEndpoint {
     /// Receive, handshake, and expire peers. Call once per frame.
     pub fn poll(&mut self, now: Instant) {
         let mut packets = std::mem::take(&mut self.recv_scratch);
-        self.transport.recv_into(&mut packets);
+        self.replication.clear();
+        self.transport.recv_into(&mut packets, &mut self.replication);
         for (from, packet) in packets.drain(..) {
             if self.is_host() {
                 self.host_receive(from, packet, now);
@@ -323,6 +392,8 @@ impl MultiplayerEndpoint {
                     // that it dropped everyone and started over. Everyone here
                     // must introduce themselves again (avatars, seats), as
                     // they would to a new peer. It keeps its id.
+                    self.joins += 1;
+                    existing.join = self.joins;
                     self.events.push(MultiplayerEvent::PeerLeft {
                         peer_id: existing.id,
                         name: existing.name.clone(),
@@ -362,6 +433,7 @@ impl MultiplayerEndpoint {
                     return;
                 }
                 *next_peer_id += 1;
+                self.joins += 1;
                 clients.insert(
                     from,
                     ClientPeer {
@@ -370,6 +442,7 @@ impl MultiplayerEndpoint {
                         session: packet.session,
                         last_heard: now,
                         welcomed: false,
+                        join: self.joins,
                     },
                 );
                 self.roster.insert(id, name.clone());
@@ -444,6 +517,7 @@ impl MultiplayerEndpoint {
                 *last_heard = now;
                 *last_tick = 0;
                 self.local_peer_id = Some(peer_id);
+                self.joins += 1;
                 self.events.push(MultiplayerEvent::Connected { peer_id });
             }
             msg if *host_session == Some(packet.session) => {

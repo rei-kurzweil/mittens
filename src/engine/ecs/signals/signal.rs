@@ -518,6 +518,35 @@ pub enum EventSignal {
         phase: String,
         message: String,
     },
+    /// A `Replicated` registered with its `ReplicationScope` (on this machine
+    /// only). Scoped to the scope, as the next three are.
+    ReplicatedAdded {
+        id: String,
+        target: ComponentId,
+    },
+    ReplicatedRemoved {
+        id: String,
+    },
+    /// A peer has this object too.
+    ReplicatedMatched {
+        id: String,
+        target: ComponentId,
+        peer_id: u32,
+    },
+    /// The host shares an object that isn't in this scene (yet).
+    ReplicatedUnknown {
+        id: String,
+        peer_id: u32,
+    },
+    /// Somebody took an object over; no owner while it isn't shared with
+    /// anyone. Scoped to the `Replicated`, below its scope.
+    ReplicatedOwnerChanged {
+        id: String,
+        target: ComponentId,
+        owner: Option<u32>,
+        previous: Option<u32>,
+        is_mine: bool,
+    },
     XrEyeTrackingUpdated {
         combined_look: Option<[f32; 3]>,
         left_look: Option<[f32; 3]>,
@@ -604,6 +633,11 @@ impl EventSignal {
             EventSignal::MultiplayerPeerLeft { .. } => SignalKind::MultiplayerPeerLeft,
             EventSignal::MultiplayerMessage { .. } => SignalKind::MultiplayerMessage,
             EventSignal::MultiplayerError { .. } => SignalKind::MultiplayerError,
+            EventSignal::ReplicatedAdded { .. } => SignalKind::ReplicatedAdded,
+            EventSignal::ReplicatedRemoved { .. } => SignalKind::ReplicatedRemoved,
+            EventSignal::ReplicatedMatched { .. } => SignalKind::ReplicatedMatched,
+            EventSignal::ReplicatedUnknown { .. } => SignalKind::ReplicatedUnknown,
+            EventSignal::ReplicatedOwnerChanged { .. } => SignalKind::ReplicatedOwnerChanged,
             EventSignal::XrEyeTrackingUpdated { .. } => SignalKind::XrEyeTrackingUpdated,
             EventSignal::XrEyeTrackingHtcUpdated { .. } => SignalKind::XrEyeTrackingHtcUpdated,
         }
@@ -893,6 +927,10 @@ pub enum IntentValue {
     },
     /// A `MotionBlend` or `MotionProbe` joins `MultiplayerBlendingSystem`'s id sets.
     RegisterMotionBlending {
+        component_id: ComponentId,
+    },
+    /// A `Replicated` joins `ReplicationSystem`.
+    RegisterReplicated {
         component_id: ComponentId,
     },
     MultiplayerSend {
@@ -1314,6 +1352,7 @@ impl IntentValue {
             IntentValue::RegisterMediaPipeTracking { .. } => "register_mediapipe_tracking",
             IntentValue::RegisterMultiplayerSession { .. } => "register_multiplayer_session",
             IntentValue::RegisterMotionBlending { .. } => "register_motion_blending",
+            IntentValue::RegisterReplicated { .. } => "register_replicated",
             IntentValue::MultiplayerSend { .. } => "multiplayer_send",
             IntentValue::RegisterScrolling { .. } => "register_scrolling",
             IntentValue::RegisterTransform { .. } => "register_transform",
@@ -1524,6 +1563,11 @@ pub enum SignalKind {
     MultiplayerPeerLeft,
     MultiplayerMessage,
     MultiplayerError,
+    ReplicatedAdded,
+    ReplicatedRemoved,
+    ReplicatedMatched,
+    ReplicatedUnknown,
+    ReplicatedOwnerChanged,
     XrEyeTrackingUpdated,
     XrEyeTrackingHtcUpdated,
 }

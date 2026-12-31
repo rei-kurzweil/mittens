@@ -142,6 +142,36 @@ impl GrabbableSystem {
         self.active.get(&pointer).map(|grab| grab.target)
     }
 
+    pub(crate) fn is_held(&self, target: ComponentId) -> bool {
+        self.owned.contains(&target)
+    }
+
+    /// Make whatever holds `target` let go, putting it back where it hung.
+    pub(crate) fn end_grabs_of(
+        &mut self,
+        world: &mut World,
+        emit: &mut dyn SignalEmitter,
+        target: ComponentId,
+    ) {
+        if !self.owned.contains(&target) {
+            return;
+        }
+        let pointer = self
+            .active
+            .iter()
+            .find(|(_, grab)| grab.target == target)
+            .map(|(&pointer, _)| pointer)
+            .or_else(|| {
+                self.hinge_grabs
+                    .iter()
+                    .find(|(_, grab)| grab.target == target)
+                    .map(|(&pointer, _)| pointer)
+            });
+        if let Some(pointer) = pointer {
+            let _ = self.release(world, emit, pointer, None);
+        }
+    }
+
     pub(crate) fn climbing_moved(&self) -> bool {
         self.climbing.moved
     }

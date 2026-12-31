@@ -520,3 +520,39 @@ fn session_rate_validation_and_minimum_rate_liveness() {
         0
     );
 }
+
+#[test]
+fn replicated_transforms_share_the_socket_and_know_their_sender() {
+    let now = Instant::now();
+    let (mut host, mut client) = host_and_client(now);
+    pump(&mut host, &mut client, now);
+    let (mut peers, mut packets) = (Vec::new(), Vec::new());
+    host.replication_peers(&mut peers);
+    assert_eq!(peers, vec![(2, 1)]);
+    client.replication_peers(&mut peers);
+    assert_eq!(peers, vec![(1, 1)]);
+
+    client.send_replication(1, &[1, 2, 3]);
+    host.send_replication(2, &[4, 5]);
+    std::thread::sleep(Duration::from_millis(5));
+    host.poll(now);
+    host.take_replication(&mut packets);
+    assert_eq!(packets, vec![(2, vec![1, 2, 3])]);
+    client.poll(now);
+    client.take_replication(&mut packets);
+    assert_eq!(packets, vec![(1, vec![4, 5])]);
+    // Uncollected packets don't pile up, and a stranger's are dropped.
+    host.poll(now);
+    host.take_replication(&mut packets);
+    assert!(packets.is_empty());
+    let stranger = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
+    let mut forged = b"MREP".to_vec();
+    forged.extend_from_slice(&[0; 20]);
+    stranger
+        .send_to(&forged, host.local_addr().unwrap())
+        .unwrap();
+    std::thread::sleep(Duration::from_millis(5));
+    host.poll(now);
+    host.take_replication(&mut packets);
+    assert!(packets.is_empty());
+}

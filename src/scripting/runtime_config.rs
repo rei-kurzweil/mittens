@@ -12,6 +12,8 @@ mod eye_tracking_runtime_config;
 mod multiplayer_runtime_config;
 #[path = "registries/motion_blend_runtime_config.rs"]
 mod motion_blend_runtime_config;
+#[path = "registries/replicated_runtime_config.rs"]
+mod replicated_runtime_config;
 #[path = "registries/mediapipe_tracking_runtime_config.rs"]
 mod mediapipe_tracking_runtime_config;
 #[path = "registries/actor_runtime_config.rs"]
@@ -570,6 +572,9 @@ pub fn build_mittens_runtime() -> Result<MittensRuntime, mms::RuntimeSpecError> 
                 }
                 "MotionBlend" | "MotionProbe" => {
                     motion_blend_runtime_config::configure(component, canonical)
+                }
+                "Replicated" | "ReplicationScope" => {
+                    replicated_runtime_config::configure(component, canonical)
                 }
                 "MediaPipeTracking" => {
                     mediapipe_tracking_runtime_config::configure(component, canonical)
@@ -1864,6 +1869,11 @@ pub fn build_mittens_runtime() -> Result<MittensRuntime, mms::RuntimeSpecError> 
         "MultiplayerPeerLeft",
         "MultiplayerMessage",
         "MultiplayerError",
+        "ReplicatedAdded",
+        "ReplicatedRemoved",
+        "ReplicatedMatched",
+        "ReplicatedUnknown",
+        "ReplicatedOwnerChanged",
         "XrEyeTrackingUpdated",
         "XrEyeTrackingHtcUpdated",
     ] {

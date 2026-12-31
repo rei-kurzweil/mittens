@@ -7,6 +7,7 @@ pub mod graphics;
 pub(crate) mod actor_avatars;
 pub(crate) mod network_settings;
 pub mod repl;
+pub(crate) mod replication;
 pub(crate) mod startup_trace;
 pub mod transform;
 pub mod universe;
