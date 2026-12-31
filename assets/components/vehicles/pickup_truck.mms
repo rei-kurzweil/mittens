@@ -210,12 +210,13 @@ fn make_pickup(color, cargo, gravity_enabled, options) {
         velocity=fn() {return motion.linear()} following=following
         position=fn() {return truck.world_trs().translation}
     })
-    // Behind the steering wheel, tilted up to the driver's eyes.
-    let speedometer_spot=T.position(-0.38,1.50,-0.52).rotation(-0.33,0,0) {name="pickup_speedometer_spot" speedometer.root}
+    // Behind the steering wheel, tilted up to the driver's eyes, its top just
+    // clear of the dash (whose face is at z -0.53, up to y 1.58).
+    let speedometer_spot=T.position(-0.38,1.45,-0.497).rotation(-0.33,0,0) {name="pickup_speedometer_spot" speedometer.root}
     body.attach(speedometer_spot)
     // Beside it, tilted the same way.
     let damage_readout=truck_damage_readout(damage,{height=0.14})
-    let readout_spot=T.position(-0.18,1.50,-0.52).rotation(-0.33,0,0) {name="pickup_damage_readout_spot" damage_readout.root}
+    let readout_spot=T.position(-0.18,1.45,-0.497).rotation(-0.33,0,0) {name="pickup_damage_readout_spot" damage_readout.root}
     body.attach(readout_spot)
     fn refresh_hud() {
         let status=truck.drive_status()

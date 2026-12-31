@@ -101,6 +101,59 @@ on both machines, and applying a received pose is a change too.
   carrier moves.
 - Scale isn't sent, unless something turns out to need it.
 
+## Objects on something that moves
+
+Proposed 2026-12-31, not built. First case: an STA rocket on another player's
+thigh. In `ttc_line_1.mms` a peer flies with no rockets visible, because rounds
+aren't shared at all: each machine has its own cabinets, and only the peer's
+pose and an `avatar.flight` flag are sent.
+
+With `Replicated` alone a worn round would show, but in world poses: sent 20
+times a second for as long as the wearer moves, trailing the leg, and unknown to
+the slot (`worn_slot`) on the peer.
+
+- **Mounts.** A named frame that exists on every machine: an avatar's slots and
+  hands, a truck's bed. Names say whose it is, as `player_2/left_thigh`. They
+  get numbers the way object ids do.
+- **Sending.** The owner's machine looks for the nearest mount above the object
+  and sends its number with a pose relative to it, in metres. No script reports
+  attaching or letting go; the tree already says it. A worn round doesn't move
+  on its thigh, so it settles and sends nothing, however fast the wearer flies.
+- **Following.** The object is hung under this machine's copy of the mount at
+  that pose, with its blend off, so it moves exactly as the leg does. Hanging,
+  not blending: avatars' bones are solved after blends run. A mount that isn't
+  here yet (an avatar loading) is waited for.
+- **Leaving.** A mount that goes away (an avatar swap, a player leaving) must
+  first put what hangs on it back in the scene, or the object is deleted with
+  it. `detach_avatar_equipment` does this for a swap. An object
+  grabbed off a peer's copy must not return there when it's let go.
+- **Events.** `ReplicatedMounted` with the mount, so the equipment script can set
+  `worn_slot` and send `EquipmentAdded` / `EquipmentRemoved` on both machines.
+
+This is also slice 4's "relative to hands and vehicles": a hand and a truck bed
+are mounts. `shared_grabbable` with `shared_mounts` does the same by hand today,
+with number ranges each scene has to hand out.
+
+What rockets need besides:
+
+- **Being used up.** A round loaded or shot on one machine stays on the other.
+  An object needs a replicated "gone", sent like a final pose. Cabinets refill
+  by timer under a new name (`_restock_1`, ...), counted separately on each
+  machine, so a late joiner counts differently; the slot should keep one id and
+  bring its object back.
+- **Flames.** `avatar.flight` already arrives; the peer's copy can burn the
+  rounds on that avatar's thighs. Hover or thrust isn't sent.
+- **Cost.** Every shared object gets a `MotionProbe` once a peer joins. With
+  cabinets of 10 to 20 rounds, make it only when an object is first held.
+- **NPCs.** Raiders take rounds from the same shelves on the host. Their thighs
+  need mounts too, or their rounds stay unshared with the silver models peers
+  already show.
+
+Wrist slots shrink what they hold and scale isn't sent, so they come later.
+
+Order: mounts, with the garage's book on a thigh and in the truck bed; then a
+round in the garage, with flames; then "gone" and refills, and the cabinets.
+
 ## Receiving
 
 - Followers move through the same motion blending as `MotionBlend`. The first
