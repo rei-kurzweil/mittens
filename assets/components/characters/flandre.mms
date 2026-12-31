@@ -1,4 +1,5 @@
 import { install_avatar_equipment, install_wrist_slots } from "./avatar_equipment.mms"
+import { seated_skirt } from "../secondary_motion/seated_skirt.mms"
 
 // Setup is in docs/how_to/flandre-avatar.md. Keep the author's terms with the GLB.
 let flandre_download = "https://3d.nicovideo.jp/works/td92128"
@@ -95,12 +96,44 @@ fn prepare_arms(model: any) {
     }
 }
 
+let skirt_panels = ["0", "1", "2", "3", "4", "5", "6", "7", "8"]
+// Metres at the model's own size (scaled with it). Only the joints between a panel's segments
+// and its end are tested, so these are a little wider than the legs.
+let THIGH_RADIUS = 0.075
+let KNEE_RADIUS = 0.06
+
+// Spheres halfway down each thigh and at each knee, for the skirt to rest on.
+// They push it past its max_swing when a leg needs the room.
+fn install_leg_colliders(model: any) {
+    let thighs = []
+    let knees = []
+    for side in ["左", "右"] {
+        let thigh = model.query("[name='" + side + "足']")
+        let knee = model.query("[name='" + side + "ひざ']")
+        if thigh && knee {
+            let to_knee = knee.trs().translation
+            let middle = T.position(to_knee[0] / 2.0, to_knee[1] / 2.0, to_knee[2] / 2.0) { name = "flandre_mid_thigh" }
+            thigh.attach(middle)
+            thighs.push(middle)
+            knees.push(knee)
+        }
+    }
+    if len(thighs) == 0 { return }
+    let scale = model.import_scale()
+    let colliders = SpringColliders {
+        SpringCollider.spheres(thighs, THIGH_RADIUS * scale) { name = "flandre_thigh_colliders" }
+        SpringCollider.spheres(knees, KNEE_RADIUS * scale) { name = "flandre_knee_colliders" }
+    }
+    model.attach(colliders)
+}
+
 fn flandre_secondary_motion() -> any {
     return SecondaryMotion {
         // The nine skirt panels each have a straight chain beneath 下半身.
-        for panel in ["0", "1", "2", "3", "4", "5", "6", "7", "8"] {
+        for panel in skirt_panels {
             SpringBone.from_root("[name='スカート_0_" + panel + "']")
                 .stiffness(5.0).drag_force(0.7).max_swing(8).virtual_end_length_ratio(0.4)
+                .colliders(["[name='flandre_thigh_colliders']", "[name='flandre_knee_colliders']"]).hit_radius(0.01)
         }
         SpringBone.from_root("[name='サイドテール1']")
             .stiffness(2.4).drag_force(0.55).max_swing(22)
@@ -114,14 +147,26 @@ export fn make_flandre(model_name: str, track_hands: bool, bucket: any, target_m
         if target_meters != null { target_height(target_meters) }
         if track_hands { HandTracking().source("openxr") }
         flandre_bones()
-        flandre_secondary_motion()
         // The local export is prepared by tools/models/repair_flandre_glb.py.
         MorphTargetMap()
             .slot("left_eye_blink", "ウィンク２")
             .slot("right_eye_blink", "ｳｨﾝｸ２右")
             .slot("viseme_aa", "あ")
     }
-    on(model, "GLTFInitialized", fn(event) { prepare_arms(event.gltf) })
+    let skirt = { pose = null }
+    on(model, "GLTFInitialized", fn(event) {
+        prepare_arms(event.gltf)
+        let panels = []
+        for panel in skirt_panels {
+            panels.push(["[name='スカート_0_" + panel + "']", "[name='スカート_1_" + panel + "']"])
+        }
+        skirt.pose = seated_skirt({ model = event.gltf pelvis = "[name='下半身']" panels = panels
+            left_leg = "[name='左足']" right_leg = "[name='右足']" })
+        // After the colliders and hinges it binds to.
+        install_leg_colliders(event.gltf)
+        let motion = flandre_secondary_motion()
+        event.gltf.attach(motion)
+    })
     install_avatar_equipment(model, [
         ["左足", [0.139, 0.108, 0.010], 0.15, Math.pi / 2.0],
         ["右足", [-0.139, 0.108, 0.010], 0.15, Math.pi / 2.0],
@@ -132,5 +177,7 @@ export fn make_flandre(model_name: str, track_hands: bool, bucket: any, target_m
         ["left", "左手首", "左中指１", "左人指１", "左小指１"],
         ["right", "右手首", "右中指１", "右人指１", "右小指１"]
     ])
-    return { model = model eye_height = eye_height eye_offset = eye_offset sole_offset = [0.0, 0.094, 0.052] }
+    return { model = model eye_height = eye_height eye_offset = eye_offset sole_offset = [0.0, 0.094, 0.052]
+        // The skirt's sitting pose; frame is upright with the body.
+        set_seated = fn(frame: any, seated: bool) { if skirt.pose { skirt.pose.set_seated(frame, seated) } } }
 }

@@ -1000,7 +1000,10 @@ SpringColliders {}
 
 ### `SpringColliderComponent`
 <!-- catalog:component source="SpringColliderComponent" mms="direct" names="SpringCollider" -->
-Defines one or more spherical secondary-motion colliders at explicit glTF node targets.
+Defines one or more spherical secondary-motion colliders at explicit glTF node targets. A
+target may also be a live `T` a script attached under a joint, such as a point halfway down a thigh.
+Spheres push only the joints and ends of a chain, not the lengths between, and do so after its
+`max_swing`.
 **Directly constructible** as `SpringCollider`. Sources: [Rust implementation](../../../src/engine/ecs/component/secondary_motion.rs) and [MMS registry](../../../src/scripting/component_registry.rs).
 ```mms parse-only
 SpringCollider.sphere("[name='J_Bip_C_Hips']", 0.11)

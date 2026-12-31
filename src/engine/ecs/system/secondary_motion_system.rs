@@ -711,7 +711,7 @@ impl SecondaryMotionSystem {
                 }
                 let mut seen = HashSet::new();
                 for target in &settings.targets {
-                    if let Ok(target) = resolve_in_armature(world, armature_owner, target)
+                    if let Ok(target) = resolve_collider_target(world, armature_owner, target)
                         && seen.insert(target)
                     {
                         self.collider_pool.push((

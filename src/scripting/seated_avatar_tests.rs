@@ -139,3 +139,73 @@ fn a_peer_sits_in_their_seat_with_their_hips_on_it() {
     let knee = place(&scene, "J_Bip_L_LowerLeg");
     assert!(thigh[1] - knee[1] > 0.6 * vec3_len(vec3_sub(knee, thigh)), "legs under them again");
 }
+
+/// A skirt of four panels under a pelvis whose bone axes aren't the body's.
+#[test]
+fn a_seated_skirt_lies_forward_over_the_thighs() {
+    let mut scene = Universe::new(World::default());
+    scene
+        .load_mms_source_at_path(
+            r#"
+            import { seated_skirt } from "../assets/components/secondary_motion/seated_skirt.mms"
+            XR.off()
+            fn panel(name: str, x: f32, z: f32) -> any {
+                // 0.1 m up, and 0.2 m down to the next, flaring 20 degrees. The
+                // pelvis's Y is the body's front and its Z the body's down.
+                return T.position(x, z, -0.1) { name = name
+                    T.position(x * 0.684, z * 0.684, 0.188) { name = name + "_next" } }
+            }
+            let pelvis = T.rotation(Math.pi / 2.0, 0.0, 0.0) { name = "pelvis"
+                panel("front", 0.0, 0.1) panel("back", 0.0, -0.1)
+                panel("left", 0.1, 0.0) panel("right", -0.1, 0.0)
+                T.position(0.08, 0.0, 0.0) { name = "left_leg" }
+                T.position(-0.08, 0.0, 0.0) { name = "right_leg" } }
+            let model = T { name = "model" pelvis }
+            // Yawed, as a rider in a turning truck.
+            let body = T.position(3.0, 1.0, 2.0).rotation(0.0, 0.7, 0.0) { name = "body" model }
+            body
+            let events = T { name = "pose_events" }
+            events
+            let state = { skirt = null }
+            on(events, "DataEvent", fn(event) {
+                if event == "Build" {
+                    state.skirt = seated_skirt({ model = model pelvis = "[name='pelvis']"
+                        panels = [["[name='front']", "[name='front_next']"], ["[name='back']", "[name='back_next']"],
+                            ["[name='left']", "[name='left_next']"], ["[name='right']", "[name='right_next']"]]
+                        left_leg = "[name='left_leg']" right_leg = "[name='right_leg']" })
+                }
+                if event == "Sit" { state.skirt.set_seated(body, true) }
+                if event == "Stand" { state.skirt.set_seated(body, false) }
+            })
+            "#,
+            "examples/_seated_skirt_test.mms",
+        )
+        .unwrap();
+    step(&mut scene, 2);
+    send(&mut scene, "Build");
+    let body = TransformSystem::world_trs(&scene.world, named(&scene, "body")).unwrap();
+    // Degrees ahead of hanging straight down.
+    let lift = |scene: &Universe, name: &str| {
+        let along = vec3_sub(place(scene, &format!("{name}_next")), place(scene, name));
+        let ahead = vec3_dot(along, quat_rotate_vec3(body.rotation_quat_xyzw, [0.0, 0.0, 1.0]));
+        ahead.atan2(-along[1]).to_degrees()
+    };
+    let names = ["front", "back", "left", "right"];
+    let standing = names.map(|name| (lift(&scene, name), place(&scene, name)));
+    assert!((standing[0].0 - 20.0).abs() < 1.0, "{standing:?}");
+
+    send(&mut scene, "Sit");
+    for (name, wanted) in names.into_iter().zip([75.0, standing[1].0, 55.0, 55.0]) {
+        let lifted = lift(&scene, name);
+        assert!((lifted - wanted).abs() < 1.0, "{name}: {lifted}, wanted {wanted}");
+    }
+    for (name, (_, root)) in names.into_iter().zip(standing) {
+        let moved = vec3_len(vec3_sub(place(&scene, name), root));
+        assert!(moved < 1.0e-3, "{name} came off the waist by {moved}");
+    }
+
+    send(&mut scene, "Stand");
+    for (name, (wanted, _)) in names.into_iter().zip(standing) {
+        assert!((lift(&scene, name) - wanted).abs() < 0.1, "{name} hangs as before");
+    }
+}

@@ -435,6 +435,9 @@ export fn make_rooftop_player(options: RooftopPlayerOptions) -> any {
         lay.frame = lay_frame
         lay.model_frame = model_frame
         avatar.attach(model_frame)
+        if spec["set_seated"] {
+            on(avatar, "PostureChanged", fn(event) { spec.set_seated(lay_frame, event.mode == "seated") })
+        }
         if shield_mount {
             model_frame.attach(shield_mount)
             // Others' shields follow the solved chest. The local player's own

@@ -365,6 +365,40 @@ pub(super) fn resolve_in_armature(
     Ok(id)
 }
 
+/// A collider follows a joint, or a transform a script put under one (a point
+/// partway down a thigh), given as the component itself.
+pub(super) fn resolve_collider_target(
+    world: &World,
+    gltf_id: ComponentId,
+    reference: &ComponentRef,
+) -> Result<ComponentId, BindFailure> {
+    let failure = match resolve_in_armature(world, gltf_id, reference) {
+        Ok(id) => return Ok(id),
+        Err(failure) => failure,
+    };
+    let ComponentRef::Guid(guid) = reference else {
+        return Err(failure);
+    };
+    let under_a_joint = |id: ComponentId| {
+        let nodes = &world
+            .get_component_by_id_as::<GLTFComponent>(gltf_id)?
+            .spawned_node_transforms;
+        world.get_component_by_id_as::<TransformComponent>(id)?;
+        let mut node = id;
+        for _ in 0..64 {
+            node = world.parent_of(node)?;
+            if nodes.contains(&node) {
+                return Some(id);
+            }
+        }
+        None
+    };
+    world
+        .component_id_by_guid(*guid)
+        .and_then(under_a_joint)
+        .ok_or(failure)
+}
+
 fn resolve_collider_config(
     world: &World,
     gltf_id: ComponentId,
@@ -457,7 +491,7 @@ pub(super) fn build_chain(
             .get_component_by_id_as::<SpringColliderComponent>(config_id)
             .expect("validated collider configuration");
         for target_ref in &config.targets {
-            match resolve_in_armature(world, gltf_id, target_ref) {
+            match resolve_collider_target(world, gltf_id, target_ref) {
                 Ok(target) => {
                     if seen_colliders.insert((target, config.radius.to_bits())) {
                         colliders.push(BoundCollider {

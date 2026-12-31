@@ -192,6 +192,30 @@ fn explicit_collider_queries_are_gltf_scoped_deduplicated_and_skip_bad_targets()
 }
 
 #[test]
+fn colliders_follow_transforms_put_under_a_joint_but_not_loose_ones() {
+    let (mut world, gltf, chain, first, _second) = automatic_fixture();
+    let helper =
+        world.add_component(TransformComponent::new().with_position(0.0, 0.5, 0.0));
+    world.add_child(first, helper).unwrap();
+    let loose = world.add_component(TransformComponent::new());
+    let targets = [helper, loose]
+        .map(|id| ComponentRef::Guid(world.get_component_record(id).unwrap().guid));
+    let config = world.add_component_boxed_named(
+        "helper_group",
+        Box::new(SpringColliderComponent::spheres(targets.to_vec(), 0.25)),
+    );
+    world.add_child(gltf, config).unwrap();
+    world
+        .get_component_by_id_as_mut::<SpringBoneComponent>(chain)
+        .unwrap()
+        .colliders = vec![ComponentRef::Query("#helper_group".into())];
+    let (bound, warnings) = build_chain(&world, gltf, chain, &[]).unwrap();
+    assert_eq!(bound.colliders.len(), 1);
+    assert_eq!(bound.colliders[0].target, helper);
+    assert_eq!(warnings.len(), 1);
+}
+
+#[test]
 fn bound_snapshot_projects_only_resolved_solver_geometry() {
     let mut fixture = fixture();
     let gltf = nearest_armature_owner(&fixture.world, fixture.root).unwrap();
