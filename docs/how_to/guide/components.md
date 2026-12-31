@@ -541,7 +541,8 @@ Pointer.debug_enable(true) {}
 ```
 
 Controller/hand pointers default to 0.05 m grab clearance. Desktop-camera and XR-head
-pointers default to 0.75 m. `min_grab_distance` overrides that value per pointer.
+pointers default to 0.2 m. `min_grab_distance` overrides that value per pointer. While a desktop
+pointer levitates something, the mouse wheel moves it away (up) or closer (down), from 0 to 3 m.
 `debug_enable(true)` is the generic per-pointer diagnostics switch. Its first diagnostic is a
 visualization of the active start-ray drag-mapping surface; the surface exists only for that
 pointer's active drag and is removed when the gesture ends.

@@ -30,8 +30,10 @@ impl SystemWorld {
         visuals: &mut VisualWorld,
         assets: &mut RenderAssets,
         queue: &mut CommandQueue,
+        wheel: f32,
         dt: f32,
     ) {
+        self.grabbable.scroll_levitation(wheel);
         self.grabbable.tick(world, assets, &mut self.rx, dt);
         self.attachment.tick(world, &mut self.rx);
         let _ = self.process_signals(world, visuals, assets, queue, 100_000);

@@ -23,6 +23,8 @@ mod drop_zones;
 use controller_grip::ControllerGripHold;
 #[path = "hinge_grab.rs"]
 mod hinge_grab;
+#[path = "levitation.rs"]
+mod levitation;
 use super::raycast_system::{PointerRaySnapshot, RayCastSystem};
 use hinge_grab::{HingeGrab, hinge_for_target};
 
@@ -49,6 +51,8 @@ struct ActiveGrab {
     pointer_parent: ComponentId,
     original_parent: Option<ComponentId>,
     destination_local: [f32; 3],
+    /// Set for what a desktop pointer levitates: the wheel moves it.
+    levitation: Option<levitation::Levitation>,
     align_to_hand: bool,
     attachment_index: Option<i32>,
 }
@@ -169,6 +173,19 @@ impl GrabbableSystem {
             });
         if let Some(pointer) = pointer {
             let _ = self.release(world, emit, pointer, None);
+        }
+    }
+
+    /// Move what desktop pointers levitate away (up) or closer by `lines` of
+    /// the mouse wheel. Lasts for the grab; the next starts at the default.
+    pub(crate) fn scroll_levitation(&mut self, lines: f32) {
+        if lines == 0.0 || !lines.is_finite() {
+            return;
+        }
+        for grab in self.active.values_mut() {
+            if let Some(levitation) = &mut grab.levitation {
+                grab.destination_local = levitation.scrolled(grab.destination_local, lines);
+            }
         }
     }
 
@@ -460,6 +477,14 @@ impl GrabbableSystem {
         } else {
             transform_point(parent_world_inv, desired_world)
         };
+        let levitation = (!align_to_hand
+            && !pointer_topology_context(world, pointer).has_controller_driver)
+            .then(|| {
+                let step: [f32; 3] = std::array::from_fn(|i| {
+                    (0..3).map(|j| parent_world_inv[j][i] * dir[j]).sum()
+                });
+                levitation::Levitation::new(step, clearance)
+            });
         self.owned.insert(target);
         self.active.insert(
             pointer,
@@ -469,6 +494,7 @@ impl GrabbableSystem {
                 pointer_parent,
                 original_parent,
                 destination_local,
+                levitation,
                 align_to_hand,
                 attachment_index: marker.and_then(|marker| marker.attachment_index),
             },
@@ -573,7 +599,7 @@ pub fn pointer_grab_distance(world: &World, pointer: ComponentId) -> f32 {
     if topology.has_controller_driver {
         0.05
     } else {
-        0.75
+        0.2
     }
 }
 
@@ -879,7 +905,7 @@ mod tests {
     fn pointer_clearance_uses_topology_defaults_and_override() {
         let mut world = World::default();
         let desktop = world.add_component(PointerComponent::new());
-        assert_eq!(pointer_grab_distance(&world, desktop), 0.75);
+        assert_eq!(pointer_grab_distance(&world, desktop), 0.2);
         let controller = world.add_component(ControllerXRComponent::new(
             true,
             ControllerHand::Left,
@@ -924,6 +950,47 @@ mod tests {
             .transform
             .translation;
         assert!((position[2] + 0.25).abs() < 0.001);
+    }
+
+    #[test]
+    fn the_wheel_moves_what_a_desktop_pointer_levitates() {
+        let mut world = World::default();
+        // A scaled, turned parent: distances stay world metres along the ray.
+        let driver = world.add_component(
+            TransformComponent::new()
+                .with_rotation_euler(0.0, 0.6, 0.0)
+                .with_scale(2.0, 2.0, 2.0),
+        );
+        let pointer = world.add_component(PointerComponent::new());
+        let target = world.add_component(TransformComponent::new().with_position(0.0, 0.0, -2.0));
+        world.add_child(driver, pointer).unwrap();
+        sync_world(&mut world, driver, None);
+        sync_world(&mut world, target, None);
+        let driver_world = TransformSystem::world_model(&world, driver).unwrap();
+        let mut system = GrabbableSystem::default();
+        let mut queue = CommandQueue::new();
+        system.start(
+            &mut world,
+            &RenderAssets::new(),
+            &mut queue,
+            pointer,
+            target,
+            target,
+            [0.0; 3],
+            [0.0, 0.0, -1.0],
+        );
+        for (lines, distance) in [(0.0, 0.2), (4.0, 0.4), (-100.0, 0.0), (1000.0, 3.0)] {
+            system.scroll_levitation(lines);
+            system.tick(&mut world, &RenderAssets::new(), &mut queue, 10.0);
+            let local = world
+                .get_component_by_id_as::<TransformComponent>(target)
+                .unwrap()
+                .transform
+                .translation;
+            let held = transform_point(driver_world, local);
+            assert!(held[0].abs() < 0.003 && held[1].abs() < 0.003, "{held:?}");
+            assert!((held[2] + distance).abs() < 0.003, "{lines} lines: {held:?}");
+        }
     }
 
     #[test]
@@ -1124,7 +1191,7 @@ mod tests {
             .transform;
         assert!((held.translation[0] - 0.6).abs() < 0.001);
         assert!((held.translation[1] - 0.2).abs() < 0.001);
-        assert!((held.translation[2] + 1.25).abs() < 0.001);
+        assert!((held.translation[2] + 0.7).abs() < 0.001);
         for (a, b) in held.rotation.into_iter().zip(rotation) {
             assert!((a - b).abs() < 0.001);
         }

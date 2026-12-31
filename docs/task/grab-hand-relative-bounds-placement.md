@@ -22,7 +22,7 @@ See [GrabbableSystem](../../src/engine/ecs/system/grabbable_system.rs) and
 The system already measures subtree-local bounds, projects their transformed
 corners along the pointer ray, and uses `Pointer.min_grab_distance` to place
 the nearest projected boundary at a clearance from the ray origin. Defaults
-are 0.05 m for controller-driven pointers and 0.75 m otherwise. It preserves
+are 0.05 m for controller-driven pointers and 0.2 m otherwise. It preserves
 the target origin's transverse displacement and eases translation toward a
 destination calculated at grab start.
 
@@ -63,6 +63,11 @@ fit the current pose; accurate deformed-body contact is deferred. Bounding-box
 contact also does not promise exact mesh-surface or finger contact.
 
 ## Desktop scroll adjustment
+
+2026-12-31: built for levitated objects (`levitation.rs`): 5 cm a wheel line,
+0 to 3 m, eased, for that grab only; the next starts at the default. Hand-held
+items already followed the arm's wheel reach. Still open: pixel-scrolling
+trackpads, sensitivity, and sharing the wheel with UI that scrolls.
 
 While a pointer holds a successfully grabbed tree, route scroll-wheel input
 to that pointer's effective hold clearance. Proposed configurable mapping:

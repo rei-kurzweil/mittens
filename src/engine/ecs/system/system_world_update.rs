@@ -492,7 +492,14 @@ impl SystemWorld {
         // Execute/dispatch gesture-produced signals immediately (e.g. DragStart/DragMove/DragEnd).
         let _ = self.process_signals(world, visuals, render_assets, queue, 100_000);
 
-        self.tick_grip_motion(world, visuals, render_assets, queue, dt_sec);
+        self.tick_grip_motion(
+            world,
+            visuals,
+            render_assets,
+            queue,
+            input.wheel_delta.1,
+            dt_sec,
+        );
 
         // Gizmos consume drag events and apply transform changes.
         self.transform_gizmo
