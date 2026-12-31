@@ -779,8 +779,17 @@ export fn make_rooftop_player(options: RooftopPlayerOptions) -> any {
         }
     }
     if local_player {
-        on_global("MountStarted", fn(event) { held.mounted = true })
-        on_global("MountEnded", fn(event) { held.mounted = false })
+        // Counted: sitting down on a train ends the ride on its deck after
+        // the one on the seat has started.
+        let rides = { count = 0 }
+        on_global("MountStarted", fn(event) {
+            rides.count = rides.count + 1
+            held.mounted = true
+        })
+        on_global("MountEnded", fn(event) {
+            rides.count = Math.max(rides.count - 1, 0)
+            held.mounted = rides.count > 0
+        })
     }
     fn watch_pointer(pointer: any, key: str) {
         on(pointer, "PointerGrabbed", fn(event) { held[key] = true })

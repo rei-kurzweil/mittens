@@ -252,25 +252,26 @@ impl AttachmentSystem {
         std::mem::take(&mut self.carry_contacts)
     }
 
-    /// Each carried root on a deck that takes some of its air along
+    /// Each carried root on a deck, or seated one, that takes some air along
     /// (`Mountable.air`): the root, the deck's frame and the amount. Secondary
     /// motion under the root follows that frame by the amount.
     pub(crate) fn air_frames(&self, world: &World) -> Vec<AirFrame> {
-        self.carries
+        let standing = self.carries.values().map(|carry| (carry.root, carry.mountable));
+        let seated = self
+            .by_rider
             .values()
-            .filter_map(|carry| {
+            .map(|edge| (edge.attachment.child(), edge.mountable));
+        standing
+            .chain(seated)
+            .filter_map(|(root, mountable)| {
                 let air = world
-                    .get_component_by_id_as::<MountableComponent>(carry.mountable)?
+                    .get_component_by_id_as::<MountableComponent>(mountable)?
                     .air;
                 if air <= 0.0 {
                     return None;
                 }
-                let (_, frame) = deck_frame(world, carry.mountable)?;
-                Some(AirFrame {
-                    root: carry.root,
-                    frame,
-                    air,
-                })
+                let (_, frame) = deck_frame(world, mountable)?;
+                Some(AirFrame { root, frame, air })
             })
             .collect()
     }
@@ -328,6 +329,7 @@ impl AttachmentSystem {
         emit: &mut dyn SignalEmitter,
         step_sec: f32,
     ) -> Vec<ComponentId> {
+        let left_seats = std::mem::take(&mut self.left_seats);
         let decks: Vec<ComponentId> = self
             .mountables
             .iter()
@@ -441,7 +443,14 @@ impl AttachmentSystem {
                     continue;
                 };
                 if deck_zone_holds(world, deck, true, position) {
-                    self.start_carry(world, rider, deck, root, position, motion, step_sec, emit);
+                    // Getting up from a seat on this vehicle, the rider is
+                    // still on it, not standing still on the ground.
+                    let aboard = left_seats
+                        .get(&rider)
+                        .is_some_and(|&seat| is_descendant_or_self(world, motion.vehicle, seat));
+                    self.start_carry(
+                        world, rider, deck, root, position, motion, step_sec, aboard, emit,
+                    );
                     break;
                 }
             }
@@ -459,11 +468,15 @@ impl AttachmentSystem {
         position: [f32; 3],
         deck: DeckMotion,
         step_sec: f32,
+        aboard: bool,
         emit: &mut dyn SignalEmitter,
     ) {
-        // Keep the rider's motion relative to the deck from here on.
-        let deck_velocity = deck.velocity_at(world, position, step_sec);
-        add_world_velocity(world, root, deck_velocity.map(|v| -v));
+        // Keep the rider's motion relative to the deck from here on; one
+        // already `aboard` (just out of a seat) has it so.
+        if !aboard {
+            let deck_velocity = deck.velocity_at(world, position, step_sec);
+            add_world_velocity(world, root, deck_velocity.map(|v| -v));
+        }
         let context = world
             .get_component_by_id_as::<MountableComponent>(mountable)
             .and_then(|component| component.context.clone())

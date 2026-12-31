@@ -1,6 +1,7 @@
 import { train_glass_material } from "../materials/train_glass_material.mms"
 import { emissive_surface } from "../materials/emissive_surface.mms"
 import { seat_bank_parts, simple_seat_bank } from "../ttc/seat.mms"
+import { subway_seat_pair } from "./subway_seat_places.mms"
 import { car_floor } from "../ttc/car_floor.mms"
 import { brushed_metal, chrome, velvet, VELVET_RED } from "../ttc/ttc_materials.mms"
 import { ttc_door } from "../ttc/door.mms"
@@ -419,6 +420,7 @@ export fn subway_car(options: SubwayCarOptions) -> any {
     let near_chrome = []
     let near_frame = []
     let far_velvet = []
+    let seat_places = []
     let far_chrome = []
     for side in [-1.0, 1.0] {
         for z in bench_spots {
@@ -429,6 +431,9 @@ export fn subway_car(options: SubwayCarOptions) -> any {
             let velvet_near = T.position(seat_x, FLOOR_TOP, z).rotation(0.0, turn, 0.0) { bench.velvet }
             let chrome_near = T.position(seat_x, FLOOR_TOP, z).rotation(0.0, turn, 0.0) { bench.chrome }
             let frame_near = T.position(seat_x, FLOOR_TOP, z).rotation(0.0, turn, 0.0) { bench.frame }
+            let pair = subway_seat_pair(name + "_seat_" + len(seat_places))
+            let places = T.position(seat_x, FLOOR_TOP, z).rotation(0.0, turn, 0.0) { pair }
+            seat_places.push(places)
             near_velvet.push(velvet_near)
             near_chrome.push(chrome_near)
             near_frame.push(frame_near)
@@ -504,6 +509,14 @@ export fn subway_car(options: SubwayCarOptions) -> any {
         RaycastContext.reach_zone(reach) { handles }
     }
     fittings.attach(handle_spot)
+    // Every seat can be sat on (subway_seat_places.mms).
+    let seat_spots = T {
+        name = name + "_seat_places"
+        RaycastContext.reach_zone(reach) {
+            for places in seat_places { places }
+        }
+    }
+    fittings.attach(seat_spots)
     // Two lit strips along the ceiling, and the car's light; or (rocket
     // lights) the Toronto Rocket's two fluorescent banks, a tube light each.
     let lights = T {

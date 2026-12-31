@@ -435,3 +435,99 @@ fn a_rider_lands_and_stays_put_on_a_deck_a_blend_moves() {
         );
     }
 }
+
+/// A rider in a moving subway car sits on one of its seats, rides there, and
+/// stands up in the car again without being thrown toward its back.
+#[test]
+fn a_subway_rider_sits_down_and_stands_up_in_the_moving_car() {
+    let source = r#"
+        import { subway_car } from "../assets/components/trains/subway_car.mms"
+        let car = subway_car({ name = "seat_test_car" light = false })
+        let platform_motion = Velocity { car.root }
+        platform_motion
+        let rider_eyes = T.position(0.0, 1.2, 0.0) { name = "carry_test_eyes" }
+        let rider_root = T.position(0.0, 1.5, 5.0) {
+            name = "carry_test_rider"
+            Zone.sphere(0.3) { Collidable.slide() {} }
+            rider_eyes
+        }
+        let rider_velocity = Velocity { name = "carry_test_rider_velocity" rider_root }
+        let rider_gravity = Gravity { rider_velocity }
+        rider_gravity
+        let rider = Rider.anchor(rider_eyes).movement_root(rider_root) {}
+        rider_root.attach(rider)
+        let events = T { name = "carry_test_events" }
+        events
+        on(events, "DataEvent", fn(event) {
+            if event == "Go" { platform_motion.translate([0.0, 0.0, 4.0]) }
+        })
+    "#;
+    let clock = Arc::new(TestClock::default());
+    let mut scene = Universe::new(World::default());
+    scene.systems.clock.set_driver(clock.clone());
+    scene
+        .load_mms_source_at_path(source, "examples/_subway_seat_test.mms")
+        .unwrap();
+    step(&mut scene, &clock, 30);
+    event(&mut scene, "Go");
+    step(&mut scene, &clock, 60);
+    let rider = named(&scene, "carry_test_rider");
+    let eyes = named(&scene, "carry_test_eyes");
+    let deck = named(&scene, "seat_test_car_deck_context");
+    assert_eq!(scene.systems.static_contact.outbound_context(rider), Some(deck));
+
+    // Two seats either side of each of four spots along both walls.
+    let at = position(&scene, "carry_test_rider");
+    let mut grips: Vec<_> = scene
+        .world
+        .all_components()
+        .filter(|&id| {
+            scene
+                .world
+                .component_label(id)
+                .is_some_and(|label| label.starts_with("seat_test_car_seat_") && label.ends_with("_grip"))
+        })
+        .collect();
+    assert_eq!(grips.len(), 16);
+    let distance = |id: &ComponentId| {
+        let seat = scene.world.parent_of(*id).unwrap();
+        let p = TransformSystem::world_position(&scene.world, seat).unwrap();
+        (0..3).map(|i| (p[i] - at[i]).powi(2)).sum::<f32>()
+    };
+    grips.sort_by(|a, b| distance(a).total_cmp(&distance(b)));
+    let seat = scene.world.parent_of(grips[0]).unwrap();
+    assert!(
+        !scene.systems.attachment.try_mount_from_hit(
+            &mut scene.world,
+            eyes,
+            grips[15],
+            &mut scene.command_queue,
+        ),
+        "the far end of the car is out of reach"
+    );
+    assert!(scene.systems.attachment.try_mount_from_hit(
+        &mut scene.world,
+        eyes,
+        grips[0],
+        &mut scene.command_queue,
+    ));
+    let from_seat = |scene: &Universe| {
+        let p = position(scene, "carry_test_eyes");
+        let s = TransformSystem::world_position(&scene.world, seat).unwrap();
+        [p[0] - s[0], p[1] - s[1], p[2] - s[2]]
+    };
+    step(&mut scene, &clock, 60);
+    let sat = from_seat(&scene);
+    assert!((sat[1] - 0.67).abs() < 0.05 && sat[2].abs() < 0.15, "eyes over the seat: {sat:?}");
+    assert_eq!(scene.systems.static_contact.outbound_context(rider), None);
+
+    assert!(scene.systems.attachment.try_dismount_for_pointer(
+        &mut scene.world,
+        eyes,
+        &mut scene.command_queue,
+    ));
+    step(&mut scene, &clock, 60);
+    assert_eq!(scene.systems.static_contact.outbound_context(rider), Some(deck));
+    let stood = from_seat(&scene);
+    assert!(stood[2].abs() < 0.2, "slid along the car after standing up: {stood:?}");
+}

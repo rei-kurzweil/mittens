@@ -58,6 +58,9 @@ pub struct AttachmentSystem {
     /// Each carry mountable's frame world matrix at the previous fixed step.
     carrier_frames: HashMap<ComponentId, [[f32; 4]; 4]>,
     carry_contacts: Vec<carry::CarryContact>,
+    /// Riders who got up since the last fixed step, and the mount anchor of
+    /// the seat they left. Their velocity is zero relative to its vehicle.
+    left_seats: HashMap<ComponentId, ComponentId>,
 }
 
 #[path = "attachment_carry.rs"]
@@ -572,6 +575,7 @@ impl AttachmentSystem {
         }
         set_seat(world, rider, edge.attachment.child(), None);
         self.by_rider.remove(&rider);
+        self.left_seats.insert(rider, edge.mount_anchor);
         self.rider_by_mountable.remove(&edge.mountable);
         self.rider_by_root.remove(&edge.attachment.child());
         emit.push_event(
