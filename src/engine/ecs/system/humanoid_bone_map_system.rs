@@ -358,6 +358,15 @@ impl HumanoidBoneMapSystem {
             && slots
                 .get(&HumanoidSlot::Head)
                 .is_some_and(|entry| matches!(entry.status, HumanoidSlotStatus::Resolved(_)));
+        if let Some(gltf) = world.get_component_by_id_as_mut::<GLTFComponent>(gltf_id) {
+            gltf.humanoid_bones = slots
+                .iter()
+                .filter_map(|(&slot, entry)| match entry.status {
+                    HumanoidSlotStatus::Resolved(target) => Some((slot, target.component)),
+                    _ => None,
+                })
+                .collect();
+        }
         self.reports.insert(
             gltf_id,
             HumanoidBoneMapReport {

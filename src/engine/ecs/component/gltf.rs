@@ -1,5 +1,5 @@
 use crate::engine::ecs::ComponentId;
-use crate::engine::ecs::component::Component;
+use crate::engine::ecs::component::{Component, HumanoidSlot};
 use crate::engine::ecs::component::{MorphFactorState, MorphTargetInfo, MorphTargetKey};
 use std::collections::BTreeMap;
 
@@ -45,6 +45,9 @@ pub struct GLTFComponent {
     /// Imported targets for this instance. Kept here, rather than on a shared
     /// CpuMesh, because node overrides and driver ownership are instance data.
     pub morph_targets: Vec<MorphTargetInfo>,
+    /// Runtime-only: the resolved humanoid bones, kept by
+    /// `HumanoidBoneMapSystem`; MMS reads them as `humanoid_bone(slot)`.
+    pub humanoid_bones: BTreeMap<HumanoidSlot, ComponentId>,
     pub morph_factors: BTreeMap<MorphTargetKey, MorphFactorState>,
 
     component: Option<ComponentId>,
@@ -63,6 +66,7 @@ impl GLTFComponent {
             spawned_node_transforms: Vec::new(),
             armature_joint_transforms: Vec::new(),
             morph_targets: Vec::new(),
+            humanoid_bones: BTreeMap::new(),
             morph_factors: BTreeMap::new(),
             component: None,
         }

@@ -1,4 +1,4 @@
-import { f32, str, vec3, vec4 } from "types"
+import { f32, vec3, vec4 } from "types"
 import { rotate } from "../characters/npc_mitten/util.mms"
 
 // A sitting pose for a skirt of spring bone panels: the front lies forward
@@ -14,12 +14,11 @@ let FRONT_LIFT = 75.0
 let SIDE_LIFT = 55.0
 
 type SeatedSkirtOptions = {
-    model: any        // the GLTF, once initialized
-    pelvis: str       // selector of the joint the panels hang from
-    // Selectors of each panel's root joint and the joint after it.
+    // Each panel's root joint and the joint after it (or null), as
+    // { joint, next }. They all hang from the same parent, the pelvis.
     panels: any
-    left_leg: str     // selectors of the hip joints
-    right_leg: str
+    left_leg: any     // the hip joints
+    right_leg: any
 }
 
 fn minus(a: vec3, b: vec3) -> vec3 { return [a[0] - b[0], a[1] - b[1], a[2] - b[2]] }
@@ -36,20 +35,17 @@ fn conjugate(q: vec4) -> vec4 { return [-q[0], -q[1], -q[2], q[3]] }
 // Returns { set_seated(frame, seated) }: frame is any transform upright with
 // the body, such as the one the model sits in.
 export fn seated_skirt(options: SeatedSkirtOptions) -> any {
-    let pelvis = options.model.query(options.pelvis)
-    let left_leg = options.model.query(options.left_leg)
-    let right_leg = options.model.query(options.right_leg)
+    let left_leg = options.left_leg
+    let right_leg = options.right_leg
     let panels = []
-    if pelvis && left_leg && right_leg {
-        for panel in options.panels {
-            let joint = options.model.query(panel[0])
-            if joint {
-                let hinge = T { name = "seated_skirt_hinge" }
-                pelvis.attach(hinge)
-                hinge.attach(joint)
-                panels.push({ joint = joint next = options.model.query(panel[1]) hinge = hinge })
-            }
-        }
+    let pelvis = null
+    for panel in options.panels {
+        let joint = panel.joint
+        if !pelvis { pelvis = joint.parent_transform() }
+        let hinge = T { name = "seated_skirt_hinge" }
+        pelvis.attach(hinge)
+        hinge.attach(joint)
+        panels.push({ joint = joint next = panel.next hinge = hinge })
     }
     let state = { seated = false }
 
@@ -93,7 +89,7 @@ export fn seated_skirt(options: SeatedSkirtOptions) -> any {
     }
 
     fn set_seated(frame: any, seated: bool) {
-        if seated == state.seated { return }
+        if seated == state.seated || len(panels) == 0 { return }
         state.seated = seated
         if seated { sit(frame) return }
         for panel in panels {

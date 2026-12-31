@@ -66,10 +66,13 @@ wins. The body hangs from the seat instead of the head:
   avatar's own axes, so they fit any skeleton. The angles are constants there.
 - Boarding puts the head where it is sitting upright, so eye height follows
   the avatar's size instead of the mount anchor's height.
-- **Skirts** (`secondary_motion/seated_skirt.mms`): a script prefab, not part of
-  the solver. Hinges between the pelvis and each panel turn the panels' rest
-  direction forward over the thighs. Flandre uses it, with colliders at her
-  mid-thighs and knees; Miku doesn't yet.
+- **Skirts** (`secondary_motion/skirt_rig.mms`): a script prefab, not part of
+  the solver. It sets up a skirt's springs, colliders down the legs, and the
+  sitting pose (`seated_skirt.mms`: hinges between the pelvis and each panel
+  turn the panels' rest direction forward over the thighs). An avatar factory
+  returns a `skirt` naming its panels' joints, and `rooftop_player.mms`
+  installs it once the model loads. The legs come from the humanoid bone map,
+  through `GLTF.humanoid_bone("left_upper_leg")`. Flandre and Miku use it.
 - Entering and leaving is immediate, with no blend. The pickup's two front
   seats have seats; turrets, the motorcycle and NPC drivers don't yet.
 

@@ -169,10 +169,13 @@ fn a_seated_skirt_lies_forward_over_the_thighs() {
             let state = { skirt = null }
             on(events, "DataEvent", fn(event) {
                 if event == "Build" {
-                    state.skirt = seated_skirt({ model = model pelvis = "[name='pelvis']"
-                        panels = [["[name='front']", "[name='front_next']"], ["[name='back']", "[name='back_next']"],
-                            ["[name='left']", "[name='left_next']"], ["[name='right']", "[name='right_next']"]]
-                        left_leg = "[name='left_leg']" right_leg = "[name='right_leg']" })
+                    state.skirt = seated_skirt({
+                        panels = [
+                            { joint = model.query("[name='front']") next = model.query("[name='front_next']") },
+                            { joint = model.query("[name='back']") next = model.query("[name='back_next']") },
+                            { joint = model.query("[name='left']") next = model.query("[name='left_next']") },
+                            { joint = model.query("[name='right']") next = model.query("[name='right_next']") }]
+                        left_leg = model.query("[name='left_leg']") right_leg = model.query("[name='right_leg']") })
                 }
                 if event == "Sit" { state.skirt.set_seated(body, true) }
                 if event == "Stand" { state.skirt.set_seated(body, false) }

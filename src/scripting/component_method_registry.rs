@@ -58,6 +58,7 @@ pub(crate) fn legacy_supports_component_method(component_type: &str, method: &st
                 | "look_at"
                 | "translation"
                 | "carrier_velocity"
+                | "parent_transform"
                 | "trs"
                 | "local_bounds"
                 | "set_particle_emission"
@@ -65,6 +66,7 @@ pub(crate) fn legacy_supports_component_method(component_type: &str, method: &st
                 | "set_rendered"
         ))
         || (component_type == "TransformWorld" && method == "trs")
+        || (component_type == "GLTF" && method == "humanoid_bone")
         || (matches!(component_type, "TOP" | "TransformOperator" | "transform_operator")
             && matches!(method, "axis_angle" | "set_angle"))
         || (matches!(component_type, "PoseCapturePose" | "pose_capture_pose")
@@ -207,6 +209,14 @@ pub(crate) fn legacy_supports_component_method(component_type: &str, method: &st
             && super::component_registry::motion_blend_registry::BLEND_METHODS.contains(&method))
         || (matches!(component_type, "MotionProbe" | "motion_probe")
             && super::component_registry::motion_blend_registry::PROBE_METHODS.contains(&method))
+}
+
+fn transform_or_null(world: &World, id: Option<ComponentId>) -> Value {
+    id.filter(|&id| world.get_component_by_id_as::<TransformComponent>(id).is_some())
+        .map_or(Value::Null, |id| Value::ComponentObject {
+            id,
+            component_type: "Transform".into(),
+        })
 }
 
 pub(crate) fn invoke_component_method(
@@ -1313,6 +1323,32 @@ pub(crate) fn invoke_component_method(
                     .collect(),
             ))
         }
+        ("GLTF", "humanoid_bone") => {
+            let [Value::String(slot)] = args else {
+                return Err("humanoid_bone(): expected a slot name such as \"left_upper_leg\"".into());
+            };
+            let slot: crate::engine::ecs::component::HumanoidSlot =
+                slot.parse().map_err(|error| format!("humanoid_bone(): {error}"))?;
+            let bone = world
+                .get_component_by_id_as::<crate::engine::ecs::component::GLTFComponent>(id)
+                .ok_or("humanoid_bone(): not a GLTF")?
+                .humanoid_bones
+                .get(&slot)
+                .copied();
+            Ok(transform_or_null(world, bone))
+        }
+        ("T" | "Transform" | "transform", "parent_transform") => {
+            if !args.is_empty() {
+                return Err("parent_transform(): expected no arguments".into());
+            }
+            let mut parent = world.parent_of(id);
+            while let Some(node) = parent
+                && world.get_component_by_id_as::<TransformComponent>(node).is_none()
+            {
+                parent = world.parent_of(node);
+            }
+            Ok(transform_or_null(world, parent))
+        }
         ("T" | "Transform" | "transform", "carrier_velocity") => {
             if !args.is_empty() {
                 return Err("carrier_velocity(): expected no arguments".into());
@@ -2005,6 +2041,30 @@ mod tests {
             invoke_component_method(&mut world, raw_id, "Amplitude", "gain_db", &[], |_| {})
                 .expect_err("Amplitude must not invent a gain diagnostic");
         assert!(error.contains("unsupported live component method 'Amplitude.gain_db'"));
+    }
+
+    #[test]
+    fn humanoid_bone_and_parent_transform_return_transforms_or_null() {
+        use crate::engine::ecs::component::{GLTFComponent, HumanoidSlot, OpacityComponent};
+        let mut world = World::default();
+        let hips = world.add_component(TransformComponent::new());
+        let between = world.add_component(OpacityComponent::new());
+        let thigh = world.add_component(TransformComponent::new());
+        world.add_child(hips, between).unwrap();
+        world.add_child(between, thigh).unwrap();
+        let mut gltf = GLTFComponent::new("model.glb");
+        gltf.humanoid_bones.insert(HumanoidSlot::LeftUpperLeg, thigh);
+        let model = world.add_component(gltf);
+        let mut call = |id, kind: &str, method: &str, args: &[Value]| {
+            invoke_component_method(&mut world, id, kind, method, args, |_| {})
+        };
+        let is = |value: Value, wanted| matches!(value, Value::ComponentObject { id, .. } if id == wanted);
+        let slot = |name: &str| [Value::String(name.into())];
+        assert!(is(call(model, "GLTF", "humanoid_bone", &slot("left_upper_leg")).unwrap(), thigh));
+        assert!(matches!(call(model, "GLTF", "humanoid_bone", &slot("head")), Ok(Value::Null)));
+        assert!(call(model, "GLTF", "humanoid_bone", &slot("tail")).is_err());
+        assert!(is(call(thigh, "Transform", "parent_transform", &[]).unwrap(), hips));
+        assert!(matches!(call(hips, "Transform", "parent_transform", &[]), Ok(Value::Null)));
     }
 
     #[test]

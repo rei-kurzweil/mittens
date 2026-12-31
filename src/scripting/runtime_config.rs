@@ -265,6 +265,13 @@ pub fn build_mittens_runtime() -> Result<MittensRuntime, mms::RuntimeSpecError> 
                         "translation",
                         method(vec![], mms::ValueType::Array),
                     );
+                    // Null at the top of a tree.
+                    host_method(
+                        component,
+                        canonical,
+                        "parent_transform",
+                        method(vec![], mms::ValueType::Any),
+                    );
                     host_method(
                         component,
                         canonical,
@@ -759,6 +766,13 @@ pub fn build_mittens_runtime() -> Result<MittensRuntime, mms::RuntimeSpecError> 
                         canonical,
                         "import_scale",
                         mms::ValueSignature::new(vec![], mms::ValueType::F32),
+                    );
+                    // Null for a slot the model's bone map leaves empty.
+                    host_method(
+                        component,
+                        canonical,
+                        "humanoid_bone",
+                        method(vec![mms::ValueType::String], mms::ValueType::Any),
                     );
                 }
                 "Clock" => constructor_and_builder(component, "bpm", floats(1)),

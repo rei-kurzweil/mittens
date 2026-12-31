@@ -11,8 +11,9 @@ import { pose as lumae_relaxed_pose } from "../characters/lumae/poses/000-relaxe
 import { pose as bisket_relaxed_pose } from "../poses/bisket/000-relaxed.pose.mms"
 import { relaxed_hands } from "../poses/relaxed_hands.mms"
 import { pose as mitten_seated_pose } from "../poses/mitten/floor-seated.pose.mms"
-import { miku_secondary_motion, miku_spring_colliders, prepare_miku_arms, install_miku_equipment } from "./tda_miku_rig.mms"
+import { miku_secondary_motion, miku_spring_colliders, miku_skirt, prepare_miku_arms, install_miku_equipment } from "./tda_miku_rig.mms"
 import { detach_avatar_equipment, install_vroid_equipment, share_equipment_slots, LEFT_HAND_MOUNT, RIGHT_HAND_MOUNT } from "./avatar_equipment.mms"
+import { skirt_rig } from "../secondary_motion/skirt_rig.mms"
 import { miku_humanoid_bone_map } from "../humanoid_bone_maps/tda_miku.mms"
 import { health_bar } from "../health_bar.mms"
 import { shield_hud } from "../shield_hud.mms"
@@ -91,7 +92,7 @@ fn make_miku(model_name: str, track_hands: bool, bucket: any, target_meters: any
         miku_spring_colliders()
     }
     install_miku_equipment(model)
-    return { model = model eye_height = MIKU_EYE_GLB * MIKU_ASSUMED_SCALE import_scale = MIKU_ASSUMED_SCALE }
+    return { model = model eye_height = MIKU_EYE_GLB * MIKU_ASSUMED_SCALE import_scale = MIKU_ASSUMED_SCALE skirt = miku_skirt() }
 }
 
 fn make_succubus(model_name: str, track_hands: bool, bucket: any, target_meters: any, relaxed: any) -> any {
@@ -435,8 +436,10 @@ export fn make_rooftop_player(options: RooftopPlayerOptions) -> any {
         lay.frame = lay_frame
         lay.model_frame = model_frame
         avatar.attach(model_frame)
-        if spec["set_seated"] {
-            on(avatar, "PostureChanged", fn(event) { spec.set_seated(lay_frame, event.mode == "seated") })
+        if spec["skirt"] {
+            on(avatar, "PostureChanged", fn(event) {
+                if spec["skirt_rig"] { spec.skirt_rig.set_seated(lay_frame, event.mode == "seated") }
+            })
         }
         if shield_mount {
             model_frame.attach(shield_mount)
@@ -487,9 +490,15 @@ export fn make_rooftop_player(options: RooftopPlayerOptions) -> any {
         if local_player && !use_xr { avatar.attach(looping_blink(model, 2.0)) }
     }
 
+    // Once its model is initialized; every avatar with a skirt is set up here.
+    fn install_skirt(spec: any) {
+        if spec["skirt"] { spec.skirt_rig = skirt_rig(spec.model, spec.skirt) }
+    }
+
     let avatar = build_body(initial, options.avatar)
     mount_body(avatar, initial, options.avatar)
     on(initial.model, "GLTFInitialized", fn(event) {
+        install_skirt(initial)
         animate_face(event.gltf, avatar, options.avatar)
         if !track_hands { relaxed_hands(event.gltf) }
     })
@@ -710,6 +719,7 @@ export fn make_rooftop_player(options: RooftopPlayerOptions) -> any {
                 report("Miku rig unavailable", false)
                 return
             }
+            install_skirt(spec)
             let body = build_body(spec, choice)
             if gravity { gravity.set_enabled(false) }
             enable_gravity_when_ready(body)

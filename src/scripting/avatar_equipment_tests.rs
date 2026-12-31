@@ -494,12 +494,16 @@ fn miku_equipment_zones_follow_the_scaled_rig() {
     }
     let mut scene = scene(&format!(
         r#"
-        import {{ install_miku_equipment, miku_secondary_motion, miku_spring_colliders }} from "../assets/components/characters/tda_miku_rig.mms"
+        import {{ install_miku_equipment, miku_secondary_motion, miku_skirt, miku_spring_colliders }} from "../assets/components/characters/tda_miku_rig.mms"
+        import {{ miku_humanoid_bone_map }} from "../assets/components/humanoid_bone_maps/tda_miku.mms"
+        import {{ skirt_rig }} from "../assets/components/secondary_motion/skirt_rig.mms"
         import {{ sta_rocket_ammo }} from "../assets/components/projectiles/sta_rocket_ammo.mms"
         let model = GLTF("{MODEL}").default_height_if_outside(1.0, 3.0, 1.7) {{
+            miku_humanoid_bone_map()
             miku_secondary_motion()
             miku_spring_colliders()
         }}
+        on(model, "GLTFInitialized", fn(event) {{ skirt_rig(event.gltf, miku_skirt()) }})
         T {{ name = "miku_rig" model }}
         install_miku_equipment(model)
         T {{ name = "hand" Pointer {{ name = "test_pointer" }} }}
@@ -525,8 +529,15 @@ fn miku_equipment_zones_follow_the_scaled_rig() {
     let chains = scene.systems.secondary_motion.bound_snapshot(&scene.world);
     let (skirts, hair): (Vec<_>, Vec<_>) = chains
         .into_iter()
-        .partition(|chain| chain.colliders.is_empty());
+        .partition(|chain| {
+            scene
+                .world
+                .get_component_by_id_as::<SpringBoneComponent>(chain.chain)
+                .is_some_and(|spring| spring.stable_name.starts_with("skirt:"))
+        });
     assert_eq!(skirts.len(), 8);
+    // Four spheres down each leg.
+    assert!(skirts.iter().all(|chain| chain.colliders.len() == 8));
     assert!(skirts.iter().all(|chain| chain.segments.len() == 3));
     assert_eq!(hair.len(), 2);
     for chain in hair {
@@ -576,14 +587,14 @@ fn miku_equipment_zones_follow_the_scaled_rig() {
         ("0_7_0197", 6.0),
         ("0_4_0188", 12.0),
     ] {
-        let name = format!("miku_skirt_{panel}");
+        let name = format!("_{panel}']");
         let rest = skirts
             .iter()
             .find(|chain| {
                 scene
                     .world
                     .get_component_by_id_as::<SpringBoneComponent>(chain.chain)
-                    .is_some_and(|spring| spring.stable_name == name)
+                    .is_some_and(|spring| spring.stable_name.ends_with(&name))
             })
             .unwrap();
         let displaced = moved
