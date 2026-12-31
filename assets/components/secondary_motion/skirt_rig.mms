@@ -25,10 +25,10 @@ type Skirt = {
 // Down the whole thigh, so a skirt of any length meets the ones it reaches;
 // radii as shares of the thigh's length.
 let LEG_SPHERES = [
-    { at = 0.25 share = 0.2 }
-    { at = 0.5 share = 0.18 }
-    { at = 0.75 share = 0.16 }
-    { at = 1.0 share = 0.14 }
+    { at = 0.25, share = 0.2 },
+    { at = 0.5, share = 0.18 },
+    { at = 0.75, share = 0.16 },
+    { at = 1.0, share = 0.14 },
 ]
 let HIT_RADIUS = 0.01
 
