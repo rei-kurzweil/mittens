@@ -1,0 +1,114 @@
+//! `multiplayer_player.mms`: one call makes a scene playable alone or by two.
+use crate::engine::Universe;
+use crate::engine::ecs::component::{MultiplayerSessionComponent, UdpSocketComponent};
+use crate::engine::ecs::system::TransformSystem;
+use crate::engine::ecs::{ComponentId, World};
+use std::time::Duration;
+
+fn named(scene: &Universe, name: &str) -> Option<ComponentId> {
+    scene
+        .world
+        .all_components()
+        .find(|&id| scene.world.component_label(id) == Some(name))
+}
+
+fn position(scene: &Universe, name: &str) -> [f32; 3] {
+    let id = named(scene, name).unwrap_or_else(|| panic!("missing {name}"));
+    TransformSystem::world_position(&scene.world, id).unwrap()
+}
+
+/// `net` is the scene's own session, so the test doesn't depend on the
+/// environment.
+fn load(net: &str) -> Universe {
+    let source = r#"
+        import { multiplayer_player } from "../assets/components/multiplayer_player.mms"
+        T.position(0.0, -0.5, 0.0) { Zone.cube([20.0, 0.5, 20.0]) { Collidable.static() {} } }
+        let net = NET
+        net
+        let player = multiplayer_player({
+            name = "prefab_test", spawn = [0.0, 0.0, 2.0], view = "desktop", net = net, port = 47061
+        })
+        let marker = T { name = "share_marker" }
+        marker
+        player.share({
+            connect = fn(group, address) { marker.update_transform([player.rank, 0.0, 0.0]) }
+            disconnect = fn() { marker.update_transform([9.0, 0.0, 0.0]) }
+        })
+    "#
+    .replace("NET", net);
+    let mut scene = Universe::new(World::default());
+    scene
+        .load_mms_source_at_path(&source, "examples/_multiplayer_player_test.mms")
+        .unwrap();
+    scene
+}
+
+#[test]
+fn alone_there_is_a_player_and_a_dock_but_no_network() {
+    if std::env::var_os("MITTENS_MULTIPLAYER_ROLE").is_some() {
+        return;
+    }
+    let mut scene = load("null");
+    for _ in 0..30 {
+        scene.update(1.0 / 60.0, &Default::default());
+    }
+    for name in ["local_root", "local_desktop_locomotion", "prefab_test_dock_frame"] {
+        assert!(named(&scene, name).is_some(), "missing {name}");
+    }
+    assert!(named(&scene, "remote_root").is_none());
+    assert_eq!(position(&scene, "share_marker"), [0.0; 3]);
+    assert!(!scene.world.all_components().any(|id| {
+        scene
+            .world
+            .get_component_by_id_as::<MultiplayerSessionComponent>(id)
+            .is_some()
+            || scene
+                .world
+                .get_component_by_id_as::<UdpSocketComponent>(id)
+                .is_some()
+    }));
+}
+
+#[test]
+fn two_players_see_each_other_and_shared_things_connect() {
+    let mut host = load(r#"MultiplayerSession.host("127.0.0.1:47015").player_name("rei") {}"#);
+    let mut client = load(r#"MultiplayerSession.join("127.0.0.1:47015").player_name("dan") {}"#);
+    for _ in 0..180 {
+        host.update(1.0 / 60.0, &Default::default());
+        std::thread::sleep(Duration::from_millis(1));
+        client.update(1.0 / 60.0, &Default::default());
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    let apart = position(&client, "local_root")[0] - position(&host, "local_root")[0];
+    assert!((apart - 1.2).abs() < 0.1, "players start {apart} m apart");
+    for (receiver, sender) in [(&host, &client), (&client, &host)] {
+        let remote = position(receiver, "remote_root");
+        let local = position(sender, "local_root");
+        assert!(
+            (0..3).all(|i| (remote[i] - local[i]).abs() < 0.05),
+            "remote {remote:?} vs their own {local:?}"
+        );
+    }
+    assert_eq!(position(&host, "share_marker"), [1.0, 0.0, 0.0]);
+    assert_eq!(position(&client, "share_marker"), [2.0, 0.0, 0.0]);
+}
+
+#[test]
+fn the_garage_loads_with_its_trucks_and_book() {
+    let mut scene = Universe::new(World::default());
+    scene
+        .load_mms_source_at_path(
+            include_str!("../../examples/seat_adjustment.mms"),
+            "examples/seat_adjustment.mms",
+        )
+        .unwrap();
+    for name in [
+        "local_root",
+        "readme_book",
+        "seat_adjustment_truck",
+        "seat_adjustment_raised_truck",
+        "seat_adjustment_dock_frame",
+    ] {
+        assert!(named(&scene, name).is_some(), "missing {name}");
+    }
+}

@@ -170,15 +170,20 @@ keeping their own ownership.
 
 ## Order
 
-0. Check that a shared scene runs without a renderer, and measure what the
-   server would take off a client, before building on it.
-1. Scope, `Replicated`, registration, ids, events. No poses yet. Any number of
-   clients from the start.
-2. Ownership and poses in the world, with blending. Try it on the book in
-   `seat_adjustment.mms`.
-3. Poses relative to hands and vehicles.
-4. Trucks, then retire what's replaced.
-5. Later, separately: spawning, removing and reparenting.
+1. The garage with two players, on what exists (`multiplayer_player.mms`,
+   `seat_adjustment.mms`). Built. The book isn't shared.
+2. Scope, `Replicated`, registration, ids, events. No poses yet.
+3. Ownership and poses in the world, with blending, on the garage's book.
+4. Poses relative to hands and vehicles, then trucks, then retire what's
+   replaced.
+5. More than two players: avatars, voice and the older grab scripts.
+6. The dedicated server and starting it from the game. First check that a shared
+   scene runs without a renderer, and measure what it takes off a client.
+7. Later, separately: spawning, removing and reparenting.
+
+Until step 6 the host's game does the server's work. Two rules keep that move
+from changing scenes: clients send only to the host, and nothing in steps 2 to 4
+assumes two players or that the host is one of them.
 
 ## Open questions
 

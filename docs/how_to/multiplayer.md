@@ -7,6 +7,21 @@ interpolation, prediction, or reliable delivery yet. See the
 See the [four-table component and signal inventory](multiplayer-udp-api-inventory.md)
 for the implemented multiplayer and UDP API, including internal intents.
 
+## Add it to a scene
+
+`assets/components/multiplayer_player.mms` brings the player, desktop and XR
+controls, the dock and, with `MITTENS_MULTIPLAYER_ROLE` set, one other player
+with voice. Without it the scene is single player and opens no socket.
+
+```mms
+import { multiplayer_player } from "../assets/components/multiplayer_player.mms"
+let player = multiplayer_player({ name = "my_scene", spawn = [0.0, 0.0, 4.0] })
+```
+
+The scene needs light, a solid floor, and no camera of its own. Only the players
+are shared; `player.share(item)` connects things that have their own networking.
+See `examples/seat_adjustment.mms`.
+
 ## Run the example
 
 Two processes on one machine:
