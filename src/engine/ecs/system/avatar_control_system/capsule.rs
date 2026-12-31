@@ -448,6 +448,24 @@ pub(super) fn publish_capsule_readiness(
 /// The crawling collider's radius, as a share of the standing capsule's.
 const CRAWL_RADIUS_FRACTION: f32 = 0.75;
 
+/// The capsule transform's local height for the collider it has now: the
+/// standing capsule's centre, or the crawling sphere's on the same base.
+pub(crate) fn posture_collider_height(avatar: &AvatarControlComponent) -> Option<f32> {
+    let (standing, center_y) = avatar.capsule_standing?;
+    let CollisionShape::CapsuleY {
+        radius,
+        half_segment,
+    } = standing
+    else {
+        return None;
+    };
+    Some(if avatar.capsule_crawling {
+        center_y - radius - half_segment + radius * CRAWL_RADIUS_FRACTION
+    } else {
+        center_y
+    })
+}
+
 /// Crawling and hands-and-knees (horizontal posture) collide as a low,
 /// narrow sphere resting where the standing capsule's base was, instead of
 /// the full-height capsule, so the avatar fits under what a kneeling body

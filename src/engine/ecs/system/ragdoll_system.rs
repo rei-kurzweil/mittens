@@ -104,6 +104,8 @@ const HEAD_TOP_OFFSET: f32 = 0.11;
 /// Tightest elbow and knee folds, in radians between the two segments.
 const ELBOW_MIN_ANGLE: f32 = 0.6;
 const KNEE_MIN_ANGLE: f32 = 0.5;
+/// How far a thigh may swing out to its side: the sine of 40 degrees.
+const THIGH_MAX_SPREAD: f32 = 0.643;
 
 #[derive(Debug, Default)]
 pub struct RagdollSystem {
@@ -584,19 +586,28 @@ fn bind(
                 end,
                 cluster: torso,
                 forward: vec3_scale(forward, -1.0),
+                hinge: None,
                 max_side: 0.7,
             });
         } else {
-            // Knees fold back only; thighs swing back, inward and up only so far.
+            // Knees fold back only; thighs swing back, inward, up
+            // and outward only so far.
             solver.bend_limits.push(BendLimit {
                 root,
                 joint,
                 end,
                 cluster: torso,
                 forward,
+                // across × down is forward.
+                hinge: Some(across),
                 max_side: 0.25,
             });
-            for (axis, min_dot) in [(forward, -0.5), (outward, -0.35), (vec3_scale(up, -1.0), -0.5)] {
+            for (axis, min_dot) in [
+                (forward, -0.5),
+                (outward, -0.35),
+                (vec3_scale(up, -1.0), -0.5),
+                (vec3_scale(outward, -1.0), -THIGH_MAX_SPREAD),
+            ] {
                 solver.direction_limits.push(DirectionLimit {
                     root,
                     end: joint,

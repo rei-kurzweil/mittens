@@ -46,6 +46,8 @@ struct ClientPeer {
     name: String,
     session: uuid::Uuid,
     last_heard: Instant,
+    /// It has sent something other than a Hello, so our Welcome arrived.
+    welcomed: bool,
 }
 
 #[derive(Debug)]
@@ -315,8 +317,22 @@ impl MultiplayerEndpoint {
                 });
             }
             let peer_id = if let Some(existing) = clients.get_mut(&from) {
-                // Welcome was lost; repeat it.
                 existing.last_heard = now;
+                if std::mem::take(&mut existing.welcomed) {
+                    // It had joined, then heard nothing from us for so long
+                    // that it dropped everyone and started over. Everyone here
+                    // must introduce themselves again (avatars, seats), as
+                    // they would to a new peer. It keeps its id.
+                    self.events.push(MultiplayerEvent::PeerLeft {
+                        peer_id: existing.id,
+                        name: existing.name.clone(),
+                    });
+                    self.events.push(MultiplayerEvent::PeerJoined {
+                        peer_id: existing.id,
+                        name: existing.name.clone(),
+                    });
+                }
+                // Otherwise the Welcome was lost; repeat it.
                 existing.id
             } else {
                 if clients.len() >= MAX_PEERS {
@@ -353,6 +369,7 @@ impl MultiplayerEndpoint {
                         name: name.clone(),
                         session: packet.session,
                         last_heard: now,
+                        welcomed: false,
                     },
                 );
                 self.roster.insert(id, name.clone());
@@ -371,6 +388,7 @@ impl MultiplayerEndpoint {
             return;
         };
         client.last_heard = now;
+        client.welcomed = true;
         match packet.msg {
             Message::App { name, text, .. } => {
                 // Never trust the claimed sender id.

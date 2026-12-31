@@ -83,6 +83,9 @@ impl RigidCluster {
 /// Keeps `end` behind the line `root`→`joint`, a hinge such as a knee:
 /// `forward` (in the cluster's rest frame) is the side it may not bend to,
 /// and `max_side` is the sine of how far it may leave the bending plane.
+/// With `hinge` (the joint's axis, same frame) that side is instead
+/// `hinge` × `root`→`joint`, which turns with the upper segment: a fixed
+/// `forward` changes sides once a thigh is raised past it.
 #[derive(Debug, Clone, Copy)]
 pub struct BendLimit {
     pub root: usize,
@@ -90,6 +93,7 @@ pub struct BendLimit {
     pub end: usize,
     pub cluster: usize,
     pub forward: [f32; 3],
+    pub hinge: Option<[f32; 3]>,
     pub max_side: f32,
 }
 
@@ -368,7 +372,10 @@ impl ParticleConstraintSolver {
             let Some(along) = normalized(vec3_sub(joint, root)) else {
                 continue;
             };
-            let forward = quat_rotate_vec3(rotation, limit.forward);
+            let forward = match limit.hinge {
+                Some(hinge) => vec3_cross(quat_rotate_vec3(rotation, hinge), along),
+                None => quat_rotate_vec3(rotation, limit.forward),
+            };
             let Some(forward) =
                 normalized(vec3_sub(forward, vec3_scale(along, vec3_dot(forward, along))))
             else {

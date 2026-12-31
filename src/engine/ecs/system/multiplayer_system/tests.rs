@@ -204,6 +204,54 @@ fn host_expires_silent_clients_and_dropped_clients_say_bye() {
     );
 }
 
+/// The host stalls for longer than the timeout: the client drops everyone and
+/// says Hello again, while the host still counts it as joined. The host must
+/// see it leave and join, or it never sends its avatar again and the client
+/// shows the default one.
+#[test]
+fn a_client_that_timed_out_on_its_own_joins_again() {
+    let now = Instant::now();
+    let (mut host, mut client) = host_and_client(now);
+    pump(&mut host, &mut client, now);
+    client.send_app("avatar", "miku").unwrap();
+    pump(&mut host, &mut client, now);
+    host.take_events();
+    client.take_events();
+
+    let later = now + PEER_TIMEOUT + Duration::from_millis(1);
+    client.poll(later); // times out
+    client.poll(later); // says Hello
+    std::thread::sleep(Duration::from_millis(5));
+    // The host reads its socket before it expires anyone.
+    pump(&mut host, &mut client, later);
+    let name = || "dan".to_string();
+    assert_eq!(
+        host.take_events(),
+        vec![
+            MultiplayerEvent::PeerLeft { peer_id: 2, name: name() },
+            MultiplayerEvent::PeerJoined { peer_id: 2, name: name() },
+        ]
+    );
+    assert_eq!(client.local_peer_id(), Some(2));
+}
+
+/// Hellos repeated before the client has the Welcome are one join.
+#[test]
+fn a_repeated_hello_before_the_welcome_is_not_a_rejoin() {
+    let now = Instant::now();
+    let (mut host, mut client) = host_and_client(now);
+    client.poll(now);
+    client.poll(now + Duration::from_secs(2));
+    std::thread::sleep(Duration::from_millis(5));
+    host.poll(now);
+    let joins = host
+        .take_events()
+        .into_iter()
+        .filter(|event| !matches!(event, MultiplayerEvent::Connected { .. }))
+        .collect::<Vec<_>>();
+    assert_eq!(joins, vec![MultiplayerEvent::PeerJoined { peer_id: 2, name: "dan".into() }]);
+}
+
 #[test]
 fn client_send_before_welcome_is_an_error() {
     let now = Instant::now();

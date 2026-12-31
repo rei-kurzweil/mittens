@@ -5,7 +5,7 @@ use crate::engine::ecs::{
         AvatarControlComponent, CollisionResponse, CollisionShape, TransformComponent,
         ZoneComponent,
     },
-    system::TransformSystem,
+    system::{TransformSystem, avatar_control_system::capsule::posture_collider_height},
 };
 use crate::utils::math::{mat4_inverse, mat4_mul};
 
@@ -17,8 +17,17 @@ pub(super) struct SavedHeight {
 }
 
 impl SavedHeight {
+    /// The fallen body counts as crawling, so the height saved at the handoff
+    /// is usually the crawling sphere's, and the avatar may have stood up
+    /// since. The standing capsule at that height reaches under the floor,
+    /// and contact lifts the whole avatar into the air: use the height of the
+    /// collider it has now.
     pub(super) fn restore(self, world: &mut World) -> Option<ComponentId> {
-        set_height(world, self.avatar, self.capsule, self.local_y)?;
+        let y = world
+            .get_component_by_id_as::<AvatarControlComponent>(self.avatar)
+            .and_then(posture_collider_height)
+            .unwrap_or(self.local_y);
+        set_height(world, self.avatar, self.capsule, y)?;
         Some(self.capsule)
     }
 }

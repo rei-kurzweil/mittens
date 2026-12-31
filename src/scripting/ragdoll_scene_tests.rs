@@ -277,6 +277,55 @@ fn a_falling_players_root_waits_where_they_stood() {
     panic!("ragdoll did not freeze");
 }
 
+/// A player's fallen body collides as a crawling one. Getting up used to put
+/// the standing capsule back at the crawling height, half in the floor, which
+/// lifted the player into the air for good.
+#[test]
+fn a_player_who_gets_up_stands_on_the_floor() {
+    let (mut scene, clock, mut uploader) = impact_scene(true);
+    let root = named(&scene.world, "raider_root");
+    let avatar = named(&scene.world, "raider_avatar");
+    let height = |scene: &Universe| TransformSystem::world_position(&scene.world, root).unwrap()[1];
+    let crawling = |scene: &Universe| {
+        scene
+            .world
+            .get_component_by_id_as::<AvatarControlComponent>(avatar)
+            .unwrap()
+            .capsule_crawling
+    };
+    let standing = height(&scene);
+    let ragdoll = shoot_before_death(&mut scene, &clock, &mut uploader);
+    let frozen = |scene: &Universe| {
+        scene
+            .world
+            .get_component_by_id_as::<RagdollComponent>(ragdoll)
+            .unwrap()
+            .frozen
+    };
+    for _ in 0..1000 {
+        if frozen(&scene) {
+            break;
+        }
+        advance(&mut scene, &clock);
+    }
+    assert!(frozen(&scene), "ragdoll did not freeze");
+    assert!(crawling(&scene), "the fallen body should use the crawling collider");
+    let events = named(&scene.world, "ragdoll_test_events");
+    scene.command_queue.push_event(
+        events,
+        EventSignal::DataEvent {
+            name: "Up".into(),
+            payload: None,
+        },
+    );
+    for _ in 0..180 {
+        advance(&mut scene, &clock);
+    }
+    assert!(!crawling(&scene), "still crawling after getting up");
+    let y = height(&scene);
+    assert!((y - standing).abs() < 0.05, "stood at {standing} m, got up at {y} m");
+}
+
 #[test]
 fn fallen_mitten_stays_on_the_floor_after_freezing() {
     let (mut scene, clock, mut uploader) = impact_scene(false);

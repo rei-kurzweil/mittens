@@ -132,6 +132,7 @@ fn bend_limit_keeps_a_knee_from_bending_forward() {
         end: ankle,
         cluster,
         forward: [0.0, 0.0, 1.0],
+        hinge: None,
         max_side: 0.3,
     });
     // Kick the shin forward and sideways.
@@ -142,6 +143,51 @@ fn bend_limit_keeps_a_knee_from_bending_forward() {
         let shin = vec3_sub(solver.particles[ankle].position, solver.particles[knee].position);
         assert!(shin[2] <= 1e-4, "bent forward: {shin:?}");
         assert!(shin[0].abs() <= 0.3 * vec3_len(shin) + 1e-4, "out of plane: {shin:?}");
+    }
+}
+
+/// With the thigh raised past level, "forward" is behind the knee: the hinge
+/// axis keeps the shin folding under the thigh, not up over it.
+#[test]
+fn a_hinged_knee_folds_the_same_way_with_the_thigh_raised() {
+    for degrees in [0.0_f32, 45.0, 90.0, 115.0] {
+        let mut solver = ParticleConstraintSolver {
+            gravity: [0.0; 3],
+            damping: 0.0,
+            ..Default::default()
+        };
+        let (sin, cos) = degrees.to_radians().sin_cos();
+        let along = [0.0, -cos, sin];
+        // The knee's front: straight ahead when standing, up with a level thigh.
+        let front = [0.0, sin, cos];
+        let hip = solver.add_particle(Particle::new([0.0; 3], 0.0, 0.0));
+        let other = solver.add_particle(Particle::new([0.2, 0.0, 0.0], 0.0, 0.0));
+        let cluster = solver.add_cluster(vec![hip, other]);
+        let knee = solver.add_particle(Particle::new(vec3_scale(along, 0.5), 0.0, 0.0));
+        let ankle = solver.add_particle(Particle::new(along, 1.0, 0.0));
+        solver.add_distance(knee, ankle);
+        solver.bend_limits.push(BendLimit {
+            root: hip,
+            joint: knee,
+            end: ankle,
+            cluster,
+            forward: [0.0, 0.0, 1.0],
+            hinge: Some([-1.0, 0.0, 0.0]),
+            max_side: 0.3,
+        });
+        for (kick, folds) in [(0.04, false), (-0.04, true)] {
+            solver.particles[ankle].position = along;
+            solver.particles[ankle].previous = vec3_sub(along, vec3_scale(front, kick));
+            for _ in 0..10 {
+                solver.step(STEP);
+            }
+            let shin = vec3_sub(solver.particles[ankle].position, solver.particles[knee].position);
+            let ahead = vec3_dot(shin, front);
+            assert!(ahead <= 1e-3, "{degrees}: bent forward {shin:?}");
+            if folds {
+                assert!(ahead < -0.1, "{degrees}: did not fold {shin:?}");
+            }
+        }
     }
 }
 
