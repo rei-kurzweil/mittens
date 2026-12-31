@@ -1,0 +1,148 @@
+# Replicated transforms
+
+Status: design, nothing built. Agreed so far: one component replicates one
+transform, for objects that exist on both machines. Spawning, removing and
+reparenting objects over the network come later.
+
+Today every shared object is wired by hand in MMS: `shared_grabbable.mms` for
+props and weapons, `pickup_replication.mms` for trucks. Each has its own channel,
+ownership rules, 20 Hz pump, and connect and disconnect functions the scene must
+call.
+
+## Components
+
+```mms
+let scope = ReplicationScope.socket(socket) {
+    garage
+    T {
+        name = "book"
+        Replicated.id("readme_book") {}
+        Grabbable {}
+        R.cube() {}
+    }
+}
+on(scope, "ReplicatedAdded", fn(event) { print("sharing " + event.id) })
+```
+
+- `Replicated` is a direct child of the transform it replicates, as
+  `MotionBlend` and `MotionProbe` are. It wraps nothing, so code that looks for
+  a transform's parent or direct children is unaffected. What hangs under the
+  transform moves with it and isn't replicated itself.
+- `ReplicationScope` wraps the shared part of the scene once, near the top. It
+  has the socket, the peers and the table of objects. A `Replicated` registers
+  with its nearest scope ancestor, once, when it's added; without a scope it
+  does nothing, so a prefab can carry one and still work in single player.
+- Ids are written by the scene and must be the same on both machines. Component
+  ids never go over the network. Two objects with one id in a scope is an error
+  naming both.
+
+## Events on the scope
+
+The scope is the one place to listen; its handlers also see objects made later
+by prefabs the scene doesn't know the inside of.
+
+| Event | When | Carries |
+| --- | --- | --- |
+| `ReplicatedAdded` | an object here registered | id, target |
+| `ReplicatedRemoved` | an object here was removed or left the scope | id |
+| `ReplicatedMatched` | an object is known to exist on the peer too | id, target, peer |
+| `ReplicatedUnknown` | a peer announced an id that isn't here | id, peer |
+| `ReplicatedOwnerChanged` | someone took it over | id, target, owner, previous owner, whether that's us |
+
+- `ReplicatedAdded` is local: it says nothing about the other machine. That is
+  what `ReplicatedMatched` is for.
+- `ReplicatedUnknown` is normal for a moment while the other scene is still
+  loading or a prefab is about to make the object, so the scope keeps the
+  announcement and matches it when the id registers. Later this is where
+  spawning hooks in: a handler, or the engine, builds the missing object.
+- `ReplicatedOwnerChanged` also goes to the `Replicated` itself, for a prefab
+  that cares only about its own object.
+- A handler added after objects registered would miss them, so the scope also
+  has a method listing its objects. Check whether handlers added in the same
+  script run see objects from that run.
+- Poses don't raise events: at 20 Hz per object that is what `MotionBlend` is
+  for.
+
+## Ownership
+
+"Send when the transform changes" doesn't work alone: physics moves an object
+on both machines, and applying a received pose is a change too.
+
+- Each object has one owner. The host starts with all of them.
+- Grabbing, driving, or a script's `claim()` takes an object over. The new owner
+  keeps it after letting go, so its machine simulates the throw.
+- Ownership has a revision; the newest wins, and a tie has one fixed winner (as
+  `shared_grabbable` and `pickup_replication` have now, though they disagree on
+  which side that is). The loser's grab ends as `shared_grabbable` ends it.
+- A script can refuse claims: an occupied truck can't be claimed.
+- When the owner leaves, the host takes their objects where they were.
+
+## Sending
+
+- One stream per scope with many objects in a packet, not a channel per object:
+  a socket has at most 256 channels (`MAX_CHANNELS`), and each repeats its
+  declaration. Typed channels hold fixed records of up to 32 fields, so this
+  probably needs its own packet kind. Packets stay within 1,200 bytes.
+- The string id is sent, repeated until acknowledged, when an object is matched.
+  After that a small number stands for it. No string ids in pose packets.
+- Only the owner sends, and only while the object moves. Once it settles, the
+  final pose repeats a few times, then nothing. A peer who joins gets every
+  object's current pose and owner.
+- A pose has translation, rotation, velocity, acceleration and spin (as
+  `MotionProbe` measures), and what it's relative to: the world, a vehicle, or a
+  hand. A held or riding object sent relative to the world shakes when its
+  carrier moves.
+- Scale isn't sent, unless something turns out to need it.
+
+## Receiving
+
+- Followers move through the same motion blending as `MotionBlend`. The first
+  pose, one after a pause, and one with a new carrier snap.
+- Local physics must not move a followed object. `pickup_replication` turns off
+  gravity, resets the motion and lets the blend be the only writer.
+
+## Not the old MultiplayerSync
+
+`MultiplayerSync` also replicated its parent transform, and was removed
+(`72cd9592`) in favour of channels applied by scripts, because it tied
+replication to disabling client physics. It had fixed owners and no smoothing.
+This one must leave scripts able to claim, refuse claims, and react to the owner
+changing.
+
+## What moves over
+
+- `shared_grabbable` for plain props.
+- The motion and ownership half of `pickup_replication`.
+
+Staying in scripts: ammo, restocks, damage, engine state, hydraulics, seats,
+avatars and ragdolls. They can follow `ReplicatedOwnerChanged` instead of
+keeping their own ownership.
+
+## Order
+
+1. Scope, `Replicated`, registration, ids, events. No poses yet.
+2. Ownership and poses in the world, with blending. Try it on the book in
+   `seat_adjustment.mms`.
+3. Poses relative to hands and vehicles.
+4. Trucks, then retire what's replaced.
+5. Later, separately: spawning, removing and reparenting.
+
+## Open questions
+
+- Bumping into something you don't own, such as kicking a ball. First version:
+  nothing until it's grabbed. Claiming on contact feels better, but two people
+  pushing one box would keep swapping it.
+- Does the engine turn off a follower's physics by default, with a way for
+  scripts to opt out, or does each prefab do it on `ReplicatedOwnerChanged`?
+- More than two players: do clients send to the host, which passes it on, or to
+  each other? `peer_players` handles one other player so far.
+
+## Checks
+
+- Two worlds in one test: registering, matching when the ids arrive before or
+  after the object, duplicate ids, removal, and a late join.
+- Both grab at once; the owner leaves while holding; old packets after a change
+  of owner; a lost final pose.
+- A settled object sends nothing; a single-player scene opens no socket and does
+  no per-frame work.
+- `Profile` marks around the scope's send and receive.

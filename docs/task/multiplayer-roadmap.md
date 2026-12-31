@@ -46,7 +46,9 @@ independent outgoing telemetry schedules and the multi-client demo prerequisites
 2. **Reliable ordered channel** for spawn/despawn, gameplay intents, and chat:
    sequence + ACK + resend, reusing the terminal UDP prototype's approach
    (`src/engine/user_input/udp_text`). `protocol::Channel` is the stub.
-3. **Replicated spawn/despawn.** Today both peers must author the same
+3. **Replicated spawn/despawn.** Comes after
+   [replicated transforms](replicated-transforms.md) and builds on its ids and
+   scope. Today both peers must author the same
    shared objects in MMS. Add host-issued spawn messages naming a prefab
    (MMS module + export) plus initial state, and late-join snapshots of them.
 4. **Player animation state.** Root/head/hands and blinks are implemented through
