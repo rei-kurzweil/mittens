@@ -7,6 +7,7 @@ use crate::engine::ecs::component::{
 use crate::engine::ecs::system::TransformSystem;
 use crate::engine::ecs::{ComponentId, IntentValue, SignalEmitter, World};
 use crate::engine::transform::{TransformSpace, TransformTrs};
+use crate::utils::math::quat_from_axis_angle;
 
 const DT: f32 = 1.0 / 60.0;
 /// 20 Hz sends at 60 fps.
@@ -546,9 +547,7 @@ on_global("FrameTick", fn(event) {
     let pose = { translation = [state.t * 15.0, 0.0, 0.0]
         rotation_quat_xyzw = [0.0, Math.sin(yaw / 2.0), 0.0, Math.cos(yaw / 2.0)] scale = [1.0, 1.0, 1.0]
         linear = [15.0, 0.0, 0.0] acceleration = [0.0, 0.0, 0.0] angular = [0.0, 0.5, 0.0] }
-    if BLENDED { van_blend.correct(pose) } else {
-        van.world_trs({ translation = pose.translation rotation_quat_xyzw = pose.rotation_quat_xyzw scale = pose.scale })
-    }
+    if BLENDED { van_blend.correct(pose) }
     let sent = probe.pose()
     if state.frames % 3 == 0 && sent != null {
         blend.correct({ translation = sent.translation rotation_quat_xyzw = sent.rotation_quat_xyzw
@@ -559,14 +558,26 @@ on_global("FrameTick", fn(event) {
 "#;
         let mut scene =
             load(&source.replace("BLENDED", if blended_vehicle { "true" } else { "false" }));
+        // Script callbacks run after the blends, at the end of a frame. A
+        // vehicle driven here moves before them, as physics moves trucks and
+        // path trains.
+        let mut t = 0.0;
+        let mut drive = |scene: &mut Universe| {
+            t += DT;
+            if !blended_vehicle {
+                let yaw = quat_from_axis_angle([0.0, 1.0, 0.0], t * 0.5);
+                set_world(scene, "van", [t * 15.0, 0.0, 0.0], yaw);
+            }
+            frame(scene);
+        };
         for _ in 0..30 {
-            frame(&mut scene);
+            drive(&mut scene);
         }
         let place = |scene: &Universe, name: &str| {
             TransformSystem::world_position(&scene.world, named(scene, name)).unwrap()
         };
         for k in 0..60 {
-            frame(&mut scene);
+            drive(&mut scene);
             let (rider, peer) = (place(&scene, "rider"), place(&scene, "peer"));
             for axis in 0..3 {
                 assert!(
