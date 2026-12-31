@@ -101,58 +101,59 @@ on both machines, and applying a received pose is a change too.
   carrier moves.
 - Scale isn't sent, unless something turns out to need it.
 
-## Objects on something that moves
+## Attached objects: events, not poses
 
 Proposed 2026-12-31, not built. First case: an STA rocket on another player's
 thigh. In `ttc_line_1.mms` a peer flies with no rockets visible, because rounds
 aren't shared at all: each machine has its own cabinets, and only the peer's
 pose and an `avatar.flight` flag are sent.
 
-With `Replicated` alone a worn round would show, but in world poses: sent 20
-times a second for as long as the wearer moves, trailing the leg, and unknown to
-the slot (`worn_slot`) on the peer.
+A round never needs its position streamed. It only changes hands, so three
+things are sent, each once, repeated until acknowledged:
 
-- **Mounts.** A named frame that exists on every machine: an avatar's slots and
-  hands, a truck's bed. Names say whose it is, as `player_2/left_thigh`. They
-  get numbers the way object ids do.
-- **Sending.** The owner's machine looks for the nearest mount above the object
-  and sends its number with a pose relative to it, in metres. No script reports
-  attaching or letting go; the tree already says it. A worn round doesn't move
-  on its thigh, so it settles and sends nothing, however fast the wearer flies.
-- **Following.** The object is hung under this machine's copy of the mount at
-  that pose, with its blend off, so it moves exactly as the leg does. Hanging,
-  not blending: avatars' bones are solved after blends run. A mount that isn't
-  here yet (an avatar loading) is waited for.
-- **Leaving.** A mount that goes away (an avatar swap, a player leaving) must
-  first put what hangs on it back in the scene, or the object is deleted with
-  it. `detach_avatar_equipment` does this for a swap. An object
-  grabbed off a peer's copy must not return there when it's let go.
-- **Events.** `ReplicatedMounted` with the mount, so the equipment script can set
-  `worn_slot` and send `EquipmentAdded` / `EquipmentRemoved` on both machines.
+| Sent | When | Carries |
+| --- | --- | --- |
+| attached | it's put on or in something: a thigh, a hand, a truck bed | what to, and where on it |
+| detached | it's let go in the open | where in the world |
+| gone | it's loaded, shot or removed | nothing |
 
-This is also slice 4's "relative to hands and vehicles": a hand and a truck bed
-are mounts. `shared_grabbable` with `shared_mounts` does the same by hand today,
-with number ranges each scene has to hand out.
+The other machine hangs its copy on its own copy of the same thing, so it moves
+exactly as the leg does and costs nothing until the next event. Rounds have no
+physics: let go, they stay where they are, so a detached round doesn't stream
+either. Things that do move by themselves keep streaming (`Replicated` as now).
 
-What rockets need besides:
+**What to** can't be a component id: those are handed out by each machine in the
+order it builds things, and the machines build different trees (your own player
+there is a peer here). It is the nearest shared thing above it, by its number,
+and the name of the component inside that: player 2, `equipment_left_thigh`.
+The slots have those names already, so nobody makes up new ones; a player's root
+needs an id. The name is sent only with the event, then a number can stand
+for it, as object ids do now.
 
-- **Being used up.** A round loaded or shot on one machine stays on the other.
-  An object needs a replicated "gone", sent like a final pose. Cabinets refill
-  by timer under a new name (`_restock_1`, ...), counted separately on each
-  machine, so a late joiner counts differently; the slot should keep one id and
-  bring its object back.
-- **Flames.** `avatar.flight` already arrives; the peer's copy can burn the
-  rounds on that avatar's thighs. Hover or thrust isn't sent.
-- **Cost.** Every shared object gets a `MotionProbe` once a peer joins. With
-  cabinets of 10 to 20 rounds, make it only when an object is first held.
-- **NPCs.** Raiders take rounds from the same shelves on the host. Their thighs
-  need mounts too, or their rounds stay unshared with the silver models peers
-  already show.
+- The owner's machine notices the new parent in the tree. No script reports it.
+- What it's attached to may not be here yet (an avatar loading): keep the event
+  and apply it then. A late joiner is sent each object's current state.
+- While held, a round eases into place and the wheel moves it: send the offset
+  once it stops changing.
+- What it hangs on may go away (an avatar swap, a player leaving): put it back in
+  the scene first, or it's deleted too. One grabbed off a peer's leg must not
+  return there when let go.
+- The peer's copy of the slot sets `worn_slot` and sends `EquipmentAdded` /
+  `EquipmentRemoved`, as a local drop does.
+- Flames: `avatar.flight` already arrives; the peer's copy can burn the rounds
+  on that avatar's thighs. Hover or thrust isn't sent.
+- Refills: each machine counts its own (`_restock_1`, ...), so a late joiner's
+  names differ. The slot should keep one id and bring its object back.
+- No `MotionProbe` or `MotionBlend` for these: a full cabinet costs nothing.
+- Raiders take rounds from the same shelves on the host, so their roots need ids
+  too, or their rounds stay unshared.
+- Wrist slots shrink what they hold and scale isn't sent, so they come later.
 
-Wrist slots shrink what they hold and scale isn't sent, so they come later.
+This is also slice 4's "relative to hands": it replaces the numbered mounts each
+scene hands out for `shared_grabbable`.
 
-Order: mounts, with the garage's book on a thigh and in the truck bed; then a
-round in the garage, with flames; then "gone" and refills, and the cabinets.
+Order: attached and detached, with a round in the garage; gone and refills; then
+flames and the cabinets.
 
 ## Receiving
 
