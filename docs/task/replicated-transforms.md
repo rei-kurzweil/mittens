@@ -101,6 +101,56 @@ on both machines, and applying a received pose is a change too.
 - Local physics must not move a followed object. `pickup_replication` turns off
   gravity, resets the motion and lets the blend be the only writer.
 
+## The server is its own process
+
+Everyone who plays is a client, including whoever hosts. The server has no
+player, window or renderer; it can run on the host's PC or elsewhere, and others
+join it over a LAN or Tailscale. Single player starts no server and opens no
+socket.
+
+Why: the simulation runs almost entirely on one thread, shared with rendering's
+CPU work, and must fit 11.1 ms at 90 fps. The minimum CPU is an i5-10400 (6
+cores, 12 threads): spare cores, little to spare on any one.
+
+- The server simulates what no player owns (parked trucks, loose props), runs
+  NPCs, and has the newest state of every object. A player's machine still
+  simulates what they hold or drive.
+- Every client sends only to the server. Each tick the server packs what changed
+  into as few packets as it can for each client, leaving out what that client
+  owns. It shares its newest state rather than forwarding packets, so late
+  joiners need nothing special and rates can differ per client
+  ([per-client rates](multiplayer-per-client-update-rates.md)).
+- The server gives each object its number, and packets name the object, not the
+  sender's address: today a channel's source is its address, so a forwarded
+  sample would seem to be the server's own.
+- Where this ticket says the host owns something, that is the server.
+
+What it doesn't take off a client: drawing, posing and springs for every avatar
+in view, which also grow with each player. A visible NPC was measured at about
+0.55 ms per frame, of which at least 0.3 ms is that
+([profile](npc-skinning-profile.md)). It doesn't help where the GPU is the limit.
+
+### Starting it from the game
+
+- "Host" starts this same program as a child process running the scene as the
+  server, waits until it says it's listening, then joins 127.0.0.1.
+- The child's stdin and stdout are pipes held by the game. A reader thread
+  prints its lines in the same terminal with `[server]` in front. The game keeps
+  its REPL; a line starting with `server` goes to the server's REPL instead of
+  the game's. Only one of them reads the terminal.
+- The server's output also goes to its own log file (`MITTENS_RUN_LOG` does this
+  now), for reading with `tail -f`.
+- When its stdin closes, a server started this way says goodbye and exits, so a
+  crashed game leaves none behind. No process id file, which can go stale.
+- Started by hand in a terminal, it is an ordinary program with its own REPL and
+  runs until it is stopped.
+
+What exists: with `window_visible(false)` and `XR.off()` the engine runs the
+simulation without a renderer, at up to about 100 updates a second
+(`windowing_no_window.rs`). Missing: a server role; scenes that don't create a
+local player as the server; and a check that GLTF skeletons, collision shapes
+and NPCs load without a renderer.
+
 ## Not the old MultiplayerSync
 
 `MultiplayerSync` also replicated its parent transform, and was removed
@@ -120,7 +170,10 @@ keeping their own ownership.
 
 ## Order
 
-1. Scope, `Replicated`, registration, ids, events. No poses yet.
+0. Check that a shared scene runs without a renderer, and measure what the
+   server would take off a client, before building on it.
+1. Scope, `Replicated`, registration, ids, events. No poses yet. Any number of
+   clients from the start.
 2. Ownership and poses in the world, with blending. Try it on the book in
    `seat_adjustment.mms`.
 3. Poses relative to hands and vehicles.
@@ -134,8 +187,11 @@ keeping their own ownership.
   pushing one box would keep swapping it.
 - Does the engine turn off a follower's physics by default, with a way for
   scripts to opt out, or does each prefab do it on `ReplicatedOwnerChanged`?
-- More than two players: do clients send to the host, which passes it on, or to
-  each other? `peer_players` handles one other player so far.
+- Moving players over: `peer_players` handles one other player, and the grab and
+  truck scripts take the other side to be `3 - rank`. Voice too: through the
+  server, or straight between players?
+- Can a client leave out NPC and unowned-prop simulation without each prefab
+  checking for it?
 
 ## Checks
 
