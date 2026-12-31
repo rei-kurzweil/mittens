@@ -23,6 +23,10 @@ use crate::utils::math::{
 /// another writer.
 const WRITER_TOLERANCE_METRES: f32 = 1.0e-3;
 const WRITER_TOLERANCE_DOT: f32 = 1.0 - 1.0e-6;
+/// A target this close to where the blend wants it is left alone: at rest,
+/// a blend costs a comparison and moves nothing.
+const IN_PLACE_METRES: f32 = 1.0e-5;
+const IN_PLACE_ROTATION: f32 = 1.0e-5;
 /// Probes smooth over a few frames so one uneven frame can't spike the
 /// acceleration.
 const PROBE_SMOOTHING_SECONDS: f32 = 0.05;
@@ -43,6 +47,8 @@ pub struct MultiplayerBlendingSystem {
     /// Seconds of blending passes, to time corrections.
     now: f64,
     foreign_writer_reports: u32,
+    /// Times a blend moved its transform.
+    writes: u64,
 }
 
 impl MultiplayerBlendingSystem {
@@ -82,6 +88,11 @@ impl MultiplayerBlendingSystem {
     /// Blends that found another writer on their target (each reports once).
     pub fn foreign_writer_reports(&self) -> u32 {
         self.foreign_writer_reports
+    }
+
+    /// Times a blend moved its transform; one at rest doesn't.
+    pub fn writes(&self) -> u64 {
+        self.writes
     }
 
     /// Measure each probed transform: after physics, before poses are sent.
@@ -301,6 +312,10 @@ impl MultiplayerBlendingSystem {
             shown = from_frame(frame, shown.0, shown.1);
         }
         state.written = Some(shown);
+        if in_place((pose.translation, rotation), shown) {
+            return;
+        }
+        self.writes += 1;
         let value = TransformTrs::new(shown.0, shown.1, pose.scale);
         let local = match space {
             MotionSpace::Local => value,
@@ -540,6 +555,14 @@ fn rotation_from_vector(v: [f32; 3]) -> [f32; 4] {
     } else {
         quat_from_axis_angle(v, angle)
     }
+}
+
+/// Compared with where the target is, not with the last write, so it is put
+/// back when its parent moves under it.
+fn in_place(pose: RigidFrame, shown: RigidFrame) -> bool {
+    let sign = if quat_dot(pose.1, shown.1) < 0.0 { -1.0 } else { 1.0 };
+    vec3_len(vec3_sub(pose.0, shown.0)) <= IN_PLACE_METRES
+        && (0..4).all(|i| (pose.1[i] - sign * shown.1[i]).abs() <= IN_PLACE_ROTATION)
 }
 
 fn quat_dot(a: [f32; 4], b: [f32; 4]) -> f32 {

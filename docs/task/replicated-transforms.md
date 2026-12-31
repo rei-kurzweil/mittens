@@ -108,8 +108,7 @@ on both machines, and applying a received pose is a change too.
 - Local physics must not move a followed object: the engine stops its `Velocity`
   while following. `.physics("script")` opts out, leaving that to a handler of
   `ReplicatedOwnerChanged`.
-- A follower's blend runs every frame, also at rest. Pause it once settled if
-  many objects make that show.
+- A follower's blend at rest compares poses each frame and writes nothing.
 
 ## The server is its own process
 

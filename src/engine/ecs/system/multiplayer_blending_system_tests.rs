@@ -382,6 +382,44 @@ fn corrections_stopping_settles() {
 }
 
 #[test]
+fn a_blend_at_rest_writes_nothing_until_something_moves() {
+    let mut scene = load(
+        r#"
+XR.off()
+T {
+    name = "table"
+    T { name = "remote" MotionBlend.over(0.075) { name = "blend" } }
+}
+"#,
+    );
+    blend(&mut scene, "blend").pending = Some(moving(0.5, 0.0, 0.0));
+    for _ in 0..30 {
+        frame(&mut scene);
+    }
+    assert!((x(&scene, "remote") - 0.5).abs() < 1.0e-4);
+    let settled = scene.systems.multiplayer_blending.writes();
+    assert!(settled > 0);
+    for _ in 0..30 {
+        frame(&mut scene);
+    }
+    assert_eq!(scene.systems.multiplayer_blending.writes(), settled);
+    // Its parent moves: it is put back where the network has it.
+    set_world(&mut scene, "table", [3.0, 0.0, 0.0], [0.0, 0.0, 0.0, 1.0]);
+    for _ in 0..3 {
+        frame(&mut scene);
+    }
+    assert!((x(&scene, "remote") - 0.5).abs() < 1.0e-3);
+    let settled = scene.systems.multiplayer_blending.writes();
+    // The next pose wakes it.
+    blend(&mut scene, "blend").pending = Some(moving(0.8, 0.0, 0.0));
+    for _ in 0..30 {
+        frame(&mut scene);
+    }
+    assert!((x(&scene, "remote") - 0.8).abs() < 1.0e-4);
+    assert!(scene.systems.multiplayer_blending.writes() > settled);
+}
+
+#[test]
 fn local_space_follows_a_moving_parent() {
     let mut scene = load(SCENE);
     blend(&mut scene, "hand_blend").pending = Some(at([0.0, 1.0, 0.0]));
