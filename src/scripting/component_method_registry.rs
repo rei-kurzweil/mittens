@@ -1643,7 +1643,7 @@ pub(crate) fn invoke_component_method(
         )
         | (
             "MotionProbe" | "motion_probe",
-            "linear" | "acceleration" | "angular",
+            "linear" | "acceleration" | "angular" | "carrier" | "pose",
         ) => super::component_registry::motion_blend_registry::call(world, id, method, args),
         (
             "MediaPipeTracking" | "mediapipe_tracking",
