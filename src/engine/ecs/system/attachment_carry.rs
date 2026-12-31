@@ -156,6 +156,60 @@ pub(crate) fn carrier_velocity(world: &World, node: ComponentId) -> [f32; 3] {
     }
 }
 
+/// The vehicle a `Mountable.shared` id names here, if it's in the scene.
+pub(crate) fn shared_carrier_named(world: &World, shared_id: &str) -> Option<ComponentId> {
+    world
+        .ids_of::<MountableComponent>()
+        .find(|&id| {
+            world
+                .get_component_by_id_as::<MountableComponent>(id)
+                .is_some_and(|mountable| mountable.shared_id.as_deref() == Some(shared_id))
+        })
+        .and_then(|id| world.parent_of(id))
+        .filter(|&id| world.get_component_by_id_as::<TransformComponent>(id).is_some())
+}
+
+/// The nearest vehicle with a shared id that `node` rides, seated, carried on
+/// a deck or attached under it, and that id. Seats and turrets on a vehicle
+/// need no id of their own.
+pub(crate) fn shared_carrier_of(world: &World, node: ComponentId) -> Option<(ComponentId, &str)> {
+    // Bounded: seats and carries lead out of the tree's own order.
+    const MAX_HOPS: usize = 256;
+    let mut cursor = Some(node);
+    for _ in 0..MAX_HOPS {
+        let id = cursor?;
+        if world.get_component_by_id_as::<TransformComponent>(id).is_some() {
+            let shared_id = world.children_of(id).iter().find_map(|&child| {
+                world
+                    .get_component_by_id_as::<MountableComponent>(child)?
+                    .shared_id
+                    .as_deref()
+            });
+            if let Some(shared_id) = shared_id {
+                return Some((id, shared_id));
+            }
+        }
+        let deck = world.ids_of::<RiderComponent>().find_map(|rider| {
+            let (root, deck) = world
+                .get_component_by_id_as::<RiderComponent>(rider)?
+                .carried_by?;
+            (root == id).then_some(deck)
+        });
+        // A seated root hangs under a transform-parent operator that follows
+        // the seat.
+        let seat = world
+            .get_component_by_id_as::<TransformOperatorComponent>(id)
+            .and_then(|operator| operator.parent_settings())
+            .and_then(|settings| settings.resolve_target_component(world));
+        cursor = match (deck, seat) {
+            (Some(deck), _) => world.parent_of(deck),
+            (None, Some(seat)) => Some(seat),
+            (None, None) => world.parent_of(id),
+        };
+    }
+    None
+}
+
 impl AttachmentSystem {
     pub(crate) fn take_carry_contacts(&mut self) -> Vec<CarryContact> {
         std::mem::take(&mut self.carry_contacts)

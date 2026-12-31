@@ -25,9 +25,15 @@ pub(super) fn create(
     Ok(id)
 }
 
+/// A blend's vehicle comes with each correction, so only probes take 'carrier'.
 fn space_arg(args: &[Value], ty: &str) -> Result<MotionSpace, String> {
+    let probe = ty == "MotionProbe";
     MotionSpace::parse(arg_str(args, 0)?)
-        .ok_or_else(|| format!("{ty}.space expects 'world' or 'local'"))
+        .filter(|space| probe || *space != MotionSpace::Carrier)
+        .ok_or_else(|| {
+            let carrier = if probe { ", 'carrier'" } else { "" };
+            format!("{ty}.space expects 'world', 'local'{carrier}")
+        })
 }
 
 /// Builder calls on `MotionBlend` and `MotionProbe`.
@@ -117,12 +123,25 @@ fn correction(args: &[Value], method: &str) -> Result<MotionCorrection, String> 
     })
 }
 
+/// The table's `carrier`: the shared vehicle its pose is relative to. Absent,
+/// null and "" are none.
+fn carrier(args: &[Value], method: &str) -> Result<Option<String>, String> {
+    let [Value::Map(fields)] = args else {
+        return Ok(None);
+    };
+    match fields.get("carrier") {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::String(id)) => Ok((!id.is_empty()).then(|| id.clone())),
+        Some(_) => Err(format!("{method}(): carrier must be a string")),
+    }
+}
+
 fn array(values: &[f32]) -> Value {
     Value::Array(values.iter().map(|v| Value::Number(*v as f64)).collect())
 }
 
 pub(crate) const BLEND_METHODS: &[&str] = &["correct", "snap_to", "set_enabled", "error"];
-pub(crate) const PROBE_METHODS: &[&str] = &["linear", "acceleration", "angular"];
+pub(crate) const PROBE_METHODS: &[&str] = &["linear", "acceleration", "angular", "carrier", "pose"];
 
 pub(crate) fn call(
     world: &mut World,
@@ -139,10 +158,17 @@ pub(crate) fn call(
         return match method {
             // Only stored: the system applies it on its next pass.
             "correct" => {
+                let carrier = carrier(args, method)?;
                 blend.pending = Some(correction(args, method)?);
+                if blend.pending_carrier != carrier {
+                    // A jump still waiting was relative to something else.
+                    blend.pending_snap = None;
+                    blend.pending_carrier = carrier;
+                }
                 Ok(Value::Null)
             }
             "snap_to" => {
+                blend.pending_carrier = carrier(args, method)?;
                 let pose = correction(args, method)?;
                 blend.pending_snap = Some((pose.translation, pose.rotation_quat_xyzw));
                 blend.pending = None;
@@ -162,6 +188,16 @@ pub(crate) fn call(
             "linear" => Ok(array(&probe.linear)),
             "acceleration" => Ok(array(&probe.acceleration)),
             "angular" => Ok(array(&probe.angular)),
+            "carrier" => Ok(Value::String(
+                probe.carrier.as_ref().map(|(_, id)| id.clone()).unwrap_or_default(),
+            )),
+            // Null until its first frame.
+            "pose" => Ok(probe.previous.map_or(Value::Null, |(translation, rotation)| {
+                Value::Map(HashMap::from([
+                    ("translation".to_string(), array(&translation)),
+                    ("rotation_quat_xyzw".to_string(), array(&rotation)),
+                ]))
+            })),
             _ => Err(format!("MotionProbe: unknown method '{method}'")),
         };
     }

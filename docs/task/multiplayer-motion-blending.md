@@ -165,6 +165,19 @@ over 1 m at over 100 m/s reads as a teleport: no motion. Needed
 because most of what we send (a VR head, hands, an animated raider root)
 moves by having its transform set, not through a `Velocity`.
 
+### Riders on a vehicle
+
+A rider's world pose is out of date by the time it's shown: at 15 m/s, a
+50 ms send interval is 0.75 m of truck. So a pose sent from a vehicle is
+relative to it. `Mountable.shared(id)` names a vehicle to both peers (trucks
+with a socket, by their vehicle id; named subway cars). A
+`MotionProbe.space("carrier")` measures relative to the shared vehicle its
+target rides (seated, carried or attached), and `correct({ ... carrier })`
+blends in that vehicle's space. Such blends run after the others are applied,
+as the vehicle may itself be blended. Boarding and stepping off convert the
+shown pose, so it doesn't jump. `peer_players.mms` sends the root this way
+with `blend_root`; raiders' and loose items' poses are still in world space.
+
 ### Bound channels
 
 - A subscription's `bind_transform(target, ...)` whose target has a

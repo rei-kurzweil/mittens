@@ -621,7 +621,9 @@ and a dismount anchor. Grip activation mounts only when the pointer-associated R
 inside the entry zone. When several Mountables share one owner, a grip picks the free one whose
 entry zone holds the Rider's anchor, so one grip surface can serve a driver, a passenger and a
 truck bed. `.auto_mount_zone(zone)` also mounts, without a grip, any unmounted Rider whose movement
-root stands in that zone while the seat is free; keep the dismount anchor outside it. An enabled
+root stands in that zone while the seat is free; keep the dismount anchor outside it.
+`.shared(id)` names the vehicle it sits on to other peers, so anyone riding that vehicle, in any
+seat, is sent relative to it (`MotionProbe.space("carrier")`); the id must be unique. An enabled
 Mountable supplies its owner with a runtime-only raycast marker when one is not already authored.
 **Directly constructible** as `Mountable`. Sources: [Rust implementation](../../../src/engine/ecs/component/mountable.rs) and [MMS registry](../../../src/scripting/component_registry.rs).
 
@@ -1424,7 +1426,7 @@ MultiplayerSession.host("0.0.0.0:7010").player_name("rei") {}
 
 ### `MotionBlendComponent`
 <!-- catalog:component source="MotionBlendComponent" mms="direct" names="MotionBlend" -->
-Smooths a replicated object on the receiving side: attach it directly under the transform it drives and send network updates to it, never to the transform. Each `correct({ translation, rotation_quat_xyzw, linear?, acceleration?, angular? })` aims at where the sender's object will be after `over` seconds (`p + v·T + ½·a·T²`) and steers there over that time; missing motion is estimated from the previous correction. Errors past `snap` metres jump; with no correction for `settle` seconds it eases to a stop. Builders: `over` (default 0.075), `snap` (2), `settle` (0.15), `space` (`"world"` or `"local"` to the target's parent), `enabled`. Methods: `correct(table)`, `snap_to(table)` (deliberate jumps), `set_enabled(bool)` (hand the transform back to local code), `error()` (metres between the shown pose and the last correction when it arrived). Another writer on its transform is reported once and overwritten. Run by `MultiplayerBlendingSystem`; see [motion blending](../../task/multiplayer-motion-blending.md).
+Smooths a replicated object on the receiving side: attach it directly under the transform it drives and send network updates to it, never to the transform. Each `correct({ translation, rotation_quat_xyzw, linear?, acceleration?, angular? })` aims at where the sender's object will be after `over` seconds (`p + v·T + ½·a·T²`) and steers there over that time; missing motion is estimated from the previous correction. With `carrier: "id"` in the table, the pose and motion are relative to the vehicle a `Mountable.shared("id")` names, and the object is shown in place on it wherever it is that frame; corrections for a vehicle this scene lacks are dropped. Errors past `snap` metres jump; with no correction for `settle` seconds it eases to a stop. Builders: `over` (default 0.075), `snap` (2), `settle` (0.15), `space` (`"world"` or `"local"` to the target's parent), `enabled`. Methods: `correct(table)`, `snap_to(table)` (deliberate jumps), `set_enabled(bool)` (hand the transform back to local code), `error()` (metres between the shown pose and the last correction when it arrived). Another writer on its transform is reported once and overwritten. Run by `MultiplayerBlendingSystem`; see [motion blending](../../task/multiplayer-motion-blending.md).
 **Directly constructible** as `MotionBlend`. Sources: [Rust implementation](../../../src/engine/ecs/component/motion_blend.rs), [system](../../../src/engine/ecs/system/multiplayer_blending_system.rs) and [MMS registry](../../../src/scripting/registries/motion_blend_registry.rs).
 ```mms parse-only
 T { MotionBlend.over(0.075).snap(2.0).settle(0.15) {} }
@@ -1432,7 +1434,7 @@ T { MotionBlend.over(0.075).snap(2.0).settle(0.15) {} }
 
 ### `MotionProbeComponent`
 <!-- catalog:component source="MotionProbeComponent" mms="direct" names="MotionProbe" -->
-Measures the motion of the transform it sits under, on the sending side: each frame (after physics, before poses are sent) it differences that transform against the last frame and keeps a smoothed linear velocity, acceleration and angular velocity, for things moved by setting their transform rather than by `Velocity`. Builder: `space` (`"world"` or `"local"`). Methods: `linear()`, `acceleration()`, `angular()` (arrays of three). See [motion blending](../../task/multiplayer-motion-blending.md).
+Measures the motion of the transform it sits under, on the sending side: each frame (after physics, before poses are sent) it differences that transform against the last frame and keeps a smoothed linear velocity, acceleration and angular velocity, for things moved by setting their transform rather than by `Velocity`. Builder: `space` (`"world"`, `"local"`, or `"carrier"`: relative to the vehicle with a shared id that the transform rides, the world while there is none). Methods: `linear()`, `acceleration()`, `angular()` (arrays of three), `pose()` (the translation and rotation last measured, in that space; null before the first frame) and `carrier()` (the vehicle's shared id, or `""`). See [motion blending](../../task/multiplayer-motion-blending.md).
 **Directly constructible** as `MotionProbe`. Sources: [Rust implementation](../../../src/engine/ecs/component/motion_blend.rs) and [MMS registry](../../../src/scripting/registries/motion_blend_registry.rs).
 ```mms parse-only
 T { MotionProbe.space("world") {} }

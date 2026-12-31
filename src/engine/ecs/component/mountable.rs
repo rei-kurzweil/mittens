@@ -36,6 +36,10 @@ pub struct MountableComponent {
     /// 1 an enclosed car (its air moves with it, so only riders' own motion
     /// moves their hair). Secondary motion follows the deck by this much.
     pub air: f32,
+    /// The name every peer knows this mountable's vehicle by (the transform
+    /// it sits on), so a rider's pose can be sent relative to the vehicle
+    /// (`MotionProbe.space("carrier")`). Unique in the scene.
+    pub shared_id: Option<String>,
     pub(crate) motion: Option<CarrierMotion>,
 }
 
@@ -57,6 +61,7 @@ impl MountableComponent {
             carry: false,
             context: None,
             air: 0.0,
+            shared_id: None,
             motion: None,
         }
     }
@@ -74,6 +79,12 @@ impl MountableComponent {
 
     pub fn air(mut self, value: f32) -> Self {
         self.air = if value.is_finite() { value.clamp(0.0, 1.0) } else { 0.0 };
+        self
+    }
+
+    /// An empty id is none.
+    pub fn shared(mut self, id: &str) -> Self {
+        self.shared_id = (!id.is_empty()).then(|| id.to_string());
         self
     }
 
@@ -165,6 +176,9 @@ impl Component for MountableComponent {
         }
         if self.air != 0.0 {
             expression = expression.with_call("air", vec![num(self.air as f64)]);
+        }
+        if let Some(id) = &self.shared_id {
+            expression = expression.with_call("shared", vec![s(id)]);
         }
         if self.on_grip {
             expression = expression.with_call("on_grip", vec![]);

@@ -515,3 +515,100 @@ on_global("FrameTick", fn(event) {
     assert!((flag[0] - 1.0).abs() < 1.0e-3, "error() read {}", flag[0]);
     assert!(flag[1].abs() < 1.0e-4, "a still probe reads {}", flag[1]);
 }
+
+/// A rider's pose sent at 20 Hz from a vehicle at 15 m/s, turning: relative to
+/// the vehicle they stay in place on it every frame, whether local code or a
+/// blend moves the vehicle here.
+#[test]
+fn a_rider_sent_relative_to_their_vehicle_stays_in_place_on_it() {
+    for blended_vehicle in [false, true] {
+        let source = r#"
+XR.off()
+let van_blend = MotionBlend.over(0.075).snap(4.0).enabled(BLENDED) {}
+let probe = MotionProbe.space("carrier") { name = "rider_probe" }
+let rider = T.position(0.5, 1.0, 2.0) { name = "rider" probe }
+let van = T {
+    name = "van"
+    Mountable.carry().shared("van.1") {}
+    rider
+}
+let blend = MotionBlend.over(0.075).snap(2.0).settle(0.15) { name = "peer_blend" }
+// Before its vehicle in the scene, so it's blended first.
+let peer = T { name = "peer" blend }
+peer
+van.attach(van_blend)
+van
+let state = { t = 0.0 frames = 0 }
+on_global("FrameTick", fn(event) {
+    state.t = state.t + event.dt_sec
+    state.frames = state.frames + 1
+    let yaw = state.t * 0.5
+    let pose = { translation = [state.t * 15.0, 0.0, 0.0]
+        rotation_quat_xyzw = [0.0, Math.sin(yaw / 2.0), 0.0, Math.cos(yaw / 2.0)] scale = [1.0, 1.0, 1.0]
+        linear = [15.0, 0.0, 0.0] acceleration = [0.0, 0.0, 0.0] angular = [0.0, 0.5, 0.0] }
+    if BLENDED { van_blend.correct(pose) } else {
+        van.world_trs({ translation = pose.translation rotation_quat_xyzw = pose.rotation_quat_xyzw scale = pose.scale })
+    }
+    let sent = probe.pose()
+    if state.frames % 3 == 0 && sent != null {
+        blend.correct({ translation = sent.translation rotation_quat_xyzw = sent.rotation_quat_xyzw
+            linear = probe.linear() acceleration = probe.acceleration() angular = probe.angular()
+            carrier = probe.carrier() })
+    }
+})
+"#;
+        let mut scene =
+            load(&source.replace("BLENDED", if blended_vehicle { "true" } else { "false" }));
+        for _ in 0..30 {
+            frame(&mut scene);
+        }
+        let place = |scene: &Universe, name: &str| {
+            TransformSystem::world_position(&scene.world, named(scene, name)).unwrap()
+        };
+        for k in 0..60 {
+            frame(&mut scene);
+            let (rider, peer) = (place(&scene, "rider"), place(&scene, "peer"));
+            for axis in 0..3 {
+                assert!(
+                    (rider[axis] - peer[axis]).abs() < 5.0e-3,
+                    "frame {k}, blended vehicle {blended_vehicle}: rider {rider:?}, shown {peer:?}"
+                );
+            }
+        }
+        assert!(x(&scene, "van") > 10.0, "the vehicle moved");
+        assert_eq!(scene.systems.multiplayer_blending.foreign_writer_reports(), 0);
+    }
+}
+
+/// Stepping off changes what the pose is relative to, not where it's shown;
+/// a vehicle this machine doesn't have is waited for.
+#[test]
+fn changing_vehicles_keeps_the_shown_pose() {
+    let mut scene = load(
+        r#"
+XR.off()
+T.position(10.0, 0.0, 0.0) { name = "van" Mountable.carry().shared("van.1") {} }
+T { name = "remote" MotionBlend.over(0.075).snap(2.0) { name = "blend" } }
+"#,
+    );
+    let send = |scene: &mut Universe, carrier: Option<&str>, x: f32| {
+        let blend = blend(scene, "blend");
+        blend.pending_carrier = carrier.map(str::to_string);
+        blend.pending = Some(moving(x, 0.0, 0.0));
+    };
+    send(&mut scene, Some("van.1"), 1.0);
+    for _ in 0..10 {
+        frame(&mut scene);
+    }
+    assert!((x(&scene, "remote") - 11.0).abs() < 1.0e-3, "on the van");
+    // The same place in the world, and then nowhere this scene knows.
+    for (carrier, sent) in [(None, 11.0), (Some("van.2"), 500.0)] {
+        send(&mut scene, carrier, sent);
+        for _ in 0..10 {
+            frame(&mut scene);
+            let shown = x(&scene, "remote");
+            assert!((shown - 11.0).abs() < 1.0e-3, "{carrier:?}: shown at {shown}");
+        }
+    }
+    assert_eq!(scene.systems.multiplayer_blending.foreign_writer_reports(), 0);
+}

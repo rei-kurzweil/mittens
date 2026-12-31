@@ -1221,6 +1221,7 @@ pub fn build_mittens_runtime() -> Result<MittensRuntime, mms::RuntimeSpecError> 
                         .builder_call("carry", no_args())
                         .builder_call("context", any(1))
                         .builder_call("air", floats(1))
+                        .builder_call("shared", strings(1))
                         .builder_call("on_grip", no_args())
                         .builder_call("enabled", booleans(1));
                 }

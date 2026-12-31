@@ -9,12 +9,14 @@ use super::Component;
 use crate::engine::ecs::{ComponentId, IntentValue, SignalEmitter};
 
 /// The space a blend or probe works in: world, or local to the target's
-/// parent (heads and hands under a root).
+/// parent (heads and hands under a root). A probe can also work relative to
+/// the shared vehicle carrying its target, or the world while nothing does.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum MotionSpace {
     #[default]
     World,
     Local,
+    Carrier,
 }
 
 impl MotionSpace {
@@ -22,6 +24,7 @@ impl MotionSpace {
         match text {
             "world" => Some(Self::World),
             "local" => Some(Self::Local),
+            "carrier" => Some(Self::Carrier),
             _ => None,
         }
     }
@@ -30,6 +33,7 @@ impl MotionSpace {
         match self {
             Self::World => "world",
             Self::Local => "local",
+            Self::Carrier => "carrier",
         }
     }
 }
@@ -48,6 +52,9 @@ pub struct MotionCorrection {
 /// What a blend is doing between corrections; owned by the system's pass.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct MotionBlendState {
+    /// The vehicle the poses and motion below are relative to; world without
+    /// one. `written` is always in the blend's own space.
+    pub carrier: Option<ComponentId>,
     /// The pose the blend shows (and wrote last).
     pub shown_translation: [f32; 3],
     pub shown_rotation: [f32; 4],
@@ -81,6 +88,9 @@ pub struct MotionBlendComponent {
     pub pending: Option<MotionCorrection>,
     /// Stored by `snap_to()`; applied before any pending correction.
     pub pending_snap: Option<([f32; 3], [f32; 4])>,
+    /// The shared vehicle (`Mountable.shared`) the pending poses are relative
+    /// to; world-space blends only.
+    pub pending_carrier: Option<String>,
     /// Metres between the shown pose and the last correction when it arrived.
     pub error: f32,
     /// The transform this blend drives (its parent), cached at resolve.
@@ -101,6 +111,7 @@ impl Default for MotionBlendComponent {
             enabled: true,
             pending: None,
             pending_snap: None,
+            pending_carrier: None,
             error: 0.0,
             target: None,
             state: None,
@@ -176,7 +187,10 @@ pub struct MotionProbeComponent {
     pub angular: [f32; 3],
     /// The transform this probe measures (its parent), cached at resolve.
     pub target: Option<ComponentId>,
-    /// Last frame's pose, to difference against.
+    /// The shared vehicle this frame's measurements are relative to
+    /// (`MotionSpace::Carrier`), and its id.
+    pub carrier: Option<(ComponentId, String)>,
+    /// Last frame's pose, to difference against, and to send.
     pub previous: Option<([f32; 3], [f32; 4])>,
     component: Option<ComponentId>,
 }

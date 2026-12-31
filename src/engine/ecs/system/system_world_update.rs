@@ -352,6 +352,13 @@ impl SystemWorld {
         // Riders standing on what a blend just moved go with it.
         let roots = self.attachment.follow_blended_decks(world);
         self.transform_changed_batch(world, visuals, roots);
+        // Peers riding a vehicle are shown on it where it is now.
+        if self
+            .multiplayer_blending
+            .tick_carried_blends(world, &self.transform_operator, queue, dt_sec)
+        {
+            queue.flush(world, self, visuals, render_assets);
+        }
         if let Some(started) = phase_started {
             let elapsed = started.elapsed();
             if profile_systems {

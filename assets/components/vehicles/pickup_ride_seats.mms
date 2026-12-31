@@ -60,8 +60,9 @@ fn deck_box(position, size) {
 // lifts with the hydraulics as well as with the truck on a ramp; passthrough
 // still skips the whole truck.
 // Returns { frames, mountable, context }: attach frames and context to the
-// chassis, and the mountable to the truck root.
-export fn pickup_bed_deck(chassis, truck) {
+// chassis, and the mountable to the truck root. shared_id ("" for none) names
+// the truck to the other player's machine, for whoever rides anywhere on it.
+export fn pickup_bed_deck(chassis, truck, shared_id) {
     let board_frame=T.position(0,1.4,1.68) { name="pickup_bed_board_frame" }
     let board=Zone.cube([0.74,0.8,0.88]).at(board_frame) { name="pickup_bed_board_zone" }
     let entry_frame=T.position(0,1.4,1.9) { name="pickup_bed_entry_frame" }
@@ -74,7 +75,7 @@ export fn pickup_bed_deck(chassis, truck) {
         deck_box([0,1.30,0.70],[1.80,1.40,0.12])
         deck_box([0,0.98,2.66],[1.80,0.76,0.12])
     }
-    let mountable=Mountable.carry().entry_zone(entry).auto_mount_zone(board).context(context).mount_anchor(chassis) {
+    let mountable=Mountable.carry().entry_zone(entry).auto_mount_zone(board).context(context).mount_anchor(chassis).shared(shared_id) {
         name="pickup_bed_mountable"
     }
     let frames=T { name="pickup_bed_seat" board_frame board entry_frame entry }

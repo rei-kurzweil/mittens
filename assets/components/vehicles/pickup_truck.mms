@@ -266,7 +266,9 @@ fn make_pickup(color, cargo, gravity_enabled, options) {
     let passenger=pickup_passenger_seat()
     body.attach(passenger.frames)
     truck.attach(passenger.mountable)
-    let bed=pickup_bed_deck(body, truck)
+    let shared_id=""
+    if options && options["socket"] {shared_id=vehicle_id}
+    let bed=pickup_bed_deck(body, truck, shared_id)
     body.attach(bed.frames)
     truck.attach(bed.mountable)
     // Whether this machine's player rides it anywhere: the driver's seat

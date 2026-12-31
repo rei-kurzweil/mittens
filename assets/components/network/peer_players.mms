@@ -19,6 +19,10 @@ import { peer_ragdoll } from "./peer_ragdoll.mms"
 // MotionBlend each. A player who dies as a ragdoll falls as one here too
 // (peer_ragdoll); their poses pause until they get up.
 //
+// Aboard a truck or a train, the root is sent relative to it (with
+// blend_root), so the peer sees the rider in place on their own copy of the
+// vehicle rather than where the vehicle was when the pose was sent.
+//
 // The peer's player is built when they join and removed when they leave.
 // Scene state that also travels (a train, pickups, ...) connects through the
 // hooks, on the same channel group and address.
@@ -99,13 +103,14 @@ export fn peer_players(options: PeerPlayersOptions) -> any {
     let pose_type = { translation: vec3, rotation_quat_xyzw: vec4, scale: vec3 }
     // A head or hand in its root's space, with its speed there.
     let limb_type = { translation: vec3, rotation_quat_xyzw: vec4, scale: vec3, linear: vec3 }
-    // The root with its motion, measured by a MotionProbe on the sender.
+    // The root with its motion, measured by a MotionProbe on the sender, both
+    // relative to the shared vehicle it rides (carrier; "" for the world).
     let motion_type = { translation: vec3, rotation_quat_xyzw: vec4, scale: vec3,
-        linear: vec3, acceleration: vec3, angular: vec3 }
+        linear: vec3, acceleration: vec3, angular: vec3, carrier: str }
     let blend_root = options["blend_root"] == true
     let blending = { on = true probe = null }
     if blend_root {
-        blending.probe = MotionProbe.space("world") { name = "peer_players_root_probe" }
+        blending.probe = MotionProbe.space("carrier") { name = "peer_players_root_probe" }
         local.root.attach(blending.probe)
     }
     fn status(text: str) { if options["on_status"] { options.on_status(text) } }
@@ -545,15 +550,19 @@ export fn peer_players(options: PeerPlayersOptions) -> any {
             for part in ["head", "left", "right"] { sent_limbs[part] = null }
             return
         }
-        let pose = local.root.world_trs()
+        let world_pose = local.root.world_trs()
         if blend_root {
             let probe = blending.probe
-            links.root.write({
-                translation = pose.translation rotation_quat_xyzw = pose.rotation_quat_xyzw scale = pose.scale
-                linear = probe.linear() acceleration = probe.acceleration() angular = probe.angular()
-            })
+            let pose = probe.pose()
+            if pose != null {
+                links.root.write({
+                    translation = pose.translation rotation_quat_xyzw = pose.rotation_quat_xyzw scale = world_pose.scale
+                    linear = probe.linear() acceleration = probe.acceleration() angular = probe.angular()
+                    carrier = probe.carrier()
+                })
+            }
         } else {
-            links.root.write(pose)
+            links.root.write(world_pose)
         }
         send_limb("head", local.head_pose(), dt)
         if links.blink_left.ready() { links.blink_left.write(local.blink("left_eye_blink")) }

@@ -10,12 +10,13 @@ use crate::engine::ecs::component::{
     MotionBlendComponent, MotionBlendState, MotionCorrection, MotionProbeComponent, MotionSpace,
     TransformComponent,
 };
+use crate::engine::ecs::system::attachment_system::{shared_carrier_named, shared_carrier_of};
 use crate::engine::ecs::system::{TransformOperatorSystem, TransformSystem};
 use crate::engine::ecs::{ComponentId, IntentValue, SignalEmitter, World};
 use crate::engine::transform::{TransformSpace, TransformTrs};
 use crate::utils::math::{
-    quat_conjugate, quat_from_axis_angle, quat_mul, quat_normalize, quat_to_axis_angle,
-    vec3_add, vec3_dot, vec3_len, vec3_lerp, vec3_scale, vec3_sub,
+    quat_conjugate, quat_from_axis_angle, quat_mul, quat_normalize, quat_rotate_vec3,
+    quat_to_axis_angle, vec3_add, vec3_dot, vec3_len, vec3_lerp, vec3_scale, vec3_sub,
 };
 
 /// A target that moved further than this since the blend wrote it has
@@ -36,6 +37,9 @@ const SETTLED: f32 = 1.0e6;
 pub struct MultiplayerBlendingSystem {
     blends: Vec<ComponentId>,
     probes: Vec<ComponentId>,
+    /// This frame's blends that show their pose on a vehicle: they wait for
+    /// the vehicle's own blend to have moved it (`tick_carried_blends`).
+    carried: Vec<ComponentId>,
     /// Seconds of blending passes, to time corrections.
     now: f64,
     foreign_writer_reports: u32,
@@ -95,14 +99,26 @@ impl MultiplayerBlendingSystem {
             let Some(target) = resolve_target(world, id) else {
                 continue;
             };
-            let Some(pose) = read_pose(world, target, space) else {
+            let Some(mut pose) = read_pose(world, target, space) else {
                 continue;
             };
+            let carrier = (space == MotionSpace::Carrier)
+                .then(|| shared_carrier_of(world, target))
+                .flatten()
+                .and_then(|(vehicle, shared_id)| {
+                    let frame = rigid_frame(world, vehicle)?;
+                    (pose.translation, pose.rotation_quat_xyzw) =
+                        into_frame(frame, pose.translation, pose.rotation_quat_xyzw);
+                    Some((vehicle, shared_id.to_string()))
+                });
             let Some(probe) = world.get_component_by_id_as_mut::<MotionProbeComponent>(id) else {
                 continue;
             };
-            if probe.target != Some(target) {
+            // Boarding and stepping off start over: the last pose and speed
+            // were relative to something else.
+            if probe.target != Some(target) || probe.carrier != carrier {
                 probe.target = Some(target);
+                probe.carrier = carrier;
                 probe.previous = None;
                 probe.linear = [0.0; 3];
                 probe.acceleration = [0.0; 3];
@@ -143,102 +159,180 @@ impl MultiplayerBlendingSystem {
         dt: f32,
     ) {
         self.now += dt.max(0.0) as f64;
-        if self.blends.is_empty() {
-            return;
-        }
-        let dt = dt.max(0.0);
+        self.carried.clear();
         for index in 0..self.blends.len() {
             let id = self.blends[index];
-            let Some(blend) = world.get_component_by_id_as::<MotionBlendComponent>(id) else {
-                continue;
-            };
-            if !blend.enabled {
-                continue;
+            let on_a_vehicle = world
+                .get_component_by_id_as::<MotionBlendComponent>(id)
+                .is_some_and(|blend| {
+                    blend.pending_carrier.is_some()
+                        || blend.state.is_some_and(|state| state.carrier.is_some())
+                });
+            if on_a_vehicle {
+                self.carried.push(id);
+            } else {
+                self.tick_blend(world, operators, emit, id, dt.max(0.0));
             }
-            let space = blend.space;
-            let Some(target) = resolve_target(world, id) else {
-                continue;
-            };
-            let Some(pose) = read_pose(world, target, space) else {
-                continue;
-            };
-            let rotation = quat_normalize(pose.rotation_quat_xyzw);
-            let Some(blend) = world.get_component_by_id_as_mut::<MotionBlendComponent>(id) else {
-                continue;
-            };
-            if blend.target != Some(target) {
-                // New or reparented: start from wherever the transform is.
-                blend.target = Some(target);
-                blend.state = None;
-            }
-            let state = blend
-                .state
-                .get_or_insert_with(|| resting_state(pose.translation, rotation));
-            if let Some((written, written_rotation)) = state.written
-                && (vec3_len(vec3_sub(written, pose.translation)) > WRITER_TOLERANCE_METRES
-                    || quat_dot(written_rotation, rotation).abs() < WRITER_TOLERANCE_DOT)
-                && !blend.foreign_writer_reported
-            {
-                blend.foreign_writer_reported = true;
-                self.foreign_writer_reports += 1;
-                eprintln!(
-                    "[MotionBlend] {id:?}: something else moves its transform {target:?}; \
-                     send network updates to the blend (correct / snap_to) instead"
-                );
-            }
-            if let Some((translation, rotation)) = blend.pending_snap.take() {
-                *state = resting_state(translation, quat_normalize(rotation));
-            }
-            if let Some(correction) = blend.pending.take() {
-                blend.error = apply_correction(
-                    state,
-                    correction,
-                    blend.over,
-                    blend.snap,
-                    self.now,
-                );
-            }
-            integrate(state, blend.over, blend.settle, dt);
-            state.written = Some((state.shown_translation, state.shown_rotation));
-            let value = TransformTrs::new(state.shown_translation, state.shown_rotation, pose.scale);
-            let local = match space {
-                MotionSpace::Local => value,
-                MotionSpace::World => {
-                    let mut local = match TransformSystem::world_to_local_trs(
-                        world, operators, target, value,
-                    ) {
-                        Ok(local) => local,
-                        Err(error) => {
-                            eprintln!("[MotionBlend] {id:?}: can't move {target:?}: {error}");
-                            continue;
-                        }
-                    };
-                    let transform = world
-                        .get_component_by_id_as::<TransformComponent>(target)
-                        .unwrap();
-                    // Drop roundoff from the world-to-local round trip. A
-                    // nonuniform parent can still require a real scale change
-                    // to keep the same world scale when the object turns.
-                    for (resolved, authored) in
-                        local.scale.iter_mut().zip(transform.transform.scale)
-                    {
-                        let magnitude = authored.abs();
-                        if (*resolved - magnitude).abs() <= magnitude * 1e-5 {
-                            *resolved = magnitude;
-                        }
-                    }
-                    local
-                }
-            };
-            emit.push_intent_now(
-                target,
-                IntentValue::SetTransformTrs {
-                    component_id: target,
-                    space: TransformSpace::Local,
-                    value: local,
-                },
+        }
+    }
+
+    /// Move the blends whose poses are relative to a vehicle, once the moves
+    /// of `tick_blends` are applied: the vehicle may be one of them. Returns
+    /// whether there were any.
+    pub fn tick_carried_blends(
+        &mut self,
+        world: &mut World,
+        operators: &TransformOperatorSystem,
+        emit: &mut dyn SignalEmitter,
+        dt: f32,
+    ) -> bool {
+        for index in 0..self.carried.len() {
+            self.tick_blend(world, operators, emit, self.carried[index], dt.max(0.0));
+        }
+        !self.carried.is_empty()
+    }
+
+    fn tick_blend(
+        &mut self,
+        world: &mut World,
+        operators: &TransformOperatorSystem,
+        emit: &mut dyn SignalEmitter,
+        id: ComponentId,
+        dt: f32,
+    ) {
+        let Some(blend) = world.get_component_by_id_as::<MotionBlendComponent>(id) else {
+            return;
+        };
+        if !blend.enabled {
+            return;
+        }
+        let space = blend.space;
+        let has_pending = blend.pending.is_some() || blend.pending_snap.is_some();
+        let shown_on = blend.state.and_then(|state| state.carrier);
+        // The vehicle the new poses are relative to; `Some(None)` while it
+        // isn't in this scene (yet), when they mean nothing here.
+        let named = blend
+            .pending_carrier
+            .as_deref()
+            .filter(|_| space != MotionSpace::Local)
+            .map(|shared_id| shared_carrier_named(world, shared_id));
+        let sent_on = if has_pending { named.flatten() } else { shown_on };
+        let unknown = has_pending && named == Some(None);
+        let shown_frame = shown_on.and_then(|vehicle| rigid_frame(world, vehicle));
+        let sent_frame = sent_on.and_then(|vehicle| rigid_frame(world, vehicle));
+        let Some(target) = resolve_target(world, id) else {
+            return;
+        };
+        let Some(pose) = read_pose(world, target, space) else {
+            return;
+        };
+        let rotation = quat_normalize(pose.rotation_quat_xyzw);
+        let Some(blend) = world.get_component_by_id_as_mut::<MotionBlendComponent>(id) else {
+            return;
+        };
+        if blend.target != Some(target) {
+            // New or reparented: start from wherever the transform is.
+            blend.target = Some(target);
+            blend.state = None;
+        }
+        let state = blend
+            .state
+            .get_or_insert_with(|| resting_state(pose.translation, rotation));
+        if let Some((written, written_rotation)) = state.written
+            && (vec3_len(vec3_sub(written, pose.translation)) > WRITER_TOLERANCE_METRES
+                || quat_dot(written_rotation, rotation).abs() < WRITER_TOLERANCE_DOT)
+            && !blend.foreign_writer_reported
+        {
+            blend.foreign_writer_reported = true;
+            self.foreign_writer_reports += 1;
+            eprintln!(
+                "[MotionBlend] {id:?}: something else moves its transform {target:?}; \
+                 send network updates to the blend (correct / snap_to) instead"
             );
         }
+        if shown_on.is_some() && shown_frame.is_none() {
+            // Its vehicle is gone: stay where it left them.
+            *state = resting_state(pose.translation, rotation);
+        }
+        if has_pending {
+            blend.pending_carrier = None;
+        }
+        if unknown {
+            blend.pending = None;
+            blend.pending_snap = None;
+        } else if has_pending && state.carrier != sent_on {
+            // Boarded, or stepped off: the same shown pose, seen from there.
+            let mut shown = (state.shown_translation, state.shown_rotation);
+            if let (Some(_), Some(frame)) = (state.carrier, shown_frame) {
+                shown = from_frame(frame, shown.0, shown.1);
+            }
+            if let Some(frame) = sent_frame {
+                shown = into_frame(frame, shown.0, shown.1);
+            }
+            let written = state.written;
+            *state = resting_state(shown.0, shown.1);
+            state.written = written;
+            state.carrier = sent_on;
+        }
+        if let Some((translation, rotation)) = blend.pending_snap.take() {
+            let carrier = state.carrier;
+            *state = resting_state(translation, quat_normalize(rotation));
+            state.carrier = carrier;
+        }
+        if let Some(correction) = blend.pending.take() {
+            blend.error = apply_correction(
+                state,
+                correction,
+                blend.over,
+                blend.snap,
+                self.now,
+            );
+        }
+        integrate(state, blend.over, blend.settle, dt);
+        let mut shown = (state.shown_translation, state.shown_rotation);
+        let frame = if state.carrier == sent_on { sent_frame } else { shown_frame };
+        if let (Some(_), Some(frame)) = (state.carrier, frame) {
+            shown = from_frame(frame, shown.0, shown.1);
+        }
+        state.written = Some(shown);
+        let value = TransformTrs::new(shown.0, shown.1, pose.scale);
+        let local = match space {
+            MotionSpace::Local => value,
+            MotionSpace::World | MotionSpace::Carrier => {
+                let mut local = match TransformSystem::world_to_local_trs(
+                    world, operators, target, value,
+                ) {
+                    Ok(local) => local,
+                    Err(error) => {
+                        eprintln!("[MotionBlend] {id:?}: can't move {target:?}: {error}");
+                        return;
+                    }
+                };
+                let transform = world
+                    .get_component_by_id_as::<TransformComponent>(target)
+                    .unwrap();
+                // Drop roundoff from the world-to-local round trip. A
+                // nonuniform parent can still require a real scale change
+                // to keep the same world scale when the object turns.
+                for (resolved, authored) in
+                    local.scale.iter_mut().zip(transform.transform.scale)
+                {
+                    let magnitude = authored.abs();
+                    if (*resolved - magnitude).abs() <= magnitude * 1e-5 {
+                        *resolved = magnitude;
+                    }
+                }
+                local
+            }
+        };
+        emit.push_intent_now(
+            target,
+            IntentValue::SetTransformTrs {
+                component_id: target,
+                space: TransformSpace::Local,
+                value: local,
+            },
+        );
     }
 }
 
@@ -251,15 +345,40 @@ fn resolve_target(world: &World, id: ComponentId) -> Option<ComponentId> {
 
 fn read_pose(world: &World, target: ComponentId, space: MotionSpace) -> Option<TransformTrs> {
     match space {
-        MotionSpace::World => TransformSystem::world_trs(world, target).ok(),
+        MotionSpace::World | MotionSpace::Carrier => TransformSystem::world_trs(world, target).ok(),
         MotionSpace::Local => world
             .get_component_by_id_as::<TransformComponent>(target)
             .map(TransformComponent::trs),
     }
 }
 
+type RigidFrame = ([f32; 3], [f32; 4]);
+
+/// A vehicle's position and rotation, without its scale: offsets on it are
+/// in metres on every machine.
+fn rigid_frame(world: &World, vehicle: ComponentId) -> Option<RigidFrame> {
+    let pose = TransformSystem::world_trs(world, vehicle).ok()?;
+    Some((pose.translation, quat_normalize(pose.rotation_quat_xyzw)))
+}
+
+fn into_frame(frame: RigidFrame, translation: [f32; 3], rotation: [f32; 4]) -> RigidFrame {
+    let inverse = quat_conjugate(frame.1);
+    (
+        quat_rotate_vec3(inverse, vec3_sub(translation, frame.0)),
+        quat_normalize(quat_mul(inverse, rotation)),
+    )
+}
+
+fn from_frame(frame: RigidFrame, translation: [f32; 3], rotation: [f32; 4]) -> RigidFrame {
+    (
+        vec3_add(frame.0, quat_rotate_vec3(frame.1, translation)),
+        quat_normalize(quat_mul(frame.1, rotation)),
+    )
+}
+
 fn resting_state(translation: [f32; 3], rotation: [f32; 4]) -> MotionBlendState {
     MotionBlendState {
+        carrier: None,
         shown_translation: translation,
         shown_rotation: rotation,
         blend_linear: [0.0; 3],

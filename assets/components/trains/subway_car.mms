@@ -261,6 +261,9 @@ type SubwayCarOptions = { name?: str, body?: vec3, trim?: vec3, light?: bool, do
 
 export fn subway_car(options: SubwayCarOptions) -> any {
     let name = "subway_car"
+    // A named car is known by that name to the other player's machine too, so
+    // whoever rides it is shown in place on it. The name must be unique.
+    let shared_id = ""
     let body = [0.90, 0.88, 0.82]
     let trim = [0.55, 0.57, 0.60]
     let with_light = true
@@ -270,7 +273,10 @@ export fn subway_car(options: SubwayCarOptions) -> any {
     // its window.
     let gangway = { minus = false plus = false }
     if options {
-        if options["name"] != null { name = options.name }
+        if options["name"] != null {
+            name = options.name
+            shared_id = options.name
+        }
         if options["body"] != null { body = options.body }
         if options["trim"] != null { trim = options.trim }
         if options["light"] == false { with_light = false }
@@ -594,7 +600,7 @@ export fn subway_car(options: SubwayCarOptions) -> any {
     }
     // An enclosed car carries its air: riders' hair moves only with their own
     // motion, not the car's. (The roof's carry below keeps the wind.)
-    let carry = Mountable.carry().entry_zone(stay).auto_mount_zone(board).context(deck).air(1.0) {
+    let carry = Mountable.carry().entry_zone(stay).auto_mount_zone(board).context(deck).air(1.0).shared(shared_id) {
         name = name + "_carry"
     }
     // Loose things set down inside the car ride with it: a grab let go over
