@@ -227,6 +227,9 @@ changing.
 - `shared_grabbable` for plain props.
 - The motion and ownership half of `pickup_replication`.
 
+Damage a late joiner should see has its own ticket:
+[replicated damage](replicated-damage-late-join.md).
+
 Staying in scripts: ammo, restocks, damage, engine state, hydraulics, seats,
 avatars and ragdolls. They can follow `ReplicatedOwnerChanged` instead of
 keeping their own ownership.

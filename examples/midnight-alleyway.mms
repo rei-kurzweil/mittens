@@ -68,8 +68,3 @@ let panels = player_dock({
         { id = "flandre" label = "flandre" }]
 })
 panels.root
-if !use_xr {
-    // Scripted hand targets keep the desktop arms posed without tracking hardware.
-    local.left_driver.set_pose_valid(true)
-    local.right_driver.set_pose_valid(true)
-}
