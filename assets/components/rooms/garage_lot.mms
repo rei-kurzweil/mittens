@@ -37,6 +37,8 @@ let FILL_INTENSITY = 0.65
 let WALL = 0.3
 let PAINT_LINE = 0.12
 let JOINT = 0.02
+// The joints' tops, a little lower than the slabs'.
+let JOINT_TOP = -0.01
 let WALLS = [0.84, 0.85, 0.86]
 let ROOF = [0.66, 0.67, 0.70]
 let PAVING = [0.70, 0.71, 0.72]
@@ -84,8 +86,9 @@ fn facility(name: str, concrete: any) -> any {
     }
 }
 
-// Concrete slabs with the white lines lying between them, on a layer that shows in
-// the joints. All of it can be blown up, down to the dirt.
+// Concrete slabs, the white lines and the dark joints between them, side by side:
+// one layer that can be blown up, as thick as it goes down to the dirt. No two of its
+// boxes overlap, or their cut faces would flicker where they coincide.
 fn paving(name: str) -> any {
     let concrete = ground_surface("concrete", "middle")
     let paint = ground_surface("road", "middle")
@@ -94,10 +97,11 @@ fn paving(name: str) -> any {
     let last = first - LOT.spaces * LOT.space_width
     let lane = LOT.lane / 2.0
     let outer = lane + LOT.space_length
-    let bottom = -0.10
+    let bottom = -PAVING_DEPTH
     let slabs = []
     let lanes = []
     let lines = []
+    let joints = []
     // Adds to one of those the box between x0 and x1 (in either order), up to `top`.
     fn add(boxes: any, x0: f32, x1: f32, top: f32, z0: f32, z1: f32) {
         boxes.push({
@@ -110,6 +114,8 @@ fn paving(name: str) -> any {
         let wide = LOT.half * 0.4 - JOINT
         add(slabs, x, x + wide, 0.0, first + PAINT_LINE / 2.0, start)
         add(slabs, x, x + wide, 0.0, LOT.end, last - PAINT_LINE / 2.0)
+        add(joints, x + wide, x + wide + JOINT, JOINT_TOP, first + PAINT_LINE / 2.0, start)
+        add(joints, x + wide, x + wide + JOINT, JOINT_TOP, LOT.end, last - PAINT_LINE / 2.0)
     }
     for i in range(LOT.spaces) {
         let z1 = first - i * LOT.space_width - PAINT_LINE / 2.0
@@ -130,16 +136,24 @@ fn paving(name: str) -> any {
             add(lines, side * (lane + JOINT), side * outer, 0.002, z - PAINT_LINE / 2.0, z + PAINT_LINE / 2.0)
         }
     }
-    let under = [{
-        position = [0.0, -(PAVING_DEPTH + 0.03) / 2.0, (start + LOT.end) / 2.0]
-        size = [2.0 * LOT.half, PAVING_DEPTH - 0.03, start - LOT.end]
-    }]
+    // Along the lane and the verges, then across them between their slabs.
+    for side in [-1.0, 1.0] {
+        for x in [lane, outer] {
+            add(joints, side * x, side * (x + JOINT), JOINT_TOP, last - PAINT_LINE / 2.0, first + PAINT_LINE / 2.0)
+        }
+    }
+    for i in range(LOT.spaces + 1) {
+        let z = first + PAINT_LINE / 2.0 - JOINT
+        if i > 0 { z = first - i * LOT.space_width - PAINT_LINE / 2.0 }
+        add(joints, -lane, lane, JOINT_TOP, z, z + JOINT)
+        for side in [-1.0, 1.0] { add(joints, side * (outer + JOINT), side * LOT.half, JOINT_TOP, z, z + JOINT) }
+    }
     return T {
         name = name
         destroyable_boxes(name + "_slabs", slabs, PAVING, concrete.material, concrete.uri, PAVING_CHUNK, null)
         destroyable_boxes(name + "_lanes", lanes, LANE, concrete.material, concrete.uri, PAVING_CHUNK, null)
         destroyable_boxes(name + "_lines", lines, LINE, paint.material, paint.uri, PAVING_CHUNK, null)
-        destroyable_boxes(name + "_under", under, UNDER, paint.material, paint.uri, PAVING_CHUNK, null)
+        destroyable_boxes(name + "_joints", joints, UNDER, paint.material, paint.uri, PAVING_CHUNK, null)
         span(-LOT.half, LOT.half, -PAVING_DEPTH - 0.6, -PAVING_DEPTH, LOT.end, start, DIRT, ground_surface("dirt", "middle"), true)
     }
 }
