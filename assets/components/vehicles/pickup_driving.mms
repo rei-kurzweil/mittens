@@ -1,4 +1,5 @@
 import { hold_rider_walking } from "./seat_rider_walking.mms"
+import { pickup_seat_cushion } from "./pickup_ride_seats.mms"
 // Input and heading refreshes publish commands to existing native Velocity.
 // This removable asset registers no global callback or MMS pose integration.
 // driver_hips: where the driver's hip joints rest on the seat, facing the
@@ -10,7 +11,13 @@ export fn pickup_driving(truck: any,motion: any,driver_eye: any,power_changed: a
     let seat=T.position(driver_eye[0],driver_eye[1],driver_eye[2]) { name="pickup_driver_eye_anchor" }
     let exit=T.position(-1.95,1.65,-0.25) { name="pickup_dismount_anchor" }
     let hips=null
-    if driver_hips!=null { hips=T.position(driver_hips[0],driver_hips[1],driver_hips[2]) { name="pickup_driver_hips" } }
+    let cushion_frame=null
+    let cushion=null
+    if driver_hips!=null {
+        hips=T.position(driver_hips[0],driver_hips[1],driver_hips[2]) { name="pickup_driver_hips" }
+        cushion_frame=pickup_seat_cushion("pickup_driver_cushion",driver_hips[0])
+        cushion=cushion_frame.query("#pickup_driver_cushion")
+    }
     let attachment={mountable=null}
     let state={powered=false mounted=false axis=[0,0] w=false a=false s=false d=false brake=false last_throttle=0 last_steering=0 last_brake=false}
     fn publish(refresh) {
@@ -50,7 +57,7 @@ export fn pickup_driving(truck: any,motion: any,driver_eye: any,power_changed: a
         if controller {controller.clear_driver(truck)}
     }
     fn install_mountable() {
-        let mountable=Mountable.entry_zone(entry).mount_anchor(seat).dismount_anchor(exit).seat(hips).on_grip() {}
+        let mountable=Mountable.entry_zone(entry).mount_anchor(seat).dismount_anchor(exit).seat(hips).cushion(cushion).on_grip() {}
         hold_rider_walking(mountable)
         attachment.mountable=mountable
         on(mountable,"MountStarted",fn(event) {
@@ -101,6 +108,6 @@ export fn pickup_driving(truck: any,motion: any,driver_eye: any,power_changed: a
     }
     truck.drive_status=fn() {return {powered=state.powered mounted=state.mounted linear=motion.linear() angular=motion.angular()}}
     let controls=T {name="pickup_driver_controls" entry_frame entry seat exit}
-    if hips {controls.attach(hips)}
+    if hips {controls.attach(hips) controls.attach(cushion_frame)}
     return controls
 }

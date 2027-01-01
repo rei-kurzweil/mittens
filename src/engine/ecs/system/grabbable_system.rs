@@ -603,6 +603,11 @@ pub fn pointer_grab_distance(world: &World, pointer: ComponentId) -> f32 {
     }
 }
 
+/// Swings on a hinge (a door) rather than coming away in the hand.
+pub(crate) fn is_hinged(world: &World, target: ComponentId) -> bool {
+    hinge_for_target(world, target).is_some()
+}
+
 pub fn grabbable_owner_for_hit(world: &World, renderable: ComponentId) -> Option<ComponentId> {
     resolve_marker_target::<GrabbableComponent>(world, renderable, |c| (c.enabled, c.move_parent))
 }

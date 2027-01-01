@@ -228,6 +228,11 @@ impl UpperBodyIkSystem {
             ) else {
                 continue;
             };
+            let mut seat = seat;
+            seat.translation = vec3_add(
+                seat.translation,
+                quat_rotate_vec3(seat.rotation_quat_xyzw, [0.0, avatar.seat_lift, 0.0]),
+            );
             let torso = spine.sit(seat, root.scale, head.translation, mount.rotation_quat_xyzw);
             let root = spine.root;
             let standing = &mut instance.standing;

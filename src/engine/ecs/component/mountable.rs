@@ -44,6 +44,10 @@ pub struct MountableComponent {
     /// facing -Z. Riders sit there (`BodyMode::Seated`); without one they
     /// stay standing at the mount anchor (a turret).
     pub seat: Option<ComponentRef>,
+    /// A box over the seat (`Zone.cube`), its floor on the cushion and as wide
+    /// as a sitter. Riders sit on top of loose items in it, lifted at most the
+    /// box's height (seat_stack.rs).
+    pub cushion: Option<ComponentRef>,
     pub(crate) motion: Option<CarrierMotion>,
 }
 
@@ -67,6 +71,7 @@ impl MountableComponent {
             air: 0.0,
             shared_id: None,
             seat: None,
+            cushion: None,
             motion: None,
         }
     }
@@ -89,6 +94,11 @@ impl MountableComponent {
 
     pub fn seat(mut self, value: ComponentRef) -> Self {
         self.seat = Some(value);
+        self
+    }
+
+    pub fn cushion(mut self, value: ComponentRef) -> Self {
+        self.cushion = Some(value);
         self
     }
 
@@ -189,6 +199,9 @@ impl Component for MountableComponent {
         }
         if let Some(value) = &self.seat {
             expression = expression.with_call("seat", vec![reference(value)]);
+        }
+        if let Some(value) = &self.cushion {
+            expression = expression.with_call("cushion", vec![reference(value)]);
         }
         if let Some(id) = &self.shared_id {
             expression = expression.with_call("shared", vec![s(id)]);

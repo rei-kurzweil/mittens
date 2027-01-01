@@ -107,6 +107,11 @@ fn make_pickup(color, cargo, gravity_enabled, options) {
     if options && options["mounts"] {mounts=options.mounts}
     if options && options["bed_mount"]!=null {bed_mount=options.bed_mount}
     attach_drops(bed_zone,mounts,bed_mount)
+    // The same for the whole cab, floor to roof: seats, dash and floor. One box,
+    // looked at only when something is let go, however many things are in it.
+    let cab_zone=Zone.cube([0.82,0.72,0.60]).receive_drops(0) {name="pickup_cab_cargo_zone"}
+    let cab_cargo=T.position(0,1.24,-0.15) {name="pickup_cab_cargo_frame" cab_zone}
+    attach_drops(cab_zone,null,null)
     let body=T.position(0.047,0,-0.568) {
         name="pickup_chassis_frame"
         T.position(0,0.180146,0).rotation(0,Math.pi,0) {
@@ -127,6 +132,7 @@ fn make_pickup(color, cargo, gravity_enabled, options) {
             if cargo!=null { cargo }
         }
         bed_cargo
+        cab_cargo
     }
     let pose=T.position(-0.047,0,0.568) {name="pickup_chassis_pose" pickup_ride_transition() body}
     let truck=T {

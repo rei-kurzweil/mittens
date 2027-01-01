@@ -36,6 +36,7 @@ impl SystemWorld {
         self.grabbable.scroll_levitation(wheel);
         self.grabbable.tick(world, assets, &mut self.rx, dt);
         self.attachment.tick(world, &mut self.rx);
+        self.attachment.settle_seats(world, assets, &mut self.rx, dt);
         let _ = self.process_signals(world, visuals, assets, queue, 100_000);
         queue.flush(world, self, visuals, assets);
         if self.grabbable.tick_hinge_grabs(world, &self.raycast, &mut self.rx) {

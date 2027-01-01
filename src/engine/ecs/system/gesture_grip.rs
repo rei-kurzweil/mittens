@@ -1,5 +1,6 @@
 use super::*;
 use crate::engine::ecs::component::GrabbableComponent;
+use crate::engine::ecs::system::grabbable_system::is_hinged;
 use crate::engine::ecs::system::climbing_system::climbable_owner_for_hit;
 
 fn grip_owner(world: &World, hit: ComponentId, desktop: bool) -> Option<(ComponentId, bool)> {
@@ -110,7 +111,8 @@ impl GestureSystem {
             let Some(raycaster) = raycaster else {
                 continue;
             };
-            // A pole in front of a seat is held, not reached through to sit.
+            // A pole or a loose item in front of a seat (a book on it) is held,
+            // not reached through to sit. Doors still are.
             let mut mounted = false;
             for hit in hits
                 .iter()
@@ -121,6 +123,11 @@ impl GestureSystem {
                 }
                 if attachment_system.try_mount_from_hit(world, pointer_cid, hit.3, rx) {
                     mounted = true;
+                    break;
+                }
+                if grabbable_owner_for_hit(world, hit.3).is_some_and(|owner| {
+                    !self.grabbed_owners.contains(&owner) && !is_hinged(world, owner)
+                }) {
                     break;
                 }
             }

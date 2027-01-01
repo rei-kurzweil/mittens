@@ -60,6 +60,12 @@ pub(super) fn configure(
             host_method(
                 component,
                 canonical,
+                "seat_lift",
+                method(vec![], mms::ValueType::F32),
+            );
+            host_method(
+                component,
+                canonical,
                 "pose",
                 method(vec![], mms::ValueType::Any),
             );

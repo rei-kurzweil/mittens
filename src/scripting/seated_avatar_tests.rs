@@ -59,9 +59,9 @@ fn a_peer_sits_in_their_seat_with_their_hips_on_it() {
             let events = T { name = "pose_events" }
             events
             on(events, "DataEvent", fn(event) {
-                if event == "Sit" { peer.avatar().sit_on("van.1", "van_hips") }
-                if event == "Stand" { peer.avatar().sit_on("", "") }
-                if event == "Unknown" { peer.avatar().sit_on("van.2", "van_hips") }
+                if event == "Sit" { peer.avatar().sit_on("van.1", "van_hips", 0.0) }
+                if event == "Stand" { peer.avatar().sit_on("", "", 0.0) }
+                if event == "Unknown" { peer.avatar().sit_on("van.2", "van_hips", 0.0) }
             })
             "#,
             "examples/_seated_avatar_test.mms",

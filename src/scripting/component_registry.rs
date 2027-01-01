@@ -721,6 +721,8 @@ fn collect_referenced_guids_filtered(
                 mountable.dismount_anchor.as_ref(),
                 mountable.auto_mount_zone.as_ref(),
                 mountable.context.as_ref(),
+                mountable.seat.as_ref(),
+                mountable.cushion.as_ref(),
             ]
             .into_iter()
             .flatten()
@@ -923,6 +925,8 @@ fn collect_referenced_guids_limited(
             mountable.dismount_anchor.as_ref(),
             mountable.auto_mount_zone.as_ref(),
             mountable.context.as_ref(),
+            mountable.seat.as_ref(),
+            mountable.cushion.as_ref(),
         ]
         .into_iter()
         .flatten()
@@ -3996,6 +4000,8 @@ fn apply_call(
             // Null is no seat, for a mountable built with an optional one.
             "seat" if matches!(args, [Value::Null]) => current,
             "seat" => current.seat(arg_component_ref(world, args, 0)?),
+            "cushion" if matches!(args, [Value::Null]) => current,
+            "cushion" => current.cushion(arg_component_ref(world, args, 0)?),
             "on_grip" => current.on_grip(),
             "enabled" => current.enabled(arg_bool(args, 0)?),
             _ => return Err(format!("Mountable: unknown builder '{method}'")),

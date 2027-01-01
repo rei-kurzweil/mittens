@@ -130,6 +130,31 @@ fn items_released_over_the_bed_stay_put_and_ride_the_truck() {
     assert!(near(position(&scene, gun), [3.0, 1.0, 0.0]));
 }
 
+/// Seat, dash and floor alike.
+#[test]
+fn items_released_in_the_cab_ride_the_truck() {
+    let mut scene = scene(
+        r#"
+        import { pickup_truck } from "../assets/components/vehicles/pickup_truck.mms"
+        T.position(10, 0, 0) { name = "truck_place" pickup_truck(null, null, false) }
+        T { name = "hand" Pointer { name = "test_pointer" } }
+        T.position(3, 1, 0) { name = "item" Grabbable {} R.cube() }
+    "#,
+    );
+    let cab = named(&scene, "pickup_cab_cargo_zone");
+    let item = named(&scene, "item");
+    let model = TransformSystem::world_model(&scene.world, chassis_frame(&scene)).unwrap();
+    for spot in [[0.41, 1.05, 0.13], [0.41, 1.55, -0.55], [0.0, 0.55, -0.3]] {
+        let p = crate::utils::math::mat4_mul_vec4(model, [spot[0], spot[1], spot[2], 1.0]);
+        let target = [p[0], p[1], p[2]];
+        grab(&mut scene, item);
+        move_to(&mut scene, item, target);
+        release(&mut scene, item);
+        assert_eq!(scene.world.parent_of(item), Some(cab), "let go at {spot:?}");
+        assert!(near(position(&scene, item), target));
+    }
+}
+
 fn chassis_frame(scene: &Universe) -> ComponentId {
     named(scene, "pickup_chassis_frame")
 }

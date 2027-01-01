@@ -61,11 +61,15 @@ pub struct AttachmentSystem {
     /// Riders who got up since the last fixed step, and the mount anchor of
     /// the seat they left. Their velocity is zero relative to its vehicle.
     left_seats: HashMap<ComponentId, ComponentId>,
+    /// What each mounted rider sits on (seat_stack.rs).
+    stacks: HashMap<ComponentId, seat_stack::SeatStack>,
 }
 
 #[path = "attachment_carry.rs"]
 mod carry;
-pub(crate) use carry::{AirFrame, CarryContact, carrier_of, carrier_velocity, rider_seat, shared_carrier_named, shared_carrier_of, shared_seat_named};
+#[path = "seat_stack.rs"]
+mod seat_stack;
+pub(crate) use carry::{AirFrame, CarryContact, carrier_of, carrier_velocity, rider_seat, rider_seat_lift, shared_carrier_named, shared_carrier_of, shared_seat_named};
 
 impl AttachmentSystem {
     pub fn mounted_relationship(
@@ -770,10 +774,12 @@ fn avatars_under(world: &World, root: ComponentId) -> Vec<ComponentId> {
 fn set_seat(world: &mut World, rider: ComponentId, root: ComponentId, seat: Option<ComponentId>) {
     if let Some(component) = world.get_component_by_id_as_mut::<RiderComponent>(rider) {
         component.seat = seat.map(|seat| (root, seat));
+        component.seat_lift = 0.0;
     }
     for id in avatars_under(world, root) {
         if let Some(avatar) = world.get_component_by_id_as_mut::<AvatarControlComponent>(id) {
             avatar.seat = seat;
+            avatar.seat_lift = 0.0;
         }
     }
 }

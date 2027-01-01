@@ -193,6 +193,8 @@ pub struct MotionProbeComponent {
     /// The name of the seat the target sits on aboard it, if any
     /// (`Mountable.seat`).
     pub seat: Option<String>,
+    /// Metres above that seat, on something that was on it.
+    pub seat_lift: f32,
     /// Last frame's pose, to difference against, and to send.
     pub previous: Option<([f32; 3], [f32; 4])>,
     component: Option<ComponentId>,

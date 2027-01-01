@@ -1,4 +1,4 @@
-import { str, vec3 } from "types"
+import { f32, str, vec3 } from "types"
 import { hold_rider_walking } from "./seat_rider_walking.mms"
 
 // Ride-only places: the passenger seat in the cab, and the bed as a deck you
@@ -12,15 +12,25 @@ import { hold_rider_walking } from "./seat_rider_walking.mms"
 // z < 0.75), the passenger's the right door, and the bed's the whole bed plus
 // a margin outside its walls and tailgate (z > 0.8).
 
+// The box over a cab seat's cushion (top at y 1.02) where a sitter goes, in
+// chassis space: whatever loose is in it lifts them, 0.30 at most, which puts
+// their eyes just under the roof. x: the middle of their hips.
+export fn pickup_seat_cushion(name: str, x: f32) -> any {
+    return T.position(x, 1.17, 0.13) {
+        name = name + "_frame"
+        Zone.cube([0.18, 0.15, 0.19]) { name = name }
+    }
+}
+
 // Builders run only in the constructor chain, not on a live component, so
 // each variant is its own chain; returning it from a function builds it.
-fn ride_mountable(prefix: str, entry: any, seat: any, dismount: any, auto_zone: any, hips: any) -> any {
+fn ride_mountable(prefix: str, entry: any, seat: any, dismount: any, auto_zone: any, hips: any, cushion: any) -> any {
     if auto_zone {
-        return Mountable.entry_zone(entry).mount_anchor(seat).dismount_anchor(dismount).seat(hips).auto_mount_zone(auto_zone).on_grip() {
+        return Mountable.entry_zone(entry).mount_anchor(seat).dismount_anchor(dismount).seat(hips).cushion(cushion).auto_mount_zone(auto_zone).on_grip() {
             name=prefix+"_mountable"
         }
     }
-    return Mountable.entry_zone(entry).mount_anchor(seat).dismount_anchor(dismount).seat(hips).on_grip() {
+    return Mountable.entry_zone(entry).mount_anchor(seat).dismount_anchor(dismount).seat(hips).cushion(cushion).on_grip() {
         name=prefix+"_mountable"
     }
 }
@@ -33,11 +43,13 @@ fn ride_seat(prefix: str, entry_center: vec3, entry_half_extents: vec3, eye: vec
     let seat=T.position(eye[0],eye[1],eye[2]) { name=prefix+"_rider_eye_anchor" }
     let dismount=T.position(exit[0],exit[1],exit[2]) { name=prefix+"_dismount_anchor" }
     let hips=T.position(hip_joints[0],hip_joints[1],hip_joints[2]) { name=prefix+"_hips" }
-    let mountable=ride_mountable(prefix, entry, seat, dismount, auto_zone, hips)
+    let cushion_frame=pickup_seat_cushion(prefix+"_cushion", hip_joints[0])
+    let cushion=cushion_frame.query("#"+prefix+"_cushion")
+    let mountable=ride_mountable(prefix, entry, seat, dismount, auto_zone, hips, cushion)
     hold_rider_walking(mountable)
     // Bind with let so the frames are built and callers can attach to them;
     // a component written inline in a table stays an unbuilt expression.
-    let frames=T { name=prefix+"_seat" entry_frame entry seat dismount hips }
+    let frames=T { name=prefix+"_seat" entry_frame entry seat dismount hips cushion_frame }
     return { frames=frames mountable=mountable }
 }
 

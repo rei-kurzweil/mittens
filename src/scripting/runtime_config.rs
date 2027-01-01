@@ -1250,6 +1250,7 @@ pub fn build_mittens_runtime() -> Result<MittensRuntime, mms::RuntimeSpecError> 
                         .builder_call("air", floats(1))
                         .builder_call("shared", strings(1))
                         .builder_call("seat", any(1))
+                        .builder_call("cushion", any(1))
                         .builder_call("on_grip", no_args())
                         .builder_call("enabled", booleans(1));
                 }
@@ -1699,7 +1700,11 @@ pub fn build_mittens_runtime() -> Result<MittensRuntime, mms::RuntimeSpecError> 
                         canonical,
                         "sit_on",
                         method(
-                            vec![mms::ValueType::String, mms::ValueType::String],
+                            vec![
+                                mms::ValueType::String,
+                                mms::ValueType::String,
+                                mms::ValueType::F32,
+                            ],
                             mms::ValueType::Bool,
                         ),
                     );

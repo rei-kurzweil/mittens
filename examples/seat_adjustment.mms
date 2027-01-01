@@ -11,8 +11,9 @@
 // near the door (bright_doorway.mms). The fence is half real wires (toward the
 // building) and half a texture, to compare.
 //
-// So far the scene only sets this up: a rider still sits on the seat itself,
-// wherever the book is.
+// Anything loose on the seat lifts whoever sits down on it. What's let go in the
+// cab, on a seat, the dash or the floor, rides with the truck. Point at the book
+// to take it back, at the seat itself to sit.
 //
 //   cargo run --release -- load examples/seat_adjustment.mms
 //   MITTENS_VIEW=desktop cargo run --release -- load examples/seat_adjustment.mms

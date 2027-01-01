@@ -2,7 +2,7 @@ use super::{Component, ComponentRef};
 use crate::engine::ecs::{ComponentId, IntentValue, SignalEmitter};
 
 /// Declares a participant whose movement root can be attached to a Mountable.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct RiderComponent {
     pub anchor: Option<ComponentRef>,
     pub movement_root: Option<ComponentRef>,
@@ -13,6 +13,8 @@ pub struct RiderComponent {
     pub(crate) carried_by: Option<(ComponentId, ComponentId)>,
     /// Runtime: the movement root and the `Mountable.seat` it sits on.
     pub(crate) seat: Option<(ComponentId, ComponentId)>,
+    /// Runtime: metres above that seat, on what was on it (seat_stack.rs).
+    pub(crate) seat_lift: f32,
 }
 
 impl Default for RiderComponent {
@@ -30,6 +32,7 @@ impl RiderComponent {
             enabled: true,
             carried_by: None,
             seat: None,
+            seat_lift: 0.0,
         }
     }
 

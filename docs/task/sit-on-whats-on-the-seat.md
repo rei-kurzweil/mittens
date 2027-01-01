@@ -8,31 +8,49 @@ overlap. Demo: [seat_adjustment.mms](../../examples/seat_adjustment.mms), where
 the green README.md on the pickup's seat lifts a small driver to the
 windshield.
 
-## Now
+## Built (slice 1, not compiled or run yet)
 
-- The demo scene exists. The book (`props/readme_book.mms`) is a loose prop and
-  returns its `width`, `thickness` and `length`, but sitting ignores it.
-- `Mountable.seat(hips)` is a fixed transform; the rider's hips go exactly there
-  (`seated_alignment` when mounting, `ik/upper_body/seated.rs` every frame).
+- `Mountable.cushion(zone)`: a box over the seat, its floor on the cushion, its
+  height the most anyone is lifted. Both front seats of the pickup have one.
+- `seat_stack.rs`, called by `AttachmentSystem` once per frame: as someone sits,
+  the highest Grabbable in the box sets their lift. Nothing is listed by kind.
+  Worn, held and hinged things don't count. Later additions don't lift; what's
+  taken away lets them down.
+- The lift moves the rider and, as `avatar.seat_lift`, their hips. Peers get it
+  with the ride announcement.
+- The pickup's cab catches whatever is let go in it (`pickup_cab_cargo_zone`, one
+  box for seats, dash and floor), as the bed does. Drop zones are read only when
+  something is let go, so unused ones cost nothing per frame.
+- A grip on a loose item in front of a seat takes it instead of sitting down.
+
+## Slice 2: laps
+
 - A seat knows its local rider only (`AttachmentSystem::rider_by_mountable`), so
-  two players can take the same one and overlap.
-- Pickups and subway cars (`trains/subway_seat_places.mms`) have seats.
+  two players can take the same one and overlap. Look for avatars whose `seat`
+  is this one, local or a peer's.
+- Lift by their lift plus their thighs' thickness, and move forward so the
+  torsos don't overlap (about 20 cm; measure it too).
+- **Thigh thickness from the mesh.** Nothing measures limbs today.
+  `gltf_height.rs` already walks a model's skinned vertices at load, and meshes
+  keep their joints and weights. Take the vertices weighted mostly to a thigh
+  bone, and their distance from the hip-to-knee line; a high percentile is the
+  thickness. Once per model, kept with it. Skirts and other parts with bones of
+  their own fall out by weight; clothes weighted to the thigh count, as they
+  should.
+- Whoever sat first is at the bottom; the host settles ties.
 
-## To decide
+## Left
 
-- **What counts as on the seat.** Likely a small box above the cushion: loose
-  props resting in it, plus the thighs of anyone seated there.
-- **Height.** The hips frame plus the top of that stack. Both places above need
-  the same height, and peers must get it too: with the ride announcement, or
-  worked out from the same stack on their side.
-- **Order.** Whoever sat first is at the bottom. Two players sitting at the same
-  moment need one order on both machines.
-- **Change while seated.** Someone below standing up, or the book pulled out.
-- **Riding along.** The book has to move with the truck, as cargo in the bed does.
-- **Picking the book up again.** In reach of a seat, a grip mounts it even when
-  the ray hits a loose prop first (`gesture_grip.rs`), so the book on the seat
-  can't be taken back from there.
-- **Dashboard and roof.** How high is too high.
+- Between two players, a book on a moving truck is still sent as a world pose, so
+  it trails on the other screen, and could let a rider down at speed. Fixed by
+  [attach events](replicated-transforms.md#attached-objects-events-not-poses).
+- Shared weapons let go in the cab attach on this machine only: the cab has no
+  shared mount id, as the bed does.
+- Subway seats have no cushion box.
+- Items stay as they were let go, even in the air above the seat:
+  [resting on surfaces](resting-held-objects-on-surfaces.md).
+- Things that fall (bricks) count once they're Grabbable. Otherwise extend
+  `Cushion::items`, the one place that says what can be on a seat.
 
 ## File sizes
 

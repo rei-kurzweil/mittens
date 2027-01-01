@@ -189,11 +189,13 @@ export fn sakura_pickup_fleet(socket, rank, mounts, ground_y, single_pickup, par
                 if seat["release_rider"] { seat.release_rider() }
                 seat.remove_subtree()
             }
-            for item in slot.truck.query_all("#pickup_bed_cargo_zone > transform") {
-                let pose = item.world_trs()
-                item.detach()
-                item.world_trs(pose)
-                if item.shared_mount_changed { item.shared_mount_changed(0) }
+            for zone in ["#pickup_bed_cargo_zone", "#pickup_cab_cargo_zone"] {
+                for item in slot.truck.query_all(zone + " > transform") {
+                    let pose = item.world_trs()
+                    item.detach()
+                    item.world_trs(pose)
+                    if item.shared_mount_changed { item.shared_mount_changed(0) }
+                }
             }
             slot.stage = "replace"
         } else if slot.stage == "replace" && !slot.truck.query("#local_root") {
