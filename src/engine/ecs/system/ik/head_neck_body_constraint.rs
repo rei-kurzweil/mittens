@@ -325,6 +325,40 @@ impl HeadNeckBodyConstraint {
         })
     }
 
+    /// Where a desktop avatar's head mount goes while seated: the head stays
+    /// where it is looking level. The mouse turns the view about the eyes, so
+    /// looking down at the seat would otherwise raise the head, and the hips
+    /// after it. A headset's head is where it really is: None.
+    fn seated_mount(
+        &self,
+        world: &World,
+        avatar: &AvatarControlComponent,
+    ) -> Option<(ComponentId, TransformTrs)> {
+        if desktop_source(world, self.driven) != Ok(true) {
+            return None;
+        }
+        let mount = avatar.head_mount?;
+        let mount_t = &world.get_component_by_id_as::<TransformComponent>(mount)?.transform;
+        let looking = world
+            .get_component_by_id_as::<TransformComponent>(self.driven)?
+            .transform
+            .rotation;
+        let length = looking[1].hypot(looking[3]);
+        if !length.is_finite() || length < 1.0e-6 {
+            return None;
+        }
+        let level = [0.0, looking[1] / length, 0.0, looking[3] / length];
+        let translation = quat_rotate_vec3(
+            quat_mul(quat_conjugate(looking), level),
+            self.mount_rest_translation,
+        );
+        let moved = vec3_len(vec3_sub(translation, mount_t.translation)) > 1.0e-5;
+        moved.then_some((
+            mount,
+            TransformTrs::new(translation, mount_t.rotation, mount_t.scale),
+        ))
+    }
+
     fn restore(
         &mut self,
         world: &World,
@@ -574,6 +608,9 @@ impl HeadNeckBodyConstraintSystem {
                             .get_component_by_id_as::<AvatarControlComponent>(id)
                             .unwrap();
                         fallback_head = constraint.restore(world, avatar, emit);
+                        if seated && let Some((mount, level)) = constraint.seated_mount(world, avatar) {
+                            emit_local(emit, mount, level);
+                        }
                     }
                     world
                         .get_component_by_id_as_mut::<AvatarControlComponent>(id)

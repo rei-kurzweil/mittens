@@ -337,12 +337,16 @@ pub struct AvatarControlComponent {
     /// Runtime: sit with the hip joints on this transform, facing its -Z. Set
     /// by mounting a `Mountable.seat`, or `sit_on()` for a peer's copy.
     pub(crate) seat: Option<ComponentId>,
-    /// Runtime: metres the hips are above `seat`, along its up, sitting on
-    /// something that was on it.
+    /// Runtime: metres the hips are above `seat`, along its up: less than 0
+    /// for thighs thinner than it was made for, more on something that was on
+    /// it.
     pub(crate) seat_lift: f32,
     /// Runtime: metres the hips are ahead of `seat`, along its -Z, sitting in
     /// someone's lap.
     pub(crate) seat_forward: f32,
+    /// Runtime: metres the head is higher than it can be with the hips on the
+    /// seat, as last posed.
+    pub(crate) seat_excess: f32,
     /// Runtime: the head's offset from the hip joints sitting upright, in the
     /// seat's axes and model metres. None until the torso rig is bound.
     pub(crate) seated_head_offset: Option<[f32; 3]>,
@@ -810,6 +814,7 @@ impl Default for AvatarControlComponent {
             seat: None,
             seat_lift: 0.0,
             seat_forward: 0.0,
+            seat_excess: 0.0,
             seated_head_offset: None,
             thigh_length: None,
             body_mount: None,

@@ -20,7 +20,8 @@ fn bind_wheel(chassis, spring, wheel, corner, acceleration, springs) {
     let coil=T { name="spring_coil_"+corner }
     let endpoint=T.position(hub[0],hub[1],hub[2]) {
         name="suspension_endpoint_"+corner
-        TOP.fork_trs().drop("scale") { travel }
+        // The T directly under a TOP is the TOP's to place: what moves goes in it.
+        TOP.fork_trs().drop("scale") { T { name="wheel_hub_"+corner travel } }
     }
     let spring_control=T {
         name="spring_"+corner

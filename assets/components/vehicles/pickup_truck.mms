@@ -290,7 +290,7 @@ fn make_pickup(color, cargo, gravity_enabled, options) {
     on(passenger.mountable,"MountEnded",fn(event) {cab.passenger=false refresh_hud()})
     on(bed.mountable,"MountStarted",fn(event) {aboard.bed=true})
     on(bed.mountable,"MountEnded",fn(event) {aboard.bed=false})
-    truck.riders_aboard=fn() {return cab.passenger || aboard.bed || truck.drive_status().mounted}
+    truck.riders_aboard=fn() {return cab.passenger || aboard.bed || truck.in_drivers_seat()}
     body.attach(bed.context)
     // Solid parts of the cargo (a turret's disc), in the cargo mount's frame,
     // so bed riders can stand on them.
@@ -307,15 +307,19 @@ fn make_pickup(color, cargo, gravity_enabled, options) {
         let blend=MotionBlend.over(0.075).snap(4.0).settle(0.15).enabled(false) {name="pickup_motion_blend"}
         truck.attach(probe)
         truck.attach(blend)
-        fn follow_peer(following,occupied) {
+        // scripted: an NPC of theirs is at the wheel, not them.
+        fn follow_peer(following,occupied,scripted) {
             if following { scripted_driver.active = false }
-            truck.set_remote_occupied(occupied)
+            truck.set_remote_occupied(occupied && scripted)
             cab.remote=following && occupied
             refresh_hud()
             blend.set_enabled(following)
             motion.reset()
             if following {drive.set_drive(0,0,false)}
             gravity.set_enabled(!following && gravity_enabled!=false)
+            // Last: with them gone, whoever was in their lap takes the truck over,
+            // which comes back here.
+            truck.set_peer_driving(following && occupied && !scripted)
         }
         fn apply_controls(powered,ratios) {
             truck.set_powered(powered)
@@ -324,6 +328,7 @@ fn make_pickup(color, cargo, gravity_enabled, options) {
         let link=pickup_replication({
             socket=options.socket name=options.vehicle_id rank=options.rank target=truck probe=probe blend=blend
             powered=truck.powered mounted=fn() {return scripted_driver.active || truck.drive_status().mounted}
+            scripted=truck.script_driver_active
             hydraulics=ride.ratios apply_controls=apply_controls follow_peer=follow_peer
         })
         network.link=link

@@ -47,11 +47,28 @@ windshield.
   other, the client moves onto the host's lap.
 - `forward` goes to peers with the lift: `probe.seat_forward()`, the ride
   announcement, and `avatar.sit_on(vehicle, seat, lift, forward)`.
-- The pickup's driver seat still refuses a second player while it's driven, so
-  laps are for its passenger seat and the train.
+- The pickup's driver seat takes a second player too: they sit in the driver's lap
+  without the controls, and get them when the driver leaves. It still refuses
+  while an NPC drives, who has no lap.
+
+## Floating over the seat (from a playtest, not compiled or run yet)
+
+Everyone sat one to two books too high on a bare seat. Three things in the code
+add up to it; which mattered most is unconfirmed:
+
+- The hips went at one height, 8 or 9 cm over the cushion. Now each rider's are
+  their own thighs' thickness (0.2 of the thigh) above the cushion box's floor.
+- Desktop: the mouse turned the head about the eyes, so looking down at the seat
+  raised the head, and the hips follow the head. A seated desktop head now stays
+  at its level height (`seated_mount` in `head_neck_body_constraint.rs`).
+- Sitting down puts the head, as it is at that moment, where an upright one goes.
+  Leaning in to grab the seat and then straightening up lifted the hips. For the
+  first 2 s the rider is taken down instead.
 
 ## Left
 
+- A tilted item lifts by its whole box. Let-go items should settle flat on what's
+  under them ([resting-held-objects-on-surfaces.md](resting-held-objects-on-surfaces.md)).
 - With two players whoever is underneath doesn't react: no arms round, and their
   hands and head can pass through whoever is in their lap.
 - Between two players, a book on a moving truck is still sent as a world pose, so

@@ -11,7 +11,7 @@ use crate::engine::transform::TransformTrs;
 use crate::utils::math::{
     mat4_inverse, mat4_mul, quat_conjugate, quat_from_axis_angle, quat_mul, quat_normalize,
     quat_rotate_vec3, quat_rotation_y, quat_to_axis_angle, shortest_arc_quat, vec3_add,
-    vec3_cross, vec3_len, vec3_normalize, vec3_scale, vec3_sub,
+    vec3_cross, vec3_dot, vec3_len, vec3_normalize, vec3_scale, vec3_sub,
 };
 
 /// Most the spine and neck bend from hips to head, in radians.
@@ -28,6 +28,8 @@ type Turns = [[f32; 4]; MAX_BONES];
 struct SeatedTorso {
     root: TransformTrs,
     turns: Turns,
+    /// World metres the hips are off the seat, along its up.
+    lifted: f32,
 }
 
 fn rotation_from(v: [f32; 3]) -> [f32; 4] {
@@ -120,6 +122,7 @@ impl SpineRig {
         SeatedTorso {
             root: TransformTrs::new(vec3_add(position, slide), rotation, scale),
             turns,
+            lifted: vec3_dot(slide, quat_rotate_vec3(seat.rotation_quat_xyzw, [0.0, 1.0, 0.0])),
         }
     }
 
@@ -246,6 +249,11 @@ impl UpperBodyIkSystem {
             });
             if placed.is_some() {
                 spine.write_seated(emit, &torso.turns);
+                if let Some(avatar) =
+                    world.get_component_by_id_as_mut::<AvatarControlComponent>(id)
+                {
+                    avatar.seat_excess = torso.lifted.max(0.0);
+                }
                 any = true;
             }
         }
@@ -332,5 +340,6 @@ mod tests {
         let (hips, reached) = joints(&spine, &torso);
         assert!(apart(reached, head) < 1e-3);
         assert!((hips[1] - seat().translation[1] - 0.4).abs() < 0.02, "hips {hips:?}");
+        assert!((torso.lifted - 0.4).abs() < 0.02, "{}", torso.lifted);
     }
 }

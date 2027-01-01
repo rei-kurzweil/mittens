@@ -4,6 +4,8 @@ import { pickup_seat_cushion } from "./pickup_ride_seats.mms"
 // This removable asset registers no global callback or MMS pose integration.
 // driver_hips: where the driver's hip joints rest on the seat, facing the
 // truck's way; null leaves them standing at the eye anchor.
+// While the other player drives, the seat stays: whoever takes it sits in their
+// lap without the controls, and gets them once the driver leaves.
 export fn pickup_driving(truck: any,motion: any,driver_eye: any,power_changed: any,mount_changed: any,acceleration: any,driver_hips: any) -> any {
     if driver_eye==null { driver_eye=[-0.48,1.90,-0.20] }
     let entry_frame=T.position(-1.2,1.05,-0.25) { name="pickup_entry_frame" }
@@ -19,7 +21,8 @@ export fn pickup_driving(truck: any,motion: any,driver_eye: any,power_changed: a
         cushion=cushion_frame.query("#pickup_driver_cushion")
     }
     let attachment={mountable=null}
-    let state={powered=false mounted=false axis=[0,0] w=false a=false s=false d=false brake=false last_throttle=0 last_steering=0 last_brake=false}
+    // aboard: this machine's player is in the seat; mounted: and has the wheel.
+    let state={powered=false mounted=false aboard=false peer=false axis=[0,0] w=false a=false s=false d=false brake=false last_throttle=0 last_steering=0 last_brake=false}
     fn publish(refresh) {
         let throttle=state.axis[1] let steering=state.axis[0]
         if state.w { throttle=1 } if state.s { throttle=-1 }
@@ -56,25 +59,40 @@ export fn pickup_driving(truck: any,motion: any,driver_eye: any,power_changed: a
         let controller=query("#ship_input_controller")
         if controller {controller.clear_driver(truck)}
     }
+    fn take_wheel() {
+        state.mounted=true
+        reset_inputs()
+        let controller=query("#ship_input_controller")
+        if controller && state.powered {controller.set_driver(truck)}
+        if mount_changed {mount_changed(true)}
+    }
     fn install_mountable() {
         let mountable=Mountable.entry_zone(entry).mount_anchor(seat).dismount_anchor(exit).seat(hips).cushion(cushion).on_grip() {}
         hold_rider_walking(mountable)
         attachment.mountable=mountable
         on(mountable,"MountStarted",fn(event) {
-            state.mounted=true
-            reset_inputs()
-            let controller=query("#ship_input_controller")
-            if controller && state.powered {controller.set_driver(truck)}
-            if mount_changed {mount_changed(true)}
+            state.aboard=true
+            if !state.peer {take_wheel()}
         })
         on(mountable,"MountEnded",fn(event) {
+            state.aboard=false
             stop_driving()
-            if mount_changed {mount_changed(false)}
+            if mount_changed && !state.peer {mount_changed(false)}
         })
         truck.attach(mountable)
     }
+    // The other player is driving, or has left the wheel.
+    truck.set_peer_driving=fn(driving: any) {
+        if driving==state.peer {return}
+        state.peer=driving
+        if driving && state.mounted {stop_driving()}
+        if !driving && state.aboard {take_wheel()}
+    }
+    truck.in_drivers_seat=fn() {return state.aboard}
+    // A scripted driver, who has no lap: nobody else gets the seat.
     truck.set_remote_occupied=fn(occupied) {
         if occupied && attachment.mountable {
+            state.aboard=false
             // Removing the seat registration lets native attachment cleanup
             // dismount a losing rider; its MountEnded restores their walking.
             if state.mounted {stop_driving()}

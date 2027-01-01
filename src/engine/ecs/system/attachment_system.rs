@@ -782,6 +782,7 @@ fn set_seat(world: &mut World, rider: ComponentId, root: ComponentId, seat: Opti
             avatar.seat = seat;
             avatar.seat_lift = 0.0;
             avatar.seat_forward = 0.0;
+            avatar.seat_excess = 0.0;
         }
     }
 }

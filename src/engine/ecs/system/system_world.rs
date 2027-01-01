@@ -2782,7 +2782,11 @@ impl SystemWorld {
                 component,
             )
         {
+            // One directly under an operator gets its world matrix from that
+            // operator, which this write doesn't run: keep the one it has.
+            let placed = transform_comp.transform.matrix_world();
             transform_comp.transform = transform;
+            transform_comp.transform.set_matrix_world(placed);
         }
         self.transform_changed(world, visuals, component);
     }

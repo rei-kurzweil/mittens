@@ -103,8 +103,9 @@ entrance.inside.attach(cabinet)
 // it belongs to neither side.
 let PARKED = [2.3, 0.0, -2.2]
 let RAISED = [-2.9, 0.45, -2.2]
-// The underside of a truck's chassis, above its wheels' feet.
-let CHASSIS_UNDERSIDE = 0.40
+// The underside of a truck, over its origin: the cab's, and the bed's.
+let CAB_UNDERSIDE = 0.525
+let BED_UNDERSIDE = 0.536
 
 let parked = pickup_truck([1.0, 0.86, 0.34], null, true, {
     vehicle_id = "garage_parked_pickup", socket = player.socket, rank = player.rank
@@ -129,9 +130,9 @@ ship_input_controller(false, [], [], null)
 let furniture = T {
     name = "seat_adjustment_furniture"
     for x in [-0.42, 0.42] {
-        for z in [-0.75, 1.55] {
-            T.position(RAISED[0] + x, 0.0, RAISED[2] + z) {
-                jack_stand("jack_stand_" + x + "_" + z, RAISED[1] + CHASSIS_UNDERSIDE)
+        for stand in [[-0.75, CAB_UNDERSIDE], [1.55, BED_UNDERSIDE]] {
+            T.position(RAISED[0] + x, 0.0, RAISED[2] + stand[0]) {
+                jack_stand("jack_stand_" + x + "_" + stand[0], RAISED[1] + stand[1])
             }
         }
     }

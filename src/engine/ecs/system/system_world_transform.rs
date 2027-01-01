@@ -170,6 +170,27 @@ mod tests {
         assert_eq!(run(true)[0], [1.0, 2.0, 3.0]);
     }
 
+    /// The pickup's wheels jumped to the world's origin when a spring wrote one
+    /// while the truck stood still.
+    #[test]
+    fn a_write_directly_under_an_operator_leaves_it_where_the_operator_put_it() {
+        use crate::engine::ecs::component::TransformOperatorComponent;
+        use crate::engine::graphics::primitives::Transform;
+        let mut world = World::default();
+        let mut systems = SystemWorld::default();
+        let mut visuals = VisualWorld::default();
+        let root = world.add_component(TransformComponent::new().with_position(3.0, 1.0, 0.0));
+        let fork = world.add_component(TransformOperatorComponent::fork_trs());
+        let hub = world.add_component(TransformComponent::new());
+        let wheel = world.add_component(TransformComponent::new());
+        world.add_child(root, fork).unwrap();
+        world.add_child(fork, hub).unwrap();
+        world.add_child(hub, wheel).unwrap();
+        systems.transform_changed(&mut world, &mut visuals, root);
+        systems.update_transform(&mut world, &mut visuals, hub, Transform::default());
+        assert_eq!(TransformSystem::world_position(&world, wheel).unwrap(), [3.0, 1.0, 0.0]);
+    }
+
     #[test]
     fn a_step_barrier_holds_its_parts_until_the_steps_are_done() {
         use crate::engine::ecs::component::{
