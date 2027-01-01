@@ -75,13 +75,15 @@ impl SpineRig {
         quat_rotate_vec3(self.seat_facing(), vec3_sub(head, self.hip_joints_in_root))
     }
 
-    /// One equal bend per joint, and the twist shared by the spine bones.
+    /// One equal bend per joint, and the twist shared by the spine bones: the
+    /// higher, the more, as a waist hardly turns and a chest does.
     fn turns(&self, bend: [f32; 3], twist: f32) -> Turns {
         let bend = rotation_from(vec3_scale(bend, (self.count as f32).recip()));
-        let twist = quat_rotation_y(twist / (self.count - 1) as f32);
+        let spine = self.count - 1;
+        let part = twist / (spine * (spine + 1) / 2) as f32;
         std::array::from_fn(|i| {
             if i + 1 < self.count {
-                quat_mul(bend, twist)
+                quat_mul(bend, quat_rotation_y(part * (i + 1) as f32))
             } else {
                 bend
             }
@@ -359,6 +361,26 @@ mod tests {
         for yaw in -360..360 {
             let step = degrees(yaw as f32 + 1.0) - degrees(yaw as f32);
             assert!(step.abs() < 2.0, "{yaw}: {step}");
+        }
+    }
+
+    #[test]
+    fn an_upright_rider_looking_aside_twists_without_moving_the_hips() {
+        for rises in [vec![0.1, 0.15, 0.2, 0.1], vec![0.1, 0.15, 0.1, 0.1, 0.1]] {
+            let spine = rig(&rises);
+            let head = vec3_add(
+                seat().translation,
+                quat_rotate_vec3(seat().rotation_quat_xyzw, spine.seated_head_offset()),
+            );
+            let facing = quat_mul(seat().rotation_quat_xyzw, spine.seat_facing());
+            let looking = quat_mul(facing, quat_rotation_y(1.57));
+            let torso = spine.sit(seat(), [1.0; 3], head, looking);
+            let (hips, _) = joints(&spine, &torso);
+            assert!(apart(hips, seat().translation) < 1e-3, "{hips:?}");
+            let turned = |i: usize| quat_to_axis_angle(torso.turns[i]).1;
+            let total: f32 = (0..spine.count - 1).map(turned).sum();
+            assert!((total - twist_for(1.57)).abs() < 1e-3, "{total}");
+            assert!(turned(0) < 0.35 * total, "the waist turns least: {}", turned(0));
         }
     }
 

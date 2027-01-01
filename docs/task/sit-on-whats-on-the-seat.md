@@ -58,9 +58,11 @@ add up to it; which mattered most is unconfirmed:
 
 - The hips went at one height, 8 or 9 cm over the cushion. Now each rider's are
   their own thighs' thickness (0.2 of the thigh) above the cushion box's floor.
-- Desktop: the mouse turned the head about the eyes, so looking down at the seat
-  raised the head, and the hips follow the head. A seated desktop head now stays
-  at its level height (`seated_mount` in `head_neck_body_constraint.rs`).
+- Desktop: the mouse turned the head about the eyes, and the hips follow the
+  head. Looking down raised them; looking aside leaned the spine 36 degrees and
+  slid the hips 3 cm (Miku squirmed in the seat). A seated desktop head joint now
+  stays over the hips and the view swings about it (`seated_mount` in
+  `head_neck_body_constraint.rs`). A headset's head is left where it is.
 - Sitting down puts the head, as it is at that moment, where an upright one goes.
   Leaning in to grab the seat and then straightening up lifted the hips. For the
   first 2 s the rider is taken down instead.

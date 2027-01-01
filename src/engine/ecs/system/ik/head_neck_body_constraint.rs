@@ -325,10 +325,11 @@ impl HeadNeckBodyConstraint {
         })
     }
 
-    /// Where a desktop avatar's head mount goes while seated: the head stays
-    /// where it is looking level. The mouse turns the view about the eyes, so
-    /// looking down at the seat would otherwise raise the head, and the hips
-    /// after it. A headset's head is where it really is: None.
+    /// Where a desktop avatar's head mount goes while seated: the head joint
+    /// stays over the hips, sitting upright, and the view swings about it. The
+    /// mouse turns the view about the eyes, which are ahead of that joint:
+    /// turning about them would swing the joint round behind, and the spine and
+    /// hips after it. A headset's head is where it really is: None.
     fn seated_mount(
         &self,
         world: &World,
@@ -339,24 +340,19 @@ impl HeadNeckBodyConstraint {
         }
         let mount = avatar.head_mount?;
         let mount_t = &world.get_component_by_id_as::<TransformComponent>(mount)?.transform;
-        let looking = world
-            .get_component_by_id_as::<TransformComponent>(self.driven)?
-            .transform
-            .rotation;
-        let length = looking[1].hypot(looking[3]);
-        if !length.is_finite() || length < 1.0e-6 {
-            return None;
-        }
-        let level = [0.0, looking[1] / length, 0.0, looking[3] / length];
-        let translation = quat_rotate_vec3(
-            quat_mul(quat_conjugate(looking), level),
-            self.mount_rest_translation,
+        let seat = TransformTrs::from_matrix(matrix(world, avatar.seat?)?).ok()?;
+        let size = uniform(matrix(world, self.root)?).ok()?.scale[0];
+        let mut from_seat = avatar.seated_head_offset?.map(|v| v * size);
+        from_seat[1] += avatar.seat_lift;
+        from_seat[2] -= avatar.seat_forward;
+        let head = vec3_add(
+            seat.translation,
+            quat_rotate_vec3(seat.rotation_quat_xyzw, from_seat),
         );
+        let translation = point(mat4_inverse(matrix(world, self.driven)?)?, head);
+        let local = TransformTrs::new(translation, mount_t.rotation, mount_t.scale);
         let moved = vec3_len(vec3_sub(translation, mount_t.translation)) > 1.0e-5;
-        moved.then_some((
-            mount,
-            TransformTrs::new(translation, mount_t.rotation, mount_t.scale),
-        ))
+        (moved && local.is_finite()).then_some((mount, local))
     }
 
     fn restore(
@@ -608,8 +604,8 @@ impl HeadNeckBodyConstraintSystem {
                             .get_component_by_id_as::<AvatarControlComponent>(id)
                             .unwrap();
                         fallback_head = constraint.restore(world, avatar, emit);
-                        if seated && let Some((mount, level)) = constraint.seated_mount(world, avatar) {
-                            emit_local(emit, mount, level);
+                        if seated && let Some((mount, local)) = constraint.seated_mount(world, avatar) {
+                            emit_local(emit, mount, local);
                         }
                     }
                     world

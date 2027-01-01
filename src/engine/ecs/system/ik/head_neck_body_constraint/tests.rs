@@ -659,3 +659,44 @@ fn avatar_stage_propagates_new_shoulders_before_arm_ik() {
     f.assert_closed();
     close(f.position(hand), f.position(target));
 }
+
+/// The hips slid and the back leaned as a seated desktop player looked around:
+/// the head joint circled the eyes.
+#[test]
+fn a_seated_desktop_head_turns_about_its_own_joint() {
+    for desktop in [true, false] {
+        let mut f = Fixture::new(desktop);
+        let seat = f
+            .world
+            .add_component(TransformComponent::new().with_position(0.0, 0.9, 0.1));
+        f.world.add_child(f.frame, seat).unwrap();
+        {
+            let avatar = f
+                .world
+                .get_component_by_id_as_mut::<AvatarControlComponent>(f.avatar)
+                .unwrap();
+            avatar.seat = Some(seat);
+            avatar.solved_posture = super::super::BodyMode::Seated;
+            avatar.seated_head_offset = Some([0.0, 0.5, 0.02]);
+            avatar.seat_lift = 0.03;
+        }
+        let mut places = Vec::new();
+        for yaw in [0.0, 0.8, 1.57, -1.57] {
+            let turned = quat_from_axis_angle([0.0, 1.0, 0.0], yaw);
+            let looking = quat_mul(turned, quat_from_axis_angle([1.0, 0.0, 0.0], 0.4));
+            // The view moves too, as the eyes of a rider looking round do.
+            f.pose(vec3_add([0.0, 1.5, 0.0], quat_rotate_vec3(looking, [0.0, 0.0, 0.1])), looking);
+            let head = TransformTrs::from_matrix(matrix(&f.world, f.head).unwrap()).unwrap();
+            let same = quat_mul(quat_conjugate(looking), head.rotation_quat_xyzw)[3].abs();
+            assert!(same > 0.9999, "the head still looks that way");
+            places.push(head.translation);
+        }
+        if desktop {
+            for place in places {
+                close(place, [0.0, 1.43, 0.12]);
+            }
+        } else {
+            assert!(vec3_len(vec3_sub(places[0], places[2])) > 0.05, "a tracked head is left alone");
+        }
+    }
+}
