@@ -95,12 +95,22 @@ fn start_flashing(member: any) {
 }
 
 // Blink a TubeLight or PointLight along with the ship lights, for as long as
-// it exists. dim and lit are [intensity, distance].
-export fn flash_light(light: any, dim: vec2, lit: vec2) {
-    start_flashing({ root = light, show = fn(level: f32) {
+// it exists or until power(false). dim and lit are [intensity, distance].
+// Returns { power(on) }.
+export fn flash_light(light: any, dim: vec2, lit: vec2) -> any {
+    let member = { root = light, show = fn(level: f32) {
         light.set_intensity(dim[0] + (lit[0] - dim[0]) * level)
         light.set_distance(dim[1] + (lit[1] - dim[1]) * level)
-    } })
+    } }
+    start_flashing(member)
+    return { power = fn(on: bool) {
+        if on {
+            start_flashing(member)
+            return
+        }
+        keep_members(member)
+        light.set_intensity(0.0)
+    } }
 }
 
 export fn ship_light(options: ShipLightOptions) -> any {

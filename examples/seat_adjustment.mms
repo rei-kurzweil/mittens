@@ -3,7 +3,8 @@
 // truck, another up on jack stands, work benches, and the book on a rolling
 // table with a note saying what to do. A door on the right leads down to a
 // trench under both trucks, and a cabinet by it has rockets (one on each thigh
-// flies, in XR).
+// flies, in XR). Through the glass door at the back is the control room, with
+// buttons for the ceiling lights and the trench's red ones.
 //
 // So far the scene only sets this up: a rider still sits on the seat itself,
 // wherever the book is.
@@ -42,8 +43,8 @@ let xr_gamepad = query("#local_xr_locomotion")
 if xr_gamepad { require_leg_rockets_for_flight(player.local.root, xr_gamepad) }
 
 player.share({
-    connect = fn(group: any, address: str) { garage.pit_door.connect(player.socket, group, address) }
-    disconnect = garage.pit_door.disconnect
+    connect = fn(group: any, address: str) { garage.connect(player.socket, group, address, player.rank) }
+    disconnect = garage.disconnect
 })
 
 // Against the right wall. Each player's rockets are their own for now.

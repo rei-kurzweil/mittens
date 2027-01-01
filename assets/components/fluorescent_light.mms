@@ -1,3 +1,4 @@
+import { f32, str, vec3 } from "types"
 import { anime_surface } from "./materials/anime_surface.mms"
 import { ui_unlit_material as unlit_surface } from "./materials/ui_unlit.mms"
 import { gaussian_glow_material, glow_line, keep_shared } from "./materials/glow_splat.mms"
@@ -17,6 +18,8 @@ import { gaussian_glow_material, glow_line, keep_shared } from "./materials/glow
 //   leaves out the point light, e.g. to light every other fixture),
 //   glow (alpha of the glow lines, 0.3), haze (alpha of the wider, fainter
 //   glow round the fixture, 0.05; 0 for none)
+//
+// light.power(false) turns it off (dark tubes, no light), true on again.
 let HOUSING = [0.30, 0.09]
 let TUBE_RADIUS = 0.016
 let TUBE_SPACING = 0.12
@@ -30,9 +33,10 @@ let HAZE_RADIUS = 0.75
 // The point light hangs this far under the ceiling.
 let LIGHT_DROP = -0.35
 let TUBE_COLOR = [1.0, 0.98, 0.93]
+let TUBE_OFF = [0.50, 0.50, 0.49]
 
 let shared = { glow = null tube = null housing = null }
-fn materials() {
+fn materials() -> any {
     if !shared.glow {
         shared.glow = keep_shared(gaussian_glow_material(2.6))
         shared.tube = keep_shared(unlit_surface())
@@ -41,13 +45,24 @@ fn materials() {
     return shared
 }
 
-fn box(position, size, color, material) {
+fn box(position: vec3, size: vec3, color: any, material: any) -> any {
     return T.position(position[0], position[1], position[2]).scale(size[0], size[1], size[2]) {
         R.cube() { material C.rgba(color[0], color[1], color[2], 1.0) }
     }
 }
 
-export fn fluorescent_light(options) {
+type FluorescentLightOptions = {
+    name?: str
+    length?: f32
+    color?: any
+    intensity?: f32
+    distance?: f32
+    light?: bool
+    glow?: f32
+    haze?: f32
+}
+
+export fn fluorescent_light(options: FluorescentLightOptions) -> any {
     let name = "fluorescent_light"
     let length = 1.2
     let color = TUBE_COLOR
@@ -73,6 +88,28 @@ export fn fluorescent_light(options) {
     let depth = HOUSING[1]
     let housing_length = length + 0.12
     let tube_y = -depth + 0.035
+    // The tubes: cylinders (R.cylinder runs from its origin up +Y)
+    // turned onto local Z, starting at one end.
+    let tubes = T {
+        for side in [-1.0, 1.0] {
+            T.position(side * TUBE_SPACING / 2.0, tube_y, -length / 2.0).rotation(Math.pi / 2.0, 0.0, 0.0)
+                .scale(TUBE_RADIUS * 2.0, length, TUBE_RADIUS * 2.0) {
+                R.cylinder() { m.tube C.rgba(color[0], color[1], color[2], 1.0) }
+            }
+        }
+    }
+    // Glow lines run along local X: turn them onto Z, one per tube.
+    let glows = T {
+        m.glow
+        for side in [-1.0, 1.0] {
+            T.position(side * TUBE_SPACING / 2.0, -depth - GLOW_DROP, 0.0).rotation(0.0, Math.pi / 2.0, 0.0) {
+                glow_line(length, GLOW_RADIUS, [color[0], color[1], color[2], glow_alpha])
+            }
+        }
+        T.position(0.0, -depth - GLOW_DROP - 0.01, 0.0).rotation(0.0, Math.pi / 2.0, 0.0) {
+            glow_line(length, HAZE_RADIUS, [color[0], color[1], color[2], haze_alpha])
+        }
+    }
     let root = T {
         name = name
         Raycastable.disabled()
@@ -87,39 +124,29 @@ export fn fluorescent_light(options) {
             }
             box([0.0, -0.025, 0.0], [width - 0.04, 0.01, housing_length - 0.04], silver, m.housing)
         }
-        // The tubes: cylinders (R.cylinder runs from its origin up +Y)
-        // turned onto local Z, starting at one end.
-        for side in [-1.0, 1.0] {
-            T.position(side * TUBE_SPACING / 2.0, tube_y, -length / 2.0).rotation(Math.pi / 2.0, 0.0, 0.0)
-                .scale(TUBE_RADIUS * 2.0, length, TUBE_RADIUS * 2.0) {
-                R.cylinder() { m.tube C.rgba(color[0], color[1], color[2], 1.0) }
-            }
-        }
-        // Glow lines run along local X: turn them onto Z, one per tube.
-        T {
-            m.glow
-            for side in [-1.0, 1.0] {
-                T.position(side * TUBE_SPACING / 2.0, -depth - GLOW_DROP, 0.0).rotation(0.0, Math.pi / 2.0, 0.0) {
-                    glow_line(length, GLOW_RADIUS, [color[0], color[1], color[2], glow_alpha])
-                }
-            }
-            T.position(0.0, -depth - GLOW_DROP - 0.01, 0.0).rotation(0.0, Math.pi / 2.0, 0.0) {
-                glow_line(length, HAZE_RADIUS, [color[0], color[1], color[2], haze_alpha])
-            }
-        }
+        tubes
+        glows
     }
+    let lamp = null
     if with_light {
-        let lamp = T.position(0.0, LIGHT_DROP, 0.0) {
+        lamp = T.position(0.0, LIGHT_DROP, 0.0) {
             PL.color(color[0], color[1], color[2]).intensity(intensity).distance(distance) { name = name + "_light" }
         }
         root.attach(lamp)
+    }
+    root.power = fn(on: bool) {
+        let shade = TUBE_OFF
+        if on { shade = color }
+        for tube in tubes.query_all("renderable") { tube.set_color([shade[0], shade[1], shade[2], 1.0]) }
+        glows.set_rendered(on)
+        if lamp { lamp.set_rendered(on) }
     }
     return root
 }
 
 // One point light for a cluster of fixtures (built with light = false),
 // at its middle: position is the ceiling point, as for a fixture.
-export fn cluster_light(name, position, intensity, distance) {
+export fn cluster_light(name: str, position: vec3, intensity: f32, distance: f32) -> any {
     // Bound with let so it is built (callers attach it).
     let light = T.position(position[0], position[1] + LIGHT_DROP, position[2]) {
         Raycastable.disabled()

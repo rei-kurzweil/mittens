@@ -13,9 +13,13 @@ import { stall_door } from "../stall_door.mms"
 // lights blink under the slabs.
 //
 // The garage leaves the holes for it: PIT in its floor, PIT_DOOR in its wall.
-type PitSize = { x0: f32, x1: f32, z0: f32, z1: f32, depth: f32 }
+type PitSize = {
+    x0: f32, x1: f32, z0: f32, z1: f32, depth: f32
+    lights: f32    // the red ones
+}
+type StairWell = { x0: f32, x1: f32, foot: f32, top: f32, end: f32, headroom: f32 }
 type PitDoor = { z0: f32, z1: f32, height: f32 }
-export let PIT: PitSize = { x0 = -4.1, x1 = 6.5, z0 = -2.35, z1 = -0.85, depth = 2.4 }
+export let PIT: PitSize = { x0 = -4.1, x1 = 6.5, z0 = -2.35, z1 = -0.85, depth = 2.4, lights = 8 }
 export let PIT_DOOR: PitDoor = { z0 = 3.2, z1 = 4.3, height = 2.1 }
 
 // The garage's floor slab and its walls.
@@ -23,7 +27,9 @@ let SLAB = 0.3
 let WALL = 0.2
 // The stairwell, outside the garage's wall: the stairs climb toward +Z, from
 // the trench's end to a landing behind the door.
-let WELL = { x0 = 6.7, x1 = 8.1, foot = -0.82, top = 3.1, end = 4.5, headroom = 2.6 }
+export let WELL: StairWell = { x0 = 6.7, x1 = 8.1, foot = -0.82, top = 3.1, end = 4.5, headroom = 2.6 }
+// Where its lights are, as parts of the way up the sloped ceiling.
+export let STAIR_LIGHTS: any = [0.25, 0.78]
 let STEPS = 14
 let STAIR_WIDTH = 1.2
 
@@ -35,14 +41,32 @@ let DOOR_COLOR = [0.42, 0.47, 0.52]
 
 // Red lights hang under every third slab, each centred on its slab. One
 // TubeLight lights the trench for all of them, shining as a point at each.
-let LIGHTS = 8
-let SLABS = 3 * LIGHTS
+let SLABS = 3 * PIT.lights
 let SLAB_GAP = 0.12
 let SLAB_THICK = 0.03
 let LIGHT_DROP = 0.18
 
 fn span(x0: f32, x1: f32, y0: f32, y1: f32, z0: f32, z1: f32, color: any, concrete: any) -> any {
     return surface_box([(x0 + x1) / 2.0, (y0 + y1) / 2.0, (z0 + z1) / 2.0], [x1 - x0, y1 - y0, z1 - z0], color, concrete, true)
+}
+
+// Where red light `i` hangs.
+export fn pit_light_x(i: f32) -> f32 {
+    return PIT.x0 + (i + 0.5) * (PIT.x1 - PIT.x0) / PIT.lights
+}
+// The stairwell's sloped ceiling: how long it is and how steep (radians).
+export fn stair_slope() -> any {
+    let climb = WELL.top - WELL.foot
+    return { length = Math.sqrt(climb * climb + PIT.depth * PIT.depth), angle = Math.atan2(PIT.depth, climb) }
+}
+// A point on its underside, `t` of the way up, `out` metres above it.
+export fn stair_ceiling(t: f32, out: f32) -> vec3 {
+    let angle = stair_slope().angle
+    return [
+        (WELL.x0 + WELL.x1) / 2.0,
+        WELL.headroom - PIT.depth + t * PIT.depth + out * Math.cos(angle),
+        WELL.foot + t * (WELL.top - WELL.foot) - out * Math.sin(angle),
+    ]
 }
 
 fn cover(name: str) -> any {
@@ -71,40 +95,39 @@ fn red_lights(name: str) -> any {
     let length = PIT.x1 - PIT.x0
     let middle_z = (PIT.z0 + PIT.z1) / 2.0
     let root = T { name = name }
-    for i in range(LIGHTS) {
+    let lights = []
+    for i in range(PIT.lights) {
         let light = ship_light({ name = name + "_" + i, light = false })
         // Upside down, its base on the slab.
-        let mount = T.position(PIT.x0 + (i + 0.5) * length / LIGHTS, -SLAB_THICK, middle_z).rotation(Math.pi, 0.0, 0.0) { light }
+        let mount = T.position(pit_light_x(i), -SLAB_THICK, middle_z).rotation(Math.pi, 0.0, 0.0) { light }
         root.attach(mount)
         light.flash(true)
         light.power(true)
+        lights.push(light)
     }
-    let tube = TubeLight.color(1.0, 0.10, 0.06).intensity(0.0).distance(1.0).length(length).frequency(LIGHTS / length).phase(0.5) {
+    let tube = TubeLight.color(1.0, 0.10, 0.06).intensity(0.0).distance(1.0).length(length).frequency(PIT.lights / length).phase(0.5) {
         name = name + "_tube"
     }
     // A TubeLight runs along its local Z: turned onto X.
     let tube_spot = T.position((PIT.x0 + PIT.x1) / 2.0, -SLAB_THICK - LIGHT_DROP, middle_z).rotation(0.0, Math.pi / 2.0, 0.0) { tube }
     root.attach(tube_spot)
-    flash_light(tube, [0.12, 1.2], [2.4, 2.8])
-    return root
+    let blinking = flash_light(tube, [0.12, 1.2], [2.4, 2.8])
+    return { root = root, power = fn(on: bool) {
+        for light in lights { light.power(on) }
+        blinking.power(on)
+    } }
 }
 
 fn stairwell(name: str, concrete: any) -> any {
     let bottom = -PIT.depth
     let climb = WELL.top - WELL.foot
-    let angle = Math.atan2(PIT.depth, climb)
+    let angle = stair_slope().angle
+    let slope = stair_slope().length
     let low = WELL.headroom - PIT.depth
     let middle_x = (WELL.x0 + WELL.x1) / 2.0
     // The sloped ceiling runs a little past the flat one, above it.
     let extra = 0.1
-    let slope = Math.sqrt(climb * climb + PIT.depth * PIT.depth)
-    let up_y = Math.sin(angle)
-    let along_z = Math.cos(angle)
-    // A point on its underside, `t` of the way up, `out` metres above it.
-    fn ceiling_point(t: f32, out: f32) -> vec3 {
-        return [middle_x, low + t * PIT.depth + out * along_z, WELL.foot + t * climb - out * up_y]
-    }
-    let sloped = ceiling_point(0.5 + extra / (2.0 * slope), WALL / 2.0)
+    let sloped = stair_ceiling(0.5 + extra / (2.0 * slope), WALL / 2.0)
     return T {
         name = name
         // Walls: between it and the garage below the floor, outside, and ends.
@@ -120,8 +143,8 @@ fn stairwell(name: str, concrete: any) -> any {
             surface_box([middle_x, 0.0, 0.0], [WELL.x1 - WELL.x0, WALL, slope + extra], STAIRWELL, concrete, false)
         }
         T.position(middle_x, bottom, WELL.foot) { ship_stairs(STAIR_WIDTH, PIT.depth, climb, STEPS) }
-        for t in [0.25, 0.78] {
-            let at = ceiling_point(t, 0.0)
+        for t in STAIR_LIGHTS {
+            let at = stair_ceiling(t, 0.0)
             T.position(at[0], at[1], at[2]).rotation(-angle, 0.0, 0.0) {
                 fluorescent_light({ name = name + "_light_" + t, length = 1.0, intensity = 1.3, distance = 4.5 })
             }
@@ -129,8 +152,9 @@ fn stairwell(name: str, concrete: any) -> any {
     }
 }
 
-// Returns { root, door }; the door (stall_door) has connect(socket, group,
-// address) and disconnect(), for two players.
+// Returns { root, door, power(on) }: power turns the red lights on or off; the
+// door (stall_door) has connect(socket, group, address) and disconnect(), for
+// two players.
 export fn garage_pit(name: str, concrete: any) -> any {
     let bottom = -PIT.depth
     // Hung at the far side from the stairs, and pushed open onto the landing.
@@ -138,6 +162,7 @@ export fn garage_pit(name: str, concrete: any) -> any {
         name = name + "_door", width = PIT_DOOR.z1 - PIT_DOOR.z0 - 0.02, height = PIT_DOOR.height - 0.03, bottom = 0.015
         color = DOOR_COLOR, material = anime_surface(), open_degrees = 90.0
     })
+    let red = red_lights(name + "_red_light")
     let root = T {
         name = name
         span(PIT.x0 - WALL, WELL.x1 + WALL, bottom - WALL, bottom, PIT.z0 - WALL, PIT.z1 + WALL, FLOOR, concrete)
@@ -145,9 +170,9 @@ export fn garage_pit(name: str, concrete: any) -> any {
         span(PIT.x0 - WALL, WELL.x0 - WALL, bottom, -SLAB, PIT.z1, PIT.z1 + WALL, WALLS, concrete)
         span(PIT.x0 - WALL, PIT.x0, bottom, -SLAB, PIT.z0, PIT.z1, WALLS, concrete)
         cover(name + "_cover")
-        red_lights(name + "_red_light")
+        red.root
         stairwell(name + "_stairwell", concrete)
         T.position(PIT.x1 + WALL / 2.0, 0.0, PIT_DOOR.z1 - 0.01).rotation(0.0, Math.pi / 2.0, 0.0) { door.root }
     }
-    return { root = root, door = door }
+    return { root = root, door = door, power = red.power }
 }

@@ -1,8 +1,10 @@
 //! `multiplayer_player.mms`: one call makes a scene playable alone or by two.
 use crate::engine::Universe;
-use crate::engine::ecs::component::{MultiplayerSessionComponent, UdpSocketComponent};
+use crate::engine::ecs::component::{
+    MultiplayerSessionComponent, TubeLightComponent, UdpSocketComponent,
+};
 use crate::engine::ecs::system::TransformSystem;
-use crate::engine::ecs::{ComponentId, World};
+use crate::engine::ecs::{ComponentId, EventSignal, SignalEmitter, World};
 use std::time::Duration;
 
 fn named(scene: &Universe, name: &str) -> Option<ComponentId> {
@@ -109,9 +111,43 @@ fn the_garage_loads_with_its_trucks_and_book() {
         "seat_adjustment_raised_truck",
         "seat_adjustment_garage_pit_door_hinge",
         "seat_adjustment_garage_pit_red_light_tube",
+        "seat_adjustment_garage_control_room_door_hinge",
+        "seat_adjustment_garage_cables",
         "garage_rocket_cabinet",
         "seat_adjustment_dock_frame",
     ] {
         assert!(named(&scene, name).is_some(), "missing {name}");
     }
+
+    // The trench's button turns its tube light off, and on again.
+    let button = named(&scene, "seat_adjustment_garage_control_room_switches_button_2").unwrap();
+    let tube = named(&scene, "seat_adjustment_garage_pit_red_light_tube").unwrap();
+    let mut brightest = |press: bool| {
+        if press {
+            scene.command_queue.push_event(
+                button,
+                EventSignal::Click {
+                    raycaster: ComponentId::default(),
+                    renderable: button,
+                    hit_point: [0.0; 3],
+                    screen_pos_px: None,
+                },
+            );
+        }
+        // The press lands within these; the blink's clock is the real one.
+        for _ in 0..3 {
+            scene.update(1.0 / 60.0, &Default::default());
+        }
+        let mut brightest = 0.0f32;
+        for _ in 0..200 {
+            scene.update(1.0 / 60.0, &Default::default());
+            std::thread::sleep(Duration::from_millis(10));
+            let light = scene.world.get_component_by_id_as::<TubeLightComponent>(tube);
+            brightest = brightest.max(light.unwrap().intensity);
+        }
+        brightest
+    };
+    assert!(brightest(false) > 1.0);
+    assert_eq!(brightest(true), 0.0);
+    assert!(brightest(true) > 1.0);
 }

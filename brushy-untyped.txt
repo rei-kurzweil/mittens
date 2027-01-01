@@ -343,7 +343,6 @@ assets/components/destroyable_boxes.mms
 assets/components/explosion_sound.mms
 assets/components/far_stand_in.mms
 assets/components/faucet.mms
-assets/components/fluorescent_light.mms
 assets/components/furniture/bed.mms
 assets/components/furniture/blanket.mms
 assets/components/furniture/furniture_parts.mms
@@ -380,7 +379,6 @@ assets/components/shield_power_ups.mms
 assets/components/shield_recharge.mms
 assets/components/sink_counter.mms
 assets/components/splat_shield.mms
-assets/components/stall_door.mms
 assets/components/sun_rays.mms
 assets/components/surface_fastener.mms
 assets/components/thumbtack.mms
