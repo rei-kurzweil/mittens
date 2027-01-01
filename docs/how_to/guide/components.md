@@ -556,6 +556,8 @@ pointer-driving transform while preserving world pose; release restores the orig
 `set_enabled(bool)` switches it at runtime (a disabled one starts no new grabs; a grab in
 progress finishes) and `is_enabled()` reads it. A downed raider's gun uses this: its Grabbable
 is off until the raider goes down.
+A left-hand or desktop grip gets a mounted rider off, wherever it points, except at a
+`Grabbable.while_mounted(true)`: that is held instead (a steering wheel).
 **Directly constructible** as `Grabbable`. Sources: [Rust implementation](../../../src/engine/ecs/component/grabbable.rs) and [MMS registry](../../../src/scripting/component_registry.rs).
 
 ```mms parse-only

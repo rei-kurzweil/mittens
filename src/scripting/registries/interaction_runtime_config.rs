@@ -20,6 +20,11 @@ pub(super) fn configure(
         component.builder_call("tool", component_signature([mms::ValueType::Bool]));
         constructor_and_builder(
             component,
+            "while_mounted",
+            component_signature([mms::ValueType::Bool]),
+        );
+        constructor_and_builder(
+            component,
             "attachment_index",
             component_signature([mms::ValueType::I32]),
         );

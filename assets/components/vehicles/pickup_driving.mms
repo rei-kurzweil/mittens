@@ -6,7 +6,10 @@ import { pickup_seat_cushion } from "./pickup_ride_seats.mms"
 // truck's way; null leaves them standing at the eye anchor.
 // While the other player drives, the seat stays: whoever takes it sits in their
 // lap without the controls, and gets them once the driver leaves.
-export fn pickup_driving(truck: any,motion: any,driver_eye: any,power_changed: any,mount_changed: any,acceleration: any,driver_hips: any) -> any {
+// wheel: a steering_wheel, or null. In a hand it steers instead of the stick,
+// whose other axis still drives; A and D go over both. Its maker passes what it
+// hears to truck.wheel_turned().
+export fn pickup_driving(truck: any,motion: any,driver_eye: any,power_changed: any,mount_changed: any,acceleration: any,driver_hips: any,wheel: any) -> any {
     if driver_eye==null { driver_eye=[-0.48,1.90,-0.20] }
     let entry_frame=T.position(-1.2,1.05,-0.25) { name="pickup_entry_frame" }
     let entry=Zone.cube([0.85,1.05,1.0]).at(entry_frame).role("vehicle_entry") { name="pickup_entry_zone" }
@@ -26,9 +29,12 @@ export fn pickup_driving(truck: any,motion: any,driver_eye: any,power_changed: a
     fn publish(refresh) {
         let throttle=state.axis[1] let steering=state.axis[0]
         if state.w { throttle=1 } if state.s { throttle=-1 }
+        let dead=0.16
+        if wheel!=null && wheel.in_hand() { steering=wheel.steering() dead=0.02 }
         if state.a { steering=-1 } if state.d { steering=1 }
         if Math.abs(throttle)<0.16 { throttle=0 }
-        if Math.abs(steering)<0.16 { steering=0 }
+        if Math.abs(steering)<dead { steering=0 }
+        if wheel!=null { wheel.show(steering) }
         if !refresh && throttle==state.last_throttle && steering==state.last_steering && state.brake==state.last_brake {return}
         state.last_throttle=throttle state.last_steering=steering state.last_brake=state.brake
         // The stick goes through the truck's common vehicle input.
@@ -39,6 +45,7 @@ export fn pickup_driving(truck: any,motion: any,driver_eye: any,power_changed: a
         if acceleration {truck.set_control_input({})}
         state.axis=[0,0] state.w=false state.a=false state.s=false state.d=false state.brake=false
         state.last_throttle=0 state.last_steering=0 state.last_brake=false
+        if wheel!=null { wheel.show(0.0) }
     }
     truck.powered=fn() {return state.powered}
     truck.set_powered=fn(value) {
@@ -114,6 +121,9 @@ export fn pickup_driving(truck: any,motion: any,driver_eye: any,power_changed: a
             if event.code=="Space" {state.brake=pressed}
             publish(false)
         }
+    }
+    truck.wheel_turned=fn() {
+        if state.powered && state.mounted {publish(false)}
     }
     truck.refresh_heading=fn() {
         if acceleration {return}

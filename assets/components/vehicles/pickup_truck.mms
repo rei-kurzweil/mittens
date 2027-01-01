@@ -14,6 +14,7 @@ import { pickup_ride_height, pickup_ride_transition } from "./pickup_ride_height
 import { pickup_hydraulics_panel } from "./pickup_hydraulics_panel.mms"
 import { pickup_replication } from "../network/pickup_replication.mms"
 import { attach_drops } from "../network/shared_mounts.mms"
+import { steering_wheel } from "../steering_wheel.mms"
 import { pickup_doors } from "./pickup_doors.mms"
 import { light_headlights, pickup_headlight_glows } from "./pickup_headlights.mms"
 
@@ -76,7 +77,7 @@ fn make_pickup(color, cargo, gravity_enabled, options) {
             if network.group {doors.connect(options.socket,network.group,network.address)}
             // The headlights stay out: the batch's one paint colour would tint them.
             light_headlights(event.gltf)
-            for name in ["car_seat","car_seat.passenger_seat","hood","roof","wheel_wells","truck_bed","steering_wheel"] {
+            for name in ["car_seat","car_seat.passenger_seat","hood","roof","wheel_wells","truck_bed"] {
                 let part=event.gltf.query("[name='"+name+"']")
                 if part { batch.attach(part) }
             }
@@ -96,6 +97,10 @@ fn make_pickup(color, cargo, gravity_enabled, options) {
                     panel_mesh.attach(contact)
                 }
             }
+            // The one that turns is steering_wheel.mms; older exports of the
+            // model still have their own. Last, as the loops above see it.
+            let modelled_wheel=event.gltf.query("[name='steering_wheel']")
+            if modelled_wheel {modelled_wheel.remove_subtree()}
         }
     })
     // Items released over the bed attach to it and ride the truck. Interior
@@ -220,13 +225,13 @@ fn make_pickup(color, cargo, gravity_enabled, options) {
         velocity=fn() {return motion.linear()} following=following
         position=fn() {return truck.world_trs().translation}
     })
-    // Behind the steering wheel, tilted up to the driver's eyes, its top just
-    // clear of the dash (whose face is at z -0.53, up to y 1.58).
-    let speedometer_spot=T.position(-0.38,1.45,-0.497).rotation(-0.33,0,0) {name="pickup_speedometer_spot" speedometer.root}
+    // Seen through the top of the steering wheel, tilted up to the driver's
+    // eyes, its top level with the dash's (whose face is at z -0.53).
+    let speedometer_spot=T.position(-0.38,1.48,-0.497).rotation(-0.33,0,0) {name="pickup_speedometer_spot" speedometer.root}
     body.attach(speedometer_spot)
     // Beside it, tilted the same way.
     let damage_readout=truck_damage_readout(damage,{height=0.14})
-    let readout_spot=T.position(-0.18,1.45,-0.497).rotation(-0.33,0,0) {name="pickup_damage_readout_spot" damage_readout.root}
+    let readout_spot=T.position(-0.18,1.48,-0.497).rotation(-0.33,0,0) {name="pickup_damage_readout_spot" damage_readout.root}
     body.attach(readout_spot)
     fn refresh_hud() {
         let status=truck.drive_status()
@@ -242,7 +247,11 @@ fn make_pickup(color, cargo, gravity_enabled, options) {
         if network.link {network.link.mount_changed(occupied)}
         refresh_hud()
     }
-    body.attach(pickup_driving(truck,motion,[-0.33,1.78,0.30],fn(value) {power.show_power(value) refresh_hud()},mount_changed,drive,[-0.325,1.11,0.21]))
+    // Tilted back, so that its shaft goes into the dash below the speedometer.
+    let wheel=steering_wheel({name="pickup_steering_wheel" turned=fn(steering) {truck.wheel_turned()}})
+    let wheel_spot=T.position(-0.352,1.465,-0.271).rotation(-0.45,0,0) {name="pickup_steering_wheel_spot" wheel.root}
+    body.attach(wheel_spot)
+    body.attach(pickup_driving(truck,motion,[-0.33,1.78,0.30],fn(value) {power.show_power(value) refresh_hud()},mount_changed,drive,[-0.325,1.11,0.21],wheel))
     truck.claim_script_driver = fn() {
         if scripted_driver.active || truck.drive_status().mounted || !can_control() { return false }
         scripted_driver.active = true

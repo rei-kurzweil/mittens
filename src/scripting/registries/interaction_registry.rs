@@ -21,6 +21,11 @@ pub(super) fn create_grabbable(
             component.to_hand = arg_bool(args, 0)?;
             component
         }
+        Some("while_mounted") => {
+            let mut component = GrabbableComponent::new();
+            component.while_mounted = arg_bool(args, 0)?;
+            component
+        }
         Some("attachment_index") => {
             let mut component = GrabbableComponent::new();
             component.attachment_index = Some(attachment_index(args)?);

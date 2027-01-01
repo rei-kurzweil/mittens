@@ -207,6 +207,8 @@ mod vehicle_carry_tests;
 #[cfg(test)]
 mod spring_tests;
 #[cfg(test)]
+mod steering_wheel_tests;
+#[cfg(test)]
 mod sakura_environment_tests;
 
 #[cfg(test)]

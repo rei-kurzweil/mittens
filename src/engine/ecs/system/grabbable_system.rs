@@ -812,6 +812,7 @@ mod tests {
                 hand_offset: [0.0; 3],
                 attachment_index: None,
                 tool: false,
+                while_mounted: false,
             });
             world.add_child(target, marker).unwrap();
             let mesh = world.add_component(RenderableComponent::cube());
@@ -1072,6 +1073,7 @@ mod tests {
                 hand_offset: [0.0; 3],
                 attachment_index: None,
                 tool: false,
+                while_mounted: false,
             });
             world.add_child(handle, marker).unwrap();
             let cube = world.add_component(RenderableComponent::cube());

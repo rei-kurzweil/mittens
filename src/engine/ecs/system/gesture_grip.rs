@@ -47,6 +47,18 @@ fn is_tool(world: &World, owner: ComponentId) -> bool {
     })
 }
 
+/// Whether `hit` is held by someone mounted instead of getting them off: a
+/// steering wheel (`Grabbable.while_mounted`).
+fn held_while_mounted(world: &World, hit: ComponentId) -> bool {
+    grabbable_owner_for_hit(world, hit).is_some_and(|owner| {
+        world.children_of(owner).iter().any(|&child| {
+            world
+                .get_component_by_id_as::<GrabbableComponent>(child)
+                .is_some_and(|grabbable| grabbable.while_mounted)
+        })
+    })
+}
+
 impl GestureSystem {
     pub(super) fn snapshot_pointer_hits(&self) -> Vec<PointerHit> {
         self.ray_hits_sorted
@@ -102,7 +114,12 @@ impl GestureSystem {
             {
                 continue;
             }
-            if attachment_system.try_dismount_for_pointer(world, pointer_cid, rx) {
+            let stays_on = raycaster.is_some_and(|raycaster| {
+                hits.iter()
+                    .find(|hit| hit.2 == raycaster && hit.6.captures_drag())
+                    .is_some_and(|hit| held_while_mounted(world, hit.3))
+            });
+            if !stays_on && attachment_system.try_dismount_for_pointer(world, pointer_cid, rx) {
                 if desktop {
                     desktop_grab_consumed.insert(pointer_cid);
                 }
@@ -328,6 +345,69 @@ mod tests {
             gestures.grip_states.is_empty(),
             "a ray miss cannot acquire a climbable"
         );
+    }
+    #[test]
+    fn a_grip_gets_a_rider_off_except_on_the_wheel() {
+        use crate::engine::ecs::component::{
+            ComponentRef, GrabbableComponent, MountableComponent, RiderComponent, ZoneComponent,
+        };
+        for wheel in [false, true] {
+            let mut world = World::default();
+            let node = |world: &mut World, parent: Option<ComponentId>| {
+                let id = world.add_component(TransformComponent::new());
+                if let Some(parent) = parent {
+                    world.add_child(parent, id).unwrap();
+                }
+                id
+            };
+            let guid = |world: &World, id: ComponentId| {
+                ComponentRef::Guid(world.get_component_record(id).unwrap().guid)
+            };
+            let root = node(&mut world, None);
+            let rider = RiderComponent::new()
+                .anchor(guid(&world, root))
+                .movement_root(guid(&world, root));
+            let rider = world.add_component(rider);
+            world.add_child(root, rider).unwrap();
+            let pointer = world.add_component(PointerComponent::new());
+            world.add_child(root, pointer).unwrap();
+            let car = node(&mut world, None);
+            let entry = world.add_component(ZoneComponent::sphere(2.0));
+            world.add_child(car, entry).unwrap();
+            let seat = node(&mut world, Some(car));
+            let mountable = MountableComponent::new()
+                .entry_zone(guid(&world, entry))
+                .mount_anchor(guid(&world, seat))
+                .dismount_anchor(guid(&world, seat));
+            let mountable = world.add_component(mountable);
+            world.add_child(car, mountable).unwrap();
+            let part = node(&mut world, Some(car));
+            let marker = world.add_component(GrabbableComponent {
+                while_mounted: wheel,
+                ..GrabbableComponent::new()
+            });
+            world.add_child(part, marker).unwrap();
+
+            let mut pointers = PointerSystem::default();
+            let mut rx = RxWorld::default();
+            pointers.register_pointer(&mut world, pointer, &mut rx);
+            let ray = pointers.raycast_for_pointer(pointer).unwrap();
+            let mut attachment = AttachmentSystem::default();
+            assert!(attachment.try_mount_from_hit(&mut world, pointer, car, &mut rx));
+            attachment.begin_frame();
+            let mut gestures = GestureSystem::default();
+            gestures.process_grips(
+                &mut world,
+                &PointerActivations { grip_pressed: vec![pointer], ..Default::default() },
+                &pointers,
+                &mut attachment,
+                &mut rx,
+                &[(0, 1.0, ray, part, [0.0; 3], [0.0, 0.0, -1.0], PointerEvents::All)],
+                &RayCastSystem::default(),
+            );
+            assert_eq!(gestures.grip_states.contains_key(&pointer), wheel);
+            assert_eq!(attachment.mounted_relationship(&world, rider).is_some(), wheel);
+        }
     }
     #[test]
     fn toggled_tools_stay_held_until_pressed_again_and_other_objects_still_hold() {

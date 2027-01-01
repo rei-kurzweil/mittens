@@ -151,6 +151,12 @@ switching on an empty truck needs no input/FrameTick callback. Weapon input and
 optional motorcycle patrol are independent. Unloading a mounted truck clears
 its controller reference through the existing lifecycle handling.
 
+The steering wheel (`assets/components/steering_wheel.mms`, replacing the model's
+own `steering_wheel`) can be grabbed by its rim. In a hand it steers, and the left
+stick only drives; let go, it turns back and the stick steers again. A and D go
+over it. The stick and keys turn the wheel too. One hand holds it at a time, and
+the other player doesn't see it turn yet.
+
 Gravity and native motion remain enabled according to the authored
 `gravity_enabled` setting, independently of control power. An off truck falls,
 responds to supplied linear/angular velocity and falls if support disappears.

@@ -17,6 +17,9 @@ pub struct GrabbableComponent {
     /// A tool (a gun, the gohei): picking it up follows the tool grab mode
     /// of the input settings (hold or toggle), other things the object mode.
     pub tool: bool,
+    /// Part of what its holder rides (a steering wheel): a grip on it holds it
+    /// where a grip on anything else gets a mounted rider off.
+    pub while_mounted: bool,
 }
 
 impl GrabbableComponent {
@@ -32,6 +35,7 @@ impl GrabbableComponent {
             hand_offset: [0.0; 3],
             attachment_index: None,
             tool: false,
+            while_mounted: false,
         }
     }
 
@@ -43,6 +47,7 @@ impl GrabbableComponent {
             hand_offset: [0.0; 3],
             attachment_index: None,
             tool: false,
+            while_mounted: false,
         }
     }
 
@@ -54,6 +59,7 @@ impl GrabbableComponent {
             hand_offset: [0.0; 3],
             attachment_index: None,
             tool: false,
+            while_mounted: false,
         }
     }
 }
@@ -118,6 +124,11 @@ impl Component for GrabbableComponent {
         } else {
             authored
         };
+        let authored = if self.while_mounted {
+            authored.with_call("while_mounted", vec![b(true)])
+        } else {
+            authored
+        };
         if let Some(index) = self.attachment_index {
             authored.with_call("attachment_index", vec![num(f64::from(index))])
         } else {
@@ -142,6 +153,7 @@ mod tests {
         ] {
             authored.to_hand = true;
             authored.tool = true;
+            authored.while_mounted = true;
             let text = unparse_component(&authored.to_mms_ast(&World::default()));
             assert!(text.contains("to_hand(true)"), "{text}");
             assert!(text.contains("tool(true)"), "{text}");

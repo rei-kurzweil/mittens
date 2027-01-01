@@ -2935,6 +2935,7 @@ fn apply_call(
         match method {
             "to_hand" => grabbable.to_hand = arg_bool(args, 0)?,
             "tool" => grabbable.tool = arg_bool(args, 0)?,
+            "while_mounted" => grabbable.while_mounted = arg_bool(args, 0)?,
             "attachment_index" => grabbable.attachment_index = Some(interaction_registry::attachment_index(args)?),
             "hand_offset" => {
                 let offset = arg_f32_arr::<3>(args, 0)?;
