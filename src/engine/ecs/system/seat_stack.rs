@@ -5,13 +5,17 @@
 //! wears or holds, and hinged parts such as doors, don't. The items are looked
 //! up once, as the rider sits down: one put in their lap later doesn't raise
 //! them, and one taken from under them lets them down.
+//!
+//! Someone already in the seat counts too: the next sits in their lap, as far
+//! up as both their thighs are thick, and ahead of their chest. The seat says
+//! who's in it, a peer's copy included, so nothing is tested for overlap.
 use super::{
     ActiveMount, AttachmentSystem, avatars_under, effective_parent_world, is_descendant_or_self,
     resolve_required,
 };
 use crate::engine::ecs::component::{
-    AvatarControlComponent, GrabbableComponent, MountableComponent, RiderComponent,
-    TransformComponent,
+    AvatarControlComponent, GrabbableComponent, MountableComponent, MultiplayerRole,
+    MultiplayerSessionComponent, RiderComponent, TransformComponent,
 };
 use crate::engine::ecs::system::bounds_system::BoundsSystem;
 use crate::engine::ecs::system::grabbable_system::is_hinged;
@@ -21,13 +25,35 @@ use crate::engine::ecs::system::{TransformSystem, zone_query};
 use crate::engine::ecs::{AttachmentRef, ComponentId, IntentValue, SignalEmitter, World};
 use crate::engine::graphics::RenderAssets;
 use crate::engine::graphics::bounds::Aabb;
-use crate::utils::math::{mat4_inverse, mat4_mul, mat4_mul_vec4};
+use crate::utils::math::{mat4_inverse, mat4_mul, mat4_mul_vec4, vec3_normalize};
 
 /// Metres an item must reach over the cushion box's sides to be under the
 /// rider rather than beside them.
 const MIN_REACH: f32 = 0.04;
 /// Metres per second a rider comes down once what was under them is gone.
 const EASE_MPS: f32 = 0.4;
+/// A thigh's thickness, bone to skin, as a share of its length. Measured on
+/// three VRoid bodies: 0.19 to 0.20.
+const THIGH_RADIUS: f32 = 0.2;
+/// How far along a lap someone sits, as a share of the thigh: about a torso's
+/// depth, so their back clears the chest behind.
+const LAP_FORWARD: f32 = 0.5;
+/// Hip to knee, in metres, of an avatar that isn't measured yet.
+const TYPICAL_THIGH: f32 = 0.42;
+
+/// Where a rider's hips are from the seat, in metres: along the cushion's up,
+/// and along the seat's -Z.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+struct Perch {
+    lift: f32,
+    forward: f32,
+}
+
+impl Perch {
+    fn is_seat(self) -> bool {
+        self.lift <= 0.0 && self.forward <= 0.0
+    }
+}
 
 /// What one mounted rider sits on.
 #[derive(Debug)]
@@ -35,7 +61,94 @@ pub(super) struct SeatStack {
     attachment: AttachmentRef,
     /// Items under the rider, with their bounds in their own frame.
     under: Vec<(ComponentId, Aabb)>,
-    lift: f32,
+    /// The avatar whose lap they're in.
+    lap: Option<ComponentId>,
+    perch: Perch,
+}
+
+/// The avatars in `seat`, each with its perch and thigh length in metres:
+/// those under `root` (the rider's own), and everyone else's.
+struct Sitters {
+    own_thigh: f32,
+    others: Vec<(ComponentId, Perch, f32)>,
+}
+
+impl Sitters {
+    fn of(world: &World, root: ComponentId, seat: ComponentId) -> Self {
+        let mut sitters = Self {
+            own_thigh: TYPICAL_THIGH,
+            others: Vec::new(),
+        };
+        for id in world.ids_of::<AvatarControlComponent>() {
+            let Some(avatar) = world
+                .get_component_by_id_as::<AvatarControlComponent>(id)
+                .filter(|avatar| avatar.seat == Some(seat))
+            else {
+                continue;
+            };
+            let thigh = thigh_length(world, avatar).unwrap_or(TYPICAL_THIGH);
+            if is_descendant_or_self(world, root, id) {
+                sitters.own_thigh = thigh;
+            } else {
+                let perch = Perch {
+                    lift: avatar.seat_lift,
+                    forward: avatar.seat_forward,
+                };
+                sitters.others.push((id, perch, thigh));
+            }
+        }
+        sitters
+    }
+
+    /// Hip joints rest a thigh's thickness above what they sit on, so from
+    /// theirs to ours is both thighs.
+    fn hips_apart(&self, thigh: f32) -> f32 {
+        THIGH_RADIUS * (thigh + self.own_thigh)
+    }
+
+    fn lap_of(&self, avatar: ComponentId) -> Option<Perch> {
+        let &(_, perch, thigh) = self.others.iter().find(|(id, ..)| *id == avatar)?;
+        Some(Perch {
+            lift: perch.lift + self.hips_apart(thigh),
+            forward: perch.forward + LAP_FORWARD * thigh,
+        })
+    }
+
+    /// Whoever is on top of everyone else there.
+    fn top(&self) -> Option<ComponentId> {
+        self.others
+            .iter()
+            .max_by(|a, b| a.1.lift.total_cmp(&b.1.lift))
+            .map(|&(id, ..)| id)
+    }
+
+    /// Someone in the same place as us: both sat down before hearing of the
+    /// other.
+    fn clashing(&self, at: Perch) -> Option<ComponentId> {
+        self.others
+            .iter()
+            .find(|(_, perch, thigh)| {
+                (perch.lift - at.lift).abs() < 0.5 * self.hips_apart(*thigh)
+                    && (perch.forward - at.forward).abs() < 0.5 * LAP_FORWARD * thigh
+            })
+            .map(|&(id, ..)| id)
+    }
+}
+
+fn thigh_length(world: &World, avatar: &AvatarControlComponent) -> Option<f32> {
+    let model = TransformSystem::world_model(world, avatar.model_root_id?)?;
+    let [x, y, z, _] = model[0];
+    let length = avatar.thigh_length? * (x * x + y * y + z * z).sqrt();
+    (length.is_finite() && length > 0.0).then_some(length)
+}
+
+/// The host keeps its place when two players took a seat at once.
+fn gives_way(world: &World) -> bool {
+    world.ids_of::<MultiplayerSessionComponent>().any(|id| {
+        world
+            .get_component_by_id_as::<MultiplayerSessionComponent>(id)
+            .is_some_and(|session| session.enabled && session.role == MultiplayerRole::Client)
+    })
 }
 
 /// A seat's cushion box: its floor is the cushion, and its height the most a
@@ -172,60 +285,101 @@ impl AttachmentSystem {
                 .get(rider)
                 .is_some_and(|edge| edge.attachment == stack.attachment)
         });
+        if by_rider.is_empty() {
+            return;
+        }
+        let gives_way = gives_way(world);
         for (&rider, &edge) in by_rider {
             let known = self.stacks.get_mut(&rider);
-            if known.as_ref().is_some_and(|stack| stack.lift <= 0.0) {
+            if !gives_way && known.as_ref().is_some_and(|stack| stack.perch.is_seat()) {
                 continue;
             }
             let Some(cushion) = Cushion::of(world, edge.mountable) else {
                 continue;
             };
-            let (before, lift) = if let Some(stack) = known {
+            let seat = world
+                .get_component_by_id_as::<RiderComponent>(rider)
+                .and_then(|rider| rider.seat);
+            let sitters = seat.map(|(root, seat)| Sitters::of(world, root, seat));
+            let on = |lap: Option<ComponentId>, under: &[(ComponentId, Aabb)]| {
+                let lap = lap
+                    .and_then(|avatar| sitters.as_ref()?.lap_of(avatar))
+                    .unwrap_or_default();
+                Perch {
+                    lift: lap.lift.max(cushion.lift(world, under)).min(2.0 * cushion.half[1]),
+                    forward: lap.forward,
+                }
+            };
+            let (before, perch) = if let Some(stack) = known {
                 stack.under.retain(|&(item, bounds)| {
                     !is_on_someone(world, item)
                         && cushion.height_of(world, item, bounds).is_some()
                 });
-                let before = stack.lift;
-                let wanted = cushion.lift(world, &stack.under).min(before);
-                stack.lift = (before - EASE_MPS * dt.max(0.0)).max(wanted);
-                (before, stack.lift)
+                stack.lap = stack
+                    .lap
+                    .filter(|&avatar| sitters.as_ref().is_some_and(|all| all.lap_of(avatar).is_some()));
+                let before = stack.perch;
+                let clash = sitters
+                    .as_ref()
+                    .filter(|_| gives_way && stack.lap.is_none())
+                    .and_then(|all| all.clashing(before));
+                if clash.is_some() {
+                    stack.lap = clash;
+                    stack.perch = on(stack.lap, &stack.under);
+                } else {
+                    let wanted = on(stack.lap, &stack.under);
+                    let down = EASE_MPS * dt.max(0.0);
+                    let ease = |from: f32, to: f32| (from - down).max(to.min(from));
+                    stack.perch = Perch {
+                        lift: ease(before.lift, wanted.lift),
+                        forward: ease(before.forward, wanted.forward),
+                    };
+                }
+                (before, stack.perch)
             } else {
                 let under = cushion.items(world, assets);
-                let lift = cushion.lift(world, &under);
+                let lap = sitters.as_ref().and_then(Sitters::top);
+                let perch = on(lap, &under);
                 self.stacks.insert(
                     rider,
                     SeatStack {
                         attachment: edge.attachment,
                         under,
-                        lift,
+                        lap,
+                        perch,
                     },
                 );
-                (0.0, lift)
+                (Perch::default(), perch)
             };
-            if lift != before {
-                raise(world, emit, edge, &cushion, lift - before, lift);
+            if perch != before {
+                let ahead = seat.and_then(|(_, seat)| TransformSystem::world_model(world, seat));
+                raise(world, emit, edge, &cushion, ahead, before, perch);
             }
         }
     }
 }
 
-/// Move a mounted rider along the cushion's up, and tell their avatar how far
-/// above the seat its hips are.
+/// Move a mounted rider from one perch to another, along the cushion's up and
+/// the -Z of `seat`, and tell their avatar where its hips are.
 fn raise(
     world: &mut World,
     emit: &mut dyn SignalEmitter,
     edge: ActiveMount,
     cushion: &Cushion,
-    by: f32,
-    lift: f32,
+    seat: Option<[[f32; 4]; 4]>,
+    from: Perch,
+    to: Perch,
 ) {
     let root = edge.attachment.child();
     let up = cushion.frame[1];
+    let back = seat.map_or([0.0; 3], |seat| vec3_normalize([seat[2][0], seat[2][1], seat[2][2]]));
+    let (rise, ahead) = (to.lift - from.lift, to.forward - from.forward);
+    let by: [f32; 3] = std::array::from_fn(|i| up[i] * rise - back[i] * ahead);
     let parent = effective_parent_world(world, world.parent_of(root));
     let Some(inverse) = mat4_inverse(parent) else {
         return;
     };
-    let moved = mat4_mul_vec4(inverse, [up[0] * by, up[1] * by, up[2] * by, 0.0]);
+    let moved = mat4_mul_vec4(inverse, [by[0], by[1], by[2], 0.0]);
     let Some(transform) = world.get_component_by_id_as_mut::<TransformComponent>(root) else {
         return;
     };
@@ -244,11 +398,13 @@ fn raise(
         },
     );
     if let Some(rider) = world.get_component_by_id_as_mut::<RiderComponent>(edge.rider) {
-        rider.seat_lift = lift;
+        rider.seat_lift = to.lift;
+        rider.seat_forward = to.forward;
     }
     for id in avatars_under(world, root) {
         if let Some(avatar) = world.get_component_by_id_as_mut::<AvatarControlComponent>(id) {
-            avatar.seat_lift = lift;
+            avatar.seat_lift = to.lift;
+            avatar.seat_forward = to.forward;
         }
     }
 }
@@ -358,5 +514,114 @@ mod tests {
         assert!(system.mount(&mut world, rider, mountable, true, &mut emit));
         system.settle_seats(&mut world, &RenderAssets::new(), &mut emit, 0.0);
         assert_eq!(height(&world, root), 0.0);
+    }
+
+    /// The rider's own avatar, and one already in the same seat, whose thighs
+    /// are 0.4 m. Returns the other.
+    fn with_someone_seated(world: &mut World, root: ComponentId, mountable: ComponentId) -> ComponentId {
+        let seat = world.parent_of(mountable).unwrap();
+        let hips = place(world, Some(seat), [5.0, -0.55, 0.0]);
+        let hips_ref = guid(world, hips);
+        world
+            .get_component_by_id_as_mut::<MountableComponent>(mountable)
+            .unwrap()
+            .seat = Some(hips_ref);
+        let body = place(world, None, [0.0; 3]);
+        let mut avatar = |parent, model| {
+            let mut avatar = AvatarControlComponent::new();
+            avatar.model_root_id = Some(model);
+            avatar.thigh_length = Some(0.4);
+            let id = world.add_component(avatar);
+            world.add_child(parent, id).unwrap();
+            id
+        };
+        avatar(root, root);
+        let other = avatar(body, body);
+        world
+            .get_component_by_id_as_mut::<AvatarControlComponent>(other)
+            .unwrap()
+            .seat = Some(hips);
+        other
+    }
+
+    fn at(world: &World, root: ComponentId) -> [f32; 3] {
+        world
+            .get_component_by_id_as::<TransformComponent>(root)
+            .unwrap()
+            .transform
+            .translation
+    }
+
+    #[test]
+    fn a_rider_sits_in_the_lap_of_whoever_is_there_until_they_leave() {
+        let (mut world, root, rider, mountable) = scene();
+        let other = with_someone_seated(&mut world, root, mountable);
+        let seated = |world: &mut World, lift, seat| {
+            let avatar = world
+                .get_component_by_id_as_mut::<AvatarControlComponent>(other)
+                .unwrap();
+            avatar.seat_lift = lift;
+            if !seat {
+                avatar.seat = None;
+            }
+        };
+        // They sit on something themselves.
+        seated(&mut world, 0.05, true);
+        let assets = RenderAssets::new();
+        let mut emit = CommandQueue::new();
+        let mut system = AttachmentSystem::default();
+        assert!(system.mount(&mut world, rider, mountable, true, &mut emit));
+        let sat = at(&world, root);
+        system.settle_seats(&mut world, &assets, &mut emit, 0.0);
+        let on_lap = at(&world, root);
+        assert!((on_lap[1] - sat[1] - 0.21).abs() < 1e-4, "{on_lap:?}");
+        assert!((sat[2] - on_lap[2] - 0.2).abs() < 1e-4, "{on_lap:?}");
+        let rider_state = world.get_component_by_id_as::<RiderComponent>(rider).unwrap();
+        assert!((rider_state.seat_lift - 0.21).abs() < 1e-4);
+        assert!((rider_state.seat_forward - 0.2).abs() < 1e-4);
+
+        seated(&mut world, 0.0, false);
+        system.settle_seats(&mut world, &assets, &mut emit, 0.1);
+        let easing = at(&world, root);
+        assert!(easing[1] < on_lap[1] && easing[1] > sat[1], "{easing:?}");
+        system.settle_seats(&mut world, &assets, &mut emit, 1.0);
+        for (now, then) in at(&world, root).into_iter().zip(sat) {
+            assert!((now - then).abs() < 1e-4);
+        }
+    }
+
+    #[test]
+    fn when_two_sit_at_once_the_client_moves_onto_the_hosts_lap() {
+        for client in [false, true] {
+            let (mut world, root, rider, mountable) = scene();
+            let other = with_someone_seated(&mut world, root, mountable);
+            let session = if client {
+                MultiplayerSessionComponent::join("127.0.0.1:7010")
+            } else {
+                MultiplayerSessionComponent::host("0.0.0.0:7010")
+            };
+            world.add_component(session);
+            let avatar = |world: &mut World, seat| {
+                let avatar = world
+                    .get_component_by_id_as_mut::<AvatarControlComponent>(other)
+                    .unwrap();
+                std::mem::replace(&mut avatar.seat, seat)
+            };
+            // Not heard of yet as we sit down.
+            let hips = avatar(&mut world, None);
+            let assets = RenderAssets::new();
+            let mut emit = CommandQueue::new();
+            let mut system = AttachmentSystem::default();
+            assert!(system.mount(&mut world, rider, mountable, true, &mut emit));
+            system.settle_seats(&mut world, &assets, &mut emit, 0.0);
+            let sat = at(&world, root);
+            avatar(&mut world, hips);
+            for _ in 0..3 {
+                system.settle_seats(&mut world, &assets, &mut emit, 0.01);
+            }
+            let rise = at(&world, root)[1] - sat[1];
+            let wanted = if client { 0.16 } else { 0.0 };
+            assert!((rise - wanted).abs() < 1e-4, "client {client}: {rise}");
+        }
     }
 }

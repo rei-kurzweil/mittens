@@ -297,10 +297,14 @@ impl BodySolverSystem {
                 publish_posture(world, emit, id, instance.mode, reason);
             }
             let head_offset = Some(spine.seated_head_offset());
+            let thigh_length = Some(spine.thigh_length);
             if let Some(avatar) = world.get_component_by_id_as_mut::<AvatarControlComponent>(id)
-                && (avatar.seated_head_offset != head_offset || avatar.seat.is_some() != seated)
+                && (avatar.seated_head_offset != head_offset
+                    || avatar.thigh_length != thigh_length
+                    || avatar.seat.is_some() != seated)
             {
                 avatar.seated_head_offset = head_offset;
+                avatar.thigh_length = thigh_length;
                 if !seated {
                     // Its seat went with the vehicle.
                     avatar.seat = None;

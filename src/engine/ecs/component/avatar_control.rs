@@ -340,9 +340,15 @@ pub struct AvatarControlComponent {
     /// Runtime: metres the hips are above `seat`, along its up, sitting on
     /// something that was on it.
     pub(crate) seat_lift: f32,
+    /// Runtime: metres the hips are ahead of `seat`, along its -Z, sitting in
+    /// someone's lap.
+    pub(crate) seat_forward: f32,
     /// Runtime: the head's offset from the hip joints sitting upright, in the
     /// seat's axes and model metres. None until the torso rig is bound.
     pub(crate) seated_head_offset: Option<[f32; 3]>,
+    /// Runtime: hip joint to knee, in model metres; sizes the lap. None until
+    /// the torso rig is bound.
+    pub(crate) thigh_length: Option<f32>,
     pub(crate) body_mount: Option<ComponentId>,
     /// Publish attached cameras from a view offset from the movement root.
     pub third_person: bool,
@@ -803,7 +809,9 @@ impl Default for AvatarControlComponent {
             solved_posture: Default::default(),
             seat: None,
             seat_lift: 0.0,
+            seat_forward: 0.0,
             seated_head_offset: None,
+            thigh_length: None,
             body_mount: None,
             third_person: false,
             camera_follow_root: None,

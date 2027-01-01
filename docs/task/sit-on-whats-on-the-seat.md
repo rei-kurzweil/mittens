@@ -28,24 +28,32 @@ windshield.
   ammo cabinet ([train_readme.mms](../../assets/components/ttc/train_readme.mms)),
   shared as the train's guns are.
 
-## Slice 2: laps
+## Laps (slice 2, first draft, not compiled or run yet)
 
-- A seat knows its local rider only (`AttachmentSystem::rider_by_mountable`), so
-  two players can take the same one and overlap. Look for avatars whose `seat`
-  is this one, local or a peer's.
-- Lift by their lift plus their thighs' thickness, and move forward so the
-  torsos don't overlap (about 20 cm; measure it too).
-- **Thigh thickness from the mesh.** Nothing measures limbs today.
-  `gltf_height.rs` already walks a model's skinned vertices at load, and meshes
-  keep their joints and weights. Take the vertices weighted mostly to a thigh
-  bone, and their distance from the hip-to-knee line; a high percentile is the
-  thickness. Once per model, kept with it. Skirts and other parts with bones of
-  their own fall out by weight; clothes weighted to the thigh count, as they
-  should.
-- Whoever sat first is at the bottom; the host settles ties.
+- Sitting down in a seat someone is in puts you in their lap. `Sitters` in
+  `seat_stack.rs` asks which avatars have this `seat`, a peer's copy included;
+  nothing is tested for overlap. It needs a cushion box, like items do.
+- Up: their lift plus both thighs' thickness, hip joint to hip joint. Forward:
+  half their thigh, about a torso's depth. So laps stack, and a book under the
+  first counts. The cushion box's height still caps the lift.
+- **Thickness is 0.2 of the thigh bone's length**, which the torso rig already
+  measures (`AvatarControl.thigh_length`). Measured bone to skin: Mitten 7.8 cm
+  (0.19), pc-rei 8.6 (0.20), Lumae 8.9 (0.20). All three are VRoid bodies; check
+  Miku, Flandre and the succubus, and add a per-avatar override if they're off.
+  Scanning vertices was worse: pc-rei's hoodie hem is weighted to the thighs and
+  gave 13.9 cm.
+- When whoever is underneath gets up, you come down onto the seat.
+- Two players sitting at once both find the seat empty. Once each hears of the
+  other, the client moves onto the host's lap.
+- `forward` goes to peers with the lift: `probe.seat_forward()`, the ride
+  announcement, and `avatar.sit_on(vehicle, seat, lift, forward)`.
+- The pickup's driver seat still refuses a second player while it's driven, so
+  laps are for its passenger seat and the train.
 
 ## Left
 
+- With two players whoever is underneath doesn't react: no arms round, and their
+  hands and head can pass through whoever is in their lap.
 - Between two players, a book on a moving truck is still sent as a world pose, so
   it trails on the other screen, and could let a rider down at speed. Fixed by
   [attach events](replicated-transforms.md#attached-objects-events-not-poses).

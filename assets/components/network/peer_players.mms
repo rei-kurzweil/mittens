@@ -576,7 +576,7 @@ export fn peer_players(options: PeerPlayersOptions) -> any {
                 links.root.write({
                     translation = pose.translation rotation_quat_xyzw = pose.rotation_quat_xyzw scale = world_pose.scale
                     linear = probe.linear() acceleration = probe.acceleration() angular = probe.angular()
-                    ride = rides.current(probe.carrier(), probe.seat(), probe.seat_lift())
+                    ride = rides.current(probe.carrier(), probe.seat(), probe.seat_lift(), probe.seat_forward())
                 })
             }
         } else {

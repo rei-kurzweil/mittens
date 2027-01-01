@@ -69,7 +69,7 @@ pub struct AttachmentSystem {
 mod carry;
 #[path = "seat_stack.rs"]
 mod seat_stack;
-pub(crate) use carry::{AirFrame, CarryContact, carrier_of, carrier_velocity, rider_seat, rider_seat_lift, shared_carrier_named, shared_carrier_of, shared_seat_named};
+pub(crate) use carry::{AirFrame, CarryContact, carrier_of, carrier_velocity, rider_seat, rider_seat_offset, shared_carrier_named, shared_carrier_of, shared_seat_named};
 
 impl AttachmentSystem {
     pub fn mounted_relationship(
@@ -775,11 +775,13 @@ fn set_seat(world: &mut World, rider: ComponentId, root: ComponentId, seat: Opti
     if let Some(component) = world.get_component_by_id_as_mut::<RiderComponent>(rider) {
         component.seat = seat.map(|seat| (root, seat));
         component.seat_lift = 0.0;
+        component.seat_forward = 0.0;
     }
     for id in avatars_under(world, root) {
         if let Some(avatar) = world.get_component_by_id_as_mut::<AvatarControlComponent>(id) {
             avatar.seat = seat;
             avatar.seat_lift = 0.0;
+            avatar.seat_forward = 0.0;
         }
     }
 }

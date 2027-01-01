@@ -1704,6 +1704,7 @@ pub fn build_mittens_runtime() -> Result<MittensRuntime, mms::RuntimeSpecError> 
                                 mms::ValueType::String,
                                 mms::ValueType::String,
                                 mms::ValueType::F32,
+                                mms::ValueType::F32,
                             ],
                             mms::ValueType::Bool,
                         ),

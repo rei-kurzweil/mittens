@@ -324,8 +324,8 @@ pub(crate) fn invoke_component_method(
             Ok(Value::Null)
         }
         ("AvatarControl" | "AVC" | "avatar_control", "sit_on") => {
-            let [Value::String(vehicle), Value::String(seat_name), Value::Number(lift)] = args else {
-                return Err("sit_on(): expected a vehicle's shared id, a seat's name and the metres above it".into());
+            let [Value::String(vehicle), Value::String(seat_name), Value::Number(lift), Value::Number(forward)] = args else {
+                return Err("sit_on(): expected a vehicle's shared id, a seat's name and the metres above and ahead of it".into());
             };
             let current = world
                 .get_component_by_id_as::<AvatarControlComponent>(id)
@@ -340,7 +340,9 @@ pub(crate) fn invoke_component_method(
             };
             if let Some(avatar) = world.get_component_by_id_as_mut::<AvatarControlComponent>(id) {
                 avatar.seat = seat;
-                avatar.seat_lift = if lift.is_finite() { *lift as f32 } else { 0.0 };
+                let metres = |v: f64| if v.is_finite() { v as f32 } else { 0.0 };
+                avatar.seat_lift = metres(*lift);
+                avatar.seat_forward = metres(*forward);
             }
             Ok(Value::Bool(seat.is_some()))
         }
@@ -1734,7 +1736,7 @@ pub(crate) fn invoke_component_method(
         )
         | (
             "MotionProbe" | "motion_probe",
-            "linear" | "acceleration" | "angular" | "carrier" | "seat" | "seat_lift" | "pose",
+            "linear" | "acceleration" | "angular" | "carrier" | "seat" | "seat_lift" | "seat_forward" | "pose",
         ) => super::component_registry::motion_blend_registry::call(world, id, method, args),
         (
             "Replicated" | "replicated",

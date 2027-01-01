@@ -164,13 +164,13 @@ pub(crate) fn rider_seat(world: &World, root: ComponentId) -> Option<ComponentId
     })
 }
 
-/// How far above its seat a mounted movement root sits, in metres.
-pub(crate) fn rider_seat_lift(world: &World, root: ComponentId) -> f32 {
+/// How far above and ahead of its seat a mounted movement root sits, in metres.
+pub(crate) fn rider_seat_offset(world: &World, root: ComponentId) -> [f32; 2] {
     world
         .ids_of::<RiderComponent>()
         .filter_map(|rider| world.get_component_by_id_as::<RiderComponent>(rider))
         .find(|rider| rider.seat.is_some_and(|(seated, _)| seated == root))
-        .map_or(0.0, |rider| rider.seat_lift)
+        .map_or([0.0; 2], |rider| [rider.seat_lift, rider.seat_forward])
 }
 
 /// The vehicle a `Mountable.shared` id names here, if it's in the scene.

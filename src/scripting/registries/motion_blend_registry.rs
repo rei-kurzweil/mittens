@@ -141,7 +141,7 @@ fn array(values: &[f32]) -> Value {
 }
 
 pub(crate) const BLEND_METHODS: &[&str] = &["correct", "snap_to", "set_enabled", "error"];
-pub(crate) const PROBE_METHODS: &[&str] = &["linear", "acceleration", "angular", "carrier", "seat", "seat_lift", "pose"];
+pub(crate) const PROBE_METHODS: &[&str] = &["linear", "acceleration", "angular", "carrier", "seat", "seat_lift", "seat_forward", "pose"];
 
 pub(crate) fn call(
     world: &mut World,
@@ -193,6 +193,7 @@ pub(crate) fn call(
             )),
             "seat" => Ok(Value::String(probe.seat.clone().unwrap_or_default())),
             "seat_lift" => Ok(Value::Number(f64::from(probe.seat_lift))),
+            "seat_forward" => Ok(Value::Number(f64::from(probe.seat_forward))),
             // Null until its first frame.
             "pose" => Ok(probe.previous.map_or(Value::Null, |(translation, rotation)| {
                 Value::Map(HashMap::from([

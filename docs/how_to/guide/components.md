@@ -628,11 +628,11 @@ seat, is sent relative to it (`MotionProbe.space("carrier")`); the id must be un
 `.seat(transform)` gives it a place to sit: the rider's avatar sits with its hip joints on that
 transform, facing its -Z, legs in a sitting pose and the torso bending to the head (an `AVC` with
 `posture("auto")`); without one, or with null, riders stand at the mount anchor. For another
-player's copy, `avatar.sit_on(shared_id, seat_name, lift)` does the same by the seat transform's name
-at the metres above it given third (empty strings stand it up; false while this scene lacks the
+player's copy, `avatar.sit_on(shared_id, seat_name, lift, forward)` does the same by the seat transform's name
+at the metres above and ahead of it given last (empty strings stand it up; false while this scene lacks the
 seat). `.cushion(zone)` names a `Zone.cube` over the seat, its floor on the cushion: loose Grabbables
 in it as someone sits down lift them, at most by the box's height, and taking them away lets them
-down. An enabled
+down. Someone already sitting there lifts them too, into their lap. An enabled
 Mountable supplies its owner with a runtime-only raycast marker when one is not already authored.
 **Directly constructible** as `Mountable`. Sources: [Rust implementation](../../../src/engine/ecs/component/mountable.rs) and [MMS registry](../../../src/scripting/component_registry.rs).
 
@@ -1454,7 +1454,7 @@ T { MotionBlend.over(0.075).snap(2.0).settle(0.15) {} }
 
 ### `MotionProbeComponent`
 <!-- catalog:component source="MotionProbeComponent" mms="direct" names="MotionProbe" -->
-Measures the motion of the transform it sits under, on the sending side: each frame (after physics, before poses are sent) it differences that transform against the last frame and keeps a smoothed linear velocity, acceleration and angular velocity, for things moved by setting their transform rather than by `Velocity`. Builder: `space` (`"world"`, `"local"`, or `"carrier"`: relative to the vehicle with a shared id that the transform rides, the world while there is none). Methods: `linear()`, `acceleration()`, `angular()` (arrays of three), `pose()` (the translation and rotation last measured, in that space; null before the first frame) `carrier()` (the vehicle's shared id, or `""`), `seat()` (the name of the `Mountable.seat` transform sat on there, or `""`) and `seat_lift()` (metres above it, on something that was on the seat). See [motion blending](../../task/multiplayer-motion-blending.md).
+Measures the motion of the transform it sits under, on the sending side: each frame (after physics, before poses are sent) it differences that transform against the last frame and keeps a smoothed linear velocity, acceleration and angular velocity, for things moved by setting their transform rather than by `Velocity`. Builder: `space` (`"world"`, `"local"`, or `"carrier"`: relative to the vehicle with a shared id that the transform rides, the world while there is none). Methods: `linear()`, `acceleration()`, `angular()` (arrays of three), `pose()` (the translation and rotation last measured, in that space; null before the first frame) `carrier()` (the vehicle's shared id, or `""`), `seat()` (the name of the `Mountable.seat` transform sat on there, or `""`) `seat_lift()` (metres above it, on something that was on the seat) and `seat_forward()` (metres ahead of it, in someone's lap). See [motion blending](../../task/multiplayer-motion-blending.md).
 **Directly constructible** as `MotionProbe`. Sources: [Rust implementation](../../../src/engine/ecs/component/motion_blend.rs) and [MMS registry](../../../src/scripting/registries/motion_blend_registry.rs).
 ```mms parse-only
 T { MotionProbe.space("world") {} }

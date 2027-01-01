@@ -195,6 +195,8 @@ pub struct MotionProbeComponent {
     pub seat: Option<String>,
     /// Metres above that seat, on something that was on it.
     pub seat_lift: f32,
+    /// Metres ahead of that seat, in someone's lap.
+    pub seat_forward: f32,
     /// Last frame's pose, to difference against, and to send.
     pub previous: Option<([f32; 3], [f32; 4])>,
     component: Option<ComponentId>,

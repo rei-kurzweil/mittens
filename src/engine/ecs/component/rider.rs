@@ -15,6 +15,8 @@ pub struct RiderComponent {
     pub(crate) seat: Option<(ComponentId, ComponentId)>,
     /// Runtime: metres above that seat, on what was on it (seat_stack.rs).
     pub(crate) seat_lift: f32,
+    /// Runtime: metres ahead of that seat, in someone's lap.
+    pub(crate) seat_forward: f32,
 }
 
 impl Default for RiderComponent {
@@ -33,6 +35,7 @@ impl RiderComponent {
             carried_by: None,
             seat: None,
             seat_lift: 0.0,
+            seat_forward: 0.0,
         }
     }
 

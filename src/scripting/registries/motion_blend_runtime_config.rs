@@ -57,12 +57,14 @@ pub(super) fn configure(
                     method(vec![], mms::ValueType::String),
                 );
             }
-            host_method(
-                component,
-                canonical,
-                "seat_lift",
-                method(vec![], mms::ValueType::F32),
-            );
+            for name in ["seat_lift", "seat_forward"] {
+                host_method(
+                    component,
+                    canonical,
+                    name,
+                    method(vec![], mms::ValueType::F32),
+                );
+            }
             host_method(
                 component,
                 canonical,

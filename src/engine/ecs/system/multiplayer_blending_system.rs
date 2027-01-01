@@ -11,7 +11,7 @@ use crate::engine::ecs::component::{
     TransformComponent,
 };
 use crate::engine::ecs::system::attachment_system::{
-    rider_seat, rider_seat_lift, shared_carrier_named, shared_carrier_of,
+    rider_seat, rider_seat_offset, shared_carrier_named, shared_carrier_of,
 };
 use crate::engine::ecs::system::{TransformOperatorSystem, TransformSystem};
 use crate::engine::ecs::{ComponentId, IntentValue, SignalEmitter, World};
@@ -129,12 +129,15 @@ impl MultiplayerBlendingSystem {
                 .and_then(|_| rider_seat(world, target))
                 .and_then(|seat| world.component_label(seat))
                 .map(str::to_string);
-            let seat_lift = seat.as_ref().map_or(0.0, |_| rider_seat_lift(world, target));
+            let [seat_lift, seat_forward] = seat
+                .as_ref()
+                .map_or([0.0; 2], |_| rider_seat_offset(world, target));
             let Some(probe) = world.get_component_by_id_as_mut::<MotionProbeComponent>(id) else {
                 continue;
             };
             probe.seat = seat;
             probe.seat_lift = seat_lift;
+            probe.seat_forward = seat_forward;
             // Boarding and stepping off start over: the last pose and speed
             // were relative to something else.
             if probe.target != Some(target) || probe.carrier != carrier {
