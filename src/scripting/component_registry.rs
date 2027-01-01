@@ -79,6 +79,8 @@ use std::cell::RefCell;
 mod editor_ui_registry;
 #[path = "registries/geometry_registry.rs"]
 mod geometry_registry;
+#[path = "registries/ground_spring_registry.rs"]
+pub(super) mod ground_spring_registry;
 #[path = "registries/gravity_registry.rs"]
 pub(super) mod gravity_registry;
 #[path = "registries/raycastable_registry.rs"]
@@ -175,6 +177,7 @@ pub const SUPPORTED_COMPONENT_NAMES: &[&str] = &[
     "PointerLock",
     "Acceleration",
     "ProjectileImpact",
+    "Spring",
     "Grabbable",
     "HapticActuator",
     "Grid",
@@ -2540,6 +2543,7 @@ fn create_component(
             }
             Ok(id)
         }
+        "Spring" => ground_spring_registry::construct(world, ctor, args),
         "ProjectileImpact" => {
             let mut c = crate::engine::ecs::component::ProjectileImpactComponent::default();
             if ctor == Some("target") {
@@ -3638,6 +3642,11 @@ fn apply_call(
             return Err("Acceleration requires finite values and nonnegative max_speed".into());
         }
         return Ok(());
+    }
+    if let Some(spring) =
+        world.get_component_by_id_as_mut::<crate::engine::ecs::component::SpringComponent>(id)
+    {
+        return ground_spring_registry::apply(spring, method, args);
     }
     if let Some(g) = world.get_component_by_id_as_mut::<GravityComponent>(id) {
         return gravity_registry::apply(g, method, args);

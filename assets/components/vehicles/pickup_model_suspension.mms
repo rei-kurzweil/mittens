@@ -10,17 +10,22 @@ export fn pickup_model_suspension_bindings() {
     ]
 }
 
-fn bind_wheel(chassis, spring, wheel, corner, acceleration) {
+fn bind_wheel(chassis, spring, wheel, corner, acceleration, springs) {
     let hub=wheel.translation()
     let spin=T { name="wheel_"+corner }
     let steering=T { name="steering_"+corner spin }
+    // The ground spring (pickup_springs.mms) moves the wheel in `travel` and
+    // squeezes the spring's mesh in `coil` by the same amount.
+    let travel=T { name="wheel_travel_"+corner steering }
+    let coil=T { name="spring_coil_"+corner }
     let endpoint=T.position(hub[0],hub[1],hub[2]) {
         name="suspension_endpoint_"+corner
-        TOP.fork_trs().drop("scale") { steering }
+        TOP.fork_trs().drop("scale") { travel }
     }
     let spring_control=T {
         name="spring_"+corner
         pickup_ride_transition()
+        coil
         endpoint
     }
     let mount=T {
@@ -31,12 +36,13 @@ fn bind_wheel(chassis, spring, wheel, corner, acceleration) {
     // transform without discarding the spring's orientation relative to the body.
     mount.trs(spring.trs())
     chassis.attach(mount)
-    spring_control.attach(spring)
+    coil.attach(spring)
     spring.update_transform([0,0,0],[0,0,0],[1,1,1])
     spin.attach(wheel)
     wheel.update_transform([0,0,0])
     // The imported tire is 0.60 m across in its radial axes.
     if acceleration { acceleration.bind_wheel(steering,spin,0.30,corner=="fl" || corner=="fr") }
+    if springs { springs.draw(corner,travel,coil,Math.abs(hub[1])) }
     mount.set_compression=fn(ratio) {
         let compression=Math.clamp(ratio,0.35,1.35)
         spring_control.update_transform([0,0,0],[0,0,0],[1,compression,1])
@@ -53,14 +59,14 @@ fn bind_wheel(chassis, spring, wheel, corner, acceleration) {
     return mount
 }
 
-export fn bind_pickup_model_suspension(model, bindings, acceleration) {
+export fn bind_pickup_model_suspension(model, bindings, acceleration, springs) {
     let chassis=model.query("#truck")
     if !chassis { print("Pickup GLB: truck node is missing") return }
     for binding in bindings {
         let spring=model.query("[name='"+binding.spring+"']")
         let wheel=model.query("[name='"+binding.wheel+"']")
         if spring && wheel {
-            binding.actuator=bind_wheel(chassis,spring,wheel,binding.corner,acceleration)
+            binding.actuator=bind_wheel(chassis,spring,wheel,binding.corner,acceleration,springs)
             // The tire and rim, for taking a destroyed wheel away.
             binding.wheel_node=wheel
             if binding.raw==false {binding.actuator.set_ride_compression(binding.ratio)}

@@ -61,6 +61,7 @@ fn max_steps() -> usize {
 pub struct VelocitySystem {
     projectile_motion: super::projectile_motion::ProjectileMotion,
     swept_zones: super::swept_zone_events::SweptZoneEvents,
+    springs: super::spring_system::SpringSystem,
     accumulator_sec: f64,
     dropped_since_report_sec: f64,
     reported_bad_target: HashSet<ComponentId>,
@@ -861,6 +862,17 @@ impl VelocitySystem {
         steps
     }
 
+    /// Ground under every sprung body's wheels, ahead of each `step`. Without
+    /// a Spring in the world this does nothing.
+    pub(crate) fn sense_springs(
+        &mut self,
+        world: &mut World,
+        contacts: &mut super::static_contact_system::StaticContactSystem,
+        emit: &mut dyn SignalEmitter,
+    ) {
+        self.springs.sense(world, contacts, emit, step_sec() as f32);
+    }
+
     pub(crate) fn step(&mut self, world: &mut World, emit: &mut dyn SignalEmitter) {
         let elapsed = step_sec() as f32;
         let ids: Vec<_> = world.ids_of::<VelocityComponent>().collect();
@@ -910,11 +922,13 @@ impl VelocitySystem {
                     continue;
                 }
             };
+            let mut fall = 0.0;
             if let Some(gravity) = Self::gravity_provider(world, id)
                 .and_then(|provider| world.get_component_by_id_as::<GravityComponent>(provider))
                 .filter(|gravity| gravity.enabled)
             {
-                let acceleration_world = [0.0, -9.81 * gravity.coefficient, 0.0];
+                fall = 9.81 * gravity.coefficient;
+                let acceleration_world = [0.0, -fall, 0.0];
                 let acceleration_local = math::quat_rotate_vec3(
                     math::quat_conjugate(parent_rotation),
                     acceleration_world,
@@ -927,12 +941,47 @@ impl VelocitySystem {
                 }
             }
             super::projectile_motion::accelerate(world, id, &mut linear, elapsed);
-            let support_up = support.map(|normal| {
+            let mut support_up = support.map(|normal| {
                 math::vec3_normalize(math::quat_rotate_vec3(
                     math::quat_conjugate(parent_rotation),
                     normal,
                 ))
             });
+            let mut swing = [0.0; 3];
+            let mut moving = math::quat_rotate_vec3(parent_rotation, linear);
+            if let Some(sprung) =
+                self.springs
+                    .support(world, id, target, fall, &mut moving, elapsed)
+            {
+                let to_parent = math::quat_conjugate(parent_rotation);
+                if sprung.on_ground {
+                    linear = math::quat_rotate_vec3(to_parent, moving);
+                    // The springs turn the body to the ground; the drive
+                    // pushes along the body, whatever its belly touches.
+                    support_up = world
+                        .get_component_by_id_as::<TransformComponent>(target)
+                        .map(|body| {
+                            math::quat_rotate_vec3(body.transform.rotation, [0.0, 1.0, 0.0])
+                        });
+                    world
+                        .get_component_by_id_as_mut::<VelocityComponent>(id)
+                        .unwrap()
+                        .grounded = true;
+                }
+                if sprung.on_ground || support_up.is_none() {
+                    angular = math::vec3_add(
+                        angular,
+                        math::quat_rotate_vec3(to_parent, sprung.tilt),
+                    );
+                    swing = sprung.swing;
+                } else {
+                    // Only its belly touches: that contact turns it.
+                    world
+                        .get_component_by_id_as_mut::<VelocityComponent>(id)
+                        .unwrap()
+                        .spring_tilt = [0.0; 2];
+                }
+            }
             super::velocity_drive::step(
                 world,
                 id,
@@ -952,9 +1001,9 @@ impl VelocitySystem {
             }
             let world_velocity = math::quat_rotate_vec3(parent_rotation, linear);
             let mut delta_world = [
-                world_velocity[0] * elapsed,
-                world_velocity[1] * elapsed,
-                world_velocity[2] * elapsed,
+                (world_velocity[0] + swing[0]) * elapsed,
+                (world_velocity[1] + swing[1]) * elapsed,
+                (world_velocity[2] + swing[2]) * elapsed,
             ];
             if let Some((zone, hit)) = self
                 .projectile_motion

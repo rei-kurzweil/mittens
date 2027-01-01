@@ -181,6 +181,12 @@ impl StaticContactSystem {
         self.broad_phase.sync(world);
     }
 
+    /// The retained index as last synchronized (`sync_index`). Its own
+    /// surfaces only: what stands in a collision context isn't in it.
+    pub(crate) fn index(&self) -> &CollidableBvh {
+        &self.broad_phase
+    }
+
     /// Share the retained index with read-only pose consumers after propagation.
     /// Synchronize once at their phase boundary; never build a per-avatar index.
     pub(crate) fn support_index(&mut self, world: &World) -> &CollidableBvh {

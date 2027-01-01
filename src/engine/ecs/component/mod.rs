@@ -669,6 +669,9 @@ pub mod ce_helpers {
     }
 }
 
+pub mod spring;
+pub use spring::SpringComponent;
+
 pub mod rocket_motion;
 pub use rocket_motion::{AccelerationComponent, ProjectileImpactComponent};
 

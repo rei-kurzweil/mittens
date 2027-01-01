@@ -143,6 +143,7 @@ pub mod transition_system;
 pub(crate) mod triangle_collision;
 pub mod velocity_system;
 mod velocity_drive;
+mod spring_system;
 pub mod vr_types;
 pub mod xr_eye_tracking_system;
 pub(crate) mod xr_head_lock;

@@ -432,6 +432,7 @@ fn set_following(world: &mut World, entry: &mut Entry, following: bool) {
         velocity.enabled = false;
         velocity.linear_local_mps = [0.0; 3];
         velocity.angular_local_radps = [0.0; 3];
+        velocity.spring_tilt = [0.0; 2];
         entry.velocity_stopped = true;
     } else if !following && std::mem::take(&mut entry.velocity_stopped) {
         velocity.enabled = true;

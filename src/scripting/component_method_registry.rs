@@ -453,6 +453,8 @@ pub(crate) fn invoke_component_method(
             super::component_registry::raycastable_registry::call(world, id, method, args, emit_intent),
         ("Gravity" | "gravity", "set_enabled" | "on" | "off" | "auto") =>
             super::component_registry::gravity_registry::call(world, id, method, args),
+        ("Spring" | "spring", "draw") =>
+            super::component_registry::ground_spring_registry::draw(world, id, args),
         ("Acceleration" | "acceleration", "set_drive") => {
             let [_, _, Value::Bool(braking), limit @ ..] = args else {
                 return Err("Acceleration.set_drive expects throttle, steering, braking and an optional speed limit".into());

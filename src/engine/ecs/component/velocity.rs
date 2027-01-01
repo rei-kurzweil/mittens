@@ -13,6 +13,9 @@ pub struct VelocityComponent {
     pub grounded: bool,
     /// Up-facing normal reported by the previous static-contact step.
     pub(crate) support_normal_world: Option<[f32; 3]>,
+    /// Pitch and roll speed (rad/s, about the body's level right and forward)
+    /// its springs gave it: kept over a ledge and in the air.
+    pub(crate) spring_tilt: [f32; 2],
     pub rotation_basis: Option<ComponentRef>,
     pub horizontal: bool,
     pub component_id: Option<ComponentId>,

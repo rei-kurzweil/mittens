@@ -205,6 +205,8 @@ mod keyframe_phase_tests;
 #[cfg(test)]
 mod vehicle_carry_tests;
 #[cfg(test)]
+mod spring_tests;
+#[cfg(test)]
 mod sakura_environment_tests;
 
 #[cfg(test)]

@@ -1050,6 +1050,14 @@ A native motion provider for the Velocity it sits under: a constant local or wor
 Acceleration.local([0.0, 0.0, -4.0]).max_speed(12.0) {}
 ```
 
+### `SpringComponent`
+<!-- catalog:component source="SpringComponent" mms="direct" names="Spring" -->
+A wheel on a spring, holding up the body a Velocity moves. `ground(radius)` goes under a Transform on that body, at the wheel's centre at rest: `radius` above level ground. The wheel follows the ground; all of a body's springs share its weight and make it bounce, pitch and roll. `travel(rise, drop)` is how far the wheel moves from rest (metres, default 0.20 and 0.12), `bounce(frequency, damping)` how the body rides (bounces a second and 0 to 1, default 1.6 and 0.4; lower is softer). `draw(wheel, coil, length)` has it move a wheel's Transform and squeeze a coil's. It works while the body has gravity, on `Collidable.static()` surfaces outside collision contexts; keep the body's own `slide()` zones above the wheels' reach, as its belly.
+**Directly constructible** as `Spring`. Sources: [Rust implementation](../../../src/engine/ecs/component/spring.rs), [system](../../../src/engine/ecs/system/spring_system.rs) and [MMS registry](../../../src/scripting/registries/ground_spring_registry.rs).
+```mms parse-only
+T.position(0.7, 0.3, -0.6) { Spring.ground(0.3).travel(0.2, 0.12).bounce(1.6, 0.4) {} }
+```
+
 ### `ProjectileImpactComponent`
 <!-- catalog:component source="ProjectileImpactComponent" mms="direct" names="ProjectileImpact" -->
 Opts a moving zone into projectile impact observation: when it hits another zone, `ProjectileHit` is emitted with both zones, the point and the normal.

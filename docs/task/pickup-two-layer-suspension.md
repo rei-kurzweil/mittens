@@ -1,9 +1,32 @@
 # Pickup truck: two layers of suspension
 
 Status: proposed 2026-12-26 from a playtest ("not springy or tilty; off the
-platform onto the tracks it barely tips"). Nothing built.
+platform onto the tracks it barely tips"). Slice 1 and
+the drawing half of slice 2 written 2026-12-31, not yet built or tried.
 
-## Why it doesn't tip
+## Built so far
+
+`Spring.ground(radius)` (`src/engine/ecs/system/spring_system.rs`) is a wheel on
+a spring under any body a Velocity moves; `pickup_springs.mms` puts four on the
+truck, and its belly spheres went up to 0.25 m off the ground. It differs from
+the design below:
+
+- The strut is a height eased toward the ground at 40 per second rather than a
+  second spring. The ground is found with five vertical rays per wheel in the
+  contact pass's own index, not a swept tyre: one index query per wheel per
+  step, no second index.
+- Springs push straight up, so a bump takes no forward speed and a parked truck
+  doesn't creep down a slope.
+- The mass is taken as spread the way the wheels are, so pitch, roll and bounce
+  share one frequency (1.6 Hz, damping 0.4).
+- A truck without gravity (on stands, or moved by a peer) isn't sprung.
+
+Left: rest lengths from the hydraulics and dead wheels (they still pose the body
+on top of the springs), slice 3, wheels on a peer's screen, trucks standing in a
+collision context (a train's floor; they rest on their belly there), and no
+casts for trucks at rest.
+
+## Why it didn't tip
 
 - `velocity_drive::step` turns the chassis only while it is supported, and only
   toward the supporting surface's normal (at most 2 rad/s). On a ramp that

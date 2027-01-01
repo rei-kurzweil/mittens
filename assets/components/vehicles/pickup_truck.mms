@@ -9,6 +9,7 @@ import { pickup_model_colliders } from "./pickup_model_colliders.mms"
 import { pickup_anime_material } from "../materials/pickup_anime.mms"
 import { pickup_speedometer } from "./pickup_speedometer.mms"
 import { pickup_sliding_colliders } from "./pickup_sliding_colliders.mms"
+import { pickup_springs } from "./pickup_springs.mms"
 import { pickup_ride_height, pickup_ride_transition } from "./pickup_ride_height.mms"
 import { pickup_hydraulics_panel } from "./pickup_hydraulics_panel.mms"
 import { pickup_replication } from "../network/pickup_replication.mms"
@@ -36,6 +37,7 @@ fn make_pickup(color, cargo, gravity_enabled, options) {
     let network={link=null group=null address=null}
     let bindings=pickup_model_suspension_bindings()
     let drive=Acceleration.drive().max_speed(TOP_SPEED).reach_in(TOP_SPEED_SECONDS) {name="pickup_drive_acceleration"}
+    let springs=pickup_springs()
     let damage=pickup_damage({})
     let batch=CombineMesh.keep_transforms() {
         name="pickup_painted_body"
@@ -57,7 +59,7 @@ fn make_pickup(color, cargo, gravity_enabled, options) {
                 tire.attach(tread)
             }
         }
-        bind_pickup_model_suspension(event.gltf,bindings,drive)
+        bind_pickup_model_suspension(event.gltf,bindings,drive,springs)
         let chassis=event.gltf.query("#truck")
         if chassis {
             let cabin=event.gltf.query("#truck > renderable")
@@ -195,6 +197,8 @@ fn make_pickup(color, cargo, gravity_enabled, options) {
     truck.set_control_input=set_control_input
     motion.set_control_input=set_control_input
     truck.attach(pickup_sliding_colliders(truck))
+    // Hold the truck up off its wheels while it has gravity.
+    truck.attach(springs.root)
     let power=pickup_power_panel(fn() {if can_control() {truck.set_powered(!truck.powered())}})
     // The HUD: speedometer, damage readout and hydraulics buttons. It draws,
     // runs and takes clicks only while the truck is on and someone is in the

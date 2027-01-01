@@ -127,6 +127,7 @@ impl RxMutationExecutor {
                 {
                     v.linear_local_mps = [0.0; 3];
                     v.angular_local_radps = [0.0; 3];
+                    v.spring_tilt = [0.0; 2];
                     v.grounded = false;
                     if let Some(target) = target {
                         systems.static_contact.forget_target(world, target);

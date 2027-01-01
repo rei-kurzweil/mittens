@@ -295,6 +295,7 @@ impl SystemWorld {
         crate::engine::ecs::system::transform_deferral::defer_visuals();
         crate::engine::ecs::system::transform_deferral::hold_barriers(hold);
         for _ in 0..velocity_steps {
+            self.velocity.sense_springs(world, &mut self.static_contact, queue);
             self.velocity.step(world, queue);
             cpu_profile.mark(Phase::VelocityIntegrate);
             queue.flush(world, self, visuals, render_assets);

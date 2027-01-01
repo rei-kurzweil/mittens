@@ -1430,6 +1430,7 @@ pub fn build_mittens_runtime() -> Result<MittensRuntime, mms::RuntimeSpecError> 
                 "ProjectileImpact" => {
                     component.constructor("target", floats(1));
                 }
+                "Spring" => ground_spring_binding::register(component, canonical),
                 "Gravity" => gravity_binding::register(component, canonical),
                 // Desktop pointer lock; see PointerLockComponent.
                 "PointerLock" => {
@@ -2180,6 +2181,9 @@ mod geometry_binding;
 
 #[path = "component_bindings/xr_gamepad.rs"]
 mod xr_gamepad_binding;
+
+#[path = "component_bindings/ground_spring.rs"]
+mod ground_spring_binding;
 
 #[path = "component_bindings/gravity.rs"]
 mod gravity_binding;
