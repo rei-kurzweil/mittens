@@ -1015,9 +1015,16 @@ mod tests {
 
     #[test]
     fn the_seat_button_offers_what_is_looked_at_and_gets_in_and_out() {
-        use crate::engine::ecs::component::SeatOffer;
+        use crate::engine::ecs::component::{InputXRComponent, SeatOffer};
         // The seat is 10 m along +X, and the zone round the car holds them.
         let mut f = fixture([0.0; 3]);
+        // The headset drives `head`. The anchor is on a head bone that faces
+        // the other way, as avatars' do, and doesn't count.
+        let input_xr = f.world.add_component(InputXRComponent::on());
+        f.world.add_child(f.root, input_xr).unwrap();
+        f.world.set_parent(f.input, Some(input_xr)).unwrap();
+        let head = transform(&mut f.world, [0.0; 3]);
+        f.world.add_child(input_xr, head).unwrap();
         let mut system = AttachmentSystem::default();
         let mut emit = CommandQueue::new();
         system.register_rider(f.rider);
@@ -1026,12 +1033,14 @@ mod tests {
             f.world.get_component_by_id_as::<RiderComponent>(f.rider).unwrap().seat_offer
         };
         let turn = |f: &mut Fixture, yaw: f32| {
-            let anchor = f.world.get_component_by_id_as_mut::<TransformComponent>(f.anchor).unwrap();
-            let (s, c) = yaw.sin_cos();
-            let mut pose = anchor.transform.matrix_world();
-            pose[0] = [c, 0.0, -s, 0.0];
-            pose[2] = [s, 0.0, c, 0.0];
-            anchor.transform.set_matrix_world(pose);
+            for (id, yaw) in [(head, yaw), (f.anchor, yaw + std::f32::consts::PI)] {
+                let node = f.world.get_component_by_id_as_mut::<TransformComponent>(id).unwrap();
+                let (s, c) = yaw.sin_cos();
+                let mut pose = node.transform.matrix_world();
+                pose[0] = [c, 0.0, -s, 0.0];
+                pose[2] = [s, 0.0, c, 0.0];
+                node.transform.set_matrix_world(pose);
+            }
         };
         // Facing -Z, it's at a right angle: a press is left for the jump.
         assert!(!system.tick_seat_button(&mut f.world, true, 0.2, &mut emit));

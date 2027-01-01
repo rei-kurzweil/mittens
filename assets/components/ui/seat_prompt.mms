@@ -7,7 +7,8 @@ import { button_prompt } from "./button_prompt.mms"
 // (rider.seat_offer(); the button is InputSettings.xr.seat_button()). It floats
 // between the eyes and the seat, and is built only while it shows.
 //
-// rider: the player's Rider. eyes: a T that moves with their eyes, facing -Z.
+// rider: the player's Rider. head(): the T the headset drives, facing -Z (not the
+// camera's: that hangs on the avatar's head bone, which has axes of its own).
 // Attach the returned T under the player.
 let AWAY = 0.75
 let DOWN = 0.16
@@ -27,7 +28,7 @@ fn forward(q: any) -> vec3 {
 }
 fn length(v: vec3) -> f32 { return Math.sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]) }
 
-export fn seat_prompt(name: str, rider: any, eyes: any) -> any {
+export fn seat_prompt(name: str, rider: any, head: any) -> any {
     let root = T { name = name }
     let state = { sign = null left = 0.0 offset = null following = false tick = null }
 
@@ -53,7 +54,7 @@ export fn seat_prompt(name: str, rider: any, eyes: any) -> any {
         return [toward[0] / flat * away, up * away - DOWN, toward[2] / flat * away]
     }
     fn place(offer: any, dt: f32) {
-        let eye = eyes.world_trs()
+        let eye = head().world_trs()
         let to = goal(offer, eye)
         if state.offset == null { state.offset = to }
         let o = state.offset

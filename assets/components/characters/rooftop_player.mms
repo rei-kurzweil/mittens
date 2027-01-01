@@ -594,10 +594,6 @@ export fn make_rooftop_player(options: RooftopPlayerOptions) -> any {
             T.position(-0.25, 2.2, 0.0).scale(0.1, 0.1, 0.1) { label }
         }
     }
-    if xr_rider {
-        let prompt = seat_prompt("local_seat_prompt", xr_rider, camera)
-        root.attach(prompt)
-    }
     let driver = PoseInput {}
     let gamepad = null
     if local_player && use_xr {
@@ -633,6 +629,11 @@ export fn make_rooftop_player(options: RooftopPlayerOptions) -> any {
     // The table returned at the end, for the swap to update (see rig).
     let exported = { rig = null }
     let state = { head = head avatar = avatar model = initial.model choice = options.avatar height = null pending = null avatar_timeout = null changed = null capsule = null remote_height = null equipment_share = null }
+    if xr_rider {
+        // Changing avatars changes the head.
+        let prompt = seat_prompt("local_seat_prompt", xr_rider, fn() -> any { return state.head })
+        root.attach(prompt)
+    }
     let held = { left = false right = false desktop = false mounted = false }
     fn holding_item() -> bool { return held.left || held.right || held.desktop }
     fn can_swap(report: any) -> bool {

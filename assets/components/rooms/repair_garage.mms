@@ -6,7 +6,6 @@ import { fluorescent_light } from "../fluorescent_light.mms"
 import { anime_surface } from "../materials/anime_surface.mms"
 import { truss, truss_span, TRUSS_WIDTH } from "../truss.mms"
 import { garage_pit, PIT, PIT_DOOR } from "./garage_pit.mms"
-import { garage_tunnel } from "./garage_tunnel.mms"
 import { garage_control_room } from "./garage_control_room.mms"
 import { garage_vent } from "./garage_vent.mms"
 import { garage_cables } from "./garage_cables.mms"
@@ -18,7 +17,7 @@ import { shared_switches } from "../network/shared_switches.mms"
 // over the floor; the wall's fades with the white as you come near.
 //
 // A trench under the trucks, reached by a door in the +X wall, is
-// garage_pit.mms, and a room past the foot of its stairs, garage_tunnel.mms. Trusses run along the top of both end walls.
+// garage_pit.mms; the room past the foot of its stairs is garage_tunnel.mms. Trusses run along the top of both end walls.
 //
 // Behind the back (+Z) wall is the control room, garage_control_room.mms. Its
 // buttons switch the front and back rows of ceiling lights and the trench's red
@@ -115,7 +114,6 @@ export fn repair_garage(name: str) -> any {
         floor_piece(-edge, PIT.x0, PIT.z0, PIT.z1, concrete)
         floor_piece(PIT.x1, edge, PIT.z0, PIT.z1, concrete)
         pit.root
-        garage_tunnel(name + "_tunnel", concrete)
         control.root
         garage_vent(name + "_vent")
         garage_cables(name + "_cables", LIGHTS)

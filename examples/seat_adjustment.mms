@@ -32,8 +32,10 @@
 import { multiplayer_player } from "../assets/components/multiplayer_player.mms"
 import { require_leg_rockets_for_flight } from "../assets/components/characters/rocket_flight_equipment.mms"
 import { repair_garage, ENTRANCE } from "../assets/components/rooms/repair_garage.mms"
+import { WELL } from "../assets/components/rooms/garage_pit.mms"
+import { ground_surface } from "../assets/components/materials/ground_surfaces.mms"
 import { garage_armory } from "../assets/components/rooms/garage_armory.mms"
-import { STORE } from "../assets/components/rooms/garage_tunnel.mms"
+import { garage_tunnel, STORE } from "../assets/components/rooms/garage_tunnel.mms"
 import { bright_doorway, INSIDE_REACH } from "../assets/components/rooms/bright_doorway.mms"
 import { garage_lot, FACILITY } from "../assets/components/rooms/garage_lot.mms"
 import { fall_respawn } from "../assets/components/fall_respawn.mms"
@@ -69,19 +71,23 @@ let DOOR_HIGH = ENTRANCE.x + ENTRANCE.width / 2.0
 let WIDE = 200.0
 // The inside seen from the lot: a dim grey, darker than the building.
 let SHADE = [0.34, 0.35, 0.37]
-// Lower than this is underground, beside the building.
-let GROUND = -0.15
+// Lower than this is underground, in the building and beside it.
+let GROUND = -0.25
+// In front of the door to the stairs, where you can see down them.
+let DOORSTEP = { x = 5.4, z0 = 2.6, z1 = 4.9 }
+let BEHIND = ENTRANCE.z + INSIDE_REACH
 let entrance = bright_doorway({
     name = "seat_adjustment_entrance"
     x = ENTRANCE.x, z = ENTRANCE.z, width = ENTRANCE.width, height = ENTRANCE.height
     outside_reach = OUT
     inside_color = SHADE
     inside_boxes = [
-        [-FACILITY.half, FACILITY.half, -4.0, 6.0, ENTRANCE.z + INSIDE_REACH, FACILITY.back],
+        // All but the stairs, and what's under the floor (below).
+        [-FACILITY.half, DOORSTEP.x, GROUND, 6.0, BEHIND, FACILITY.back],
+        [DOORSTEP.x, WELL.x0, GROUND, 6.0, BEHIND, DOORSTEP.z0],
+        [DOORSTEP.x, WELL.x0, GROUND, 6.0, DOORSTEP.z1, FACILITY.back],
         [-FACILITY.half, DOOR_LOW - INSIDE_REACH, -4.0, 6.0, ENTRANCE.z, ENTRANCE.z + INSIDE_REACH],
         [DOOR_HIGH + INSIDE_REACH, FACILITY.half, -4.0, 6.0, ENTRANCE.z, ENTRANCE.z + INSIDE_REACH],
-        // The room at the end of the tunnel.
-        [FACILITY.half, STORE.x1 + 0.5, -4.0, GROUND, STORE.z0 - 0.5, STORE.z1 + 0.5],
     ]
     outside_boxes = [
         [-WIDE, WIDE, -4.0, WIDE, -WIDE, ENTRANCE.z - OUT],
@@ -97,6 +103,15 @@ let entrance = bright_doorway({
 })
 entrance.root
 entrance.inside.attach(garage.root)
+// The tunnel and its room draw from the trench and the stairs, and not from the
+// garage above.
+let tunnel = garage_tunnel("seat_adjustment_tunnel", ground_surface("concrete", "middle"))
+let below = entrance.inside_room("below", [
+    [-FACILITY.half, STORE.x1 + 0.5, -4.0, GROUND, BEHIND, FACILITY.back],
+    [WELL.x0, FACILITY.half, GROUND, 6.0, BEHIND, FACILITY.back],
+    [DOORSTEP.x, WELL.x0, GROUND, 6.0, DOORSTEP.z0, DOORSTEP.z1],
+])
+below.attach(tunnel)
 entrance.outside.attach(lot.root)
 fall_respawn("seat_adjustment_fall_respawn", { min_x = -3.0, max_x = 3.0, min_z = -28.0, max_z = -12.0 }, 0.0, 6.0)
 
@@ -114,7 +129,8 @@ entrance.inside.attach(cabinet)
 let armory = garage_armory({
     name = "garage_armory", socket = player.socket, rank = player.rank, mounts = player.mounts, loose = taken
 })
-entrance.inside.attach(armory.root)
+entrance.inside.attach(armory.crate)
+below.attach(armory.store)
 let pointers = ["local_left_pointer", "local_right_pointer"]
 if player.use_desktop { pointers = ["local_desktop_pointer"] }
 for item in armory.shared {

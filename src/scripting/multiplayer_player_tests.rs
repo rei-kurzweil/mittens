@@ -131,6 +131,7 @@ fn the_garage_loads_with_its_trucks_and_book() {
     let garage = named(&scene, "seat_adjustment_garage").unwrap();
     let lot = named(&scene, "seat_adjustment_lot").unwrap();
     let truck = named(&scene, "seat_adjustment_truck").unwrap();
+    let armory = named(&scene, "garage_armory_cabinet").unwrap();
     for (viewer, hidden) in [
         ([0.0, 1.6, 4.6], [false, true]),
         ([0.0, 1.6, -5.6], [false, false]),
@@ -139,8 +140,11 @@ fn the_garage_loads_with_its_trucks_and_book() {
         ([12.0, 9.0, 4.0], [true, false]),
         ([0.0, 1.6, -9.0], [false, false]),
         ([-5.9, 1.6, -6.5], [false, true]),
-        // Underground, outside the building's walls.
-        ([11.0, -2.3, -1.5], [false, true]),
+        // The trench, the stairs, and the armory past the building's walls.
+        ([-2.0, -0.8, -1.6], [false, true]),
+        ([7.4, 0.5, 1.0], [false, true]),
+        ([11.0, -0.8, -1.5], [false, true]),
+        ([0.0, 1.6, 0.0], [false, true]),
     ] {
         scene
             .systems
@@ -151,6 +155,9 @@ fn the_garage_loads_with_its_trucks_and_book() {
             hidden,
             "{viewer:?}"
         );
+        // The armory draws only from below the floor and the stairs.
+        let below = viewer[1] < -0.25 || (viewer[0] > 6.7 && viewer[0] < 8.2);
+        assert_eq!(scene.world.room_hidden_under(armory), !below, "{viewer:?}");
         // It drives in and out, so it's drawn from both sides.
         assert!(!scene.world.room_hidden_under(truck));
     }

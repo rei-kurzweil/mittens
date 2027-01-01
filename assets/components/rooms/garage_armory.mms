@@ -22,7 +22,7 @@ import { STORE } from "./garage_tunnel.mms"
 //
 // options: name, socket (null alone), rank, mounts (shared_mounts), loose (a T at
 //   the scene's origin, where things go once they're taken).
-// Returns { root, shared (each with bind_pointer, connect, disconnect), grips
+// Returns { store (the cabinet), crate, shared (each with bind_pointer, connect, disconnect), grips
 //   and pistols (for ship_input_controller) }.
 type GarageArmoryOptions = { name: str, socket: any, rank: f32, mounts: any, loose: any }
 
@@ -138,6 +138,5 @@ export fn garage_armory(options: GarageArmoryOptions) -> any {
         add_ammo(crate, [0.30, deck + 0.045, 0.08 + i * 0.10], "crate_magazine_" + i, bullet_magazine)
         add_ammo(crate, [0.42, deck + 0.045, 0.08 + i * 0.10], "crate_cell_" + i, plasma_rifle_ammo)
     }
-    let root = T { name = name store crate }
-    return { root = root, shared = shared, grips = grips, pistols = pistols }
+    return { store = store, crate = crate, shared = shared, grips = grips, pistols = pistols }
 }

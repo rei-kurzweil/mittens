@@ -5,7 +5,7 @@
 //! out. The offer is on the rider (`RiderComponent::seat_offer`), with a
 //! "SeatOfferChanged" DataEvent there when it changes, for the prompt.
 use super::*;
-use crate::engine::ecs::component::{InputXRGamepadComponent, SeatOffer};
+use crate::engine::ecs::component::{InputXRComponent, InputXRGamepadComponent, SeatOffer};
 
 /// How far to the side a seat may be and still be looked at (a cosine, 60
 /// degrees).
@@ -99,7 +99,13 @@ impl AttachmentSystem {
             .and_then(|id| nearest_ancestor_transform(world, id))?;
         let eyes = TransformSystem::world_model(world, eyes)?;
         let at = [eyes[3][0], eyes[3][1], eyes[3][2]];
-        let heading = heading(eyes);
+        // The anchor hangs on the avatar's head bone, whose axes are the
+        // model's own; the tracked head faces its -Z.
+        let heading = heading(
+            tracked_head(world, rider)
+                .and_then(|id| TransformSystem::world_model(world, id))
+                .unwrap_or(eyes),
+        );
         let deck = self
             .carries
             .get(&rider)
@@ -166,6 +172,21 @@ fn xr_input(world: &World, rider: ComponentId) -> Option<(bool, bool)> {
         .get_component_by_id_as::<InputXRGamepadComponent>(input)
         .filter(|input| input.enabled)?;
     Some((input.locomotion, input.is_flying()))
+}
+
+/// The transform the headset drives: the first one under the InputXR that has
+/// the rider's gamepad.
+fn tracked_head(world: &World, rider: ComponentId) -> Option<ComponentId> {
+    let component = world.get_component_by_id_as::<RiderComponent>(rider)?;
+    let mut input = resolve_required(world, rider, component.input.as_ref())?;
+    while world.get_component_by_id_as::<InputXRComponent>(input).is_none() {
+        input = world.parent_of(input)?;
+    }
+    world
+        .children_of(input)
+        .iter()
+        .copied()
+        .find(|&id| world.get_component_by_id_as::<TransformComponent>(id).is_some())
 }
 
 /// The way a head (facing its -Z) is turned, on the floor: [x, z], a unit

@@ -1,6 +1,6 @@
 import { f32, str, vec3 } from "types"
 import { room_box } from "../room_graph.mms"
-import { emissive_surface } from "../materials/emissive_surface.mms"
+import { ui_unlit_material } from "../materials/ui_unlit.mms"
 
 // A doorway between a dark inside and a bright outside that are never drawn
 // together except around the door itself, with a native RoomGraph of three rooms:
@@ -25,7 +25,10 @@ import { emissive_surface } from "../materials/emissive_surface.mms"
 //   outside, falling to 0 as you go in: fade the sun with it, which has no
 //   shadows and would light the inside), inside_color ([r, g, b], what the
 //   inside looks like from outside; black).
-// Returns { root, graph, inside, outside, doorway }.
+// Returns { root, graph, inside, outside, doorway, inside_room(label, boxes) }.
+//   inside_room makes another Room, for a part of the inside that only draws
+//   while the viewer is in its boxes, along with the rest of the inside. Its
+//   boxes mustn't overlap inside_boxes.
 type BrightDoorwayOptions = {
     name: str
     x: f32, z: f32, width: f32, height: f32
@@ -78,16 +81,17 @@ export fn bright_doorway(options: BrightDoorwayOptions) -> any {
 
     // Far off, plain opaque quads that hide whatever is behind them, each seen
     // from its own side only. The veil takes over in the doorway room, where it is
-    // just as solid at the edge.
+    // just as solid at the edge, and in the same plain colours.
+    let flat = ui_unlit_material()
     let dark = T.position(options.x, middle, z - 0.01).rotation(0.0, Math.pi, 0.0).scale(options.width, options.height, 1.0) {
         name = name + "_dark"
         Raycastable.disabled()
-        R.plane() { emissive_surface() C.rgba(dim[0], dim[1], dim[2], 1.0) }
+        R.plane() { flat C.rgba(dim[0], dim[1], dim[2], 1.0) }
     }
     let glare = T.position(options.x, middle, z + 0.01).scale(options.width, options.height, 1.0) {
         name = name + "_glare"
         Raycastable.disabled()
-        R.plane() { emissive_surface() C.rgba(1.0, 1.0, 1.0, 1.0) }
+        R.plane() { flat C.rgba(1.0, 1.0, 1.0, 1.0) }
     }
     let definition = MaterialDefinition(MaterialBase()).fragment("assets/shaders/doorway-veil.frag")
         .inputs({
@@ -137,12 +141,22 @@ export fn bright_doorway(options: BrightDoorwayOptions) -> any {
     fn apply(room: any) {
         state.passing = room == doorway
         dark.set_rendered(room == outside)
-        glare.set_rendered(room == inside)
+        // The inside's other rooms are inside too.
+        let within = room != outside && room != doorway
+        glare.set_rendered(within)
         veil.set_rendered(room == doorway)
         if room == outside { set_daylight(1.0) }
-        if room == inside { set_daylight(0.0) }
+        if within { set_daylight(0.0) }
     }
     on(graph, "RoomChanged", fn(event) { apply(event.to) })
     on_global("FrameTick", fn(event) { if state.passing { follow() } })
-    return { root = root, graph = graph, inside = inside, outside = outside, doorway = doorway }
+    fn inside_room(label: str, boxes: any) -> any {
+        let room = Room.region(zones(label, boxes)).with(inside).label(label) { name = name + "_" + label }
+        root.attach(room)
+        // In the graph without a link, which would draw it from inside.
+        graph.hold(room, 0.0)
+        graph.release(room, 0.0)
+        return room
+    }
+    return { root = root, graph = graph, inside = inside, outside = outside, doorway = doorway, inside_room = inside_room }
 }
