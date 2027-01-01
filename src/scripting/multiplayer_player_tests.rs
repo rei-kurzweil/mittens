@@ -113,6 +113,7 @@ fn the_garage_loads_with_its_trucks_and_book() {
         "seat_adjustment_garage_pit_red_light_tube",
         "seat_adjustment_garage_control_room_door_hinge",
         "seat_adjustment_garage_cables",
+        "seat_adjustment_garage_vent",
         "garage_rocket_cabinet",
         "seat_adjustment_dock_frame",
     ] {

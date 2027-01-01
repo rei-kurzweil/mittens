@@ -5,6 +5,7 @@ import { matcap_metal } from "../materials/matcap_metal.mms"
 import { cartoon_glass, CARTOON_GLASS_MATCAP } from "../materials/cartoon_glass.mms"
 import { fluorescent_light, cluster_light } from "../fluorescent_light.mms"
 import { stall_door } from "../stall_door.mms"
+import { VENT } from "./garage_vent.mms"
 import { crt_monitor } from "../crt_monitor.mms"
 import { rolling_stool } from "../control_room/rolling_stool.mms"
 import { push_button_panel } from "../control_room/push_button_panel.mms"
@@ -40,7 +41,9 @@ let PAINT_FLOOR = [0.88, 0.88, 0.87]
 let TRIM = [0.90, 0.91, 0.92]
 let METAL = [0.60, 0.62, 0.65]
 let PLASTIC = [0.97, 0.97, 0.96]
-let GLASS = [0.82, 0.92, 0.98]
+// Panes face the garage and can't be seen from inside. The alpha puts them in
+// the see-through pass (cartoon_glass.mms).
+let GLASS = [0.82, 0.92, 0.98, 0.99]
 let CHROME = "assets/textures/pool/chrome-matcap.png"
 
 let DESK = { xs = [-2.5, -0.67, 1.17, 3.0], width = 1.6, depth = 0.8, back = 8.26 }
@@ -101,8 +104,8 @@ fn window(name: str, x: f32, glass: any, trim: any) -> any {
             box([side * (WINDOW.width + FRAME) / 2.0, 0.0, 0.0], [FRAME, WINDOW.height + 2.0 * FRAME, depth], METAL, trim)
             box([0.0, side * (WINDOW.height + FRAME) / 2.0, 0.0], [WINDOW.width, FRAME, depth], METAL, trim)
         }
-        T.scale(WINDOW.width, WINDOW.height, 0.012) {
-            R.cube() { glass Texture.with_uri(CARTOON_GLASS_MATCAP) C.rgba(GLASS[0], GLASS[1], GLASS[2], 1.0) }
+        T.rotation(0.0, Math.pi, 0.0).scale(WINDOW.width, WINDOW.height, 1.0) {
+            R.plane() { glass Texture.with_uri(CARTOON_GLASS_MATCAP) C.rgba(GLASS[0], GLASS[1], GLASS[2], GLASS[3]) }
         }
         Zone.cube([WINDOW.width / 2.0, WINDOW.height / 2.0, 0.05]) { Collidable.static() {} }
     }
@@ -124,8 +127,8 @@ fn door_leaf(width: f32, height: f32, glass: any, trim: any) -> any {
             box([0.0, (at[i] + at[i + 1] - height) / 2.0, 0.0], [pane, at[i + 1] - at[i], thick], PLASTIC, trim)
         }
         for i in [1, 3] {
-            T.position(0.0, (at[i] + at[i + 1] - height) / 2.0, 0.0).scale(pane, at[i + 1] - at[i], 0.01) {
-                R.cube() { glass Texture.with_uri(CARTOON_GLASS_MATCAP) C.rgba(GLASS[0], GLASS[1], GLASS[2], 1.0) }
+            T.position(0.0, (at[i] + at[i + 1] - height) / 2.0, 0.0).scale(pane, at[i + 1] - at[i], 1.0) {
+                R.plane() { glass Texture.with_uri(CARTOON_GLASS_MATCAP) C.rgba(GLASS[0], GLASS[1], GLASS[2], GLASS[3]) }
             }
         }
         // R.cylinder runs up +Y: turned to stick out of each face.
@@ -195,7 +198,11 @@ export fn garage_control_room(name: str, width: f32, height: f32, wall_color: an
         span(c.x0 - WALL, c.x1 + WALL, -0.3, 0.0, c.z0, c.z1 + WALL, PAINT_FLOOR, paint)
         span(c.x0 - WALL, c.x1 + WALL, c.height, c.height + WALL, c.z0, c.z1 + WALL, PAINT, paint)
         span(c.x0 - WALL, c.x0, 0.0, c.height, c.z0, c.z1 + WALL, PAINT, paint)
-        span(c.x1, c.x1 + WALL, 0.0, c.height, c.z0, c.z1 + WALL, PAINT, paint)
+        // The +X wall, round the vent's mouth.
+        span(c.x1, c.x1 + WALL, 0.0, c.height, c.z0, VENT.mouth_z, PAINT, paint)
+        span(c.x1, c.x1 + WALL, 0.0, c.height, VENT.z1, c.z1 + WALL, PAINT, paint)
+        span(c.x1, c.x1 + WALL, 0.0, VENT.y0, VENT.mouth_z, VENT.z1, PAINT, paint)
+        span(c.x1, c.x1 + WALL, VENT.y1, c.height, VENT.mouth_z, VENT.z1, PAINT, paint)
         span(c.x0, c.x1, 0.0, c.height, c.z1, c.z1 + WALL, PAINT, paint)
 
         for i in range(len(DESK.xs)) {

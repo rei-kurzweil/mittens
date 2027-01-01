@@ -22,6 +22,8 @@ layout(set = 0, binding = 0) uniform CameraUBO {
 layout(set=1,binding=1) uniform sampler2D matcap;
 layout(set=1,binding=0,std140) uniform GlassInputs {float brightness; float opacity;} glass;
 void main() {
+    // One-sided: the see-through pass draws back faces too.
+    if (!gl_FrontFacing) discard;
     vec3 normal = normalize(mat3(ubo.view) * normalize(v_normal));
     vec3 view_dir = normalize((ubo.view * vec4(v_world_pos, 1.0)).xyz);
     vec3 r = reflect(view_dir, normal);

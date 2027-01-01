@@ -4,8 +4,13 @@ import { f32 } from "types"
 // sampled by the reflected view direction (glass-matcap.frag), soft
 // diagonal streaks that slide across flat panes as you move. Pair it with
 // its matcap texture on each pane (CARTOON_GLASS_MATCAP), and tint it with
-// C.rgba. opacity (optional, 1.0) below one lets the inside show through
-// (a transparent pass); brightness (optional, 1.0).
+// C.rgba. opacity (optional, 1.0) below one lets the inside show through;
+// brightness (optional, 1.0). Only front faces show: a plane is glass from one
+// side and nothing from the other.
+//
+// Give see-through glass a colour with alpha 0.99: the renderer picks the pass
+// by the colour, not by opacity. At 1.0 the pane is drawn with the solid things
+// and hides whatever behind it is drawn later.
 export let CARTOON_GLASS_MATCAP = "assets/textures/glass/cartoon-glass-matcap.png"
 
 export fn cartoon_glass(opacity, brightness) {

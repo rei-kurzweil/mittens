@@ -5,6 +5,7 @@ import { fluorescent_light } from "../fluorescent_light.mms"
 import { ship_stairs } from "../ship_stairs.mms"
 import { ship_light, flash_light } from "../ship_light.mms"
 import { stall_door } from "../stall_door.mms"
+import { VENT } from "./garage_vent.mms"
 
 // Under repair_garage.mms: a trench across the garage, for working on trucks
 // from below, and the way down to it, a door in the +X wall and a stairwell
@@ -133,7 +134,10 @@ fn stairwell(name: str, concrete: any) -> any {
         // Walls: between it and the garage below the floor, outside, and ends.
         span(WELL.x0 - WALL, WELL.x0, bottom, -SLAB, PIT.z1, WELL.end + WALL, STAIRWELL, concrete)
         span(WELL.x1, WELL.x1 + WALL, bottom, WELL.headroom + WALL, PIT.z0 - WALL, WELL.end + WALL, STAIRWELL, concrete)
-        span(WELL.x0, WELL.x1, bottom, WELL.headroom + WALL, WELL.end, WELL.end + WALL, STAIRWELL, concrete)
+        // The end wall, round the vent's mouth.
+        span(WELL.x0, WELL.x1, bottom, VENT.y0, WELL.end, WELL.end + WALL, STAIRWELL, concrete)
+        span(VENT.x1, WELL.x1, VENT.y0, VENT.y1, WELL.end, WELL.end + WALL, STAIRWELL, concrete)
+        span(WELL.x0, WELL.x1, VENT.y1, WELL.headroom + WALL, WELL.end, WELL.end + WALL, STAIRWELL, concrete)
         span(WELL.x0, WELL.x1, bottom, low + WALL, PIT.z0 - WALL, PIT.z0, STAIRWELL, concrete)
         // The landing behind the door, and the ceilings.
         span(WELL.x0, WELL.x1, -WALL, 0.0, WELL.top, WELL.end, STAIRWELL, concrete)

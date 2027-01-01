@@ -7,6 +7,7 @@ import { anime_surface } from "../materials/anime_surface.mms"
 import { truss, truss_span, TRUSS_WIDTH } from "../truss.mms"
 import { garage_pit, PIT, PIT_DOOR } from "./garage_pit.mms"
 import { garage_control_room } from "./garage_control_room.mms"
+import { garage_vent } from "./garage_vent.mms"
 import { garage_cables } from "./garage_cables.mms"
 import { shared_switches } from "../network/shared_switches.mms"
 
@@ -110,6 +111,7 @@ export fn repair_garage(name: str) -> any {
         floor_piece(PIT.x1, edge, PIT.z0, PIT.z1, concrete)
         pit.root
         control.root
+        garage_vent(name + "_vent")
         garage_cables(name + "_cables", LIGHTS)
         front_row.root
         back_row.root
