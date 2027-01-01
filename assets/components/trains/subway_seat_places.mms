@@ -7,8 +7,13 @@ import { SEAT_WIDTH, SEAT_HEIGHT } from "../ttc/seat.mms"
 // left hand in XR) to stand up in front of it, on the car's deck.
 //
 // Only a grip on the seat itself counts, not on the wall or a pole by it: the
-// grip box is the seat's own, beside its Mountable. So the entry zones only
-// say how near you must be, and may overlap.
+// grip boxes are the seat's own, beside its Mountable. So the entry zones only
+// say how near you must be, and may overlap. The boxes are the cushion and the
+// backrest, with the space over the cushion left open, so something lying on
+// the seat can still be picked up.
+//
+// Whatever loose thing is on the cushion lifts whoever sits down on it
+// (docs/task/sit-on-whats-on-the-seat.md).
 //
 // Parts go in the car's reach-zoned RaycastContext, so the moving car refits
 // none of them. Each seat's hips transform has a name unique in the car; a
@@ -18,6 +23,12 @@ import { SEAT_WIDTH, SEAT_HEIGHT } from "../ttc/seat.mms"
 let HIPS_ABOVE_CUSHION = 0.08
 let HIPS_FROM_MIDDLE = -0.07
 let SEAT_GAP = 0.02
+// The grip boxes, in the bank's frame (the backrest's face is at z -0.20).
+let CUSHION_GRIP_THICK = 0.10
+let BACK_GRIP_Y = 0.76
+let BACK_GRIP_Z = -0.24
+// The most that what's on the seat lifts a sitter.
+let MOST_LIFT = 0.30
 // How near a rider's eyes must be to the seat's hips.
 let REACH = 1.8
 // Where they stand up: eye height over the floor, and out from the seat.
@@ -32,9 +43,20 @@ fn seat_place(name: str, x: f32) -> any {
     let eye = T.position(0.0, 0.67, 0.09) { name = name + "_eye" }
     let exit = T.position(0.0, STANDING_EYE - hips_y, -STAND_OUT) { name = name + "_exit" }
     let entry = Zone.sphere(REACH).role("vehicle_entry") { name = name + "_entry_zone" }
-    let grip = Zone.cube([SEAT_WIDTH / 2.0, 0.30, 0.25]) {
+    // The hips' frame is the bank's turned round: z runs the other way.
+    let grip = T {
         name = name + "_grip"
-        Raycastable.drag_only()
+        T.position(0.0, SEAT_HEIGHT - CUSHION_GRIP_THICK / 2.0 - hips_y, HIPS_FROM_MIDDLE) {
+            Zone.cube([SEAT_WIDTH / 2.0, CUSHION_GRIP_THICK / 2.0, 0.23]) { Raycastable.drag_only() }
+        }
+        T.position(0.0, BACK_GRIP_Y - hips_y, HIPS_FROM_MIDDLE - BACK_GRIP_Z) {
+            Zone.cube([SEAT_WIDTH / 2.0, 0.26, 0.05]) { Raycastable.drag_only() }
+        }
+    }
+    let cushion = Zone.cube([SEAT_WIDTH / 2.0 - 0.03, MOST_LIFT / 2.0, 0.19]) { name = name + "_cushion" }
+    let cushion_frame = T.position(0.0, SEAT_HEIGHT + MOST_LIFT / 2.0 - hips_y, HIPS_FROM_MIDDLE) {
+        name = name + "_cushion_frame"
+        cushion
     }
     let hips = T.position(x, hips_y, HIPS_FROM_MIDDLE).rotation(0.0, Math.pi, 0.0) {
         name = name + "_hips"
@@ -42,9 +64,10 @@ fn seat_place(name: str, x: f32) -> any {
         exit
         entry
         grip
+        cushion_frame
     }
     // The car's air comes along, as for riders standing in it.
-    let mountable = Mountable.entry_zone(entry).mount_anchor(eye).dismount_anchor(exit).seat(hips).air(1.0).on_grip() {
+    let mountable = Mountable.entry_zone(entry).mount_anchor(eye).dismount_anchor(exit).seat(hips).cushion(cushion).air(1.0).on_grip() {
         name = name + "_mountable"
     }
     hold_rider_walking(mountable)

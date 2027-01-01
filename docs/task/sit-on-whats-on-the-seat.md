@@ -22,6 +22,11 @@ windshield.
   box for seats, dash and floor), as the bed does. Drop zones are read only when
   something is let go, so unused ones cost nothing per frame.
 - A grip on a loose item in front of a seat takes it instead of sitting down.
+- Every subway seat has a cushion box too. Its grip boxes are now the cushion
+  and the backrest: the old one filled the space over the cushion, so anything
+  lying there couldn't be reached. Line 1 has the book on a stand by the train's
+  ammo cabinet ([train_readme.mms](../../assets/components/ttc/train_readme.mms)),
+  shared as the train's guns are.
 
 ## Slice 2: laps
 
@@ -46,7 +51,6 @@ windshield.
   [attach events](replicated-transforms.md#attached-objects-events-not-poses).
 - Shared weapons let go in the cab attach on this machine only: the cab has no
   shared mount id, as the bed does.
-- Subway seats have no cushion box.
 - Items stay as they were let go, even in the air above the seat:
   [resting on surfaces](resting-held-objects-on-surfaces.md).
 - Things that fall (bricks) count once they're Grabbable. Otherwise extend

@@ -89,6 +89,28 @@ the frame timings show the upkeep per frame.
 4. **World matrices in the tree's arrays**; `transform_world` reads them.
 5. Body-space bones only if moves are still costly.
 
+### Next: batch neighbouring moves (note, 2027-01-01; not started)
+
+`process_signals` drains all ready intents at once but runs them one by one, so
+each `UpdateTransform` propagates before the next is written. IK queues upper
+arm, forearm and hand together: the hand and a held gun are updated three
+times. Counted before the compact tree: 276 + 261 + 258 nodes for one arm.
+
+1. **Batch in the queue.** For a run of neighbouring `UpdateTransform` intents,
+   write every local pose first, then call `transform_changed_batch` once; it
+   already drops nodes that a batched ancestor covers. End the run at any other
+   intent, at a write with a `TransitionComponent`, and at the signal limit.
+   Matrices are current after each run, as now. Test that batched and single
+   runs give identical matrices.
+2. **Measure** with 4 and 8 NPCs, with `MITTENS_DEFER_IK_VISUALS` 0 and 1. That
+   flag covers what this can't: repeats between IK stages, whose flushes must
+   stay because each stage reads the last one's result.
+3. **Then steps 2 and 3 of the plan above**, if transforms still show. A dirty
+   node is a dirty range of the tree, and a range inside another is dropped, so
+   limbs merge by themselves, with nothing about skeletons built in. Add a debug
+   mode that checks each on-demand read against full propagation. Ranges don't
+   overlap, so they are also where threads could split the work, an avatar each.
+
 ## Constraints
 
 - Transform-parent followers and inverse-local dependents cross subtrees;

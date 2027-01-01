@@ -6,7 +6,8 @@ import { page_stack_material } from "../materials/page_stack.mms"
 // and a spine set slightly in from their edges, round one white box whose
 // sides are banded like pages. Grabbable; it stays where it's let go. Under a
 // ReplicationScope other players see it move and can take it; its name is the
-// id they know it by, so it must be the same for everyone.
+// id they know it by, so it must be the same for everyone. Without a scope it
+// can be shared another way (ttc/train_readme.mms).
 //
 // The origin is under the middle of the back cover. The spine is at -X and
 // the title's top at -Z, so someone standing on its +Z side can read it.

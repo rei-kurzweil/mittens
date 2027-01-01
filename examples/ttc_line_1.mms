@@ -20,6 +20,7 @@ import { peer_players } from "../assets/components/network/peer_players.mms"
 import { shared_mounts } from "../assets/components/network/shared_mounts.mms"
 import { shared_ammo_stock } from "../assets/components/network/shared_ammo_stock.mms"
 import { line_armories } from "../assets/components/ttc/line_armories.mms"
+import { train_readme } from "../assets/components/ttc/train_readme.mms"
 import { concourse_rockets } from "../assets/components/ttc/concourse_rockets.mms"
 import { line_health } from "../assets/components/ttc/line_health.mms"
 import { college_truck } from "../assets/components/ttc/college_truck.mms"
@@ -59,6 +60,8 @@ import { log_marker_pad } from "../assets/components/tools/log_marker_pad.mms"
 // stations a shield or two (ttc/line_armories.mms). Ammo goes only into a gun
 // you're holding. Guns and ammo are
 // shared: taken on one machine, gone on the other, and restocked for both.
+// The green README.md on the stand by the middle car's ammo cabinet can be
+// put on any of the train's seats: sit there and you sit on it.
 // A rocket on each thigh flies (XR), up to three times as fast the longer
 // you thrust. Rockets can be shot: in the air one hit does it, on a shelf
 // about four. Health and your frame rate show over your view; at 0 you're
@@ -222,7 +225,12 @@ if use_xr {
     pointers.push(query("#local_left_pointer"))
     pointers.push(query("#local_right_pointer"))
 }
-for pointer in pointers { armory.bind_pointer(pointer) }
+// A green book by the train's shelves, to put on a seat and sit on.
+let readme = train_readme({ car = line.train.parts[1] loose = armory.root socket = socket rank = rank mounts = mounts })
+for pointer in pointers {
+    armory.bind_pointer(pointer)
+    readme.bind_pointer(pointer)
+}
 let upstairs_supply = concourse_rockets({ concourse = line.union_concourse player = local.root pointers = pointers
     grips = armory.grips socket = socket rank = rank mounts = mounts can_fire = health.can_fire on_explosion = combat.splash })
 // Leg rockets fly (XR): a rocket from the armory on each thigh turns flight
@@ -278,6 +286,7 @@ let players = peer_players({
     on_connect = fn(group, address) {
         combat.connect(group, address)
         armory.connect(group, address)
+        readme.connect(group, address)
         upstairs_supply.connect(group, address)
         truck.connect(group, address)
         mittens.connect(group, address)
@@ -291,6 +300,7 @@ let players = peer_players({
     on_disconnect = fn() {
         combat.disconnect()
         armory.disconnect()
+        readme.disconnect()
         upstairs_supply.disconnect()
         truck.disconnect()
         mittens.disconnect()
