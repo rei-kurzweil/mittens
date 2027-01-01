@@ -7,9 +7,9 @@ import { emissive_surface } from "../materials/emissive_surface.mms"
 //
 //   outside  -  doorway  -  inside
 //
-// From outside the opening is black, from inside it's white. Within `outside_reach`
+// From outside the opening is dark (black, or inside_color), from inside it's white. Within `outside_reach`
 // metres in front of it (or `inside_reach` behind) you're in the doorway room:
-// both sides load and the black (or white) clears as you come nearer
+// both sides load and the dark (or white) clears as you come nearer
 // (assets/shaders/doorway-veil.frag, per eye). Once past it the side you left
 // stops drawing. Things keep their state and collision while not drawn.
 //
@@ -23,7 +23,8 @@ import { emissive_surface } from "../materials/emissive_surface.mms"
 //   and outside_boxes ([[x0, x1, y0, y1, z0, z1]]: the rest of where a viewer on each
 //   side can be), viewer() (the player's position), on_daylight(amount) (1
 //   outside, falling to 0 as you go in: fade the sun with it, which has no
-//   shadows and would light the inside).
+//   shadows and would light the inside), inside_color ([r, g, b], what the
+//   inside looks like from outside; black).
 // Returns { root, graph, inside, outside, doorway }.
 type BrightDoorwayOptions = {
     name: str
@@ -32,6 +33,7 @@ type BrightDoorwayOptions = {
     viewer: any, on_daylight: any
     outside_reach?: f32    // default 3.0
     inside_reach?: f32     // default 1.8
+    inside_color?: any     // default black
 }
 
 // All clear this near, and solid this far before the doorway room ends.
@@ -48,6 +50,8 @@ export fn bright_doorway(options: BrightDoorwayOptions) -> any {
     if options["outside_reach"] != null { out = options.outside_reach }
     let into = INSIDE_REACH
     if options["inside_reach"] != null { into = options.inside_reach }
+    let dim = BLACK
+    if options["inside_color"] != null { dim = options.inside_color }
     let x0 = options.x - options.width / 2.0
     let x1 = options.x + options.width / 2.0
     let z = options.z
@@ -78,7 +82,7 @@ export fn bright_doorway(options: BrightDoorwayOptions) -> any {
     let dark = T.position(options.x, middle, z - 0.01).rotation(0.0, Math.pi, 0.0).scale(options.width, options.height, 1.0) {
         name = name + "_dark"
         Raycastable.disabled()
-        R.plane() { emissive_surface() C.rgba(0.0, 0.0, 0.0, 1.0) }
+        R.plane() { emissive_surface() C.rgba(dim[0], dim[1], dim[2], 1.0) }
     }
     let glare = T.position(options.x, middle, z + 0.01).scale(options.width, options.height, 1.0) {
         name = name + "_glare"
@@ -96,7 +100,7 @@ export fn bright_doorway(options: BrightDoorwayOptions) -> any {
     let material = Material(definition).inputs({
         center = [options.x, middle, z], half_width = options.width / 2.0
         inside_color = WHITE, half_height = middle
-        outside_color = BLACK, clear = VEIL_CLEAR
+        outside_color = dim, clear = VEIL_CLEAR
         inside_solid = into - VEIL_MARGIN, outside_solid = out - VEIL_MARGIN
     })
     let veil = T.position(options.x, middle, z).scale(options.width, options.height, 1.0) {

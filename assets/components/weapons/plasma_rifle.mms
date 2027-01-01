@@ -179,6 +179,7 @@ type PlasmaRifleOptions = {
     restock_beats_per_second?: f32
     restock_seconds?: f32
     return_when_taken?: bool
+    restock_alone?: bool   // restocks without a socket too: give it its pointers (bind_pointer)
     loose?: any   // its stand moves (shared_grabbable's loose)
     start_rate?: f32
     max_rate?: f32
@@ -541,7 +542,7 @@ export fn plasma_rifle(label: str, options: PlasmaRifleOptions) -> any {
         return { root = assembly grip = grip assembly = assembly use_start = use_start use_end = use_end tune = tune
             set_effects = set_effects }
     }
-    if !options["socket"] { return { root = grip grip = grip use_start = use_start use_end = use_end tune = tune } }
+    if !options["socket"] && options["restock_alone"] != true { return { root = grip grip = grip use_start = use_start use_end = use_end tune = tune } }
     // The charge rides the grab sync, as the pistols' ammo does.
     let stock = null
     if !unlimited {

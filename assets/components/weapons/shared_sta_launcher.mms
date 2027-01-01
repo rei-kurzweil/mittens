@@ -23,6 +23,7 @@ type SharedStaLauncherOptions = {
     restock_beats_per_second?: f32
     restock_seconds?: f32
     return_when_taken?: bool
+    restock_alone?: bool   // restocks without a socket too: give it its pointers (bind_pointer)
     loose?: any   // its stand moves (shared_grabbable's loose)
 }
 
@@ -86,7 +87,7 @@ export fn shared_sta_launcher(label: str, options: SharedStaLauncherOptions) -> 
         tool.apply_ammo(amount, returned)
     }
     let grab = null
-    if options["socket"] {
+    if options["socket"] || options["restock_alone"] == true {
         let stock = null
         if restock_rate != null { stock = { capacity = default_ammo apply = apply_ammo on_taken = fn() {
             if restock.timer && options["return_when_taken"] { restock.timer.start() }

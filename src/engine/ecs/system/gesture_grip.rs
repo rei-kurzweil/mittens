@@ -114,30 +114,29 @@ impl GestureSystem {
             {
                 continue;
             }
-            let stays_on = raycaster.is_some_and(|raycaster| {
-                hits.iter()
-                    .find(|hit| hit.2 == raycaster && hit.6.captures_drag())
-                    .is_some_and(|hit| held_while_mounted(world, hit.3))
-            });
-            if !stays_on && attachment_system.try_dismount_for_pointer(world, pointer_cid, rx) {
-                if desktop {
+            // In XR a button gets in and out of seats (seat_button.rs), and a
+            // grip only holds. The desktop's grip does both.
+            if desktop {
+                let stays_on = raycaster.is_some_and(|raycaster| {
+                    hits.iter()
+                        .find(|hit| hit.2 == raycaster && hit.6.captures_drag())
+                        .is_some_and(|hit| held_while_mounted(world, hit.3))
+                });
+                if !stays_on && attachment_system.try_dismount_for_pointer(world, pointer_cid, rx) {
                     desktop_grab_consumed.insert(pointer_cid);
+                    continue;
                 }
-                continue;
             }
             let Some(raycaster) = raycaster else {
                 continue;
             };
-            // A pole or a loose item in front of a seat (a book on it) is held,
-            // not reached through to sit. Doors still are.
+            // A loose item in front of a seat (a book on it) is held, not
+            // reached through to sit. Doors still are.
             let mut mounted = false;
             for hit in hits
                 .iter()
-                .filter(|hit| hit.2 == raycaster && hit.6.captures_drag())
+                .filter(|hit| desktop && hit.2 == raycaster && hit.6.captures_drag())
             {
-                if !desktop && climbable_owner_for_hit(world, hit.3).is_some() {
-                    break;
-                }
                 if attachment_system.try_mount_from_hit(world, pointer_cid, hit.3, rx) {
                     mounted = true;
                     break;
@@ -149,9 +148,7 @@ impl GestureSystem {
                 }
             }
             if mounted {
-                if desktop {
-                    desktop_grab_consumed.insert(pointer_cid);
-                }
+                desktop_grab_consumed.insert(pointer_cid);
                 continue;
             }
             let ordinary_hit = hits

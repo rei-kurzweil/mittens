@@ -25,6 +25,12 @@ pub(crate) struct ActiveCarry {
     root: ComponentId,
 }
 
+impl ActiveCarry {
+    pub(super) fn mountable(&self) -> ComponentId {
+        self.mountable
+    }
+}
+
 /// A carried root whose deck takes `air` (0 to 1) of its air along, and the
 /// deck's frame (see `AttachmentSystem::air_frames`).
 #[derive(Debug, Clone, Copy)]

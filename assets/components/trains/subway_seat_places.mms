@@ -3,8 +3,9 @@ import { hold_rider_walking } from "../vehicles/seat_rider_walking.mms"
 import { SEAT_WIDTH, SEAT_HEIGHT } from "../ttc/seat.mms"
 
 // Somewhere to sit on each of a subway car's seats (ttc/seat.mms banks of
-// two): grip a seat to sit on it facing the way it does, and grip again (the
-// left hand in XR) to stand up in front of it, on the car's deck.
+// two): grip a seat (in XR, look at it and press the seat button, B unless the
+// input settings say A) to sit on it facing the way it does, and again to stand
+// up in front of it, on the car's deck.
 //
 // Only a grip on the seat itself counts, not on the wall or a pole by it: the
 // grip boxes are the seat's own, beside its Mountable. So the entry zones only

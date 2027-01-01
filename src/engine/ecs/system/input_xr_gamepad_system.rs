@@ -120,14 +120,14 @@ impl InputXRGamepadSystem {
         emit: &mut dyn SignalEmitter,
         dt_sec: f32,
     ) {
-        self.tick_with_settings(world, visuals, xr, XrStickMode::default(), None, emit, dt_sec);
+        self.tick_with_settings(world, visuals, *xr.xr_gamepad_state(), XrStickMode::default(), None, emit, dt_sec);
     }
 
     pub(super) fn tick_with_settings(
         &mut self,
         world: &mut World,
         visuals: &mut VisualWorld,
-        xr: &XrSystem,
+        xr: XrGamepadState,
         default_stick_mode: XrStickMode,
         emote_stick_owner: Option<ComponentId>,
         emit: &mut dyn SignalEmitter,
@@ -136,7 +136,7 @@ impl InputXRGamepadSystem {
         self.tick_with_state(
             world,
             visuals,
-            *xr.xr_gamepad_state(),
+            xr,
             default_stick_mode,
             emote_stick_owner,
             emit,

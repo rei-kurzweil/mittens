@@ -1,6 +1,14 @@
 use super::{Component, ComponentRef};
 use crate::engine::ecs::{ComponentId, IntentValue, SignalEmitter};
 
+/// What the seat button would do now (seat_button.rs): get into `mountable`,
+/// or, seated in it, get out.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SeatOffer {
+    pub mountable: ComponentId,
+    pub seated: bool,
+}
+
 /// Declares a participant whose movement root can be attached to a Mountable.
 #[derive(Debug, Clone, PartialEq)]
 pub struct RiderComponent {
@@ -17,6 +25,8 @@ pub struct RiderComponent {
     pub(crate) seat_lift: f32,
     /// Runtime: metres ahead of that seat, in someone's lap.
     pub(crate) seat_forward: f32,
+    /// Runtime, XR riders only: see `SeatOffer`.
+    pub(crate) seat_offer: Option<SeatOffer>,
 }
 
 impl Default for RiderComponent {
@@ -36,6 +46,7 @@ impl RiderComponent {
             seat: None,
             seat_lift: 0.0,
             seat_forward: 0.0,
+            seat_offer: None,
         }
     }
 

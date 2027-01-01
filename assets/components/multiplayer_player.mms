@@ -2,6 +2,7 @@ import { make_rooftop_player } from "./characters/rooftop_player.mms"
 import { player_dock } from "./ui/player_dock.mms"
 import { peer_players } from "./network/peer_players.mms"
 import { voice_controls } from "./network/voice_controls.mms"
+import { shared_mounts } from "./network/shared_mounts.mms"
 
 // Everything a scene needs to be walked around in, alone or with one other
 // player: the local player (make_rooftop_player), its desktop or XR controls,
@@ -36,7 +37,8 @@ import { voice_controls } from "./network/voice_controls.mms"
 //   next one), view ("desktop" or "xr", instead of MITTENS_VIEW)
 // Returns { local, use_xr, use_desktop, spawn (this player's), panels (the
 //   dock), networked, net, socket, rank (1 host, 2 client), players
-//   (peer_players), share(item) }; net, socket and players are null in single
+//   (peer_players), share(item), mounts (a shared_mounts with both players'
+//   hands and equipment slots, for shared weapons) }; net, socket and players are null in single
 //   player.
 type MultiplayerPlayerOptions = {
     name: str
@@ -50,6 +52,9 @@ type MultiplayerPlayerOptions = {
 }
 
 let SIDE_BY_SIDE = 1.2
+// Both players' hands and equipment slots, as shared frames: this plus 10 for
+// each rank, on both machines.
+let SLOT_IDS = 1000
 
 export fn multiplayer_player(options: MultiplayerPlayerOptions) -> any {
     let name = options.name
@@ -118,6 +123,8 @@ export fn multiplayer_player(options: MultiplayerPlayerOptions) -> any {
         opaque_bucket = "near"
     })
     local.root.update_transform(spawn)
+    let mounts = shared_mounts()
+    local.share_equipment(mounts, SLOT_IDS + 10 * session.rank)
     if use_desktop {
         I.speed(2.0) {
             name = "local_desktop_locomotion"
@@ -135,6 +142,7 @@ export fn multiplayer_player(options: MultiplayerPlayerOptions) -> any {
             net = session.net, socket = session.socket, remote_port = remote_port, local = local
             use_xr = use_xr, use_desktop = use_desktop, remote_spawn = peer_spawn, blend_root = true, voice = true
             on_status = fn(text: str) { print("[" + name + "] " + text) }
+            on_remote = fn(remote: any) { remote.share_equipment(mounts, SLOT_IDS + 10 * (3 - session.rank)) }
             on_connect = fn(group: any, address: str) {
                 shared.group = group
                 shared.address = address
@@ -166,6 +174,6 @@ export fn multiplayer_player(options: MultiplayerPlayerOptions) -> any {
     return {
         local = local, use_xr = use_xr, use_desktop = use_desktop, spawn = spawn, panels = panels
         networked = networked, net = session.net, socket = session.socket, rank = session.rank
-        players = session.players, share = share
+        players = session.players, share = share, mounts = mounts
     }
 }

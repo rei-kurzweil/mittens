@@ -219,6 +219,7 @@ type ShipMachinePistolOptions = {
     restock_beats_per_second?: f32
     restock_seconds?: f32
     return_when_taken?: bool
+    restock_alone?: bool   // restocks without a socket too: give it its pointers (bind_pointer)
     loose?: any   // its stand moves (shared_grabbable's loose)
 }
 
@@ -509,7 +510,7 @@ export fn ship_machine_pistol(label: str, options: ShipMachinePistolOptions) -> 
     // One weapon fits on each thigh slot (avatar_equipment.mms).
     grip.equipment_kind = "weapon"
     let grip_mount = grip
-    if sharing.socket {
+    if sharing.socket || (options && options["restock_alone"] == true) {
         let stock = null
         let restock_rate = options["restock_beats_per_second"]
         if restock_rate != null { stock = { capacity = ammunition apply = apply_ammo on_taken = fn() {
@@ -536,7 +537,7 @@ export fn ship_machine_pistol(label: str, options: ShipMachinePistolOptions) -> 
     // the pointer ends the hold, but the grab system then sends no GrabEnd, so
     // the hold is cleared here. Shared (networked) grips aren't supported yet.
     assembly.take_from_player = fn() {
-        if !held.active || sharing.socket { return false }
+        if !held.active || sharing.grab { return false }
         held.active = false
         held.pointer = null
         tool.use_end()
@@ -562,11 +563,13 @@ export fn ship_machine_pistol(label: str, options: ShipMachinePistolOptions) -> 
     assembly.full_auto = full_auto
     assembly.health_scale = MACHINE_PISTOL_HEALTH
     assembly.muzzle_pose = fn() { return tool.root.world_trs() }
-    if sharing.socket {
+    if sharing.grab {
         // What stands on the shelf: with a moving one, attach it there and
         // the assembly (its beams) to the scene.
         assembly.stand = sharing.grab.root
         assembly.bind_pointer = sharing.grab.bind_pointer
+    }
+    if sharing.socket {
         assembly.connect = fn(group, address) {
             sharing.grab.connect(group, address)
             tool.network.connect(group, address)

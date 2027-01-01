@@ -110,8 +110,9 @@ The former procedural truck, pedals, dashboard fixtures and gauges remain in
 `pickup_truck_prototype.mms`. Cube-based damage still works on that prototype;
 the imported truck cuts closed GLB parts while retaining its open lower cabin.
 
-To drive, stand beside the left door and point at the truck. Use XR grip or a
-desktop left click to enter; use the left grip or another left click to exit.
+To drive, stand beside the left door. In XR look at the seat and press B (or A, if
+the input settings say so) to enter, and again to exit; on desktop right click the
+truck, and right click again.
 W/S drive forward/reverse, A/D steer, and Space brakes. XR uses the left stick.
 Each vehicle factory returns an existing `Velocity.rotation_basis(body)` component
 with one immediate child vehicle transform. Native Velocity integrates translation

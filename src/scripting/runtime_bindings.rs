@@ -96,6 +96,8 @@ pub enum MittensApi {
     InputExpressionStickSet,
     InputVoiceButtonGet,
     InputVoiceButtonSet,
+    InputSeatButtonGet,
+    InputSeatButtonSet,
     NetworkAutoAcceptGet,
     NetworkAutoAcceptSet,
     PhysicsRaycast,

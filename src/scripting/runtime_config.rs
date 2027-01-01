@@ -1106,6 +1106,12 @@ pub fn build_mittens_runtime() -> Result<MittensRuntime, mms::RuntimeSpecError> 
                         "set_enabled",
                         method(vec![mms::ValueType::Bool], mms::ValueType::Null),
                     );
+                    host_method(
+                        component,
+                        canonical,
+                        "seat_offer",
+                        method(vec![], mms::ValueType::Any),
+                    );
                 }
                 "Integrity" => {
                     component
@@ -1249,6 +1255,7 @@ pub fn build_mittens_runtime() -> Result<MittensRuntime, mms::RuntimeSpecError> 
                         .builder_call("context", any(1))
                         .builder_call("air", floats(1))
                         .builder_call("shared", strings(1))
+                        .builder_call("verb", strings(1))
                         .builder_call("seat", any(1))
                         .builder_call("cushion", any(1))
                         .builder_call("on_grip", no_args())

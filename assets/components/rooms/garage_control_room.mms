@@ -6,14 +6,13 @@ import { cartoon_glass, CARTOON_GLASS_MATCAP } from "../materials/cartoon_glass.
 import { fluorescent_light, cluster_light } from "../fluorescent_light.mms"
 import { stall_door } from "../stall_door.mms"
 import { VENT } from "./garage_vent.mms"
-import { crt_monitor } from "../crt_monitor.mms"
 import { rolling_stool } from "../control_room/rolling_stool.mms"
 import { push_button_panel } from "../control_room/push_button_panel.mms"
 
 // The control room behind repair_garage.mms's back (+Z) wall, and that wall:
 // two big windows onto the garage over a base board, and, to their left seen
 // from the garage, a door with glass above and below a white band. Desks stand
-// along the windows; the one by the door has the light buttons. It's painted
+// along the windows, clear but for the light buttons on the one by the door. It's painted
 // almost white. Its door swings into the garage.
 //
 // Positions are the garage's. CONTROL is where things are, for the cables
@@ -147,9 +146,8 @@ fn door_leaf(width: f32, height: f32, glass: any, trim: any) -> any {
     return leaf
 }
 
-fn desk(name: str, x: f32, monitor_x: f32, trim: any) -> any {
+fn desk(name: str, x: f32, trim: any) -> any {
     let top = CONTROL.panel[1]
-    let keyboard = [0.44, 0.022, 0.15]
     let z = DESK.back + DESK.depth / 2.0
     return T.position(x, 0.0, z) {
         name = name
@@ -158,9 +156,7 @@ fn desk(name: str, x: f32, monitor_x: f32, trim: any) -> any {
             box([side * (DESK.width / 2.0 - 0.04), (top - 0.04) / 2.0, 0.0], [0.04, top - 0.04, DESK.depth - 0.08], DESK_LEG, trim)
         }
         T.position(0.0, top / 2.0, 0.0) { Zone.cube([DESK.width / 2.0, top / 2.0, DESK.depth / 2.0]) { Collidable.static() {} } }
-        T.position(monitor_x, top, -0.04) { crt_monitor() }
-        box([monitor_x, top + keyboard[1] / 2.0, 0.28], keyboard, [0.80, 0.79, 0.72], trim)
-        T.position(monitor_x, 0.0, 0.78).rotation(0.0, Math.pi, 0.0) { rolling_stool({ name = name + "_stool" }) }
+        T.position(0.0, 0.0, 0.78).rotation(0.0, Math.pi, 0.0) { rolling_stool({ name = name + "_stool" }) }
     }
 }
 
@@ -205,12 +201,7 @@ export fn garage_control_room(name: str, width: f32, height: f32, wall_color: an
         span(c.x1, c.x1 + WALL, VENT.y1, c.height, VENT.mouth_z, VENT.z1, PAINT, paint)
         span(c.x0, c.x1, 0.0, c.height, c.z1, c.z1 + WALL, PAINT, paint)
 
-        for i in range(len(DESK.xs)) {
-            // The last desk's monitor makes room for the buttons.
-            let monitor_x = 0.0
-            if i == len(DESK.xs) - 1 { monitor_x = -0.35 }
-            desk(name + "_desk_" + i, DESK.xs[i], monitor_x, trim)
-        }
+        for i in range(len(DESK.xs)) { desk(name + "_desk_" + i, DESK.xs[i], trim) }
         T.position(c.panel[0], c.panel[1], c.panel[2]) { panel.root }
         for x in light_xs {
             T.position(x, c.height, middle_z).rotation(0.0, Math.pi / 2.0, 0.0) {

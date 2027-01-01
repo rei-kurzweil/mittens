@@ -10,7 +10,8 @@ import { VENT } from "./garage_vent.mms"
 // Under repair_garage.mms: a trench across the garage, for working on trucks
 // from below, and the way down to it, a door in the +X wall and a stairwell
 // behind that wall. The trench runs along X between a parked truck's front and
-// rear wheels, with steel slabs laid across it, solid to walk and drive on. Red
+// rear wheels, with steel slabs laid across it, solid to walk and drive on, but
+// for a few that are missing by the raised truck. Red
 // lights blink under the slabs.
 //
 // The garage leaves the holes for it: PIT in its floor, PIT_DOOR in its wall.
@@ -22,6 +23,10 @@ type StairWell = { x0: f32, x1: f32, foot: f32, top: f32, end: f32, headroom: f3
 type PitDoor = { z0: f32, z1: f32, height: f32 }
 export let PIT: PitSize = { x0 = -4.1, x1 = 6.5, z0 = -2.35, z1 = -0.85, depth = 2.4, lights = 8 }
 export let PIT_DOOR: PitDoor = { z0 = 3.2, z1 = 4.3, height = 2.1 }
+// The opening in the stairwell's outer wall at its foot, across from the trench:
+// garage_tunnel.mms goes on from there.
+type TunnelMouth = { z0: f32, z1: f32, top: f32 }
+export let TUNNEL: TunnelMouth = { z0 = -2.15, z1 = -1.05, top = -0.3 }
 
 // The garage's floor slab and its walls.
 let SLAB = 0.3
@@ -43,6 +48,9 @@ let DOOR_COLOR = [0.42, 0.47, 0.52]
 // Red lights hang under every third slab, each centred on its slab. One
 // TubeLight lights the trench for all of them, shining as a point at each.
 let SLABS = 3 * PIT.lights
+// These are missing (none with a light): one gap under the truck on the stands,
+// to work on it from below, and one beside it, big enough to fall down.
+let MISSING = [2, 3, 5, 6]
 let SLAB_GAP = 0.12
 let SLAB_THICK = 0.03
 let LIGHT_DROP = 0.18
@@ -70,25 +78,46 @@ export fn stair_ceiling(t: f32, out: f32) -> vec3 {
     ]
 }
 
+fn is_missing(slab: f32) -> bool {
+    for i in MISSING { if i == slab { return true } }
+    return false
+}
+
 fn cover(name: str) -> any {
     let steel = anime_surface()
     let length = PIT.x1 - PIT.x0
     let width = PIT.z1 - PIT.z0
     let pitch = length / SLABS
     let middle_z = (PIT.z0 + PIT.z1) / 2.0
+    // The slabs between gaps: [first, one past the last].
+    let runs = []
+    let first = 0
+    for i in range(SLABS + 1) {
+        if i == SLABS || is_missing(i) {
+            if i > first { runs.push([first, i]) }
+            first = i + 1
+        }
+    }
     return T.position((PIT.x0 + PIT.x1) / 2.0, 0.0, middle_z) {
         name = name
         CombineMesh {
             name = name + "_slabs"
             steel
             for i in range(SLABS) {
-                T.position((i + 0.5) * pitch - length / 2.0, -SLAB_THICK / 2.0, 0.0).scale(pitch - SLAB_GAP, SLAB_THICK, width) {
-                    R.cube() { C.rgba(STEEL[0], STEEL[1], STEEL[2], 1.0) }
+                if !is_missing(i) {
+                    T.position((i + 0.5) * pitch - length / 2.0, -SLAB_THICK / 2.0, 0.0).scale(pitch - SLAB_GAP, SLAB_THICK, width) {
+                        R.cube() { C.rgba(STEEL[0], STEEL[1], STEEL[2], 1.0) }
+                    }
                 }
             }
         }
-        // One solid top: a foot or a wheel doesn't catch between the slabs.
-        T.position(0.0, -0.04, 0.0) { Zone.cube([length / 2.0, 0.04, width / 2.0]) { Collidable.static().friction(0.85) {} } }
+        // One solid top between gaps: a foot or a wheel doesn't catch between
+        // the slabs.
+        for run in runs {
+            T.position((run[0] + run[1]) / 2.0 * pitch - length / 2.0, -0.04, 0.0) {
+                Zone.cube([(run[1] - run[0]) * pitch / 2.0, 0.04, width / 2.0]) { Collidable.static().friction(0.85) {} }
+            }
+        }
     }
 }
 
@@ -133,7 +162,10 @@ fn stairwell(name: str, concrete: any) -> any {
         name = name
         // Walls: between it and the garage below the floor, outside, and ends.
         span(WELL.x0 - WALL, WELL.x0, bottom, -SLAB, PIT.z1, WELL.end + WALL, STAIRWELL, concrete)
-        span(WELL.x1, WELL.x1 + WALL, bottom, WELL.headroom + WALL, PIT.z0 - WALL, WELL.end + WALL, STAIRWELL, concrete)
+        // (The outside one goes round the tunnel's mouth.)
+        span(WELL.x1, WELL.x1 + WALL, bottom, WELL.headroom + WALL, TUNNEL.z1, WELL.end + WALL, STAIRWELL, concrete)
+        span(WELL.x1, WELL.x1 + WALL, bottom, WELL.headroom + WALL, PIT.z0 - WALL, TUNNEL.z0, STAIRWELL, concrete)
+        span(WELL.x1, WELL.x1 + WALL, TUNNEL.top, WELL.headroom + WALL, TUNNEL.z0, TUNNEL.z1, STAIRWELL, concrete)
         // The end wall, round the vent's mouth.
         span(WELL.x0, WELL.x1, bottom, VENT.y0, WELL.end, WELL.end + WALL, STAIRWELL, concrete)
         span(VENT.x1, WELL.x1, VENT.y0, VENT.y1, WELL.end, WELL.end + WALL, STAIRWELL, concrete)

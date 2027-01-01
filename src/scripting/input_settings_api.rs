@@ -1,6 +1,6 @@
 use super::MittensHost;
 use crate::engine::ecs::component::XrStickMode;
-use crate::engine::ecs::system::{ExpressionStick, GrabMode, VoiceButton};
+use crate::engine::ecs::system::{ExpressionStick, GrabMode, SeatButton, VoiceButton};
 use crate::engine::user_input::HandModifier;
 use crate::scripting::runtime_config::{MittensApi, MittensBinding};
 use meow_meow_script as mms;
@@ -29,6 +29,17 @@ pub(crate) fn register(builder: &mut mms::RuntimeSpecBuilder<MittensBinding>) {
                 "set_expression_stick",
                 Sig::new(vec![T::String], T::Null),
                 MittensBinding::Api(MittensApi::InputExpressionStickSet),
+            );
+            // The right-hand button that gets in and out of seats: "b" or "a".
+            xr.api(
+                "seat_button",
+                Sig::new(vec![], T::String),
+                MittensBinding::Api(MittensApi::InputSeatButtonGet),
+            );
+            xr.api(
+                "set_seat_button",
+                Sig::new(vec![T::String], T::Null),
+                MittensBinding::Api(MittensApi::InputSeatButtonSet),
             );
         });
         // The voice chat button: "mute" (voice activation; a press mutes or
@@ -167,6 +178,33 @@ impl MittensHost<'_, '_> {
             _ => Err(mms::HostError::failure(
                 "InputSettings.grab",
                 "expected a kind and optionally a mode",
+            )),
+        }
+    }
+
+    pub(super) fn invoke_seat_button(
+        &mut self,
+        args: &[mms::TransportValue],
+    ) -> Result<mms::HostResponse, mms::HostError> {
+        use mms::{HostResponse as S, TransportValue as V};
+        let settings = self.input_settings.as_deref_mut().ok_or_else(|| {
+            mms::HostError::unavailable("InputSettings.xr", "input settings are unavailable")
+        })?;
+        match args {
+            [] => Ok(S::Transport(V::String(settings.seat_button().as_str().into()))),
+            [V::String(name)] => {
+                let button = SeatButton::parse(name).ok_or_else(|| {
+                    mms::HostError::failure(
+                        "InputSettings.xr.set_seat_button",
+                        "expected \"a\" or \"b\"",
+                    )
+                })?;
+                settings.set_seat_button(button, self.emit);
+                Ok(S::Unit)
+            }
+            _ => Err(mms::HostError::failure(
+                "InputSettings.xr",
+                "expected a button name",
             )),
         }
     }

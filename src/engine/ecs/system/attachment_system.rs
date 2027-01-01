@@ -63,13 +63,17 @@ pub struct AttachmentSystem {
     left_seats: HashMap<ComponentId, ComponentId>,
     /// What each mounted rider sits on (seat_stack.rs).
     stacks: HashMap<ComponentId, seat_stack::SeatStack>,
+    seat_button: seat_button::SeatButtonState,
 }
 
 #[path = "attachment_carry.rs"]
 mod carry;
+#[path = "seat_button.rs"]
+mod seat_button;
 #[path = "seat_stack.rs"]
 mod seat_stack;
 pub(crate) use carry::{AirFrame, CarryContact, carrier_of, carrier_velocity, rider_seat, rider_seat_offset, shared_carrier_named, shared_carrier_of, shared_seat_named};
+pub(crate) use seat_button::seat_position;
 
 impl AttachmentSystem {
     pub fn mounted_relationship(
@@ -187,9 +191,9 @@ impl AttachmentSystem {
         self.mounted_this_frame.clear();
     }
 
-    /// Temporary first-slice escape gesture: a new left-hand (or non-XR)
-    /// grip press in the mounted Rider's scope pops that Rider's current edge.
-    /// Right grip remains available to the mounted control layer.
+    /// A new desktop grip (or a scripted left-hand one) in the mounted
+    /// Rider's scope pops that Rider's current edge. XR riders get out with a
+    /// button (seat_button.rs).
     pub fn try_dismount_for_pointer(
         &mut self,
         world: &mut World,
@@ -1007,6 +1011,61 @@ mod tests {
                 .filter(|s| matches!(s.event, Some(EventSignal::MountEnded { .. })))
                 .count(),
         )
+    }
+
+    #[test]
+    fn the_seat_button_offers_what_is_looked_at_and_gets_in_and_out() {
+        use crate::engine::ecs::component::SeatOffer;
+        // The seat is 10 m along +X, and the zone round the car holds them.
+        let mut f = fixture([0.0; 3]);
+        let mut system = AttachmentSystem::default();
+        let mut emit = CommandQueue::new();
+        system.register_rider(f.rider);
+        system.register(&mut f.world, f.mountable, &mut emit);
+        let offer = |f: &Fixture| {
+            f.world.get_component_by_id_as::<RiderComponent>(f.rider).unwrap().seat_offer
+        };
+        let turn = |f: &mut Fixture, yaw: f32| {
+            let anchor = f.world.get_component_by_id_as_mut::<TransformComponent>(f.anchor).unwrap();
+            let (s, c) = yaw.sin_cos();
+            let mut pose = anchor.transform.matrix_world();
+            pose[0] = [c, 0.0, -s, 0.0];
+            pose[2] = [s, 0.0, c, 0.0];
+            anchor.transform.set_matrix_world(pose);
+        };
+        // Facing -Z, it's at a right angle: a press is left for the jump.
+        assert!(!system.tick_seat_button(&mut f.world, true, 0.2, &mut emit));
+        assert_eq!(offer(&f), None);
+        system.tick_seat_button(&mut f.world, false, 0.2, &mut emit);
+
+        // Facing +X.
+        turn(&mut f, -std::f32::consts::FRAC_PI_2);
+        system.tick_seat_button(&mut f.world, false, 0.2, &mut emit);
+        assert_eq!(offer(&f), Some(SeatOffer { mountable: f.mountable, seated: false }));
+        // Held still by something else, or flying: nothing on offer.
+        let input = f.input;
+        let set = |f: &mut Fixture, locomotion: bool| {
+            f.world
+                .get_component_by_id_as_mut::<InputXRGamepadComponent>(input)
+                .unwrap()
+                .locomotion = locomotion;
+        };
+        set(&mut f, false);
+        system.tick_seat_button(&mut f.world, false, 0.2, &mut emit);
+        assert_eq!(offer(&f), None);
+        set(&mut f, true);
+
+        assert!(system.tick_seat_button(&mut f.world, true, 0.01, &mut emit));
+        assert!(system.mounted_relationship(&f.world, f.rider).is_some());
+        assert_eq!(offer(&f), Some(SeatOffer { mountable: f.mountable, seated: true }));
+        // Held, it stays the seat's press and does nothing more.
+        assert!(system.tick_seat_button(&mut f.world, true, 0.2, &mut emit));
+        assert!(system.mounted_relationship(&f.world, f.rider).is_some());
+        assert!(!system.tick_seat_button(&mut f.world, false, 0.2, &mut emit));
+        // Walking is off in a seat; the button still gets out.
+        set(&mut f, false);
+        assert!(system.tick_seat_button(&mut f.world, true, 0.01, &mut emit));
+        assert!(system.mounted_relationship(&f.world, f.rider).is_none());
     }
 
     #[test]

@@ -416,10 +416,20 @@ impl SystemWorld {
                 rx: &mut self.rx,
             },
         );
+        // A press that gets in or out of a seat is that and nothing else.
+        let mut gamepad = *self.xr.xr_gamepad_state();
+        let seat_button = match self.input_settings.seat_button() {
+            crate::engine::ecs::system::SeatButton::A => &mut gamepad.hands[1].button_a,
+            crate::engine::ecs::system::SeatButton::B => &mut gamepad.hands[1].button_b,
+        };
+        let seat_down = gamepad.active && seat_button.is_some_and(|button| button.0);
+        if self.attachment.tick_seat_button(world, seat_down, dt_sec, queue) {
+            *seat_button = Some((false, 0.0));
+        }
         self.input_xr_gamepad.tick_with_settings(
             world,
             visuals,
-            &self.xr,
+            gamepad,
             self.input_settings.xr_stick_mode(),
             emote_stick_owner,
             queue,

@@ -13,6 +13,8 @@ pub(crate) struct CarrierMotion {
     pub step_sec: f32,
 }
 
+const DEFAULT_VERB: &str = "sit";
+
 /// Declares a single-seat attachment destination for a Rider.
 #[derive(Debug, Clone, PartialEq)]
 pub struct MountableComponent {
@@ -22,6 +24,8 @@ pub struct MountableComponent {
     /// A free seat takes any registered Rider whose movement root enters this
     /// zone, without a grip (jumping into a truck bed).
     pub auto_mount_zone: Option<ComponentRef>,
+    /// Players get in by themselves: a desktop grip on its owner, or the XR
+    /// seat button (seat_button.rs).
     pub on_grip: bool,
     pub enabled: bool,
     /// A deck rather than a seat: riders whose movement root enters
@@ -48,6 +52,8 @@ pub struct MountableComponent {
     /// as a sitter. Riders sit on top of loose items in it, lifted at most the
     /// box's height (seat_stack.rs).
     pub cushion: Option<ComponentRef>,
+    /// What getting in is called, after "press B to".
+    pub verb: String,
     pub(crate) motion: Option<CarrierMotion>,
 }
 
@@ -72,6 +78,7 @@ impl MountableComponent {
             shared_id: None,
             seat: None,
             cushion: None,
+            verb: DEFAULT_VERB.into(),
             motion: None,
         }
     }
@@ -99,6 +106,11 @@ impl MountableComponent {
 
     pub fn cushion(mut self, value: ComponentRef) -> Self {
         self.cushion = Some(value);
+        self
+    }
+
+    pub fn verb(mut self, verb: &str) -> Self {
+        self.verb = verb.to_string();
         self
     }
 
@@ -205,6 +217,9 @@ impl Component for MountableComponent {
         }
         if let Some(id) = &self.shared_id {
             expression = expression.with_call("shared", vec![s(id)]);
+        }
+        if self.verb != DEFAULT_VERB {
+            expression = expression.with_call("verb", vec![s(&self.verb)]);
         }
         if self.on_grip {
             expression = expression.with_call("on_grip", vec![]);

@@ -2,13 +2,15 @@
 // green README.md on the truck's seat and sit on it. The garage holds the
 // truck, another up on jack stands, work benches, and the book on a rolling
 // table with a note saying what to do. A door on the right leads down to a
-// trench under both trucks, and a cabinet by it has rockets (one on each thigh
-// flies, in XR). Through the glass door at the back is the control room, with
+// trench under both trucks, which has a crate of weapons at its far end and a few
+// slabs missing by the blue truck; the other way at the foot of the stairs, a tunnel
+// leads to a room with more, all of which comes back. A cabinet by the door has
+// rockets (one on each thigh flies, in XR). Through the glass door at the back is the control room, with
 // buttons for the ceiling lights and the trench's red ones.
 //
 // The entranceway is open: outside is a parking lot with a cliff on one side and
 // a chain-link fence round the rest. Only the side you're on is drawn, and both
-// near the door (bright_doorway.mms). The fence is half real wires (toward the
+// near the door (bright_doorway.mms). The pavement can be blown up. The fence is half real wires (toward the
 // building) and half a texture, to compare.
 //
 // Anything loose on the seat lifts whoever sits down on it. What's let go in the
@@ -22,13 +24,16 @@
 // MITTENS_MULTIPLAYER_NAME. You see each other, who sits where, and the trucks'
 // doors, and either of you can take the book.
 // Desktop: WASD and mouse look, V toggles camera, right click grabs, sits and
-// stands up. XR: grips do. In the dock, Avatar has Flandre, who is small, and
-// Humanoid sets any avatar's height. The truck on the ground drives: sit at the
-// wheel, press its power button, then WASD (Space brakes) or the left stick.
+// stands up. XR: grips grab, and B sits and gets up (or A: the dock's Input
+// settings). In the dock, Avatar has Flandre, who is small, and Humanoid sets any
+// avatar's height. The truck on the ground drives: sit at the wheel, press its
+// power button, then WASD (Space brakes) or the left stick.
 
 import { multiplayer_player } from "../assets/components/multiplayer_player.mms"
 import { require_leg_rockets_for_flight } from "../assets/components/characters/rocket_flight_equipment.mms"
 import { repair_garage, ENTRANCE } from "../assets/components/rooms/repair_garage.mms"
+import { garage_armory } from "../assets/components/rooms/garage_armory.mms"
+import { STORE } from "../assets/components/rooms/garage_tunnel.mms"
 import { bright_doorway, INSIDE_REACH } from "../assets/components/rooms/bright_doorway.mms"
 import { garage_lot, FACILITY } from "../assets/components/rooms/garage_lot.mms"
 import { fall_respawn } from "../assets/components/fall_respawn.mms"
@@ -62,14 +67,21 @@ let OUT = 3.0
 let DOOR_LOW = ENTRANCE.x - ENTRANCE.width / 2.0
 let DOOR_HIGH = ENTRANCE.x + ENTRANCE.width / 2.0
 let WIDE = 200.0
+// The inside seen from the lot: a dim grey, darker than the building.
+let SHADE = [0.34, 0.35, 0.37]
+// Lower than this is underground, beside the building.
+let GROUND = -0.15
 let entrance = bright_doorway({
     name = "seat_adjustment_entrance"
     x = ENTRANCE.x, z = ENTRANCE.z, width = ENTRANCE.width, height = ENTRANCE.height
     outside_reach = OUT
+    inside_color = SHADE
     inside_boxes = [
         [-FACILITY.half, FACILITY.half, -4.0, 6.0, ENTRANCE.z + INSIDE_REACH, FACILITY.back],
         [-FACILITY.half, DOOR_LOW - INSIDE_REACH, -4.0, 6.0, ENTRANCE.z, ENTRANCE.z + INSIDE_REACH],
         [DOOR_HIGH + INSIDE_REACH, FACILITY.half, -4.0, 6.0, ENTRANCE.z, ENTRANCE.z + INSIDE_REACH],
+        // The room at the end of the tunnel.
+        [FACILITY.half, STORE.x1 + 0.5, -4.0, GROUND, STORE.z0 - 0.5, STORE.z1 + 0.5],
     ]
     outside_boxes = [
         [-WIDE, WIDE, -4.0, WIDE, -WIDE, ENTRANCE.z - OUT],
@@ -77,7 +89,7 @@ let entrance = bright_doorway({
         [DOOR_HIGH + OUT, WIDE, -4.0, WIDE, ENTRANCE.z - OUT, FACILITY.front],
         [-WIDE, WIDE, ENTRANCE.height + OUT, WIDE, ENTRANCE.z - OUT, WIDE],
         [-WIDE, -FACILITY.half, -4.0, WIDE, FACILITY.front, WIDE],
-        [FACILITY.half, WIDE, -4.0, WIDE, FACILITY.front, WIDE],
+        [FACILITY.half, WIDE, GROUND, WIDE, FACILITY.front, WIDE],
         [-WIDE, WIDE, -4.0, WIDE, FACILITY.back, WIDE],
     ]
     viewer = fn() { return player.local.root.world_trs().translation }
@@ -88,16 +100,27 @@ entrance.inside.attach(garage.root)
 entrance.outside.attach(lot.root)
 fall_respawn("seat_adjustment_fall_respawn", { min_x = -3.0, max_x = 3.0, min_z = -28.0, max_z = -12.0 }, 0.0, 6.0)
 
-// Against the right wall. Each player's rockets are their own for now. One that's
-// been taken belongs to neither side of the entranceway: it can be put down outside.
-let taken_rockets = T { name = "seat_adjustment_taken_rockets" }
-taken_rockets
+// What's been taken belongs to neither side of the entranceway: it can be put
+// down outside.
+let taken = T { name = "seat_adjustment_taken" }
+taken
+// Against the right wall. Each player's rockets are their own for now.
 let cabinet = T.position(6.25, 0.0, 1.4).rotation(0.0, -Math.pi / 2.0, 0.0) {
     sta_ammo_cabinet("garage_rocket_cabinet", {
-        shelves = 2, fast = true, restock_seconds = ROCKET_RESTOCK_SECONDS, loose = taken_rockets
+        shelves = 2, fast = true, restock_seconds = ROCKET_RESTOCK_SECONDS, loose = taken
     })
 }
 entrance.inside.attach(cabinet)
+let armory = garage_armory({
+    name = "garage_armory", socket = player.socket, rank = player.rank, mounts = player.mounts, loose = taken
+})
+entrance.inside.attach(armory.root)
+let pointers = ["local_left_pointer", "local_right_pointer"]
+if player.use_desktop { pointers = ["local_desktop_pointer"] }
+for item in armory.shared {
+    for pointer in pointers { item.bind_pointer(query("[name='" + pointer + "']")) }
+    player.share(item)
+}
 
 // The trucks face the entranceway (-Z), brakes on. This one can drive outside, so
 // it belongs to neither side.
@@ -125,8 +148,9 @@ raised.set_control_input({ brake = true })
 let raised_truck = raised.query("#pickup_truck")
 raised_truck.set_control_input = fn(input: any) { raised.set_control_input({ brake = true }) }
 player.share(raised)
-// Passes the keys and the stick to the truck being driven.
-ship_input_controller(false, [], [], null)
+// Passes the keys and the stick to the truck being driven, and the triggers to the
+// weapons in hand.
+ship_input_controller(false, armory.grips, armory.pistols, null)
 let furniture = T {
     name = "seat_adjustment_furniture"
     for x in [-0.42, 0.42] {

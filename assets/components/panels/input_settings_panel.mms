@@ -28,6 +28,12 @@ let VOICE_BUTTON = [
     { id = "push_to_talk" label = "Push to talk" },
 ]
 
+// The right-hand button that gets in and out of seats (XR).
+let SEAT_BUTTON = [
+    { id = "b" label = "B" },
+    { id = "a" label = "A" },
+]
+
 fn radio_text(mode, selected) {
     if mode.id == selected { return "(o) " + mode.label }
     return "( ) " + mode.label
@@ -177,6 +183,7 @@ export fn sync_input_settings(panel) {
         if label { label.set_text(radio_text(choice, modifier)) }
     }
     sync_choice_row(panel, "input_expression_stick", EXPRESSION_STICK, InputSettings.xr.expression_stick())
+    sync_choice_row(panel, "input_seat_button", SEAT_BUTTON, InputSettings.xr.seat_button())
     sync_choice_row(panel, "input_voice_button", VOICE_BUTTON, InputSettings.voice.button())
     for kind in GRAB_KINDS {
         let selected_mode = InputSettings.grab.mode(kind.id)
@@ -220,6 +227,13 @@ fn input_settings_content() {
         T {
             Style { display("block") width(100%) font_size(0.55) }
             Text.sdf(true) { "On avatars with expressions. Grip + stick: the stick does the above until you hold the right grip." }
+        }
+        choice_row("input_seat_button", "Seats", SEAT_BUTTON,
+            fn() { return InputSettings.xr.seat_button() },
+            fn(id) { InputSettings.xr.set_seat_button(id) }, 9.0)
+        T {
+            Style { display("block") width(100%) font_size(0.55) }
+            Text.sdf(true) { "Gets in and out of the seat you look at. B still jumps when there's no seat." }
         }
         T {
             Style { display("block") width(100%) font_size(0.70) }

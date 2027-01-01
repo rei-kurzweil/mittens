@@ -4003,6 +4003,7 @@ fn apply_call(
             "seat" => current.seat(arg_component_ref(world, args, 0)?),
             "cushion" if matches!(args, [Value::Null]) => current,
             "cushion" => current.cushion(arg_component_ref(world, args, 0)?),
+            "verb" => current.verb(arg_str(args, 0)?),
             "on_grip" => current.on_grip(),
             "enabled" => current.enabled(arg_bool(args, 0)?),
             _ => return Err(format!("Mountable: unknown builder '{method}'")),

@@ -620,7 +620,14 @@ a fourth argument is reserved for per-link data. Methods: `current()`, `loaded(r
 <!-- catalog:component source="MountableComponent" mms="direct" names="Mountable" -->
 
 `Mountable` declares a single-seat destination with an entry zone, a mounted alignment anchor,
-and a dismount anchor. Grip activation mounts only when the pointer-associated Rider's anchor is
+and a dismount anchor. In XR a button of the right hand (`InputSettings.xr.seat_button()`: "b", or
+"a") gets in and out, and grips only hold: a walking Rider is offered the free `.on_grip()` seat
+they look at among those whose entry zone holds their anchor, and a seated one the way out. That
+press is then not a jump, and scripts don't see it. `rider.seat_offer()` is null or a table of
+`mountable`, `verb` (`.verb("sit")`, the default), `seated` and `at` (where the seat is); the Rider
+gets a `SeatOfferChanged` DataEvent when it changes (`ui/seat_prompt.mms` shows it). A seat with
+`.air(1.0)` is offered only to those standing on its vehicle's carry deck. On desktop a grip (the
+right mouse button) does both. It mounts only when the pointer-associated Rider's anchor is
 inside the entry zone. When several Mountables share one owner, a grip picks the free one whose
 entry zone holds the Rider's anchor, so one grip surface can serve a driver, a passenger and a
 truck bed. `.auto_mount_zone(zone)` also mounts, without a grip, any unmounted Rider whose movement

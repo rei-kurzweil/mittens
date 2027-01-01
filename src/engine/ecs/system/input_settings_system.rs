@@ -92,6 +92,32 @@ impl VoiceButton {
     }
 }
 
+/// The right-hand XR button that gets in and out of seats (seat_button.rs).
+/// It does its other jobs (B jumps) where there's no seat to take.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum SeatButton {
+    A,
+    #[default]
+    B,
+}
+
+impl SeatButton {
+    pub fn parse(name: &str) -> Option<Self> {
+        match name {
+            "a" => Some(Self::A),
+            "b" => Some(Self::B),
+            _ => None,
+        }
+    }
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::A => "a",
+            Self::B => "b",
+        }
+    }
+}
+
 /// Local input preferences for the current scene session. Components can
 /// inherit these preferences. Changes notify scripts and settings panels.
 /// From [`Self::from_user_config`] they are the user's, shared by every
@@ -104,6 +130,7 @@ pub struct InputSettingsSystem {
     grab_modes: [GrabMode; 2],
     expression_stick: ExpressionStick,
     voice_button: VoiceButton,
+    seat_button: SeatButton,
     save_to: Option<PathBuf>,
 }
 
@@ -116,6 +143,7 @@ struct SavedInputSettings {
     tool_grab_mode: Option<String>,
     expression_stick: Option<String>,
     voice_button: Option<String>,
+    seat_button: Option<String>,
     #[serde(flatten)]
     other: serde_json::Map<String, serde_json::Value>,
 }
@@ -167,6 +195,9 @@ impl InputSettingsSystem {
                 if let Some(button) = saved.voice_button.as_deref().and_then(VoiceButton::parse) {
                     settings.voice_button = button;
                 }
+                if let Some(button) = saved.seat_button.as_deref().and_then(SeatButton::parse) {
+                    settings.seat_button = button;
+                }
             }
             Err(error) => eprintln!("[InputSettings] {error}"),
         }
@@ -186,6 +217,7 @@ impl InputSettingsSystem {
         saved.tool_grab_mode = Some(self.grab_modes[1].as_str().to_string());
         saved.expression_stick = Some(self.expression_stick.as_str().to_string());
         saved.voice_button = Some(self.voice_button.as_str().to_string());
+        saved.seat_button = Some(self.seat_button.as_str().to_string());
         let result = serde_json::to_vec_pretty(&saved)
             .map_err(|error| error.to_string())
             .and_then(|mut data| {
@@ -263,6 +295,18 @@ impl InputSettingsSystem {
         }
     }
 
+    /// What gets in and out of seats (XR).
+    pub fn seat_button(&self) -> SeatButton {
+        self.seat_button
+    }
+
+    pub fn set_seat_button(&mut self, button: SeatButton, emit: &mut dyn SignalEmitter) {
+        if self.seat_button != button {
+            self.seat_button = button;
+            self.changed(emit);
+        }
+    }
+
     fn changed(&self, emit: &mut dyn SignalEmitter) {
         self.save();
         emit.push_event(
@@ -294,6 +338,8 @@ mod tests {
         settings.set_grab_mode(true, GrabMode::Toggle, &mut CommandQueue::new());
         settings.set_expression_stick(ExpressionStick::Grip, &mut CommandQueue::new());
         settings.set_voice_button(VoiceButton::PushToTalk, &mut CommandQueue::new());
+        assert_eq!(settings.seat_button(), SeatButton::B);
+        settings.set_seat_button(SeatButton::A, &mut CommandQueue::new());
 
         let again = InputSettingsSystem::from_file(path.clone());
         assert_eq!(again.xr_stick_mode(), XrStickMode::Turn);
@@ -302,6 +348,7 @@ mod tests {
         assert_eq!(again.grab_mode(false), GrabMode::Hold);
         assert_eq!(again.expression_stick(), ExpressionStick::Grip);
         assert_eq!(again.voice_button(), VoiceButton::PushToTalk);
+        assert_eq!(again.seat_button(), SeatButton::A);
         let saved: serde_json::Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
         assert_eq!(saved["future_setting"], 3);
         fs::remove_dir_all(&directory).unwrap();

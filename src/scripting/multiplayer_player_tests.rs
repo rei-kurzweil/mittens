@@ -115,6 +115,10 @@ fn the_garage_loads_with_its_trucks_and_book() {
         "seat_adjustment_garage_cables",
         "seat_adjustment_garage_vent",
         "garage_rocket_cabinet",
+        "garage_armory_cabinet",
+        "garage_armory_crate",
+        "garage_armory_machine_gun_1_assembly",
+        "seat_adjustment_lot_paving_slabs",
         "seat_adjustment_lot_palm_frond_6",
         "seat_adjustment_lot_fence_side_mesh_0",
         "seat_adjustment_lot_fence_side_texture_13",
@@ -135,6 +139,8 @@ fn the_garage_loads_with_its_trucks_and_book() {
         ([12.0, 9.0, 4.0], [true, false]),
         ([0.0, 1.6, -9.0], [false, false]),
         ([-5.9, 1.6, -6.5], [false, true]),
+        // Underground, outside the building's walls.
+        ([11.0, -2.3, -1.5], [false, true]),
     ] {
         scene
             .systems

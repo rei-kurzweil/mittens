@@ -384,7 +384,7 @@ pub use renderer_stats::RendererStatsComponent;
 pub use rest_attachment::RestAttachmentComponent;
 pub use ragdoll::RagdollComponent;
 pub use return_to_rest_when_still::ReturnToRestWhenStillComponent;
-pub use rider::RiderComponent;
+pub use rider::{RiderComponent, SeatOffer};
 pub use room::RoomComponent;
 pub use room_graph::{RoomGraphComponent, RoomLinkSpec};
 pub use router::RouterComponent;

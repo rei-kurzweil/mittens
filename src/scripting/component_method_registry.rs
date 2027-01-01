@@ -181,7 +181,7 @@ pub(crate) fn legacy_supports_component_method(component_type: &str, method: &st
         || (matches!(component_type, "Integrity" | "integrity")
             && matches!(method, "fraction" | "repair" | "burning"))
         || (matches!(component_type, "Rider" | "rider")
-            && matches!(method, "set_locomotion_enabled" | "locomotion_enabled" | "set_enabled"))
+            && matches!(method, "set_locomotion_enabled" | "locomotion_enabled" | "set_enabled" | "seat_offer"))
         || (matches!(component_type, "AvatarControl" | "AVC" | "avatar_control")
             && matches!(
                 method,
@@ -968,6 +968,33 @@ pub(crate) fn invoke_component_method(
                 rider.enabled = *enabled;
             }
             Ok(Value::Null)
+        }
+        ("Rider" | "rider", "seat_offer") => {
+            use crate::engine::ecs::component::MountableComponent;
+            let offer = world
+                .get_component_by_id_as::<RiderComponent>(id)
+                .and_then(|rider| rider.seat_offer);
+            let Some((offer, verb)) = offer.and_then(|offer| {
+                let seat = world.get_component_by_id_as::<MountableComponent>(offer.mountable)?;
+                Some((offer, seat.verb.clone()))
+            }) else {
+                return Ok(Value::Null);
+            };
+            let at = crate::engine::ecs::system::attachment_system::seat_position(world, offer.mountable);
+            Ok(Value::Map(std::collections::HashMap::from([
+                (
+                    "mountable".into(),
+                    Value::ComponentObject { id: offer.mountable, component_type: "Mountable".into() },
+                ),
+                ("verb".into(), Value::String(verb.into())),
+                ("seated".into(), Value::Bool(offer.seated)),
+                (
+                    "at".into(),
+                    at.map_or(Value::Null, |at| {
+                        Value::Array(at.map(|value| Value::Number(f64::from(value))).into())
+                    }),
+                ),
+            ])))
         }
         ("Rider" | "rider", "locomotion_enabled") => {
             if !args.is_empty() {

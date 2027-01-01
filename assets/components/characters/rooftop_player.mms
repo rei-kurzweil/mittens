@@ -12,6 +12,7 @@ import { pose as bisket_relaxed_pose } from "../poses/bisket/000-relaxed.pose.mm
 import { relaxed_hands } from "../poses/relaxed_hands.mms"
 import { pose as mitten_seated_pose } from "../poses/mitten/floor-seated.pose.mms"
 import { miku_secondary_motion, miku_spring_colliders, miku_skirt, prepare_miku_arms, install_miku_equipment } from "./tda_miku_rig.mms"
+import { seat_prompt } from "../ui/seat_prompt.mms"
 import { detach_avatar_equipment, install_vroid_equipment, share_equipment_slots, LEFT_HAND_MOUNT, RIGHT_HAND_MOUNT } from "./avatar_equipment.mms"
 import { skirt_rig } from "../secondary_motion/skirt_rig.mms"
 import { miku_humanoid_bone_map } from "../humanoid_bone_maps/tda_miku.mms"
@@ -570,15 +571,19 @@ export fn make_rooftop_player(options: RooftopPlayerOptions) -> any {
         if meter { listener = fn(total, show) { meter.set_layers(shield.layers(), show) } }
         shield.set_worn(true, false, listener)
     }
+    let xr_rider = null
+    if local_player && use_xr {
+        xr_rider = Rider.anchor("#local_xr_camera_anchor").movement_root("#local_root").input("#local_xr_locomotion") {
+            name = "local_xr_rider"
+        }
+    }
     let root = T {
         name = root_name
         if pointer_material { pointer_material }
         // Voice capture belongs to the player across body replacements.
         if local_player { voice_level }
         if local_player && use_xr {
-            Rider.anchor("#local_xr_camera_anchor").movement_root("#local_root").input("#local_xr_locomotion") {
-                name = "local_xr_rider"
-            }
+            xr_rider
         }
         if local_player && use_desktop {
             Rider.anchor("#local_desktop_camera_anchor").movement_root("#local_root").input("/#local_desktop_locomotion") {
@@ -588,6 +593,10 @@ export fn make_rooftop_player(options: RooftopPlayerOptions) -> any {
         if local_player || !health {
             T.position(-0.25, 2.2, 0.0).scale(0.1, 0.1, 0.1) { label }
         }
+    }
+    if xr_rider {
+        let prompt = seat_prompt("local_seat_prompt", xr_rider, camera)
+        root.attach(prompt)
     }
     let driver = PoseInput {}
     let gamepad = null

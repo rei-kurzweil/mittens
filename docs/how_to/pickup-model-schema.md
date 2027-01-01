@@ -154,7 +154,8 @@ its controller reference through the existing lifecycle handling.
 The steering wheel (`assets/components/steering_wheel.mms`, replacing the model's
 own `steering_wheel`) can be grabbed by its rim. In a hand it steers, and the left
 stick only drives; let go, it turns back and the stick steers again. A and D go
-over it. The stick and keys turn the wheel too. One hand holds it at a time, and
+over it. Nothing else a hand does gets the driver out in XR: that's the seat button
+(B, or A in the input settings). The stick and keys turn the wheel too. One hand holds it at a time, and
 the other player doesn't see it turn yet.
 
 Gravity and native motion remain enabled according to the authored
