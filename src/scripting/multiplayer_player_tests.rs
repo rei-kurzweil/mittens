@@ -115,9 +115,38 @@ fn the_garage_loads_with_its_trucks_and_book() {
         "seat_adjustment_garage_cables",
         "seat_adjustment_garage_vent",
         "garage_rocket_cabinet",
+        "seat_adjustment_lot_palm_frond_6",
+        "seat_adjustment_lot_fence_side_mesh_0",
+        "seat_adjustment_lot_fence_side_texture_13",
         "seat_adjustment_dock_frame",
     ] {
         assert!(named(&scene, name).is_some(), "missing {name}");
+    }
+
+    // Each side of the entranceway is drawn only from there, both from near it.
+    let garage = named(&scene, "seat_adjustment_garage").unwrap();
+    let lot = named(&scene, "seat_adjustment_lot").unwrap();
+    let truck = named(&scene, "seat_adjustment_truck").unwrap();
+    for (viewer, hidden) in [
+        ([0.0, 1.6, 4.6], [false, true]),
+        ([0.0, 1.6, -5.6], [false, false]),
+        ([0.0, 1.6, -9.0], [false, false]),
+        ([0.0, 1.6, -20.0], [true, false]),
+        ([12.0, 9.0, 4.0], [true, false]),
+        ([0.0, 1.6, -9.0], [false, false]),
+        ([-5.9, 1.6, -6.5], [false, true]),
+    ] {
+        scene
+            .systems
+            .rooms
+            .tick(&mut scene.world, Some(viewer), 0.0, &mut scene.command_queue);
+        assert_eq!(
+            [garage, lot].map(|id| scene.world.room_hidden_under(id)),
+            hidden,
+            "{viewer:?}"
+        );
+        // It drives in and out, so it's drawn from both sides.
+        assert!(!scene.world.room_hidden_under(truck));
     }
 
     // The trench's button turns its tube light off, and on again.

@@ -19,7 +19,7 @@ use crate::engine::graphics::primitives::{
     CpuMeshHandle, GpuRenderable, InstanceHandle, MaterialHandle, Transform,
 };
 use crate::engine::graphics::{MeshUploader, RenderAssets, VisualWorld};
-use crate::utils::math::{mat4_inverse, mat4_mul};
+use crate::utils::math::{mat4_identity, mat4_inverse, mat4_mul};
 
 #[path = "combine_mesh_occlusion.rs"]
 mod occlusion;
@@ -311,7 +311,7 @@ impl CombineMeshSystem {
         }
 
         let Some((composed, material, composed_of)) =
-            bake(world, assets, root_inverse, &sources)
+            bake(world, assets, root, root_inverse, &sources)
         else {
             return false;
         };
@@ -630,6 +630,7 @@ pub(super) fn source_mesh(
 fn bake(
     world: &World,
     assets: &RenderAssets,
+    root: ComponentId,
     root_inverse: [[f32; 4]; 4],
     sources: &[ComponentId],
 ) -> Option<(ComposedMesh, MaterialHandle, Vec<ComponentId>)> {
@@ -642,7 +643,10 @@ fn bake(
         if mesh.joints0.is_some() || mesh.weights0.is_some() {
             continue;
         }
-        let model = mat4_mul(root_inverse, TransformSystem::world_model(world, source)?);
+        let model = match model_below(world, root, source) {
+            Some(model) => model,
+            None => mat4_mul(root_inverse, TransformSystem::world_model(world, source)?),
+        };
         let uv = world
             .children_of(source)
             .iter()
@@ -722,6 +726,25 @@ fn structural_source_path(world: &World, root: ComponentId, source: ComponentId)
         node = world.parent_of(id);
     }
     false
+}
+/// `source`'s model in `root`'s frame, from the transforms between them alone.
+/// Going through world matrices rounds differently at every position, and
+/// identical batches placed apart then bake meshes a few bits apart, which
+/// can't share one upload or draw as instances. None where something else
+/// manages a transform on the way.
+fn model_below(world: &World, root: ComponentId, source: ComponentId) -> Option<[[f32; 4]; 4]> {
+    if !structural_source_path(world, root, source) {
+        return None;
+    }
+    let mut model = mat4_identity();
+    let mut node = source;
+    while node != root {
+        if let Some(transform) = world.get_component_by_id_as::<TransformComponent>(node) {
+            model = mat4_mul(transform.transform.model, model);
+        }
+        node = world.parent_of(node)?;
+    }
+    Some(model)
 }
 fn hash_source_transform(
     world: &World,
@@ -877,6 +900,43 @@ mod tests {
             uploader.0, 2,
             "internal geometry motion still rebuilds the retained batch"
         );
+    }
+
+    #[test]
+    fn identical_batches_share_one_mesh_wherever_they_stand() {
+        let mut world = World::default();
+        let scene = world.add_component(TransformComponent::new());
+        for (x, yaw) in [(0.0, 0.0), (7.3, 1.1), (-41.7, -2.6)] {
+            let place = world.add_component(
+                TransformComponent::new().with_position(x, 0.3, -x).with_rotation_euler(0.0, yaw, 0.0),
+            );
+            let root = world.add_component(CombineMeshComponent::keep_transforms());
+            let local = world.add_component(
+                TransformComponent::new()
+                    .with_position(0.37, 1.1, 0.004)
+                    .with_rotation_euler(0.0, 0.0, 0.7)
+                    .with_scale(1.3, 0.007, 0.007),
+            );
+            let source = world.add_component(RenderableComponent::cube());
+            for (a, b) in [(scene, place), (place, root), (root, local), (local, source)] {
+                world.add_child(a, b).unwrap();
+            }
+        }
+        let mut visuals = VisualWorld::default();
+        let mut uploader = TestUploader::default();
+        let mut combine = CombineMeshSystem::default();
+        let mut systems = crate::engine::ecs::SystemWorld::default();
+        systems.transform_changed(&mut world, &mut visuals, scene);
+        combine.reconcile_and_build(
+            &mut world,
+            &mut visuals,
+            &mut RenderAssets::new(),
+            &mut uploader,
+            &mut RenderableSystem::default(),
+            &mut MeshBoundsSystem::default(),
+        );
+        assert_eq!(combine.outputs.len(), 3);
+        assert_eq!(uploader.0, 1);
     }
 
     #[test]
@@ -1487,6 +1547,7 @@ mod tests {
         let (mesh, material, _) = bake(
             &world,
             &assets,
+            combine,
             crate::utils::math::mat4_identity(),
             &sources,
         )
@@ -1516,6 +1577,7 @@ mod tests {
             bake(
                 &world,
                 &assets,
+                batch,
                 crate::utils::math::mat4_identity(),
                 &[source]
             )
@@ -1530,6 +1592,7 @@ mod tests {
         let (baked, ..) = bake(
             &world,
             &assets,
+            batch,
             crate::utils::math::mat4_identity(),
             &[source],
         )
@@ -1743,6 +1806,7 @@ mod tests {
         let (mesh, ..) = bake(
             &world,
             &assets,
+            combine,
             crate::utils::math::mat4_identity(),
             &[first, second],
         )

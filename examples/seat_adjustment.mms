@@ -6,6 +6,11 @@
 // flies, in XR). Through the glass door at the back is the control room, with
 // buttons for the ceiling lights and the trench's red ones.
 //
+// The entranceway is open: outside is a parking lot with a cliff on one side and
+// a chain-link fence round the rest. Only the side you're on is drawn, and both
+// near the door (bright_doorway.mms). The fence is half real wires (toward the
+// building) and half a texture, to compare.
+//
 // So far the scene only sets this up: a rider still sits on the seat itself,
 // wherever the book is.
 //
@@ -22,7 +27,10 @@
 
 import { multiplayer_player } from "../assets/components/multiplayer_player.mms"
 import { require_leg_rockets_for_flight } from "../assets/components/characters/rocket_flight_equipment.mms"
-import { repair_garage } from "../assets/components/rooms/repair_garage.mms"
+import { repair_garage, ENTRANCE } from "../assets/components/rooms/repair_garage.mms"
+import { bright_doorway, INSIDE_REACH } from "../assets/components/rooms/bright_doorway.mms"
+import { garage_lot, FACILITY } from "../assets/components/rooms/garage_lot.mms"
+import { fall_respawn } from "../assets/components/fall_respawn.mms"
 import { pickup_truck } from "../assets/components/vehicles/pickup_truck.mms"
 import { ship_input_controller } from "../assets/components/ship_input_controller.mms"
 import { sta_ammo_cabinet, ROCKET_RESTOCK_SECONDS } from "../assets/components/sta_ammo_cabinet.mms"
@@ -36,9 +44,9 @@ BGC.rgba(0.0, 0.0, 0.0, 1.0)
 AL.rgb(0.40, 0.41, 0.44)
 
 let garage = repair_garage("seat_adjustment_garage")
-garage.root
+let lot = garage_lot("seat_adjustment_lot")
 
-let player = multiplayer_player({ name = "seat_adjustment", spawn = [0.0, 0.02, 4.6], camera_far = 60.0 })
+let player = multiplayer_player({ name = "seat_adjustment", spawn = [0.0, 0.02, 4.6], camera_far = 420.0 })
 let xr_gamepad = query("#local_xr_locomotion")
 if xr_gamepad { require_leg_rockets_for_flight(player.local.root, xr_gamepad) }
 
@@ -47,12 +55,51 @@ player.share({
     disconnect = garage.disconnect
 })
 
-// Against the right wall. Each player's rockets are their own for now.
-T.position(6.25, 0.0, 1.4).rotation(0.0, -Math.pi / 2.0, 0.0) {
-    sta_ammo_cabinet("garage_rocket_cabinet", { shelves = 2, fast = true, restock_seconds = ROCKET_RESTOCK_SECONDS })
-}
+// What's drawn from where. Zones of the viewer's: all of the garage but the strip
+// by the entranceway, and everywhere round and over the building.
+let OUT = 3.0
+let DOOR_LOW = ENTRANCE.x - ENTRANCE.width / 2.0
+let DOOR_HIGH = ENTRANCE.x + ENTRANCE.width / 2.0
+let WIDE = 200.0
+let entrance = bright_doorway({
+    name = "seat_adjustment_entrance"
+    x = ENTRANCE.x, z = ENTRANCE.z, width = ENTRANCE.width, height = ENTRANCE.height
+    outside_reach = OUT
+    inside_boxes = [
+        [-FACILITY.half, FACILITY.half, -4.0, 6.0, ENTRANCE.z + INSIDE_REACH, FACILITY.back],
+        [-FACILITY.half, DOOR_LOW - INSIDE_REACH, -4.0, 6.0, ENTRANCE.z, ENTRANCE.z + INSIDE_REACH],
+        [DOOR_HIGH + INSIDE_REACH, FACILITY.half, -4.0, 6.0, ENTRANCE.z, ENTRANCE.z + INSIDE_REACH],
+    ]
+    outside_boxes = [
+        [-WIDE, WIDE, -4.0, WIDE, -WIDE, ENTRANCE.z - OUT],
+        [-WIDE, DOOR_LOW - OUT, -4.0, WIDE, ENTRANCE.z - OUT, FACILITY.front],
+        [DOOR_HIGH + OUT, WIDE, -4.0, WIDE, ENTRANCE.z - OUT, FACILITY.front],
+        [-WIDE, WIDE, ENTRANCE.height + OUT, WIDE, ENTRANCE.z - OUT, WIDE],
+        [-WIDE, -FACILITY.half, -4.0, WIDE, FACILITY.front, WIDE],
+        [FACILITY.half, WIDE, -4.0, WIDE, FACILITY.front, WIDE],
+        [-WIDE, WIDE, -4.0, WIDE, FACILITY.back, WIDE],
+    ]
+    viewer = fn() { return player.local.root.world_trs().translation }
+    on_daylight = lot.set_daylight
+})
+entrance.root
+entrance.inside.attach(garage.root)
+entrance.outside.attach(lot.root)
+fall_respawn("seat_adjustment_fall_respawn", { min_x = -3.0, max_x = 3.0, min_z = -28.0, max_z = -12.0 }, 0.0, 6.0)
 
-// The trucks face the entranceway (-Z), brakes on.
+// Against the right wall. Each player's rockets are their own for now. One that's
+// been taken belongs to neither side of the entranceway: it can be put down outside.
+let taken_rockets = T { name = "seat_adjustment_taken_rockets" }
+taken_rockets
+let cabinet = T.position(6.25, 0.0, 1.4).rotation(0.0, -Math.pi / 2.0, 0.0) {
+    sta_ammo_cabinet("garage_rocket_cabinet", {
+        shelves = 2, fast = true, restock_seconds = ROCKET_RESTOCK_SECONDS, loose = taken_rockets
+    })
+}
+entrance.inside.attach(cabinet)
+
+// The trucks face the entranceway (-Z), brakes on. This one can drive outside, so
+// it belongs to neither side.
 let PARKED = [2.3, 0.0, -2.2]
 let RAISED = [-2.9, 0.45, -2.2]
 // The underside of a truck's chassis, above its wheels' feet.
@@ -69,7 +116,8 @@ player.share(parked)
 let raised = pickup_truck([0.55, 0.70, 0.88], null, false, {
     vehicle_id = "garage_raised_pickup", socket = player.socket, rank = player.rank
 })
-T.position(RAISED[0], RAISED[1], RAISED[2]) { name = "seat_adjustment_raised_truck" raised }
+let raised_spot = T.position(RAISED[0], RAISED[1], RAISED[2]) { name = "seat_adjustment_raised_truck" raised }
+entrance.inside.attach(raised_spot)
 raised.set_control_input({ brake = true })
 // Whoever sits in it can switch it on, but it stays on its stands.
 let raised_truck = raised.query("#pickup_truck")
@@ -77,18 +125,21 @@ raised_truck.set_control_input = fn(input: any) { raised.set_control_input({ bra
 player.share(raised)
 // Passes the keys and the stick to the truck being driven.
 ship_input_controller(false, [], [], null)
-for x in [-0.42, 0.42] {
-    for z in [-0.75, 1.55] {
-        T.position(RAISED[0] + x, 0.0, RAISED[2] + z) {
-            jack_stand("jack_stand_" + x + "_" + z, RAISED[1] + CHASSIS_UNDERSIDE)
+let furniture = T {
+    name = "seat_adjustment_furniture"
+    for x in [-0.42, 0.42] {
+        for z in [-0.75, 1.55] {
+            T.position(RAISED[0] + x, 0.0, RAISED[2] + z) {
+                jack_stand("jack_stand_" + x + "_" + z, RAISED[1] + CHASSIS_UNDERSIDE)
+            }
         }
     }
+    // Work benches along the left wall, fronts to the room.
+    for z in [-4.2, -1.2, 1.8] {
+        T.position(-6.12, 0.0, z).rotation(0.0, Math.pi / 2.0, 0.0) { workbench("workbench_" + z, 2.6) }
+    }
 }
-
-// Work benches along the left wall, fronts to the room.
-for z in [-4.2, -1.2, 1.8] {
-    T.position(-6.12, 0.0, z).rotation(0.0, Math.pi / 2.0, 0.0) { workbench("workbench_" + z, 2.6) }
-}
+entrance.inside.attach(furniture)
 
 // The table, near the parked truck's driver's door, clear of the trench's cover
 // and a bit askew.
