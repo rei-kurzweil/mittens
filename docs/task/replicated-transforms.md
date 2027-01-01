@@ -3,7 +3,7 @@
 Status: steps 1 to 3 of the [order](#order) are written; 2 and 3 have not been
 compiled or run yet. One component replicates one transform, for objects that
 exist on both machines. Spawning, removing and reparenting objects over the
-network come later. How to use it: [sharing objects](../how_to/multiplayer.md#share-objects).
+network come later. Animations: [their own ticket](replicated-animations.md). How to use it: [sharing objects](../how_to/multiplayer.md#share-objects).
 
 Code: `src/engine/replication/` (packets, ownership; no ECS or sockets) and
 `ReplicationSystem` (grabs, physics, blending, events).

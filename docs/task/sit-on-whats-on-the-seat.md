@@ -74,6 +74,10 @@ add up to it; which mattered most is unconfirmed:
 - Between two players, a book on a moving truck is still sent as a world pose, so
   it trails on the other screen, and could let a rider down at speed. Fixed by
   [attach events](replicated-transforms.md#attached-objects-events-not-poses).
+  Playtest, 2027-01-01: someone sat on the book and drove off, the book stayed
+  behind and they dropped. Likely this, if the other player had put it there: it
+  is attached to the truck only on the machine that let it go. Unconfirmed; if it
+  also happens alone, the cab's drop zone missed the book.
 - Shared weapons let go in the cab attach on this machine only: the cab has no
   shared mount id, as the bed does.
 - Items stay as they were let go, even in the air above the seat:

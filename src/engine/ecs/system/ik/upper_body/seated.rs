@@ -16,9 +16,16 @@ use crate::utils::math::{
 
 /// Most the spine and neck bend from hips to head, in radians.
 const MAX_BEND: f32 = 1.2;
-/// Most the torso twists after the head, in radians, looking to the side. It
-/// eases back as the head turns further, so it never flips.
-const TWIST: f32 = 0.45;
+/// Radians the torso twists after a head turned a little: this times the sine.
+const SMALL_TWIST: f32 = 0.45;
+/// Past this head yaw the neck has had its share, and the torso takes
+/// `TWIST_SHARE` of the rest, up to `MAX_TWIST`.
+const TWIST_FROM: f32 = std::f32::consts::FRAC_PI_4;
+const TWIST_SHARE: f32 = 0.75;
+const MAX_TWIST: f32 = 0.96;
+/// The last of the way to straight behind, where the twist unwinds: the head
+/// may come round the other side, and the torso mustn't snap across.
+const UNWIND: f32 = std::f32::consts::FRAC_PI_6;
 const ITERATIONS: usize = 12;
 
 /// The spine bones above the hips, then the neck.
@@ -30,6 +37,17 @@ struct SeatedTorso {
     turns: Turns,
     /// World metres the hips are off the seat, along its up.
     lifted: f32,
+}
+
+/// How far the torso twists after a head turned `yaw` from the seat's forward.
+fn twist_for(yaw: f32) -> f32 {
+    use std::f32::consts::{PI, TAU};
+    let yaw = (yaw + PI).rem_euclid(TAU) - PI;
+    let turned = yaw.abs();
+    let twist = SMALL_TWIST * turned.min(TWIST_FROM).sin()
+        + TWIST_SHARE * (turned - TWIST_FROM).max(0.0);
+    let unwound = ((PI - turned) / UNWIND).clamp(0.0, 1.0);
+    (twist.min(MAX_TWIST) * unwound).copysign(yaw)
 }
 
 fn rotation_from(v: [f32; 3]) -> [f32; 4] {
@@ -99,7 +117,7 @@ impl SpineRig {
         let spine = vec3_add(self.hips_in_root, self.segments()[0]);
         let target = vec3_sub(head_in_root, spine);
         let looking = quat_mul(quat_conjugate(rotation), head_rotation);
-        let twist = TWIST * (2.0 * looking[1].atan2(looking[3])).sin();
+        let twist = twist_for(2.0 * looking[1].atan2(looking[3]));
         let mut bend = [0.0; 3];
         if vec3_len(target) > 1e-3 {
             for _ in 0..ITERATIONS {
@@ -328,6 +346,38 @@ mod tests {
             assert!(apart(reached, head) < 1e-3, "the neck reaches the head");
             let moved = apart(hips, seat().translation);
             assert!(moved < 0.05, "lean {lean:?} moved the hips {moved} m");
+        }
+    }
+
+    #[test]
+    fn the_torso_takes_most_of_a_turn_past_45_degrees_and_never_snaps() {
+        let degrees = |yaw: f32| twist_for(yaw.to_radians()).to_degrees();
+        for (yaw, wanted) in [(0.0, 0.0), (45.0, 18.2), (90.0, 52.0), (120.0, 55.0), (180.0, 0.0)] {
+            assert!((degrees(yaw) - wanted).abs() < 0.2, "{yaw}: {}", degrees(yaw));
+            assert!((degrees(-yaw) + wanted).abs() < 0.2, "-{yaw}: {}", degrees(-yaw));
+        }
+        for yaw in -360..360 {
+            let step = degrees(yaw as f32 + 1.0) - degrees(yaw as f32);
+            assert!(step.abs() < 2.0, "{yaw}: {step}");
+        }
+    }
+
+    #[test]
+    fn looking_over_a_shoulder_keeps_the_hips_on_the_seat() {
+        let spine = rig(&[0.1, 0.15, 0.1, 0.1, 0.1]);
+        let upright = vec3_add(
+            seat().translation,
+            quat_rotate_vec3(seat().rotation_quat_xyzw, spine.seated_head_offset()),
+        );
+        let facing = quat_mul(seat().rotation_quat_xyzw, spine.seat_facing());
+        for yaw in [-2.1, -1.57, 1.57, 2.1] {
+            let looking = quat_mul(facing, quat_rotation_y(yaw));
+            let lean = quat_rotate_vec3(seat().rotation_quat_xyzw, [0.1, -0.02, -0.1]);
+            let head = vec3_add(upright, lean);
+            let torso = spine.sit(seat(), [1.0; 3], head, looking);
+            let (hips, reached) = joints(&spine, &torso);
+            assert!(apart(reached, head) < 1e-3);
+            assert!(apart(hips, seat().translation) < 0.05, "{yaw}: {hips:?}");
         }
     }
 
