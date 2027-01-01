@@ -14,6 +14,8 @@ own clock. Nothing about animations is sent.
 
 ## What to send
 
+Only animations that ask for it are shared; the rest stay local and cost nothing.
+
 Not keyframes, and not the lights. An animation's place follows from when it
 started, so these are sent, each once, repeated until acknowledged, and to
 whoever joins later:
@@ -43,17 +45,17 @@ message is, both machines then show the same moment. For scenery that always
 runs, such as the pit lights, even the message could go: a loop that takes its
 phase from shared time is in step by itself.
 
-## One-shots: who waits
+## Toggled by a script or a player: a short delay
 
-Something that starts on a button press can't be at the same moment on both
-screens unless the one who pressed waits. Two ways, chosen per animation:
+Shared time alone isn't enough when something is started or stopped at a moment
+nobody knew of beforehand: the peer can't show it before hearing of it. So a
+shared animation's play, loop and pause are set a little ahead, by at least the
+one-way delay and with a cap (say 150 ms), and both machines wait for that
+moment. A message later than that joins partway in.
 
-- **Start now** (suggested default). It starts at once here; the peer hears of it
-  late and joins partway in, so both end together. Right for anything a player
-  does themselves, where a delay would be felt.
-- **Start together.** The start is set a little ahead, by at least the one-way
-  delay and with a cap (say 150 ms), and both machines wait for it. Right for
-  doors, alarms, lifts and music. A message later than that joins partway in.
+An animation can opt out of the wait and start at once here, with the peer
+joining partway in: for what a player does with their own hands, where a delay
+would be felt.
 
 A peer's body is itself shown slightly late, by the motion blend. An animation
 tied to a hand should match the shown hand, not shared time.
@@ -72,4 +74,4 @@ tied to a hand should match the shown hand, not shared time.
 2. Loops taking their phase from it; the pit lights. Test: two windows blink
    together, also when one joins late.
 3. Playing, looping and paused as events.
-4. Start together, for one-shots that ask for it.
+4. The short delay for toggles, and opting out of it.
