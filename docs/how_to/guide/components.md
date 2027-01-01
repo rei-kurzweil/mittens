@@ -1710,6 +1710,8 @@ Carries point light state used when that engine feature is present in a componen
 PointLight {}
 ```
 
+`set_intensity(value)` and `set_distance(metres)` change a PointLight or a TubeLight while it runs.
+
 ### `SpotLightComponent`
 <!-- catalog:component source="SpotLightComponent" mms="direct" names="SpotLight" -->
 Carries spot light state used when that engine feature is present in a component tree. Use it when a tree needs this state or behavior. Rendering systems; lifecycle registration/removal intents connect it to visual state.

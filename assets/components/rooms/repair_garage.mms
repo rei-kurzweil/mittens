@@ -3,10 +3,18 @@ import { ground_surface, surface_box } from "../materials/ground_surfaces.mms"
 import { emissive_surface } from "../materials/emissive_surface.mms"
 import { opening_glow } from "../materials/opening_glow.mms"
 import { fluorescent_light } from "../fluorescent_light.mms"
+import { anime_surface } from "../materials/anime_surface.mms"
+import { truss, truss_span, TRUSS_WIDTH } from "../truss.mms"
+import { garage_pit, PIT, PIT_DOOR } from "./garage_pit.mms"
 
 // A closed concrete garage with one wide entranceway in its -Z wall. It's so
 // much brighter outside that the entranceway is plain white, with a glow
 // round it on the wall and spilling over the floor. Nobody can walk out.
+//
+// A trench under the trucks, reached by a door in the +X wall, is
+// garage_pit.mms. Trusses run along the top of both end walls.
+//
+// Returns { root, pit_door } (stall_door's connect and disconnect).
 //
 // Its floor's top is at y 0, from x -WIDTH/2 to WIDTH/2 and z BACK to FRONT.
 let WIDTH = 13.0
@@ -21,6 +29,17 @@ let CEILING = [0.62, 0.63, 0.66]
 // How far the glow reaches past the entranceway, and over the floor.
 let GLOW_REACH = 2.0
 let SPILL = 6.0
+// Half the size of the trusses outdoors (truss.mms).
+let TRUSS_SCALE = 0.5
+
+// The slab from x0 to x1 and z0 to z1, 0.3 m thick.
+fn floor_piece(x0: f32, x1: f32, z0: f32, z1: f32, concrete: any) -> any {
+    return surface_box([(x0 + x1) / 2.0, -0.15, (z0 + z1) / 2.0], [x1 - x0, 0.3, z1 - z0], FLOOR, concrete, true)
+}
+// The +X wall from z0 to z1 and y0 to y1.
+fn right_wall(z0: f32, z1: f32, y0: f32, y1: f32, concrete: any) -> any {
+    return surface_box([(WIDTH + WALL) / 2.0, (y0 + y1) / 2.0, (z0 + z1) / 2.0], [WALL, y1 - y0, z1 - z0], WALLS, concrete, true)
+}
 
 export fn repair_garage(name: str) -> any {
     let concrete = ground_surface("concrete", "middle")
@@ -40,13 +59,27 @@ export fn repair_garage(name: str) -> any {
     // The floor's: a thin strip of light along the threshold.
     let floor_glow = opening_glow([DOOR.width + 2.0 * GLOW_REACH, SPILL],
         { center = [0.0, SPILL / 2.0], size = [DOOR.width, 0.02] }, 0.75, 0.75)
-    return T {
+    let pit = garage_pit(name + "_pit", concrete)
+    let edge = WIDTH / 2.0 + WALL
+    let steel = anime_surface()
+    let bays = Math.floor(WIDTH / (truss_span(1) * TRUSS_SCALE))
+    let truss_half = TRUSS_WIDTH * TRUSS_SCALE / 2.0 + 0.03
+    let root = T {
         name = name
-        surface_box([0.0, -0.15, middle], [WIDTH + 2.0 * WALL, 0.3, length + 2.0 * WALL], FLOOR, concrete, true)
-        surface_box([0.0, HEIGHT + 0.1, middle], [WIDTH + 2.0 * WALL, 0.2, length + 2.0 * WALL], CEILING, concrete, true)
-        for side in [-1.0, 1.0] {
-            surface_box([side * (WIDTH + WALL) / 2.0, HEIGHT / 2.0, middle], [WALL, HEIGHT, length + 2.0 * WALL], WALLS, concrete, true)
+        // The floor, round the trench.
+        floor_piece(-edge, edge, BACK - WALL, PIT.z0, concrete)
+        floor_piece(-edge, edge, PIT.z1, FRONT + WALL, concrete)
+        floor_piece(-edge, PIT.x0, PIT.z0, PIT.z1, concrete)
+        floor_piece(PIT.x1, edge, PIT.z0, PIT.z1, concrete)
+        pit.root
+        for z in [BACK + truss_half, FRONT - truss_half] {
+            T.position(0.0, HEIGHT - truss_half, z).scale(TRUSS_SCALE, TRUSS_SCALE, TRUSS_SCALE) { truss(bays, false, steel) }
         }
+        surface_box([0.0, HEIGHT + 0.1, middle], [WIDTH + 2.0 * WALL, 0.2, length + 2.0 * WALL], CEILING, concrete, true)
+        surface_box([-(WIDTH + WALL) / 2.0, HEIGHT / 2.0, middle], [WALL, HEIGHT, length + 2.0 * WALL], WALLS, concrete, true)
+        right_wall(BACK - WALL, PIT_DOOR.z0, 0.0, HEIGHT, concrete)
+        right_wall(PIT_DOOR.z1, FRONT + WALL, 0.0, HEIGHT, concrete)
+        right_wall(PIT_DOOR.z0, PIT_DOOR.z1, PIT_DOOR.height, HEIGHT, concrete)
         surface_box([0.0, HEIGHT / 2.0, FRONT + WALL / 2.0], [WIDTH, HEIGHT, WALL], WALLS, concrete, true)
         surface_box([-WIDTH / 2.0 + left / 2.0, HEIGHT / 2.0, back_z], [left, HEIGHT, WALL], WALLS, concrete, true)
         surface_box([WIDTH / 2.0 - right / 2.0, HEIGHT / 2.0, back_z], [right, HEIGHT, WALL], WALLS, concrete, true)
@@ -71,4 +104,5 @@ export fn repair_garage(name: str) -> any {
             }
         }
     }
+    return { root = root, pit_door = pit.door }
 }

@@ -481,7 +481,7 @@ pub fn build_mittens_runtime() -> Result<MittensRuntime, mms::RuntimeSpecError> 
                         constructor_and_builder(component, "intensity", floats(1));
                         constructor_and_builder(component, "color", floats(3));
                     }
-                    if canonical != "SpotLight" && canonical != "TubeLight" {
+                    if canonical != "SpotLight" {
                         host_method(
                             component,
                             canonical,
@@ -491,6 +491,14 @@ pub fn build_mittens_runtime() -> Result<MittensRuntime, mms::RuntimeSpecError> 
                     }
                     if canonical != "DirectionalLight" {
                         constructor_and_builder(component, "distance", floats(1));
+                    }
+                    if matches!(canonical, "PointLight" | "TubeLight") {
+                        host_method(
+                            component,
+                            canonical,
+                            "set_distance",
+                            method(vec![mms::ValueType::F32], mms::ValueType::Null),
+                        );
                     }
                     if canonical == "SpotLight" {
                         constructor_and_builder(component, "angle", floats(1));

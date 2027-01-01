@@ -218,3 +218,13 @@ evaluate the two nearest lamps (an unrolled pair, no loop).
 Shaders with their own light loops (plastic, the anime-mesh and toon-mesh
 families, cartoon grass) light it as a point at its middle, as they do any
 tube.
+
+## Later: one tube light for many small lights
+
+An idea, not planned yet. Several entities may each want a small point light of
+their own (the red `ship_light`s in the garage's trench, lamps along a hall).
+Where they're evenly spaced in a line and share a colour and reach, one
+`TubeLight` with a `frequency` lights the same surfaces for the cost of one
+light. Today the scene decides that by hand (`ship_light`'s `light = false`
+with `flash_light`). The engine could find such rows itself and register one
+light for them.

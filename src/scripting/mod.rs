@@ -164,6 +164,8 @@ mod avatar_picker_tests;
 #[cfg(test)]
 mod health_bar_tests;
 #[cfg(test)]
+mod ship_light_tests;
+#[cfg(test)]
 mod miku_rig_report;
 #[cfg(test)]
 mod sakura_twilight_tests;

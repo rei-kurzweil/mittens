@@ -1,7 +1,9 @@
 // Seat adjustment: a small driver can't see over a pickup's dashboard. Put the
 // green README.md on the truck's seat and sit on it. The garage holds the
 // truck, another up on jack stands, work benches, and the book on a rolling
-// table with a note saying what to do.
+// table with a note saying what to do. A door on the right leads down to a
+// trench under both trucks, and a cabinet by it has rockets (one on each thigh
+// flies, in XR).
 //
 // So far the scene only sets this up: a rider still sits on the seat itself,
 // wherever the book is.
@@ -22,6 +24,7 @@ import { require_leg_rockets_for_flight } from "../assets/components/characters/
 import { repair_garage } from "../assets/components/rooms/repair_garage.mms"
 import { pickup_truck } from "../assets/components/vehicles/pickup_truck.mms"
 import { ship_input_controller } from "../assets/components/ship_input_controller.mms"
+import { sta_ammo_cabinet, ROCKET_RESTOCK_SECONDS } from "../assets/components/sta_ammo_cabinet.mms"
 import { jack_stand } from "../assets/components/vehicles/jack_stand.mms"
 import { workbench, rolling_table, ROLLING_TABLE_HEIGHT } from "../assets/components/furniture/garage_benches.mms"
 import { readme_book } from "../assets/components/props/readme_book.mms"
@@ -31,11 +34,22 @@ Clock.bpm(120.0)
 BGC.rgba(0.0, 0.0, 0.0, 1.0)
 AL.rgb(0.40, 0.41, 0.44)
 
-repair_garage("seat_adjustment_garage")
+let garage = repair_garage("seat_adjustment_garage")
+garage.root
 
 let player = multiplayer_player({ name = "seat_adjustment", spawn = [0.0, 0.02, 4.6], camera_far = 60.0 })
 let xr_gamepad = query("#local_xr_locomotion")
 if xr_gamepad { require_leg_rockets_for_flight(player.local.root, xr_gamepad) }
+
+player.share({
+    connect = fn(group: any, address: str) { garage.pit_door.connect(player.socket, group, address) }
+    disconnect = garage.pit_door.disconnect
+})
+
+// Against the right wall. Each player's rockets are their own for now.
+T.position(6.25, 0.0, 1.4).rotation(0.0, -Math.pi / 2.0, 0.0) {
+    sta_ammo_cabinet("garage_rocket_cabinet", { shelves = 2, fast = true, restock_seconds = ROCKET_RESTOCK_SECONDS })
+}
 
 // The trucks face the entranceway (-Z), brakes on.
 let PARKED = [2.3, 0.0, -2.2]
@@ -75,13 +89,14 @@ for z in [-4.2, -1.2, 1.8] {
     T.position(-6.12, 0.0, z).rotation(0.0, Math.pi / 2.0, 0.0) { workbench("workbench_" + z, 2.6) }
 }
 
-// The table, pulled up beside the parked truck's driver's door, a bit askew.
+// The table, near the parked truck's driver's door, clear of the trench's cover
+// and a bit askew.
 // The scope shares what's Replicated in it: the book.
 let book = readme_book("readme_book")
 let note = paper_note("readme_note", [0.20, 0.25], "Put the green\nbook on the\nseat in the\ntruck, then\nsit on it.", 13.0)
 ReplicationScope {
     name = "seat_adjustment_shared"
-    T.position(-0.25, 0.0, -0.7).rotation(0.0, 0.30, 0.0) {
+    T.position(-0.25, 0.0, -0.38).rotation(0.0, 0.30, 0.0) {
         name = "seat_adjustment_table"
         rolling_table("rolling_table")
         T.position(0.20, ROLLING_TABLE_HEIGHT, 0.02).rotation(0.0, -0.12, 0.0) { book.root }

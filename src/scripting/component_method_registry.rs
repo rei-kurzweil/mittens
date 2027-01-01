@@ -5,7 +5,7 @@ use crate::engine::ecs::component::{
     EmissiveComponent, InputComponent, InputXRGamepadComponent, PointLightComponent,
     PoseInputComponent, QueryRootMode, RayCastComponent, RiderComponent, SliderComponent,
     TextComponent, ToggleComponent, TransformComponent, TransformOperatorComponent,
-    TransitionComponent, VelocityComponent, VoiceChatComponent, VoiceMode,
+    TransitionComponent, TubeLightComponent, VelocityComponent, VoiceChatComponent, VoiceMode,
     VolumeNormalizationComponent, resolve_component_ref,
 };
 use crate::engine::ecs::{ComponentId, IntentValue, PoseApplyMode, World};
@@ -78,7 +78,9 @@ pub(crate) fn legacy_supports_component_method(component_type: &str, method: &st
         || (matches!(component_type, "DirectionalLight" | "DL" | "directional_light")
             && matches!(method, "set_rgb" | "set_intensity"))
         || (matches!(component_type, "PointLight" | "PL" | "point_light")
-            && method == "set_intensity")
+            && matches!(method, "set_intensity" | "set_distance"))
+        || (matches!(component_type, "TubeLight" | "TL" | "tube_light")
+            && matches!(method, "set_intensity" | "set_distance"))
         || (matches!(component_type, "Toggle" | "toggle") && method == "sync_value")
         || (matches!(component_type, "Slider" | "slider")
             && matches!(
@@ -1239,7 +1241,8 @@ pub(crate) fn invoke_component_method(
             Ok(Value::Null)
         }
         (
-            "DirectionalLight" | "DL" | "directional_light" | "PointLight" | "PL" | "point_light",
+            "DirectionalLight" | "DL" | "directional_light" | "PointLight" | "PL" | "point_light"
+            | "TubeLight" | "TL" | "tube_light",
             "set_intensity",
         ) => {
             if args.len() != 1 {
@@ -1251,11 +1254,35 @@ pub(crate) fn invoke_component_method(
             }
             if let Some(light) = world.get_component_by_id_as_mut::<PointLightComponent>(id) {
                 light.intensity = intensity;
+            } else if let Some(light) = world.get_component_by_id_as_mut::<TubeLightComponent>(id) {
+                light.intensity = intensity;
             } else {
                 let light = world
                     .get_component_by_id_as_mut::<DirectionalLightComponent>(id)
-                    .ok_or("set_intensity(): expected a point or directional light")?;
+                    .ok_or("set_intensity(): expected a point, tube or directional light")?;
                 light.intensity = intensity;
+            }
+            emit_intent(IntentValue::RegisterLight { component_id: id });
+            Ok(Value::Null)
+        }
+        (
+            "PointLight" | "PL" | "point_light" | "TubeLight" | "TL" | "tube_light",
+            "set_distance",
+        ) => {
+            if args.len() != 1 {
+                return Err("set_distance(): expected one distance".into());
+            }
+            let distance = arg_f32(args, 0)?;
+            if !distance.is_finite() || distance < 0.0 {
+                return Err("set_distance(): expected a finite non-negative distance".into());
+            }
+            if let Some(light) = world.get_component_by_id_as_mut::<PointLightComponent>(id) {
+                light.distance = distance;
+            } else {
+                let light = world
+                    .get_component_by_id_as_mut::<TubeLightComponent>(id)
+                    .ok_or("set_distance(): expected a point or tube light")?;
+                light.distance = distance;
             }
             emit_intent(IntentValue::RegisterLight { component_id: id });
             Ok(Value::Null)
