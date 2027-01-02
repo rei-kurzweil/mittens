@@ -380,16 +380,16 @@ fn read_pose(world: &World, target: ComponentId, space: MotionSpace) -> Option<T
     }
 }
 
-type RigidFrame = ([f32; 3], [f32; 4]);
+pub(super) type RigidFrame = ([f32; 3], [f32; 4]);
 
 /// A vehicle's position and rotation, without its scale: offsets on it are
 /// in metres on every machine.
-fn rigid_frame(world: &World, vehicle: ComponentId) -> Option<RigidFrame> {
+pub(super) fn rigid_frame(world: &World, vehicle: ComponentId) -> Option<RigidFrame> {
     let pose = TransformSystem::world_trs(world, vehicle).ok()?;
     Some((pose.translation, quat_normalize(pose.rotation_quat_xyzw)))
 }
 
-fn into_frame(frame: RigidFrame, translation: [f32; 3], rotation: [f32; 4]) -> RigidFrame {
+pub(super) fn into_frame(frame: RigidFrame, translation: [f32; 3], rotation: [f32; 4]) -> RigidFrame {
     let inverse = quat_conjugate(frame.1);
     (
         quat_rotate_vec3(inverse, vec3_sub(translation, frame.0)),
@@ -397,7 +397,7 @@ fn into_frame(frame: RigidFrame, translation: [f32; 3], rotation: [f32; 4]) -> R
     )
 }
 
-fn from_frame(frame: RigidFrame, translation: [f32; 3], rotation: [f32; 4]) -> RigidFrame {
+pub(super) fn from_frame(frame: RigidFrame, translation: [f32; 3], rotation: [f32; 4]) -> RigidFrame {
     (
         vec3_add(frame.0, quat_rotate_vec3(frame.1, translation)),
         quat_normalize(quat_mul(frame.1, rotation)),

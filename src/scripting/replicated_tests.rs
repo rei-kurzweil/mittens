@@ -3,9 +3,10 @@
 use crate::engine::Universe;
 use crate::engine::ecs::component::{
     MotionBlendComponent, MotionProbeComponent, ReplicatedComponent, ReplicationScopeComponent,
-    VelocityComponent,
+    TransformComponent, VelocityComponent,
 };
 use crate::engine::ecs::system::TransformSystem;
+use crate::engine::ecs::system::grabbable_system::reparent_preserving_world;
 use crate::engine::ecs::{ComponentId, EventSignal, IntentValue, SignalEmitter, World};
 use crate::engine::transform::TransformSpace;
 use std::time::Duration;
@@ -38,6 +39,11 @@ let net = NET
 net
 let pointer = Pointer { name = "pointer" }
 T.position(0.0, 1.0, 2.0) { name = "driver" pointer }
+T.position(4.0, 0.0, 0.0) {
+    name = "van"
+    Mountable.carry().shared("van.1") {}
+    T.position(0.0, 1.0, 0.0) { name = "bed" }
+}
 let scope = ReplicationScope {
     name = "scope"
     T.position(0.0, 0.5, 0.0) {
@@ -142,6 +148,24 @@ fn move_to(scene: &mut Universe, name: &str, to: [f32; 3]) {
             rotation: Some([0.0, 0.0, 0.38268343, 0.9238795]),
         },
     );
+}
+
+fn put_on(scene: &mut Universe, name: &str) {
+    let (prop, on) = (named(scene, "prop"), named(scene, name));
+    reparent_preserving_world(&mut scene.world, prop, Some(on), &mut scene.command_queue).unwrap();
+}
+
+fn hangs_on(scene: &Universe, name: &str) -> bool {
+    scene.world.parent_of(named(scene, "prop")) == Some(named(scene, name))
+}
+
+fn local_position(scene: &Universe) -> [f32; 3] {
+    scene
+        .world
+        .get_component_by_id_as::<TransformComponent>(named(scene, "prop"))
+        .unwrap()
+        .transform
+        .translation
 }
 
 fn same_pose(a: &Universe, b: &Universe) {
@@ -274,6 +298,54 @@ fn a_late_joiner_sees_things_where_they_were_left() {
     let mut b = client(&address);
     tick(&mut [&mut a, &mut b], 90);
     assert!(position(&b, "prop")[0] < -2.5);
+    same_pose(&a, &b);
+}
+
+/// Put on a vehicle by one player, it's on it for the other too: it goes
+/// where that machine's own vehicle goes, until it's picked up.
+#[test]
+fn what_is_put_on_a_vehicle_rides_it_everywhere() {
+    let address = free_address();
+    let mut a = host(&address);
+    let mut b = client(&address);
+    tick(&mut [&mut a, &mut b], 90);
+    grab(&mut b);
+    move_to(&mut b, "driver", [3.0, 1.5, 2.0]);
+    tick(&mut [&mut a, &mut b], 40);
+    release(&mut b);
+    tick(&mut [&mut a, &mut b], 10);
+    assert!(hangs_on(&a, "table"));
+    put_on(&mut b, "bed");
+    tick(&mut [&mut a, &mut b], 40);
+    assert!(hangs_on(&a, "bed") && hangs_on(&b, "bed"));
+    same_pose(&a, &b);
+
+    // Only the host's van drives off, and its prop with it.
+    let (on, before) = (local_position(&a), position(&a, "prop"));
+    move_to(&mut a, "van", [20.0, 0.0, 5.0]);
+    tick(&mut [&mut a, &mut b], 40);
+    assert!(position(&a, "prop")[0] - before[0] > 10.0);
+    for (now, then) in [(local_position(&a), on), (local_position(&b), on)] {
+        assert!((0..3).all(|i| (now[i] - then[i]).abs() < 0.01), "{now:?} != {then:?}");
+    }
+
+    // In a hand it's off the van again.
+    grab(&mut b);
+    tick(&mut [&mut a, &mut b], 60);
+    assert!(hangs_on(&a, "table"));
+    same_pose(&a, &b);
+}
+
+#[test]
+fn a_late_joiner_sees_what_is_on_a_vehicle() {
+    let address = free_address();
+    let mut a = host(&address);
+    tick(&mut [&mut a], 10);
+    put_on(&mut a, "bed");
+    tick(&mut [&mut a], 10);
+    let mut b = client(&address);
+    tick(&mut [&mut a, &mut b], 90);
+    assert!(hangs_on(&b, "bed"));
     same_pose(&a, &b);
 }
 

@@ -6,5 +6,5 @@ mod table;
 #[cfg(test)]
 mod tests;
 
-pub use protocol::{MAX_BODY, MAX_ID_BYTES, Sample};
-pub use table::{Claim, ReplicationEvent, ReplicationTable};
+pub use protocol::{MAX_BODY, MAX_ID_BYTES, Place, Sample};
+pub use table::{Claim, Received, ReplicationEvent, ReplicationTable};

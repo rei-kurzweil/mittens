@@ -8,8 +8,9 @@
 //!
 //! Nothing here relies on a packet arriving: whatever a peer must know is
 //! repeated until it answers. An object at rest is sent until its final pose
-//! is acknowledged, and then not at all.
-use super::protocol::{MAX_ID_BYTES, Record, Sample, State, Writer, decode};
+//! is acknowledged, and then not at all. One attached to something is at rest
+//! on it, however that moves.
+use super::protocol::{MAX_ID_BYTES, Place, Record, Sample, State, Writer, decode};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::hash::Hash;
 
@@ -49,6 +50,14 @@ pub enum Claim {
     NotYet,
 }
 
+/// A pose to show here.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Received {
+    pub sample: Sample,
+    /// What it's attached to, and the sample relative to.
+    pub place: Option<Place>,
+}
+
 type Version = (u32, u32);
 
 #[derive(Debug)]
@@ -60,6 +69,8 @@ struct Object {
     sequence: u32,
     /// The newest pose, sampled here or received.
     sample: Option<Sample>,
+    /// What `sample` is relative to.
+    place: Option<Place>,
     /// `sample` is a final pose.
     settled: bool,
     /// Whether the owner lets others take it.
@@ -68,7 +79,7 @@ struct Object {
     synced: bool,
     next_bound: f64,
     /// A pose to show, not collected yet.
-    received: Option<Sample>,
+    received: Option<Received>,
 }
 
 impl Object {
@@ -161,6 +172,7 @@ impl<K: Copy + Eq + Hash + Ord> ReplicationTable<K> {
                 revision: 0,
                 sequence: 0,
                 sample: None,
+                place: None,
                 settled: false,
                 claimable: true,
                 synced: false,
@@ -284,8 +296,9 @@ impl<K: Copy + Eq + Hash + Ord> ReplicationTable<K> {
         Claim::Mine
     }
 
-    /// The pose of an object this machine owns, at the rate poses are sent.
-    pub fn sample(&mut self, key: K, sample: Sample, claimable: bool) {
+    /// The pose of an object this machine owns, at the rate poses are sent: in
+    /// the world, or on the `place` it's attached to.
+    pub fn sample(&mut self, key: K, sample: Sample, place: Option<&Place>, claimable: bool) {
         let Some((local, _)) = self.link else {
             return;
         };
@@ -297,6 +310,7 @@ impl<K: Copy + Eq + Hash + Ord> ReplicationTable<K> {
             return;
         };
         let changed = object.claimable != claimable
+            || object.place.as_ref() != place
             || object.sample.is_none_or(|last| moved(&last, &sample));
         if changed {
             object.settled = false;
@@ -307,12 +321,15 @@ impl<K: Copy + Eq + Hash + Ord> ReplicationTable<K> {
         } else {
             return;
         }
+        if object.place.as_ref() != place {
+            object.place = place.cloned();
+        }
         object.claimable = claimable;
         object.sequence += 1;
     }
 
     /// A pose received since the last call, for an object followed here.
-    pub fn take_received(&mut self, key: K) -> Option<Sample> {
+    pub fn take_received(&mut self, key: K) -> Option<Received> {
         self.objects.get_mut(&key)?.received.take()
     }
 
@@ -364,6 +381,7 @@ impl<K: Copy + Eq + Hash + Ord> ReplicationTable<K> {
                                     want_ack: true,
                                     claimable: object.claimable,
                                     sample,
+                                    place: object.place.clone(),
                                 }));
                             }
                             continue;
@@ -408,6 +426,7 @@ impl<K: Copy + Eq + Hash + Ord> ReplicationTable<K> {
                         || known.acked.map(|(revision, _)| revision) != Some(object.revision),
                     claimable: object.claimable,
                     sample,
+                    place: object.place.clone(),
                 }));
             }
             out.extend(writer.finish().into_iter().map(|body| (id, body)));
@@ -471,6 +490,7 @@ impl<K: Copy + Eq + Hash + Ord> ReplicationTable<K> {
         object.revision = revision;
         object.sequence = 0;
         object.sample = None;
+        object.place = None;
         object.settled = false;
         object.received = None;
         self.owner_changed(key, previous);
@@ -522,6 +542,7 @@ impl<K: Copy + Eq + Hash + Ord> ReplicationTable<K> {
         object.revision = 0;
         object.sequence = 0;
         object.sample = None;
+        object.place = None;
         object.settled = false;
         object.claimable = true;
         object.synced = false;
@@ -740,7 +761,11 @@ impl<K: Copy + Eq + Hash + Ord> ReplicationTable<K> {
             object.claimable = state.claimable;
             object.sample = Some(state.sample);
             object.settled = state.want_ack && state.sample.at_rest() == state.sample;
-            object.received = Some(state.sample);
+            object.received = Some(Received {
+                sample: state.sample,
+                place: state.place.clone(),
+            });
+            object.place = state.place;
             if new_owner {
                 self.owner_changed(key, previous);
             }
@@ -773,6 +798,7 @@ impl<K: Copy + Eq + Hash + Ord> ReplicationTable<K> {
         object.revision = 0;
         object.sequence = 0;
         object.sample = None;
+        object.place = None;
         object.settled = false;
         // Whoever has it, their state comes with the refusal.
         object.synced = false;

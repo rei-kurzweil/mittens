@@ -4,19 +4,24 @@
 //! Each object is one transform with a `Replicated` directly under it. Its
 //! owner's machine moves it as it likes and sends where it is; the others
 //! show that through a `MotionBlend`, with the object's own `Velocity` off.
-//! Grabbing an object takes it over. Everything travels on the
+//! Grabbing an object takes it over. One its owner attaches to a shared
+//! vehicle is attached to the same part of it everywhere, and rides along with
+//! nothing sent (replication_places.rs). Everything travels on the
 //! `MultiplayerSession`'s connection. Without a session, or a peer in it,
 //! there is nothing to do per frame and no blend or probe is made.
+use super::grabbable_system::reparent_preserving_world;
+use super::replication_places::{Anchor, anchor_of, find_place, is_attached, pose_from, pose_on};
 use crate::engine::ecs::component::{
     MotionBlendComponent, MotionCorrection, MotionProbeComponent, ReplicatedComponent,
     ReplicatedPhysics, ReplicationScopeComponent, SerializeComponent, TransformComponent,
     VelocityComponent,
 };
 use crate::engine::ecs::system::{GrabbableSystem, MultiplayerSystem};
-use crate::engine::ecs::{ComponentId, EventSignal, SignalEmitter, World};
+use crate::engine::ecs::{ComponentId, EventSignal, IntentValue, SignalEmitter, World};
 use crate::engine::replication::{
-    Claim, MAX_ID_BYTES, ReplicationEvent, ReplicationTable, Sample,
+    Claim, MAX_ID_BYTES, Place, ReplicationEvent, ReplicationTable, Sample,
 };
+use crate::engine::transform::TransformSpace;
 use std::collections::BTreeMap;
 
 /// Seconds between the poses of a moving object.
@@ -38,6 +43,25 @@ struct Entry {
     following: bool,
     /// Its `Velocity` was on, and is off while following.
     velocity_stopped: bool,
+    /// Where it hung when it was added; a copy taken off something goes back
+    /// there.
+    home: Option<ComponentId>,
+    /// The parent `anchor` was worked out for.
+    anchored_under: Option<Option<ComponentId>>,
+    /// What it's attached to here, to tell the others.
+    anchor: Option<Anchor>,
+    /// Following: what its owner has it attached to.
+    attached: Option<Attached>,
+}
+
+#[derive(Debug)]
+struct Attached {
+    place: Place,
+    sample: Sample,
+    /// The component it was hung on; `None` until that's done.
+    part: Option<ComponentId>,
+    /// That it isn't here has been reported.
+    missing: bool,
 }
 
 #[derive(Debug, Default)]
@@ -126,7 +150,8 @@ impl ReplicationSystem {
         self.claim_held(world, grabs, emit);
         self.apply_events(world, grabs, emit);
 
-        if self.since_send >= SEND_INTERVAL {
+        let due = self.since_send >= SEND_INTERVAL;
+        if due {
             // A late frame doesn't send twice to catch up.
             self.since_send %= SEND_INTERVAL;
             self.sample_owned(world);
@@ -134,7 +159,7 @@ impl ReplicationSystem {
                 session.send_replication(peer, &body);
             }
         }
-        self.show_received(world);
+        self.show_received(world, grabs, emit, due);
     }
 
     fn add(&mut self, world: &mut World, emit: &mut dyn SignalEmitter, component: ComponentId) {
@@ -188,6 +213,10 @@ impl ReplicationSystem {
                 shared: false,
                 following: false,
                 velocity_stopped: false,
+                home: world.parent_of(target),
+                anchored_under: None,
+                anchor: None,
+                attached: None,
             },
         );
         if let Some(scope) = world.get_component_by_id_as_mut::<ReplicationScopeComponent>(scope) {
@@ -352,8 +381,31 @@ impl ReplicationSystem {
     }
 
     fn sample_owned(&mut self, world: &World) {
-        for (&component, entry) in &self.entries {
+        for (&component, entry) in &mut self.entries {
             if !self.table.is_mine(component) {
+                continue;
+            }
+            let claimable = world
+                .get_component_by_id_as::<ReplicatedComponent>(component)
+                .is_none_or(|replicated| replicated.claimable);
+            // Names are looked up only when it has been put somewhere else.
+            let parent = world.parent_of(entry.target);
+            if entry.anchored_under != Some(parent) {
+                entry.anchored_under = Some(parent);
+                entry.anchor = anchor_of(world, parent);
+            }
+            if let Some(anchor) = &entry.anchor {
+                if let Some((translation, rotation)) = pose_on(world, anchor.part, entry.target) {
+                    let sample = Sample {
+                        translation,
+                        rotation,
+                        linear: [0.0; 3],
+                        acceleration: [0.0; 3],
+                        angular: [0.0; 3],
+                    };
+                    self.table
+                        .sample(component, sample, Some(&anchor.place), claimable);
+                }
                 continue;
             }
             let Some(probe) = entry
@@ -366,9 +418,6 @@ impl ReplicationSystem {
             let Some((translation, rotation)) = probe.previous else {
                 continue;
             };
-            let claimable = world
-                .get_component_by_id_as::<ReplicatedComponent>(component)
-                .is_none_or(|replicated| replicated.claimable);
             self.table.sample(
                 component,
                 Sample {
@@ -378,25 +427,61 @@ impl ReplicationSystem {
                     acceleration: probe.acceleration,
                     angular: probe.angular,
                 },
+                None,
                 claimable,
             );
         }
     }
 
-    fn show_received(&mut self, world: &mut World) {
-        for (&component, entry) in &self.entries {
+    /// `due`: whether to look again for what isn't in the scene yet.
+    fn show_received(
+        &mut self,
+        world: &mut World,
+        grabs: &GrabbableSystem,
+        emit: &mut dyn SignalEmitter,
+        due: bool,
+    ) {
+        for (&component, entry) in &mut self.entries {
             if !entry.following {
                 continue;
             }
-            let Some(sample) = self.table.take_received(component) else {
+            let received = self.table.take_received(component);
+            let fresh = received.is_some();
+            let mut in_the_open = None;
+            if let Some(received) = received {
+                if let Some(place) = received.place {
+                    let missing = entry
+                        .attached
+                        .as_ref()
+                        .is_some_and(|known| known.missing && known.place == place);
+                    entry.attached = Some(Attached {
+                        place,
+                        sample: received.sample,
+                        part: None,
+                        missing,
+                    });
+                } else {
+                    entry.attached = None;
+                    in_the_open = Some(received.sample);
+                }
+            }
+            if entry.attached.is_some() {
+                if !grabs.is_held(entry.target) {
+                    attach(world, emit, entry, fresh || due);
+                }
+                continue;
+            }
+            let Some(sample) = in_the_open else {
                 continue;
             };
+            detach(world, emit, entry);
             let Some(blend) = entry
                 .blend
                 .and_then(|blend| world.get_component_by_id_as_mut::<MotionBlendComponent>(blend))
             else {
                 continue;
             };
+            blend.set_enabled(true);
             blend.pending = Some(MotionCorrection {
                 translation: sample.translation,
                 rotation_quat_xyzw: sample.rotation,
@@ -408,12 +493,79 @@ impl ReplicationSystem {
     }
 }
 
+/// Hang a followed object where its owner has it. It stays there by itself:
+/// after that this only notices that something else took it off.
+fn attach(world: &mut World, emit: &mut dyn SignalEmitter, entry: &mut Entry, look: bool) {
+    let target = entry.target;
+    let parent = world.parent_of(target);
+    let Some(attached) = &mut entry.attached else {
+        return;
+    };
+    if !look || (attached.part.is_some() && attached.part == parent) {
+        return;
+    }
+    let Some(part) = find_place(world, &attached.place) else {
+        if !attached.missing {
+            attached.missing = true;
+            eprintln!(
+                "[replication] '{}' is attached to '{}' of '{}', which isn't here (yet)",
+                entry.id, attached.place.part, attached.place.on
+            );
+        }
+        return;
+    };
+    let Some((translation, rotation)) = pose_from(
+        world,
+        part,
+        attached.sample.translation,
+        attached.sample.rotation,
+    ) else {
+        return;
+    };
+    if parent != Some(part) && reparent_preserving_world(world, target, Some(part), emit).is_err()
+    {
+        return;
+    }
+    attached.part = Some(part);
+    if let Some(blend) = entry
+        .blend
+        .and_then(|blend| world.get_component_by_id_as_mut::<MotionBlendComponent>(blend))
+    {
+        blend.pending = None;
+        blend.pending_snap = None;
+        blend.set_enabled(false);
+    }
+    emit.push_intent_now(
+        target,
+        IntentValue::PatchTransformTrs {
+            component_id: target,
+            space: TransformSpace::World,
+            translation: Some(translation),
+            rotation: Some(rotation),
+        },
+    );
+}
+
+/// Its owner has it in the open: take it off the vehicle it's on here.
+fn detach(world: &mut World, emit: &mut dyn SignalEmitter, entry: &Entry) {
+    if !is_attached(world, world.parent_of(entry.target)) {
+        return;
+    }
+    let home = entry.home.filter(|&home| {
+        world.get_component_record(home).is_some() && !is_attached(world, Some(home))
+    });
+    if reparent_preserving_world(world, entry.target, home, emit).is_err() {
+        let _ = reparent_preserving_world(world, entry.target, None, emit);
+    }
+}
+
 /// Let another machine move the object, or this one again.
 fn set_following(world: &mut World, entry: &mut Entry, following: bool) {
     if entry.following == following {
         return;
     }
     entry.following = following;
+    entry.attached = None;
     if let Some(blend) = entry
         .blend
         .and_then(|blend| world.get_component_by_id_as_mut::<MotionBlendComponent>(blend))

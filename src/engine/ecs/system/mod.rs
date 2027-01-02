@@ -87,6 +87,7 @@ pub mod model;
 pub mod morph_target_system;
 pub mod multiplayer_blending_system;
 pub mod multiplayer_system;
+mod replication_places;
 pub mod replication_system;
 pub mod music_system;
 pub mod object_placement_preview;

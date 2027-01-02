@@ -103,7 +103,14 @@ on both machines, and applying a received pose is a change too.
 
 ## Attached objects: events, not poses
 
-Proposed 2026-12-31, not built. First case: an STA rocket on another player's
+Attached and detached are written for vehicles, unbuilt (2027-01-02), and share
+the garage's book on a truck's seat or bed. They aren't a message of their own: a
+pose can be relative to a place, so owners, repeats and late joiners work as for
+any pose, and one that stays where it is sends nothing. Code:
+`replication_places.rs`. Still to do: players (legs, hands), gone, refills, flames;
+and something on a vehicle that is destroyed goes with it.
+
+First case: an STA rocket on another player's
 thigh. In `ttc_line_1.mms` a peer flies with no rockets visible, because rounds
 aren't shared at all: each machine has its own cabinets, and only the peer's
 pose and an `avatar.flight` flag are sent.
@@ -154,6 +161,27 @@ scene hands out for `shared_grabbable`.
 
 Order: attached and detached, with a round in the garage; gone and refills; then
 flames and the cabinets.
+
+## Joining late: one snapshot
+
+Idea, 2027-01-02, not built. Each system brings a joiner up to date by itself now:
+this table repeats every object until acknowledged, scripts send their state again
+when a peer connects, and damage isn't sent at all. Instead, the host gathers what
+every system has to say into one snapshot and the joiner fetches it once.
+
+- The host already knows who joined (`MultiplayerPeerJoined`). It answers with a
+  key and a size over the session; the joiner fetches the snapshot with that key.
+- Each system adds a named section it writes and reads itself: attachments and
+  poses, [damage](replicated-damage-late-join.md), seats, engines, turrets,
+  [animations](replicated-animations.md). A section nobody here knows is skipped.
+- Live changes keep arriving while it downloads. Each thing in it carries the
+  revision it had, and an older one never replaces a newer.
+- HTTP over TCP suits it: large, rare, and nothing to write for lost packets. It
+  would need one more open port, bytes instead of text (`HttpServer` and
+  `HttpClient` only carry text now), and building and applying it in pieces, off
+  the frame.
+- Worth it once there's damage to send. The table alone is a few packets; to
+  measure first.
 
 ## Receiving
 

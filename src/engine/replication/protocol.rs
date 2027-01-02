@@ -1,7 +1,7 @@
 //! Replication's packets: a version byte, then records back to back. The
 //! session's transport frames them and says which peer each came from.
 
-const VERSION: u8 = 1;
+const VERSION: u8 = 2;
 /// Room for records in one datagram, after the transport's own header.
 pub const MAX_BODY: usize = 1160;
 pub const MAX_ID_BYTES: usize = 96;
@@ -16,8 +16,19 @@ const REFUSE: u8 = 6;
 const WANT_ACK: u8 = 1;
 const CLAIMABLE: u8 = 2;
 const MOTION: u8 = 4;
+const PLACED: u8 = 8;
 
-/// Where an object is, in the world, and how it's moving.
+/// What an object is attached to, by names that mean the same on every
+/// machine.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Place {
+    /// The vehicle's shared id.
+    pub on: String,
+    /// The component inside it, by name; empty for the vehicle itself.
+    pub part: String,
+}
+
+/// Where an object is, and how it's moving: in the world, or on its `Place`.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Sample {
     pub translation: [f32; 3],
@@ -54,7 +65,7 @@ impl Sample {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub(super) struct State {
     pub number: u32,
     pub revision: u32,
@@ -63,6 +74,8 @@ pub(super) struct State {
     pub want_ack: bool,
     pub claimable: bool,
     pub sample: Sample,
+    /// What the sample is relative to; `None` for the world.
+    pub place: Option<Place>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -111,11 +124,9 @@ impl Writer {
         }
         match record {
             Record::Bind { number, id } => {
-                debug_assert!(id.len() <= MAX_ID_BYTES);
                 self.body.push(BIND);
                 self.u32(*number);
-                self.body.push(id.len() as u8);
-                self.body.extend_from_slice(id.as_bytes());
+                self.text(id);
             }
             Record::Bound { number, here } => {
                 self.body.push(BOUND);
@@ -143,6 +154,9 @@ impl Writer {
                 if moving {
                     flags |= MOTION;
                 }
+                if state.place.is_some() {
+                    flags |= PLACED;
+                }
                 self.body.push(flags);
                 self.floats(&state.sample.translation);
                 self.floats(&state.sample.rotation);
@@ -150,6 +164,10 @@ impl Writer {
                     self.floats(&state.sample.linear);
                     self.floats(&state.sample.acceleration);
                     self.floats(&state.sample.angular);
+                }
+                if let Some(place) = &state.place {
+                    self.text(&place.on);
+                    self.text(&place.part);
                 }
             }
             Record::Ack {
@@ -172,6 +190,12 @@ impl Writer {
 
     fn u32(&mut self, value: u32) {
         self.body.extend_from_slice(&value.to_le_bytes());
+    }
+
+    fn text(&mut self, text: &str) {
+        debug_assert!(text.len() <= MAX_ID_BYTES);
+        self.body.push(text.len() as u8);
+        self.body.extend_from_slice(text.as_bytes());
     }
 
     fn floats(&mut self, values: &[f32]) {
@@ -218,6 +242,14 @@ impl Reader<'_> {
         Some(u32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]))
     }
 
+    fn text(&mut self) -> Option<String> {
+        let len = self.u8()? as usize;
+        if len > MAX_ID_BYTES {
+            return None;
+        }
+        Some(std::str::from_utf8(self.take(len)?).ok()?.to_string())
+    }
+
     fn floats<const N: usize>(&mut self) -> Option<[f32; N]> {
         let mut out = [0.0; N];
         for slot in &mut out {
@@ -230,11 +262,7 @@ impl Reader<'_> {
         Some(match self.u8()? {
             BIND => {
                 let number = self.u32()?;
-                let len = self.u8()? as usize;
-                if len == 0 || len > MAX_ID_BYTES {
-                    return None;
-                }
-                let id = std::str::from_utf8(self.take(len)?).ok()?.to_string();
+                let id = self.text().filter(|id| !id.is_empty())?;
                 Record::Bind { number, id }
             }
             BOUND => Record::Bound {
@@ -264,6 +292,14 @@ impl Reader<'_> {
                     sample.acceleration = self.floats()?;
                     sample.angular = self.floats()?;
                 }
+                let place = if flags & PLACED != 0 {
+                    Some(Place {
+                        on: self.text()?,
+                        part: self.text()?,
+                    })
+                } else {
+                    None
+                };
                 if !sample.is_valid() {
                     return None;
                 }
@@ -275,6 +311,7 @@ impl Reader<'_> {
                     want_ack: flags & WANT_ACK != 0,
                     claimable: flags & CLAIMABLE != 0,
                     sample,
+                    place,
                 })
             }
             ACK => Record::Ack {

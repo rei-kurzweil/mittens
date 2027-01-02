@@ -73,13 +73,21 @@ add up to it; which mattered most is unconfirmed:
   under them ([resting-held-objects-on-surfaces.md](resting-held-objects-on-surfaces.md)).
 - With two players whoever is underneath doesn't react: no arms round, and their
   hands and head can pass through whoever is in their lap.
-- Between two players, a book on a moving truck is still sent as a world pose, so
-  it trails on the other screen, and could let a rider down at speed. Fixed by
-  [attach events](replicated-transforms.md#attached-objects-events-not-poses).
-  Playtest, 2027-01-01: someone sat on the book and drove off, the book stayed
-  behind and they dropped. Likely this, if the other player had put it there: it
-  is attached to the truck only on the machine that let it go. Unconfirmed; if it
-  also happens alone, the cab's drop zone missed the book.
+- Playtest, 2027-01-01: someone sat on the book and drove off, the book stayed
+  behind and they dropped. It was attached to the truck only on the machine that
+  let it go. Now it is on both
+  ([attached objects](replicated-transforms.md#attached-objects-events-not-poses)),
+  unbuilt. If it still happens, also alone, the cab's drop zone missed the book.
+- One stack per seat, updated by events (agreed 2027-01-02, next). Now each rider
+  has their own, and what's under them is looked at again every frame.
+  - It exists while somebody sits there, and lists what's on the seat from the
+    bottom up, riders included: book, A, B. Sitting down adds you on top.
+  - Everything in it is carried by the vehicle: sitting down attaches what lies
+    loose on the seat.
+  - Something leaving it (grabbed, reparented, removed, got up) lets down whoever
+    is above. Frames are only needed while easing down and for the first 2 s.
+  - Every machine keeps the list and moves only its own rider. If two sit down at
+    once, the host's order holds.
 - Shared weapons let go in the cab attach on this machine only: the cab has no
   shared mount id, as the bed does.
 - Items stay as they were let go, even in the air above the seat:

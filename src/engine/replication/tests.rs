@@ -1,5 +1,5 @@
 use super::protocol::{Record, State, Writer, decode};
-use super::{Claim, MAX_BODY, ReplicationEvent, ReplicationTable, Sample};
+use super::{Claim, MAX_BODY, Place, ReplicationEvent, ReplicationTable, Sample};
 
 const BOOK: u32 = 10;
 const CUP: u32 = 11;
@@ -14,11 +14,20 @@ fn at(x: f32) -> Sample {
     }
 }
 
+fn bed(part: &str) -> Place {
+    Place {
+        on: "truck".into(),
+        part: part.into(),
+    }
+}
+
 /// One player's machine: the table, and where its objects are.
 struct Machine {
     id: u32,
     table: ReplicationTable<u32>,
     poses: Vec<(u32, f32)>,
+    /// What its objects are attached to.
+    place: Option<Place>,
     claimable: bool,
     events: Vec<ReplicationEvent<u32>>,
 }
@@ -33,6 +42,7 @@ impl Machine {
             id,
             table,
             poses: objects.iter().map(|&(key, _)| (key, 0.0)).collect(),
+            place: None,
             claimable: true,
             events: Vec::new(),
         }
@@ -79,7 +89,9 @@ impl Session {
                 machine.table.set_session(machine.id, false, &[(1, 1)]);
             }
             for &(key, x) in &machine.poses {
-                machine.table.sample(key, at(x), machine.claimable);
+                machine
+                    .table
+                    .sample(key, at(x), machine.place.as_ref(), machine.claimable);
             }
             for (to, body) in machine.table.packets(self.now) {
                 assert!(body.len() <= MAX_BODY);
@@ -98,8 +110,9 @@ impl Session {
         }
         for machine in &mut self.machines {
             for (key, x) in &mut machine.poses {
-                if let Some(sample) = machine.table.take_received(*key) {
-                    *x = sample.translation[0];
+                if let Some(received) = machine.table.take_received(*key) {
+                    *x = received.sample.translation[0];
+                    machine.place = received.place;
                 }
             }
             machine.events.extend(machine.table.take_events());
@@ -138,6 +151,7 @@ fn records_survive_the_wire_and_split_between_packets() {
             want_ack: number % 3 == 0,
             claimable: number % 5 == 0,
             sample,
+            place: (number % 4 == 0).then(|| bed(if number % 8 == 0 { "" } else { "bed" })),
         }));
     }
     sent.push(Record::Bind {
@@ -174,6 +188,7 @@ fn nonsense_is_dropped() {
         want_ack: false,
         claimable: true,
         sample,
+        place: None,
     }));
     let body = writer.finish().remove(0);
     assert!(decode(&body).is_empty());
@@ -195,6 +210,24 @@ fn a_joiner_gets_the_hosts_pose_and_then_silence() {
     for _ in 0..20 {
         assert_eq!(session.tick(), 0, "an object at rest sends nothing");
     }
+}
+
+/// Put on something where it already is, it still has to be told.
+#[test]
+fn being_attached_is_sent_once_and_reaches_a_late_joiner() {
+    let mut session = Session::new(1, &[(BOOK, "book")]);
+    session.lose = 30;
+    session.run(80);
+    session.machines[0].place = Some(bed("bed"));
+    session.run(80);
+    assert_eq!(session.machines[1].place, Some(bed("bed")));
+    session.machines.push(Machine::new(3, &[(BOOK, "book")]));
+    session.run(80);
+    assert_eq!(session.machines[2].place, Some(bed("bed")));
+    assert_eq!(session.tick(), 0, "it rides along without packets");
+    session.machines[0].place = None;
+    session.run(80);
+    assert!(session.machines.iter().all(|machine| machine.place.is_none()));
 }
 
 #[test]
@@ -303,8 +336,8 @@ fn a_client_that_loses_the_host_starts_over() {
             now += 0.05;
             host.set_session(1, true, &[(2, join)]);
             client.set_session(2, false, &[(1, join)]);
-            host.sample(BOOK, at(join as f32), true);
-            client.sample(BOOK, at(0.5), true);
+            host.sample(BOOK, at(join as f32), None, true);
+            client.sample(BOOK, at(0.5), None, true);
             for (_, body) in host.packets(now) {
                 client.receive(1, &body);
             }
@@ -314,12 +347,12 @@ fn a_client_that_loses_the_host_starts_over() {
         }
         assert_eq!(client.owner(BOOK), Some(1));
         assert_eq!(
-            client.take_received(BOOK).map(|s| s.translation[0]),
+            client.take_received(BOOK).map(|r| r.sample.translation[0]),
             Some(join as f32)
         );
         // It holds the object when the connection drops.
         assert_eq!(client.claim(BOOK), Claim::Mine);
-        client.sample(BOOK, at(0.5), true);
+        client.sample(BOOK, at(0.5), None, true);
         for (_, body) in client.packets(now + 0.01) {
             host.receive(2, &body);
         }
