@@ -52,12 +52,14 @@ ReplicationScope {
   connection, and no blending or measuring.
 - It uses the session's own connection, so there are no channels to make and no
   other port to open.
+- Pushing one whose `Velocity` has a `Pushable` takes it over too, if it's
+  standing still.
 - Put on a shared vehicle (a transform with a `Mountable.shared("id")` directly
-  under it), an object is attached to the same part of the other machine's copy
+  under it) or on another shared object (a cart), an object is attached to the same part of the other machine's copy
   and rides along with nothing sent. The part goes by its name, which must stand
   once in the vehicle; drop zones and slots need one.
 - Not yet: the same for hands and players, so something held in a moving truck
-  lags behind it; pushing something you don't own.
+  lags behind it; pushing something another player is moving.
 
 Its events are in the [signal guide](guide/signals.md#replicatedadded).
 

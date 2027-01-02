@@ -1,10 +1,11 @@
 //! What a shared object is attached to, in names that mean the same on every
 //! machine (docs/task/replicated-transforms.md): the shared vehicle above it
-//! (`Mountable.shared`) and the component inside that.
+//! (`Mountable.shared`) or object (`Replicated`, a cart) and the component
+//! inside that.
 use super::attachment_system::shared_carrier_named;
 use super::multiplayer_blending_system::{RigidFrame, from_frame, into_frame, rigid_frame};
 use super::pointer_system::nearest_ancestor_transform;
-use crate::engine::ecs::component::{MountableComponent, TransformComponent};
+use crate::engine::ecs::component::{MountableComponent, ReplicatedComponent, TransformComponent};
 use crate::engine::ecs::{ComponentId, World};
 use crate::engine::replication::{MAX_ID_BYTES, Place};
 
@@ -52,7 +53,14 @@ pub(super) fn is_attached(world: &World, parent: Option<ComponentId>) -> bool {
 
 /// The component a place names here, once it's in the scene.
 pub(super) fn find_place(world: &World, place: &Place) -> Option<ComponentId> {
-    let vehicle = shared_carrier_named(world, &place.on)?;
+    let vehicle = shared_carrier_named(world, &place.on).or_else(|| {
+        let object = world.ids_of::<ReplicatedComponent>().find(|&id| {
+            world
+                .get_component_by_id_as::<ReplicatedComponent>(id)
+                .is_some_and(|replicated| replicated.id == place.on)
+        })?;
+        world.parent_of(object)
+    })?;
     if place.part.is_empty() {
         Some(vehicle)
     } else {
@@ -96,9 +104,13 @@ fn shared_vehicle_over(
         {
             let shared_id = world.children_of(id).iter().find_map(|&child| {
                 world
-                    .get_component_by_id_as::<MountableComponent>(child)?
-                    .shared_id
-                    .as_deref()
+                    .get_component_by_id_as::<MountableComponent>(child)
+                    .and_then(|mountable| mountable.shared_id.as_deref())
+                    .or_else(|| {
+                        world
+                            .get_component_by_id_as::<ReplicatedComponent>(child)
+                            .map(|replicated| replicated.id.as_str())
+                    })
             });
             if let Some(shared_id) = shared_id.filter(|id| id.len() <= MAX_ID_BYTES) {
                 return Some((id, shared_id));

@@ -1,7 +1,7 @@
 // Seat adjustment: a small driver can't see over a pickup's dashboard. Put the
 // green README.md on the truck's seat and sit on it. The garage holds the
 // truck, another up on jack stands, work benches, and the book on a rolling
-// table with a note saying what to do. A door on the right leads down to a
+// cart (push it by walking into it) with a note saying what to do. A door on the right leads down to a
 // trench under both trucks, which has a crate of weapons at its far end and a few
 // slabs missing by the blue truck; the other way at the foot of the stairs, a tunnel
 // leads to a room with more, all of which comes back. A cabinet by the door has
@@ -22,7 +22,7 @@
 // Two players: add MITTENS_MULTIPLAYER_ROLE=host, or =client with
 // MITTENS_MULTIPLAYER_ADDR=<host ip>:7010 (not needed on the same machine), and
 // MITTENS_MULTIPLAYER_NAME. You see each other, who sits where, and the trucks'
-// doors, and either of you can take the book.
+// doors, and either of you can take the book or push the cart.
 // Desktop: WASD and mouse look, V toggles camera, right click grabs, sits and
 // stands up. XR: grips grab, and B sits and gets up (or A: the dock's Input
 // settings). In the dock, Avatar has Flandre, who is small, and Humanoid sets any
@@ -43,7 +43,8 @@ import { pickup_truck } from "../assets/components/vehicles/pickup_truck.mms"
 import { ship_input_controller } from "../assets/components/ship_input_controller.mms"
 import { sta_ammo_cabinet, ROCKET_RESTOCK_SECONDS } from "../assets/components/sta_ammo_cabinet.mms"
 import { jack_stand } from "../assets/components/vehicles/jack_stand.mms"
-import { workbench, rolling_table, ROLLING_TABLE_HEIGHT } from "../assets/components/furniture/garage_benches.mms"
+import { workbench, ROLLING_TABLE_HEIGHT } from "../assets/components/furniture/garage_benches.mms"
+import { rolling_cart } from "../assets/components/furniture/rolling_cart.mms"
 import { readme_book } from "../assets/components/props/readme_book.mms"
 import { paper_note } from "../assets/components/props/paper_note.mms"
 
@@ -149,15 +150,21 @@ let BED_UNDERSIDE = 0.536
 let parked = pickup_truck([1.0, 0.86, 0.34], null, true, {
     vehicle_id = "garage_parked_pickup", socket = player.socket, rank = player.rank
 })
-T.position(PARKED[0], PARKED[1], PARKED[2]) { name = "seat_adjustment_truck" parked }
+T.position(PARKED[0], PARKED[1], PARKED[2]) {
+    name = "seat_adjustment_truck"
+    ReplicationScope { parked }
+}
 parked.query("#pickup_truck").set_control_input({ brake = true })
 player.share(parked)
 
-// The other one hangs there without gravity; the stands only look the part.
-let raised = pickup_truck([0.55, 0.70, 0.88], null, false, {
+// The other one rests on its stands, and a blast can knock it off them.
+let raised = pickup_truck([0.55, 0.70, 0.88], null, true, {
     vehicle_id = "garage_raised_pickup", socket = player.socket, rank = player.rank
 })
-let raised_spot = T.position(RAISED[0], RAISED[1], RAISED[2]) { name = "seat_adjustment_raised_truck" raised }
+let raised_spot = T.position(RAISED[0], RAISED[1], RAISED[2]) {
+    name = "seat_adjustment_raised_truck"
+    ReplicationScope { raised }
+}
 entrance.inside.attach(raised_spot)
 raised.set_control_input({ brake = true })
 // Whoever sits in it can switch it on, but it stays on its stands.
@@ -167,8 +174,17 @@ player.share(raised)
 // Passes the keys and the stick to the truck being driven, and the triggers to the
 // weapons in hand.
 ship_input_controller(false, armory.grips, armory.pistols, null)
+// A truck's belly is round underneath to whatever it meets, so what really holds
+// it up is a small plate under each end of it, out of sight between the stands.
+let BELLY = 0.25
+let PLATE = { half = 0.10, thick = 0.02 }
 let furniture = T {
     name = "seat_adjustment_furniture"
+    for z in [-0.70, 1.80] {
+        T.position(RAISED[0], RAISED[1] + BELLY - PLATE.thick, RAISED[2] + z) {
+            Zone.cube([PLATE.half, PLATE.thick, PLATE.half]) { Collidable.static().movement_only().friction(0.85) {} }
+        }
+    }
     for x in [-0.42, 0.42] {
         for stand in [[-0.75, CAB_UNDERSIDE], [1.55, BED_UNDERSIDE]] {
             T.position(RAISED[0] + x, 0.0, RAISED[2] + stand[0]) {
@@ -183,17 +199,17 @@ let furniture = T {
 }
 entrance.inside.attach(furniture)
 
-// The table, near the parked truck's driver's door, clear of the trench's cover
-// and a bit askew.
-// The scope shares what's Replicated in it: the book.
+// The cart, near the parked truck's driver's door, clear of the trench's cover
+// and a bit askew. Walk into it to push it; what's on it goes along.
+// The scope shares what's Replicated in it: the cart and the book.
 let book = readme_book("readme_book")
 let note = paper_note("readme_note", [0.20, 0.25], "Put the green\nbook on the\nseat in the\ntruck, then\nsit on it.", 13.0)
+let on_cart = T {
+    T.position(0.20, ROLLING_TABLE_HEIGHT, 0.02).rotation(0.0, -0.12, 0.0) { book.root }
+    T.position(-0.17, ROLLING_TABLE_HEIGHT, 0.05).rotation(0.0, 0.16, 0.0) { note }
+}
+let cart = rolling_cart("garage_cart", [-0.25, 0.0, -0.38], 0.30, on_cart)
 ReplicationScope {
     name = "seat_adjustment_shared"
-    T.position(-0.25, 0.0, -0.38).rotation(0.0, 0.30, 0.0) {
-        name = "seat_adjustment_table"
-        rolling_table("rolling_table")
-        T.position(0.20, ROLLING_TABLE_HEIGHT, 0.02).rotation(0.0, -0.12, 0.0) { book.root }
-        T.position(-0.17, ROLLING_TABLE_HEIGHT, 0.05).rotation(0.0, 0.16, 0.0) { note }
-    }
+    cart
 }

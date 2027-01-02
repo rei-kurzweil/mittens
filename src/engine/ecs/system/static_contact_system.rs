@@ -10,6 +10,8 @@ use crate::engine::ecs::system::{TransformSystem, VelocitySystem, collision_geom
 use crate::engine::ecs::{ComponentId, World};
 use crate::utils::math::{mat4_inverse, mat4_mul_vec4};
 
+#[path = "static_contact_push.rs"]
+mod push;
 #[path = "static_contact_sweep.rs"]
 mod sweep;
 
@@ -111,6 +113,8 @@ pub struct StaticContactSystem {
     /// Rider roots whose carry began since their capsule last resolved: they
     /// settle onto their deck's floor first.
     settling: HashSet<ComponentId>,
+    /// `Pushable` bodies and what they held back this frame.
+    pushes: Vec<push::Push>,
     /// This pass follows stick movement: sweep the fast movers.
     sweep_moves: bool,
     traversal: Vec<usize>,
@@ -146,6 +150,7 @@ impl Default for StaticContactSystem {
             overlay_spaces: Vec::new(),
             riders: HashMap::new(),
             settling: HashSet::new(),
+            pushes: Vec::new(),
             sweep_moves: false,
             traversal: Vec::new(),
             found: Vec::new(),
@@ -436,6 +441,7 @@ impl StaticContactSystem {
         let mut candidates = std::mem::take(&mut self.candidates);
         let mut additional = std::mem::take(&mut self.additional);
         let mut changed = Vec::new();
+        self.find_pushables(world);
         self.body_offsets.clear();
         self.blended.clear();
         self.blended
@@ -638,6 +644,7 @@ impl StaticContactSystem {
                             separation: displacement.map(|v| -v),
                         });
                     }
+                    self.note_push(world, other_zone, displacement);
                     resolve_contact_velocity(
                         world,
                         target,

@@ -93,6 +93,12 @@ impl StaticContactSystem {
                     separation: vec3_scale(normal, vec3_dot(rest, normal).min(0.0)),
                 });
             }
+            let zone = surface.zone;
+            self.note_push(
+                world,
+                zone,
+                vec3_scale(normal, -vec3_dot(rest, normal).min(0.0)),
+            );
             resolve_contact_velocity(world, mover.target, normal, friction);
             self.correction_iterations += 1;
             left = slide(rest, normal, &planes[..bounce]);

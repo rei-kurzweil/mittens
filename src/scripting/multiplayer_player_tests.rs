@@ -109,6 +109,7 @@ fn the_garage_loads_with_its_trucks_and_book() {
         "readme_book",
         "seat_adjustment_truck",
         "seat_adjustment_raised_truck",
+        "garage_cart",
         "seat_adjustment_garage_pit_door_hinge",
         "seat_adjustment_garage_pit_red_light_tube",
         "seat_adjustment_garage_control_room_door_hinge",

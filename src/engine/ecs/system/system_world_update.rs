@@ -447,6 +447,7 @@ impl SystemWorld {
             self.static_contact.tick_excluding(world, &self.attachment)
         };
         self.transform_changed_batch(world, visuals, targets);
+        self.static_contact.apply_pushes(world, dt_sec);
 
         cpu_profile.mark(Phase::XrInputContact);
         // Camera-dependent gizmo transforms must settle before pointer rays query the BVH.

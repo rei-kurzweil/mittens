@@ -4,17 +4,18 @@
 //! Each object is one transform with a `Replicated` directly under it. Its
 //! owner's machine moves it as it likes and sends where it is; the others
 //! show that through a `MotionBlend`, with the object's own `Velocity` off.
-//! Grabbing an object takes it over. One its owner attaches to a shared
-//! vehicle is attached to the same part of it everywhere, and rides along with
-//! nothing sent (replication_places.rs). Everything travels on the
+//! Grabbing an object takes it over, as does pushing one that stands still
+//! (`Pushable`). One its owner attaches to a shared vehicle, or to another
+//! shared object, is attached to the same part of it everywhere, and rides
+//! along with nothing sent (replication_places.rs). Everything travels on the
 //! `MultiplayerSession`'s connection. Without a session, or a peer in it,
 //! there is nothing to do per frame and no blend or probe is made.
 use super::grabbable_system::reparent_preserving_world;
 use super::replication_places::{Anchor, anchor_of, find_place, is_attached, pose_from, pose_on};
 use crate::engine::ecs::component::{
-    MotionBlendComponent, MotionCorrection, MotionProbeComponent, ReplicatedComponent,
-    ReplicatedPhysics, ReplicationScopeComponent, SerializeComponent, TransformComponent,
-    VelocityComponent,
+    Component, MotionBlendComponent, MotionCorrection, MotionProbeComponent, PushableComponent,
+    ReplicatedComponent, ReplicatedPhysics, ReplicationScopeComponent, SerializeComponent,
+    TransformComponent, VelocityComponent,
 };
 use crate::engine::ecs::system::{GrabbableSystem, MultiplayerSystem};
 use crate::engine::ecs::{ComponentId, EventSignal, IntentValue, SignalEmitter, World};
@@ -148,6 +149,7 @@ impl ReplicationSystem {
         self.apply_events(world, grabs, emit);
         self.claim_requested(world);
         self.claim_held(world, grabs, emit);
+        self.claim_pushed(world);
         self.apply_events(world, grabs, emit);
 
         let due = self.since_send >= SEND_INTERVAL;
@@ -251,25 +253,34 @@ impl ReplicationSystem {
     }
 
     /// The blend that shows an object while following and the probe that
-    /// measures it while owned: made once somebody else is here.
+    /// measures it while owned: made once somebody else is here, unless the
+    /// object has its own.
     fn add_motion_helpers(&mut self, world: &mut World, emit: &mut dyn SignalEmitter) {
         for entry in self.entries.values_mut() {
             if entry.probe.is_some() || !entry.shared {
                 continue;
             }
-            let mut blend = MotionBlendComponent::default();
-            blend.enabled = entry.following;
-            let blend = world.add_component_boxed_named("replicated_blend", Box::new(blend));
-            let probe = world.add_component_boxed_named(
-                "replicated_probe",
-                Box::new(MotionProbeComponent::default()),
-            );
-            for helper in [blend, probe] {
-                let serialize = world.add_component(SerializeComponent::off());
-                let _ = world.add_child(helper, serialize);
-                if world.add_child(entry.target, helper).is_ok() {
-                    world.init_component_tree(helper, emit);
-                }
+            let children = world.children_of(entry.target);
+            let own_blend = children.iter().copied().find(|&child| {
+                world
+                    .get_component_by_id_as::<MotionBlendComponent>(child)
+                    .is_some()
+            });
+            let own_probe = children.iter().copied().find(|&child| {
+                world
+                    .get_component_by_id_as::<MotionProbeComponent>(child)
+                    .is_some()
+            });
+            let blend = own_blend.unwrap_or_else(|| {
+                let blend = MotionBlendComponent::default();
+                add_helper(world, emit, entry.target, "replicated_blend", Box::new(blend))
+            });
+            let probe = own_probe.unwrap_or_else(|| {
+                let probe = MotionProbeComponent::default();
+                add_helper(world, emit, entry.target, "replicated_probe", Box::new(probe))
+            });
+            if let Some(blend) = world.get_component_by_id_as_mut::<MotionBlendComponent>(blend) {
+                blend.set_enabled(entry.following);
             }
             entry.blend = Some(blend);
             entry.probe = Some(probe);
@@ -302,6 +313,26 @@ impl ReplicationSystem {
                 && self.table.claim(component) == Claim::Refused
             {
                 grabs.end_grabs_of(world, emit, entry.target);
+            }
+        }
+    }
+
+    /// Pushing something that stands still takes it over. Not while it
+    /// moves, or two players pushing one thing would keep swapping it.
+    fn claim_pushed(&mut self, world: &World) {
+        for (&component, entry) in &self.entries {
+            if self.table.is_mine(component) || !self.table.is_settled(component) {
+                continue;
+            }
+            let pushed = entry.velocity.is_some_and(|velocity| {
+                world.children_of(velocity).iter().any(|&child| {
+                    world
+                        .get_component_by_id_as::<PushableComponent>(child)
+                        .is_some_and(|pushable| pushable.pushed)
+                })
+            });
+            if pushed {
+                self.table.claim(component);
             }
         }
     }
@@ -491,6 +522,22 @@ impl ReplicationSystem {
             });
         }
     }
+}
+
+fn add_helper(
+    world: &mut World,
+    emit: &mut dyn SignalEmitter,
+    target: ComponentId,
+    name: &str,
+    component: Box<dyn Component>,
+) -> ComponentId {
+    let helper = world.add_component_boxed_named(name, component);
+    let serialize = world.add_component(SerializeComponent::off());
+    let _ = world.add_child(helper, serialize);
+    if world.add_child(target, helper).is_ok() {
+        world.init_component_tree(helper, emit);
+    }
+    helper
 }
 
 /// Hang a followed object where its owner has it. It stays there by itself:

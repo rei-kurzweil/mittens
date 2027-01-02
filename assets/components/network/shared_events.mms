@@ -88,5 +88,10 @@ export fn shared_events(options: any) -> any {
         flush()
     })
     state.pump.bypass(true)
-    return { send = send connect = connect disconnect = disconnect }
+    // For good: whatever this belongs to is being removed.
+    fn dispose() {
+        disconnect()
+        state.pump.remove()
+    }
+    return { send = send connect = connect disconnect = disconnect dispose = dispose }
 }

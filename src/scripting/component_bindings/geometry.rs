@@ -14,6 +14,7 @@ pub(super) fn register(
         ],
         "Damage" => &[("at", 5), ("blast", 3), ("dent", 4), ("ragdoll_push", 3), ("carve", 1)],
         "Blastable" => &[("mass", 1), ("spin", 1), ("tumble", 0)],
+        "Pushable" => &[("mass", 1)],
         "ImplicitSurface" => &[
             ("bounds", 6),
             ("voxel_size", 1),

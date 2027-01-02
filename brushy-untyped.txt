@@ -120,7 +120,6 @@ assets/components/mouth_response/rei_2026.9.mms
 assets/components/muzzle-flash.mms
 assets/components/network/controller_hand_curls.mms
 assets/components/network/npc_replication.mms
-assets/components/network/pickup_replication.mms
 assets/components/network/pistol_replication.mms
 assets/components/network/shared_grabbable.mms
 assets/components/network/shared_player_health.mms

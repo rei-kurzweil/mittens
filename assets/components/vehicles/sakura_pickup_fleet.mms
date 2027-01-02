@@ -271,7 +271,11 @@ export fn sakura_pickup_fleet(socket, rank, mounts, ground_y, single_pickup, par
     }
     let fleet = T {
         name = "sakura_pickup_fleet"
-        for slot in slots { slot.frame }
+        // The trucks' motion is shared by their Replicated (pickup_truck.mms).
+        ReplicationScope {
+            name = "sakura_pickup_fleet_shared"
+            for slot in slots { slot.frame }
+        }
         T.position(44, lower - 100.0, -13) { low_box }
         T.position(44, upper + 100.0, -13) { high_box }
     }

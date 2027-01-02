@@ -167,8 +167,9 @@ fn make_pickup(color, cargo, gravity_enabled, options) {
         if !network.link {return true}
         return network.link.claim()
     }
-    fn adjust(corner,ratio) {if can_control() {ride.adjust(corner,ratio)}}
-    fn reset() {if can_control() {ride.reset()}}
+    fn controls_changed() {if network.link {network.link.changed()}}
+    fn adjust(corner,ratio) {if can_control() {ride.adjust(corner,ratio) controls_changed()}}
+    fn reset() {if can_control() {ride.reset() controls_changed()}}
     truck.set_suspension_compression=fn(corner,ratio) {ride.clear_pose() apply_compression(corner,ratio,true)}
     truck.adjust_ride_height=adjust
     truck.reset_ride_height=reset
@@ -251,7 +252,7 @@ fn make_pickup(color, cargo, gravity_enabled, options) {
     let wheel=steering_wheel({name="pickup_steering_wheel" turned=fn(steering) {truck.wheel_turned()}})
     let wheel_spot=T.position(-0.352,1.465,-0.271).rotation(-0.45,0,0) {name="pickup_steering_wheel_spot" wheel.root}
     body.attach(wheel_spot)
-    body.attach(pickup_driving(truck,motion,[-0.33,1.78,0.30],fn(value) {power.show_power(value) refresh_hud()},mount_changed,drive,[-0.325,1.11,0.21],wheel))
+    body.attach(pickup_driving(truck,motion,[-0.33,1.78,0.30],fn(value) {power.show_power(value) controls_changed() refresh_hud()},mount_changed,drive,[-0.325,1.11,0.21],wheel))
     truck.claim_script_driver = fn() {
         if scripted_driver.active || truck.drive_status().mounted || !can_control() { return false }
         scripted_driver.active = true
@@ -310,19 +311,21 @@ fn make_pickup(color, cargo, gravity_enabled, options) {
         bed.context.attach(cargo_footing)
     }
     if options && options["socket"] {
-        // The driver's machine sends the truck's motion; the other one's copy
-        // is moved by the blend alone (network/pickup_replication.mms).
+        // Whoever last drove it sends its motion, while it moves; the other
+        // one's copy is moved by the blend alone, its Velocity off. Needs a
+        // ReplicationScope above the truck.
+        let shared=Replicated.id(vehicle_id) {name="pickup_shared"}
         let probe=MotionProbe.space("world") {name="pickup_motion_probe"}
         let blend=MotionBlend.over(0.075).snap(4.0).settle(0.15).enabled(false) {name="pickup_motion_blend"}
         truck.attach(probe)
         truck.attach(blend)
+        truck.attach(shared)
         // scripted: an NPC of theirs is at the wheel, not them.
         fn follow_peer(following,occupied,scripted) {
             if following { scripted_driver.active = false }
             truck.set_remote_occupied(occupied && scripted)
             cab.remote=following && occupied
             refresh_hud()
-            blend.set_enabled(following)
             motion.reset()
             if following {drive.set_drive(0,0,false)}
             gravity.set_enabled(!following && gravity_enabled!=false)
@@ -335,7 +338,7 @@ fn make_pickup(color, cargo, gravity_enabled, options) {
             if ride.apply_ratios(ratios) {hydraulics.refresh()}
         }
         let link=pickup_replication({
-            socket=options.socket name=options.vehicle_id rank=options.rank target=truck probe=probe blend=blend
+            socket=options.socket name=vehicle_id rank=options.rank shared=shared
             powered=truck.powered mounted=fn() {return scripted_driver.active || truck.drive_status().mounted}
             scripted=truck.script_driver_active
             hydraulics=ride.ratios apply_controls=apply_controls follow_peer=follow_peer
@@ -357,7 +360,6 @@ fn make_pickup(color, cargo, gravity_enabled, options) {
             network.group=null
             network.address=null
             link.dispose()
-            blend.set_enabled(false)
             doors.disconnect()
         }
         motion.owns_motion=link.owns_motion
@@ -366,7 +368,8 @@ fn make_pickup(color, cargo, gravity_enabled, options) {
 }
 
 // For a shared pickup pass { socket, vehicle_id, rank }, then call
-// connect(group, address) and disconnect() with the scene's peer lifecycle.
+// connect(group, address) and disconnect() with the scene's peer lifecycle, and
+// put it under a ReplicationScope, in a scene with a MultiplayerSession.
 // Pass { mounts, bed_mount } (shared_mounts() and a numeric id unique in the
 // scene) to sync items dropped in the bed; without them the bed is local.
 // options.damage_threshold overrides the default damage per cell before a cut.

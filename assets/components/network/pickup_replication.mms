@@ -1,115 +1,161 @@
-import { f32, vec3, vec4 } from "types"
+import { f32, str } from "types"
+import { shared_events } from "./shared_events.mms"
 
-// Two peers publish only while they own the pickup. A mount or control change
-// claims it; simultaneous claims favor the host. The resting pose stays owned
-// by the last driver so a late peer receives it along with the hydraulic state.
-// options.probe (MotionProbe) and options.blend (MotionBlend) sit under the
-// target: the owner sends its motion, and while this peer follows, the blend is
-// the target's only writer (local contacts leave it alone then).
-// options.follow_peer(following, occupied, scripted) hears of every change.
-// occupied is sent as 1 for a player at the wheel, 2 for a scripted driver.
-export fn pickup_replication(options) {
-    let kind = {
-        revision: f32, owner: f32, occupied: f32, powered: f32,
-        translation: vec3, rotation: vec4, hydraulics: vec4
-        linear: vec3, acceleration: vec3, angular: vec3
+// What a shared truck has besides its motion. Where it is and who owns it is
+// its Replicated's job, which sends nothing while it stands still. Here:
+// engine and hydraulics, sent when they change, and who is at the wheel, when
+// that changes; all of it once more to a peer who joins.
+//
+// Getting in or using the controls takes the truck over. Occupied, it can't be
+// taken, and whoever else gets in the driver's seat rides along until it's
+// free. Of two who get in at once, the one the host heard first has it.
+//
+// options:
+//   socket, rank (1 host, 2 client), name (the vehicle's id)
+//   shared         the truck's Replicated
+//   powered(), hydraulics(), mounted(), scripted()
+//                  the engine, four ratios, whether anyone here is at the
+//                  wheel, and whether that's a script
+//   apply_controls(powered, ratios)
+//   follow_peer(following, occupied, scripted)
+//                  hears of every change: following is that they move it,
+//                  occupied that they're at the wheel
+type PickupReplicationOptions = {
+    socket: any
+    rank: f32
+    name: str
+    shared: any
+    powered: any
+    hydraulics: any
+    mounted: any
+    scripted: any
+    apply_controls: any
+    follow_peer: any
+}
+
+// Who is at the wheel, as sent.
+let NOBODY = 0
+let PLAYER = 1
+let SCRIPT = 2
+
+export fn pickup_replication(options: PickupReplicationOptions) -> any {
+    // wanted: taken over here, but not yet in the eyes of its Replicated.
+    let here = { occupied = NOBODY wanted = false }
+    let there = { occupied = NOBODY }
+    // number counts changes, and the newest stands.
+    let controls = { number = 0 applying = false }
+    let told = { following = false occupied = false scripted = false }
+    let parts = { events = null pump = null }
+
+    fn announce() {
+        parts.events.send(JSON.stringify({
+            number = controls.number powered = options.powered() hydraulics = options.hydraulics() occupied = here.occupied
+        }))
     }
-    let state = { revision = 0 owner = 1 occupied = false scripted = false elapsed = 0.0 outgoing = null generation = 0 }
-    fn owns() { return state.owner == options.rank }
-    fn claim() {
-        if !state.outgoing { return true }
-        if !owns() {
-            if state.occupied { return false }
-            state.owner = options.rank
-            state.revision = state.revision + 1
-            print("[pickup] " + options.name + ": claimed by rank " + options.rank + " (now simulating here)")
-            options.follow_peer(false, false, false)
-        }
+    fn owns() -> any { return here.wanted || options.shared.is_mine() }
+    fn refresh() {
+        let following = !owns()
+        let occupied = following && there.occupied != NOBODY
+        let scripted = following && there.occupied == SCRIPT
+        if following == told.following && occupied == told.occupied && scripted == told.scripted { return }
+        told.following = following
+        told.occupied = occupied
+        told.scripted = scripted
+        options.follow_peer(following, occupied, scripted)
+    }
+    // Whether the truck may be used here; takes it over if need be.
+    fn claim() -> any {
+        if owns() { return true }
+        if there.occupied != NOBODY { return false }
+        here.wanted = true
+        options.shared.claim()
+        parts.pump.bypass(false)
+        refresh()
         return true
     }
-    fn send() {
-        if !owns() || !state.outgoing || !state.outgoing.ready() { return }
-        let pose = options.target.world_trs()
-        let occupied = 0.0
-        let powered = 0.0
-        if state.occupied { occupied = 1.0 }
-        if state.occupied && options.scripted() { occupied = 2.0 }
-        if options.powered() { powered = 1.0 }
-        state.outgoing.write({
-            revision = state.revision owner = state.owner occupied = occupied powered = powered
-            translation = pose.translation rotation = pose.rotation_quat_xyzw hydraulics = options.hydraulics()
-            linear = options.probe.linear() acceleration = options.probe.acceleration() angular = options.probe.angular()
-        })
+    // They have it: whoever is at the wheel here isn't driving.
+    fn give_up() {
+        here.wanted = false
+        if here.occupied == NOBODY { return }
+        here.occupied = NOBODY
+        options.shared.set_claimable(true)
+        announce()
     }
-    fn mount_changed(occupied) {
-        let was_owner = owns()
-        if occupied && !claim() { options.follow_peer(true, true, state.scripted) return }
+    // The engine or the hydraulics were used here.
+    fn changed() {
+        if controls.applying || !owns() { return }
+        controls.number = controls.number + 1
+        announce()
+    }
+    fn mount_changed(occupied: any) {
+        if occupied && !claim() { return }
         if !owns() { return }
-        if state.occupied != occupied {
-            state.occupied = occupied
-            if was_owner { state.revision = state.revision + 1 }
+        let now = NOBODY
+        if occupied {
+            now = PLAYER
+            if options.scripted() { now = SCRIPT }
         }
-        send()
+        if now == here.occupied { return }
+        here.occupied = now
+        options.shared.set_claimable(now == NOBODY)
+        announce()
     }
-    fn connect(group, address) {
-        state.generation = state.generation + 1
-        let generation = state.generation
-        let outgoing = options.socket.publish(options.name).to(address).type(kind)
-        let incoming = options.socket.subscribe(options.name).from(address).type(kind)
-        group.attach(outgoing)
-        group.attach(incoming)
-        state.outgoing = outgoing
-        if options.mounted() { mount_changed(true) }
-        if !owns() { options.follow_peer(true, state.occupied, state.scripted) }
-        on(incoming, "UdpSample", fn(event) {
-            if generation != state.generation { return }
-            let value = event.value
-            if value.owner != 3 - options.rank || value.revision < state.revision { return }
-            if value.revision == state.revision && value.owner > state.owner { return }
-            let already_following = !owns()
-            let occupied = value.occupied > 0.5
-            let scripted = value.occupied > 1.5
-            let changed = !already_following || occupied != state.occupied || scripted != state.scripted
-            state.revision = value.revision
-            state.owner = value.owner
-            state.occupied = occupied
-            state.scripted = scripted
-            if changed {
-                if !already_following {
-                    print("[pickup] " + options.name + ": rank " + value.owner + " owns it (following its pose here)")
-                }
-                options.follow_peer(true, occupied, scripted)
-                // Whoever was in their lap has just taken it over.
-                if owns() { return }
+    fn receive(text: str) {
+        let got = JSON.try_parse_object(text)
+        if got == null { return }
+        there.occupied = got.occupied
+        if there.occupied != NOBODY && !options.shared.is_mine() { give_up() }
+        // Both changed it at once: the host's stands.
+        if got.number > controls.number || (got.number == controls.number && options.rank == 2) {
+            controls.number = got.number
+            controls.applying = true
+            options.apply_controls(got.powered, got.hydraulics)
+            controls.applying = false
+        }
+        refresh()
+    }
+
+    parts.events = shared_events({ socket = options.socket name = options.name + ".controls" apply = receive })
+    // Ask again while its last driver's leaving is still on its way.
+    parts.pump = on(world, "FrameTick", fn(event) {
+        if here.wanted && !options.shared.is_mine() {
+            options.shared.claim()
+            return
+        }
+        here.wanted = false
+        parts.pump.bypass(true)
+    })
+    parts.pump.bypass(true)
+    on(options.shared, "ReplicatedOwnerChanged", fn(event) {
+        here.wanted = false
+        if !event.is_mine {
+            // Somebody is at the wheel here, and as far as is known not there.
+            if there.occupied == NOBODY && options.mounted() {
+                claim()
+                return
             }
-            options.blend.correct({ translation = value.translation rotation_quat_xyzw = value.rotation
-                linear = value.linear acceleration = value.acceleration angular = value.angular })
-            options.apply_controls(value.powered > 0.5, value.hydraulics)
-        })
-    }
-    fn retire_channels() {
-        state.generation = state.generation + 1
-        state.outgoing = null
+            give_up()
+        }
+        refresh()
+    })
+
+    fn connect(group: any, address: str) {
+        parts.events.connect(group, address)
+        // A joiner takes the host's controls, whatever it did alone.
+        if options.rank == 2 { controls.number = 0 }
+        announce()
     }
     fn disconnect() {
-        retire_channels()
-        if !owns() {
-            state.revision = state.revision + 1
-            state.owner = options.rank
-            state.occupied = false
-            state.scripted = false
-            options.follow_peer(false, false, false)
-        }
+        parts.events.disconnect()
+        there.occupied = NOBODY
+        refresh()
     }
-    let pump = on_global("FrameTick", fn(event) {
-        if !state.outgoing { return }
-        state.elapsed = state.elapsed + event.dt_sec
-        if state.elapsed >= 0.05 { state.elapsed = 0.0 send() }
-    })
+    // The truck is being replaced: nothing it does from here on is sent.
     fn dispose() {
-        retire_channels()
-        pump.remove()
+        parts.events.dispose()
+        parts.pump.remove()
+        options.shared.set_enabled(false)
     }
-    return { claim = claim mount_changed = mount_changed connect = connect disconnect = disconnect
-        owns_motion = fn() { return !state.outgoing || owns() } dispose = dispose }
+    return { claim = claim changed = changed mount_changed = mount_changed
+        connect = connect disconnect = disconnect owns_motion = owns dispose = dispose }
 }

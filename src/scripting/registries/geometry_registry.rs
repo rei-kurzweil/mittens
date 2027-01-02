@@ -2,7 +2,7 @@
 use super::{ComponentId, Value, World, arg_f32};
 use crate::engine::ecs::component::{
     DamageComponent, DestroyableComponent, ImplicitSphereComponent, ImplicitSurfaceComponent,
-    BlastableComponent,
+    BlastableComponent, PushableComponent,
 };
 pub(super) fn create(
     world: &mut World,
@@ -24,6 +24,7 @@ pub(super) fn create(
         "ImplicitSurface" => world.add_component(ImplicitSurfaceComponent::default()),
         "ImplicitSphere" => world.add_component(ImplicitSphereComponent::default()),
         "Blastable" => world.add_component(BlastableComponent::default()),
+        "Pushable" => world.add_component(PushableComponent::default()),
         _ => unreachable!(),
     };
     if let Some(method) = ctor {
@@ -43,6 +44,17 @@ pub(super) fn apply(
     method: &str,
     args: &[Value],
 ) -> Result<(), String> {
+    if let Some(pushable) = world.get_component_by_id_as_mut::<PushableComponent>(id) {
+        let value = arg_f32(args, 0)?;
+        return match method {
+            "mass" if value.is_finite() && value >= 1. => {
+                pushable.mass = value;
+                Ok(())
+            }
+            "mass" => Err("Pushable.mass expects a finite number of at least 1".into()),
+            _ => Err(format!("Pushable: unknown builder '{method}'")),
+        };
+    }
     if let Some(k) = world.get_component_by_id_as_mut::<BlastableComponent>(id) {
         if method == "tumble" {
             k.tumble = true;

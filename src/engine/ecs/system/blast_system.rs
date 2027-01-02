@@ -111,7 +111,10 @@ impl BlastSystem {
             .filter_map(|id| {
                 let blastable = *world.get_component_by_id_as::<BlastableComponent>(id)?;
                 let velocity = world.parent_of(id)?;
-                world.get_component_by_id_as::<VelocityComponent>(velocity)?;
+                // One another machine moves gets its push there.
+                world
+                    .get_component_by_id_as::<VelocityComponent>(velocity)
+                    .filter(|state| state.enabled)?;
                 Some((velocity, blastable))
             })
             .collect();

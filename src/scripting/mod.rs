@@ -223,6 +223,8 @@ mod morph_api;
 mod path_graph_api;
 
 #[cfg(test)]
+mod pushable_tests;
+#[cfg(test)]
 mod replicated_tests;
 #[cfg(test)]
 mod shared_grab_tests;

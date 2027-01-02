@@ -207,7 +207,10 @@ if net.is_host() { grab_rank = 1 }
 let mounts = shared_mounts()
 let pickup = pickup_truck([1.0, 0.86, 0.34], null, true, {
     socket = socket vehicle_id = "arena.pickup.1" rank = grab_rank mounts = mounts bed_mount = 1 })
-T.position(roof_x + 4.0, roof_height, 0.0) { name = "twilight_rooftop_pickup" pickup }
+T.position(roof_x + 4.0, roof_height, 0.0) {
+    name = "twilight_rooftop_pickup"
+    ReplicationScope { pickup }
+}
 fn weapon_options(id) {
     return { socket = socket weapon_id = id rank = grab_rank mounts = mounts
         left_pointer = "#local_left_pointer" right_pointer = "#local_right_pointer" user = "#local_avatar" }

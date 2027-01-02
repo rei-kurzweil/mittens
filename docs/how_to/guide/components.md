@@ -930,6 +930,18 @@ Velocity {
 }
 ```
 
+### `PushableComponent`
+<!-- catalog:component source="PushableComponent" mms="direct" names="Pushable" -->
+Lets players and vehicles push a Velocity's body along by walking or driving into it. Place it as a child of the Velocity, like Gravity. The body needs `Collidable.static()` zones, which block what pushes, and `Collidable.slide()` zones with the body as their `movement_target`, which keep it out of walls and on the floor. `mass` (at least 1, the default) is how hard it is to get going. Pushes are level and don't turn it. With a `Replicated` under the body, pushing one that's standing still takes it over.
+**Directly constructible** as `Pushable`. Sources: [Rust implementation](../../../src/engine/ecs/component/pushable.rs), [contact system](../../../src/engine/ecs/system/static_contact_push.rs) and [MMS registry](../../../src/scripting/registries/geometry_registry.rs).
+```mms parse-only
+Velocity {
+    T { Zone.cube([0.5, 0.5, 0.5]) { Collidable.static() {} } }
+    Gravity {}
+    Pushable.mass(2.0) {}
+}
+```
+
 ### `GravityComponent`
 <!-- catalog:component source="GravityComponent" mms="direct" names="Gravity" -->
 Carries gravity state used when that engine feature is present in a component tree. Use it when a tree needs this state or behavior. The Gravity engine subsystem; its component lifecycle is processed at signal drain points.

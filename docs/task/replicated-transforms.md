@@ -8,8 +8,8 @@ network come later. Animations: [their own ticket](replicated-animations.md). Ho
 Code: `src/engine/replication/` (packets, ownership; no ECS or sockets) and
 `ReplicationSystem` (grabs, physics, blending, events).
 
-Today every shared object is wired by hand in MMS: `shared_grabbable.mms` for
-props and weapons, `pickup_replication.mms` for trucks. Each has its own channel,
+Most shared objects are still wired by hand in MMS, like the props and weapons
+on `shared_grabbable.mms`. Each has its own channel,
 ownership rules, 20 Hz pump, and connect and disconnect functions the scene must
 call.
 
@@ -270,7 +270,10 @@ keeping their own ownership.
 3. Ownership and poses in the world, with blending, on the garage's book.
    Written, unbuilt.
 4. Poses relative to hands and vehicles, then trucks, then retire what's
-   replaced.
+   replaced. Trucks are written, unbuilt (2027-01-02): `Replicated` has their
+   motion and owner, and `pickup_replication.mms` only the engine, hydraulics
+   and who is at the wheel, sent when they change. That part still goes to one
+   other player.
 5. More than two players: avatars, voice and the older grab scripts.
 6. The dedicated server and starting it from the game. First check that a shared
    scene runs without a renderer, and measure what it takes off a client.
@@ -282,9 +285,9 @@ assumes two players or that the host is one of them.
 
 ## Open questions
 
-- Bumping into something you don't own, such as kicking a ball. First version:
-  nothing until it's grabbed. Claiming on contact feels better, but two people
-  pushing one box would keep swapping it.
+- Bumping into something you don't own, such as kicking a ball. A `Pushable` is
+  taken over by pushing it, but only while it stands still, as two people
+  pushing one box would keep swapping it. So a second pusher doesn't help yet.
 - Moving players over: `peer_players` handles one other player, and the grab and
   truck scripts take the other side to be `3 - rank`. Voice too: through the
   server, or straight between players?

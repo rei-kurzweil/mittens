@@ -62,7 +62,8 @@ export fn workbench(name: str, length: f32) -> any {
 }
 
 export let ROLLING_TABLE_HEIGHT: f32 = 0.86
-let TABLE = [0.95, 0.58]
+// Its length along X and its depth, without the handle.
+export let ROLLING_TABLE_SIZE: any = [0.95, 0.58]
 let WHEEL = 0.05
 fn caster(x: f32, z: f32) -> any {
     return T.position(x, WHEEL, z) {
@@ -74,13 +75,13 @@ fn caster(x: f32, z: f32) -> any {
 }
 export fn rolling_table(name: str) -> any {
     let leg_low = 2.0 * WHEEL + 0.015
-    let leg_x = TABLE[0] / 2.0 - 0.04
-    let leg_z = TABLE[1] / 2.0 - 0.04
+    let leg_x = ROLLING_TABLE_SIZE[0] / 2.0 - 0.04
+    let leg_z = ROLLING_TABLE_SIZE[1] / 2.0 - 0.04
     let top = ROLLING_TABLE_HEIGHT
     return T {
         name = name
-        box([0.0, top - 0.015, 0.0], [TABLE[0], 0.03, TABLE[1]], TOP)
-        box([0.0, 0.26, 0.0], [TABLE[0] - 0.06, 0.02, TABLE[1] - 0.06], FRAME)
+        box([0.0, top - 0.015, 0.0], [ROLLING_TABLE_SIZE[0], 0.03, ROLLING_TABLE_SIZE[1]], TOP)
+        box([0.0, 0.26, 0.0], [ROLLING_TABLE_SIZE[0] - 0.06, 0.02, ROLLING_TABLE_SIZE[1] - 0.06], FRAME)
         for x in [-leg_x, leg_x] {
             for z in [-leg_z, leg_z] {
                 box([x, (leg_low + top - 0.03) / 2.0, z], [0.035, top - 0.03 - leg_low, 0.035], FRAME)
@@ -88,8 +89,8 @@ export fn rolling_table(name: str) -> any {
             }
         }
         // The push handle at its left end.
-        for z in [-leg_z, leg_z] { box([-TABLE[0] / 2.0 - 0.04, top - 0.05, z], [0.08, 0.02, 0.02], STEEL) }
-        box([-TABLE[0] / 2.0 - 0.08, top - 0.05, 0.0], [0.025, 0.025, 2.0 * leg_z + 0.02], STEEL)
-        solid([0.0, top / 2.0, 0.0], [TABLE[0], top, TABLE[1]])
+        for z in [-leg_z, leg_z] { box([-ROLLING_TABLE_SIZE[0] / 2.0 - 0.04, top - 0.05, z], [0.08, 0.02, 0.02], STEEL) }
+        box([-ROLLING_TABLE_SIZE[0] / 2.0 - 0.08, top - 0.05, 0.0], [0.025, 0.025, 2.0 * leg_z + 0.02], STEEL)
+        solid([0.0, top / 2.0, 0.0], [ROLLING_TABLE_SIZE[0], top, ROLLING_TABLE_SIZE[1]])
     }
 }

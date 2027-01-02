@@ -328,6 +328,11 @@ impl<K: Copy + Eq + Hash + Ord> ReplicationTable<K> {
         object.sequence += 1;
     }
 
+    /// Whether its last pose, here or from its owner, was a final one.
+    pub fn is_settled(&self, key: K) -> bool {
+        self.objects.get(&key).is_some_and(|object| object.settled)
+    }
+
     /// A pose received since the last call, for an object followed here.
     pub fn take_received(&mut self, key: K) -> Option<Received> {
         self.objects.get_mut(&key)?.received.take()
